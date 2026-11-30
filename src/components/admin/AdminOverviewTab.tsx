@@ -116,96 +116,54 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#E4F7F7] text-[#007F85] border border-[#BCE8E8] shadow-2xs">
                   <span className="w-2 h-2 rounded-full bg-[#10B981] animate-pulse" />
-                  8/8 Microservices Online (Ports 8000–8007)
+                  8/8 Dịch vụ hoạt động ổn định
                 </span>
                 {onOpenSecretCommand && (
                   <button
                     type="button"
                     onClick={onOpenSecretCommand}
                     className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-slate-900 hover:bg-slate-800 text-emerald-400 border border-emerald-500/50 shadow-xs transition-all hover:scale-105 active:scale-95 cursor-pointer"
-                    title="Kích hoạt Cổng Chỉ Huy Tối Mật (Quét Face ID / Vân tay / Master PIN)"
+                    title="Mở giao diện điều khiển dòng lệnh từ xa (Agent CLI)"
                   >
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
                     <Terminal className="w-3.5 h-3.5" />
-                    <span>Chỉ Huy Tối Mật (Agent Remote)</span>
+                    <span>Điều khiển từ xa (Agent CLI)</span>
                   </button>
                 )}
               </div>
               <h1 className="text-xl sm:text-2xl font-bold text-[#142B45] tracking-tight flex items-center gap-2.5">
-                <Activity className="w-6 h-6 text-[#da1c2d] shrink-0" />
-                <span>Tổng Quan Hệ Thống &amp; Vận Hành Toàn Trường</span>
+                <Activity className="w-6 h-6 text-[#008689] shrink-0" />
+                <span>Tổng quan hệ thống</span>
               </h1>
               <p className="text-xs sm:text-sm text-[#526782] leading-relaxed">
-                Giám sát số liệu thực tế từ các cơ sở dữ liệu auth.db, payment.db, documents.db và exam.db, đối soát thanh toán và vận hành toàn hệ thống.
+                Theo dõi tình trạng vận hành, người dùng và dữ liệu học thuật toàn trường.
               </p>
             </div>
 
             <div className="flex items-center gap-6 shrink-0 relative z-10">
-              {/* Modern Isometric Server & Analytics Graphic Illustration */}
-              <div className="hidden lg:flex items-center gap-3 select-none pointer-events-none opacity-95">
-                {/* 3D Server Blocks */}
-                <div className="relative">
-                  <div className="w-16 h-20 rounded-xl bg-gradient-to-b from-teal-400/20 via-sky-300/30 to-blue-500/20 border border-teal-200/70 p-1.5 flex flex-col justify-between shadow-xs backdrop-blur-xs">
-                    <div className="h-4 rounded-md bg-white/90 border border-teal-100 flex items-center justify-between px-1.5 shadow-2xs">
-                      <div className="flex gap-1">
-                        <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                        <div className="w-1.5 h-1.5 rounded-full bg-sky-400" />
-                      </div>
-                      <div className="w-4 h-0.5 rounded-full bg-slate-300" />
-                    </div>
-                    <div className="h-4 rounded-md bg-white/90 border border-teal-100 flex items-center justify-between px-1.5 shadow-2xs">
-                      <div className="flex gap-1">
-                        <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                        <div className="w-1.5 h-1.5 rounded-full bg-teal-400" />
-                      </div>
-                      <div className="w-4 h-0.5 rounded-full bg-slate-300" />
-                    </div>
-                    <div className="h-4 rounded-md bg-white/90 border border-teal-100 flex items-center justify-between px-1.5 shadow-2xs">
-                      <div className="flex gap-1">
-                        <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                        <div className="w-1.5 h-1.5 rounded-full bg-indigo-400" />
-                      </div>
-                      <div className="w-4 h-0.5 rounded-full bg-slate-300" />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Laptop Analytics Screen Graphic */}
-                <div className="w-24 h-16 rounded-xl bg-white border border-slate-200 shadow-sm p-1.5 flex flex-col justify-between">
-                  <div className="flex-1 bg-gradient-to-br from-[#E4F7F7] to-sky-50 rounded-lg p-1.5 flex items-end justify-between gap-1">
-                    <div className="w-2.5 bg-[#008F95]/40 rounded-t-xs h-3" />
-                    <div className="w-2.5 bg-[#008F95]/60 rounded-t-xs h-5" />
-                    <div className="w-2.5 bg-[#008F95] rounded-t-xs h-8" />
-                    <div className="w-2.5 bg-teal-400 rounded-t-xs h-6" />
-                    <div className="w-2.5 bg-[#10B981] rounded-t-xs h-7" />
-                  </div>
-                  <div className="h-1 bg-slate-200 rounded-full mt-1" />
-                </div>
-              </div>
-
               {/* Refresh Data Button */}
               <button
                 onClick={loadAllRealData}
                 disabled={isLoading}
                 className="flex items-center gap-2 px-4 py-2.5 bg-white hover:bg-slate-50 text-[#142B45] hover:text-[#008F95] font-semibold text-xs rounded-xl border border-slate-200/90 shadow-2xs hover:shadow-xs transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-50 cursor-pointer"
-                title="Tải lại toàn bộ số liệu thực tế từ các database"
+                title="Cập nhật lại số liệu mới nhất từ hệ thống"
               >
                 <RefreshCw className={`w-3.5 h-3.5 text-[#008F95] ${isLoading ? 'animate-spin' : ''}`} />
-                <span>Làm mới dữ liệu thật</span>
+                <span>Làm mới dữ liệu</span>
               </button>
             </div>
           </div>
 
           {/* Executive Stat Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* Card 1: Tài khoản Thực tế (auth.db) */}
+            {/* Card 1: Người dùng hệ thống */}
             <div className="bg-white border border-[#E5EDF5] rounded-[20px] p-5 space-y-2.5 shadow-[0_4px_18px_rgba(25,70,100,0.04)] hover:shadow-[0_8px_24px_rgba(0,137,143,0.10)] hover:-translate-y-0.5 transition-all duration-200">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
                   <div className="w-9 h-9 rounded-xl bg-sky-50 text-sky-600 border border-sky-100 flex items-center justify-center shrink-0">
                     <Database className="w-4 h-4" />
                   </div>
-                  <span className="text-xs font-semibold text-[#142B45]">Tài khoản Thực tế (auth.db)</span>
+                  <span className="text-xs font-semibold text-[#142B45]">Người dùng hệ thống</span>
                 </div>
                 <Users className="w-4 h-4 text-sky-500 shrink-0" />
               </div>
@@ -213,20 +171,20 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
               <div className="flex items-center gap-1.5 text-[11px] text-[#64748B]">
                 <span className="text-[#008F95] font-semibold">{lecCount} Giảng viên</span>
                 <span>•</span>
-                <span className="text-sky-600 font-semibold">{hodCount} HOD</span>
+                <span className="text-sky-600 font-semibold">{hodCount} Trưởng bộ môn</span>
                 <span>•</span>
-                <span className="text-[#EF4444] font-semibold">{adminCount} Admin</span>
+                <span className="text-[#EF4444] font-semibold">{adminCount} Quản trị viên</span>
               </div>
             </div>
 
-            {/* Card 2: Cụm 8 Microservices */}
+            {/* Card 2: Dịch vụ hệ thống */}
             <div className="bg-white border border-[#E5EDF5] rounded-[20px] p-5 space-y-2.5 shadow-[0_4px_18px_rgba(25,70,100,0.04)] hover:shadow-[0_8px_24px_rgba(0,137,143,0.10)] hover:-translate-y-0.5 transition-all duration-200">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
                   <div className="w-9 h-9 rounded-xl bg-emerald-50 text-[#10B981] border border-emerald-100 flex items-center justify-center shrink-0">
                     <Package className="w-4 h-4" />
                   </div>
-                  <span className="text-xs font-semibold text-[#142B45]">Cụm 8 Microservices</span>
+                  <span className="text-xs font-semibold text-[#142B45]">Dịch vụ hệ thống</span>
                 </div>
                 <Server className="w-4 h-4 text-[#10B981] shrink-0" />
               </div>
@@ -237,18 +195,18 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
                 </span>
               </div>
               <p className="text-[10px] xl:text-[11px] text-[#64748B] whitespace-nowrap">
-                Ports: 8000 (Gateway) • 8001–8005 • 8006 (Admin) • 8007 (Payment)
+                8/8 dịch vụ hoạt động ổn định • Cổng 8000–8008
               </p>
             </div>
 
-            {/* Card 3: Tài liệu & Ngân hàng Câu hỏi */}
+            {/* Card 3: Ngân hàng Câu hỏi & Đề thi */}
             <div className="bg-white border border-[#E5EDF5] rounded-[20px] p-5 space-y-2.5 shadow-[0_4px_18px_rgba(25,70,100,0.04)] hover:shadow-[0_8px_24px_rgba(0,137,143,0.10)] hover:-translate-y-0.5 transition-all duration-200">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
                   <div className="w-9 h-9 rounded-xl bg-amber-50 text-[#F59E0B] border border-amber-100 flex items-center justify-center shrink-0">
                     <Shield className="w-4 h-4" />
                   </div>
-                  <span className="text-xs font-semibold text-[#142B45]">Tài liệu &amp; Ngân hàng Câu hỏi</span>
+                  <span className="text-xs font-semibold text-[#142B45]">Ngân hàng Câu hỏi &amp; Đề thi</span>
                 </div>
                 <BookOpen className="w-4 h-4 text-[#F59E0B] shrink-0" />
               </div>
@@ -256,18 +214,18 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
                 {totalQuestions} Câu hỏi
               </div>
               <p className="text-[11px] text-[#64748B] truncate">
-                Từ {totalDocs} giáo trình 8 bộ, {totalExams} khóa thi thực tế
+                Từ {totalDocs} giáo trình, {totalExams} bộ đề thi
               </p>
             </div>
 
-            {/* Card 4: Bảo Mật & Kiểm Soát Khóa */}
+            {/* Card 4: Bảo mật & Tài khoản */}
             <div className="bg-white border border-[#E5EDF5] rounded-[20px] p-5 space-y-2.5 shadow-[0_4px_18px_rgba(25,70,100,0.04)] hover:shadow-[0_8px_24px_rgba(0,137,143,0.10)] hover:-translate-y-0.5 transition-all duration-200">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
                   <div className="w-9 h-9 rounded-xl bg-purple-50 text-purple-600 border border-purple-100 flex items-center justify-center shrink-0">
                     <Lock className="w-4 h-4" />
                   </div>
-                  <span className="text-xs font-semibold text-purple-700">Bảo Mật &amp; Kiểm Soát Khóa</span>
+                  <span className="text-xs font-semibold text-purple-700">Bảo mật &amp; Tài khoản</span>
                 </div>
                 <Key className="w-4 h-4 text-purple-500 shrink-0" />
               </div>
@@ -275,7 +233,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
                 {lockedCount} Tài khoản bị khóa
               </div>
               <p className="text-[11px] text-[#64748B] truncate">
-                {lockedCount > 0 ? 'Có tài khoản đang bị hạn chế quyền truy cập' : 'Hệ thống an toàn, 0 tài khoản bị khóa'}
+                {lockedCount > 0 ? 'Có tài khoản đang bị hạn chế quyền truy cập' : 'Tất cả tài khoản hoạt động bình thường'}
               </p>
             </div>
           </div>
@@ -305,10 +263,10 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-[#142B45] uppercase tracking-wide">
-                    Trung Tâm Tùy Biến Tham Số &amp; Vận Hành Hệ Thống (Master Controls)
+                    Cài đặt vận hành hệ thống
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Trao quyền cho Admin điều phối tài nguyên, giới hạn lưu trữ và mô hình AI cho toàn trường.
+                    Thiết lập quyền đăng ký, mô hình AI mặc định và hạn mức tài nguyên.
                   </p>
                 </div>
               </div>
@@ -316,18 +274,18 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
               {/* Quick Actions Shortcuts */}
               <div className="flex items-center gap-2 flex-wrap">
                 <button
-                  onClick={() => setActiveTab('library')}
+                  onClick={() => setActiveTab('exams')}
                   className="px-3 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-[#008689] border border-teal-200 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <BookOpen className="w-3.5 h-3.5" />
-                  <span>Quản lý Thư viện ({totalDocs})</span>
+                  <span>Đề thi &amp; Giáo trình</span>
                 </button>
                 <button
                   onClick={() => setActiveTab('users')}
                   className="px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Users className="w-3.5 h-3.5" />
-                  <span>Cấp gói &amp; User ({usersList.length})</span>
+                  <span>Người dùng ({usersList.length})</span>
                 </button>
                 <button
                   onClick={() => setActiveTab('payments')}
@@ -345,11 +303,11 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col justify-between space-y-3">
                 <div>
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-800">Cổng Đăng Ký Tự Do</span>
+                    <span className="text-xs font-bold text-slate-800">Cổng đăng ký tài khoản</span>
                     <Globe className="w-4 h-4 text-slate-400" />
                   </div>
                   <p className="text-[11px] text-slate-500 mt-1">
-                    {allowRegistration ? 'Mọi giảng viên đều có thể tự tạo tài khoản' : 'Khóa đăng ký, chỉ Admin/HOD mới cấp được'}
+                    {allowRegistration ? 'Cho phép người dùng tự đăng ký tài khoản' : 'Đang khóa, tài khoản do quản trị viên cấp'}
                   </p>
                 </div>
                 <button
@@ -361,7 +319,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
                       : 'bg-rose-100 text-rose-800 border border-rose-300'
                   }`}
                 >
-                  {allowRegistration ? 'Đang Mở (Công Khai)' : 'Đã Khóa (Chỉ Mời)'}
+                  {allowRegistration ? 'Đang mở (Tự do)' : 'Đang khóa (Chỉ mời)'}
                 </button>
               </div>
 
@@ -369,11 +327,11 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col justify-between space-y-3">
                 <div>
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-800">Mô Hình AI Mặc Định</span>
+                    <span className="text-xs font-bold text-slate-800">Mô hình AI mặc định</span>
                     <Cpu className="w-4 h-4 text-purple-500" />
                   </div>
                   <p className="text-[11px] text-slate-500 mt-1">
-                    Động cơ sinh ma trận đề thi &amp; thẩm định Bloom
+                    Động cơ sinh ma trận câu hỏi và đề thi
                   </p>
                 </div>
                 <select
@@ -381,7 +339,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
                   onChange={(e) => handleModelChange(e.target.value)}
                   className="w-full bg-white border border-slate-200 text-slate-800 text-xs font-bold rounded-xl px-2.5 py-1.5 outline-none focus:border-[#008689] cursor-pointer"
                 >
-                  <option value="gemini-2.5-flash">Gemini 2.5 Flash (Tốc độ 12s)</option>
+                  <option value="gemini-2.5-flash">Gemini 2.5 Flash (Tốc độ cao)</option>
                   <option value="gemini-1.5-pro">Gemini 1.5 Pro (Độ sâu học thuật)</option>
                   <option value="claude-3-5-sonnet">Claude 3.5 Sonnet (Nâng cao)</option>
                   <option value="local-ollama">Ollama Qwen2.5 (Máy chủ nội bộ)</option>
@@ -392,11 +350,11 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col justify-between space-y-3">
                 <div>
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-800">Hạn Mức Upload Giáo Trình</span>
+                    <span className="text-xs font-bold text-slate-800">Hạn mức tải giáo trình</span>
                     <HardDrive className="w-4 h-4 text-teal-600" />
                   </div>
                   <p className="text-[11px] text-slate-500 mt-1">
-                    Dung lượng tối đa cho mỗi tệp PDF/Docx tải lên
+                    Dung lượng tối đa cho mỗi tệp tài liệu
                   </p>
                 </div>
                 <div className="grid grid-cols-3 gap-1.5">
@@ -421,11 +379,11 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col justify-between space-y-3">
                 <div>
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-800">Chế Độ Giờ Cao Điểm</span>
+                    <span className="text-xs font-bold text-slate-800">Chế độ giờ cao điểm</span>
                     <Flame className="w-4 h-4 text-amber-500" />
                   </div>
                   <p className="text-[11px] text-slate-500 mt-1">
-                    {peakExamMode ? 'Ưu tiên CPU tối đa cho xuất bản & in đề' : 'Chế độ vận hành bình thường'}
+                    {peakExamMode ? 'Ưu tiên tối đa tài nguyên cho kỳ thi' : 'Vận hành tiêu chuẩn'}
                   </p>
                 </div>
                 <button
@@ -438,7 +396,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
                   }`}
                 >
                   <Zap className="w-3.5 h-3.5" />
-                  <span>{peakExamMode ? 'Đang Kích Hoạt Cao Điểm' : 'Bật Chế Độ Cao Điểm'}</span>
+                  <span>{peakExamMode ? 'Đang bật cao điểm' : 'Bật chế độ cao điểm'}</span>
                 </button>
               </div>
             </div>
@@ -447,20 +405,20 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
             <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-500">
               <div className="flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                <span>CSDL SQLite/PostgreSQL, Redis Cache &amp; Vector ChromaDB hoạt động bình thường</span>
+                <span>Dữ liệu hệ thống và bộ nhớ đệm vận hành ổn định</span>
               </div>
               <div className="flex items-center gap-2">
                 <button
                   onClick={handleClearSystemCache}
                   className="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold transition-colors cursor-pointer"
                 >
-                  Dọn sạch Cache
+                  Dọn dẹp bộ nhớ đệm
                 </button>
                 <button
                   onClick={() => setActiveTab('pipeline_monitor')}
                   className="px-3 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-[#008689] font-semibold transition-colors cursor-pointer"
                 >
-                  Giám sát NOC tiến trình
+                  Tiến trình nền
                 </button>
               </div>
             </div>
@@ -474,14 +432,14 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
                   <Server className="w-4 h-4" />
                 </div>
                 <h3 className="text-xs sm:text-sm font-bold text-[#142B45] uppercase tracking-wide">
-                  Trạng Thái Cụm 7 Microservices Thực Tế (Ports 8000–8006)
+                  Trạng thái các dịch vụ hệ thống
                 </h3>
               </div>
               <button
                 onClick={() => setActiveTab('services')}
                 className="text-xs text-[#008F95] hover:text-[#00777D] hover:underline font-semibold flex items-center gap-1.5 transition-colors cursor-pointer group"
               >
-                <span>Chi tiết kiến trúc</span>
+                <span>Kiểm tra chi tiết</span>
                 <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
               </button>
             </div>
@@ -521,10 +479,10 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
               </div>
               <div className="min-w-0">
                 <h4 className="text-xs sm:text-sm font-bold text-[#142B45] leading-snug truncate">
-                  Nhật ký An ninh &amp; Kiểm Toán Gần Nhất (Admin.db)
+                  Nhật ký an ninh &amp; kiểm toán gần nhất
                 </h4>
                 <p className="text-xs text-slate-600 truncate mt-0.5">
-                  Hệ thống hoạt động ổn định, không có bất thường trong hôm nay.
+                  Hệ thống hoạt động ổn định, ghi nhận đầy đủ lịch sử thao tác.
                 </p>
               </div>
             </div>

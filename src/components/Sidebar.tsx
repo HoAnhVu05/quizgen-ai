@@ -300,7 +300,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   };
 
   const filteredNavItems = useMemo<NavItem[]>(() => {
-    // Nếu là Quản trị viên: Hiển thị bộ chức năng quản trị chuyên biệt, không hiển thị quy trình của giảng viên
+    // Nếu là Quản trị viên: Hiển thị 5 phân hệ điều hành cốt lõi, không rườm rà
     if (activeRole === 'admin') {
       return [
         {
@@ -311,62 +311,26 @@ export const Sidebar: React.FC<SidebarProps> = ({
         },
         {
           id: 'admin_portal',
-          adminSubTab: 'pipeline_monitor',
-          label: 'Giám sát Tiến trình & Tốc độ',
-          icon: Zap,
-        },
-        {
-          id: 'admin_portal',
-          adminSubTab: 'payments',
-          label: 'Quản lý Gói cước & Doanh thu',
-          icon: CreditCard,
-        },
-        {
-          id: 'admin_portal',
           adminSubTab: 'users',
-          label: 'Quản lý Tài khoản & Phân quyền',
+          label: 'Người dùng & Phân quyền',
           icon: Users,
         },
         {
           id: 'admin_portal',
-          adminSubTab: 'library',
-          label: 'Quản lý Thư viện Học thuật',
-          icon: BookOpen,
-        },
-        {
-          id: 'admin_portal',
-          adminSubTab: 'rbac',
-          label: 'Ma trận Phân quyền RBAC',
-          icon: Layers,
-        },
-        {
-          id: 'admin_portal',
-          adminSubTab: 'services',
-          label: 'Kiểm tra Sức khỏe Cụm 8 Services',
-          icon: Server,
-        },
-        {
-          id: 'admin_portal',
-          adminSubTab: 'audit',
-          label: 'Nhật ký An ninh (Audit)',
-          icon: Terminal,
+          adminSubTab: 'payments',
+          label: 'Gói cước & Doanh thu',
+          icon: CreditCard,
         },
         {
           id: 'admin_portal',
           adminSubTab: 'exams',
-          label: 'Kiểm soát Đề thi Toàn trường',
+          label: 'Đề thi & Giáo trình',
           icon: Database,
         },
         {
           id: 'admin_portal',
-          adminSubTab: 'themes',
-          label: 'Tùy biến Giao diện Hệ thống',
-          icon: Palette,
-        },
-        {
-          id: 'admin_portal',
           adminSubTab: 'support',
-          label: 'Tiếp nhận & CSKH Kỹ thuật',
+          label: 'Hỗ trợ kỹ thuật',
           icon: LifeBuoy,
         },
       ];

@@ -54,20 +54,20 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
             <div className="space-y-1">
               <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
                 <CreditCard className="w-5 h-5 text-amber-500" />
-                <span>Quản Lý Gói Cước, Đơn Giá &amp; Cổng Thanh Toán TPBank VietQR</span>
+                <span>Quản lý Gói cước &amp; Doanh thu</span>
               </h3>
               <p className="text-xs text-slate-500 max-w-3xl leading-relaxed">
-                Theo dõi dòng tiền chuyển khoản thực tế về tài khoản ngân hàng TPBank (78757618888), điều chỉnh đơn giá niêm yết các gói PRO Giảng Viên, phê duyệt giao dịch và tự động đồng bộ quyền hạn kho giáo trình môn học.
+                Theo dõi doanh thu thanh toán VietQR, điều chỉnh đơn giá niêm yết các gói dịch vụ và xét duyệt đơn hàng.
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <button
                 onClick={loadAllRealData}
                 disabled={isLoading}
-                className="flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl border border-slate-200 transition-colors"
+                className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl border border-slate-200 transition-colors cursor-pointer"
               >
                 <RefreshCw className={`w-3.5 h-3.5 text-[#008689] ${isLoading ? 'animate-spin' : ''}`} />
-                <span>Đối soát lại</span>
+                <span>Làm mới số liệu</span>
               </button>
             </div>
           </div>
@@ -282,10 +282,10 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
               <div>
                 <h4 className="font-bold text-slate-900 text-sm flex items-center gap-2">
                   <Activity className="w-4 h-4 text-[#008689]" />
-                  <span>Nhật Ký Đơn Hàng &amp; Lịch Sử Giao Dịch Toàn Hệ Thống</span>
+                  <span>Nhật ký đơn hàng &amp; Lịch sử giao dịch</span>
                 </h4>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Lưu trữ vĩnh viễn trong CSDL payment.db, đối soát chuẩn VietQR và hỗ trợ duyệt đơn thủ công.
+                  Danh sách giao dịch thanh toán VietQR và trạng thái phê duyệt đơn hàng.
                 </p>
               </div>
 

@@ -11,6 +11,7 @@ import {
   GraduationCap,
   Sparkles,
   Loader2,
+  BookOpen,
 } from 'lucide-react';
 import { ExamComplianceData, AdminExamItem } from './adminTypes';
 import { formatVietnameseDateTime } from '../../utils/dateUtils';
@@ -23,12 +24,14 @@ export interface AdminExamsTabProps {
   complianceData: ExamComplianceData | null;
   totalQuestions?: number;
   isLoading?: boolean;
+  onSwitchToLibrary?: () => void;
 }
 
 export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
   complianceData,
   totalQuestions = 0,
   isLoading = false,
+  onSwitchToLibrary,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedExamForPreview, setSelectedExamForPreview] = useState<AdminExamItem | null>(null);
@@ -77,21 +80,31 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
   return (
     <div className="space-y-6">
       {/* Header Banner */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-2 shadow-xs">
+      <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-1">
             <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
               <Database className="w-5 h-5 text-[#008689]" />
-              <span>Kho Đề Thi &amp; Kiểm Định Chất Lượng Toàn Trường (exam.db)</span>
+              <span>Quản lý Đề thi &amp; Giáo trình</span>
             </h3>
             <p className="text-xs text-slate-500">
-              Kiểm soát quy trình đóng gói đề thi của các Bộ môn từ dữ liệu CSDL thực tế exam.db, đảm bảo tuân thủ cấu trúc 4-6 mã đề hoán vị và chuẩn đầu ra Bloom.
+              Kiểm soát quy trình đóng gói đề thi, ngân hàng câu hỏi và tài liệu giáo trình toàn trường.
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
+            {onSwitchToLibrary && (
+              <button
+                type="button"
+                onClick={onSwitchToLibrary}
+                className="px-3.5 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <BookOpen className="w-3.5 h-3.5 text-[#008689]" />
+                <span>Thư viện giáo trình</span>
+              </button>
+            )}
             <span className="px-3 py-1.5 rounded-xl bg-teal-50 text-[#008689] border border-teal-200 text-xs font-bold flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5" />
-              <span>{examsList.length} Bộ Đề Thực Tế</span>
+              <span>{examsList.length} Bộ đề</span>
             </span>
           </div>
         </div>
@@ -171,10 +184,10 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
           <div>
             <h4 className="font-bold text-slate-900 text-sm flex items-center gap-2">
               <Layers className="w-4 h-4 text-[#008689]" />
-              <span>Danh Sách Đề Thi Thực Tế Trong exam.db ({filteredExams.length})</span>
+              <span>Danh sách đề thi ({filteredExams.length})</span>
             </h4>
             <p className="text-xs text-slate-500 mt-0.5">
-              Theo dõi toàn bộ các bộ đề do giảng viên các Khoa đóng gói, hỗ trợ xem trước đáp án và tải file Word/PDF/ZIP trực tiếp.
+              Theo dõi các bộ đề do giảng viên biên soạn, xem trước đáp án và tải file Word/PDF.
             </p>
           </div>
 

@@ -14,6 +14,7 @@ import {
   Trash2,
   X,
   Check,
+  ArrowLeft,
 } from 'lucide-react';
 import { TextbookFile } from '../../types';
 import apiClient from '../../services/apiClient';
@@ -22,9 +23,13 @@ import { InspectChunksModal } from '../textbook/InspectChunksModal';
 
 export interface AdminLibraryTabProps {
   isLoading?: boolean;
+  onBackToExams?: () => void;
 }
 
-export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = () => {
+export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
+  isLoading,
+  onBackToExams,
+}) => {
   const [documents, setDocuments] = useState<TextbookFile[]>([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
@@ -168,14 +173,24 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = () => {
         <div className="space-y-1">
           <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
             <BookOpen className="w-5 h-5 text-[#008689]" />
-            <span>Quản Lý Toàn Bộ Thư Viện Giáo Trình &amp; Học Thuật RAG</span>
+            <span>Thư viện giáo trình &amp; Tài liệu</span>
           </h3>
           <p className="text-xs text-slate-500">
-            Tổng quan và kiểm duyệt mọi tài liệu tải lên trên toàn hệ thống ({documents.length} giáo trình).
+            Quản lý toàn bộ tài liệu học thuật tải lên hệ thống ({documents.length} giáo trình).
           </p>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          {onBackToExams && (
+            <button
+              type="button"
+              onClick={onBackToExams}
+              className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs rounded-xl border border-slate-200 transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Quay lại Đề thi</span>
+            </button>
+          )}
           <button
             onClick={fetchAllDocs}
             disabled={loading}

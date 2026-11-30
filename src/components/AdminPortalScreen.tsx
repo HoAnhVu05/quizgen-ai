@@ -83,6 +83,8 @@ import {
   AdminPaymentsTab,
   AdminThemesTab,
   AdminSupportTab,
+  QuickHealthModal,
+  QuickThemeModal,
   MicroserviceStatus,
   RealOverviewKPIs,
   ExamComplianceData,
@@ -125,10 +127,18 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
   // Secret Command Center State
   const [showSecretAuthModal, setShowSecretAuthModal] = useState(false);
   const [isSecretCommandCenterOpen, setIsSecretCommandCenterOpen] = useState(false);
+  const [showQuickHealthModal, setShowQuickHealthModal] = useState(false);
+  const [showQuickThemeModal, setShowQuickThemeModal] = useState(false);
 
   useEffect(() => {
     if (activeTab === 'secret_command') {
       setShowSecretAuthModal(true);
+      setActiveTab('overview');
+    } else if (activeTab === 'services') {
+      setShowQuickHealthModal(true);
+      setActiveTab('overview');
+    } else if (activeTab === 'themes') {
+      setShowQuickThemeModal(true);
       setActiveTab('overview');
     }
   }, [activeTab]);
@@ -896,12 +906,16 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
           handleResetPassword={handleResetPassword}
           handleViewUserDetails={handleViewUserDetails}
           onReloadUsers={loadAllRealData}
+          onSwitchToRbac={() => setActiveTab('rbac')}
         />
       )}
 
       {/* ── TAB: TOÀN BỘ THƯ VIỆN GIÁO TRÌNH & RAG (ADMIN LIBRARY) ── */}
       {activeTab === 'library' && (
-        <AdminLibraryTab isLoading={isLoading} />
+        <AdminLibraryTab
+          isLoading={isLoading}
+          onBackToExams={() => setActiveTab('exams')}
+        />
       )}
 
       {/* ── TAB: RBAC PERMISSION MATRIX ── */}
@@ -910,6 +924,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
           lecCount={lecCount}
           hodCount={hodCount}
           adminCount={adminCount}
+          onBackToUsers={() => setActiveTab('users')}
         />
       )}
 
@@ -937,6 +952,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
           complianceData={complianceData}
           totalQuestions={totalQuestions}
           isLoading={isLoading}
+          onSwitchToLibrary={() => setActiveTab('library')}
         />
       )}
 
@@ -2096,6 +2112,21 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
           }}
         />
       )}
+      {/* ── MODAL XEM NHANH SỨC KHỎE CỤM MICROSERVICES (PORT 8000-8008) ── */}
+      <QuickHealthModal
+        isOpen={showQuickHealthModal}
+        onClose={() => setShowQuickHealthModal(false)}
+        servicesStatus={servicesStatus}
+        isChecking={isCheckingServices}
+        onRefresh={handlePingServices}
+      />
+
+      {/* ── MODAL ĐỔI GIAO DIỆN HỆ THỐNG & HIỆU ỨNG ── */}
+      <QuickThemeModal
+        isOpen={showQuickThemeModal}
+        onClose={() => setShowQuickThemeModal(false)}
+        currentUserEmail={currentUser?.email}
+      />
     </div>
   );
 };

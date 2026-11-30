@@ -15,3 +15,5 @@ export * from './AdminImportUsersModal';
 export * from './AdminRejectOrderModal';
 export * from './AdminRevenueBreakdown';
 export * from './AdminSupportTab';
+export * from './QuickHealthModal';
+export * from './QuickThemeModal';

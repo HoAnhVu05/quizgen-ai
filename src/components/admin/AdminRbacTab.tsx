@@ -1,27 +1,41 @@
 import React from 'react';
-import { Check, Layers, X } from 'lucide-react';
+import { Check, Layers, X, ArrowLeft } from 'lucide-react';
 
 export interface AdminRbacTabProps {
   lecCount: number;
   hodCount: number;
   adminCount: number;
+  onBackToUsers?: () => void;
 }
 
 export const AdminRbacTab: React.FC<AdminRbacTabProps> = ({
   lecCount,
   hodCount,
   adminCount,
+  onBackToUsers,
 }) => {
   return (
         <div className="space-y-5">
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-2 shadow-xs">
-            <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-              <Layers className="w-4 h-4 text-[#008689]" />
-              <span>Ma Trận Phân Quyền Vai Trò Hệ Thống (Role-Based Access Control - RBAC)</span>
-            </h3>
-            <p className="text-xs text-slate-500">
-              Kiểm soát ranh giới quyền hạn nghiêm ngặt giữa Quản trị viên, Trưởng bộ môn và Giảng viên trong quy trình biên soạn đề thi UTH.
-            </p>
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <Layers className="w-4 h-4 text-[#008689]" />
+                <span>Ma trận phân quyền vai trò (RBAC)</span>
+              </h3>
+              <p className="text-xs text-slate-500">
+                Quyền hạn chi tiết giữa Quản trị viên, Trưởng bộ môn và Giảng viên trong hệ thống.
+              </p>
+            </div>
+            {onBackToUsers && (
+              <button
+                type="button"
+                onClick={onBackToUsers}
+                className="flex items-center gap-2 px-3.5 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs rounded-xl border border-slate-200 transition-all cursor-pointer self-start sm:self-auto"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Quay lại danh sách</span>
+              </button>
+            )}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

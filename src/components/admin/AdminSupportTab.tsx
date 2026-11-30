@@ -279,13 +279,13 @@ export const AdminSupportTab: React.FC<AdminSupportTabProps> = ({
             </div>
             <div>
               <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                Tiếp Nhận &amp; CSKH Kỹ Thuật (Helpdesk)
+                Hỗ trợ kỹ thuật (Helpdesk)
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-100 text-[#008689]">
-                  Port 8008 • SLA Live
+                  Trực tuyến
                 </span>
               </h3>
               <p className="text-xs text-slate-500">
-                Điều phối ticket sự cố, tra cứu nhật ký lỗi đính kèm, phản hồi tức thì cho Giảng viên và giám sát SLA cam kết.
+                Tiếp nhận và xử lý yêu cầu hỗ trợ từ giảng viên.
               </p>
             </div>
           </div>
@@ -788,11 +788,11 @@ export const AdminSupportTab: React.FC<AdminSupportTabProps> = ({
             <ShieldCheck className="w-4 h-4" />
           </div>
           <p>
-            <strong>Tiêu chuẩn CSKH Học Thuật:</strong> Toàn bộ dữ liệu ticket được đồng bộ tập trung qua SQLite WAL trên Port 8008, hỗ trợ giám sát SLA phản hồi và bảo vệ thông tin cá nhân của Giảng viên.
+            <strong>Hỗ trợ kỹ thuật:</strong> Tiếp nhận phản hồi và xử lý sự cố trực tuyến với cam kết thời gian phản hồi nhanh và bảo mật thông tin.
           </p>
         </div>
         <div className="text-[11px] font-mono text-slate-400 shrink-0">
-          CSDL: support.db • Port 8008 Live
+          Hệ thống hỗ trợ trực tuyến
         </div>
       </div>
 

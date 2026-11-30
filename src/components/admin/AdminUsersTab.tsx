@@ -40,6 +40,7 @@ export interface AdminUsersTabProps {
   handleResetPassword: (user: UserProfile) => void;
   handleViewUserDetails: (user: UserProfile) => void;
   onReloadUsers?: () => void;
+  onSwitchToRbac?: () => void;
 }
 
 export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
@@ -55,6 +56,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
   handleResetPassword,
   handleViewUserDetails,
   onReloadUsers,
+  onSwitchToRbac,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<'all' | 'admin' | 'lecturer' | 'head_of_department'>('all');
@@ -226,17 +228,29 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
             <div className="space-y-1">
               <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
                 <Users className="w-5 h-5 text-[#008689]" />
-                <span>Quản Lý Tài Khoản &amp; Phân Quyền Giảng Viên (auth.db)</span>
+                <span>Quản lý Người dùng &amp; Phân quyền</span>
               </h3>
               <p className="text-xs text-slate-500 max-w-3xl leading-relaxed">
-                Giám sát {usersList.length} tài khoản thực tế; phân quyền vai trò RBAC (Admin, Trưởng bộ môn, Giảng viên), thực thi khóa tài khoản có hẹn giờ và kiểm tra chi tiết 360° hoạt động.
+                Quản lý danh sách tài khoản ({usersList.length}), cấp gói cước và thiết lập phân quyền vai trò (Admin, Trưởng bộ môn, Giảng viên).
               </p>
             </div>
             <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+              {onSwitchToRbac && (
+                <button
+                  type="button"
+                  onClick={onSwitchToRbac}
+                  title="Xem ma trận phân quyền vai trò người dùng (RBAC)"
+                  className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold text-xs rounded-xl transition-all shadow-2xs cursor-pointer"
+                >
+                  <Layers className="w-4 h-4 text-[#008689]" />
+                  <span>Ma trận RBAC</span>
+                </button>
+              )}
+
               <button
                 onClick={handleExportExcel}
                 title="Xuất danh sách ra file Excel (.xlsx)"
-                className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold text-xs rounded-xl transition-all shadow-2xs"
+                className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold text-xs rounded-xl transition-all shadow-2xs cursor-pointer"
               >
                 <Download className="w-4 h-4 text-emerald-600" />
                 <span>Xuất Excel {selectedUserIds.size > 0 ? `(${selectedUserIds.size})` : ''}</span>
@@ -245,7 +259,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
               <button
                 onClick={() => setIsImportModalOpen(true)}
                 title="Nạp danh sách giảng viên hàng loạt từ file Excel"
-                className="flex items-center gap-1.5 px-3.5 py-2 bg-teal-50 hover:bg-teal-100 text-[#008689] border border-teal-300 font-bold text-xs rounded-xl transition-all shadow-2xs"
+                className="flex items-center gap-1.5 px-3.5 py-2 bg-teal-50 hover:bg-teal-100 text-[#008689] border border-teal-300 font-bold text-xs rounded-xl transition-all shadow-2xs cursor-pointer"
               >
                 <Upload className="w-4 h-4 text-[#008689]" />
                 <span>Nạp Excel</span>
@@ -253,10 +267,10 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
 
               <button
                 onClick={() => setShowAddUserModal(true)}
-                className="flex items-center gap-2 px-4 py-2 bg-[#da1c2d] hover:bg-[#b81725] text-white font-bold text-xs rounded-xl transition-all shadow-xs"
+                className="flex items-center gap-2 px-4 py-2 bg-[#da1c2d] hover:bg-[#b81725] text-white font-bold text-xs rounded-xl transition-all shadow-xs cursor-pointer"
               >
                 <UserPlus className="w-4 h-4" />
-                <span>Thêm Tài Khoản Mới</span>
+                <span>Thêm Tài Khoản</span>
               </button>
             </div>
           </div>

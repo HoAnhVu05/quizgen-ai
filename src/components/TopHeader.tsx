@@ -28,6 +28,7 @@ import {
   CreditCard,
   Terminal,
   LifeBuoy,
+  Palette,
 } from 'lucide-react';
 import { ScreenId, UserProfile, UserRole, UserSubscriptionInfo } from '../types';
 
@@ -643,6 +644,20 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
               <span className="hidden sm:inline">Kiểm tra Sức khỏe</span>
               <span className="sm:hidden">Sức khỏe</span>
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0 ml-0.5" />
+            </button>
+
+            {/* Nút Tùy biến Giao diện */}
+            <button
+              type="button"
+              onClick={() => {
+                onNavigate?.('admin_portal');
+                onAdminTabChange?.('themes');
+              }}
+              className="flex items-center gap-1.5 px-3 py-1.5 sm:py-2 rounded-full bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold shadow-2xs transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 cursor-pointer"
+              title="Đổi chủ đề giao diện 4 mùa & ngày lễ"
+            >
+              <Palette className="w-3.5 h-3.5 text-[#008689] shrink-0" />
+              <span className="hidden md:inline">{currentTheme.name.split('(')[0].trim()}</span>
             </button>
 
             {/* Nút quay lại Cổng Admin (nếu đang ở màn hình khác) */}
