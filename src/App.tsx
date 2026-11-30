@@ -34,6 +34,7 @@ import { saveUserAvatarSync } from './utils/avatarHelper';
 
 const INITIAL_QUESTIONS: Question[] = [];
 const getUserQuestionStorageKey = (uid?: string) => (uid ? `quizgen_questions_${uid}` : 'quizgen_questions');
+const getUserPendingQuestionStorageKey = (uid?: string) => (uid ? `quizgen_pending_review_questions_${uid}` : 'quizgen_pending_review_questions');
 
 // Thời gian chờ không hoạt động tối đa: 12 tiếng (Giữ phiên làm việc liên tục cho Giảng viên soạn đề)
 const INACTIVITY_TIMEOUT_MS = 12 * 60 * 60 * 1000;
@@ -294,8 +295,10 @@ const AppContent: React.FC = () => {
   });
   const [questions, setQuestions] = useState<Question[]>(() => {
     try {
-      // 1. Ưu tiên cao nhất: Câu hỏi vừa sinh đang ở Không gian Kiểm duyệt (tránh mất khi F5 / pull-to-refresh)
-      const pendingStr = localStorage.getItem('quizgen_pending_review_questions');
+      const uid = initialSession.user?.id;
+      // 1. Ưu tiên cao nhất: Câu hỏi vừa sinh đang ở Không gian Kiểm duyệt của user hiện tại
+      const pendingKey = getUserPendingQuestionStorageKey(uid);
+      const pendingStr = localStorage.getItem(pendingKey);
       if (pendingStr) {
         const pending = JSON.parse(pendingStr);
         if (Array.isArray(pending) && pending.length > 0) {
@@ -303,7 +306,6 @@ const AppContent: React.FC = () => {
         }
       }
 
-      const uid = initialSession.user?.id;
       const userKey = getUserQuestionStorageKey(uid);
       const saved = localStorage.getItem(userKey);
       if (saved) {
@@ -382,8 +384,18 @@ const AppContent: React.FC = () => {
       setQuestions([]);
       return;
     }
-    const userKey = getUserQuestionStorageKey(currentUser.id);
+    const uid = currentUser.id;
+    const userKey = getUserQuestionStorageKey(uid);
+    const pendingKey = getUserPendingQuestionStorageKey(uid);
     try {
+      const pendingStr = localStorage.getItem(pendingKey);
+      if (pendingStr) {
+        const parsed = JSON.parse(pendingStr);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setQuestions(parsed);
+          return;
+        }
+      }
       const saved = localStorage.getItem(userKey);
       if (saved) {
         const parsed = JSON.parse(saved);
@@ -392,7 +404,7 @@ const AppContent: React.FC = () => {
           return;
         }
       }
-      const savedExamsKey = `quizgen_saved_exams_${currentUser.id}`;
+      const savedExamsKey = `quizgen_saved_exams_${uid}`;
       const savedExamsStr = localStorage.getItem(savedExamsKey);
       if (savedExamsStr) {
         const exams = JSON.parse(savedExamsStr);
@@ -470,9 +482,11 @@ const AppContent: React.FC = () => {
   useEffect(() => {
     if (questions && questions.length > 0) {
       try {
-        const userKey = getUserQuestionStorageKey(currentUser?.id);
+        const uid = currentUser?.id;
+        const userKey = getUserQuestionStorageKey(uid);
+        const pendingKey = getUserPendingQuestionStorageKey(uid);
         localStorage.setItem(userKey, JSON.stringify(questions));
-        localStorage.setItem('quizgen_pending_review_questions', JSON.stringify(questions));
+        localStorage.setItem(pendingKey, JSON.stringify(questions));
         localStorage.setItem('quizgen_questions_last_saved', Date.now().toString());
       } catch (e) {
         console.warn('[Auto-Save] Lỗi lưu nháp câu hỏi vào localStorage:', e);
@@ -1117,11 +1131,13 @@ const AppContent: React.FC = () => {
   }, [handleShowToast]);
   // Đồng bộ câu hỏi từ Backend Database nếu có sẵn (và bảo toàn câu hỏi đang kiểm duyệt)
   useEffect(() => {
-    if (!isAuthenticated) return;
+    if (!isAuthenticated || !currentUser?.id) return;
+    const uid = currentUser.id;
     const fetchQuestions = async () => {
       try {
         // Nếu người dùng đang ở bước Kiểm duyệt và có câu hỏi vừa sinh, bảo lưu tuyệt đối không đè rỗng
-        const pendingStr = localStorage.getItem('quizgen_pending_review_questions');
+        const pendingKey = getUserPendingQuestionStorageKey(uid);
+        const pendingStr = localStorage.getItem(pendingKey);
         if (pendingStr) {
           const pending = JSON.parse(pendingStr);
           if (Array.isArray(pending) && pending.length > 0) {
@@ -1130,7 +1146,9 @@ const AppContent: React.FC = () => {
           }
         }
 
-        const res = await apiClient.fetch(`${API_BASE}/questions`);
+        const queryParam = `?user_id=${encodeURIComponent(uid)}`;
+        const headers: Record<string, string> = { 'X-User-Id': uid };
+        const res = await apiClient.fetch(`${API_BASE}/questions${queryParam}`, { headers });
         if (res.ok) {
           const data = await res.json();
           if (Array.isArray(data) && data.length > 0) {
@@ -1148,7 +1166,7 @@ const AppContent: React.FC = () => {
             if (clean.length > 0) {
               setQuestions(clean);
               try {
-                const userKey = getUserQuestionStorageKey(currentUser?.id);
+                const userKey = getUserQuestionStorageKey(uid);
                 localStorage.setItem(userKey, JSON.stringify(clean));
               } catch {}
             }
@@ -1165,9 +1183,11 @@ const AppContent: React.FC = () => {
     setQuestions((prev) => {
       const next = prev.map((q) => (q.id === updated.id ? updated : q));
       try {
-        const userKey = getUserQuestionStorageKey(currentUser?.id);
+        const uid = currentUser?.id;
+        const userKey = getUserQuestionStorageKey(uid);
+        const pendingKey = getUserPendingQuestionStorageKey(uid);
         localStorage.setItem(userKey, JSON.stringify(next));
-        localStorage.setItem('quizgen_pending_review_questions', JSON.stringify(next));
+        localStorage.setItem(pendingKey, JSON.stringify(next));
       } catch {}
       return next;
     });
@@ -1194,9 +1214,11 @@ const AppContent: React.FC = () => {
     setQuestions((prev) => {
       const next = prev.map((q) => (q.status === 'pending' ? { ...q, status: 'approved' as QuestionStatus } : q));
       try {
-        const userKey = getUserQuestionStorageKey(currentUser?.id);
+        const uid = currentUser?.id;
+        const userKey = getUserQuestionStorageKey(uid);
+        const pendingKey = getUserPendingQuestionStorageKey(uid);
         localStorage.setItem(userKey, JSON.stringify(next));
-        localStorage.setItem('quizgen_pending_review_questions', JSON.stringify(next));
+        localStorage.setItem(pendingKey, JSON.stringify(next));
       } catch {}
       return next;
     });
@@ -1215,9 +1237,11 @@ const AppContent: React.FC = () => {
     if (newQuestions && newQuestions.length > 0) {
       setQuestions(newQuestions);
       try {
-        const userKey = getUserQuestionStorageKey(currentUser?.id);
+        const uid = currentUser?.id;
+        const userKey = getUserQuestionStorageKey(uid);
+        const pendingKey = getUserPendingQuestionStorageKey(uid);
         localStorage.setItem(userKey, JSON.stringify(newQuestions));
-        localStorage.setItem('quizgen_pending_review_questions', JSON.stringify(newQuestions));
+        localStorage.setItem(pendingKey, JSON.stringify(newQuestions));
       } catch {}
     }
     const dest = targetScreen || 'review';
@@ -1305,6 +1329,11 @@ const AppContent: React.FC = () => {
 
     // 2. Xóa toàn bộ phiên và token
     apiClient.clearAuth();
+    const uid = currentUser?.id;
+    if (uid) {
+      localStorage.removeItem(`quizgen_pending_review_questions_${uid}`);
+      sessionStorage.removeItem(`quizgen_pending_review_questions_${uid}`);
+    }
     localStorage.removeItem('quizgen_token');
     localStorage.removeItem('quizgen_auth_token');
     localStorage.removeItem('quizgen_user');
@@ -1312,6 +1341,11 @@ const AppContent: React.FC = () => {
     localStorage.removeItem('quizgen_active_screen');
     localStorage.removeItem('qgroup_selected_group_id');
     localStorage.removeItem('quizgen_pending_review_questions');
+    localStorage.removeItem('quizgen_selected_book_id');
+    localStorage.removeItem('quizgen_selected_book_name');
+    localStorage.removeItem('quizgen_selected_book_pages');
+    localStorage.removeItem('quizgen_pending_exam_blueprint');
+    localStorage.removeItem('quizgen_questions');
     sessionStorage.removeItem('quizgen_token');
     sessionStorage.removeItem('quizgen_auth_token');
     sessionStorage.removeItem('quizgen_user');
@@ -1727,9 +1761,11 @@ const AppContent: React.FC = () => {
                 onLoadQuestions={(loadedQs) => {
                   setQuestions(loadedQs);
                   try {
-                    const userKey = getUserQuestionStorageKey(currentUser?.id);
+                    const uid = currentUser?.id;
+                    const userKey = getUserQuestionStorageKey(uid);
+                    const pendingKey = getUserPendingQuestionStorageKey(uid);
                     localStorage.setItem(userKey, JSON.stringify(loadedQs));
-                    localStorage.setItem('quizgen_pending_review_questions', JSON.stringify(loadedQs));
+                    localStorage.setItem(pendingKey, JSON.stringify(loadedQs));
                   } catch {}
                 }}
               />
@@ -1744,9 +1780,11 @@ const AppContent: React.FC = () => {
                 onLoadQuestions={(loadedQs) => {
                   setQuestions(loadedQs);
                   try {
-                    const userKey = getUserQuestionStorageKey(currentUser?.id);
+                    const uid = currentUser?.id;
+                    const userKey = getUserQuestionStorageKey(uid);
+                    const pendingKey = getUserPendingQuestionStorageKey(uid);
                     localStorage.setItem(userKey, JSON.stringify(loadedQs));
-                    localStorage.setItem('quizgen_pending_review_questions', JSON.stringify(loadedQs));
+                    localStorage.setItem(pendingKey, JSON.stringify(loadedQs));
                   } catch {}
                 }}
               />

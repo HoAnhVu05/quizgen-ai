@@ -212,12 +212,15 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
 
   // Tự động khôi phục câu hỏi từ localStorage nếu state rỗng khi F5 / tải lại trang
   useEffect(() => {
-    if ((!questions || questions.length === 0) && onLoadQuestions) {
+    if ((!questions || questions.length === 0) && onLoadQuestions && currentUser?.id) {
       try {
+        const uid = currentUser.id;
+        const pendingKey = `quizgen_pending_review_questions_${uid}`;
+        const questionsKey = `quizgen_questions_${uid}`;
         const pendingStr =
-          localStorage.getItem('quizgen_pending_review_questions') ||
-          sessionStorage.getItem('quizgen_pending_review_questions') ||
-          localStorage.getItem('quizgen_questions');
+          localStorage.getItem(pendingKey) ||
+          sessionStorage.getItem(pendingKey) ||
+          localStorage.getItem(questionsKey);
         if (pendingStr) {
           const loaded = JSON.parse(pendingStr);
           if (Array.isArray(loaded) && loaded.length > 0) {
@@ -226,7 +229,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
         }
       } catch {}
     }
-  }, [questions?.length, onLoadQuestions]);
+  }, [questions?.length, onLoadQuestions, currentUser?.id]);
 
   // Edit Buffer
   const [editStem, setEditStem] = useState('');

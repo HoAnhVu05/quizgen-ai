@@ -466,11 +466,16 @@ def list_questions(
     bloomLevel: Optional[str] = Query(None),
     bloom_level: Optional[str] = Query(None),
     textbookName: Optional[str] = Query(None),
+    user_id: Optional[str] = Query(None, description="Lọc theo người tạo câu hỏi"),
     limit: Optional[int] = Query(None, ge=1, le=200),
     offset: int = Query(0, ge=0),
+    current_user_id: Optional[str] = Depends(get_optional_user_id),
     db: Session = Depends(get_db)
 ):
     query = db.query(QuestionDB)
+    target_user_id = user_id or (current_user_id if current_user_id and current_user_id != "usr-lec-001" else user_id)
+    if target_user_id:
+        query = query.filter(QuestionDB.created_by == target_user_id)
     if status and status != "all":
         query = query.filter(QuestionDB.status == status)
     if chapter:

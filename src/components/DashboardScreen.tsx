@@ -513,10 +513,18 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           },
           {
             label: 'Đề thi đã lưu',
-            value: String(approvedCount > 0 ? 1 : (JSON.parse((currentUser?.id ? localStorage.getItem(`quizgen_saved_exams_${currentUser.id}`) : null) || '[]').length)),
-            sub: (approvedCount > 0 || (JSON.parse((currentUser?.id ? localStorage.getItem(`quizgen_saved_exams_${currentUser.id}`) : null) || '[]').length) > 0)
-              ? 'Đề thi sẵn sàng xuất Word, PDF, OMR'
-              : 'Chưa có đề thi được lưu ở Bước 4',
+            value: (() => {
+              const savedList = JSON.parse((currentUser?.id ? localStorage.getItem(`quizgen_saved_exams_${currentUser.id}`) : null) || '[]');
+              const count = Array.isArray(savedList) ? savedList.length : 0;
+              return String(count > 0 ? count : (approvedCount > 0 ? 1 : 0));
+            })(),
+            sub: (() => {
+              const savedList = JSON.parse((currentUser?.id ? localStorage.getItem(`quizgen_saved_exams_${currentUser.id}`) : null) || '[]');
+              const count = Array.isArray(savedList) ? savedList.length : 0;
+              return (count > 0 || approvedCount > 0)
+                ? 'Đề thi sẵn sàng xuất Word, PDF, OMR'
+                : 'Chưa có đề thi được lưu ở Bước 4';
+            })(),
             icon: Database,
             color: 'text-purple-600',
             bg: 'bg-purple-100',
