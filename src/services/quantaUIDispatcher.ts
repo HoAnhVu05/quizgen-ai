@@ -4,9 +4,12 @@
  * Nguyên lý: Command Registry & Visual Execution Pipeline
  * - Cho phép Quanta đóng vai trò "Bàn tay ảo": điều khiển trực tiếp các thao tác trên UI
  *   thay vì chạy ngầm qua API backend độc lập.
- * - Các component React đăng ký (register) hành vi xử lý khi mount.
- * - Thực thi tuần tự (dispatchSequence) kèm hiệu ứng thị giác và phản hồi trạng thái tức thì.
+ * - Hỗ trợ Universal DOM Operator: Tìm và bấm BẤT KỲ nút bấm nào hoặc điền form
+ * - Tích hợp Bộ cảm biến can thiệp (Intervention Sensor): Nhường quyền tức thì khi người dùng chạm chuột,
+ *   báo cáo lại phần tử vừa chạm và hỏi người dùng có muốn AI tiếp tục hay không.
  */
+
+import { QuantaDOMOperator } from './quantaDOMOperator';
 
 export type QuantaActionType =
   | 'NAVIGATE_STEP'
@@ -19,22 +22,63 @@ export type QuantaActionType =
   | 'TRIGGER_EXPORT'
   | 'HIGHLIGHT_ELEMENT'
   | 'OPEN_MODAL'
+  | 'DOM_CLICK'
+  | 'DOM_TYPE'
   | 'CUSTOM_ACTION';
 
 export interface QuantaUIAction {
   type: QuantaActionType | string;
   payload?: any;
-  label?: string; // Tên hiển thị người dùng nhìn thấy (vd: "Đang chuyển sang Step 2...")
+  label?: string; // Tên hiển thị người dùng nhìn thấy (vd: "Đang bấm nút Đăng bài...")
 }
 
 export type ActionHandler = (payload: any) => Promise<any> | any;
+
+export interface QuantaIntervention {
+  targetName: string;
+  remainingCount: number;
+  resume: () => void;
+  cancel: () => void;
+}
 
 class QuantaUIDispatcher {
   private handlers: Map<string, Set<ActionHandler>> = new Map();
   private stateGetters: Map<string, () => any> = new Map();
   private executingListeners: Set<(isExecuting: boolean, label: string) => void> = new Set();
+  private interventionListeners: Set<(info: QuantaIntervention | null) => void> = new Set();
+  
   private isExecuting = false;
   private currentLabel = '';
+  private isPaused = false;
+  private isAborted = false;
+  private remainingActions: QuantaUIAction[] = [];
+  private activeSequenceOptions: any = null;
+
+  constructor() {
+    // Đăng ký sẵn 2 hành vi Universal DOM Interaction
+    this.register('DOM_CLICK', async (payload) => {
+      const label = typeof payload === 'string' ? payload : payload?.label || payload?.target;
+      const el = QuantaDOMOperator.findInteractiveElement(label);
+      if (el) {
+        await QuantaDOMOperator.click(el);
+        return true;
+      }
+      console.warn(`[QuantaDispatcher] Không tìm thấy phần tử nào có nhãn '${label}'`);
+      return false;
+    });
+
+    this.register('DOM_TYPE', async (payload) => {
+      const label = payload?.label || payload?.target || payload?.placeholder;
+      const text = payload?.text || payload?.value || '';
+      const el = QuantaDOMOperator.findInputElement(label);
+      if (el) {
+        await QuantaDOMOperator.type(el, text);
+        return true;
+      }
+      console.warn(`[QuantaDispatcher] Không tìm thấy ô nhập liệu nào có nhãn '${label}'`);
+      return false;
+    });
+  }
 
   /**
    * Đăng ký một hành động UI từ một React Component
@@ -92,6 +136,16 @@ class QuantaUIDispatcher {
     };
   }
 
+  /**
+   * Lắng nghe sự kiện can thiệp người dùng (User Intervention)
+   */
+  public onIntervention(listener: (info: QuantaIntervention | null) => void): () => void {
+    this.interventionListeners.add(listener);
+    return () => {
+      this.interventionListeners.delete(listener);
+    };
+  }
+
   private notifyExecuting(isExecuting: boolean, label: string = '') {
     this.isExecuting = isExecuting;
     this.currentLabel = label;
@@ -100,6 +154,39 @@ class QuantaUIDispatcher {
         listener(isExecuting, label);
       } catch {}
     }
+  }
+
+  private notifyIntervention(info: QuantaIntervention | null) {
+    for (const listener of this.interventionListeners) {
+      try {
+        listener(info);
+      } catch {}
+    }
+  }
+
+  /**
+   * Hủy bỏ hoàn toàn chuỗi thao tác đang chạy
+   */
+  public abort(): void {
+    this.isAborted = true;
+    this.isPaused = false;
+    this.remainingActions = [];
+    this.notifyExecuting(false);
+    this.notifyIntervention(null);
+  }
+
+  /**
+   * Tiếp tục chuỗi thao tác sau khi tạm dừng can thiệp
+   */
+  public resume(): void {
+    if (this.remainingActions.length === 0) return;
+    this.isPaused = false;
+    this.isAborted = false;
+    this.notifyIntervention(null);
+    const toRun = [...this.remainingActions];
+    const opts = this.activeSequenceOptions;
+    this.remainingActions = [];
+    void this.dispatchSequence(toRun, opts);
   }
 
   /**
@@ -128,17 +215,57 @@ class QuantaUIDispatcher {
 
   /**
    * Thực thi một chuỗi hành động mô phỏng thao tác tay người tuần tự
-   * @param actions Danh sách hành động tuần tự
-   * @param delayBetweenMs Khoảng trễ tự nhiên để mắt người quan sát được (mặc định 350ms)
+   * Có tích hợp Bộ cảm biến can thiệp của người dùng
    */
   public async dispatchSequence(
     actions: QuantaUIAction[],
     options: { delayBetweenMs?: number; onProgress?: (index: number, total: number) => void } = {}
   ): Promise<void> {
     const delay = options.delayBetweenMs ?? 350;
+    this.activeSequenceOptions = options;
+    this.isAborted = false;
+    this.isPaused = false;
+
+    // Gắn Bộ cảm biến can thiệp người dùng (Capture phase)
+    const onUserInteraction = (e: Event) => {
+      if (!this.isExecuting || this.isPaused || this.isAborted) return;
+      const target = e.target as HTMLElement;
+      if (!target) return;
+
+      // Bỏ qua nếu người dùng click vào chính thanh thông báo Quanta HUD
+      if (target.closest('.quanta-hud-banner')) return;
+
+      // Phát hiện can thiệp: Lấy tên phần tử người dùng vừa bấm
+      const targetName =
+        target.innerText?.trim() ||
+        target.getAttribute('aria-label') ||
+        target.getAttribute('title') ||
+        target.getAttribute('placeholder') ||
+        target.tagName.toLowerCase();
+
+      console.log(`[QuantaDispatcher] Người dùng can thiệp vào [${targetName}] -> Tạm dừng Bàn tay ảo`);
+      this.isPaused = true;
+      this.notifyExecuting(false);
+
+      this.notifyIntervention({
+        targetName: targetName.slice(0, 30),
+        remainingCount: this.remainingActions.length,
+        resume: () => this.resume(),
+        cancel: () => this.abort(),
+      });
+    };
+
+    window.addEventListener('pointerdown', onUserInteraction, true);
+    window.addEventListener('keydown', onUserInteraction, true);
 
     try {
       for (let i = 0; i < actions.length; i++) {
+        if (this.isAborted) break;
+        if (this.isPaused) {
+          this.remainingActions = actions.slice(i);
+          return;
+        }
+
         const act = actions[i];
         options.onProgress?.(i + 1, actions.length);
         this.notifyExecuting(true, act.label || `Quanta đang thao tác: ${act.type}...`);
@@ -161,7 +288,11 @@ class QuantaUIDispatcher {
         }
       }
     } finally {
-      this.notifyExecuting(false);
+      window.removeEventListener('pointerdown', onUserInteraction, true);
+      window.removeEventListener('keydown', onUserInteraction, true);
+      if (!this.isPaused) {
+        this.notifyExecuting(false);
+      }
     }
   }
 }

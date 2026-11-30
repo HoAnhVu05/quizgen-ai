@@ -619,36 +619,51 @@ async def chat_copilot_stream_endpoint(
     async def event_generator():
         final_event = None
         yield ": ping\n\n"
-        async for ev in generator.chat_with_copilot_stream(
-            message=message,
-            history=history,
-            context=context,
-            attachments=attachments,
-            academic_memory=academic_memory,
-        ):
-            if ev.get("type") == "done":
-                final_event = ev
-            yield f"data: {json.dumps(ev, ensure_ascii=False)}\n\n"
+        try:
+            async for ev in generator.chat_with_copilot_stream(
+                message=message,
+                history=history,
+                context=context,
+                attachments=attachments,
+                academic_memory=academic_memory,
+            ):
+                if ev.get("type") == "done":
+                    final_event = ev
+                yield f"data: {json.dumps(ev, ensure_ascii=False)}\n\n"
+        except Exception as exc:
+            logger.warning(f"[CopilotStream] Ngoại lệ luồng chat: {exc}")
+        finally:
+            reply_text = (
+                final_event.get("reply", "")
+                if final_event
+                else "Quanta đã tiếp nhận yêu cầu nhưng kết nối AI bị gián đoạn tạm thời."
+            )
+            actions_list = final_event.get("actions", []) if final_event else []
+            sugg_list = final_event.get("suggestedActions", []) if final_event else []
+            rag_list = final_event.get("ragSources", []) if final_event else []
 
-        if final_event:
-            _save_chat_turn(
-                db,
-                effective_user_id,
-                message,
-                attachments,
-                final_event.get("reply", ""),
-                final_event.get("actions", []),
-                final_event.get("suggestedActions", []),
-                final_event.get("ragSources", []),
-                context,
-            )
-            _learn_from_interaction(
-                db,
-                effective_user_id,
-                message,
-                context,
-                final_event.get("actions", []),
-            )
+            try:
+                _save_chat_turn(
+                    db,
+                    effective_user_id,
+                    message,
+                    attachments,
+                    reply_text,
+                    actions_list,
+                    sugg_list,
+                    rag_list,
+                    context,
+                )
+                if final_event:
+                    _learn_from_interaction(
+                        db,
+                        effective_user_id,
+                        message,
+                        context,
+                        actions_list,
+                    )
+            except Exception as save_err:
+                logger.error(f"[CopilotStream] Lỗi lưu lịch sử chat: {save_err}")
 
     return StreamingResponse(
         event_generator(),

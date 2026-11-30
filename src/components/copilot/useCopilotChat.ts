@@ -9,6 +9,7 @@ import {
   streamCopilotReply,
   buildCopilotErrorMessage,
 } from './copilotChatHelpers';
+import { executeVirtualHandActions } from './copilotUIDriver';
 
 interface UseCopilotChatParams {
   isOpen: boolean;
@@ -254,6 +255,12 @@ export function useCopilotChat({
       }
       setIsLoading(true);
       setStreamStatus('Đang kết nối Quanta...');
+
+      // Bàn tay ảo Quanta: Kích hoạt tức thì thao tác giao diện thời gian thực (không chờ chat stream)
+      void executeVirtualHandActions({
+        userText: text,
+        currentScreen,
+      });
 
       const statusProgressTimer = setTimeout(() => {
         setStreamStatus((prev) => (prev === 'Đang kết nối Quanta...' ? 'Quanta đang phân tích ngữ cảnh...' : prev));

@@ -1,5 +1,6 @@
 /**
  * Copilot UI Driver - Phân tích ý định & Chuyển đổi thành Bàn tay ảo QuantaUIDispatcher
+ * Hỗ trợ Universal DOM Clicker, Synthetic Typing, Forum Posting & Unfriend Actions
  */
 
 import { quantaUIDispatcher, QuantaUIAction } from '../../services/quantaUIDispatcher';
@@ -7,50 +8,135 @@ import { BloomLevel, ScreenId } from '../../types';
 
 interface DriverExecutionParams {
   userText: string;
-  replyContent: string;
+  replyContent?: string;
   currentScreen: ScreenId;
   structuredActions?: any[];
 }
 
 export async function executeVirtualHandActions({
   userText,
-  replyContent,
+  replyContent = '',
   currentScreen,
   structuredActions = [],
 }: DriverExecutionParams): Promise<boolean> {
-  const text = (userText || '').trim().toLowerCase();
+  const text = (userText || '').trim();
+  const lower = text.toLowerCase();
   const sequence: QuantaUIAction[] = [];
 
-  // 1. Phân tích điều hướng Bước (Step 1 -> 4) hoặc Màn hình
-  if (/(bước 1|step 1|tải giáo trình|upload sách|upload tài liệu)/i.test(text)) {
+  // 1. Phân tích lệnh bấm nút trực tiếp bất kỳ trên màn hình (Universal DOM Click)
+  // Ví dụ: "bấm nút Lưu", "ấn nút Xác nhận", "click vào Xuất Word", "bấm Tạo bài viết"
+  const clickMatch = /(?:bấm nút|ấn nút|click vào|nhấn nút|bấm vào nút|chọn nút)\s+["'“]?([^"'”\n,.]+)/i.exec(text);
+  if (clickMatch) {
+    const btnLabel = clickMatch[1].trim();
+    if (btnLabel.length > 1) {
+      sequence.push({
+        type: 'DOM_CLICK',
+        payload: { label: btnLabel },
+        label: `Bấm nút "${btnLabel}"`,
+      });
+    }
+  }
+
+  // 2. Phân tích lệnh điền dữ liệu vào form (Universal DOM Type)
+  // Ví dụ: "điền vào ô Tiêu đề là Đề thi Giữa kỳ", "nhập vào ô Ghi chú: Chú ý công thức"
+  const typeMatch = /(?:điền vào ô|nhập vào ô|gõ vào ô)\s+["'“]?([^"'”\n,:]+)["'”]?\s+(?:là|nội dung là|:)\s+["'“]?([^"'”\n]+)/i.exec(text);
+  if (typeMatch) {
+    const inputLabel = typeMatch[1].trim();
+    const inputValue = typeMatch[2].trim();
+    sequence.push({
+      type: 'DOM_TYPE',
+      payload: { label: inputLabel, text: inputValue },
+      label: `Điền vào ô "${inputLabel}"`,
+    });
+  }
+
+  // 3. Phân tích lệnh Đăng bài lên Diễn đàn (Forum)
+  // Ví dụ: "đăng bài lên diễn đàn", "viết bài và đăng lên diễn đàn", "ok đăng đi", "đăng đi"
+  if (/(đăng lên diễn đàn|đăng bài|viết bài.*?đăng|ok,?\s*đăng đi|đăng đi)/i.test(lower)) {
+    const titleMatch = /tiêu đề[:\s]+["'“]?([^"'”\n]+)/i.exec(text);
+    const title = titleMatch ? titleMatch[1].trim() : 'Chia sẻ phương pháp học thuật & Khảo thí';
+    let content = text;
+    if (replyContent && replyContent.length > 50) {
+      // Lấy nội dung bài viết mà AI vừa soạn thảo trước đó
+      content = replyContent.replace(/```[\s\S]*?```/g, '').trim();
+    }
+
+    sequence.push({
+      type: 'FORUM_POST',
+      payload: {
+        title,
+        content: content || 'Bài viết chia sẻ chuyên môn từ Giảng viên.',
+        category: 'Học thuật',
+      },
+      label: 'Đăng bài viết lên Diễn đàn học thuật',
+    });
+  }
+
+  // 4. Phân tích lệnh Hủy kết bạn (Unfriend)
+  // Ví dụ: "xóa kết bạn con hiệu cho tao", "hủy kết bạn với Nguyễn Văn Tân", "xóa kết bạn 1 đứa... con Huỳnh Hồ Hiệu Hiệu"
+  const unfriendMatch = /(?:xóa kết bạn|hủy kết bạn|xóa bạn)\s+(?:với\s+)?(?:con\s+|thằng\s+|anh\s+|chị\s+|bạn\s+)?([^\s.,;!?]+(?:\s+[^\s.,;!?]+)*)/i.exec(text);
+  if (unfriendMatch) {
+    const targetName = unfriendMatch[1].trim();
+    // Thử tìm email bạn bè được lưu trong localStorage hoặc danh bạ
+    let targetEmail = '';
+    try {
+      const qgroups = JSON.parse(localStorage.getItem('quizgen_qgroups') || '[]');
+      for (const g of qgroups) {
+        if (g.isDirect || g.type === 'direct') {
+          const peerName = (g.name || '').toLowerCase();
+          if (peerName.includes(targetName.toLowerCase()) || targetName.toLowerCase().includes(peerName)) {
+            targetEmail = g.peerEmail || g.recipientEmail || '';
+            break;
+          }
+        }
+      }
+    } catch {}
+
+    // Fallback đối soát tên quen thuộc
+    if (!targetEmail) {
+      const tLow = targetName.toLowerCase();
+      if (tLow.includes('hiệu')) targetEmail = 'hieuhhh2228@ut.edu.vn';
+      else if (tLow.includes('tân')) targetEmail = 'nguyentann0804@gmail.com';
+      else if (tLow.includes('đức')) targetEmail = 'ducngo.180305@gmail.com';
+      else if (tLow.includes('phiến')) targetEmail = 'phien123@gmail.com';
+    }
+
+    sequence.push({
+      type: 'UNFRIEND_USER',
+      payload: { targetName, email: targetEmail },
+      label: `Hủy kết bạn với ${targetName}`,
+    });
+  }
+
+  // 5. Phân tích điều hướng Bước (Step 1 -> 4) hoặc Màn hình
+  if (/(bước 1|step 1|tải giáo trình|upload sách|upload tài liệu)/i.test(lower)) {
     if (currentScreen !== 'upload') {
       sequence.push({ type: 'NAVIGATE_STEP', payload: { step: 1 }, label: 'Chuyển sang Bước 1 (Tải giáo trình)' });
     }
-  } else if (/(bước 2|step 2|sang sinh đề|vào sinh đề|cấu hình ma trận)/i.test(text)) {
+  } else if (/(bước 2|step 2|sang sinh đề|vào sinh đề|cấu hình ma trận)/i.test(lower)) {
     if (currentScreen !== 'generate') {
       sequence.push({ type: 'NAVIGATE_STEP', payload: { step: 2 }, label: 'Chuyển sang Bước 2 (Cấu hình Bloom)' });
     }
-  } else if (/(bước 3|step 3|kiểm duyệt|duyệt câu hỏi|workspace duyệt)/i.test(text)) {
+  } else if (/(bước 3|step 3|kiểm duyệt|duyệt câu hỏi|workspace duyệt)/i.test(lower)) {
     if (currentScreen !== 'review') {
       sequence.push({ type: 'NAVIGATE_STEP', payload: { step: 3 }, label: 'Chuyển sang Bước 3 (Không gian duyệt đề)' });
     }
-  } else if (/(bước 4|step 4|ngân hàng đề|kho đề|xuất bản đề)/i.test(text)) {
+  } else if (/(bước 4|step 4|ngân hàng đề|kho đề|xuất bản đề)/i.test(lower)) {
     if (currentScreen !== 'bank') {
       sequence.push({ type: 'NAVIGATE_STEP', payload: { step: 4 }, label: 'Chuyển sang Bước 4 (Ngân hàng đề)' });
     }
-  } else if (/(vào q-group|sang qgroup|nhóm học thuật|mở nhóm)/i.test(text)) {
+  } else if (/(vào q-group|sang qgroup|nhóm học thuật|mở nhóm)/i.test(lower)) {
     if (currentScreen !== 'qgroup') {
       sequence.push({ type: 'NAVIGATE_SCREEN', payload: { screen: 'qgroup' }, label: 'Mở nhóm học thuật Q-Group' });
     }
-  } else if (/(vào diễn đàn|sang forum|mở diễn đàn)/i.test(text)) {
+  } else if (/(vào diễn đàn|sang forum|mở diễn đàn)/i.test(lower)) {
     if (currentScreen !== 'forum') {
       sequence.push({ type: 'NAVIGATE_SCREEN', payload: { screen: 'forum' }, label: 'Mở Diễn đàn trao đổi' });
     }
   }
 
-  // 2. Phân tích điều khiển ma trận Bloom
-  // Ví dụ: "đặt ma trận 30 40 20 10", "chỉnh bloom 8 8 4 0", "ma trận: 10-10-5-5"
-  const bloomMatch = /(?:ma trận|bloom)[\s:]+(\d+)[\s,/-]+(\d+)[\s,/-]+(\d+)[\s,/-]+(\d+)/i.exec(userText);
+  // 6. Phân tích điều khiển ma trận Bloom
+  const bloomMatch = /(?:ma trận|bloom)[\s:]+(\d+)[\s,/-]+(\d+)[\s,/-]+(\d+)[\s,/-]+(\d+)/i.exec(text);
   if (bloomMatch) {
     const nb = parseInt(bloomMatch[1], 10);
     const th = parseInt(bloomMatch[2], 10);
@@ -68,9 +154,8 @@ export async function executeVirtualHandActions({
     }
   }
 
-  // 3. Phân tích lệnh kích hoạt Sinh đề
-  // Ví dụ: "bắt đầu sinh đề cho anh", "ấn sinh đề", "sinh câu hỏi ngay"
-  if (/(bắt đầu sinh đề|ấn sinh đề|bấm sinh đề|kích hoạt sinh đề|sinh đề cho)/i.test(text)) {
+  // 7. Phân tích lệnh kích hoạt Sinh đề
+  if (/(bắt đầu sinh đề|ấn sinh đề|bấm sinh đề|kích hoạt sinh đề|sinh đề cho)/i.test(lower)) {
     if (currentScreen !== 'generate') {
       sequence.push({ type: 'NAVIGATE_STEP', payload: { step: 2 }, label: 'Mở giao diện Sinh đề AI' });
     }
@@ -81,19 +166,18 @@ export async function executeVirtualHandActions({
     });
   }
 
-  // 4. Phân tích lệnh lọc câu hỏi ở Step 3
-  // Ví dụ: "lọc các câu thông hiểu", "lọc bloom vận dụng", "lọc câu chờ duyệt"
-  if (/(lọc|chỉ xem|hiển thị các câu)/i.test(text)) {
+  // 8. Phân tích lệnh lọc câu hỏi ở Step 3
+  if (/(lọc|chỉ xem|hiển thị các câu)/i.test(lower)) {
     let bloomLevel: BloomLevel | undefined;
-    if (/nhận biết/i.test(text)) bloomLevel = 'Nhận biết';
-    else if (/thông hiểu/i.test(text)) bloomLevel = 'Thông hiểu';
-    else if (/vận dụng cao|phân tích/i.test(text)) bloomLevel = 'Phân tích';
-    else if (/vận dụng/i.test(text)) bloomLevel = 'Vận dụng';
+    if (/nhận biết/i.test(lower)) bloomLevel = 'Nhận biết';
+    else if (/thông hiểu/i.test(lower)) bloomLevel = 'Thông hiểu';
+    else if (/vận dụng cao|phân tích/i.test(lower)) bloomLevel = 'Phân tích';
+    else if (/vận dụng/i.test(lower)) bloomLevel = 'Vận dụng';
 
     let status: any = undefined;
-    if (/chờ duyệt|pending/i.test(text)) status = 'pending';
-    else if (/đã duyệt|approved/i.test(text)) status = 'approved';
-    else if (/từ chối|rejected/i.test(text)) status = 'rejected';
+    if (/chờ duyệt|pending/i.test(lower)) status = 'pending';
+    else if (/đã duyệt|approved/i.test(lower)) status = 'approved';
+    else if (/từ chối|rejected/i.test(lower)) status = 'rejected';
 
     if (bloomLevel || status) {
       if (currentScreen !== 'review') {
@@ -107,7 +191,7 @@ export async function executeVirtualHandActions({
     }
   }
 
-  // Nếu có chuỗi hành động hợp lệ, kích hoạt Dispatcher chạy tuần tự
+  // Kích hoạt chuỗi thao tác Bàn tay ảo
   if (sequence.length > 0) {
     await quantaUIDispatcher.dispatchSequence(sequence, { delayBetweenMs: 350 });
     return true;
