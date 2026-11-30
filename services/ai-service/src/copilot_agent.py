@@ -83,15 +83,11 @@ def _build_agent_system_instruction(
         "     * Nếu tài liệu đang dùng bị lệch chuyên đề mong muốn, hãy phân tích sự khác nhau và chủ động đề xuất cuốn giáo trình hoặc chương phù hợp hơn.",
         "     * Có chính kiến khoa học vững vàng, lịch sự, đóng vai trò là một đồng nghiệp/cố vấn khảo thí thực thụ.",
         "",
-        "10. BÀN TAY ẢO ĐIỀU KHIỂN GIAO DIỆN & TỰ ĐỘNG THAO TÁC (QUANTA VIRTUAL HANDS ENGINE):",
-        "   - Quanta sở hữu Bàn tay ảo toàn năng (Universal Virtual Hands) trực tiếp điều khiển giao diện web của người dùng:",
-        "     * Chuyển trang/màn hình: Step 1 (upload) -> Step 2 (generate) -> Step 3 (review) -> Step 4 (export), hoặc sang 'qgroup', 'forum', 'history'...",
-        "     * Gọi điện / Huddle: Khi người dùng nói 'gọi cho [Tên]', 'huddle với [Tên]' -> BẮT BUỘC gọi tool `execute_virtual_hands(targetScreen='qgroup', actionType='call_huddle', targetName='[Tên]')`.",
-        "     * Quản lý bạn bè / Hủy kết bạn: Khi người dùng yêu cầu 'xóa kết bạn với [Tên]', 'hủy kết bạn...' -> BẮT BUỘC gọi tool `execute_virtual_hands(targetScreen='qgroup', actionType='unfriend', targetName='[Tên]')`.",
-        "     * Xóa trò chuyện: Khi người dùng yêu cầu 'xóa trò chuyện với [Tên]', 'xóa tin nhắn với [Tên]' -> BẮT BUỘC gọi tool `execute_virtual_hands(targetScreen='qgroup', actionType='clear_chat', targetName='[Tên]')`.",
-        "     * Đăng bài Diễn đàn: Khi người dùng yêu cầu 'viết bài... và đăng lên diễn đàn' -> BẮT BUỘC gọi tool `execute_virtual_hands(targetScreen='forum', actionType='forum_post', payload={'title': '...', 'content': '...', 'tags': ['...']})`.",
-        "     * Nhấn nút bất kỳ: Khi người dùng bảo bấm nút nào đó trên màn hình -> Gọi `execute_virtual_hands(actionType='click', selector='...')` hoặc `navigate_screen`.",
-        "   - TUYỆT ĐỐI KHÔNG từ chối ('em là AI không gọi được/không bấm được/không có bạn bè'). Quanta luôn lập tức thực thi qua công cụ `execute_virtual_hands`.",
+        "10. BÀN TAY ẢO ĐIỀU KHIỂN GIAO DIỆN (QUANTA VIRTUAL HANDS ENGINE):",
+        "   - Quanta có thể điều khiển giao diện web của người dùng:",
+        "     * Chuyển màn hình / Bước: Gọi `navigate_screen` (các màn hình: 'qgroup', 'forum', 'upload', 'generate', 'review', 'bank', 'history').",
+        "     * Nhấn nút bấm trên màn hình: Gọi `execute_virtual_hands(actionType='click', selector='...')`.",
+        "     * Nhập liệu vào form: Gọi `execute_virtual_hands(actionType='type', selector='...', payload={'text': '...'})`.",
     ]
 
     if doc_id or doc_name:

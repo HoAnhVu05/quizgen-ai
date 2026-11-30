@@ -29,7 +29,6 @@ import { initials } from './qgroup/qgroupHelpers';
 import { openUserProfile } from '../utils/userProfileModalHelper';
 import { downloadFileSafely } from '../utils/fileDownloadHelper';
 import { saveUserAvatarSync } from '../utils/avatarHelper';
-import { useQuantaAction } from '../hooks/useQuantaAction';
 
 import { useQGroupSync } from './qgroup/useQGroupSync';
 import { useQGroupInvitations } from './qgroup/useQGroupInvitations';
@@ -463,69 +462,6 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
       }
     } catch {}
   }, [selectedGroupId, myEmail]);
-
-  // Quanta Bàn tay ảo: Đăng ký tương tác cuộc gọi Huddle và quản lý danh bạ
-  useQuantaAction('CALL_HUDDLE', async (payload) => {
-    const targetName = (payload?.targetName || payload?.name || '').trim().toLowerCase();
-    let match: QGroup | null = qgroups.find((g) => {
-      const info = resolveChatDisplayInfo(g, myEmail);
-      const name = (info.displayName || g.name || '').toLowerCase();
-      return name.includes(targetName) || (targetName && targetName.includes(name));
-    }) || null;
-    if (!match && qgroups.length > 0) {
-      match = activeGroup || qgroups[0];
-    }
-    if (match) {
-      setSelectedGroupId(match.id);
-      setShowMobileChat(true);
-      markGroupAsRead(match.id);
-      setTimeout(() => {
-        huddle.handleOpenHuddleWithAudioPrime();
-      }, 350);
-      onShowToast?.('info', 'Quanta Bàn tay ảo', `Đang kết nối đàm thoại Huddle với ${match.name || 'bạn bè'}...`);
-    } else {
-      onShowToast?.('warning', 'Quanta Bàn tay ảo', `Không tìm thấy bạn bè "${targetName}" trong danh bạ Q-Group.`);
-    }
-  }, [qgroups, activeGroup, myEmail, huddle.handleOpenHuddleWithAudioPrime, onShowToast]);
-
-  useQuantaAction('CLEAR_CHAT', async (payload) => {
-    const targetName = (payload?.targetName || payload?.name || '').trim().toLowerCase();
-    let match: QGroup | null = qgroups.find((g) => {
-      const info = resolveChatDisplayInfo(g, myEmail);
-      const name = (info.displayName || g.name || '').toLowerCase();
-      return name.includes(targetName) || (targetName && targetName.includes(name));
-    }) || null;
-    if (!match && activeGroup) match = activeGroup;
-    if (match) {
-      setSelectedGroupId(match.id);
-      setShowMobileChat(true);
-      await management.handleDeleteChat(match);
-      onShowToast?.('success', 'Quanta Bàn tay ảo', `Đã xóa lịch sử trò chuyện với ${match.name || 'bạn bè'}.`);
-    } else {
-      onShowToast?.('warning', 'Quanta Bàn tay ảo', `Không tìm thấy cuộc trò chuyện để xóa.`);
-    }
-  }, [qgroups, activeGroup, myEmail, management.handleDeleteChat, onShowToast]);
-
-  useQuantaAction('UNFRIEND_USER', async (payload) => {
-    const targetName = (payload?.targetName || payload?.name || '').trim().toLowerCase();
-    let targetEmail = payload?.email || payload?.friendEmail || '';
-    let displayName = targetName;
-    if (!targetEmail) {
-      const match = qgroups.find((g) => {
-        const info = resolveChatDisplayInfo(g, myEmail);
-        const name = (info.displayName || g.name || '').toLowerCase();
-        return name.includes(targetName) || (targetName && targetName.includes(name));
-      });
-      if (match) {
-        const info = resolveChatDisplayInfo(match, myEmail);
-        targetEmail = info.partnerEmail || '';
-        displayName = info.displayName || targetName;
-      }
-    }
-    if (targetEmail) {
-      await management.handleUnfriend(targetEmail, displayName);
-    }
-  }, [qgroups, myEmail, management.handleUnfriend]);
 
   useEffect(() => {
     if (!selectedGroupId) return;

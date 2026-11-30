@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ScreenId, Question } from '../../types';
 import { quantaUIDispatcher, QuantaIntervention } from '../../services/quantaUIDispatcher';
-import apiClient, { API_BASE } from '../../services/apiClient';
 import { Sparkles, Loader2, Square, Play, Hand, HelpCircle } from 'lucide-react';
 
 interface QuantaUIBridgeProps {
@@ -80,66 +79,11 @@ export const QuantaUIBridge: React.FC<QuantaUIBridgeProps> = ({
       }
     });
 
-    // Hành động: Đăng bài viết lên Diễn đàn (Forum)
-    const unregForumPost = quantaUIDispatcher.register('FORUM_POST', async (payload) => {
-      try {
-        const title = payload?.title || 'Chia sẻ học thuật từ Giảng viên';
-        const content = payload?.content || '';
-        const category = payload?.category || 'Chung';
-
-        const res = await apiClient.fetch(`${API_BASE}/documents/forum/posts`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ title, content, category }),
-        });
-
-        if (res.ok) {
-          setCurrentScreen('forum');
-          onShowToast?.('success', 'Quanta Đăng bài', 'Đã đăng bài viết thành công lên Diễn đàn học thuật!');
-        } else {
-          onShowToast?.('warning', 'Diễn đàn', 'Không thể hoàn tất đăng bài, đang mở giao diện Diễn đàn để Thầy kiểm tra.');
-          setCurrentScreen('forum');
-        }
-      } catch (err) {
-        console.error('[QuantaBridge] Lỗi đăng bài diễn đàn:', err);
-        setCurrentScreen('forum');
-      }
-    });
-
-    // Hành động: Hủy kết bạn (Unfriend)
-    const unregUnfriend = quantaUIDispatcher.register('UNFRIEND_USER', async (payload) => {
-      try {
-        const targetEmail = payload?.email || payload?.friendEmail || '';
-        const targetName = payload?.name || payload?.targetName || 'người dùng';
-
-        if (!targetEmail) {
-          onShowToast?.('warning', 'Quanta Bạn bè', `Chưa xác định được email của ${targetName} để hủy kết bạn.`);
-          return;
-        }
-
-        const res = await apiClient.fetch(`${API_BASE}/documents/friends/unfriend`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ friendEmail: targetEmail }),
-        });
-
-        if (res.ok) {
-          onShowToast?.('success', 'Quanta Bạn bè', `Đã hủy kết bạn thành công với ${targetName} (${targetEmail}).`);
-        } else {
-          onShowToast?.('warning', 'Quanta Bạn bè', `Không thể thực thi hủy kết bạn với ${targetName}.`);
-        }
-      } catch (err) {
-        console.error('[QuantaBridge] Lỗi hủy kết bạn:', err);
-      }
-    });
-
     return () => {
       unregNavScreen();
       unregNavStep();
       unregToast();
       unregSetQuestions();
-      unregForumPost();
-      unregUnfriend();
     };
   }, [setCurrentScreen, onShowToast, setQuestions]);
 

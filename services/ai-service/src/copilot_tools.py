@@ -288,25 +288,17 @@ def get_copilot_tool_declarations() -> genai.protos.Tool:
             name="execute_virtual_hands",
             description=(
                 "KÍCH HOẠT BÀN TAY ẢO ĐIỀU KHIỂN GIAO DIỆN (Quanta Virtual Hands). "
-                "BẮT BUỘC DÙNG TOOL NÀY khi người dùng yêu cầu thực hiện bất kỳ thao tác thực tế nào trên web: "
-                "gọi điện / gọi Huddle cho ai đó ('gọi cho Hiệu', 'huddle với Tân'), "
-                "xóa kết bạn ('xóa kết bạn con Hiệu', 'hủy kết bạn với X'), "
-                "xóa trò chuyện ('xóa trò chuyện với Đức'), "
-                "đăng bài viết lên diễn đàn ('viết bài... và đăng lên diễn đàn', 'ok đăng đi'), "
-                "bấm bất kỳ nút bấm nào, điền form, chuyển màn hình, chỉnh ma trận Bloom, hoặc lọc câu hỏi. "
-                "Bàn tay ảo sẽ tự động chuyển đúng màn hình và kích hoạt thao tác trực tiếp trên giao diện người dùng."
+                "Điều khiển trực tiếp giao diện ứng dụng web của người dùng: "
+                "bấm nút bấm trên màn hình (click), nhập liệu vào ô form (type), chuyển bước (navigate)."
             ),
             parameters=_obj(
                 {
                     "targetScreen": _s("Mã màn hình cần thao tác: 'qgroup', 'forum', 'upload', 'generate', 'review', 'bank', 'support', 'dashboard'"),
-                    "intentSummary": _s("Tóm tắt hành động hiển thị cho người dùng trên thanh HUD (vd: 'Gọi Huddle cho bạn Hiệu', 'Hủy kết bạn với Huỳnh Hồ Hiệu Hiệu', 'Đăng bài lên Diễn đàn học thuật')"),
-                    "actionType": _s("Loại hành vi cốt lõi: 'call_huddle', 'unfriend', 'clear_chat', 'post_forum', 'navigate', 'click', 'type', 'set_bloom', 'filter'"),
-                    "targetName": _s("Tên người bạn, tên nút, hoặc đối tượng cần tác động (vd: 'Hiệu', 'Đức', 'Tạo bài viết', 'Đăng bài')"),
+                    "intentSummary": _s("Tóm tắt hành động hiển thị cho người dùng trên thanh HUD (vd: 'Bấm nút Tạo bài viết', 'Điền vào ô Tiêu đề')"),
+                    "actionType": _s("Loại hành vi cốt lõi: 'click', 'type', 'navigate'"),
+                    "targetName": _s("Tên nhãn của nút bấm, selector, hoặc ô nhập liệu"),
                     "payload": _obj({
-                        "title": _s("Tiêu đề bài viết (nếu đăng bài diễn đàn)"),
-                        "content": _s("Nội dung bài viết (nếu đăng bài diễn đàn)"),
-                        "email": _s("Email bạn bè nếu có (nếu hủy kết bạn)"),
-                        "value": _s("Giá trị cần điền vào ô (nếu nhập liệu)"),
+                        "text": _s("Nội dung văn bản cần điền (nếu actionType là 'type')"),
                     }),
                 },
                 required=["targetScreen", "intentSummary", "actionType"],
