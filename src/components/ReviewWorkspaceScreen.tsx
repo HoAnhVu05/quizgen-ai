@@ -279,18 +279,81 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
 
   useEffect(() => {
     if (activeQuestion) {
-      setEditStem(activeQuestion.question);
-      setEditOptions(activeQuestion.options.map((o) => ({ ...o })));
-      setEditCorrectId(activeQuestion.correctAnswerId);
-      setEditExplanation(activeQuestion.explanation);
-      setEditBloom(activeQuestion.bloomLevel);
-      setEditHasImage(!!activeQuestion.hasImage);
-      setEditImageUrl(activeQuestion.imageUrl || '');
-      setEditImageCaption(activeQuestion.imageCaption || '');
-      setIsEditing(false);
+      let stem = activeQuestion.question;
+      let opts = activeQuestion.options.map((o) => ({ ...o }));
+      let correctId = activeQuestion.correctAnswerId;
+      let expl = activeQuestion.explanation;
+      let bloom = activeQuestion.bloomLevel;
+      let hasImg = !!activeQuestion.hasImage;
+      let imgUrl = activeQuestion.imageUrl || '';
+      let imgCap = activeQuestion.imageCaption || '';
+      let restoredDraft = false;
+
+      // Kiểm tra và tự động khôi phục bản nháp chưa lưu (phục hồi khi máy tắt đột ngột)
+      try {
+        const savedDraftStr = localStorage.getItem(`quizgen_draft_q_${activeQuestion.id}`);
+        if (savedDraftStr) {
+          const draft = JSON.parse(savedDraftStr);
+          if (
+            draft &&
+            draft.stem &&
+            (draft.stem !== activeQuestion.question || draft.correctId !== activeQuestion.correctAnswerId)
+          ) {
+            stem = draft.stem;
+            if (Array.isArray(draft.options)) opts = draft.options;
+            if (draft.correctId) correctId = draft.correctId;
+            if (draft.explanation !== undefined) expl = draft.explanation;
+            if (draft.bloom) bloom = draft.bloom;
+            if (draft.hasImage !== undefined) hasImg = draft.hasImage;
+            if (draft.imageUrl !== undefined) imgUrl = draft.imageUrl;
+            if (draft.imageCaption !== undefined) imgCap = draft.imageCaption;
+            restoredDraft = true;
+          }
+        }
+      } catch {}
+
+      setEditStem(stem);
+      setEditOptions(opts);
+      setEditCorrectId(correctId);
+      setEditExplanation(expl);
+      setEditBloom(bloom);
+      setEditHasImage(hasImg);
+      setEditImageUrl(imgUrl);
+      setEditImageCaption(imgCap);
+      setIsEditing(restoredDraft);
+      if (restoredDraft) {
+        onShowToast?.(
+          'info',
+          'Khôi phục bản nháp tự động',
+          'Đã tự động khôi phục nội dung câu hỏi Thầy/Cô đang chỉnh sửa dở dang trước đó.'
+        );
+      }
       onSelectQuestion?.(activeQuestion);
     }
   }, [activeQuestion?.id, onSelectQuestion]);
+
+  // Tự động lưu nháp khi đang gõ chỉnh sửa câu hỏi (Auto-save in-progress edit draft)
+  useEffect(() => {
+    if (isEditing && activeQuestion?.id) {
+      const timer = setTimeout(() => {
+        try {
+          const draft = {
+            stem: editStem,
+            options: editOptions,
+            correctId: editCorrectId,
+            explanation: editExplanation,
+            bloom: editBloom,
+            hasImage: editHasImage,
+            imageUrl: editImageUrl,
+            imageCaption: editImageCaption,
+            updatedAt: Date.now(),
+          };
+          localStorage.setItem(`quizgen_draft_q_${activeQuestion.id}`, JSON.stringify(draft));
+        } catch {}
+      }, 500);
+      return () => clearTimeout(timer);
+    }
+  }, [isEditing, activeQuestion?.id, editStem, editOptions, editCorrectId, editExplanation, editBloom, editHasImage, editImageUrl, editImageCaption]);
 
   const handleStatusChange = useCallback(
     (status: QuestionStatus) => {
@@ -439,6 +502,9 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
       imageCaption: editHasImage ? editImageCaption : undefined,
       hasFormula,
     });
+    try {
+      localStorage.removeItem(`quizgen_draft_q_${activeQuestion.id}`);
+    } catch {}
     setIsEditing(false);
     onShowToast('info', 'Đã lưu chỉnh sửa', 'Nội dung câu hỏi, công thức và hình ảnh minh họa đã được cập nhật.');
   };
@@ -724,6 +790,10 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                     Sơ đồ minh họa
                   </span>
                 )}
+                <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-medium shadow-2xs">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  <span>Tự động lưu nháp</span>
+                </div>
               </div>
 
               <div className="flex items-center gap-1.5">

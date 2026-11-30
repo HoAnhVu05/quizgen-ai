@@ -43,6 +43,7 @@ import {
   Camera,
   Upload,
   Trash2,
+  Laptop,
 } from 'lucide-react';
 import { ScreenId, UserProfile, UserRole } from '../types';
 import { apiClient, API_BASE } from '../services/apiClient';
@@ -201,8 +202,28 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const [orderFilterTab, setOrderFilterTab] = useState<'all' | 'completed' | 'expired'>('all');
   const [userSub, setUserSub] = useState<any>(null);
   const [loadingBilling, setLoadingBilling] = useState(false);
+  const [isRevokingSessions, setIsRevokingSessions] = useState(false);
   const [isWorkflowExpanded, setIsWorkflowExpanded] = useState<boolean>(true);
   const avatarFileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleRevokeOtherSessions = async () => {
+    if (
+      !window.confirm(
+        'Xác nhận đăng xuất khỏi tất cả các thiết bị khác?\n\nPhiên làm việc trên thiết bị hiện tại sẽ tiếp tục được duy trì, toàn bộ phiên đăng nhập trên các máy tính hoặc thiết bị khác sẽ bị thu hồi ngay lập tức.'
+      )
+    ) {
+      return;
+    }
+    setIsRevokingSessions(true);
+    try {
+      const res = await apiClient.revokeOtherSessions();
+      alert(res.message || 'Đã đăng xuất thành công khỏi tất cả các thiết bị khác.');
+    } catch (err: any) {
+      alert(err.message || 'Không thể đăng xuất các thiết bị khác.');
+    } finally {
+      setIsRevokingSessions(false);
+    }
+  };
 
   const handleAvatarFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -1136,6 +1157,37 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         placeholder="VD: Giảng viên có hơn 8 năm nghiên cứu và giảng dạy chuyên ngành Kỹ thuật Phần mềm và Trí tuệ Nhân tạo..."
                         className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 focus:border-[#008689] focus:ring-1 focus:ring-[#008689] text-xs text-slate-900 outline-none resize-none"
                       />
+                    </div>
+
+                    {/* Security & Remote Session Management */}
+                    <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <Laptop className="w-4 h-4 text-indigo-600" />
+                          <span className="text-xs font-bold text-slate-800">Bảo mật &amp; Quản lý phiên đăng nhập</span>
+                        </div>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 flex items-center gap-1">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                          Phiên này an toàn
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-500 leading-relaxed">
+                        Nếu Thầy/Cô quên đăng xuất tại máy tính phòng thi, thư viện hoặc thiết bị công cộng, hãy bấm nút bên dưới để thu hồi quyền truy cập từ xa.
+                      </p>
+                      <div className="pt-1 flex items-center justify-between border-t border-slate-200/60">
+                        <span className="text-[10px] text-slate-400">
+                          Phiên hiện tại vẫn duy trì
+                        </span>
+                        <button
+                          type="button"
+                          onClick={handleRevokeOtherSessions}
+                          disabled={isRevokingSessions}
+                          className="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-white hover:bg-rose-50 text-rose-700 hover:text-rose-800 border border-rose-200 hover:border-rose-300 shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          <LogOut className="w-3.5 h-3.5 text-rose-600" />
+                          <span>{isRevokingSessions ? 'Đang xử lý...' : 'Đăng xuất khỏi tất cả các thiết bị khác'}</span>
+                        </button>
+                      </div>
                     </div>
                   </div>
 

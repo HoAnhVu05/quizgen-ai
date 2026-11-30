@@ -414,6 +414,19 @@ const AppContent: React.FC = () => {
     } catch {}
   }, []);
 
+  // ─── Tự động lưu nháp toàn bộ câu hỏi (Auto-Save Questions Draft) ─────────
+  useEffect(() => {
+    if (questions && questions.length > 0) {
+      try {
+        localStorage.setItem('quizgen_questions', JSON.stringify(questions));
+        localStorage.setItem('quizgen_pending_review_questions', JSON.stringify(questions));
+        localStorage.setItem('quizgen_questions_last_saved', Date.now().toString());
+      } catch (e) {
+        console.warn('[Auto-Save] Lỗi lưu nháp câu hỏi vào localStorage:', e);
+      }
+    }
+  }, [questions]);
+
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const API_BASE = (import.meta as any).env?.VITE_API_BASE_URL || '/api/v1';

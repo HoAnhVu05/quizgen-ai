@@ -120,6 +120,20 @@ class ApiClient {
     }
   }
 
+  public async revokeOtherSessions(): Promise<{ status: string; revoked_count: number; message: string }> {
+    const refreshToken = this.getRefreshToken();
+    const res = await this.fetch(`${API_BASE}/auth/revoke-other-sessions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refresh_token: refreshToken || '' }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || 'Không thể đăng xuất các thiết bị khác.');
+    }
+    return await res.json();
+  }
+
   public onAuthExpired(callback: () => void): () => void {
     this.onAuthExpiredListeners.push(callback);
     return () => {

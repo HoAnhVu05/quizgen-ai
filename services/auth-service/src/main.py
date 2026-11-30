@@ -560,6 +560,73 @@ def logout(
     return {"status": "success", "message": "Đăng xuất thành công, toàn bộ token đã bị thu hồi."}
 
 
+@app.post("/revoke-other-sessions")
+def revoke_other_sessions(
+    req: Optional[RefreshTokenRequest] = None,
+    token: Optional[str] = Depends(oauth2_scheme),
+    authorization: Optional[str] = Header(None),
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+    db: Session = Depends(get_db)
+):
+    """Đăng xuất khỏi tất cả các thiết bị khác:
+    Thu hồi toàn bộ Refresh Token khác của người dùng trong CSDL và Redis Blacklist,
+    giữ lại phiên làm việc hiện tại trên thiết bị đang sử dụng.
+    """
+    raw_token = token
+    if not raw_token and authorization:
+        auth_str = authorization.strip()
+        if auth_str.lower().startswith("bearer "):
+            raw_token = auth_str[7:].strip()
+        else:
+            raw_token = auth_str
+
+    user = None
+    if raw_token and not raw_token.startswith("mock-jwt-"):
+        try:
+            payload = jwt.decode(raw_token, SECRET_KEY, algorithms=[ALGORITHM])
+            email = payload.get("sub") or payload.get("email")
+            uid = payload.get("id") or payload.get("user_id")
+            if email:
+                user = db.execute(select(UserDB).filter(func.lower(UserDB.email) == email.strip().lower())).scalar_one_or_none()
+            if not user and uid:
+                user = db.execute(select(UserDB).filter_by(id=uid)).scalar_one_or_none()
+        except Exception:
+            pass
+
+    if not user and x_user_email and x_user_email.strip():
+        user = db.execute(select(UserDB).filter(func.lower(UserDB.email) == x_user_email.strip().lower())).scalar_one_or_none()
+
+    if not user and x_user_id and x_user_id.strip():
+        user = db.execute(select(UserDB).filter_by(id=x_user_id.strip())).scalar_one_or_none()
+
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Không tìm thấy phiên người dùng hợp lệ để thực hiện thao tác."
+        )
+
+    current_rf_hash = None
+    if req and req.refresh_token:
+        current_rf_hash = hashlib.sha256(req.refresh_token.encode()).hexdigest()
+
+    all_tokens = db.execute(select(UserTokenDB).filter_by(user_id=user.id, revoked=False)).scalars().all()
+    revoked_count = 0
+    for tok in all_tokens:
+        if current_rf_hash and tok.token_hash == current_rf_hash:
+            continue
+        tok.revoked = True
+        cache.revoke_token(tok.token_hash, ttl=REFRESH_TOKEN_EXPIRE_DAYS * 86400)
+        revoked_count += 1
+
+    db.commit()
+    return {
+        "status": "success",
+        "revoked_count": revoked_count,
+        "message": f"Đã đăng xuất thành công khỏi {revoked_count} thiết bị khác. Phiên hiện tại vẫn được duy trì an toàn."
+    }
+
+
 @app.get("/me", response_model=LecturerResponse)
 def get_me(
     token: Optional[str] = Depends(oauth2_scheme),

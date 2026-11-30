@@ -21,8 +21,11 @@ import {
   Camera,
   Upload,
   Trash2,
+  Laptop,
+  LogOut,
 } from 'lucide-react';
 import { UserProfile } from '../types';
+import apiClient from '../services/apiClient';
 import { UserAvatar } from './common/UserAvatar';
 
 interface UserProfileModalProps {
@@ -69,7 +72,35 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   const [draftBio, setDraftBio] = useState('');
   const [draftAvatarUrl, setDraftAvatarUrl] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isRevokingSessions, setIsRevokingSessions] = useState(false);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
+
+  const handleRevokeOtherSessions = async () => {
+    if (
+      !window.confirm(
+        'Xác nhận đăng xuất khỏi tất cả các thiết bị khác?\n\nPhiên làm việc trên thiết bị hiện tại sẽ tiếp tục được duy trì, toàn bộ phiên đăng nhập trên các máy tính hoặc thiết bị khác sẽ bị thu hồi ngay lập tức.'
+      )
+    ) {
+      return;
+    }
+    setIsRevokingSessions(true);
+    try {
+      const res = await apiClient.revokeOtherSessions();
+      onShowToast(
+        'success',
+        'Đã đăng xuất các thiết bị khác',
+        res.message || 'Toàn bộ phiên làm việc khác đã được thu hồi an toàn.'
+      );
+    } catch (err: any) {
+      onShowToast(
+        'error',
+        'Lỗi đăng xuất từ xa',
+        err.message || 'Không thể đăng xuất các thiết bị khác.'
+      );
+    } finally {
+      setIsRevokingSessions(false);
+    }
+  };
 
   useEffect(() => {
     if (currentUser) {
@@ -640,6 +671,37 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     <span>Đã kích hoạt bảo vệ</span>
                   </p>
+                </div>
+              </div>
+
+              {/* Quản lý phiên đăng nhập & Thiết bị */}
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Laptop className="w-5 h-5 text-indigo-600" />
+                    <span className="text-xs font-bold text-slate-800">Quản lý phiên đăng nhập &amp; Thiết bị</span>
+                  </div>
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                    Thiết bị này đang hoạt động
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Nếu Thầy/Cô từng đăng nhập tài khoản tại máy tính trường, thư viện hoặc thiết bị công cộng và quên đăng xuất, Thầy/Cô có thể thu hồi quyền truy cập từ xa để bảo vệ đề thi.
+                </p>
+                <div className="pt-1 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-t border-slate-200/60">
+                  <span className="text-[11px] text-slate-500">
+                    Phiên hiện tại trên máy này vẫn được duy trì an toàn.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleRevokeOtherSessions}
+                    disabled={isRevokingSessions}
+                    className="px-3.5 py-2 rounded-xl text-xs font-bold bg-white hover:bg-rose-50 text-rose-700 hover:text-rose-800 border border-rose-200 hover:border-rose-300 shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50 self-end sm:self-auto"
+                  >
+                    <LogOut className="w-3.5 h-3.5 text-rose-600" />
+                    <span>{isRevokingSessions ? 'Đang xử lý...' : 'Đăng xuất khỏi tất cả các thiết bị khác'}</span>
+                  </button>
                 </div>
               </div>
             </div>
