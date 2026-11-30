@@ -33,6 +33,7 @@ ACTION_TOOLS = {
     "export_questions_docx",
     "prepare_support_ticket",
     "navigate_screen",
+    "execute_virtual_hands",
 }
 
 TOOL_STATUS_LABELS: Dict[str, str] = {
@@ -53,6 +54,7 @@ TOOL_STATUS_LABELS: Dict[str, str] = {
     "get_user_plan_and_quota": "Đang kiểm tra gói cước & hạn mức...",
     "get_qgroup_and_forum_summary": "Đang kiểm tra hoạt động Q-Group & Diễn đàn...",
     "navigate_screen": "Đang chuẩn bị điều hướng màn hình...",
+    "execute_virtual_hands": "Quanta Bàn tay ảo đang điều khiển giao diện...",
 }
 
 
@@ -280,6 +282,34 @@ def get_copilot_tool_declarations() -> genai.protos.Tool:
                     "label": _s("Nhãn hiển thị trên nút bấm"),
                 },
                 required=["targetScreen", "label"],
+            ),
+        ),
+        FuncDecl(
+            name="execute_virtual_hands",
+            description=(
+                "KÍCH HOẠT BÀN TAY ẢO ĐIỀU KHIỂN GIAO DIỆN (Quanta Virtual Hands). "
+                "BẮT BUỘC DÙNG TOOL NÀY khi người dùng yêu cầu thực hiện bất kỳ thao tác thực tế nào trên web: "
+                "gọi điện / gọi Huddle cho ai đó ('gọi cho Hiệu', 'huddle với Tân'), "
+                "xóa kết bạn ('xóa kết bạn con Hiệu', 'hủy kết bạn với X'), "
+                "xóa trò chuyện ('xóa trò chuyện với Đức'), "
+                "đăng bài viết lên diễn đàn ('viết bài... và đăng lên diễn đàn', 'ok đăng đi'), "
+                "bấm bất kỳ nút bấm nào, điền form, chuyển màn hình, chỉnh ma trận Bloom, hoặc lọc câu hỏi. "
+                "Bàn tay ảo sẽ tự động chuyển đúng màn hình và kích hoạt thao tác trực tiếp trên giao diện người dùng."
+            ),
+            parameters=_obj(
+                {
+                    "targetScreen": _s("Mã màn hình cần thao tác: 'qgroup', 'forum', 'upload', 'generate', 'review', 'bank', 'support', 'dashboard'"),
+                    "intentSummary": _s("Tóm tắt hành động hiển thị cho người dùng trên thanh HUD (vd: 'Gọi Huddle cho bạn Hiệu', 'Hủy kết bạn với Huỳnh Hồ Hiệu Hiệu', 'Đăng bài lên Diễn đàn học thuật')"),
+                    "actionType": _s("Loại hành vi cốt lõi: 'call_huddle', 'unfriend', 'clear_chat', 'post_forum', 'navigate', 'click', 'type', 'set_bloom', 'filter'"),
+                    "targetName": _s("Tên người bạn, tên nút, hoặc đối tượng cần tác động (vd: 'Hiệu', 'Đức', 'Tạo bài viết', 'Đăng bài')"),
+                    "payload": _obj({
+                        "title": _s("Tiêu đề bài viết (nếu đăng bài diễn đàn)"),
+                        "content": _s("Nội dung bài viết (nếu đăng bài diễn đàn)"),
+                        "email": _s("Email bạn bè nếu có (nếu hủy kết bạn)"),
+                        "value": _s("Giá trị cần điền vào ô (nếu nhập liệu)"),
+                    }),
+                },
+                required=["targetScreen", "intentSummary", "actionType"],
             ),
         ),
     ]

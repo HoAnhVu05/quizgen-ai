@@ -270,7 +270,17 @@ class QuantaUIDispatcher {
         options.onProgress?.(i + 1, actions.length);
         this.notifyExecuting(true, act.label || `Quanta đang thao tác: ${act.type}...`);
 
-        const handlers = this.handlers.get(act.type);
+        let handlers = this.handlers.get(act.type);
+        if (!handlers || handlers.size === 0) {
+          // Chờ tối đa 800ms phòng trường hợp màn hình vừa điều hướng đang mount handler
+          for (let retry = 0; retry < 8; retry++) {
+            await new Promise((r) => setTimeout(r, 100));
+            if (this.isAborted || this.isPaused) break;
+            handlers = this.handlers.get(act.type);
+            if (handlers && handlers.size > 0) break;
+          }
+        }
+
         if (handlers && handlers.size > 0) {
           for (const handler of Array.from(handlers)) {
             try {

@@ -13,6 +13,12 @@ interface DriverExecutionParams {
   structuredActions?: any[];
 }
 
+function cleanTargetName(rawName: string): string {
+  return rawName
+    .replace(/(?:dc chưa|được chưa|chưa|cho tao|cho tôi|cho mình|hộ anh|hộ em|giúp anh|giúp em|nhé|nha|với|nhanh|ngay|luôn)$/gi, '')
+    .trim();
+}
+
 export async function executeVirtualHandActions({
   userText,
   replyContent = '',
@@ -22,6 +28,61 @@ export async function executeVirtualHandActions({
   const text = (userText || '').trim();
   const lower = text.toLowerCase();
   const sequence: QuantaUIAction[] = [];
+
+  // 0. Xử lý Structured Actions phát ra trực tiếp từ Tool Execution của Backend (execute_virtual_hands, navigate_screen)
+  for (const act of structuredActions) {
+    if (act.type === 'virtual_hands' && act.data) {
+      const data = act.data as any;
+      const targetScreen = data.targetScreen;
+      const actionType = data.actionType;
+      const targetName = cleanTargetName(data.targetName || '');
+      const payload = data.payload || {};
+
+      if (targetScreen && targetScreen !== currentScreen) {
+        sequence.push({
+          type: 'NAVIGATE_SCREEN',
+          payload: { screen: targetScreen },
+          label: `Chuyển sang màn hình ${targetScreen}`,
+        });
+      }
+
+      if (actionType === 'call_huddle') {
+        sequence.push({
+          type: 'CALL_HUDDLE',
+          payload: { targetName, ...payload },
+          label: `Gọi Huddle cho ${targetName || 'bạn bè'}`,
+        });
+      } else if (actionType === 'clear_chat') {
+        sequence.push({
+          type: 'CLEAR_CHAT',
+          payload: { targetName, ...payload },
+          label: `Xóa lịch sử trò chuyện với ${targetName || 'bạn bè'}`,
+        });
+      } else if (actionType === 'unfriend') {
+        sequence.push({
+          type: 'UNFRIEND_USER',
+          payload: { targetName, ...payload },
+          label: `Hủy kết bạn với ${targetName}`,
+        });
+      } else if (actionType === 'forum_post') {
+        sequence.push({
+          type: 'FORUM_POST',
+          payload: {
+            title: payload.title || 'Chia sẻ phương pháp học thuật & Khảo thí',
+            content: payload.content || replyContent,
+            category: payload.category || 'Học thuật',
+          },
+          label: 'Đăng bài lên Diễn đàn',
+        });
+      } else if (actionType === 'click') {
+        sequence.push({
+          type: 'DOM_CLICK',
+          payload: { label: data.selector || targetName || payload.label },
+          label: `Bấm phần tử "${data.selector || targetName || payload.label}"`,
+        });
+      }
+    }
+  }
 
   // 1. Phân tích lệnh bấm nút trực tiếp bất kỳ trên màn hình (Universal DOM Click)
   // Ví dụ: "bấm nút Lưu", "ấn nút Xác nhận", "click vào Xuất Word", "bấm Tạo bài viết"
@@ -72,11 +133,41 @@ export async function executeVirtualHandActions({
     });
   }
 
-  // 4. Phân tích lệnh Hủy kết bạn (Unfriend)
+  // 4. Phân tích lệnh Gọi điện / Huddle Q-Group
+  // Ví dụ: "gọi cho Hiệu", "gọi điện cho Hiệu", "huddle với Huỳnh Hồ Hiệu Hiệu", "gọi huddle cho đức"
+  const callMatch = /(?:gọi cho|gọi điện cho|huddle với|gọi huddle cho)\s+(?:con\s+|thằng\s+|anh\s+|chị\s+|bạn\s+)?([^\s.,;!?]+(?:\s+[^\s.,;!?]+)*)/i.exec(text);
+  if (callMatch) {
+    const targetName = cleanTargetName(callMatch[1]);
+    if (currentScreen !== 'qgroup') {
+      sequence.push({ type: 'NAVIGATE_SCREEN', payload: { screen: 'qgroup' }, label: 'Mở nhóm học thuật Q-Group' });
+    }
+    sequence.push({
+      type: 'CALL_HUDDLE',
+      payload: { targetName },
+      label: `Kết nối cuộc gọi Huddle với ${targetName}`,
+    });
+  }
+
+  // 5. Phân tích lệnh Xóa trò chuyện Q-Group
+  // Ví dụ: "xóa trò chuyện với đức", "xóa tin nhắn với Huỳnh Hồ Hiệu Hiệu"
+  const clearChatMatch = /(?:xóa trò chuyện|xóa tin nhắn|xóa cuộc trò chuyện|xóa chat)\s+(?:với\s+)?(?:con\s+|thằng\s+|anh\s+|chị\s+|bạn\s+)?([^\s.,;!?]+(?:\s+[^\s.,;!?]+)*)/i.exec(text);
+  if (clearChatMatch) {
+    const targetName = cleanTargetName(clearChatMatch[1]);
+    if (currentScreen !== 'qgroup') {
+      sequence.push({ type: 'NAVIGATE_SCREEN', payload: { screen: 'qgroup' }, label: 'Mở nhóm học thuật Q-Group' });
+    }
+    sequence.push({
+      type: 'CLEAR_CHAT',
+      payload: { targetName },
+      label: `Xóa lịch sử trò chuyện với ${targetName}`,
+    });
+  }
+
+  // 6. Phân tích lệnh Hủy kết bạn (Unfriend)
   // Ví dụ: "xóa kết bạn con hiệu cho tao", "hủy kết bạn với Nguyễn Văn Tân", "xóa kết bạn 1 đứa... con Huỳnh Hồ Hiệu Hiệu"
   const unfriendMatch = /(?:xóa kết bạn|hủy kết bạn|xóa bạn)\s+(?:với\s+)?(?:con\s+|thằng\s+|anh\s+|chị\s+|bạn\s+)?([^\s.,;!?]+(?:\s+[^\s.,;!?]+)*)/i.exec(text);
   if (unfriendMatch) {
-    const targetName = unfriendMatch[1].trim();
+    const targetName = cleanTargetName(unfriendMatch[1]);
     // Thử tìm email bạn bè được lưu trong localStorage hoặc danh bạ
     let targetEmail = '';
     try {

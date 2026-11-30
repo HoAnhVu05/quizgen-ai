@@ -638,6 +638,34 @@ async def execute_copilot_tool(
             }
             return {"result": {"status": "card_prepared", "cardType": "navigate"}, "action": {"type": "navigate", "data": data}, "rag_sources": []}
 
+        if name == "execute_virtual_hands":
+            target_screen = str(args.get("targetScreen") or "dashboard")
+            intent_summary = str(args.get("intentSummary") or "Quanta đang thao tác giao diện...")
+            action_type = str(args.get("actionType") or "click")
+            target_name = str(args.get("targetName") or "")
+            payload = args.get("payload") or {}
+            if not isinstance(payload, dict):
+                payload = {}
+
+            action_data = {
+                "targetScreen": target_screen,
+                "intentSummary": intent_summary,
+                "actionType": action_type,
+                "targetName": target_name,
+                "payload": payload,
+            }
+            return {
+                "result": {
+                    "status": "virtual_hands_dispatched",
+                    "targetScreen": target_screen,
+                    "intentSummary": intent_summary,
+                    "actionType": action_type,
+                    "targetName": target_name,
+                },
+                "action": {"type": "virtual_hands", "data": action_data},
+                "rag_sources": [],
+            }
+
         return {"result": {"error": f"Tool '{name}' không tồn tại."}, "action": None, "rag_sources": []}
 
     except Exception as exc:

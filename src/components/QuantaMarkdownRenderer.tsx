@@ -98,7 +98,7 @@ export interface ExportDocxActionData {
 }
 
 export interface QuantaAction {
-  type: 'support_ticket' | 'exam_blueprint' | 'navigate' | 'patch_question' | 'import_exam' | 'export_docx';
+  type: 'support_ticket' | 'exam_blueprint' | 'navigate' | 'patch_question' | 'import_exam' | 'export_docx' | 'virtual_hands';
   data: any;
 }
 
