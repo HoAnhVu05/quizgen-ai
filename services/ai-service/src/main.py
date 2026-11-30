@@ -618,6 +618,7 @@ async def chat_copilot_stream_endpoint(
 
     async def event_generator():
         final_event = None
+        yield ": ping\n\n"
         async for ev in generator.chat_with_copilot_stream(
             message=message,
             history=history,

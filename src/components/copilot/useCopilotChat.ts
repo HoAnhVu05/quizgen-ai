@@ -255,6 +255,10 @@ export function useCopilotChat({
       setIsLoading(true);
       setStreamStatus('Đang kết nối Quanta...');
 
+      const statusProgressTimer = setTimeout(() => {
+        setStreamStatus((prev) => (prev === 'Đang kết nối Quanta...' ? 'Quanta đang phân tích ngữ cảnh...' : prev));
+      }, 2500);
+
       const controller = new AbortController();
       abortControllerRef.current = controller;
       const botMsgId = `bot-${Date.now()}`;
@@ -294,6 +298,8 @@ export function useCopilotChat({
         }
 
         if (!result.streamedSuccessfully) {
+          clearTimeout(statusProgressTimer);
+          setStreamStatus('Đang kết nối qua kênh phản hồi trực tiếp...');
           const res = await apiClient.fetch(`${API_BASE}/ai/chat`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -353,6 +359,7 @@ export function useCopilotChat({
         }
         setMessages((prev) => [...prev, buildCopilotErrorMessage(text)]);
       } finally {
+        clearTimeout(statusProgressTimer);
         abortControllerRef.current = null;
         isLoadingRef.current = false;
         setIsLoading(false);

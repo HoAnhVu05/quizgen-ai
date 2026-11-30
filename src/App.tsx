@@ -18,6 +18,7 @@ import { RegisterScreen } from './components/RegisterScreen';
 import { PricingPlansModal } from './components/PricingPlansModal';
 import { PaymentQRModal } from './components/PaymentQRModal';
 import { AIChatCopilot } from './components/AIChatCopilot';
+import { QuantaUIBridge } from './components/copilot/QuantaUIBridge';
 import { SupportCenterScreen } from './components/SupportCenterScreen';
 import { ScreenId, AuthScreenId, UserProfile, UserRole, Question, QuestionStatus, ToastMessage, UserSubscriptionInfo, OrderData } from './types';
 import apiClient, { API_BASE } from './services/apiClient';
@@ -1825,6 +1826,15 @@ const AppContent: React.FC = () => {
           }}
         />
       </main>
+
+      {/* Quanta Bàn tay ảo: UI Action Dispatcher Bridge */}
+      <QuantaUIBridge
+        currentScreen={currentScreen}
+        setCurrentScreen={setCurrentScreen}
+        questions={questions}
+        setQuestions={setQuestions}
+        onShowToast={handleShowToast}
+      />
 
       {/* QuizGen Copilot: Trợ lý Khảo thí Học thuật AI (Bong bóng chat thông minh) */}
       {isAuthenticated && currentScreen !== 'admin_portal' && (

@@ -18,6 +18,7 @@ import {
   ExamBlueprintModal,
 } from './aigen';
 import { ExamBlueprint } from '../types/examBlueprint';
+import { useQuantaAction, useQuantaStateObserver } from '../hooks/useQuantaAction';
 
 export type { GenerationHistoryRecord, BloomDistribution, DocumentItem } from './aigen';
 
@@ -1123,6 +1124,42 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
       );
     }
   };
+
+  // Bàn tay ảo Quanta: Điều khiển Ma trận Bloom & kích hoạt Sinh đề
+  useQuantaAction(
+    'SET_BLOOM_MATRIX',
+    (payload) => {
+      if (!payload || typeof payload !== 'object') return;
+      setBloomDistribution((prev) => ({
+        nhanBiet: typeof payload.nhanBiet === 'number' ? payload.nhanBiet : (typeof payload.remember === 'number' ? payload.remember : prev.nhanBiet),
+        thongHieu: typeof payload.thongHieu === 'number' ? payload.thongHieu : (typeof payload.understand === 'number' ? payload.understand : prev.thongHieu),
+        vanDung: typeof payload.vanDung === 'number' ? payload.vanDung : (typeof payload.apply === 'number' ? payload.apply : prev.vanDung),
+        phanTich: typeof payload.phanTich === 'number' ? payload.phanTich : (typeof payload.analyze === 'number' ? payload.analyze : prev.phanTich),
+      }));
+      onShowToast('info', 'Quanta Bàn tay ảo', 'Đã cập nhật tỷ lệ ma trận Bloom theo yêu cầu.');
+    },
+    [onShowToast]
+  );
+
+  useQuantaAction(
+    'TRIGGER_GENERATE',
+    () => {
+      void handleStartGenerate();
+    },
+    [selectedChapters, totalQuestions, selectedBook, selectedBooks, selectedDocument, bloomDistribution, pedagogicalPrompt, isCustomBlueprint, blueprint]
+  );
+
+  useQuantaStateObserver(
+    'step2_generate',
+    () => ({
+      selectedBook,
+      selectedChapters,
+      bloomDistribution,
+      totalQuestions,
+      isGenerating,
+    }),
+    [selectedBook, selectedChapters, bloomDistribution, totalQuestions, isGenerating]
+  );
 
   const handleUseFallbackQuestions = () => {
     setIsGenerating(false);

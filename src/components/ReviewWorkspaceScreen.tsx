@@ -39,6 +39,7 @@ import { LatexFormulaToolbar } from './LatexFormulaToolbar';
 import { ImageLightboxModal } from './ImageLightboxModal';
 import { DiagramStudioModal } from './DiagramStudioModal';
 import { TextbookSnipperModal } from './TextbookSnipperModal';
+import { useQuantaAction, useQuantaStateObserver } from '../hooks/useQuantaAction';
 
 interface ReviewWorkspaceScreenProps {
   questions: Question[];
@@ -341,6 +342,68 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [handleStatusChange, isEditing]);
+
+  // Bàn tay ảo Quanta: Lọc câu hỏi, chọn câu hỏi, cập nhật câu hỏi trực tiếp trên màn hình
+  useQuantaAction(
+    'FILTER_QUESTIONS',
+    (payload) => {
+      if (!payload) return;
+      if (payload.status) {
+        setFilterStatus(payload.status);
+      }
+      if (payload.bloomLevel) {
+        setFilterBloom(payload.bloomLevel);
+      }
+      onShowToast('info', 'Quanta Bàn tay ảo', `Đã lọc danh sách câu hỏi: Bloom ${payload.bloomLevel || 'Tất cả'}, Trạng thái ${payload.status || 'Tất cả'}`);
+    },
+    [onShowToast]
+  );
+
+  useQuantaAction(
+    'SELECT_QUESTION',
+    (payload) => {
+      const qId = typeof payload === 'string' ? payload : payload?.id || payload?.questionId;
+      if (qId && questions.some((q) => q.id === qId)) {
+        setSelectedId(qId);
+        onShowToast('info', 'Quanta Bàn tay ảo', `Đã chuyển vùng chọn sang câu hỏi [${qId}].`);
+      }
+    },
+    [questions, onShowToast]
+  );
+
+  useQuantaAction(
+    'UPDATE_QUESTION',
+    (payload) => {
+      if (!payload) return;
+      const targetId = payload.id || payload.questionId || activeQuestion?.id;
+      const current = questions.find((q) => q.id === targetId);
+      if (current) {
+        const updated: Question = {
+          ...current,
+          ...(payload.question ? { question: payload.question } : {}),
+          ...(payload.explanation ? { explanation: payload.explanation } : {}),
+          ...(payload.correctAnswerId ? { correctAnswerId: payload.correctAnswerId } : {}),
+          ...(payload.bloomLevel ? { bloomLevel: payload.bloomLevel } : {}),
+          ...(Array.isArray(payload.options) ? { options: payload.options } : {}),
+        };
+        onUpdateQuestion(updated);
+        onShowToast('success', 'Quanta Bàn tay ảo', `Đã cập nhật nội dung câu hỏi [${targetId}] trên giao diện.`);
+      }
+    },
+    [questions, activeQuestion, onUpdateQuestion, onShowToast]
+  );
+
+  useQuantaStateObserver(
+    'step3_review',
+    () => ({
+      totalQuestions: questions.length,
+      filteredCount: filteredQuestions.length,
+      activeQuestionId: activeQuestion?.id || null,
+      filterStatus,
+      filterBloom,
+    }),
+    [questions.length, filteredQuestions.length, activeQuestion?.id, filterStatus, filterBloom]
+  );
 
   const handleInsertFormula = (snippet: string) => {
     if (activeFocusedField === 'stem') {

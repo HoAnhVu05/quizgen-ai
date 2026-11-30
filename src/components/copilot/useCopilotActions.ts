@@ -17,6 +17,7 @@ import {
   saveQuestionsToStorage,
   submitSupportTicketToApi,
 } from './copilotActionHelpers';
+import { executeVirtualHandActions } from './copilotUIDriver';
 
 interface UseCopilotActionsParams {
   currentScreen: ScreenId;
@@ -338,6 +339,14 @@ export function useCopilotActions({
       const isExploratory =
         /(\?|làm sao|như thế nào|cách nào|hướng dẫn|có thể|được không|giải thích|tư vấn|là gì)/i.test(userText) &&
         !isExplicitCommand;
+
+      // 0. Bàn tay ảo Quanta: Tự động điều hướng và thao tác giao diện trực tiếp
+      void executeVirtualHandActions({
+        userText,
+        replyContent,
+        currentScreen,
+        structuredActions: actionsList,
+      });
 
       if (isExploratory) {
         return;
