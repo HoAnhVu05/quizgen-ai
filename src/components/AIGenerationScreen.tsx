@@ -46,7 +46,7 @@ const normalizeGeneratedQuestion = (
   index: number
 ): Question => {
   let options: QuestionOption[] = [];
-  if (Array.isArray(raw.options)) {
+  if (Array.isArray(raw.options) && raw.options.length > 0) {
     options = raw.options.map((opt: any, optIdx: number) => {
       if (typeof opt === 'string') {
         const labels = ['A', 'B', 'C', 'D', 'E', 'F'];
@@ -62,6 +62,25 @@ const normalizeGeneratedQuestion = (
         text: String(opt.text || opt.content || ''),
       };
     });
+
+    // Bổ sung đầy đủ 4 phương án A, B, C, D nếu mô hình trả về thiếu lựa chọn
+    if (
+      options.length < 4 &&
+      raw.questionType !== 'TRUE_FALSE_GROUP' &&
+      raw.question_type !== 'TRUE_FALSE_GROUP' &&
+      raw.questionType !== 'SHORT_ANSWER' &&
+      raw.question_type !== 'SHORT_ANSWER'
+    ) {
+      const labels = ['A', 'B', 'C', 'D'];
+      while (options.length < 4) {
+        const idx = options.length;
+        options.push({
+          id: `opt-${String.fromCharCode(97 + idx)}`,
+          label: labels[idx],
+          text: `Phương án ${labels[idx]}`,
+        });
+      }
+    }
   } else if (
     !raw.statements &&
     !raw.shortAnswer &&
@@ -165,8 +184,13 @@ const generateDraftQuestions = (
   const timestamp = Date.now();
   let qIndex = 1;
 
-  // [SCRUM-145] Sinh câu hỏi bản nháp/fallback bám sát theo các phần trong Exam Blueprint
-  if (blueprint && blueprint.sections && blueprint.sections.length > 0) {
+  // [SCRUM-145] Sinh câu hỏi bản nháp/fallback bám sát theo các phần trong Exam Blueprint nếu được cấu hình tùy biến
+  const hasCustomBlueprint = blueprint && blueprint.sections && (
+    blueprint.sections.length > 1 ||
+    blueprint.sections.some(s => s.questionType !== 'SINGLE_CHOICE') ||
+    Boolean((blueprint as any).isCustom)
+  );
+  if (hasCustomBlueprint && blueprint) {
     blueprint.sections.forEach((sec, sIdx) => {
       const count = sec.totalQuestions || 0;
       if (count <= 0) return;
@@ -356,6 +380,7 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
   const [activePreset, setActivePreset] = useState<GenerationPreset>('giuaKy');
   const [activeMainTab, setActiveMainTab] = useState<'generate' | 'history'>('generate');
   const [isBlueprintModalOpen, setIsBlueprintModalOpen] = useState(false);
+  const [isCustomBlueprint, setIsCustomBlueprint] = useState(false);
   const [blueprint, setBlueprint] = useState<ExamBlueprint>({
     id: `bp-${Date.now()}`,
     title: 'Đề thi Đa phần Chuẩn hóa',
@@ -949,7 +974,7 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
         bloom_matrix: bloomDistribution,
         pedagogicalPrompt: pedagogicalPrompt.trim(),
         pedagogical_prompt: pedagogicalPrompt.trim(),
-        blueprint: blueprint,
+        blueprint: isCustomBlueprint ? blueprint : undefined,
       };
 
       const token = localStorage.getItem('quizgen_auth_token');
@@ -1013,11 +1038,23 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
         throw new Error('Mô hình Gemini không trả về câu hỏi nào phù hợp với ngữ cảnh đã chọn.');
       }
 
-      // [SỬA LỖI LỆCH SỐ LƯỢNG]: Đảm bảo số lượng câu hỏi nhận được khớp với Blueprint hoặc ma trận Bloom
-      const expectedTotalQuestions =
+      // [SỬA LỖI LỆCH SỐ LƯỢNG]: Đảm bảo số lượng câu hỏi nhận được khớp với ma trận Bloom yêu cầu (ví dụ 80 câu),
+      // chỉ ưu tiên Blueprint nếu người dùng đã chủ động tùy biến đề thi đa phần trong modal hoặc từ Quanta
+      const bloomTotal =
+        (bloomDistribution.nhanBiet || 0) +
+        (bloomDistribution.thongHieu || 0) +
+        (bloomDistribution.vanDung || 0) +
+        (bloomDistribution.phanTich || 0);
+
+      const blueprintTotal =
         blueprint && blueprint.sections && blueprint.sections.length > 0
           ? blueprint.sections.reduce((acc, s) => acc + (s.totalQuestions || 0), 0)
-          : (bloomDistribution.nhanBiet + bloomDistribution.thongHieu + bloomDistribution.vanDung + bloomDistribution.phanTich);
+          : 0;
+
+      const expectedTotalQuestions =
+        isCustomBlueprint && blueprintTotal > 0
+          ? blueprintTotal
+          : (bloomTotal > 0 ? bloomTotal : blueprintTotal);
 
       const trimmedRaw =
         expectedTotalQuestions > 0 && rawQuestions.length > expectedTotalQuestions
@@ -1091,7 +1128,7 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
     setIsGenerating(false);
     setGenerationError(null);
     const bookName = selectedDocument?.name || 'Tài liệu đã chọn';
-    const fallbackQuestions = generateDraftQuestions(bookName, selectedChapters, bloomDistribution, blueprint);
+    const fallbackQuestions = generateDraftQuestions(bookName, selectedChapters, bloomDistribution, isCustomBlueprint ? blueprint : null);
     const newRecord: GenerationHistoryRecord = {
       id: `gen-fb-${Date.now()}`,
       documentId: selectedBook,
@@ -1274,6 +1311,7 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
         blueprint={blueprint}
         onSaveBlueprint={(newBp) => {
           setBlueprint(newBp);
+          setIsCustomBlueprint(true);
           const totalQ = newBp.sections.reduce((acc, s) => acc + (s.totalQuestions || 0), 0);
           if (totalQ > 0) {
             const part = Math.max(1, Math.floor(totalQ / 4));

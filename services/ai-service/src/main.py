@@ -118,8 +118,16 @@ async def generate_questions(
 
     total_req = sum(bloom_matrix.values())
     if blueprint and blueprint.get("sections"):
-        bp_total = sum(int(s.get("totalQuestions") or 0) for s in blueprint["sections"])
-        if bp_total > 0:
+        bp_total = sum(int(s.get("totalQuestions") or s.get("total_questions") or 0) for s in blueprint["sections"])
+        is_custom_bp = bool(
+            blueprint.get("isCustom") or 
+            blueprint.get("is_custom") or 
+            len(blueprint.get("sections", [])) > 1 or
+            any(s.get("questionType") != "SINGLE_CHOICE" for s in blueprint.get("sections", []))
+        )
+        if is_custom_bp and bp_total > 0:
+            total_req = bp_total
+        elif total_req == 0 and bp_total > 0:
             total_req = bp_total
 
     # 1. Tạo bản ghi Job trong PostgreSQL

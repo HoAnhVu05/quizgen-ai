@@ -628,8 +628,17 @@ YÊU CẦU SỐ LƯỢNG NGHIÊM NGẶT:
         if not chunks:
             raise RuntimeError(f"Tài liệu '{textbook_name}' không có ngữ cảnh văn bản hợp lệ để sinh câu hỏi.")
 
-        # [SCRUM-145] Nếu có cấu trúc Exam Blueprint, sinh câu hỏi theo từng phần của Blueprint
-        if blueprint and blueprint.get("sections") and any(int(s.get("totalQuestions") or s.get("total_questions") or 0) > 0 for s in blueprint.get("sections", [])):
+        # [SCRUM-145] Chỉ sinh câu hỏi theo Exam Blueprint nếu blueprint thực sự tùy biến đa phần,
+        # tránh trường hợp Blueprint mặc định 10 câu ghi đè lên yêu cầu ma trận Bloom (ví dụ 80 câu)
+        is_custom_bp = bool(
+            blueprint and blueprint.get("sections") and (
+                blueprint.get("isCustom") or 
+                blueprint.get("is_custom") or 
+                len(blueprint.get("sections", [])) > 1 or
+                any(s.get("questionType") != "SINGLE_CHOICE" for s in blueprint.get("sections", []))
+            )
+        )
+        if is_custom_bp and any(int(s.get("totalQuestions") or s.get("total_questions") or 0) > 0 for s in blueprint.get("sections", [])):
             return await self.generate_questions_with_blueprint(
                 chunks=chunks,
                 blueprint=blueprint,
@@ -1090,12 +1099,79 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
                     img_url = None
                     img_caption = None
 
+            # Chuẩn hóa danh sách lựa chọn options (A, B, C, D)
+            raw_options = q.get("options")
+            normalized_options = []
+            opt_labels = ["A", "B", "C", "D", "E", "F"]
+
+            if isinstance(raw_options, dict):
+                for opt_k, opt_v in raw_options.items():
+                    opt_lbl = str(opt_k).strip().upper()
+                    clean_lbl = opt_lbl[-1] if opt_lbl and opt_lbl[-1] in "ABCDEF" else opt_lbl
+                    normalized_options.append({
+                        "id": f"opt-{clean_lbl.lower()}",
+                        "label": clean_lbl,
+                        "text": str(opt_v).strip()
+                    })
+            elif isinstance(raw_options, list) and raw_options:
+                for opt_idx, opt_item in enumerate(raw_options):
+                    if isinstance(opt_item, str):
+                        clean_text = opt_item.strip()
+                        lbl = opt_labels[opt_idx] if opt_idx < len(opt_labels) else str(opt_idx + 1)
+                        m_prefix = re.match(r"^([A-F])[\.\:\)]\s*(.*)$", clean_text, re.IGNORECASE)
+                        if m_prefix:
+                            lbl = m_prefix.group(1).upper()
+                            clean_text = m_prefix.group(2).strip()
+                        normalized_options.append({
+                            "id": f"opt-{lbl.lower()}",
+                            "label": lbl,
+                            "text": clean_text
+                        })
+                    elif isinstance(opt_item, dict):
+                        lbl = opt_item.get("label") or (opt_labels[opt_idx] if opt_idx < len(opt_labels) else str(opt_idx + 1))
+                        opt_id = opt_item.get("id") or f"opt-{str(lbl).lower()}"
+                        opt_txt = opt_item.get("text") or opt_item.get("content") or f"Phương án {lbl}"
+                        m_prefix = re.match(r"^([A-F])[\.\:\)]\s*(.*)$", str(opt_txt).strip(), re.IGNORECASE)
+                        if m_prefix and m_prefix.group(1).upper() == str(lbl).upper():
+                            opt_txt = m_prefix.group(2).strip()
+                        normalized_options.append({
+                            "id": str(opt_id),
+                            "label": str(lbl).upper(),
+                            "text": str(opt_txt).strip()
+                        })
+
+            q_type = q.get("questionType") or q.get("question_type") or "SINGLE_CHOICE"
+            if q_type not in ("SHORT_ANSWER", "TRUE_FALSE_GROUP"):
+                if not normalized_options:
+                    normalized_options = [
+                        {"id": "opt-a", "label": "A", "text": "Phương án A"},
+                        {"id": "opt-b", "label": "B", "text": "Phương án B"},
+                        {"id": "opt-c", "label": "C", "text": "Phương án C"},
+                        {"id": "opt-d", "label": "D", "text": "Phương án D"},
+                    ]
+                elif len(normalized_options) < 4:
+                    while len(normalized_options) < 4:
+                        curr_idx = len(normalized_options)
+                        lbl = opt_labels[curr_idx]
+                        normalized_options.append({
+                            "id": f"opt-{lbl.lower()}",
+                            "label": lbl,
+                            "text": f"Phương án {lbl}"
+                        })
+
+            if normalized_options and correct_id not in [o["id"] for o in normalized_options]:
+                match_by_label = [o["id"] for o in normalized_options if o["label"].lower() == str(correct_id).lower() or o["label"].lower() == str(correct_id).replace("opt-", "").lower()]
+                if match_by_label:
+                    correct_id = match_by_label[0]
+                else:
+                    correct_id = normalized_options[0]["id"]
+
             # Tự động nhận diện công thức LaTeX nếu chứa ký hiệu $
             has_formula = bool(
                 q.get("has_formula") or 
                 q.get("hasFormula") or 
                 ("$" in q_text) or 
-                any("$" in opt.get("text", "") for opt in q.get("options", []))
+                any("$" in opt.get("text", "") for opt in normalized_options)
             )
 
             item = {
@@ -1117,8 +1193,8 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
                 "image_caption": img_caption,
                 "hasFormula": has_formula,
                 "has_formula": has_formula,
-                "questionType": q.get("questionType") or q.get("question_type") or "SINGLE_CHOICE",
-                "question_type": q.get("questionType") or q.get("question_type") or "SINGLE_CHOICE",
+                "questionType": q_type,
+                "question_type": q_type,
                 "sectionId": q.get("sectionId") or q.get("section_id"),
                 "section_id": q.get("sectionId") or q.get("section_id"),
                 "sectionTitle": q.get("sectionTitle") or q.get("section_title"),
@@ -1130,7 +1206,7 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
                 "short_answer": q.get("shortAnswer") or q.get("short_answer"),
                 "correctAnswerIds": q.get("correctAnswerIds") or q.get("correct_answer_ids"),
                 "correct_answer_ids": q.get("correctAnswerIds") or q.get("correct_answer_ids"),
-                "options": q.get("options", []),
+                "options": normalized_options,
                 "correctAnswerId": correct_id,
                 "correct_answer_id": correct_id,
                 "explanation": q.get("explanation", "Căn cứ theo nội dung tài liệu trích xuất."),

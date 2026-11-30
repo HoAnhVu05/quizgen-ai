@@ -49,7 +49,24 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
   const [isEditing, setIsEditing] = useState(false);
   const [editText, setEditText] = useState(question.question);
   const [editExplanation, setEditExplanation] = useState(question.explanation || '');
-  const [editOptions, setEditOptions] = useState<QuestionOption[]>(question.options || []);
+  const [editOptions, setEditOptions] = useState<QuestionOption[]>(() => {
+    if (Array.isArray(question.options) && question.options.length > 0) {
+      const labels = ['A', 'B', 'C', 'D'];
+      return question.options.map((o, idx) => ({
+        ...o,
+        label: o.label || labels[idx] || String(idx + 1),
+      }));
+    }
+    if (question.questionType !== 'SHORT_ANSWER' && question.questionType !== 'TRUE_FALSE_GROUP') {
+      return [
+        { id: 'opt-a', label: 'A', text: 'Phương án A' },
+        { id: 'opt-b', label: 'B', text: 'Phương án B' },
+        { id: 'opt-c', label: 'C', text: 'Phương án C' },
+        { id: 'opt-d', label: 'D', text: 'Phương án D' },
+      ];
+    }
+    return [];
+  });
   const [editCorrectId, setEditCorrectId] = useState(question.correctAnswerId);
   const [editBloom, setEditBloom] = useState<BloomLevel>(question.bloomLevel);
   const [editShortAnswer, setEditShortAnswer] = useState(question.shortAnswer !== undefined ? String(question.shortAnswer) : '');
@@ -121,7 +138,24 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
   const handleCancel = () => {
     setEditText(question.question);
     setEditExplanation(question.explanation || '');
-    setEditOptions(question.options || []);
+    if (Array.isArray(question.options) && question.options.length > 0) {
+      const labels = ['A', 'B', 'C', 'D'];
+      setEditOptions(
+        question.options.map((o, idx) => ({
+          ...o,
+          label: o.label || labels[idx] || String(idx + 1),
+        }))
+      );
+    } else if (question.questionType !== 'SHORT_ANSWER' && question.questionType !== 'TRUE_FALSE_GROUP') {
+      setEditOptions([
+        { id: 'opt-a', label: 'A', text: 'Phương án A' },
+        { id: 'opt-b', label: 'B', text: 'Phương án B' },
+        { id: 'opt-c', label: 'C', text: 'Phương án C' },
+        { id: 'opt-d', label: 'D', text: 'Phương án D' },
+      ]);
+    } else {
+      setEditOptions([]);
+    }
     setEditCorrectId(question.correctAnswerId);
     setEditBloom(question.bloomLevel);
     setEditShortAnswer(question.shortAnswer !== undefined ? String(question.shortAnswer) : '');
@@ -684,65 +718,85 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-          {(isEditing ? editOptions : question.options).map((opt) => {
-            const isCorrect = isEditing
-              ? opt.id === editCorrectId
-              : opt.id === question.correctAnswerId;
+          {(() => {
+            const raw = isEditing ? editOptions : question.options;
+            const labels = ['A', 'B', 'C', 'D'];
+            const opts =
+              Array.isArray(raw) && raw.length > 0
+                ? raw.map((o, idx) => ({
+                    ...o,
+                    label: o.label || labels[idx] || String(idx + 1),
+                    text: o.text || (o as any).content || '',
+                  }))
+                : [
+                    { id: 'opt-a', label: 'A', text: 'Phương án A' },
+                    { id: 'opt-b', label: 'B', text: 'Phương án B' },
+                    { id: 'opt-c', label: 'C', text: 'Phương án C' },
+                    { id: 'opt-d', label: 'D', text: 'Phương án D' },
+                  ];
 
-            return (
-              <div
-                key={opt.id}
-                onClick={() => {
-                  if (isEditing) setEditCorrectId(opt.id);
-                }}
-                className={`p-2.5 rounded-xl text-xs flex items-start gap-2 transition-all ${
-                  isEditing ? 'cursor-pointer' : ''
-                } ${
-                  isCorrect
-                    ? 'bg-emerald-50 border-2 border-emerald-400 text-emerald-900 font-semibold shadow-2xs'
-                    : 'bg-white border border-slate-200 text-slate-700 hover:border-slate-300'
-                }`}
-              >
-                <span
-                  className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 font-bold text-[11px] ${
+            return opts.map((opt) => {
+              const isCorrect = isEditing
+                ? opt.id === editCorrectId
+                : opt.id === question.correctAnswerId;
+
+              return (
+                <div
+                  key={opt.id}
+                  onClick={() => {
+                    if (isEditing) setEditCorrectId(opt.id);
+                  }}
+                  className={`p-2.5 rounded-xl text-xs flex items-start gap-2 transition-all ${
+                    isEditing ? 'cursor-pointer' : ''
+                  } ${
                     isCorrect
-                      ? 'bg-emerald-600 text-white'
-                      : 'bg-slate-100 text-slate-600 border border-slate-200'
+                      ? 'bg-emerald-50 border-2 border-emerald-400 text-emerald-900 font-semibold shadow-2xs'
+                      : 'bg-white border border-slate-200 text-slate-700 hover:border-slate-300'
                   }`}
                 >
-                  {opt.label}
-                </span>
+                  <span
+                    className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 font-bold text-[11px] ${
+                      isCorrect
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-slate-100 text-slate-600 border border-slate-200'
+                    }`}
+                  >
+                    {opt.label}
+                  </span>
 
-                {isEditing ? (
-                  <div className="flex-1 space-y-1">
-                    <input
-                      type="text"
-                      value={opt.text}
-                      onChange={(e) => handleOptionTextChange(opt.id, e.target.value)}
-                      className="w-full p-1 text-xs border border-slate-200 rounded bg-white"
-                    />
-                    {(opt.text.includes('$') || opt.text.includes('\\')) && (
-                      <div className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[11px] text-slate-800 flex items-start gap-1">
-                        <span className="text-[9px] font-mono uppercase text-slate-400 font-semibold shrink-0">KaTeX:</span>
-                        <div className="overflow-x-auto">
-                          <MathRenderer content={opt.text} inline />
+                  {isEditing ? (
+                    <div className="flex-1 space-y-1">
+                      <input
+                        type="text"
+                        value={opt.text}
+                        onChange={(e) => handleOptionTextChange(opt.id, e.target.value)}
+                        className="w-full p-1 text-xs border border-slate-200 rounded bg-white"
+                      />
+                      {(opt.text.includes('$') || opt.text.includes('\\')) && (
+                        <div className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[11px] text-slate-800 flex items-start gap-1">
+                          <span className="text-[9px] font-mono uppercase text-slate-400 font-semibold shrink-0">
+                            KaTeX:
+                          </span>
+                          <div className="overflow-x-auto">
+                            <MathRenderer content={opt.text} inline />
+                          </div>
                         </div>
-                      </div>
-                    )}
-                    {isCorrect && (
-                      <span className="text-[10px] text-emerald-600 font-bold flex items-center gap-1">
-                        <CheckCircle2 className="w-3 h-3" /> Đáp án đúng
-                      </span>
-                    )}
-                  </div>
-                ) : (
-                  <div className="flex-1 leading-snug">
-                    <MathRenderer content={opt.text} />
-                  </div>
-                )}
-              </div>
-            );
-          })}
+                      )}
+                      {isCorrect && (
+                        <span className="text-[10px] text-emerald-600 font-bold flex items-center gap-1">
+                          <CheckCircle2 className="w-3 h-3" /> Đáp án đúng
+                        </span>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="flex-1 leading-snug">
+                      <MathRenderer content={opt.text} />
+                    </div>
+                  )}
+                </div>
+              );
+            });
+          })()}
         </div>
       )}
 

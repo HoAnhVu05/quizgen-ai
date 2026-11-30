@@ -65,7 +65,15 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
   const handleStartEdit = (q: ExamVariantQuestion) => {
     setEditingQId(q.id);
     setEditText(q.question);
-    const opts = q.options ? q.options.map((o) => ({ ...o })) : [];
+    const labels = ['A', 'B', 'C', 'D'];
+    let opts = q.options && q.options.length > 0
+      ? q.options.map((o, idx) => ({ ...o, label: o.label || labels[idx] || String(idx + 1) }))
+      : [
+          { id: 'opt-a', label: 'A', text: 'Phương án A', isCorrect: true },
+          { id: 'opt-b', label: 'B', text: 'Phương án B', isCorrect: false },
+          { id: 'opt-c', label: 'C', text: 'Phương án C', isCorrect: false },
+          { id: 'opt-d', label: 'D', text: 'Phương án D', isCorrect: false },
+        ];
     setEditOptions(opts);
     const corrOpts = opts.filter((o) => o.isCorrect);
     const corr = corrOpts[0];
@@ -632,14 +640,41 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                               </div>
                             ) : (
                               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pl-2">
-                                {q.options.map((opt) => (
-                                  <div key={opt.id} className="text-xs sm:text-sm text-slate-800 flex items-start gap-1">
-                                    <span className="font-bold shrink-0">{opt.label}.</span>
-                                    <span className="flex-1">
-                                      <MathRenderer content={opt.text} />
-                                    </span>
-                                  </div>
-                                ))}
+                                {(() => {
+                                  const labels = ['A', 'B', 'C', 'D', 'E', 'F'];
+                                  let opts = Array.isArray(q.options) && q.options.length > 0
+                                    ? q.options.map((opt, oIdx) => ({
+                                        id: opt.id || `opt-${oIdx}`,
+                                        label: opt.label || labels[oIdx] || String(oIdx + 1),
+                                        text: typeof opt === 'string' ? opt : (opt.text || (opt as any).content || `Phương án ${labels[oIdx] || oIdx + 1}`),
+                                      }))
+                                    : [
+                                        { id: 'opt-a', label: 'A', text: 'Phương án A' },
+                                        { id: 'opt-b', label: 'B', text: 'Phương án B' },
+                                        { id: 'opt-c', label: 'C', text: 'Phương án C' },
+                                        { id: 'opt-d', label: 'D', text: 'Phương án D' },
+                                      ];
+
+                                  if (opts.length < 4) {
+                                    while (opts.length < 4) {
+                                      const idx = opts.length;
+                                      opts.push({
+                                        id: `opt-${String.fromCharCode(97 + idx)}`,
+                                        label: labels[idx],
+                                        text: `Phương án ${labels[idx]}`,
+                                      });
+                                    }
+                                  }
+
+                                  return opts.map((opt) => (
+                                    <div key={opt.id} className="text-xs sm:text-sm text-slate-800 flex items-start gap-1">
+                                      <span className="font-bold shrink-0">{opt.label}.</span>
+                                      <span className="flex-1">
+                                        <MathRenderer content={opt.text} />
+                                      </span>
+                                    </div>
+                                  ));
+                                })()}
                               </div>
                             )}
                           </>

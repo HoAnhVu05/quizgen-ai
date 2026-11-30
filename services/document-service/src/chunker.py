@@ -337,7 +337,13 @@ class TextChunker:
                         next_lines = [l.strip() for l in after_text.split("\n") if l.strip()]
                         if next_lines and len(next_lines[0]) < 100 and not next_lines[0].isdigit():
                             title = f"{title}: {next_lines[0]}"
-                    from .parser import DocumentParser
+                    try:
+                        from .parser import DocumentParser
+                    except ImportError:
+                        try:
+                            from doc_parser import DocumentParser
+                        except ImportError:
+                            from parser import DocumentParser
                     title = DocumentParser.convert_legacy_vietnamese_fonts(title)
                     if title and not cls._is_junk_chapter_title(title):
                         spans.append((m.start(), title))
@@ -499,7 +505,13 @@ class TextChunker:
         chapters_metadata = []
         for idx, (ch_name, ch_info) in enumerate(detected_chapters.items()):
             t = ch_info["title"].strip()
-            from .parser import DocumentParser
+            try:
+                from .parser import DocumentParser
+            except ImportError:
+                try:
+                    from doc_parser import DocumentParser
+                except ImportError:
+                    from parser import DocumentParser
             t = DocumentParser.convert_legacy_vietnamese_fonts(t)
             if cls._is_junk_chapter_title(t):
                 continue

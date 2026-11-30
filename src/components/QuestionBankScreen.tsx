@@ -345,16 +345,44 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
 
       map[code] = shuffledQs.map((q, qIdx) => {
         const isMultiple = q.questionType === 'MULTIPLE_RESPONSE' || (Array.isArray(q.correctAnswerIds) && q.correctAnswerIds.length > 0);
-        const shuffledOpts = shuffleWithSeed(q.options || [], baseSeed + qIdx * 13).map(
+        const rawOpts = (Array.isArray(q.options) && q.options.length > 0)
+          ? q.options
+          : (q.questionType !== 'SHORT_ANSWER' && q.questionType !== 'TRUE_FALSE_GROUP' && (!q.statements || q.statements.length === 0))
+            ? [
+                { id: 'opt-a', label: 'A', text: 'Phương án A', isCorrect: true },
+                { id: 'opt-b', label: 'B', text: 'Phương án B', isCorrect: false },
+                { id: 'opt-c', label: 'C', text: 'Phương án C', isCorrect: false },
+                { id: 'opt-d', label: 'D', text: 'Phương án D', isCorrect: false },
+              ]
+            : [];
+
+        const shuffledOpts = shuffleWithSeed(rawOpts, baseSeed + qIdx * 13).map(
           (opt, oIdx) => ({
-            id: opt.id,
-            label: labels[oIdx] || opt.label,
-            text: opt.text,
+            id: opt.id || `opt-${oIdx}`,
+            label: labels[oIdx] || opt.label || String.fromCharCode(65 + oIdx),
+            text: typeof opt === 'string' ? opt : (opt.text || (opt as any).content || `Phương án ${labels[oIdx] || oIdx + 1}`),
             isCorrect: isMultiple
               ? (q.correctAnswerIds || []).includes(opt.id)
-              : opt.id === q.correctAnswerId,
+              : (opt.id === q.correctAnswerId || Boolean((opt as any).isCorrect)),
           })
         );
+
+        if (
+          shuffledOpts.length > 0 &&
+          shuffledOpts.length < 4 &&
+          q.questionType !== 'SHORT_ANSWER' &&
+          q.questionType !== 'TRUE_FALSE_GROUP'
+        ) {
+          while (shuffledOpts.length < 4) {
+            const idx = shuffledOpts.length;
+            shuffledOpts.push({
+              id: `opt-${String.fromCharCode(97 + idx)}`,
+              label: labels[idx] || String.fromCharCode(65 + idx),
+              text: `Phương án ${labels[idx] || idx + 1}`,
+              isCorrect: false,
+            });
+          }
+        }
         const correctOpt = shuffledOpts.find((o) => o.isCorrect) || shuffledOpts[0];
         const correctLabels = shuffledOpts.filter((o) => o.isCorrect).map((o) => o.label);
 
@@ -551,7 +579,7 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
         if (q.questionType === 'SHORT_ANSWER' || (q.shortAnswer !== undefined && q.shortAnswer !== '')) {
           return `Câu ${i + 1}: ${q.question}\n   [Đáp án ngắn: ${q.shortAnswer}]\n`;
         }
-        const opts = q.options.map((o) => `   ${o.label}. ${o.text}`).join('\n');
+        const opts = (q.options || []).map((o) => `   ${o.label || 'A'}. ${o.text || ''}`).join('\n');
         return `Câu ${i + 1}: ${q.question}\n${opts}\n`;
       }),
       '============================================================',

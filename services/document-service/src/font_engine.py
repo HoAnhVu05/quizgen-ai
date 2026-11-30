@@ -1,0 +1,311 @@
+import re
+import unicodedata
+
+class UniversalFontEngine:
+    PDF_LIGATURES = {
+        '\ufb00': 'ff',
+        '\ufb01': 'fi',
+        '\ufb02': 'fl',
+        '\ufb03': 'ffi',
+        '\ufb04': 'ffl',
+        '\ufb05': 'ft',
+        '\ufb06': 'st',
+        '\u200b': '',
+        '\ufeff': '',
+        '\u00a0': ' ',
+        '\u2018': "'",
+        '\u2019': "'",
+        '\u201c': '"',
+        '\u201d': '"',
+    }
+
+    TCVN3_MAP = {
+        # Lowercase
+        '\xb8': 'á',   # ¸
+        '\xb5': 'à',   # µ (micro sign)
+        '\u03bc': 'à', # μ (greek mu in words)
+        '\xb6': 'ả',   # ¶
+        '\xb7': 'ã',   # ·
+        '\xb9': 'ạ',   # ¹
+        '\xa8': 'ă',   # ¨
+        '\xbb': 'ằ',   # »
+        '\xbe': 'ắ',   # ¾
+        '\xbc': 'ẳ',   # ¼
+        '\xbd': 'ẵ',   # ½
+        '\xc6': 'ặ',   # Æ
+        '\xa9': 'â',   # ©
+        '\xc7': 'ầ',   # Ç
+        '\xca': 'ấ',   # Ê
+        '\xc8': 'ẩ',   # È
+        '\xc9': 'ẫ',   # É
+        '\xcb': 'ậ',   # Ë
+        '\xcc': 'è',   # Ì
+        '\xd0': 'é',   # Ð
+        '\xce': 'ẻ',   # Î
+        '\xcf': 'ẽ',   # Ï
+        '\xd1': 'ẹ',   # Ñ
+        '\xaa': 'ê',   # ª
+        '\xd5': 'ế',   # Õ
+        '\xd2': 'ề',   # Ò
+        '\xd3': 'ể',   # Ó
+        '\xd4': 'ễ',   # Ô
+        '\xd6': 'ệ',   # Ö
+        '\xdd': 'í',   # Ý
+        '\xd7': 'ì',   # ×
+        '\xd8': 'ỉ',   # Ø
+        '\xdc': 'ĩ',   # Ü
+        '\xde': 'ị',   # Þ
+        '\xdf': 'ò',   # ß
+        '\xe3': 'ó',   # ã
+        '\xe1': 'ỏ',   # á
+        '\xe2': 'õ',   # â
+        '\xe4': 'ọ',   # ä
+        '\xab': 'ô',   # «
+        '\xe8': 'ố',   # è
+        '\xe5': 'ồ',   # å
+        '\xe6': 'ổ',   # æ
+        '\xe7': 'ỗ',   # ç
+        '\xe9': 'ộ',   # é
+        '\xac': 'ơ',   # ¬
+        '\xed': 'ớ',   # í
+        '\xea': 'ờ',   # ê
+        '\xeb': 'ở',   # ë
+        '\xec': 'ỡ',   # ì
+        '\xee': 'ợ',   # î
+        '\xef': 'ù',   # ï
+        '\xf3': 'ú',   # ó
+        '\xf1': 'ủ',   # ñ
+        '\xf2': 'ũ',   # ò
+        '\xf4': 'ụ',   # ô
+        '\xad': 'ư',   # soft hyphen
+        '\x96': 'ư',   # en-dash
+        '\xf8': 'ứ',   # ø
+        '\xf5': 'ừ',   # õ
+        '\xf6': 'ử',   # ö
+        '\xf7': 'ữ',   # ÷
+        '\xf9': 'ự',   # ù
+        '\xfa': 'ỳ',   # ú
+        '\xfd': 'ý',   # ý
+        '\xfb': 'ỷ',   # û
+        '\xfc': 'ỹ',   # ü
+        '\xfe': 'ỵ',   # þ
+        '\xae': 'đ',   # ®
+
+        # Capitals in TCVN3
+        '\xa1': 'Ă',   # ¡
+        '\xa2': 'Â',   # ¢
+        '\xa3': 'Đ',   # £
+        '\xa7': 'Đ',   # §
+        '\xa4': 'Ê',   # ¤
+        '\xa5': 'Ô',   # ¥
+        '\xa6': 'Ơ',   # ¦
+    }
+
+    VNI_WINDOWS_MAP = [
+        # Chữ hoa 2 ký tự ghép VNI
+        ('AÁ', 'Ấ'), ('AÀ', 'Ầ'), ('AẢ', 'Ẩ'), ('AÃ', 'Ẫ'), ('AẠ', 'Ậ'),
+        ('AÉ', 'Ắ'), ('AÈ', 'Ằ'), ('AẺ', 'Ẳ'), ('AẼ', 'Ẵ'), ('AẸ', 'Ặ'),
+        ('AÅ', 'Ẩ'), ('AÄ', 'Ậ'), ('AÊ', 'Ă'), ('AÂ', 'Â'),
+        ('EÁ', 'Ế'), ('EÀ', 'Ề'), ('EẢ', 'Ể'), ('EÃ', 'Ễ'), ('EẠ', 'Ệ'),
+        ('EÅ', 'Ể'), ('EÄ', 'Ệ'), ('EÂ', 'Ê'),
+        ('OÁ', 'Ố'), ('OÀ', 'Ồ'), ('OẢ', 'Ổ'), ('OÃ', 'Ỗ'), ('OẠ', 'Ộ'),
+        ('OÅ', 'Ổ'), ('OÄ', 'Ộ'), ('OÂ', 'Ô'),
+        ('ÔÁ', 'Ớ'), ('ÔÀ', 'Ờ'), ('ÔẢ', 'Ở'), ('ÔÃ', 'Ỡ'), ('ÔẠ', 'Ợ'),
+        ('ÔÙ', 'Ớ'), ('ÔØ', 'Ờ'), ('ÔÛ', 'Ở'), ('ÔÕ', 'Ỡ'), ('ÔÏ', 'Ợ'),
+        ('ÖÁ', 'Ứ'), ('ÖÀ', 'Ừ'), ('ÖẢ', 'Ử'), ('ÖÃ', 'Ữ'), ('ÖẠ', 'Ự'),
+        ('ÖÙ', 'Ứ'), ('ÖØ', 'Ừ'), ('ÖÛ', 'Ử'), ('ÖÕ', 'Ữ'), ('ÖÏ', 'Ự'),
+        ('UÁ', 'Ú'), ('UÀ', 'Ù'), ('UẢ', 'Ủ'), ('UÃ', 'Ũ'), ('UẠ', 'Ụ'),
+        ('UÙ', 'Ú'), ('UØ', 'Ù'), ('UÛ', 'Ủ'), ('UÕ', 'Ũ'), ('UÏ', 'Ụ'),
+        ('AÙ', 'Á'), ('AØ', 'À'), ('AÛ', 'Ả'), ('AÕ', 'Ã'), ('AÏ', 'Ạ'),
+        ('EÙ', 'É'), ('EØ', 'È'), ('EÛ', 'Ẻ'), ('EÕ', 'Ẽ'), ('EÏ', 'Ẹ'),
+        ('OÙ', 'Ó'), ('OØ', 'Ò'), ('OÛ', 'Ỏ'), ('OÕ', 'Õ'), ('OÏ', 'Ọ'),
+        ('YÙ', 'Ý'), ('YØ', 'Ỳ'), ('YÛ', 'Ỷ'), ('YÕ', 'Ỹ'),
+
+        # Chữ thường 2 ký tự ghép VNI
+        ('aù', 'á'), ('aø', 'à'), ('aû', 'ả'), ('aõ', 'ã'), ('aï', 'ạ'),
+        ('aê', 'ă'), ('aé', 'ắ'), ('aè', 'ằ'), ('aú', 'ẳ'), ('aü', 'ẵ'), ('aë', 'ặ'),
+        ('aâ', 'â'), ('aá', 'ấ'), ('aà', 'ầ'), ('aå', 'ẩ'), ('aã', 'ẫ'), ('aä', 'ậ'),
+        ('eù', 'é'), ('eø', 'è'), ('eû', 'ẻ'), ('eõ', 'ẽ'), ('eï', 'ẹ'),
+        ('eâ', 'ê'), ('eá', 'ế'), ('eà', 'ề'), ('eå', 'ể'), ('eã', 'ễ'), ('eä', 'ệ'),
+        ('où', 'ó'), ('oø', 'ò'), ('oû', 'ỏ'), ('oõ', 'õ'), ('oï', 'ọ'),
+        ('oâ', 'ô'), ('oá', 'ố'), ('oà', 'ồ'), ('oå', 'ổ'), ('oã', 'ỗ'), ('oä', 'ộ'),
+        ('ôù', 'ớ'), ('ôø', 'ờ'), ('ôû', 'ở'), ('ôõ', 'ỡ'), ('ôï', 'ợ'),
+        ('uù', 'ú'), ('uø', 'ù'), ('uû', 'ủ'), ('uõ', 'ũ'), ('uï', 'ụ'),
+        ('öù', 'ứ'), ('öø', 'ừ'), ('öû', 'ử'), ('öõ', 'ữ'), ('öï', 'ự'),
+        ('yù', 'ý'), ('yø', 'ỳ'), ('yû', 'ỷ'), ('yõ', 'ỹ'),
+
+        # Ký tự đặc biệt và từ khóa VNI
+        ('CHUYEÅN', 'CHUYỂN'), ('CHUYEẢN', 'CHUYỂN'), ('DAÀM', 'DẦM'),
+        ('CHÒU', 'CHỊU'), ('UOÁN', 'UỐN'), ('Ñ', 'Đ'), ('ñ', 'đ'),
+        ('æ', 'ỉ'), ('î', 'ỵ'), ('Î', 'Ỵ')
+    ]
+
+    # VIQR mapping dictionary
+    VIQR_MAP = [
+        ("a(^'", "ắ"), ("a(^`", "ằ"), ("a(^?", "ẳ"), ("a(^~", "ẵ"), ("a(^.", "ặ"),
+        ("a('", "ắ"), ("a(`", "ằ"), ("a(?", "ẳ"), ("a(~", "ẵ"), ("a(.", "ặ"), ("a(", "ă"),
+        ("A(^'", "Ắ"), ("A(^`", "Ằ"), ("A(^?", "Ẳ"), ("A(^~", "Ẵ"), ("A(^.", "Ặ"),
+        ("A('", "Ắ"), ("A(`", "Ằ"), ("A(?", "Ẳ"), ("A(~", "Ẵ"), ("A(.", "Ặ"), ("A(", "Ă"),
+
+        ("a^'", "ấ"), ("a^`", "ầ"), ("a^?", "ẩ"), ("a^~", "ẫ"), ("a^.", "ậ"), ("a^", "â"),
+        ("A^'", "Ấ"), ("A^`", "Ầ"), ("A^?", "Ẩ"), ("A^~", "Ẫ"), ("A^.", "Ậ"), ("A^", "Â"),
+
+        ("e^'", "ế"), ("e^`", "ề"), ("e^?", "ể"), ("e^~", "ễ"), ("e^.", "ệ"), ("e^", "ê"),
+        ("E^'", "Ế"), ("E^`", "Ề"), ("E^?", "Ể"), ("E^~", "Ễ"), ("E^.", "Ệ"), ("E^", "Ê"),
+
+        ("o^'", "ố"), ("o^`", "ồ"), ("o^?", "ổ"), ("o^~", "ỗ"), ("o^.", "ộ"), ("o^", "ô"),
+        ("O^'", "Ố"), ("O^`", "Ồ"), ("O^?", "Ổ"), ("O^~", "Ỗ"), ("O^.", "Ộ"), ("O^", "Ô"),
+
+        ("o+'", "ớ"), ("o+`", "ờ"), ("o+?", "ở"), ("o+~", "ỡ"), ("o+.", "ợ"), ("o+", "ơ"),
+        ("O+'", "Ớ"), ("O+`", "Ờ"), ("O+?", "Ở"), ("O+~", "Ỡ"), ("O+.", "Ợ"), ("O+", "Ơ"),
+        ("o*'", "ớ"), ("o*`", "ờ"), ("o*?", "ở"), ("o*~", "ỡ"), ("o*.", "ợ"), ("o*", "ơ"),
+
+        ("u+'", "ứ"), ("u+`", "ừ"), ("u+?", "ử"), ("u+~", "ữ"), ("u+.", "ự"), ("u+", "ư"),
+        ("U+'", "Ứ"), ("U+`", "Ừ"), ("U+?", "Ử"), ("U+~", "Ữ"), ("U+.", "Ự"), ("U+", "Ư"),
+        ("u*'", "ứ"), ("u*`", "ừ"), ("u*?", "ử"), ("u*~", "ữ"), ("u*.", "ự"), ("u*", "ư"),
+
+        ("dd", "đ"), ("d-", "đ"), ("DD", "Đ"), ("D-", "Đ"),
+
+        ("a'", "á"), ("a`", "à"), ("a?", "ả"), ("a~", "ã"), ("a.", "ạ"),
+        ("A'", "Á"), ("A`", "À"), ("A?", "Ả"), ("A~", "Ã"), ("A.", "Ạ"),
+        ("e'", "é"), ("e`", "è"), ("e?", "ẻ"), ("e~", "ẽ"), ("e.", "ẹ"),
+        ("E'", "É"), ("E`", "È"), ("E?", "Ẻ"), ("E~", "Ẽ"), ("E.", "Ẹ"),
+        ("i'", "í"), ("i`", "ì"), ("i?", "ỉ"), ("i~", "ĩ"), ("i.", "ị"),
+        ("I'", "Í"), ("I`", "Ì"), ("I?", "Ỉ"), ("I~", "Ĩ"), ("I.", "Ị"),
+        ("o'", "ó"), ("o`", "ò"), ("o?", "ỏ"), ("o~", "õ"), ("o.", "ọ"),
+        ("O'", "Ó"), ("O`", "Ò"), ("O?", "Ỏ"), ("O~", "Õ"), ("O.", "Ọ"),
+        ("u'", "ú"), ("u`", "ù"), ("u?", "ủ"), ("u~", "ũ"), ("u.", "ụ"),
+        ("U'", "Ú"), ("U`", "Ù"), ("U?", "Ủ"), ("U~", "Ũ"), ("U.", "Ụ"),
+        ("y'", "ý"), ("y`", "ỳ"), ("y?", "ỷ"), ("y~", "ỹ"), ("y.", "ỵ"),
+        ("Y'", "Ý"), ("Y`", "Ỳ"), ("Y?", "Ỷ"), ("Y~", "Ỹ"), ("Y.", "Ỵ"),
+    ]
+
+    @classmethod
+    def clean_pdf_ligatures(cls, text: str) -> str:
+        if not text:
+            return ""
+        for lig, repl in cls.PDF_LIGATURES.items():
+            if lig in text:
+                text = text.replace(lig, repl)
+        return text
+
+    @classmethod
+    def is_tcvn3(cls, text: str) -> bool:
+        """Kiểm tra xem văn bản có chứa các dấu hiệu đặc trưng của bảng mã TCVN3 / ABC không"""
+        if not text:
+            return False
+        # Các mẫu từ đặc trưng chỉ có trong TCVN3
+        tcvn_markers = (
+            '®¹i', '®−îc', 'c−¬ng', 'gi¶ng', 's¸ng', '¸nh', 'kh«ng', 'nguån',
+            'ch©n', 'thêi', '®iÓm', 'truyÒn', 'cña', 'gi÷a', 'chiÕt', 'ViÖn',
+            '§H', 'Bμi', 'Tr−êng', '§ç', 'h−íng', 'd−íi', 't−¬ng', 'l−îng',
+            '®−êng', '®o¹n', 'nguyªn', 'vËt lý', 'VËt lý'
+        )
+        if any(m in text for m in tcvn_markers):
+            return True
+        # Đếm số lượng ký tự đặc trưng TCVN3
+        tcvn_chars = '®§¸¶¹¨»¾¼Æ©ÊÇÈÉËªÕÒÓÔÖÝ×ØÞßãáä«èåæçé¬íêëîóïñôøõö÷ùúûü'
+        count = sum(1 for ch in text if ch in tcvn_chars)
+        return count >= 5
+
+    @classmethod
+    def convert_tcvn3(cls, text: str) -> str:
+        """Chuyển đổi bảng mã TCVN3 (.VnTime, .VnArial) sang Unicode UTF-8 chuẩn"""
+        if not text:
+            return ""
+
+        # Bảo vệ đơn vị đo lường micrômét (μm) và biến số micro
+        # Thay thế tạm bằng placeholder
+        text = re.sub(r'(\d+)\s*μm\b', r'\1__MICRON_UNIT__', text)
+        text = re.sub(r'\bμm\b', '__MICRON_UNIT__', text)
+
+        # Xử lý ký tự gạch nối / dấu trừ U+2212 dùng cho chữ 'ư' trong PDF font TCVN3
+        # ví dụ: c−¬ng -> cương, Tr−êng -> Trường, ®−êng -> đường, ®−îc -> được
+        text = re.sub(r'([a-zA-Z\xa1-\xfe®§])\u2212', r'\1ư', text)
+        text = re.sub(r'\u2212([a-zA-Z\xa1-\xfe®§])', r'ư\1', text)
+
+        res = []
+        for ch in text:
+            res.append(cls.TCVN3_MAP.get(ch, ch))
+        converted = "".join(res)
+
+        # Khôi phục đơn vị micrômét
+        converted = converted.replace('__MICRON_UNIT__', 'μm')
+        return converted
+
+    @classmethod
+    def is_vni(cls, text: str) -> bool:
+        """Kiểm tra văn bản có phải bảng mã VNI-Windows không"""
+        vni_markers = (
+            'CHUYE', 'VÒ', 'CHÒU', 'DAÀM', 'UOÁN', 'EÅ', 'EẢ',
+            'aù', 'aø', 'aû', 'aõ', 'aï', 'eù', 'eø', 'eû', 'eõ', 'eï',
+            'où', 'oø', 'oû', 'oõ', 'oï', 'uù', 'uø', 'uû', 'uõ', 'uï',
+            'AÙ', 'AØ', 'AÛ', 'AÕ', 'AÏ', 'EÙ', 'EØ', 'EÛ', 'EÕ', 'EÏ',
+            'OÙ', 'OØ', 'OÛ', 'OÕ', 'OÏ', 'UÙ', 'UØ', 'UÛ', 'UÕ', 'UÏ'
+        )
+        return any(m in text for m in vni_markers)
+
+    @classmethod
+    def convert_vni(cls, text: str) -> str:
+        """Chuyển đổi bảng mã VNI-Windows sang Unicode UTF-8"""
+        if not text:
+            return ""
+        text = re.sub(r'\bVÒ\b', 'VỊ', text)
+        text = re.sub(r'\bCHÒU\b', 'CHỊU', text)
+        text = re.sub(r'\bDAÀM\b', 'DẦM', text)
+        text = re.sub(r'\bUOÁN\b', 'UỐN', text)
+        text = re.sub(r'\bCHUYEÅN\b|\bCHUYEẢN\b', 'CHUYỂN', text)
+
+        for old, new in cls.VNI_WINDOWS_MAP:
+            if old in text:
+                text = text.replace(old, new)
+        return text
+
+    @classmethod
+    def is_viqr(cls, text: str) -> bool:
+        """Kiểm tra xem văn bản có phải dạng gõ thô VIQR không"""
+        viqr_patterns = [r'\b\w*[aeou]\^[\'`?~.]\w*\b', r'\b\w*[aou]\+[\'`?~.]\w*\b', r'\b\w*dd\w+\b', r'\bd-\w+\b']
+        return any(bool(re.search(p, text, re.IGNORECASE)) for p in viqr_patterns)
+
+    @classmethod
+    def convert_viqr(cls, text: str) -> str:
+        """Chuyển đổi ký hiệu VIQR sang Unicode UTF-8 chuẩn"""
+        if not text:
+            return ""
+        for old, new in cls.VIQR_MAP:
+            if old in text:
+                text = text.replace(old, new)
+        return text
+
+    @classmethod
+    def normalize_vietnamese_text(cls, text: str) -> str:
+        """Quy trình chuẩn hóa toàn diện: PDF Ligatures -> TCVN3 / VNI / VIQR -> Unicode NFC"""
+        if not text:
+            return ""
+
+        # 1. Khử ligature PDF
+        text = cls.clean_pdf_ligatures(text)
+
+        # 2. Phát hiện & chuyển đổi bảng mã cũ
+        if cls.is_tcvn3(text):
+            text = cls.convert_tcvn3(text)
+        elif cls.is_vni(text):
+            text = cls.convert_vni(text)
+        elif cls.is_viqr(text):
+            text = cls.convert_viqr(text)
+
+        # 3. Chuẩn hóa dạng dựng sẵn Unicode NFC
+        text = unicodedata.normalize("NFC", text)
+
+        # 4. Loại bỏ ký tự điều khiển ẩn ngoại trừ xuống dòng và thụt dòng
+        text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", text)
+
+        # 5. Ghép từ bị ngắt dòng bằng dấu gạch nối (kinh- \ntế -> kinh tế)
+        text = re.sub(r"(\w+)-\s*\n\s*(\w+)", r"\1\2", text)
+
+        # 6. Chuẩn hóa khoảng trắng liên tiếp
+        text = re.sub(r"[ \t]+", " ", text)
+        text = re.sub(r"\n{3,}", "\n\n", text)
+
+        return text.strip()
+

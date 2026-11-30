@@ -6,6 +6,12 @@ from pypdf import PdfReader
 from pypdf.errors import PdfReadError, FileNotDecryptedError
 import docx
 
+try:
+    from .font_engine import UniversalFontEngine
+except ImportError:
+    from font_engine import UniversalFontEngine
+
+
 class DocumentParser:
     """
     Bộ bóc tách tài liệu học thuật đa định dạng nâng cao:
@@ -62,48 +68,17 @@ class DocumentParser:
 
     @classmethod
     def convert_legacy_vietnamese_fonts(cls, text: str) -> str:
-        """Tự động phát hiện và chuyển đổi bảng mã cũ VNI-Windows / TCVN3 sang Unicode UTF-8 chuẩn"""
+        """Tự động phát hiện và chuyển đổi bảng mã cũ TCVN3 / VNI-Windows / VIQR sang Unicode UTF-8 chuẩn"""
         if not text:
             return ""
-        # Dấu hiệu nhận biết VNI-Windows không gây nhiễu cho văn bản Unicode hiện đại
-        vni_markers = (
-            'CHUYE', 'VÒ', 'CHÒU', 'DAÀM', 'UOÁN', 'EÅ', 'EẢ',
-            'aù', 'aø', 'aû', 'aõ', 'aï', 'eù', 'eø', 'eû', 'eõ', 'eï',
-            'où', 'oø', 'oû', 'oõ', 'oï', 'uù', 'uø', 'uû', 'uõ', 'uï',
-            'AÙ', 'AØ', 'AÛ', 'AÕ', 'AÏ', 'EÙ', 'EØ', 'EÛ', 'EÕ', 'EÏ',
-            'OÙ', 'OØ', 'OÛ', 'OÕ', 'OÏ', 'UÙ', 'UØ', 'UÛ', 'UÕ', 'UÏ'
-        )
-        if any(marker in text for marker in vni_markers):
-            # Xử lý các từ đơn lẻ đặc trưng của VNI
-            text = re.sub(r'\bVÒ\b', 'VỊ', text)
-            text = re.sub(r'\bCHÒU\b', 'CHỊU', text)
-            text = re.sub(r'\bDAÀM\b', 'DẦM', text)
-            text = re.sub(r'\bUOÁN\b', 'UỐN', text)
-            text = re.sub(r'\bCHUYEÅN\b|\bCHUYEẢN\b', 'CHUYỂN', text)
-
-            for old, new in cls.VNI_WINDOWS_MAP:
-                if old in text:
-                    text = text.replace(old, new)
-        return unicodedata.normalize("NFC", text)
+        return UniversalFontEngine.normalize_vietnamese_text(text)
 
     @classmethod
     def _clean_text(cls, text: str) -> str:
-        """Làm sạch ký tự điều khiển, chuẩn hóa Unicode NFC và xử lý lỗi font tiếng Việt VNI/TCVN3"""
+        """Làm sạch ký tự điều khiển, chuẩn hóa Unicode NFC và xử lý toàn diện bảng mã TCVN3, VNI, VIQR, PDF ligatures"""
         if not text:
             return ""
-        # 1. Tự động chuyển đổi bảng mã font cũ (VNI-Windows) nếu có
-        text = cls.convert_legacy_vietnamese_fonts(text)
-        # 2. Chuẩn hóa bảng mã Unicode sang chuẩn dựng sẵn (NFC)
-        text = unicodedata.normalize("NFC", text)
-        # 3. Thay thế ký tự điều khiển ngoại trừ tab và xuống dòng
-        text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", text)
-        # 4. Nối từ bị ngắt dòng bằng dấu gạch ngang (ví dụ: "kinh- \ntế" -> "kinh tế")
-        text = re.sub(r"(\w+)-\s*\n\s*(\w+)", r"\1\2", text)
-        # 5. Chuẩn hóa khoảng trắng liên tiếp
-        text = re.sub(r"[ \t]+", " ", text)
-        # 6. Chuẩn hóa xuống dòng liên tiếp
-        text = re.sub(r"\n{3,}", "\n\n", text)
-        return text.strip()
+        return UniversalFontEngine.normalize_vietnamese_text(text)
 
     @classmethod
     def _filter_running_headers_footers(cls, pages_raw: List[List[str]]) -> List[str]:
@@ -205,7 +180,8 @@ class DocumentParser:
                     raw_text = page.get_text() or ""
                 except Exception:
                     raw_text = ""
-                lines = [DocumentParser._clean_text(l) for l in raw_text.split("\n") if l.strip()]
+                clean_text = DocumentParser._clean_text(raw_text)
+                lines = [l.strip() for l in clean_text.split("\n") if l.strip()]
                 raw_pages_lines.append(lines)
 
                 # Trích xuất hình ảnh/sơ đồ từ trang
@@ -285,7 +261,8 @@ class DocumentParser:
                     raw_text = page.extract_text() or ""
                 except Exception:
                     raw_text = ""
-                lines = [DocumentParser._clean_text(l) for l in raw_text.split("\n") if l.strip()]
+                clean_text = DocumentParser._clean_text(raw_text)
+                lines = [l.strip() for l in clean_text.split("\n") if l.strip()]
                 raw_pages_lines.append(lines)
                 raw_pages_images.append([])
 
@@ -296,7 +273,7 @@ class DocumentParser:
         total_extracted_chars = 0
 
         for idx, text in enumerate(filtered_page_texts):
-            clean_page_text = DocumentParser._clean_text(text)
+            clean_page_text = text.strip()
             total_extracted_chars += len(clean_page_text)
             page_imgs = raw_pages_images[idx] if idx < len(raw_pages_images) else []
             item: Dict[str, Any] = {
