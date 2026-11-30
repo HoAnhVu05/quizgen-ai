@@ -34,8 +34,8 @@ import { saveUserAvatarSync } from './utils/avatarHelper';
 
 const INITIAL_QUESTIONS: Question[] = [];
 
-// Thời gian chờ không hoạt động tối đa: 15 phút (Chuẩn an toàn OWASP & Ngân hàng học thuật)
-const INACTIVITY_TIMEOUT_MS = 15 * 60 * 1000;
+// Thời gian chờ không hoạt động tối đa: 12 tiếng (Giữ phiên làm việc liên tục cho Giảng viên soạn đề)
+const INACTIVITY_TIMEOUT_MS = 12 * 60 * 60 * 1000;
 
 // Hàm kiểm tra và giải mã phiên đăng nhập ban đầu
 const getInitialAuthSession = (): { user: UserProfile | null; isAuth: boolean; wasExpired: boolean } => {
@@ -69,7 +69,7 @@ const getInitialAuthSession = (): { user: UserProfile | null; isAuth: boolean; w
         const lastActiveStr = localStorage.getItem('quizgen_last_active');
         const lastActive = lastActiveStr ? parseInt(lastActiveStr, 10) : 0;
         if (now - lastActive > INACTIVITY_TIMEOUT_MS) {
-          // Hết hạn do không thao tác > 15 phút
+          // Hết hạn do không thao tác > 12 tiếng
           localStorage.removeItem('quizgen_token');
           localStorage.removeItem('quizgen_auth_token');
           localStorage.removeItem('quizgen_user');
@@ -421,7 +421,7 @@ const AppContent: React.FC = () => {
   // ─── Khởi động: Đọc token hợp lệ (đã qua kiểm tra initialSession) và gọi GET /api/v1/auth/me ─
   useEffect(() => {
     if (!initialSession.isAuth) {
-      // Nếu không có phiên hợp lệ (chưa tích Ghi nhớ đăng nhập hoặc quá hạn 15 phút), dọn sạch token cũ
+      // Nếu không có phiên hợp lệ (chưa tích Ghi nhớ đăng nhập hoặc quá hạn 12 tiếng), dọn sạch token cũ
       if (localStorage.getItem('quizgen_remember_me') !== 'true') {
         localStorage.removeItem('quizgen_token');
         localStorage.removeItem('quizgen_auth_token');
@@ -1012,7 +1012,7 @@ const AppContent: React.FC = () => {
         handleShowToast(
           'warning',
           'Phiên làm việc đã hết hạn',
-          'Hệ thống đã tự động đăng xuất do Thầy/Cô không thao tác trong 15 phút để bảo đảm an toàn dữ liệu khảo thí.'
+          'Hệ thống đã tự động đăng xuất do Thầy/Cô không thao tác trong 12 tiếng để bảo đảm an toàn dữ liệu khảo thí.'
         );
       }
     }, 10000);
