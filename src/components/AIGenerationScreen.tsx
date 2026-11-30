@@ -403,9 +403,12 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
   });
   const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api/v1';
 
+  const getHistoryStorageKey = (uid?: string) => `quizgen_generation_history_${uid || 'guest'}`;
+
   const [generationHistory, setGenerationHistory] = useState<GenerationHistoryRecord[]>(() => {
     try {
-      const saved = localStorage.getItem('quizgen_generation_history');
+      const key = getHistoryStorageKey(currentUser?.id);
+      const saved = localStorage.getItem(key);
       return saved ? JSON.parse(saved) : [];
     } catch {
       return [];
@@ -416,26 +419,32 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
     setGenerationHistory((prev) => {
       const next = [record, ...prev.filter((r) => r.id !== record.id)].slice(0, 50);
       try {
-        localStorage.setItem('quizgen_generation_history', JSON.stringify(next));
+        const key = getHistoryStorageKey(currentUser?.id);
+        localStorage.setItem(key, JSON.stringify(next));
       } catch {}
       return next;
     });
-  }, []);
+  }, [currentUser?.id]);
 
   const deleteHistoryRecord = useCallback((id: string) => {
     setGenerationHistory((prev) => {
       const next = prev.filter((r) => r.id !== id);
       try {
-        localStorage.setItem('quizgen_generation_history', JSON.stringify(next));
+        const key = getHistoryStorageKey(currentUser?.id);
+        localStorage.setItem(key, JSON.stringify(next));
       } catch {}
       return next;
     });
     onShowToast('info', 'Đã xóa bản ghi', 'Đã xóa bản ghi khỏi lịch sử sinh câu hỏi.');
-  }, [onShowToast]);
+  }, [currentUser?.id, onShowToast]);
 
   const loadHistoryFromApi = useCallback(async () => {
+    const uid = currentUser?.id;
     try {
-      const res = await apiClient.fetch(`${API_BASE}/ai/history`);
+      const queryParam = uid ? `?user_id=${encodeURIComponent(uid)}` : '';
+      const headers: Record<string, string> = {};
+      if (uid) headers['X-User-Id'] = uid;
+      const res = await apiClient.fetch(`${API_BASE}/ai/history${queryParam}`, { headers });
       if (res.ok) {
         const jobs = await res.json();
         if (Array.isArray(jobs) && jobs.length > 0) {
@@ -464,11 +473,19 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
         }
       }
     } catch {}
-  }, [API_BASE]);
+  }, [API_BASE, currentUser?.id]);
 
+  // Khi currentUser thay đổi, nạp lại lịch sử sinh AI của đúng user đó
   useEffect(() => {
+    const key = getHistoryStorageKey(currentUser?.id);
+    try {
+      const saved = localStorage.getItem(key);
+      setGenerationHistory(saved ? JSON.parse(saved) : []);
+    } catch {
+      setGenerationHistory([]);
+    }
     loadHistoryFromApi();
-  }, [loadHistoryFromApi]);
+  }, [currentUser?.id, loadHistoryFromApi]);
 
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
   const [myDocuments, setMyDocuments] = useState<DocumentItem[]>([]);

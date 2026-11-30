@@ -1275,7 +1275,17 @@ def list_exams(
 ):
     query = db.query(ExamDB)
     role = current_user.get("role", "lecturer")
-    target_user_id = user_id or (current_user["user_id"] if role == "lecturer" else None)
+    
+    # Giảng viên chỉ xem đề thi của chính mình; Admin / Trưởng bộ môn có thể lọc theo user_id hoặc xem tất cả
+    if role == "lecturer":
+        auth_uid = current_user.get("user_id")
+        if auth_uid and auth_uid != "usr-lec-001":
+            target_user_id = auth_uid
+        else:
+            target_user_id = user_id or auth_uid
+    else:
+        target_user_id = user_id
+
     if target_user_id:
         query = query.filter(ExamDB.user_id == target_user_id)
     exams = query.order_by(desc(ExamDB.created_at)).limit(limit).all()

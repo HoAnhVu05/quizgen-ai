@@ -102,9 +102,12 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
   }, [availableCodes, activeExamCode]);
 
   const [isExamHistoryOpen, setIsExamHistoryOpen] = useState(false);
+  const getSavedExamsStorageKey = (uid?: string) => `quizgen_saved_exams_${uid || 'guest'}`;
+
   const [savedExams, setSavedExams] = useState<SavedExamItem[]>(() => {
     try {
-      const stored = localStorage.getItem('quizgen_saved_exams');
+      const key = getSavedExamsStorageKey(currentUser?.id);
+      const stored = localStorage.getItem(key);
       return stored ? JSON.parse(stored) : [];
     } catch {
       return [];
@@ -112,8 +115,12 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
   });
 
   const fetchSavedExams = useCallback(async () => {
+    const uid = currentUser?.id;
     try {
-      const res = await apiClient.fetch(`${API_BASE}/exams`);
+      const queryParam = uid ? `?user_id=${encodeURIComponent(uid)}` : '';
+      const headers: Record<string, string> = {};
+      if (uid) headers['X-User-Id'] = uid;
+      const res = await apiClient.fetch(`${API_BASE}/exams${queryParam}`, { headers });
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data)) {
@@ -143,11 +150,19 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
         }
       }
     } catch {}
-  }, []);
+  }, [currentUser?.id, API_BASE]);
 
+  // Khi currentUser thay đổi, nạp lại kho đề thi của đúng user đó
   useEffect(() => {
+    const key = getSavedExamsStorageKey(currentUser?.id);
+    try {
+      const stored = localStorage.getItem(key);
+      setSavedExams(stored ? JSON.parse(stored) : []);
+    } catch {
+      setSavedExams([]);
+    }
     fetchSavedExams();
-  }, [fetchSavedExams]);
+  }, [currentUser?.id, fetchSavedExams]);
 
   const saveExamToStorageAndApi = async (exportFormat: string) => {
     const newExamId = `exam-${Date.now()}`;
@@ -166,20 +181,26 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
       format: exportFormat,
     };
 
+    const userExamsKey = getSavedExamsStorageKey(currentUser?.id);
     setSavedExams((prev) => {
       const next = [newRecord, ...prev.filter((e) => e.id !== newRecord.id)].slice(0, 50);
       try {
-        localStorage.setItem('quizgen_saved_exams', JSON.stringify(next));
+        localStorage.setItem(userExamsKey, JSON.stringify(next));
       } catch {}
       return next;
     });
 
     try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (currentUser?.id) headers['X-User-Id'] = currentUser.id;
       await apiClient.fetch(`${API_BASE}/exams/save`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           id: newExamId,
+          userId: currentUser?.id,
+          user_id: currentUser?.id,
+          userEmail: currentUser?.email,
           title: examTitle,
           subject: subjectName || 'Chưa đặt tên học phần',
           faculty: facultyName,
@@ -234,15 +255,18 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
   };
 
   const handleDeleteSavedExam = async (id: string) => {
+    const userExamsKey = getSavedExamsStorageKey(currentUser?.id);
     setSavedExams((prev) => {
       const next = prev.filter((e) => e.id !== id);
       try {
-        localStorage.setItem('quizgen_saved_exams', JSON.stringify(next));
+        localStorage.setItem(userExamsKey, JSON.stringify(next));
       } catch {}
       return next;
     });
     try {
-      await apiClient.fetch(`${API_BASE}/exams/${id}`, { method: 'DELETE' });
+      const headers: Record<string, string> = {};
+      if (currentUser?.id) headers['X-User-Id'] = currentUser.id;
+      await apiClient.fetch(`${API_BASE}/exams/${id}`, { method: 'DELETE', headers });
     } catch {}
     onShowToast('info', 'Đã xóa bản ghi đề thi', 'Đã xóa đề thi khỏi danh sách đã lưu.');
   };

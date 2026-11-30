@@ -70,14 +70,15 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     let allQuestions: Question[] = [];
     if (propsQuestions && Array.isArray(propsQuestions) && propsQuestions.length > 0) {
       allQuestions = propsQuestions;
-    } else {
+    } else if (currentUser?.id) {
       try {
-        const saved = localStorage.getItem('quizgen_questions');
+        const uid = currentUser.id;
+        const saved = localStorage.getItem(`quizgen_questions_${uid}`);
         if (saved) {
           allQuestions = JSON.parse(saved);
         }
         if (!allQuestions || allQuestions.length === 0) {
-          const savedExamsStr = localStorage.getItem('quizgen_saved_exams');
+          const savedExamsStr = localStorage.getItem(`quizgen_saved_exams_${uid}`);
           if (savedExamsStr) {
             const exams = JSON.parse(savedExamsStr);
             const map = new Map<string, Question>();
@@ -92,7 +93,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           }
         }
         if (!allQuestions || allQuestions.length === 0) {
-          const savedHistStr = localStorage.getItem('quizgen_generation_history');
+          const savedHistStr = localStorage.getItem(`quizgen_generation_history_${uid}`);
           if (savedHistStr) {
             const hist = JSON.parse(savedHistStr);
             const map = new Map<string, Question>();
@@ -263,7 +264,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         },
       ],
     };
-  }, [propsQuestions, bloomDistribution]);
+  }, [propsQuestions, bloomDistribution, currentUser?.id]);
 
   // Circumference for Donut Chart (radius = 65)
   const donutRadius = 65;
@@ -301,15 +302,35 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     return computedBloomData.items.find((item) => item.id === hoveredLevel) || null;
   }, [hoveredLevel, computedBloomData]);
 
+  // Reset toàn bộ thống kê và biểu đồ mỗi khi chuyển đổi tài khoản người dùng
+  useEffect(() => {
+    setStatsSummary({ textbooksIndexed: 0, totalGenerated: 0 });
+    setRecentActivity([]);
+    setBloomDistribution([
+      { level: 'Nhận biết (Remember)', percent: 0, count: 0, color: 'bg-sky-500' },
+      { level: 'Thông hiểu (Understand)', percent: 0, count: 0, color: 'bg-[#008689]' },
+      { level: 'Vận dụng (Apply)', percent: 0, count: 0, color: 'bg-teal-600' },
+      { level: 'Phân tích (Analyze)', percent: 0, count: 0, color: 'bg-amber-500' }
+    ]);
+  }, [currentUser?.id]);
+
   useEffect(() => {
     let isMounted = true;
-    const userStorageKey = currentUser?.id ? `quizgen_uploaded_documents_${currentUser.id}` : 'quizgen_uploaded_documents';
+    if (!currentUser?.id) {
+      setStatsSummary({ textbooksIndexed: 0, totalGenerated: 0 });
+      setRecentActivity([]);
+      return;
+    }
+
+    const uid = currentUser.id;
+    const userDocsKey = `quizgen_uploaded_documents_${uid}`;
+    const userExamsKey = `quizgen_saved_exams_${uid}`;
 
     // 1. Thống kê theo đúng tài khoản người dùng hiện tại
     try {
-      const savedDocs = JSON.parse(localStorage.getItem(userStorageKey) || '[]');
+      const savedDocs = JSON.parse(localStorage.getItem(userDocsKey) || '[]');
       const validDocs = savedDocs.filter((d: any) => d && d.id && !d.is_shared);
-      const savedExams = JSON.parse(localStorage.getItem('quizgen_saved_exams') || '[]');
+      const savedExams = JSON.parse(localStorage.getItem(userExamsKey) || '[]');
       const totalExamQuestions = savedExams.reduce((sum: number, e: any) => sum + (e.questionCount || e.questions?.length || 0), 0);
       const totalGen = Math.max(approvedCount + pendingReviewCount, computedBloomData.total, totalExamQuestions);
 
@@ -318,7 +339,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         totalGenerated: totalGen
       });
 
-      // Tự động sinh danh sách hoạt động gần đây từ Kho Đề & Giáo trình thực tế
+      // Tự động sinh danh sách hoạt động gần đây từ Kho Đề & Giáo trình thực tế của đúng tài khoản này
       const activities: any[] = [];
       savedExams.forEach((ex: any, idx: number) => {
         activities.push({
@@ -346,9 +367,11 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     } catch {}
 
     // 2. Đồng bộ số liệu chính xác từ Server Microservice
-    const queryParam = currentUser?.id ? `?user_id=${currentUser.id}` : '';
+    const queryParam = `?user_id=${encodeURIComponent(uid)}`;
     apiClient
-      .fetch(`${API_BASE}/dashboard/summary${queryParam}`)
+      .fetch(`${API_BASE}/dashboard/summary${queryParam}`, {
+        headers: { 'X-User-Id': uid }
+      })
       .then(async (res) => {
         if (!res.ok) return null;
         return res.json();
@@ -490,8 +513,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           },
           {
             label: 'Đề thi đã lưu',
-            value: String(approvedCount > 0 ? 1 : (JSON.parse(localStorage.getItem('quizgen_saved_exams') || '[]').length)),
-            sub: (approvedCount > 0 || (JSON.parse(localStorage.getItem('quizgen_saved_exams') || '[]').length) > 0)
+            value: String(approvedCount > 0 ? 1 : (JSON.parse((currentUser?.id ? localStorage.getItem(`quizgen_saved_exams_${currentUser.id}`) : null) || '[]').length)),
+            sub: (approvedCount > 0 || (JSON.parse((currentUser?.id ? localStorage.getItem(`quizgen_saved_exams_${currentUser.id}`) : null) || '[]').length) > 0)
               ? 'Đề thi sẵn sàng xuất Word, PDF, OMR'
               : 'Chưa có đề thi được lưu ở Bước 4',
             icon: Database,
