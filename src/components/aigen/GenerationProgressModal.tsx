@@ -83,7 +83,7 @@ export const GenerationProgressModal: React.FC<GenerationProgressModalProps> = (
             </div>
 
             <h2 className="text-center text-xl font-extrabold text-slate-900 mb-1.5 tracking-tight">
-              Gemini AI đang sinh câu hỏi
+              Quanta AI đang sinh câu hỏi
             </h2>
             <p className="text-center text-xs text-slate-500 mb-6">
               Đang xử lý {totalQuestions} câu hỏi theo Thang đo nhận thức Bloom qua API
@@ -93,7 +93,7 @@ export const GenerationProgressModal: React.FC<GenerationProgressModalProps> = (
             <div className="space-y-2.5">
               {[
                 { step: 1, label: 'Đọc hiểu nội dung giáo trình môn học...' },
-                { step: 2, label: 'Gemini AI tổng hợp và sinh câu hỏi theo chuẩn Bloom...' },
+                { step: 2, label: 'Quanta AI tổng hợp và sinh câu hỏi theo chuẩn Bloom...' },
                 { step: 3, label: 'Kiểm tra minh chứng trích dẫn & chuẩn hóa câu hỏi...' },
               ].map(({ step, label }) => {
                 const currentStepNum =
@@ -168,7 +168,7 @@ export const GenerationProgressModal: React.FC<GenerationProgressModalProps> = (
 
             <p className="text-center text-[10px] text-teal-600/80 font-medium mt-3 flex items-center justify-center gap-1.5">
               <Sparkles className="w-3 h-3 text-teal-600" />
-              Mô hình Gemini 2.5 Flash · Xử lý liên tục không ngắt quãng
+              Mô hình Quanta AI · Xử lý liên tục không ngắt quãng
             </p>
           </div>
         )}

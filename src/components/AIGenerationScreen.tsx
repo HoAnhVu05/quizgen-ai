@@ -955,7 +955,7 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
     }, 1200);
 
     const stepTimer2 = setTimeout(() => {
-      setGenerationStep('Mô hình Gemini AI đang tổng hợp kiến thức và sinh câu hỏi theo Thang đo Bloom...');
+      setGenerationStep('Mô hình Quanta AI đang tổng hợp kiến thức và sinh câu hỏi theo Thang đo Bloom...');
     }, 2500);
 
     const stepTimer3 = setTimeout(() => {
@@ -1087,7 +1087,7 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
         onShowToast(
           'success',
           'Sinh câu hỏi AI hoàn tất!',
-          `Đã khởi tạo thành công ${mappedQuestions.length} câu hỏi thật từ Gemini AI. Đang chuyển sang Không gian Kiểm duyệt...`
+          `Đã khởi tạo thành công ${mappedQuestions.length} câu hỏi thật từ Quanta AI. Đang chuyển sang Không gian Kiểm duyệt...`
         );
         if (selectedBook) {
           apiClient.post(`/documents/${selectedBook}/increment-usage`).catch(() => {});
