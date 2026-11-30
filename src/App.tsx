@@ -1941,13 +1941,15 @@ const AppContent: React.FC = () => {
       </main>
 
       {/* Quanta Bàn tay ảo: UI Action Dispatcher Bridge */}
-      <QuantaUIBridge
-        currentScreen={currentScreen}
-        setCurrentScreen={setCurrentScreen}
-        questions={questions}
-        setQuestions={setQuestions}
-        onShowToast={handleShowToast}
-      />
+      <ErrorBoundary>
+        <QuantaUIBridge
+          currentScreen={currentScreen}
+          setCurrentScreen={setCurrentScreen}
+          questions={questions}
+          setQuestions={setQuestions}
+          onShowToast={handleShowToast}
+        />
+      </ErrorBoundary>
 
       {/* QuizGen Copilot: Trợ lý Khảo thí Học thuật AI (Bong bóng chat thông minh) */}
       {isAuthenticated && currentScreen !== 'admin_portal' && (

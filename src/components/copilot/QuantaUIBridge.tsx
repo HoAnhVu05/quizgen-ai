@@ -34,23 +34,39 @@ export const QuantaUIBridge: React.FC<QuantaUIBridgeProps> = ({
 
   // Lắng nghe trạng thái thực thi & can thiệp của Quanta Dispatcher
   useEffect(() => {
-    const unbindExec = quantaUIDispatcher.onExecutionChange((executing, label) => {
-      setIsExecuting(executing);
-      setCurrentLabel(label);
-    });
+    let unbindExec = () => {};
+    let unbindIntervention = () => {};
 
-    const unbindIntervention = quantaUIDispatcher.onIntervention((info) => {
-      setIntervention(info);
-    });
+    try {
+      if (typeof quantaUIDispatcher?.onExecutionChange === 'function') {
+        unbindExec = quantaUIDispatcher.onExecutionChange((executing, label) => {
+          setIsExecuting(executing);
+          setCurrentLabel(label);
+        });
+      }
+      if (typeof quantaUIDispatcher?.onIntervention === 'function') {
+        unbindIntervention = quantaUIDispatcher.onIntervention((info) => {
+          setIntervention(info);
+        });
+      }
+    } catch (e) {
+      console.warn('[QuantaUIBridge] Không thể đăng ký listener Quanta:', e);
+    }
 
     return () => {
-      unbindExec();
-      unbindIntervention();
+      try {
+        unbindExec();
+        unbindIntervention();
+      } catch {}
     };
   }, []);
 
   // Đăng ký các hành động toàn cục của hệ thống
   useEffect(() => {
+    if (!quantaUIDispatcher || typeof quantaUIDispatcher.register !== 'function') {
+      return;
+    }
+
     const unregNavScreen = quantaUIDispatcher.register('NAVIGATE_SCREEN', (payload) => {
       const targetScreen: ScreenId = typeof payload === 'string' ? (payload as ScreenId) : payload?.screen;
       if (targetScreen) {
