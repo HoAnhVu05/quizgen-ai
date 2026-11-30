@@ -93,6 +93,8 @@ export interface ExportDocxActionData {
   downloadUrl?: string;
   questionCount?: number;
   questions: RawQuestionPayload[];
+  format?: 'docx' | 'pdf' | 'zip' | 'bundle' | string;
+  source?: string;
 }
 
 export interface QuantaAction {
@@ -927,15 +929,24 @@ const DocxExportCard: React.FC<{ data: ExportDocxActionData }> = ({ data }) => {
   const title = data.title || 'Đề Thi Quanta Copilot';
   const questions = data.questions || [];
   const count = data.questionCount || questions.length;
+  const isPdf = data.format === 'pdf' || data.fileName?.toLowerCase().endsWith('.pdf');
+  const isBundle = data.format === 'zip' || data.format === 'bundle' || data.fileName?.toLowerCase().endsWith('.zip');
 
   const handleDownload = async () => {
     setIsDownloading(true);
     try {
-      await downloadQuestionsAsDocx(title, questions, data.downloadUrl);
+      await downloadQuestionsAsDocx(title, questions, data.downloadUrl, data.fileName);
     } finally {
       setIsDownloading(false);
     }
   };
+
+  const fileLabel = isPdf ? 'Tệp PDF (.pdf)' : isBundle ? 'Gói đề thi (.zip)' : 'File Word (.docx)';
+  const subtitleLabel = isPdf
+    ? `Tệp PDF (.pdf) chuẩn A4 kèm Đáp án & Phiếu OMR (${count} câu)`
+    : isBundle
+    ? `Gói khảo thí (.zip) đầy đủ đề thi, đáp án & phiếu OMR (${count} câu)`
+    : `File Word (.docx) chuẩn A4 kèm Đáp án & Giải thích (${count} câu)`;
 
   return (
     <div className="my-3 p-3.5 bg-gradient-to-br from-emerald-50 to-teal-50/70 border border-emerald-200 rounded-2xl shadow-sm text-slate-800 space-y-2.5">
@@ -947,7 +958,7 @@ const DocxExportCard: React.FC<{ data: ExportDocxActionData }> = ({ data }) => {
           <div>
             <h4 className="text-xs font-bold text-slate-900">{title}</h4>
             <p className="text-[10px] text-emerald-700 font-medium">
-              File Word (.docx) chuẩn A4 kèm Đáp án &amp; Giải thích ({count} câu)
+              {subtitleLabel}
             </p>
           </div>
         </div>
@@ -960,7 +971,7 @@ const DocxExportCard: React.FC<{ data: ExportDocxActionData }> = ({ data }) => {
           className="py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
         >
           <Download className="w-3.5 h-3.5" />
-          <span>{isDownloading ? 'Đang tải...' : 'Tải file Word (.docx)'}</span>
+          <span>{isDownloading ? 'Đang tải...' : `Tải ${fileLabel}`}</span>
         </button>
         <button
           type="button"

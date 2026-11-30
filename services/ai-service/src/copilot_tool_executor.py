@@ -76,6 +76,65 @@ def _to_plain(val: Any) -> Any:
     return str(val)
 
 
+def _normalize_questions_for_export(questions: List[Any]) -> List[Dict[str, Any]]:
+    """Chuẩn hóa danh sách câu hỏi và phương án A, B, C, D để tương thích 100% với exam-service và bộ xuất tài liệu."""
+    normalized: List[Dict[str, Any]] = []
+    for idx, raw_q in enumerate(questions, 1):
+        if not isinstance(raw_q, dict):
+            continue
+        q_text = str(raw_q.get("question") or raw_q.get("question_text") or "").strip()
+        if not q_text:
+            continue
+        raw_options = raw_q.get("options") or []
+        norm_options = []
+        if isinstance(raw_options, list):
+            for o_idx, opt in enumerate(raw_options):
+                lbl = chr(65 + o_idx)
+                if isinstance(opt, dict):
+                    opt_lbl = str(opt.get("label") or opt.get("id") or lbl).strip().upper()
+                    if len(opt_lbl) != 1 or opt_lbl not in "ABCDEFGHIJKLMNOPQRSTUVWXYZ":
+                        opt_lbl = lbl
+                    opt_text = str(opt.get("text") or "").strip()
+                    opt_text = re.sub(r'^[A-Za-z0-9][\.:\)]\s*', '', opt_text).strip()
+                    norm_options.append({
+                        "id": opt.get("id") or opt_lbl,
+                        "label": opt_lbl,
+                        "text": opt_text,
+                    })
+                else:
+                    opt_text = re.sub(r'^[A-Za-z0-9][\.:\)]\s*', '', str(opt)).strip()
+                    norm_options.append({
+                        "id": lbl,
+                        "label": lbl,
+                        "text": opt_text,
+                    })
+
+        correct_key = str(raw_q.get("correctAnswerId") or raw_q.get("correct_answer_id") or raw_q.get("correctAnswer") or "A").strip().upper()
+        if len(correct_key) != 1 or correct_key not in "ABCDEFGHIJKLMNOPQRSTUVWXYZ":
+            correct_key = "A"
+
+        # Đảm bảo ít nhất một option có id trùng với correct_key
+        has_matching_id = False
+        for o in norm_options:
+            if o.get("label") == correct_key:
+                o["id"] = correct_key
+                has_matching_id = True
+        if not has_matching_id and norm_options:
+            norm_options[0]["id"] = correct_key
+
+        normalized.append({
+            "id": raw_q.get("id") or f"q-{idx}",
+            "question": q_text,
+            "options": norm_options,
+            "correctAnswerId": correct_key,
+            "correct_answer_id": correct_key,
+            "correctLabel": correct_key,
+            "explanation": str(raw_q.get("explanation") or "Theo kiến thức chuyên môn.").strip(),
+            "bloomLevel": str(raw_q.get("bloomLevel") or raw_q.get("bloom_level") or "Thông hiểu").strip(),
+        })
+    return normalized
+
+
 def _db_query(db_path: str, sql: str, params: tuple = ()) -> List[Dict[str, Any]]:
     if not os.path.exists(db_path):
         return []
@@ -465,10 +524,22 @@ async def execute_copilot_tool(
 
             if len(qs) == 0:
                 return {"result": {"error": "Không có câu hỏi nào để xuất Word.", "hint": "Hãy truyền danh sách questions đầy đủ hoặc sinh câu hỏi trước."}, "action": None, "rag_sources": []}
+
+            # Chuẩn hóa danh sách câu hỏi và phương án để đảm bảo tương thích 100% với exam-service & fallback
+            qs = _normalize_questions_for_export(qs)
+            if len(qs) == 0:
+                return {"result": {"error": "Nội dung câu hỏi không hợp lệ.", "hint": "Vui lòng kiểm tra lại cấu trúc câu hỏi."}, "action": None, "rag_sources": []}
+
             title = str(args.get("title") or "Đề Thi Quanta Copilot")
-            fmt = str(args.get("format") or "docx").lower()
-            if fmt not in ("docx", "pdf", "zip", "bundle"):
-                fmt = "docx"
+            fmt = str(args.get("format") or "").strip().lower()
+            if not fmt or fmt not in ("docx", "pdf", "zip", "bundle"):
+                u_msg = (user_message or "").lower()
+                if "pdf" in u_msg:
+                    fmt = "pdf"
+                elif any(k in u_msg for k in ("zip", "bundle", "gói")):
+                    fmt = "bundle"
+                else:
+                    fmt = "docx"
 
             export_meta = None
             exam_service_url = os.getenv("EXAM_SERVICE_URL", "http://127.0.0.1:8005").rstrip("/")

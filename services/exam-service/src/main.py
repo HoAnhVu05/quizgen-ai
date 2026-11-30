@@ -169,7 +169,23 @@ def _resolve_questions(
 ) -> List[Dict[str, Any]]:
     """Lấy danh sách câu hỏi từ payload hoặc truy vấn database nếu truyền id."""
     if questions and len(questions) > 0:
-        return questions
+        norm_qs = []
+        for q in questions:
+            if not isinstance(q, dict):
+                continue
+            opts = q.get("options")
+            if isinstance(opts, list) and any(not isinstance(o, dict) for o in opts):
+                clean_opts = []
+                for o_idx, o in enumerate(opts):
+                    lbl = chr(65 + o_idx)
+                    if isinstance(o, dict):
+                        clean_opts.append(o)
+                    else:
+                        clean_opts.append({"id": lbl, "label": lbl, "text": str(o)})
+                q = dict(q)
+                q["options"] = clean_opts
+            norm_qs.append(q)
+        return norm_qs
 
     if question_ids and len(question_ids) > 0:
         db_questions = db.query(QuestionDB).filter(QuestionDB.id.in_(question_ids)).all()

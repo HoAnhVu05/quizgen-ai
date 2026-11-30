@@ -614,36 +614,62 @@ def extract_questions_from_chat_text(raw_text: str) -> List[Dict[str, Any]]:
     if not raw_text or len(raw_text) < 40:
         return []
     questions: List[Dict[str, Any]] = []
-    # Header regex: hỗ trợ cả Markdown tiêu đề (###, **), số thứ tự, nhãn Bloom trong ngoặc đơn
-    # Ví dụ: **Câu 1 (Nhận biết):**, Câu 1:, 1., **Câu 1:**
-    q_start_pat = r'(?:^|\n)(?:\#{1,4}\s*)?(?:\*\*)?(?:Câu\s*)?(\d+)(?:[\.:\)]|\s*(?:\(([^\)]+)\))?[:\.]?\*{0,2})\s*'
-    q_next_pat = r'(?=\n(?:\#{1,4}\s*)?(?:\*\*)?(?:Câu\s*)?\d+(?:[\.:\)]|\s*(?:\([^\)]+\))?[:\.]?\*{0,2})|\Z)'
-    pattern = re.compile(q_start_pat + r'(.*?)' + q_next_pat, re.DOTALL)
+
+    # Xác định tài liệu có dùng tiền tố "Câu/Question/Bài" để tránh bóc tách nhầm danh sách đánh số trong nội dung câu hỏi
+    has_explicit_prefix = bool(re.search(r'(?:^|\n)(?:\#{1,4}\s*)?(?:\*\*)?(?:Câu|Question|Bài)\s*\d+', raw_text, re.IGNORECASE))
+    prefix_pat = r'(?:Câu|Question|Bài)\s*' if has_explicit_prefix else r'(?:(?:Câu|Question|Bài)\s*)?'
+
+    # Header regex: hỗ trợ tiêu đề Markdown (###, **), số thứ tự, nhãn Bloom trong ngoặc đơn/ngoặc vuông/sau gạch nối
+    # Hỗ trợ: **Câu 1 (Nhận biết):**, **Câu 1: (Nhận biết)**, **Câu 1. [Nhận biết]**, Câu 1 - Thông hiểu:, **1. (Nhận biết)**
+    q_start_pat = (
+        r'(?:^|\n)(?:\#{1,4}\s*)?(?:\*\*)?' + prefix_pat + r'(\d+)'
+        r'(?:[\.:\)]|\s)*'
+        r'(?:[\(\[]\s*([^\)\]]+)\s*[\)\]]|\-\s*([A-Za-zÀ-ỹ\s]+))?'
+        r'[\.:\-\)]*\s*(?:\*\*)?[:\.\-]?\s*'
+    )
+    q_next_pat = r'(?=\n(?:\#{1,4}\s*)?(?:\*\*)?' + prefix_pat + r'\d+(?:[\.:\)]|\s*(?:[\(\[]|[A-Za-zÀ-ỹ]))|\Z)'
+    pattern = re.compile(q_start_pat + r'(.*?)' + q_next_pat, re.DOTALL | re.IGNORECASE)
     matches = pattern.findall(raw_text)
 
-    for q_idx, (num_str, bloom_hdr, block) in enumerate(matches, 1):
-        # Trích xuất phương án A, B, C, D (hỗ trợ bullet *, -, bold **A.** hoặc A.)
+    for q_idx, (num_str, bloom_paren, bloom_dash, block) in enumerate(matches, 1):
+        # Trích xuất phương án A, B, C, D (hỗ trợ bullet *, -, bold **A.**, (A), [A], A.)
         opt_pattern = re.compile(
-            r'(?:^|\n)\s*(?:\*|\-)?\s*(?:\*\*)?([A-D])[\.:\)](?:\*\*)?\s*(.*?)(?=(?:\n\s*(?:\*|\-)?\s*(?:\*\*)?[A-D][\.:\)](?:\*\*)?|\n\s*(?:\*|\-)?\s*(?:\*\*)?(?:Đáp\s*án|Đ/a|Correct|Giải\s*thích|Lời\s*giải)|\Z))',
-            re.DOTALL,
+            r'(?:^|\n)\s*(?:\*|\-)?\s*(?:\*\*)?(?:(?:\(([A-D])\)|\[([A-D])\]|([A-D])[\.:\)]))(?:\*\*)?\s*(.*?)(?=(?:\n\s*(?:\*|\-)?\s*(?:\*\*)?(?:(?:\([A-D]\)|\[[A-D]\]|[A-D][\.:\)]))(?:\*\*)?|\n\s*(?:\*|\-)?\s*(?:\*\*)?(?:Đáp\s*án|Đ/a|Correct|Key|Giải\s*thích|Lời\s*giải)|\Z))',
+            re.DOTALL | re.IGNORECASE,
         )
         opt_matches = opt_pattern.findall(block)
-        ans_match = re.search(r'(?:Đáp\s*án(?:\s*đúng)?|Đ/a|Correct(?:\s*answer)?)[\s*:]+([A-D])', block, re.IGNORECASE)
+        ans_match = re.search(r'(?:Đáp\s*án(?:\s*đúng)?(?:\s*là)?|Đ/a|Correct(?:\s*answer)?|Key)[\s*:]+[\(\[]?([A-D])[\)\]]?', block, re.IGNORECASE)
         expl_match = re.search(
-            r'(?:Giải\s*thích|Lời\s*giải|Explanation)[\s*:]+(.*?)(?=\n\s*(?:\*|\-)?\s*(?:\*\*)?(?:[A-D][\.:\)]|\d+[\.:\)]|Câu\s*\d+)|\n\n|\Z)',
+            r'(?:Giải\s*thích|Lời\s*giải|Explanation)[\s*:]+(.*?)(?=\n\s*(?:\*|\-)?\s*(?:\*\*)?(?:(?:\([A-D]\)|\[[A-D]\]|[A-D][\.:\)])|' + prefix_pat + r'\d+)|\Z)',
             block,
             re.IGNORECASE | re.DOTALL,
         )
-        q_text_match = re.split(r'\n\s*(?:\*|\-)?\s*(?:\*\*)?[A-D][\.:\)]', block)[0].strip()
-        q_text = clean_stray_u(re.sub(r'^\*+|\*+$', '', q_text_match).strip())
+        q_text_match = re.split(r'\n\s*(?:\*|\-)?\s*(?:\*\*)?(?:(?:\([A-D]\)|\[[A-D]\]|[A-D][\.:\)]))', block)[0].strip()
+        q_text = clean_stray_u(re.sub(r'^[\*#\s]+|[\*#\s]+$', '', q_text_match).strip())
 
-        options = [
-            {"id": o_label.upper(), "label": o_label.upper(), "text": clean_stray_u(o_text.strip())}
-            for o_label, o_text in opt_matches
-        ]
+        bloom_lvl = (bloom_paren or bloom_dash or '').strip()
+        # Loại bỏ nhãn bloom nếu vẫn còn bám ở đầu thân câu hỏi
+        if not bloom_lvl:
+            b_head = re.match(r'^(?:[\(\[]\s*([^\)\]]+)\s*[\)\]]|\-\s*([A-Za-zÀ-ỹ\s]+))\s*[:\.]?\s*', q_text)
+            if b_head:
+                bloom_lvl = (b_head.group(1) or b_head.group(2) or '').strip()
+                q_text = re.sub(r'^[\*#\s]+|[\*#\s]+$', '', q_text[b_head.end():]).strip()
+        else:
+            q_text = re.sub(r'^(?:[\(\[]\s*[^\)\]]+\s*[\)\]]|\-\s*[A-Za-zÀ-ỹ\s]+)\s*[:\.]?\s*', '', q_text).strip()
+            q_text = re.sub(r'^[\*#\s]+|[\*#\s]+$', '', q_text).strip()
+
+        options = []
+        for o_tuple in opt_matches:
+            lbl = (o_tuple[0] or o_tuple[1] or o_tuple[2]).upper()
+            txt = clean_stray_u(re.sub(r'^[\*_\s]+|[\*_\s]+$', '', o_tuple[3]).strip())
+            # Tránh lặp nhãn A. A. Nội dung
+            txt = re.sub(r'^[A-D][\.:\)]\s*', '', txt).strip()
+            options.append({"id": lbl, "label": lbl, "text": txt})
+
         if len(options) >= 2:
-            expl_text = clean_stray_u(expl_match.group(1).strip()) if expl_match else "Theo kiến thức chuyên môn."
-            bloom_lvl = bloom_hdr.strip() if bloom_hdr and bloom_hdr.strip() else "Thông hiểu"
+            raw_expl = expl_match.group(1).strip() if expl_match else "Theo kiến thức chuyên môn."
+            expl_text = clean_stray_u(re.sub(r'^[\*_\s]+|[\*_\s]+$', '', raw_expl).strip())
+            bloom_clean = bloom_lvl if bloom_lvl else "Thông hiểu"
             questions.append({
                 "id": f"q-{q_idx}",
                 "question": q_text,
@@ -651,7 +677,7 @@ def extract_questions_from_chat_text(raw_text: str) -> List[Dict[str, Any]]:
                 "correctAnswerId": ans_match.group(1).upper() if ans_match else "A",
                 "correct_answer_id": ans_match.group(1).upper() if ans_match else "A",
                 "explanation": expl_text,
-                "bloomLevel": bloom_lvl,
+                "bloomLevel": bloom_clean,
             })
     return questions
 

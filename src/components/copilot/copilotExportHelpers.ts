@@ -4,7 +4,8 @@ import { RawQuestionPayload } from '../QuantaMarkdownRenderer';
 export async function downloadQuestionsAsDocx(
   title: string,
   questions: RawQuestionPayload[],
-  preGeneratedUrl?: string
+  preGeneratedUrl?: string,
+  customFileName?: string
 ): Promise<boolean> {
   if (!questions || questions.length === 0) return false;
 
@@ -19,7 +20,8 @@ export async function downloadQuestionsAsDocx(
       const res = await apiClient.fetch(targetUrl, { method: 'GET' });
       if (res.ok) {
         const blob = await res.blob();
-        triggerBlobDownload(blob, `${sanitizeFilename(title)}.docx`);
+        const finalName = customFileName || `${sanitizeFilename(title)}.docx`;
+        triggerBlobDownload(blob, finalName);
         return true;
       }
     } catch {}
@@ -34,7 +36,8 @@ export async function downloadQuestionsAsDocx(
     });
     if (res.ok) {
       const blob = await res.blob();
-      triggerBlobDownload(blob, `${sanitizeFilename(title)}.docx`);
+      const finalName = customFileName || `${sanitizeFilename(title)}.docx`;
+      triggerBlobDownload(blob, finalName);
       return true;
     }
   } catch (err) {

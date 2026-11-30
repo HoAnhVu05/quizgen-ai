@@ -764,6 +764,74 @@ class TestQuantaCopilotE2E(unittest.TestCase):
 
         asyncio.run(_run_export())
 
+    def test_17_harvester_preserves_numbered_statements_and_bloom_variants(self):
+        """[SCRUM-164] Kiểm tra Harvester bảo toàn 100% thân câu hỏi có danh sách đánh số và bóc tách các biến thể nhãn Bloom."""
+        chat_with_statements = (
+            "Dưới đây là các câu hỏi do Quanta biên soạn:\n\n"
+            "**Câu 1: (Nhận biết)**\n"
+            "Xét các phát biểu sau về quản lý tiến trình:\n"
+            "1. Tiến trình đang thực thi chuyển sang trạng thái chờ khi cần thao tác I/O.\n"
+            "2. Bộ điều phối CPU luôn chọn tiến trình có độ ưu tiên cao nhất trong ready queue.\n"
+            "Phát biểu nào ở trên là đúng?\n"
+            "*   **A.** Cả hai phát biểu 1 và 2 đều đúng.\n"
+            "*   **B.** Chỉ có phát biểu 1 đúng.\n"
+            "*   **C.** Chỉ có phát biểu 2 đúng.\n"
+            "*   **D.** Cả hai phát biểu đều sai.\n"
+            "*   **Đáp án đúng:** A\n"
+            "*   **Giải thích:** Cả hai quy tắc đều tuân thủ nguyên lý định thời tiến trình trong hệ điều hành.\n\n"
+            "**Câu 2. [Vận dụng cao]**\n"
+            "Giải thuật Banker được sử dụng trong hệ điều hành nhằm mục đích chính nào?\n"
+            "- A. Tránh tình trạng bế tắc (Deadlock Avoidance) bằng cách kiểm tra trạng thái an toàn.\n"
+            "- B. Phát hiện các chu trình chờ đợi tài nguyên sau khi bế tắc đã xảy ra.\n"
+            "- C. Phục hồi hệ thống bằng cách chấm dứt toàn bộ tiến trình liên quan.\n"
+            "- D. Phân bổ bộ nhớ ảo theo cơ chế phân đoạn kết hợp phân trang.\n"
+            "- Đáp án đúng: A\n"
+            "- Giải thích: Banker algorithm là giải thuật kinh điển để tránh deadlock."
+        )
+        qs = extract_questions_from_chat_text(chat_with_statements)
+        self.assertEqual(len(qs), 2, "Phải trích xuất đủ 2 câu hỏi")
+        # Kiểm tra câu 1 không bị cắt mất phát biểu 1 & 2
+        self.assertIn("1. Tiến trình đang thực thi", qs[0]["question"])
+        self.assertIn("2. Bộ điều phối CPU", qs[0]["question"])
+        self.assertEqual(qs[0]["bloomLevel"], "Nhận biết")
+        self.assertEqual(qs[0]["correctAnswerId"], "A")
+        self.assertEqual(len(qs[0]["options"]), 4)
+        # Kiểm tra câu 2 nhãn [Vận dụng cao]
+        self.assertEqual(qs[1]["bloomLevel"], "Vận dụng cao")
+        self.assertEqual(qs[1]["correctAnswerId"], "A")
+        self.assertEqual(len(qs[1]["options"]), 4)
+
+    def test_18_string_options_normalization_and_pdf_export(self):
+        """[SCRUM-164] Kiểm tra chuẩn hóa mảng options dạng chuỗi thuần và điều khiển xuất PDF/Bundle từ exam-service."""
+        async def _run_string_options():
+            # Câu hỏi có options là list chuỗi thay vì list dict
+            unnormalized_questions = [{
+                "id": "q-raw-1",
+                "question": "Trong hệ điều hành, Semaphore là gì?",
+                "options": [
+                    "Biến nguyên được dùng để đồng bộ hóa hoạt động giữa các tiến trình.",
+                    "Một phần cứng chuyên dụng quản lý bộ nhớ đệm cache L1/L2.",
+                    "Thanh ghi đặc biệt chứa địa chỉ ngắt phần mềm.",
+                    "Cơ chế nạp hệ điều hành từ ROM BIOS vào RAM khi khởi động."
+                ],
+                "correctAnswerId": "A",
+                "explanation": "Semaphore là biến đồng bộ do Dijkstra đề xuất."
+            }]
+            res = await execute_copilot_tool(
+                "export_questions_docx",
+                {"title": "Đề Khảo Thí PDF", "questions": unnormalized_questions, "format": "pdf"},
+                {"userId": "usr-lec-003", "documentName": "Hệ Điều Hành"},
+                "xuất file pdf câu hỏi này"
+            )
+            self.assertIsNotNone(res.get("action"))
+            self.assertEqual(res["action"]["type"], "export_docx")
+            data = res["action"]["data"]
+            self.assertEqual(data["format"], "pdf")
+            self.assertTrue(data["fileName"].endswith(".pdf") or data["fileName"].endswith(".docx"))
+            self.assertTrue(data["downloadUrl"].startswith("/api/v1/ai/chat/exports/"))
+
+        asyncio.run(_run_string_options())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

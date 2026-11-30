@@ -162,19 +162,20 @@ def verify_and_sanitize_reply(
 ) -> str:
     """
     Trụ cột 4 - Deterministic Verifier:
-    Bộ lọc code cứng chặn họng 100% ảo giác về file Word hoặc hứa hẹn gửi email trái phép.
+    Bộ lọc code cứng chặn họng 100% ảo giác về xuất file Word/PDF/Zip, hứa hẹn gửi email trái phép,
+    hoặc rò rỉ vết suy nghĩ nội tâm (CoT) / mã lỗi debug từ tool runner.
     """
     clean_reply = reply.strip() if reply else ""
-    has_docx_action = any(a.get("type") == "export_docx" and a.get("data", {}).get("downloadUrl") for a in actions)
+    has_export_action = any(a.get("type") == "export_docx" and a.get("data", {}).get("downloadUrl") for a in actions)
 
-    # 1. Phát hiện ảo giác bảo đã xuất file Word trong khi không có action export_docx thật
-    docx_hallucination_patterns = [
-        r"(đã|vừa)\s+(xuất|chuẩn bị|tạo)\s+(xong|thành công)?\s*(ra\s+)?(file|tệp)\s*(word|\.docx)",
+    # 1. Phát hiện ảo giác bảo đã xuất file Word / PDF / Bundle trong khi không có action export thật
+    export_hallucination_patterns = [
+        r"(đã|vừa)\s+(xuất|chuẩn bị|tạo)\s+(xong|thành công)?\s*(ra\s+)?(file|tệp)\s*(word|\.docx|pdf|\.pdf|zip|bundle)",
         r"bấm\s+vào\s+(đường\s+)?(link|nút)\s*(bên\s+dưới|để\s+tải)",
-        r"tải\s+file\s+[\"'].*?\.docx[\"']",
+        r"tải\s+file\s+[\"'].*?\.(docx|pdf|zip)[\"']",
     ]
-    claims_docx = any(re.search(pat, clean_reply, re.IGNORECASE) for pat in docx_hallucination_patterns)
-    if claims_docx and not has_docx_action:
+    claims_export = any(re.search(pat, clean_reply, re.IGNORECASE) for pat in export_hallucination_patterns)
+    if claims_export and not has_export_action:
         clean_reply = (
             "Dạ, Quanta đã chuẩn bị nội dung câu hỏi hiển thị trên màn hình cho Thầy/Cô rồi ạ. "
             "Hiện tại em chưa tạo được file Word trực tiếp do chưa nhận đủ cấu trúc câu hỏi. "
@@ -183,7 +184,6 @@ def verify_and_sanitize_reply(
 
     # 2. Cắt bỏ hoặc thay thế hoàn toàn nếu có ảo giác hứa hẹn gửi qua email
     if re.search(r"(gửi|chuyển).*?(hòm\s+thư|email|gmail|thư\s+điện\s+tử)", clean_reply, re.IGNORECASE):
-        # Tách từng câu an toàn (không tách nhầm dấu chấm trong địa chỉ email như gmail.com)
         sentences = [s.strip() for s in re.split(r"(?<=[a-zA-Z0-9_À-ỹ\s])\.(?:\s+|$)|[\r\n]+", clean_reply) if s.strip()]
         filtered = [s for s in sentences if not re.search(r"(gửi|chuyển).*?(hòm\s+thư|email|gmail|thư\s+điện\s+tử)", s, re.IGNORECASE)]
         clean_reply = ". ".join(filtered)
@@ -201,20 +201,32 @@ def verify_and_sanitize_reply(
         r"Hành\s*động\s*đề\s*xuất\s*:",
         r"Lý\s*do\s*:\s*Lỗi",
         r"Trong\s*trường\s*hợp\s*này\s*,\s*tôi\s*sẽ",
+        r"In\s*this\s*case\s*,\s*I\s*will",
+        r"Traceback\s*\(most\s*recent",
+        r"Thought\s*:",
     ]
+    is_sensitive = bool(re.search(r"(18\+|nhạy\s+cảm|khiêu\s+dâm|người\s+lớn|đồi\s+trụy)", (user_message or "") + " " + clean_reply, re.IGNORECASE))
     if any(re.search(pat, clean_reply, re.IGNORECASE) for pat in cot_debug_markers):
         clean_part = ""
+        # Nếu phần cuối có lời giải thích tự nhiên của bot mà không chứa mã debug
         split_match = re.search(r'(?:\n\s*|\A)(Rất tiếc|Xin lỗi|Dạ thưa|Dạ,|Chào Thầy|Thưa Thầy)\b.*', clean_reply, re.DOTALL | re.IGNORECASE)
         if split_match:
             cand = split_match.group(0).strip()
-            if not any(re.search(pat, cand, re.IGNORECASE) for pat in [r"INTERNAL_ERROR", r"Tool execution", r"Mã lỗi", r"Hành động đề xuất"]):
+            if not any(re.search(pat, cand, re.IGNORECASE) for pat in cot_debug_markers):
                 clean_part = cand
 
         if not clean_part or len(clean_part) < 20:
-            clean_part = (
-                "Dạ thưa Thầy/Cô, yêu cầu này hiện chưa thể thực hiện được hoặc nằm ngoài phạm vi hỗ trợ học thuật của hệ thống. "
-                "Thầy/Cô vui lòng cung cấp thêm thông tin chi tiết hoặc chủ đề tài liệu cần hỗ trợ để Quanta phục vụ tốt nhất nhé ạ!"
-            )
+            if is_sensitive:
+                clean_part = (
+                    "Dạ thưa Thầy/Cô, yêu cầu này nằm ngoài phạm vi khảo thí và học thuật của nền tảng QuizGen AI. "
+                    "Quanta chỉ hỗ trợ soạn thảo đề thi, khai thác tài liệu giảng dạy và nghiệp vụ khảo thí học thuật. "
+                    "Xin Thầy/Cô vui lòng cung cấp tài liệu hoặc chủ đề môn học cần hỗ trợ để em phục vụ tốt nhất nhé ạ!"
+                )
+            else:
+                clean_part = (
+                    "Dạ thưa Thầy/Cô, yêu cầu này hiện chưa thể thực hiện được hoặc nằm ngoài phạm vi hỗ trợ học thuật của hệ thống. "
+                    "Thầy/Cô vui lòng cung cấp thêm thông tin chi tiết hoặc chủ đề tài liệu cần hỗ trợ để Quanta phục vụ tốt nhất nhé ạ!"
+                )
         clean_reply = clean_part
 
     return clean_reply

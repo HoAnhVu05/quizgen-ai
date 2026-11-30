@@ -46,6 +46,7 @@ from .copilot_media import (
     build_questions_docx_bytes,
     persist_chat_attachments,
 )
+from .copilot_agent import verify_and_sanitize_reply
 
 app = FastAPI(title="QuizGen AI - AI Generation Service", version="1.0.0")
 generator = QuestionGenerator()
@@ -676,7 +677,7 @@ def get_copilot_chat_history(
             {
                 "id": r.id,
                 "role": r.role,
-                "content": r.content,
+                "content": verify_and_sanitize_reply(r.content, r.actions or [], "") if r.role == "assistant" else r.content,
                 "attachments": r.attachments or [],
                 "actions": r.actions or [],
                 "suggestedActions": r.suggested_actions or [],
