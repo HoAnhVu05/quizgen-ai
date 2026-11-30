@@ -25,6 +25,24 @@ export interface RealOverviewKPIs {
   systemUptime?: string;
 }
 
+export interface AdminExamItem {
+  examId: string;
+  title?: string;
+  courseName: string;
+  faculty?: string;
+  university?: string;
+  userId?: string;
+  lecturer: string;
+  durationMinutes: number;
+  questionCount?: number;
+  variantsCount: number;
+  examCodes?: string[];
+  format?: string;
+  approvedBy: string;
+  status: string;
+  createdAt: string;
+}
+
 export interface ExamComplianceData {
   institution: string;
   academicYear: string;
@@ -37,16 +55,7 @@ export interface ExamComplianceData {
     apply: number;
     analyze: number;
   };
-  recentApprovals: Array<{
-    examId: string;
-    courseName: string;
-    lecturer: string;
-    durationMinutes: number;
-    variantsCount: number;
-    approvedBy: string;
-    status: string;
-    createdAt: string;
-  }>;
+  recentApprovals: AdminExamItem[];
 }
 
 export interface PlanItem {
@@ -77,7 +86,7 @@ export interface OrderItem {
   plan_name: string;
   amount_vnd: number;
   payment_method: string;
-  status: 'PENDING' | 'COMPLETED' | 'FAILED' | 'EXPIRED';
+  status: 'PENDING' | 'COMPLETED' | 'FAILED' | 'EXPIRED' | 'CANCELLED';
   qr_url?: string;
   transfer_content?: string;
   bank_name?: string;
@@ -85,6 +94,7 @@ export interface OrderItem {
   bank_account_name?: string;
   paid_at?: string;
   bank_reference?: string;
+  cancel_reason?: string;
   created_at: string;
   expires_at: string;
 }
@@ -95,8 +105,30 @@ export interface PaymentOverviewData {
     totalOrders: number;
     completedOrders: number;
     pendingOrders: number;
+    expiredOrders?: number;
+    cancelledOrders?: number;
     activeSubscribers: number;
   };
   plans: PlanItem[];
   orders: OrderItem[];
+}
+
+export interface RevenueBreakdownData {
+  totalRevenueVnd: number;
+  totalCompletedOrders: number;
+  totalExpiredOrders: number;
+  totalPendingOrders: number;
+  totalCancelledOrders?: number;
+  averageOrderValueVnd: number;
+  byPlan: Array<{
+    planCode: string;
+    planName: string;
+    orderCount: number;
+    subtotalVnd: number;
+  }>;
+  dailyTrends: Array<{
+    date: string;
+    orders: number;
+    revenueVnd: number;
+  }>;
 }

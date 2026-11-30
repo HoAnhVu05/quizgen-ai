@@ -1,4 +1,5 @@
 import os
+import json
 import time
 import uuid
 import sqlite3
@@ -267,19 +268,60 @@ def get_exam_compliance():
     bloom_counts = {"Nhận biết": 0, "Thông hiểu": 0, "Vận dụng": 0, "Phân tích": 0}
     total_q = 0
 
+    # Lấy thông tin họ tên giảng viên từ auth.db
+    user_map = {}
+    try:
+        a_conn = get_auth_connection()
+        if a_conn:
+            with a_conn:
+                for ur in a_conn.execute("SELECT id, full_name, email FROM users").fetchall():
+                    user_map[ur["id"]] = ur["full_name"] or ur["email"]
+    except Exception as e:
+        print(f"[ADMIN EXAMS] Warning user_map: {e}")
+
     try:
         e_conn = get_exam_connection()
         if e_conn:
             with e_conn:
-                # 1. Danh sách đề thi thực tế
-                e_rows = e_conn.execute("SELECT id, user_id, title, subject, duration_minutes, created_at FROM exams ORDER BY created_at DESC LIMIT 10").fetchall()
+                # 1. Danh sách đề thi thực tế đầy đủ từ exam.db (tối đa 100 đề mới nhất)
+                e_rows = e_conn.execute("""
+                    SELECT id, user_id, title, subject, faculty, university, duration_minutes, exam_codes, selected_question_ids, format, created_at 
+                    FROM exams 
+                    ORDER BY created_at DESC 
+                    LIMIT 100
+                """).fetchall()
                 for r in e_rows:
+                    exam_codes_list = []
+                    if r["exam_codes"]:
+                        try:
+                            exam_codes_list = json.loads(r["exam_codes"]) if isinstance(r["exam_codes"], str) else r["exam_codes"]
+                        except Exception:
+                            exam_codes_list = []
+
+                    q_ids = []
+                    if r["selected_question_ids"]:
+                        try:
+                            q_ids = json.loads(r["selected_question_ids"]) if isinstance(r["selected_question_ids"], str) else r["selected_question_ids"]
+                        except Exception:
+                            q_ids = []
+
+                    lecturer_name = user_map.get(r["user_id"], f"Giảng viên ({r['user_id']})")
+                    variants_count = len(exam_codes_list) if exam_codes_list else 4
+                    export_fmt = (r["format"] or "docx").lower()
+
                     exams_list.append({
                         "examId": r["id"],
+                        "title": r["title"] or "ĐỀ KIỂM TRA HỌC PHẦN",
                         "courseName": r["subject"] or r["title"],
-                        "lecturer": f"Giảng viên ({r['user_id']})",
-                        "durationMinutes": r["duration_minutes"],
-                        "variantsCount": 4,
+                        "faculty": r["faculty"] or "Khoa Công nghệ Thông tin",
+                        "university": r["university"] or "Trường Đại học Giao thông Vận tải TP.HCM (UTH)",
+                        "userId": r["user_id"],
+                        "lecturer": lecturer_name,
+                        "durationMinutes": r["duration_minutes"] or 60,
+                        "questionCount": len(q_ids),
+                        "variantsCount": variants_count,
+                        "examCodes": exam_codes_list,
+                        "format": export_fmt,
                         "approvedBy": "Hội đồng Khảo thí UTH",
                         "status": "compliant",
                         "createdAt": r["created_at"]
@@ -317,6 +359,54 @@ def get_exam_compliance():
         "bloomDistribution": bloom_percent,
         "recentApprovals": exams_list
     }
+
+@router.get("/exams/{exam_id}/details")
+def get_exam_details(exam_id: str):
+    """Chi tiết gói đề thi và các biến thể mã đề hoán vị từ exam.db"""
+    try:
+        e_conn = get_exam_connection()
+        if not e_conn:
+            raise HTTPException(status_code=500, detail="Không thể kết nối CSDL exam.db")
+        with e_conn:
+            exam_row = e_conn.execute("SELECT * FROM exams WHERE id = ?", (exam_id,)).fetchone()
+            if not exam_row:
+                raise HTTPException(status_code=404, detail="Không tìm thấy đề thi trong exam.db")
+            
+            ex = dict(exam_row)
+            if ex.get("exam_codes"):
+                try:
+                    ex["exam_codes"] = json.loads(ex["exam_codes"])
+                except Exception:
+                    pass
+            if ex.get("selected_question_ids"):
+                try:
+                    ex["selected_question_ids"] = json.loads(ex["selected_question_ids"])
+                except Exception:
+                    pass
+
+            # Lấy các biến thể mã đề hoán vị
+            var_rows = e_conn.execute("""
+                SELECT id, exam_id, exam_code, answer_keys, file_path, created_at 
+                FROM exam_variants 
+                WHERE exam_id = ? 
+                ORDER BY exam_code ASC
+            """, (exam_id,)).fetchall()
+            
+            variants = []
+            for vr in var_rows:
+                v = dict(vr)
+                if v.get("answer_keys"):
+                    try:
+                        v["answer_keys"] = json.loads(v["answer_keys"]) if isinstance(v["answer_keys"], str) else v["answer_keys"]
+                    except Exception:
+                        pass
+                variants.append(v)
+            ex["variants"] = variants
+            return ex
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 @router.get("/analytics/bloom-distribution")
 def get_bloom_distribution(document_id: Optional[str] = None):

@@ -9,10 +9,20 @@ import {
   Unlock,
   UserPlus,
   Users,
+  Download,
+  Upload,
+  Check,
+  X,
+  ShieldAlert,
+  Calendar,
+  Sparkles,
+  Layers,
 } from 'lucide-react';
 import { UserProfile, UserRole } from '../../types';
 import { formatVietnameseDateTime } from '../../utils/dateUtils';
 import { AdminGrantPlanModal, GrantPlanPayload } from './AdminGrantPlanModal';
+import { AdminImportUsersModal } from './AdminImportUsersModal';
+import { exportUsersToExcel } from '../../utils/userExcelHelper';
 import apiClient from '../../services/apiClient';
 import { openUserProfile } from '../../utils/userProfileModalHelper';
 import { UserAvatar } from '../common/UserAvatar';
@@ -29,6 +39,7 @@ export interface AdminUsersTabProps {
   handleDeleteUser: (user: UserProfile) => void;
   handleResetPassword: (user: UserProfile) => void;
   handleViewUserDetails: (user: UserProfile) => void;
+  onReloadUsers?: () => void;
 }
 
 export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
@@ -43,11 +54,25 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
   handleDeleteUser,
   handleResetPassword,
   handleViewUserDetails,
+  onReloadUsers,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<'all' | 'admin' | 'lecturer' | 'head_of_department'>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'locked'>('all');
   const [grantPlanUser, setGrantPlanUser] = useState<UserProfile | null>(null);
+
+  // Multi-selection & Batch Operations
+  const [selectedUserIds, setSelectedUserIds] = useState<Set<string>>(new Set());
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [isBulkGrantModalOpen, setIsBulkGrantModalOpen] = useState(false);
+  const [bulkGrantPlan, setBulkGrantPlan] = useState<string>('PRO_MONTH');
+  const [bulkGrantDuration, setBulkGrantDuration] = useState<string>('30d');
+  const [bulkGrantReason, setBulkGrantReason] = useState<string>('Đặc quyền Ban Giám hiệu cấp hàng loạt');
+  const [isBulkLockModalOpen, setIsBulkLockModalOpen] = useState(false);
+  const [bulkLockType, setBulkLockType] = useState<string>('temporary');
+  const [bulkLockDuration, setBulkLockDuration] = useState<string>('24h');
+  const [bulkLockReason, setBulkLockReason] = useState<string>('Tạm khóa hàng loạt phục vụ thanh tra kỳ thi');
+  const [isProcessingBulk, setIsProcessingBulk] = useState(false);
 
   const handleGrantPlanSubmit = async (payload: GrantPlanPayload) => {
     try {
@@ -69,6 +94,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
       }
       setGrantPlanUser(null);
       alert(`Đã cấp thành công gói ${payload.planTier.toUpperCase()} và đồng bộ đặc quyền sang CSDL hệ thống!`);
+      if (onReloadUsers) onReloadUsers();
     } catch (err: any) {
       alert(`Lỗi cấp gói: ${err?.message || 'Không thể kết nối đến máy chủ.'}`);
     }
@@ -84,6 +110,115 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
     return matchSearch && matchRole && matchStatus;
   });
 
+  const handleToggleSelectAll = () => {
+    if (selectedUserIds.size === filteredUsers.length && filteredUsers.length > 0) {
+      setSelectedUserIds(new Set());
+    } else {
+      setSelectedUserIds(new Set(filteredUsers.map((u) => u.id || u.email)));
+    }
+  };
+
+  const handleToggleSelect = (uid: string) => {
+    setSelectedUserIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(uid)) {
+        next.delete(uid);
+      } else {
+        next.add(uid);
+      }
+      return next;
+    });
+  };
+
+  const handleExportExcel = () => {
+    const listToExport = selectedUserIds.size > 0
+      ? filteredUsers.filter((u) => selectedUserIds.has(u.id || u.email))
+      : filteredUsers;
+    exportUsersToExcel(listToExport);
+  };
+
+  const handleBulkGrantSubmit = async () => {
+    if (selectedUserIds.size === 0) return;
+    setIsProcessingBulk(true);
+    try {
+      let days = 30;
+      if (bulkGrantPlan === 'FREE' || bulkGrantDuration === 'permanent') days = 0;
+      else if (bulkGrantDuration === '7d') days = 7;
+      else if (bulkGrantDuration === '30d') days = 30;
+      else if (bulkGrantDuration === '90d') days = 90;
+      else if (bulkGrantDuration === '365d') days = 365;
+
+      const res: any = await apiClient.post('/admin/users/bulk-grant-plan', {
+        user_ids: Array.from(selectedUserIds),
+        plan_tier: bulkGrantPlan,
+        duration_days: days,
+        reason: bulkGrantReason.trim() || 'Admin cấp gói hàng loạt',
+        actor_email: currentUser?.email || 'quizgen.ai.team@gmail.com',
+      });
+
+      alert(res?.message || `Đã cấp thành công gói ${bulkGrantPlan} cho ${selectedUserIds.size} người dùng!`);
+      setSelectedUserIds(new Set());
+      setIsBulkGrantModalOpen(false);
+      if (onReloadUsers) onReloadUsers();
+    } catch (err: any) {
+      alert(`Lỗi cấp gói hàng loạt: ${err?.detail || err?.message || 'Không thể kết nối máy chủ.'}`);
+    } finally {
+      setIsProcessingBulk(false);
+    }
+  };
+
+  const handleBulkLockSubmit = async () => {
+    if (selectedUserIds.size === 0) return;
+    setIsProcessingBulk(true);
+    try {
+      let lockedUntil: string | null = null;
+      if (bulkLockType === 'temporary') {
+        const hours = bulkLockDuration === '1h' ? 1 : bulkLockDuration === '24h' ? 24 : bulkLockDuration === '7d' ? 168 : 72;
+        const d = new Date(Date.now() + hours * 3600 * 1000);
+        lockedUntil = d.toISOString().replace('T', ' ').slice(0, 19);
+      }
+
+      const res: any = await apiClient.post('/admin/users/bulk-lock', {
+        user_ids: Array.from(selectedUserIds),
+        lock_type: bulkLockType,
+        lock_reason: bulkLockReason.trim() || 'Tạm khóa hàng loạt bởi Quản trị viên',
+        locked_until: lockedUntil,
+        actor_email: currentUser?.email || 'quizgen.ai.team@gmail.com',
+      });
+
+      alert(res?.message || `Đã khóa thành công các tài khoản được chọn!`);
+      setSelectedUserIds(new Set());
+      setIsBulkLockModalOpen(false);
+      if (onReloadUsers) onReloadUsers();
+    } catch (err: any) {
+      alert(`Lỗi khóa hàng loạt: ${err?.detail || err?.message || 'Không thể kết nối máy chủ.'}`);
+    } finally {
+      setIsProcessingBulk(false);
+    }
+  };
+
+  const handleBulkUnlockSubmit = async () => {
+    if (selectedUserIds.size === 0) return;
+    if (!window.confirm(`Xác nhận mở khóa đồng loạt cho ${selectedUserIds.size} người dùng được chọn?`)) {
+      return;
+    }
+    setIsProcessingBulk(true);
+    try {
+      const res: any = await apiClient.post('/admin/users/bulk-unlock', {
+        user_ids: Array.from(selectedUserIds),
+        actor_email: currentUser?.email || 'quizgen.ai.team@gmail.com',
+      });
+
+      alert(res?.message || `Đã mở khóa thành công ${selectedUserIds.size} tài khoản!`);
+      setSelectedUserIds(new Set());
+      if (onReloadUsers) onReloadUsers();
+    } catch (err: any) {
+      alert(`Lỗi mở khóa hàng loạt: ${err?.detail || err?.message || 'Không thể kết nối máy chủ.'}`);
+    } finally {
+      setIsProcessingBulk(false);
+    }
+  };
+
   return (
         <div className="space-y-4">
           {/* Users Header Banner */}
@@ -97,7 +232,25 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                 Giám sát {usersList.length} tài khoản thực tế; phân quyền vai trò RBAC (Admin, Trưởng bộ môn, Giảng viên), thực thi khóa tài khoản có hẹn giờ và kiểm tra chi tiết 360° hoạt động.
               </p>
             </div>
-            <div className="flex items-center gap-2.5 shrink-0">
+            <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+              <button
+                onClick={handleExportExcel}
+                title="Xuất danh sách ra file Excel (.xlsx)"
+                className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold text-xs rounded-xl transition-all shadow-2xs"
+              >
+                <Download className="w-4 h-4 text-emerald-600" />
+                <span>Xuất Excel {selectedUserIds.size > 0 ? `(${selectedUserIds.size})` : ''}</span>
+              </button>
+
+              <button
+                onClick={() => setIsImportModalOpen(true)}
+                title="Nạp danh sách giảng viên hàng loạt từ file Excel"
+                className="flex items-center gap-1.5 px-3.5 py-2 bg-teal-50 hover:bg-teal-100 text-[#008689] border border-teal-300 font-bold text-xs rounded-xl transition-all shadow-2xs"
+              >
+                <Upload className="w-4 h-4 text-[#008689]" />
+                <span>Nạp Excel</span>
+              </button>
+
               <button
                 onClick={() => setShowAddUserModal(true)}
                 className="flex items-center gap-2 px-4 py-2 bg-[#da1c2d] hover:bg-[#b81725] text-white font-bold text-xs rounded-xl transition-all shadow-xs"
@@ -107,6 +260,58 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
               </button>
             </div>
           </div>
+
+          {/* Bulk Actions Floating Bar */}
+          {selectedUserIds.size > 0 && (
+            <div className="p-3.5 rounded-2xl bg-slate-900 text-white shadow-xl flex flex-wrap items-center justify-between gap-3 animate-in fade-in slide-in-from-bottom-2 duration-150">
+              <div className="flex items-center gap-2.5">
+                <div className="w-7 h-7 rounded-lg bg-[#008689] text-white flex items-center justify-center font-bold text-xs">
+                  {selectedUserIds.size}
+                </div>
+                <span className="text-xs font-semibold">
+                  Đang chọn <strong>{selectedUserIds.size}</strong> người dùng ({usersList.length} tổng số)
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setIsBulkGrantModalOpen(true)}
+                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs transition-colors shadow-xs"
+                >
+                  <Crown className="w-3.5 h-3.5" />
+                  <span>Cấp Gói Hàng Loạt</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setIsBulkLockModalOpen(true)}
+                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition-colors shadow-xs"
+                >
+                  <Lock className="w-3.5 h-3.5" />
+                  <span>Khóa Hàng Loạt</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleBulkUnlockSubmit}
+                  disabled={isProcessingBulk}
+                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-colors shadow-xs disabled:opacity-50"
+                >
+                  <Unlock className="w-3.5 h-3.5" />
+                  <span>Mở Khóa ({selectedUserIds.size})</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedUserIds(new Set())}
+                  className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-medium transition-colors"
+                >
+                  Hủy chọn
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
             <div className="flex flex-1 flex-wrap items-center gap-3">
@@ -145,13 +350,11 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
               </select>
             </div>
 
-            <button
-              onClick={() => setShowAddUserModal(true)}
-              className="flex items-center gap-2 px-4 py-2 bg-[#da1c2d] hover:bg-[#b81725] text-white font-bold text-xs rounded-xl transition-all shadow-xs shrink-0"
-            >
-              <UserPlus className="w-4 h-4" />
-              <span>Thêm Tài Khoản Mới</span>
-            </button>
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-slate-500">
+                Hiển thị: <strong>{filteredUsers.length}</strong> / {usersList.length} tài khoản
+              </span>
+            </div>
           </div>
 
           {/* Users Table */}
@@ -160,6 +363,15 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
               <table className="w-full text-left text-xs text-slate-700">
                 <thead className="bg-slate-50 text-[11px] text-slate-500 uppercase tracking-wider font-semibold border-b border-slate-200">
                   <tr>
+                    <th className="py-3 px-3 w-10 text-center">
+                      <input
+                        type="checkbox"
+                        checked={filteredUsers.length > 0 && selectedUserIds.size === filteredUsers.length}
+                        onChange={handleToggleSelectAll}
+                        className="rounded border-slate-300 text-[#008689] focus:ring-[#008689] cursor-pointer"
+                        title="Chọn tất cả người dùng"
+                      />
+                    </th>
                     <th className="py-3 px-4">Người Dùng &amp; Email</th>
                     <th className="py-3 px-4">Đơn Vị &amp; Học Hàm</th>
                     <th className="py-3 px-4">Phân Quyền (RBAC)</th>
@@ -171,7 +383,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                 <tbody className="divide-y divide-slate-100 font-normal">
                   {filteredUsers.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="py-8 text-center text-slate-400">
+                      <td colSpan={7} className="py-8 text-center text-slate-400">
                         Không tìm thấy tài khoản nào phù hợp với bộ lọc.
                       </td>
                     </tr>
@@ -179,9 +391,18 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                     filteredUsers.map((u) => {
                       const isSuperAdmin = u.email.toLowerCase() === 'quizgen.ai.team@gmail.com';
                       const isLocked = u.status === 'locked';
+                      const isSelected = selectedUserIds.has(u.id || u.email);
 
                       return (
-                        <tr key={u.id || u.email} className={`transition-colors ${isLocked ? 'bg-rose-50/30' : 'hover:bg-slate-50/70'}`}>
+                        <tr key={u.id || u.email} className={`transition-colors ${isSelected ? 'bg-teal-50/40' : isLocked ? 'bg-rose-50/30' : 'hover:bg-slate-50/70'}`}>
+                          <td className="py-3 px-3 text-center">
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              onChange={() => handleToggleSelect(u.id || u.email)}
+                              className="rounded border-slate-300 text-[#008689] focus:ring-[#008689] cursor-pointer"
+                            />
+                          </td>
                           <td className="py-3 px-4">
                             <div className="flex items-center gap-3">
                               <UserAvatar
@@ -392,6 +613,242 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
               onClose={() => setGrantPlanUser(null)}
               onGrantPlan={handleGrantPlanSubmit}
             />
+          )}
+
+          {/* Admin Import Users Modal */}
+          {isImportModalOpen && (
+            <AdminImportUsersModal
+              isOpen={isImportModalOpen}
+              onClose={() => setIsImportModalOpen(false)}
+              onSuccess={() => {
+                if (onReloadUsers) onReloadUsers();
+              }}
+              actorEmail={currentUser?.email}
+            />
+          )}
+
+          {/* Bulk Grant Plan Modal */}
+          {isBulkGrantModalOpen && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
+              <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-lg overflow-hidden flex flex-col">
+                <div className="bg-gradient-to-r from-amber-50 to-orange-50 px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center font-bold shadow-xs">
+                      <Crown className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h4 className="font-bold text-slate-900 text-sm">Cấp Gói Cước Hàng Loạt</h4>
+                      <p className="text-[11px] text-slate-500">
+                        Áp dụng cho <strong>{selectedUserIds.size}</strong> tài khoản đang chọn
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => setIsBulkGrantModalOpen(false)}
+                    className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+
+                <div className="p-6 space-y-4 text-xs">
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1">1. Chọn Gói Dịch Vụ Cấp:</label>
+                    <div className="grid grid-cols-2 gap-2">
+                      {[
+                        { id: 'FREE', name: 'Gói Free (Trải Nghiệm)' },
+                        { id: 'PRO_MONTH', name: 'Gói PRO (1 Tháng)' },
+                        { id: 'PRO_YEAR', name: 'Gói PRO (1 Năm)' },
+                        { id: 'ENTERPRISE', name: 'Gói Enterprise (Viện/Khoa)' },
+                      ].map((p) => (
+                        <button
+                          type="button"
+                          key={p.id}
+                          onClick={() => setBulkGrantPlan(p.id)}
+                          className={`p-2.5 rounded-xl border text-left font-bold transition-all ${
+                            bulkGrantPlan === p.id
+                              ? 'border-[#008689] bg-teal-50 text-[#008689] ring-2 ring-[#008689]/20'
+                              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          {p.name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1">2. Thời Hạn Hiệu Lực:</label>
+                    <div className="grid grid-cols-4 gap-2">
+                      {[
+                        { id: '30d', label: '30 ngày' },
+                        { id: '90d', label: '90 ngày' },
+                        { id: '365d', label: '1 năm' },
+                        { id: 'permanent', label: 'Vĩnh viễn' },
+                      ].map((dur) => (
+                        <button
+                          type="button"
+                          key={dur.id}
+                          onClick={() => setBulkGrantDuration(dur.id)}
+                          className={`py-1.5 px-2 rounded-xl border text-center font-semibold transition-all ${
+                            bulkGrantDuration === dur.id
+                              ? 'bg-[#008689] text-white border-[#008689]'
+                              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                          }`}
+                        >
+                          {dur.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1">3. Lý Do Cấp Gói (Lưu Audit Log):</label>
+                    <input
+                      type="text"
+                      value={bulkGrantReason}
+                      onChange={(e) => setBulkGrantReason(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 outline-none focus:border-[#008689] focus:bg-white"
+                      placeholder="VD: Cấp gói cho giảng viên tham gia kỳ thi đợt 1..."
+                    />
+                  </div>
+                </div>
+
+                <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsBulkGrantModalOpen(false)}
+                    disabled={isProcessingBulk}
+                    className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleBulkGrantSubmit}
+                    disabled={isProcessingBulk}
+                    className="px-5 py-2 rounded-xl text-xs font-bold bg-[#008689] hover:bg-[#007376] text-white shadow-xs transition-all disabled:opacity-50 flex items-center gap-1.5"
+                  >
+                    <Crown className="w-3.5 h-3.5" />
+                    <span>{isProcessingBulk ? 'Đang cập nhật...' : `Xác Nhận Cấp Gói (${selectedUserIds.size})`}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Bulk Lock Modal */}
+          {isBulkLockModalOpen && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
+              <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden flex flex-col">
+                <div className="bg-gradient-to-r from-rose-50 to-amber-50 px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-xl bg-rose-600 text-white flex items-center justify-center font-bold shadow-xs">
+                      <Lock className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h4 className="font-bold text-slate-900 text-sm">Khóa Tài Khoản Hàng Loạt</h4>
+                      <p className="text-[11px] text-slate-500">
+                        Áp dụng cho <strong>{selectedUserIds.size}</strong> tài khoản đang chọn
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => setIsBulkLockModalOpen(false)}
+                    className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+
+                <div className="p-6 space-y-4 text-xs">
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1">1. Hình Thức Khóa:</label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setBulkLockType('temporary')}
+                        className={`p-2.5 rounded-xl border text-center font-bold transition-all ${
+                          bulkLockType === 'temporary'
+                            ? 'border-amber-500 bg-amber-50 text-amber-900 ring-2 ring-amber-500/20'
+                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        Tạm Khóa (Có hẹn giờ)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setBulkLockType('permanent')}
+                        className={`p-2.5 rounded-xl border text-center font-bold transition-all ${
+                          bulkLockType === 'permanent'
+                            ? 'border-rose-500 bg-rose-50 text-rose-900 ring-2 ring-rose-500/20'
+                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        Khóa Vĩnh Viễn
+                      </button>
+                    </div>
+                  </div>
+
+                  {bulkLockType === 'temporary' && (
+                    <div>
+                      <label className="font-bold text-slate-700 block mb-1">2. Thời Hạn Tự Động Mở Khóa:</label>
+                      <div className="grid grid-cols-3 gap-2">
+                        {[
+                          { id: '1h', label: '1 giờ' },
+                          { id: '24h', label: '24 giờ' },
+                          { id: '7d', label: '7 ngày' },
+                        ].map((d) => (
+                          <button
+                            type="button"
+                            key={d.id}
+                            onClick={() => setBulkLockDuration(d.id)}
+                            className={`py-1.5 px-2 rounded-xl border text-center font-semibold transition-all ${
+                              bulkLockDuration === d.id
+                                ? 'bg-rose-600 text-white border-rose-600'
+                                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                            }`}
+                          >
+                            {d.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1">3. Lý Do Khóa (*):</label>
+                    <input
+                      type="text"
+                      value={bulkLockReason}
+                      onChange={(e) => setBulkLockReason(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 outline-none focus:border-rose-500 focus:bg-white"
+                      placeholder="Nhập lý do khóa tài khoản..."
+                    />
+                  </div>
+                </div>
+
+                <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsBulkLockModalOpen(false)}
+                    disabled={isProcessingBulk}
+                    className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleBulkLockSubmit}
+                    disabled={isProcessingBulk}
+                    className="px-5 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-xs transition-all disabled:opacity-50 flex items-center gap-1.5"
+                  >
+                    <Lock className="w-3.5 h-3.5" />
+                    <span>{isProcessingBulk ? 'Đang thực hiện...' : `Xác Nhận Khóa (${selectedUserIds.size})`}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
           )}
         </div>
 

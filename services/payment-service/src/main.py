@@ -116,6 +116,11 @@ def init_db():
     except Exception:
         pass
 
+    try:
+        cursor.execute("ALTER TABLE orders ADD COLUMN cancel_reason TEXT")
+    except Exception:
+        pass
+
     # 4. Bảng hạn mức sử dụng người dùng
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS user_quotas (
@@ -216,6 +221,9 @@ class OrderCreateRequest(BaseModel):
     user_email: str
     user_name: str
     payment_method: Optional[str] = "VIETQR"
+
+class RejectOrderRequest(BaseModel):
+    reason: Optional[str] = "Admin từ chối / Hủy đơn hàng"
 
 class PlanUpdateRequest(BaseModel):
     name: Optional[str] = None
@@ -382,6 +390,9 @@ def get_payment_admin_overview():
 
     cursor.execute("SELECT COUNT(*) FROM orders WHERE status = 'EXPIRED'")
     expired_orders = cursor.fetchone()[0]
+
+    cursor.execute("SELECT COUNT(*) FROM orders WHERE status = 'CANCELLED'")
+    cancelled_orders = cursor.fetchone()[0]
     
     # 3. Thuê bao đang hoạt động
     cursor.execute("SELECT COUNT(DISTINCT user_id) FROM subscriptions WHERE status = 'active'")
@@ -416,6 +427,7 @@ def get_payment_admin_overview():
             "completedOrders": completed_orders,
             "pendingOrders": pending_orders,
             "expiredOrders": expired_orders,
+            "cancelledOrders": cancelled_orders,
             "activeSubscribers": active_subscribers,
         },
         "plans": plans,
@@ -444,6 +456,47 @@ def admin_approve_order(order_id: str):
         "message": f"Admin đã duyệt thành công đơn hàng #{o['order_code']}. Gói {o['plan_name']} đã được kích hoạt!",
         "order_code": o["order_code"],
         "plan_code": o["plan_code"]
+    }
+
+@app.post("/admin/orders/{order_id}/reject")
+def admin_reject_order(order_id: str, payload: Optional[RejectOrderRequest] = None):
+    """Admin từ chối duyệt hoặc hủy đơn hàng PENDING."""
+    reason = (payload.reason if payload and payload.reason else "Admin từ chối / Hủy đơn hàng").strip()
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM orders WHERE id = ? OR order_code = ?", (order_id, order_id))
+    order = cursor.fetchone()
+    
+    if not order:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Không tìm thấy đơn hàng.")
+        
+    o = dict(order)
+    if o["status"] == "COMPLETED":
+        conn.close()
+        raise HTTPException(status_code=400, detail="Không thể hủy đơn hàng đã hoàn tất thanh toán.")
+        
+    cursor.execute("""
+        UPDATE orders 
+        SET status = 'CANCELLED', cancel_reason = ?, expires_at = CURRENT_TIMESTAMP 
+        WHERE id = ? OR order_code = ?
+    """, (reason, order_id, order_id))
+    
+    # Hủy subscription tạm nếu có
+    cursor.execute("""
+        UPDATE subscriptions 
+        SET status = 'cancelled' 
+        WHERE user_id = ? AND status = 'pending'
+    """, (o["user_id"],))
+    
+    conn.commit()
+    conn.close()
+    
+    return {
+        "status": "CANCELLED",
+        "message": f"Đã từ chối / hủy đơn hàng #{o['order_code']}.",
+        "order_code": o["order_code"],
+        "cancel_reason": reason
     }
 
 @app.get("/subscription/my")
@@ -1029,6 +1082,9 @@ def get_revenue_breakdown():
     
     cursor.execute("SELECT COUNT(*) FROM orders WHERE status = 'PENDING'")
     total_pending = cursor.fetchone()[0]
+
+    cursor.execute("SELECT COUNT(*) FROM orders WHERE status = 'CANCELLED'")
+    total_cancelled = cursor.fetchone()[0]
     
     aov = round(total_revenue / total_completed, 2) if total_completed > 0 else 0
     
@@ -1059,6 +1115,7 @@ def get_revenue_breakdown():
         "totalCompletedOrders": total_completed,
         "totalExpiredOrders": total_expired,
         "totalPendingOrders": total_pending,
+        "totalCancelledOrders": total_cancelled,
         "averageOrderValueVnd": aov,
         "byPlan": by_plan,
         "dailyTrends": daily_trends

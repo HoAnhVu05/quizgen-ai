@@ -237,6 +237,19 @@ export const HuddleCallModal: React.FC<{
         console.log('[Huddle] Đang thu âm từ microphone:', activeTrack?.label, activeTrack?.readyState);
 
         // Đăng ký cuộc gọi lên API Gateway để các thiết bị khác nhận được thông báo đổ chuông (cả 1-1 lẫn Nhóm)
+        const actualPartnerEmail = group.isDirect
+          ? ((group.ownerEmail || '').trim().toLowerCase() === myEmail.trim().toLowerCase()
+              ? (group.directPartnerEmail || '')
+              : (group.ownerEmail || ''))
+          : (group.directPartnerEmail || '');
+        const allMembers = Array.from(
+          new Set([
+            ...(group.members || []).map((m: any) => (typeof m === 'string' ? m : m.email || '')).filter(Boolean),
+            group.ownerEmail,
+            group.directPartnerEmail,
+          ].filter(Boolean).map((e) => String(e).trim().toLowerCase()))
+        );
+
         apiClient
           .fetch(`${API_BASE}/huddle/ring`, {
             method: 'POST',
@@ -248,8 +261,8 @@ export const HuddleCallModal: React.FC<{
               callerEmail: myEmail,
               groupName: group.name,
               isDirect: Boolean(group.isDirect || group.type === 'direct'),
-              directPartnerEmail: group.directPartnerEmail || '',
-              members: (group.members || []).map((m: any) => (typeof m === 'string' ? m : m.email || '')),
+              directPartnerEmail: actualPartnerEmail,
+              members: allMembers,
             }),
           })
           .catch(() => {});

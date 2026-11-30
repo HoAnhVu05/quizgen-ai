@@ -92,6 +92,21 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
 
   useEffect(() => {
     fetchServerPosts();
+
+    // Tự động đồng bộ mỗi 15 giây & khi quay lại tab để thấy like/bình luận mới từ người khác
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        fetchServerPosts();
+      }
+    }, 15000);
+
+    const handleWindowFocus = () => fetchServerPosts();
+    window.addEventListener('focus', handleWindowFocus);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', handleWindowFocus);
+    };
   }, [currentUser?.email]);
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -230,8 +245,20 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
     await downloadFileSafely(fileName, fileUrl, onShowToast);
   };
 
-  // Like Toggle
-  const handleToggleLike = (postId: string) => {
+  // Đảm bảo bài viết tồn tại trên Server (kể cả bài mẫu DEFAULT_POSTS) trước khi like/comment
+  const ensurePostOnServer = async (post: ForumPost) => {
+    try {
+      await fetch('/api/v1/documents/forum/posts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(serializeForServer(post)),
+      });
+    } catch {}
+  };
+
+  // Like Toggle (đồng bộ tức thời lên Server)
+  const handleToggleLike = async (postId: string) => {
+    const targetPost = posts.find((p) => p.id === postId);
     const updated = posts.map((p) => {
       if (p.id === postId) {
         const next = !p.hasLiked;
@@ -244,22 +271,52 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
       return p;
     });
     savePosts(updated);
+
     try {
-      void fetch(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}/like`, {
+      const payload = JSON.stringify({ userEmail: (currentUser?.email || '').toLowerCase() });
+      let res = await fetch(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}/like`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userEmail: currentUser?.email || '' }),
+        body: payload,
       });
-    } catch {}
+
+      if (res.status === 404 && targetPost) {
+        await ensurePostOnServer(targetPost);
+        res = await fetch(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}/like`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: payload,
+        });
+      }
+
+      if (res.ok) {
+        const data = await res.json();
+        setPosts((curr) => {
+          const synced = curr.map((p) =>
+            p.id === postId
+              ? { ...p, likes: typeof data.likes === 'number' ? data.likes : p.likes, hasLiked: typeof data.hasLiked === 'boolean' ? data.hasLiked : p.hasLiked }
+              : p
+          );
+          try {
+            localStorage.setItem('quizgen_academic_forum_posts_v3', JSON.stringify(synced));
+          } catch {}
+          return synced;
+        });
+      }
+    } catch (err) {
+      console.warn('Lỗi đồng bộ lượt thích:', err);
+    }
   };
 
-  // Add Comment
-  const handleAddComment = (postId: string) => {
+  // Add Comment (đồng bộ lên Server để mọi người dùng đều thấy)
+  const handleAddComment = async (postId: string) => {
     const draft = replyDrafts[postId]?.trim();
     if (!draft) return;
 
+    const targetPost = posts.find((p) => p.id === postId);
+    const tempId = `c-${Date.now()}`;
     const newC = {
-      id: `c-${Date.now()}`,
+      id: tempId,
       authorEmail: currentUser?.email,
       authorName: currentUser?.fullName || 'TS. Hồ Anh Vũ',
       authorAvatarUrl: currentUser?.avatarUrl || '',
@@ -274,16 +331,66 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
     savePosts(updated);
     setReplyDrafts({ ...replyDrafts, [postId]: '' });
     onShowToast('success', 'Đã phản hồi', 'Bình luận của Thầy/Cô đã được gửi.');
+
+    try {
+      const payload = JSON.stringify({
+        authorEmail: (currentUser?.email || '').toLowerCase(),
+        authorName: newC.authorName,
+        authorTitle: newC.authorTitle,
+        content: draft,
+      });
+
+      let res = await fetch(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}/comments`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: payload,
+      });
+
+      if (res.status === 404 && targetPost) {
+        await ensurePostOnServer(targetPost);
+        res = await fetch(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}/comments`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: payload,
+        });
+      }
+
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.comment) {
+          setPosts((curr) => {
+            const synced = curr.map((p) =>
+              p.id === postId
+                ? {
+                    ...p,
+                    comments: p.comments.map((c) =>
+                      c.id === tempId ? { ...data.comment, authorAvatarUrl: newC.authorAvatarUrl } : c
+                    ),
+                  }
+                : p
+            );
+            try {
+              localStorage.setItem('quizgen_academic_forum_posts_v3', JSON.stringify(synced));
+            } catch {}
+            return synced;
+          });
+        }
+      }
+    } catch (err) {
+      console.warn('Lỗi đồng bộ bình luận lên server:', err);
+    }
   };
 
-  // Save Edit Comment
-  const handleSaveEditComment = () => {
+  // Save Edit Comment (đồng bộ lên Server)
+  const handleSaveEditComment = async () => {
     if (!editingComment || !editingComment.text.trim()) return;
+    const { postId, commentId, text } = editingComment;
+    const trimmed = text.trim();
 
     const updated = posts.map((p) => {
-      if (p.id === editingComment.postId) {
+      if (p.id === postId) {
         const newComments = p.comments.map((c) =>
-          c.id === editingComment.commentId ? { ...c, content: editingComment.text.trim() } : c
+          c.id === commentId ? { ...c, content: trimmed } : c
         );
         return { ...p, comments: newComments };
       }
@@ -293,10 +400,20 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
     savePosts(updated);
     setEditingComment(null);
     onShowToast('success', 'Cập nhật thành công', 'Phản hồi đã được chỉnh sửa.');
+
+    try {
+      await fetch(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(commentId)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: trimmed }),
+      });
+    } catch (err) {
+      console.warn('Lỗi cập nhật bình luận lên server:', err);
+    }
   };
 
-  // Delete Comment
-  const handleDeleteComment = (postId: string, commentId: string) => {
+  // Delete Comment (đồng bộ lên Server)
+  const handleDeleteComment = async (postId: string, commentId: string) => {
     if (window.confirm('Thầy/Cô có chắc chắn muốn xóa phản hồi này không?')) {
       const updated = posts.map((p) => {
         if (p.id === postId) {
@@ -306,6 +423,14 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
       });
       savePosts(updated);
       onShowToast('success', 'Đã xóa phản hồi', 'Phản hồi đã được gỡ bỏ.');
+
+      try {
+        await fetch(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(commentId)}`, {
+          method: 'DELETE',
+        });
+      } catch (err) {
+        console.warn('Lỗi xóa bình luận trên server:', err);
+      }
     }
   };
 

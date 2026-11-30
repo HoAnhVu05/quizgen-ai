@@ -35,6 +35,51 @@ from ..shared import (
     GrantPlanRequest,
 )
 
+THEME_INFO_MAP = {
+    "default": {
+        "name": "Mặc Định (Academic Modern)",
+        "badge": "Chuẩn Sư Phạm UTH",
+        "primary": "#008689",
+        "secondary": "#142B45",
+    },
+    "spring": {
+        "name": "Tết & Mùa Xuân (Spring & Tet)",
+        "badge": "🌸 Xuân Đinh Mùi 2027",
+        "primary": "#B82025",
+        "secondary": "#8F171C",
+    },
+    "summer": {
+        "name": "Mùa Hạ Rực Rỡ (Modern Tropical Summer)",
+        "badge": "☀️ Mùa Hạ",
+        "primary": "#087EAD",
+        "secondary": "#087E79",
+    },
+    "autumn": {
+        "name": "Mùa Thu Tri Thức (Modern Autumn Academic)",
+        "badge": "🍂 Mùa Thu",
+        "primary": "#B85C38",
+        "secondary": "#70452F",
+    },
+    "winter": {
+        "name": "Mùa Đông Tinh Khiết (Modern Winter Academic)",
+        "badge": "❄️ Mùa Đông",
+        "primary": "#2563A6",
+        "secondary": "#243B64",
+    },
+    "victory_30_4": {
+        "name": "Kỷ Niệm Ngày 30/4 (Modern Vietnamese Heritage)",
+        "badge": "⭐ Kỷ Niệm 30/4",
+        "primary": "#DA251D",
+        "secondary": "#8F171C",
+    },
+    "national_day_2_9": {
+        "name": "Kỷ Niệm Quốc Khánh 2/9 (Modern Vietnamese National Day)",
+        "badge": "🇻🇳 Quốc Khánh 2/9",
+        "primary": "#DA251D",
+        "secondary": "#8F171C",
+    },
+}
+
 router = APIRouter()
 
 @router.get("/theme/current")

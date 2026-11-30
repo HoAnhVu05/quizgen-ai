@@ -239,6 +239,10 @@ export const parseServerPost = (sp: any, userEmail?: string): ForumPost => {
   const category = meta.category || (sp.category === 'exam' || sp.category === 'textbook' ? sp.category : 'qa');
   const title = meta.title || sp.title || (content.split('\n')[0].slice(0, 80) || 'Thảo luận chuyên môn');
 
+  const normEmail = userEmail ? userEmail.trim().toLowerCase() : '';
+  const likedBy = Array.isArray(sp.likedByEmails) ? sp.likedByEmails.map((e: string) => String(e).toLowerCase()) : [];
+  const bookmarkedBy = Array.isArray(sp.bookmarkedByEmails) ? sp.bookmarkedByEmails.map((e: string) => String(e).toLowerCase()) : [];
+
   return {
     id: sp.id,
     title,
@@ -260,9 +264,9 @@ export const parseServerPost = (sp: any, userEmail?: string): ForumPost => {
     videoUrl: sp.videoUrl || meta.videoUrl,
     linkUrl: meta.linkUrl || sp.videoUrl,
     linkLabel: meta.linkLabel,
-    likes: sp.likes || 0,
-    hasLiked: sp.likedByEmails && userEmail ? sp.likedByEmails.includes(userEmail) : false,
-    isBookmarked: sp.bookmarkedByEmails && userEmail ? sp.bookmarkedByEmails.includes(userEmail) : false,
+    likes: typeof sp.likes === 'number' ? sp.likes : likedBy.length,
+    hasLiked: normEmail ? likedBy.includes(normEmail) : false,
+    isBookmarked: normEmail ? bookmarkedBy.includes(normEmail) : false,
     comments: Array.isArray(sp.comments) ? sp.comments : [],
   };
 };

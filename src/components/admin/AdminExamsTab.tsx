@@ -1,130 +1,320 @@
-import React from 'react';
-import { CheckCircle2, Database } from 'lucide-react';
-import { ExamComplianceData } from './adminTypes';
+import React, { useState, useMemo } from 'react';
+import {
+  CheckCircle2,
+  Database,
+  Search,
+  Eye,
+  Download,
+  FileText,
+  Clock,
+  Layers,
+  GraduationCap,
+  Sparkles,
+  Loader2,
+} from 'lucide-react';
+import { ExamComplianceData, AdminExamItem } from './adminTypes';
+import { formatVietnameseDateTime } from '../../utils/dateUtils';
+import { AdminExamPreviewModal } from './AdminExamPreviewModal';
+import { apiClient } from '../../services/apiClient';
+
+const API_BASE = '/api/v1';
 
 export interface AdminExamsTabProps {
   complianceData: ExamComplianceData | null;
   totalQuestions?: number;
+  isLoading?: boolean;
 }
 
 export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
   complianceData,
   totalQuestions = 0,
+  isLoading = false,
 }) => {
+  const [searchTerm, setSearchTerm] = useState('');
+  const [selectedExamForPreview, setSelectedExamForPreview] = useState<AdminExamItem | null>(null);
+  const [downloadingExamId, setDownloadingExamId] = useState<string | null>(null);
+
+  const examsList = complianceData?.recentApprovals || [];
+
+  const filteredExams = useMemo(() => {
+    if (!searchTerm.trim()) return examsList;
+    const term = searchTerm.toLowerCase();
+    return examsList.filter(
+      (e) =>
+        e.examId.toLowerCase().includes(term) ||
+        e.courseName.toLowerCase().includes(term) ||
+        (e.title && e.title.toLowerCase().includes(term)) ||
+        (e.lecturer && e.lecturer.toLowerCase().includes(term)) ||
+        (e.faculty && e.faculty.toLowerCase().includes(term))
+    );
+  }, [examsList, searchTerm]);
+
+  const handleDownloadSingle = async (examId: string, courseName: string, format: 'docx' | 'pdf' | 'zip') => {
+    setDownloadingExamId(`${examId}-${format}`);
+    try {
+      const res = await apiClient.fetch(`${API_BASE}/exams/${examId}/download?format=${format}`);
+      if (!res.ok) throw new Error('Không thể tải file đề thi');
+      const blob = await res.blob();
+      const ext = format === 'zip' ? 'zip' : format === 'pdf' ? 'pdf' : 'docx';
+      const cleanName = (courseName || 'De_Thi').replace(/[^a-zA-Z0-9_\u00C0-\u024F\u1E00-\u1EFF]/g, '_');
+      const filename = `${cleanName}_${examId}.${ext}`;
+
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+    } catch (err: any) {
+      alert(err.message || 'Lỗi khi tải file đề thi.');
+    } finally {
+      setDownloadingExamId(null);
+    }
+  };
+
   return (
-        <div className="space-y-4">
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-2 shadow-xs">
+    <div className="space-y-6">
+      {/* Header Banner */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-2 shadow-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-1">
             <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-              <Database className="w-4 h-4 text-[#008689]" />
+              <Database className="w-5 h-5 text-[#008689]" />
               <span>Kho Đề Thi &amp; Kiểm Định Chất Lượng Toàn Trường (exam.db)</span>
             </h3>
             <p className="text-xs text-slate-500">
-              Kiểm soát quy trình đóng gói đề thi của các Bộ môn từ dữ liệu CSDL thực tế exam.db, đảm bảo tuân thủ cấu trúc 4 mã đề hoán vị và chuẩn đầu ra Bloom.
+              Kiểm soát quy trình đóng gói đề thi của các Bộ môn từ dữ liệu CSDL thực tế exam.db, đảm bảo tuân thủ cấu trúc 4-6 mã đề hoán vị và chuẩn đầu ra Bloom.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="px-3 py-1.5 rounded-xl bg-teal-50 text-[#008689] border border-teal-200 text-xs font-bold flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>{examsList.length} Bộ Đề Thực Tế</span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* KPI Cards: Bloom Distribution & Packaging */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {/* Bloom Distribution */}
+        <div className="p-5 rounded-2xl bg-white border border-slate-200 space-y-2 shadow-xs">
+          <span className="text-xs font-bold text-slate-700 block border-b border-slate-100 pb-2">
+            Phân Phối Ma Trận Bloom Thực Tế ({complianceData?.totalQuestionsAudited ?? totalQuestions} Câu hỏi)
+          </span>
+          <div className="space-y-1.5 text-xs text-slate-600 pt-1">
+            <div className="flex justify-between">
+              <span>Nhận biết (L1):</span>
+              <span className="font-bold text-sky-600">
+                {complianceData?.bloomDistribution?.remember ?? 30}%
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span>Thông hiểu (L2):</span>
+              <span className="font-bold text-emerald-600">
+                {complianceData?.bloomDistribution?.understand ?? 40}%
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span>Vận dụng (L3):</span>
+              <span className="font-bold text-amber-600">
+                {complianceData?.bloomDistribution?.apply ?? 20}%
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span>Phân tích (L4):</span>
+              <span className="font-bold text-[#da1c2d]">
+                {complianceData?.bloomDistribution?.analyze ?? 10}%
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Packaging Standards */}
+        <div className="p-5 rounded-2xl bg-white border border-slate-200 space-y-2 shadow-xs">
+          <span className="text-xs font-bold text-slate-700 block border-b border-slate-100 pb-2">
+            Định Dạng Đóng Gói Khảo Thí Chuẩn
+          </span>
+          <div className="space-y-1.5 text-xs text-slate-600 pt-1">
+            <div className="flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+              <span>DOCX Đề thi &amp; Bảng đáp án hoán vị</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+              <span>PDF Phiếu trả lời trắc nghiệm OMR (50 câu)</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+              <span>Gói QTI 2.1 tích hợp LMS Canvas/Moodle</span>
+            </div>
+          </div>
+        </div>
+
+        {/* UTH Examination Policy */}
+        <div className="p-5 rounded-2xl bg-white border border-slate-200 space-y-2 shadow-xs">
+          <span className="text-xs font-bold text-slate-700 block border-b border-slate-100 pb-2 flex items-center gap-1.5">
+            <GraduationCap className="w-4 h-4 text-[#008689]" />
+            <span>Chính Sách Khảo Thí UTH</span>
+          </span>
+          <p className="text-xs text-slate-500 leading-relaxed pt-1">
+            Mọi đề thi đều phải trải qua kiểm định trích dẫn RAG từ giáo trình và được Trưởng bộ môn phê duyệt trước khi được in ấn khảo thí.
+          </p>
+        </div>
+      </div>
+
+      {/* Real Exams Repository Table */}
+      <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs space-y-4 p-5">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+          <div>
+            <h4 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+              <Layers className="w-4 h-4 text-[#008689]" />
+              <span>Danh Sách Đề Thi Thực Tế Trong exam.db ({filteredExams.length})</span>
+            </h4>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Theo dõi toàn bộ các bộ đề do giảng viên các Khoa đóng gói, hỗ trợ xem trước đáp án và tải file Word/PDF/ZIP trực tiếp.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="p-5 rounded-2xl bg-white border border-slate-200 space-y-2 shadow-xs">
-              <span className="text-xs font-bold text-slate-700 block border-b border-slate-100 pb-2">
-                Phân Phối Ma Trận Bloom Thực Tế ({complianceData?.totalQuestionsAudited ?? totalQuestions} Câu hỏi)
-              </span>
-              <div className="space-y-1.5 text-xs text-slate-600 pt-1">
-                <div className="flex justify-between">
-                  <span>Nhận biết (L1):</span>
-                  <span className="font-bold text-sky-600">
-                    {complianceData?.bloomDistribution?.remember ?? 30}%
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Thông hiểu (L2):</span>
-                  <span className="font-bold text-emerald-600">
-                    {complianceData?.bloomDistribution?.understand ?? 40}%
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Vận dụng (L3):</span>
-                  <span className="font-bold text-amber-600">
-                    {complianceData?.bloomDistribution?.apply ?? 20}%
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Phân tích (L4):</span>
-                  <span className="font-bold text-[#da1c2d]">
-                    {complianceData?.bloomDistribution?.analyze ?? 10}%
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div className="p-5 rounded-2xl bg-white border border-slate-200 space-y-2 shadow-xs">
-              <span className="text-xs font-bold text-slate-700 block border-b border-slate-100 pb-2">
-                Định Dạng Đóng Gói Khảo Thí
-              </span>
-              <div className="space-y-1.5 text-xs text-slate-600 pt-1">
-                <div className="flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>DOCX Đề thi &amp; Bảng đáp án</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>PDF Phiếu trả lời trắc nghiệm OMR (50 câu)</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Gói QTI 2.1 tích hợp LMS Canvas/Moodle</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="p-5 rounded-2xl bg-white border border-slate-200 space-y-2 shadow-xs">
-              <span className="text-xs font-bold text-slate-700 block border-b border-slate-100 pb-2">
-                Chính Sách Khảo Thí UTH
-              </span>
-              <p className="text-xs text-slate-500 leading-relaxed pt-1">
-                Mọi đề thi đều phải trải qua kiểm định trích dẫn RAG từ giáo trình và được Trưởng bộ môn phê duyệt trước khi được in ấn khảo thí.
-              </p>
-            </div>
+          {/* Search Input */}
+          <div className="relative min-w-[280px]">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              placeholder="Tìm theo môn, mã đề, giảng viên hoặc khoa..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-900 outline-none focus:bg-white focus:border-[#008689]"
+            />
           </div>
-
-          {/* Real Exams Table from exam.db */}
-          {complianceData?.recentApprovals && complianceData.recentApprovals.length > 0 && (
-            <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
-              <div className="p-4 border-b border-slate-100">
-                <h4 className="text-xs font-bold uppercase text-slate-800">
-                  Danh sách đề thi thực tế trong CSDL ({complianceData.recentApprovals.length})
-                </h4>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs text-slate-700">
-                  <thead className="bg-slate-50 text-[11px] text-slate-500 uppercase tracking-wider font-semibold border-b border-slate-200">
-                    <tr>
-                      <th className="py-3 px-4">Mã Đề</th>
-                      <th className="py-3 px-4">Môn Học</th>
-                      <th className="py-3 px-4">Thời Lượng</th>
-                      <th className="py-3 px-4">Số Mã Đề Hoán Vị</th>
-                      <th className="py-3 px-4">Trạng Thái</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 font-normal">
-                    {complianceData.recentApprovals.map((ex) => (
-                      <tr key={ex.examId} className="hover:bg-slate-50/70 transition-colors">
-                        <td className="py-3 px-4 font-mono font-bold text-slate-800">{ex.examId}</td>
-                        <td className="py-3 px-4 font-semibold text-slate-900">{ex.courseName}</td>
-                        <td className="py-3 px-4">{ex.durationMinutes} phút</td>
-                        <td className="py-3 px-4">{ex.variantsCount} mã đề</td>
-                        <td className="py-3 px-4">
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            Chuẩn khảo thí
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
         </div>
 
+        {/* Exams Table */}
+        <div className="overflow-x-auto border border-slate-200 rounded-xl">
+          <table className="w-full text-left text-xs text-slate-700">
+            <thead className="bg-slate-50 text-[11px] text-slate-500 uppercase tracking-wider font-semibold border-b border-slate-200">
+              <tr>
+                <th className="py-3 px-4">Mã Đề &amp; Tiêu Đề</th>
+                <th className="py-3 px-4">Môn Học &amp; Khoa</th>
+                <th className="py-3 px-4">Giảng Viên Biên Soạn</th>
+                <th className="py-3 px-4">Quy Cách Khảo Thí</th>
+                <th className="py-3 px-4">Ngày Tạo</th>
+                <th className="py-3 px-4 text-right">Thao Tác</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 font-normal">
+              {filteredExams.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-8 text-center text-slate-400 italic">
+                    {searchTerm ? 'Không tìm thấy bộ đề phù hợp với từ khóa.' : 'Chưa có đề thi nào trong CSDL exam.db.'}
+                  </td>
+                </tr>
+              ) : (
+                filteredExams.map((ex) => (
+                  <tr key={ex.examId} className="hover:bg-slate-50/70 transition-colors">
+                    {/* Code & Title */}
+                    <td className="py-3 px-4">
+                      <div className="font-mono font-bold text-slate-900">{ex.examId}</div>
+                      <div className="text-[11px] text-slate-500 line-clamp-1">{ex.title || 'Đề thi học phần'}</div>
+                    </td>
+
+                    {/* Course & Faculty */}
+                    <td className="py-3 px-4">
+                      <div className="font-semibold text-slate-900">{ex.courseName}</div>
+                      <div className="text-[11px] text-slate-400">{ex.faculty || 'Khoa CNTT'}</div>
+                    </td>
+
+                    {/* Lecturer */}
+                    <td className="py-3 px-4">
+                      <div className="font-bold text-slate-800">{ex.lecturer}</div>
+                      <div className="text-[10px] text-slate-400 font-mono">{ex.userId || '—'}</div>
+                    </td>
+
+                    {/* Specifications */}
+                    <td className="py-3 px-4 space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700">
+                          <Clock className="w-3 h-3 text-slate-400" />
+                          <span>{ex.durationMinutes}p</span>
+                        </span>
+                        <span className="text-slate-300">•</span>
+                        <span className="font-bold text-[#008689]">
+                          {ex.questionCount || 25} câu
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          {ex.variantsCount} mã đề
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono uppercase bg-slate-100 text-slate-600">
+                          {ex.format || 'docx'}
+                        </span>
+                      </div>
+                    </td>
+
+                    {/* Creation Date */}
+                    <td className="py-3 px-4 font-mono text-[11px] text-slate-500">
+                      {formatVietnameseDateTime(ex.createdAt)}
+                    </td>
+
+                    {/* Actions */}
+                    <td className="py-3 px-4 text-right">
+                      <div className="flex items-center justify-end gap-1.5">
+                        {/* Preview Button */}
+                        <button
+                          onClick={() => setSelectedExamForPreview(ex)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-[#008689] hover:text-white text-slate-700 font-bold text-xs transition-colors shadow-2xs"
+                          title="Xem trước chi tiết các mã đề và bảng đáp án"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>Xem</span>
+                        </button>
+
+                        {/* Download Word */}
+                        <button
+                          onClick={() => handleDownloadSingle(ex.examId, ex.courseName, 'docx')}
+                          disabled={downloadingExamId === `${ex.examId}-docx`}
+                          className="p-1.5 rounded-xl text-blue-600 hover:bg-blue-50 border border-blue-200 transition-colors shadow-2xs disabled:opacity-50"
+                          title="Tải file Word (.docx) đề thi và đáp án"
+                        >
+                          {downloadingExamId === `${ex.examId}-docx` ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <FileText className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+
+                        {/* Download PDF/OMR */}
+                        <button
+                          onClick={() => handleDownloadSingle(ex.examId, ex.courseName, 'pdf')}
+                          disabled={downloadingExamId === `${ex.examId}-pdf`}
+                          className="p-1.5 rounded-xl text-rose-600 hover:bg-rose-50 border border-rose-200 transition-colors shadow-2xs disabled:opacity-50"
+                          title="Tải file PDF đề thi hoặc phiếu OMR 50 câu"
+                        >
+                          {downloadingExamId === `${ex.examId}-pdf` ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Download className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Exam Preview Modal */}
+      <AdminExamPreviewModal
+        isOpen={!!selectedExamForPreview}
+        exam={selectedExamForPreview}
+        onClose={() => setSelectedExamForPreview(null)}
+      />
+    </div>
   );
 };

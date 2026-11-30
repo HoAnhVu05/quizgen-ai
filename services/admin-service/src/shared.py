@@ -2,7 +2,7 @@ import os
 import time
 import sqlite3
 import threading
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, List
 from pydantic import BaseModel
 from sqlalchemy import select
 
@@ -111,6 +111,42 @@ class GrantPlanRequest(BaseModel):
     custom_quota_exams: Optional[int] = 100
     custom_quota_storage_mb: Optional[int] = 2048
     reason: Optional[str] = "Admin cấp đặc quyền"
+    actor_email: Optional[str] = None
+
+class BulkGrantPlanRequest(BaseModel):
+    user_ids: List[str]
+    plan_tier: str = "PRO_MONTH"
+    duration_days: int = 30
+    custom_quota_exams: Optional[int] = 100
+    custom_quota_storage_mb: Optional[int] = 2048
+    reason: Optional[str] = "Cấp gói hàng loạt cho Giảng viên"
+    actor_email: Optional[str] = None
+
+class BulkLockUsersRequest(BaseModel):
+    user_ids: List[str]
+    lock_type: str = "temporary"  # 'temporary' | 'permanent'
+    lock_reason: str = "Tạm khóa hàng loạt bởi Quản trị viên"
+    locked_until: Optional[str] = None
+    actor_email: Optional[str] = None
+
+class BulkUnlockUsersRequest(BaseModel):
+    user_ids: List[str]
+    actor_email: Optional[str] = None
+
+class ImportUserItem(BaseModel):
+    email: str
+    full_name: str
+    academic_title: Optional[str] = "TS."
+    university: Optional[str] = "Trường Đại học Giao thông Vận tải TP.HCM (UTH)"
+    department: Optional[str] = "Khoa Công nghệ Thông tin"
+    role: Optional[str] = "lecturer"
+    plan_tier: Optional[str] = "FREE"
+    password: Optional[str] = None
+
+class ImportUsersBatchRequest(BaseModel):
+    users: List[ImportUserItem]
+    default_password: Optional[str] = "Admin@123456"
+    default_plan_tier: Optional[str] = "FREE"
     actor_email: Optional[str] = None
 
 # ─── Khởi tạo cấu hình mặc định (Seed Config) ───────────────────────────────

@@ -846,10 +846,13 @@ const AppContent: React.FC = () => {
 
               // Kiểm tra người nhận hợp lệ
               if (r.isDirect) {
-                const partner = (r.directPartnerEmail || '').toLowerCase();
+                const partner = (r.directPartnerEmail || '').toLowerCase().trim();
                 const roomStr = (r.roomId || '').toLowerCase();
+                const normalizedMyEmail = myEmail.replace(/[^a-z0-9_]/g, '_');
+                const members = (r.members || []).map((m: string) => String(m).toLowerCase().trim());
                 if (partner && partner === myEmail) return true;
-                if (roomStr.includes(myEmail)) return true;
+                if (members.includes(myEmail)) return true;
+                if (roomStr.includes(myEmail) || (normalizedMyEmail && roomStr.includes(normalizedMyEmail))) return true;
                 return false;
               } else {
                 // Cuộc gọi Nhóm: kiểm tra danh sách thành viên nhóm

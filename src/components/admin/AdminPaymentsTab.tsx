@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   Activity,
+  Ban,
   Check,
   CheckCircle2,
   Clock,
@@ -11,9 +12,12 @@ import {
   Search,
   Sliders,
   TrendingUp,
+  X,
 } from 'lucide-react';
-import { PaymentOverviewData, PlanItem, OrderItem } from './adminTypes';
+import { PaymentOverviewData, PlanItem, OrderItem, RevenueBreakdownData } from './adminTypes';
 import { formatVietnameseDateTime } from '../../utils/dateUtils';
+import { AdminRejectOrderModal } from './AdminRejectOrderModal';
+import { AdminRevenueBreakdown } from './AdminRevenueBreakdown';
 
 export interface AdminPaymentsTabProps {
   paymentData: PaymentOverviewData | null;
@@ -22,6 +26,9 @@ export interface AdminPaymentsTabProps {
   setEditingPlan: (plan: PlanItem) => void;
   handleApproveOrder: (order: OrderItem) => void;
   approvingOrderId: string | null;
+  handleRejectOrder?: (order: OrderItem, reason: string) => Promise<void> | void;
+  rejectingOrderId?: string | null;
+  revenueBreakdown?: RevenueBreakdownData | null;
 }
 
 export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
@@ -31,9 +38,14 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
   setEditingPlan,
   handleApproveOrder,
   approvingOrderId,
+  handleRejectOrder,
+  rejectingOrderId,
+  revenueBreakdown,
 }) => {
   const [paymentSearch, setPaymentSearch] = useState('');
-  const [paymentStatusFilter, setPaymentStatusFilter] = useState<'all' | 'COMPLETED' | 'PENDING' | 'EXPIRED'>('all');
+  const [paymentStatusFilter, setPaymentStatusFilter] = useState<'all' | 'COMPLETED' | 'PENDING' | 'EXPIRED' | 'CANCELLED'>('all');
+  const [rejectModalOrder, setRejectModalOrder] = useState<OrderItem | null>(null);
+  const [isSubmittingReject, setIsSubmittingReject] = useState(false);
 
   return (
         <div className="space-y-6">
@@ -156,6 +168,13 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
             </div>
           </div>
 
+          {/* Revenue Breakdown & Financial Trends */}
+          <AdminRevenueBreakdown
+            data={revenueBreakdown || null}
+            orders={paymentData?.orders || []}
+            isLoading={isLoading}
+          />
+
           {/* Section 1: Subscription Plans Management Table */}
           <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs space-y-0">
             <div className="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -277,6 +296,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                   { id: 'COMPLETED', label: 'Đã hoàn tất' },
                   { id: 'PENDING', label: 'Chờ thanh toán' },
                   { id: 'EXPIRED', label: 'Đã hết hạn' },
+                  { id: 'CANCELLED', label: 'Đã hủy / Từ chối' },
                 ].map((st) => (
                   <button
                     key={st.id}
@@ -363,6 +383,8 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                                 ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                 : ord.status === 'PENDING'
                                 ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                : ord.status === 'CANCELLED'
+                                ? 'bg-rose-50 text-rose-700 border-rose-200'
                                 : 'bg-slate-100 text-slate-500 border-slate-200'
                             }`}
                           >
@@ -372,6 +394,8 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                                   ? 'bg-emerald-500'
                                   : ord.status === 'PENDING'
                                   ? 'bg-amber-500 animate-pulse'
+                                  : ord.status === 'CANCELLED'
+                                  ? 'bg-rose-500'
                                   : 'bg-slate-400'
                               }`}
                             />
@@ -379,26 +403,47 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                               ? 'Đã thanh toán'
                               : ord.status === 'PENDING'
                               ? 'Chờ chuyển khoản'
+                              : ord.status === 'CANCELLED'
+                              ? 'Đã hủy / Từ chối'
                               : 'Hết hạn'}
                           </span>
+                          {ord.cancel_reason && ord.status === 'CANCELLED' && (
+                            <div className="text-[10px] text-rose-500 italic mt-0.5 max-w-[150px] truncate" title={ord.cancel_reason}>
+                              Lý do: {ord.cancel_reason}
+                            </div>
+                          )}
                         </td>
                         <td className="py-3 px-4 font-mono text-[11px] text-slate-500">
                           {ord.bank_reference || '—'}
                         </td>
                         <td className="py-3 px-4 text-right">
                           {ord.status === 'PENDING' ? (
-                            <button
-                              onClick={() => handleApproveOrder(ord)}
-                              disabled={approvingOrderId === ord.id}
-                              className="inline-flex items-center gap-1 px-3 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-colors shadow-2xs disabled:opacity-50"
-                            >
-                              {approvingOrderId === ord.id ? (
-                                <RefreshCw className="w-3 h-3 animate-spin" />
-                              ) : (
-                                <Check className="w-3 h-3" />
-                              )}
-                              <span>Duyệt thủ công</span>
-                            </button>
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                onClick={() => handleApproveOrder(ord)}
+                                disabled={approvingOrderId === ord.id || rejectingOrderId === ord.id}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-colors shadow-2xs disabled:opacity-50"
+                                title="Duyệt đơn thủ công và kích hoạt gói ngay"
+                              >
+                                {approvingOrderId === ord.id ? (
+                                  <RefreshCw className="w-3 h-3 animate-spin" />
+                                ) : (
+                                  <Check className="w-3 h-3" />
+                                )}
+                                <span>Duyệt</span>
+                              </button>
+                              <button
+                                onClick={() => setRejectModalOrder(ord)}
+                                disabled={approvingOrderId === ord.id || rejectingOrderId === ord.id}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs transition-colors shadow-2xs disabled:opacity-50"
+                                title="Từ chối đơn hàng và nhập lý do"
+                              >
+                                <X className="w-3 h-3 text-rose-600" />
+                                <span>Từ chối</span>
+                              </button>
+                            </div>
+                          ) : ord.status === 'CANCELLED' ? (
+                            <span className="text-[11px] text-rose-500 font-medium">Đã hủy</span>
                           ) : (
                             <span className="text-[11px] text-slate-400 font-mono">Đã xử lý</span>
                           )}
@@ -409,6 +454,25 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
               </table>
             </div>
           </div>
+
+          {/* Reject Order Modal */}
+          <AdminRejectOrderModal
+            isOpen={!!rejectModalOrder}
+            order={rejectModalOrder}
+            onClose={() => setRejectModalOrder(null)}
+            onConfirm={async (orderId, reason) => {
+              if (handleRejectOrder && rejectModalOrder) {
+                setIsSubmittingReject(true);
+                try {
+                  await handleRejectOrder(rejectModalOrder, reason);
+                  setRejectModalOrder(null);
+                } finally {
+                  setIsSubmittingReject(false);
+                }
+              }
+            }}
+            isSubmitting={isSubmittingReject}
+          />
         </div>
 
   );

@@ -89,6 +89,7 @@ import {
   PlanItem,
   OrderItem,
   PaymentOverviewData,
+  RevenueBreakdownData,
 } from './admin';
 import { SecretCommandAuthModal } from './admin/SecretCommandAuthModal';
 import { AdminSecretCommandCenterScreen } from './admin/AdminSecretCommandCenterScreen';
@@ -100,6 +101,7 @@ export type {
   PlanItem,
   OrderItem,
   PaymentOverviewData,
+  RevenueBreakdownData,
 };
 
 export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
@@ -186,6 +188,8 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
   const [newFeatureText, setNewFeatureText] = useState('');
   const [isSavingPlan, setIsSavingPlan] = useState(false);
   const [approvingOrderId, setApprovingOrderId] = useState<string | null>(null);
+  const [rejectingOrderId, setRejectingOrderId] = useState<string | null>(null);
+  const [revenueBreakdown, setRevenueBreakdown] = useState<RevenueBreakdownData | null>(null);
 
   // User 360 Inspection State (Nút Con Mắt Xem Toàn Bộ Hoạt Động)
   const [selectedUserDetails, setSelectedUserDetails] = useState<any | null>(null);
@@ -307,12 +311,13 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
   const loadAllRealData = async () => {
     setIsLoading(true);
     try {
-      const [overviewRes, usersRes, logsRes, examsRes, paymentRes] = await Promise.all([
+      const [overviewRes, usersRes, logsRes, examsRes, paymentRes, revenueRes] = await Promise.all([
         apiClient.fetch(`${API_BASE}/admin/overview`).catch(() => null),
         apiClient.fetch(`${API_BASE}/admin/users`).catch(() => null),
         apiClient.fetch(`${API_BASE}/admin/audit/logs`).catch(() => null),
         apiClient.fetch(`${API_BASE}/admin/exams/compliance`).catch(() => null),
         apiClient.fetch(`${API_BASE}/payment/admin/overview`).catch(() => null),
+        apiClient.fetch(`${API_BASE}/payment/admin/revenue-breakdown`).catch(() => null),
       ]);
 
       if (overviewRes && overviewRes.ok) {
@@ -344,6 +349,11 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
       if (paymentRes && paymentRes.ok) {
         const pData = await paymentRes.json();
         setPaymentData(pData);
+      }
+
+      if (revenueRes && revenueRes.ok) {
+        const rData = await revenueRes.json();
+        setRevenueBreakdown(rData);
       }
     } catch (err) {
       console.error('[ADMIN PORTAL] Lỗi tải dữ liệu thực tế:', err);
@@ -421,6 +431,34 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
       onShowToast('error', 'Lỗi kết nối', err.message || 'Không thể kết nối đến Payment Service.');
     } finally {
       setApprovingOrderId(null);
+    }
+  };
+
+  // ─── Admin từ chối / hủy đơn hàng thủ công (kèm lý do) ─────────────────────
+  const handleRejectOrder = async (order: OrderItem, reason: string) => {
+    setRejectingOrderId(order.id);
+    try {
+      const res = await apiClient.fetch(`${API_BASE}/payment/admin/orders/${order.id}/reject`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        onShowToast(
+          'success',
+          'Đã từ chối đơn hàng',
+          data.message || `Đơn hàng #${order.order_code} đã bị từ chối / hủy.`
+        );
+        await loadAllRealData();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        onShowToast('error', 'Lỗi từ chối đơn hàng', err.detail || 'Không thể hủy đơn hàng.');
+      }
+    } catch (err: any) {
+      onShowToast('error', 'Lỗi kết nối', err.message || 'Không thể kết nối đến Payment Service.');
+    } finally {
+      setRejectingOrderId(null);
     }
   };
 
@@ -857,6 +895,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
           handleDeleteUser={handleDeleteUser}
           handleResetPassword={handleResetPassword}
           handleViewUserDetails={handleViewUserDetails}
+          onReloadUsers={loadAllRealData}
         />
       )}
 
@@ -897,6 +936,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
         <AdminExamsTab
           complianceData={complianceData}
           totalQuestions={totalQuestions}
+          isLoading={isLoading}
         />
       )}
 
@@ -909,6 +949,9 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
           setEditingPlan={setEditingPlan}
           handleApproveOrder={handleApproveOrder}
           approvingOrderId={approvingOrderId}
+          handleRejectOrder={handleRejectOrder}
+          rejectingOrderId={rejectingOrderId}
+          revenueBreakdown={revenueBreakdown}
         />
       )}
 

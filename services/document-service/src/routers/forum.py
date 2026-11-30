@@ -230,6 +230,30 @@ async def add_forum_comment(post_id: str, request: Request):
     save_server_forum_posts(posts)
     return {"status": "success", "comment": new_comment, "totalComments": len(comments)}
 
+@router.put("/forum/posts/{post_id}/comments/{comment_id}")
+@router.put("/documents/forum/posts/{post_id}/comments/{comment_id}")
+async def update_forum_comment(post_id: str, comment_id: str, request: Request):
+    payload = await request.json()
+    content = str(payload.get("content", "")).strip()
+    if not content:
+        raise HTTPException(status_code=400, detail="Nội dung bình luận không được rỗng")
+
+    posts = load_server_forum_posts()
+    post = next((p for p in posts if p.get("id") == post_id), None)
+    if not post:
+        raise HTTPException(status_code=404, detail="Không tìm thấy bài viết")
+
+    comments = post.get("comments", [])
+    comment = next((c for c in comments if c.get("id") == comment_id), None)
+    if not comment:
+        raise HTTPException(status_code=404, detail="Không tìm thấy bình luận")
+
+    comment["content"] = content
+    comment["updatedAt"] = datetime.now().isoformat()
+    post["comments"] = comments
+    save_server_forum_posts(posts)
+    return {"status": "success", "comment": comment}
+
 @router.delete("/forum/posts/{post_id}/comments/{comment_id}")
 @router.delete("/documents/forum/posts/{post_id}/comments/{comment_id}")
 def delete_forum_comment(post_id: str, comment_id: str):
