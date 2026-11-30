@@ -108,6 +108,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  const isDirectChat = Boolean(activeGroup.isDirect || activeGroup.type === 'direct');
   const isGroupOwner = (activeGroup.ownerEmail || '').toLowerCase() === myEmail.toLowerCase();
   const isActivePinned = isConversationPinned(activeGroup.id, myEmail, activeGroup.pinnedBy) || Boolean(activeGroup.isPinned);
 
@@ -126,7 +127,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
 
         <div
           onClick={() => {
-            if (activeGroup.isDirect) {
+            if (isDirectChat) {
               onOpenProfile(activeInfo.partnerEmail || null, activeInfo.displayName);
             } else {
               onOpenDetails(activeGroup);
@@ -134,7 +135,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
           }}
           className="shrink-0 cursor-pointer hover:opacity-90 transition-opacity"
         >
-          {activeGroup.isDirect ? (
+          {isDirectChat ? (
             <UserAvatar
               avatarUrl={activeInfo.avatarUrl}
               name={activeInfo.displayName}
@@ -157,7 +158,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
           <div className="flex items-center gap-1.5 sm:gap-2">
             <h3
               onClick={() => {
-                if (activeGroup.isDirect) {
+                if (isDirectChat) {
                   onOpenProfile(activeInfo.partnerEmail || null, activeInfo.displayName);
                 } else {
                   onOpenDetails(activeGroup);
@@ -165,7 +166,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
               }}
               className="text-sm font-bold text-slate-900 truncate cursor-pointer hover:underline flex items-center gap-1"
             >
-              {!activeGroup.isDirect && (
+              {!isDirectChat && (
                 <Hash className="w-3.5 h-3.5 text-slate-500 shrink-0" />
               )}
               <span className="truncate">{activeInfo.displayName}</span>
@@ -183,7 +184,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
               <Star className={`w-3.5 h-3.5 ${isStarred ? 'fill-current' : ''}`} />
             </button>
 
-            {!activeGroup.isDirect && (
+            {!isDirectChat && (
               <button
                 type="button"
                 onClick={() => {
@@ -200,7 +201,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
           </div>
 
           <p className="text-[11px] text-slate-500 truncate flex items-center gap-1.5">
-            {activeGroup.isDirect ? (
+            {isDirectChat ? (
               <span className="flex items-center gap-1 text-emerald-600 font-medium truncate">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block shrink-0" />
                 <span className="shrink-0">Đang hoạt động</span>
@@ -225,7 +226,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
       {/* Slack Header Action Buttons */}
       <div className="flex items-center gap-1 sm:gap-1.5 shrink-0 relative">
         {/* Nút thêm thành viên trực tiếp vào kênh */}
-        {!activeGroup.isDirect && (
+        {!isDirectChat && (
           <button
             type="button"
             onClick={onOpenDirectAddMember}
@@ -339,7 +340,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
                   type="button"
                   onClick={() => {
                     setIsHeaderMenuOpen(false);
-                    if (activeGroup.isDirect) {
+                    if (isDirectChat) {
                       onOpenProfile(activeInfo.partnerEmail || null, activeInfo.displayName);
                     } else {
                       onOpenDetails(activeGroup, 'about');
@@ -348,13 +349,13 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
                   className="w-full px-3.5 py-2 text-left hover:bg-slate-50 flex items-center justify-between text-slate-700 font-medium cursor-pointer"
                 >
                   <span className="flex items-center gap-2.5">
-                    {activeGroup.isDirect ? <User className="w-3.5 h-3.5 text-slate-400" /> : <Settings className="w-3.5 h-3.5 text-slate-400" />}
-                    <span>{activeGroup.isDirect ? 'Xem trang cá nhân' : 'Chi tiết & Cài đặt kênh'}</span>
+                    {isDirectChat ? <User className="w-3.5 h-3.5 text-slate-400" /> : <Settings className="w-3.5 h-3.5 text-slate-400" />}
+                    <span>{isDirectChat ? 'Xem trang cá nhân' : 'Chi tiết & Cài đặt kênh'}</span>
                   </span>
                   <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
                 </button>
 
-                {!activeGroup.isDirect && (
+                {!isDirectChat && (
                   <button
                     type="button"
                     onClick={() => {
@@ -394,7 +395,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
                 </button>
               </div>
 
-              {!activeGroup.isDirect && isGroupOwner && (
+              {!isDirectChat && isGroupOwner && (
                 <div className="py-1">
                   <button
                     type="button"
@@ -411,7 +412,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
               )}
 
               <div className="py-1">
-                {Boolean(activeGroup.isDirect || activeGroup.type === 'direct') ? (
+                {isDirectChat ? (
                   <>
                     <button
                       type="button"

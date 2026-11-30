@@ -143,7 +143,7 @@ console.log('✓ Regex and normalization for delete post passed all cases');
 
 // 4. Unfriend Abbreviation Regex & Target Extraction
 console.log('\n--- Test 4: Unfriend Abbreviation Regex ---');
-const unfriendRegex = /(?:xóa kết bạn|hủy kết bạn|xóa kêt bạn|hủy kêt bạn|xóa bạn|hủy kb|xóa kb)\s+(?:với\s+)?(?:con\s+|thằng\s+|anh\s+|chị\s+|bạn\s+)?([^\s.,;!?]+(?:\s+[^\s.,;!?]+)*)/i;
+const unfriendRegex = /(?:xóa kết bạn|hủy kết bạn|xóa kêt bạn|hủy kêt bạn|xóa bạn|hủy kb|xóa kb)\s+(?:với\s+|của\s+|cho\s+|cùng\s+)?(?:con\s+|thằng\s+|anh\s+|chị\s+|bạn\s+|em\s+|ông\s+|bà\s+)?([^\s.,;!?]+(?:\s+[^\s.,;!?]+)*)/i;
 
 function cleanTargetName(rawName) {
   return (rawName || '')
@@ -165,13 +165,25 @@ assert.strictEqual(extractUnfriendTarget('anh kêu nó hủy kb Hiệu'), 'Hiệ
 assert.strictEqual(extractUnfriendTarget('hủy kb với bạn Hiệu nhé'), 'Hiệu');
 assert.strictEqual(extractUnfriendTarget('xóa kb với bạn Hiệu được chưa'), 'Hiệu');
 assert.strictEqual(extractUnfriendTarget('hủy kết bạn với Hiệu'), 'Hiệu');
+assert.strictEqual(extractUnfriendTarget('hủy kb của em Hiệu'), 'Hiệu');
+assert.strictEqual(extractUnfriendTarget('xóa kb cho anh Hiệu đi'), 'Hiệu');
 console.log('✓ Unfriend regex handles full phrases and abbreviations ("hủy kb Hiệu", "xóa kb Hiệu", etc.) correctly');
 
 // 5. Workflow Live Orphan Card Elimination Simulation
 console.log('\n--- Test 5: Workflow Live Orphan Card Elimination ---');
 function simulateWorkflowUpdate(prevMsgs, detail) {
-  let targetIdx = -1;
+  if (prevMsgs.length === 0) return prevMsgs;
+
+  let lastUserIdx = -1;
   for (let i = prevMsgs.length - 1; i >= 0; i--) {
+    if (prevMsgs[i].role === 'user') {
+      lastUserIdx = i;
+      break;
+    }
+  }
+
+  let targetIdx = -1;
+  for (let i = prevMsgs.length - 1; i > lastUserIdx; i--) {
     const msg = prevMsgs[i];
     if (
       msg.actions?.some((a) => a.type === 'workflow_live') ||
@@ -185,7 +197,7 @@ function simulateWorkflowUpdate(prevMsgs, detail) {
   if (targetIdx === -1) {
     const lastIdx = prevMsgs.length - 1;
     const lastMsg = prevMsgs[lastIdx];
-    if (lastMsg && lastMsg.role === 'assistant') {
+    if (lastIdx > lastUserIdx && lastMsg && lastMsg.role === 'assistant') {
       targetIdx = lastIdx;
     } else {
       return [
@@ -209,7 +221,7 @@ function simulateWorkflowUpdate(prevMsgs, detail) {
         actions: [...filtered, { type: 'workflow_live', data: detail }],
       };
     }
-    if (msg.actions?.some((a) => a.type === 'workflow_live')) {
+    if (idx > lastUserIdx && msg.actions?.some((a) => a.type === 'workflow_live')) {
       return {
         ...msg,
         actions: msg.actions.filter((a) => a.type !== 'workflow_live'),
@@ -220,6 +232,7 @@ function simulateWorkflowUpdate(prevMsgs, detail) {
 
   return updated.filter((msg, idx) => {
     if (
+      idx > lastUserIdx &&
       idx !== targetIdx &&
       msg.id.startsWith('workflow-') &&
       (!msg.actions || msg.actions.length === 0) &&
@@ -265,4 +278,41 @@ assert.strictEqual(liveMsg.actions[0].data.percent, 75);
 assert.strictEqual(liveMsg.actions[0].data.status, 'failed');
 console.log('✓ Orphan card freeze prevented: Exactly 1 card maintained and updated to 75% failed');
 
-console.log('\nALL 5 TEST SUITES PASSED 100%!');
+// 6. Multi-Turn History Preservation & Scope Isolation
+console.log('\n--- Test 6: Multi-Turn History Preservation & Scope Isolation ---');
+let multiTurnMsgs = [
+  { id: 'u1', role: 'user', content: 'rời khỏi nhóm Toán' },
+  {
+    id: 'b1',
+    role: 'assistant',
+    content: 'Đã hoàn tất rời nhóm!',
+    actions: [{ type: 'workflow_live', data: { workflowName: 'Rời nhóm', status: 'completed', percent: 100 } }],
+  },
+  { id: 'u2', role: 'user', content: 'hủy kb Hiệu' },
+];
+
+// Start workflow for turn 2
+multiTurnMsgs = simulateWorkflowUpdate(multiTurnMsgs, { workflowName: 'Hủy kết bạn Hiệu', step: 1, status: 'running', percent: 25 });
+assert.strictEqual(multiTurnMsgs.length, 4, 'Should create a new workflow card in turn 2 under u2');
+assert.strictEqual(multiTurnMsgs[1].actions[0].data.percent, 100, 'Turn 1 completed workflow card MUST be preserved!');
+assert.strictEqual(multiTurnMsgs[3].actions[0].data.percent, 25, 'Turn 2 workflow card starts at 25%');
+
+// Step 2 in turn 2
+multiTurnMsgs = simulateWorkflowUpdate(multiTurnMsgs, { workflowName: 'Hủy kết bạn Hiệu', step: 2, status: 'running', percent: 50 });
+assert.strictEqual(multiTurnMsgs[1].actions[0].data.percent, 100, 'Turn 1 card untouched');
+assert.strictEqual(multiTurnMsgs[3].actions[0].data.percent, 50, 'Turn 2 card updated to 50%');
+
+// Bot stream reply arrives in turn 2
+multiTurnMsgs.push({ id: 'b2', role: 'assistant', content: 'Đang hủy kết bạn với Hiệu...' });
+
+// Step 3 failure in turn 2
+multiTurnMsgs = simulateWorkflowUpdate(multiTurnMsgs, { workflowName: 'Hủy kết bạn Hiệu', step: 3, status: 'failed', percent: 75 });
+assert.strictEqual(multiTurnMsgs.length, 5);
+assert.strictEqual(multiTurnMsgs[1].actions[0].data.percent, 100, 'Turn 1 completed card remains 100% completed');
+assert.strictEqual(multiTurnMsgs[3].actions[0].data.percent, 75, 'Turn 2 card updated to 75% failed');
+assert.strictEqual(multiTurnMsgs[3].actions[0].data.status, 'failed');
+assert.strictEqual(multiTurnMsgs[4].content, 'Đang hủy kết bạn với Hiệu...', 'Bot message content preserved');
+assert.ok(!multiTurnMsgs[4].actions || multiTurnMsgs[4].actions.length === 0, 'Bot message does not leak workflow_live');
+console.log('✓ Multi-turn history preserved 100%: Previous turn cards are intact, new turn has isolated lifecycle');
+
+console.log('\nALL 6 TEST SUITES PASSED 100%!');

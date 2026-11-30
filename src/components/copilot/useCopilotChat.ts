@@ -258,9 +258,18 @@ export function useCopilotChat({
       setMessages((prev) => {
         if (prev.length === 0) return prev;
 
-        // 1. Quét toàn bộ danh sách tìm xem đã có tin nhắn nào chứa workflow_live hoặc id workflow- hay chưa
-        let targetIdx = -1;
+        // Xác định vị trí tin nhắn người dùng gần nhất để giới hạn trong phạm vi lượt hội thoại hiện tại
+        let lastUserIdx = -1;
         for (let i = prev.length - 1; i >= 0; i--) {
+          if (prev[i].role === 'user') {
+            lastUserIdx = i;
+            break;
+          }
+        }
+
+        // 1. Quét trong phạm vi lượt hiện tại (> lastUserIdx) xem đã có tin nhắn nào chứa workflow_live hoặc id workflow- hay chưa
+        let targetIdx = -1;
+        for (let i = prev.length - 1; i > lastUserIdx; i--) {
           const msg = prev[i];
           if (
             msg.actions?.some((a) => a.type === 'workflow_live') ||
@@ -271,14 +280,14 @@ export function useCopilotChat({
           }
         }
 
-        // 2. Nếu chưa có tin nhắn workflow nào:
+        // 2. Nếu chưa có tin nhắn workflow nào trong lượt hiện tại:
         if (targetIdx === -1) {
           const lastIdx = prev.length - 1;
           const lastMsg = prev[lastIdx];
-          if (lastMsg.role === 'assistant') {
+          if (lastIdx > lastUserIdx && lastMsg && lastMsg.role === 'assistant') {
             targetIdx = lastIdx;
           } else {
-            // Tin cuối là của user -> tạo 1 tin nhắn assistant riêng biệt cho workflow
+            // Chưa có tin assistant nào trong lượt này -> tạo 1 tin nhắn assistant riêng biệt cho workflow
             const newWorkflowMsg: ChatMessage = {
               id: `workflow-${Date.now()}`,
               role: 'assistant',
@@ -290,8 +299,8 @@ export function useCopilotChat({
           }
         }
 
-        // 3. Cập nhật ĐÈ CHÍNH XÁC tin nhắn targetIdx, loại bỏ hoàn toàn workflow_live ở các tin khác
-        // và lọc sạch mọi tin nhắn workflow mồ côi rỗng nội dung
+        // 3. Cập nhật ĐÈ CHÍNH XÁC tin nhắn targetIdx, loại bỏ workflow_live thừa CHỈ trong lượt hiện tại (> lastUserIdx)
+        // để bảo toàn nguyên vẹn lịch sử các lượt hội thoại trước đó!
         const updated = prev.map((msg, idx) => {
           if (idx === targetIdx) {
             const existingActions = msg.actions || [];
@@ -301,8 +310,8 @@ export function useCopilotChat({
               actions: [...filtered, { type: 'workflow_live', data: detail }],
             };
           }
-          // Với tất cả các tin nhắn khác: loại bỏ triệt để workflow_live (chống orphan card)
-          if (msg.actions?.some((a) => a.type === 'workflow_live')) {
+          // Chỉ loại bỏ workflow_live thừa trong phạm vi lượt hội thoại hiện tại
+          if (idx > lastUserIdx && msg.actions?.some((a) => a.type === 'workflow_live')) {
             return {
               ...msg,
               actions: msg.actions.filter((a) => a.type !== 'workflow_live'),
@@ -311,9 +320,10 @@ export function useCopilotChat({
           return msg;
         });
 
-        // Lọc bỏ các tin nhắn workflow tạm thời không phải targetIdx mà rỗng nội dung và không còn action
+        // Lọc bỏ các tin nhắn workflow tạm thời không phải targetIdx mà rỗng nội dung và không còn action trong lượt hiện tại
         return updated.filter((msg, idx) => {
           if (
+            idx > lastUserIdx &&
             idx !== targetIdx &&
             msg.id.startsWith('workflow-') &&
             (!msg.actions || msg.actions.length === 0) &&

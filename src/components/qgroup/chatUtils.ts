@@ -13,7 +13,8 @@ export interface ResolvedChatInfo {
 }
 
 export function resolveChatDisplayInfo(group: QGroup, myEmail: string): ResolvedChatInfo {
-  if (!group.isDirect) {
+  const isDirect = Boolean(group.isDirect || group.type === 'direct');
+  if (!isDirect) {
     const memCount = group.memberCount || (group.members ? group.members.length : 1);
     return {
       displayName: group.name,

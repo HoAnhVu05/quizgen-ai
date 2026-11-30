@@ -99,8 +99,14 @@ export class QuantaWorkflowRegistry {
 
       await new Promise((r) => setTimeout(r, Math.max(250, this.getStepDelay(300))));
 
-      // Kiểm tra an toàn: nếu menu chưa mở thì retry toggle lại 1 lần
-      if (!document.querySelector('[data-action="unfriend"]')) {
+      // Kiểm tra an toàn: nếu menu chưa mở (dropdown chưa xuất hiện) thì retry toggle lại 1 lần
+      const menuWrapper = menuBtn?.closest('.relative') || menuBtn?.parentElement;
+      const isDropdownOpen = !!(
+        menuWrapper?.querySelector('div[class*="shadow"]') ||
+        document.querySelector('[data-action="unfriend"]') ||
+        document.querySelector('div.animate-fadeIn')
+      );
+      if (!isDropdownOpen) {
         const retryBtn = document.querySelector<HTMLElement>(
           'header [data-testid="chat-header-menu"], [data-testid="chat-header-menu"], div.border-b [data-testid="chat-header-menu"]'
         );
