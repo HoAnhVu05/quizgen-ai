@@ -411,7 +411,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
               )}
 
               <div className="py-1">
-                {activeGroup.isDirect ? (
+                {Boolean(activeGroup.isDirect || activeGroup.type === 'direct') ? (
                   <>
                     <button
                       type="button"

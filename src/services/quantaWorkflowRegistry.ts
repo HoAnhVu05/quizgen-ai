@@ -72,25 +72,44 @@ export class QuantaWorkflowRegistry {
         steps[1].status = 'running';
         onUpdate?.([...steps]);
 
-        await new Promise((r) => setTimeout(r, this.getStepDelay(350)));
+        // Đảm bảo Header chat của người bạn đó đã mount thành công 100% vào DOM trước khi sang Bước 2
+        await QuantaDOMOperator.waitForElement(
+          'header [data-testid="chat-header-menu"], [data-testid="chat-header-menu"]',
+          { timeoutMs: 3000 }
+        );
+        await new Promise((r) => setTimeout(r, Math.max(300, this.getStepDelay(350))));
       }
 
       const menuStepIdx = isAlreadyInChat ? 0 : 1;
       const unfriendItemStepIdx = isAlreadyInChat ? 1 : 2;
       const confirmStepIdx = isAlreadyInChat ? 2 : 3;
 
-      // Click menu 3 chấm ở thanh header
+      // Click menu 3 chấm ở thanh header (chỉ dùng selector tường minh của Header, triệt tiêu Selector Hijack)
       const menuBtn = await QuantaDOMOperator.waitForElement(
-        '[data-testid="chat-header-menu"], button[title*="Tùy chọn"], button[title*="menu"]',
+        'header [data-testid="chat-header-menu"], [data-testid="chat-header-menu"], div.border-b [data-testid="chat-header-menu"]',
         { timeoutMs: 3500 }
       );
       if (menuBtn) {
         await QuantaDOMOperator.click(menuBtn);
       } else {
-        // Fallback: tìm icon MoreVertical
+        // Fallback: tìm icon MoreVertical trong Header
         const anyMenu = document.querySelector<HTMLElement>('header button:has(svg), .chat-header button:has(svg), div.border-b button:has(svg)');
         if (anyMenu) await QuantaDOMOperator.click(anyMenu);
       }
+
+      await new Promise((r) => setTimeout(r, Math.max(250, this.getStepDelay(300))));
+
+      // Kiểm tra an toàn: nếu menu chưa mở thì retry toggle lại 1 lần
+      if (!document.querySelector('[data-action="unfriend"]')) {
+        const retryBtn = document.querySelector<HTMLElement>(
+          'header [data-testid="chat-header-menu"], [data-testid="chat-header-menu"], div.border-b [data-testid="chat-header-menu"]'
+        );
+        if (retryBtn) {
+          await QuantaDOMOperator.click(retryBtn);
+          await new Promise((r) => setTimeout(r, Math.max(250, this.getStepDelay(300))));
+        }
+      }
+
       steps[menuStepIdx].status = 'done';
       steps[unfriendItemStepIdx].status = 'running';
       onUpdate?.([...steps]);
@@ -199,7 +218,7 @@ export class QuantaWorkflowRegistry {
 
       // Bấm menu 3 chấm ở thanh header
       const menuBtn = await QuantaDOMOperator.waitForElement(
-        '[data-testid="chat-header-menu"], button[title*="Tùy chọn"], button[title*="menu"]',
+        'header [data-testid="chat-header-menu"], [data-testid="chat-header-menu"], div.border-b [data-testid="chat-header-menu"]',
         { timeoutMs: 3500 }
       );
       if (menuBtn) {

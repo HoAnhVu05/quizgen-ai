@@ -141,4 +141,128 @@ assert.strictEqual(extractPostTarget('gỡ bài Đề thi Vật lý 10'), 'Đề
 assert.strictEqual(extractPostTarget('xóa bài có tiêu đề Khảo sát hàm số'), 'Khảo sát hàm số', 'Extracts title after "có tiêu đề"');
 console.log('✓ Regex and normalization for delete post passed all cases');
 
-console.log('\nALL 3 TEST SUITES PASSED 100%!');
+// 4. Unfriend Abbreviation Regex & Target Extraction
+console.log('\n--- Test 4: Unfriend Abbreviation Regex ---');
+const unfriendRegex = /(?:xóa kết bạn|hủy kết bạn|xóa kêt bạn|hủy kêt bạn|xóa bạn|hủy kb|xóa kb)\s+(?:với\s+)?(?:con\s+|thằng\s+|anh\s+|chị\s+|bạn\s+)?([^\s.,;!?]+(?:\s+[^\s.,;!?]+)*)/i;
+
+function cleanTargetName(rawName) {
+  return (rawName || '')
+    .replace(/^(?:con|thằng|anh|chị|bạn|em|ông|bà)\s+/i, '')
+    .replace(/(?:dc chưa|được chưa|chưa|cho tao|cho tôi|cho mình|hộ anh|hộ em|giúp anh|giúp em|giùm anh|giùm em|dùm anh|dùm em|nhé anh|nhé em|nhé|nha|với|nhanh|ngay|luôn|đi|ạ)$/gi, '')
+    .trim();
+}
+
+function extractUnfriendTarget(text) {
+  const match = unfriendRegex.exec(text);
+  if (!match) return null;
+  return cleanTargetName(match[1]);
+}
+
+assert.strictEqual(extractUnfriendTarget('hủy kb Hiệu'), 'Hiệu');
+assert.strictEqual(extractUnfriendTarget('hủy kb với Hiệu'), 'Hiệu');
+assert.strictEqual(extractUnfriendTarget('xóa kb Hiệu'), 'Hiệu');
+assert.strictEqual(extractUnfriendTarget('anh kêu nó hủy kb Hiệu'), 'Hiệu');
+assert.strictEqual(extractUnfriendTarget('hủy kb với bạn Hiệu nhé'), 'Hiệu');
+assert.strictEqual(extractUnfriendTarget('xóa kb với bạn Hiệu được chưa'), 'Hiệu');
+assert.strictEqual(extractUnfriendTarget('hủy kết bạn với Hiệu'), 'Hiệu');
+console.log('✓ Unfriend regex handles full phrases and abbreviations ("hủy kb Hiệu", "xóa kb Hiệu", etc.) correctly');
+
+// 5. Workflow Live Orphan Card Elimination Simulation
+console.log('\n--- Test 5: Workflow Live Orphan Card Elimination ---');
+function simulateWorkflowUpdate(prevMsgs, detail) {
+  let targetIdx = -1;
+  for (let i = prevMsgs.length - 1; i >= 0; i--) {
+    const msg = prevMsgs[i];
+    if (
+      msg.actions?.some((a) => a.type === 'workflow_live') ||
+      msg.id.startsWith('workflow-')
+    ) {
+      targetIdx = i;
+      break;
+    }
+  }
+
+  if (targetIdx === -1) {
+    const lastIdx = prevMsgs.length - 1;
+    const lastMsg = prevMsgs[lastIdx];
+    if (lastMsg && lastMsg.role === 'assistant') {
+      targetIdx = lastIdx;
+    } else {
+      return [
+        ...prevMsgs,
+        {
+          id: 'workflow-live-card',
+          role: 'assistant',
+          content: '',
+          actions: [{ type: 'workflow_live', data: detail }],
+        },
+      ];
+    }
+  }
+
+  const updated = prevMsgs.map((msg, idx) => {
+    if (idx === targetIdx) {
+      const existingActions = msg.actions || [];
+      const filtered = existingActions.filter((a) => a.type !== 'workflow_live');
+      return {
+        ...msg,
+        actions: [...filtered, { type: 'workflow_live', data: detail }],
+      };
+    }
+    if (msg.actions?.some((a) => a.type === 'workflow_live')) {
+      return {
+        ...msg,
+        actions: msg.actions.filter((a) => a.type !== 'workflow_live'),
+      };
+    }
+    return msg;
+  });
+
+  return updated.filter((msg, idx) => {
+    if (
+      idx !== targetIdx &&
+      msg.id.startsWith('workflow-') &&
+      (!msg.actions || msg.actions.length === 0) &&
+      !msg.content?.trim()
+    ) {
+      return false;
+    }
+    return true;
+  });
+}
+
+// Scenario:
+// 1. User message sent
+let chatMsgs = [{ id: 'user-1', role: 'user', content: 'hủy kb Hiệu' }];
+
+// 2. Step 1 starts -> creates workflow card
+chatMsgs = simulateWorkflowUpdate(chatMsgs, { step: 1, status: 'running', percent: 25 });
+assert.strictEqual(chatMsgs.length, 2);
+assert.strictEqual(chatMsgs[1].id, 'workflow-live-card');
+assert.strictEqual(chatMsgs[1].actions[0].data.percent, 25);
+
+// 3. Step 2 starts -> updates workflow card to 50%
+chatMsgs = simulateWorkflowUpdate(chatMsgs, { step: 2, status: 'running', percent: 50 });
+assert.strictEqual(chatMsgs.length, 2);
+assert.strictEqual(chatMsgs[1].actions[0].data.percent, 50);
+
+// 4. In the meantime, bot reply arrives and is appended at the end
+chatMsgs.push({ id: 'bot-stream-reply', role: 'assistant', content: 'Đang hủy kết bạn với Hiệu...' });
+assert.strictEqual(chatMsgs.length, 3);
+
+// 5. Step 3 updates/fails at 75% -> MUST update existing workflow-live-card, NOT duplicate onto bot-stream-reply!
+chatMsgs = simulateWorkflowUpdate(chatMsgs, { step: 3, status: 'failed', percent: 75 });
+assert.strictEqual(chatMsgs.length, 3);
+
+// Count how many messages have workflow_live
+const liveActionCount = chatMsgs.filter((m) => m.actions?.some((a) => a.type === 'workflow_live')).length;
+assert.strictEqual(liveActionCount, 1, 'MUST have EXACTLY ONE message containing workflow_live');
+
+// Verify that the workflow card was updated to 75% failed and not stuck at 50%
+const liveMsg = chatMsgs.find((m) => m.actions?.some((a) => a.type === 'workflow_live'));
+assert.strictEqual(liveMsg.id, 'workflow-live-card');
+assert.strictEqual(liveMsg.actions[0].data.percent, 75);
+assert.strictEqual(liveMsg.actions[0].data.status, 'failed');
+console.log('✓ Orphan card freeze prevented: Exactly 1 card maintained and updated to 75% failed');
+
+console.log('\nALL 5 TEST SUITES PASSED 100%!');

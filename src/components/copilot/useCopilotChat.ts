@@ -257,29 +257,72 @@ export function useCopilotChat({
       if (!detail) return;
       setMessages((prev) => {
         if (prev.length === 0) return prev;
-        const lastIdx = prev.length - 1;
-        const lastMsg = prev[lastIdx];
-        if (lastMsg.role !== 'assistant') {
-          return [
-            ...prev,
-            {
+
+        // 1. Quét toàn bộ danh sách tìm xem đã có tin nhắn nào chứa workflow_live hoặc id workflow- hay chưa
+        let targetIdx = -1;
+        for (let i = prev.length - 1; i >= 0; i--) {
+          const msg = prev[i];
+          if (
+            msg.actions?.some((a) => a.type === 'workflow_live') ||
+            msg.id.startsWith('workflow-')
+          ) {
+            targetIdx = i;
+            break;
+          }
+        }
+
+        // 2. Nếu chưa có tin nhắn workflow nào:
+        if (targetIdx === -1) {
+          const lastIdx = prev.length - 1;
+          const lastMsg = prev[lastIdx];
+          if (lastMsg.role === 'assistant') {
+            targetIdx = lastIdx;
+          } else {
+            // Tin cuối là của user -> tạo 1 tin nhắn assistant riêng biệt cho workflow
+            const newWorkflowMsg: ChatMessage = {
               id: `workflow-${Date.now()}`,
               role: 'assistant',
               content: '',
               timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
               actions: [{ type: 'workflow_live', data: detail }],
-            },
-          ];
+            };
+            return [...prev, newWorkflowMsg];
+          }
         }
-        const existingActions = lastMsg.actions || [];
-        const filtered = existingActions.filter((a) => a.type !== 'workflow_live');
-        return [
-          ...prev.slice(0, lastIdx),
-          {
-            ...lastMsg,
-            actions: [...filtered, { type: 'workflow_live', data: detail }],
-          },
-        ];
+
+        // 3. Cập nhật ĐÈ CHÍNH XÁC tin nhắn targetIdx, loại bỏ hoàn toàn workflow_live ở các tin khác
+        // và lọc sạch mọi tin nhắn workflow mồ côi rỗng nội dung
+        const updated = prev.map((msg, idx) => {
+          if (idx === targetIdx) {
+            const existingActions = msg.actions || [];
+            const filtered = existingActions.filter((a) => a.type !== 'workflow_live');
+            return {
+              ...msg,
+              actions: [...filtered, { type: 'workflow_live', data: detail }],
+            };
+          }
+          // Với tất cả các tin nhắn khác: loại bỏ triệt để workflow_live (chống orphan card)
+          if (msg.actions?.some((a) => a.type === 'workflow_live')) {
+            return {
+              ...msg,
+              actions: msg.actions.filter((a) => a.type !== 'workflow_live'),
+            };
+          }
+          return msg;
+        });
+
+        // Lọc bỏ các tin nhắn workflow tạm thời không phải targetIdx mà rỗng nội dung và không còn action
+        return updated.filter((msg, idx) => {
+          if (
+            idx !== targetIdx &&
+            msg.id.startsWith('workflow-') &&
+            (!msg.actions || msg.actions.length === 0) &&
+            !msg.content?.trim()
+          ) {
+            return false;
+          }
+          return true;
+        });
       });
     };
 
