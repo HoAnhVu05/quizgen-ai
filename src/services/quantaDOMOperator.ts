@@ -338,7 +338,7 @@ export class QuantaDOMOperator {
       }
       el.focus();
 
-      const delay = options.delayPerCharMs ?? (this._isVisualMode ? 22 : 0);
+      const delay = this._isVisualMode ? (options.delayPerCharMs ?? 22) : 0;
       const isTextArea = el.tagName.toLowerCase() === 'textarea';
       const prototype = isTextArea ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
       const valueSetter = Object.getOwnPropertyDescriptor(prototype, 'value')?.set;

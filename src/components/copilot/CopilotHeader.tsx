@@ -53,10 +53,16 @@ export const CopilotHeader: React.FC<CopilotHeaderProps> = ({
       const customEvent = e as CustomEvent;
       if (customEvent.detail && typeof customEvent.detail.visualMode === 'boolean') {
         setIsVisualMode(customEvent.detail.visualMode);
+      } else if (customEvent.detail && typeof customEvent.detail.turboMode === 'boolean') {
+        setIsVisualMode(!customEvent.detail.turboMode);
       }
     };
     window.addEventListener('quanta:visual-mode-changed', handleSync);
-    return () => window.removeEventListener('quanta:visual-mode-changed', handleSync);
+    window.addEventListener('quanta:turbo-mode-changed', handleSync);
+    return () => {
+      window.removeEventListener('quanta:visual-mode-changed', handleSync);
+      window.removeEventListener('quanta:turbo-mode-changed', handleSync);
+    };
   }, []);
 
   const handleToggleVisualMode = () => {

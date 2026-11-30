@@ -220,7 +220,24 @@ def verify_and_sanitize_reply(
         if not clean_reply or len(clean_reply) < 15:
             clean_reply = "Dạ, hệ thống QuizGen AI hiện tại hỗ trợ tải đề thi trực tiếp trên giao diện web và chưa hỗ trợ gửi tệp qua email cá nhân ạ."
 
-    # 3. Chặn triệt để rò rỉ Chain-of-Thought (CoT), internal debug errors từ tool runner
+    # 3. Chặn ảo giác bảo đã gửi phiếu hỗ trợ thành công khi autoSubmit=False
+    ticket_act = next((a for a in actions if a.get("type") == "support_ticket"), None)
+    if ticket_act:
+        ticket_data = ticket_act.get("data") or {}
+        if not ticket_data.get("autoSubmit"):
+            ticket_hallucination_patterns = [
+                r"(đã|vừa)\s+(gửi|chuyển|tiếp nhận)\s+(phiếu|ticket|yêu cầu)",
+                r"(phiếu|ticket|yêu cầu).*?(đã|vừa)\s+được\s+(gửi|chuyển|tiếp nhận)",
+                r"đã\s+gửi\s+(thành công|tới|đến)\s+ban\s+quản\s+trị",
+            ]
+            claims_sent = any(re.search(pat, clean_reply, re.IGNORECASE) for pat in ticket_hallucination_patterns)
+            if claims_sent:
+                clean_reply = (
+                    "Dạ em đã soạn sẵn phiếu hỗ trợ ở bên dưới. "
+                    "Thầy vui lòng kiểm tra nội dung và bấm nút 'Gửi Ticket' để chuyển cho Ban Quản trị nhé ạ!"
+                )
+
+    # 4. Chặn triệt để rò rỉ Chain-of-Thought (CoT), internal debug errors từ tool runner
     cot_debug_markers = [
         r"INTERNAL_ERROR",
         r"Tool\s*execution\s*failed",

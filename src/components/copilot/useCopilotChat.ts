@@ -106,7 +106,11 @@ export function useCopilotChat({
                 matchedLocalIds.add(localMatch.id);
                 if (localMatch.actions && localMatch.actions.some((a) => a.type === 'workflow_live')) {
                   const activeLiveActions = localMatch.actions.filter(
-                    (a) => a.type === 'workflow_live' && a.data?.status !== 'completed' && a.data?.status !== 'failed'
+                    (a) =>
+                      a.type === 'workflow_live' &&
+                      a.data?.status !== 'completed' &&
+                      a.data?.status !== 'failed' &&
+                      a.data?.status !== 'aborted'
                   );
                   const sActions = sMsg.actions || [];
                   const mergedActions = [
@@ -131,9 +135,14 @@ export function useCopilotChat({
               const isWorkflow = p.id.startsWith('workflow-') || p.actions?.some((a) => a.type === 'workflow_live');
               if (!isWorkflow) return false;
 
-              // Lọc bỏ toàn bộ zombie workflow đã hoàn thành hoặc thất bại khỏi danh sách nối
+              // Lọc bỏ toàn bộ zombie workflow đã hoàn thành, thất bại hoặc bị hủy khỏi danh sách nối
               const liveAction = p.actions?.find((a) => a.type === 'workflow_live');
-              if (liveAction && (liveAction.data?.status === 'completed' || liveAction.data?.status === 'failed')) {
+              if (
+                !liveAction ||
+                liveAction.data?.status === 'completed' ||
+                liveAction.data?.status === 'failed' ||
+                liveAction.data?.status === 'aborted'
+              ) {
                 return false;
               }
               return true;

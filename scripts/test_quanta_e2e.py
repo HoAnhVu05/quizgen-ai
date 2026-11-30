@@ -867,6 +867,13 @@ class TestQuantaCopilotE2E(unittest.TestCase):
             self.assertIn("Dạ em đã soạn sẵn phiếu hỗ trợ ở bên dưới", res["result"]["instruction"])
             self.assertIn("Gửi Ticket", res["result"]["instruction"])
 
+            # Test Deterministic Verifier intercepts hallucinated confirmation when autoSubmit=False
+            from src.copilot_agent import verify_and_sanitize_reply
+            hallucinated_text = "Em đã gửi phiếu hỗ trợ tới Ban Quản Trị thành công rồi ạ!"
+            sanitized = verify_and_sanitize_reply(hallucinated_text, [res["action"]], "báo lỗi")
+            self.assertIn("Dạ em đã soạn sẵn phiếu hỗ trợ ở bên dưới", sanitized)
+            self.assertIn("Gửi Ticket", sanitized)
+
         asyncio.run(_check_support_ticket())
 
         # Test endpoint /ai/chat/history GMT+7

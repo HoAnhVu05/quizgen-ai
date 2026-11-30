@@ -706,9 +706,7 @@ def get_copilot_chat_history(
             return "", None
         utc_dt = dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
         vn_dt = utc_dt.astimezone(VN_TZ)
-        iso_str = dt.isoformat()
-        if not iso_str.endswith("Z"):
-            iso_str += "Z"
+        iso_str = utc_dt.replace(tzinfo=None).isoformat() + "Z"
         return vn_dt.strftime("%H:%M"), iso_str
 
     formatted_messages = []

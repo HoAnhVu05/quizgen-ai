@@ -429,12 +429,12 @@ const SupportTicketCard: React.FC<{
         {/* Phần đính kèm mở rộng sau khi đã gửi nếu người dùng muốn bổ sung thêm ảnh hoặc note */}
         {isSent && isExpandedNote && (
           <div className="p-2.5 bg-white rounded-xl border border-amber-200 space-y-2 mt-2">
-            <input
-              type="text"
+            <textarea
+              rows={2}
               placeholder="Bổ sung ghi chú thêm cho Admin..."
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-amber-500 text-slate-800"
+              className="w-full min-h-[50px] p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-xs leading-relaxed placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-amber-500 text-slate-800 break-words whitespace-pre-wrap resize-y custom-scrollbar"
             />
 
             <div>

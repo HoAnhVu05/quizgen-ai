@@ -412,7 +412,7 @@ export function useCopilotActions({
         }
       }
     },
-    [handleSubmitSupportTicket, handleImportExam, messages]
+    [handleSubmitSupportTicket, handleImportExam, messages, currentScreen]
   );
 
   return {
