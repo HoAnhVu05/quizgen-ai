@@ -80,6 +80,7 @@ export const ForumPostCard: React.FC<ForumPostCardProps> = ({
     <article
       id={post.id}
       data-post-id={post.id}
+      data-testid="forum-post-card"
       className={`bg-white rounded-xl p-3.5 sm:p-5 border transition-all shadow-2xs space-y-2.5 sm:space-y-3 ${
         highlighted
           ? 'ring-2 ring-teal-500 border-teal-500 bg-teal-50/20 shadow-lg scale-[1.005]'
@@ -146,6 +147,7 @@ export const ForumPostCard: React.FC<ForumPostCardProps> = ({
         <div className="relative shrink-0">
           <button
             type="button"
+            data-testid="post-options-btn"
             onClick={(e) => {
               e.stopPropagation();
               setActiveMenuId(activeMenuId === post.id ? null : post.id);
@@ -196,6 +198,7 @@ export const ForumPostCard: React.FC<ForumPostCardProps> = ({
 
               <button
                 type="button"
+                data-testid="post-delete-btn"
                 onClick={onDeletePost}
                 className="w-full px-3 py-1.5 text-left text-rose-600 hover:bg-rose-50 flex items-center gap-2 font-semibold cursor-pointer"
               >
@@ -224,7 +227,10 @@ export const ForumPostCard: React.FC<ForumPostCardProps> = ({
           </div>
         )}
 
-        <h2 className="text-sm sm:text-base font-bold text-slate-900 leading-snug">
+        <h2
+          data-testid="forum-post-title"
+          className="text-sm sm:text-base font-bold text-slate-900 leading-snug"
+        >
           {post.title}
         </h2>
       </div>

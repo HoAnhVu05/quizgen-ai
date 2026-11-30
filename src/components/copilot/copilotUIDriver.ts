@@ -70,7 +70,8 @@ export async function executeVirtualHandActions({
       const payload = data.payload || {};
 
       if (actionType === 'unfriend') {
-        const targetName = cleanTargetName(payload.targetName || payload.name || payload.label || text);
+        const extractedTarget = /(?:xóa kết bạn|hủy kết bạn|xóa kêt bạn|hủy kêt bạn|xóa bạn)\s+(?:với\s+)?(?:con\s+|thằng\s+|anh\s+|chị\s+|bạn\s+)?([^\s.,;!?]+(?:\s+[^\s.,;!?]+)*)/i.exec(text)?.[1];
+        const targetName = cleanTargetName(data.selector || data.targetName || payload.targetName || payload.name || payload.label || payload.selector || extractedTarget || text);
         if (targetScreen && targetScreen !== currentScreen) {
           await quantaUIDispatcher.dispatch({ type: 'NAVIGATE_SCREEN', payload: { screen: targetScreen } });
           await new Promise((r) => setTimeout(r, 400));
@@ -95,8 +96,26 @@ export async function executeVirtualHandActions({
         );
       }
 
+      if (actionType === 'delete_post') {
+        let postTitle = (data.selector || data.targetName || payload.postTitle || payload.title || payload.label || payload.targetName || payload.selector || '').trim();
+        if (/^(?:vừa đăng|mới đăng|bài vừa đăng|bài này|bài mới nhất|này|kia|gần nhất)$/i.test(postTitle)) {
+          postTitle = '';
+        }
+        if (targetScreen && targetScreen !== currentScreen) {
+          await quantaUIDispatcher.dispatch({ type: 'NAVIGATE_SCREEN', payload: { screen: targetScreen } });
+          await new Promise((r) => setTimeout(r, 400));
+        } else if (currentScreen !== 'forum') {
+          await quantaUIDispatcher.dispatch({ type: 'NAVIGATE_SCREEN', payload: { screen: 'forum' } });
+          await new Promise((r) => setTimeout(r, 400));
+        }
+        return await QuantaWorkflowRegistry.executeDeletePost(postTitle, (steps) =>
+          dispatchWorkflowUpdate('Bàn tay ảo: Xóa bài Diễn đàn', steps)
+        );
+      }
+
       if (actionType === 'call_huddle') {
-        const targetName = cleanTargetName(payload.targetName || payload.name || payload.label || text);
+        const extractedTarget = /(?:gọi cho|gọi điện cho|huddle với|gọi huddle cho)\s+(?:con\s+|thằng\s+|anh\s+|chị\s+|bạn\s+)?([^\s.,;!?]+(?:\s+[^\s.,;!?]+)*)/i.exec(text)?.[1];
+        const targetName = cleanTargetName(data.selector || data.targetName || payload.targetName || payload.name || payload.label || payload.selector || extractedTarget || text);
         if (targetScreen && targetScreen !== currentScreen) {
           await quantaUIDispatcher.dispatch({ type: 'NAVIGATE_SCREEN', payload: { screen: targetScreen } });
           await new Promise((r) => setTimeout(r, 400));
@@ -114,7 +133,8 @@ export async function executeVirtualHandActions({
       }
 
       if (actionType === 'leave_group') {
-        const groupName = cleanTargetName(payload.groupName || payload.name || payload.label || text);
+        const extractedGroup = /(?:rời nhóm|rời khỏi nhóm|thoát nhóm|out nhóm)\s*(?:con\s+|thằng\s+|anh\s+|chị\s+|bạn\s+)?(.*)/i.exec(text)?.[1];
+        const groupName = cleanTargetName(data.selector || data.targetName || payload.groupName || payload.name || payload.label || payload.selector || extractedGroup || text);
         return await QuantaWorkflowRegistry.executeLeaveGroup(groupName, (steps) =>
           dispatchWorkflowUpdate('Bàn tay ảo: Rời nhóm Q-Group', steps)
         );
@@ -190,6 +210,22 @@ export async function executeVirtualHandActions({
     );
   }
 
+  // C2. Kịch bản Macro 3B: XÓA BÀI VIẾT DIỄN ĐÀN (Delete Post Macro)
+  const deletePostMatch = /(?:xóa bài|xóa chủ đề|gỡ bài|delete post)(?:\s+(?:vừa đăng|mới đăng|này|kia|có tiêu đề|với tiêu đề|về)?\s*(.*))?/i.exec(text);
+  if (deletePostMatch) {
+    let rawTarget = deletePostMatch[1] ? cleanTargetName(deletePostMatch[1]) : '';
+    if (/^(?:vừa đăng|mới đăng|bài vừa đăng|bài này|bài mới nhất|này|kia|gần nhất)$/i.test(rawTarget)) {
+      rawTarget = '';
+    }
+    if (currentScreen !== 'forum') {
+      await quantaUIDispatcher.dispatch({ type: 'NAVIGATE_SCREEN', payload: { screen: 'forum' } });
+      await new Promise((r) => setTimeout(r, 400));
+    }
+    return await QuantaWorkflowRegistry.executeDeletePost(rawTarget, (steps) =>
+      dispatchWorkflowUpdate('Bàn tay ảo: Xóa bài Diễn đàn', steps)
+    );
+  }
+
   // D. Kịch bản Macro 4: KÍCH HOẠT SINH ĐỀ AI (Exam Generation Macro)
   if (/(bắt đầu sinh đề|ấn sinh đề|bấm sinh đề|kích hoạt sinh đề|sinh cho anh|sinh \d+ câu hỏi|ra \d+ câu hỏi|tạo cho anh \d+ câu hỏi)/i.test(lower)) {
     return await QuantaWorkflowRegistry.executeExamGeneration({}, (steps) =>
@@ -224,17 +260,19 @@ export async function executeVirtualHandActions({
         });
       }
 
+      const resolvedTarget = data.selector || data.targetName || payload.label || payload.targetName || payload.selector || '';
+
       if (actionType === 'click') {
         sequence.push({
           type: 'DOM_CLICK',
-          payload: { label: data.selector || payload.label },
-          label: `Bấm phần tử "${data.selector || payload.label}"`,
+          payload: { label: resolvedTarget },
+          label: `Bấm phần tử "${resolvedTarget}"`,
         });
       } else if (actionType === 'type') {
         sequence.push({
           type: 'DOM_TYPE',
-          payload: { label: data.selector || payload.label, text: payload.text || '' },
-          label: `Nhập văn bản vào "${data.selector || payload.label}"`,
+          payload: { label: resolvedTarget, text: payload.text || data.text || '' },
+          label: `Nhập văn bản vào "${resolvedTarget}"`,
         });
       }
     }

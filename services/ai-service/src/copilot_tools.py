@@ -307,19 +307,20 @@ def get_copilot_tool_declarations() -> genai.protos.Tool:
                 "KÍCH HOẠT BÀN TAY ẢO ĐIỀU KHIỂN GIAO DIỆN (Quanta Virtual Hands). "
                 "Điều khiển trực tiếp giao diện ứng dụng web của người dùng: "
                 "sinh đề trên Form bước 2 (exam_generation), hủy kết bạn (unfriend), đăng bài diễn đàn (post_forum), "
-                "rời khỏi nhóm (leave_group), bấm nút (click), nhập liệu (type), chuyển bước (navigate)."
+                "xóa bài viết diễn đàn (delete_post), rời khỏi nhóm (leave_group), bấm nút (click), nhập liệu (type), chuyển bước (navigate)."
             ),
             parameters=_obj(
                 {
                     "targetScreen": _s("Mã màn hình cần thao tác: 'qgroup', 'forum', 'upload', 'generate', 'review', 'bank', 'support', 'dashboard'"),
-                    "intentSummary": _s("Tóm tắt hành động hiển thị cho người dùng trên thanh HUD (vd: 'Bấm nút Tạo bài viết', 'Hủy kết bạn với Hiệu', 'Sinh đề thi')"),
-                    "actionType": _s("Loại hành vi cốt lõi: 'exam_generation', 'unfriend', 'post_forum', 'leave_group', 'click', 'type', 'navigate'"),
-                    "targetName": _s("Tên nhãn của nút bấm, selector, hoặc ô nhập liệu / tên bạn bè / tên nhóm"),
+                    "intentSummary": _s("Tóm tắt hành động hiển thị cho người dùng trên thanh HUD (vd: 'Bấm nút Tạo bài viết', 'Hủy kết bạn với Hiệu', 'Sinh đề thi', 'Xóa bài viết')"),
+                    "actionType": _s("Loại hành vi cốt lõi: 'exam_generation', 'unfriend', 'post_forum', 'delete_post', 'leave_group', 'click', 'type', 'navigate'"),
+                    "targetName": _s("Tên nhãn của nút bấm, selector, hoặc ô nhập liệu / tên bạn bè / tên nhóm / tiêu đề bài viết"),
                     "payload": _obj({
                         "text": _s("Nội dung văn bản cần điền (nếu actionType là 'type')"),
                         "targetName": _s("Tên người dùng / bạn bè (nếu unfriend)"),
                         "groupName": _s("Tên nhóm cần rời (nếu leave_group)"),
-                        "title": _s("Tiêu đề bài viết diễn đàn (nếu post_forum)"),
+                        "title": _s("Tiêu đề bài viết diễn đàn (nếu post_forum hoặc delete_post)"),
+                        "postTitle": _s("Tiêu đề bài viết diễn đàn cần xóa (nếu delete_post)"),
                         "content": _s("Nội dung bài viết / bài thơ / câu chuyện (nếu post_forum)"),
                         "bookName": _s("Tên giáo trình (nếu exam_generation)"),
                         "questionCount": _i("Số lượng câu hỏi (nếu exam_generation)"),

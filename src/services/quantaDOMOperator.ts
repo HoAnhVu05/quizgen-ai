@@ -18,7 +18,40 @@ function normalizeStr(s: string): string {
     .trim();
 }
 
+// Trích xuất các token từ chuỗi đã chuẩn hóa (loại bỏ dấu tiếng Việt, ký tự đặc biệt, chuyển chữ thường)
+function getTokens(s: string): string[] {
+  return normalizeStr(s)
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .split(/\s+/)
+    .filter((t) => t.length > 0);
+}
+
+// So khớp tập token (Token-Set Fuzzy Matching)
+// Kiểm tra tất cả token trong query có nằm trong token của candidate hay không
+// Ví dụ: query "HIệu Hiệu" -> tokens ['hieu'] khớp với candidate "Hiệu Huỳnh Hồ Hiệu" -> tokens ['hieu', 'huynh', 'ho']
+function matchTokenSet(query: string, candidate: string): { matched: boolean; score: number } {
+  const qTokens = Array.from(new Set(getTokens(query)));
+  if (qTokens.length === 0) return { matched: false, score: 0 };
+  const cTokens = new Set(getTokens(candidate));
+  const allContained = qTokens.every((qt) => cTokens.has(qt));
+  if (!allContained) return { matched: false, score: 0 };
+  const score = qTokens.length / Math.max(cTokens.size, 1);
+  return { matched: true, score };
+}
+
 export class QuantaDOMOperator {
+  public static normalizeStr(s: string): string {
+    return normalizeStr(s);
+  }
+
+  public static getTokens(s: string): string[] {
+    return getTokens(s);
+  }
+
+  public static matchTokenSet(query: string, candidate: string): { matched: boolean; score: number } {
+    return matchTokenSet(query, candidate);
+  }
+
   private static _isTurboMode = typeof window !== 'undefined' && localStorage.getItem('quanta_turbo_mode') !== 'false';
 
   public static isTurboMode(): boolean {
@@ -97,6 +130,24 @@ export class QuantaDOMOperator {
       }
     }
 
+    // 3. So khớp Token-Set Fuzzy Matching (ví dụ: query "HIệu Hiệu" -> ['hieu'] khớp với candidate "Hiệu Huỳnh Hồ Hiệu")
+    let bestEl: HTMLElement | null = null;
+    let bestScore = -1;
+    for (const el of candidates) {
+      if (!this.isVisible(el)) continue;
+      const rawText = el.innerText || el.getAttribute('aria-label') || el.getAttribute('title') || el.getAttribute('data-testid') || '';
+      if (!rawText || rawText.length > 150) continue;
+      for (const term of rawTerms) {
+        if (/^[.#\[]/.test(term) || term.includes('[')) continue;
+        const { matched, score } = matchTokenSet(term, rawText);
+        if (matched && score > bestScore) {
+          bestScore = score;
+          bestEl = el;
+        }
+      }
+    }
+    if (bestEl) return bestEl;
+
     return null;
   }
 
@@ -152,9 +203,11 @@ export class QuantaDOMOperator {
     labelOrSelector: string,
     options: { timeoutMs?: number; preferModal?: boolean } = {}
   ): Promise<HTMLElement | null> {
+    if (!labelOrSelector) return null;
     const timeout = options.timeoutMs ?? 4000;
     const startTime = Date.now();
     const rawTerms = labelOrSelector.split(',').map((s) => s.trim()).filter(Boolean);
+    if (rawTerms.length === 0) return null;
 
     while (Date.now() - startTime < timeout) {
       // 1. Thử tìm theo CSS Selectors hợp lệ trước (từng term một để tránh DOMException)
@@ -179,7 +232,12 @@ export class QuantaDOMOperator {
             const foundInModal = modalBtns.find((b) => {
               if (!this.isVisible(b)) return false;
               const t = normalizeStr(b.innerText || b.getAttribute('aria-label') || b.getAttribute('title') || b.getAttribute('data-testid') || '');
-              return normalizedTerms.some((term) => t === term || (term.length >= 2 && t.includes(term)));
+              return (
+                normalizedTerms.some((term) => t === term || (term.length >= 2 && t.includes(term))) ||
+                rawTerms
+                  .filter((term) => !/^[.#\[]/.test(term) && !term.includes('['))
+                  .some((term) => matchTokenSet(term, t).matched)
+              );
             });
             if (foundInModal) return foundInModal;
           }

@@ -97,19 +97,57 @@ export function useCopilotChat({
         if (serverMsgs.length > 0) {
           setMessages((prev) => {
             if (isLoadingRef.current) return prev;
+            // Bảo tồn các thẻ Thao Tác Song Hành (workflow_live) trên tin nhắn cục bộ
+            const matchedLocalIds = new Set<string>();
+            const mergedServerMsgs = serverMsgs.map((sMsg) => {
+              const localMatch = prev.find(
+                (p) => p.id === sMsg.id || (p.role === sMsg.role && p.content === sMsg.content && p.content !== '')
+              );
+              if (localMatch) {
+                matchedLocalIds.add(localMatch.id);
+                if (localMatch.actions && localMatch.actions.some((a) => a.type === 'workflow_live')) {
+                  const liveActions = localMatch.actions.filter((a) => a.type === 'workflow_live');
+                  const sActions = sMsg.actions || [];
+                  const mergedActions = [
+                    ...sActions.filter((a) => a.type !== 'workflow_live'),
+                    ...liveActions,
+                  ];
+                  return { ...sMsg, actions: mergedActions };
+                }
+              }
+              return sMsg;
+            });
+
+            // Giữ lại các tin nhắn workflow độc lập cục bộ chưa có trên server (ví dụ: workflow-${Date.now()})
+            const localWorkflowMsgs = prev.filter(
+              (p) =>
+                !p.id.startsWith('welcome') &&
+                !matchedLocalIds.has(p.id) &&
+                !mergedServerMsgs.some((m) => m.id === p.id) &&
+                (p.id.startsWith('workflow-') || p.actions?.some((a) => a.type === 'workflow_live'))
+            );
+
             const prevNonWelcome = prev.filter((m) => !m.id.startsWith('welcome'));
-            const lastPrev = prevNonWelcome[prevNonWelcome.length - 1];
-            const lastSrv = serverMsgs[serverMsgs.length - 1];
+            const newNonWelcome = [...mergedServerMsgs, ...localWorkflowMsgs];
+
+            // Nếu nội dung và hành động hoàn toàn không đổi thì giữ nguyên prev để tránh re-render
             if (
-              prevNonWelcome.length === serverMsgs.length &&
-              lastPrev?.id === lastSrv?.id &&
-              lastPrev?.content === lastSrv?.content
+              prevNonWelcome.length === newNonWelcome.length &&
+              prevNonWelcome.every((pm, idx) => {
+                const nm = newNonWelcome[idx];
+                return (
+                  pm.id === nm.id &&
+                  pm.content === nm.content &&
+                  JSON.stringify(pm.actions || []) === JSON.stringify(nm.actions || [])
+                );
+              })
             ) {
               return prev;
             }
+
             const { userHonorific: h, screenLabel: s, activeBookName: b } = welcomeContextRef.current;
             const welcome = DEFAULT_WELCOME_MESSAGE(h, s, b);
-            return [welcome, ...serverMsgs];
+            return [welcome, ...newNonWelcome];
           });
         }
       }
@@ -308,10 +346,12 @@ export function useCopilotChat({
       const controller = new AbortController();
       abortControllerRef.current = controller;
 
+      let isWatchdogTimeout = false;
       const watchdogTimer = setTimeout(() => {
         if (isLoadingRef.current) {
           console.warn('[CopilotChat] Quá thời gian phản hồi (40s), tự động hủy để tránh treo UI');
-          controller.abort();
+          isWatchdogTimeout = true;
+          controller.abort('timeout');
         }
       }, 40000);
 
@@ -395,16 +435,28 @@ export function useCopilotChat({
 
         onAfterReply(text, result.replyContent, result.structuredActions);
       } catch (err: any) {
-        if (err?.name === 'AbortError') {
+        if (err?.name === 'AbortError' || controller.signal.aborted) {
+          const isTimeout = isWatchdogTimeout || controller.signal.reason === 'timeout';
+          const cancelMsgContent = isTimeout
+            ? '⚠️ *Phản hồi từ máy chủ bị gián đoạn hoặc quá thời gian xử lý. Thầy/Cô vui lòng gửi lại câu hỏi hoặc thử lại sau giây lát.*'
+            : '⏹️ *Đã dừng phản hồi theo yêu cầu của Thầy/Cô.*';
           setMessages((prev) =>
             prev.some((m) => m.id === botMsgId)
-              ? prev
+              ? prev.map((m) => {
+                  if (m.id !== botMsgId) return m;
+                  const existing = (m.content || '').trim();
+                  if (existing.includes(cancelMsgContent)) return m;
+                  return {
+                    ...m,
+                    content: existing ? `${existing}\n\n${cancelMsgContent}` : cancelMsgContent,
+                  };
+                })
               : [
                   ...prev,
                   {
                     id: botMsgId,
                     role: 'assistant',
-                    content: '⏹️ *Đã dừng phản hồi theo yêu cầu của Thầy/Cô.*',
+                    content: cancelMsgContent,
                     timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
                   },
                 ]

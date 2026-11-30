@@ -35,8 +35,11 @@ export class QuantaWorkflowRegistry {
     let isAlreadyInChat = false;
     const headerTitleEl = document.querySelector<HTMLElement>('h3.text-sm, [data-testid="chat-header-title"], .chat-header h3');
     if (headerTitleEl) {
-      const headerText = (headerTitleEl.innerText || '').toLowerCase();
-      if (headerText.includes(cleanTarget.toLowerCase())) {
+      const headerText = (headerTitleEl.innerText || '').trim();
+      if (
+        headerText.toLowerCase().includes(cleanTarget.toLowerCase()) ||
+        QuantaDOMOperator.matchTokenSet(cleanTarget, headerText).matched
+      ) {
         isAlreadyInChat = true;
       }
     }
@@ -418,6 +421,104 @@ export class QuantaWorkflowRegistry {
       return false;
     } catch (err) {
       console.error('[QuantaWorkflowRegistry] Lỗi Forum Post:', err);
+      return false;
+    }
+  }
+
+  /**
+   * KỊCH BẢN 3B: XÓA CHỦ ĐỀ / BÀI VIẾT DIỄN ĐÀN (Delete Post Macro)
+   */
+  public static async executeDeletePost(
+    postTitle?: string,
+    onUpdate?: WorkflowStepCallback
+  ): Promise<boolean> {
+    const cleanTitle = (postTitle || '').trim();
+    const steps: WorkflowLiveStep[] = [
+      {
+        id: '1',
+        label: cleanTitle ? `Mở tùy chọn bài viết "${cleanTitle.slice(0, 30)}..."` : 'Mở tùy chọn bài viết',
+        status: 'running',
+      },
+      { id: '2', label: 'Chọn lệnh "Xóa chủ đề" trong menu', status: 'pending' },
+      { id: '3', label: 'Bấm nút đỏ xác nhận trên Modal', status: 'pending' },
+    ];
+    onUpdate?.([...steps]);
+
+    try {
+      // 1. Tìm nút menu 3 chấm của bài viết
+      let optionsBtn: HTMLElement | null = null;
+      if (cleanTitle) {
+        const postCards = Array.from(
+          document.querySelectorAll<HTMLElement>('article[data-post-id], [data-testid="forum-post-card"], article')
+        );
+        for (const card of postCards) {
+          const titleEl = card.querySelector<HTMLElement>('h2, [data-testid="forum-post-title"], h3');
+          const titleText = (titleEl?.innerText || '').trim();
+          if (
+            titleText.toLowerCase().includes(cleanTitle.toLowerCase()) ||
+            QuantaDOMOperator.matchTokenSet(cleanTitle, titleText).matched
+          ) {
+            optionsBtn = card.querySelector<HTMLElement>('[data-testid="post-options-btn"], button[title="Tùy chọn"]');
+            if (optionsBtn) break;
+          }
+        }
+      }
+
+      if (!optionsBtn) {
+        optionsBtn = await QuantaDOMOperator.waitForElement(
+          '[data-testid="post-options-btn"], button[title="Tùy chọn"]',
+          { timeoutMs: 4000 }
+        );
+      }
+
+      if (!optionsBtn) {
+        steps[0].status = 'failed';
+        onUpdate?.([...steps]);
+        return false;
+      }
+
+      await QuantaDOMOperator.click(optionsBtn);
+      steps[0].status = 'done';
+      steps[1].status = 'running';
+      onUpdate?.([...steps]);
+
+      await new Promise((r) => setTimeout(r, this.getStepDelay(300)));
+
+      // 2. Click "Xóa chủ đề" trong menu
+      const deleteMenuItem = await QuantaDOMOperator.waitForElement(
+        '[data-testid="post-delete-btn"], Xóa chủ đề',
+        { timeoutMs: 3000 }
+      );
+      if (!deleteMenuItem) {
+        steps[1].status = 'failed';
+        onUpdate?.([...steps]);
+        return false;
+      }
+
+      await QuantaDOMOperator.click(deleteMenuItem);
+      steps[1].status = 'done';
+      steps[2].status = 'running';
+      onUpdate?.([...steps]);
+
+      await new Promise((r) => setTimeout(r, this.getStepDelay(350)));
+
+      // 3. Click nút đỏ xác nhận trên Modal
+      const confirmBtn = await QuantaDOMOperator.waitForElement(
+        '[data-testid="forum-confirm-delete-btn"], Xóa chủ đề, Xác nhận',
+        { timeoutMs: 3500, preferModal: true }
+      );
+      if (!confirmBtn) {
+        steps[2].status = 'failed';
+        onUpdate?.([...steps]);
+        return false;
+      }
+
+      await QuantaDOMOperator.click(confirmBtn);
+      steps[2].status = 'done';
+      onUpdate?.([...steps]);
+      return true;
+    } catch (err) {
+      console.error('[QuantaWorkflowRegistry] Lỗi Delete Post:', err);
       return false;
     }
   }

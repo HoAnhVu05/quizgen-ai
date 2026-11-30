@@ -116,6 +116,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
   // Focus Deep-link & Lightbox State
   const [highlightedPostId, setHighlightedPostId] = useState<string | null>(null);
   const [lightboxImage, setLightboxImage] = useState<{ url: string; title?: string } | null>(null);
+  const [deleteConfirmPostId, setDeleteConfirmPostId] = useState<string | null>(null);
 
   // Sao chép liên kết trực tiếp tới bài viết trên diễn đàn
   const handleCopyPostLink = (post: ForumPost) => {
@@ -226,18 +227,23 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
     } catch {}
   };
 
-  // Delete Post
+  // Delete Post (mở Dialog xác nhận trong ứng dụng để Bàn tay ảo Synthetic Event có thể tương tác)
   const handleDeletePost = (postId: string) => {
-    if (window.confirm('Thầy/Cô có chắc chắn muốn xóa chủ đề thảo luận này không?')) {
-      savePosts(posts.filter((p) => p.id !== postId));
-      setActiveMenuId(null);
-      try {
-        fetch(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}`, {
-          method: 'DELETE',
-        }).catch((err) => console.warn('Lỗi xóa bài trên server:', err));
-      } catch {}
-      onShowToast('success', 'Đã xóa', 'Chủ đề đã được gỡ bỏ khỏi Diễn đàn.');
-    }
+    setActiveMenuId(null);
+    setDeleteConfirmPostId(postId);
+  };
+
+  const handleConfirmDeletePost = () => {
+    if (!deleteConfirmPostId) return;
+    const postId = deleteConfirmPostId;
+    savePosts(posts.filter((p) => p.id !== postId));
+    setDeleteConfirmPostId(null);
+    try {
+      fetch(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}`, {
+        method: 'DELETE',
+      }).catch((err) => console.warn('Lỗi xóa bài trên server:', err));
+    } catch {}
+    onShowToast('success', 'Đã xóa', 'Chủ đề đã được gỡ bỏ khỏi Diễn đàn.');
   };
 
   // Download File Safe
@@ -718,6 +724,39 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
           title={lightboxImage.title || 'Xem ảnh'}
           onClose={() => setLightboxImage(null)}
         />
+      )}
+
+      {/* ─── 5. MODAL XÁC NHẬN XÓA BÀI VIẾT ───────────────────────────────── */}
+      {deleteConfirmPostId && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-fade-in"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 space-y-4">
+            <h3 className="text-base font-bold text-slate-800">Xác nhận xóa chủ đề</h3>
+            <p className="text-sm text-slate-600">
+              Thầy/Cô có chắc chắn muốn xóa chủ đề thảo luận này không? Hành động này không thể hoàn tác.
+            </p>
+            <div className="flex justify-end items-center gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeleteConfirmPostId(null)}
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+              >
+                Hủy bỏ
+              </button>
+              <button
+                type="button"
+                data-testid="forum-confirm-delete-btn"
+                onClick={handleConfirmDeletePost}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 transition-colors shadow-sm cursor-pointer"
+              >
+                Xóa chủ đề
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
