@@ -137,30 +137,32 @@ class QuantaUIDispatcher {
   ): Promise<void> {
     const delay = options.delayBetweenMs ?? 350;
 
-    for (let i = 0; i < actions.length; i++) {
-      const act = actions[i];
-      options.onProgress?.(i + 1, actions.length);
-      this.notifyExecuting(true, act.label || `Quanta đang thao tác: ${act.type}...`);
+    try {
+      for (let i = 0; i < actions.length; i++) {
+        const act = actions[i];
+        options.onProgress?.(i + 1, actions.length);
+        this.notifyExecuting(true, act.label || `Quanta đang thao tác: ${act.type}...`);
 
-      const handlers = this.handlers.get(act.type);
-      if (handlers && handlers.size > 0) {
-        for (const handler of Array.from(handlers)) {
-          try {
-            await handler(act.payload);
-          } catch (err) {
-            console.error(`[QuantaDispatcher] Lỗi ở bước ${i + 1} (${act.type}):`, err);
+        const handlers = this.handlers.get(act.type);
+        if (handlers && handlers.size > 0) {
+          for (const handler of Array.from(handlers)) {
+            try {
+              await handler(act.payload);
+            } catch (err) {
+              console.error(`[QuantaDispatcher] Lỗi ở bước ${i + 1} (${act.type}):`, err);
+            }
           }
+        } else {
+          console.warn(`[QuantaDispatcher] Bỏ qua '${act.type}' vì chưa có handler được mount`);
         }
-      } else {
-        console.warn(`[QuantaDispatcher] Bỏ qua '${act.type}' vì chưa có handler được mount`);
-      }
 
-      if (delay > 0 && i < actions.length - 1) {
-        await new Promise((resolve) => setTimeout(resolve, delay));
+        if (delay > 0 && i < actions.length - 1) {
+          await new Promise((resolve) => setTimeout(resolve, delay));
+        }
       }
+    } finally {
+      this.notifyExecuting(false);
     }
-
-    this.notifyExecuting(false);
   }
 }
 

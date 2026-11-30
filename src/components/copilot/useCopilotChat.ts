@@ -261,6 +261,14 @@ export function useCopilotChat({
 
       const controller = new AbortController();
       abortControllerRef.current = controller;
+
+      const watchdogTimer = setTimeout(() => {
+        if (isLoadingRef.current) {
+          console.warn('[CopilotChat] Quá thời gian phản hồi (40s), tự động hủy để tránh treo UI');
+          controller.abort();
+        }
+      }, 40000);
+
       const botMsgId = `bot-${Date.now()}`;
 
       try {
@@ -360,6 +368,7 @@ export function useCopilotChat({
         setMessages((prev) => [...prev, buildCopilotErrorMessage(text)]);
       } finally {
         clearTimeout(statusProgressTimer);
+        clearTimeout(watchdogTimer);
         abortControllerRef.current = null;
         isLoadingRef.current = false;
         setIsLoading(false);

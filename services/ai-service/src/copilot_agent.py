@@ -261,19 +261,20 @@ def _generate_step_with_fallback(
                 if tools is not None:
                     model_kwargs["tools"] = [tools]
                 m = genai.GenerativeModel(cand, **model_kwargs)
-                res = m.generate_content(contents=contents)
+                res = m.generate_content(contents=contents, request_options={"timeout": 35.0})
                 generator.model = m
                 generator.model_name = cand
                 return res
             except Exception as exc:
                 last_err = exc
                 err_l = str(exc).lower()
-                if "429" in err_l or "quota" in err_l or "resource_exhausted" in err_l:
+                if any(x in err_l for x in ("429", "quota", "resource_exhausted", "500", "502", "503", "504", "timeout", "deadline", "unavailable")):
                     generator._rotate_key()
                     continue
                 if "404" in err_l or "not found" in err_l:
                     break
-                raise exc
+                generator._rotate_key()
+                continue
     if last_err:
         raise last_err
     raise RuntimeError("Không có Gemini model khả dụng.")

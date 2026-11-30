@@ -244,6 +244,11 @@ export const streamCopilotReply = async ({
               )
             );
           }
+          // Khi sự kiện 'done' đã tới, ngắt kết nối ngay lập tức để tránh bị treo socket keep-alive
+          try {
+            await reader.cancel();
+          } catch {}
+          return { replyContent, suggestions, structuredActions, ragSources, streamedSuccessfully: true };
         }
       } catch {}
     }
