@@ -19,6 +19,20 @@ function normalizeStr(s: string): string {
 }
 
 export class QuantaDOMOperator {
+  private static _isTurboMode = typeof window !== 'undefined' && localStorage.getItem('quanta_turbo_mode') === 'true';
+
+  public static isTurboMode(): boolean {
+    return this._isTurboMode;
+  }
+
+  public static setTurboMode(enabled: boolean): void {
+    this._isTurboMode = enabled;
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('quanta_turbo_mode', enabled ? 'true' : 'false');
+      window.dispatchEvent(new CustomEvent('quanta:turbo-mode-changed', { detail: { turboMode: enabled } }));
+    }
+  }
+
   /**
    * Tìm phần tử tương tác (button, link, input) theo nhãn văn bản hoặc thuộc tính
    */
@@ -123,6 +137,7 @@ export class QuantaDOMOperator {
    * Hiển thị hiệu ứng viền sáng (Spotlight Ring) để người dùng thấy con trỏ Quanta
    */
   public static async highlight(el: HTMLElement, durationMs = 280): Promise<void> {
+    if (this._isTurboMode) return;
     const originalTransition = el.style.transition;
     const originalBoxShadow = el.style.boxShadow;
     const originalOutline = el.style.outline;
@@ -182,10 +197,12 @@ export class QuantaDOMOperator {
     options: { delayPerCharMs?: number } = {}
   ): Promise<boolean> {
     try {
-      await this.highlight(el, 150);
+      if (!this._isTurboMode) {
+        await this.highlight(el, 150);
+      }
       el.focus();
 
-      const delay = options.delayPerCharMs ?? 18;
+      const delay = options.delayPerCharMs ?? (this._isTurboMode ? 1 : 18);
       const isTextArea = el.tagName.toLowerCase() === 'textarea';
       const prototype = isTextArea ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
       const valueSetter = Object.getOwnPropertyDescriptor(prototype, 'value')?.set;

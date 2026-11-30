@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Sparkles,
   Brain,
@@ -8,8 +8,10 @@ import {
   Minimize2,
   X,
   Trash2,
+  Zap,
 } from 'lucide-react';
 import { Question } from '../../types';
+import { QuantaDOMOperator } from '../../services/quantaDOMOperator';
 
 interface CopilotHeaderProps {
   screenLabel: string;
@@ -44,6 +46,25 @@ export const CopilotHeader: React.FC<CopilotHeaderProps> = ({
   onClose,
   onDismissQuestion,
 }) => {
+  const [isTurbo, setIsTurbo] = useState<boolean>(() => QuantaDOMOperator.isTurboMode());
+
+  useEffect(() => {
+    const handleSync = (e: Event) => {
+      const customEvent = e as CustomEvent;
+      if (customEvent.detail && typeof customEvent.detail.turboMode === 'boolean') {
+        setIsTurbo(customEvent.detail.turboMode);
+      }
+    };
+    window.addEventListener('quanta:turbo-mode-changed', handleSync);
+    return () => window.removeEventListener('quanta:turbo-mode-changed', handleSync);
+  }, []);
+
+  const handleToggleTurbo = () => {
+    const next = !isTurbo;
+    setIsTurbo(next);
+    QuantaDOMOperator.setTurboMode(next);
+  };
+
   return (
     <>
       <div className="bg-gradient-to-r from-[#008689] via-[#007678] to-[#006062] px-4 py-3 text-white flex items-center justify-between shadow-sm select-none">
@@ -65,6 +86,21 @@ export const CopilotHeader: React.FC<CopilotHeaderProps> = ({
         </div>
 
         <div className="flex items-center gap-1">
+          <button
+            onClick={handleToggleTurbo}
+            title={
+              isTurbo
+                ? '⚡ Chế độ Turbo Siêu Tốc: Đang BẬT (Thao tác ngầm tức thì, ẩn Laser Spotlight)'
+                : '⚡ Chế độ Quan Sát: Đang BẬT (Laser Spotlight chỉ điểm, mô phỏng người thật)'
+            }
+            className={`p-1.5 rounded-lg transition-all ${
+              isTurbo
+                ? 'bg-amber-400 text-slate-900 shadow-xs ring-1 ring-amber-300 font-bold scale-105'
+                : 'hover:bg-white/10 text-white/70 hover:text-white'
+            }`}
+          >
+            <Zap className={`w-3.5 h-3.5 ${isTurbo ? 'fill-slate-900 text-slate-900 animate-pulse' : ''}`} />
+          </button>
           <button
             onClick={onToggleMemoryPanel}
             title="Trí nhớ học thuật động của Quanta"

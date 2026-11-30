@@ -18,6 +18,10 @@ export interface WorkflowLiveStep {
 export type WorkflowStepCallback = (steps: WorkflowLiveStep[]) => void;
 
 export class QuantaWorkflowRegistry {
+  private static getStepDelay(normalDelayMs = 350): number {
+    return QuantaDOMOperator.isTurboMode() ? 40 : normalDelayMs;
+  }
+
   /**
    * KỊCH BẢN 1: HỦY KẾT BẠN (Unfriend Macro)
    * Click người bạn -> Click menu 3 chấm -> Click "Hủy kết bạn" -> Click nút đỏ xác nhận trên Modal
@@ -47,7 +51,7 @@ export class QuantaWorkflowRegistry {
       steps[1].status = 'running';
       onUpdate?.([...steps]);
 
-      await new Promise((r) => setTimeout(r, 300));
+      await new Promise((r) => setTimeout(r, this.getStepDelay(300)));
 
       // 2. Click menu 3 chấm ở thanh header
       const menuBtn = await QuantaDOMOperator.waitForElement(
@@ -65,7 +69,7 @@ export class QuantaWorkflowRegistry {
       steps[2].status = 'running';
       onUpdate?.([...steps]);
 
-      await new Promise((r) => setTimeout(r, 250));
+      await new Promise((r) => setTimeout(r, this.getStepDelay(250)));
 
       // 3. Click "Hủy kết bạn" trong menu thả xuống
       const unfriendMenuItem = await QuantaDOMOperator.waitForElement('Hủy kết bạn', { timeoutMs: 2000 });
@@ -79,7 +83,7 @@ export class QuantaWorkflowRegistry {
       steps[3].status = 'running';
       onUpdate?.([...steps]);
 
-      await new Promise((r) => setTimeout(r, 350));
+      await new Promise((r) => setTimeout(r, this.getStepDelay(350)));
 
       // 4. Bấm nút đỏ "Hủy kết bạn" trên Modal nổi (preferModal: true)
       const modalConfirmBtn = await QuantaDOMOperator.waitForElement('Hủy kết bạn', {
@@ -125,7 +129,7 @@ export class QuantaWorkflowRegistry {
         onUpdate?.([...steps]);
       }
 
-      await new Promise((r) => setTimeout(r, 350));
+      await new Promise((r) => setTimeout(r, this.getStepDelay(350)));
 
       const huddleBtn = await QuantaDOMOperator.waitForElement(
         '[data-testid="huddle-btn"], button[title*="Huddle"], button[title*="thảo luận"]',
@@ -168,13 +172,13 @@ export class QuantaWorkflowRegistry {
       // 1. Chuyển sang màn hình forum
       await quantaUIDispatcher.dispatch({ type: 'NAVIGATE_SCREEN', payload: { screen: 'forum' } });
       steps[0].status = 'done'; steps[1].status = 'running'; onUpdate?.([...steps]);
-      await new Promise((r) => setTimeout(r, 400));
+      await new Promise((r) => setTimeout(r, this.getStepDelay(400)));
 
       // 2. Bấm nút Tạo bài viết mới
       const createBtn = await QuantaDOMOperator.waitForElement('Tạo bài viết, Tạo thảo luận, Viết bài, + Bài viết mới', { timeoutMs: 3000 });
       if (createBtn) await QuantaDOMOperator.click(createBtn);
       steps[1].status = 'done'; steps[2].status = 'running'; onUpdate?.([...steps]);
-      await new Promise((r) => setTimeout(r, 350));
+      await new Promise((r) => setTimeout(r, this.getStepDelay(350)));
 
       // 3. Gõ tiêu đề (Typewriter)
       const titleInput = QuantaDOMOperator.findInputElement('Tiêu đề, Tiêu đề bài viết, title');
@@ -190,7 +194,7 @@ export class QuantaWorkflowRegistry {
       }
       steps[3].status = 'done'; steps[4].status = 'running'; onUpdate?.([...steps]);
 
-      await new Promise((r) => setTimeout(r, 300));
+      await new Promise((r) => setTimeout(r, this.getStepDelay(300)));
 
       // 5. Bấm nút Đăng bài
       const submitBtn = await QuantaDOMOperator.waitForElement('Đăng bài, Đăng thảo luận, Xuất bản', { preferModal: true, timeoutMs: 3000 });
@@ -226,12 +230,12 @@ export class QuantaWorkflowRegistry {
     try {
       await quantaUIDispatcher.dispatch({ type: 'NAVIGATE_SCREEN', payload: { screen: 'support' } });
       steps[0].status = 'done'; steps[1].status = 'running'; onUpdate?.([...steps]);
-      await new Promise((r) => setTimeout(r, 400));
+      await new Promise((r) => setTimeout(r, this.getStepDelay(400)));
 
       const createTicketBtn = await QuantaDOMOperator.waitForElement('Tạo phiếu, Tạo ticket, Gửi yêu cầu', { timeoutMs: 3000 });
       if (createTicketBtn) await QuantaDOMOperator.click(createTicketBtn);
       steps[1].status = 'done'; steps[2].status = 'running'; onUpdate?.([...steps]);
-      await new Promise((r) => setTimeout(r, 300));
+      await new Promise((r) => setTimeout(r, this.getStepDelay(300)));
 
       const subjInput = QuantaDOMOperator.findInputElement('Chủ đề, Tiêu đề, subject');
       if (subjInput) await QuantaDOMOperator.humanType(subjInput, ticket.subject, { delayPerCharMs: 20 });
@@ -241,7 +245,7 @@ export class QuantaWorkflowRegistry {
       if (descInput) await QuantaDOMOperator.humanType(descInput, ticket.message, { delayPerCharMs: 15 });
       steps[3].status = 'done'; steps[4].status = 'running'; onUpdate?.([...steps]);
 
-      await new Promise((r) => setTimeout(r, 300));
+      await new Promise((r) => setTimeout(r, this.getStepDelay(300)));
 
       const sendBtn = await QuantaDOMOperator.waitForElement('Gửi yêu cầu, Gửi phiếu, Xác nhận', { preferModal: true, timeoutMs: 3000 });
       if (sendBtn) {
@@ -276,21 +280,21 @@ export class QuantaWorkflowRegistry {
     try {
       await quantaUIDispatcher.dispatch({ type: 'NAVIGATE_STEP', payload: { step: 2 } });
       steps[0].status = 'done'; steps[1].status = 'running'; onUpdate?.([...steps]);
-      await new Promise((r) => setTimeout(r, 450));
+      await new Promise((r) => setTimeout(r, this.getStepDelay(450)));
 
       if (params.bookName) {
         const bookEl = await QuantaDOMOperator.waitForElement(params.bookName, { timeoutMs: 2500 });
         if (bookEl) await QuantaDOMOperator.click(bookEl);
       }
       steps[1].status = 'done'; steps[2].status = 'running'; onUpdate?.([...steps]);
-      await new Promise((r) => setTimeout(r, 300));
+      await new Promise((r) => setTimeout(r, this.getStepDelay(300)));
 
       if (params.chapterTitle) {
         const chapEl = await QuantaDOMOperator.waitForElement(params.chapterTitle, { timeoutMs: 2500 });
         if (chapEl) await QuantaDOMOperator.click(chapEl);
       }
       steps[2].status = 'done'; steps[3].status = 'running'; onUpdate?.([...steps]);
-      await new Promise((r) => setTimeout(r, 350));
+      await new Promise((r) => setTimeout(r, this.getStepDelay(350)));
 
       const generateBtn = await QuantaDOMOperator.waitForElement(
         'Bắt đầu sinh đề, Sinh đề AI, ⚡ Bắt đầu sinh đề AI',
