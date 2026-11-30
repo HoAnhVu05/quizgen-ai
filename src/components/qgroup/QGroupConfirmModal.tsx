@@ -64,6 +64,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
           </button>
           <button
             type="button"
+            data-testid="confirm-modal-btn"
             onClick={() => {
               void onConfirm();
               onCancel();

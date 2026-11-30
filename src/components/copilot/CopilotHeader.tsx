@@ -95,11 +95,17 @@ export const CopilotHeader: React.FC<CopilotHeaderProps> = ({
             }
             className={`p-1.5 rounded-lg transition-all ${
               isTurbo
-                ? 'bg-amber-400 text-slate-900 shadow-xs ring-1 ring-amber-300 font-bold scale-105'
-                : 'hover:bg-white/10 text-white/70 hover:text-white'
+                ? 'hover:bg-white/10 text-white'
+                : 'text-white/35 hover:text-white/60 hover:bg-white/5'
             }`}
           >
-            <Zap className={`w-3.5 h-3.5 ${isTurbo ? 'fill-slate-900 text-slate-900 animate-pulse' : ''}`} />
+            <Zap
+              className={`w-3.5 h-3.5 transition-all ${
+                isTurbo
+                  ? 'text-white fill-white drop-shadow-[0_0_6px_rgba(250,204,21,0.75)]'
+                  : 'text-white/35 fill-none'
+              }`}
+            />
           </button>
           <button
             onClick={onToggleMemoryPanel}

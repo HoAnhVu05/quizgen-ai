@@ -549,6 +549,8 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
             {/* New Discussion Button */}
             <button
               type="button"
+              data-action="create-post"
+              data-testid="create-post-btn"
               onClick={() => setIsComposerOpen(true)}
               className="px-2.5 sm:px-3 py-1 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 shrink-0"
               title="Tạo chủ đề thảo luận mới"

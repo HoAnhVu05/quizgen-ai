@@ -298,6 +298,7 @@ export function useCopilotChat({
       void executeVirtualHandActions({
         userText: text,
         currentScreen,
+        chatHistory: messages,
       });
 
       const statusProgressTimer = setTimeout(() => {

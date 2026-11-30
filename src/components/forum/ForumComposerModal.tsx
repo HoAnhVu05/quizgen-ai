@@ -216,6 +216,7 @@ export const ForumComposerModal: React.FC<ForumComposerModalProps> = ({
         <div>
           <label className="block font-semibold text-slate-700 mb-1">Tiêu đề chủ đề:</label>
           <input
+            id="forum-post-title"
             type="text"
             value={newTitle}
             onChange={(e) => setNewTitle(e.target.value)}
@@ -291,6 +292,7 @@ export const ForumComposerModal: React.FC<ForumComposerModalProps> = ({
         <div>
           <label className="block font-semibold text-slate-700 mb-1">Nội dung chi tiết:</label>
           <textarea
+            id="forum-post-content"
             rows={4}
             value={newContent}
             onChange={(e) => setNewContent(e.target.value)}
@@ -445,6 +447,7 @@ export const ForumComposerModal: React.FC<ForumComposerModalProps> = ({
             </button>
             <button
               type="submit"
+              data-testid="forum-post-submit"
               disabled={!newTitle.trim() || !newContent.trim() || isUploadingFile}
               className="px-4 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white font-semibold rounded-lg text-xs shadow-2xs transition-colors cursor-pointer"
             >

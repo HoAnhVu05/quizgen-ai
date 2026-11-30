@@ -96,6 +96,7 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
   if (isGroup) {
     return (
       <div
+        data-conversation-item="true"
         onClick={onSelect}
         className={`group relative flex items-center justify-between px-3 py-1.5 mx-1.5 rounded-lg cursor-pointer transition-all select-none ${
           isSelected
@@ -202,6 +203,7 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
   // DIRECT MESSAGE (1-1 Slack Row)
   return (
     <div
+      data-conversation-item="true"
       onClick={onSelect}
       className={`group relative flex items-center justify-between px-3 py-1.5 mx-1.5 rounded-lg cursor-pointer transition-all select-none ${
         isSelected

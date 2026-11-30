@@ -19,7 +19,7 @@ function normalizeStr(s: string): string {
 }
 
 export class QuantaDOMOperator {
-  private static _isTurboMode = typeof window !== 'undefined' && localStorage.getItem('quanta_turbo_mode') === 'true';
+  private static _isTurboMode = typeof window !== 'undefined' && localStorage.getItem('quanta_turbo_mode') !== 'false';
 
   public static isTurboMode(): boolean {
     return this._isTurboMode;
@@ -34,30 +34,66 @@ export class QuantaDOMOperator {
   }
 
   /**
-   * Tìm phần tử tương tác (button, link, input) theo nhãn văn bản hoặc thuộc tính
+   * Kiểm tra phần tử có hiển thị và tương tác được hay không (Hỗ trợ cả position: fixed & Modals)
+   */
+  public static isVisible(el: HTMLElement | null): boolean {
+    if (!el || !el.isConnected) return false;
+    if (typeof window !== 'undefined' && window.getComputedStyle) {
+      const style = window.getComputedStyle(el);
+      if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') {
+        return false;
+      }
+    }
+    const rect = el.getBoundingClientRect();
+    if (rect.width > 0 || rect.height > 0 || el.getClientRects().length > 0) {
+      return true;
+    }
+    return el.offsetParent !== null;
+  }
+
+  /**
+   * Tìm phần tử tương tác (button, link, input, conversation row) theo nhãn văn bản hoặc thuộc tính
    */
   public static findInteractiveElement(label: string): HTMLElement | null {
     if (!label) return null;
-    const cleanTarget = normalizeStr(label);
+    const rawTerms = label.split(',').map((s) => s.trim()).filter(Boolean);
+    if (rawTerms.length === 0) return null;
+
+    // 0. Thử selector trực tiếp nếu có dấu hiệu CSS selector
+    for (const term of rawTerms) {
+      if (/^[.#\[]/.test(term) || term.startsWith('button[') || term.startsWith('div[')) {
+        try {
+          const el = document.querySelector<HTMLElement>(term);
+          if (el && this.isVisible(el)) return el;
+        } catch {}
+      }
+    }
+
+    const searchTerms = rawTerms.map((s) => normalizeStr(s)).filter(Boolean);
     const candidates = Array.from(
       document.querySelectorAll<HTMLElement>(
-        'button, [role="button"], a, input[type="button"], input[type="submit"], [data-action], label'
+        'button, [role="button"], a, input[type="button"], input[type="submit"], [data-action], [data-conversation-item], [data-channel-item], [data-testid], .conversation-item, label'
       )
     );
 
-    // 1. So khớp chính xác tuyệt đối
+    // 1. So khớp chính xác tuyệt đối (hoặc data-testid / data-action)
     for (const el of candidates) {
-      if (el.offsetParent === null) continue; // Bỏ qua phần tử ẩn
+      if (!this.isVisible(el)) continue;
       const text = normalizeStr(el.innerText || el.getAttribute('aria-label') || el.getAttribute('title') || '');
-      if (text === cleanTarget) return el;
+      const testId = normalizeStr(el.getAttribute('data-testid') || el.getAttribute('data-action') || '');
+      for (const term of searchTerms) {
+        if (text === term || testId === term || (term.length >= 2 && testId.includes(term))) return el;
+      }
     }
 
-    // 2. So khớp chứa từ khóa (substring)
+    // 2. So khớp chứa từ khóa (substring có độ dài hợp lý >= 2 ký tự)
     for (const el of candidates) {
-      if (el.offsetParent === null) continue;
+      if (!this.isVisible(el)) continue;
       const text = normalizeStr(el.innerText || el.getAttribute('aria-label') || el.getAttribute('title') || '');
-      if (text.includes(cleanTarget) || cleanTarget.includes(text)) {
-        if (text.length > 0 && text.length < 50) return el;
+      for (const term of searchTerms) {
+        if (term.length >= 2 && text.includes(term)) {
+          if (text.length > 0 && text.length < 120) return el;
+        }
       }
     }
 
@@ -65,11 +101,22 @@ export class QuantaDOMOperator {
   }
 
   /**
-   * Tìm ô nhập liệu (input, textarea) theo nhãn, placeholder hoặc name
+   * Tìm ô nhập liệu (input, textarea) theo nhãn, placeholder, name hoặc id
    */
   public static findInputElement(label: string): HTMLInputElement | HTMLTextAreaElement | null {
     if (!label) return null;
-    const cleanTarget = normalizeStr(label);
+    const searchTerms = label.split(',').map((s) => normalizeStr(s.trim())).filter(Boolean);
+    if (searchTerms.length === 0) return null;
+
+    // Check direct ID match first
+    for (const term of searchTerms) {
+      const cleanId = term.replace(/^[#]/, '');
+      const byId = document.getElementById(cleanId);
+      if (byId && (byId instanceof HTMLInputElement || byId instanceof HTMLTextAreaElement)) {
+        if (this.isVisible(byId)) return byId;
+      }
+    }
+
     const inputs = Array.from(
       document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
         'input:not([type="hidden"]):not([type="button"]):not([type="submit"]), textarea'
@@ -77,14 +124,21 @@ export class QuantaDOMOperator {
     );
 
     for (const el of inputs) {
-      if (el.offsetParent === null) continue;
+      if (!this.isVisible(el)) continue;
       const p = normalizeStr(el.placeholder || el.name || el.id || el.getAttribute('aria-label') || '');
-      if (p.includes(cleanTarget) || cleanTarget.includes(p)) return el;
+      for (const term of searchTerms) {
+        if (p.includes(term) || term.includes(p)) return el;
+      }
 
       // Kiểm tra label liên kết
       if (el.id) {
         const lbl = document.querySelector(`label[for="${el.id}"]`);
-        if (lbl && normalizeStr((lbl as HTMLElement).innerText).includes(cleanTarget)) return el;
+        if (lbl) {
+          const lblText = normalizeStr((lbl as HTMLElement).innerText || '');
+          for (const term of searchTerms) {
+            if (lblText.includes(term)) return el;
+          }
+        }
       }
     }
 
@@ -98,34 +152,43 @@ export class QuantaDOMOperator {
     labelOrSelector: string,
     options: { timeoutMs?: number; preferModal?: boolean } = {}
   ): Promise<HTMLElement | null> {
-    const timeout = options.timeoutMs ?? 3000;
+    const timeout = options.timeoutMs ?? 4000;
     const startTime = Date.now();
+    const rawTerms = labelOrSelector.split(',').map((s) => s.trim()).filter(Boolean);
 
     while (Date.now() - startTime < timeout) {
-      // 1. Thử tìm theo Selector nếu có dấu hiệu CSS selector
-      if (/^[.#\[]/.test(labelOrSelector)) {
-        const el = document.querySelector<HTMLElement>(labelOrSelector);
-        if (el && el.offsetParent !== null) return el;
+      // 1. Thử tìm theo CSS Selectors hợp lệ trước (từng term một để tránh DOMException)
+      for (const term of rawTerms) {
+        if (/^[.#\[]/.test(term) || term.includes('[') || term.startsWith('button[') || term.startsWith('div[')) {
+          try {
+            const el = document.querySelector<HTMLElement>(term);
+            if (el && this.isVisible(el)) return el;
+          } catch {
+            // ignore selector syntax errors
+          }
+        }
       }
 
       // 2. Thử tìm theo Modal nổi trước (nếu preferModal !== false)
       if (options.preferModal !== false) {
-        const activeModal = document.querySelector<HTMLElement>('.fixed.inset-0, [role="dialog"], .modal-dialog');
-        if (activeModal && activeModal.offsetParent !== null) {
-          const cleanTarget = normalizeStr(labelOrSelector);
-          const modalBtns = Array.from(activeModal.querySelectorAll<HTMLElement>('button, a, [role="button"]'));
-          const foundInModal = modalBtns.find((b) => {
-            if (b.offsetParent === null) return false;
-            const t = normalizeStr(b.innerText || b.getAttribute('aria-label') || b.getAttribute('title') || '');
-            return t.includes(cleanTarget) || cleanTarget.includes(t);
-          });
-          if (foundInModal) return foundInModal;
+        const modals = Array.from(document.querySelectorAll<HTMLElement>('.fixed.inset-0, [role="dialog"], .modal-dialog'));
+        for (const activeModal of modals) {
+          if (this.isVisible(activeModal)) {
+            const modalBtns = Array.from(activeModal.querySelectorAll<HTMLElement>('button, a, [role="button"], input[type="submit"]'));
+            const normalizedTerms = rawTerms.map((s) => normalizeStr(s));
+            const foundInModal = modalBtns.find((b) => {
+              if (!this.isVisible(b)) return false;
+              const t = normalizeStr(b.innerText || b.getAttribute('aria-label') || b.getAttribute('title') || b.getAttribute('data-testid') || '');
+              return normalizedTerms.some((term) => t === term || (term.length >= 2 && t.includes(term)));
+            });
+            if (foundInModal) return foundInModal;
+          }
         }
       }
 
       // 3. Tìm phần tử tương tác thông thường
       const el = this.findInteractiveElement(labelOrSelector);
-      if (el && el.offsetParent !== null) return el;
+      if (el && this.isVisible(el)) return el;
 
       await new Promise((r) => setTimeout(r, 60));
     }
@@ -136,18 +199,18 @@ export class QuantaDOMOperator {
   /**
    * Hiển thị hiệu ứng viền sáng (Spotlight Ring) để người dùng thấy con trỏ Quanta
    */
-  public static async highlight(el: HTMLElement, durationMs = 280): Promise<void> {
-    if (this._isTurboMode) return;
+  public static async highlight(el: HTMLElement, durationMs = 240): Promise<void> {
     const originalTransition = el.style.transition;
     const originalBoxShadow = el.style.boxShadow;
     const originalOutline = el.style.outline;
 
     el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
-    el.style.transition = 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)';
+    el.style.transition = 'all 0.15s cubic-bezier(0.4, 0, 0.2, 1)';
     el.style.outline = '2px solid #00c49f';
     el.style.boxShadow = '0 0 15px rgba(0, 196, 159, 0.6), 0 0 30px rgba(0, 134, 137, 0.4)';
 
-    await new Promise((resolve) => setTimeout(resolve, durationMs));
+    const waitMs = this._isTurboMode ? Math.min(durationMs, 90) : durationMs;
+    await new Promise((resolve) => setTimeout(resolve, waitMs));
 
     el.style.outline = originalOutline;
     el.style.boxShadow = originalBoxShadow;
@@ -197,12 +260,10 @@ export class QuantaDOMOperator {
     options: { delayPerCharMs?: number } = {}
   ): Promise<boolean> {
     try {
-      if (!this._isTurboMode) {
-        await this.highlight(el, 150);
-      }
+      await this.highlight(el, this._isTurboMode ? 80 : 150);
       el.focus();
 
-      const delay = options.delayPerCharMs ?? (this._isTurboMode ? 1 : 18);
+      const delay = options.delayPerCharMs ?? (this._isTurboMode ? 10 : 22);
       const isTextArea = el.tagName.toLowerCase() === 'textarea';
       const prototype = isTextArea ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
       const valueSetter = Object.getOwnPropertyDescriptor(prototype, 'value')?.set;

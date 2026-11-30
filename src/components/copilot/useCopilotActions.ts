@@ -346,6 +346,7 @@ export function useCopilotActions({
         replyContent,
         currentScreen,
         structuredActions: actionsList,
+        chatHistory: messages,
       });
 
       if (isExploratory) {

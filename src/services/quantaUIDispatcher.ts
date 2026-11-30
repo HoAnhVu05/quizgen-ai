@@ -228,6 +228,8 @@ class QuantaUIDispatcher {
 
     // Gắn Bộ cảm biến can thiệp người dùng với Bong bóng Hãm phanh (Capture Shield)
     const onUserInteraction = (e: MouseEvent | KeyboardEvent) => {
+      // 🛡️ Bỏ qua nếu sự kiện được phát ra bởi Quanta (synthetic / programmatic events)
+      if (!e.isTrusted) return;
       if (!this.isExecuting || this.isPaused || this.isAborted) return;
 
       // Nếu là sự kiện chuột: CHỈ bắt chuột trái thực sự có lực nhấn

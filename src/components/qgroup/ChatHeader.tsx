@@ -277,6 +277,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
         <div className="relative" ref={headerMenuRef}>
           <button
             type="button"
+            data-testid="chat-header-menu"
             onClick={() => setIsHeaderMenuOpen((prev) => !prev)}
             className={`p-2 rounded-lg transition-colors cursor-pointer border ${
               isHeaderMenuOpen
@@ -427,6 +428,8 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
                     {activeInfo.partnerEmail && (
                       <button
                         type="button"
+                        data-action="unfriend"
+                        data-testid="chat-header-unfriend-btn"
                         onClick={() => {
                           setIsHeaderMenuOpen(false);
                           onUnfriend(activeInfo.partnerEmail!, activeInfo.displayName);
@@ -467,6 +470,8 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
                     ) : (
                       <button
                         type="button"
+                        data-action="leave-group"
+                        data-testid="chat-header-leave-btn"
                         onClick={() => {
                           setIsHeaderMenuOpen(false);
                           onLeaveGroup(activeGroup);

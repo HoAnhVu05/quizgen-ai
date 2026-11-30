@@ -306,16 +306,24 @@ def get_copilot_tool_declarations() -> genai.protos.Tool:
             description=(
                 "KÍCH HOẠT BÀN TAY ẢO ĐIỀU KHIỂN GIAO DIỆN (Quanta Virtual Hands). "
                 "Điều khiển trực tiếp giao diện ứng dụng web của người dùng: "
-                "bấm nút bấm trên màn hình (click), nhập liệu vào ô form (type), chuyển bước (navigate)."
+                "sinh đề trên Form bước 2 (exam_generation), hủy kết bạn (unfriend), đăng bài diễn đàn (post_forum), "
+                "rời khỏi nhóm (leave_group), bấm nút (click), nhập liệu (type), chuyển bước (navigate)."
             ),
             parameters=_obj(
                 {
                     "targetScreen": _s("Mã màn hình cần thao tác: 'qgroup', 'forum', 'upload', 'generate', 'review', 'bank', 'support', 'dashboard'"),
-                    "intentSummary": _s("Tóm tắt hành động hiển thị cho người dùng trên thanh HUD (vd: 'Bấm nút Tạo bài viết', 'Điền vào ô Tiêu đề')"),
-                    "actionType": _s("Loại hành vi cốt lõi: 'click', 'type', 'navigate'"),
-                    "targetName": _s("Tên nhãn của nút bấm, selector, hoặc ô nhập liệu"),
+                    "intentSummary": _s("Tóm tắt hành động hiển thị cho người dùng trên thanh HUD (vd: 'Bấm nút Tạo bài viết', 'Hủy kết bạn với Hiệu', 'Sinh đề thi')"),
+                    "actionType": _s("Loại hành vi cốt lõi: 'exam_generation', 'unfriend', 'post_forum', 'leave_group', 'click', 'type', 'navigate'"),
+                    "targetName": _s("Tên nhãn của nút bấm, selector, hoặc ô nhập liệu / tên bạn bè / tên nhóm"),
                     "payload": _obj({
                         "text": _s("Nội dung văn bản cần điền (nếu actionType là 'type')"),
+                        "targetName": _s("Tên người dùng / bạn bè (nếu unfriend)"),
+                        "groupName": _s("Tên nhóm cần rời (nếu leave_group)"),
+                        "title": _s("Tiêu đề bài viết diễn đàn (nếu post_forum)"),
+                        "content": _s("Nội dung bài viết / bài thơ / câu chuyện (nếu post_forum)"),
+                        "bookName": _s("Tên giáo trình (nếu exam_generation)"),
+                        "questionCount": _i("Số lượng câu hỏi (nếu exam_generation)"),
+                        "chapterTitle": _s("Tên chương / phạm vi (nếu exam_generation)"),
                     }),
                 },
                 required=["targetScreen", "intentSummary", "actionType"],
