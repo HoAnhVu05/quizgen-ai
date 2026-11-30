@@ -984,6 +984,52 @@ def reset_password_endpoint(req_data: ResetPasswordRequest, db: Session = Depend
         "message": "Mật khẩu mới đã được cập nhật thành công vào hệ thống."
     }
 
+class AdminDirectResetPasswordRequest(BaseModel):
+    new_password: str
+    revoke_other_sessions: bool = True
+    actor_email: Optional[str] = None
+    current_refresh_token: Optional[str] = None
+
+@app.post("/users/{user_id}/reset-password")
+@app.post("/admin/users/{user_id}/reset-password")
+def admin_reset_user_password(user_id: str, req_data: AdminDirectResetPasswordRequest, db: Session = Depends(get_db)):
+    """Đặt lại mật khẩu trực tiếp cho người dùng (Admin) và thu hồi phiên trên thiết bị khác"""
+    if not req_data.new_password or len(req_data.new_password.strip()) < 6:
+        raise HTTPException(status_code=400, detail="Mật khẩu mới phải có tối thiểu 6 ký tự.")
+
+    clean_target = user_id.strip()
+    user = db.execute(select(UserDB).filter_by(id=clean_target)).scalar_one_or_none()
+    if not user:
+        user = db.execute(select(UserDB).filter(func.lower(UserDB.email) == clean_target.lower())).scalar_one_or_none()
+    if not user:
+        raise HTTPException(status_code=404, detail="Không tìm thấy người dùng.")
+
+    user.password_hash = hash_password(req_data.new_password.strip())
+    user.updated_at = datetime.utcnow()
+
+    revoked_count = 0
+    if req_data.revoke_other_sessions:
+        current_rf_hash = None
+        if req_data.current_refresh_token:
+            current_rf_hash = hashlib.sha256(req_data.current_refresh_token.strip().encode()).hexdigest()
+
+        all_tokens = db.execute(select(UserTokenDB).filter_by(user_id=user.id, revoked=False)).scalars().all()
+        for tok in all_tokens:
+            if current_rf_hash and tok.token_hash == current_rf_hash:
+                continue
+            tok.revoked = True
+            cache.revoke_token(tok.token_hash, ttl=REFRESH_TOKEN_EXPIRE_DAYS * 86400)
+            revoked_count += 1
+
+    db.commit()
+    return {
+        "status": "success",
+        "message": f"Đã đặt lại mật khẩu thành công cho {user.email}.",
+        "userId": user.id,
+        "email": user.email,
+        "revokedSessionsCount": revoked_count
+    }
+
 @app.get("/users/lookup")
 @app.get("/auth/users/lookup")
 def lookup_user_by_email(email: str = Query(...), db: Session = Depends(get_db)):

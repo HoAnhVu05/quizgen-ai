@@ -38,6 +38,7 @@ from ..shared import (
     BulkUnlockUsersRequest,
     ImportUserItem,
     ImportUsersBatchRequest,
+    AdminResetPasswordRequest,
 )
 
 router = APIRouter()
@@ -281,6 +282,86 @@ def unlock_user_endpoint(user_id: str, db: Session = Depends(get_db)):
         "status": "success",
         "message": f"Đã mở khóa tài khoản {user_email} thành công.",
         "userId": user_id
+    }
+
+@router.post("/users/{user_id}/reset-password")
+@router.post("/admin/users/{user_id}/reset-password")
+def reset_user_password_endpoint(user_id: str, req: AdminResetPasswordRequest, db: Session = Depends(get_db)):
+    """
+    Đặt lại mật khẩu tùy biến cho người dùng (hoặc chính tài khoản Quản trị viên)
+    và tùy chọn đăng xuất tài khoản khỏi tất cả các thiết bị khác.
+    """
+    if not req.new_password or len(req.new_password.strip()) < 6:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Mật khẩu mới phải có độ dài tối thiểu 6 ký tự."
+        )
+
+    clean_actor = (req.actor_email or "").strip().lower()
+    clean_target = user_id.strip()
+
+    with get_auth_connection() as conn:
+        user = conn.execute("SELECT id, email, role, full_name FROM users WHERE id = ?", (clean_target,)).fetchone()
+        if not user:
+            user = conn.execute("SELECT id, email, role, full_name FROM users WHERE lower(email) = ?", (clean_target.lower(),)).fetchone()
+        if not user:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy tài khoản người dùng.")
+
+        actual_user_id = user["id"]
+        target_email = user["email"]
+        target_role = user["role"]
+
+        # Mã hóa mật khẩu bằng bcrypt
+        import bcrypt
+        pwd_bytes = req.new_password.strip().encode('utf-8')[:72]
+        pwd_hash = bcrypt.hashpw(pwd_bytes, bcrypt.gensalt()).decode('utf-8')
+        now_str = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+
+        conn.execute(
+            "UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?",
+            (pwd_hash, now_str, actual_user_id)
+        )
+
+        revoked_sessions_count = 0
+        if req.revoke_other_sessions:
+            current_rf_hash = None
+            if req.current_refresh_token and req.current_refresh_token.strip():
+                import hashlib
+                current_rf_hash = hashlib.sha256(req.current_refresh_token.strip().encode()).hexdigest()
+
+            if current_rf_hash:
+                cursor = conn.execute(
+                    "UPDATE user_tokens SET revoked = 1 WHERE user_id = ? AND token_hash != ? AND revoked = 0",
+                    (actual_user_id, current_rf_hash)
+                )
+            else:
+                cursor = conn.execute(
+                    "UPDATE user_tokens SET revoked = 1 WHERE user_id = ? AND revoked = 0",
+                    (actual_user_id,)
+                )
+            revoked_sessions_count = cursor.rowcount if cursor else 0
+
+        conn.commit()
+
+    # Ghi nhận vào Security Audit Log
+    revoke_note = f" (Đã thu hồi {revoked_sessions_count} phiên thiết bị khác)" if req.revoke_other_sessions else " (Không thu hồi phiên)"
+    is_self = (clean_actor and clean_actor == target_email.lower())
+    actor_label = "Chính Admin" if is_self else f"Quản trị viên ({clean_actor or 'quizgen.ai.team@gmail.com'})"
+
+    db.add(AdminAuditLogDB(
+        actor_email=clean_actor or "quizgen.ai.team@gmail.com",
+        action="ADMIN_RESET_PASSWORD",
+        detail=f"{actor_label} đã đặt lại mật khẩu cho tài khoản {target_email}{revoke_note}.",
+        severity="critical" if target_role == "admin" else "warning"
+    ))
+    db.commit()
+
+    return {
+        "status": "success",
+        "message": f"Đã đặt lại mật khẩu thành công cho tài khoản {target_email}." + (f" Đã đăng xuất khỏi {revoked_sessions_count} phiên thiết bị khác." if req.revoke_other_sessions else ""),
+        "userId": actual_user_id,
+        "email": target_email,
+        "revokedSessionsCount": revoked_sessions_count
     }
 
 @router.put("/users/{user_id}/role")

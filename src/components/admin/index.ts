@@ -12,6 +12,7 @@ export * from './AdminThemesTab';
 export * from './AdminLibraryTab';
 export * from './AdminGrantPlanModal';
 export * from './AdminImportUsersModal';
+export * from './AdminResetPasswordModal';
 export * from './AdminRejectOrderModal';
 export * from './AdminRevenueBreakdown';
 export * from './AdminSupportTab';

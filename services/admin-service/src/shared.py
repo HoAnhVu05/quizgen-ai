@@ -149,6 +149,12 @@ class ImportUsersBatchRequest(BaseModel):
     default_plan_tier: Optional[str] = "FREE"
     actor_email: Optional[str] = None
 
+class AdminResetPasswordRequest(BaseModel):
+    new_password: str
+    revoke_other_sessions: bool = True
+    actor_email: Optional[str] = None
+    current_refresh_token: Optional[str] = None
+
 # ─── Khởi tạo cấu hình mặc định (Seed Config) ───────────────────────────────
 def init_admin_config():
     db = SessionLocal()

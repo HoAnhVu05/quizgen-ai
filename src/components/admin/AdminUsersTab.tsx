@@ -21,6 +21,7 @@ import {
 import { UserProfile, UserRole } from '../../types';
 import { formatVietnameseDateTime } from '../../utils/dateUtils';
 import { AdminGrantPlanModal, GrantPlanPayload } from './AdminGrantPlanModal';
+import { AdminResetPasswordModal, ResetPasswordPayload } from './AdminResetPasswordModal';
 import { AdminImportUsersModal } from './AdminImportUsersModal';
 import { exportUsersToExcel } from '../../utils/userExcelHelper';
 import apiClient from '../../services/apiClient';
@@ -37,10 +38,11 @@ export interface AdminUsersTabProps {
   handleUnlockUser: (user: UserProfile) => void;
   handleChangeRole: (user: UserProfile, newRole: UserRole) => void;
   handleDeleteUser: (user: UserProfile) => void;
-  handleResetPassword: (user: UserProfile) => void;
+  handleResetPassword?: (user: UserProfile) => void;
   handleViewUserDetails: (user: UserProfile) => void;
   onReloadUsers?: () => void;
   onSwitchToRbac?: () => void;
+  onShowToast?: (type: 'success' | 'error' | 'warning' | 'info', title: string, message: string) => void;
 }
 
 export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
@@ -57,11 +59,13 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
   handleViewUserDetails,
   onReloadUsers,
   onSwitchToRbac,
+  onShowToast,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<'all' | 'admin' | 'lecturer' | 'head_of_department'>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'locked'>('all');
   const [grantPlanUser, setGrantPlanUser] = useState<UserProfile | null>(null);
+  const [resetPasswordUser, setResetPasswordUser] = useState<UserProfile | null>(null);
 
   // Multi-selection & Batch Operations
   const [selectedUserIds, setSelectedUserIds] = useState<Set<string>>(new Set());
@@ -99,6 +103,49 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
       if (onReloadUsers) onReloadUsers();
     } catch (err: any) {
       alert(`Lỗi cấp gói: ${err?.message || 'Không thể kết nối đến máy chủ.'}`);
+    }
+  };
+
+  const handleResetPasswordSubmit = async (payload: ResetPasswordPayload) => {
+    try {
+      const targetIdentifier = payload.userId || payload.userEmail;
+      const res = await apiClient.post(`/admin/users/${encodeURIComponent(targetIdentifier)}/reset-password`, {
+        new_password: payload.newPassword,
+        revoke_other_sessions: payload.revokeOtherSessions,
+        actor_email: currentUser?.email || 'quizgen.ai.team@gmail.com',
+        current_refresh_token: localStorage.getItem('quizgen_refresh_token') || undefined,
+      });
+
+      const isSelf =
+        currentUser &&
+        (currentUser.id === payload.userId ||
+          currentUser.email?.toLowerCase() === payload.userEmail?.toLowerCase());
+
+      const resData = res?.data || {};
+      const revokedCount = resData.revokedSessionsCount || 0;
+      const successMsg = isSelf
+        ? `Đã cập nhật mật khẩu mới cho tài khoản Quản trị viên của bạn thành công!${payload.revokeOtherSessions ? ` Đã thu hồi ${revokedCount} phiên trên các thiết bị khác.` : ''}`
+        : `Đã đặt lại mật khẩu cho tài khoản ${payload.userEmail} thành công!${payload.revokeOtherSessions ? ` Đã đăng xuất tài khoản khỏi các thiết bị khác.` : ''}`;
+
+      if (onShowToast) {
+        onShowToast('success', 'Đặt lại mật khẩu thành công', successMsg);
+      } else {
+        alert(successMsg);
+      }
+
+      setResetPasswordUser(null);
+      if (onReloadUsers) onReloadUsers();
+    } catch (err: any) {
+      const errMsg =
+        err?.response?.data?.detail ||
+        err?.message ||
+        'Không thể đặt lại mật khẩu. Vui lòng thử lại.';
+      if (onShowToast) {
+        onShowToast('error', 'Lỗi đặt lại mật khẩu', errMsg);
+      } else {
+        alert(`Lỗi đặt lại mật khẩu: ${errMsg}`);
+      }
+      throw new Error(errMsg);
     }
   };
 
@@ -558,20 +605,11 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                                 <span>Chi tiết</span>
                               </button>
 
-                              {/* Grant Plan Button */}
+                              {/* Reset Pass Popup */}
                               <button
-                                onClick={() => setGrantPlanUser(u)}
-                                title="Cấp gói dịch vụ & Tùy biến quota"
-                                className="p-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 transition-colors"
-                              >
-                                <Crown className="w-3.5 h-3.5" />
-                              </button>
-
-                              {/* Reset Pass */}
-                              <button
-                                onClick={() => handleResetPassword(u)}
-                                title="Đặt lại mật khẩu thành Academic@2026"
-                                className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors"
+                                onClick={() => setResetPasswordUser(u)}
+                                title="Đặt lại mật khẩu & Quản lý phiên đăng nhập"
+                                className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer"
                               >
                                 <RotateCcw className="w-3.5 h-3.5" />
                               </button>
@@ -626,6 +664,16 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
               isOpen={!!grantPlanUser}
               onClose={() => setGrantPlanUser(null)}
               onGrantPlan={handleGrantPlanSubmit}
+            />
+          )}
+
+          {resetPasswordUser && (
+            <AdminResetPasswordModal
+              user={resetPasswordUser}
+              currentUser={currentUser}
+              isOpen={!!resetPasswordUser}
+              onClose={() => setResetPasswordUser(null)}
+              onResetPassword={handleResetPasswordSubmit}
             />
           )}
 
