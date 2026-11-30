@@ -424,6 +424,42 @@ async def execute_copilot_tool(
         if name == "get_qgroup_and_forum_summary":
             return {"result": {"info": "Hội nhóm Q-Group & Diễn đàn Học thuật đang hoạt động. Người dùng có thể mở Q-Group hoặc Diễn đàn qua thanh điều hướng."}, "action": None, "rag_sources": []}
 
+        if name == "get_platform_metrics":
+            m_type = str(args.get("metric_type") or "system_overview").strip().lower()
+            metrics: Dict[str, Any] = {"metric_type": m_type}
+            if m_type in ("documents", "system_overview"):
+                doc_stats = _db_query(DOCS_DB, "SELECT count(*) as total_docs, coalesce(sum(total_pages), 0) as total_pages, coalesce(sum(chapters_count), 0) as total_chapters FROM documents")
+                chunk_stats = _db_query(DOCS_DB, "SELECT count(*) as total_chunks FROM document_chunks")
+                metrics["documents"] = {
+                    "total_documents": doc_stats[0]["total_docs"] if doc_stats else 0,
+                    "total_pages": doc_stats[0]["total_pages"] if doc_stats else 0,
+                    "total_chapters": doc_stats[0]["total_chapters"] if doc_stats else 0,
+                    "total_chunks_indexed": chunk_stats[0]["total_chunks"] if chunk_stats else 0,
+                }
+            if m_type in ("users", "system_overview"):
+                user_stats = _db_query(AUTH_DB, "SELECT count(*) as total_users, count(case when role in ('lecturer', 'teacher') then 1 end) as total_lecturers, count(case when role = 'student' then 1 end) as total_students, count(case when role = 'admin' then 1 end) as total_admins FROM users")
+                metrics["users"] = {
+                    "total_users": user_stats[0]["total_users"] if user_stats else 0,
+                    "total_lecturers": user_stats[0]["total_lecturers"] if user_stats else 0,
+                    "total_students": user_stats[0]["total_students"] if user_stats else 0,
+                    "total_admins": user_stats[0]["total_admins"] if user_stats else 0,
+                }
+            if m_type in ("exams", "system_overview"):
+                exam_stats = _db_query(EXAM_DB, "SELECT count(*) as total_exams FROM exams")
+                q_stats = _db_query(EXAM_DB, "SELECT count(*) as total_questions FROM questions")
+                metrics["exams"] = {
+                    "total_exams": exam_stats[0]["total_exams"] if exam_stats else 0,
+                    "total_questions": q_stats[0]["total_questions"] if q_stats else 0,
+                }
+            return {
+                "result": metrics,
+                "action": {
+                    "type": "DISPLAY_METRIC_CARD",
+                    "payload": metrics,
+                },
+                "rag_sources": []
+            }
+
         # ── WRITE / ACTION TOOLS ──
         if name == "propose_exam_blueprint":
             data = {

@@ -190,6 +190,44 @@ export function useCopilotChat({
     }
   }, [messages, userChatKey]);
 
+  // Lắng nghe sự kiện Bàn tay ảo Quanta để cập nhật Thẻ Song Hành trong khung chat
+  useEffect(() => {
+    const handleWorkflowUpdate = (e: Event) => {
+      const customEvent = e as CustomEvent;
+      const detail = customEvent.detail;
+      if (!detail) return;
+      setMessages((prev) => {
+        if (prev.length === 0) return prev;
+        const lastIdx = prev.length - 1;
+        const lastMsg = prev[lastIdx];
+        if (lastMsg.role !== 'assistant') {
+          return [
+            ...prev,
+            {
+              id: `workflow-${Date.now()}`,
+              role: 'assistant',
+              content: '',
+              timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+              actions: [{ type: 'workflow_live', data: detail }],
+            },
+          ];
+        }
+        const existingActions = lastMsg.actions || [];
+        const filtered = existingActions.filter((a) => a.type !== 'workflow_live');
+        return [
+          ...prev.slice(0, lastIdx),
+          {
+            ...lastMsg,
+            actions: [...filtered, { type: 'workflow_live', data: detail }],
+          },
+        ];
+      });
+    };
+
+    window.addEventListener('quanta:workflow-update', handleWorkflowUpdate);
+    return () => window.removeEventListener('quanta:workflow-update', handleWorkflowUpdate);
+  }, []);
+
   const loadAcademicMemory = useCallback(async () => {
     try {
       const res = await apiClient.fetch(`${API_BASE}/ai/chat/memory`, { method: 'GET' });

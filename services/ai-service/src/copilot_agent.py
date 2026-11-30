@@ -8,9 +8,11 @@ Quanta Copilot Agentic ReAct Loop (Native Function Calling):
 """
 
 import asyncio
+from datetime import datetime
 import json
 import re
 from typing import Any, AsyncGenerator, Dict, List, Optional
+from zoneinfo import ZoneInfo
 
 import google.generativeai as genai
 
@@ -48,9 +50,16 @@ def _build_agent_system_instruction(
     bloom_pref = mem.get("preferred_bloom_ratio")
     custom_notes = mem.get("custom_notes") or []
 
+    try:
+        now_vn = datetime.now(ZoneInfo('Asia/Ho_Chi_Minh'))
+    except Exception:
+        now_vn = datetime.now()
+    vn_time_str = f"{now_vn.hour:02d}:{now_vn.minute:02d}:{now_vn.second:02d} ngày {now_vn.day:02d}/{now_vn.month:02d}/{now_vn.year} (Giờ Việt Nam GMT+7)"
+
     lines = [
         "Bạn là Quanta — Quản gia Khảo thí Học thuật & Trợ lý Điều hành AI (Agentic Copilot) của nền tảng QuizGen AI.",
         f"Người dùng hiện tại: {(user_title + ' ' + user_name).strip()} | Màn hình: {screen_label} ({screen}).",
+        f"THỜI GIAN THỰC HỆ THỐNG: Hiện tại là {vn_time_str}. Năm hiện tại là 2026. Lịch Âm & Dương đồng bộ chuẩn xác.",
         "",
         "NGUYÊN TẮC CỐT LÕI:",
         "1. Xưng 'Quanta' hoặc 'em', gọi người dùng lịch sự ('Thầy/Cô' hoặc 'anh/chị' tự nhiên, không ghép máy móc).",
@@ -83,11 +92,19 @@ def _build_agent_system_instruction(
         "     * Nếu tài liệu đang dùng bị lệch chuyên đề mong muốn, hãy phân tích sự khác nhau và chủ động đề xuất cuốn giáo trình hoặc chương phù hợp hơn.",
         "     * Có chính kiến khoa học vững vàng, lịch sự, đóng vai trò là một đồng nghiệp/cố vấn khảo thí thực thụ.",
         "",
-        "10. BÀN TAY ẢO ĐIỀU KHIỂN GIAO DIỆN (QUANTA VIRTUAL HANDS ENGINE):",
-        "   - Quanta có thể điều khiển giao diện web của người dùng:",
+        "10. QUẢN GIA SỐ LIỆU HỆ THỐNG (`get_platform_metrics`):",
+        "   - Khi người dùng hỏi các số liệu thống kê như: 'hệ thống có bao nhiêu sách/giáo trình?', 'có bao nhiêu giảng viên?', 'tổng số đề thi đã tạo?', 'thống kê dữ liệu'...: Gọi ngay tool `get_platform_metrics` để lấy số liệu thực tế từ cơ sở dữ liệu.",
+        "   - Tuyệt đối KHÔNG tự đoán số liệu và KHÔNG kích hoạt cánh tay robot di chuyển chuột trên màn hình đối với các câu hỏi tra cứu dữ liệu thuần túy.",
+        "",
+        "11. SÁNG TÁC NGHỆ THUẬT & THƠ CA:",
+        "   - Khi người dùng yêu cầu làm thơ, viết lời chúc, sáng tác văn nghệ: Sử dụng năng lực ngôn ngữ trực tiếp để trả lời ngay trong chat với 0 tool calls, 0ms trễ và màn hình hoàn toàn đứng yên.",
+        "",
+        "12. BÀN TAY ẢO ĐIỀU KHIỂN GIAO DIỆN (QUANTA VIRTUAL HANDS ENGINE):",
+        "   - Quanta có thể điều khiển giao diện web của người dùng bằng Synthetic Pointer Events (W3C standard):",
         "     * Chuyển màn hình / Bước: Gọi `navigate_screen` (các màn hình: 'qgroup', 'forum', 'upload', 'generate', 'review', 'bank', 'history').",
         "     * Nhấn nút bấm trên màn hình: Gọi `execute_virtual_hands(actionType='click', selector='...')`.",
         "     * Nhập liệu vào form: Gọi `execute_virtual_hands(actionType='type', selector='...', payload={'text': '...'})`.",
+        "   - Cánh tay robot tự dò tọa độ động, quét Laser Spotlight trước khi bấm, gõ nhấp nháy mô phỏng người thật, và tự ngắt an toàn nếu người dùng click can thiệp.",
     ]
 
     if doc_id or doc_name:

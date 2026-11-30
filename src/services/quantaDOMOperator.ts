@@ -78,6 +78,48 @@ export class QuantaDOMOperator {
   }
 
   /**
+   * Chờ phần tử xuất hiện trong DOM (Polling chống Race Condition)
+   */
+  public static async waitForElement(
+    labelOrSelector: string,
+    options: { timeoutMs?: number; preferModal?: boolean } = {}
+  ): Promise<HTMLElement | null> {
+    const timeout = options.timeoutMs ?? 3000;
+    const startTime = Date.now();
+
+    while (Date.now() - startTime < timeout) {
+      // 1. Thử tìm theo Selector nếu có dấu hiệu CSS selector
+      if (/^[.#\[]/.test(labelOrSelector)) {
+        const el = document.querySelector<HTMLElement>(labelOrSelector);
+        if (el && el.offsetParent !== null) return el;
+      }
+
+      // 2. Thử tìm theo Modal nổi trước (nếu preferModal !== false)
+      if (options.preferModal !== false) {
+        const activeModal = document.querySelector<HTMLElement>('.fixed.inset-0, [role="dialog"], .modal-dialog');
+        if (activeModal && activeModal.offsetParent !== null) {
+          const cleanTarget = normalizeStr(labelOrSelector);
+          const modalBtns = Array.from(activeModal.querySelectorAll<HTMLElement>('button, a, [role="button"]'));
+          const foundInModal = modalBtns.find((b) => {
+            if (b.offsetParent === null) return false;
+            const t = normalizeStr(b.innerText || b.getAttribute('aria-label') || b.getAttribute('title') || '');
+            return t.includes(cleanTarget) || cleanTarget.includes(t);
+          });
+          if (foundInModal) return foundInModal;
+        }
+      }
+
+      // 3. Tìm phần tử tương tác thông thường
+      const el = this.findInteractiveElement(labelOrSelector);
+      if (el && el.offsetParent !== null) return el;
+
+      await new Promise((r) => setTimeout(r, 60));
+    }
+
+    return null;
+  }
+
+  /**
    * Hiển thị hiệu ứng viền sáng (Spotlight Ring) để người dùng thấy con trỏ Quanta
    */
   public static async highlight(el: HTMLElement, durationMs = 280): Promise<void> {
@@ -107,11 +149,16 @@ export class QuantaDOMOperator {
       }
 
       el.focus();
-      const pointerDown = new PointerEvent('pointerdown', { bubbles: true, cancelable: true });
-      const mouseDown = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
-      const pointerUp = new PointerEvent('pointerup', { bubbles: true, cancelable: true });
-      const mouseUp = new MouseEvent('mouseup', { bubbles: true, cancelable: true });
-      const clickEv = new MouseEvent('click', { bubbles: true, cancelable: true });
+      const rect = el.getBoundingClientRect();
+      const clientX = rect.left + rect.width / 2;
+      const clientY = rect.top + rect.height / 2;
+      const eventInit: PointerEventInit = { bubbles: true, cancelable: true, clientX, clientY };
+
+      const pointerDown = new PointerEvent('pointerdown', eventInit);
+      const mouseDown = new MouseEvent('mousedown', eventInit);
+      const pointerUp = new PointerEvent('pointerup', eventInit);
+      const mouseUp = new MouseEvent('mouseup', eventInit);
+      const clickEv = new MouseEvent('click', eventInit);
 
       el.dispatchEvent(pointerDown);
       el.dispatchEvent(mouseDown);
@@ -127,7 +174,45 @@ export class QuantaDOMOperator {
   }
 
   /**
-   * Điền nội dung vào ô input/textarea và kích hoạt hệ thống sự kiện React
+   * Mô phỏng gõ phím con người (Human Keystroke Simulator - nhảy từng chữ sống động)
+   */
+  public static async humanType(
+    el: HTMLInputElement | HTMLTextAreaElement,
+    text: string,
+    options: { delayPerCharMs?: number } = {}
+  ): Promise<boolean> {
+    try {
+      await this.highlight(el, 150);
+      el.focus();
+
+      const delay = options.delayPerCharMs ?? 18;
+      const isTextArea = el.tagName.toLowerCase() === 'textarea';
+      const prototype = isTextArea ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
+      const valueSetter = Object.getOwnPropertyDescriptor(prototype, 'value')?.set;
+
+      let currentVal = '';
+      for (let i = 0; i < text.length; i++) {
+        currentVal += text[i];
+        if (valueSetter) {
+          valueSetter.call(el, currentVal);
+        } else {
+          el.value = currentVal;
+        }
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        if (delay > 0) {
+          await new Promise((r) => setTimeout(r, delay));
+        }
+      }
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    } catch (err) {
+      console.warn('[QuantaDOMOperator] Lỗi gõ văn bản từng chữ:', err);
+      return false;
+    }
+  }
+
+  /**
+   * Điền nội dung vào ô input/textarea nhanh (Fallback)
    */
   public static async type(el: HTMLInputElement | HTMLTextAreaElement, text: string): Promise<boolean> {
     try {

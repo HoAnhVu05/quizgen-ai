@@ -57,8 +57,8 @@ class QuantaUIDispatcher {
   constructor() {
     // Đăng ký sẵn 2 hành vi Universal DOM Interaction
     this.register('DOM_CLICK', async (payload) => {
-      const label = typeof payload === 'string' ? payload : payload?.label || payload?.target;
-      const el = QuantaDOMOperator.findInteractiveElement(label);
+      const label = typeof payload === 'string' ? payload : payload?.label || payload?.target || payload?.selector;
+      const el = await QuantaDOMOperator.waitForElement(label, { timeoutMs: 3200, preferModal: true });
       if (el) {
         await QuantaDOMOperator.click(el);
         return true;
@@ -68,11 +68,11 @@ class QuantaUIDispatcher {
     });
 
     this.register('DOM_TYPE', async (payload) => {
-      const label = payload?.label || payload?.target || payload?.placeholder;
+      const label = payload?.label || payload?.target || payload?.placeholder || payload?.selector;
       const text = payload?.text || payload?.value || '';
       const el = QuantaDOMOperator.findInputElement(label);
       if (el) {
-        await QuantaDOMOperator.type(el, text);
+        await QuantaDOMOperator.humanType(el, text, { delayPerCharMs: 18 });
         return true;
       }
       console.warn(`[QuantaDispatcher] Không tìm thấy ô nhập liệu nào có nhãn '${label}'`);
@@ -226,14 +226,24 @@ class QuantaUIDispatcher {
     this.isAborted = false;
     this.isPaused = false;
 
-    // Gắn Bộ cảm biến can thiệp người dùng (Capture phase)
-    const onUserInteraction = (e: Event) => {
+    // Gắn Bộ cảm biến can thiệp người dùng với Bong bóng Hãm phanh (Capture Shield)
+    const onUserInteraction = (e: MouseEvent | KeyboardEvent) => {
       if (!this.isExecuting || this.isPaused || this.isAborted) return;
+
+      // Nếu là sự kiện chuột: CHỈ bắt chuột trái thực sự có lực nhấn
+      if ('button' in e && e.button !== 0) return;
+
       const target = e.target as HTMLElement;
       if (!target) return;
 
       // Bỏ qua nếu người dùng click vào chính thanh thông báo Quanta HUD
       if (target.closest('.quanta-hud-banner')) return;
+
+      // 🛡️ BONG BÓNG HÃM PHANH (Capture Shield):
+      // Nuốt chửng cú click đầu tiên để phần tử bên dưới KHÔNG nhận lệnh click nhầm!
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
 
       // Phát hiện can thiệp: Lấy tên phần tử người dùng vừa bấm
       const targetName =
@@ -243,7 +253,7 @@ class QuantaUIDispatcher {
         target.getAttribute('placeholder') ||
         target.tagName.toLowerCase();
 
-      console.log(`[QuantaDispatcher] Người dùng can thiệp vào [${targetName}] -> Tạm dừng Bàn tay ảo`);
+      console.log(`[QuantaDispatcher] Phanh khẩn cấp: Can thiệp vào [${targetName}] -> Tạm dừng Bàn tay ảo`);
       this.isPaused = true;
       this.notifyExecuting(false);
 
@@ -255,8 +265,8 @@ class QuantaUIDispatcher {
       });
     };
 
-    window.addEventListener('pointerdown', onUserInteraction, true);
-    window.addEventListener('keydown', onUserInteraction, true);
+    window.addEventListener('mousedown', onUserInteraction as any, true);
+    window.addEventListener('keydown', onUserInteraction as any, true);
 
     try {
       for (let i = 0; i < actions.length; i++) {
@@ -298,8 +308,8 @@ class QuantaUIDispatcher {
         }
       }
     } finally {
-      window.removeEventListener('pointerdown', onUserInteraction, true);
-      window.removeEventListener('keydown', onUserInteraction, true);
+      window.removeEventListener('mousedown', onUserInteraction as any, true);
+      window.removeEventListener('keydown', onUserInteraction as any, true);
       if (!this.isPaused) {
         this.notifyExecuting(false);
       }

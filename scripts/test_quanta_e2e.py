@@ -832,6 +832,28 @@ class TestQuantaCopilotE2E(unittest.TestCase):
 
         asyncio.run(_run_string_options())
 
+    def test_19_platform_metrics_system_steward(self):
+        """[SCRUM-170] Quản gia số liệu hệ thống: Truy vấn SQLite nội bộ trả metrics thực và action DISPLAY_METRIC_CARD."""
+        async def _run_metrics():
+            res = await execute_copilot_tool(
+                "get_platform_metrics",
+                {"metric_type": "system_overview"},
+                {"userId": "usr-lec-001"},
+                "thống kê số liệu hệ thống"
+            )
+            self.assertIn("result", res)
+            metrics = res["result"]
+            self.assertIn("documents", metrics)
+            self.assertGreater(metrics["documents"]["total_documents"], 0)
+            self.assertIn("users", metrics)
+            self.assertGreater(metrics["users"]["total_users"], 0)
+            self.assertIn("exams", metrics)
+            self.assertGreaterEqual(metrics["exams"]["total_exams"], 0)
+            self.assertIsNotNone(res.get("action"))
+            self.assertEqual(res["action"]["type"], "DISPLAY_METRIC_CARD")
+
+        asyncio.run(_run_metrics())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

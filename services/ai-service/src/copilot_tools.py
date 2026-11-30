@@ -24,6 +24,7 @@ READ_TOOLS = {
     "get_my_support_tickets",
     "get_user_plan_and_quota",
     "get_qgroup_and_forum_summary",
+    "get_platform_metrics",
 }
 
 ACTION_TOOLS = {
@@ -53,6 +54,7 @@ TOOL_STATUS_LABELS: Dict[str, str] = {
     "get_my_support_tickets": "Đang tra cứu lịch sử ticket hỗ trợ...",
     "get_user_plan_and_quota": "Đang kiểm tra gói cước & hạn mức...",
     "get_qgroup_and_forum_summary": "Đang kiểm tra hoạt động Q-Group & Diễn đàn...",
+    "get_platform_metrics": "Quản gia đang tra cứu số liệu thống kê hệ thống...",
     "navigate_screen": "Đang chuẩn bị điều hướng màn hình...",
     "execute_virtual_hands": "Quanta Bàn tay ảo đang điều khiển giao diện...",
 }
@@ -282,6 +284,21 @@ def get_copilot_tool_declarations() -> genai.protos.Tool:
                     "label": _s("Nhãn hiển thị trên nút bấm"),
                 },
                 required=["targetScreen", "label"],
+            ),
+        ),
+        FuncDecl(
+            name="get_platform_metrics",
+            description=(
+                "QUẢN GIA SỐ LIỆU HỆ THỐNG (System Data Steward): "
+                "Truy vấn số liệu thực tế về kho tài liệu, số lượng giảng viên/tài khoản, số đề thi của QuizGen AI. "
+                "Dùng khi người dùng hỏi các câu hỏi thống kê số liệu ('hệ thống có bao nhiêu sách', 'bao nhiêu giảng viên', 'tổng số đề', 'thống kê hệ thống'). "
+                "Không đụng chuột lên màn hình, trả về số liệu thật từ cơ sở dữ liệu."
+            ),
+            parameters=_obj(
+                {
+                    "metric_type": _s("Loại số liệu cần lấy: 'documents' (đếm giáo trình & phân đoạn), 'users' (đếm giảng viên/tài khoản), 'exams' (đếm đề thi), 'system_overview' (tổng quan)"),
+                },
+                required=["metric_type"],
             ),
         ),
         FuncDecl(

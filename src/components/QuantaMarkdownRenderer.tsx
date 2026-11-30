@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { ScreenId } from '../types';
 import { downloadQuestionsAsDocx, quickPrintQuestions } from './copilot/copilotExportHelpers';
+import { QuantaMetricCard, QuantaWorkflowStepCard } from './copilot/QuantaLiveCard';
 
 export interface RawQuestionPayload {
   id?: string;
@@ -98,7 +99,7 @@ export interface ExportDocxActionData {
 }
 
 export interface QuantaAction {
-  type: 'support_ticket' | 'exam_blueprint' | 'navigate' | 'patch_question' | 'import_exam' | 'export_docx' | 'virtual_hands';
+  type: 'support_ticket' | 'exam_blueprint' | 'navigate' | 'patch_question' | 'import_exam' | 'export_docx' | 'virtual_hands' | 'DISPLAY_METRIC_CARD' | 'metric_card' | 'workflow_live' | string;
   data: any;
 }
 
@@ -1137,6 +1138,12 @@ export const QuantaMarkdownRenderer: React.FC<QuantaMarkdownRendererProps> = ({
     }
     if (actionType === 'export_docx') {
       return <DocxExportCard key={key} data={parsedData} />;
+    }
+    if (actionType === 'DISPLAY_METRIC_CARD' || actionType === 'metric_card') {
+      return <QuantaMetricCard key={key} data={parsedData} />;
+    }
+    if (actionType === 'workflow_live' || actionType === 'WORKFLOW_STEP') {
+      return <QuantaWorkflowStepCard key={key} data={parsedData} />;
     }
     return null;
   };

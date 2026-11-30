@@ -4,6 +4,7 @@
  */
 
 import { quantaUIDispatcher, QuantaUIAction } from '../../services/quantaUIDispatcher';
+import { QuantaWorkflowRegistry, WorkflowLiveStep } from '../../services/quantaWorkflowRegistry';
 import { BloomLevel, ScreenId } from '../../types';
 
 interface DriverExecutionParams {
@@ -11,6 +12,41 @@ interface DriverExecutionParams {
   replyContent?: string;
   currentScreen: ScreenId;
   structuredActions?: any[];
+}
+
+function cleanTargetName(rawName: string): string {
+  return (rawName || '')
+    .replace(/(?:dc chưa|được chưa|chưa|cho tao|cho tôi|cho mình|hộ anh|hộ em|giúp anh|giúp em|nhé|nha|với|nhanh|ngay|luôn)$/gi, '')
+    .trim();
+}
+
+function dispatchWorkflowUpdate(workflowName: string, steps: WorkflowLiveStep[]): void {
+  const currentRunning = steps.find((s) => s.status === 'running');
+  const allDone = steps.length > 0 && steps.every((s) => s.status === 'done');
+  const anyFailed = steps.some((s) => s.status === 'failed');
+  const completedCount = steps.filter((s) => s.status === 'done').length;
+  const status: 'running' | 'completed' | 'failed' | 'aborted' = allDone
+    ? 'completed'
+    : anyFailed
+    ? 'failed'
+    : 'running';
+
+  window.dispatchEvent(
+    new CustomEvent('quanta:workflow-update', {
+      detail: {
+        workflowName,
+        currentStepIndex: Math.min(steps.length, completedCount + 1),
+        totalSteps: steps.length,
+        stepDescription: currentRunning
+          ? currentRunning.label
+          : allDone
+          ? 'Đã hoàn tất toàn bộ các bước!'
+          : 'Đang xử lý...',
+        status,
+        steps: steps.map((s, idx) => ({ index: idx + 1, label: s.label, status: s.status })),
+      },
+    })
+  );
 }
 
 export async function executeVirtualHandActions({
@@ -21,6 +57,53 @@ export async function executeVirtualHandActions({
 }: DriverExecutionParams): Promise<boolean> {
   const text = (userText || '').trim();
   const lower = text.toLowerCase();
+
+  // A. Kịch bản Macro 1: HỦY KẾT BẠN (Unfriend Macro)
+  const unfriendMatch = /(?:xóa kết bạn|hủy kết bạn|xóa bạn)\s+(?:với\s+)?(?:con\s+|thằng\s+|anh\s+|chị\s+|bạn\s+)?([^\s.,;!?]+(?:\s+[^\s.,;!?]+)*)/i.exec(text);
+  if (unfriendMatch) {
+    const targetName = cleanTargetName(unfriendMatch[1]);
+    if (currentScreen !== 'qgroup') {
+      await quantaUIDispatcher.dispatch({ type: 'NAVIGATE_SCREEN', payload: { screen: 'qgroup' } });
+      await new Promise((r) => setTimeout(r, 400));
+    }
+    return await QuantaWorkflowRegistry.executeUnfriend(targetName, (steps) =>
+      dispatchWorkflowUpdate('Bàn tay ảo: Hủy kết bạn Q-Group', steps)
+    );
+  }
+
+  // B. Kịch bản Macro 2: GỌI ĐIỆN / HUDDLE Q-GROUP
+  const callMatch = /(?:gọi cho|gọi điện cho|huddle với|gọi huddle cho)\s+(?:con\s+|thằng\s+|anh\s+|chị\s+|bạn\s+)?([^\s.,;!?]+(?:\s+[^\s.,;!?]+)*)/i.exec(text);
+  if (callMatch) {
+    const targetName = cleanTargetName(callMatch[1]);
+    if (currentScreen !== 'qgroup') {
+      await quantaUIDispatcher.dispatch({ type: 'NAVIGATE_SCREEN', payload: { screen: 'qgroup' } });
+      await new Promise((r) => setTimeout(r, 400));
+    }
+    return await QuantaWorkflowRegistry.executeHuddleCall(targetName, (steps) =>
+      dispatchWorkflowUpdate('Bàn tay ảo: Gọi Huddle Q-Group', steps)
+    );
+  }
+
+  // C. Kịch bản Macro 3: ĐĂNG BÀI DIỄN ĐÀN (Forum Post Macro)
+  if (/(đăng lên diễn đàn|đăng bài|viết bài.*?đăng|ok,?\s*đăng đi|đăng đi)/i.test(lower)) {
+    const titleMatch = /tiêu đề[:\s]+["'“]?([^"'”\n]+)/i.exec(text);
+    const title = titleMatch ? titleMatch[1].trim() : 'Chia sẻ phương pháp học thuật & Khảo thí';
+    let content = text;
+    if (replyContent && replyContent.length > 50) {
+      content = replyContent.replace(/```[\s\S]*?```/g, '').trim();
+    }
+    return await QuantaWorkflowRegistry.executeForumPost({ title, content }, (steps) =>
+      dispatchWorkflowUpdate('Bàn tay ảo: Đăng bài Diễn đàn', steps)
+    );
+  }
+
+  // D. Kịch bản Macro 4: KÍCH HOẠT SINH ĐỀ AI (Exam Generation Macro)
+  if (/(bắt đầu sinh đề|ấn sinh đề|bấm sinh đề|kích hoạt sinh đề)/i.test(lower)) {
+    return await QuantaWorkflowRegistry.executeExamGeneration({}, (steps) =>
+      dispatchWorkflowUpdate('Bàn tay ảo: Tạo đề thi Khảo thí', steps)
+    );
+  }
+
   const sequence: QuantaUIAction[] = [];
 
   // 0. Xử lý Structured Actions phát ra trực tiếp từ Tool Execution của Backend (execute_virtual_hands, navigate_screen)
