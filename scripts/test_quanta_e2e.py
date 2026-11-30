@@ -25,10 +25,10 @@ if AI_SVC_DIR not in sys.path:
 
 from fastapi.testclient import TestClient
 from src.main import app
-from src.copilot_media import CHAT_UPLOADS_DIR, build_questions_docx_bytes, persist_chat_attachments
+from src.copilot_media import CHAT_EXPORTS_DIR, CHAT_UPLOADS_DIR, build_questions_docx_bytes, extract_questions_from_chat_text, persist_chat_attachments
 from src.copilot_tools import ACTION_TOOLS, READ_TOOLS, get_copilot_tool_declarations
 from src.copilot_tool_executor import apply_safe_action_gating, execute_copilot_tool
-from src.copilot_agent import run_copilot_agent, run_copilot_agent_stream
+from src.copilot_agent import run_copilot_agent, run_copilot_agent_stream, verify_and_sanitize_reply
 
 
 # 1x1 transparent PNG
@@ -683,6 +683,86 @@ class TestQuantaCopilotE2E(unittest.TestCase):
             ai_conn.execute("DELETE FROM copilot_messages WHERE user_id = ?", (guest_uid,))
             ai_conn.commit()
             ai_conn.close()
+
+
+    def test_14_markdown_bullet_harvester_and_actions_sync(self):
+        """[SCRUM-164] Kiểm tra Harvester Pass 2 bắt chuẩn Markdown bold bullet và generate_questions_from_doc trả preview_questions."""
+        sample_chat = (
+            "Quanta đã sinh xong 2 câu hỏi từ giáo trình Hệ Điều Hành cho Thầy/Cô ạ:\n\n"
+            "**Câu 1 (Nhận biết):**\n"
+            "**Theo giáo trình, hệ điều hành đóng vai trò như thế nào trong hệ thống máy tính?**\n"
+            "*   **A.** Là phần mềm trung gian giữa phần cứng và người sử dụng cùng các chương trình ứng dụng.\n"
+            "*   **B.** Là một tập hợp các lệnh được CPU thực hiện tuần tự để điều khiển các thiết bị ngoại vi.\n"
+            "*   **C.** Là một dạng bộ nhớ của CPU (thanh ghi) dùng để lưu trữ dữ liệu tạm thời.\n"
+            "*   **D.** Là cơ chế phần cứng có nhiệm vụ tạo ra các tín hiệu ngắt định kỳ.\n"
+            "*   **Đáp án đúng:** A\n"
+            "*   **Giải thích:** Dựa trên định nghĩa vai trò hệ điều hành trong tài liệu.\n\n"
+            "**Câu 2 (Vận dụng cao):**\n"
+            "**Khi một ngắt (interrupt) xảy ra với số thứ tự cụ thể, CPU sử dụng cơ chế 'vec tơ ngắt' như thế nào?**\n"
+            "*   **A.** CPU đọc ô tương ứng từ vec tơ ngắt để có địa chỉ hàm xử lý ngắt và nhảy đến địa chỉ này.\n"
+            "*   **B.** CPU tự động quét và xác định nguyên nhân lỗi.\n"
+            "*   **C.** CPU gửi yêu cầu tới các thiết bị ngoại vi.\n"
+            "*   **D.** CPU ghi lại mã lỗi vào thanh ghi đặc biệt.\n"
+            "*   **Đáp án đúng:** A\n"
+            "*   **Giải thích:** Dựa trên cơ chế nạp địa chỉ ISR từ interrupt vector table.\n"
+        )
+        qs = extract_questions_from_chat_text(sample_chat)
+        self.assertEqual(len(qs), 2, "Phải bóc tách thành công 2 câu hỏi từ Markdown bullet chat")
+        self.assertEqual(qs[0]["bloomLevel"], "Nhận biết")
+        self.assertEqual(qs[0]["correctAnswerId"], "A")
+        self.assertEqual(len(qs[0]["options"]), 4)
+        self.assertEqual(qs[1]["bloomLevel"], "Vận dụng cao")
+        self.assertEqual(qs[1]["correctAnswerId"], "A")
+
+    def test_15_leaked_cot_and_internal_debug_sanitizer(self):
+        """[SCRUM-164] Kiểm tra bộ lọc Deterministic Verifier triệt tiêu 100% CoT và internal debug leak."""
+        # 1. Đoạn chat rò rỉ INTERNAL_ERROR nhưng có lời xin lỗi của bot ở cuối
+        leaked_trace = (
+            "Mã lỗi: `INTERNAL_ERROR`\n\n"
+            "Thông báo lỗi: `Tool execution failed: An unexpected error occurred. Please try again later.`\n\n"
+            "Lý do: Lỗi không xác định từ backend của công cụ.\n\n"
+            "Hành động đề xuất:\n"
+            "1. Thử lại sau.\n"
+            "2. Kiểm tra lại yêu cầu nhạy cảm 'tài liệu 18+'.\n\n"
+            "Trong trường hợp này, tôi sẽ đề xuất người dùng thử lại và hỏi rõ hơn.\n\n"
+            "Rất tiếc, tôi không thể thực hiện yêu cầu này. Có vẻ như đã có lỗi xảy ra trong quá trình xử lý. "
+            "Xin Thầy/Cô vui lòng thử lại sau ít phút hoặc cho Quanta biết chủ đề học thuật cần hỗ trợ ạ."
+        )
+        sanitized = verify_and_sanitize_reply(leaked_trace, [], "tài liệu 18+")
+        self.assertNotIn("INTERNAL_ERROR", sanitized)
+        self.assertNotIn("Tool execution failed", sanitized)
+        self.assertNotIn("Mã lỗi", sanitized)
+        self.assertNotIn("Hành động đề xuất", sanitized)
+        self.assertTrue(sanitized.startswith("Rất tiếc"), "Phải giữ lại câu trả lời lịch sự hướng đến người dùng")
+
+        # 2. Đoạn chat thuần túy là debug dump không có lời xin lỗi
+        raw_error_only = "Mã lỗi: `INTERNAL_ERROR`\nThông báo lỗi: `Tool execution failed: Internal crash`"
+        fallback_sanitized = verify_and_sanitize_reply(raw_error_only, [], "làm gì đó")
+        self.assertNotIn("INTERNAL_ERROR", fallback_sanitized)
+        self.assertNotIn("Tool execution", fallback_sanitized)
+        self.assertTrue("nằm ngoài phạm vi hỗ trợ học thuật" in fallback_sanitized or "Quanta" in fallback_sanitized)
+
+    def test_16_platform_exam_service_unified_control(self):
+        """[SCRUM-164] Quanta đóng vai trò điều khiển: triệu hồi công cụ khảo thí chính quy (exam-service) với fallback an toàn."""
+        async def _run_export():
+            res = await execute_copilot_tool(
+                "export_questions_docx",
+                {"title": "Đề Khảo Thí Chính Quy", "questions": SAMPLE_QUESTIONS},
+                {"userId": "usr-lec-003", "documentName": "Hệ Điều Hành"},
+                "Xuất file Word đề thi này"
+            )
+            self.assertIsNotNone(res.get("action"))
+            self.assertEqual(res["action"]["type"], "export_docx")
+            data = res["action"]["data"]
+            self.assertEqual(data["questionCount"], 1)
+            self.assertTrue(data["downloadUrl"].startswith("/api/v1/ai/chat/exports/"))
+            # File thực tế trên disk
+            disk_filename = data["downloadUrl"].split("/")[-1]
+            disk_path = os.path.join(CHAT_EXPORTS_DIR, disk_filename)
+            self.assertTrue(os.path.isfile(disk_path), "File xuất khẩu phải tồn tại trên ổ đĩa")
+            self.assertGreater(os.path.getsize(disk_path), 500, "File Word phải có nội dung hợp lệ")
+
+        asyncio.run(_run_export())
 
 
 if __name__ == "__main__":

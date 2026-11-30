@@ -9,12 +9,23 @@ import json
 import os
 import re
 import sqlite3
+import uuid
 from typing import Any, Dict, List, Optional
 
 try:
-    from .copilot_media import extract_questions_from_chat_text, save_questions_docx_file
+    from .copilot_media import (
+        CHAT_EXPORTS_DIR,
+        extract_questions_from_chat_text,
+        save_questions_docx_file,
+        slugify_vietnamese_filename,
+    )
 except ImportError:
-    from src.copilot_media import extract_questions_from_chat_text, save_questions_docx_file
+    from src.copilot_media import (
+        CHAT_EXPORTS_DIR,
+        extract_questions_from_chat_text,
+        save_questions_docx_file,
+        slugify_vietnamese_filename,
+    )
 
 SERVICES_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
 DOCS_DB = os.path.join(SERVICES_ROOT, "document-service/data/documents.db")
@@ -309,7 +320,22 @@ async def execute_copilot_tool(
                 pedagogical_prompt=topic or f"Sinh {count} câu hỏi bám sát giáo trình {doc_name}",
             )
             qs = raw_qs if isinstance(raw_qs, list) else (raw_qs or {}).get("questions") or []
-            return {"result": {"documentName": doc_name, "count": len(qs), "questions": qs[:count]}, "action": None, "rag_sources": []}
+            selected_qs = qs[:count]
+            action = {
+                "type": "preview_questions",
+                "data": {
+                    "questions": selected_qs,
+                    "documentName": doc_name,
+                    "documentId": doc_id,
+                    "topic": topic or "Toàn bộ tài liệu",
+                    "count": len(selected_qs),
+                },
+            } if selected_qs else None
+            return {
+                "result": {"documentName": doc_name, "count": len(selected_qs), "questions": selected_qs},
+                "action": action,
+                "rag_sources": [],
+            }
 
         if name == "get_my_support_tickets":
             if not user_email and effective_user_id in ("", "guest-copilot"):
@@ -440,15 +466,89 @@ async def execute_copilot_tool(
             if len(qs) == 0:
                 return {"result": {"error": "Không có câu hỏi nào để xuất Word.", "hint": "Hãy truyền danh sách questions đầy đủ hoặc sinh câu hỏi trước."}, "action": None, "rag_sources": []}
             title = str(args.get("title") or "Đề Thi Quanta Copilot")
-            export_meta = save_questions_docx_file(title, qs)
+            fmt = str(args.get("format") or "docx").lower()
+            if fmt not in ("docx", "pdf", "zip", "bundle"):
+                fmt = "docx"
+
+            export_meta = None
+            exam_service_url = os.getenv("EXAM_SERVICE_URL", "http://127.0.0.1:8005").rstrip("/")
+
+            # Quanta nắm quyền điều khiển: Triệu hồi trực tiếp công cụ khảo thí chính quy từ exam-service
+            try:
+                import httpx
+                export_payload = {
+                    "examTitle": title,
+                    "title": title,
+                    "subjectName": str(args.get("subject") or context.get("documentName") or "Đề thi trắc nghiệm Quanta"),
+                    "subject": str(args.get("subject") or context.get("documentName") or "Đề thi trắc nghiệm Quanta"),
+                    "format": fmt,
+                    "questions": qs,
+                    "universityName": "TRƯỜNG ĐẠI HỌC GIAO THÔNG VẬN TẢI TP.HCM",
+                    "facultyName": "Khoa Công nghệ Thông tin",
+                    "durationMinutes": int(args.get("duration") or 60),
+                    "examCode": str(args.get("exam_code") or "101"),
+                    "includeAnswerKey": True,
+                    "includeExplanation": bool(args.get("include_explanation") or False),
+                    "includeOmrSheet": True,
+                }
+                headers = {"Content-Type": "application/json"}
+                if effective_user_id:
+                    headers["X-User-Id"] = effective_user_id
+                if user_email:
+                    headers["X-User-Email"] = user_email
+
+                async with httpx.AsyncClient(timeout=10.0) as client:
+                    resp = await client.post(f"{exam_service_url}/exams/export", json=export_payload, headers=headers)
+                    if resp.status_code == 200 and resp.content:
+                        disp = resp.headers.get("content-disposition", "")
+                        file_name = None
+                        if "filename=" in disp:
+                            file_name = disp.split("filename=")[-1].strip('"\' ')
+                        if not file_name:
+                            ext = ".pdf" if fmt == "pdf" else (".zip" if fmt in ("zip", "bundle") else ".docx")
+                            file_name = f"{slugify_vietnamese_filename(title)}{ext}"
+
+                        disk_name = f"{uuid.uuid4().hex[:12]}_{file_name}"
+                        os.makedirs(CHAT_EXPORTS_DIR, exist_ok=True)
+                        file_path = os.path.join(CHAT_EXPORTS_DIR, disk_name)
+                        with open(file_path, "wb") as f:
+                            f.write(resp.content)
+
+                        export_meta = {
+                            "fileName": file_name,
+                            "diskName": disk_name,
+                            "sizeBytes": len(resp.content),
+                            "downloadUrl": f"/api/v1/ai/chat/exports/{disk_name}",
+                            "questionCount": len(qs),
+                            "format": fmt,
+                            "source": "exam_service",
+                        }
+            except Exception as ex_err:
+                print(f"[COPILOT-TOOL] exam-service export exception: {ex_err}, falling back to local exporter")
+
+            if not export_meta:
+                export_meta = save_questions_docx_file(title, qs)
+                export_meta["source"] = "local_fallback"
+                export_meta["format"] = "docx"
+
             action_data = {
                 "title": title,
                 "fileName": export_meta["fileName"],
                 "downloadUrl": export_meta["downloadUrl"],
                 "questionCount": export_meta["questionCount"],
                 "questions": qs,
+                "format": export_meta.get("format", "docx"),
+                "source": export_meta.get("source", "exam_service"),
             }
-            return {"result": {"status": "docx_ready", **export_meta}, "action": {"type": "export_docx", "data": action_data}, "rag_sources": []}
+            return {
+                "result": {
+                    "status": "docx_ready",
+                    **export_meta,
+                    "provider": "exam-service (Official Platform Tool)" if export_meta.get("source") == "exam_service" else "local_fallback",
+                },
+                "action": {"type": "export_docx", "data": action_data},
+                "rag_sources": [],
+            }
 
         if name == "prepare_support_ticket":
             data = {

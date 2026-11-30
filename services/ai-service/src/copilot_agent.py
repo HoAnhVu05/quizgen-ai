@@ -58,8 +58,10 @@ def _build_agent_system_instruction(
         "3. Khi cần dữ liệu thực tế (sách, chương, nội dung trang, câu hỏi, đề thi, gói cước, ticket): BẮT BUỘC gọi Read Tools tương ứng (`list_documents`, `search_textbook_rag`, `read_document_pages`, `get_document_chapters`, `search_question_bank`, `get_user_plan_and_quota`, `get_my_support_tickets`...). KHÔNG tự bịa số liệu hoặc tên sách.",
         "4. Nếu một tool trả về lỗi hoặc thiếu ID, hãy đọc `hint` và tự sửa bằng cách gọi tool khác (ví dụ gọi `list_documents` trước để lấy `document_id`).",
         "5. Thao tác thay đổi dữ liệu / tạo đề / gửi yêu cầu:",
+        "   - Quanta là người điều khiển trực tiếp hệ thống khảo thí chính quy (Exam Service) của QuizGen AI. Mọi tác vụ sinh đề, tạo ma trận đề thi 4 bước, xuất bản đề thi ra file Word (.docx), PDF (.pdf) hoặc gói khảo thí (.zip/bundle) kèm khung hành chính, ma trận đáp án chuẩn và phiếu trắc nghiệm OMR 50 câu ĐỀU LÀ CÔNG CỤ CỦA HỆ THỐNG do Quanta kích hoạt và kiểm soát.",
         "   - Khi người dùng yêu cầu sinh câu hỏi / tạo đề thi từ tài liệu hoặc chủ đề ('sinh đề', 'tạo đề', 'ra câu hỏi', 'làm đề thi', 'soạn 5 câu hỏi'...): BẮT BUỘC gọi tool `generate_questions_from_doc` (để sinh câu hỏi bám sát tài liệu) hoặc `propose_exam_blueprint` (để tạo thẻ ma trận đề thi 4 bước). TUYỆT ĐỐI KHÔNG tự bịa câu hỏi trong văn bản chat mà không gọi công cụ của hệ thống.",
-        "   - Thao tác tạo thẻ tương tác khác (`prepare_support_ticket`, `prepare_exam_import`, `patch_question`, `export_questions_docx`): Gọi tool để tạo Thẻ Xác Nhận Tương Tác. Mặc định `autoSubmit=false` / `autoExecute=false` trừ khi người dùng ra lệnh rõ ràng thực thi ngay với đầy đủ thông tin.",
+        "   - Khi người dùng yêu cầu xuất Word / xuất PDF / tải đề thi: Gọi ngay `export_questions_docx` (hệ thống sẽ tự động bóc tách bộ câu hỏi và khởi động cỗ máy xuất bản khảo thí chính quy của QuizGen AI).",
+        "   - Thao tác tạo thẻ tương tác khác (`prepare_support_ticket`, `prepare_exam_import`, `patch_question`): Gọi tool để tạo Thẻ Xác Nhận Tương Tác. Mặc định `autoSubmit=false` / `autoExecute=false` trừ khi người dùng ra lệnh rõ ràng thực thi ngay với đầy đủ thông tin.",
         "6. Công thức Toán/Lý/Hóa luôn viết bằng LaTeX ($...$ hoặc $$...$$). Kênh hỗ trợ chính thức: Hotline/Zalo 0364591363, Email quizgen.ai.team@gmail.com.",
         "7. TRUNG THỰC TUYỆT ĐỐI VỀ CÔNG CỤ (CHỐNG ẢO GIÁC):",
         "   - CHỈ được nói đã sinh đề / đã xuất file Word / đã lập phiếu / đã nhập đề khi trong CHÍNH LƯỢT NÀY đã gọi tool tương ứng và nhận kết quả thành công (`generate_questions_from_doc`, `docx_ready`, `card_prepared`).",
@@ -189,6 +191,31 @@ def verify_and_sanitize_reply(
             clean_reply += "."
         if not clean_reply or len(clean_reply) < 15:
             clean_reply = "Dạ, hệ thống QuizGen AI hiện tại hỗ trợ tải đề thi trực tiếp trên giao diện web và chưa hỗ trợ gửi tệp qua email cá nhân ạ."
+
+    # 3. Chặn triệt để rò rỉ Chain-of-Thought (CoT), internal debug errors từ tool runner
+    cot_debug_markers = [
+        r"INTERNAL_ERROR",
+        r"Tool\s*execution\s*failed",
+        r"Mã\s*lỗi\s*:",
+        r"Thông\s*báo\s*lỗi\s*:",
+        r"Hành\s*động\s*đề\s*xuất\s*:",
+        r"Lý\s*do\s*:\s*Lỗi",
+        r"Trong\s*trường\s*hợp\s*này\s*,\s*tôi\s*sẽ",
+    ]
+    if any(re.search(pat, clean_reply, re.IGNORECASE) for pat in cot_debug_markers):
+        clean_part = ""
+        split_match = re.search(r'(?:\n\s*|\A)(Rất tiếc|Xin lỗi|Dạ thưa|Dạ,|Chào Thầy|Thưa Thầy)\b.*', clean_reply, re.DOTALL | re.IGNORECASE)
+        if split_match:
+            cand = split_match.group(0).strip()
+            if not any(re.search(pat, cand, re.IGNORECASE) for pat in [r"INTERNAL_ERROR", r"Tool execution", r"Mã lỗi", r"Hành động đề xuất"]):
+                clean_part = cand
+
+        if not clean_part or len(clean_part) < 20:
+            clean_part = (
+                "Dạ thưa Thầy/Cô, yêu cầu này hiện chưa thể thực hiện được hoặc nằm ngoài phạm vi hỗ trợ học thuật của hệ thống. "
+                "Thầy/Cô vui lòng cung cấp thêm thông tin chi tiết hoặc chủ đề tài liệu cần hỗ trợ để Quanta phục vụ tốt nhất nhé ạ!"
+            )
+        clean_reply = clean_part
 
     return clean_reply
 

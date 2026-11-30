@@ -614,24 +614,27 @@ def extract_questions_from_chat_text(raw_text: str) -> List[Dict[str, Any]]:
     if not raw_text or len(raw_text) < 40:
         return []
     questions: List[Dict[str, Any]] = []
-    pattern = re.compile(
-        r'(?:^|\n)(?:\*\*)?(?:Câu\s*)?(\d+)[\.:\)]\s*(?:\([^\)]+\)\s*)?(.*?)(?=(?:\n(?:\*\*)?(?:Câu\s*)?\d+[\.:\)]|\Z))',
-        re.DOTALL,
-    )
+    # Header regex: hỗ trợ cả Markdown tiêu đề (###, **), số thứ tự, nhãn Bloom trong ngoặc đơn
+    # Ví dụ: **Câu 1 (Nhận biết):**, Câu 1:, 1., **Câu 1:**
+    q_start_pat = r'(?:^|\n)(?:\#{1,4}\s*)?(?:\*\*)?(?:Câu\s*)?(\d+)(?:[\.:\)]|\s*(?:\(([^\)]+)\))?[:\.]?\*{0,2})\s*'
+    q_next_pat = r'(?=\n(?:\#{1,4}\s*)?(?:\*\*)?(?:Câu\s*)?\d+(?:[\.:\)]|\s*(?:\([^\)]+\))?[:\.]?\*{0,2})|\Z)'
+    pattern = re.compile(q_start_pat + r'(.*?)' + q_next_pat, re.DOTALL)
     matches = pattern.findall(raw_text)
-    for _num, block in matches:
+
+    for q_idx, (num_str, bloom_hdr, block) in enumerate(matches, 1):
+        # Trích xuất phương án A, B, C, D (hỗ trợ bullet *, -, bold **A.** hoặc A.)
         opt_pattern = re.compile(
-            r'(?:^|\n)\s*([A-D])[\.:\)]\s*(.*?)(?=(?:\n\s*[A-D][\.:\)]|\n\s*(?:\*+)?(?:Đáp án|Giải thích)|\Z))',
+            r'(?:^|\n)\s*(?:\*|\-)?\s*(?:\*\*)?([A-D])[\.:\)](?:\*\*)?\s*(.*?)(?=(?:\n\s*(?:\*|\-)?\s*(?:\*\*)?[A-D][\.:\)](?:\*\*)?|\n\s*(?:\*|\-)?\s*(?:\*\*)?(?:Đáp\s*án|Đ/a|Correct|Giải\s*thích|Lời\s*giải)|\Z))',
             re.DOTALL,
         )
         opt_matches = opt_pattern.findall(block)
-        ans_match = re.search(r'(?:Đáp án|Đ/a|Correct)[\s*:]+([A-D])', block, re.IGNORECASE)
+        ans_match = re.search(r'(?:Đáp\s*án(?:\s*đúng)?|Đ/a|Correct(?:\s*answer)?)[\s*:]+([A-D])', block, re.IGNORECASE)
         expl_match = re.search(
-            r'(?:Giải thích|Lời giải)[\s*:]+(.*?)(?=\n\s*(?:[A-D][\.:\)]|\d+[\.:\)]|\Z))',
+            r'(?:Giải\s*thích|Lời\s*giải|Explanation)[\s*:]+(.*?)(?=\n\s*(?:\*|\-)?\s*(?:\*\*)?(?:[A-D][\.:\)]|\d+[\.:\)]|Câu\s*\d+)|\n\n|\Z)',
             block,
             re.IGNORECASE | re.DOTALL,
         )
-        q_text_match = re.split(r'\n\s*[A-D][\.:\)]', block)[0].strip()
+        q_text_match = re.split(r'\n\s*(?:\*|\-)?\s*(?:\*\*)?[A-D][\.:\)]', block)[0].strip()
         q_text = clean_stray_u(re.sub(r'^\*+|\*+$', '', q_text_match).strip())
 
         options = [
@@ -640,12 +643,15 @@ def extract_questions_from_chat_text(raw_text: str) -> List[Dict[str, Any]]:
         ]
         if len(options) >= 2:
             expl_text = clean_stray_u(expl_match.group(1).strip()) if expl_match else "Theo kiến thức chuyên môn."
+            bloom_lvl = bloom_hdr.strip() if bloom_hdr and bloom_hdr.strip() else "Thông hiểu"
             questions.append({
+                "id": f"q-{q_idx}",
                 "question": q_text,
                 "options": options,
                 "correctAnswerId": ans_match.group(1).upper() if ans_match else "A",
+                "correct_answer_id": ans_match.group(1).upper() if ans_match else "A",
                 "explanation": expl_text,
-                "bloomLevel": "Thông hiểu",
+                "bloomLevel": bloom_lvl,
             })
     return questions
 

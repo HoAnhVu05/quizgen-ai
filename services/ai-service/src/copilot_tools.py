@@ -233,11 +233,12 @@ def get_copilot_tool_declarations() -> genai.protos.Tool:
         ),
         FuncDecl(
             name="export_questions_docx",
-            description="Xuất trực tiếp một bộ câu hỏi ra file Microsoft Word (.docx) chuẩn A4 kèm đáp án & lời giải để người dùng tải về ngay trong chat.",
+            description="Điều khiển công cụ khảo thí chính quy của hệ thống để xuất bản bộ câu hỏi ra file Word (.docx), PDF (.pdf) hoặc gói khảo thí (.zip) chuẩn định dạng thi cử kèm bảng đáp án và phiếu OMR.",
             parameters=_obj(
                 {
-                    "title": _s("Tiêu đề đề thi trên file Word"),
-                    "questions": _arr(question_item_schema, "Danh sách câu hỏi cần xuất ra Word"),
+                    "title": _s("Tiêu đề đề thi"),
+                    "questions": _arr(question_item_schema, "Danh sách câu hỏi cần xuất"),
+                    "format": _s("Định dạng xuất: 'docx' (Word - mặc định), 'pdf', hoặc 'bundle'/'zip'"),
                 },
                 required=["title", "questions"],
             ),
