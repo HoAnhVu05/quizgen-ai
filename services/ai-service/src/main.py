@@ -12,7 +12,14 @@ import json
 import re
 from uuid import uuid4
 from typing import List, Dict, Any, Optional
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
+
+try:
+    from zoneinfo import ZoneInfo
+    VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
+except Exception:
+    VN_TZ = timezone(timedelta(hours=7))
+
 from fastapi import FastAPI, HTTPException, Depends, Header
 from fastapi.responses import StreamingResponse, FileResponse, Response
 from sqlalchemy.orm import Session
@@ -694,10 +701,20 @@ def get_copilot_chat_history(
         .all()
     )
     rows.reverse()
-    return {
-        "success": True,
-        "userId": effective_user_id,
-        "messages": [
+    def _format_created_at(dt: Optional[datetime]) -> tuple[str, Optional[str]]:
+        if not dt:
+            return "", None
+        utc_dt = dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+        vn_dt = utc_dt.astimezone(VN_TZ)
+        iso_str = dt.isoformat()
+        if not iso_str.endswith("Z"):
+            iso_str += "Z"
+        return vn_dt.strftime("%H:%M"), iso_str
+
+    formatted_messages = []
+    for r in rows:
+        ts, created_at_iso = _format_created_at(r.created_at)
+        formatted_messages.append(
             {
                 "id": r.id,
                 "role": r.role,
@@ -706,11 +723,15 @@ def get_copilot_chat_history(
                 "actions": r.actions or [],
                 "suggestedActions": r.suggested_actions or [],
                 "ragSources": r.rag_sources or [],
-                "timestamp": r.created_at.strftime("%H:%M") if r.created_at else "",
-                "createdAt": r.created_at.isoformat() if r.created_at else None,
+                "timestamp": ts,
+                "createdAt": created_at_iso,
             }
-            for r in rows
-        ],
+        )
+
+    return {
+        "success": True,
+        "userId": effective_user_id,
+        "messages": formatted_messages,
     }
 
 

@@ -19,7 +19,7 @@ export type WorkflowStepCallback = (steps: WorkflowLiveStep[]) => void;
 
 export class QuantaWorkflowRegistry {
   private static getStepDelay(normalDelayMs = 350): number {
-    return QuantaDOMOperator.isTurboMode() ? 40 : normalDelayMs;
+    return QuantaDOMOperator.isVisualMode() ? normalDelayMs : 40;
   }
 
   /**

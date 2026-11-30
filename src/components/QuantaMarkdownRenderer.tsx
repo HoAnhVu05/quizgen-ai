@@ -306,11 +306,11 @@ const SupportTicketCard: React.FC<{
               className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] font-semibold text-slate-900 focus:outline-none focus:ring-1 focus:ring-amber-500"
             />
             <textarea
-              rows={2}
+              rows={4}
               value={editableDesc}
               onChange={(e) => setEditableDesc(e.target.value)}
               placeholder="Mô tả chi tiết lỗi hoặc nội dung cần hỗ trợ..."
-              className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] text-slate-700 focus:outline-none focus:ring-1 focus:ring-amber-500 resize-none"
+              className="w-full min-h-[110px] p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-xs leading-relaxed text-slate-700 focus:outline-none focus:ring-1 focus:ring-amber-500 break-words whitespace-pre-wrap resize-y custom-scrollbar"
             />
             <input
               type="text"
@@ -382,8 +382,8 @@ const SupportTicketCard: React.FC<{
         ) : (
           <>
             <div className="bg-white/80 p-2.5 rounded-xl border border-amber-200/50 space-y-1">
-              <p className="font-semibold text-slate-900 text-[11px]">{editableTitle || data.title}</p>
-              <p className="text-[11px] text-slate-600 leading-relaxed">{editableDesc || data.description}</p>
+              <p className="font-semibold text-slate-900 text-xs">{editableTitle || data.title}</p>
+              <p className="text-xs text-slate-600 leading-relaxed break-words whitespace-pre-wrap">{editableDesc || data.description}</p>
             </div>
 
             {/* Trạng thái xác nhận đã gửi tới Ban Quản Trị */}

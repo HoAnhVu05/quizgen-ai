@@ -9,7 +9,6 @@ import {
   streamCopilotReply,
   buildCopilotErrorMessage,
 } from './copilotChatHelpers';
-import { executeVirtualHandActions } from './copilotUIDriver';
 
 interface UseCopilotChatParams {
   isOpen: boolean;
@@ -106,11 +105,13 @@ export function useCopilotChat({
               if (localMatch) {
                 matchedLocalIds.add(localMatch.id);
                 if (localMatch.actions && localMatch.actions.some((a) => a.type === 'workflow_live')) {
-                  const liveActions = localMatch.actions.filter((a) => a.type === 'workflow_live');
+                  const activeLiveActions = localMatch.actions.filter(
+                    (a) => a.type === 'workflow_live' && a.data?.status !== 'completed' && a.data?.status !== 'failed'
+                  );
                   const sActions = sMsg.actions || [];
                   const mergedActions = [
                     ...sActions.filter((a) => a.type !== 'workflow_live'),
-                    ...liveActions,
+                    ...activeLiveActions,
                   ];
                   return { ...sMsg, actions: mergedActions };
                 }
@@ -118,14 +119,25 @@ export function useCopilotChat({
               return sMsg;
             });
 
-            // Giữ lại các tin nhắn workflow độc lập cục bộ chưa có trên server (ví dụ: workflow-${Date.now()})
-            const localWorkflowMsgs = prev.filter(
-              (p) =>
-                !p.id.startsWith('welcome') &&
-                !matchedLocalIds.has(p.id) &&
-                !mergedServerMsgs.some((m) => m.id === p.id) &&
-                (p.id.startsWith('workflow-') || p.actions?.some((a) => a.type === 'workflow_live'))
-            );
+            // Giữ lại các tin nhắn workflow độc lập cục bộ đang thực thi, lọc sạch zombie workflow đã completed/failed
+            const localWorkflowMsgs = prev.filter((p) => {
+              if (
+                p.id.startsWith('welcome') ||
+                matchedLocalIds.has(p.id) ||
+                mergedServerMsgs.some((m) => m.id === p.id)
+              ) {
+                return false;
+              }
+              const isWorkflow = p.id.startsWith('workflow-') || p.actions?.some((a) => a.type === 'workflow_live');
+              if (!isWorkflow) return false;
+
+              // Lọc bỏ toàn bộ zombie workflow đã hoàn thành hoặc thất bại khỏi danh sách nối
+              const liveAction = p.actions?.find((a) => a.type === 'workflow_live');
+              if (liveAction && (liveAction.data?.status === 'completed' || liveAction.data?.status === 'failed')) {
+                return false;
+              }
+              return true;
+            });
 
             const prevNonWelcome = prev.filter((m) => !m.id.startsWith('welcome'));
             const newNonWelcome = [...mergedServerMsgs, ...localWorkflowMsgs];
@@ -331,13 +343,6 @@ export function useCopilotChat({
       }
       setIsLoading(true);
       setStreamStatus('Đang kết nối Quanta...');
-
-      // Bàn tay ảo Quanta: Kích hoạt tức thì thao tác giao diện thời gian thực (không chờ chat stream)
-      void executeVirtualHandActions({
-        userText: text,
-        currentScreen,
-        chatHistory: messages,
-      });
 
       const statusProgressTimer = setTimeout(() => {
         setStreamStatus((prev) => (prev === 'Đang kết nối Quanta...' ? 'Quanta đang phân tích ngữ cảnh...' : prev));

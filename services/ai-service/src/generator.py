@@ -1528,7 +1528,7 @@ Khi phù hợp với ngữ cảnh yêu cầu của {user_name}, bạn HÃY CHỦ
 ```
 (category gồm: 'payment' cho thanh toán/nạp tiền, 'system_bug' cho lỗi tính năng, 'academic' cho chuyên môn.
 QUY TẮC autoSubmit:
-- Mặc định để "autoSubmit": false để người dùng tự điền thêm chi tiết/mã giao dịch/đính kèm ảnh rồi tự bấm nút "Gửi Ticket Đến Ban Quản Trị".
+- Mặc định để "autoSubmit": false để người dùng tự điền thêm chi tiết/mã giao dịch/đính kèm ảnh rồi tự bấm nút "Gửi Ticket Đến Ban Quản Trị". Khi autoSubmit=false, AI TUYỆT ĐỐI KHÔNG nói là đã gửi thành công, mà nói rõ: "Dạ em đã soạn sẵn phiếu hỗ trợ ở bên dưới. Thầy vui lòng kiểm tra nội dung và bấm nút 'Gửi Ticket' để chuyển cho Ban Quản trị nhé ạ!".
 - CHỈ đặt "autoSubmit": true khi người dùng ĐÃ cung cấp đầy đủ thông tin cụ thể và yêu cầu gửi ngay lập tức.)
 
 2. KHI NGƯỜI DÙNG YÊU CẦU TẠO ĐỀ THI HOẶC LÊN KẾ HOẠCH RA ĐỀ 4 BƯỚC:

@@ -8,7 +8,7 @@ import {
   Minimize2,
   X,
   Trash2,
-  Zap,
+  Bot,
 } from 'lucide-react';
 import { Question } from '../../types';
 import { QuantaDOMOperator } from '../../services/quantaDOMOperator';
@@ -46,23 +46,23 @@ export const CopilotHeader: React.FC<CopilotHeaderProps> = ({
   onClose,
   onDismissQuestion,
 }) => {
-  const [isTurbo, setIsTurbo] = useState<boolean>(() => QuantaDOMOperator.isTurboMode());
+  const [isVisualMode, setIsVisualMode] = useState<boolean>(() => QuantaDOMOperator.isVisualMode());
 
   useEffect(() => {
     const handleSync = (e: Event) => {
       const customEvent = e as CustomEvent;
-      if (customEvent.detail && typeof customEvent.detail.turboMode === 'boolean') {
-        setIsTurbo(customEvent.detail.turboMode);
+      if (customEvent.detail && typeof customEvent.detail.visualMode === 'boolean') {
+        setIsVisualMode(customEvent.detail.visualMode);
       }
     };
-    window.addEventListener('quanta:turbo-mode-changed', handleSync);
-    return () => window.removeEventListener('quanta:turbo-mode-changed', handleSync);
+    window.addEventListener('quanta:visual-mode-changed', handleSync);
+    return () => window.removeEventListener('quanta:visual-mode-changed', handleSync);
   }, []);
 
-  const handleToggleTurbo = () => {
-    const next = !isTurbo;
-    setIsTurbo(next);
-    QuantaDOMOperator.setTurboMode(next);
+  const handleToggleVisualMode = () => {
+    const next = !isVisualMode;
+    setIsVisualMode(next);
+    QuantaDOMOperator.setVisualMode(next);
   };
 
   return (
@@ -87,23 +87,23 @@ export const CopilotHeader: React.FC<CopilotHeaderProps> = ({
 
         <div className="flex items-center gap-1">
           <button
-            onClick={handleToggleTurbo}
+            onClick={handleToggleVisualMode}
             title={
-              isTurbo
-                ? '⚡ Chế độ Turbo Siêu Tốc: Đang BẬT (Thao tác ngầm tức thì, ẩn Laser Spotlight)'
-                : '⚡ Chế độ Quan Sát: Đang BẬT (Laser Spotlight chỉ điểm, mô phỏng người thật)'
+              isVisualMode
+                ? 'Bàn tay ảo: Đang hiển thị trực quan trên màn hình (Bấm để chuyển sang chạy ngầm tốc hành)'
+                : 'Bàn tay ảo: Đang chạy ngầm tốc hành (Bấm để bật chế độ quan sát trực tiếp trên màn hình)'
             }
             className={`p-1.5 rounded-lg transition-all ${
-              isTurbo
-                ? 'hover:bg-white/10 text-white'
-                : 'text-white/35 hover:text-white/60 hover:bg-white/5'
+              isVisualMode
+                ? 'bg-emerald-400/25 text-emerald-200 ring-1 ring-emerald-300/50 shadow-[0_0_8px_rgba(52,211,153,0.4)]'
+                : 'text-white/40 hover:text-white/80 hover:bg-white/10'
             }`}
           >
-            <Zap
+            <Bot
               className={`w-3.5 h-3.5 transition-all ${
-                isTurbo
-                  ? 'text-white fill-white drop-shadow-[0_0_6px_rgba(250,204,21,0.75)]'
-                  : 'text-white/35 fill-none'
+                isVisualMode
+                  ? 'text-emerald-200 drop-shadow-[0_0_6px_rgba(110,231,183,0.8)]'
+                  : 'text-white/40'
               }`}
             />
           </button>

@@ -1,4 +1,4 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useRef } from 'react';
 import apiClient, { API_BASE } from '../../services/apiClient';
 import { ScreenId, UserProfile, Question } from '../../types';
 import {
@@ -48,6 +48,8 @@ export function useCopilotActions({
   onUpdateQuestion,
   onShowToast,
 }: UseCopilotActionsParams) {
+  const isExecutingWorkflowRef = useRef(false);
+
   const handleSubmitSupportTicket = useCallback(
     async (ticketData: SupportTicketActionData) => {
       try {
@@ -340,14 +342,20 @@ export function useCopilotActions({
         /(\?|làm sao|như thế nào|cách nào|hướng dẫn|có thể|được không|giải thích|tư vấn|là gì)/i.test(userText) &&
         !isExplicitCommand;
 
-      // 0. Bàn tay ảo Quanta: Tự động điều hướng và thao tác giao diện trực tiếp
-      void executeVirtualHandActions({
-        userText,
-        replyContent,
-        currentScreen,
-        structuredActions: actionsList,
-        chatHistory: messages,
-      });
+      // 0. Bàn tay ảo Quanta: Chỉ thực thi duy nhất 1 lần khi nhận được action có cấu trúc chuẩn từ backend (Single-flight Lock)
+      const virtualHandsAct = actionsList.find((a) => a.type === 'virtual_hands');
+      if (virtualHandsAct && !isExecutingWorkflowRef.current) {
+        isExecutingWorkflowRef.current = true;
+        void executeVirtualHandActions({
+          userText,
+          replyContent,
+          currentScreen,
+          structuredActions: [virtualHandsAct],
+          chatHistory: messages,
+        }).finally(() => {
+          isExecutingWorkflowRef.current = false;
+        });
+      }
 
       if (isExploratory) {
         return;

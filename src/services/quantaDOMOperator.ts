@@ -52,18 +52,29 @@ export class QuantaDOMOperator {
     return matchTokenSet(query, candidate);
   }
 
-  private static _isTurboMode = typeof window !== 'undefined' && localStorage.getItem('quanta_turbo_mode') !== 'false';
+  // Mặc định false: Chế độ Chạy ngầm Tốc hành (Headless/Fast mode). Khi true: Chế độ Quan sát Bàn tay ảo (Visual mode).
+  private static _isVisualMode = typeof window !== 'undefined' && localStorage.getItem('quanta_visual_mode') === 'true';
 
+  public static isVisualMode(): boolean {
+    return this._isVisualMode;
+  }
+
+  public static setVisualMode(enabled: boolean): void {
+    this._isVisualMode = enabled;
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('quanta_visual_mode', enabled ? 'true' : 'false');
+      window.dispatchEvent(new CustomEvent('quanta:visual-mode-changed', { detail: { visualMode: enabled } }));
+      window.dispatchEvent(new CustomEvent('quanta:turbo-mode-changed', { detail: { turboMode: !enabled } }));
+    }
+  }
+
+  // Tương thích ngược với các module gọi isTurboMode / setTurboMode
   public static isTurboMode(): boolean {
-    return this._isTurboMode;
+    return !this._isVisualMode;
   }
 
   public static setTurboMode(enabled: boolean): void {
-    this._isTurboMode = enabled;
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('quanta_turbo_mode', enabled ? 'true' : 'false');
-      window.dispatchEvent(new CustomEvent('quanta:turbo-mode-changed', { detail: { turboMode: enabled } }));
-    }
+    this.setVisualMode(!enabled);
   }
 
   /**
@@ -258,6 +269,11 @@ export class QuantaDOMOperator {
    * Hiển thị hiệu ứng viền sáng (Spotlight Ring) để người dùng thấy con trỏ Quanta
    */
   public static async highlight(el: HTMLElement, durationMs = 240): Promise<void> {
+    if (!this._isVisualMode) {
+      // Chế độ chạy ngầm tốc hành: không chiếm màn hình hoặc delay
+      return;
+    }
+
     const originalTransition = el.style.transition;
     const originalBoxShadow = el.style.boxShadow;
     const originalOutline = el.style.outline;
@@ -267,8 +283,7 @@ export class QuantaDOMOperator {
     el.style.outline = '2px solid #00c49f';
     el.style.boxShadow = '0 0 15px rgba(0, 196, 159, 0.6), 0 0 30px rgba(0, 134, 137, 0.4)';
 
-    const waitMs = this._isTurboMode ? Math.min(durationMs, 90) : durationMs;
-    await new Promise((resolve) => setTimeout(resolve, waitMs));
+    await new Promise((resolve) => setTimeout(resolve, durationMs));
 
     el.style.outline = originalOutline;
     el.style.boxShadow = originalBoxShadow;
@@ -318,10 +333,12 @@ export class QuantaDOMOperator {
     options: { delayPerCharMs?: number } = {}
   ): Promise<boolean> {
     try {
-      await this.highlight(el, this._isTurboMode ? 80 : 150);
+      if (this._isVisualMode) {
+        await this.highlight(el, 150);
+      }
       el.focus();
 
-      const delay = options.delayPerCharMs ?? (this._isTurboMode ? 10 : 22);
+      const delay = options.delayPerCharMs ?? (this._isVisualMode ? 22 : 0);
       const isTextArea = el.tagName.toLowerCase() === 'textarea';
       const prototype = isTextArea ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
       const valueSetter = Object.getOwnPropertyDescriptor(prototype, 'value')?.set;

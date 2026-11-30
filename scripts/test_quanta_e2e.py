@@ -854,6 +854,52 @@ class TestQuantaCopilotE2E(unittest.TestCase):
 
         asyncio.run(_run_metrics())
 
+    def test_20_chat_history_gmt7_and_support_ticket_instructions(self):
+        """[SCRUM-174] Kiểm tra múi giờ GMT+7 trong lịch sử chat và chỉ dẫn anti-hallucination khi prepare_support_ticket autoSubmit=False."""
+        import uuid
+        from datetime import datetime
+
+        async def _check_support_ticket():
+            res = await execute_copilot_tool("prepare_support_ticket", {"title": "Lỗi thanh toán", "description": "Giao dịch không trừ tiền"}, {"userId": "user-test"}, "Tôi muốn báo lỗi")
+            self.assertIsNotNone(res.get("result"))
+            self.assertFalse(res["result"]["autoSubmit"])
+            self.assertIn("instruction", res["result"])
+            self.assertIn("Dạ em đã soạn sẵn phiếu hỗ trợ ở bên dưới", res["result"]["instruction"])
+            self.assertIn("Gửi Ticket", res["result"]["instruction"])
+
+        asyncio.run(_check_support_ticket())
+
+        # Test endpoint /ai/chat/history GMT+7
+        from src.database import SessionLocal
+        from src.models import CopilotChatMessageDB
+        db = SessionLocal()
+        test_user = f"test-tz-{int(time.time() * 1000)}@quizgen.test"
+        try:
+            # Tạo bản ghi với created_at là UTC 02:30 (tương ứng 09:30 GMT+7)
+            utc_time = datetime(2026, 11, 30, 2, 30, 0)
+            msg = CopilotChatMessageDB(
+                id=f"tz-{uuid.uuid4().hex[:8]}",
+                user_id=test_user.lower(),
+                role="user",
+                content="Kiểm tra múi giờ",
+                created_at=utc_time,
+            )
+            db.add(msg)
+            db.commit()
+
+            resp = self.client.get("/ai/chat/history", headers={"X-User-Email": test_user})
+            self.assertEqual(resp.status_code, 200)
+            data = resp.json()
+            self.assertTrue(data.get("success"))
+            self.assertGreaterEqual(len(data.get("messages", [])), 1)
+            target = [m for m in data["messages"] if m["id"] == msg.id][0]
+            self.assertEqual(target["timestamp"], "09:30", "UTC 02:30 phải được đổi thành 09:30 GMT+7")
+            self.assertTrue(target["createdAt"].endswith("Z"), "createdAt phải có hậu tố Z")
+        finally:
+            db.query(CopilotChatMessageDB).filter(CopilotChatMessageDB.user_id == test_user.lower()).delete()
+            db.commit()
+            db.close()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

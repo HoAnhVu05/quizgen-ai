@@ -665,7 +665,21 @@ async def execute_copilot_tool(
                 "autoSubmit": bool(args.get("autoSubmit", False)),
             }
             data = apply_safe_action_gating("support_ticket", data, user_message)
-            return {"result": {"status": "card_prepared", "cardType": "support_ticket", "autoSubmit": data["autoSubmit"]}, "action": {"type": "support_ticket", "data": data}, "rag_sources": []}
+            instruction_note = (
+                "Đã kích hoạt autoSubmit: Phiếu hỗ trợ đã được gửi trực tiếp tới Ban Quản Trị."
+                if data["autoSubmit"]
+                else "Phiếu hỗ trợ đã được soạn sẵn và hiển thị dưới dạng thẻ tương tác ở bên dưới nhưng CHƯA GỬI (autoSubmit=False). Quanta TUYỆT ĐỐI KHÔNG được nói là đã gửi thành công hay đã gửi tới Ban Quản Trị, mà PHẢI nói rõ: 'Dạ em đã soạn sẵn phiếu hỗ trợ ở bên dưới. Thầy vui lòng kiểm tra nội dung và bấm nút \"Gửi Ticket\" để chuyển cho Ban Quản trị nhé ạ!'."
+            )
+            return {
+                "result": {
+                    "status": "card_prepared",
+                    "cardType": "support_ticket",
+                    "autoSubmit": data["autoSubmit"],
+                    "instruction": instruction_note,
+                },
+                "action": {"type": "support_ticket", "data": data},
+                "rag_sources": [],
+            }
 
         if name == "navigate_screen":
             data = {
