@@ -2893,11 +2893,69 @@
       "selector": "[data-testid=\"textbook-share-attach-checkbox\"]",
       "file": "src/components/textbook/ShareEmailModal.tsx"
     },
-    "textbook-share-qgroup-select": {
+    "textbook-share-qgroup-filter-all-btn": {
       "zone": "textbook.share_email_modal",
-      "label": "Danh sách chọn nhóm Q-Group để chia sẻ giáo trình",
-      "type": "select",
-      "selector": "[data-testid=\"textbook-share-qgroup-select\"]",
+      "label": "Nút lọc tất cả Hội nhóm & Bạn bè khi chia sẻ giáo trình",
+      "type": "button",
+      "selector": "[data-testid=\"textbook-share-qgroup-filter-all-btn\"]",
+      "file": "src/components/textbook/ShareEmailModal.tsx"
+    },
+    "textbook-share-qgroup-filter-groups-btn": {
+      "zone": "textbook.share_email_modal",
+      "label": "Nút lọc chỉ xem Hội nhóm Q-Group khi chia sẻ giáo trình",
+      "type": "button",
+      "selector": "[data-testid=\"textbook-share-qgroup-filter-groups-btn\"]",
+      "file": "src/components/textbook/ShareEmailModal.tsx"
+    },
+    "textbook-share-qgroup-filter-direct-btn": {
+      "zone": "textbook.share_email_modal",
+      "label": "Nút lọc chỉ xem Bạn bè (nhắn riêng 1-1) khi chia sẻ giáo trình",
+      "type": "button",
+      "selector": "[data-testid=\"textbook-share-qgroup-filter-direct-btn\"]",
+      "file": "src/components/textbook/ShareEmailModal.tsx"
+    },
+    "textbook-share-qgroup-search-input": {
+      "zone": "textbook.share_email_modal",
+      "label": "Ô tìm kiếm nhóm hoặc đồng nghiệp khi chia sẻ giáo trình",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"textbook-share-qgroup-search-input\"]",
+      "file": "src/components/textbook/ShareEmailModal.tsx"
+    },
+    "textbook-share-qgroup-recipient-item": {
+      "zone": "textbook.share_email_modal",
+      "label": "Thẻ chọn Hội nhóm hoặc Bạn bè nhận giáo trình (định danh data-group-id)",
+      "type": "dynamic_item",
+      "selector": "[data-testid=\"textbook-share-qgroup-recipient-item\"]",
+      "file": "src/components/textbook/ShareEmailModal.tsx"
+    },
+    "textbook-share-forum-cat-btn": {
+      "zone": "textbook.share_email_modal",
+      "label": "Nút chọn chuyên mục bài đăng khi chia sẻ giáo trình lên Diễn đàn",
+      "type": "dynamic_item",
+      "selector": "[data-testid^=\"textbook-share-forum-cat-\"]",
+      "file": "src/components/textbook/ShareEmailModal.tsx"
+    },
+    "textbook-share-forum-tag-remove-btn": {
+      "zone": "textbook.share_email_modal",
+      "label": "Nút gỡ thẻ tag khỏi bài chia sẻ Diễn đàn",
+      "type": "dynamic_item",
+      "selector": "[data-testid^=\"textbook-share-forum-tag-remove-\"]",
+      "file": "src/components/textbook/ShareEmailModal.tsx"
+    },
+    "textbook-share-forum-tag-input": {
+      "zone": "textbook.share_email_modal",
+      "label": "Ô nhập thẻ tag mới cho bài chia sẻ giáo trình lên Diễn đàn",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"textbook-share-forum-tag-input\"]",
+      "file": "src/components/textbook/ShareEmailModal.tsx"
+    },
+    "textbook-share-forum-tag-add-btn": {
+      "zone": "textbook.share_email_modal",
+      "label": "Nút thêm thẻ tag mới cho bài chia sẻ Diễn đàn",
+      "type": "button",
+      "selector": "[data-testid=\"textbook-share-forum-tag-add-btn\"]",
       "file": "src/components/textbook/ShareEmailModal.tsx"
     },
     "textbook-share-forum-title-input": {
@@ -3829,6 +3887,27 @@
       "label": "Ô nhập tỷ lệ phần trăm Bloom mặc định theo mức độ nhận thức cho Blueprint",
       "type": "dynamic_item",
       "selector": "[data-testid^=\"aigen-config-default-bloom-\"]",
+      "file": "src/components/aigen/GenerationConfigPanel.tsx"
+    },
+    "aigen-config-bloom-input-mode-btn": {
+      "zone": "generate.main",
+      "label": "Nút chuyển đổi giữa Thanh kéo (Số câu) và Nhập tỷ lệ (%) cho Bloom Blueprint",
+      "type": "button",
+      "selector": "[data-testid=\"aigen-config-bloom-input-mode-btn\"]",
+      "file": "src/components/aigen/GenerationConfigPanel.tsx"
+    },
+    "aigen-config-blueprint-bloom-slider": {
+      "zone": "generate.main",
+      "label": "Thanh kéo chọn số câu từng mức Bloom trong chế độ Đề Đa phần Blueprint",
+      "type": "dynamic_item",
+      "selector": "input[data-testid^=\"aigen-config-blueprint-bloom-\"]",
+      "file": "src/components/aigen/GenerationConfigPanel.tsx"
+    },
+    "aigen-config-blueprint-bloom-fit-btn": {
+      "zone": "generate.main",
+      "label": "Nút cân khớp tổng số câu thanh kéo Bloom về đúng tổng câu của Blueprint",
+      "type": "button",
+      "selector": "[data-testid=\"aigen-config-blueprint-bloom-fit-btn\"]",
       "file": "src/components/aigen/GenerationConfigPanel.tsx"
     },
     "aigen-config-bloom-nhanbiet-slider": {
@@ -6691,13 +6770,6 @@
       "label": "Nút thêm giáo trình ngay bên ngoài khi đang chọn 1 tài liệu",
       "type": "button",
       "selector": "[data-testid=\"aigen-config-add-book-banner-btn\"]",
-      "file": "src/components/aigen/GenerationConfigPanel.tsx"
-    },
-    "aigen-config-reset-blueprint-btn": {
-      "zone": "generate.main",
-      "label": "Nút quay về chế độ Ma trận Bloom mặc định",
-      "type": "button",
-      "selector": "[data-testid=\"aigen-config-reset-blueprint-btn\"]",
       "file": "src/components/aigen/GenerationConfigPanel.tsx"
     },
     "aigen-blueprint-cloze-toggle-btn": {

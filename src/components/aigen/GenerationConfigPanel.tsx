@@ -102,6 +102,14 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
   onResetBlueprint,
   onOpenBlueprintModal,
 }) => {
+  const [blueprintBloomInputMode, setBlueprintBloomInputMode] = React.useState<'slider' | 'percent'>('slider');
+  const [sliderCounts, setSliderCounts] = React.useState<{
+    nhanBiet: number;
+    thongHieu: number;
+    vanDung: number;
+    phanTich: number;
+  }>({ nhanBiet: 0, thongHieu: 0, vanDung: 0, phanTich: 0 });
+
   const blueprintTotal = (blueprint?.sections || []).reduce((a, s) => a + (s.totalQuestions || 0), 0);
   const effectiveTotalQuestions = isCustomBlueprint && blueprintTotal > 0 ? blueprintTotal : totalQuestions;
   const aggregateBlueprintBloom = computeAggregateBlueprintBloom(
@@ -109,6 +117,39 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
     defaultBloomRatio
   );
   const activeBarCounts = isCustomBlueprint ? aggregateBlueprintBloom.counts : bloomDistribution;
+
+  // Đồng bộ giá trị ban đầu của thanh kéo số câu theo tổng hợp Blueprint hiện tại
+  React.useEffect(() => {
+    setSliderCounts({
+      nhanBiet: aggregateBlueprintBloom.counts.nhanBiet,
+      thongHieu: aggregateBlueprintBloom.counts.thongHieu,
+      vanDung: aggregateBlueprintBloom.counts.vanDung,
+      phanTich: aggregateBlueprintBloom.counts.phanTich,
+    });
+  }, [
+    blueprintTotal,
+    defaultBloomRatio.nhanBiet,
+    defaultBloomRatio.thongHieu,
+    defaultBloomRatio.vanDung,
+    defaultBloomRatio.phanTich,
+  ]);
+
+  const applyCountsToDefaultRatio = (nextCounts: {
+    nhanBiet: number;
+    thongHieu: number;
+    vanDung: number;
+    phanTich: number;
+  }) => {
+    setSliderCounts(nextCounts);
+    if (!onDefaultBloomRatioChange) return;
+    const sum = nextCounts.nhanBiet + nextCounts.thongHieu + nextCounts.vanDung + nextCounts.phanTich;
+    if (sum <= 0) return;
+    const nb = Math.round((nextCounts.nhanBiet / sum) * 100);
+    const th = Math.round((nextCounts.thongHieu / sum) * 100);
+    const vd = Math.round((nextCounts.vanDung / sum) * 100);
+    const pt = Math.max(0, 100 - nb - th - vd);
+    onDefaultBloomRatioChange({ nhanBiet: nb, thongHieu: th, vanDung: vd, phanTich: pt });
+  };
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
       {/* Left Form: Parameters (2 Cols) */}
@@ -529,16 +570,6 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5">
-                    {onResetBlueprint && (
-                      <button
-                        data-testid="aigen-config-reset-blueprint-btn"
-                        type="button"
-                        onClick={onResetBlueprint}
-                        className="px-2.5 py-1.5 rounded-xl bg-white hover:bg-rose-50 text-slate-600 hover:text-rose-700 text-xs font-semibold border border-slate-200 transition-colors cursor-pointer"
-                      >
-                        Về TN đơn
-                      </button>
-                    )}
                     {onOpenBlueprintModal && (
                       <button
                         data-testid="aigen-config-blueprint-btn"
@@ -582,50 +613,129 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
                 </div>
               </div>
 
-              {/* Tỷ lệ Bloom mặc định (%) cho Blueprint */}
+              {/* Tỷ lệ Bloom mặc định cho Blueprint: Chuyển linh hoạt giữa Thanh kéo (Số câu) và Nhập (%) */}
               {onDefaultBloomRatioChange && (
-                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <span className="text-xs font-bold text-slate-800">
-                      Tỷ lệ Bloom mặc định (%) áp dụng cho phần chưa tùy chỉnh riêng:
+                      Phân bổ Bloom mặc định cho đề Blueprint:
                     </span>
-                    <button
-                      data-testid="aigen-config-default-bloom-preset-btn"
-                      type="button"
-                      onClick={() => onDefaultBloomRatioChange({ nhanBiet: 30, thongHieu: 40, vanDung: 20, phanTich: 10 })}
-                      className="text-[11px] font-bold text-[#008689] hover:underline cursor-pointer"
-                    >
-                      Đặt chuẩn 30/40/20/10
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        data-testid="aigen-config-bloom-input-mode-btn"
+                        type="button"
+                        onClick={() =>
+                          setBlueprintBloomInputMode((prev) => (prev === 'slider' ? 'percent' : 'slider'))
+                        }
+                        className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-[#008689] text-[11px] font-bold text-[#008689] transition-colors cursor-pointer shadow-2xs"
+                      >
+                        {blueprintBloomInputMode === 'slider' ? 'Chuyển nhập %' : 'Chuyển thanh kéo (Số câu)'}
+                      </button>
+                      <button
+                        data-testid="aigen-config-default-bloom-preset-btn"
+                        type="button"
+                        onClick={() =>
+                          onDefaultBloomRatioChange({ nhanBiet: 30, thongHieu: 40, vanDung: 20, phanTich: 10 })
+                        }
+                        className="text-[11px] font-bold text-slate-600 hover:text-[#008689] hover:underline cursor-pointer"
+                      >
+                        Chuẩn 30/40/20/10
+                      </button>
+                    </div>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    {[
-                      { k: 'nhanBiet' as const, label: 'Nhận biết (%)' },
-                      { k: 'thongHieu' as const, label: 'Thông hiểu (%)' },
-                      { k: 'vanDung' as const, label: 'Vận dụng (%)' },
-                      { k: 'phanTich' as const, label: 'Phân tích (%)' },
-                    ].map(({ k, label }) => (
-                      <div key={k} className="bg-white border border-slate-200 rounded-xl p-2">
-                        <label className="block text-[10px] font-semibold text-slate-500 mb-1">{label}</label>
-                        <input
-                          data-testid={`aigen-config-default-bloom-${k.toLowerCase()}-input`}
-                          type="number"
-                          min={0}
-                          max={100}
-                          step={5}
-                          value={defaultBloomRatio[k]}
-                          onChange={(e) =>
-                            onDefaultBloomRatioChange({
-                              ...defaultBloomRatio,
-                              [k]: Math.max(0, Math.min(100, Number(e.target.value) || 0)),
-                            })
-                          }
-                          className="w-full px-2 py-1 rounded-lg border border-slate-300 text-xs font-mono font-bold text-slate-900 focus:outline-none focus:border-[#008689]"
-                        />
+
+                  {blueprintBloomInputMode === 'slider' ? (
+                    <div className="bg-white border border-slate-200/90 rounded-xl p-3 space-y-2.5">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2.5">
+                        {[
+                          { key: 'nhanBiet' as const, label: 'Mức 1: Nhận biết', accent: 'accent-sky-500', badge: 'bg-sky-50 text-sky-700 border-sky-200' },
+                          { key: 'thongHieu' as const, label: 'Mức 2: Thông hiểu', accent: 'accent-teal-600', badge: 'bg-teal-50 text-[#008689] border-teal-200' },
+                          { key: 'vanDung' as const, label: 'Mức 3: Vận dụng', accent: 'accent-amber-500', badge: 'bg-amber-50 text-amber-700 border-amber-200' },
+                          { key: 'phanTich' as const, label: 'Mức 4: Phân tích', accent: 'accent-indigo-600', badge: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+                        ].map(({ key, label, accent, badge }) => (
+                          <div key={key} className="space-y-1">
+                            <div className="flex justify-between items-center text-[11px]">
+                              <span className="font-semibold text-slate-700">{label}</span>
+                              <span className={`font-mono font-bold px-2 py-0.2 rounded-md border ${badge}`}>
+                                {sliderCounts[key]} câu ({defaultBloomRatio[key]}%)
+                              </span>
+                            </div>
+                            <input
+                              data-testid={`aigen-config-blueprint-bloom-${key.toLowerCase()}-slider`}
+                              type="range"
+                              min="0"
+                              max={Math.max(10, blueprintTotal || 40)}
+                              value={sliderCounts[key]}
+                              onChange={(e) => {
+                                const val = Math.max(0, parseInt(e.target.value, 10) || 0);
+                                applyCountsToDefaultRatio({ ...sliderCounts, [key]: val });
+                              }}
+                              className={`w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer ${accent}`}
+                            />
+                          </div>
+                        ))}
                       </div>
-                    ))}
-                  </div>
-                  <div className="text-[11px] text-slate-600 flex items-center justify-between gap-2 flex-wrap pt-1">
+                      {(() => {
+                        const sliderSum =
+                          sliderCounts.nhanBiet + sliderCounts.thongHieu + sliderCounts.vanDung + sliderCounts.phanTich;
+                        if (blueprintTotal > 0 && sliderSum !== blueprintTotal) {
+                          return (
+                            <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-100 text-[11px] text-amber-700">
+                              <span>
+                                Tổng thanh kéo đang là <strong>{sliderSum}/{blueprintTotal}</strong> câu (AI tự quy đổi theo đúng tỷ lệ % cho {blueprintTotal} câu).
+                              </span>
+                              <button
+                                data-testid="aigen-config-blueprint-bloom-fit-btn"
+                                type="button"
+                                onClick={() =>
+                                  setSliderCounts({
+                                    nhanBiet: aggregateBlueprintBloom.counts.nhanBiet,
+                                    thongHieu: aggregateBlueprintBloom.counts.thongHieu,
+                                    vanDung: aggregateBlueprintBloom.counts.vanDung,
+                                    phanTich: aggregateBlueprintBloom.counts.phanTich,
+                                  })
+                                }
+                                className="px-2 py-0.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 font-bold shrink-0 cursor-pointer"
+                              >
+                                Khớp {blueprintTotal} câu
+                              </button>
+                            </div>
+                          );
+                        }
+                        return null;
+                      })()}
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {[
+                        { k: 'nhanBiet' as const, label: 'Nhận biết (%)' },
+                        { k: 'thongHieu' as const, label: 'Thông hiểu (%)' },
+                        { k: 'vanDung' as const, label: 'Vận dụng (%)' },
+                        { k: 'phanTich' as const, label: 'Phân tích (%)' },
+                      ].map(({ k, label }) => (
+                        <div key={k} className="bg-white border border-slate-200 rounded-xl p-2">
+                          <label className="block text-[10px] font-semibold text-slate-500 mb-1">{label}</label>
+                          <input
+                            data-testid={`aigen-config-default-bloom-${k.toLowerCase()}-input`}
+                            type="number"
+                            min={0}
+                            max={100}
+                            step={5}
+                            value={defaultBloomRatio[k]}
+                            onChange={(e) =>
+                              onDefaultBloomRatioChange({
+                                ...defaultBloomRatio,
+                                [k]: Math.max(0, Math.min(100, Number(e.target.value) || 0)),
+                              })
+                            }
+                            className="w-full px-2 py-1 rounded-lg border border-slate-300 text-xs font-mono font-bold text-slate-900 focus:outline-none focus:border-[#008689]"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="text-[11px] text-slate-600 flex items-center justify-between gap-2 flex-wrap pt-0.5">
                     <span>
                       Tổng hợp Bloom thực tế toàn đề ({aggregateBlueprintBloom.total} câu):
                     </span>

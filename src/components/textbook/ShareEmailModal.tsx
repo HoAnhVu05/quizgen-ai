@@ -1,8 +1,28 @@
-import React, { useEffect, useState } from 'react';
-import { Mail, X, FileText, Send, Users, MessageSquare, ShieldCheck, Loader2 } from 'lucide-react';
+import React, { useEffect, useState, useMemo } from 'react';
+import {
+  Mail,
+  X,
+  FileText,
+  Send,
+  Users,
+  MessageSquare,
+  ShieldCheck,
+  Loader2,
+  Search,
+  Check,
+  Plus,
+  BookOpen,
+  HelpCircle,
+  Tag,
+} from 'lucide-react';
 import { TextbookFile, UserProfile } from '../../types';
 import apiClient from '../../services/apiClient';
-import { serializeForServer, ForumPost } from '../forum/forumTypesAndData';
+import {
+  serializeForServer,
+  ForumPost,
+  getCleanChatName,
+  removeVietnameseTones,
+} from '../forum/forumTypesAndData';
 import { normalizeVietnameseLegacyFont } from '../../utils/vietnameseFontUtils';
 
 export interface ShareEmailModalProps {
@@ -34,41 +54,93 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
   const [attachFile, setAttachFile] = useState(false);
   const [isSending, setIsSending] = useState(false);
 
-  // Q-Group state
-  const [qgroups, setQgroups] = useState<Array<{ id: string; name: string; department?: string }>>([]);
+  // Q-Group / Bạn bè picker state (đồng bộ chuẩn UI hệ thống)
+  const [qgroups, setQgroups] = useState<any[]>([]);
   const [selectedGroupId, setSelectedGroupId] = useState('');
+  const [qgroupSearch, setQgroupSearch] = useState('');
+  const [qgroupFilter, setQgroupFilter] = useState<'all' | 'groups' | 'direct'>('all');
   const [qgroupNote, setQgroupNote] = useState('');
 
-  // Forum state
+  // Forum composer state
+  const [forumCategory, setForumCategory] = useState<'textbook' | 'qa' | 'exam'>('textbook');
   const [forumTitle, setForumTitle] = useState('');
   const [forumContent, setForumContent] = useState('');
+  const [forumTags, setForumTags] = useState<string[]>(['Giáo trình', 'Học liệu']);
+  const [forumTagInput, setForumTagInput] = useState('');
 
   const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api/v1';
+  const myName = currentUser?.fullName || 'Giảng viên';
+  const myEmail = (currentUser?.email || '').trim().toLowerCase();
 
   useEffect(() => {
     if (!isOpen || !selectedBook) return;
+    const cleanName = normalizeVietnameseLegacyFont(selectedBook.name);
     setShareChannel('email');
     setAttachFile(false);
-    setForumTitle(`Chia sẻ giáo trình: ${normalizeVietnameseLegacyFont(selectedBook.name)}`);
+    setQgroupSearch('');
+    setQgroupFilter('all');
+    setForumCategory('textbook');
+    setForumTitle(`Chia sẻ giáo trình: ${cleanName}`);
     setForumContent(
-      `Thân gửi Quý Thầy/Cô tài liệu "${normalizeVietnameseLegacyFont(selectedBook.name)}" (${selectedBook.totalPages} trang, ${selectedBook.chaptersCount} chương) để tham khảo giảng dạy và biên soạn đề thi.`
+      `Thân gửi Quý Thầy/Cô giáo trình "${cleanName}" (${selectedBook.totalPages} trang, ${selectedBook.chaptersCount} chương) để tham khảo giảng dạy và biên soạn đề thi.`
     );
-    setQgroupNote(`Chia sẻ tài liệu giáo trình: ${normalizeVietnameseLegacyFont(selectedBook.name)}`);
+    setForumTags(['Giáo trình', 'Học liệu']);
+    setForumTagInput('');
+    setQgroupNote(`Chia sẻ tài liệu giáo trình: ${cleanName}`);
 
-    const emailQuery = currentUser?.email ? `?email=${encodeURIComponent(currentUser.email)}` : '';
+    let localGroups: any[] = [];
+    try {
+      const storageKey = myEmail ? `quizgen_qgroups_${myEmail}` : 'quizgen_qgroups';
+      const rawLocal = localStorage.getItem(storageKey) || localStorage.getItem('quizgen_qgroups');
+      if (rawLocal) {
+        const parsed = JSON.parse(rawLocal);
+        if (Array.isArray(parsed) && parsed.length > 0) localGroups = parsed;
+      }
+    } catch {}
+    if (localGroups.length > 0) {
+      setQgroups(localGroups);
+      setSelectedGroupId(String(localGroups[0]?.id || ''));
+    }
+
+    const emailQuery = myEmail ? `?email=${encodeURIComponent(myEmail)}` : '';
     apiClient
       .fetch(`${API_BASE}/documents/qgroups${emailQuery}`)
       .then((r) => (r.ok ? r.json() : []))
       .then((list) => {
-        if (Array.isArray(list)) {
-          setQgroups(list.map((g: any) => ({ id: String(g.id), name: String(g.name || 'Nhóm'), department: g.department })));
-          if (list[0]?.id) setSelectedGroupId(String(list[0].id));
+        const arr = Array.isArray(list) ? list : list?.groups;
+        if (Array.isArray(arr) && arr.length > 0) {
+          setQgroups(arr);
+          if (!selectedGroupId && arr[0]?.id) setSelectedGroupId(String(arr[0].id));
         }
       })
       .catch(() => {});
-  }, [isOpen, selectedBook, currentUser?.email, API_BASE]);
+  }, [isOpen, selectedBook, myEmail, API_BASE]);
+
+  const filteredRecipients = useMemo(() => {
+    return qgroups.filter((g) => {
+      const isDm = Boolean(g.isDirect || g.type === 'direct');
+      if (qgroupFilter === 'groups' && isDm) return false;
+      if (qgroupFilter === 'direct' && !isDm) return false;
+      if (!qgroupSearch.trim()) return true;
+      const cleanLabel = getCleanChatName(g, myName, myEmail);
+      const emailHint = String(g.directPartnerEmail || '');
+      const qNorm = removeVietnameseTones(qgroupSearch);
+      return (
+        removeVietnameseTones(cleanLabel).includes(qNorm) ||
+        emailHint.toLowerCase().includes(qgroupSearch.trim().toLowerCase())
+      );
+    });
+  }, [qgroups, qgroupFilter, qgroupSearch, myName, myEmail]);
 
   if (!isOpen || !selectedBook) return null;
+
+  const handleAddForumTag = () => {
+    const clean = forumTagInput.trim().replace(/^#/, '').replace(/\s+/g, '_');
+    if (clean && !forumTags.includes(clean)) {
+      setForumTags([...forumTags, clean]);
+      setForumTagInput('');
+    }
+  };
 
   const handleChannelSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -86,7 +158,7 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
 
     if (shareChannel === 'qgroup') {
       if (!selectedGroupId) {
-        onShowToast?.('warning', 'Chưa chọn nhóm Q-Group', 'Vui lòng chọn hội nhóm hoặc cuộc trò chuyện Q-Group.');
+        onShowToast?.('warning', 'Chưa chọn người nhận', 'Vui lòng chọn hội nhóm hoặc đồng nghiệp để gửi.');
         return;
       }
       setIsSending(true);
@@ -117,7 +189,8 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
         });
         if (!res.ok) throw new Error('Không gửi được tin nhắn vào Q-Group.');
         const targetGroup = qgroups.find((g) => g.id === selectedGroupId);
-        onShowToast?.('success', 'Đã gửi vào Q-Group', `Giáo trình "${selectedBook.name}" đã được gửi vào "${targetGroup?.name || 'nhóm Q-Group'}".`);
+        const targetName = targetGroup ? getCleanChatName(targetGroup, myName, myEmail) : 'nhóm Q-Group';
+        onShowToast?.('success', 'Đã gửi thành công', `Giáo trình "${selectedBook.name}" đã được gửi tới "${targetName}".`);
         onClose();
       } catch (err: any) {
         onShowToast?.('error', 'Lỗi chia sẻ Q-Group', err?.message || 'Vui lòng thử lại.');
@@ -140,8 +213,8 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
           authorRole: currentUser?.role || 'Giảng viên',
           department: currentUser?.department || 'Khoa Công nghệ Thông tin',
           createdAt: new Date().toISOString(),
-          category: 'textbook',
-          tags: ['Giáo trình', 'Học liệu'],
+          category: forumCategory,
+          tags: forumTags.length > 0 ? forumTags : ['Giáo trình'],
           content: forumContent.trim(),
           attachmentFileName: selectedBook.name,
           attachmentFileSize: selectedBook.size,
@@ -155,7 +228,7 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
           body: JSON.stringify(serializeForServer(newPost)),
         });
         if (!res.ok) throw new Error('Không thể đăng bài lên Diễn đàn.');
-        onShowToast?.('success', 'Đã đăng lên Diễn đàn', `Giáo trình "${selectedBook.name}" đã được chia sẻ trong mục Học liệu của Diễn đàn.`);
+        onShowToast?.('success', 'Đã đăng lên Diễn đàn', `Bài viết "${newPost.title}" kèm giáo trình đã được đăng tải.`);
         onClose();
       } catch (err: any) {
         onShowToast?.('error', 'Lỗi đăng Diễn đàn', err?.message || 'Vui lòng thử lại.');
@@ -166,68 +239,78 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
   };
 
   return (
-    <div data-testid="textbook-share-email-modal" data-doc-id={selectedBook.id} className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-white w-full max-w-lg rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col p-6 space-y-4">
-        <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+    <div
+      data-testid="textbook-share-email-modal"
+      data-doc-id={selectedBook.id}
+      className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4"
+      onClick={onClose}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white w-full max-w-xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]"
+      >
+        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70 shrink-0">
           <div className="flex items-center gap-2">
             <Send className="w-5 h-5 text-[#008689]" />
             <h3 className="font-extrabold text-slate-900 text-sm">Chia Sẻ Giáo Trình Đa Kênh</h3>
           </div>
-          <button data-testid="textbook-share-email-close-btn" onClick={onClose} className="text-slate-400 hover:text-slate-700 cursor-pointer">
+          <button data-testid="textbook-share-email-close-btn" type="button" onClick={onClose} className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer">
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-3 bg-teal-50/60 rounded-2xl border border-teal-100 text-xs flex items-center gap-2.5">
-          <FileText className="w-4 h-4 text-[#008689] shrink-0" />
-          <div className="truncate flex-1">
-            <strong className="text-slate-900 block truncate">{normalizeVietnameseLegacyFont(selectedBook.name)}</strong>
-            <span className="text-[10px] text-slate-500 font-mono">
-              {selectedBook.size} • {selectedBook.totalPages} trang • {selectedBook.isShared ? 'Thư viện dùng chung' : 'Giáo trình cá nhân'}
-            </span>
+        <form onSubmit={handleChannelSubmit} className="p-6 space-y-4 overflow-y-auto flex-1 text-xs">
+          {/* Selected Textbook Banner */}
+          <div className="p-3 bg-teal-50/60 rounded-2xl border border-teal-100 flex items-center gap-2.5">
+            <FileText className="w-4 h-4 text-[#008689] shrink-0" />
+            <div className="truncate flex-1">
+              <strong className="text-slate-900 block truncate">{normalizeVietnameseLegacyFont(selectedBook.name)}</strong>
+              <span className="text-[10px] text-slate-500 font-mono">
+                {selectedBook.size} • {selectedBook.totalPages} trang • {selectedBook.isShared ? 'Thư viện dùng chung' : 'Giáo trình cá nhân'}
+              </span>
+            </div>
           </div>
-        </div>
 
-        {/* Channel Tabs */}
-        <div className="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs">
-          <button
-            data-testid="textbook-share-tab-email-btn"
-            type="button"
-            onClick={() => setShareChannel('email')}
-            className={`py-1.5 px-2 rounded-lg font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-              shareChannel === 'email' ? 'bg-white text-[#008689] shadow-xs' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Mail className="w-3.5 h-3.5" />
-            <span>Email SMTP</span>
-          </button>
-          <button
-            data-testid="textbook-share-tab-qgroup-btn"
-            type="button"
-            onClick={() => setShareChannel('qgroup')}
-            className={`py-1.5 px-2 rounded-lg font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-              shareChannel === 'qgroup' ? 'bg-white text-[#008689] shadow-xs' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Users className="w-3.5 h-3.5" />
-            <span>Q-Group</span>
-          </button>
-          <button
-            data-testid="textbook-share-tab-forum-btn"
-            type="button"
-            onClick={() => setShareChannel('forum')}
-            className={`py-1.5 px-2 rounded-lg font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-              shareChannel === 'forum' ? 'bg-white text-[#008689] shadow-xs' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <MessageSquare className="w-3.5 h-3.5" />
-            <span>Diễn đàn</span>
-          </button>
-        </div>
+          {/* Channel Switcher */}
+          <div className="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
+            <button
+              data-testid="textbook-share-tab-email-btn"
+              type="button"
+              onClick={() => setShareChannel('email')}
+              className={`py-2 px-2 rounded-lg font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                shareChannel === 'email' ? 'bg-white text-[#008689] shadow-xs' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Mail className="w-3.5 h-3.5" />
+              <span>Email SMTP</span>
+            </button>
+            <button
+              data-testid="textbook-share-tab-qgroup-btn"
+              type="button"
+              onClick={() => setShareChannel('qgroup')}
+              className={`py-2 px-2 rounded-lg font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                shareChannel === 'qgroup' ? 'bg-white text-[#008689] shadow-xs' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5" />
+              <span>Q-Group / Bạn bè</span>
+            </button>
+            <button
+              data-testid="textbook-share-tab-forum-btn"
+              type="button"
+              onClick={() => setShareChannel('forum')}
+              className={`py-2 px-2 rounded-lg font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                shareChannel === 'forum' ? 'bg-white text-[#008689] shadow-xs' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <MessageSquare className="w-3.5 h-3.5" />
+              <span>Diễn đàn</span>
+            </button>
+          </div>
 
-        <form onSubmit={handleChannelSubmit} className="space-y-3 text-xs">
+          {/* Kênh 1: Email SMTP */}
           {shareChannel === 'email' && (
-            <>
+            <div className="space-y-3">
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Email giảng viên đồng nghiệp *</label>
                 <input
@@ -248,8 +331,8 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
                   value={shareEmailMessage}
                   onChange={(e) => setShareEmailMessage(e.target.value)}
                   placeholder="Gửi Thầy/Cô giáo trình để tham khảo sinh đề thi giữa kỳ..."
-                  rows={2}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-[#008689] resize-none"
+                  rows={3}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-[#008689] resize-y"
                 />
               </div>
 
@@ -272,42 +355,151 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
                   <span>Đính kèm tệp giáo trình gốc (chỉ áp dụng cho file cá nhân ≤ 10 MB)</span>
                 </label>
               )}
-            </>
+            </div>
           )}
 
+          {/* Kênh 2: Q-Group / Bạn bè (System Card Picker + Search) */}
           {shareChannel === 'qgroup' && (
-            <>
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Chọn Hội nhóm / Chat Q-Group *</label>
-                <select
-                  data-testid="textbook-share-qgroup-select"
-                  value={selectedGroupId}
-                  onChange={(e) => setSelectedGroupId(e.target.value)}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-[#008689]"
-                >
-                  {qgroups.length === 0 && <option value="">Chưa có nhóm Q-Group nào</option>}
-                  {qgroups.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.name} {g.department ? `(${g.department})` : ''}
-                    </option>
-                  ))}
-                </select>
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <label className="font-bold text-slate-700">Chọn Hội nhóm hoặc Bạn bè nhận giáo trình:</label>
+                <span className="text-[11px] text-slate-400 font-mono">{filteredRecipients.length} cuộc trò chuyện</span>
               </div>
+
+              {/* Filter tabs + Search */}
+              <div className="flex flex-col sm:flex-row gap-2">
+                <div className="flex bg-slate-100 p-0.5 rounded-xl border border-slate-200 text-[11px] font-bold shrink-0">
+                  {[
+                    { id: 'all' as const, label: 'Tất cả', testId: 'textbook-share-qgroup-filter-all-btn' },
+                    { id: 'groups' as const, label: 'Hội nhóm', testId: 'textbook-share-qgroup-filter-groups-btn' },
+                    { id: 'direct' as const, label: 'Bạn bè', testId: 'textbook-share-qgroup-filter-direct-btn' },
+                  ].map((f) => (
+                    <button
+                      key={f.id}
+                      data-testid={f.testId}
+                      type="button"
+                      onClick={() => setQgroupFilter(f.id)}
+                      className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                        qgroupFilter === f.id ? 'bg-white text-[#008689] shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="relative flex-1">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    data-testid="textbook-share-qgroup-search-input"
+                    type="text"
+                    value={qgroupSearch}
+                    onChange={(e) => setQgroupSearch(e.target.value)}
+                    placeholder="Tìm tên đồng nghiệp, email hoặc tên nhóm..."
+                    className="w-full pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-[#008689] text-xs"
+                  />
+                </div>
+              </div>
+
+              {/* Custom Scrollable System List */}
+              <div className="max-h-48 overflow-y-auto space-y-1.5 border border-slate-200 rounded-2xl p-2 bg-slate-50/50">
+                {filteredRecipients.length === 0 ? (
+                  <p className="text-center text-slate-400 py-4 text-[11px]">
+                    Không tìm thấy nhóm hoặc đồng nghiệp phù hợp.
+                  </p>
+                ) : (
+                  filteredRecipients.map((g) => {
+                    const isSel = selectedGroupId === String(g.id);
+                    const cleanLabel = getCleanChatName(g, myName, myEmail);
+                    const isDm = Boolean(g.isDirect || g.type === 'direct');
+
+                    return (
+                      <div
+                        key={g.id}
+                        data-testid="textbook-share-qgroup-recipient-item"
+                        data-group-id={g.id}
+                        data-partner-email={(g.directPartnerEmail || '').toLowerCase()}
+                        onClick={() => setSelectedGroupId(String(g.id))}
+                        className={`p-2.5 rounded-xl cursor-pointer flex items-center justify-between transition-all border ${
+                          isSel
+                            ? 'bg-[#008689] text-white border-[#008689] shadow-xs'
+                            : 'bg-white border-slate-200/80 hover:border-teal-300 hover:bg-teal-50/40 text-slate-700'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div
+                            className={`w-7 h-7 rounded-lg font-bold text-[10px] flex items-center justify-center shrink-0 ${
+                              isSel
+                                ? 'bg-white/20 text-white'
+                                : isDm
+                                ? 'bg-indigo-100 text-indigo-700'
+                                : 'bg-teal-100 text-[#008689]'
+                            }`}
+                          >
+                            {isDm ? cleanLabel.slice(0, 2).toUpperCase() : '#'}
+                          </div>
+                          <div className="min-w-0">
+                            <span className="font-bold truncate block text-xs">{cleanLabel}</span>
+                            <span className={`text-[10px] ${isSel ? 'text-teal-100' : 'text-slate-400'}`}>
+                              {isDm
+                                ? `Tin nhắn riêng 1-1${g.directPartnerEmail ? ` • ${g.directPartnerEmail}` : ''}`
+                                : `${g.memberCount || (Array.isArray(g.members) ? g.members.length : 2)} thành viên${g.department ? ` • ${g.department}` : ''}`}
+                            </span>
+                          </div>
+                        </div>
+                        {isSel && <Check className="w-4 h-4 text-white shrink-0" />}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Lời nhắn gửi nhóm</label>
+                <label className="block font-bold text-slate-700 mb-1">Lời nhắn gửi kèm</label>
                 <textarea
                   data-testid="textbook-share-qgroup-message-input"
                   value={qgroupNote}
                   onChange={(e) => setQgroupNote(e.target.value)}
                   rows={2}
+                  placeholder="Ghi chú kèm tài liệu gửi vào nhóm..."
                   className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-[#008689] resize-none"
                 />
               </div>
-            </>
+            </div>
           )}
 
+          {/* Kênh 3: Đăng lên Diễn đàn Học thuật (Rich Composer) */}
           {shareChannel === 'forum' && (
-            <>
+            <div className="space-y-3">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Chuyên mục bài đăng:</label>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {[
+                    { id: 'textbook' as const, label: 'Học liệu / Giáo trình', icon: BookOpen },
+                    { id: 'exam' as const, label: 'Đề thi & Ma trận', icon: FileText },
+                    { id: 'qa' as const, label: 'Thảo luận & Hỏi đáp', icon: HelpCircle },
+                  ].map((cat) => {
+                    const IconC = cat.icon;
+                    return (
+                      <button
+                        key={cat.id}
+                        data-testid={`textbook-share-forum-cat-${cat.id}-btn`}
+                        type="button"
+                        onClick={() => setForumCategory(cat.id)}
+                        className={`px-2.5 py-2 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                          forumCategory === cat.id
+                            ? 'bg-teal-50 text-[#008689] border-[#008689] shadow-2xs'
+                            : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                        }`}
+                      >
+                        <IconC className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{cat.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Tiêu đề bài đăng Diễn đàn *</label>
                 <input
@@ -316,23 +508,75 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
                   required
                   value={forumTitle}
                   onChange={(e) => setForumTitle(e.target.value)}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-[#008689]"
+                  placeholder="Nhập tiêu đề bài chia sẻ giáo trình..."
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-[#008689] font-semibold"
                 />
               </div>
+
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Nội dung giới thiệu học liệu</label>
+                <label className="block font-bold text-slate-700 mb-1">Nội dung giới thiệu &amp; mô tả chi tiết *</label>
                 <textarea
                   data-testid="textbook-share-forum-content-input"
+                  required
                   value={forumContent}
                   onChange={(e) => setForumContent(e.target.value)}
-                  rows={3}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-[#008689] resize-none"
+                  rows={5}
+                  placeholder="Giới thiệu phạm vi chương mục, đối tượng môn học, lưu ý khi sử dụng giáo trình để sinh đề..."
+                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-[#008689] resize-y leading-relaxed"
                 />
               </div>
-            </>
+
+              <div className="space-y-1.5">
+                <label className="block font-bold text-slate-700">Thẻ gắn kèm (Tags):</label>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {forumTags.map((tg) => (
+                    <span
+                      key={tg}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-teal-50 text-[#008689] border border-teal-200 text-[11px] font-semibold"
+                    >
+                      <Tag className="w-2.5 h-2.5" />
+                      <span>#{tg}</span>
+                      <button
+                        type="button"
+                        data-testid={`textbook-share-forum-tag-remove-${tg}-btn`}
+                        onClick={() => setForumTags(forumTags.filter((t) => t !== tg))}
+                        className="hover:text-rose-600 cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </span>
+                  ))}
+                  <div className="flex items-center gap-1">
+                    <input
+                      data-testid="textbook-share-forum-tag-input"
+                      type="text"
+                      value={forumTagInput}
+                      onChange={(e) => setForumTagInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddForumTag();
+                        }
+                      }}
+                      placeholder="Thêm tag..."
+                      className="w-28 px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 text-[11px] focus:outline-none focus:border-[#008689]"
+                    />
+                    <button
+                      data-testid="textbook-share-forum-tag-add-btn"
+                      type="button"
+                      onClick={handleAddForumTag}
+                      className="p-1 rounded-lg bg-slate-100 hover:bg-teal-50 text-slate-600 hover:text-[#008689] border border-slate-200 cursor-pointer"
+                      title="Thêm thẻ"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
           )}
 
-          <div className="pt-2 flex justify-end gap-2">
+          <div className="pt-3 border-t border-slate-100 flex justify-end gap-2">
             <button
               data-testid="textbook-share-email-cancel-btn"
               type="button"
@@ -344,7 +588,7 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
             <button
               data-testid="textbook-share-email-submit-btn"
               type="submit"
-              disabled={isSending}
+              disabled={isSending || (shareChannel === 'qgroup' && !selectedGroupId)}
               className="px-4 py-2 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white font-bold shadow-xs flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
             >
               {isSending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
@@ -352,7 +596,7 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
                 {shareChannel === 'email'
                   ? 'Gửi Email Ngay'
                   : shareChannel === 'qgroup'
-                  ? 'Gửi vào Q-Group'
+                  ? 'Gửi tới người nhận'
                   : 'Đăng lên Diễn đàn'}
               </span>
             </button>
