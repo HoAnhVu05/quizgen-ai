@@ -278,7 +278,10 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
   });
 
   const activeQuestion =
-    questions.find((q) => q.id === selectedId) || filteredQuestions[0] || questions[0];
+    filteredQuestions.find((q) => q.id === selectedId) ||
+    filteredQuestions[0] ||
+    questions.find((q) => q.id === selectedId) ||
+    questions[0];
 
   useEffect(() => {
     if (activeQuestion) {

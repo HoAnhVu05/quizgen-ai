@@ -1344,7 +1344,9 @@ const AppContent: React.FC = () => {
     if (uid) {
       localStorage.removeItem(`quizgen_pending_review_questions_${uid}`);
       sessionStorage.removeItem(`quizgen_pending_review_questions_${uid}`);
+      localStorage.removeItem(`quizgen_active_exam_meta_${uid}`);
     }
+    localStorage.removeItem('quizgen_active_exam_meta_guest');
     localStorage.removeItem('quizgen_token');
     localStorage.removeItem('quizgen_auth_token');
     localStorage.removeItem('quizgen_user');

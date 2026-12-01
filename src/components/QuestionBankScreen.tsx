@@ -69,7 +69,15 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
   }, [searchQuery, selectedSubject, selectedBloom]);
 
   // Exam Paper Configuration for the Lecturer
-  const [examTitle, setExamTitle] = useState('ĐỀ KIỂM TRA GIỮA KỲ / KẾT THÚC HỌC PHẦN');
+  const activeExamMetaKey = `quizgen_active_exam_meta_${currentUser?.id || 'guest'}`;
+  const [examTitle, setExamTitle] = useState(() => {
+    try {
+      const raw = localStorage.getItem(activeExamMetaKey);
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (parsed?.examTitle) return String(parsed.examTitle);
+    } catch {}
+    return 'ĐỀ KIỂM TRA GIỮA KỲ / KẾT THÚC HỌC PHẦN';
+  });
   const [universityName, setUniversityName] = useState<string>(
     currentUser?.university || 'TRƯỜNG ĐẠI HỌC GIAO THÔNG VẬN TẢI TP.HCM (UTH)'
   );
@@ -77,12 +85,24 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
     currentUser?.faculty || currentUser?.department || 'KHOA CÔNG NGHỆ THÔNG TIN'
   );
   const [subjectName, setSubjectName] = useState<string>(() => {
+    try {
+      const raw = localStorage.getItem(activeExamMetaKey);
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (parsed?.subjectName) return String(parsed.subjectName);
+    } catch {}
     if (questions.length > 0 && questions[0]?.textbookName) {
       return questions[0].textbookName.replace(/\.[^/.]+$/, '');
     }
     return '';
   });
-  const [examDuration, setExamDuration] = useState<number>(60);
+  const [examDuration, setExamDuration] = useState<number>(() => {
+    try {
+      const raw = localStorage.getItem(activeExamMetaKey);
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (parsed?.examDuration && Number(parsed.examDuration) > 0) return Number(parsed.examDuration);
+    } catch {}
+    return 60;
+  });
   const [examCodeCount, setExamCodeCount] = useState<number>(4);
   const availableCodes = useMemo(() => {
     const count = Math.max(1, Math.min(8, examCodeCount));
@@ -294,6 +314,27 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
     }
   }, [selectedSubject]);
 
+  // Tự động khôi phục bộ câu hỏi của đúng user nếu F5 trực tiếp tại Bước 4
+  useEffect(() => {
+    if ((!questions || questions.length === 0) && !internalLoadedQuestions && onLoadQuestions && currentUser?.id) {
+      try {
+        const uid = currentUser.id;
+        const pendingKey = `quizgen_pending_review_questions_${uid}`;
+        const questionsKey = `quizgen_questions_${uid}`;
+        const savedStr =
+          localStorage.getItem(questionsKey) ||
+          localStorage.getItem(pendingKey) ||
+          sessionStorage.getItem(pendingKey);
+        if (savedStr) {
+          const loaded = JSON.parse(savedStr);
+          if (Array.isArray(loaded) && loaded.length > 0) {
+            onLoadQuestions(loaded);
+          }
+        }
+      } catch {}
+    }
+  }, [questions?.length, internalLoadedQuestions, onLoadQuestions, currentUser?.id]);
+
   const activeQuestionsPool =
     internalLoadedQuestions && internalLoadedQuestions.length > 0
       ? internalLoadedQuestions
@@ -321,9 +362,9 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
   }, [filteredQuestions, currentDisplayPage, itemsPerPage]);
 
   const targetExamQuestions = useMemo(() => {
-    return selectedIds.length > 0
-      ? filteredQuestions.filter((q) => selectedIds.includes(q.id))
-      : filteredQuestions;
+    if (selectedIds.length === 0) return filteredQuestions;
+    const activeSelected = filteredQuestions.filter((q) => selectedIds.includes(q.id));
+    return activeSelected.length > 0 ? activeSelected : filteredQuestions;
   }, [filteredQuestions, selectedIds]);
 
   // Generate shuffled exam variants with dynamic codes (101..10N) and shuffled options
@@ -472,59 +513,60 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
   };
 
   const handleQuickEditQuestion = (questionId: string, updatedData: any) => {
-    setInternalLoadedQuestions((prev) => {
-      const base = prev || questions;
-      const updated = base.map((q) => {
-        if (q.id === questionId) {
-          if (typeof updatedData === 'string') {
-            return { ...q, question: updatedData };
-          }
-          let mergedOptions = q.options;
-          if (Array.isArray(updatedData.options)) {
-            const existingOpts = q.options || [];
-            // Preserve master option order when updating existing option texts
-            const updatedOpts = existingOpts
-              .filter((eo) => updatedData.options.some((uo: any) => uo.id === eo.id))
-              .map((eo) => {
-                const found = updatedData.options.find((uo: any) => uo.id === eo.id);
-                return found ? { ...eo, text: found.text } : eo;
-              });
-            // Append newly added options
-            updatedData.options.forEach((uo: any) => {
-              if (!updatedOpts.some((eo) => eo.id === uo.id)) {
-                updatedOpts.push({ id: uo.id, label: uo.label, text: uo.text });
-              }
+    const base =
+      internalLoadedQuestions && internalLoadedQuestions.length > 0
+        ? internalLoadedQuestions
+        : questions;
+    const updated = base.map((q) => {
+      if (q.id === questionId) {
+        if (typeof updatedData === 'string') {
+          return { ...q, question: updatedData };
+        }
+        let mergedOptions = q.options;
+        if (Array.isArray(updatedData.options)) {
+          const existingOpts = q.options || [];
+          // Preserve master option order when updating existing option texts
+          const updatedOpts = existingOpts
+            .filter((eo) => updatedData.options.some((uo: any) => uo.id === eo.id))
+            .map((eo) => {
+              const found = updatedData.options.find((uo: any) => uo.id === eo.id);
+              return found ? { ...eo, text: found.text } : eo;
             });
-            mergedOptions = updatedOpts.length > 0 ? updatedOpts : updatedData.options;
-          }
-          return {
-            ...q,
-            ...updatedData,
-            options: mergedOptions,
-          };
+          // Append newly added options
+          updatedData.options.forEach((uo: any) => {
+            if (!updatedOpts.some((eo) => eo.id === uo.id)) {
+              updatedOpts.push({ id: uo.id, label: uo.label, text: uo.text });
+            }
+          });
+          mergedOptions = updatedOpts.length > 0 ? updatedOpts : updatedData.options;
         }
-        if (
-          updatedData &&
-          typeof updatedData === 'object' &&
-          updatedData.passageData &&
-          q.passageData?.id &&
-          q.passageData.id === updatedData.passageData.id
-        ) {
-          return {
-            ...q,
-            passageData: {
-              ...q.passageData,
-              ...updatedData.passageData,
-            },
-          };
-        }
-        return q;
-      });
-      if (onLoadQuestions) {
-        onLoadQuestions(updated);
+        return {
+          ...q,
+          ...updatedData,
+          options: mergedOptions,
+        };
       }
-      return updated;
+      if (
+        updatedData &&
+        typeof updatedData === 'object' &&
+        updatedData.passageData &&
+        q.passageData?.id &&
+        q.passageData.id === updatedData.passageData.id
+      ) {
+        return {
+          ...q,
+          passageData: {
+            ...q.passageData,
+            ...updatedData.passageData,
+          },
+        };
+      }
+      return q;
     });
+    setInternalLoadedQuestions(updated);
+    if (onLoadQuestions) {
+      onLoadQuestions(updated);
+    }
     // Không tăng shuffleCounter để tránh làm xáo trộn thứ tự toàn bộ câu hỏi và đáp án khi người dùng bấm Lưu sửa nhanh
     onShowToast('success', 'Đã cập nhật câu hỏi', 'Nội dung câu hỏi, đáp án và giải thích đã được lưu thành công.');
   };
@@ -681,9 +723,11 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
           ? activeVariantQuestions
           : targetExamQuestions;
 
+      const exportHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (currentUser?.id) exportHeaders['X-User-Id'] = currentUser.id;
       const response = await apiClient.fetch(`${API_BASE}/exams/export`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: exportHeaders,
         body: JSON.stringify({
           format,
           examCode: activeExamCode,

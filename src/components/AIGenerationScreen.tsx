@@ -473,7 +473,7 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
         }
       }
     } catch {}
-  }, [API_BASE, currentUser?.id]);
+  }, [API_BASE, currentUser?.id, currentUser?.email]);
 
   // Khi currentUser thay đổi, nạp lại lịch sử sinh AI của đúng user đó
   useEffect(() => {
@@ -532,30 +532,37 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
   const fetchDocuments = useCallback(async () => {
     try {
       let myDocsList: any[] = [];
+      let myApiOk = false;
       try {
         const myRes = await apiClient.fetch(
-          `${API_BASE}/documents/documents?scope=my${currentUser?.id ? `&user_id=${currentUser.id}` : ''}`
+          `${API_BASE}/documents/documents?scope=my${currentUser?.id ? `&user_id=${currentUser.id}` : ''}${currentUser?.email ? `&email=${encodeURIComponent(currentUser.email)}` : ''}`
         );
         if (myRes.ok) {
           const payload = await myRes.json();
-          if (Array.isArray(payload)) myDocsList = payload;
+          if (Array.isArray(payload)) {
+            myDocsList = payload;
+            myApiOk = true;
+          }
         }
       } catch {}
 
       let localUploadedDocs: any[] = [];
-      try {
-        const userStorageKey = currentUser?.id
-          ? `quizgen_uploaded_documents_${currentUser.id}`
-          : 'quizgen_uploaded_documents';
-        const rawLocal = localStorage.getItem(userStorageKey);
-        if (rawLocal) {
-          localUploadedDocs = JSON.parse(rawLocal).filter(
-            (d: any) => d && d.id !== 'doc-kinh-te-vi-mo-2025' && d.id !== 'doc-tri-tue-nhan-tao-2026'
-          );
-        }
-      } catch {}
+      const userStorageKey = currentUser?.id
+        ? `quizgen_uploaded_documents_${currentUser.id}`
+        : 'quizgen_uploaded_documents';
+      if (!myApiOk) {
+        try {
+          const rawLocal = localStorage.getItem(userStorageKey);
+          if (rawLocal) {
+            localUploadedDocs = JSON.parse(rawLocal).filter(
+              (d: any) => d && d.id !== 'doc-kinh-te-vi-mo-2025' && d.id !== 'doc-tri-tue-nhan-tao-2026'
+            );
+          }
+        } catch {}
+      }
 
-      const allMy: DocumentItem[] = [...localUploadedDocs, ...myDocsList]
+      const rawMySource = myApiOk ? myDocsList : localUploadedDocs;
+      const allMy: DocumentItem[] = rawMySource
         .filter((item: any) => item && (item.status === 'ready' || !item.status))
         .map((item: any) => ({
           id: String(item.id),
@@ -568,6 +575,9 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
       const uniqueMy = allMy.filter(
         (doc, index, self) => index === self.findIndex((d) => d.id === doc.id)
       );
+      if (myApiOk) {
+        try { localStorage.setItem(userStorageKey, JSON.stringify(uniqueMy.slice(0, 20))); } catch {}
+      }
       setMyDocuments(uniqueMy);
 
       let sharedDocsList: any[] = [];
@@ -676,7 +686,7 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
         setSelectedChapters([]);
       }
     }
-  }, [API_BASE, currentUser?.id]);
+  }, [API_BASE, currentUser?.id, currentUser?.email]);
 
   useEffect(() => {
     void fetchDocuments();
@@ -853,13 +863,28 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
       return;
     }
 
+    const resolveMatchingChapter = (target: string, available: string[]): string | null => {
+      if (available.includes(target)) return target;
+      const lower = target.trim().toLowerCase();
+      if (!lower) return null;
+      return (
+        available.find((av) => {
+          const avLower = av.toLowerCase();
+          return avLower.includes(lower) || lower.includes(avLower);
+        }) || null
+      );
+    };
+
     const allAvailable = selectedBooks.flatMap(
       (bId) => chaptersByDocument[bId] || FALLBACK_CHAPTERS[bId] || []
     );
     if (allAvailable.length > 0) {
       setSelectedChapters((prev) => {
-        const stillValid = prev.filter((c) => allAvailable.includes(c));
-        return stillValid.length > 0 ? stillValid : [allAvailable[0]];
+        const resolved = prev
+          .map((c) => resolveMatchingChapter(c, allAvailable))
+          .filter((c): c is string => Boolean(c));
+        const uniqueResolved = Array.from(new Set(resolved));
+        return uniqueResolved.length > 0 ? uniqueResolved : [allAvailable[0]];
       });
     }
 
@@ -883,18 +908,21 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
           const detail = await res.json();
           const rawChapters = Array.isArray(detail?.chapters) ? detail.chapters.filter(Boolean) : [];
           const chapters = rawChapters.map((c: string) => normalizeVietnameseLegacyFont(c));
-          if (chapters.length > 0) {
-            setChaptersByDocument((prev) => ({ ...prev, [bId]: chapters }));
-            setSelectedChapters((prev) => Array.from(new Set([...prev, chapters[0]])));
-          } else {
-            const defaultCh = ['Toàn bộ nội dung tài liệu'];
-            setChaptersByDocument((prev) => ({ ...prev, [bId]: defaultCh }));
-            setSelectedChapters((prev) => Array.from(new Set([...prev, ...defaultCh])));
-          }
+          const resolvedList = chapters.length > 0 ? chapters : ['Toàn bộ nội dung tài liệu'];
+          setChaptersByDocument((prev) => ({ ...prev, [bId]: resolvedList }));
+          setSelectedChapters((prev) => {
+            const matched = prev
+              .map((c) => resolveMatchingChapter(c, resolvedList))
+              .filter((c): c is string => Boolean(c));
+            if (matched.length > 0) {
+              return Array.from(new Set([...prev.filter((c) => !resolveMatchingChapter(c, resolvedList)), ...matched]));
+            }
+            return prev.length > 0 ? prev : [resolvedList[0]];
+          });
         } catch {
           const defaultCh = ['Toàn bộ nội dung tài liệu'];
           setChaptersByDocument((prev) => ({ ...prev, [bId]: defaultCh }));
-          setSelectedChapters((prev) => Array.from(new Set([...prev, ...defaultCh])));
+          setSelectedChapters((prev) => (prev.length > 0 ? prev : [...defaultCh]));
         }
       };
 
@@ -1096,6 +1124,19 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
         status: 'success',
       };
       saveHistoryRecord(newRecord);
+      try {
+        const metaKey = `quizgen_active_exam_meta_${currentUser?.id || 'guest'}`;
+        localStorage.setItem(
+          metaKey,
+          JSON.stringify({
+            examTitle: isCustomBlueprint && blueprint?.title ? blueprint.title : 'ĐỀ KIỂM TRA GIỮA KỲ / KẾT THÚC HỌC PHẦN',
+            subjectName: isCustomBlueprint && blueprint?.subject && blueprint.subject !== 'Môn học'
+              ? blueprint.subject
+              : bookName.replace(/\.[^/.]+$/, ''),
+            examDuration: isCustomBlueprint && blueprint?.durationMinutes ? blueprint.durationMinutes : 60,
+          })
+        );
+      } catch {}
 
       setGenerationProgress(100);
 

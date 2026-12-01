@@ -884,6 +884,7 @@ def toggle_document_approve(
     }
 
 
+@app.post("/{document_id}/increment-usage")
 @app.post("/documents/{document_id}/increment-usage")
 def increment_document_usage(
     document_id: str,
