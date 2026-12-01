@@ -166,6 +166,10 @@ export function buildExamVariants(
         imageCaption: (q as any).imageCaption || (q as any).image_caption || q.imageCaption,
         imageWidthPct: Number((q as any).imageWidthPct ?? (q as any).image_width_pct ?? 60),
         imageAlign: ((q as any).imageAlign || (q as any).image_align || 'center') as 'left' | 'center' | 'right',
+        imageOffsetPct:
+          (q as any).imageOffsetPct !== undefined || (q as any).image_offset_pct !== undefined
+            ? Number((q as any).imageOffsetPct ?? (q as any).image_offset_pct)
+            : undefined,
         hasFormula: q.hasFormula,
         questionType: qType,
         shortAnswer: q.shortAnswer,

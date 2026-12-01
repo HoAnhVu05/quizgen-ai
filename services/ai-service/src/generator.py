@@ -52,14 +52,20 @@ try:
     from .prompts import BLOOM_SYSTEM_PROMPT, get_domain_system_prompt, detect_textbook_language
     from .quality_guard import (
         build_batch_context_slices,
+        escape_raw_json_latex,
         format_chunks_context,
+        repair_latex_control_chars,
+        repair_question_strings,
         run_ai_critic_pass,
     )
 except ImportError:
     from src.prompts import BLOOM_SYSTEM_PROMPT, get_domain_system_prompt, detect_textbook_language
     from src.quality_guard import (
         build_batch_context_slices,
+        escape_raw_json_latex,
         format_chunks_context,
+        repair_latex_control_chars,
+        repair_question_strings,
         run_ai_critic_pass,
     )
 
@@ -260,27 +266,36 @@ class QuestionGenerator:
             cleaned = cleaned[:-3]
         cleaned = cleaned.strip()
 
-        # 1. Thử giải mã tiêu chuẩn
-        try:
-            return json.loads(cleaned, strict=False)
-        except Exception:
-            pass
+        # 1. Escape trước các lệnh LaTeX (\tan, \frac, \beta, \right, \neq...) để json.loads KHÔNG nuốt thành TAB/FF/BS/CR/LF
+        pre_escaped = escape_raw_json_latex(cleaned)
+        for candidate in (pre_escaped, cleaned):
+            try:
+                parsed = json.loads(candidate, strict=False)
+                if isinstance(parsed, dict):
+                    return repair_question_strings(parsed)
+                if isinstance(parsed, list):
+                    return repair_question_strings({"questions": parsed})
+            except Exception:
+                pass
 
         # 2. Sử dụng thư viện json_repair chuyên dụng phục hồi JSON chứa LaTeX từ LLM
-        try:
-            import json_repair
-            repaired_obj = json_repair.loads(cleaned)
-            if isinstance(repaired_obj, dict):
-                return repaired_obj
-            elif isinstance(repaired_obj, list):
-                return {"questions": repaired_obj}
-        except Exception:
-            pass
+        for candidate in (pre_escaped, cleaned):
+            try:
+                import json_repair
+                repaired_obj = json_repair.loads(candidate)
+                if isinstance(repaired_obj, dict):
+                    return repair_question_strings(repaired_obj)
+                elif isinstance(repaired_obj, list):
+                    return repair_question_strings({"questions": repaired_obj})
+            except Exception:
+                pass
 
         # 3. Fallback: Escape các ký tự backslash của LaTeX chưa được nhân đôi
         try:
-            repaired = re.sub(r'\\(?!["\\/bfnrtu])', r'\\\\', cleaned)
-            return json.loads(repaired, strict=False)
+            repaired = escape_raw_json_latex(cleaned)
+            obj3 = json.loads(repaired, strict=False)
+            if isinstance(obj3, dict):
+                return repair_question_strings(obj3)
         except Exception:
             pass
 
@@ -289,11 +304,11 @@ class QuestionGenerator:
             m = re.search(r"(\{.*\})", cleaned, re.DOTALL)
             if m:
                 import json_repair
-                obj = json_repair.loads(m.group(1))
+                obj = json_repair.loads(escape_raw_json_latex(m.group(1)))
                 if isinstance(obj, dict):
-                    return obj
+                    return repair_question_strings(obj)
                 elif isinstance(obj, list):
-                    return {"questions": obj}
+                    return repair_question_strings({"questions": obj})
         except Exception:
             pass
 
@@ -1304,6 +1319,11 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
             else "chunk-1"
         )
         default_page = chunks[0].get("page_number") or chunks[0].get("pageNumber", 1) if chunks else 1
+        chunks_by_id: Dict[str, Dict[str, Any]] = {}
+        for c_item in (chunks or []):
+            c_key = str(c_item.get("chunk_id") or c_item.get("chunkId") or c_item.get("id") or "").strip()
+            if c_key:
+                chunks_by_id[c_key] = c_item
         assigned_image_urls = set()
 
         for idx, q in enumerate(raw_list):
@@ -1314,7 +1334,25 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
                 if raw_q_cid and str(raw_q_cid).strip().lower() not in ("none", "null", "")
                 else default_chunk_id
             )
-            page_num = q.get("page_number") or q.get("pageNumber") or default_page
+            matched_chunk = chunks_by_id.get(chunk_id) or (chunks[idx % len(chunks)] if chunks else None)
+            if matched_chunk:
+                m_cid = matched_chunk.get("chunk_id") or matched_chunk.get("chunkId") or matched_chunk.get("id")
+                if m_cid and chunk_id == default_chunk_id:
+                    chunk_id = str(m_cid)
+            page_num = (
+                q.get("page_number")
+                or q.get("pageNumber")
+                or (matched_chunk.get("page_number") or matched_chunk.get("pageNumber") if matched_chunk else None)
+                or default_page
+            )
+            raw_evidence = (
+                q.get("sourceEvidence")
+                or q.get("source_evidence")
+                or (matched_chunk.get("text") or matched_chunk.get("textSnippet") or matched_chunk.get("text_snippet") if matched_chunk else "")
+                or ""
+            )
+            clean_evidence = repair_latex_control_chars(str(raw_evidence).strip())
+            clean_evidence = re.sub(r"(?:\.\s*){5,}", " … ", clean_evidence)[:750].strip()
             bloom = q.get("bloom_level") or q.get("bloomLevel") or "Nhận biết"
             correct_id = q.get("correct_answer_id") or q.get("correctAnswerId") or "opt-a"
             conf = q.get("confidence_score") or q.get("confidenceScore") or 95
@@ -1492,9 +1530,14 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
 
             item = {
                 "id": q_id,
+                "documentId": document_id,
+                "document_id": document_id,
                 "sourceChunkId": chunk_id,
                 "source_chunk_id": chunk_id,
+                "sourceEvidence": clean_evidence,
+                "source_evidence": clean_evidence,
                 "pageNumber": page_num,
+                "page_number": page_num,
                 "textbookName": textbook_name or "Tài liệu học phần",
                 "textbook_name": textbook_name or "Tài liệu học phần",
                 "chapter": chapter_name,

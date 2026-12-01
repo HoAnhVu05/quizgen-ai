@@ -4804,11 +4804,11 @@
       "selector": "[data-testid=\"review-editor-img-size-reset-btn\"]",
       "file": "src/components/common/InteractiveExamImage.tsx"
     },
-    "review-editor-img-align-btn": {
+    "review-editor-img-pos-range-input": {
       "zone": "review.main",
-      "label": "Nút chọn căn lề ảnh minh họa (Trái / Giữa / Phải) ở thanh nổi Bước 3",
-      "type": "dynamic_item",
-      "selector": "[data-testid^=\"review-editor-img-align-\"]",
+      "label": "Thanh trượt chỉnh vị trí ngang ảnh (3 vạch Trái - Giữa - Phải, 0%–100%) ở Bước 3",
+      "type": "input",
+      "selector": "[data-testid=\"review-editor-img-pos-range-input\"]",
       "file": "src/components/common/InteractiveExamImage.tsx"
     },
     "review-editor-opt-correct-btn": {
@@ -4846,6 +4846,13 @@
       "label": "Nút Chốt câu hỏi vào đề thi (A)",
       "type": "button",
       "selector": "[data-testid=\"review-decision-approve-btn\"]",
+      "file": "src/components/ReviewWorkspaceScreen.tsx"
+    },
+    "review-evidence-open-doc-btn": {
+      "zone": "review.main",
+      "label": "Nút Mở giáo trình gốc tới đúng trang trích dẫn của câu hỏi",
+      "type": "modal_trigger",
+      "selector": "[data-testid=\"review-evidence-open-doc-btn\"]",
       "file": "src/components/ReviewWorkspaceScreen.tsx"
     },
     "latex-toolbar": {

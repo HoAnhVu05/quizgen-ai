@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlignCenter, AlignLeft, AlignRight, Maximize2, RotateCcw } from 'lucide-react';
+import { Maximize2, RotateCcw } from 'lucide-react';
 
 export type ExamImageAlign = 'left' | 'center' | 'right';
 
@@ -10,20 +10,40 @@ interface InteractiveExamImageProps {
   caption?: string;
   widthPct?: number;
   align?: ExamImageAlign;
+  offsetPct?: number;
   editable?: boolean;
   testIdPrefix: string;
   imgTestId: string;
-  onChangeLayout?: (layout: { imageWidthPct?: number; imageAlign?: ExamImageAlign }) => void;
+  onChangeLayout?: (layout: {
+    imageWidthPct?: number;
+    imageAlign?: ExamImageAlign;
+    imageOffsetPct?: number;
+  }) => void;
   onZoom?: () => void;
   onImageError?: () => void;
   className?: string;
 }
 
 const clampWidth = (v: number) => Math.max(20, Math.min(100, Math.round(v)));
+const clampOffset = (v: number) => Math.max(0, Math.min(100, Math.round(v)));
+
+const offsetToAlign = (offset: number): ExamImageAlign => {
+  if (offset <= 20) return 'left';
+  if (offset >= 80) return 'right';
+  return 'center';
+};
+
+const alignToDefaultOffset = (align: ExamImageAlign): number => {
+  if (align === 'left') return 0;
+  if (align === 'right') return 100;
+  return 50;
+};
 
 /**
- * Interactive exam diagram/image renderer with Notion/Google-Docs style
- * drag-to-resize edge handles (20%–100%) and a minimal hover floating toolbar.
+ * Interactive exam diagram/image renderer with:
+ * - A static, non-moving light toolbar anchored at the top of the image frame
+ * - A 3-bar horizontal position track (Left / Center / Right) with a draggable circle handle (0%–100%)
+ * - Smooth width slider (20%–100%) plus direct drag-to-resize edge handles
  */
 export const InteractiveExamImage: React.FC<InteractiveExamImageProps> = ({
   src,
@@ -32,6 +52,7 @@ export const InteractiveExamImage: React.FC<InteractiveExamImageProps> = ({
   caption,
   widthPct = 60,
   align = 'center',
+  offsetPct,
   editable = true,
   testIdPrefix,
   imgTestId,
@@ -42,26 +63,42 @@ export const InteractiveExamImage: React.FC<InteractiveExamImageProps> = ({
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const committedWidth = clampWidth(widthPct || 60);
+  const committedOffset = clampOffset(
+    offsetPct !== undefined && !Number.isNaN(Number(offsetPct))
+      ? Number(offsetPct)
+      : alignToDefaultOffset(align)
+  );
+
   const [draftWidth, setDraftWidth] = useState<number>(committedWidth);
-  const [isDragging, setIsDragging] = useState(false);
+  const [draftOffset, setDraftOffset] = useState<number>(committedOffset);
+  const [isDraggingWidth, setIsDraggingWidth] = useState(false);
 
   useEffect(() => {
-    if (!isDragging) {
+    if (!isDraggingWidth) {
       setDraftWidth(committedWidth);
     }
-  }, [committedWidth, isDragging]);
+  }, [committedWidth, isDraggingWidth]);
 
-  const activeWidth = isDragging ? draftWidth : committedWidth;
+  useEffect(() => {
+    setDraftOffset(committedOffset);
+  }, [committedOffset]);
 
-  const alignWrapClass =
-    align === 'left'
-      ? 'items-start text-left'
-      : align === 'right'
-      ? 'items-end text-right'
-      : 'items-center text-center';
+  const activeWidth = isDraggingWidth ? draftWidth : committedWidth;
+  const activeOffset = draftOffset;
+  const canEdit = Boolean(editable && onChangeLayout);
+
+  const handleOffsetChange = (rawVal: number) => {
+    // Magnetic soft-snap around exact center (48..52 -> 50)
+    const snapped = Math.abs(rawVal - 50) <= 3 ? 50 : clampOffset(rawVal);
+    setDraftOffset(snapped);
+    onChangeLayout?.({
+      imageOffsetPct: snapped,
+      imageAlign: offsetToAlign(snapped),
+    });
+  };
 
   const startResizeDrag = (edge: 'left' | 'right') => (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!editable || !onChangeLayout || !containerRef.current) return;
+    if (!canEdit || !containerRef.current) return;
     e.preventDefault();
     e.stopPropagation();
 
@@ -70,20 +107,16 @@ export const InteractiveExamImage: React.FC<InteractiveExamImageProps> = ({
 
     const startX = e.clientX;
     const startPct = activeWidth;
-    const targetEl = e.currentTarget;
     try {
-      targetEl.setPointerCapture(e.pointerId);
-    } catch {
-      // Ignore if pointer capture is unavailable in synthetic tests
-    }
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {}
 
-    setIsDragging(true);
+    setIsDraggingWidth(true);
     let latestPct = startPct;
 
     const handleMove = (ev: PointerEvent) => {
       const dx = ev.clientX - startX;
-      // Centered images expand/shrink symmetrically on both sides
-      const multiplier = align === 'center' ? 2 : 1;
+      const multiplier = activeOffset > 35 && activeOffset < 65 ? 2 : 1;
       const signedDx = edge === 'right' ? dx : -dx;
       const deltaPct = (signedDx * multiplier / containerWidth) * 100;
       latestPct = clampWidth(startPct + deltaPct);
@@ -94,9 +127,9 @@ export const InteractiveExamImage: React.FC<InteractiveExamImageProps> = ({
       window.removeEventListener('pointermove', handleMove);
       window.removeEventListener('pointerup', handleEnd);
       window.removeEventListener('pointercancel', handleEnd);
-      setIsDragging(false);
+      setIsDraggingWidth(false);
       if (latestPct !== committedWidth) {
-        onChangeLayout({ imageWidthPct: latestPct });
+        onChangeLayout?.({ imageWidthPct: latestPct });
       }
     };
 
@@ -105,172 +138,202 @@ export const InteractiveExamImage: React.FC<InteractiveExamImageProps> = ({
     window.addEventListener('pointercancel', handleEnd);
   };
 
-  const canEdit = Boolean(editable && onChangeLayout);
+  // Horizontal marginLeft smoothly positions the image anywhere from 0% (left) to 100% (right)
+  const marginLeftPct = ((100 - activeWidth) * activeOffset) / 100;
+  const isCustomLayout = activeWidth !== 60 || activeOffset !== 50;
 
   return (
-    <div
-      ref={containerRef}
-      className={`group/examimg relative w-full flex flex-col ${alignWrapClass} ${className}`}
-    >
-      {/* Resizable Image Box */}
-      <div
-        style={{ width: `${activeWidth}%`, maxWidth: '100%' }}
-        className={`relative rounded-lg transition-[box-shadow] duration-150 ${
-          canEdit
-            ? isDragging
-              ? 'ring-2 ring-[#008689] shadow-md'
-              : 'group-hover/examimg:ring-1 group-hover/examimg:ring-[#008689]/45'
-            : ''
-        }`}
-      >
-        {/* Hover / Active Floating Minimal Toolbar (no permanent clutter!) */}
-        {canEdit && (
-          <div
-            className={`no-print print:hidden absolute -top-10 left-1/2 -translate-x-1/2 z-20 pb-2 transition-all duration-150 ${
-              isDragging
-                ? 'opacity-100 scale-100 pointer-events-auto'
-                : 'opacity-0 scale-95 pointer-events-none group-hover/examimg:opacity-100 group-hover/examimg:scale-100 group-hover/examimg:pointer-events-auto group-focus-within/examimg:opacity-100 group-focus-within/examimg:scale-100 group-focus-within/examimg:pointer-events-auto'
-            }`}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center gap-1 px-2 py-1 rounded-full bg-white/95 text-slate-700 shadow-md backdrop-blur-sm border border-slate-200/90">
-            {/* Alignment Icon Buttons */}
-            <div className="flex items-center gap-0.5 pr-1 border-r border-slate-200">
-              {(
-                [
-                  { val: 'left' as const, label: 'Căn trái', Icon: AlignLeft },
-                  { val: 'center' as const, label: 'Căn giữa', Icon: AlignCenter },
-                  { val: 'right' as const, label: 'Căn phải', Icon: AlignRight },
-                ] as const
-              ).map(({ val, label, Icon }) => (
-                <button
-                  key={val}
-                  data-testid={`${testIdPrefix}-align-${val}-btn`}
-                  type="button"
-                  onClick={() => onChangeLayout?.({ imageAlign: val })}
-                  title={label}
-                  className={`p-1 rounded-full transition-colors cursor-pointer ${
-                    align === val
-                      ? 'bg-teal-50 text-[#008689] ring-1 ring-teal-200'
-                      : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'
+    <div ref={containerRef} className={`w-full space-y-1.5 ${className}`}>
+      {/* Static Pale Control Bar — stays fixed in ONE place (no chasing hover popup!) */}
+      {canEdit && (
+        <div
+          className="no-print print:hidden w-full flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50/90 border border-slate-200/80 text-slate-600"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {/* Left: Horizontal Position Track with 3 horizontal guide lines + draggable circle */}
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] font-semibold text-slate-500 whitespace-nowrap">Vị trí:</span>
+            <div className="relative w-32 sm:w-36 h-5 flex items-center select-none" title={`Vị trí ngang: ${activeOffset}%`}>
+              {/* Rail + 3 horizontal guide lines (Trái — Giữa — Phải) */}
+              <div className="w-full h-1 bg-slate-200 rounded-full relative flex items-center justify-between">
+                <span
+                  className={`h-1 rounded-full transition-colors ${
+                    activeOffset <= 20 ? 'w-4 bg-[#008689]/70' : 'w-3 bg-slate-400/60'
                   }`}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                </button>
-              ))}
-            </div>
-
-            {/* Smooth Continuous Width Slider (20%–100%) */}
-            <div className="flex items-center gap-1.5 px-1">
+                />
+                <span
+                  className={`h-1 rounded-full transition-colors ${
+                    activeOffset > 20 && activeOffset < 80 ? 'w-5 bg-[#008689]/70' : 'w-4 bg-slate-400/60'
+                  }`}
+                />
+                <span
+                  className={`h-1 rounded-full transition-colors ${
+                    activeOffset >= 80 ? 'w-4 bg-[#008689]/70' : 'w-3 bg-slate-400/60'
+                  }`}
+                />
+              </div>
+              {/* Visible draggable circle/pill handle */}
+              <div
+                style={{ left: `calc(${activeOffset}% - ${activeOffset * 0.14}px)` }}
+                className="pointer-events-none absolute w-3.5 h-3.5 rounded-full bg-white border-2 border-[#008689] shadow-xs"
+              />
+              {/* Accessible continuous drag range (0..100) */}
               <input
-                data-testid={`${testIdPrefix}-size-range-input`}
+                data-testid={`${testIdPrefix}-pos-range-input`}
                 type="range"
-                min={20}
+                min={0}
                 max={100}
                 step={1}
-                value={activeWidth}
-                onChange={(e) => {
-                  const val = clampWidth(Number(e.target.value));
-                  setDraftWidth(val);
-                  onChangeLayout?.({ imageWidthPct: val });
-                }}
-                aria-label="Kích thước ảnh (%)"
-                className="w-20 h-1 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#008689]"
+                value={activeOffset}
+                onChange={(e) => handleOffsetChange(Number(e.target.value))}
+                aria-label="Vị trí ngang ảnh (0-100%)"
+                className="absolute inset-0 w-full h-full opacity-0 cursor-ew-resize focus:outline-none"
               />
-              <span className="text-[10px] font-bold tabular-nums w-8 text-center text-[#008689]">
-                {activeWidth}%
-              </span>
-              {activeWidth !== 60 && (
-                <button
-                  data-testid={`${testIdPrefix}-size-reset-btn`}
-                  type="button"
-                  onClick={() => onChangeLayout?.({ imageWidthPct: 60, imageAlign: 'center' })}
-                  title="Đặt lại mặc định (60%, giữa)"
-                  className="p-0.5 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                </button>
-              )}
             </div>
+            <span className="text-[10px] font-medium text-slate-400 tabular-nums w-10">
+              {activeOffset === 0
+                ? 'Trái'
+                : activeOffset === 50
+                ? 'Giữa'
+                : activeOffset === 100
+                ? 'Phải'
+                : `${activeOffset}%`}
+            </span>
+          </div>
 
+          {/* Right: Continuous Size Slider (20–100%) + Reset + Zoom */}
+          <div className="flex items-center gap-2 ml-auto">
+            <span className="text-[10px] font-semibold text-slate-500">Cỡ:</span>
+            <input
+              data-testid={`${testIdPrefix}-size-range-input`}
+              type="range"
+              min={20}
+              max={100}
+              step={1}
+              value={activeWidth}
+              onChange={(e) => {
+                const val = clampWidth(Number(e.target.value));
+                setDraftWidth(val);
+                onChangeLayout?.({ imageWidthPct: val });
+              }}
+              aria-label="Kích thước ảnh (%)"
+              className="w-20 sm:w-24 h-1 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#008689] focus:outline-none"
+            />
+            <span className="text-[10px] font-bold tabular-nums w-8 text-right text-[#008689]">
+              {activeWidth}%
+            </span>
+            {isCustomLayout && (
+              <button
+                data-testid={`${testIdPrefix}-size-reset-btn`}
+                type="button"
+                onClick={() =>
+                  onChangeLayout?.({ imageWidthPct: 60, imageAlign: 'center', imageOffsetPct: 50 })
+                }
+                title="Đặt lại mặc định (60%, chính giữa)"
+                className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer focus:outline-none"
+              >
+                <RotateCcw className="w-3 h-3" />
+              </button>
+            )}
             {onZoom && (
               <button
                 data-testid={`${testIdPrefix}-zoom-btn`}
                 type="button"
                 onClick={onZoom}
                 title="Phóng to xem chi tiết"
-                className="pl-1 border-l border-slate-200 p-1 rounded-full text-slate-500 hover:text-[#008689] hover:bg-teal-50 cursor-pointer"
+                className="p-1 rounded text-slate-400 hover:text-[#008689] hover:bg-teal-50 transition-colors cursor-pointer focus:outline-none"
               >
                 <Maximize2 className="w-3.5 h-3.5" />
               </button>
             )}
-            </div>
           </div>
-        )}
+        </div>
+      )}
 
-        {/* Actual Diagram Image */}
-        <img
-          data-testid={imgTestId}
-          src={src}
-          alt={alt}
-          className="w-full h-auto max-h-[520px] rounded-md object-contain bg-white border border-slate-200/80 shadow-2xs cursor-pointer print:border-none print:shadow-none select-none"
-          loading="eager"
-          draggable={false}
-          onError={(e) => {
-            if (fallbackSrc && e.currentTarget.src !== fallbackSrc && !e.currentTarget.dataset.retried) {
-              e.currentTarget.dataset.retried = 'true';
-              e.currentTarget.src = fallbackSrc;
-            } else {
-              onImageError?.();
-            }
+      {/* Positioned & Resizable Image Wrapper */}
+      <div className="w-full">
+        <div
+          style={{
+            width: `${activeWidth}%`,
+            marginLeft: `${marginLeftPct}%`,
+            maxWidth: '100%',
           }}
-          onClick={onZoom}
-        />
+          className={`group/examimg relative rounded-lg transition-[box-shadow] duration-150 ${
+            canEdit
+              ? isDraggingWidth
+                ? 'ring-2 ring-[#008689]/60 shadow-sm'
+                : 'hover:ring-1 hover:ring-[#008689]/35'
+              : ''
+          }`}
+        >
+          <img
+            data-testid={imgTestId}
+            src={src}
+            alt={alt}
+            className="w-full h-auto max-h-[520px] rounded-md object-contain bg-white border border-slate-200/80 shadow-2xs cursor-pointer print:border-none print:shadow-none select-none"
+            loading="eager"
+            draggable={false}
+            onError={(e) => {
+              if (fallbackSrc && e.currentTarget.src !== fallbackSrc && !e.currentTarget.dataset.retried) {
+                e.currentTarget.dataset.retried = 'true';
+                e.currentTarget.src = fallbackSrc;
+              } else {
+                onImageError?.();
+              }
+            }}
+            onClick={onZoom}
+          />
 
-        {/* Live Percentage Pill While Dragging */}
-        {isDragging && (
-          <div className="no-print print:hidden absolute bottom-2 right-2 px-2 py-0.5 rounded-md bg-white/95 text-[#008689] border border-teal-200 text-[11px] font-bold tabular-nums shadow-sm pointer-events-none">
-            {activeWidth}%
-          </div>
-        )}
+          {isDraggingWidth && (
+            <div className="no-print print:hidden absolute bottom-2 right-2 px-2 py-0.5 rounded-md bg-white/95 text-[#008689] border border-teal-200 text-[11px] font-bold tabular-nums shadow-sm pointer-events-none">
+              {activeWidth}%
+            </div>
+          )}
 
-        {/* Drag-to-Resize Edge Handles (Google Docs / Notion style) */}
-        {canEdit && (align === 'right' || align === 'center') && (
+          {canEdit && activeOffset > 15 && (
+            <div
+              role="slider"
+              aria-label="Kéo cạnh trái để chỉnh cỡ ảnh"
+              aria-valuemin={20}
+              aria-valuemax={100}
+              aria-valuenow={activeWidth}
+              onPointerDown={startResizeDrag('left')}
+              title="Kéo cạnh trái để chỉnh cỡ ảnh"
+              className="no-print print:hidden absolute inset-y-2 -left-1.5 w-3 flex items-center justify-center cursor-ew-resize opacity-0 group-hover/examimg:opacity-100 transition-opacity z-10"
+            >
+              <div className="w-1 h-7 rounded-full bg-[#008689]/75 shadow-xs ring-1 ring-white" />
+            </div>
+          )}
+
+          {canEdit && activeOffset < 85 && (
+            <div
+              role="slider"
+              aria-label="Kéo cạnh phải để chỉnh cỡ ảnh"
+              aria-valuemin={20}
+              aria-valuemax={100}
+              aria-valuenow={activeWidth}
+              onPointerDown={startResizeDrag('right')}
+              title="Kéo cạnh phải để chỉnh cỡ ảnh"
+              className="no-print print:hidden absolute inset-y-2 -right-1.5 w-3 flex items-center justify-center cursor-ew-resize opacity-0 group-hover/examimg:opacity-100 transition-opacity z-10"
+            >
+              <div className="w-1 h-7 rounded-full bg-[#008689]/75 shadow-xs ring-1 ring-white" />
+            </div>
+          )}
+        </div>
+
+        {caption && (
           <div
-            role="slider"
-            aria-label="Kéo để thay đổi kích thước ảnh"
-            aria-valuemin={20}
-            aria-valuemax={100}
-            aria-valuenow={activeWidth}
-            onPointerDown={startResizeDrag('left')}
-            title="Kéo cạnh trái để chỉnh cỡ ảnh"
-            className="no-print print:hidden absolute inset-y-2 -left-1.5 w-3 flex items-center justify-center cursor-ew-resize opacity-0 group-hover/examimg:opacity-100 transition-opacity z-10"
+            style={{
+              width: `${activeWidth}%`,
+              marginLeft: `${marginLeftPct}%`,
+              maxWidth: '100%',
+            }}
+            className="text-center text-[11px] text-slate-500 italic mt-1 font-medium print:text-[10px] print:text-slate-600"
           >
-            <div className="w-1 h-8 rounded-full bg-[#008689] shadow-xs ring-2 ring-white" />
-          </div>
-        )}
-
-        {canEdit && (align === 'left' || align === 'center') && (
-          <div
-            role="slider"
-            aria-label="Kéo để thay đổi kích thước ảnh"
-            aria-valuemin={20}
-            aria-valuemax={100}
-            aria-valuenow={activeWidth}
-            onPointerDown={startResizeDrag('right')}
-            title="Kéo cạnh phải để chỉnh cỡ ảnh"
-            className="no-print print:hidden absolute inset-y-2 -right-1.5 w-3 flex items-center justify-center cursor-ew-resize opacity-0 group-hover/examimg:opacity-100 transition-opacity z-10"
-          >
-            <div className="w-1 h-8 rounded-full bg-[#008689] shadow-xs ring-2 ring-white" />
+            {caption}
           </div>
         )}
       </div>
-
-      {caption && (
-        <span className="text-[11px] text-slate-500 italic mt-1.5 font-medium print:text-[10px] print:text-slate-600">
-          {caption}
-        </span>
-      )}
     </div>
   );
 };

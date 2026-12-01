@@ -44,12 +44,46 @@ const VNI_PAIRS: [string, string][] = [
   ['æ', 'ỉ'], ['î', 'ỵ'], ['Î', 'Ỵ']
 ];
 
+// Bảng ánh xạ TCVN3 (ABC) -> Unicode UTF-8 NFC phòng khi còn sót ký tự từ PDF/chunk cũ
+const TCVN3_PAIRS: [string, string][] = [
+  ['¸', 'á'], ['µ', 'à'], ['¶', 'ả'], ['·', 'ã'], ['¹', 'ạ'],
+  ['¨', 'ă'], ['»', 'ằ'], ['¾', 'ắ'], ['¼', 'ẳ'], ['½', 'ẵ'], ['Æ', 'ặ'],
+  ['©', 'â'], ['Ç', 'ầ'], ['Ê', 'ấ'], ['È', 'ẩ'], ['É', 'ẫ'], ['Ë', 'ậ'],
+  ['Ì', 'è'], ['Ð', 'é'], ['Î', 'ẻ'], ['Ï', 'ẽ'], ['Ñ', 'ẹ'],
+  ['ª', 'ê'], ['Õ', 'ế'], ['Ò', 'ề'], ['Ó', 'ể'], ['Ô', 'ễ'], ['Ö', 'ệ'],
+  ['Ý', 'í'], ['×', 'ì'], ['Ø', 'ỉ'], ['Ü', 'ĩ'], ['Þ', 'ị'],
+  ['ß', 'ò'], ['ã', 'ó'], ['á', 'ỏ'], ['â', 'õ'], ['ä', 'ọ'],
+  ['«', 'ô'], ['è', 'ố'], ['å', 'ồ'], ['æ', 'ổ'], ['ç', 'ỗ'], ['é', 'ộ'],
+  ['¬', 'ơ'], ['í', 'ớ'], ['ê', 'ờ'], ['ë', 'ở'], ['ì', 'ỡ'], ['î', 'ợ'],
+  ['ï', 'ù'], ['ó', 'ú'], ['ñ', 'ủ'], ['ò', 'ũ'], ['ô', 'ụ'],
+  ['­', 'ư'], ['ø', 'ứ'], ['õ', 'ừ'], ['ö', 'ử'], ['÷', 'ữ'], ['ù', 'ự'],
+  ['ú', 'ỳ'], ['ý', 'ý'], ['û', 'ỷ'], ['ü', 'ỹ'], ['þ', 'ỵ'],
+  ['®', 'đ'], ['¡', 'Ă'], ['¢', 'Â'], ['£', 'Đ'], ['§', 'Đ'], ['¤', 'Ê'], ['¥', 'Ô'], ['¦', 'Ơ'],
+];
+
+/**
+ * Phục hồi các lệnh LaTeX bị nuốt mất ký tự backslash thành ký tự điều khiển (\t, \f, \b, \r, \n)
+ * khi đi qua JSON (ví dụ: "\tan\phi" -> "<TAB>an\phi", "\frac" -> "<FF>rac").
+ */
+export function repairLatexControlChars(text: string): string {
+  if (!text) return '';
+  let s = text;
+  s = s.replace(/\t(an|anh|au|ext|heta|imes|o\b|op|riangle|ilde|wo)/g, '\\t$1');
+  s = s.replace(/\x0c(rac|orall|lat|rown)/g, '\\f$1');
+  s = s.replace(/\x08(eta|ar|inom|egin|ot|ullet|ig)/g, '\\b$1');
+  s = s.replace(/\r(ight|ho|angle|floor|ceil|m\b)/g, '\\r$1');
+  s = s.replace(/\n(eq|otin|ot\b|u\b|abla|mid|i\b)/g, '\\n$1');
+  // Sửa trường hợp chuỗi đã bị strip mất tab ở đầu (vd: "an\phi", "an\theta", "heta =") nếu nằm trong ngữ cảnh toán học
+  s = s.replace(/(^|[\s=+\-*/({$])an(\s*(?:\\phi|\\varphi|\\theta|\\alpha|\\beta|\\gamma|x\b|y\b|\())/g, '$1\\tan$2');
+  return s;
+}
+
 /**
  * Chuẩn hóa các chuỗi văn bản hoặc tiêu đề chương mục bị lỗi mã font VNI-Windows/TCVN3 sang Unicode chuẩn.
  */
 export function normalizeVietnameseLegacyFont(text: string): string {
   if (!text) return '';
-  let result = text;
+  let result = repairLatexControlChars(text);
 
   // 1. Kiểm tra dấu hiệu chuỗi chứa mã ký tự VNI đặc trưng
   const hasVniSign = /(?:CHUYE|VÒ|CHÒU|DAÀM|UOÁN|EÅ|EẢ|[a-z][ùøûõï]|[A-Z][ÙØÛÕÏ])/;
@@ -62,6 +96,12 @@ export function normalizeVietnameseLegacyFont(text: string): string {
     result = result.replace(/\bCHUYEÅN\b|\bCHUYEẢN\b/g, 'CHUYỂN');
 
     for (const [pattern, replacement] of VNI_PAIRS) {
+      if (result.includes(pattern)) {
+        result = result.split(pattern).join(replacement);
+      }
+    }
+  } else if (/[®§¸¶¹¨»¾¼Æ©ÊÇÈÉËªÕÒÓÔÖ]/.test(result) && !/[ăâêôơưđàáảãạ]/i.test(result)) {
+    for (const [pattern, replacement] of TCVN3_PAIRS) {
       if (result.includes(pattern)) {
         result = result.split(pattern).join(replacement);
       }
@@ -89,10 +129,10 @@ export function cleanExtractedChunkPreview(text: string): string {
   // Rút gọn chuỗi dấu chấm mục lục dài từ PDF
   result = result.replace(/(?:\.\s*){5,}/g, ' … ');
 
-  // Khắc phục chữ in hoa tiếng Việt bị PDF tách khoảng trắng trước nguyên âm có dấu (H Ồ, V Ề, Đ ẠO, Đ ỨC, TƯ ỞNG)
+  // Khắc phục chữ in hoa tiếng Việt bị PDF tách khoảng trắng trước nguyên âm có dấu (H Ồ, V Ề, Đ ẠO, CH Í, NG ƯỜI, TH ÀNH, TƯ ỞNG...)
   result = result.replace(/\bTƯ\s+ỞNG\b/g, 'TƯỞNG');
   result = result.replace(
-    /(^|[\s,(])([BCDĐGHKLMNPQRSTVX])\s+([ÀÁÂÃÈÉÊÌÍÒÓÔÕÙÚĂĐĨŨƠƯẠẢẤẦẨẪẬẮẰẲẴẶẸẺẼẾỀỂỄỆỈỊỌỎỐỒỔỖỘỚỜỞỠỢỤỦỨỪỬỮỰỲỴỶỸ][A-ZÀ-ỸĐ]*)/g,
+    /(^|[\s,(])(CH|GH|KH|NG|NH|PH|QU|TH|TR|[BCDĐGHKLMNPQRSTVX])\s+([ÀÁÂÃÈÉÊÌÍÒÓÔÕÙÚĂĐĨŨƠƯẠẢẤẦẨẪẬẮẰẲẴẶẸẺẼẾỀỂỄỆỈỊỌỎỐỒỔỖỘỚỜỞỠỢỤỦỨỪỬỮỰỲỴỶỸ][A-ZÀ-ỸĐ]*)/g,
     '$1$2$3'
   );
 

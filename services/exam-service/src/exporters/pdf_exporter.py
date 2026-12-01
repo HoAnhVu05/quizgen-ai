@@ -15,7 +15,9 @@ from .blueprint_helpers import (
     resolve_answer_key_and_explanation,
     has_multipart_omr_types,
     has_machine_scorable_omr,
+    repair_latex_control_chars,
     resolve_image_layout,
+    resolve_image_offset,
 )
 
 def clean_latex_to_text(text: str) -> str:
@@ -26,7 +28,7 @@ def clean_latex_to_text(text: str) -> str:
     if not text or not isinstance(text, str):
         return ""
 
-    s = text
+    s = repair_latex_control_chars(text)
 
     # Khử lớp escape backslash kép từ JSON payload
     s = s.replace('\\\\', '\\')
@@ -1010,6 +1012,7 @@ class ReportLabExamExporter:
                 if res:
                     stream, orig_w, orig_h = res
                     width_pct, align_str = resolve_image_layout(q)
+                    offset_pct = resolve_image_offset(q)
                     target_w = 480.0 * (width_pct / 100.0)
                     max_h = 260.0 if width_pct >= 80 else MAX_IMG_H_PT
                     aspect = orig_h / max(orig_w, 1.0)
@@ -1021,9 +1024,20 @@ class ReportLabExamExporter:
 
                     try:
                         rl_img = RLImage(stream, width=calc_w, height=calc_h)
-                        rl_img.hAlign = align_str.upper()
+                        left_pad = max(0.0, (480.0 - calc_w) * (offset_pct / 100.0))
                         q_flowables.append(Spacer(1, 2 * RL_MM))
-                        q_flowables.append(rl_img)
+                        if left_pad > 2.0:
+                            pad_tbl = Table([["", rl_img]], colWidths=[left_pad, calc_w], hAlign="LEFT")
+                            pad_tbl.setStyle(TableStyle([
+                                ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                                ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                                ("TOPPADDING", (0, 0), (-1, -1), 0),
+                                ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+                            ]))
+                            q_flowables.append(pad_tbl)
+                        else:
+                            rl_img.hAlign = "LEFT"
+                            q_flowables.append(rl_img)
 
                         caption = (
                             q.get("imageCaption") or
@@ -1461,6 +1475,7 @@ class FPDFExamExporter:
                 if res:
                     stream, orig_w, orig_h = res
                     width_pct, align_str = resolve_image_layout(q)
+                    offset_pct = resolve_image_offset(q)
                     target_w_mm = 174.0 * (width_pct / 100.0)
                     max_h_mm = 90.0 if width_pct >= 80 else MAX_H_MM
                     aspect = orig_h / max(orig_w, 1.0)
@@ -1474,15 +1489,8 @@ class FPDFExamExporter:
                     if pdf.get_y() + calc_h > 275:
                         pdf.add_page()
 
-                    if align_str == "left":
-                        img_x = 18.0
-                        cap_align = "L"
-                    elif align_str == "right":
-                        img_x = 192.0 - calc_w
-                        cap_align = "R"
-                    else:
-                        img_x = (210.0 - calc_w) / 2.0
-                        cap_align = "C"
+                    img_x = 18.0 + max(0.0, (174.0 - calc_w) * (offset_pct / 100.0))
+                    cap_align = "L" if offset_pct <= 20 else ("R" if offset_pct >= 80 else "C")
 
                     try:
                         pdf.image(stream, x=img_x, y=pdf.get_y(), w=calc_w, h=calc_h)

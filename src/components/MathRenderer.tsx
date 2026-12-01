@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { InlineMath, BlockMath } from 'react-katex';
+import { normalizeVietnameseLegacyFont, repairLatexControlChars } from '../utils/vietnameseFontUtils';
 
 export interface MathRendererProps {
   content?: string | null;
@@ -107,14 +108,33 @@ export const MathRenderer: React.FC<MathRendererProps> = ({
   className = '',
   inline = false,
 }) => {
-  if (!content) return null;
+  const normalizedContent = useMemo(() => {
+    if (!content) return '';
+    return repairLatexControlChars(normalizeVietnameseLegacyFont(content));
+  }, [content]);
+
+  const segments = useMemo(() => {
+    if (!normalizedContent) return [];
+    if (
+      !normalizedContent.includes('$') &&
+      !normalizedContent.includes('\\(') &&
+      !normalizedContent.includes('\\[')
+    ) {
+      return [{ type: 'text' as const, value: normalizedContent }];
+    }
+    return parseMathSegments(normalizedContent);
+  }, [normalizedContent]);
+
+  if (!normalizedContent) return null;
 
   // Fast-path: Nếu chuỗi không chứa dấu công thức, render text thuần để đạt hiệu năng tối đa
-  if (!content.includes('$') && !content.includes('\\(') && !content.includes('\\[')) {
-    return <span className={className}>{content}</span>;
+  if (
+    !normalizedContent.includes('$') &&
+    !normalizedContent.includes('\\(') &&
+    !normalizedContent.includes('\\[')
+  ) {
+    return <span className={className}>{normalizedContent}</span>;
   }
-
-  const segments = useMemo(() => parseMathSegments(content), [content]);
 
   const renderedContent = segments.map((seg, idx) => {
     if (seg.type === 'text') {

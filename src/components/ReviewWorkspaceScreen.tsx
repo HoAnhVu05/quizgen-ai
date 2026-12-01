@@ -31,16 +31,19 @@ import {
   PenTool,
   Plus,
   Scissors,
+  ExternalLink,
 } from 'lucide-react';
 import { Question, BloomLevel, ScreenId, UserProfile, QuestionStatus } from '../types';
 import { InteractiveExamImage } from './common/InteractiveExamImage';
 import { MultiTypeReviewEditor, PassageReviewBanner } from './review/MultiTypeReviewEditor';
 import MathRenderer from './MathRenderer';
-import { resolveImageUrl } from '../services/apiClient';
+import apiClient, { API_BASE, resolveImageUrl } from '../services/apiClient';
+import { cleanExtractedChunkPreview, normalizeVietnameseLegacyFont } from '../utils/vietnameseFontUtils';
 import { LatexFormulaToolbar } from './LatexFormulaToolbar';
 import { ImageLightboxModal } from './ImageLightboxModal';
 import { DiagramStudioModal } from './DiagramStudioModal';
 import { TextbookSnipperModal } from './TextbookSnipperModal';
+import { DocumentPreviewModal } from './DocumentPreviewModal';
 import { useQuantaAction, useQuantaStateObserver } from '../hooks/useQuantaAction';
 
 interface ReviewWorkspaceScreenProps {
@@ -293,6 +296,16 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
   const [isAttachPopoverOpen, setIsAttachPopoverOpen] = useState(false);
   const [showUrlInput, setShowUrlInput] = useState(false);
   const attachPopoverRef = useRef<HTMLDivElement>(null);
+  const [evidenceCache, setEvidenceCache] = useState<
+    Record<string, { text: string; pageNumber?: number | string; documentId?: string; chapter?: string }>
+  >({});
+  const [evidenceLoading, setEvidenceLoading] = useState(false);
+  const [docPreviewModal, setDocPreviewModal] = useState<{
+    isOpen: boolean;
+    fileUrl: string;
+    fileName: string;
+    initialPage?: number;
+  }>({ isOpen: false, fileUrl: '', fileName: '' });
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -322,6 +335,94 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
     filteredQuestions[0] ||
     questions.find((q) => q.id === selectedId) ||
     questions[0];
+
+  // Truy xuất minh chứng nguyên văn từ RAG / Document Service nếu câu hỏi chưa đính kèm sẵn sourceEvidence
+  useEffect(() => {
+    const cid = activeQuestion?.sourceChunkId?.trim();
+    if (
+      !activeQuestion ||
+      activeQuestion.sourceEvidence ||
+      !cid ||
+      ['none', 'null', 'chunk-1', 'chunk-2', 'chunk-3'].includes(cid.toLowerCase()) ||
+      evidenceCache[cid]
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    setEvidenceLoading(true);
+    (async () => {
+      try {
+        let res = await apiClient.fetch(`${API_BASE}/rag/chunks/${encodeURIComponent(cid)}`);
+        if (!res.ok) {
+          res = await apiClient.fetch(`${API_BASE}/chunks/${encodeURIComponent(cid)}`);
+        }
+        if (res.ok) {
+          const data = await res.json();
+          const txt = data?.text || data?.textSnippet || data?.text_snippet || '';
+          if (!cancelled && txt) {
+            setEvidenceCache((prev) => ({
+              ...prev,
+              [cid]: {
+                text: String(txt),
+                pageNumber: data?.pageNumber ?? data?.page_number,
+                documentId: data?.documentId ?? data?.document_id,
+                chapter: data?.chapter,
+              },
+            }));
+          }
+        }
+      } catch {
+      } finally {
+        if (!cancelled) setEvidenceLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeQuestion?.id, activeQuestion?.sourceChunkId, activeQuestion?.sourceEvidence, evidenceCache]);
+
+  const handleOpenSourceDocument = async () => {
+    if (!activeQuestion) return;
+    const cached = evidenceCache[activeQuestion.sourceChunkId];
+    let targetDocId = activeQuestion.documentId || cached?.documentId || '';
+    const targetPage = Number(activeQuestion.pageNumber || cached?.pageNumber || 1) || 1;
+
+    if (!targetDocId) {
+      try {
+        const res = await apiClient.fetch(`${API_BASE}/documents/documents`);
+        if (res.ok) {
+          const list = await res.json();
+          const docs = Array.isArray(list) ? list : list?.documents || [];
+          const tName = normalizeVietnameseLegacyFont(activeQuestion.textbookName || '').toLowerCase().trim();
+          const found = docs.find((d: any) => {
+            const dn = normalizeVietnameseLegacyFont(String(d?.name || d?.fileName || '')).toLowerCase().trim();
+            return dn === tName || (tName && (dn.includes(tName) || tName.includes(dn)));
+          });
+          if (found?.id) {
+            targetDocId = String(found.id);
+          }
+        }
+      } catch {}
+    }
+
+    if (!targetDocId) {
+      onShowToast(
+        'warning',
+        'Chưa liên kết được tệp gốc',
+        `Không tìm thấy ID giáo trình "${activeQuestion.textbookName}" trong kho tài liệu để mở tự động.`
+      );
+      return;
+    }
+
+    setDocPreviewModal({
+      isOpen: true,
+      fileUrl: `${API_BASE}/documents/documents/${encodeURIComponent(targetDocId)}/stream`,
+      fileName: activeQuestion.textbookName || 'Giaotrinh.pdf',
+      initialPage: targetPage,
+    });
+  };
 
   useEffect(() => {
     if (activeQuestion) {
@@ -1411,6 +1512,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                           caption={activeQuestion.imageCaption}
                           widthPct={activeQuestion.imageWidthPct || 60}
                           align={activeQuestion.imageAlign || 'center'}
+                          offsetPct={activeQuestion.imageOffsetPct}
                           editable={true}
                           testIdPrefix="review-editor-img"
                           imgTestId="review-editor-image-zoom-img"
@@ -1607,31 +1709,76 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
             <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 space-y-1.5">
               <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
                 <FileText className="w-3.5 h-3.5 text-[#008689] shrink-0" />
-                <span className="truncate">{activeQuestion.textbookName}</span>
+                <span className="truncate">{normalizeVietnameseLegacyFont(activeQuestion.textbookName)}</span>
               </div>
               <p className="text-xs text-slate-500">
                 Chương mục:{' '}
-                <strong className="text-slate-700">{activeQuestion.chapter}</strong>
+                <strong className="text-slate-700">{normalizeVietnameseLegacyFont(activeQuestion.chapter)}</strong>
               </p>
-              <p className="text-xs text-slate-500">
-                Vị trí trích xuất:{' '}
-                <strong className="text-slate-700">
-                  {activeQuestion.sourceChunkId &&
-                  activeQuestion.sourceChunkId.toLowerCase() !== 'none' &&
-                  activeQuestion.sourceChunkId.toLowerCase() !== 'null'
-                    ? activeQuestion.sourceChunkId
-                    : 'Theo ngữ cảnh giáo trình'}
-                </strong>
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                <span>
+                  Vị trí trích xuất:{' '}
+                  <strong className="text-slate-700">
+                    {activeQuestion.sourceChunkId &&
+                    activeQuestion.sourceChunkId.toLowerCase() !== 'none' &&
+                    activeQuestion.sourceChunkId.toLowerCase() !== 'null'
+                      ? activeQuestion.sourceChunkId
+                      : 'Theo ngữ cảnh giáo trình'}
+                  </strong>
+                </span>
+                {(activeQuestion.pageNumber || evidenceCache[activeQuestion.sourceChunkId]?.pageNumber) && (
+                  <span className="px-2 py-0.5 rounded bg-white border border-slate-200 text-[11px] font-bold text-[#008689]">
+                    Trang {activeQuestion.pageNumber || evidenceCache[activeQuestion.sourceChunkId]?.pageNumber}
+                  </span>
+                )}
+              </div>
+              <button
+                data-testid="review-evidence-open-doc-btn"
+                type="button"
+                onClick={handleOpenSourceDocument}
+                className="mt-1.5 w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-teal-50 text-[#008689] border border-teal-200 text-xs font-semibold transition-colors cursor-pointer"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>
+                  Mở giáo trình gốc
+                  {(activeQuestion.pageNumber || evidenceCache[activeQuestion.sourceChunkId]?.pageNumber)
+                    ? ` (Trang ${activeQuestion.pageNumber || evidenceCache[activeQuestion.sourceChunkId]?.pageNumber})`
+                    : ''}
+                </span>
+              </button>
             </div>
 
             <div>
               <span className="block text-[11px] font-bold text-slate-400 uppercase mb-2">
-                Minh chứng kiến thức trong sách
+                Minh chứng nguyên văn trong sách
               </span>
-              <blockquote className="p-4 rounded-lg bg-[#e6f4f4]/50 border-l-4 border-[#008689] text-xs text-slate-700 leading-relaxed">
-                <MathRenderer content={activeQuestion.explanation || ''} />
-              </blockquote>
+              {(() => {
+                const rawEv =
+                  activeQuestion.sourceEvidence ||
+                  evidenceCache[activeQuestion.sourceChunkId]?.text ||
+                  '';
+                const cleanEv = rawEv ? cleanExtractedChunkPreview(rawEv) : '';
+                if (evidenceLoading && !cleanEv) {
+                  return (
+                    <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-500 italic">
+                      Đang truy xuất trích đoạn gốc từ giáo trình...
+                    </div>
+                  );
+                }
+                if (!cleanEv) {
+                  return (
+                    <div className="p-4 rounded-lg bg-slate-50 border border-dashed border-slate-300 text-xs text-slate-500 leading-relaxed">
+                      Đoạn trích nguyên văn chưa được đính kèm trong bản lưu cũ. Thầy/cô có thể bấm nút{' '}
+                      <strong>&ldquo;Mở giáo trình gốc&rdquo;</strong> ở trên để đối chiếu trực tiếp tại trang sách tương ứng.
+                    </div>
+                  );
+                }
+                return (
+                  <blockquote className="p-4 rounded-lg bg-[#e6f4f4]/50 border-l-4 border-[#008689] text-xs text-slate-700 leading-relaxed max-h-80 overflow-y-auto">
+                    <MathRenderer content={cleanEv} />
+                  </blockquote>
+                );
+              })()}
             </div>
           </div>
         )}
@@ -1689,6 +1836,21 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                 imageCaption: cap || activeQuestion.imageCaption,
               });
             }
+          }
+        }}
+      />
+
+      {/* Original Textbook Viewer Modal (Jump directly to cited page) */}
+      <DocumentPreviewModal
+        isOpen={docPreviewModal.isOpen}
+        fileUrl={docPreviewModal.fileUrl}
+        fileName={docPreviewModal.fileName}
+        initialOpenLive={true}
+        initialPage={docPreviewModal.initialPage}
+        onClose={() => setDocPreviewModal({ isOpen: false, fileUrl: '', fileName: '' })}
+        onDownload={() => {
+          if (docPreviewModal.fileUrl) {
+            window.open(docPreviewModal.fileUrl.replace('/stream', '/download'), '_blank', 'noopener,noreferrer');
           }
         }}
       />

@@ -52,8 +52,8 @@ YÊU CẦU ĐẢM BẢO CHẤT LƯỢNG (ZERO HALLUCINATION & CHỐNG THIÊN L�
   + Tuyệt đối CẤM viết phương án đúng quá dài, quá chi tiết trong khi 3 phương án gây nhiễu thì viết ngắn cụt ngủn hoặc hời hợt.
   + Cả 4 phương án phải có cùng cấu trúc ngữ pháp và mức độ học thuật đồng đều để thí sinh không thể đoán mò theo độ dài.
 - 4 phương án A, B, C, D phải rõ ràng, mang tính học thuật cao. Tránh các đáp án như "Cả 3 phương án đều đúng", "Tất cả đều sai".
-- Đáp án đúng và phần giải thích (explanation) phải giải thích từng bước logic, công thức áp dụng hoặc căn cứ trong giáo trình.
-- QUAN TRỌNG KHI XUẤT CHUỖI JSON: Mọi dấu gạch chéo ngược trong công thức LaTeX phải được nhân đôi escape hợp lệ (ví dụ: viết "\\\\omega", "\\\\frac{a}{b}", "\\\\vec{F}", "\\\\Delta", "\\\\pi").
+- Đáp án đúng và phần giải thích (explanation) BẮT BUỘC là **LỜI GIẢI CHI TIẾT TỪNG BƯỚC CHO CHÍNH CÂU HỎI NÀY** (thay số cụ thể của đề bài, biến đổi từng bước, chỉ rõ vì sao đáp án đúng đạt kết quả đó và vì sao phương án nhiễu sai). TUYỆT ĐỐI KHÔNG viết chung chung kiểu "Theo công thức trong giáo trình..." hay chép lại đoạn lý thuyết suông.
+- QUAN TRỌNG KHI XUẤT CHUỖI JSON: Mọi dấu gạch chéo ngược trong công thức LaTeX phải được nhân đôi escape hợp lệ (ví dụ: viết "\\\\omega", "\\\\frac{a}{b}", "\\\\vec{F}", "\\\\Delta", "\\\\pi", "\\\\tan").
 
 ĐỊNH DẠNG ĐẦU RA (OUTPUT JSON SCHEMA):
 Bắt buộc trả về DUY NHẤT một chuỗi JSON hợp lệ theo đúng cấu trúc sau (không bọc trong markdown ```json):
@@ -74,7 +74,7 @@ Bắt buộc trả về DUY NHẤT một chuỗi JSON hợp lệ theo đúng c�
         {"id": "opt-d", "label": "D", "text": "Phương án D (chứa LaTeX nếu có)"}
       ],
       "correct_answer_id": "opt-a",
-      "explanation": "Giải thích chi tiết các bước tính toán và căn cứ khoa học từ ngữ cảnh",
+      "explanation": "Lời giải chi tiết từng bước dành riêng cho đề bài này (tính toán/lập luận dẫn tới đáp án đúng)",
       "confidence_score": 95
     }
   ]

@@ -1,4 +1,29 @@
 from typing import Dict, Any, List, Tuple
+import re
+
+
+_EXPORTER_CTRL_LATEX = [
+    ("\t", "t", r"an|anh|au|ext|heta|imes|o(?![a-zA-Z])|op|riangle|ilde|wo"),
+    ("\x0c", "f", r"rac|orall|lat|rown"),
+    ("\x08", "b", r"eta|ar|inom|egin|ot|ullet|ig"),
+    ("\r", "r", r"ight|ho|angle|floor|ceil|m(?![a-zA-Z])"),
+    ("\n", "n", r"eq|otin|ot(?![a-zA-Z])|u(?![a-zA-Z])|abla|mid|i(?![a-zA-Z])"),
+]
+
+
+def repair_latex_control_chars(text: str) -> str:
+    """Phục hồi các lệnh LaTeX bị nuốt mất backslash thành ký tự điều khiển (\t, \f, \b, \r, \n)."""
+    if not text or not isinstance(text, str):
+        return ""
+    res = text
+    for ctrl, letter, stems in _EXPORTER_CTRL_LATEX:
+        if ctrl in res:
+            res = re.sub(
+                rf"{re.escape(ctrl)}({stems})",
+                lambda m, lt=letter: f"\\{lt}{m.group(1)}",
+                res,
+            )
+    return res
 
 
 def get_question_type(q: Dict[str, Any]) -> str:
@@ -73,6 +98,22 @@ def resolve_image_layout(q: Dict[str, Any]) -> Tuple[float, str]:
     raw_align = str(q.get("imageAlign") or q.get("image_align") or "center").strip().lower()
     align = raw_align if raw_align in ("left", "center", "right") else "center"
     return width_pct, align
+
+
+def resolve_image_offset(q: Dict[str, Any]) -> float:
+    """Lấy vị trí ngang tùy biến của ảnh (0.0=Trái, 50.0=Giữa, 100.0=Phải)."""
+    raw_off = q.get("imageOffsetPct") if q.get("imageOffsetPct") is not None else q.get("image_offset_pct")
+    if raw_off is not None:
+        try:
+            return max(0.0, min(100.0, float(raw_off)))
+        except (ValueError, TypeError):
+            pass
+    _, align = resolve_image_layout(q)
+    if align == "left":
+        return 0.0
+    if align == "right":
+        return 100.0
+    return 50.0
 
 
 def resolve_answer_key_and_explanation(q: Dict[str, Any]) -> Tuple[str, str]:

@@ -290,7 +290,7 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
           )}
           <div>
             <label className="block text-[11px] font-bold text-slate-700 mb-1">
-              Nội dung câu hỏi (hỗ trợ $LaTeX$):
+              Nội dung câu hỏi (Hỗ trợ công thức toán LaTeX):
             </label>
             <textarea
               data-testid={`aigen-card-stem-${question.id}-textarea`}

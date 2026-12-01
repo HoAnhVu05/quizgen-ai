@@ -198,7 +198,10 @@ const normalizeGeneratedQuestion = (
 
   return {
     id: String(raw.id || `q-gemini-${Date.now()}-${index + 1}`),
+    documentId: String(raw.documentId || raw.document_id || ''),
     sourceChunkId: safeChunkId,
+    sourceEvidence: raw.sourceEvidence || raw.source_evidence || undefined,
+    pageNumber: raw.pageNumber ?? raw.page_number ?? undefined,
     textbookName: String(raw.textbookName || raw.textbook_name || bookName || 'Giáo trình chuẩn'),
     chapter: String(raw.chapter || defaultChapter || 'Chương tổng hợp'),
     bloomLevel,
@@ -215,6 +218,9 @@ const normalizeGeneratedQuestion = (
     imageCaption: raw.imageCaption || raw.image_caption || undefined,
     imageWidthPct: Number(raw.imageWidthPct ?? raw.image_width_pct ?? 60),
     imageAlign: (raw.imageAlign || raw.image_align || 'center') as 'left' | 'center' | 'right',
+    imageOffsetPct: raw.imageOffsetPct !== undefined || raw.image_offset_pct !== undefined
+      ? Number(raw.imageOffsetPct ?? raw.image_offset_pct)
+      : undefined,
     questionType: qType,
     sectionId: raw.sectionId || raw.section_id,
     sectionTitle: raw.sectionTitle || raw.section_title,

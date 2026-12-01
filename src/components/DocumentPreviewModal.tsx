@@ -31,6 +31,8 @@ interface DocumentPreviewModalProps {
   fileName: string;
   fileSize?: string;
   fileType?: string;
+  initialOpenLive?: boolean;
+  initialPage?: number;
   onClose: () => void;
   onDownload: () => void;
 }
@@ -205,12 +207,22 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
   fileName,
   fileSize,
   fileType,
+  initialOpenLive = false,
+  initialPage,
   onClose,
   onDownload,
 }) => {
   const [zoomScale, setZoomScale] = useState(1);
   const [rotation, setRotation] = useState(0);
-  const [isLiveViewerOpen, setIsLiveViewerOpen] = useState(false);
+  const [isLiveViewerOpen, setIsLiveViewerOpen] = useState(initialOpenLive);
+
+  useEffect(() => {
+    if (isOpen && initialOpenLive) {
+      setIsLiveViewerOpen(true);
+    } else if (!isOpen) {
+      setIsLiveViewerOpen(false);
+    }
+  }, [isOpen, initialOpenLive]);
 
   // ── Excel native state ──────────────────────────────────────────────────
   const [workbook, setWorkbook] = useState<XLSX.WorkBook | null>(null);
@@ -781,7 +793,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
               </div>
             ) : pdfBlobUrl ? (
               <iframe
-                src={`${pdfBlobUrl}#toolbar=1&navpanes=0`}
+                src={`${pdfBlobUrl}#${initialPage && initialPage > 0 ? `page=${initialPage}&` : ''}toolbar=1&navpanes=0`}
                 title={normalizeVietnameseLegacyFont(fileName)}
                 className="w-full h-full border-0 bg-white"
               />

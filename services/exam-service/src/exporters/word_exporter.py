@@ -18,7 +18,9 @@ from .blueprint_helpers import (
     resolve_answer_key_and_explanation,
     has_multipart_omr_types,
     has_machine_scorable_omr,
+    repair_latex_control_chars,
     resolve_image_layout,
+    resolve_image_offset,
 )
 
 def clean_latex_to_text(text: str) -> str:
@@ -29,7 +31,7 @@ def clean_latex_to_text(text: str) -> str:
     if not text or not isinstance(text, str):
         return ""
 
-    s = text
+    s = repair_latex_control_chars(text)
 
     # Khử lớp escape backslash kép từ JSON payload
     s = s.replace('\\\\', '\\')
@@ -314,7 +316,8 @@ class WordExamExporter:
             return
 
         stream, orig_w, orig_h = res
-        width_pct, align_str = resolve_image_layout(q)
+        width_pct, _align_str = resolve_image_layout(q)
+        offset_pct = resolve_image_offset(q)
 
         # Chuẩn kích thước in A4 theo tỷ lệ người dùng chọn (vùng nội dung ~6.2 inch)
         MAX_W = 6.2 * (width_pct / 100.0)
@@ -327,15 +330,11 @@ class WordExamExporter:
             calc_h = MAX_H
             calc_w = calc_h / aspect
 
-        align_map = {
-            "left": WD_ALIGN_PARAGRAPH.LEFT,
-            "center": WD_ALIGN_PARAGRAPH.CENTER,
-            "right": WD_ALIGN_PARAGRAPH.RIGHT,
-        }
-        p_align = align_map.get(align_str, WD_ALIGN_PARAGRAPH.CENTER)
+        left_indent_in = max(0.0, (6.2 - calc_w) * (offset_pct / 100.0))
 
         p_img = doc.add_paragraph()
-        p_img.alignment = p_align
+        p_img.alignment = WD_ALIGN_PARAGRAPH.LEFT
+        p_img.paragraph_format.left_indent = Inches(left_indent_in)
         p_img.paragraph_format.space_before = Pt(4)
         p_img.paragraph_format.space_after = Pt(2)
         r_img = p_img.add_run()
@@ -351,7 +350,8 @@ class WordExamExporter:
         )
         if caption:
             p_cap = doc.add_paragraph()
-            p_cap.alignment = p_align
+            p_cap.alignment = WD_ALIGN_PARAGRAPH.LEFT
+            p_cap.paragraph_format.left_indent = Inches(left_indent_in)
             p_cap.paragraph_format.space_before = Pt(0)
             p_cap.paragraph_format.space_after = Pt(4)
             r_cap = p_cap.add_run(f"({caption})")

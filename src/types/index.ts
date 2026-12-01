@@ -126,7 +126,10 @@ export interface QuestionOption {
 
 export interface Question {
   id: string;
+  documentId?: string;
   sourceChunkId: string;
+  sourceEvidence?: string;
+  pageNumber?: number | string;
   textbookName: string;
   chapter: string;
   bloomLevel: BloomLevel;
@@ -145,6 +148,7 @@ export interface Question {
   imageCaption?: string;
   imageWidthPct?: number;
   imageAlign?: 'left' | 'center' | 'right';
+  imageOffsetPct?: number;
   // Mở rộng hỗ trợ Đề thi đa phần & Đa dạng loại câu hỏi chuẩn Quốc gia/Quốc tế
   questionType?:
     | 'SINGLE_CHOICE'

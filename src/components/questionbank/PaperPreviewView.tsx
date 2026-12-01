@@ -12,6 +12,8 @@ import {
   Trash2,
 } from 'lucide-react';
 import MathRenderer from '../MathRenderer';
+import { LatexFormulaToolbar } from '../LatexFormulaToolbar';
+import { repairLatexControlChars } from '../../utils/vietnameseFontUtils';
 import { ExamVariantQuestion } from './types';
 import { DynamicOmrPreview } from './DynamicOmrPreview';
 import { resolveImageUrl } from '../../services/apiClient';
@@ -65,13 +67,41 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
   const [editMatchingPairs, setEditMatchingPairs] = useState<Array<{ id: string; leftText: string; rightText: string }>>([]);
   const [editSampleAnswer, setEditSampleAnswer] = useState('');
   const [editExplanation, setEditExplanation] = useState('');
+  const [activeFocusField, setActiveFocusField] = useState<string>('stem');
+
+  const handleInsertFormula = (latexSnippet: string) => {
+    if (activeFocusField === 'explanation') {
+      setEditExplanation((p) => (p ? `${p} ${latexSnippet}` : latexSnippet));
+    } else if (activeFocusField === 'shortAnswer') {
+      setEditShortAnswer((p) => (p ? `${p} ${latexSnippet}` : latexSnippet));
+    } else if (activeFocusField === 'sampleAnswer') {
+      setEditSampleAnswer((p) => (p ? `${p} ${latexSnippet}` : latexSnippet));
+    } else if (activeFocusField.startsWith('opt:')) {
+      const idx = Number(activeFocusField.slice(4));
+      setEditOptions((prev) =>
+        prev.map((o, i) => (i === idx ? { ...o, text: o.text ? `${o.text} ${latexSnippet}` : latexSnippet } : o))
+      );
+    } else if (activeFocusField.startsWith('stmt:')) {
+      const idx = Number(activeFocusField.slice(5));
+      setEditStatements((prev) =>
+        prev.map((s, i) => (i === idx ? { ...s, text: s.text ? `${s.text} ${latexSnippet}` : latexSnippet } : s))
+      );
+    } else {
+      setEditText((p) => (p ? `${p} ${latexSnippet}` : latexSnippet));
+    }
+  };
 
   const handleStartEdit = (q: ExamVariantQuestion) => {
     setEditingQId(q.id);
-    setEditText(q.question);
+    setActiveFocusField('stem');
+    setEditText(repairLatexControlChars(q.question));
     const labels = ['A', 'B', 'C', 'D'];
     let opts = q.options && q.options.length > 0
-      ? q.options.map((o, idx) => ({ ...o, label: o.label || labels[idx] || String(idx + 1) }))
+      ? q.options.map((o, idx) => ({
+          ...o,
+          text: repairLatexControlChars(o.text),
+          label: o.label || labels[idx] || String(idx + 1),
+        }))
       : [
           { id: 'opt-a', label: 'A', text: 'Phương án A', isCorrect: true },
           { id: 'opt-b', label: 'B', text: 'Phương án B', isCorrect: false },
@@ -110,8 +140,8 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
         : ''
     );
     setEditMatchingPairs((q.matchingPairs || []).map((p) => ({ ...p })));
-    setEditSampleAnswer(q.sampleAnswer || '');
-    setEditExplanation(q.explanation || '');
+    setEditSampleAnswer(repairLatexControlChars(q.sampleAnswer || ''));
+    setEditExplanation(repairLatexControlChars(q.explanation || ''));
   };
 
   const handleSaveEdit = (q: ExamVariantQuestion) => {
@@ -347,12 +377,16 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                               </div>
                             )}
 
+                            {/* Formula Toolbar */}
+                            <LatexFormulaToolbar onInsert={handleInsertFormula} />
+
                             {/* Question Text */}
                             <div className="space-y-1">
-                              <label className="text-[11px] font-bold text-slate-700">Nội dung câu hỏi (hỗ trợ $LaTeX$):</label>
+                              <label className="text-[11px] font-bold text-slate-700">Nội dung câu hỏi (Hỗ trợ công thức toán LaTeX):</label>
                               <textarea
                                 data-testid={`qbank-preview-edit-stem-${q.id}-textarea`}
                                 value={editText}
+                                onFocus={() => setActiveFocusField('stem')}
                                 onChange={(e) => setEditText(e.target.value)}
                                 rows={2}
                                 className="w-full p-2 text-xs border border-slate-300 rounded bg-white text-slate-800 focus:outline-none focus:border-teal-500 font-medium"
@@ -524,69 +558,77 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                         return (
                                           <div
                                             key={opt.id || oIdx}
-                                            className={`p-2 rounded-lg border text-xs flex items-center gap-2 transition-all ${
+                                            className={`p-2 rounded-lg border text-xs space-y-1 transition-all ${
                                               isCorr
                                                 ? 'bg-emerald-50/70 border-emerald-400 ring-1 ring-emerald-300'
                                                 : 'bg-white border-slate-200'
                                             }`}
                                           >
-                                            <input
-                                              data-testid={`qbank-preview-edit-opt-correct-${q.id}-${oIdx}-input`}
-                                              type={isMultiple ? 'checkbox' : 'radio'}
-                                              name={isMultiple ? undefined : `correct-choice-${q.id}`}
-                                              checked={isCorr}
-                                              onChange={() => {
-                                                if (isMultiple) {
-                                                  setEditCorrectIds((prev) =>
-                                                    prev.includes(opt.id)
-                                                      ? prev.filter((id) => id !== opt.id)
-                                                      : [...prev, opt.id]
-                                                  );
-                                                } else {
-                                                  setEditCorrectId(opt.id);
-                                                  setEditCorrectIds([opt.id]);
-                                                }
-                                              }}
-                                              className={`cursor-pointer ${isMultiple ? 'rounded' : ''} text-emerald-600 focus:ring-emerald-500`}
-                                              title={isMultiple ? 'Đánh dấu đáp án đúng' : 'Chọn làm đáp án đúng'}
-                                            />
-                                            <span
-                                              className={`w-5 h-5 rounded-full font-bold text-[11px] flex items-center justify-center shrink-0 ${
-                                                isCorr
-                                                  ? 'bg-emerald-600 text-white'
-                                                  : 'bg-slate-100 text-slate-600 border border-slate-200'
-                                              }`}
-                                            >
-                                              {['A', 'B', 'C', 'D', 'E', 'F'][oIdx] || opt.label}
-                                            </span>
-                                            <input
-                                              data-testid={`qbank-preview-edit-opt-text-${q.id}-${oIdx}-input`}
-                                              type="text"
-                                              value={opt.text}
-                                              onChange={(e) => {
-                                                const next = [...editOptions];
-                                                next[oIdx] = { ...next[oIdx], text: e.target.value };
-                                                setEditOptions(next);
-                                              }}
-                                              className="flex-1 p-1 text-xs border border-slate-200 rounded bg-white focus:outline-none focus:border-teal-500"
-                                            />
-                                            {editOptions.length > 2 && (
-                                              <button
-                                                data-testid={`qbank-preview-edit-opt-remove-${q.id}-${oIdx}-btn`}
-                                                type="button"
-                                                onClick={() => {
-                                                  const next = editOptions.filter((_, idx) => idx !== oIdx);
-                                                  setEditOptions(next);
-                                                  if (opt.id === editCorrectId && next.length > 0) {
-                                                    setEditCorrectId(next[0].id);
+                                            <div className="flex items-center gap-2">
+                                              <input
+                                                data-testid={`qbank-preview-edit-opt-correct-${q.id}-${oIdx}-input`}
+                                                type={isMultiple ? 'checkbox' : 'radio'}
+                                                name={isMultiple ? undefined : `correct-choice-${q.id}`}
+                                                checked={isCorr}
+                                                onChange={() => {
+                                                  if (isMultiple) {
+                                                    setEditCorrectIds((prev) =>
+                                                      prev.includes(opt.id)
+                                                        ? prev.filter((id) => id !== opt.id)
+                                                        : [...prev, opt.id]
+                                                    );
+                                                  } else {
+                                                    setEditCorrectId(opt.id);
+                                                    setEditCorrectIds([opt.id]);
                                                   }
-                                                  setEditCorrectIds((prev) => prev.filter((id) => id !== opt.id));
                                                 }}
-                                                className="p-1 text-slate-400 hover:text-rose-600 rounded cursor-pointer"
-                                                title="Xóa lựa chọn này"
+                                                className={`cursor-pointer ${isMultiple ? 'rounded' : ''} text-emerald-600 focus:ring-emerald-500`}
+                                                title={isMultiple ? 'Đánh dấu đáp án đúng' : 'Chọn làm đáp án đúng'}
+                                              />
+                                              <span
+                                                className={`w-5 h-5 rounded-full font-bold text-[11px] flex items-center justify-center shrink-0 ${
+                                                  isCorr
+                                                    ? 'bg-emerald-600 text-white'
+                                                    : 'bg-slate-100 text-slate-600 border border-slate-200'
+                                                }`}
                                               >
-                                                <Trash2 className="w-3.5 h-3.5" />
-                                              </button>
+                                                {['A', 'B', 'C', 'D', 'E', 'F'][oIdx] || opt.label}
+                                              </span>
+                                              <input
+                                                data-testid={`qbank-preview-edit-opt-text-${q.id}-${oIdx}-input`}
+                                                type="text"
+                                                value={opt.text}
+                                                onFocus={() => setActiveFocusField(`opt:${oIdx}`)}
+                                                onChange={(e) => {
+                                                  const next = [...editOptions];
+                                                  next[oIdx] = { ...next[oIdx], text: e.target.value };
+                                                  setEditOptions(next);
+                                                }}
+                                                className="flex-1 p-1 text-xs border border-slate-200 rounded bg-white focus:outline-none focus:border-teal-500"
+                                              />
+                                              {editOptions.length > 2 && (
+                                                <button
+                                                  data-testid={`qbank-preview-edit-opt-remove-${q.id}-${oIdx}-btn`}
+                                                  type="button"
+                                                  onClick={() => {
+                                                    const next = editOptions.filter((_, idx) => idx !== oIdx);
+                                                    setEditOptions(next);
+                                                    if (opt.id === editCorrectId && next.length > 0) {
+                                                      setEditCorrectId(next[0].id);
+                                                    }
+                                                    setEditCorrectIds((prev) => prev.filter((id) => id !== opt.id));
+                                                  }}
+                                                  className="p-1 text-slate-400 hover:text-rose-600 rounded cursor-pointer"
+                                                  title="Xóa lựa chọn này"
+                                                >
+                                                  <Trash2 className="w-3.5 h-3.5" />
+                                                </button>
+                                              )}
+                                            </div>
+                                            {(opt.text.includes('$') || opt.text.includes('\\')) && (
+                                              <div className="pl-7 text-[11px] text-slate-700 overflow-x-auto">
+                                                <MathRenderer content={opt.text} inline />
+                                              </div>
                                             )}
                                           </div>
                                         );
@@ -603,11 +645,20 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                               <textarea
                                 data-testid={`qbank-preview-edit-explanation-${q.id}-textarea`}
                                 value={editExplanation}
+                                onFocus={() => setActiveFocusField('explanation')}
                                 onChange={(e) => setEditExplanation(e.target.value)}
                                 rows={2}
                                 className="w-full p-2 text-xs border border-slate-300 rounded bg-white text-slate-800 focus:outline-none focus:border-teal-500"
                                 placeholder="Giải thích phương án đúng..."
                               />
+                              {(editExplanation.includes('$') || editExplanation.includes('\\')) && (
+                                <div className="px-2 py-1 rounded bg-slate-100 border border-slate-200 text-xs text-slate-700 flex items-center gap-1.5">
+                                  <span className="text-[10px] font-mono uppercase text-slate-400 font-bold shrink-0">KaTeX:</span>
+                                  <div className="overflow-x-auto">
+                                    <MathRenderer content={editExplanation} inline />
+                                  </div>
+                                </div>
+                              )}
                             </div>
 
                             {/* Actions */}
@@ -641,10 +692,11 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                 data-testid={`qbank-preview-edit-start-${q.id}-btn`}
                                 type="button"
                                 onClick={() => handleStartEdit(q)}
-                                className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-slate-100 text-slate-400 hover:text-teal-600 transition-opacity no-print cursor-pointer"
+                                className="opacity-65 group-hover:opacity-100 inline-flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-teal-50 text-slate-500 hover:text-teal-700 text-[11px] font-medium transition-all no-print cursor-pointer shrink-0"
                                 title="Sửa toàn diện câu này (câu hỏi, phương án, giải thích)"
                               >
                                 <Edit3 className="w-3.5 h-3.5" />
+                                <span className="hidden sm:inline">Sửa</span>
                               </button>
                             )}
                           </div>
@@ -670,6 +722,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                   caption={caption}
                                   widthPct={imgWidthPct}
                                   align={imgAlign}
+                                  offsetPct={q.imageOffsetPct}
                                   editable={Boolean(onQuickEditQuestion)}
                                   testIdPrefix={`qbank-preview-img-${q.id}`}
                                   imgTestId={`qbank-preview-image-zoom-${q.id}-img`}

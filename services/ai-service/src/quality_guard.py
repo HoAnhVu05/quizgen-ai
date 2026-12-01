@@ -220,6 +220,57 @@ def _count_unescaped_dollars(text: str) -> int:
     return len(re.findall(r"(?<!\\)\$", text or ""))
 
 
+# Map từ ASCII control chars bị JSON parse nhầm (vd \tan -> TAB + an, \frac -> FF + rac, \beta -> BS + eta)
+_CONTROL_CHAR_TO_LATEX_BS = [
+    ("\t", "t", r"an|anh|au|ext|heta|imes|o(?![a-zA-Z])|op|riangle|ilde|wo"),
+    ("\x0c", "f", r"rac|orall|lat|rown"),
+    ("\x08", "b", r"eta|ar|inom|egin|ot|ullet|ig"),
+    ("\r", "r", r"ight|ho|angle|floor|ceil|m(?![a-zA-Z])"),
+    ("\n", "n", r"eq|otin|ot(?![a-zA-Z])|u(?![a-zA-Z])|abla|mid|i(?![a-zA-Z])"),
+]
+
+
+def repair_latex_control_chars(text: str) -> str:
+    """Phục hồi các lệnh LaTeX bị biến thành ký tự điều khiển (\t, \f, \b, \r, \n) sau khi decode JSON."""
+    if not text or not isinstance(text, str):
+        return ""
+    res = text
+    for ctrl, letter, stems in _CONTROL_CHAR_TO_LATEX_BS:
+        if ctrl in res:
+            res = re.sub(
+                rf"{re.escape(ctrl)}({stems})",
+                lambda m, lt=letter: f"\\{lt}{m.group(1)}",
+                res,
+            )
+    return res
+
+
+def escape_raw_json_latex(raw_json: str) -> str:
+    """Nhân đôi backslash cho lệnh LaTeX trong chuỗi JSON thô trước khi gọi json.loads."""
+    if not raw_json:
+        return raw_json
+    # Chuyển \tan, \frac, \beta, \right, \neq... (chỉ 1 dấu \) thành \\tan, \\frac...
+    s = re.sub(r'(?<!\\)\\(t(?:an|anh|au|ext|heta|imes|o\b|op|riangle|ilde))', r'\\\\\1', raw_json)
+    s = re.sub(r'(?<!\\)\\(f(?:rac|orall|lat))', r'\\\\\1', s)
+    s = re.sub(r'(?<!\\)\\(b(?:eta|ar|inom|egin|ot|ullet))', r'\\\\\1', s)
+    s = re.sub(r'(?<!\\)\\(r(?:ight|ho|angle|floor|ceil))', r'\\\\\1', s)
+    s = re.sub(r'(?<!\\)\\(n(?:eq|otin|ot\b|u\b|abla|mid))', r'\\\\\1', s)
+    # Escape bất kỳ backslash đơn lẻ nào không nằm trong danh sách JSON escape hợp lệ
+    s = re.sub(r'(?<!\\)\\(?!["\\/bfnrtu])', r'\\\\', s)
+    return s
+
+
+def repair_question_strings(obj: Any) -> Any:
+    """Đệ quy phục hồi mọi chuỗi văn bản/LaTeX trong câu hỏi."""
+    if isinstance(obj, str):
+        return repair_latex_control_chars(obj)
+    if isinstance(obj, list):
+        return [repair_question_strings(x) for x in obj]
+    if isinstance(obj, dict):
+        return {k: repair_question_strings(v) for k, v in obj.items()}
+    return obj
+
+
 def run_deterministic_exam_checks(questions: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], int]:
     """
     Kiểm tra độc lập không tốn token: phát hiện câu Fallback, lỗi đóng cặp LaTeX $,
@@ -364,13 +415,12 @@ async def run_ai_critic_pass(
             compact_items.append(entry)
 
         prompt = (
-            "Bạn là Giảng viên Phản biện Đề thi Độc lập (Exam Quality Critic).\n"
-            "Nhiệm vụ: tự giải lại từng câu hỏi dưới đây và CHỈ gắn cờ nếu phát hiện lỗi nghiêm trọng:\n"
-            "1) Đáp án được đánh dấu đúng (correctId / shortAnswer / isCorrect) bị SAI về mặt kiến thức hoặc tính toán.\n"
-            "2) Trắc nghiệm đơn có 2 phương án đúng hoặc có 2 phương án tương đương nhau.\n"
-            "3) Đề bài thiếu dữ kiện không thể giải được.\n"
-            "Nếu câu hỏi hợp lệ, đặt verdict = 'pass' và note = ''. Nếu nghi ngờ sai, đặt verdict = 'warning' và giải thích ngắn gọn bằng tiếng Việt.\n"
-            'Trả về JSON: {"reviews": [{"id": "...", "verdict": "pass"|"warning", "note": "..."}]}\n\n'
+            "Bạn là Bậc thầy Khảo thí & Phản biện Lời giải Độc lập (Master Exam Solver & Critic).\n"
+            "Nhiệm vụ kép cho từng câu hỏi dưới đây:\n"
+            "1) Tự giải lại độc lập để kiểm tra đáp án (correctId / shortAnswer / statements.isCorrect). Nếu SAI kiến thức, SAI tính toán, hoặc có >= 2 phương án đúng/trùng nhau, hoặc thiếu dữ kiện -> đặt verdict = 'warning' và giải thích ngắn lỗi sai.\n"
+            "2) Kiểm tra chất lượng 'explanation' (lời giải chi tiết): nếu lời giải hiện tại quá chung chung kiểu 'Theo sách giáo trình...', chép lại định nghĩa suông không giải thích vào bài toán cụ thể, hoặc quá sơ sài -> hãy viết lại trường 'improvedExplanation' trình bày lời giải từng bước sắc bén, thay đúng số liệu của câu hỏi và lý giải vì sao chọn đáp án đúng.\n"
+            "Nếu câu hỏi & lời giải đã chuẩn xác, đặt verdict = 'pass', note = '', improvedExplanation = ''.\n"
+            'Trả về JSON: {"reviews": [{"id": "...", "verdict": "pass"|"warning", "note": "...", "improvedExplanation": "..."}]}\n\n'
             f"DANH SÁCH CÂU HỎI CẦN PHẢN BIỆN:\n{json.dumps(compact_items, ensure_ascii=False)}"
         )
         async with sem:
@@ -400,6 +450,9 @@ async def run_ai_critic_pass(
             continue
         verdict = str(rv.get("verdict") or "pass").strip().lower()
         note = str(rv.get("note") or "").strip()
+        improved_exp = repair_latex_control_chars(str(rv.get("improvedExplanation") or "").strip())
+        if improved_exp and len(improved_exp) >= 25 and verdict == "pass":
+            q["explanation"] = improved_exp
         if verdict in ("warning", "fail") and note:
             prev_note = str(q.get("criticNote") or "").strip()
             combined = f"{prev_note} • {note}" if prev_note else f"Phản biện AI: {note}"

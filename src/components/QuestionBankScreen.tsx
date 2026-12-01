@@ -485,17 +485,28 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
         let mergedOptions = q.options;
         if (Array.isArray(updatedData.options)) {
           const existingOpts = q.options || [];
-          // Preserve master option order when updating existing option texts
+          const nextCorrectId = updatedData.correctAnswerId || q.correctAnswerId;
+          const nextCorrectIds: string[] = Array.isArray(updatedData.correctAnswerIds)
+            ? updatedData.correctAnswerIds
+            : nextCorrectId
+            ? [nextCorrectId]
+            : [];
+          const isMultiQ =
+            (updatedData.questionType || q.questionType) === 'MULTIPLE_RESPONSE' ||
+            nextCorrectIds.length > 1;
+          // Preserve master option order when updating existing option texts AND refresh isCorrect cleanly
           const updatedOpts = existingOpts
             .filter((eo) => updatedData.options.some((uo: any) => uo.id === eo.id))
             .map((eo) => {
               const found = updatedData.options.find((uo: any) => uo.id === eo.id);
-              return found ? { ...eo, text: found.text } : eo;
+              const isCorr = isMultiQ ? nextCorrectIds.includes(eo.id) : eo.id === nextCorrectId;
+              return found ? { ...eo, text: found.text, isCorrect: isCorr } : { ...eo, isCorrect: isCorr };
             });
           // Append newly added options
           updatedData.options.forEach((uo: any) => {
             if (!updatedOpts.some((eo) => eo.id === uo.id)) {
-              updatedOpts.push({ id: uo.id, label: uo.label, text: uo.text });
+              const isCorr = isMultiQ ? nextCorrectIds.includes(uo.id) : uo.id === nextCorrectId;
+              updatedOpts.push({ id: uo.id, label: uo.label, text: uo.text, isCorrect: isCorr });
             }
           });
           mergedOptions = updatedOpts.length > 0 ? updatedOpts : updatedData.options;
