@@ -143,14 +143,23 @@ export interface Question {
   hasImage?: boolean;
   imageUrl?: string;
   imageCaption?: string;
-  // Mở rộng hỗ trợ Đề thi đa phần & Đa dạng loại câu hỏi
-  questionType?: 'SINGLE_CHOICE' | 'GROUP_PASSAGE' | 'TRUE_FALSE_GROUP' | 'MULTIPLE_RESPONSE' | 'SHORT_ANSWER' | 'MATCHING';
+  // Mở rộng hỗ trợ Đề thi đa phần & Đa dạng loại câu hỏi chuẩn Quốc gia/Quốc tế
+  questionType?:
+    | 'SINGLE_CHOICE'
+    | 'GROUP_PASSAGE'
+    | 'TRUE_FALSE_GROUP'
+    | 'MULTIPLE_RESPONSE'
+    | 'SHORT_ANSWER'
+    | 'MATCHING'
+    | 'ESSAY';
   sectionId?: string;
   sectionTitle?: string;
+  sectionOrder?: number;
   passageData?: {
     id: string;
     title: string;
     content: string;
+    isCloze?: boolean;
     hasImage?: boolean;
     imageUrl?: string;
     imageCaption?: string;
@@ -164,6 +173,17 @@ export interface Question {
   }[];
   correctAnswerIds?: string[]; // Cho MULTIPLE_RESPONSE
   shortAnswer?: string | number; // Cho SHORT_ANSWER
+  matchingPairs?: {
+    id: string;
+    leftText: string;
+    rightText: string;
+  }[]; // Cho MATCHING
+  sampleAnswer?: string; // Cho ESSAY (Bài giải / Đáp án mẫu chi tiết)
+  essayRubric?: {
+    id?: string;
+    step: string;
+    score: number;
+  }[]; // Cho ESSAY (Thang điểm từng bước)
 }
 
 export * from './examBlueprint';

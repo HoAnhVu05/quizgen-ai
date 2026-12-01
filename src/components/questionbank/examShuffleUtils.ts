@@ -1,0 +1,185 @@
+import { Question } from '../../types';
+import { ExamVariantQuestion, shuffleWithSeed } from './types';
+
+function isClozePassage(q: Question): boolean {
+  if (!q.passageData) return false;
+  if (q.passageData.isCloze) return true;
+  return /\(\d+\)\s*_{2,}|_{3,}\s*\(\d+\)/.test(q.passageData.content || '');
+}
+
+export function buildExamVariants(
+  availableCodes: string[],
+  targetExamQuestions: Question[],
+  shuffleCounter: number
+): Record<string, ExamVariantQuestion[]> {
+  const labels = ['A', 'B', 'C', 'D', 'E', 'F'];
+  const map: Record<string, ExamVariantQuestion[]> = {};
+
+  availableCodes.forEach((code, cIdx) => {
+    const baseSeed = Number(code) * 31 + shuffleCounter * 97 + cIdx * 17;
+
+    // 1. Nhóm theo Phần thi (Section) để giữ nguyên ranh giới PHẦN I -> PHẦN II -> PHẦN III khi trộn mã đề
+    const sectionGroups: Array<{ key: string; questions: Question[] }> = [];
+    const sectionIndexMap = new Map<string, number>();
+
+    targetExamQuestions.forEach((q) => {
+      const secKey = q.sectionId || q.sectionTitle || '__default__';
+      const existingIdx = sectionIndexMap.get(secKey);
+      if (existingIdx !== undefined) {
+        sectionGroups[existingIdx].questions.push(q);
+      } else {
+        sectionIndexMap.set(secKey, sectionGroups.length);
+        sectionGroups.push({ key: secKey, questions: [q] });
+      }
+    });
+
+    const shuffledQs: Question[] = [];
+
+    sectionGroups.forEach((secGroup, secIdx) => {
+      // 2. Trong từng phần, gom cụm bài đọc chung (Passage Clusters) để không bị xé lẻ
+      const clusters: Question[][] = [];
+      let currentPassageId: string | null = null;
+      let currentCluster: Question[] = [];
+
+      secGroup.questions.forEach((q) => {
+        const pId = q.passageData?.id || null;
+        if (pId && pId === currentPassageId) {
+          currentCluster.push(q);
+        } else {
+          if (currentCluster.length > 0) clusters.push(currentCluster);
+          currentCluster = [q];
+          currentPassageId = pId;
+        }
+      });
+      if (currentCluster.length > 0) clusters.push(currentCluster);
+
+      const shuffledClusters = shuffleWithSeed(clusters, baseSeed + secIdx * 41);
+      shuffledClusters.forEach((cl, clIdx) => {
+        if (cl.length > 1 && cl[0]?.passageData) {
+          // Nếu là đoạn văn đục lỗ (Cloze Test (1)..(N)), giữ nguyên thứ tự câu con theo đúng vị trí chỗ trống
+          if (isClozePassage(cl[0])) {
+            shuffledQs.push(...cl);
+          } else {
+            shuffledQs.push(...shuffleWithSeed(cl, baseSeed + secIdx * 41 + clIdx * 7));
+          }
+        } else {
+          shuffledQs.push(...cl);
+        }
+      });
+    });
+
+    map[code] = shuffledQs.map((q, qIdx) => {
+      const qType = q.questionType || 'SINGLE_CHOICE';
+      const isMultiple =
+        qType === 'MULTIPLE_RESPONSE' ||
+        (Array.isArray(q.correctAnswerIds) && q.correctAnswerIds.length > 0);
+      const isNonChoice =
+        qType === 'SHORT_ANSWER' ||
+        qType === 'TRUE_FALSE_GROUP' ||
+        qType === 'MATCHING' ||
+        qType === 'ESSAY' ||
+        Boolean(q.statements && q.statements.length > 0);
+
+      const rawOpts =
+        Array.isArray(q.options) && q.options.length > 0
+          ? q.options
+          : !isNonChoice
+          ? [
+              { id: 'opt-a', label: 'A', text: 'Phương án A', isCorrect: true },
+              { id: 'opt-b', label: 'B', text: 'Phương án B', isCorrect: false },
+              { id: 'opt-c', label: 'C', text: 'Phương án C', isCorrect: false },
+              { id: 'opt-d', label: 'D', text: 'Phương án D', isCorrect: false },
+            ]
+          : [];
+
+      const shuffledOpts = shuffleWithSeed(rawOpts, baseSeed + qIdx * 13).map((opt, oIdx) => ({
+        id: opt.id || `opt-${oIdx}`,
+        label: labels[oIdx] || opt.label || String.fromCharCode(65 + oIdx),
+        text:
+          typeof opt === 'string'
+            ? opt
+            : opt.text || (opt as any).content || `Phương án ${labels[oIdx] || oIdx + 1}`,
+        isCorrect: isMultiple
+          ? (q.correctAnswerIds || []).includes(opt.id)
+          : opt.id === q.correctAnswerId || Boolean((opt as any).isCorrect),
+      }));
+
+      if (shuffledOpts.length > 0 && shuffledOpts.length < 4 && !isNonChoice) {
+        while (shuffledOpts.length < 4) {
+          const idx = shuffledOpts.length;
+          shuffledOpts.push({
+            id: `opt-${String.fromCharCode(97 + idx)}`,
+            label: labels[idx] || String.fromCharCode(65 + idx),
+            text: `Phương án ${labels[idx] || idx + 1}`,
+            isCorrect: false,
+          });
+        }
+      }
+
+      const correctOpt = shuffledOpts.find((o) => o.isCorrect) || shuffledOpts[0];
+      const correctLabels = shuffledOpts.filter((o) => o.isCorrect).map((o) => o.label);
+
+      // Xử lý trộn Cột B cho dạng MATCHING và ánh xạ đáp án chuẩn
+      let shuffledMatchingRight: ExamVariantQuestion['shuffledMatchingRight'];
+      let correctLabel = correctOpt ? correctOpt.label : 'A';
+
+      if (qType === 'MATCHING' && Array.isArray(q.matchingPairs) && q.matchingPairs.length > 0) {
+        const indexedRight = q.matchingPairs.map((pair, pIdx) => ({
+          text: pair.rightText,
+          origIndex: pIdx,
+        }));
+        const mixedRight = shuffleWithSeed(indexedRight, baseSeed + qIdx * 19);
+        shuffledMatchingRight = mixedRight.map((item, rIdx) => ({
+          label: labels[rIdx] || String.fromCharCode(65 + rIdx),
+          text: item.text,
+          origIndex: item.origIndex,
+        }));
+        correctLabel = q.matchingPairs
+          .map((_, leftIdx) => {
+            const foundRight = shuffledMatchingRight!.find((r) => r.origIndex === leftIdx);
+            return `${leftIdx + 1}-${foundRight?.label || 'A'}`;
+          })
+          .join(', ');
+      } else if (qType === 'ESSAY') {
+        correctLabel = 'Tự luận';
+      } else if (isMultiple && correctLabels.length > 0) {
+        correctLabel = correctLabels.join(', ');
+      } else if (qType === 'TRUE_FALSE_GROUP' || (q.statements && q.statements.length > 0)) {
+        correctLabel = (q.statements || [])
+          .map((s) => `${s.label}:${s.isCorrect ? 'Đ' : 'S'}`)
+          .join(' ');
+      } else if (qType === 'SHORT_ANSWER' || (q.shortAnswer !== undefined && q.shortAnswer !== '')) {
+        correctLabel = String(q.shortAnswer || '');
+      }
+
+      return {
+        id: q.id,
+        question: q.question,
+        bloomLevel: q.bloomLevel,
+        chapter: q.chapter,
+        explanation: q.explanation,
+        options: shuffledOpts,
+        correctLabel,
+        hasImage: q.hasImage || !!((q as any).imageUrl || (q as any).image_url),
+        imageUrl: (q as any).imageUrl || (q as any).image_url || q.imageUrl,
+        imageCaption: (q as any).imageCaption || (q as any).image_caption || q.imageCaption,
+        hasFormula: q.hasFormula,
+        questionType: qType,
+        shortAnswer: q.shortAnswer,
+        correctAnswerId: q.correctAnswerId,
+        correctAnswerIds: q.correctAnswerIds,
+        sectionId: q.sectionId,
+        sectionOrder: q.sectionOrder,
+        passageData: q.passageData,
+        statements: q.statements,
+        matchingPairs: q.matchingPairs,
+        shuffledMatchingRight,
+        sampleAnswer: q.sampleAnswer,
+        essayRubric: q.essayRubric,
+        sectionTitle: q.sectionTitle,
+      };
+    });
+  });
+
+  return map;
+}

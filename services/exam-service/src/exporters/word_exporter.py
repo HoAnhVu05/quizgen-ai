@@ -11,6 +11,12 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.oxml import parse_xml
 from docx.oxml.ns import nsdecls
+from .blueprint_helpers import (
+    get_question_type,
+    resolve_section_title,
+    extract_matching_display,
+    resolve_answer_key_and_explanation,
+)
 
 def clean_latex_to_text(text: str) -> str:
     """
@@ -649,15 +655,26 @@ class WordExamExporter:
         # Danh sách câu hỏi
         answer_keys = []
         last_passage_id = None
+        last_section_title = None
         for idx, q in enumerate(questions, 1):
-            # 1. Hỗ trợ câu hỏi chùm (Reading Passage / Case Study): Render khối bài đọc 1 lần
+            sec_title = resolve_section_title(q)
+            if sec_title and sec_title != last_section_title:
+                last_section_title = sec_title
+                p_sec = doc.add_paragraph()
+                p_sec.paragraph_format.space_before = Pt(12)
+                p_sec.paragraph_format.space_after = Pt(4)
+                r_sec = p_sec.add_run(sec_title.upper())
+                r_sec.bold = True
+                r_sec.font.size = Pt(11.5)
+
+            # 1. Hỗ trợ câu hỏi chùm (Reading Passage / Cloze / Case Study): Render khối bài đọc 1 lần
             passage_data = q.get("passageData") or q.get("passage_data")
             if passage_data:
                 p_id = passage_data.get("id") or passage_data.get("title")
                 if p_id != last_passage_id:
                     last_passage_id = p_id
                     p_pas = doc.add_paragraph()
-                    p_pas.paragraph_format.space_before = Pt(12)
+                    p_pas.paragraph_format.space_before = Pt(10)
                     p_pas.paragraph_format.space_after = Pt(4)
                     p_pas.paragraph_format.left_indent = Inches(0.2)
                     r_pas_h = p_pas.add_run(f"BÀI ĐỌC / TÌNH HUỐNG DÙNG CHUNG: {passage_data.get('title', '')}\n")
@@ -680,11 +697,12 @@ class WordExamExporter:
             # Tự động chèn hình vẽ sơ đồ vào ngay dưới nội dung câu hỏi
             cls._insert_question_diagram(doc, q)
 
-            # 2. Xử lý dạng Đúng / Sai 4 ý hoặc Trắc nghiệm đơn thông thường
+            # 2. Xử lý đủ 7 dạng câu hỏi chuẩn Quốc gia & Quốc tế
+            q_type = get_question_type(q)
             statements = q.get("statements") or []
             options = q.get("options", [])
 
-            if statements:
+            if q_type == "TRUE_FALSE_GROUP" or statements:
                 for stmt in statements:
                     p_stmt = doc.add_paragraph()
                     p_stmt.paragraph_format.left_indent = Inches(0.3)
@@ -692,24 +710,42 @@ class WordExamExporter:
                     s_label = stmt.get("label", "")
                     s_text = clean_latex_to_text(str(stmt.get("text", "")))
                     p_stmt.add_run(f"{s_label}) [ Đ / S ]  {s_text}")
-                
-                correct_label = " - ".join([f"{s.get('label', '')}:{'Đ' if s.get('isCorrect') else 'S'}" for s in statements])
+            elif q_type == "SHORT_ANSWER":
+                p_sa = doc.add_paragraph()
+                p_sa.paragraph_format.left_indent = Inches(0.3)
+                p_sa.paragraph_format.space_after = Pt(4)
+                p_sa.add_run("Đáp án: ____________________________________________")
+            elif q_type == "MATCHING":
+                left_lines, right_lines, _ = extract_matching_display(q)
+                m_table = doc.add_table(rows=max(len(left_lines), len(right_lines), 1) + 1, cols=2)
+                m_table.alignment = WD_TABLE_ALIGNMENT.CENTER
+                m_table.rows[0].cells[0].text = "CỘT A"
+                m_table.rows[0].cells[1].text = "CỘT B"
+                for r_i in range(max(len(left_lines), len(right_lines))):
+                    row_c = m_table.rows[r_i + 1].cells
+                    row_c[0].text = clean_latex_to_text(left_lines[r_i]) if r_i < len(left_lines) else ""
+                    row_c[1].text = clean_latex_to_text(right_lines[r_i]) if r_i < len(right_lines) else ""
+            elif q_type == "ESSAY":
+                for _ in range(4):
+                    p_line = doc.add_paragraph()
+                    p_line.paragraph_format.left_indent = Inches(0.25)
+                    p_line.paragraph_format.space_after = Pt(2)
+                    p_line.add_run(".................................................................................................................................")
             else:
+                prefix_box = "[ ] " if q_type == "MULTIPLE_RESPONSE" else ""
                 for opt in options:
                     p_opt = doc.add_paragraph()
                     p_opt.paragraph_format.left_indent = Inches(0.3)
                     p_opt.paragraph_format.space_after = Pt(2)
                     opt_text = clean_latex_to_text(str(opt.get('text', '')))
-                    p_opt.add_run(f"{opt.get('label')}. {opt_text}")
+                    p_opt.add_run(f"{prefix_box}{opt.get('label')}. {opt_text}")
 
-                correct_id = q.get("correct_answer_id") or q.get("correctAnswerId")
-                correct_opt = next((o for o in options if o.get("id") == correct_id), None)
-                correct_label = correct_opt.get("label") if correct_opt else q.get("correctLabel", "A")
+            correct_label, full_exp = resolve_answer_key_and_explanation(q)
 
             answer_keys.append({
                 "idx": idx,
                 "label": correct_label,
-                "explanation": q.get("explanation") or ""
+                "explanation": full_exp
             })
 
         # Bảng đáp án chuẩn ở trang cuối

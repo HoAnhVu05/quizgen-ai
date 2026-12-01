@@ -32,10 +32,12 @@ export interface ExamVariantQuestion {
   correctAnswerId?: string;
   correctAnswerIds?: string[];
   sectionId?: string;
+  sectionOrder?: number;
   passageData?: {
     id: string;
     title: string;
     content: string;
+    isCloze?: boolean;
     hasImage?: boolean;
     imageUrl?: string;
     imageCaption?: string;
@@ -46,6 +48,22 @@ export interface ExamVariantQuestion {
     text: string;
     isCorrect: boolean;
     explanation?: string;
+  }>;
+  matchingPairs?: Array<{
+    id: string;
+    leftText: string;
+    rightText: string;
+  }>;
+  shuffledMatchingRight?: Array<{
+    label: string;
+    text: string;
+    origIndex: number;
+  }>;
+  sampleAnswer?: string;
+  essayRubric?: Array<{
+    id?: string;
+    step: string;
+    score: number;
   }>;
   sectionTitle?: string;
 }

@@ -297,7 +297,8 @@ class QuestionGenerator:
         sec_passage: Optional[Dict[str, Any]],
         chunks: List[Dict[str, Any]],
         textbook_name: str,
-        chapter_name: str
+        chapter_name: str,
+        cloze_mode: bool = False
     ) -> List[Dict[str, Any]]:
         results = []
         snippets = []
@@ -337,14 +338,33 @@ class QuestionGenerator:
                     "sectionTitle": sec_title
                 })
         elif q_type == "GROUP_PASSAGE":
-            p_content = sec_passage.get("content") if sec_passage and sec_passage.get("content") else (" ".join(snippets[:4])[:400] or "Nội dung bài đọc học thuật phân tích chuyên sâu.")
-            p_title = sec_passage.get("title") if sec_passage and sec_passage.get("title") else f"Ngữ cảnh tình huống môn {textbook_name}"
-            p_data = {"id": f"pass-{sec_id}", "title": p_title, "content": p_content}
+            if cloze_mode:
+                blanks_str = ", ".join([f"({idx+1}) ______" for idx in range(count)])
+                p_content = (
+                    sec_passage.get("content")
+                    if sec_passage and sec_passage.get("content")
+                    else f"Trong học phần {textbook_name} ({chapter_name}), nội dung trọng tâm bao gồm {blanks_str} để đảm bảo độ chính xác khoa học và tính nhất quán thực tiễn."
+                )
+                p_title = (
+                    sec_passage.get("title")
+                    if sec_passage and sec_passage.get("title")
+                    else f"Đoạn văn đục lỗ (Cloze Test) — {textbook_name}"
+                )
+                p_data = {"id": f"pass-{sec_id}", "title": p_title, "content": p_content, "isCloze": True}
+            else:
+                p_content = sec_passage.get("content") if sec_passage and sec_passage.get("content") else (" ".join(snippets[:4])[:400] or "Nội dung bài đọc học thuật phân tích chuyên sâu.")
+                p_title = sec_passage.get("title") if sec_passage and sec_passage.get("title") else f"Ngữ cảnh tình huống môn {textbook_name}"
+                p_data = {"id": f"pass-{sec_id}", "title": p_title, "content": p_content, "isCloze": False}
             for i in range(count):
                 focus_s = snippets[(i + 1) % len(snippets)]
+                q_stem = (
+                    f"Chọn phương án đúng nhất điền vào chỗ trống ({i+1}) trong đoạn văn trên:"
+                    if cloze_mode
+                    else f"Dựa vào đoạn văn bản trên, kết luận nào sau đây giải thích đúng nhất về '{focus_s[:60]}...'?"
+                )
                 results.append({
                     "id": f"q-bp-{int(time.time()*1000)%1000000}-{i+1}",
-                    "question": f"Dựa vào đoạn văn bản trên, kết luận nào sau đây giải thích đúng nhất về '{focus_s[:60]}...'?",
+                    "question": q_stem,
                     "questionType": "GROUP_PASSAGE",
                     "passageData": p_data,
                     "bloomLevel": "Vận dụng",
@@ -356,6 +376,45 @@ class QuestionGenerator:
                     ],
                     "correctAnswerId": "opt-a",
                     "explanation": f"Căn cứ trực tiếp vào đoạn văn bản học liệu của phần {sec_title}.",
+                    "sectionId": sec_id,
+                    "sectionTitle": sec_title
+                })
+        elif q_type == "MATCHING":
+            for i in range(count):
+                s1 = snippets[(i * 4) % len(snippets)]
+                s2 = snippets[(i * 4 + 1) % len(snippets)]
+                s3 = snippets[(i * 4 + 2) % len(snippets)]
+                s4 = snippets[(i * 4 + 3) % len(snippets)]
+                results.append({
+                    "id": f"q-bp-{int(time.time()*1000)%1000000}-{i+1}",
+                    "question": f"Ghép mỗi khái niệm/thuật ngữ ở Cột A với nội dung tương ứng ở Cột B ({chapter_name}):",
+                    "questionType": "MATCHING",
+                    "bloomLevel": "Thông hiểu",
+                    "matchingPairs": [
+                        {"id": f"pair-1-{i}", "leftText": f"Nội dung A1: {s1[:45]}", "rightText": f"Giải thích tương ứng B1 ({textbook_name})"},
+                        {"id": f"pair-2-{i}", "leftText": f"Nội dung A2: {s2[:45]}", "rightText": f"Giải thích tương ứng B2 ({textbook_name})"},
+                        {"id": f"pair-3-{i}", "leftText": f"Nội dung A3: {s3[:45]}", "rightText": f"Giải thích tương ứng B3 ({textbook_name})"},
+                        {"id": f"pair-4-{i}", "leftText": f"Nội dung A4: {s4[:45]}", "rightText": f"Giải thích tương ứng B4 ({textbook_name})"},
+                    ],
+                    "explanation": f"Đối chiếu chính xác các cặp kiến thức trong {chapter_name}.",
+                    "sectionId": sec_id,
+                    "sectionTitle": sec_title
+                })
+        elif q_type == "ESSAY":
+            for i in range(count):
+                s = snippets[i % len(snippets)]
+                results.append({
+                    "id": f"q-bp-{int(time.time()*1000)%1000000}-{i+1}",
+                    "question": f"Trình bày lời giải chi tiết và phân tích chuyên sâu vấn đề trong {chapter_name} dựa trên nội dung: '{s[:110]}...'",
+                    "questionType": "ESSAY",
+                    "bloomLevel": "Phân tích",
+                    "sampleAnswer": f"Bước 1: Nêu cơ sở lý thuyết về {s[:70]}.\nBước 2: Thiết lập biểu thức/quy trình phân tích.\nBước 3: Kết luận và đánh giá ứng dụng thực tiễn.",
+                    "essayRubric": [
+                        {"id": f"rb-1-{i}", "step": "Xác định đúng giả thiết & cơ sở lý thuyết", "score": 0.5},
+                        {"id": f"rb-2-{i}", "step": "Trình bày các bước lập luận/tính toán chính xác", "score": 1.0},
+                        {"id": f"rb-3-{i}", "step": "Kết luận chuẩn xác & liên hệ thực tế", "score": 0.5},
+                    ],
+                    "explanation": f"Chấm điểm theo các bước Rubric chuẩn của phần {sec_title}.",
                     "sectionId": sec_id,
                     "sectionTitle": sec_title
                 })
@@ -484,9 +543,16 @@ class QuestionGenerator:
             q_type = sec.get("questionType") or sec.get("question_type") or "SINGLE_CHOICE"
             count = int(sec.get("totalQuestions") or sec.get("total_questions") or 0)
             sec_id = sec.get("id") or f"sec-{s_idx+1}"
+            sec_order = sec.get("order") or (s_idx + 1)
             sec_title = sec.get("title") or f"Phần {s_idx+1}"
             sec_instruction = sec.get("instruction") or ""
             sec_passage = sec.get("passageData") or sec.get("passage_data")
+            sec_score = float(sec.get("scorePerQuestion") or sec.get("score_per_question") or 0.5)
+            cloze_mode = bool(
+                sec.get("clozeMode")
+                or sec.get("cloze_mode")
+                or any(k in f"{sec_title} {sec_instruction}".lower() for k in ("cloze", "đục lỗ", "chỗ trống", "điền từ vào đoạn"))
+            )
 
             if count <= 0:
                 continue
@@ -503,21 +569,28 @@ LOẠI CÂU HỎI: TRẮC NGHIỆM ĐÚNG / SAI 4 Ý (CHUẨN BỘ GIÁO DỤC V
                 passage_hint = ""
                 if sec_passage and sec_passage.get("content"):
                     passage_hint = f"SỬ DỤNG BÀI ĐỌC SAU:\nTiêu đề: {sec_passage.get('title')}\nNội dung: {sec_passage.get('content')}"
+                elif cloze_mode:
+                    passage_hint = (
+                        f"CHẾ ĐỘ ĐOẠN VĂN ĐỤC LỖ (CLOZE PASSAGE):\n"
+                        f"- Tạo 01 đoạn văn học thuật/ngữ cảnh dài 120-220 từ có CHÍNH XÁC {count} chỗ trống được đánh số liên tiếp từ (1) ______ đến ({count}) ______.\n"
+                        f"- Đặt 'isCloze': true bên trong 'passageData'.\n"
+                        f"- Câu hỏi thứ i (từ 1 đến {count}) phải hỏi phương án điền vào ĐÚNG chỗ trống (i) với 4 lựa chọn A, B, C, D."
+                    )
                 else:
                     passage_hint = "Hãy tự trích xuất hoặc tổng hợp 01 bài đọc học thuật/tình huống thực tế (Passage) 150-250 từ từ ngữ cảnh học liệu."
 
                 type_spec = f"""
-LOẠI CÂU HỎI: CHÙM CÂU HỎI THEO BÀI ĐỌC / TÌNH HUỐNG (PASSAGE).
+LOẠI CÂU HỎI: CHÙM CÂU HỎI THEO BÀI ĐỌC / ĐỤC LỖ CLOZE / TÌNH HUỐNG (PASSAGE).
 {passage_hint}
-- Bạn PHẢI sinh CHÍNH XÁC {count} câu hỏi trắc nghiệm khai thác nội dung bài đọc trên.
-- Trong mỗi câu hỏi, kèm trường 'passageData': {{"id": "pass-{sec_id}", "title": "Tiêu đề bài đọc", "content": "Toàn văn nội dung bài đọc"}}.
+- Bạn PHẢI sinh CHÍNH XÁC {count} câu hỏi trắc nghiệm gắn với đoạn văn trên theo đúng thứ tự.
+- Trong mỗi câu hỏi, kèm trường 'passageData': {{"id": "pass-{sec_id}", "title": "Tiêu đề đoạn văn", "content": "Toàn văn đoạn văn", "isCloze": {str(cloze_mode).lower()}}}.
 - Mỗi câu hỏi có 4 lựa chọn A, B, C, D ('options') và 1 'correctAnswerId'.
 """
             elif q_type == "SHORT_ANSWER":
                 type_spec = f"""
-LOẠI CÂU HỎI: TRẢ LỜI NGẮN / ĐIỀN GIÁ TRỊ TÍNH TOÁN HOẶC THUẬT NGỮ.
+LOẠI CÂU HỎI: TRẢ LỜI NGẮN / ĐIỀN SỐ CHỐT, ĐIỀN TỪ HOẶC VIẾT LẠI CÂU NGẮN.
 - Bạn PHẢI sinh CHÍNH XÁC {count} câu hỏi.
-- Mỗi câu hỏi gồm câu hỏi ('question') và đáp án ngắn chính xác trong trường 'shortAnswer' (giá trị số hoặc thuật ngữ ngắn gọn), kèm 'explanation'.
+- Mỗi câu hỏi gồm đề bài ('question') và đáp án ngắn chính xác trong trường 'shortAnswer' (con số chốt cuối cùng, từ khóa, hoặc 1 câu viết lại hoàn chỉnh nếu là Ngoại ngữ), kèm 'explanation' chi tiết các bước giải.
 - KHÔNG tạo các phương án A, B, C, D.
 """
             elif q_type == "MULTIPLE_RESPONSE":
@@ -526,6 +599,22 @@ LOẠI CÂU HỎI: TRẮC NGHIỆM NHIỀU ĐÁP ÁN ĐÚNG.
 - Bạn PHẢI sinh CHÍNH XÁC {count} câu hỏi.
 - Mỗi câu hỏi có 4-5 phương án ('options'), trong đó CÓ TỪ 2 ĐÁP ÁN ĐÚNG TRỞ LÊN.
 - Trường 'correctAnswerIds' chứa danh sách id các đáp án đúng (ví dụ: ["opt-a", "opt-c"]).
+"""
+            elif q_type == "MATCHING":
+                type_spec = f"""
+LOẠI CÂU HỎI: GHÉP ĐÔI / NỐI CỘT TƯƠNG ỨNG (CỘT A - CỘT B).
+- Bạn PHẢI sinh CHÍNH XÁC {count} câu hỏi ghép đôi.
+- Mỗi câu hỏi gồm đề dẫn ('question') và trường 'matchingPairs' chứa 4 cặp tương ứng:
+  [{{"id": "pair-1", "leftText": "Nội dung cột A1", "rightText": "Đáp án đúng cột B1"}}, ...].
+- KHÔNG tạo các phương án A, B, C, D.
+"""
+            elif q_type == "ESSAY":
+                type_spec = f"""
+LOẠI CÂU HỎI: TỰ LUẬN / BÀI TẬP TRÌNH BÀY LỜI GIẢI CHI TIẾT (+ THANG ĐIỂM RUBRIC).
+- Bạn PHẢI sinh CHÍNH XÁC {count} bài tập / câu hỏi tự luận (thang điểm mỗi câu: {sec_score} điểm).
+- Mỗi câu hỏi gồm đề bài ('question'), lời giải/đáp án mẫu chi tiết từng bước trong 'sampleAnswer', và mảng 'essayRubric' gồm 3-4 ý chấm điểm sao cho tổng 'score' bằng {sec_score}:
+  [{{"id": "rb-1", "step": "Bước/Ý cần đạt 1", "score": ...}}, ...].
+- KHÔNG tạo các phương án A, B, C, D.
 """
             else:
                 type_spec = f"""
@@ -578,7 +667,8 @@ YÊU CẦU SỐ LƯỢNG NGHIÊM NGẶT:
                     sec_passage=sec_passage,
                     chunks=chunks,
                     textbook_name=textbook_name,
-                    chapter_name=chapter_name
+                    chapter_name=chapter_name,
+                    cloze_mode=cloze_mode
                 )
 
             for q in sec_questions:
@@ -586,11 +676,16 @@ YÊU CẦU SỐ LƯỢNG NGHIÊM NGẶT:
                 q["section_id"] = sec_id
                 q["sectionTitle"] = sec_title
                 q["section_title"] = sec_title
+                q["sectionOrder"] = sec_order
+                q["section_order"] = sec_order
                 q["questionType"] = q_type
                 q["question_type"] = q_type
                 if sec_passage and not q.get("passageData"):
                     q["passageData"] = sec_passage
                     q["passage_data"] = sec_passage
+                if cloze_mode and isinstance(q.get("passageData"), dict):
+                    q["passageData"]["isCloze"] = True
+                    q["passage_data"] = q["passageData"]
 
             all_raw_blueprint_questions.extend(sec_questions)
 
@@ -1141,7 +1236,7 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
                         })
 
             q_type = q.get("questionType") or q.get("question_type") or "SINGLE_CHOICE"
-            if q_type not in ("SHORT_ANSWER", "TRUE_FALSE_GROUP"):
+            if q_type not in ("SHORT_ANSWER", "TRUE_FALSE_GROUP", "MATCHING", "ESSAY"):
                 if not normalized_options:
                     normalized_options = [
                         {"id": "opt-a", "label": "A", "text": "Phương án A"},
@@ -1199,6 +1294,8 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
                 "section_id": q.get("sectionId") or q.get("section_id"),
                 "sectionTitle": q.get("sectionTitle") or q.get("section_title"),
                 "section_title": q.get("sectionTitle") or q.get("section_title"),
+                "sectionOrder": q.get("sectionOrder") or q.get("section_order"),
+                "section_order": q.get("sectionOrder") or q.get("section_order"),
                 "statements": q.get("statements"),
                 "passageData": q.get("passageData") or q.get("passage_data"),
                 "passage_data": q.get("passageData") or q.get("passage_data"),
@@ -1206,6 +1303,12 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
                 "short_answer": q.get("shortAnswer") or q.get("short_answer"),
                 "correctAnswerIds": q.get("correctAnswerIds") or q.get("correct_answer_ids"),
                 "correct_answer_ids": q.get("correctAnswerIds") or q.get("correct_answer_ids"),
+                "matchingPairs": q.get("matchingPairs") or q.get("matching_pairs"),
+                "matching_pairs": q.get("matchingPairs") or q.get("matching_pairs"),
+                "sampleAnswer": q.get("sampleAnswer") or q.get("sample_answer"),
+                "sample_answer": q.get("sampleAnswer") or q.get("sample_answer"),
+                "essayRubric": q.get("essayRubric") or q.get("essay_rubric"),
+                "essay_rubric": q.get("essayRubric") or q.get("essay_rubric"),
                 "options": normalized_options,
                 "correctAnswerId": correct_id,
                 "correct_answer_id": correct_id,

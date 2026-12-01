@@ -60,6 +60,8 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
   const [editPassageTitle, setEditPassageTitle] = useState('');
   const [editPassageContent, setEditPassageContent] = useState('');
   const [editShortAnswer, setEditShortAnswer] = useState('');
+  const [editMatchingPairs, setEditMatchingPairs] = useState<Array<{ id: string; leftText: string; rightText: string }>>([]);
+  const [editSampleAnswer, setEditSampleAnswer] = useState('');
   const [editExplanation, setEditExplanation] = useState('');
 
   const handleStartEdit = (q: ExamVariantQuestion) => {
@@ -101,6 +103,8 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
     setEditPassageTitle(q.passageData?.title || '');
     setEditPassageContent(q.passageData?.content || '');
     setEditShortAnswer(q.shortAnswer !== undefined ? String(q.shortAnswer) : '');
+    setEditMatchingPairs((q.matchingPairs || []).map((p) => ({ ...p })));
+    setEditSampleAnswer(q.sampleAnswer || '');
     setEditExplanation(q.explanation || '');
   };
 
@@ -135,7 +139,15 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
       payload.shortAnswer = editShortAnswer.trim();
     }
 
-    if (editOptions && editOptions.length > 0) {
+    if (q.questionType === 'MATCHING') {
+      payload.matchingPairs = editMatchingPairs;
+    }
+
+    if (q.questionType === 'ESSAY') {
+      payload.sampleAnswer = editSampleAnswer;
+    }
+
+    if (q.questionType !== 'MATCHING' && q.questionType !== 'ESSAY' && !isTf && !isShort && editOptions && editOptions.length > 0) {
       const labels = ['A', 'B', 'C', 'D', 'E', 'F'];
       payload.options = editOptions.map((o, idx) => ({
         id: o.id || `opt-${idx}`,
@@ -249,6 +261,9 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
             <>
               <div className="space-y-5 pt-2">
                 {activeVariantQuestions.map((q, index) => {
+                  const isFirstOfSection =
+                    Boolean(q.sectionTitle) &&
+                    (index === 0 || activeVariantQuestions[index - 1]?.sectionTitle !== q.sectionTitle);
                   const isFirstOfPassage =
                     q.passageData &&
                     (index === 0 || activeVariantQuestions[index - 1]?.passageData?.id !== q.passageData.id);
@@ -256,6 +271,15 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
 
                   return (
                     <React.Fragment key={`${activeExamCode}-${q.id}`}>
+                      {/* Section Header Banner (PHẦN I, PHẦN II, ...) */}
+                      {isFirstOfSection && q.sectionTitle && (
+                        <div className="pt-3 pb-1.5 border-b-2 border-slate-800 flex items-center justify-between gap-2">
+                          <h4 className="text-xs sm:text-sm font-extrabold text-slate-900 uppercase tracking-wide">
+                            {q.sectionTitle}
+                          </h4>
+                        </div>
+                      )}
+
                       {/* Passage Header & Content (Render 1 lần cho cụm câu hỏi chùm) */}
                       {isFirstOfPassage && q.passageData && (
                         <div className="my-3 p-3.5 rounded-xl bg-purple-50/70 border border-purple-200 text-xs text-slate-800 space-y-2 print:border-slate-300 print:bg-white">
@@ -405,6 +429,50 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                   onChange={(e) => setEditShortAnswer(e.target.value)}
                                   placeholder="Nhập giá trị đáp án chính xác..."
                                   className="w-full p-2 text-xs border border-slate-300 rounded bg-white text-slate-800 focus:outline-none focus:border-teal-500 font-mono font-bold"
+                                />
+                              </div>
+                            ) : q.questionType === 'MATCHING' ? (
+                              <div className="space-y-2 pt-1">
+                                <label className="text-[11px] font-bold text-cyan-800">Các cặp Ghép đôi (Cột A ↔ Cột B):</label>
+                                {editMatchingPairs.map((pair, pIdx) => (
+                                  <div key={pair.id || pIdx} className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                    <input
+                                      data-testid={`qbank-preview-edit-match-left-${q.id}-${pIdx}-input`}
+                                      type="text"
+                                      value={pair.leftText}
+                                      onChange={(e) => {
+                                        const next = [...editMatchingPairs];
+                                        next[pIdx] = { ...next[pIdx], leftText: e.target.value };
+                                        setEditMatchingPairs(next);
+                                      }}
+                                      className="p-1.5 text-xs border border-slate-300 rounded bg-white"
+                                      placeholder={`Cột A (${pIdx + 1})`}
+                                    />
+                                    <input
+                                      data-testid={`qbank-preview-edit-match-right-${q.id}-${pIdx}-input`}
+                                      type="text"
+                                      value={pair.rightText}
+                                      onChange={(e) => {
+                                        const next = [...editMatchingPairs];
+                                        next[pIdx] = { ...next[pIdx], rightText: e.target.value };
+                                        setEditMatchingPairs(next);
+                                      }}
+                                      className="p-1.5 text-xs border border-slate-300 rounded bg-white"
+                                      placeholder={`Cột B (${String.fromCharCode(65 + pIdx)})`}
+                                    />
+                                  </div>
+                                ))}
+                              </div>
+                            ) : q.questionType === 'ESSAY' ? (
+                              <div className="space-y-1 pt-1">
+                                <label className="text-[11px] font-bold text-rose-800">Bài giải mẫu / Hướng dẫn chấm Tự luận:</label>
+                                <textarea
+                                  data-testid={`qbank-preview-edit-essay-sample-${q.id}-textarea`}
+                                  rows={3}
+                                  value={editSampleAnswer}
+                                  onChange={(e) => setEditSampleAnswer(e.target.value)}
+                                  className="w-full p-2 text-xs border border-slate-300 rounded bg-white"
+                                  placeholder="Nhập các bước giải mẫu..."
                                 />
                               </div>
                             ) : (
@@ -647,6 +715,56 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                     </span>
                                   </div>
                                 ))}
+                              </div>
+                            ) : q.questionType === 'MATCHING' && q.matchingPairs && q.matchingPairs.length > 0 ? (
+                              <div className="pl-2 pt-1.5 space-y-1.5">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                                  <div className="space-y-1">
+                                    <div className="font-bold text-slate-700 uppercase text-[10px]">Cột A</div>
+                                    {q.matchingPairs.map((pair, pIdx) => (
+                                      <div key={pair.id || pIdx} className="p-1.5 rounded bg-slate-50 border border-slate-200">
+                                        <span className="font-bold mr-1">{pIdx + 1}.</span>
+                                        <MathRenderer content={pair.leftText} inline />
+                                      </div>
+                                    ))}
+                                  </div>
+                                  <div className="space-y-1">
+                                    <div className="font-bold text-slate-700 uppercase text-[10px]">Cột B</div>
+                                    {(q.shuffledMatchingRight || q.matchingPairs.map((p, i) => ({ label: String.fromCharCode(65 + i), text: p.rightText }))).map((item, rIdx) => (
+                                      <div key={rIdx} className="p-1.5 rounded bg-slate-50 border border-slate-200">
+                                        <span className="font-bold mr-1">{item.label}.</span>
+                                        <MathRenderer content={item.text} inline />
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              </div>
+                            ) : q.questionType === 'ESSAY' ? (
+                              <div className="pl-2 pt-1.5 space-y-2">
+                                <div className="space-y-2 pt-1">
+                                  <div className="border-b border-dotted border-slate-400 h-5" />
+                                  <div className="border-b border-dotted border-slate-400 h-5" />
+                                  <div className="border-b border-dotted border-slate-400 h-5" />
+                                </div>
+                                {(q.sampleAnswer || (q.essayRubric && q.essayRubric.length > 0)) && (
+                                  <div className="text-[11px] bg-rose-50/60 border border-rose-200 rounded-lg p-2.5 space-y-1 no-print">
+                                    <div className="font-bold text-rose-800">Hướng dẫn chấm Tự luận (Chỉ hiển thị cho Giảng viên):</div>
+                                    {q.sampleAnswer && (
+                                      <div className="text-slate-700 whitespace-pre-wrap">
+                                        <MathRenderer content={q.sampleAnswer} />
+                                      </div>
+                                    )}
+                                    {q.essayRubric && q.essayRubric.length > 0 && (
+                                      <div className="pt-1 flex flex-wrap gap-1.5">
+                                        {q.essayRubric.map((rb, rIdx) => (
+                                          <span key={rIdx} className="px-2 py-0.5 rounded bg-white border border-rose-200 text-rose-800 font-semibold">
+                                            {rb.step} ({rb.score}đ)
+                                          </span>
+                                        ))}
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
                               </div>
                             ) : q.questionType === 'SHORT_ANSWER' || (q.shortAnswer !== undefined && q.shortAnswer !== '') ? (
                               <div className="pl-2 pt-1">

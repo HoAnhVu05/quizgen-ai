@@ -6548,6 +6548,152 @@
       "type": "button",
       "selector": "[data-testid=\"qgroup-transfer-submit-btn\"]",
       "file": "src/components/qgroup/TransferOwnerModal.tsx"
+    },
+    "aigen-config-add-book-banner-btn": {
+      "zone": "generate.main",
+      "label": "Nút thêm giáo trình ngay bên ngoài khi đang chọn 1 tài liệu",
+      "type": "button",
+      "selector": "[data-testid=\"aigen-config-add-book-banner-btn\"]",
+      "file": "src/components/aigen/GenerationConfigPanel.tsx"
+    },
+    "aigen-config-reset-blueprint-btn": {
+      "zone": "generate.main",
+      "label": "Nút quay về chế độ Ma trận Bloom mặc định",
+      "type": "button",
+      "selector": "[data-testid=\"aigen-config-reset-blueprint-btn\"]",
+      "file": "src/components/aigen/GenerationConfigPanel.tsx"
+    },
+    "aigen-blueprint-cloze-toggle-btn": {
+      "zone": "aigen.blueprint_modal",
+      "label": "Nút chuyển chế độ Đục lỗ Cloze cho phần Đọc hiểu",
+      "type": "button",
+      "selector": "[data-testid^=\"aigen-blueprint-cloze-toggle-\"]",
+      "file": "src/components/aigen/ExamBlueprintModal.tsx"
+    },
+    "aigen-blueprint-balance-score-btn": {
+      "zone": "aigen.blueprint_modal",
+      "label": "Nút tự cân bằng tổng điểm Blueprint về tròn 10.0 điểm",
+      "type": "button",
+      "selector": "[data-testid=\"aigen-blueprint-balance-score-btn\"]",
+      "file": "src/components/aigen/ExamBlueprintModal.tsx"
+    },
+    "review-multitype-passage-title-input": {
+      "zone": "review.main",
+      "label": "Ô nhập tiêu đề bài đọc dùng chung khi sửa câu hỏi chùm",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"review-multitype-passage-title-input\"]",
+      "file": "src/components/review/MultiTypeReviewEditor.tsx"
+    },
+    "review-multitype-passage-content-textarea": {
+      "zone": "review.main",
+      "label": "Ô nhập nội dung đoạn văn dùng chung khi sửa câu hỏi chùm",
+      "type": "textarea",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"review-multitype-passage-content-textarea\"]",
+      "file": "src/components/review/MultiTypeReviewEditor.tsx"
+    },
+    "review-multitype-stmt-toggle-btn": {
+      "zone": "review.main",
+      "label": "Nút đổi Đúng/Sai cho từng nhận định trong câu hỏi Đúng/Sai 4 ý",
+      "type": "button",
+      "selector": "[data-testid^=\"review-multitype-stmt-toggle-\"]",
+      "file": "src/components/review/MultiTypeReviewEditor.tsx"
+    },
+    "review-multitype-stmt-text-input": {
+      "zone": "review.main",
+      "label": "Ô sửa nội dung nhận định Đúng/Sai ở Bước 3",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid^=\"review-multitype-stmt-text-\"]",
+      "file": "src/components/review/MultiTypeReviewEditor.tsx"
+    },
+    "review-multitype-short-answer-input": {
+      "zone": "review.main",
+      "label": "Ô sửa đáp án Trả lời ngắn ở Bước 3",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"review-multitype-short-answer-input\"]",
+      "file": "src/components/review/MultiTypeReviewEditor.tsx"
+    },
+    "review-multitype-multi-toggle-btn": {
+      "zone": "review.main",
+      "label": "Nút bật/tắt đáp án đúng cho câu hỏi Nhiều đáp án đúng ở Bước 3",
+      "type": "button",
+      "selector": "[data-testid^=\"review-multitype-multi-toggle-\"]",
+      "file": "src/components/review/MultiTypeReviewEditor.tsx"
+    },
+    "review-multitype-multi-text-input": {
+      "zone": "review.main",
+      "label": "Ô sửa nội dung phương án của câu hỏi Nhiều đáp án đúng ở Bước 3",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid^=\"review-multitype-multi-text-\"]",
+      "file": "src/components/review/MultiTypeReviewEditor.tsx"
+    },
+    "review-multitype-match-left-input": {
+      "zone": "review.main",
+      "label": "Ô sửa vế Cột A trong câu hỏi Ghép đôi ở Bước 3",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid^=\"review-multitype-match-left-\"]",
+      "file": "src/components/review/MultiTypeReviewEditor.tsx"
+    },
+    "review-multitype-match-right-input": {
+      "zone": "review.main",
+      "label": "Ô sửa vế Cột B trong câu hỏi Ghép đôi ở Bước 3",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid^=\"review-multitype-match-right-\"]",
+      "file": "src/components/review/MultiTypeReviewEditor.tsx"
+    },
+    "review-multitype-essay-sample-textarea": {
+      "zone": "review.main",
+      "label": "Ô sửa bài giải mẫu câu hỏi Tự luận ở Bước 3",
+      "type": "textarea",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"review-multitype-essay-sample-textarea\"]",
+      "file": "src/components/review/MultiTypeReviewEditor.tsx"
+    },
+    "review-multitype-rubric-step-input": {
+      "zone": "review.main",
+      "label": "Ô sửa tiêu chí chấm điểm Rubric câu hỏi Tự luận ở Bước 3",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid^=\"review-multitype-rubric-step-\"]",
+      "file": "src/components/review/MultiTypeReviewEditor.tsx"
+    },
+    "review-multitype-rubric-score-input": {
+      "zone": "review.main",
+      "label": "Ô sửa số điểm thành phần Rubric câu hỏi Tự luận ở Bước 3",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid^=\"review-multitype-rubric-score-\"]",
+      "file": "src/components/review/MultiTypeReviewEditor.tsx"
+    },
+    "qbank-preview-edit-match-left-input": {
+      "zone": "qbank.paper_preview",
+      "label": "Ô sửa nhanh vế Cột A câu hỏi Ghép đôi trên tờ đề A4",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid^=\"qbank-preview-edit-match-left-\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx"
+    },
+    "qbank-preview-edit-match-right-input": {
+      "zone": "qbank.paper_preview",
+      "label": "Ô sửa nhanh vế Cột B câu hỏi Ghép đôi trên tờ đề A4",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid^=\"qbank-preview-edit-match-right-\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx"
+    },
+    "qbank-preview-edit-essay-sample-textarea": {
+      "zone": "qbank.paper_preview",
+      "label": "Ô sửa nhanh bài giải mẫu Tự luận trên tờ đề A4",
+      "type": "textarea",
+      "inputMode": "replace",
+      "selector": "[data-testid^=\"qbank-preview-edit-essay-sample-\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx"
     }
   }
 }

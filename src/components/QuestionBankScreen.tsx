@@ -11,7 +11,7 @@ import {
   ExamAnalyticsView,
   SavedExamsModal,
   QuestionDetailModal,
-  shuffleWithSeed,
+  buildExamVariants,
   ExamVariantQuestion,
 } from './questionbank';
 
@@ -367,125 +367,11 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
     return activeSelected.length > 0 ? activeSelected : filteredQuestions;
   }, [filteredQuestions, selectedIds]);
 
-  // Generate shuffled exam variants with dynamic codes (101..10N) and shuffled options
-  const examVariants = useMemo(() => {
-    const labels = ['A', 'B', 'C', 'D'];
-    const map: Record<string, ExamVariantQuestion[]> = {};
-
-    availableCodes.forEach((code, cIdx) => {
-      const baseSeed = Number(code) * 31 + shuffleCounter * 97 + cIdx * 17;
-
-      // Smart Shuffling: Gom nhóm các câu hỏi chùm (Passage Clusters) để không bị xé lẻ
-      const clusters: Question[][] = [];
-      let currentPassageId: string | null = null;
-      let currentCluster: Question[] = [];
-
-      targetExamQuestions.forEach((q) => {
-        const pId = q.passageData?.id || null;
-        if (pId && pId === currentPassageId) {
-          currentCluster.push(q);
-        } else {
-          if (currentCluster.length > 0) {
-            clusters.push(currentCluster);
-          }
-          currentCluster = [q];
-          currentPassageId = pId;
-        }
-      });
-      if (currentCluster.length > 0) {
-        clusters.push(currentCluster);
-      }
-
-      // Trộn các cụm câu hỏi
-      const shuffledClusters = shuffleWithSeed(clusters, baseSeed);
-      const shuffledQs: Question[] = [];
-      shuffledClusters.forEach((cl, clIdx) => {
-        if (cl.length > 1 && cl[0]?.passageData) {
-          const subShuffled = shuffleWithSeed(cl, baseSeed + clIdx * 7);
-          shuffledQs.push(...subShuffled);
-        } else {
-          shuffledQs.push(...cl);
-        }
-      });
-
-      map[code] = shuffledQs.map((q, qIdx) => {
-        const isMultiple = q.questionType === 'MULTIPLE_RESPONSE' || (Array.isArray(q.correctAnswerIds) && q.correctAnswerIds.length > 0);
-        const rawOpts = (Array.isArray(q.options) && q.options.length > 0)
-          ? q.options
-          : (q.questionType !== 'SHORT_ANSWER' && q.questionType !== 'TRUE_FALSE_GROUP' && (!q.statements || q.statements.length === 0))
-            ? [
-                { id: 'opt-a', label: 'A', text: 'Phương án A', isCorrect: true },
-                { id: 'opt-b', label: 'B', text: 'Phương án B', isCorrect: false },
-                { id: 'opt-c', label: 'C', text: 'Phương án C', isCorrect: false },
-                { id: 'opt-d', label: 'D', text: 'Phương án D', isCorrect: false },
-              ]
-            : [];
-
-        const shuffledOpts = shuffleWithSeed(rawOpts, baseSeed + qIdx * 13).map(
-          (opt, oIdx) => ({
-            id: opt.id || `opt-${oIdx}`,
-            label: labels[oIdx] || opt.label || String.fromCharCode(65 + oIdx),
-            text: typeof opt === 'string' ? opt : (opt.text || (opt as any).content || `Phương án ${labels[oIdx] || oIdx + 1}`),
-            isCorrect: isMultiple
-              ? (q.correctAnswerIds || []).includes(opt.id)
-              : (opt.id === q.correctAnswerId || Boolean((opt as any).isCorrect)),
-          })
-        );
-
-        if (
-          shuffledOpts.length > 0 &&
-          shuffledOpts.length < 4 &&
-          q.questionType !== 'SHORT_ANSWER' &&
-          q.questionType !== 'TRUE_FALSE_GROUP'
-        ) {
-          while (shuffledOpts.length < 4) {
-            const idx = shuffledOpts.length;
-            shuffledOpts.push({
-              id: `opt-${String.fromCharCode(97 + idx)}`,
-              label: labels[idx] || String.fromCharCode(65 + idx),
-              text: `Phương án ${labels[idx] || idx + 1}`,
-              isCorrect: false,
-            });
-          }
-        }
-        const correctOpt = shuffledOpts.find((o) => o.isCorrect) || shuffledOpts[0];
-        const correctLabels = shuffledOpts.filter((o) => o.isCorrect).map((o) => o.label);
-
-        let correctLabel = correctOpt ? correctOpt.label : 'A';
-        if (isMultiple && correctLabels.length > 0) {
-          correctLabel = correctLabels.join(', ');
-        } else if (q.questionType === 'TRUE_FALSE_GROUP' || (q.statements && q.statements.length > 0)) {
-          correctLabel = (q.statements || []).map((s) => `${s.label}:${s.isCorrect ? 'Đ' : 'S'}`).join(' ');
-        } else if (q.questionType === 'SHORT_ANSWER' || (q.shortAnswer !== undefined && q.shortAnswer !== '')) {
-          correctLabel = String(q.shortAnswer || '');
-        }
-
-        return {
-          id: q.id,
-          question: q.question,
-          bloomLevel: q.bloomLevel,
-          chapter: q.chapter,
-          explanation: q.explanation,
-          options: shuffledOpts,
-          correctLabel,
-          hasImage: q.hasImage || !!((q as any).imageUrl || (q as any).image_url),
-          imageUrl: (q as any).imageUrl || (q as any).image_url || q.imageUrl,
-          imageCaption: (q as any).imageCaption || (q as any).image_caption || q.imageCaption,
-          hasFormula: q.hasFormula,
-          questionType: q.questionType,
-          shortAnswer: q.shortAnswer,
-          correctAnswerId: q.correctAnswerId,
-          correctAnswerIds: q.correctAnswerIds,
-          sectionId: q.sectionId,
-          passageData: q.passageData,
-          statements: q.statements,
-          sectionTitle: q.sectionTitle,
-        };
-      });
-    });
-
-    return map;
-  }, [availableCodes, targetExamQuestions, shuffleCounter]);
+  // Generate shuffled exam variants with dynamic codes (101..10N), preserving Section boundaries & Cloze order
+  const examVariants = useMemo(
+    () => buildExamVariants(availableCodes, targetExamQuestions, shuffleCounter),
+    [availableCodes, targetExamQuestions, shuffleCounter]
+  );
 
   const activeVariantQuestions = examVariants[activeExamCode] || [];
 
@@ -638,15 +524,24 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
       `Giảng viên ra đề: ${currentUser?.fullName || 'TS. Nguyễn Văn An'}`,
       '============================================================',
       ...activeVariantQuestions.map((q, i) => {
+        const prevSec = i > 0 ? activeVariantQuestions[i - 1]?.sectionTitle : null;
+        const secHeader = q.sectionTitle && q.sectionTitle !== prevSec ? `\n--- ${q.sectionTitle.toUpperCase()} ---\n` : '';
         if (q.statements && q.statements.length > 0) {
           const stmts = q.statements.map((s) => `   ${s.label}) ${s.text} [${s.isCorrect ? 'Đ' : 'S'}]`).join('\n');
-          return `Câu ${i + 1}: ${q.question}\n${stmts}\n`;
+          return `${secHeader}Câu ${i + 1}: ${q.question}\n${stmts}\n`;
+        }
+        if (q.questionType === 'MATCHING' && q.matchingPairs && q.matchingPairs.length > 0) {
+          const pairsTxt = q.matchingPairs.map((p, idx) => `   ${idx + 1}. ${p.leftText}  <-->  ${p.rightText}`).join('\n');
+          return `${secHeader}Câu ${i + 1}: ${q.question}\n${pairsTxt}\n`;
+        }
+        if (q.questionType === 'ESSAY') {
+          return `${secHeader}Câu ${i + 1}: ${q.question}\n   [Tự luận trình bày lời giải]\n`;
         }
         if (q.questionType === 'SHORT_ANSWER' || (q.shortAnswer !== undefined && q.shortAnswer !== '')) {
-          return `Câu ${i + 1}: ${q.question}\n   [Đáp án ngắn: ${q.shortAnswer}]\n`;
+          return `${secHeader}Câu ${i + 1}: ${q.question}\n   [Đáp án ngắn: ${q.shortAnswer}]\n`;
         }
         const opts = (q.options || []).map((o) => `   ${o.label || 'A'}. ${o.text || ''}`).join('\n');
-        return `Câu ${i + 1}: ${q.question}\n${opts}\n`;
+        return `${secHeader}Câu ${i + 1}: ${q.question}\n${opts}\n`;
       }),
       '============================================================',
       `BẢNG ĐÁP ÁN CHẤM THI (${availableCodes.length} MÃ ĐỀ: ${availableCodes.join(' - ')}):`,

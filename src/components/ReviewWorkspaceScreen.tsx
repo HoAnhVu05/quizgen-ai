@@ -33,6 +33,7 @@ import {
   Scissors,
 } from 'lucide-react';
 import { Question, BloomLevel, ScreenId, UserProfile, QuestionStatus } from '../types';
+import { MultiTypeReviewEditor, PassageReviewBanner } from './review/MultiTypeReviewEditor';
 import MathRenderer from './MathRenderer';
 import { resolveImageUrl } from '../services/apiClient';
 import { LatexFormulaToolbar } from './LatexFormulaToolbar';
@@ -240,6 +241,14 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
   const [editHasImage, setEditHasImage] = useState(false);
   const [editImageUrl, setEditImageUrl] = useState('');
   const [editImageCaption, setEditImageCaption] = useState('');
+  const [editStatements, setEditStatements] = useState<NonNullable<Question['statements']>>([]);
+  const [editShortAnswer, setEditShortAnswer] = useState('');
+  const [editCorrectIds, setEditCorrectIds] = useState<string[]>([]);
+  const [editPassageTitle, setEditPassageTitle] = useState('');
+  const [editPassageContent, setEditPassageContent] = useState('');
+  const [editMatchingPairs, setEditMatchingPairs] = useState<NonNullable<Question['matchingPairs']>>([]);
+  const [editSampleAnswer, setEditSampleAnswer] = useState('');
+  const [editEssayRubric, setEditEssayRubric] = useState<NonNullable<Question['essayRubric']>>([]);
   const [activeFocusedField, setActiveFocusedField] = useState<'stem' | 'explanation' | string>('stem');
 
   // Lightbox modal state
@@ -326,6 +335,20 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
       setEditHasImage(hasImg);
       setEditImageUrl(imgUrl);
       setEditImageCaption(imgCap);
+      setEditStatements((activeQuestion.statements || []).map((s) => ({ ...s })));
+      setEditShortAnswer(activeQuestion.shortAnswer !== undefined ? String(activeQuestion.shortAnswer) : '');
+      setEditCorrectIds(
+        activeQuestion.correctAnswerIds && activeQuestion.correctAnswerIds.length > 0
+          ? [...activeQuestion.correctAnswerIds]
+          : activeQuestion.correctAnswerId
+          ? [activeQuestion.correctAnswerId]
+          : []
+      );
+      setEditPassageTitle(activeQuestion.passageData?.title || '');
+      setEditPassageContent(activeQuestion.passageData?.content || '');
+      setEditMatchingPairs((activeQuestion.matchingPairs || []).map((p) => ({ ...p })));
+      setEditSampleAnswer(activeQuestion.sampleAnswer || '');
+      setEditEssayRubric((activeQuestion.essayRubric || []).map((r) => ({ ...r })));
       setIsEditing(restoredDraft);
       if (restoredDraft) {
         onShowToast?.(
@@ -496,11 +519,25 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
       editOptions.some((o) => o.text.includes('$')) ||
       !!activeQuestion.hasFormula;
 
+    const qType = activeQuestion.questionType || 'SINGLE_CHOICE';
     onUpdateQuestion({
       ...activeQuestion,
       question: editStem,
       options: editOptions,
-      correctAnswerId: editCorrectId,
+      correctAnswerId: qType === 'MULTIPLE_RESPONSE' ? (editCorrectIds[0] || editCorrectId) : editCorrectId,
+      correctAnswerIds: qType === 'MULTIPLE_RESPONSE' ? editCorrectIds : activeQuestion.correctAnswerIds,
+      statements: qType === 'TRUE_FALSE_GROUP' || editStatements.length > 0 ? editStatements : activeQuestion.statements,
+      shortAnswer: qType === 'SHORT_ANSWER' ? editShortAnswer : activeQuestion.shortAnswer,
+      matchingPairs: qType === 'MATCHING' ? editMatchingPairs : activeQuestion.matchingPairs,
+      sampleAnswer: qType === 'ESSAY' ? editSampleAnswer : activeQuestion.sampleAnswer,
+      essayRubric: qType === 'ESSAY' ? editEssayRubric : activeQuestion.essayRubric,
+      passageData: activeQuestion.passageData
+        ? {
+            ...activeQuestion.passageData,
+            title: editPassageTitle,
+            content: editPassageContent,
+          }
+        : activeQuestion.passageData,
       explanation: editExplanation,
       bloomLevel: editBloom,
       hasImage: editHasImage && !!editImageUrl,
@@ -845,6 +882,22 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
 
             {/* Question Stem */}
             <div>
+              {activeQuestion.sectionTitle && (
+                <div className="mb-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-purple-50 border border-purple-200 text-[11px] font-bold text-purple-800">
+                  <Layers className="w-3.5 h-3.5 text-purple-600" />
+                  <span>{activeQuestion.sectionTitle}</span>
+                </div>
+              )}
+
+              <PassageReviewBanner
+                question={activeQuestion}
+                isEditing={isEditing}
+                editPassageTitle={editPassageTitle}
+                editPassageContent={editPassageContent}
+                onChangePassageTitle={setEditPassageTitle}
+                onChangePassageContent={setEditPassageContent}
+              />
+
               <div className="flex items-center justify-between mb-1.5">
                 <label className="block text-[11px] font-bold text-slate-400 uppercase">
                   Nội dung câu hỏi — {activeQuestion.chapter}
@@ -1242,7 +1295,44 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
               )}
             </div>
 
-            {/* Options */}
+            {/* Options or Multi-Type Body */}
+            {(activeQuestion.questionType === 'TRUE_FALSE_GROUP' ||
+              activeQuestion.questionType === 'SHORT_ANSWER' ||
+              activeQuestion.questionType === 'MULTIPLE_RESPONSE' ||
+              activeQuestion.questionType === 'MATCHING' ||
+              activeQuestion.questionType === 'ESSAY' ||
+              (activeQuestion.statements && activeQuestion.statements.length > 0)) ? (
+              <MultiTypeReviewEditor
+                question={activeQuestion}
+                isEditing={isEditing}
+                editStatements={editStatements}
+                onChangeStatements={setEditStatements}
+                editShortAnswer={editShortAnswer}
+                onChangeShortAnswer={setEditShortAnswer}
+                editCorrectIds={editCorrectIds}
+                onToggleMultiCorrectId={(optId) =>
+                  setEditCorrectIds((prev) =>
+                    prev.includes(optId)
+                      ? prev.length > 1
+                        ? prev.filter((id) => id !== optId)
+                        : prev
+                      : [...prev, optId]
+                  )
+                }
+                editOptions={editOptions}
+                onOptionTextChange={handleOptionTextChange}
+                editPassageTitle={editPassageTitle}
+                editPassageContent={editPassageContent}
+                onChangePassageTitle={setEditPassageTitle}
+                onChangePassageContent={setEditPassageContent}
+                editMatchingPairs={editMatchingPairs}
+                onChangeMatchingPairs={setEditMatchingPairs}
+                editSampleAnswer={editSampleAnswer}
+                onChangeSampleAnswer={setEditSampleAnswer}
+                editEssayRubric={editEssayRubric}
+                onChangeEssayRubric={setEditEssayRubric}
+              />
+            ) : (
             <div className="space-y-2.5">
               <label className="block text-[11px] font-bold text-slate-400 uppercase">
                 Phương án trả lời {isEditing && '(Bấm vào A/B/C/D để chọn đáp án đúng)'}
@@ -1302,6 +1392,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                 );
               })}
             </div>
+            )}
 
             {/* Explanation */}
             <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200">

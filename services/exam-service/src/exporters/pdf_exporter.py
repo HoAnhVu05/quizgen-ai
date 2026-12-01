@@ -8,6 +8,12 @@ import unicodedata
 from typing import List, Dict, Any, Optional, Tuple
 from PIL import Image as PILImage
 from fpdf import FPDF
+from .blueprint_helpers import (
+    get_question_type,
+    resolve_section_title,
+    extract_matching_display,
+    resolve_answer_key_and_explanation,
+)
 
 def clean_latex_to_text(text: str) -> str:
     """
@@ -705,9 +711,17 @@ class ReportLabExamExporter:
         MAX_IMG_W_PT = 380.0  # ~134 mm, chuẩn lề A4
         MAX_IMG_H_PT = 200.0  # ~70 mm
         last_passage_id = None
+        last_section_title = None
 
         for idx, q in enumerate(questions, 1):
-            # Khối bài đọc dùng chung cho câu hỏi chùm (Reading Comprehension / Case Study)
+            sec_title = resolve_section_title(q)
+            if sec_title and sec_title != last_section_title:
+                last_section_title = sec_title
+                story.append(Spacer(1, 3 * RL_MM))
+                story.append(Paragraph(f"<b>{clean_latex_to_text(sec_title.upper())}</b>", style_right_title))
+                story.append(HRFlowable(width="100%", thickness=0.8, color=rl_colors.HexColor("#94a3b8"), spaceBefore=1, spaceAfter=2 * RL_MM))
+
+            # Khối bài đọc dùng chung cho câu hỏi chùm (Reading Comprehension / Cloze / Case Study)
             passage_data = q.get("passageData") or q.get("passage_data")
             if passage_data:
                 p_id = passage_data.get("id") or passage_data.get("title")
@@ -779,27 +793,47 @@ class ReportLabExamExporter:
                     except Exception:
                         pass
 
-            # Xử lý các dạng câu hỏi: Đúng/Sai 4 ý hoặc Trắc nghiệm ABCD
+            # Xử lý đủ 7 dạng câu hỏi chuẩn Quốc gia & Quốc tế
+            q_type = get_question_type(q)
             statements = q.get("statements") or []
             options = q.get("options", [])
 
-            if statements:
+            if q_type == "TRUE_FALSE_GROUP" or statements:
                 for stmt in statements:
                     s_label = stmt.get("label", "")
                     s_text = clean_latex_to_text(str(stmt.get("text", "")))
                     q_flowables.append(Paragraph(f"<b>{s_label})</b> [ Đ / S ] &nbsp;&nbsp; {s_text}", style_opt))
-                
-                correct_label = " - ".join([f"{s.get('label', '')}:{'Đ' if s.get('isCorrect') else 'S'}" for s in statements])
+            elif q_type == "SHORT_ANSWER":
+                q_flowables.append(Paragraph("<i>Đáp án:</i> ________________________________________", style_opt))
+            elif q_type == "MATCHING":
+                left_lines, right_lines, _ = extract_matching_display(q)
+                m_rows = [[Paragraph("<b>CỘT A</b>", style_opt), Paragraph("<b>CỘT B</b>", style_opt)]]
+                for r_i in range(max(len(left_lines), len(right_lines))):
+                    l_txt = clean_latex_to_text(left_lines[r_i]) if r_i < len(left_lines) else ""
+                    r_txt = clean_latex_to_text(right_lines[r_i]) if r_i < len(right_lines) else ""
+                    m_rows.append([Paragraph(l_txt, style_opt), Paragraph(r_txt, style_opt)])
+                m_table = Table(m_rows, colWidths=[240, 240])
+                m_table.setStyle(TableStyle([
+                    ('BOX', (0, 0), (-1, -1), 0.5, rl_colors.HexColor("#cbd5e1")),
+                    ('INNERGRID', (0, 0), (-1, -1), 0.4, rl_colors.HexColor("#e2e8f0")),
+                    ('BACKGROUND', (0, 0), (-1, 0), rl_colors.HexColor("#f1f5f9")),
+                    ('TOPPADDING', (0, 0), (-1, -1), 3),
+                    ('BOTTOMPADDING', (0, 0), (-1, -1), 3),
+                ]))
+                q_flowables.append(Spacer(1, 2 * RL_MM))
+                q_flowables.append(m_table)
+            elif q_type == "ESSAY":
+                for _ in range(4):
+                    q_flowables.append(Paragraph("...........................................................................................................................", style_opt))
             else:
+                prefix_box = "[ ] " if q_type == "MULTIPLE_RESPONSE" else ""
                 for opt in options:
                     opt_label = opt.get("label", "A")
                     raw_opt_text = opt.get("text", "")
                     opt_text = clean_latex_to_text(str(raw_opt_text))
-                    q_flowables.append(Paragraph(f"<b>{opt_label}.</b> {opt_text}", style_opt))
+                    q_flowables.append(Paragraph(f"{prefix_box}<b>{opt_label}.</b> {opt_text}", style_opt))
 
-                correct_id = q.get("correct_answer_id") or q.get("correctAnswerId")
-                correct_opt = next((o for o in options if o.get("id") == correct_id), None)
-                correct_label = correct_opt.get("label") if correct_opt else q.get("correctLabel", "A")
+            correct_label, full_exp = resolve_answer_key_and_explanation(q)
 
             q_flowables.append(Spacer(1, 2 * RL_MM))
             story.append(KeepTogether(q_flowables))
@@ -807,7 +841,7 @@ class ReportLabExamExporter:
             answer_keys.append({
                 "idx": idx,
                 "label": correct_label,
-                "explanation": q.get("explanation") or ""
+                "explanation": full_exp
             })
 
         # 4. Phụ lục: Bảng đáp án chuẩn
@@ -1119,8 +1153,18 @@ class FPDFExamExporter:
         MAX_W_MM = 135.0
         MAX_H_MM = 72.0
         last_passage_id = None
+        last_section_title = None
 
         for idx, q in enumerate(questions, 1):
+            sec_title = resolve_section_title(q)
+            if sec_title and sec_title != last_section_title:
+                last_section_title = sec_title
+                cls._set_font_safe(pdf, font_name, "B", 10.5)
+                pdf.ln(2)
+                pdf.multi_cell(175, 6, cls._sanitize_text(sec_title.upper(), font_name))
+                pdf.line(18, pdf.get_y(), 193, pdf.get_y())
+                pdf.ln(2)
+
             passage_data = q.get("passageData") or q.get("passage_data")
             if passage_data:
                 p_id = passage_data.get("id") or passage_data.get("title")
@@ -1193,31 +1237,48 @@ class FPDFExamExporter:
                     except Exception:
                         pass
 
-            if statements:
+            q_type = get_question_type(q)
+            if q_type == "TRUE_FALSE_GROUP" or statements:
                 for stmt in statements:
                     s_label = stmt.get("label", "")
                     s_text = stmt.get("text", "")
                     pdf.set_x(25)
                     cls._set_font_safe(pdf, font_name, "", 9.5)
                     pdf.cell(165, 5, cls._sanitize_text(f"{s_label}) [ Đ / S ]  {s_text}", font_name), ln=1)
-                correct_label = " - ".join([f"{s.get('label', '')}:{'Đ' if s.get('isCorrect') else 'S'}" for s in statements])
+            elif q_type == "SHORT_ANSWER":
+                pdf.set_x(25)
+                cls._set_font_safe(pdf, font_name, "", 9.5)
+                pdf.cell(165, 6, cls._sanitize_text("Dap an: _______________________________", font_name), ln=1)
+            elif q_type == "MATCHING":
+                left_lines, right_lines, _ = extract_matching_display(q)
+                cls._set_font_safe(pdf, font_name, "", 9)
+                for r_i in range(max(len(left_lines), len(right_lines))):
+                    l_t = left_lines[r_i] if r_i < len(left_lines) else ""
+                    r_t = right_lines[r_i] if r_i < len(right_lines) else ""
+                    pdf.set_x(22)
+                    pdf.multi_cell(170, 5, cls._sanitize_text(f"{l_t}   |   {r_t}", font_name))
+            elif q_type == "ESSAY":
+                cls._set_font_safe(pdf, font_name, "", 9)
+                for _ in range(4):
+                    pdf.set_x(22)
+                    pdf.cell(170, 5, "................................................................................", ln=1)
             else:
+                prefix_box = "[ ] " if q_type == "MULTIPLE_RESPONSE" else ""
                 for opt in options:
                     opt_label = opt.get("label", "A")
                     opt_text = opt.get("text", "")
                     pdf.set_x(25)
                     cls._set_font_safe(pdf, font_name, "", 9.5)
-                    pdf.cell(165, 5, cls._sanitize_text(f"{opt_label}. {opt_text}", font_name), ln=1)
+                    pdf.cell(165, 5, cls._sanitize_text(f"{prefix_box}{opt_label}. {opt_text}", font_name), ln=1)
 
-                correct_opt = next((o for o in options if o.get("id") == correct_id), None)
-                correct_label = correct_opt.get("label") if correct_opt else q.get("correctLabel", "A")
+            correct_label, full_exp = resolve_answer_key_and_explanation(q)
 
             pdf.ln(3)
 
             answer_keys.append({
                 "idx": idx,
                 "label": correct_label,
-                "explanation": q.get("explanation") or ""
+                "explanation": full_exp
             })
 
         if include_answer_key and answer_keys:

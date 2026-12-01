@@ -33,6 +33,7 @@ interface GenerationConfigPanelProps {
   chapterSearchQuery: string;
   onChapterSearchChange: (query: string) => void;
   onToggleChapter: (ch: string) => void;
+  onToggleChaptersBatch?: (chapters: string[], selectAll: boolean) => void;
   onSelectAllChapters: (selectAll: boolean) => void;
   onOpenLibraryModal: (tab: 'my' | 'shared') => void;
   onNavigateUpload: () => void;
@@ -45,6 +46,8 @@ interface GenerationConfigPanelProps {
   isGenerating: boolean;
   onStartGenerate: () => void;
   blueprint?: ExamBlueprint;
+  isCustomBlueprint?: boolean;
+  onResetBlueprint?: () => void;
   onOpenBlueprintModal?: () => void;
 }
 
@@ -62,6 +65,7 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
   chapterSearchQuery,
   onChapterSearchChange,
   onToggleChapter,
+  onToggleChaptersBatch,
   onSelectAllChapters,
   onOpenLibraryModal,
   onNavigateUpload,
@@ -74,6 +78,8 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
   isGenerating,
   onStartGenerate,
   blueprint,
+  isCustomBlueprint = false,
+  onResetBlueprint,
   onOpenBlueprintModal,
 }) => {
   return (
@@ -175,7 +181,23 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                <div className="flex items-center gap-2 shrink-0 self-end sm:self-center flex-wrap">
+                  {selectedBooks.length <= 1 && (
+                    <button
+                      data-testid="aigen-config-add-book-banner-btn"
+                      type="button"
+                      onClick={() =>
+                        onOpenLibraryModal(
+                          myDocuments.some((d) => d.id === selectedBook) ? 'my' : 'shared'
+                        )
+                      }
+                      className="px-3 py-1.5 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white font-bold text-xs flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+                      title="Chọn thêm giáo trình khác để kết hợp sinh đề"
+                    >
+                      <Library className="w-3.5 h-3.5" />
+                      + Thêm giáo trình
+                    </button>
+                  )}
                   <button
                     data-testid="aigen-config-view-original-btn"
                     type="button"
@@ -300,13 +322,12 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
                               data-testid={`aigen-config-group-toggle-${group.documentId}-btn`}
                               type="button"
                               onClick={() => {
-                                if (groupAllSelected) {
-                                  groupChapters.forEach((ch) => {
-                                    if (selectedChapters.includes(ch)) onToggleChapter(ch);
-                                  });
+                                if (onToggleChaptersBatch) {
+                                  onToggleChaptersBatch(groupChapters, !groupAllSelected);
                                 } else {
                                   groupChapters.forEach((ch) => {
-                                    if (!selectedChapters.includes(ch)) onToggleChapter(ch);
+                                    if (groupAllSelected && selectedChapters.includes(ch)) onToggleChapter(ch);
+                                    if (!groupAllSelected && !selectedChapters.includes(ch)) onToggleChapter(ch);
                                   });
                                 }
                               }}
@@ -391,32 +412,54 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
 
         {/* Nút mở Blueprint Đa dạng loại câu hỏi */}
         {onOpenBlueprintModal && (
-          <div className="p-4 rounded-2xl bg-gradient-to-r from-purple-50 via-indigo-50 to-teal-50 border border-purple-200 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+          <div className={`p-4 rounded-2xl border shadow-2xs flex flex-wrap items-center justify-between gap-3 ${
+            isCustomBlueprint
+              ? 'bg-gradient-to-r from-teal-50 via-emerald-50/70 to-cyan-50 border-teal-300'
+              : 'bg-gradient-to-r from-purple-50 via-indigo-50 to-teal-50 border-purple-200'
+          }`}>
             <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-purple-600 text-white shadow-xs shrink-0">
+              <div className={`p-2.5 rounded-xl text-white shadow-xs shrink-0 ${isCustomBlueprint ? 'bg-[#008689]' : 'bg-purple-600'}`}>
                 <Layers className="w-5 h-5" />
               </div>
               <div>
-                <div className="text-xs font-bold text-slate-900 flex items-center gap-2">
+                <div className="text-xs font-bold text-slate-900 flex items-center gap-2 flex-wrap">
                   <span>Cấu hình Cấu trúc Đề thi Đa phần (Blueprint)</span>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-purple-100 text-purple-700 border border-purple-300">
-                    {blueprint?.sections?.length || 1} Phần thi kết hợp
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                    isCustomBlueprint
+                      ? 'bg-teal-100 text-teal-800 border-teal-300'
+                      : 'bg-purple-100 text-purple-700 border-purple-300'
+                  }`}>
+                    {isCustomBlueprint
+                      ? `Đang áp dụng • ${blueprint?.sections?.length || 1} phần (${blueprint?.sections?.reduce((a, s) => a + (s.totalQuestions || 0), 0) || 0} câu)`
+                      : `${blueprint?.sections?.length || 1} Phần thi kết hợp`}
                   </span>
                 </div>
                 <div className="text-[11px] text-slate-500 mt-0.5">
-                  Tùy biến phối hợp: Trắc nghiệm đơn, Đọc hiểu bài đọc chùm, Đúng/Sai 4 ý theo chuẩn trường.
+                  Hỗ trợ 7 dạng chuẩn Quốc gia & Quốc tế: TN đơn, Đúng/Sai 4 ý, Đọc hiểu/Đục lỗ Cloze, Trả lời ngắn, Ghép đôi, Tự luận (+ Rubric).
                 </div>
               </div>
             </div>
-            <button
-              data-testid="aigen-config-blueprint-btn"
-              type="button"
-              onClick={onOpenBlueprintModal}
-              className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-purple-50 text-purple-700 hover:text-purple-800 text-xs font-bold border border-purple-300 shadow-xs transition-all flex items-center gap-1.5 cursor-pointer shrink-0"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-              <span>Tùy biến Cấu trúc Đề</span>
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              {isCustomBlueprint && onResetBlueprint && (
+                <button
+                  data-testid="aigen-config-reset-blueprint-btn"
+                  type="button"
+                  onClick={onResetBlueprint}
+                  className="px-3 py-1.5 rounded-xl bg-white hover:bg-rose-50 text-slate-600 hover:text-rose-700 text-xs font-semibold border border-slate-200 transition-colors cursor-pointer"
+                >
+                  Về Bloom mặc định
+                </button>
+              )}
+              <button
+                data-testid="aigen-config-blueprint-btn"
+                type="button"
+                onClick={onOpenBlueprintModal}
+                className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-purple-50 text-purple-700 hover:text-purple-800 text-xs font-bold border border-purple-300 shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                <span>{isCustomBlueprint ? 'Chỉnh cấu trúc đề' : 'Tùy biến Cấu trúc Đề'}</span>
+              </button>
+            </div>
           </div>
         )}
 

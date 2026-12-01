@@ -1,4 +1,5 @@
 export * from './types';
+export * from './examShuffleUtils';
 export * from './ExamStudioHeader';
 export * from './PaperPreviewView';
 export * from './AnswerKeyView';

@@ -1,0 +1,91 @@
+from typing import Dict, Any, List, Tuple
+
+
+def get_question_type(q: Dict[str, Any]) -> str:
+    q_type = q.get("questionType") or q.get("question_type")
+    if q_type:
+        return str(q_type).upper()
+    if q.get("statements"):
+        return "TRUE_FALSE_GROUP"
+    if q.get("matchingPairs") or q.get("matching_pairs"):
+        return "MATCHING"
+    if q.get("essayRubric") or q.get("essay_rubric") or q.get("sampleAnswer") or q.get("sample_answer"):
+        return "ESSAY"
+    if q.get("shortAnswer") is not None or q.get("short_answer") is not None:
+        return "SHORT_ANSWER"
+    c_ids = q.get("correctAnswerIds") or q.get("correct_answer_ids")
+    if isinstance(c_ids, list) and len(c_ids) > 1:
+        return "MULTIPLE_RESPONSE"
+    return "SINGLE_CHOICE"
+
+
+def resolve_section_title(q: Dict[str, Any]) -> str:
+    return str(q.get("sectionTitle") or q.get("section_title") or "").strip()
+
+
+def extract_matching_display(q: Dict[str, Any]) -> Tuple[List[str], List[str], str]:
+    pairs = q.get("matchingPairs") or q.get("matching_pairs") or []
+    left_lines = [f"{i + 1}. {p.get('leftText') or p.get('left_text') or ''}" for i, p in enumerate(pairs)]
+    shuffled_right = q.get("shuffledMatchingRight") or q.get("shuffled_matching_right")
+    labels = ["A", "B", "C", "D", "E", "F"]
+    if isinstance(shuffled_right, list) and shuffled_right:
+        right_lines = [
+            f"{item.get('label', labels[i] if i < len(labels) else str(i + 1))}. {item.get('text', '')}"
+            for i, item in enumerate(shuffled_right)
+        ]
+        answer_pairs = []
+        for l_idx in range(len(pairs)):
+            found = next((r for r in shuffled_right if r.get("origIndex") == l_idx), None)
+            lbl = found.get("label", "A") if found else "A"
+            answer_pairs.append(f"{l_idx + 1}-{lbl}")
+        ans_label = ", ".join(answer_pairs)
+    else:
+        right_lines = [
+            f"{labels[i] if i < len(labels) else str(i + 1)}. {p.get('rightText') or p.get('right_text') or ''}"
+            for i, p in enumerate(pairs)
+        ]
+        ans_label = ", ".join([f"{i + 1}-{labels[i] if i < len(labels) else str(i + 1)}" for i in range(len(pairs))])
+    return left_lines, right_lines, ans_label
+
+
+def resolve_answer_key_and_explanation(q: Dict[str, Any]) -> Tuple[str, str]:
+    q_type = get_question_type(q)
+    base_exp = str(q.get("explanation") or "").strip()
+
+    if q_type == "TRUE_FALSE_GROUP" or q.get("statements"):
+        stmts = q.get("statements") or []
+        lbl = " - ".join([f"{s.get('label', '')}:{'Đ' if s.get('isCorrect') else 'S'}" for s in stmts])
+        return lbl or "Đ/S", base_exp
+
+    if q_type == "SHORT_ANSWER":
+        ans = q.get("shortAnswer") if q.get("shortAnswer") is not None else q.get("short_answer")
+        return str(ans or "").strip() or "Trả lời ngắn", base_exp
+
+    if q_type == "MATCHING":
+        _, _, lbl = extract_matching_display(q)
+        return lbl or "Ghép đôi", base_exp
+
+    if q_type == "ESSAY":
+        parts: List[str] = []
+        sample = str(q.get("sampleAnswer") or q.get("sample_answer") or "").strip()
+        if sample:
+            parts.append(f"Bài giải mẫu:\n{sample}")
+        rubric = q.get("essayRubric") or q.get("essay_rubric") or []
+        if isinstance(rubric, list) and rubric:
+            rb_lines = [f"- {rb.get('step', '')} ({rb.get('score', 0)} điểm)" for rb in rubric]
+            parts.append("Thang điểm Rubric:\n" + "\n".join(rb_lines))
+        if base_exp:
+            parts.append(base_exp)
+        return "Tự luận", "\n".join(parts)
+
+    options = q.get("options") or []
+    if q_type == "MULTIPLE_RESPONSE":
+        c_ids = q.get("correctAnswerIds") or q.get("correct_answer_ids") or []
+        matched = [str(o.get("label", "")) for o in options if o.get("id") in c_ids]
+        if matched:
+            return ", ".join(matched), base_exp
+
+    correct_id = q.get("correct_answer_id") or q.get("correctAnswerId")
+    correct_opt = next((o for o in options if o.get("id") == correct_id), None)
+    lbl = correct_opt.get("label") if correct_opt else q.get("correctLabel", "A")
+    return str(lbl or "A"), base_exp

@@ -85,10 +85,18 @@ const normalizeGeneratedQuestion = (
   } else if (
     !raw.statements &&
     !raw.shortAnswer &&
+    !raw.matchingPairs &&
+    !raw.matching_pairs &&
+    !raw.essayRubric &&
+    !raw.essay_rubric &&
     raw.questionType !== 'TRUE_FALSE_GROUP' &&
     raw.question_type !== 'TRUE_FALSE_GROUP' &&
     raw.questionType !== 'SHORT_ANSWER' &&
-    raw.question_type !== 'SHORT_ANSWER'
+    raw.question_type !== 'SHORT_ANSWER' &&
+    raw.questionType !== 'MATCHING' &&
+    raw.question_type !== 'MATCHING' &&
+    raw.questionType !== 'ESSAY' &&
+    raw.question_type !== 'ESSAY'
   ) {
     options = [
       { id: 'opt-a', label: 'A', text: 'Phương án A' },
@@ -133,20 +141,53 @@ const normalizeGeneratedQuestion = (
   let passageData = undefined;
   const rawPassage = raw.passageData || raw.passage_data;
   if (rawPassage && (rawPassage.content || rawPassage.title)) {
+    const contentStr = String(rawPassage.content || '');
+    const inferredCloze =
+      Boolean(rawPassage.isCloze ?? rawPassage.is_cloze) ||
+      /\(\d+\)\s*_{2,}|_{3,}\s*\(\d+\)/.test(contentStr);
     passageData = {
       id: String(rawPassage.id || `passage-${index + 1}`),
       title: String(rawPassage.title || 'Ngữ cảnh bài đọc'),
-      content: String(rawPassage.content || ''),
+      content: contentStr,
+      isCloze: inferredCloze,
       hasImage: Boolean(rawPassage.hasImage || rawPassage.imageUrl),
       imageUrl: rawPassage.imageUrl || undefined,
       imageCaption: rawPassage.imageCaption || undefined,
     };
   }
 
+  const rawMatching = raw.matchingPairs || raw.matching_pairs;
+  const matchingPairs = Array.isArray(rawMatching) && rawMatching.length > 0
+    ? rawMatching.map((mp: any, mIdx: number) => ({
+        id: String(mp.id || `pair-${mIdx + 1}`),
+        leftText: String(mp.leftText || mp.left_text || mp.left || ''),
+        rightText: String(mp.rightText || mp.right_text || mp.right || ''),
+      }))
+    : undefined;
+
+  const rawRubric = raw.essayRubric || raw.essay_rubric;
+  const essayRubric = Array.isArray(rawRubric) && rawRubric.length > 0
+    ? rawRubric.map((rb: any, rIdx: number) => ({
+        id: String(rb.id || `rb-${rIdx + 1}`),
+        step: String(rb.step || rb.criterion || `Bước ${rIdx + 1}`),
+        score: Number(rb.score ?? rb.points ?? 0.5),
+      }))
+    : undefined;
+
   const qType =
     raw.questionType ||
     raw.question_type ||
-    (statements ? 'TRUE_FALSE_GROUP' : passageData ? 'GROUP_PASSAGE' : raw.shortAnswer ? 'SHORT_ANSWER' : 'SINGLE_CHOICE');
+    (statements
+      ? 'TRUE_FALSE_GROUP'
+      : matchingPairs
+      ? 'MATCHING'
+      : essayRubric || raw.sampleAnswer || raw.sample_answer
+      ? 'ESSAY'
+      : passageData
+      ? 'GROUP_PASSAGE'
+      : raw.shortAnswer
+      ? 'SHORT_ANSWER'
+      : 'SINGLE_CHOICE');
 
   return {
     id: String(raw.id || `q-gemini-${Date.now()}-${index + 1}`),
@@ -168,10 +209,14 @@ const normalizeGeneratedQuestion = (
     questionType: qType,
     sectionId: raw.sectionId || raw.section_id,
     sectionTitle: raw.sectionTitle || raw.section_title,
+    sectionOrder: raw.sectionOrder ?? raw.section_order,
     passageData,
     statements,
     shortAnswer: raw.shortAnswer ?? raw.short_answer,
     correctAnswerIds: raw.correctAnswerIds || raw.correct_answer_ids,
+    matchingPairs,
+    sampleAnswer: raw.sampleAnswer ?? raw.sample_answer,
+    essayRubric,
   };
 };
 
@@ -210,6 +255,7 @@ const generateDraftQuestions = (
             questionType: 'TRUE_FALSE_GROUP',
             sectionId: sec.id,
             sectionTitle: sec.title,
+            sectionOrder: sec.order ?? sIdx + 1,
             options: [],
             correctAnswerId: 'stmt-a',
             statements: [
@@ -226,10 +272,17 @@ const generateDraftQuestions = (
           qIndex++;
         }
       } else if (sec.questionType === 'GROUP_PASSAGE') {
+        const isCloze = Boolean(sec.clozeMode);
+        const blanksText = isCloze
+          ? Array.from({ length: count }, (_, idx) => `(${idx + 1}) ______`).join(', ')
+          : '';
         const passData = sec.passageData || {
           id: `passage-${sec.id || sIdx}`,
-          title: `Tình huống phân tích chuyên sâu về ${ch}`,
-          content: `Trong nghiên cứu học phần ${bookName}, việc khảo sát hệ thống đòi hỏi phân tích toàn diện các yếu tố tác động. Khi các thông số đầu vào thay đổi, phản ứng của hệ thống và sự biến thiên các đại lượng trạng thái tuân theo quy luật bảo toàn năng lượng và đáp ứng động học. Các kỹ sư cần kiểm soát sai số đo đạc để đảm bảo độ tin cậy của toàn bộ quá trình thực nghiệm.`
+          title: isCloze ? `Đoạn văn đục lỗ (Cloze Test) về ${ch}` : `Tình huống phân tích chuyên sâu về ${ch}`,
+          isCloze,
+          content: isCloze
+            ? `Trong nghiên cứu học phần ${bookName}, sinh viên cần hoàn thành các nội dung sau: ${blanksText} để đảm bảo độ tin cậy và chính xác của toàn bộ quy trình.`
+            : `Trong nghiên cứu học phần ${bookName}, việc khảo sát hệ thống đòi hỏi phân tích toàn diện các yếu tố tác động. Khi các thông số đầu vào thay đổi, phản ứng của hệ thống và sự biến thiên các đại lượng trạng thái tuân theo quy luật bảo toàn năng lượng và đáp ứng động học.`
         };
         for (let i = 0; i < count; i++) {
           const t = knowledge.templates[i % knowledge.templates.length];
@@ -239,10 +292,13 @@ const generateDraftQuestions = (
             textbookName: bookName,
             chapter: ch,
             bloomLevel: 'Vận dụng',
-            question: `Dựa vào dữ liệu tình huống bài đọc trên, ${t ? t.question.toLowerCase() : 'kết luận nào sau đây là chính xác'}?`,
+            question: isCloze
+              ? `Chọn phương án phù hợp nhất điền vào chỗ trống (${i + 1}) trong đoạn văn trên:`
+              : `Dựa vào dữ liệu tình huống bài đọc trên, ${t ? t.question.toLowerCase() : 'kết luận nào sau đây là chính xác'}?`,
             questionType: 'GROUP_PASSAGE',
             sectionId: sec.id,
             sectionTitle: sec.title,
+            sectionOrder: sec.order ?? sIdx + 1,
             passageData: passData,
             options: t ? t.options.map(o => ({ ...o, id: `${o.id}-${qIndex}` })) : [
               { id: `opt-a-${qIndex}`, label: 'A', text: 'Phù hợp với dữ liệu thực nghiệm trong bài đọc.' },
@@ -270,6 +326,7 @@ const generateDraftQuestions = (
             questionType: 'SHORT_ANSWER',
             sectionId: sec.id,
             sectionTitle: sec.title,
+            sectionOrder: sec.order ?? sIdx + 1,
             shortAnswer: `${10 * (i + 1)}`,
             options: [],
             correctAnswerId: '',
@@ -280,27 +337,87 @@ const generateDraftQuestions = (
           });
           qIndex++;
         }
-      } else {
-        // SINGLE_CHOICE or MULTIPLE_RESPONSE
+      } else if (sec.questionType === 'MATCHING') {
         for (let i = 0; i < count; i++) {
-          const t = knowledge.templates[i % knowledge.templates.length];
           result.push({
             id: `q-bp-${timestamp}-${qIndex}`,
             sourceChunkId: `chunk-${knowledge.pageNumber}-${qIndex}`,
             textbookName: bookName,
             chapter: ch,
-            bloomLevel: 'Nhận biết',
+            bloomLevel: 'Thông hiểu',
+            question: `Hãy ghép mỗi khái niệm ở Cột A với định nghĩa hoặc công thức tương ứng ở Cột B (${ch}):`,
+            questionType: 'MATCHING',
+            sectionId: sec.id,
+            sectionTitle: sec.title,
+            sectionOrder: sec.order ?? sIdx + 1,
+            options: [],
+            correctAnswerId: '',
+            matchingPairs: [
+              { id: `pair-1-${qIndex}`, leftText: `Khái niệm 1 (${ch})`, rightText: 'Định nghĩa / Đặc trưng tương ứng 1' },
+              { id: `pair-2-${qIndex}`, leftText: `Khái niệm 2 (${ch})`, rightText: 'Định nghĩa / Đặc trưng tương ứng 2' },
+              { id: `pair-3-${qIndex}`, leftText: `Khái niệm 3 (${ch})`, rightText: 'Định nghĩa / Đặc trưng tương ứng 3' },
+              { id: `pair-4-${qIndex}`, leftText: `Khái niệm 4 (${ch})`, rightText: 'Định nghĩa / Đặc trưng tương ứng 4' },
+            ],
+            explanation: `Đối chiếu đúng các cặp khái niệm – định nghĩa trong ${bookName}.`,
+            confidenceScore: 93,
+            status: 'pending',
+            createdAt: 'Vừa sinh AI',
+          });
+          qIndex++;
+        }
+      } else if (sec.questionType === 'ESSAY') {
+        for (let i = 0; i < count; i++) {
+          result.push({
+            id: `q-bp-${timestamp}-${qIndex}`,
+            sourceChunkId: `chunk-${knowledge.pageNumber}-${qIndex}`,
+            textbookName: bookName,
+            chapter: ch,
+            bloomLevel: 'Phân tích',
+            question: `Trình bày lời giải chi tiết và lập luận cho bài toán chuyên sâu thuộc ${ch} (${bookName}):`,
+            questionType: 'ESSAY',
+            sectionId: sec.id,
+            sectionTitle: sec.title,
+            sectionOrder: sec.order ?? sIdx + 1,
+            options: [],
+            correctAnswerId: '',
+            sampleAnswer: `Bước 1: Xác định các giả thiết và đại lượng đầu vào theo ${ch}.\nBước 2: Thiết lập phương trình / mô hình phân tích.\nBước 3: Biến đổi, tính toán ra kết quả và biện luận ý nghĩa thực tiễn.`,
+            essayRubric: [
+              { id: `rb-1-${qIndex}`, step: 'Phân tích đúng giả thiết & thiết lập công thức/mô hình', score: 0.5 },
+              { id: `rb-2-${qIndex}`, step: 'Triển khai biến đổi chính xác từng bước', score: 1.0 },
+              { id: `rb-3-${qIndex}`, step: 'Kết luận kết quả chuẩn xác & biện luận', score: 0.5 },
+            ],
+            explanation: `Hướng dẫn chấm chi tiết theo từng bước trong thang điểm Rubric.`,
+            confidenceScore: 94,
+            status: 'pending',
+            createdAt: 'Vừa sinh AI',
+          });
+          qIndex++;
+        }
+      } else {
+        // SINGLE_CHOICE or MULTIPLE_RESPONSE
+        const isMulti = sec.questionType === 'MULTIPLE_RESPONSE';
+        for (let i = 0; i < count; i++) {
+          const t = knowledge.templates[i % knowledge.templates.length];
+          const opts = t ? t.options.map(o => ({ ...o, id: `${o.id}-${qIndex}` })) : [
+            { id: `opt-a-${qIndex}`, label: 'A', text: 'Phương án A chuẩn xác' },
+            { id: `opt-b-${qIndex}`, label: 'B', text: 'Phương án B' },
+            { id: `opt-c-${qIndex}`, label: 'C', text: 'Phương án C' },
+            { id: `opt-d-${qIndex}`, label: 'D', text: 'Phương án D' },
+          ];
+          result.push({
+            id: `q-bp-${timestamp}-${qIndex}`,
+            sourceChunkId: `chunk-${knowledge.pageNumber}-${qIndex}`,
+            textbookName: bookName,
+            chapter: ch,
+            bloomLevel: isMulti ? 'Thông hiểu' : 'Nhận biết',
             question: t ? t.question : `Khái niệm nào sau đây là chuẩn xác trong ${ch}?`,
             questionType: sec.questionType || 'SINGLE_CHOICE',
             sectionId: sec.id,
             sectionTitle: sec.title,
-            options: t ? t.options.map(o => ({ ...o, id: `${o.id}-${qIndex}` })) : [
-              { id: `opt-a-${qIndex}`, label: 'A', text: 'Phương án A chuẩn xác' },
-              { id: `opt-b-${qIndex}`, label: 'B', text: 'Phương án B' },
-              { id: `opt-c-${qIndex}`, label: 'C', text: 'Phương án C' },
-              { id: `opt-d-${qIndex}`, label: 'D', text: 'Phương án D' },
-            ],
+            sectionOrder: sec.order ?? sIdx + 1,
+            options: opts,
             correctAnswerId: t ? `${t.correctAnswerId}-${qIndex}` : `opt-a-${qIndex}`,
+            correctAnswerIds: isMulti ? [opts[0].id, opts[1].id] : undefined,
             explanation: t ? t.explanation : `Minh chứng từ giáo trình ${bookName}.`,
             confidenceScore: 95,
             status: 'pending',
@@ -396,7 +513,7 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
         instruction: 'Thí sinh trả lời các câu hỏi trắc nghiệm nhiều lựa chọn.',
         questionType: 'SINGLE_CHOICE',
         scorePerQuestion: 0.25,
-        totalQuestions: 10,
+        totalQuestions: 40,
         questions: [],
       },
     ],
@@ -938,6 +1055,7 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
 
   const applyPreset = (preset: GenerationPreset) => {
     setActivePreset(preset);
+    setIsCustomBlueprint(false);
     if (preset === 'giuaKy') {
       setBloomDistribution({ nhanBiet: 8, thongHieu: 8, vanDung: 4, phanTich: 0 });
       onShowToast('info', 'Áp dụng khuôn mẫu', 'Đề thi Giữa kỳ (20 câu): 40% Nhận biết, 40% Thông hiểu, 20% Vận dụng');
@@ -951,11 +1069,19 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
   };
 
   const handleToggleChapter = (ch: string) => {
-    if (selectedChapters.includes(ch)) {
-      setSelectedChapters(selectedChapters.filter((c) => c !== ch));
-    } else {
-      setSelectedChapters([...selectedChapters, ch]);
-    }
+    setSelectedChapters((prev) =>
+      prev.includes(ch) ? prev.filter((c) => c !== ch) : [...prev, ch]
+    );
+  };
+
+  const handleToggleChaptersBatch = (chapters: string[], selectAll: boolean) => {
+    setSelectedChapters((prev) => {
+      if (selectAll) {
+        return Array.from(new Set([...prev, ...chapters]));
+      }
+      const removeSet = new Set(chapters);
+      return prev.filter((c) => !removeSet.has(c));
+    });
   };
 
   const handleSelectAllChapters = (selectAll: boolean) => {
@@ -1383,6 +1509,7 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
           chapterSearchQuery={chapterSearchQuery}
           onChapterSearchChange={setChapterSearchQuery}
           onToggleChapter={handleToggleChapter}
+          onToggleChaptersBatch={handleToggleChaptersBatch}
           onSelectAllChapters={handleSelectAllChapters}
           onOpenLibraryModal={(tab) => {
             setLibraryModalTab(tab);
@@ -1398,6 +1525,11 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
           isGenerating={isGenerating}
           onStartGenerate={handleStartGenerate}
           blueprint={blueprint}
+          isCustomBlueprint={isCustomBlueprint}
+          onResetBlueprint={() => {
+            setIsCustomBlueprint(false);
+            onShowToast('info', 'Đã quay về chế độ Ma trận Bloom', 'Hệ thống sẽ sinh câu hỏi theo tỷ lệ 4 mức Bloom.');
+          }}
           onOpenBlueprintModal={() => setIsBlueprintModalOpen(true)}
         />
       )}
@@ -1408,7 +1540,7 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
         onClose={() => setIsBlueprintModalOpen(false)}
         blueprint={blueprint}
         onSaveBlueprint={(newBp) => {
-          setBlueprint(newBp);
+          setBlueprint({ ...newBp, isCustom: true });
           setIsCustomBlueprint(true);
           const totalQ = newBp.sections.reduce((acc, s) => acc + (s.totalQuestions || 0), 0);
           if (totalQ > 0) {

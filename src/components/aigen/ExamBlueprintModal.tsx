@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   Plus,
@@ -10,18 +10,20 @@ import {
   CheckSquare,
   Hash,
   GitFork,
+  FileText,
   Sparkles,
   ArrowUp,
   ArrowDown,
   Check,
-  RotateCcw
+  RotateCcw,
+  AlertCircle,
 } from 'lucide-react';
 import {
   ExamBlueprint,
   ExamSection,
   QuestionType,
   QUESTION_TYPES_CATALOG,
-  EXAM_PRESETS
+  EXAM_PRESETS,
 } from '../../types/examBlueprint';
 
 interface ExamBlueprintModalProps {
@@ -40,6 +42,16 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
   const [sections, setSections] = useState<ExamSection[]>(blueprint.sections || []);
   const [examTitle, setExamTitle] = useState(blueprint.title || 'Đề thi Đa phần Chuẩn hóa');
   const [duration, setDuration] = useState(blueprint.durationMinutes || 60);
+  const [inlineError, setInlineError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setSections(blueprint.sections || []);
+      setExamTitle(blueprint.title || 'Đề thi Đa phần Chuẩn hóa');
+      setDuration(blueprint.durationMinutes || 60);
+      setInlineError(null);
+    }
+  }, [isOpen, blueprint]);
 
   if (!isOpen) return null;
 
@@ -48,6 +60,7 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
     (sum, s) => sum + (s.totalQuestions || 0) * (s.scorePerQuestion || 0),
     0
   );
+  const isScoreBalanced = Math.abs(totalScore - 10) < 0.01;
 
   const getQuestionTypeIcon = (type: QuestionType) => {
     switch (type) {
@@ -63,6 +76,8 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
         return <Hash className="w-4 h-4 text-amber-600" />;
       case 'MATCHING':
         return <GitFork className="w-4 h-4 text-cyan-600" />;
+      case 'ESSAY':
+        return <FileText className="w-4 h-4 text-rose-600" />;
       default:
         return <CheckCircle2 className="w-4 h-4 text-slate-600" />;
     }
@@ -77,13 +92,15 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
       questions: [],
     }));
     setSections(newSecs);
+    setInlineError(null);
   };
 
   const handleAddSection = () => {
+    const nextOrder = sections.length + 1;
     const newSec: ExamSection = {
-      id: `sec-${Date.now()}-${sections.length + 1}`,
-      order: sections.length + 1,
-      title: `PHẦN ${sections.length + 1}: CÂU HỎI MỚI`,
+      id: `sec-${Date.now()}-${nextOrder}`,
+      order: nextOrder,
+      title: `PHẦN ${nextOrder}: CÂU HỎI MỚI`,
       instruction: 'Thí sinh hoàn thành các câu hỏi trong phần này.',
       questionType: 'SINGLE_CHOICE',
       scorePerQuestion: 0.25,
@@ -91,13 +108,15 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
       questions: [],
     };
     setSections([...sections, newSec]);
+    setInlineError(null);
   };
 
   const handleRemoveSection = (secId: string) => {
     if (sections.length <= 1) {
-      alert('Đề thi phải có ít nhất 1 phần thi!');
+      setInlineError('Đề thi phải có ít nhất 1 phần thi.');
       return;
     }
+    setInlineError(null);
     setSections(sections.filter((s) => s.id !== secId).map((s, idx) => ({ ...s, order: idx + 1 })));
   };
 
@@ -115,42 +134,63 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
     setSections(sections.map((s) => (s.id === secId ? { ...s, ...updates } : s)));
   };
 
+  const handleBalanceToTen = () => {
+    if (totalQuestions <= 0) return;
+    if (totalScore <= 0) {
+      const equalScore = Number((10 / totalQuestions).toFixed(2));
+      setSections(sections.map((s) => ({ ...s, scorePerQuestion: equalScore })));
+      return;
+    }
+    const factor = 10 / totalScore;
+    setSections(
+      sections.map((s) => ({
+        ...s,
+        scorePerQuestion: Math.max(0.05, Number((s.scorePerQuestion * factor).toFixed(2))),
+      }))
+    );
+  };
+
   const handleSave = () => {
     onSaveBlueprint({
       ...blueprint,
       title: examTitle,
       durationMinutes: duration,
       totalScore: Number(totalScore.toFixed(2)),
+      isCustom: true,
       sections,
     });
     onClose();
   };
 
   return (
-    <div data-testid="aigen-blueprint-modal" className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in duration-200">
+    <div
+      data-testid="aigen-blueprint-modal"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/45 backdrop-blur-xs animate-in fade-in duration-200"
+    >
       <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden text-slate-800">
-        {/* Header */}
-        <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-teal-500/20 text-teal-400 border border-teal-500/30">
+        {/* Clean Light/Teal Header */}
+        <div className="px-5 py-4 bg-gradient-to-r from-teal-50/90 via-white to-cyan-50/60 border-b border-slate-200 flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-[#008689] text-white flex items-center justify-center shadow-xs shrink-0">
               <Layers className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-bold text-sm sm:text-base flex items-center gap-2">
-                <span>Cấu hình Cấu trúc Đề thi Đa phần (Multi-Part Blueprint)</span>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-teal-400 text-slate-950">
-                  PRO
+              <h3 className="font-extrabold text-sm sm:text-base text-slate-900 flex items-center gap-2 flex-wrap">
+                <span>Thiết kế Cấu trúc Đề thi Đa phần (Blueprint)</span>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-100 text-[#008689] border border-teal-200">
+                  7 DẠNG CHUẨN
                 </span>
               </h3>
-              <p className="text-xs text-slate-300">
-                Tự do phối hợp nhiều dạng câu hỏi: Trắc nghiệm đơn, Đọc hiểu bài đọc chùm, Đúng/Sai 4 ý
+              <p className="text-xs text-slate-500 mt-0.5">
+                Phối hợp linh hoạt: Trắc nghiệm, Đúng/Sai 4 ý, Đọc hiểu / Đục lỗ Cloze, Trả lời ngắn, Ghép đôi & Tự luận
               </p>
             </div>
           </div>
           <button
             data-testid="aigen-blueprint-close-x-btn"
+            type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -158,50 +198,66 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
 
         {/* Modal Body */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+          {inlineError && (
+            <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-semibold flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{inlineError}</span>
+            </div>
+          )}
+
           {/* Quick Presets */}
-          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-            <div className="flex items-center justify-between mb-2">
+          <div className="p-3.5 rounded-xl bg-slate-50/80 border border-slate-200">
+            <div className="flex items-center justify-between mb-2.5">
               <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                Mẫu đề thi chuẩn hóa cài sẵn (1-Chạm):
+                Mẫu đề thi chuẩn Quốc gia & Quốc tế (1-Chạm • Tròn 10.0 điểm):
               </span>
               <button
                 data-testid="aigen-blueprint-default-preset-btn"
                 type="button"
                 onClick={() => handleApplyPreset('preset_university_mcq')}
-                className="text-[11px] text-slate-500 hover:text-slate-800 flex items-center gap-1 transition-colors"
+                className="text-[11px] font-semibold text-slate-500 hover:text-[#008689] flex items-center gap-1 transition-colors cursor-pointer"
               >
                 <RotateCcw className="w-3 h-3" />
-                Mặc định
+                Mặc định (40 câu)
               </button>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              {EXAM_PRESETS.map((preset) => (
-                <button
-                  data-testid={`aigen-blueprint-preset-${preset.id}-btn`}
-                  key={preset.id}
-                  type="button"
-                  onClick={() => handleApplyPreset(preset.id)}
-                  className="p-2.5 rounded-lg bg-white border border-slate-200 hover:border-teal-500 hover:shadow-xs transition-all text-left group"
-                >
-                  <div className="font-semibold text-xs text-slate-800 group-hover:text-teal-700">
-                    {preset.name}
-                  </div>
-                  <div className="text-[10px] text-slate-500 mt-0.5 line-clamp-1">
-                    {preset.description}
-                  </div>
-                  <div className="text-[10px] font-medium text-teal-600 mt-1">
-                    {preset.sections.length} phần thi kết hợp
-                  </div>
-                </button>
-              ))}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {EXAM_PRESETS.map((preset) => {
+                const pScore = preset.sections.reduce(
+                  (acc, s) => acc + s.totalQuestions * s.scorePerQuestion,
+                  0
+                );
+                return (
+                  <button
+                    data-testid={`aigen-blueprint-preset-${preset.id}-btn`}
+                    key={preset.id}
+                    type="button"
+                    onClick={() => handleApplyPreset(preset.id)}
+                    className="p-2.5 rounded-xl bg-white border border-slate-200 hover:border-[#008689] hover:shadow-xs transition-all text-left group cursor-pointer"
+                  >
+                    <div className="font-bold text-xs text-slate-800 group-hover:text-[#008689]">
+                      {preset.name}
+                    </div>
+                    <div className="text-[10px] text-slate-500 mt-0.5 line-clamp-2">
+                      {preset.description}
+                    </div>
+                    <div className="text-[10px] font-semibold text-[#008689] mt-1 flex items-center justify-between">
+                      <span>{preset.sections.length} phần thi</span>
+                      <span className="px-1.5 py-0.5 rounded bg-teal-50 border border-teal-100">
+                        {pScore.toFixed(1)}đ
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
           {/* Exam Info Row */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-slate-600 mb-1">
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
                 Tiêu đề / Tên bài thi:
               </label>
               <input
@@ -209,22 +265,22 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
                 type="text"
                 value={examTitle}
                 onChange={(e) => setExamTitle(e.target.value)}
-                className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs focus:outline-none focus:border-teal-600"
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-medium focus:outline-none focus:border-[#008689]"
                 placeholder="Ví dụ: Đề thi Kết thúc Học phần - Học kỳ I"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
                 Thời gian làm bài (phút):
               </label>
               <input
                 data-testid="aigen-blueprint-duration-input"
                 type="number"
-                min={15}
-                max={180}
+                min={10}
+                max={240}
                 value={duration}
-                onChange={(e) => setDuration(Number(e.target.value))}
-                className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs focus:outline-none focus:border-teal-600"
+                onChange={(e) => setDuration(Math.max(10, Number(e.target.value)))}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-medium focus:outline-none focus:border-[#008689]"
               />
             </div>
           </div>
@@ -239,162 +295,203 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
                 data-testid="aigen-blueprint-add-section-btn"
                 type="button"
                 onClick={handleAddSection}
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold shadow-xs transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>+ Thêm phần thi</span>
+                <span>Thêm phần thi</span>
               </button>
             </div>
 
-            {sections.map((sec, idx) => (
-              <div
-                key={sec.id}
-                className="p-3.5 rounded-xl border border-slate-200 bg-white shadow-2xs hover:border-slate-300 transition-all space-y-3"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
-                  <div className="flex items-center gap-2">
-                    <span className="w-5 h-5 rounded-full bg-slate-100 text-slate-700 font-bold text-[11px] flex items-center justify-center">
-                      {idx + 1}
-                    </span>
-                    <input
-                      data-testid={`aigen-blueprint-sec-title-${sec.id}-input`}
-                      type="text"
-                      value={sec.title}
-                      onChange={(e) => handleUpdateSection(sec.id, { title: e.target.value })}
-                      className="font-bold text-xs text-slate-800 bg-transparent border-b border-transparent hover:border-slate-300 focus:border-teal-600 focus:outline-none px-1"
-                      placeholder="Tên phần thi (ví dụ: PHẦN I: TRẮC NGHIỆM)"
-                    />
-                  </div>
+            {sections.map((sec, idx) => {
+              const typeMeta = QUESTION_TYPES_CATALOG.find((c) => c.type === sec.questionType);
+              return (
+                <div
+                  key={sec.id}
+                  className="p-3.5 rounded-xl border border-slate-200 bg-white shadow-2xs hover:border-teal-300 transition-all space-y-3"
+                >
+                  <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+                    <div className="flex items-center gap-2 flex-1 min-w-0">
+                      <span className="w-6 h-6 rounded-full bg-teal-50 border border-teal-200 text-[#008689] font-bold text-[11px] flex items-center justify-center shrink-0">
+                        {idx + 1}
+                      </span>
+                      <input
+                        data-testid={`aigen-blueprint-sec-title-${sec.id}-input`}
+                        type="text"
+                        value={sec.title}
+                        onChange={(e) => handleUpdateSection(sec.id, { title: e.target.value })}
+                        className="flex-1 min-w-0 w-full font-bold text-xs text-slate-800 bg-slate-50/60 border border-transparent hover:border-slate-300 focus:bg-white focus:border-[#008689] focus:outline-none px-2 py-1 rounded-lg"
+                        placeholder="Tên phần thi (ví dụ: PHẦN I: TRẮC NGHIỆM)"
+                      />
+                    </div>
 
-                  {/* Actions & Ordering */}
-                  <div className="flex items-center gap-1">
-                    <button
-                      data-testid={`aigen-blueprint-sec-up-${sec.id}-btn`}
-                      type="button"
-                      disabled={idx === 0}
-                      onClick={() => handleMoveSection(idx, 'up')}
-                      className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 disabled:opacity-30"
-                      title="Chuyển lên"
-                    >
-                      <ArrowUp className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      data-testid={`aigen-blueprint-sec-down-${sec.id}-btn`}
-                      type="button"
-                      disabled={idx === sections.length - 1}
-                      onClick={() => handleMoveSection(idx, 'down')}
-                      className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 disabled:opacity-30"
-                      title="Chuyển xuống"
-                    >
-                      <ArrowDown className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      data-testid={`aigen-blueprint-sec-remove-${sec.id}-btn`}
-                      type="button"
-                      onClick={() => handleRemoveSection(sec.id)}
-                      className="p-1 rounded text-rose-500 hover:text-rose-700 hover:bg-rose-50"
-                      title="Xóa phần này"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-
-                {/* Section Controls Grid */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-                  <div>
-                    <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                      Dạng câu hỏi:
-                    </label>
-                    <div className="relative">
-                      <select
-                        data-testid={`aigen-blueprint-sec-type-${sec.id}-select`}
-                        value={sec.questionType}
-                        onChange={(e) =>
-                          handleUpdateSection(sec.id, {
-                            questionType: e.target.value as QuestionType,
-                          })
-                        }
-                        className="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 focus:outline-none focus:border-teal-600 appearance-none"
+                    {/* Actions & Ordering */}
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        data-testid={`aigen-blueprint-sec-up-${sec.id}-btn`}
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => handleMoveSection(idx, 'up')}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
+                        title="Chuyển lên"
                       >
-                        {QUESTION_TYPES_CATALOG.map((cat) => (
-                          <option key={cat.type} value={cat.type}>
-                            {cat.label}
-                          </option>
-                        ))}
-                      </select>
-                      <div className="absolute left-2.5 top-2 pointer-events-none">
-                        {getQuestionTypeIcon(sec.questionType)}
-                      </div>
+                        <ArrowUp className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        data-testid={`aigen-blueprint-sec-down-${sec.id}-btn`}
+                        type="button"
+                        disabled={idx === sections.length - 1}
+                        onClick={() => handleMoveSection(idx, 'down')}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
+                        title="Chuyển xuống"
+                      >
+                        <ArrowDown className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        data-testid={`aigen-blueprint-sec-remove-${sec.id}-btn`}
+                        type="button"
+                        onClick={() => handleRemoveSection(sec.id)}
+                        className="p-1.5 rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-50 cursor-pointer"
+                        title="Xóa phần này"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   </div>
 
-                  <div>
-                    <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                      Số lượng câu hỏi:
-                    </label>
-                    <input
-                      data-testid={`aigen-blueprint-sec-count-${sec.id}-input`}
-                      type="number"
-                      min={1}
-                      max={50}
-                      value={sec.totalQuestions}
-                      onChange={(e) =>
-                        handleUpdateSection(sec.id, {
-                          totalQuestions: Math.max(1, Number(e.target.value)),
-                        })
-                      }
-                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold focus:outline-none focus:border-teal-600"
-                    />
+                  {/* Section Controls Grid */}
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 text-xs">
+                    <div className="sm:col-span-2">
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                        Dạng câu hỏi:
+                      </label>
+                      <div className="relative">
+                        <select
+                          data-testid={`aigen-blueprint-sec-type-${sec.id}-select`}
+                          value={sec.questionType}
+                          onChange={(e) => {
+                            const nextType = e.target.value as QuestionType;
+                            handleUpdateSection(sec.id, {
+                              questionType: nextType,
+                              clozeMode: nextType === 'GROUP_PASSAGE' ? Boolean(sec.clozeMode) : false,
+                            });
+                          }}
+                          className="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 focus:outline-none focus:border-[#008689] appearance-none"
+                        >
+                          {QUESTION_TYPES_CATALOG.map((cat) => (
+                            <option key={cat.type} value={cat.type}>
+                              {cat.label}
+                            </option>
+                          ))}
+                        </select>
+                        <div className="absolute left-2.5 top-2 pointer-events-none">
+                          {getQuestionTypeIcon(sec.questionType)}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                        Số lượng câu hỏi:
+                      </label>
+                      <input
+                        data-testid={`aigen-blueprint-sec-count-${sec.id}-input`}
+                        type="number"
+                        min={1}
+                        max={60}
+                        value={sec.totalQuestions}
+                        onChange={(e) =>
+                          handleUpdateSection(sec.id, {
+                            totalQuestions: Math.max(1, Number(e.target.value)),
+                          })
+                        }
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold focus:outline-none focus:border-[#008689]"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                        Điểm mỗi câu:
+                      </label>
+                      <input
+                        data-testid={`aigen-blueprint-sec-score-${sec.id}-input`}
+                        type="number"
+                        step={0.05}
+                        min={0.05}
+                        max={10}
+                        value={sec.scorePerQuestion}
+                        onChange={(e) =>
+                          handleUpdateSection(sec.id, {
+                            scorePerQuestion: Math.max(0.05, Number(e.target.value)),
+                          })
+                        }
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold focus:outline-none focus:border-[#008689]"
+                      />
+                    </div>
                   </div>
 
+                  {/* Type Helper + Optional Cloze Mode */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    {typeMeta && (
+                      <p className="text-slate-500 flex-1 min-w-[200px]">
+                        <span className="font-semibold text-slate-600">Gợi ý:</span> {typeMeta.shortDesc}
+                      </p>
+                    )}
+                    {sec.questionType === 'GROUP_PASSAGE' && (
+                      <button
+                        data-testid={`aigen-blueprint-cloze-toggle-${sec.id}-btn`}
+                        type="button"
+                        onClick={() => handleUpdateSection(sec.id, { clozeMode: !sec.clozeMode })}
+                        className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-colors cursor-pointer shrink-0 ${
+                          sec.clozeMode
+                            ? 'bg-purple-100 text-purple-800 border-purple-300'
+                            : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-purple-50'
+                        }`}
+                        title="Bật chế độ Đục lỗ Cloze (1)..(N) để giữ nguyên thứ tự câu khi trộn mã đề"
+                      >
+                        {sec.clozeMode ? '✓ Chế độ Đục lỗ Cloze (1)..(N)' : 'Chế độ: Đọc hiểu (Bấm để đổi Đục lỗ Cloze)'}
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Sub-description & Instruction */}
                   <div>
-                    <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                      Điểm mỗi câu:
-                    </label>
                     <input
-                      data-testid={`aigen-blueprint-sec-score-${sec.id}-input`}
-                      type="number"
-                      step={0.05}
-                      min={0.1}
-                      max={10}
-                      value={sec.scorePerQuestion}
-                      onChange={(e) =>
-                        handleUpdateSection(sec.id, {
-                          scorePerQuestion: Number(e.target.value),
-                        })
-                      }
-                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold focus:outline-none focus:border-teal-600"
+                      data-testid={`aigen-blueprint-sec-instruction-${sec.id}-input`}
+                      type="text"
+                      value={sec.instruction}
+                      onChange={(e) => handleUpdateSection(sec.id, { instruction: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px] text-slate-600 placeholder-slate-400 focus:outline-none focus:border-[#008689] bg-slate-50/50"
+                      placeholder="Lời dặn thí sinh (ví dụ: Đọc kỹ bài khóa sau và chọn đáp án chính xác...)"
                     />
                   </div>
                 </div>
-
-                {/* Sub-description & Instruction */}
-                <div>
-                  <input
-                    data-testid={`aigen-blueprint-sec-instruction-${sec.id}-input`}
-                    type="text"
-                    value={sec.instruction}
-                    onChange={(e) => handleUpdateSection(sec.id, { instruction: e.target.value })}
-                    className="w-full px-2.5 py-1 rounded border border-slate-200 text-[11px] text-slate-600 placeholder-slate-400 focus:outline-none focus:border-teal-500 bg-slate-50/50"
-                    placeholder="Lời dặn thí sinh (ví dụ: Đọc kỹ bài khóa sau và chọn đáp án chính xác...)"
-                  />
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
 
         {/* Footer Summary */}
         <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-4 text-xs">
+          <div className="flex flex-wrap items-center gap-3 text-xs">
             <div>
               <span className="text-slate-500">Tổng số câu: </span>
               <strong className="text-slate-800 text-sm">{totalQuestions} câu</strong>
             </div>
-            <div>
+            <div className="flex items-center gap-2">
               <span className="text-slate-500">Tổng điểm: </span>
-              <strong className="text-teal-700 text-sm">{totalScore.toFixed(2)} điểm</strong>
+              <strong className={`text-sm ${isScoreBalanced ? 'text-emerald-700' : 'text-amber-700'}`}>
+                {totalScore.toFixed(2)} điểm
+              </strong>
+              {!isScoreBalanced && (
+                <button
+                  data-testid="aigen-blueprint-balance-score-btn"
+                  type="button"
+                  onClick={handleBalanceToTen}
+                  className="px-2 py-0.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 text-[10px] font-bold cursor-pointer transition-colors"
+                >
+                  Cân tròn 10.0đ
+                </button>
+              )}
             </div>
             <div>
               <span className="text-slate-500">Số phần thi: </span>
@@ -407,7 +504,7 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
               data-testid="aigen-blueprint-cancel-btn"
               type="button"
               onClick={onClose}
-              className="px-4 py-1.5 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 text-xs font-medium transition-colors"
+              className="px-4 py-1.5 rounded-xl border border-slate-300 text-slate-600 hover:bg-slate-100 text-xs font-medium transition-colors cursor-pointer"
             >
               Hủy bỏ
             </button>
@@ -415,7 +512,7 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
               data-testid="aigen-blueprint-save-btn"
               type="button"
               onClick={handleSave}
-              className="px-5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold shadow-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="px-5 py-1.5 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white text-xs font-semibold shadow-xs flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Check className="w-4 h-4" />
               <span>Áp dụng cấu trúc này</span>
