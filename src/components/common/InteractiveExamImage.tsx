@@ -40,10 +40,10 @@ const alignToDefaultOffset = (align: ExamImageAlign): number => {
 };
 
 /**
- * Interactive exam diagram/image renderer with:
- * - A static, non-moving light toolbar anchored at the top of the image frame
- * - A 3-bar horizontal position track (Left / Center / Right) with a draggable circle handle (0%–100%)
- * - Smooth width slider (20%–100%) plus direct drag-to-resize edge handles
+ * Interactive exam diagram/image renderer:
+ * - Clean resting paper look; compact light frosted-glass pill appears on hover
+ * - Pill merges: (1) compact 3-horizontal-line position slider (0..100%) + (2) size slider (20..100%)
+ * - Direct drag-to-resize edge handles right on the image
  */
 export const InteractiveExamImage: React.FC<InteractiveExamImageProps> = ({
   src,
@@ -88,7 +88,6 @@ export const InteractiveExamImage: React.FC<InteractiveExamImageProps> = ({
   const canEdit = Boolean(editable && onChangeLayout);
 
   const handleOffsetChange = (rawVal: number) => {
-    // Magnetic soft-snap around exact center (48..52 -> 50)
     const snapped = Math.abs(rawVal - 50) <= 3 ? 50 : clampOffset(rawVal);
     setDraftOffset(snapped);
     onChangeLayout?.({
@@ -138,112 +137,94 @@ export const InteractiveExamImage: React.FC<InteractiveExamImageProps> = ({
     window.addEventListener('pointercancel', handleEnd);
   };
 
-  // Horizontal marginLeft smoothly positions the image anywhere from 0% (left) to 100% (right)
   const marginLeftPct = ((100 - activeWidth) * activeOffset) / 100;
   const isCustomLayout = activeWidth !== 60 || activeOffset !== 50;
 
   return (
-    <div ref={containerRef} className={`w-full space-y-1.5 ${className}`}>
-      {/* Static Pale Control Bar — stays fixed in ONE place (no chasing hover popup!) */}
+    <div ref={containerRef} className={`group/examimg relative w-full ${className}`}>
+      {/* Hover-Only Compact Pale Floating Pill (stays centered & fixed on the outer image frame) */}
       {canEdit && (
         <div
-          className="no-print print:hidden w-full flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50/90 border border-slate-200/80 text-slate-600"
+          className={`no-print print:hidden absolute -top-9 left-1/2 -translate-x-1/2 z-20 pb-2 transition-all duration-150 ${
+            isDraggingWidth
+              ? 'opacity-100 scale-100 pointer-events-auto'
+              : 'opacity-0 scale-95 pointer-events-none group-hover/examimg:opacity-100 group-hover/examimg:scale-100 group-hover/examimg:pointer-events-auto group-focus-within/examimg:opacity-100 group-focus-within/examimg:scale-100 group-focus-within/examimg:pointer-events-auto'
+          }`}
           onClick={(e) => e.stopPropagation()}
         >
-          {/* Left: Horizontal Position Track with 3 horizontal guide lines + draggable circle */}
-          <div className="flex items-center gap-2">
-            <span className="text-[10px] font-semibold text-slate-500 whitespace-nowrap">Vị trí:</span>
-            <div className="relative w-32 sm:w-36 h-5 flex items-center select-none" title={`Vị trí ngang: ${activeOffset}%`}>
-              {/* Rail + 3 horizontal guide lines (Trái — Giữa — Phải) */}
-              <div className="w-full h-1 bg-slate-200 rounded-full relative flex items-center justify-between">
-                <span
-                  className={`h-1 rounded-full transition-colors ${
-                    activeOffset <= 20 ? 'w-4 bg-[#008689]/70' : 'w-3 bg-slate-400/60'
-                  }`}
+          <div className="flex items-center gap-2 px-2.5 py-1 rounded-full bg-white/95 text-slate-700 shadow-md backdrop-blur-sm border border-slate-200/90">
+            {/* Compact 3-Horizontal-Line Position Slider (shorter than size slider) */}
+            <div
+              className="relative w-12 h-5 flex items-center pr-2 border-r border-slate-200 select-none box-content"
+              title={`Vị trí ngang: ${activeOffset === 0 ? 'Trái' : activeOffset === 50 ? 'Giữa' : activeOffset === 100 ? 'Phải' : `${activeOffset}%`}`}
+            >
+              <div className="relative w-12 h-4 flex flex-col justify-center gap-[3px]">
+                <span className="w-full h-[1.5px] rounded-full bg-slate-300" />
+                <span className="w-full h-[1.5px] rounded-full bg-slate-300" />
+                <span className="w-full h-[1.5px] rounded-full bg-slate-300" />
+                {/* Circle thumb sliding over the 3 horizontal lines */}
+                <div
+                  style={{ left: `calc(${activeOffset}% - ${activeOffset * 0.12}px)` }}
+                  className="pointer-events-none absolute top-1/2 -translate-y-1/2 w-3 h-3 rounded-full bg-[#008689] border-2 border-white shadow-xs"
                 />
-                <span
-                  className={`h-1 rounded-full transition-colors ${
-                    activeOffset > 20 && activeOffset < 80 ? 'w-5 bg-[#008689]/70' : 'w-4 bg-slate-400/60'
-                  }`}
-                />
-                <span
-                  className={`h-1 rounded-full transition-colors ${
-                    activeOffset >= 80 ? 'w-4 bg-[#008689]/70' : 'w-3 bg-slate-400/60'
-                  }`}
+                <input
+                  data-testid={`${testIdPrefix}-pos-range-input`}
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={activeOffset}
+                  onChange={(e) => handleOffsetChange(Number(e.target.value))}
+                  aria-label="Vị trí ngang ảnh (0-100%)"
+                  className="absolute inset-0 w-full h-full opacity-0 cursor-ew-resize focus:outline-none"
                 />
               </div>
-              {/* Visible draggable circle/pill handle */}
-              <div
-                style={{ left: `calc(${activeOffset}% - ${activeOffset * 0.14}px)` }}
-                className="pointer-events-none absolute w-3.5 h-3.5 rounded-full bg-white border-2 border-[#008689] shadow-xs"
-              />
-              {/* Accessible continuous drag range (0..100) */}
+            </div>
+
+            {/* Smooth Size Slider (20–100%) + % */}
+            <div className="flex items-center gap-1.5">
               <input
-                data-testid={`${testIdPrefix}-pos-range-input`}
+                data-testid={`${testIdPrefix}-size-range-input`}
                 type="range"
-                min={0}
+                min={20}
                 max={100}
                 step={1}
-                value={activeOffset}
-                onChange={(e) => handleOffsetChange(Number(e.target.value))}
-                aria-label="Vị trí ngang ảnh (0-100%)"
-                className="absolute inset-0 w-full h-full opacity-0 cursor-ew-resize focus:outline-none"
+                value={activeWidth}
+                onChange={(e) => {
+                  const val = clampWidth(Number(e.target.value));
+                  setDraftWidth(val);
+                  onChangeLayout?.({ imageWidthPct: val });
+                }}
+                aria-label="Kích thước ảnh (%)"
+                className="w-20 h-1 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#008689] focus:outline-none"
               />
+              <span className="text-[10px] font-bold tabular-nums w-7 text-center text-[#008689]">
+                {activeWidth}%
+              </span>
+              {isCustomLayout && (
+                <button
+                  data-testid={`${testIdPrefix}-size-reset-btn`}
+                  type="button"
+                  onClick={() =>
+                    onChangeLayout?.({ imageWidthPct: 60, imageAlign: 'center', imageOffsetPct: 50 })
+                  }
+                  title="Đặt lại mặc định (60%, giữa)"
+                  className="p-0.5 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer focus:outline-none"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                </button>
+              )}
             </div>
-            <span className="text-[10px] font-medium text-slate-400 tabular-nums w-10">
-              {activeOffset === 0
-                ? 'Trái'
-                : activeOffset === 50
-                ? 'Giữa'
-                : activeOffset === 100
-                ? 'Phải'
-                : `${activeOffset}%`}
-            </span>
-          </div>
 
-          {/* Right: Continuous Size Slider (20–100%) + Reset + Zoom */}
-          <div className="flex items-center gap-2 ml-auto">
-            <span className="text-[10px] font-semibold text-slate-500">Cỡ:</span>
-            <input
-              data-testid={`${testIdPrefix}-size-range-input`}
-              type="range"
-              min={20}
-              max={100}
-              step={1}
-              value={activeWidth}
-              onChange={(e) => {
-                const val = clampWidth(Number(e.target.value));
-                setDraftWidth(val);
-                onChangeLayout?.({ imageWidthPct: val });
-              }}
-              aria-label="Kích thước ảnh (%)"
-              className="w-20 sm:w-24 h-1 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#008689] focus:outline-none"
-            />
-            <span className="text-[10px] font-bold tabular-nums w-8 text-right text-[#008689]">
-              {activeWidth}%
-            </span>
-            {isCustomLayout && (
-              <button
-                data-testid={`${testIdPrefix}-size-reset-btn`}
-                type="button"
-                onClick={() =>
-                  onChangeLayout?.({ imageWidthPct: 60, imageAlign: 'center', imageOffsetPct: 50 })
-                }
-                title="Đặt lại mặc định (60%, chính giữa)"
-                className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer focus:outline-none"
-              >
-                <RotateCcw className="w-3 h-3" />
-              </button>
-            )}
             {onZoom && (
               <button
                 data-testid={`${testIdPrefix}-zoom-btn`}
                 type="button"
                 onClick={onZoom}
                 title="Phóng to xem chi tiết"
-                className="p-1 rounded text-slate-400 hover:text-[#008689] hover:bg-teal-50 transition-colors cursor-pointer focus:outline-none"
+                className="pl-1.5 border-l border-slate-200 p-0.5 rounded-full text-slate-500 hover:text-[#008689] hover:bg-teal-50 transition-colors cursor-pointer focus:outline-none"
               >
-                <Maximize2 className="w-3.5 h-3.5" />
+                <Maximize2 className="w-3 h-3" />
               </button>
             )}
           </div>
@@ -258,11 +239,11 @@ export const InteractiveExamImage: React.FC<InteractiveExamImageProps> = ({
             marginLeft: `${marginLeftPct}%`,
             maxWidth: '100%',
           }}
-          className={`group/examimg relative rounded-lg transition-[box-shadow] duration-150 ${
+          className={`relative rounded-lg transition-[box-shadow] duration-150 ${
             canEdit
               ? isDraggingWidth
                 ? 'ring-2 ring-[#008689]/60 shadow-sm'
-                : 'hover:ring-1 hover:ring-[#008689]/35'
+                : 'group-hover/examimg:ring-1 group-hover/examimg:ring-[#008689]/35'
               : ''
           }`}
         >
