@@ -185,13 +185,24 @@ function main() {
     }
   }
 
+  // Thu thập testid thuộc zone container/openCheck để không báo warning thừa
+  const zoneTestIds = new Set();
+  for (const zoneDef of Object.values(zones)) {
+    const raw = `${zoneDef.containerSelector || ''} ${zoneDef.openCheckSelector || ''}`;
+    let zm;
+    const zre = /data-testid=["']([^"']+)["']/g;
+    while ((zm = zre.exec(raw)) !== null) {
+      zoneTestIds.add(zm[1]);
+    }
+  }
+
   // 4. Check data-testid in TSX vs quantaUIAddressMap.json
   for (const [tid, locs] of seenInCode.entries()) {
     if (locs.length > 1) {
       console.error(`[ERROR] data-testid="${tid}" bị dùng trùng ở ${locs.length} chỗ: ${locs.map((l) => `${l.file}:${l.line}`).join(', ')}`);
       errors++;
     }
-    if (!elements[tid]) {
+    if (!elements[tid] && !zoneTestIds.has(tid)) {
       warnings.push(`data-testid="${tid}" trong code (${locs[0].file}:${locs[0].line}) chưa đăng ký vào quantaUIAddressMap.json.`);
     }
   }

@@ -53,6 +53,9 @@ export const QuantaUIBridge: React.FC<QuantaUIBridgeProps> = ({
     const unregNavScreen = quantaUIDispatcher.register('NAVIGATE_SCREEN', (payload) => {
       const targetScreen: ScreenId = typeof payload === 'string' ? (payload as ScreenId) : payload?.screen;
       if (targetScreen) {
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('quanta:close-global-modals', { detail: { targetScreen } }));
+        }
         setCurrentScreen(targetScreen);
         onShowToast?.('info', 'Quanta điều hướng', `Đã chuyển sang giao diện ${targetScreen}.`);
       }
@@ -61,6 +64,9 @@ export const QuantaUIBridge: React.FC<QuantaUIBridgeProps> = ({
     const unregNavStep = quantaUIDispatcher.register('NAVIGATE_STEP', (payload) => {
       const step = typeof payload === 'number' ? payload : Number(payload?.step || 1);
       const target = STEP_TO_SCREEN_MAP[step] || 'dashboard';
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('quanta:close-global-modals', { detail: { targetScreen: target } }));
+      }
       setCurrentScreen(target);
       onShowToast?.('info', 'Quanta chuyển bước', `Đã chuyển sang Bước ${step} (${target}).`);
     });

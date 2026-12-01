@@ -20,6 +20,8 @@ try:
         slugify_vietnamese_filename,
     )
     from .copilot_context_broker import (
+        _extract_person_keyword,
+        _strip_accents,
         find_matching_channels,
         find_matching_friends,
         get_qgroup_room_messages,
@@ -28,6 +30,7 @@ try:
         get_user_qgroup_entities,
         validate_virtual_hands_call,
     )
+    from .web_search_helper import run_external_web_search
 except ImportError:
     from src.copilot_media import (
         CHAT_EXPORTS_DIR,
@@ -36,6 +39,8 @@ except ImportError:
         slugify_vietnamese_filename,
     )
     from src.copilot_context_broker import (
+        _extract_person_keyword,
+        _strip_accents,
         find_matching_channels,
         find_matching_friends,
         get_qgroup_room_messages,
@@ -44,6 +49,7 @@ except ImportError:
         get_user_qgroup_entities,
         validate_virtual_hands_call,
     )
+    from src.web_search_helper import run_external_web_search
 
 SERVICES_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
 DOCS_DB = os.path.join(SERVICES_ROOT, "document-service/data/documents.db")
@@ -471,10 +477,18 @@ async def execute_copilot_tool(
                 "channels": channels,
             }
             if q and len(friends) >= 2:
-                result_obj["ambiguousWarning"] = (
-                    f"Phát hiện {len(friends)} người bạn đều khớp '{q}'. "
-                    "BẮT BUỘC hỏi lại Thầy đích danh họ tên + email trước khi gọi execute_virtual_hands!"
-                )
+                recent_fr = context.get("_recentQGroupFriend")
+                if recent_fr and any(f.get("id") == recent_fr.get("id") for f in friends):
+                    result_obj["recentMatch"] = recent_fr
+                    result_obj["ambiguousWarning"] = (
+                        f"Có {len(friends)} bạn trùng '{q}', nhưng vừa rồi Thầy đang tương tác với {recent_fr['name']} ({recent_fr['email']}, targetId={recent_fr['id']}). "
+                        "Nếu gọi voice/nhắn tin tiếp thì dùng luôn người này; nếu hủy kết bạn thì chỉ cần hỏi xác nhận gọn 1 câu với người này."
+                    )
+                else:
+                    result_obj["ambiguousWarning"] = (
+                        f"Phát hiện {len(friends)} người bạn đều khớp '{q}'. "
+                        "BẮT BUỘC hỏi lại Thầy đích danh họ tên + email trước khi gọi execute_virtual_hands!"
+                    )
             return {"result": result_obj, "action": None, "rag_sources": []}
 
         if name == "list_forum_posts":
@@ -501,6 +515,28 @@ async def execute_copilot_tool(
             target_id = str(args.get("targetId") or "").strip()
             target_name = str(args.get("targetName") or "").strip()
             limit = min(40, max(1, int(args.get("limit") or 15)))
+            # Chốt chống đoán mò khi người dùng chỉ nói tên ngắn trùng lặp (vd 'bạn Hiệu') mà chưa có ngữ cảnh vừa chọn
+            if user_email and not context.get("_recentQGroupFriend"):
+                kw = _extract_person_keyword(user_message) or target_name
+                if kw:
+                    fr_matches = find_matching_friends(user_email, kw)
+                    if len(fr_matches) >= 2:
+                        norm_msg = _strip_accents(user_message or "")
+                        exact_in_msg = [
+                            m for m in fr_matches
+                            if (_strip_accents(m["email"]) in norm_msg) or (_strip_accents(m["name"]) in norm_msg)
+                        ]
+                        if len(exact_in_msg) != 1:
+                            cand_desc = "; ".join(f"{m['name']} ({m['email']}, targetId={m['id']})" for m in fr_matches)
+                            return {
+                                "result": {
+                                    "error": "AMBIGUOUS_FRIEND_TARGET",
+                                    "matches": fr_matches,
+                                    "hint": f"Có {len(fr_matches)} bạn bè khớp '{kw}': {cand_desc}. Hãy hỏi lại Thầy muốn đọc tin nhắn của ai (nêu rõ họ tên & email).",
+                                },
+                                "action": None,
+                                "rag_sources": [],
+                            }
             msg_res = get_qgroup_room_messages(
                 user_email=user_email,
                 target_id=target_id,
@@ -607,6 +643,12 @@ async def execute_copilot_tool(
             if not detailed_questions and answer_keys_preview:
                 inspect_res["note"] = "Đề thi lưu danh sách mã câu hỏi và đáp án/giải thích trong exam_variants; nội dung câu hỏi chi tiết không lưu riêng trong bảng questions."
             return {"result": inspect_res, "action": None, "rag_sources": []}
+
+        if name == "search_web":
+            q = str(args.get("query") or user_message or "").strip()
+            max_res = int(args.get("max_results") or 5)
+            search_out = await run_external_web_search(query=q, generator=generator, max_results=max_res)
+            return {"result": search_out, "action": None, "rag_sources": []}
 
         if name == "get_platform_metrics":
             m_type = str(args.get("metric_type") or "system_overview").strip().lower()

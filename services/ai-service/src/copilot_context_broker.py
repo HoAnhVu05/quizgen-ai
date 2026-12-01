@@ -358,17 +358,105 @@ def get_recent_forum_posts(limit: int = 6, query: str = "") -> List[Dict[str, An
     return out
 
 
-def build_proactive_ui_context(message: str, ctx: Dict[str, Any]) -> str:
+_CONFIRM_SHORT_RE = re.compile(
+    r"^\s*(?:đúng|dung|ok|oke|okay|ừ|uh|vâng|vang|chính xác|xác nhận|đồng ý|triển|làm đi|xóa đi|hủy đi|gọi đi|gửi đi|đúng rồi|phải)\b",
+    re.IGNORECASE,
+)
+
+
+def _extract_person_keyword(message: str) -> str:
+    msg = (message or "").strip()
+    m = re.search(
+        r"(?:xóa kết bạn|hủy kết bạn|xóa bạn|hủy kb|xóa kb|gọi\s*(?:voice|huddle)?(?:\s*cho)?|nhắn\s*(?:tin)?(?:\s*cho)?|đọc\s*(?:tin\s*nhắn|lịch\s*sử)?(?:\s*(?:của|với))?|chia sẻ(?:\s*cho)?)\s+(?:với\s+|cho\s+|của\s+|cùng\s+|tới\s+)?(?:thầy\s+|cô\s+|anh\s+|chị\s+|bạn\s+|em\s+)?([^\.,;!?]+)",
+        msg,
+        re.IGNORECASE,
+    )
+    if m:
+        candidate = re.sub(r"\s+(?:với nội dung|nội dung|nhé|nha|đi|ạ|giúp|giùm).*$", "", m.group(1), flags=re.IGNORECASE).strip()
+        return candidate
+    return ""
+
+
+def infer_recent_friend_from_history(
+    user_email: str,
+    history: Optional[List[Dict[str, Any]]] = None,
+) -> Optional[Dict[str, Any]]:
+    """Suy luận bạn bè Q-Group vừa được nhắc/chọn ở các lượt hội thoại gần nhất."""
+    if not user_email or not history:
+        return None
+    entities = get_user_qgroup_entities(user_email)
+    friends = entities.get("friends") or []
+    if not friends:
+        return None
+
+    for item in reversed(history[-6:]):
+        text = str((item or {}).get("content") or "").strip()
+        if not text:
+            continue
+        norm_text = _strip_accents(text)
+        # 1. Khớp email hoặc họ tên đầy đủ xuất hiện trong lượt gần nhất
+        for fr in friends:
+            em = _strip_accents(fr.get("email") or "")
+            nm = _strip_accents(fr.get("name") or "")
+            if (em and em in norm_text) or (nm and len(nm) >= 5 and nm in norm_text):
+                return fr
+        # 2. Nếu user vừa trả lời ngắn để chọn 1 người duy nhất (vd: 'Hồ Hiệu')
+        if (item or {}).get("role") == "user" and len(text) <= 60:
+            matches = find_matching_friends(user_email, text)
+            if len(matches) == 1:
+                return matches[0]
+    return None
+
+
+def _normalize_qgroup_target_payload(user_email: str, action_type: str, payload: Dict[str, Any]) -> None:
+    """Chuẩn hóa targetId (nếu LLM điền nhầm email vào targetId thì map về ID phòng dm-... thật)."""
+    if not user_email:
+        return
+    friends = get_user_qgroup_entities(user_email).get("friends") or []
+    id_key = "recipientId" if action_type == "share_post" else "targetId"
+    email_key = "recipientEmail" if action_type == "share_post" else "targetEmail"
+    name_key = "recipientName" if action_type == "share_post" else "targetName"
+
+    raw_id = str(payload.get(id_key) or "").strip()
+    raw_email = str(payload.get(email_key) or "").strip().lower()
+    if "@" in raw_id and not raw_email:
+        raw_email = raw_id.lower()
+        payload[email_key] = raw_email
+
+    if raw_email and (not raw_id or "@" in raw_id):
+        for fr in friends:
+            if (fr.get("email") or "").strip().lower() == raw_email:
+                payload[id_key] = fr["id"]
+                if not payload.get(name_key):
+                    payload[name_key] = fr["name"]
+                break
+
+
+def build_proactive_ui_context(
+    message: str,
+    ctx: Dict[str, Any],
+    history: Optional[List[Dict[str, Any]]] = None,
+) -> str:
     """Dọn sẵn tình báo hệ thống (0 token thừa) đưa vào System Instruction cho Gemini."""
     screen = str(ctx.get("currentScreen") or "dashboard")
     user_email = str(ctx.get("userEmail") or "").strip().lower()
     sections: List[str] = []
 
-    need_qgroup = screen == "qgroup" or bool(_QGROUP_INTENT_RE.search(message or ""))
+    need_qgroup = screen == "qgroup" or bool(_QGROUP_INTENT_RE.search(message or "")) or bool(_CONFIRM_SHORT_RE.match(message or ""))
     need_forum = screen == "forum" or bool(_FORUM_INTENT_RE.search(message or ""))
 
     if need_qgroup and user_email:
         ent = get_user_qgroup_entities(user_email)
+        recent_fr = ctx.get("_recentQGroupFriend") or infer_recent_friend_from_history(user_email, history)
+        if recent_fr:
+            ctx["_recentQGroupFriend"] = recent_fr
+            sections.append(
+                "NGỮ CẢNH ĐỐI TƯỢNG Q-GROUP VỪA TƯƠNG TÁC GẦN NHẤT:\n"
+                f"  * {recent_fr['name']} (email: {recent_fr['email']}, targetId: {recent_fr['id']})\n"
+                "  -> Nếu Thầy vừa nhắn/chọn người này và gọi tiếp (nhắn tin, gọi Huddle, chia sẻ), dùng luôn đối tượng này.\n"
+                "  -> Nếu Thầy ra lệnh HỦY KẾT BẠN bằng tên ngắn mơ hồ (vd 'xóa kết bạn với Hiệu'), hỏi XÁC NHẬN NGẮN 1 CÂU: "
+                f"'Có phải Thầy muốn hủy kết bạn với Thầy {recent_fr['name']} ({recent_fr['email']}) vừa nhắn tin không ạ?'."
+            )
         if ent["friends"]:
             fr_lines = [
                 f"  * {f['name']} (email: {f['email']}, targetId: {f['id']})"
@@ -431,49 +519,85 @@ def validate_virtual_hands_call(
         }
 
     if action_type == "unfriend" and user_email:
-        has_specific_id = bool(payload.get("targetId") or payload.get("targetEmail"))
-        query = str(payload.get("targetName") or target_name or user_message or "").strip()
-        if not has_specific_id and query:
+        _normalize_qgroup_target_payload(user_email, action_type, payload)
+        recent_fr = ctx.get("_recentQGroupFriend")
+        is_explicit_confirm = bool(_CONFIRM_SHORT_RE.match(user_message or ""))
+        extracted_kw = _extract_person_keyword(user_message)
+        query = str(extracted_kw or payload.get("targetName") or target_name or user_message or "").strip()
+
+        if is_explicit_confirm and recent_fr:
+            payload["targetId"] = recent_fr["id"]
+            payload["targetEmail"] = recent_fr["email"]
+            payload["targetName"] = recent_fr["name"]
+        elif query:
             matches = find_matching_friends(user_email, query)
             if len(matches) >= 2:
-                cand_desc = "; ".join(f"{m['name']} ({m['email']}, targetId={m['id']})" for m in matches)
-                return {
-                    "error": "AMBIGUOUS_FRIEND_TARGET",
-                    "matches": matches,
-                    "hint": (
-                        f"Đang có {len(matches)} bạn bè khớp từ khóa '{query}': {cand_desc}. "
-                        "KHÔNG ĐƯỢC tự ý hủy kết bạn bừa! Hãy hỏi lại Thầy muốn hủy kết bạn với ai trong danh sách trên (nêu rõ họ tên & email) rồi chờ Thầy xác nhận."
-                    ),
-                }
-            if len(matches) == 1:
+                # Chỉ chặn xác nhận nếu câu hiện tại không ghi rõ họ tên đầy đủ hoặc email của 1 người
+                norm_msg = _strip_accents(user_message or "")
+                exact_in_msg = [
+                    m for m in matches
+                    if (_strip_accents(m["email"]) in norm_msg) or (_strip_accents(m["name"]) in norm_msg)
+                ]
+                if len(exact_in_msg) == 1:
+                    payload["targetId"] = exact_in_msg[0]["id"]
+                    payload["targetEmail"] = exact_in_msg[0]["email"]
+                    payload["targetName"] = exact_in_msg[0]["name"]
+                elif recent_fr and any(m["id"] == recent_fr["id"] for m in matches):
+                    return {
+                        "error": "AMBIGUOUS_FRIEND_TARGET",
+                        "matches": matches,
+                        "recentMatch": recent_fr,
+                        "hint": (
+                            f"Thầy vừa tương tác với {recent_fr['name']} ({recent_fr['email']}), nhưng danh bạ có {len(matches)} bạn trùng '{query}'. "
+                            f"Với thao tác HỦY KẾT BẠN, KHÔNG hỏi danh sách 1-2 dài dòng mà CHỈ hỏi xác nhận gọn 1 câu: "
+                            f"'Có phải Thầy muốn hủy kết bạn với Thầy {recent_fr['name']} ({recent_fr['email']}) vừa nhắn tin không ạ?'"
+                        ),
+                    }
+                elif not (payload.get("targetId") or payload.get("targetEmail")):
+                    cand_desc = "; ".join(f"{m['name']} ({m['email']}, targetId={m['id']})" for m in matches)
+                    return {
+                        "error": "AMBIGUOUS_FRIEND_TARGET",
+                        "matches": matches,
+                        "hint": (
+                            f"Đang có {len(matches)} bạn bè khớp từ khóa '{query}': {cand_desc}. "
+                            "KHÔNG ĐƯỢC tự ý hủy kết bạn bừa! Hãy hỏi lại Thầy muốn hủy kết bạn với ai trong danh sách trên (nêu rõ họ tên & email) rồi chờ Thầy xác nhận."
+                        ),
+                    }
+            elif len(matches) == 1:
                 payload["targetId"] = matches[0]["id"]
                 payload["targetEmail"] = matches[0]["email"]
                 payload["targetName"] = matches[0]["name"]
 
     if action_type in ("call_huddle", "share_post", "send_qgroup_message") and user_email:
-        q_name = str(payload.get("recipientName") or payload.get("targetName") or target_name or "").strip()
-        has_id = bool(payload.get("targetId") or payload.get("recipientId") or payload.get("targetEmail") or payload.get("recipientEmail"))
+        _normalize_qgroup_target_payload(user_email, action_type, payload)
+        recent_fr = ctx.get("_recentQGroupFriend")
+        id_key = "recipientId" if action_type == "share_post" else "targetId"
+        email_key = "recipientEmail" if action_type == "share_post" else "targetEmail"
+        name_key = "recipientName" if action_type == "share_post" else "targetName"
+        q_name = str(payload.get(name_key) or target_name or _extract_person_keyword(user_message) or "").strip()
+        has_id = bool(payload.get(id_key) or payload.get(email_key))
         if not has_id and q_name:
             matches = find_matching_friends(user_email, q_name)
             if len(matches) >= 2:
-                cand_desc = "; ".join(f"{m['name']} ({m['email']}, targetId={m['id']})" for m in matches)
-                return {
-                    "error": "AMBIGUOUS_FRIEND_TARGET",
-                    "matches": matches,
-                    "hint": (
-                        f"Đang có {len(matches)} bạn bè khớp '{q_name}': {cand_desc}. "
-                        "Hãy hỏi lại Thầy muốn chọn ai trong danh sách trên (nêu rõ họ tên & email) rồi chờ Thầy xác nhận."
-                    ),
-                }
-            if len(matches) == 1:
-                if action_type == "share_post":
-                    payload["recipientId"] = matches[0]["id"]
-                    payload["recipientEmail"] = matches[0]["email"]
-                    payload["recipientName"] = matches[0]["name"]
+                # Nếu người vừa chọn ở lượt trước nằm trong danh sách khớp, ưu tiên dùng luôn khỏi hỏi lại 1-2
+                if recent_fr and any(m["id"] == recent_fr["id"] for m in matches):
+                    payload[id_key] = recent_fr["id"]
+                    payload[email_key] = recent_fr["email"]
+                    payload[name_key] = recent_fr["name"]
                 else:
-                    payload["targetId"] = matches[0]["id"]
-                    payload["targetEmail"] = matches[0]["email"]
-                    payload["targetName"] = matches[0]["name"]
+                    cand_desc = "; ".join(f"{m['name']} ({m['email']}, targetId={m['id']})" for m in matches)
+                    return {
+                        "error": "AMBIGUOUS_FRIEND_TARGET",
+                        "matches": matches,
+                        "hint": (
+                            f"Đang có {len(matches)} bạn bè khớp '{q_name}': {cand_desc}. "
+                            "Hãy hỏi lại Thầy muốn chọn ai trong danh sách trên (nêu rõ họ tên & email) rồi chờ Thầy xác nhận."
+                        ),
+                    }
+            elif len(matches) == 1:
+                payload[id_key] = matches[0]["id"]
+                payload[email_key] = matches[0]["email"]
+                payload[name_key] = matches[0]["name"]
             elif action_type == "send_qgroup_message":
                 ch_matches = find_matching_channels(user_email, q_name)
                 if len(ch_matches) >= 2:

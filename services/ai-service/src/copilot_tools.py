@@ -30,6 +30,7 @@ READ_TOOLS = {
     "list_forum_posts",
     "inspect_saved_exam",
     "get_platform_metrics",
+    "search_web",
 }
 
 ACTION_TOOLS = {
@@ -38,7 +39,6 @@ ACTION_TOOLS = {
     "patch_question",
     "export_questions_docx",
     "prepare_support_ticket",
-    "navigate_screen",
     "execute_virtual_hands",
 }
 
@@ -65,7 +65,7 @@ TOOL_STATUS_LABELS: Dict[str, str] = {
     "list_forum_posts": "Đang tra cứu danh sách bài viết Diễn đàn...",
     "inspect_saved_exam": "Đang đọc chi tiết câu hỏi trong đề thi đã lưu...",
     "get_platform_metrics": "Quản gia đang tra cứu số liệu thống kê hệ thống...",
-    "navigate_screen": "Đang chuẩn bị điều hướng màn hình...",
+    "search_web": "Đang tra cứu thông tin thực tế trên Internet...",
     "execute_virtual_hands": "Quanta Bàn tay ảo đang điều khiển giao diện...",
 }
 
@@ -342,14 +342,18 @@ def get_copilot_tool_declarations() -> genai.protos.Tool:
             }),
         ),
         FuncDecl(
-            name="navigate_screen",
-            description="Tạo nút điều hướng nhanh giúp người dùng chuyển đến màn hình chức năng của QuizGen AI.",
+            name="search_web",
+            description=(
+                "TRA CỨU INTERNET / THÔNG TIN BÊN NGOÀI (External Web Search): "
+                "Tìm kiếm tin tức thời sự, quy chế/thông tư mới của Bộ Giáo dục, sự kiện ngoài đời thực hoặc kiến thức mở ngoài giáo trình. "
+                "KHÔNG dùng tool này cho dữ liệu nội bộ QuizGen AI."
+            ),
             parameters=_obj(
                 {
-                    "targetScreen": _s("Mã màn hình: 'upload', 'generate', 'review', 'bank', 'support', 'qgroup', 'forum', 'dashboard'"),
-                    "label": _s("Nhãn hiển thị trên nút bấm"),
+                    "query": _s("Từ khóa hoặc câu hỏi cần tìm kiếm trên Internet"),
+                    "max_results": _i("Số lượng kết quả tối đa (mặc định 5)"),
                 },
-                required=["targetScreen", "label"],
+                required=["query"],
             ),
         ),
         FuncDecl(
@@ -392,10 +396,11 @@ def get_copilot_tool_declarations() -> genai.protos.Tool:
                         "Loại hành vi: 'exam_generation', 'review_workspace_action', 'manage_question_bank', "
                         "'open_document_preview', 'delete_document', 'send_qgroup_message', 'send_friend_request', 'respond_friend_request', "
                         "'create_qgroup', 'unfriend', 'leave_group', 'call_huddle', 'post_forum', 'edit_post', 'delete_post', "
-                        "'like_comment_post', 'share_post', 'open_profile', 'open_pricing', 'open_billing', 'open_support_tab', 'navigate', 'click', 'type'"
+                        "'like_comment_post', 'share_post', 'open_profile', 'open_pricing', 'open_billing', 'open_support_tab', 'toggle_particles', 'navigate', 'click', 'type'"
                     ),
                     "targetName": _s("Tên nút / mã ID trong File Địa Chỉ / tên bạn bè / tên nhóm / tên giáo trình / tiêu đề bài viết"),
                     "payload": _obj({
+                        "enabled": _b("Trạng thái bật (true) hoặc tắt (false) dùng cho toggle_particles (hiệu ứng nền)"),
                         "text": _s("Nội dung văn bản cần điền"),
                         "message": _s("Nội dung tin nhắn Q-Group (cho send_qgroup_message) hoặc lời nhắn làm quen (cho send_friend_request)"),
                         "targetId": _s("ID phòng Q-Group hoặc ID đối tượng (lấy từ danh sách thực tế nếu có)"),

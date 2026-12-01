@@ -1163,6 +1163,93 @@ class TestQuantaCopilotE2E(unittest.TestCase):
 
         asyncio.run(_run_lecturer())
 
+    def test_24_verifier_lunar_search_and_recent_friend_context(self):
+        """Kiểm tra vá 3 nhóm lỗi vận hành + Lịch Âm Việt Nam + tool search_web."""
+        from datetime import datetime
+        from src.copilot_tools import READ_TOOLS, ACTION_TOOLS, get_copilot_tool_declarations
+        from src.copilot_agent import (
+            _infer_explicit_nav_target,
+            _sanitize_agent_history,
+            verify_and_sanitize_reply,
+        )
+        from src.copilot_context_broker import infer_recent_friend_from_history, validate_virtual_hands_call
+        from src.vn_lunar_calendar import get_vietnam_calendar_summary, solar_to_lunar
+
+        # 1. Tool registry check: search_web present, navigate_screen deprecated from LLM decls
+        self.assertIn("search_web", READ_TOOLS)
+        self.assertNotIn("navigate_screen", ACTION_TOOLS)
+        decls = get_copilot_tool_declarations()
+        self.assertEqual(len(decls.function_declarations), len(READ_TOOLS) + len(ACTION_TOOLS))
+
+        # 2. Lunar Calendar check
+        self.assertEqual(solar_to_lunar(29, 1, 2025), (1, 1, 2025, False))
+        self.assertEqual(solar_to_lunar(17, 2, 2026), (1, 1, 2026, False))
+        self.assertEqual(solar_to_lunar(6, 2, 2027), (1, 1, 2027, False))
+        cal = get_vietnam_calendar_summary(datetime(2026, 12, 1, 18, 0))
+        self.assertEqual(cal["lunarDay"], 23)
+        self.assertEqual(cal["lunarMonth"], 10)
+        self.assertEqual(cal["daysToNextTet"], 67)
+
+        # 3. Verifier blocks fake ticket & fake navigation claims when actions=[]
+        fake_ticket_msg = verify_and_sanitize_reply(
+            "Dạ, em đã soạn sẵn phiếu hỗ trợ gửi Ban Quản trị ở dưới rồi ạ. Thầy bấm nút Gửi Ticket nhé!",
+            [],
+            "có chưa",
+        )
+        self.assertNotIn("đã soạn sẵn phiếu hỗ trợ gửi Ban Quản trị", fake_ticket_msg)
+
+        fake_nav_msg = verify_and_sanitize_reply(
+            "Dạ vâng ạ. Để em mở Thư viện Giáo trình cho Thầy ạ.",
+            [],
+            "ái chà. vào thư viện",
+        )
+        self.assertIn("chưa kích hoạt được", fake_nav_msg)
+
+        # 4. Explicit nav inference & history poison cleanup
+        self.assertEqual(_infer_explicit_nav_target("thôi chuyển thầy đến màn hình support"), "support")
+        self.assertEqual(_infer_explicit_nav_target("ái chà. vào thư viện"), "upload")
+        self.assertEqual(_infer_explicit_nav_target("chỗ để bình luận"), "forum")
+        san = _sanitize_agent_history([
+            {"role": "assistant", "content": "Dạ, Thầy vui lòng chờ một chút để em soạn phiếu ạ."}
+        ])
+        self.assertIn("chưa kích hoạt được công cụ", san[0]["content"])
+
+        # 5. Smart recent friend disambiguation & targetId email normalization
+        hist = [
+            {"role": "user", "content": "nhắn tin cho bạn hiệu với nội dung:hello"},
+            {"role": "assistant", "content": "1. Hiệu Huỳnh Hồ Hiệu (hieuhhh2228@ut.edu.vn) 2. Hieu Huynh"},
+            {"role": "user", "content": "Hồ Hiệu"},
+            {"role": "assistant", "content": "Dạ, em đã gửi tin nhắn hello đến Hiệu Huỳnh Hồ Hiệu rồi ạ."},
+        ]
+        ctx = {"userEmail": "avanimechannel@gmail.com", "currentScreen": "qgroup"}
+        recent = infer_recent_friend_from_history("avanimechannel@gmail.com", hist)
+        self.assertIsNotNone(recent)
+        self.assertEqual(recent["email"], "hieuhhh2228@ut.edu.vn")
+        ctx["_recentQGroupFriend"] = recent
+
+        # call_huddle with short "Hiệu" right after messaging Hồ Hiệu -> auto resolves without asking 1-2 again
+        huddle_payload = {"targetName": "Hiệu"}
+        err_h = validate_virtual_hands_call("call_huddle", "Hiệu", huddle_payload, "bật voice cho anh nói chuyện với hiệu", ctx)
+        self.assertIsNone(err_h)
+        self.assertEqual(huddle_payload.get("targetId"), recent["id"])
+
+        # unfriend with short "Hiệu" right after messaging -> asks 1-sentence confirmation instead of blind delete or 1-2 list
+        unf_payload = {"targetId": recent["id"], "targetEmail": recent["email"], "targetName": recent["name"]}
+        err_u = validate_virtual_hands_call("unfriend", "Hiệu", unf_payload, "xóa kết bạn với Hiệu", ctx)
+        self.assertIsNotNone(err_u)
+        self.assertEqual(err_u["error"], "AMBIGUOUS_FRIEND_TARGET")
+        self.assertIn("Có phải Thầy muốn hủy kết bạn", err_u["hint"])
+
+        # unfriend confirmation ("đúng rồi") -> passes immediately
+        err_u_ok = validate_virtual_hands_call("unfriend", "", {}, "đúng rồi", ctx)
+        self.assertIsNone(err_u_ok)
+
+        # email passed as targetId in send_qgroup_message -> normalized to dm-...
+        msg_payload = {"targetId": "hieuhhh2228@ut.edu.vn", "targetName": "Hiệu Huỳnh Hồ Hiệu", "message": "hello"}
+        err_m = validate_virtual_hands_call("send_qgroup_message", "", msg_payload, "nhắn cho Hồ Hiệu", ctx)
+        self.assertIsNone(err_m)
+        self.assertEqual(msg_payload["targetId"], recent["id"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

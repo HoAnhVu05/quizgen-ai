@@ -288,32 +288,56 @@ export class QuantaLecturerWorkflows {
     steps[1].status = 'running';
     onUpdate?.([...steps]);
 
+    const findRowButton = (
+      prefixes: string[],
+      rowSelector: string,
+      timeoutMs: number
+    ) =>
+      QuantaNetworkMonitor.waitForCondition(
+        () => {
+          if (params.documentId) {
+            for (const pfx of prefixes) {
+              const exact = document.querySelector<HTMLElement>(`[data-testid="${pfx}${params.documentId}"]`);
+              if (exact && QuantaDOMOperator.isVisible(exact)) return exact;
+            }
+          }
+          const rows = Array.from(document.querySelectorAll<HTMLElement>(rowSelector)).filter((r) =>
+            QuantaDOMOperator.isVisible(r)
+          );
+          for (const row of rows) {
+            const id = row.getAttribute('data-doc-id');
+            if (!id) continue;
+            if (!params.documentName || QuantaDOMOperator.matchTokenSet(params.documentName, row.innerText || '').matched) {
+              for (const pfx of prefixes) {
+                const btn = row.querySelector<HTMLElement>(`[data-testid="${pfx}${id}"]`);
+                if (btn && QuantaDOMOperator.isVisible(btn)) return btn;
+              }
+            }
+          }
+          return null;
+        },
+        { timeoutMs, label: params.documentName || 'giáo trình mục tiêu', onStatus: makeOpts(1).onStatus }
+      );
+
+    // 1. Kiểm tra tab "Giáo Trình Của Tôi" trước
+    const myPrefix = mode === 'delete' ? ['textbook-my-delete-btn-'] : ['textbook-my-inspect-btn-'];
     if (params.documentName) {
       await QuantaTreeRunner.typeAddress('textbook-my-search-input', params.documentName, makeOpts(1));
     }
+    let { element: rowBtn, reason } = await findRowButton(myPrefix, 'tr[data-doc-id]', mode === 'preview' ? 1600 : 4000);
 
-    const prefix = mode === 'delete' ? 'textbook-my-delete-btn-' : 'textbook-my-inspect-btn-';
-    const { element: rowBtn, reason } = await QuantaNetworkMonitor.waitForCondition(
-      () => {
-        if (params.documentId) {
-          const exact = document.querySelector<HTMLElement>(`[data-testid="${prefix}${params.documentId}"]`);
-          if (exact && QuantaDOMOperator.isVisible(exact)) return exact;
+    // 2. Nếu không có trong Giáo Trình Của Tôi & là chế độ xem trước -> tự chuyển sang tab "Thư Viện Giáo Trình"
+    if (!rowBtn && mode === 'preview') {
+      const libOpen = await QuantaTreeRunner.ensureZoneOpen('textbook.library_tab', makeOpts(1));
+      if (libOpen.ok) {
+        if (params.documentName) {
+          await QuantaTreeRunner.typeAddress('textbook-library-search-input', params.documentName, makeOpts(1));
         }
-        const rows = Array.from(document.querySelectorAll<HTMLElement>('tr[data-doc-id]')).filter((r) =>
-          QuantaDOMOperator.isVisible(r)
-        );
-        for (const row of rows) {
-          const id = row.getAttribute('data-doc-id');
-          if (!id) continue;
-          if (!params.documentName || QuantaDOMOperator.matchTokenSet(params.documentName, row.innerText || '').matched) {
-            const btn = row.querySelector<HTMLElement>(`[data-testid="${prefix}${id}"]`);
-            if (btn && QuantaDOMOperator.isVisible(btn)) return btn;
-          }
-        }
-        return null;
-      },
-      { timeoutMs: 4500, label: params.documentName || 'giáo trình mục tiêu', onStatus: makeOpts(1).onStatus }
-    );
+        const libSearch = await findRowButton(['textbook-library-inspect-btn-'], '[data-doc-id]', 4000);
+        rowBtn = libSearch.element;
+        reason = libSearch.reason;
+      }
+    }
     if (!rowBtn) {
       steps[1].label = reason || 'Không tìm thấy giáo trình phù hợp trong danh sách.';
       steps[1].status = 'failed';

@@ -163,6 +163,9 @@ export class QuantaDirectExecutor {
       }
       steps[1].status = 'done';
       onUpdate?.([...steps]);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('quanta:qgroup-sync', { detail: { action: 'unfriend', targetEmail } }));
+      }
       return true;
     } catch {
       steps[1].status = 'failed';
@@ -439,6 +442,9 @@ export class QuantaDirectExecutor {
       }
       steps[1].status = 'done';
       onUpdate?.([...steps]);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('quanta:qgroup-sync', { detail: { action: 'share_post', targetId } }));
+      }
       return true;
     } catch {
       steps[1].status = 'failed';

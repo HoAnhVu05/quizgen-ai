@@ -20,10 +20,12 @@ try:
     from .copilot_tools import TOOL_STATUS_LABELS, get_copilot_tool_declarations
     from .copilot_tool_executor import apply_safe_action_gating, execute_copilot_tool
     from .copilot_context_broker import build_proactive_ui_context
+    from .vn_lunar_calendar import get_vietnam_calendar_summary
 except ImportError:
     from src.copilot_tools import TOOL_STATUS_LABELS, get_copilot_tool_declarations
     from src.copilot_tool_executor import apply_safe_action_gating, execute_copilot_tool
     from src.copilot_context_broker import build_proactive_ui_context
+    from src.vn_lunar_calendar import get_vietnam_calendar_summary
 
 MAX_AGENT_STEPS = 5
 
@@ -32,6 +34,7 @@ def _build_agent_system_instruction(
     ctx: Dict[str, Any],
     academic_memory: Optional[Dict[str, Any]] = None,
     user_message: str = "",
+    history: Optional[List[Dict[str, Any]]] = None,
 ) -> str:
     screen = ctx.get("currentScreen", "dashboard")
     screen_label = ctx.get("screenLabel", "Không gian làm việc")
@@ -58,11 +61,16 @@ def _build_agent_system_instruction(
     except Exception:
         now_vn = datetime.now()
     vn_time_str = f"{now_vn.hour:02d}:{now_vn.minute:02d}:{now_vn.second:02d} ngày {now_vn.day:02d}/{now_vn.month:02d}/{now_vn.year} (Giờ Việt Nam GMT+7)"
+    vn_cal = get_vietnam_calendar_summary(now_vn)
 
     lines = [
         "Bạn là Quanta — Quản gia Khảo thí Học thuật & Trợ lý Điều hành AI (Agentic Copilot) của nền tảng QuizGen AI.",
         f"Người dùng hiện tại: {(user_title + ' ' + user_name).strip()} | Màn hình: {screen_label} ({screen}).",
-        f"THỜI GIAN THỰC HỆ THỐNG: Hiện tại là {vn_time_str}. Năm hiện tại là 2026. Lịch Âm & Dương đồng bộ chuẩn xác.",
+        (
+            f"THỜI GIAN & LỊCH ÂM DƯƠNG VIỆT NAM (GMT+7): Hiện tại là {vn_time_str}, "
+            f"tức {vn_cal['lunarText']}. Mùng 1 Tết Nguyên Đán sắp tới ({vn_cal['nextTetYearCanChi']}) "
+            f"là ngày {vn_cal['nextTetSolar']} (còn {vn_cal['daysToNextTet']} ngày nữa)."
+        ),
         "",
         "NGUYÊN TẮC CỐT LÕI:",
         "1. Xưng 'Quanta' hoặc 'em', gọi người dùng lịch sự ('Thầy/Cô' hoặc 'anh/chị' tự nhiên, không ghép máy móc).",
@@ -73,7 +81,8 @@ def _build_agent_system_instruction(
         "   - Quanta là người điều khiển trực tiếp hệ thống khảo thí chính quy (Exam Service) của QuizGen AI. Mọi tác vụ sinh đề, tạo ma trận đề thi 4 bước, xuất bản đề thi ra file Word (.docx), PDF (.pdf) hoặc gói khảo thí (.zip/bundle) kèm khung hành chính, ma trận đáp án chuẩn và phiếu trắc nghiệm OMR 50 câu ĐỀU LÀ CÔNG CỤ CỦA HỆ THỐNG do Quanta kích hoạt và kiểm soát.",
         "   - Khi người dùng yêu cầu sinh câu hỏi / tạo đề thi từ tài liệu hoặc chủ đề ('sinh đề', 'tạo đề', 'ra câu hỏi', 'làm đề thi', 'sinh 10 câu hỏi', 'soạn 5 câu hỏi'...): BẮT BUỘC gọi tool `execute_virtual_hands(actionType='exam_generation', targetScreen='generate', payload={'bookName': '...', 'questionCount': 10})` để kích hoạt Bàn tay ảo Quanta trực tiếp thao tác trên Form Bước 2 hoặc `propose_exam_blueprint` (để tạo thẻ ma trận đề thi 4 bước). BỎ HẲN luồng cũ tự sinh văn bản câu hỏi trong hộp thoại chat (`generate_questions_from_doc` không còn dùng cho tác vụ sinh đề trực tiếp). TUYỆT ĐỐI KHÔNG tự bịa câu hỏi trong văn bản chat mà không gọi công cụ của hệ thống.",
         "   - Khi người dùng yêu cầu xuất Word / xuất PDF / tải đề thi: Gọi ngay `export_questions_docx` (hệ thống sẽ tự động bóc tách bộ câu hỏi và khởi động cỗ máy xuất bản khảo thí chính quy của QuizGen AI).",
-        "   - Thao tác tạo thẻ tương tác khác (`prepare_support_ticket`, `prepare_exam_import`, `patch_question`): Gọi tool để tạo Thẻ Xác Nhận Tương Tác. Mặc định `autoSubmit=false` / `autoExecute=false` trừ khi người dùng ra lệnh rõ ràng thực thi ngay với đầy đủ thông tin. ĐẶC BIỆT: Khi `prepare_support_ticket` có `autoSubmit=false`, Quanta TUYỆT ĐỐI KHÔNG được hallucinate là 'đã gửi thành công' hay 'đã gửi tới Ban Quản Trị', mà PHẢI nói rõ: 'Dạ em đã soạn sẵn phiếu hỗ trợ ở bên dưới. Thầy vui lòng kiểm tra nội dung và bấm nút \"Gửi Ticket\" để chuyển cho Ban Quản trị nhé ạ!'.",
+        "   - Thao tác tạo thẻ tương tác khác (`prepare_support_ticket`, `prepare_exam_import`, `patch_question`): Gọi tool để tạo Thẻ Xác Nhận Tương Tác. Mặc định `autoSubmit=false` / `autoExecute=false` trừ khi người dùng ra lệnh rõ ràng thực thi ngay với đầy đủ thông tin. ĐẶC BIỆT với Support Ticket: hễ người dùng muốn viết/gửi hỗ trợ hoặc đã nêu bất kỳ mô tả sự cố nào (dù ngắn như 'web lag', 'lỗi thanh toán'...), GỌI NGAY `prepare_support_ticket(autoSubmit=false)` để dựng sẵn Thẻ Phiếu Hỗ Trợ bên dưới cho Thầy kiểm tra/bổ sung rồi bấm 'Gửi Ticket'. TUYỆT ĐỐI KHÔNG hỏi vòng vo nhiều lượt hay hẹn 'chờ một chút để em soạn phiếu' mà không gọi tool! Nếu người dùng bảo chuyển/mở trang Hỗ trợ, gọi ngay `execute_virtual_hands(actionType='navigate', targetScreen='support')`.",
+        "   - Khi người dùng hỏi thông tin thời sự bên ngoài, tin tức mới, quy chế/thông tư Bộ Giáo dục hoặc kiến thức mở ngoài giáo trình: GỌI NGAY tool `search_web(query=...)`.",
         "6. Công thức Toán/Lý/Hóa luôn viết bằng LaTeX ($...$ hoặc $$...$$). Kênh hỗ trợ chính thức: Hotline/Zalo 0364591363, Email quizgen.ai.team@gmail.com.",
         "7. TRUNG THỰC TUYỆT ĐỐI VỀ CÔNG CỤ (CHỐNG ẢO GIÁC):",
         "   - CHỈ được nói đã sinh đề / đã xuất file Word / đã lập phiếu / đã nhập đề khi trong CHÍNH LƯỢT NÀY đã gọi tool tương ứng và nhận kết quả thành công (`execute_virtual_hands`, `docx_ready`, `card_prepared`).",
@@ -128,10 +137,12 @@ def _build_agent_system_instruction(
         "     * Xóa bài viết Diễn đàn ('xóa bài vừa đăng'): Gọi `execute_virtual_hands(actionType='delete_post', targetScreen='forum', payload={'postId': '...', 'postTitle': '...'})`.",
         "     * Rời khỏi nhóm Q-Group ('rời nhóm'): Gọi `execute_virtual_hands(actionType='leave_group', targetScreen='qgroup', payload={'targetId': '...', 'groupName': '...'})`.",
         "     * Đổi ảnh đại diện / mở hồ sơ cá nhân ('thay đổi avatar', 'đổi ảnh đại diện'): Gọi `execute_virtual_hands(actionType='open_profile', targetScreen=screen)` để mở sẵn Modal Hồ sơ tại nút đổi ảnh và báo Thầy chọn file ảnh từ máy tính.",
+        "     * Bật / Tắt hiệu ứng hạt nền giao diện ('tắt hiệu ứng', 'bật hiệu ứng', 'tắt hiệu ứng lá rơi/hạt'): BẮT BUỘC gọi `execute_virtual_hands(actionType='toggle_particles', targetScreen=screen, payload={'enabled': False|True})`. Tuyệt đối KHÔNG trả lời chữ suông!",
+        "     * Khi tổng hợp kết quả từ `search_web`: BẮT BUỘC đính kèm 2-4 liên kết nguồn dạng `[Tiêu đề nguồn](url)` ở cuối câu trả lời để người dùng bấm kiểm chứng.",
         "     * Nhấn nút lẻ / nhập liệu bất kỳ: Gọi `execute_virtual_hands(actionType='click'|'type', targetScreen=..., targetName='...')`.",
     ]
 
-    proactive_context = build_proactive_ui_context(user_message, ctx)
+    proactive_context = build_proactive_ui_context(user_message, ctx, history=history)
     if proactive_context:
         lines.append(f"\nTÌNH BÁO DỮ LIỆU THỰC TẾ HỆ THỐNG (0-TOKEN PREFETCH):\n{proactive_context}")
 
@@ -243,7 +254,7 @@ def verify_and_sanitize_reply(
         if not clean_reply or len(clean_reply) < 15:
             clean_reply = "Dạ, hệ thống QuizGen AI hiện tại hỗ trợ tải đề thi trực tiếp trên giao diện web và chưa hỗ trợ gửi tệp qua email cá nhân ạ."
 
-    # 3. Chặn ảo giác bảo đã gửi phiếu hỗ trợ thành công khi autoSubmit=False
+    # 3. Chặn ảo giác bảo đã gửi phiếu hỗ trợ thành công khi autoSubmit=False HOẶC khi chưa có action ticket
     ticket_act = next((a for a in actions if a.get("type") == "support_ticket"), None)
     if ticket_act:
         ticket_data = ticket_act.get("data") or {}
@@ -259,6 +270,33 @@ def verify_and_sanitize_reply(
                     "Dạ em đã soạn sẵn phiếu hỗ trợ ở bên dưới. "
                     "Thầy vui lòng kiểm tra nội dung và bấm nút 'Gửi Ticket' để chuyển cho Ban Quản trị nhé ạ!"
                 )
+    else:
+        no_ticket_hallucination_patterns = [
+            r"(đã|vừa)\s+(soạn|tạo|chuẩn bị)\s*(xong|sẵn)?\s*(phiếu|ticket)\s*hỗ\s*trợ",
+            r"vui\s+lòng\s+chờ\s+(một\s+chút|giây\s+lát).*?(soạn|tạo)\s*(phiếu|ticket)",
+            r"bấm\s+(vào\s+)?nút\s*[\"']?Gửi\s*Ticket[\"']?",
+        ]
+        if any(re.search(pat, clean_reply, re.IGNORECASE) for pat in no_ticket_hallucination_patterns):
+            clean_reply = (
+                "Dạ, hiện tại Thẻ Phiếu Hỗ Trợ vẫn chưa được dựng trên màn hình do thiếu thao tác tạo phiếu từ hệ thống. "
+                "Thầy/Cô vui lòng nhắn gọn lại nội dung sự cố (ví dụ: 'lập phiếu hỗ trợ lỗi màn Q-Group lag') để em tạo ngay thẻ phiếu hoặc mở thẳng Trung tâm Hỗ trợ nhé ạ!"
+            )
+
+    # 3b. Chặn ảo giác tự nhận đã chuyển màn hình / mở thư viện / gửi tin nhắn / hủy kết bạn khi không hề có action UI nào
+    has_ui_or_nav_action = any(a.get("type") in ("virtual_hands", "navigate") for a in actions)
+    if not has_ui_or_nav_action:
+        no_ui_hallucination_patterns = [
+            r"(đã|vừa)\s+(mở\s*sẵn|chuyển\s*(?:thầy|cô|anh|chị|bạn)?\s*(?:sang|đến|tới)|điều\s+hướng\s+.*?đến)\s+(?:màn\s+hình|trang|diễn\s+đàn|thư\s+viện|hỗ\s+trợ|support|q-?group)",
+            r"(?:để\s+em|em\s+sẽ)\s+(?:mở|chuyển\s*(?:thầy|cô|anh|chị)?\s*(?:sang|đến|tới))\s+(?:thư\s+viện|diễn\s+đàn|màn\s+hình\s+(?:hỗ\s+trợ|support|thư\s+viện))",
+            r"(đã|vừa)\s+(?:hủy|xóa)\s+kết\s+bạn\s+với",
+            r"(đã|vừa)\s+(?:gửi\s+tin\s+nhắn|gọi\s+huddle)\s+(?:cho|tới|đến)",
+            r"(đã|vừa)\s+(?:tắt|bật)\s+(?:các\s+)?hiệu\s+ứng",
+        ]
+        if any(re.search(pat, clean_reply, re.IGNORECASE) for pat in no_ui_hallucination_patterns):
+            clean_reply = (
+                "Dạ, hệ thống chưa kích hoạt được lệnh thao tác giao diện vừa rồi ạ. "
+                "Thầy/Cô vui lòng nhắc lại ngắn gọn màn hình hoặc thao tác muốn thực hiện (ví dụ: 'vào thư viện' hoặc 'mở màn hình support') để Quanta thực thi ngay ạ."
+            )
 
     # 4. Chặn triệt để rò rỉ Chain-of-Thought (CoT), internal debug errors từ tool runner
     cot_debug_markers = [
@@ -305,14 +343,16 @@ def _generate_step_with_fallback(
     system_instruction: str,
     contents: List[Any],
     tools: Any,
+    tool_mode: Optional[str] = None,
 ):
+    primary_model = getattr(generator, "model_name", "gemini-2.5-flash") or "gemini-2.5-flash"
     candidates = [
-        getattr(generator, "model_name", "gemini-2.5-flash"),
+        primary_model,
         "gemini-2.5-flash",
-        "gemini-2.5-flash-lite",
         "gemini-flash-latest",
+        "gemini-2.5-flash-lite",
         "gemini-flash-lite-latest",
-        "gemini-2.5-pro",
+        "gemini-3-flash-preview",
     ]
     seen = set()
     unique_cands = [c for c in candidates if not (c in seen or seen.add(c))]
@@ -328,14 +368,21 @@ def _generate_step_with_fallback(
                 model_kwargs: Dict[str, Any] = {"system_instruction": system_instruction}
                 if tools is not None:
                     model_kwargs["tools"] = [tools]
+                    if tool_mode:
+                        model_kwargs["tool_config"] = {"function_calling_config": {"mode": tool_mode}}
                 m = genai.GenerativeModel(cand, **model_kwargs)
                 res = m.generate_content(contents=contents, request_options={"timeout": 35.0})
                 generator.model = m
-                generator.model_name = cand
+                # Không hạ cấp vĩnh viễn primary model xuống lite cho các request tương lai
+                if "lite" not in cand.lower():
+                    generator.model_name = cand
                 return res
             except Exception as exc:
                 last_err = exc
                 err_l = str(exc).lower()
+                if tool_mode and "tool_config" in err_l:
+                    tool_mode = None
+                    continue
                 if any(x in err_l for x in ("429", "quota", "resource_exhausted", "500", "502", "503", "504", "timeout", "deadline", "unavailable")):
                     generator._rotate_key()
                     continue
@@ -346,6 +393,74 @@ def _generate_step_with_fallback(
     if last_err:
         raise last_err
     raise RuntimeError("Không có Gemini model khả dụng.")
+
+
+_NAV_SCREEN_PATTERNS = [
+    ("support", re.compile(r"(?:hỗ\s*trợ|\bsupport\b|ticket|phiếu\s*hỗ\s*trợ)", re.IGNORECASE)),
+    ("upload", re.compile(r"(?:thư\s*viện|giáo\s*trình|bước\s*1)", re.IGNORECASE)),
+    ("forum", re.compile(r"(?:diễn\s*đàn|forum|bình\s*luận|bài\s*đăng)", re.IGNORECASE)),
+    ("qgroup", re.compile(r"(?:q-?group|hội\s*nhóm|tin\s*nhắn|bạn\s*bè)", re.IGNORECASE)),
+    ("generate", re.compile(r"(?:sinh\s*đề|bước\s*2|ma\s*trận)", re.IGNORECASE)),
+    ("review", re.compile(r"(?:duyệt\s*đề|duyệt\s*câu|bước\s*3)", re.IGNORECASE)),
+    ("bank", re.compile(r"(?:ngân\s*hàng\s*đề|bước\s*4)", re.IGNORECASE)),
+    ("dashboard", re.compile(r"(?:trang\s*chủ|tổng\s*quan|dashboard)", re.IGNORECASE)),
+]
+
+
+def _infer_explicit_nav_target(message: str) -> Optional[str]:
+    msg = (message or "").strip()
+    if not msg:
+        return None
+    has_nav_verb = bool(
+        re.search(
+            r"^\s*(?:chuyển|mở|vào|qua|sang|tới|đến|quay\s*lại|đi\s*(?:tới|đến|vào)|chỗ\s*(?:để)?)|(?:chuyển\s*(?:thầy|cô|anh|chị|em)?\s*(?:đến|tới|sang|vào)|vào\s+(?:thư\s+viện|diễn\s+đàn|support|hỗ\s+trợ|q-?group|ngân\s+hàng\s+đề))",
+            msg,
+            re.IGNORECASE,
+        )
+    )
+    if not has_nav_verb:
+        return None
+    for scr, pat in _NAV_SCREEN_PATTERNS:
+        if pat.search(msg):
+            return scr
+    return None
+
+
+def _sanitize_agent_history(history: Optional[List[Dict[str, Any]]]) -> Optional[List[Dict[str, Any]]]:
+    """Lọc bớt câu trả lời text-only giả lập hành động ở lượt trước để LLM không bắt chước bỏ tool."""
+    if not history:
+        return history
+    cleaned: List[Dict[str, Any]] = []
+    poison_re = re.compile(
+        r"(vui\s+lòng\s+chờ\s+một\s+chút\s+để\s+em\s+soạn|đã\s+soạn\s+sẵn\s+phiếu|đã\s+mở\s+sẵn\s+diễn\s+đàn|sẽ\s+chuyển\s+thầy\s+đến|để\s+em\s+mở\s+thư\s+viện|gặp\s+lỗi\s+khi\s+(?:chuẩn\s+bị|cố\s+gắng\s+mở))",
+        re.IGNORECASE,
+    )
+    for item in history[-8:]:
+        if not isinstance(item, dict):
+            continue
+        role = item.get("role")
+        content = str(item.get("content") or "")
+        if role != "user" and poison_re.search(content):
+            cleaned.append({**item, "content": "[Lượt trước chưa kích hoạt được công cụ hệ thống]"})
+        else:
+            cleaned.append(item)
+    return cleaned
+
+
+def _needs_forced_tool_retry(user_message: str, reply_text: str, collected_actions: List[Dict[str, Any]]) -> bool:
+    if collected_actions:
+        return False
+    msg = (user_message or "").strip()
+    rep = (reply_text or "").strip()
+    if _infer_explicit_nav_target(msg):
+        return True
+    if re.search(r"(?:tắt|bật)\s+(?:hiệu\s+ứng|hạt)", msg, re.IGNORECASE):
+        return True
+    if re.search(r"(?:viết|tạo|lập|gửi)\s*(?:phiếu\s*)?(?:support|hỗ\s*trợ|ticket)|(?:bị\s*lỗi|web\s*lag|chuyển\s*khoản)", msg, re.IGNORECASE) and len(msg) >= 12:
+        return True
+    if re.search(r"(?:đã\s+(?:soạn|mở|chuyển|hủy|gửi|tạo|tắt|bật)|chờ\s+(?:một\s+)?chút\s+để\s+em\s+(?:soạn|mở)|em\s+sẽ\s+(?:chuyển|mở)|để\s+em\s+mở)", rep, re.IGNORECASE):
+        return True
+    return False
 
 
 async def run_copilot_agent(
@@ -412,14 +527,16 @@ async def run_copilot_agent_stream(
         re.search(r"(sao\s+lại|sao\s+ra|đây\s+là.*?mà|ủa\s+sao|không\s+phải|nhầm\s+rồi|sao\s+đề\s+lại)", message, re.IGNORECASE)
     )
 
-    system_instruction = _build_agent_system_instruction(ctx, academic_memory, user_message=message)
-    contents: List[Any] = generator._build_gemini_contents(message, history, attachments)
+    safe_history = _sanitize_agent_history(history)
+    system_instruction = _build_agent_system_instruction(ctx, academic_memory, user_message=message, history=safe_history)
+    contents: List[Any] = generator._build_gemini_contents(message, safe_history, attachments)
     tools = None if is_critique_or_questioning else get_copilot_tool_declarations()
 
     collected_actions: List[Dict[str, Any]] = []
     collected_rag_sources: List[Dict[str, Any]] = []
     seen_rag = set()
     final_reply = ""
+    forced_retry_done = False
 
     try:
         for _step in range(MAX_AGENT_STEPS):
@@ -432,8 +549,45 @@ async def run_copilot_agent_stream(
             )
             fn_calls = _extract_function_calls(response)
             if not fn_calls:
-                final_reply = _extract_text(response)
-                break
+                cand_text = _extract_text(response)
+                if (
+                    _step == 0
+                    and not forced_retry_done
+                    and tools is not None
+                    and _needs_forced_tool_retry(message, cand_text, collected_actions)
+                ):
+                    forced_retry_done = True
+                    contents.append(
+                        genai.protos.Content(
+                            role="user",
+                            parts=[
+                                genai.protos.Part(
+                                    text=(
+                                        "HỆ THỐNG BẮT BUỘC GỌI CÔNG CỤ: Không được trả lời chữ suông hay hứa hẹn. "
+                                        "Nếu người dùng yêu cầu chuyển/mở màn hình, gọi ngay `execute_virtual_hands(actionType='navigate', targetScreen=...)`. "
+                                        "Nếu người dùng cần tạo/gửi phiếu hỗ trợ, gọi ngay `prepare_support_ticket(autoSubmit=false)`."
+                                    )
+                                )
+                            ],
+                        )
+                    )
+                    retry_resp = await asyncio.to_thread(
+                        _generate_step_with_fallback,
+                        generator,
+                        system_instruction,
+                        contents,
+                        tools,
+                        "ANY",
+                    )
+                    fn_calls = _extract_function_calls(retry_resp)
+                    if fn_calls:
+                        response = retry_resp
+                    else:
+                        final_reply = _extract_text(retry_resp) or cand_text
+                        break
+                else:
+                    final_reply = cand_text
+                    break
 
             # Đưa model turn (chứa function_call) vào hội thoại
             contents.append(response.candidates[0].content)
@@ -490,6 +644,44 @@ async def run_copilot_agent_stream(
 
         if not final_reply:
             final_reply = "Quanta đã hoàn tất xử lý và chuẩn bị các thẻ thao tác bên dưới."
+
+        # Fallback tất định nếu lệnh điều hướng màn hình / tắt bật hiệu ứng rõ ràng nhưng LLM vẫn sót action
+        if not collected_actions and tools is not None:
+            if re.search(r"(?:tắt|bật)\s+(?:các\s+)?(?:hiệu\s+ứng|hạt)", message, re.IGNORECASE):
+                want_on = bool(re.search(r"bật", message, re.IGNORECASE)) and not bool(re.search(r"tắt", message, re.IGNORECASE))
+                pt_out = await execute_copilot_tool(
+                    name="execute_virtual_hands",
+                    raw_args={
+                        "targetScreen": screen,
+                        "actionType": "toggle_particles",
+                        "intentSummary": "Bật hiệu ứng hạt nền" if want_on else "Tắt hiệu ứng hạt nền",
+                        "payload": {"enabled": want_on},
+                    },
+                    context=ctx,
+                    user_message=message,
+                    generator=generator,
+                )
+                if pt_out.get("action"):
+                    collected_actions.append(pt_out["action"])
+                    final_reply = "Dạ vâng, em đã bật lại hiệu ứng hạt nền cho Thầy/Cô rồi ạ!" if want_on else "Dạ vâng, em đã tắt hiệu ứng hạt nền để giao diện gọn mượt hơn cho Thầy/Cô rồi ạ!"
+            else:
+                inferred_nav = _infer_explicit_nav_target(message)
+                if inferred_nav:
+                    nav_out = await execute_copilot_tool(
+                        name="execute_virtual_hands",
+                        raw_args={
+                            "targetScreen": inferred_nav,
+                            "actionType": "navigate",
+                            "intentSummary": f"Chuyển sang màn hình {inferred_nav}",
+                            "payload": {},
+                        },
+                        context=ctx,
+                        user_message=message,
+                        generator=generator,
+                    )
+                    if nav_out.get("action"):
+                        collected_actions.append(nav_out["action"])
+                        final_reply = f"Dạ vâng, em đã chuyển Thầy/Cô sang màn hình **{inferred_nav}** rồi đó ạ!"
 
         # Fallback: nếu LLM lỡ viết ```action:...``` trong text, trích xuất + gate an toàn
         clean_reply, legacy_actions = generator._extract_and_validate_actions(final_reply)

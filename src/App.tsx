@@ -206,6 +206,17 @@ const AppContent: React.FC = () => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
 
+  useEffect(() => {
+    const handleCloseGlobalModals = () => {
+      setIsPricingModalOpen(false);
+      setActivePaymentOrder(null);
+      setIsProfileModalOpen(false);
+      setInspectedProfileUser(null);
+    };
+    window.addEventListener('quanta:close-global-modals', handleCloseGlobalModals);
+    return () => window.removeEventListener('quanta:close-global-modals', handleCloseGlobalModals);
+  }, []);
+
   // ─── Global Public User Profile Modal (Xem trang cá nhân ở bất kỳ đâu) ─────
   const [inspectedProfileUser, setInspectedProfileUser] = useState<{
     email: string;

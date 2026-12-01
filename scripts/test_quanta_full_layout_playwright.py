@@ -197,10 +197,11 @@ FULL_APP_HTML = """<!DOCTYPE html>
       window.__events.push('select_qgroup:' + id);
       const area = document.getElementById('qgroup-chat-area');
       area.innerHTML = `
-        <div class="border-b">
+        <div class="p-3 border-b"><span>Sidebar Header Trap</span></div>
+        <div class="border-b" data-testid="qgroup-chat-header">
           <h3 data-testid="chat-header-title" class="text-sm">${name}</h3>
-          <button type="button" data-testid="qgroup-header-huddle-btn" onclick="window.__events.push('huddle:' + '${id}')">Huddle</button>
-          <div class="relative">
+          <button type="button" data-testid="qgroup-header-huddle-btn" onclick="window.__events.push('huddle:' + '${id}')"><div class="relative">Huddle</div></button>
+          <div class="relative" data-testid="qgroup-header-menu-wrapper">
             <button type="button" data-testid="chat-header-menu" onclick="window.toggleChatHeaderMenu('${name}', '${email}')">⋮</button>
             <div id="chat-header-dropdown"></div>
           </div>
@@ -216,7 +217,7 @@ FULL_APP_HTML = """<!DOCTYPE html>
       const dd = document.getElementById('chat-header-dropdown');
       if (dd.innerHTML) { dd.innerHTML = ''; return; }
       dd.innerHTML = `
-        <div class="shadow-2xl animate-fadeIn">
+        <div class="shadow-2xl animate-fadeIn" data-testid="qgroup-header-menu-dropdown">
           <button type="button" data-action="unfriend" data-testid="chat-header-unfriend-btn" onclick="window.openUnfriendModal('${name}', '${email}')">Hủy kết bạn</button>
         </div>
       `;

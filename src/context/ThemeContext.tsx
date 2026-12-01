@@ -192,6 +192,21 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     });
   }, []);
 
+  useEffect(() => {
+    const handleQuantaParticles = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      setShowParticles((prev) => {
+        const next = typeof detail?.enabled === 'boolean' ? detail.enabled : !prev;
+        try {
+          localStorage.setItem(STORAGE_PARTICLES_KEY, String(next));
+        } catch {}
+        return next;
+      });
+    };
+    window.addEventListener('quanta:set-particles', handleQuantaParticles);
+    return () => window.removeEventListener('quanta:set-particles', handleQuantaParticles);
+  }, []);
+
   return (
     <ThemeContext.Provider
       value={{

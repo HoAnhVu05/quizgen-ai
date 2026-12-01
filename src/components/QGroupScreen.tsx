@@ -414,13 +414,22 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
     void invitations.fetchGroupInvitations();
     void invitations.fetchFriendRequests();
     void huddle.fetchActiveHuddles();
+    const handleSync = () => {
+      void fetchQGroups();
+      void invitations.fetchGroupInvitations();
+      void invitations.fetchFriendRequests();
+    };
+    window.addEventListener('quanta:qgroup-sync', handleSync);
     const iv = setInterval(() => {
       void fetchQGroups();
       void invitations.fetchGroupInvitations();
       void invitations.fetchFriendRequests();
       void huddle.fetchActiveHuddles();
     }, 2000);
-    return () => clearInterval(iv);
+    return () => {
+      window.removeEventListener('quanta:qgroup-sync', handleSync);
+      clearInterval(iv);
+    };
   }, [fetchQGroups, invitations.fetchGroupInvitations, invitations.fetchFriendRequests, huddle.fetchActiveHuddles]);
 
   // Viewport resize listener for mobile keyboard

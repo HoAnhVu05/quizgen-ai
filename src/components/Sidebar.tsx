@@ -206,6 +206,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const [isWorkflowExpanded, setIsWorkflowExpanded] = useState<boolean>(true);
   const avatarFileInputRef = useRef<HTMLInputElement>(null);
 
+  useEffect(() => {
+    const handleCloseModals = () => setShowProfileModal(false);
+    window.addEventListener('quanta:close-global-modals', handleCloseModals);
+    return () => window.removeEventListener('quanta:close-global-modals', handleCloseModals);
+  }, []);
+
   const handleRevokeOtherSessions = async () => {
     if (
       !window.confirm(

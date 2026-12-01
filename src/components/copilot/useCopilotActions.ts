@@ -18,6 +18,7 @@ import {
   submitSupportTicketToApi,
 } from './copilotActionHelpers';
 import { executeVirtualHandActions } from './copilotUIDriver';
+import { quantaUIDispatcher } from '../../services/quantaUIDispatcher';
 
 interface UseCopilotActionsParams {
   currentScreen: ScreenId;
@@ -344,17 +345,40 @@ export function useCopilotActions({
 
       // 0. Bàn tay ảo Quanta: Chỉ thực thi duy nhất 1 lần khi nhận được action có cấu trúc chuẩn từ backend (Single-flight Lock)
       const virtualHandsAct = actionsList.find((a) => a.type === 'virtual_hands');
-      if (virtualHandsAct && !isExecutingWorkflowRef.current) {
-        isExecutingWorkflowRef.current = true;
+      const actType = (virtualHandsAct?.data as any)?.actionType;
+      const isLightweightImmediate = actType === 'navigate' || actType === 'toggle_particles';
+      if (virtualHandsAct && (isLightweightImmediate || !isExecutingWorkflowRef.current)) {
+        if (!isLightweightImmediate) {
+          isExecutingWorkflowRef.current = true;
+        }
+        const lockTimer = !isLightweightImmediate
+          ? setTimeout(() => {
+              isExecutingWorkflowRef.current = false;
+            }, 20000)
+          : null;
         void executeVirtualHandActions({
           userText,
           replyContent,
           currentScreen,
           structuredActions: [virtualHandsAct],
           chatHistory: messages,
+          onNavigate,
         }).finally(() => {
-          isExecutingWorkflowRef.current = false;
+          if (lockTimer) clearTimeout(lockTimer);
+          if (!isLightweightImmediate) isExecutingWorkflowRef.current = false;
         });
+      } else {
+        const navAct = actionsList.find((a) => a.type === 'navigate' && a.data?.targetScreen);
+        if (navAct?.data?.targetScreen && !isExploratory) {
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('quanta:close-global-modals', { detail: { targetScreen: navAct.data.targetScreen } }));
+          }
+          void quantaUIDispatcher.dispatch({
+            type: 'NAVIGATE_SCREEN',
+            payload: { screen: navAct.data.targetScreen },
+          });
+          onNavigate?.(navAct.data.targetScreen);
+        }
       }
 
       if (isExploratory) {

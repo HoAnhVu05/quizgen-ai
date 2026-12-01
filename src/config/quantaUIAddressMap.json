@@ -120,7 +120,7 @@
       "screen": "qgroup",
       "parentZone": "qgroup.sidebar",
       "label": "Thanh tiêu đề phòng chat đang mở trong Q-Group",
-      "containerSelector": "div.border-b",
+      "containerSelector": "[data-testid=\"qgroup-chat-header\"]",
       "openTriggerId": null,
       "openCheckSelector": "[data-testid=\"chat-header-menu\"]"
     },
@@ -128,9 +128,9 @@
       "screen": "qgroup",
       "parentZone": "qgroup.chat_header",
       "label": "Menu 3 chấm trên thanh tiêu đề Q-Group",
-      "containerSelector": "div.border-b div.relative",
+      "containerSelector": "[data-testid=\"qgroup-header-menu-wrapper\"]",
       "openTriggerId": "chat-header-menu",
-      "openCheckSelector": "div.border-b div.animate-fadeIn"
+      "openCheckSelector": "[data-testid=\"qgroup-header-menu-dropdown\"]"
     },
     "qgroup.confirm_modal": {
       "screen": "qgroup",

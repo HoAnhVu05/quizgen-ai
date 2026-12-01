@@ -19,6 +19,7 @@ interface DriverExecutionParams {
   currentScreen: ScreenId;
   structuredActions?: any[];
   chatHistory?: Array<{ sender?: string; text?: string; role?: string; content?: string }>;
+  onNavigate?: (screen: ScreenId) => void;
 }
 
 function cleanTargetName(rawName: string): string {
@@ -63,6 +64,7 @@ export async function executeVirtualHandActions({
   currentScreen,
   structuredActions = [],
   chatHistory = [],
+  onNavigate,
 }: DriverExecutionParams): Promise<boolean> {
   const text = (userText || '').trim();
   const lower = text.toLowerCase();
@@ -330,16 +332,39 @@ export async function executeVirtualHandActions({
         );
       }
 
+      if (actionType === 'toggle_particles') {
+        const wantEnabled = typeof payload.enabled === 'boolean' ? payload.enabled : !/(?:tắt|ẩn|dừng)/i.test(text);
+        const btn = document.querySelector<HTMLButtonElement>('[data-testid="topheader-particle-toggle-btn"]');
+        const label = wantEnabled ? 'Bật hiệu ứng hạt nền' : 'Tắt hiệu ứng hạt nền';
+        const steps: WorkflowLiveStep[] = [{ id: '1', label, status: 'running' }];
+        dispatchWorkflowUpdate(`Bàn tay ảo: ${label}`, [...steps]);
+        if (btn && QuantaDOMOperator.isVisible(btn)) {
+          const isCurrentlyOn = (btn.getAttribute('title') || '').includes('tắt');
+          if (isCurrentlyOn !== wantEnabled) {
+            await QuantaDOMOperator.click(btn);
+          }
+        } else if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('quanta:set-particles', { detail: { enabled: wantEnabled } }));
+        }
+        steps[0].status = 'done';
+        dispatchWorkflowUpdate(`Bàn tay ảo: ${label}`, [...steps]);
+        return true;
+      }
+
       if (actionType === 'navigate') {
-        const dest = targetScreen || payload.targetScreen || 'dashboard';
+        const dest = (targetScreen || payload.targetScreen || 'dashboard') as ScreenId;
         const steps: WorkflowLiveStep[] = [
           { id: '1', label: `Điều hướng tới màn hình "${dest}"`, status: 'running' },
         ];
         dispatchWorkflowUpdate('Bàn tay ảo: Điều hướng màn hình', [...steps]);
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('quanta:close-global-modals', { detail: { targetScreen: dest } }));
+        }
         const navOk = await quantaUIDispatcher.dispatch({ type: 'NAVIGATE_SCREEN', payload: { screen: dest } });
-        steps[0].status = navOk ? 'done' : 'failed';
+        onNavigate?.(dest);
+        steps[0].status = navOk || !!onNavigate ? 'done' : 'failed';
         dispatchWorkflowUpdate('Bàn tay ảo: Điều hướng màn hình', [...steps]);
-        return navOk;
+        return navOk || !!onNavigate;
       }
 
       if (actionType === 'exam_generation') {

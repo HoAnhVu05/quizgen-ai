@@ -8,10 +8,34 @@ import {
   Minimize2,
   X,
   Trash2,
-  Bot,
 } from 'lucide-react';
 import { Question } from '../../types';
 import { QuantaDOMOperator } from '../../services/quantaDOMOperator';
+
+const RobotArmIcon: React.FC<{ className?: string }> = ({ className = 'w-3.5 h-3.5' }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+    aria-hidden="true"
+  >
+    {/* Đế xoay & khớp vai */}
+    <path d="M4 20h10" />
+    <path d="M6.5 20v-2.5a2.5 2.5 0 0 1 5 0V20" />
+    {/* Cánh tay dưới -> khớp khuỷu -> cánh tay trên */}
+    <path d="M9 15L5.5 9.5l5.5-5" />
+    <circle cx="5.5" cy="9.5" r="1.5" />
+    {/* Cổ tay & kẹp gắp robot */}
+    <circle cx="12.5" cy="4.5" r="1.5" />
+    <path d="M14 4.5h3" />
+    <path d="M17 4.5l2.5-2" />
+    <path d="M17 4.5l2.5 2" />
+  </svg>
+);
 
 interface CopilotHeaderProps {
   screenLabel: string;
@@ -107,7 +131,7 @@ export const CopilotHeader: React.FC<CopilotHeaderProps> = ({
                 : 'text-white/40 hover:text-white/80 hover:bg-white/10'
             }`}
           >
-            <Bot
+            <RobotArmIcon
               className={`w-3.5 h-3.5 transition-all ${
                 isVisualMode
                   ? 'text-emerald-200 drop-shadow-[0_0_6px_rgba(110,231,183,0.8)]'
