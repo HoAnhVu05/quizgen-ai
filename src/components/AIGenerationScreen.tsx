@@ -189,9 +189,15 @@ const normalizeGeneratedQuestion = (
       ? 'SHORT_ANSWER'
       : 'SINGLE_CHOICE');
 
+  const rawChunk = String(raw.sourceChunkId || raw.source_chunk_id || '').trim();
+  const safeChunkId =
+    rawChunk && rawChunk.toLowerCase() !== 'none' && rawChunk.toLowerCase() !== 'null'
+      ? rawChunk
+      : `chunk-${(index % 3) + 1}`;
+
   return {
     id: String(raw.id || `q-gemini-${Date.now()}-${index + 1}`),
-    sourceChunkId: String(raw.sourceChunkId || raw.source_chunk_id || `chunk-${(index % 3) + 1}`),
+    sourceChunkId: safeChunkId,
     textbookName: String(raw.textbookName || raw.textbook_name || bookName || 'Giáo trình chuẩn'),
     chapter: String(raw.chapter || defaultChapter || 'Chương tổng hợp'),
     bloomLevel,
@@ -480,14 +486,48 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
   onShowToast,
   currentUser,
 }) => {
+  const docsCacheKey = `quizgen_aigen_docs_cache_${currentUser?.id || 'guest'}`;
+  const chaptersCacheKey = `quizgen_aigen_chapters_cache_${currentUser?.id || 'guest'}`;
+
+  const initialCachedDocs = useMemo(() => {
+    try {
+      const raw = sessionStorage.getItem(docsCacheKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.my) && Array.isArray(parsed.shared)) {
+          return { my: parsed.my as DocumentItem[], shared: parsed.shared as DocumentItem[] };
+        }
+      }
+    } catch {}
+    return { my: [] as DocumentItem[], shared: [] as DocumentItem[] };
+  }, [docsCacheKey]);
+
   const [selectedBooks, setSelectedBooks] = useState<string[]>(() => {
     const saved = localStorage.getItem('quizgen_selected_book_id');
-    return saved ? [saved] : [];
+    if (!saved) return [];
+    const combinedCached = [...initialCachedDocs.my, ...initialCachedDocs.shared];
+    if (combinedCached.length > 0 && !combinedCached.some((d) => d.id === saved)) {
+      try {
+        localStorage.removeItem('quizgen_selected_book_id');
+        localStorage.removeItem('quizgen_selected_book_name');
+      } catch {}
+      return initialCachedDocs.my[0]?.id ? [initialCachedDocs.my[0].id] : [];
+    }
+    if (/^tb-\d+$/i.test(saved) && combinedCached.length === 0) {
+      return [];
+    }
+    return [saved];
   });
   const selectedBook = selectedBooks[0] || '';
   const setSelectedBook = (id: string) => {
-    setSelectedBooks([id]);
-    localStorage.setItem('quizgen_selected_book_id', id);
+    setSelectedBooks(id ? [id] : []);
+    try {
+      if (id) {
+        localStorage.setItem('quizgen_selected_book_id', id);
+      } else {
+        localStorage.removeItem('quizgen_selected_book_id');
+      }
+    } catch {}
   };
   const [selectedChapters, setSelectedChapters] = useState<string[]>([]);
   const [bloomDistribution, setBloomDistribution] = useState<BloomDistribution>({
@@ -613,10 +653,23 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
     loadHistoryFromApi();
   }, [currentUser?.id, loadHistoryFromApi]);
 
-  const [documents, setDocuments] = useState<DocumentItem[]>([]);
-  const [myDocuments, setMyDocuments] = useState<DocumentItem[]>([]);
-  const [sharedDocuments, setSharedDocuments] = useState<DocumentItem[]>([]);
-  const [chaptersByDocument, setChaptersByDocument] = useState<Record<string, string[]>>({});
+  const [documents, setDocuments] = useState<DocumentItem[]>(() => [
+    ...initialCachedDocs.my,
+    ...initialCachedDocs.shared,
+  ]);
+  const [myDocuments, setMyDocuments] = useState<DocumentItem[]>(() => initialCachedDocs.my);
+  const [sharedDocuments, setSharedDocuments] = useState<DocumentItem[]>(() => initialCachedDocs.shared);
+  const [isLoadingDocuments, setIsLoadingDocuments] = useState<boolean>(
+    () => initialCachedDocs.my.length === 0 && initialCachedDocs.shared.length === 0
+  );
+  const [chaptersByDocument, setChaptersByDocument] = useState<Record<string, string[]>>(() => {
+    try {
+      const raw = sessionStorage.getItem(chaptersCacheKey);
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
   const [isLibraryModalOpen, setIsLibraryModalOpen] = useState(false);
   const [libraryModalTab, setLibraryModalTab] = useState<'my' | 'shared'>('shared');
   const [librarySearchQuery, setLibrarySearchQuery] = useState('');
@@ -735,12 +788,20 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
         (doc, index, self) => index === self.findIndex((d) => d.id === doc.id)
       );
       setDocuments(uniqueCombined);
+      try {
+        sessionStorage.setItem(
+          docsCacheKey,
+          JSON.stringify({ my: uniqueMy, shared: uniqueShared })
+        );
+      } catch {}
 
       const savedId = localStorage.getItem('quizgen_selected_book_id');
       if (savedId && uniqueCombined.some((d) => d.id === savedId)) {
         setSelectedBook(savedId);
       } else if (uniqueMy.length > 0) {
         setSelectedBook(uniqueMy[0].id);
+      } else if (uniqueShared.length > 0) {
+        setSelectedBook(uniqueShared[0].id);
       } else {
         setSelectedBook('');
         setSelectedChapters([]);
@@ -811,8 +872,10 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
         setSelectedBook('');
         setSelectedChapters([]);
       }
+    } finally {
+      setIsLoadingDocuments(false);
     }
-  }, [API_BASE, currentUser?.id, currentUser?.email]);
+  }, [API_BASE, currentUser?.id, currentUser?.email, docsCacheKey]);
 
   useEffect(() => {
     void fetchDocuments();
@@ -1035,7 +1098,13 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
           const rawChapters = Array.isArray(detail?.chapters) ? detail.chapters.filter(Boolean) : [];
           const chapters = rawChapters.map((c: string) => normalizeVietnameseLegacyFont(c));
           const resolvedList = chapters.length > 0 ? chapters : ['Toàn bộ nội dung tài liệu'];
-          setChaptersByDocument((prev) => ({ ...prev, [bId]: resolvedList }));
+          setChaptersByDocument((prev) => {
+            const next = { ...prev, [bId]: resolvedList };
+            try {
+              sessionStorage.setItem(chaptersCacheKey, JSON.stringify(next));
+            } catch {}
+            return next;
+          });
           setSelectedChapters((prev) => {
             const matched = prev
               .map((c) => resolveMatchingChapter(c, resolvedList))
@@ -1518,6 +1587,7 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
             });
           }}
           selectedDocument={selectedDocument}
+          isLoadingDocuments={isLoadingDocuments}
           sharedDocuments={sharedDocuments}
           myDocuments={myDocuments}
           chaptersList={chaptersList}

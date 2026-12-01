@@ -14,6 +14,8 @@ import {
   useTextbookQGroup,
   useTextbookDocuments,
 } from './textbook';
+import { DocumentPreviewModal } from './DocumentPreviewModal';
+import { downloadFileSafely } from '../utils/fileDownloadHelper';
 
 export type {
   QGroupMessage,
@@ -109,6 +111,7 @@ export const TextbookUploadScreen: React.FC<TextbookUploadScreenProps> = ({
           setSelectedBookForEmail={docState.setSelectedBookForEmail}
           setIsShareEmailModalOpen={docState.setIsShareEmailModalOpen}
           handleInspectChunks={docState.handleInspectChunks}
+          handleViewOriginalDocument={docState.handleViewOriginalDocument}
           handleUseBook={docState.handleUseBook}
           handleDelete={docState.handleDelete}
           fileInputRef={docState.fileInputRef}
@@ -121,6 +124,7 @@ export const TextbookUploadScreen: React.FC<TextbookUploadScreenProps> = ({
           setLibrarySearchQuery={docState.setLibrarySearchQuery}
           filteredLibraryBooks={filteredLibraryBooks}
           handleInspectChunks={docState.handleInspectChunks}
+          handleViewOriginalDocument={docState.handleViewOriginalDocument}
           handleUseBook={docState.handleUseBook}
           currentUser={currentUser}
           onStatusChange={(updated) => {
@@ -248,7 +252,28 @@ export const TextbookUploadScreen: React.FC<TextbookUploadScreenProps> = ({
         onClose={() => docState.setInspectingBook(null)}
         isFetchingChunks={docState.isFetchingChunks}
         inspectingChunks={docState.inspectingChunks}
+        onViewOriginal={docState.handleViewOriginalDocument}
       />
+
+      {docState.previewDocumentFile && (
+        <DocumentPreviewModal
+          isOpen={Boolean(docState.previewDocumentFile)}
+          fileUrl={docState.previewDocumentFile.url}
+          fileName={docState.previewDocumentFile.name}
+          fileSize={docState.previewDocumentFile.size}
+          fileType={docState.previewDocumentFile.type}
+          onClose={() => docState.setPreviewDocumentFile(null)}
+          onDownload={() => {
+            if (docState.previewDocumentFile) {
+              downloadFileSafely(
+                docState.previewDocumentFile.name,
+                docState.previewDocumentFile.url,
+                onShowToast
+              );
+            }
+          }}
+        />
+      )}
 
       <SmartDeduplicationModal
         isOpen={Boolean(docState.duplicateModalData?.isOpen)}

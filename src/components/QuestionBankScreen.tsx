@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react'
 import { Question, BloomLevel, UserProfile } from '../types';
 import apiClient, { API_BASE } from '../services/apiClient';
 import { ImageLightboxModal } from './ImageLightboxModal';
+import { cleanMathForPlainText } from '../utils/vietnameseFontUtils';
 import {
   SavedExamItem,
   ExamStudioHeader,
@@ -579,20 +580,26 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
         (_, i) =>
           `Câu ${i + 1}\t  ${availableCodes.map((c) => examVariants[c]?.[i]?.correctLabel || 'A').join('\t  ')}`
       ),
-      '\n========================================================================',
+      '\r\n========================================================================',
       'II. LỜI GIẢI CHI TIẾT (THEO MÃ ĐỀ ĐANG CHỌN ' + activeExamCode + '):',
       ...activeVariantQuestions.map(
         (q, i) => {
           const rubricStr = q.essayRubric?.length
-            ? `\n- Thang điểm Rubric: ${q.essayRubric.map((r) => `${r.step} (${r.score}đ)`).join('; ')}`
+            ? `\r\n- Thang điểm Rubric: ${q.essayRubric.map((r) => `${cleanMathForPlainText(r.step)} (${r.score}đ)`).join('; ')}`
             : '';
-          const sampleStr = q.sampleAnswer ? `\n- Bài giải mẫu: ${q.sampleAnswer}` : '';
-          return `Câu ${i + 1} (Đáp án đúng: ${q.correctLabel}) [${q.bloomLevel}]:\n- Câu hỏi: ${q.question}${sampleStr}${rubricStr}\n- Giải thích: ${q.explanation}\n`;
+          const sampleStr = q.sampleAnswer ? `\r\n- Bài giải mẫu: ${cleanMathForPlainText(q.sampleAnswer)}` : '';
+          const tfStr = q.statements?.length
+            ? `\r\n- Chi tiết ý Đúng/Sai: ${q.statements.map((s, idx) => `${s.label || String.fromCharCode(97 + idx)}) ${cleanMathForPlainText(s.text)} [${s.isCorrect ? 'ĐÚNG' : 'SAI'}]`).join(' | ')}`
+            : '';
+          const matchStr = q.matchingPairs?.length
+            ? `\r\n- Cặp ghép nối: ${q.matchingPairs.map((p, idx) => `${idx + 1}. ${cleanMathForPlainText(p.leftText)} ↔ ${cleanMathForPlainText(p.rightText)}`).join(' | ')}`
+            : '';
+          return `Câu ${i + 1} (Đáp án đúng: ${q.correctLabel}) [${q.bloomLevel}]:\r\n- Câu hỏi: ${cleanMathForPlainText(q.question)}${tfStr}${matchStr}${sampleStr}${rubricStr}\r\n- Giải thích: ${cleanMathForPlainText(q.explanation || '')}\r\n`;
         }
       ),
-    ].join('\n');
+    ].join('\r\n');
 
-    const blob = new Blob([lines], { type: 'text/plain;charset=utf-8' });
+    const blob = new Blob(['\uFEFF' + lines], { type: 'text/plain;charset=utf-8' });
     triggerDownload(blob, `QuizGen_AI_DapAn_${availableCodes.length}MaDe_${Date.now()}.txt`);
     onShowToast(
       'success',

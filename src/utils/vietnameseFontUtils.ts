@@ -75,3 +75,84 @@ export function normalizeVietnameseLegacyFont(text: string): string {
 
   return result.trim();
 }
+
+/**
+ * Làm sạch trích đoạn RAG bóc tách từ PDF khi xem trước:
+ * - Chuẩn hóa Unicode từ VNI/TCVN3
+ * - Ghép lại các chữ in hoa tiếng Việt bị tách dấu cách (VD: "TƯ TƯ ỞNG H Ồ" -> "TƯ TƯỞNG HỒ")
+ * - Rút gọn chuỗi dấu chấm mục lục (...... -> …)
+ */
+export function cleanExtractedChunkPreview(text: string): string {
+  if (!text) return '';
+  let result = normalizeVietnameseLegacyFont(text);
+
+  // Rút gọn chuỗi dấu chấm mục lục dài từ PDF
+  result = result.replace(/(?:\.\s*){5,}/g, ' … ');
+
+  // Khắc phục chữ in hoa tiếng Việt bị PDF tách khoảng trắng trước nguyên âm có dấu (H Ồ, V Ề, Đ ẠO, Đ ỨC, TƯ ỞNG)
+  result = result.replace(/\bTƯ\s+ỞNG\b/g, 'TƯỞNG');
+  result = result.replace(
+    /(^|[\s,(])([BCDĐGHKLMNPQRSTVX])\s+([ÀÁÂÃÈÉÊÌÍÒÓÔÕÙÚĂĐĨŨƠƯẠẢẤẦẨẪẬẮẰẲẴẶẸẺẼẾỀỂỄỆỈỊỌỎỐỒỔỖỘỚỜỞỠỢỤỦỨỪỬỮỰỲỴỶỸ][A-ZÀ-ỸĐ]*)/g,
+    '$1$2$3'
+  );
+
+  // Thu gọn nhiều khoảng trắng liên tiếp
+  result = result.replace(/[ \t]{2,}/g, ' ');
+  return result.trim();
+}
+
+/**
+ * Chuyển đổi công thức LaTeX phổ biến sang văn bản Unicode dễ đọc khi xuất tệp .txt thuần túy.
+ */
+export function cleanMathForPlainText(text: string): string {
+  if (!text) return '';
+  let result = normalizeVietnameseLegacyFont(text);
+
+  // Loại bỏ dấu phân cách LaTeX $$ và $
+  result = result.replace(/\$\$/g, '').replace(/\$/g, '');
+
+  // Quy đổi phân số \frac{a}{b} -> (a)/(b) (lặp tối đa 3 lần cho biểu thức lồng nhẹ)
+  for (let i = 0; i < 3; i++) {
+    result = result.replace(/\\frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}/g, '($1)/($2)');
+  }
+  result = result.replace(/\\sqrt\s*\{([^{}]+)\}/g, '√($1)');
+
+  const symbolMap: [RegExp, string][] = [
+    [/\\cdot/g, '·'],
+    [/\\times/g, '×'],
+    [/\\div/g, '÷'],
+    [/\\pm/g, '±'],
+    [/\\leq|\\le\b/g, '≤'],
+    [/\\geq|\\ge\b/g, '≥'],
+    [/\\neq|\\ne\b/g, '≠'],
+    [/\\approx/g, '≈'],
+    [/\\infty/g, '∞'],
+    [/\\rightarrow|\\to\b/g, '→'],
+    [/\\leftrightarrow/g, '↔'],
+    [/\\alpha\b/g, 'α'],
+    [/\\beta\b/g, 'β'],
+    [/\\gamma\b/g, 'γ'],
+    [/\\delta\b/g, 'δ'],
+    [/\\Delta\b/g, 'Δ'],
+    [/\\theta\b/g, 'θ'],
+    [/\\varphi\b|\\phi\b/g, 'φ'],
+    [/\\pi\b/g, 'π'],
+    [/\\omega\b/g, 'ω'],
+    [/\\Omega\b/g, 'Ω'],
+    [/\\sigma\b/g, 'σ'],
+    [/\\lambda\b/g, 'λ'],
+    [/\\mu\b/g, 'μ'],
+    [/\\sum\b/g, 'Σ'],
+    [/\\int\b/g, '∫'],
+    [/\\(sin|cos|tan|cot|log|ln|lim)\b/g, '$1'],
+    [/\\text\s*\{([^{}]+)\}/g, '$1'],
+  ];
+
+  for (const [regex, replacement] of symbolMap) {
+    result = result.replace(regex, replacement);
+  }
+
+  result = result.replace(/\^\{([^{}]+)\}/g, '^($1)').replace(/_\{([^{}]+)\}/g, '_$1');
+  result = result.replace(/[{}]/g, '').replace(/[ \t]{2,}/g, ' ');
+  return result.trim();
+}

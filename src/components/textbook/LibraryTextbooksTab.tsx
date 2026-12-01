@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Building2,
   Eye,
+  FileText,
   Zap,
   ArrowRight,
 } from 'lucide-react';
@@ -16,6 +17,7 @@ export interface LibraryTextbooksTabProps {
   setLibrarySearchQuery: (query: string) => void;
   filteredLibraryBooks: TextbookFile[];
   handleInspectChunks: (book: TextbookFile) => void | Promise<void>;
+  handleViewOriginalDocument: (book: TextbookFile) => void;
   handleUseBook: (book: TextbookFile) => void;
   currentUser?: UserProfile | null;
   onStatusChange?: (updated: TextbookFile) => void;
@@ -27,6 +29,7 @@ export const LibraryTextbooksTab: React.FC<LibraryTextbooksTabProps> = ({
   setLibrarySearchQuery,
   filteredLibraryBooks,
   handleInspectChunks,
+  handleViewOriginalDocument,
   handleUseBook,
   currentUser,
   onStatusChange,
@@ -122,16 +125,27 @@ export const LibraryTextbooksTab: React.FC<LibraryTextbooksTabProps> = ({
                 </div>
               </div>
 
-              <div className="pt-3 border-t border-slate-100 flex items-center gap-2">
+              <div className="pt-3 border-t border-slate-100 flex items-center gap-1.5 flex-wrap">
                 <button
                   data-testid={`textbook-library-inspect-btn-${book.id}`}
                   data-doc-id={book.id}
                   onClick={() => void handleInspectChunks(book)}
-                  className="px-3 py-2 rounded-xl border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-50 text-xs font-bold transition-all cursor-pointer flex items-center gap-1"
-                  title="Xem mục lục & trích đoạn"
+                  className="px-2.5 py-2 rounded-xl border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-50 text-xs font-bold transition-all cursor-pointer flex items-center gap-1"
+                  title="Xem trích đoạn RAG đã bóc tách"
                 >
                   <Eye className="w-3.5 h-3.5" />
-                  <span>Xem mục lục</span>
+                  <span>Trích đoạn</span>
+                </button>
+
+                <button
+                  data-testid={`textbook-library-view-original-btn-${book.id}`}
+                  data-doc-id={book.id}
+                  onClick={() => handleViewOriginalDocument(book)}
+                  className="px-2.5 py-2 rounded-xl border border-teal-200 bg-teal-50/70 text-[#008689] hover:bg-teal-100 text-xs font-bold transition-all cursor-pointer flex items-center gap-1"
+                  title="Xem file giáo trình gốc (PDF/Word)"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>File gốc</span>
                 </button>
 
                 <button
@@ -141,7 +155,7 @@ export const LibraryTextbooksTab: React.FC<LibraryTextbooksTabProps> = ({
                   className="flex-1 px-3 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-bold shadow-xs hover:scale-[1.01] transition-all cursor-pointer flex items-center justify-center gap-1.5"
                 >
                   <Zap className="w-3.5 h-3.5 text-amber-200 fill-amber-200" />
-                  <span>Dùng Sinh Đề Ngay</span>
+                  <span>Dùng Sinh Đề</span>
                   <ArrowRight className="w-3 h-3" />
                 </button>
               </div>

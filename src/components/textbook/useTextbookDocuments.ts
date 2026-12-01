@@ -64,6 +64,12 @@ export function useTextbookDocuments({
   const [inspectingBook, setInspectingBook] = useState<TextbookFile | null>(null);
   const [inspectingChunks, setInspectingChunks] = useState<string[]>([]);
   const [isFetchingChunks, setIsFetchingChunks] = useState(false);
+  const [previewDocumentFile, setPreviewDocumentFile] = useState<{
+    url: string;
+    name: string;
+    size?: string;
+    type?: string;
+  } | null>(null);
   const [isLoadingDocuments, setIsLoadingDocuments] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgressState, setUploadProgressState] = useState<{
@@ -350,6 +356,21 @@ export function useTextbookDocuments({
     }
   };
 
+  const handleViewOriginalDocument = (book: TextbookFile) => {
+    if (!book?.id) return;
+    const docName = normalizeVietnameseLegacyFont(book.name || 'Tai_lieu_giao_trinh.pdf');
+    const lower = docName.toLowerCase();
+    const isWord = lower.endsWith('.docx') || lower.endsWith('.doc');
+    const isPdf = lower.endsWith('.pdf');
+    const docUrl = `${API_BASE}/documents/documents/${book.id}/download?inline=true`;
+    setPreviewDocumentFile({
+      url: docUrl,
+      name: docName,
+      size: book.size || (book.totalPages ? `${book.totalPages} trang` : undefined),
+      type: isPdf ? 'pdf' : isWord ? 'docx' : 'file',
+    });
+  };
+
   const handleSendDirectEmailShare = (e: React.FormEvent) => {
     e.preventDefault();
     if (!targetColleagueEmail.trim() || !selectedBookForEmail) return;
@@ -363,11 +384,12 @@ export function useTextbookDocuments({
   return {
     textbooks, setTextbooks, libraryTextbooks, searchQuery, setSearchQuery,
     librarySearchQuery, setLibrarySearchQuery, inspectingBook, setInspectingBook,
-    inspectingChunks, isFetchingChunks, isLoadingDocuments, isUploading, uploadProgressState,
+    inspectingChunks, isFetchingChunks, previewDocumentFile, setPreviewDocumentFile,
+    isLoadingDocuments, isUploading, uploadProgressState,
     isShareEmailModalOpen, setIsShareEmailModalOpen, selectedBookForEmail, setSelectedBookForEmail,
     targetColleagueEmail, setTargetColleagueEmail, shareEmailMessage, setShareEmailMessage,
     duplicateModalData, setDuplicateModalData, fileInputRef, isEnterprise, isPro,
     maxUploadMb, activeDocsCount, fetchDocuments, handleUploadFiles, handleToggleShare,
-    handleUseBook, handleDelete, handleInspectChunks, handleSendDirectEmailShare
+    handleUseBook, handleDelete, handleInspectChunks, handleViewOriginalDocument, handleSendDirectEmailShare
   };
 }

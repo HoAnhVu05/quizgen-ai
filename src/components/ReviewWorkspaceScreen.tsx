@@ -1475,7 +1475,13 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
               </p>
               <p className="text-xs text-slate-500">
                 Vị trí trích xuất:{' '}
-                <strong className="text-slate-700">{activeQuestion.sourceChunkId}</strong>
+                <strong className="text-slate-700">
+                  {activeQuestion.sourceChunkId &&
+                  activeQuestion.sourceChunkId.toLowerCase() !== 'none' &&
+                  activeQuestion.sourceChunkId.toLowerCase() !== 'null'
+                    ? activeQuestion.sourceChunkId
+                    : 'Theo ngữ cảnh giáo trình'}
+                </strong>
               </p>
             </div>
 
@@ -1483,8 +1489,8 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
               <span className="block text-[11px] font-bold text-slate-400 uppercase mb-2">
                 Minh chứng kiến thức trong sách
               </span>
-              <blockquote className="p-4 rounded-lg bg-[#e6f4f4]/50 border-l-4 border-[#008689] text-xs text-slate-700 leading-relaxed italic">
-                "{activeQuestion.explanation}"
+              <blockquote className="p-4 rounded-lg bg-[#e6f4f4]/50 border-l-4 border-[#008689] text-xs text-slate-700 leading-relaxed">
+                <MathRenderer content={activeQuestion.explanation || ''} />
               </blockquote>
             </div>
           </div>

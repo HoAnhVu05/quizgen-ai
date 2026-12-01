@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { Question, BloomLevel } from '../../types';
 import { resolveImageUrl } from '../../services/apiClient';
+import MathRenderer from '../MathRenderer';
 
 export interface QuestionDetailModalProps {
   question: Question | null;
@@ -154,7 +155,7 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
               />
             ) : (
               <div className="bg-slate-50/70 border border-slate-200/80 rounded-2xl p-4 text-sm font-semibold text-slate-900 leading-relaxed whitespace-pre-wrap">
-                {question.question}
+                <MathRenderer content={question.question} />
               </div>
             )}
           </div>
@@ -195,28 +196,35 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
             {question.statements && question.statements.length > 0 ? (
               <div className="space-y-1.5">
                 {question.statements.map((s, idx) => (
-                  <div key={s.id || idx} className={`p-2.5 rounded-xl border text-xs flex items-center justify-between ${s.isCorrect ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-rose-50/40 border-rose-200 text-slate-700'}`}>
-                    <span><strong>{s.label || String.fromCharCode(97 + idx)})</strong> {s.text}</span>
-                    <span className="font-bold">{s.isCorrect ? 'ĐÚNG' : 'SAI'}</span>
+                  <div key={s.id || idx} className={`p-2.5 rounded-xl border text-xs flex items-center justify-between gap-2 ${s.isCorrect ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-rose-50/40 border-rose-200 text-slate-700'}`}>
+                    <span className="flex-1 min-w-0">
+                      <strong>{s.label || String.fromCharCode(97 + idx)})</strong>{' '}
+                      <MathRenderer content={s.text} inline />
+                    </span>
+                    <span className="font-bold shrink-0">{s.isCorrect ? 'ĐÚNG' : 'SAI'}</span>
                   </div>
                 ))}
               </div>
             ) : question.questionType === 'SHORT_ANSWER' ? (
-              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs font-mono font-bold text-slate-900">
-                Đáp án ngắn: {String(question.shortAnswer || '')}
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs font-bold text-slate-900">
+                Đáp án ngắn: <MathRenderer content={String(question.shortAnswer || '')} inline />
               </div>
             ) : question.questionType === 'MATCHING' && question.matchingPairs ? (
               <div className="space-y-1.5">
                 {question.matchingPairs.map((p, idx) => (
                   <div key={p.id || idx} className="p-2.5 rounded-xl bg-cyan-50/50 border border-cyan-200 text-xs flex items-center justify-between gap-2">
-                    <span><strong>{idx + 1}.</strong> {p.leftText}</span>
-                    <span className="font-bold text-emerald-700">↔ {p.rightText}</span>
+                    <span><strong>{idx + 1}.</strong> <MathRenderer content={p.leftText} inline /></span>
+                    <span className="font-bold text-emerald-700">↔ <MathRenderer content={p.rightText} inline /></span>
                   </div>
                 ))}
               </div>
             ) : question.questionType === 'ESSAY' ? (
               <div className="p-3 rounded-xl bg-rose-50/50 border border-rose-200 text-xs space-y-2">
-                {question.sampleAnswer && <div className="whitespace-pre-wrap text-slate-800">{question.sampleAnswer}</div>}
+                {question.sampleAnswer && (
+                  <div className="whitespace-pre-wrap text-slate-800">
+                    <MathRenderer content={question.sampleAnswer} />
+                  </div>
+                )}
                 {question.essayRubric && question.essayRubric.length > 0 && (
                   <div className="flex flex-wrap gap-1.5">
                     {question.essayRubric.map((rb, idx) => (
@@ -254,7 +262,7 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className={`text-xs font-medium leading-relaxed ${isCorrect ? 'text-emerald-950 font-bold' : 'text-slate-800'}`}>
-                        {opt.text}
+                        <MathRenderer content={opt.text} inline />
                       </div>
                       {isCorrect && (
                         <div className="flex items-center gap-1 text-[11px] font-bold text-emerald-700 mt-1">
@@ -285,9 +293,11 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
                 className="w-full bg-white border border-amber-300 rounded-xl p-2.5 text-xs text-slate-800 outline-none focus:border-amber-500 mt-1"
               />
             ) : (
-              <p className="text-xs text-amber-950 leading-relaxed pl-5">
-                {question.explanation || 'Đáp án được đối soát và suy luận trực tiếp từ nội dung giáo trình học phần.'}
-              </p>
+              <div className="text-xs text-amber-950 leading-relaxed pl-5">
+                <MathRenderer
+                  content={question.explanation || 'Đáp án được đối soát và suy luận trực tiếp từ nội dung giáo trình học phần.'}
+                />
+              </div>
             )}
           </div>
 
@@ -299,7 +309,12 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
                 <span>Nguồn Trích Dẫn Học Liệu (RAG Provenance)</span>
               </div>
               <span className="text-[11px] text-slate-500 font-mono">
-                Mã Chunk: {question.sourceChunkId}
+                Mã Chunk:{' '}
+                {question.sourceChunkId &&
+                question.sourceChunkId.toLowerCase() !== 'none' &&
+                question.sourceChunkId.toLowerCase() !== 'null'
+                  ? question.sourceChunkId
+                  : 'Theo trích dẫn RAG'}
               </span>
             </div>
             <div className="text-[11px] text-slate-600 bg-white border border-slate-200/80 rounded-xl p-3 space-y-1">

@@ -41,6 +41,7 @@ export interface MyTextbooksTabProps {
   setSelectedBookForEmail: (book: TextbookFile) => void;
   setIsShareEmailModalOpen: (open: boolean) => void;
   handleInspectChunks: (book: TextbookFile) => void | Promise<void>;
+  handleViewOriginalDocument: (book: TextbookFile) => void;
   handleUseBook: (book: TextbookFile) => void;
   handleDelete: (id: string, name: string) => void | Promise<void>;
   fileInputRef?: React.RefObject<HTMLInputElement>;
@@ -63,6 +64,7 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
   setSelectedBookForEmail,
   setIsShareEmailModalOpen,
   handleInspectChunks,
+  handleViewOriginalDocument,
   handleUseBook,
   handleDelete,
   fileInputRef,
@@ -325,9 +327,19 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
                       data-doc-id={book.id}
                       onClick={() => void handleInspectChunks(book)}
                       className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer inline-flex items-center"
-                      title="Xem mục lục & trích đoạn giáo trình"
+                      title="Xem trích đoạn RAG đã bóc tách"
                     >
                       <Eye className="w-4 h-4" />
+                    </button>
+                    <button
+                      data-testid={`textbook-my-view-original-btn-${book.id}`}
+                      data-doc-id={book.id}
+                      onClick={() => handleViewOriginalDocument(book)}
+                      className="px-2 py-1 text-xs font-semibold text-slate-600 hover:text-[#008689] hover:bg-teal-50 rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1"
+                      title="Xem file giáo trình gốc (PDF/Word)"
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      <span>File gốc</span>
                     </button>
                     <button
                       data-testid={`textbook-my-use-btn-${book.id}`}

@@ -490,8 +490,8 @@ class QuestionGenerator:
             return []
 
         context_str = "\n\n".join([
-            f"[CHUNK_ID: {c.get('chunk_id') or c.get('id')}] (Trang {c.get('page_number') or c.get('pageNumber', '?')})\n{c.get('text') or c.get('textSnippet') or c.get('text_snippet', '')}"
-            for c in chunks
+            f"[CHUNK_ID: {c.get('chunk_id') or c.get('chunkId') or c.get('id') or f'chunk-{i+1}'}] (Trang {c.get('page_number') or c.get('pageNumber', '?')})\n{c.get('text') or c.get('textSnippet') or c.get('text_snippet', '')}"
+            for i, c in enumerate(chunks)
         ])
 
         all_images_meta: List[Dict[str, Any]] = []
@@ -774,8 +774,8 @@ YÊU CẦU SỐ LƯỢNG NGHIÊM NGẶT:
 
         # 1. Chuẩn bị context text từ các chunks thực tế của tài liệu
         context_str = "\n\n".join([
-            f"[CHUNK_ID: {c.get('chunk_id') or c.get('id')}] (Trang {c.get('page_number') or c.get('pageNumber', '?')})\n{c.get('text') or c.get('textSnippet') or c.get('text_snippet', '')}"
-            for c in chunks
+            f"[CHUNK_ID: {c.get('chunk_id') or c.get('chunkId') or c.get('id') or f'chunk-{i+1}'}] (Trang {c.get('page_number') or c.get('pageNumber', '?')})\n{c.get('text') or c.get('textSnippet') or c.get('text_snippet', '')}"
+            for i, c in enumerate(chunks)
         ])
 
         # 2. Tập hợp danh sách ảnh từ cả tham số images và các chunks đính kèm
@@ -1101,13 +1101,26 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
     ) -> List[Dict[str, Any]]:
         """Bổ sung đầy đủ các trường tương thích kép camelCase và snake_case cho Frontend & Database"""
         normalized = []
-        default_chunk_id = chunks[0].get("chunk_id") or chunks[0].get("id", "chunk-1") if chunks else "chunk-1"
+        raw_default_cid = (
+            chunks[0].get("chunk_id") or chunks[0].get("chunkId") or chunks[0].get("id")
+            if chunks else None
+        )
+        default_chunk_id = (
+            str(raw_default_cid).strip()
+            if raw_default_cid and str(raw_default_cid).strip().lower() not in ("none", "null", "")
+            else "chunk-1"
+        )
         default_page = chunks[0].get("page_number") or chunks[0].get("pageNumber", 1) if chunks else 1
         assigned_image_urls = set()
 
         for idx, q in enumerate(raw_list):
             q_id = f"q-{int(time.time()*1000) % 1000000}-{idx+1}"
-            chunk_id = q.get("source_chunk_id") or q.get("sourceChunkId") or default_chunk_id
+            raw_q_cid = q.get("source_chunk_id") or q.get("sourceChunkId")
+            chunk_id = (
+                str(raw_q_cid).strip()
+                if raw_q_cid and str(raw_q_cid).strip().lower() not in ("none", "null", "")
+                else default_chunk_id
+            )
             page_num = q.get("page_number") or q.get("pageNumber") or default_page
             bloom = q.get("bloom_level") or q.get("bloomLevel") or "Nhận biết"
             correct_id = q.get("correct_answer_id") or q.get("correctAnswerId") or "opt-a"

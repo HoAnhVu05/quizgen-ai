@@ -2749,6 +2749,13 @@
       "selector": "tr[data-doc-id]",
       "file": "src/components/textbook/MyTextbooksTab.tsx"
     },
+    "textbook-my-view-original-item-btn": {
+      "zone": "textbook.my_tab",
+      "label": "Nút Xem file gốc trên dòng giáo trình cá nhân",
+      "type": "dynamic_item",
+      "selector": "button[data-testid^=\"textbook-my-view-original-btn-\"]",
+      "file": "src/components/textbook/MyTextbooksTab.tsx"
+    },
     "textbook-library-search-input": {
       "zone": "textbook.library_tab",
       "label": "Ô tìm kiếm giáo trình trong Thư viện mở",
@@ -2762,6 +2769,13 @@
       "label": "Thẻ giáo trình trong Thư viện (định danh theo data-doc-id)",
       "type": "dynamic_item",
       "selector": "div[data-doc-id][data-testid^=\"textbook-library-card-\"]",
+      "file": "src/components/textbook/LibraryTextbooksTab.tsx"
+    },
+    "textbook-library-view-original-item-btn": {
+      "zone": "textbook.library_tab",
+      "label": "Nút Xem file gốc trên thẻ giáo trình trong Thư viện",
+      "type": "dynamic_item",
+      "selector": "button[data-testid^=\"textbook-library-view-original-btn-\"]",
       "file": "src/components/textbook/LibraryTextbooksTab.tsx"
     },
     "textbook-hod-approve-item-btn": {
@@ -2790,6 +2804,13 @@
       "label": "Nút Đóng ở chân Modal Xem mục lục giáo trình",
       "type": "button",
       "selector": "[data-testid=\"textbook-inspect-footer-close-btn\"]",
+      "file": "src/components/textbook/InspectChunksModal.tsx"
+    },
+    "textbook-inspect-view-original-btn": {
+      "zone": "textbook.inspect_modal",
+      "label": "Nút Xem file gốc (PDF/Word) ở chân Modal Xem trích đoạn RAG",
+      "type": "modal_trigger",
+      "selector": "[data-testid=\"textbook-inspect-view-original-btn\"]",
       "file": "src/components/textbook/InspectChunksModal.tsx"
     },
     "textbook-share-email-modal": {
@@ -3636,13 +3657,6 @@
       "type": "button",
       "selector": "[data-testid=\"aigen-header-preset-quiz15p-btn\"]",
       "file": "src/components/AIGenerationScreen.tsx"
-    },
-    "aigen-config-link-library-btn": {
-      "zone": "generate.main",
-      "label": "Nút mở Thư viện giáo trình để liên kết khi đã chọn sách",
-      "type": "modal_trigger",
-      "selector": "[data-testid=\"aigen-config-link-library-btn\"]",
-      "file": "src/components/aigen/GenerationConfigPanel.tsx"
     },
     "aigen-config-choose-library-btn": {
       "zone": "generate.main",

@@ -1,13 +1,14 @@
 import React from 'react';
-import { BookOpen, X, RefreshCw } from 'lucide-react';
+import { BookOpen, X, RefreshCw, FileText } from 'lucide-react';
 import { TextbookFile } from '../../types';
-import { normalizeVietnameseLegacyFont } from '../../utils/vietnameseFontUtils';
+import { cleanExtractedChunkPreview, normalizeVietnameseLegacyFont } from '../../utils/vietnameseFontUtils';
 
 export interface InspectChunksModalProps {
   inspectingBook: TextbookFile | null;
   onClose: () => void;
   isFetchingChunks: boolean;
   inspectingChunks: string[];
+  onViewOriginal?: (book: TextbookFile) => void;
 }
 
 export const InspectChunksModal: React.FC<InspectChunksModalProps> = ({
@@ -15,6 +16,7 @@ export const InspectChunksModal: React.FC<InspectChunksModalProps> = ({
   onClose,
   isFetchingChunks,
   inspectingChunks,
+  onViewOriginal,
 }) => {
   if (!inspectingBook) return null;
 
@@ -28,8 +30,8 @@ export const InspectChunksModal: React.FC<InspectChunksModalProps> = ({
             </div>
             <div>
               <h3 className="font-bold text-slate-900 text-xs">{normalizeVietnameseLegacyFont(inspectingBook.name)}</h3>
-              <p className="text-[11px] text-slate-500 font-mono">
-                {inspectingBook.totalPages} trang • {inspectingBook.chaptersCount} chương
+              <p className="text-[11px] text-slate-500">
+                {inspectingBook.totalPages} trang • {inspectingBook.chaptersCount} chương • Dữ liệu bóc tách RAG
               </p>
             </div>
           </div>
@@ -43,9 +45,9 @@ export const InspectChunksModal: React.FC<InspectChunksModalProps> = ({
         </div>
 
         <div className="p-5 overflow-y-auto space-y-3 flex-1 bg-white">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              Mục lục &amp; Trích đoạn giáo trình (20 đoạn tiêu biểu)
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              20 đoạn trích văn bản đầu tiên đã bóc tách (không phải bản tóm tắt)
             </span>
             {isFetchingChunks && (
               <span className="text-[11px] text-[#008689] flex items-center space-x-1 font-mono">
@@ -64,14 +66,31 @@ export const InspectChunksModal: React.FC<InspectChunksModalProps> = ({
           {inspectingChunks.map((chunk, idx) => (
             <div
               key={idx}
-              className="p-3 bg-slate-50 border border-slate-100 rounded-xl text-xs text-slate-700 leading-relaxed font-mono"
+              className="p-3 bg-slate-50 border border-slate-100 rounded-xl text-xs text-slate-700 leading-relaxed font-sans whitespace-pre-line break-words"
             >
-              {normalizeVietnameseLegacyFont(chunk)}
+              {cleanExtractedChunkPreview(chunk)}
             </div>
           ))}
         </div>
 
-        <div className="p-4 border-t border-slate-100 bg-slate-50 flex justify-end">
+        <div className="p-4 border-t border-slate-100 bg-slate-50 flex items-center justify-between gap-2">
+          {onViewOriginal ? (
+            <button
+              data-testid="textbook-inspect-view-original-btn"
+              type="button"
+              onClick={() => {
+                const target = inspectingBook;
+                onClose();
+                onViewOriginal(target);
+              }}
+              className="px-4 py-2 bg-[#e0f7fa] hover:bg-[#b2ebf2] text-[#008689] border border-[#008689]/30 rounded-xl text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              <span>Xem file gốc (PDF/Word)</span>
+            </button>
+          ) : (
+            <div />
+          )}
           <button
             data-testid="textbook-inspect-footer-close-btn"
             onClick={onClose}

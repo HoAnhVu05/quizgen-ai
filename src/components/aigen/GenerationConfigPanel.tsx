@@ -19,6 +19,7 @@ interface GenerationConfigPanelProps {
   selectedBook: string;
   selectedBooks?: string[];
   selectedDocument: DocumentItem | null;
+  isLoadingDocuments?: boolean;
   sharedDocuments: DocumentItem[];
   myDocuments: DocumentItem[];
   chaptersList: string[];
@@ -55,6 +56,7 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
   selectedBook,
   selectedBooks = [],
   selectedDocument,
+  isLoadingDocuments = false,
   sharedDocuments,
   myDocuments,
   chaptersList,
@@ -91,24 +93,8 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
               <BookOpen className="w-3.5 h-3.5 text-[#008689]" />
-              1. Giáo trình & Chương mục
+              1. Giáo trình &amp; Chương mục
             </h2>
-            {selectedBook && (
-              <button
-                data-testid="aigen-config-link-library-btn"
-                type="button"
-                onClick={() => {
-                  onOpenLibraryModal(
-                    myDocuments.some((d) => d.id === selectedBook) ? 'my' : 'shared'
-                  );
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-[#008689] bg-[#e0f7fa] hover:bg-[#b2ebf2] border border-[#008689]/30 rounded-xl transition-all shadow-2xs cursor-pointer"
-                title="Liên kết và mở Thư viện giáo trình"
-              >
-                <Library className="w-3.5 h-3.5" />
-                Liên kết Thư viện
-              </button>
-            )}
           </div>
 
           {!selectedBook ? (
@@ -157,7 +143,7 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <h3 className="text-sm font-extrabold text-slate-900 truncate">
-                        {selectedDocument?.name || selectedBook}
+                        {selectedDocument?.name || (isLoadingDocuments ? 'Đang đồng bộ giáo trình...' : 'Đang nạp thông tin giáo trình...')}
                       </h3>
                       <span
                         className={`px-2 py-0.5 rounded text-[10px] font-bold ${
@@ -235,7 +221,7 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
                           data-doc-id={bId}
                           className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-semibold bg-white border border-teal-200 text-teal-800 shadow-2xs"
                         >
-                          <span className="max-w-[180px] truncate">{doc?.name || bId}</span>
+                          <span className="max-w-[180px] truncate">{doc?.name || (isLoadingDocuments ? 'Đang tải...' : 'Giáo trình đã chọn')}</span>
                           {onRemoveBook && selectedBooks.length > 1 && (
                             <button
                               data-testid={`aigen-config-remove-book-${bId}-btn`}
