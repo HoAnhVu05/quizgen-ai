@@ -168,6 +168,7 @@ export const ForumEditPostModal: React.FC<ForumEditPostModalProps> = ({
 
   return (
     <div
+      data-testid="forum-edit-modal"
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-xs animate-fadeIn"
       onClick={onClose}
     >
@@ -198,6 +199,7 @@ export const ForumEditPostModal: React.FC<ForumEditPostModalProps> = ({
             <label className="block font-semibold text-slate-700 mb-1">Tiêu đề:</label>
             <input
               type="text"
+              data-testid="forum-edit-title-input"
               value={editTitle}
               onChange={(e) => setEditTitle(e.target.value)}
               placeholder="Tiêu đề thảo luận..."
@@ -273,6 +275,7 @@ export const ForumEditPostModal: React.FC<ForumEditPostModalProps> = ({
             <label className="block font-semibold text-slate-700 mb-1">Nội dung:</label>
             <textarea
               rows={4}
+              data-testid="forum-edit-content-input"
               value={editContent}
               onChange={(e) => setEditContent(e.target.value)}
               placeholder="Nhập nội dung chia sẻ..."
@@ -419,6 +422,7 @@ export const ForumEditPostModal: React.FC<ForumEditPostModalProps> = ({
           </button>
           <button
             type="button"
+            data-testid="forum-edit-save-btn"
             onClick={handleSave}
             disabled={isEditUploadingFile}
             className="px-4 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-semibold rounded-lg shadow-2xs cursor-pointer"

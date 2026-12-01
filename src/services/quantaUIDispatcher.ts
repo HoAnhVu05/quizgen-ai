@@ -202,7 +202,8 @@ class QuantaUIDispatcher {
     this.notifyExecuting(true, action.label || `Đang thực hiện ${action.type}...`);
     try {
       for (const handler of Array.from(handlers)) {
-        await handler(action.payload);
+        const res = await handler(action.payload);
+        if (res === false) return false;
       }
       return true;
     } catch (err) {

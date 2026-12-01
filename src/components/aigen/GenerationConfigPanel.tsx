@@ -544,6 +544,8 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
           />
 
           <button
+            data-action="generate-exam"
+            data-testid="generate-exam-start-btn"
             onClick={onStartGenerate}
             disabled={
               isGenerating || totalQuestions === 0 || selectedChapters.length === 0 || !selectedBook

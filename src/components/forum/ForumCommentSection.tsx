@@ -163,6 +163,7 @@ export const ForumCommentSection: React.FC<ForumCommentSectionProps> = ({
         />
         <input
           type="text"
+          data-testid="forum-comment-input"
           value={replyDraft}
           onChange={(e) => onChangeReplyDraft(e.target.value)}
           onKeyDown={(e) => {
@@ -176,6 +177,7 @@ export const ForumCommentSection: React.FC<ForumCommentSectionProps> = ({
         />
         <button
           type="button"
+          data-testid="forum-comment-submit-btn"
           onClick={onAddComment}
           disabled={!replyDraft.trim()}
           className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white text-xs font-semibold rounded-lg shadow-2xs transition-colors flex items-center gap-1 cursor-pointer"

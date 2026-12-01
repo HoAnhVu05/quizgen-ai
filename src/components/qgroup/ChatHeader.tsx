@@ -157,6 +157,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 sm:gap-2">
             <h3
+              data-testid="chat-header-title"
               onClick={() => {
                 if (isDirectChat) {
                   onOpenProfile(activeInfo.partnerEmail || null, activeInfo.displayName);
@@ -229,6 +230,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
         {!isDirectChat && (
           <button
             type="button"
+            data-testid="qgroup-header-add-member-btn"
             onClick={onOpenDirectAddMember}
             className="px-2 sm:px-3 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 text-[#008689] text-xs font-semibold flex items-center gap-1.5 transition-colors border border-teal-200/60"
             title="Thêm thành viên trực tiếp vào kênh"
@@ -241,6 +243,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
         {/* Huddle Button - Nổi bật rõ ràng trên cả Mobile và Desktop */}
         <button
           type="button"
+          data-testid="qgroup-header-huddle-btn"
           onClick={onOpenHuddle}
           className={`flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-bold shrink-0 transition-all cursor-pointer shadow-xs ${
             isHuddleActive
@@ -267,6 +270,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
         {/* Notifications */}
         <button
           type="button"
+          data-testid="qgroup-header-mute-btn"
           onClick={() => onToggleMute(activeGroup)}
           className="p-1.5 sm:p-2 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors"
           title={activeGroup.muted ? 'Bật thông báo' : 'Tắt thông báo'}

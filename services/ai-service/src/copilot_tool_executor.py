@@ -19,6 +19,7 @@ try:
         save_questions_docx_file,
         slugify_vietnamese_filename,
     )
+    from .copilot_context_broker import validate_virtual_hands_call
 except ImportError:
     from src.copilot_media import (
         CHAT_EXPORTS_DIR,
@@ -26,6 +27,7 @@ except ImportError:
         save_questions_docx_file,
         slugify_vietnamese_filename,
     )
+    from src.copilot_context_broker import validate_virtual_hands_call
 
 SERVICES_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
 DOCS_DB = os.path.join(SERVICES_ROOT, "document-service/data/documents.db")
@@ -696,6 +698,16 @@ async def execute_copilot_tool(
             payload = args.get("payload") or {}
             if not isinstance(payload, dict):
                 payload = {}
+
+            validation_err = validate_virtual_hands_call(
+                action_type=action_type,
+                target_name=target_name,
+                payload=payload,
+                user_message=user_message,
+                ctx=context,
+            )
+            if validation_err:
+                return {"result": validation_err, "action": None, "rag_sources": []}
 
             action_data = {
                 "targetScreen": target_screen,

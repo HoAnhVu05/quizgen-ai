@@ -6,6 +6,8 @@
  */
 import { QuantaDOMOperator } from './quantaDOMOperator';
 import { quantaUIDispatcher } from './quantaUIDispatcher';
+import { QuantaTreeRunner, TreeExecOptions } from './quantaTreeRunner';
+import { QuantaNetworkMonitor } from './quantaNetworkMonitor';
 
 export type StepStatus = 'pending' | 'running' | 'done' | 'failed';
 
@@ -23,26 +25,22 @@ export class QuantaWorkflowRegistry {
   }
 
   /**
-   * KỊCH BẢN 1: HỦY KẾT BẠN (Unfriend Macro)
-   * Context-Aware: Nếu đang trong phòng chat với targetName thì bỏ qua bước tìm hội thoại
+   * KỊCH BẢN 1: HỦY KẾT BẠN (Unfriend Macro - Dùng Cây Địa Chỉ & Scoped Sidebar, 0% bấm nhầm TopHeader)
    */
   public static async executeUnfriend(
     targetName: string,
-    onUpdate?: WorkflowStepCallback
+    onUpdate?: WorkflowStepCallback,
+    targetGroupId?: string
   ): Promise<boolean> {
     const cleanTarget = (targetName || '').trim();
-    // Kiểm tra xem người dùng có ĐANG ở ngay trong cuộc trò chuyện với targetName hay không
-    let isAlreadyInChat = false;
-    const headerTitleEl = document.querySelector<HTMLElement>('h3.text-sm, [data-testid="chat-header-title"], .chat-header h3');
-    if (headerTitleEl) {
-      const headerText = (headerTitleEl.innerText || '').trim();
-      if (
-        headerText.toLowerCase().includes(cleanTarget.toLowerCase()) ||
-        QuantaDOMOperator.matchTokenSet(cleanTarget, headerText).matched
-      ) {
-        isAlreadyInChat = true;
-      }
-    }
+    const headerTitleEl = document.querySelector<HTMLElement>('[data-testid="chat-header-title"], h3.text-sm');
+    const isAlreadyInChat = !!(
+      headerTitleEl &&
+      QuantaDOMOperator.isVisible(headerTitleEl) &&
+      (cleanTarget
+        ? QuantaDOMOperator.matchTokenSet(cleanTarget, headerTitleEl.innerText || '').matched
+        : false)
+    );
 
     const steps: WorkflowLiveStep[] = isAlreadyInChat
       ? [
@@ -51,109 +49,81 @@ export class QuantaWorkflowRegistry {
           { id: '3', label: 'Bấm nút đỏ xác nhận trên Modal', status: 'pending' },
         ]
       : [
-          { id: '1', label: `Tìm và mở hội thoại với "${cleanTarget}"`, status: 'running' },
+          { id: '1', label: `Mở hội thoại với "${cleanTarget}" trong Q-Group`, status: 'running' },
           { id: '2', label: 'Bấm nút Menu 3 chấm trên thanh tiêu đề', status: 'pending' },
           { id: '3', label: 'Chọn lệnh "Hủy kết bạn" trong menu', status: 'pending' },
           { id: '4', label: 'Bấm nút đỏ xác nhận trên Modal', status: 'pending' },
         ];
     onUpdate?.([...steps]);
 
+    const makeOpts = (stepIdx: number): TreeExecOptions => ({
+      targetGroupId,
+      targetGroupName: cleanTarget,
+      onStatus: (msg) => {
+        steps[stepIdx].label = msg;
+        onUpdate?.([...steps]);
+      },
+    });
+
     try {
       if (!isAlreadyInChat) {
-        // 1. Tìm và click người bạn trong danh sách (chờ đến 6s để dữ liệu sidebar tải xong)
-        const friendEl = await QuantaDOMOperator.waitForElement(cleanTarget, { timeoutMs: 6000 });
-        if (!friendEl) {
+        // Đảm bảo đã ở Q-Group Sidebar và mở đúng dòng bạn bè (tuyệt đối không chạm TopHeader)
+        const chatReady = await QuantaTreeRunner.ensureZoneOpen('qgroup.chat_header', makeOpts(0));
+        if (!chatReady.ok) {
+          steps[0].label = chatReady.error || steps[0].label;
           steps[0].status = 'failed';
           onUpdate?.([...steps]);
           return false;
         }
-        await QuantaDOMOperator.click(friendEl);
         steps[0].status = 'done';
         steps[1].status = 'running';
         onUpdate?.([...steps]);
-
-        // Đảm bảo Header chat của người bạn đó đã mount thành công 100% vào DOM trước khi sang Bước 2
-        await QuantaDOMOperator.waitForElement(
-          'header [data-testid="chat-header-menu"], [data-testid="chat-header-menu"]',
-          { timeoutMs: 3000 }
-        );
-        await new Promise((r) => setTimeout(r, Math.max(300, this.getStepDelay(350))));
+        await new Promise((r) => setTimeout(r, this.getStepDelay(250)));
       }
 
       const menuStepIdx = isAlreadyInChat ? 0 : 1;
       const unfriendItemStepIdx = isAlreadyInChat ? 1 : 2;
       const confirmStepIdx = isAlreadyInChat ? 2 : 3;
 
-      // Click menu 3 chấm ở thanh header (chỉ dùng selector tường minh của Header, triệt tiêu Selector Hijack)
-      const menuBtn = await QuantaDOMOperator.waitForElement(
-        'header [data-testid="chat-header-menu"], [data-testid="chat-header-menu"], div.border-b [data-testid="chat-header-menu"]',
-        { timeoutMs: 3500 }
-      );
-      if (menuBtn) {
-        await QuantaDOMOperator.click(menuBtn);
-      } else {
-        // Fallback: tìm icon MoreVertical trong Header
-        const anyMenu = document.querySelector<HTMLElement>('header button:has(svg), .chat-header button:has(svg), div.border-b button:has(svg)');
-        if (anyMenu) await QuantaDOMOperator.click(anyMenu);
+      const menuRes = await QuantaTreeRunner.clickAddress('chat-header-menu', makeOpts(menuStepIdx));
+      if (!menuRes.ok) {
+        steps[menuStepIdx].label = menuRes.error || steps[menuStepIdx].label;
+        steps[menuStepIdx].status = 'failed';
+        onUpdate?.([...steps]);
+        return false;
       }
-
-      await new Promise((r) => setTimeout(r, Math.max(250, this.getStepDelay(300))));
-
-      // Kiểm tra an toàn: nếu menu chưa mở (dropdown chưa xuất hiện) thì retry toggle lại 1 lần
-      const menuWrapper = menuBtn?.closest('.relative') || menuBtn?.parentElement;
-      const isDropdownOpen = !!(
-        menuWrapper?.querySelector('div[class*="shadow"]') ||
-        document.querySelector('[data-action="unfriend"]') ||
-        document.querySelector('div.animate-fadeIn')
-      );
-      if (!isDropdownOpen) {
-        const retryBtn = document.querySelector<HTMLElement>(
-          'header [data-testid="chat-header-menu"], [data-testid="chat-header-menu"], div.border-b [data-testid="chat-header-menu"]'
-        );
-        if (retryBtn) {
-          await QuantaDOMOperator.click(retryBtn);
-          await new Promise((r) => setTimeout(r, Math.max(250, this.getStepDelay(300))));
-        }
-      }
-
       steps[menuStepIdx].status = 'done';
       steps[unfriendItemStepIdx].status = 'running';
       onUpdate?.([...steps]);
 
-      await new Promise((r) => setTimeout(r, this.getStepDelay(300)));
+      await new Promise((r) => setTimeout(r, this.getStepDelay(220)));
 
-      // Click "Hủy kết bạn" trong menu thả xuống
-      const unfriendMenuItem = await QuantaDOMOperator.waitForElement(
-        '[data-action="unfriend"], [data-testid="chat-header-unfriend-btn"], Hủy kết bạn',
-        { timeoutMs: 3000 }
+      const unfriendRes = await QuantaTreeRunner.clickAddress(
+        'chat-header-unfriend-btn',
+        makeOpts(unfriendItemStepIdx)
       );
-      if (!unfriendMenuItem) {
+      if (!unfriendRes.ok) {
+        steps[unfriendItemStepIdx].label = unfriendRes.error || steps[unfriendItemStepIdx].label;
         steps[unfriendItemStepIdx].status = 'failed';
         onUpdate?.([...steps]);
         return false;
       }
-      await QuantaDOMOperator.click(unfriendMenuItem);
       steps[unfriendItemStepIdx].status = 'done';
       steps[confirmStepIdx].status = 'running';
       onUpdate?.([...steps]);
 
-      await new Promise((r) => setTimeout(r, this.getStepDelay(400)));
+      await new Promise((r) => setTimeout(r, this.getStepDelay(250)));
 
-      // Bấm nút đỏ "Hủy kết bạn" trên Modal nổi (preferModal: true)
-      const modalConfirmBtn = await QuantaDOMOperator.waitForElement(
-        '[data-testid="confirm-modal-btn"], Hủy kết bạn, Xác nhận',
-        { timeoutMs: 4000, preferModal: true }
-      );
-      if (modalConfirmBtn) {
-        await QuantaDOMOperator.click(modalConfirmBtn);
-        steps[confirmStepIdx].status = 'done';
+      const confirmRes = await QuantaTreeRunner.clickAddress('confirm-modal-btn', makeOpts(confirmStepIdx));
+      if (!confirmRes.ok) {
+        steps[confirmStepIdx].label = confirmRes.error || steps[confirmStepIdx].label;
+        steps[confirmStepIdx].status = 'failed';
         onUpdate?.([...steps]);
-        return true;
+        return false;
       }
-
-      steps[confirmStepIdx].status = 'failed';
+      steps[confirmStepIdx].status = 'done';
       onUpdate?.([...steps]);
-      return false;
+      return true;
     } catch (err) {
       console.error('[QuantaWorkflowRegistry] Lỗi Unfriend:', err);
       return false;
@@ -161,117 +131,95 @@ export class QuantaWorkflowRegistry {
   }
 
   /**
-   * KỊCH BẢN: RỜI KHỎI NHÓM Q-GROUP (Leave Group Macro)
-   * Context-Aware: Nếu đang ở ngay trong nhóm cần rời thì bỏ qua bước chuyển màn hình và tìm nhóm!
+   * KỊCH BẢN: RỜI KHỎI NHÓM Q-GROUP (Leave Group Macro - Dùng Cây Địa Chỉ)
    */
   public static async executeLeaveGroup(
     groupName?: string,
-    onUpdate?: WorkflowStepCallback
+    onUpdate?: WorkflowStepCallback,
+    targetGroupId?: string
   ): Promise<boolean> {
     const cleanGroupName = (groupName || '').trim();
-    const headerTitleEl = document.querySelector<HTMLElement>('h3.text-sm, [data-testid="chat-header-title"], .chat-header h3');
-    const currentChatText = headerTitleEl ? (headerTitleEl.innerText || '').toLowerCase() : '';
-
+    const headerTitleEl = document.querySelector<HTMLElement>('[data-testid="chat-header-title"], h3.text-sm');
     const isAlreadyInTargetGroup = !!(
       headerTitleEl &&
-      (!cleanGroupName || currentChatText.includes(cleanGroupName.toLowerCase()))
+      QuantaDOMOperator.isVisible(headerTitleEl) &&
+      (!cleanGroupName ||
+        QuantaDOMOperator.matchTokenSet(cleanGroupName, headerTitleEl.innerText || '').matched)
     );
 
-    let steps: WorkflowLiveStep[];
-    let currentIdx = 0;
-
-    if (isAlreadyInTargetGroup) {
-      steps = [
-        { id: '1', label: 'Bấm nút Menu 3 chấm trên thanh tiêu đề', status: 'running' },
-        { id: '2', label: 'Chọn lệnh "Rời khỏi kênh/nhóm" trong menu', status: 'pending' },
-        { id: '3', label: 'Bấm nút xác nhận Rời nhóm trên Modal', status: 'pending' },
-      ];
-    } else {
-      steps = [
-        { id: '1', label: 'Mở không gian học thuật Q-Group', status: 'running' },
-        { id: '2', label: cleanGroupName ? `Tìm và mở nhóm "${cleanGroupName}"` : 'Chọn nhóm cần rời', status: 'pending' },
-        { id: '3', label: 'Bấm nút Menu 3 chấm trên thanh tiêu đề', status: 'pending' },
-        { id: '4', label: 'Chọn lệnh "Rời khỏi kênh/nhóm" trong menu', status: 'pending' },
-        { id: '5', label: 'Bấm nút xác nhận Rời nhóm trên Modal', status: 'pending' },
-      ];
-    }
+    const steps: WorkflowLiveStep[] = isAlreadyInTargetGroup
+      ? [
+          { id: '1', label: 'Bấm nút Menu 3 chấm trên thanh tiêu đề', status: 'running' },
+          { id: '2', label: 'Chọn lệnh "Rời khỏi nhóm" trong menu', status: 'pending' },
+          { id: '3', label: 'Bấm nút xác nhận Rời nhóm trên Modal', status: 'pending' },
+        ]
+      : [
+          { id: '1', label: cleanGroupName ? `Mở nhóm "${cleanGroupName}" trong Q-Group` : 'Mở nhóm trong Q-Group', status: 'running' },
+          { id: '2', label: 'Bấm nút Menu 3 chấm trên thanh tiêu đề', status: 'pending' },
+          { id: '3', label: 'Chọn lệnh "Rời khỏi nhóm" trong menu', status: 'pending' },
+          { id: '4', label: 'Bấm nút xác nhận Rời nhóm trên Modal', status: 'pending' },
+        ];
     onUpdate?.([...steps]);
 
+    const makeOpts = (stepIdx: number): TreeExecOptions => ({
+      targetGroupId,
+      targetGroupName: cleanGroupName,
+      onStatus: (msg) => {
+        steps[stepIdx].label = msg;
+        onUpdate?.([...steps]);
+      },
+    });
+
     try {
+      let currentIdx = 0;
       if (!isAlreadyInTargetGroup) {
-        await quantaUIDispatcher.dispatch({ type: 'NAVIGATE_SCREEN', payload: { screen: 'qgroup' } });
-        steps[currentIdx].status = 'done';
-        currentIdx++;
-        steps[currentIdx].status = 'running';
-        onUpdate?.([...steps]);
-        await new Promise((r) => setTimeout(r, this.getStepDelay(400)));
-
-        if (cleanGroupName) {
-          const groupEl = await QuantaDOMOperator.waitForElement(cleanGroupName, { timeoutMs: 5000 });
-          if (!groupEl) {
-            steps[currentIdx].status = 'failed';
-            onUpdate?.([...steps]);
-            return false;
-          }
-          await QuantaDOMOperator.click(groupEl);
+        const ready = await QuantaTreeRunner.ensureZoneOpen('qgroup.chat_header', makeOpts(0));
+        if (!ready.ok) {
+          steps[0].label = ready.error || steps[0].label;
+          steps[0].status = 'failed';
+          onUpdate?.([...steps]);
+          return false;
         }
-        steps[currentIdx].status = 'done';
-        currentIdx++;
+        steps[0].status = 'done';
+        currentIdx = 1;
         steps[currentIdx].status = 'running';
         onUpdate?.([...steps]);
-        await new Promise((r) => setTimeout(r, this.getStepDelay(350)));
       }
 
-      // Bấm menu 3 chấm ở thanh header
-      const menuBtn = await QuantaDOMOperator.waitForElement(
-        'header [data-testid="chat-header-menu"], [data-testid="chat-header-menu"], div.border-b [data-testid="chat-header-menu"]',
-        { timeoutMs: 3500 }
-      );
-      if (menuBtn) {
-        await QuantaDOMOperator.click(menuBtn);
-      } else {
-        const anyMenu = document.querySelector<HTMLElement>('header button:has(svg), .chat-header button:has(svg), div.border-b button:has(svg)');
-        if (anyMenu) await QuantaDOMOperator.click(anyMenu);
-      }
-      steps[currentIdx].status = 'done';
-      currentIdx++;
-      steps[currentIdx].status = 'running';
-      onUpdate?.([...steps]);
-
-      await new Promise((r) => setTimeout(r, this.getStepDelay(300)));
-
-      // Chọn "Rời khỏi kênh" hoặc "Rời khỏi nhóm"
-      const leaveMenuItem = await QuantaDOMOperator.waitForElement(
-        '[data-action="leave-group"], [data-testid="chat-header-leave-btn"], Rời khỏi kênh, Rời khỏi nhóm, Rời nhóm',
-        { timeoutMs: 3000 }
-      );
-      if (!leaveMenuItem) {
+      const menuRes = await QuantaTreeRunner.clickAddress('chat-header-menu', makeOpts(currentIdx));
+      if (!menuRes.ok) {
+        steps[currentIdx].label = menuRes.error || steps[currentIdx].label;
         steps[currentIdx].status = 'failed';
         onUpdate?.([...steps]);
         return false;
       }
-      await QuantaDOMOperator.click(leaveMenuItem);
       steps[currentIdx].status = 'done';
       currentIdx++;
       steps[currentIdx].status = 'running';
       onUpdate?.([...steps]);
 
-      await new Promise((r) => setTimeout(r, this.getStepDelay(400)));
-
-      // Xác nhận trên ConfirmModal
-      const confirmBtn = await QuantaDOMOperator.waitForElement(
-        '[data-testid="confirm-modal-btn"], Rời khỏi kênh, Rời khỏi nhóm, Rời nhóm, Đồng ý, Xác nhận',
-        { preferModal: true, timeoutMs: 4000 }
-      );
-      if (confirmBtn) {
-        await QuantaDOMOperator.click(confirmBtn);
-        steps[currentIdx].status = 'done';
+      const leaveRes = await QuantaTreeRunner.clickAddress('chat-header-leave-btn', makeOpts(currentIdx));
+      if (!leaveRes.ok) {
+        steps[currentIdx].label = leaveRes.error || steps[currentIdx].label;
+        steps[currentIdx].status = 'failed';
         onUpdate?.([...steps]);
-        return true;
+        return false;
       }
-      steps[currentIdx].status = 'failed';
+      steps[currentIdx].status = 'done';
+      currentIdx++;
+      steps[currentIdx].status = 'running';
       onUpdate?.([...steps]);
-      return false;
+
+      const confirmRes = await QuantaTreeRunner.clickAddress('confirm-modal-btn', makeOpts(currentIdx));
+      if (!confirmRes.ok) {
+        steps[currentIdx].label = confirmRes.error || steps[currentIdx].label;
+        steps[currentIdx].status = 'failed';
+        onUpdate?.([...steps]);
+        return false;
+      }
+      steps[currentIdx].status = 'done';
+      onUpdate?.([...steps]);
+      return true;
     } catch (err) {
       console.error('[QuantaWorkflowRegistry] Lỗi Leave Group:', err);
       return false;
@@ -279,51 +227,65 @@ export class QuantaWorkflowRegistry {
   }
 
   /**
-   * KỊCH BẢN 2: GỌI ĐIỆN / HUDDLE Q-GROUP (Huddle Call Macro)
-   * Context-Aware: Nếu đang trong phòng chat với targetName thì bỏ qua bước tìm hội thoại
+   * KỊCH BẢN 2: GỌI ĐIỆN / HUDDLE Q-GROUP (Dùng Cây Địa Chỉ & data-testid="qgroup-header-huddle-btn")
    */
   public static async executeHuddleCall(
     targetName: string,
-    onUpdate?: WorkflowStepCallback
+    onUpdate?: WorkflowStepCallback,
+    targetGroupId?: string
   ): Promise<boolean> {
-    const headerTitleEl = document.querySelector<HTMLElement>('h3.text-sm, [data-testid="chat-header-title"], .chat-header h3');
-    const isAlreadyInChat = !!(headerTitleEl && (headerTitleEl.innerText || '').toLowerCase().includes(targetName.toLowerCase()));
+    const cleanTarget = (targetName || '').trim();
+    const headerTitleEl = document.querySelector<HTMLElement>('[data-testid="chat-header-title"], h3.text-sm');
+    const isAlreadyInChat = !!(
+      headerTitleEl &&
+      QuantaDOMOperator.isVisible(headerTitleEl) &&
+      (!cleanTarget ||
+        QuantaDOMOperator.matchTokenSet(cleanTarget, headerTitleEl.innerText || '').matched)
+    );
 
     const steps: WorkflowLiveStep[] = isAlreadyInChat
-      ? [{ id: '1', label: 'Bấm nút Bắt đầu Huddle / Cuộc gọi', status: 'running' }]
+      ? [{ id: '1', label: 'Bấm nút Bắt đầu đàm thoại Huddle', status: 'running' }]
       : [
-          { id: '1', label: `Mở cuộc trò chuyện với "${targetName}"`, status: 'running' },
-          { id: '2', label: 'Bấm nút Bắt đầu Huddle / Cuộc gọi', status: 'pending' },
+          { id: '1', label: `Mở cuộc trò chuyện với "${cleanTarget}"`, status: 'running' },
+          { id: '2', label: 'Bấm nút Bắt đầu đàm thoại Huddle', status: 'pending' },
         ];
     onUpdate?.([...steps]);
 
-    try {
-      if (!isAlreadyInChat) {
-        const friendEl = await QuantaDOMOperator.waitForElement(targetName, { timeoutMs: 3000 });
-        if (friendEl) {
-          await QuantaDOMOperator.click(friendEl);
-          steps[0].status = 'done';
-          steps[1].status = 'running';
-          onUpdate?.([...steps]);
-        }
-        await new Promise((r) => setTimeout(r, this.getStepDelay(350)));
-      }
-
-      const huddleStepIdx = isAlreadyInChat ? 0 : 1;
-      const huddleBtn = await QuantaDOMOperator.waitForElement(
-        '[data-testid="huddle-btn"], button[title*="Huddle"], button[title*="thảo luận"]',
-        { timeoutMs: 3000 }
-      );
-      if (huddleBtn) {
-        await QuantaDOMOperator.click(huddleBtn);
-        steps[huddleStepIdx].status = 'done';
+    const makeOpts = (stepIdx: number): TreeExecOptions => ({
+      targetGroupId,
+      targetGroupName: cleanTarget,
+      onStatus: (msg) => {
+        steps[stepIdx].label = msg;
         onUpdate?.([...steps]);
-        return true;
+      },
+    });
+
+    try {
+      let huddleIdx = 0;
+      if (!isAlreadyInChat) {
+        const ready = await QuantaTreeRunner.ensureZoneOpen('qgroup.chat_header', makeOpts(0));
+        if (!ready.ok) {
+          steps[0].label = ready.error || steps[0].label;
+          steps[0].status = 'failed';
+          onUpdate?.([...steps]);
+          return false;
+        }
+        steps[0].status = 'done';
+        huddleIdx = 1;
+        steps[1].status = 'running';
+        onUpdate?.([...steps]);
       }
 
-      steps[huddleStepIdx].status = 'failed';
+      const huddleRes = await QuantaTreeRunner.clickAddress('qgroup-header-huddle-btn', makeOpts(huddleIdx));
+      if (!huddleRes.ok) {
+        steps[huddleIdx].label = huddleRes.error || steps[huddleIdx].label;
+        steps[huddleIdx].status = 'failed';
+        onUpdate?.([...steps]);
+        return false;
+      }
+      steps[huddleIdx].status = 'done';
       onUpdate?.([...steps]);
-      return false;
+      return true;
     } catch (err) {
       console.error('[QuantaWorkflowRegistry] Lỗi Huddle:', err);
       return false;
@@ -607,7 +569,7 @@ export class QuantaWorkflowRegistry {
     onUpdate?: WorkflowStepCallback
   ): Promise<boolean> {
     const isAlreadyAtStep2 = !!(
-      document.querySelector('button[title*="sinh đề"], [data-step="2"]') ||
+      document.querySelector('[data-testid="generate-exam-start-btn"], button[title*="sinh đề"], [data-step="2"]') ||
       QuantaDOMOperator.findInteractiveElement('Bắt đầu sinh đề, Sinh đề AI, ⚡ Bắt đầu sinh đề AI')
     );
 
@@ -663,7 +625,7 @@ export class QuantaWorkflowRegistry {
       await new Promise((r) => setTimeout(r, this.getStepDelay(350)));
 
       const generateBtn = await QuantaDOMOperator.waitForElement(
-        'button[title*="sinh đề"], [data-action="generate-exam"], ⚡ Bắt đầu sinh đề AI, Bắt đầu sinh đề, Sinh đề AI',
+        '[data-testid="generate-exam-start-btn"], [data-action="generate-exam"], button[title*="sinh đề"], ⚡ Bắt đầu sinh đề AI, Bắt đầu sinh đề, Sinh đề AI',
         { timeoutMs: 3500 }
       );
       if (generateBtn) {

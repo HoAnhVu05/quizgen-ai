@@ -166,6 +166,7 @@ export const ForumPostCard: React.FC<ForumPostCardProps> = ({
             >
               <button
                 type="button"
+                data-testid="forum-post-edit-btn"
                 onClick={onStartEdit}
                 className="w-full px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
               >
@@ -175,6 +176,7 @@ export const ForumPostCard: React.FC<ForumPostCardProps> = ({
 
               <button
                 type="button"
+                data-testid="forum-menu-share-btn"
                 onClick={onOpenShareModal}
                 className="w-full px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
               >
@@ -318,6 +320,7 @@ export const ForumPostCard: React.FC<ForumPostCardProps> = ({
         <div className="flex items-center gap-3">
           <button
             type="button"
+            data-testid="forum-post-like-btn"
             onClick={onToggleLike}
             className={`flex items-center gap-1 font-semibold transition-colors cursor-pointer ${
               post.hasLiked ? 'text-blue-600' : 'hover:text-slate-900'
@@ -330,6 +333,7 @@ export const ForumPostCard: React.FC<ForumPostCardProps> = ({
           {/* Expand / Collapse Comments Trigger Button */}
           <button
             type="button"
+            data-testid="forum-post-comment-toggle-btn"
             onClick={onToggleComments}
             className="flex items-center gap-1 font-semibold hover:text-slate-900 transition-colors cursor-pointer"
           >
@@ -356,6 +360,7 @@ export const ForumPostCard: React.FC<ForumPostCardProps> = ({
 
           <button
             type="button"
+            data-testid="forum-post-share-btn"
             onClick={onOpenShareModal}
             className="text-slate-400 hover:text-slate-700 font-medium flex items-center gap-1 transition-colors cursor-pointer"
           >

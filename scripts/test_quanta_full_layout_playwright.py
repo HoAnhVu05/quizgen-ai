@@ -1,0 +1,400 @@
+# -*- coding: utf-8 -*-
+"""
+Full-Layout Real Chromium Integration Test (Playwright + Real Bundled TypeScript Modules)
+Kiểm chứng TRỰC TIẾP trên engine trình duyệt Chromium thật với toàn bộ layout:
+- TopHeader có nút "Hiệu ứng: Bật" (`topheader-particle-toggle-btn`) -> Xác minh KHÔNG BAO GIỜ cướp click của bạn "Hiệu"!
+- Sidebar có `sidebar-profile-btn`, `nav-forum-btn`, `nav-qgroup-btn`
+- Q-Group có ĐỦ 2 bạn tên Hiệu (`dm-1795750080541` Hiệu Huỳnh Hồ Hiệu & `dm-1795576259691` Hieu Huynh)
+  + Kiểm tra `executeUnfriend` (Visual Mode + Direct Mode), `executeHuddleCall`
+- Forum có bài viết cũ -> Kiểm tra `executeEditPost` (chế độ append giữ nguyên 4 khổ thơ cũ + nối khổ 5),
+  `executeLikeAndComment`, `executeSharePost` (chọn đúng Hiệu), `executeOpenProfile`
+- Kiểm tra `QuantaNetworkMonitor`: phần tử render chậm 2.3s trong lúc API đang pending -> Live Card nhận cảnh báo mạng chậm + vẫn bấm thành công khi element xuất hiện!
+"""
+
+import os
+import subprocess
+import sys
+import tempfile
+from playwright.sync_api import sync_playwright
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+
+
+def bundle_frontend_modules() -> str:
+    tmp_entry = os.path.join(ROOT, "scripts", "_tmp_quanta_harness_entry.ts")
+    tmp_out = os.path.join(ROOT, "scripts", "_tmp_quanta_harness_bundle.js")
+    entry_code = """
+import { QuantaDOMOperator } from '../src/services/quantaDOMOperator';
+import { QuantaTreeRunner } from '../src/services/quantaTreeRunner';
+import { QuantaWorkflowRegistry } from '../src/services/quantaWorkflowRegistry';
+import { QuantaForumWorkflows } from '../src/services/quantaForumWorkflows';
+import { QuantaDirectExecutor } from '../src/services/quantaDirectExecutor';
+import { quantaUIDispatcher } from '../src/services/quantaUIDispatcher';
+import { executeVirtualHandActions } from '../src/components/copilot/copilotUIDriver';
+
+(window as any).QuantaTestHarness = {
+  QuantaDOMOperator,
+  QuantaTreeRunner,
+  QuantaWorkflowRegistry,
+  QuantaForumWorkflows,
+  QuantaDirectExecutor,
+  quantaUIDispatcher,
+  executeVirtualHandActions,
+};
+"""
+    with open(tmp_entry, "w", encoding="utf-8") as f:
+        f.write(entry_code)
+
+    cmd = [
+        "node",
+        "-e",
+        (
+            "const esbuild = require('esbuild');"
+            f"esbuild.buildSync({{ entryPoints: [{tmp_entry!r}], bundle: true, platform: 'browser', format: 'iife', outfile: {tmp_out!r} }});"
+        ),
+    ]
+    res = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+    if res.returncode != 0:
+        raise RuntimeError(f"esbuild failed:\n{res.stderr}\n{res.stdout}")
+    return tmp_entry, tmp_out
+
+
+FULL_APP_HTML = """<!DOCTYPE html>
+<html lang="vi">
+<head><meta charset="utf-8"><title>Quanta Full Layout Test</title>
+<style>
+  body { margin: 0; font-family: sans-serif; display: flex; flex-direction: column; height: 100vh; }
+  header { height: 50px; background: #fff; border-bottom: 1px solid #ddd; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; }
+  .layout { display: flex; flex: 1; }
+  aside { width: 220px; background: #f8fafc; border-right: 1px solid #ddd; padding: 12px; }
+  main { flex: 1; padding: 16px; position: relative; }
+  .fixed.inset-0 { position: fixed; inset: 0; background: rgba(0,0,0,0.4); display: flex; align-items: center; justify-content: center; }
+</style>
+</head>
+<body>
+  <!-- 1. TOP HEADER WITH THE INFAMOUS "Hiệu ứng: Bật" BUTTON -->
+  <header>
+    <div>QuizGen AI Logo</div>
+    <button type="button" data-testid="topheader-particle-toggle-btn" onclick="window.__topHeaderParticleClicks++">
+      <span>Hiệu ứng: Bật</span>
+    </button>
+  </header>
+
+  <div class="layout">
+    <!-- 2. SIDEBAR -->
+    <aside>
+      <button type="button" data-testid="nav-forum-btn" onclick="window.switchScreen('forum')">Diễn đàn</button>
+      <button type="button" data-testid="nav-qgroup-btn" onclick="window.switchScreen('qgroup')">Hội nhóm Q-Group</button>
+      <button type="button" data-testid="sidebar-profile-btn" onclick="window.openProfileModal()">Hồ sơ cá nhân</button>
+    </aside>
+
+    <!-- 3. MAIN WORKSPACE -->
+    <main id="workspace-main"></main>
+  </div>
+
+  <!-- 4. COPILOT CHAT PANEL (MUST BE IGNORED BY SCOPED SEARCH) -->
+  <div data-quanta-copilot-panel="true" style="position:fixed;right:16px;bottom:16px;width:300px;background:#fff;border:1px solid #ccc;padding:8px;">
+    <button type="button">Hủy kết bạn với Hiệu</button>
+  </div>
+
+  <div id="modal-root"></div>
+
+  <script>
+    window.__topHeaderParticleClicks = 0;
+    window.__events = [];
+    window.__currentScreen = 'forum';
+    window.__selectedGroupId = null;
+    window.__delayedQGroupMount = false;
+
+    window.switchScreen = function(screen) {
+      window.__currentScreen = screen;
+      window.__events.push('nav:' + screen);
+      if (screen === 'qgroup') {
+        renderQGroup();
+      } else if (screen === 'forum') {
+        renderForum();
+      }
+    };
+
+    function renderQGroup() {
+      const main = document.getElementById('workspace-main');
+      main.innerHTML = '<div data-testid="qgroup-sidebar"><p>Đang tải...</p></div><div id="qgroup-chat-area"></div>';
+      const delayMs = window.__delayedQGroupMount ? 2300 : 10;
+      setTimeout(() => {
+        const sb = main.querySelector('[data-testid="qgroup-sidebar"]');
+        if (!sb) return;
+        sb.innerHTML = `
+          <div data-conversation-item="true" data-group-id="dm-1795576259691" data-partner-email="hieuhieu22112005@gmail.com" onclick="window.selectQGroup('dm-1795576259691', 'Hieu Huynh', 'hieuhieu22112005@gmail.com')">Hieu Huynh</div>
+          <div data-conversation-item="true" data-group-id="dm-1795750080541" data-partner-email="hieuhhh2228@ut.edu.vn" onclick="window.selectQGroup('dm-1795750080541', 'Hiệu Huỳnh Hồ Hiệu', 'hieuhhh2228@ut.edu.vn')">Hiệu Huỳnh Hồ Hiệu</div>
+        `;
+      }, delayMs);
+    }
+
+    window.selectQGroup = function(id, name, email) {
+      window.__selectedGroupId = id;
+      window.__events.push('select_qgroup:' + id);
+      const area = document.getElementById('qgroup-chat-area');
+      area.innerHTML = `
+        <div class="border-b">
+          <h3 data-testid="chat-header-title" class="text-sm">${name}</h3>
+          <button type="button" data-testid="qgroup-header-huddle-btn" onclick="window.__events.push('huddle:' + '${id}')">Huddle</button>
+          <div class="relative">
+            <button type="button" data-testid="chat-header-menu" onclick="window.toggleChatHeaderMenu('${name}', '${email}')">⋮</button>
+            <div id="chat-header-dropdown"></div>
+          </div>
+        </div>
+      `;
+    };
+
+    window.toggleChatHeaderMenu = function(name, email) {
+      const dd = document.getElementById('chat-header-dropdown');
+      if (dd.innerHTML) { dd.innerHTML = ''; return; }
+      dd.innerHTML = `
+        <div class="shadow-2xl animate-fadeIn">
+          <button type="button" data-action="unfriend" data-testid="chat-header-unfriend-btn" onclick="window.openUnfriendModal('${name}', '${email}')">Hủy kết bạn</button>
+        </div>
+      `;
+    };
+
+    window.openUnfriendModal = function(name, email) {
+      document.getElementById('chat-header-dropdown').innerHTML = '';
+      document.getElementById('modal-root').innerHTML = `
+        <div class="fixed inset-0" role="dialog">
+          <p>Xác nhận hủy kết bạn với ${name}?</p>
+          <button type="button" data-testid="confirm-modal-btn" onclick="window.confirmUnfriend('${email}')">Hủy kết bạn</button>
+        </div>
+      `;
+    };
+
+    window.confirmUnfriend = function(email) {
+      window.__events.push('unfriend_confirmed:' + email);
+      document.getElementById('modal-root').innerHTML = '';
+    };
+
+    function renderForum() {
+      const main = document.getElementById('workspace-main');
+      main.innerHTML = `
+        <button type="button" data-testid="create-post-btn" onclick="window.__events.push('open_create')">Tạo thảo luận</button>
+        <main data-testid="forum-main-feed">
+          <article data-post-id="post-999" data-testid="forum-post-card">
+            <div class="relative">
+              <button type="button" data-testid="post-options-btn" onclick="window.togglePostMenu('post-999')">⋮</button>
+              <div id="post-menu-post-999"></div>
+            </div>
+            <h2 data-testid="forum-post-title">Bài thơ tri ân người thầy</h2>
+            <p id="post-content-post-999">Khổ 1: Bảng đen phấn trắng.\nKhổ 2: Tri thức chắp cánh.</p>
+            <button type="button" data-testid="forum-post-like-btn" onclick="window.__events.push('like:post-999')">0</button>
+            <button type="button" data-testid="forum-post-comment-toggle-btn" onclick="window.toggleComments('post-999')">0 phản hồi</button>
+            <button type="button" data-testid="forum-post-share-btn" onclick="window.openShareModal('post-999')">Chia sẻ vào QGroup</button>
+            <div id="comments-post-999"></div>
+          </article>
+        </main>
+      `;
+    }
+
+    window.togglePostMenu = function(postId) {
+      const el = document.getElementById('post-menu-' + postId);
+      if (el.innerHTML) { el.innerHTML = ''; return; }
+      el.innerHTML = `
+        <div class="shadow-lg">
+          <button type="button" data-testid="forum-post-edit-btn" onclick="window.openEditModal('${postId}')">Chỉnh sửa chủ đề</button>
+          <button type="button" data-testid="post-delete-btn" onclick="window.__events.push('delete_click')">Xóa chủ đề</button>
+        </div>
+      `;
+    };
+
+    window.openEditModal = function(postId) {
+      document.getElementById('post-menu-' + postId).innerHTML = '';
+      const existing = document.getElementById('post-content-' + postId).innerText;
+      document.getElementById('modal-root').innerHTML = `
+        <div class="fixed inset-0" data-testid="forum-edit-modal" role="dialog">
+          <input type="text" data-testid="forum-edit-title-input" value="Bài thơ tri ân người thầy" />
+          <textarea data-testid="forum-edit-content-input"></textarea>
+          <button type="button" data-testid="forum-edit-save-btn" onclick="window.saveEditModal('${postId}')">Lưu thay đổi</button>
+        </div>
+      `;
+      document.querySelector('[data-testid="forum-edit-content-input"]').value = existing;
+    };
+
+    window.saveEditModal = function(postId) {
+      const val = document.querySelector('[data-testid="forum-edit-content-input"]').value;
+      window.__savedEditContent = val;
+      document.getElementById('post-content-' + postId).innerText = val;
+      document.getElementById('modal-root').innerHTML = '';
+      window.__events.push('edit_saved:' + postId);
+    };
+
+    window.toggleComments = function(postId) {
+      const c = document.getElementById('comments-' + postId);
+      if (c.innerHTML) { c.innerHTML = ''; return; }
+      c.innerHTML = `
+        <input type="text" data-testid="forum-comment-input" value="" />
+        <button type="button" data-testid="forum-comment-submit-btn" onclick="window.submitComment('${postId}')">Gửi</button>
+      `;
+    };
+
+    window.submitComment = function(postId) {
+      const txt = document.querySelector('[data-testid="forum-comment-input"]').value;
+      window.__events.push('comment_sent:' + postId + ':' + txt);
+    };
+
+    window.openShareModal = function(postId) {
+      document.getElementById('modal-root').innerHTML = `
+        <div class="fixed inset-0" data-testid="forum-share-modal" role="dialog">
+          <input type="text" data-testid="forum-share-search-input" />
+          <div data-testid="forum-share-recipient-item" data-share-recipient="true" data-group-id="dm-1795750080541" data-partner-email="hieuhhh2228@ut.edu.vn" onclick="window.__sharePicked='dm-1795750080541'">Hiệu Huỳnh Hồ Hiệu</div>
+          <input type="text" data-testid="forum-share-note-input" />
+          <button type="button" data-testid="forum-share-submit-btn" onclick="window.__events.push('share_sent:' + window.__sharePicked); document.getElementById('modal-root').innerHTML=''">Gửi vào chat</button>
+        </div>
+      `;
+    };
+
+    window.openProfileModal = function() {
+      document.getElementById('modal-root').innerHTML = `
+        <div class="fixed inset-0" data-testid="profile-modal" role="dialog">
+          <button type="button" data-testid="profile-avatar-upload-btn">Thay đổi ảnh</button>
+        </div>
+      `;
+      window.__events.push('profile_modal_opened');
+    };
+
+    renderForum();
+  </script>
+</body>
+</html>
+"""
+
+
+def run_tests():
+    tmp_entry, tmp_out = bundle_frontend_modules()
+    try:
+        with open(tmp_out, "r", encoding="utf-8") as f:
+            bundle_js = f.read()
+
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            page = browser.new_page(viewport={"width": 1920, "height": 1080})
+            page.on("pageerror", lambda err: print(f"[PAGEERROR] {err}", file=sys.stderr))
+            page.route(
+                "http://quanta.local/**",
+                lambda route: route.fulfill(
+                    status=200,
+                    content_type="text/html; charset=utf-8",
+                    body=FULL_APP_HTML,
+                ),
+            )
+            page.goto("http://quanta.local/")
+            page.add_script_tag(content=bundle_js)
+
+            # Đăng ký NAVIGATE_SCREEN handler trên QuantaUIDispatcher giống QuantaUIBridge
+            page.evaluate("""() => {
+              const H = window.QuantaTestHarness;
+              H.quantaUIDispatcher.register('NAVIGATE_SCREEN', (payload) => {
+                window.switchScreen(payload.screen);
+              });
+              H.QuantaDOMOperator.setVisualMode(true);
+            }""")
+
+            # TEST 1: Unfriend "Hiệu Huỳnh Hồ Hiệu" từ Forum (có nút "Hiệu ứng: Bật" trên TopHeader!)
+            res_unfriend = page.evaluate("""async () => {
+              const H = window.QuantaTestHarness;
+              return await H.QuantaWorkflowRegistry.executeUnfriend('Hiệu', undefined, 'dm-1795750080541');
+            }""")
+            assert res_unfriend is True, f"Expected executeUnfriend=True, got {res_unfriend}"
+            top_clicks = page.evaluate("window.__topHeaderParticleClicks")
+            events = page.evaluate("window.__events")
+            assert top_clicks == 0, f"TopHeader particle button was hijacked! clicks={top_clicks}"
+            assert "select_qgroup:dm-1795750080541" in events, f"Did not select exact Hiệu dm: {events}"
+            assert "unfriend_confirmed:hieuhhh2228@ut.edu.vn" in events, f"Unfriend confirm not clicked: {events}"
+            print("[PASS 1] Unfriend scoped execution with TopHeader 'Hiệu ứng: Bật' present -> 0 hijacks!")
+
+            # TEST 2: Huddle Call on Q-Group
+            res_huddle = page.evaluate("""async () => {
+              const H = window.QuantaTestHarness;
+              return await H.QuantaWorkflowRegistry.executeHuddleCall('Hiệu Huỳnh Hồ Hiệu', undefined, 'dm-1795750080541');
+            }""")
+            assert res_huddle is True
+            events = page.evaluate("window.__events")
+            assert "huddle:dm-1795750080541" in events, f"Huddle not triggered: {events}"
+            print("[PASS 2] Huddle call clicked [data-testid='qgroup-header-huddle-btn'] cleanly!")
+
+            # TEST 3: Slow-Network MutationObserver Warning + Delayed Mount Recovery (2.3s delay)
+            page.evaluate("window.__events = []; window.__delayedQGroupMount = true; window.switchScreen('forum');")
+            res_slow = page.evaluate("""async () => {
+              const H = window.QuantaTestHarness;
+              window.__slowWarnings = [];
+              H.QuantaDOMOperator.setVisualMode(false);
+              return await H.QuantaWorkflowRegistry.executeUnfriend('Hiệu Huỳnh Hồ Hiệu', (steps) => {
+                steps.forEach(s => { if (s.label.includes('chậm') || s.label.includes('cập nhật')) window.__slowWarnings.push(s.label); });
+              }, 'dm-1795750080541');
+            }""")
+            assert res_slow is True, "Delayed Q-Group mount should still succeed via MutationObserver"
+            slow_warns = page.evaluate("window.__slowWarnings")
+            assert len(slow_warns) >= 1, f"Expected slow-network live status update on Live Card >2s, got {slow_warns}"
+            print(f"[PASS 3] Slow-network watcher emitted live status: {slow_warns[0]}")
+
+            # TEST 4: Forum Edit Post (APPEND mode preserves old verses!)
+            page.evaluate("window.__events = []; window.switchScreen('forum'); window.QuantaTestHarness.QuantaDOMOperator.setVisualMode(true);")
+            res_edit = page.evaluate("""async () => {
+              const H = window.QuantaTestHarness;
+              return await H.QuantaForumWorkflows.executeEditPost({
+                postId: 'post-999',
+                mode: 'append',
+                content: 'Khổ 3: Ngẩng đầu bước hiên ngang!'
+              });
+            }""")
+            assert res_edit is True
+            saved_txt = page.evaluate("window.__savedEditContent")
+            assert "Khổ 1: Bảng đen phấn trắng." in saved_txt and "Khổ 3: Ngẩng đầu bước hiên ngang!" in saved_txt, (
+                f"Append mode lost old content! got: {saved_txt}"
+            )
+            print("[PASS 4] Forum Edit Post (append mode) preserved old poem and appended new verse!")
+
+            # TEST 5: Forum Like + Comment
+            res_lc = page.evaluate("""async () => {
+              const H = window.QuantaTestHarness;
+              return await H.QuantaForumWorkflows.executeLikeAndComment({
+                postId: 'post-999',
+                commentText: 'Bài thơ rất hay ạ!'
+              });
+            }""")
+            assert res_lc is True
+            events = page.evaluate("window.__events")
+            assert "like:post-999" in events
+            assert "comment_sent:post-999:Bài thơ rất hay ạ!" in events
+            print("[PASS 5] Forum Like & Comment worked end-to-end!")
+
+            # TEST 6: Forum Share Post to specific recipient ID
+            res_share = page.evaluate("""async () => {
+              const H = window.QuantaTestHarness;
+              return await H.QuantaForumWorkflows.executeSharePost({
+                postId: 'post-999',
+                recipientId: 'dm-1795750080541',
+                note: 'Kính mời Thầy Hiệu xem bài ạ'
+              });
+            }""")
+            assert res_share is True
+            events = page.evaluate("window.__events")
+            assert "share_sent:dm-1795750080541" in events
+            print("[PASS 6] Forum Share Post selected exact recipient ID and sent!")
+
+            # TEST 7: Open Profile Modal & locate avatar upload button
+            res_prof = page.evaluate("""async () => {
+              const H = window.QuantaTestHarness;
+              return await H.QuantaForumWorkflows.executeOpenProfile();
+            }""")
+            assert res_prof is True
+            events = page.evaluate("window.__events")
+            assert "profile_modal_opened" in events
+            print("[PASS 7] Open Profile Modal & locate avatar upload button passed!")
+
+            browser.close()
+        print("\nALL 7 FULL-LAYOUT CHROMIUM PLAYWRIGHT TESTS PASSED 100%!")
+    finally:
+        for f in (tmp_entry, tmp_out):
+            if os.path.exists(f):
+                os.remove(f)
+
+
+if __name__ == "__main__":
+    run_tests()

@@ -1,0 +1,173 @@
+/**
+ * Script kiểm tra tính hợp lệ, chống trùng ID và thống kê độ phủ của File Địa Chỉ UI:
+ * `src/config/quantaUIAddressMap.json`
+ *
+ * Cách dùng:
+ *   node scripts/check_ui_address_map.cjs
+ *   node scripts/check_ui_address_map.cjs --suggest <feature> <zone> <action>
+ */
+
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.resolve(__dirname, '..');
+const MAP_PATH = path.join(ROOT, 'src', 'config', 'quantaUIAddressMap.json');
+const COMPONENTS_DIR = path.join(ROOT, 'src', 'components');
+
+function walkTsx(dir) {
+  let results = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      results = results.concat(walkTsx(full));
+    } else if (entry.isFile() && entry.name.endsWith('.tsx')) {
+      results.push(full);
+    }
+  }
+  return results;
+}
+
+function slugify(str) {
+  return String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+function loadAddressMap() {
+  const raw = fs.readFileSync(MAP_PATH, 'utf8');
+  return JSON.parse(raw);
+}
+
+function collectExistingTestIds(tsxFiles) {
+  const seenInCode = new Map(); // testid -> [{ file, line }]
+  let totalButtons = 0;
+  let buttonsWithIdOrTestId = 0;
+
+  for (const filePath of tsxFiles) {
+    const rel = path.relative(ROOT, filePath).replace(/\\/g, '/');
+    const content = fs.readFileSync(filePath, 'utf8');
+    const lines = content.split(/\r?\n/);
+
+    const buttonMatches = content.match(/<button\b[\s\S]*?>/g) || [];
+    totalButtons += buttonMatches.length;
+    for (const tag of buttonMatches) {
+      if (/\b(?:data-testid|id)=/.test(tag)) {
+        buttonsWithIdOrTestId += 1;
+      }
+    }
+
+    lines.forEach((line, idx) => {
+      const re = /data-testid=["']([^"']+)["']/g;
+      let m;
+      while ((m = re.exec(line)) !== null) {
+        const tid = m[1];
+        if (!seenInCode.has(tid)) seenInCode.set(tid, []);
+        seenInCode.get(tid).push({ file: rel, line: idx + 1 });
+      }
+    });
+  }
+
+  return { seenInCode, totalButtons, buttonsWithIdOrTestId };
+}
+
+function main() {
+  const args = process.argv.slice(2);
+  const map = loadAddressMap();
+  const zones = map.zones || {};
+  const elements = map.elements || {};
+  const tsxFiles = walkTsx(COMPONENTS_DIR);
+  const { seenInCode, totalButtons, buttonsWithIdOrTestId } = collectExistingTestIds(tsxFiles);
+
+  if (args[0] === '--suggest') {
+    const feature = slugify(args[1] || 'app');
+    const zone = slugify(args[2] || 'main');
+    const action = slugify(args[3] || 'action');
+    const base = [feature, zone, action].filter(Boolean).join('-');
+    let candidate = base;
+    let counter = 2;
+    while (elements[candidate] || seenInCode.has(candidate)) {
+      candidate = `${base}-${counter++}`;
+    }
+    console.log(`Suggested unique ID: ${candidate}`);
+    return;
+  }
+
+  let errors = 0;
+  const warnings = [];
+
+  // 1. Check duplicate JSON keys in raw text (since JSON.parse silently overwrites duplicate keys)
+  const rawText = fs.readFileSync(MAP_PATH, 'utf8');
+  const elementsSectionIdx = rawText.indexOf('"elements"');
+  if (elementsSectionIdx !== -1) {
+    const keyMatches = [...rawText.slice(elementsSectionIdx).matchAll(/^ {4}"([^"]+)":\s*\{/gm)].map((m) => m[1]);
+    const keyCount = new Map();
+    for (const k of keyMatches) keyCount.set(k, (keyCount.get(k) || 0) + 1);
+    for (const [k, count] of keyCount.entries()) {
+      if (count > 1) {
+        console.error(`[ERROR] Trùng key "${k}" (${count} lần) trong quantaUIAddressMap.json!`);
+        errors++;
+      }
+    }
+  }
+
+  // 2. Validate zones parent pointers and openTriggerId
+  for (const [zoneId, zoneDef] of Object.entries(zones)) {
+    if (zoneDef.parentZone && !zones[zoneDef.parentZone]) {
+      console.error(`[ERROR] Zone "${zoneId}" tham chiếu parentZone không tồn tại: "${zoneDef.parentZone}"`);
+      errors++;
+    }
+    if (zoneDef.openTriggerId && !elements[zoneDef.openTriggerId]) {
+      console.error(`[ERROR] Zone "${zoneId}" tham chiếu openTriggerId chưa đăng ký: "${zoneDef.openTriggerId}"`);
+      errors++;
+    }
+  }
+
+  // 3. Validate elements zone & file existence & check code duplicates
+  for (const [elId, elDef] of Object.entries(elements)) {
+    if (!elDef.zone || !zones[elDef.zone]) {
+      console.error(`[ERROR] Element "${elId}" khai báo zone không hợp lệ: "${elDef.zone}"`);
+      errors++;
+    }
+    if (!elDef.selector || !elDef.label) {
+      console.error(`[ERROR] Element "${elId}" thiếu selector hoặc label mô tả.`);
+      errors++;
+    }
+    if (elDef.file && !fs.existsSync(path.join(ROOT, elDef.file))) {
+      console.error(`[ERROR] Element "${elId}" trỏ tới file không tồn tại: "${elDef.file}"`);
+      errors++;
+    }
+  }
+
+  // 4. Check data-testid in TSX vs quantaUIAddressMap.json
+  for (const [tid, locs] of seenInCode.entries()) {
+    if (locs.length > 1) {
+      console.error(`[ERROR] data-testid="${tid}" bị dùng trùng ở ${locs.length} chỗ: ${locs.map((l) => `${l.file}:${l.line}`).join(', ')}`);
+      errors++;
+    }
+    if (!elements[tid]) {
+      warnings.push(`data-testid="${tid}" trong code (${locs[0].file}:${locs[0].line}) chưa đăng ký vào quantaUIAddressMap.json.`);
+    }
+  }
+
+  console.log(`=== QUANTA UI ADDRESS MAP REPORT ===`);
+  console.log(`Zones đã khai báo        : ${Object.keys(zones).length}`);
+  console.log(`Phần tử đã đăng ký Map   : ${Object.keys(elements).length}`);
+  console.log(`Nút <button> có ID/testid: ${buttonsWithIdOrTestId} / ${totalButtons}`);
+
+  if (warnings.length > 0) {
+    console.warn(`\nWarnings (${warnings.length}):`);
+    warnings.forEach((w) => console.warn(`  - ${w}`));
+  }
+
+  if (errors > 0) {
+    console.error(`\nFAILED với ${errors} lỗi!`);
+    process.exit(1);
+  }
+  console.log(`\nPASSED: 0 lỗi trùng ID hoặc sai cấu trúc!`);
+}
+
+main();

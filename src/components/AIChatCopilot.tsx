@@ -180,6 +180,7 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
       />
 
       <div
+        data-quanta-copilot-panel="true"
         onDragOver={(e) => {
           e.preventDefault();
           if (!isDraggingFile) setIsDraggingFile(true);

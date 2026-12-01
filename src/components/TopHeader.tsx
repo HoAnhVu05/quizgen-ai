@@ -844,6 +844,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             {activeThemeId !== 'default' && (
               <button
                 type="button"
+                data-testid="topheader-particle-toggle-btn"
                 onClick={toggleParticles}
                 className={`hidden xl:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-all shadow-2xs ${
                   showParticles

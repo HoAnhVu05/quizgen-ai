@@ -97,6 +97,8 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
     return (
       <div
         data-conversation-item="true"
+        data-group-id={group.id}
+        data-is-direct="false"
         onClick={onSelect}
         className={`group relative flex items-center justify-between px-3 py-1.5 mx-1.5 rounded-lg cursor-pointer transition-all select-none ${
           isSelected
@@ -204,6 +206,9 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
   return (
     <div
       data-conversation-item="true"
+      data-group-id={group.id}
+      data-partner-email={(info.partnerEmail || '').toLowerCase()}
+      data-is-direct="true"
       onClick={onSelect}
       className={`group relative flex items-center justify-between px-3 py-1.5 mx-1.5 rounded-lg cursor-pointer transition-all select-none ${
         isSelected

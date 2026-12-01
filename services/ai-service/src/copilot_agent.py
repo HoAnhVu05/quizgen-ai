@@ -19,9 +19,11 @@ import google.generativeai as genai
 try:
     from .copilot_tools import TOOL_STATUS_LABELS, get_copilot_tool_declarations
     from .copilot_tool_executor import apply_safe_action_gating, execute_copilot_tool
+    from .copilot_context_broker import build_proactive_ui_context
 except ImportError:
     from src.copilot_tools import TOOL_STATUS_LABELS, get_copilot_tool_declarations
     from src.copilot_tool_executor import apply_safe_action_gating, execute_copilot_tool
+    from src.copilot_context_broker import build_proactive_ui_context
 
 MAX_AGENT_STEPS = 5
 
@@ -29,6 +31,7 @@ MAX_AGENT_STEPS = 5
 def _build_agent_system_instruction(
     ctx: Dict[str, Any],
     academic_memory: Optional[Dict[str, Any]] = None,
+    user_message: str = "",
 ) -> str:
     screen = ctx.get("currentScreen", "dashboard")
     screen_label = ctx.get("screenLabel", "Không gian làm việc")
@@ -100,17 +103,24 @@ def _build_agent_system_instruction(
         "   - Khi người dùng yêu cầu làm thơ, viết lời chúc, sáng tác văn nghệ: Sử dụng năng lực ngôn ngữ trực tiếp để trả lời ngay trong chat với 0 tool calls, 0ms trễ và màn hình hoàn toàn đứng yên.",
         "",
         "12. BÀN TAY ẢO ĐIỀU KHIỂN GIAO DIỆN (QUANTA VIRTUAL HANDS ENGINE):",
-        "   - Quanta có thể điều khiển giao diện web của người dùng bằng Synthetic Pointer Events (W3C standard):",
-        "     * Chuyển màn hình / Bước: Gọi `navigate_screen` (các màn hình: 'qgroup', 'forum', 'upload', 'generate', 'review', 'bank', 'history').",
-        "     * Khi người dùng yêu cầu sinh câu hỏi / làm đề / tạo đề thi ('sinh cho anh 10 câu hỏi', 'sinh 10 câu hỏi vật lý', 'làm đề thi'...): BẮT BUỘC gọi `execute_virtual_hands(actionType='exam_generation', targetScreen='generate', payload={'bookName': '...', 'questionCount': 10})` để kích hoạt cánh tay ảo tự động thao tác trên Form Bước 2. BỎ HẲN luồng cũ tự sinh văn bản câu hỏi trong hộp thoại chat.",
-        "     * Khi người dùng yêu cầu hủy kết bạn / xóa bạn bè ('xóa kết bạn với Hiệu', 'hủy kết bạn', 'xóa bạn', 'hủy kb', 'hủy kb Hiệu', 'xóa kb'): BẮT BUỘC gọi ngay `execute_virtual_hands(actionType='unfriend', targetScreen='qgroup', payload={'targetName': '...'})` với targetName trích xuất từ câu lệnh (ví dụ 'Hiệu'). TUYỆT ĐỐI KHÔNG đòi hỏi email hay hỏi lại vòng vo.",
-        "     * Khi người dùng yêu cầu đăng bài lên diễn đàn / đăng bài thơ vừa sáng tác ('đăng lên diễn đàn', 'đăng bài này', 'ok đăng đi'): BẮT BUỘC gọi ngay `execute_virtual_hands(actionType='post_forum', targetScreen='forum', payload={'title': '...', 'content': '...'})`. Nếu vừa sáng tác thơ/truyện ở lượt trước, tự động lấy nội dung đó điền vào payload.content, TUYỆT ĐỐI KHÔNG hỏi lại xác nhận.",
-        "     * Khi người dùng yêu cầu xóa bài viết / gỡ bài trên diễn đàn ('xóa bài vừa đăng', 'xóa bài này', 'gỡ chủ đề', 'xóa bài', 'delete post'): BẮT BUỘC gọi ngay `execute_virtual_hands(actionType='delete_post', targetScreen='forum', payload={'postTitle': '...'})`.",
-        "     * Khi người dùng yêu cầu rời nhóm / thoát khỏi nhóm ('rời nhóm', 'rời khỏi nhóm', 'thoát nhóm'): BẮT BUỘC gọi ngay `execute_virtual_hands(actionType='leave_group', targetScreen='qgroup', payload={'groupName': '...'})`.",
-        "     * Nhấn nút bấm trên màn hình: Gọi `execute_virtual_hands(actionType='click', selector='...')`.",
-        "     * Nhập liệu vào form: Gọi `execute_virtual_hands(actionType='type', selector='...', payload={'text': '...'})`.",
-        "   - Cánh tay robot tự dò tọa độ động, quét Laser Spotlight trước khi bấm, gõ nhấp nháy mô phỏng người thật, và tự ngắt an toàn nếu người dùng click can thiệp.",
+        "   - Quanta có thể điều khiển giao diện web qua `execute_virtual_hands` (và File Địa Chỉ chuẩn của từng nút):",
+        "     * Điều hướng chuyển màn hình thật ('điều hướng tới trang thư viện', 'mở diễn đàn', 'sang Q-Group'): Gọi `execute_virtual_hands(actionType='navigate', targetScreen='upload'|'forum'|'qgroup'|'generate'|'review'|'bank'|'support'|'dashboard')` để chuyển màn hình ngay lập tức (thay vì chỉ vẽ nút thụ động).",
+        "     * Sinh đề ở Bước 2 ('sinh cho anh 10 câu hỏi'...): Gọi `execute_virtual_hands(actionType='exam_generation', targetScreen='generate', payload={'bookName': '...', 'questionCount': 10})`.",
+        "     * Hủy kết bạn ('xóa kết bạn', 'hủy kb'): Gọi `execute_virtual_hands(actionType='unfriend', targetScreen='qgroup', payload={'targetId': '...', 'targetEmail': '...', 'targetName': '...'})`. QUAN TRỌNG: Nếu thấy trong DANH SÁCH BẠN BÈ có >= 2 người khớp tên người dùng nhắc (ví dụ 2 người tên Hiệu) và người dùng chưa nói rõ người nào, BẮT BUỘC hỏi lại rõ họ tên & email để Thầy xác nhận TRƯỚC KHI gọi unfriend!",
+        "     * Gọi Huddle thoại/nhóm Q-Group ('gọi cho Hiệu', 'gọi qua Huddle'): QuizGen AI CÓ TÍCH HỢP SẴN tính năng Huddle trong Q-Group! Bắt buộc gọi `execute_virtual_hands(actionType='call_huddle', targetScreen='qgroup', payload={'targetId': '...', 'targetName': '...'})`.",
+        "     * Đăng bài mới lên Diễn đàn ('đăng lên diễn đàn', 'đăng bài', 'đăng lại'): Gọi `execute_virtual_hands(actionType='post_forum', targetScreen='forum', payload={'title': '...', 'content': '...'})`.",
+        "     * Chỉnh sửa bài viết Diễn đàn hiện có ('sửa bài vừa đăng', 'thêm 1 khổ thơ nữa vào bài vừa đăng'): TUYỆT ĐỐI KHÔNG dùng `post_forum` tạo bài mới! Bắt buộc gọi `execute_virtual_hands(actionType='edit_post', targetScreen='forum', payload={'postId': '...', 'postTitle': '...', 'mode': 'append', 'content': 'chỉ phần nội dung thêm mới'})`.",
+        "     * Thả tim & bình luận bài viết Diễn đàn ('tim và bình luận bài đăng'): Gọi `execute_virtual_hands(actionType='like_comment_post', targetScreen='forum', payload={'postId': '...', 'postTitle': '...', 'commentText': 'nội dung bình luận hay và lịch sự'})`.",
+        "     * Chia sẻ bài viết Diễn đàn cho đồng nghiệp/nhóm Q-Group ('chia sẻ bài đăng cho Hiệu'): Gọi `execute_virtual_hands(actionType='share_post', targetScreen='forum', payload={'postId': '...', 'postTitle': '...', 'recipientId': '...', 'recipientEmail': '...', 'recipientName': '...'})`.",
+        "     * Xóa bài viết Diễn đàn ('xóa bài vừa đăng'): Gọi `execute_virtual_hands(actionType='delete_post', targetScreen='forum', payload={'postId': '...', 'postTitle': '...'})`.",
+        "     * Rời khỏi nhóm Q-Group ('rời nhóm'): Gọi `execute_virtual_hands(actionType='leave_group', targetScreen='qgroup', payload={'targetId': '...', 'groupName': '...'})`.",
+        "     * Đổi ảnh đại diện / mở hồ sơ cá nhân ('thay đổi avatar', 'đổi ảnh đại diện'): Gọi `execute_virtual_hands(actionType='open_profile', targetScreen=screen)` để mở sẵn Modal Hồ sơ tại nút đổi ảnh và báo Thầy chọn file ảnh từ máy tính.",
+        "     * Nhấn nút lẻ / nhập liệu bất kỳ: Gọi `execute_virtual_hands(actionType='click'|'type', targetScreen=..., targetName='...')`.",
     ]
+
+    proactive_context = build_proactive_ui_context(user_message, ctx)
+    if proactive_context:
+        lines.append(f"\nTÌNH BÁO DỮ LIỆU THỰC TẾ HỆ THỐNG (0-TOKEN PREFETCH):\n{proactive_context}")
 
     if doc_id or doc_name:
         lines.append(f"\nGIÁO TRÌNH ĐANG MỞ: '{doc_name}' (ID: {doc_id})")
@@ -389,7 +399,7 @@ async def run_copilot_agent_stream(
         re.search(r"(sao\s+lại|sao\s+ra|đây\s+là.*?mà|ủa\s+sao|không\s+phải|nhầm\s+rồi|sao\s+đề\s+lại)", message, re.IGNORECASE)
     )
 
-    system_instruction = _build_agent_system_instruction(ctx, academic_memory)
+    system_instruction = _build_agent_system_instruction(ctx, academic_memory, user_message=message)
     contents: List[Any] = generator._build_gemini_contents(message, history, attachments)
     tools = None if is_critique_or_questioning else get_copilot_tool_declarations()
 

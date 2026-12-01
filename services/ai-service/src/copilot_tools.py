@@ -305,23 +305,35 @@ def get_copilot_tool_declarations() -> genai.protos.Tool:
             name="execute_virtual_hands",
             description=(
                 "KÍCH HOẠT BÀN TAY ẢO ĐIỀU KHIỂN GIAO DIỆN (Quanta Virtual Hands). "
-                "Điều khiển trực tiếp giao diện ứng dụng web của người dùng: "
-                "sinh đề trên Form bước 2 (exam_generation), hủy kết bạn (unfriend), đăng bài diễn đàn (post_forum), "
-                "xóa bài viết diễn đàn (delete_post), rời khỏi nhóm (leave_group), bấm nút (click), nhập liệu (type), chuyển bước (navigate)."
+                "Điều khiển trực tiếp giao diện ứng dụng web QuizGen AI: "
+                "sinh đề Bước 2 (exam_generation), hủy kết bạn (unfriend), rời khỏi nhóm (leave_group), "
+                "gọi Huddle Q-Group (call_huddle), đăng bài diễn đàn (post_forum), chỉnh sửa bài diễn đàn (edit_post), "
+                "xóa bài viết diễn đàn (delete_post), thả tim & bình luận bài viết (like_comment_post), "
+                "chia sẻ bài viết vào Q-Group (share_post), mở hồ sơ đổi ảnh đại diện (open_profile), "
+                "điều hướng chuyển màn hình thật (navigate), bấm nút (click), nhập liệu (type)."
             ),
             parameters=_obj(
                 {
                     "targetScreen": _s("Mã màn hình cần thao tác: 'qgroup', 'forum', 'upload', 'generate', 'review', 'bank', 'support', 'dashboard'"),
-                    "intentSummary": _s("Tóm tắt hành động hiển thị cho người dùng trên thanh HUD (vd: 'Bấm nút Tạo bài viết', 'Hủy kết bạn với Hiệu', 'Sinh đề thi', 'Xóa bài viết')"),
-                    "actionType": _s("Loại hành vi cốt lõi: 'exam_generation', 'unfriend', 'post_forum', 'delete_post', 'leave_group', 'click', 'type', 'navigate'"),
-                    "targetName": _s("Tên nhãn của nút bấm, selector, hoặc ô nhập liệu / tên bạn bè / tên nhóm / tiêu đề bài viết"),
+                    "intentSummary": _s("Tóm tắt hành động hiển thị cho người dùng (vd: 'Chỉnh sửa bài viết', 'Hủy kết bạn với Hiệu Hồ', 'Gọi Huddle cho Hiệu')"),
+                    "actionType": _s("Loại hành vi: 'exam_generation', 'unfriend', 'leave_group', 'call_huddle', 'post_forum', 'edit_post', 'delete_post', 'like_comment_post', 'share_post', 'open_profile', 'navigate', 'click', 'type'"),
+                    "targetName": _s("Tên nút / mã ID trong File Địa Chỉ / tên bạn bè / tên nhóm / tiêu đề bài viết"),
                     "payload": _obj({
-                        "text": _s("Nội dung văn bản cần điền (nếu actionType là 'type')"),
-                        "targetName": _s("Tên người dùng / bạn bè (nếu unfriend)"),
+                        "text": _s("Nội dung văn bản cần điền"),
+                        "targetId": _s("ID phòng Q-Group hoặc ID đối tượng (lấy từ danh sách thực tế nếu có)"),
+                        "targetEmail": _s("Email đối tác Q-Group (lấy từ danh sách thực tế nếu có)"),
+                        "targetName": _s("Tên người dùng / bạn bè (nếu unfriend hoặc call_huddle)"),
                         "groupName": _s("Tên nhóm cần rời (nếu leave_group)"),
-                        "title": _s("Tiêu đề bài viết diễn đàn (nếu post_forum hoặc delete_post)"),
-                        "postTitle": _s("Tiêu đề bài viết diễn đàn cần xóa (nếu delete_post)"),
-                        "content": _s("Nội dung bài viết / bài thơ / câu chuyện (nếu post_forum)"),
+                        "postId": _s("ID bài viết diễn đàn (nếu edit_post, delete_post, like_comment_post, share_post)"),
+                        "title": _s("Tiêu đề bài viết diễn đàn"),
+                        "postTitle": _s("Tiêu đề bài viết diễn đàn mục tiêu"),
+                        "content": _s("Nội dung bài viết hoặc phần nội dung nối thêm (nếu post_forum hoặc edit_post)"),
+                        "mode": _s("Chế độ sửa bài cho edit_post: 'append' (nối thêm vào cuối bài cũ) hoặc 'replace' (thay toàn bộ)"),
+                        "commentText": _s("Nội dung bình luận bài viết (nếu like_comment_post)"),
+                        "recipientId": _s("ID nhóm/người nhận chia sẻ (nếu share_post)"),
+                        "recipientEmail": _s("Email người nhận chia sẻ (nếu share_post)"),
+                        "recipientName": _s("Tên người nhận hoặc nhóm nhận chia sẻ (nếu share_post)"),
+                        "note": _s("Lời nhắn kèm khi chia sẻ bài viết (nếu share_post)"),
                         "bookName": _s("Tên giáo trình (nếu exam_generation)"),
                         "questionCount": _i("Số lượng câu hỏi (nếu exam_generation)"),
                         "chapterTitle": _s("Tên chương / phạm vi (nếu exam_generation)"),

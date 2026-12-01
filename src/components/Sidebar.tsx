@@ -551,6 +551,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               return (
                 <button
                   key={item.id}
+                  data-testid={`nav-${item.id}-btn`}
                   onClick={() => onNavigate(item.id)}
                   className={`w-full group flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-left transition-all duration-200 cursor-pointer ${
                     isActive
@@ -640,6 +641,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     return (
                       <button
                         key={item.id}
+                        data-testid={`nav-${item.id}-btn`}
                         onClick={() => onNavigate(item.id)}
                         className={`w-full group flex items-center justify-between px-2.5 py-2 rounded-xl text-left transition-all duration-200 cursor-pointer ${
                           isActive
@@ -728,6 +730,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <>
                 <button
                   type="button"
+                  data-testid="sidebar-billing-btn"
                   onClick={() => {
                     onCloseMobile?.();
                     openProfileEditor('billing');
@@ -739,6 +742,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </button>
                 <button
                   type="button"
+                  data-testid="sidebar-profile-btn"
                   onClick={() => {
                     onCloseMobile?.();
                     if (onOpenProfileModal) {

@@ -907,6 +907,82 @@ class TestQuantaCopilotE2E(unittest.TestCase):
             db.commit()
             db.close()
 
+    def test_21_context_broker_disambiguation_and_guard(self):
+        """Kiểm tra Context Broker: 1) Chặn unfriend khi trùng 2 người tên Hiệu; 2) Cho phép khi có targetId; 3) Chặn nhầm post_forum khi user bảo chỉnh sửa; 4) Hỗ trợ call_huddle."""
+        from src.copilot_context_broker import build_proactive_ui_context
+
+        # 1. Prefetch phát hiện đủ 2 bạn tên Hiệu của tài khoản Thầy
+        prefetched = build_proactive_ui_context("hủy kb với Hiệu", {"userEmail": "avanimechannel@gmail.com", "currentScreen": "forum"})
+        self.assertIn("Hiệu Huỳnh Hồ Hiệu", prefetched)
+        self.assertIn("Hieu Huynh", prefetched)
+        self.assertIn("dm-1795750080541", prefetched)
+
+        async def _run_guards():
+            # 2. Chặn unfriend mơ hồ (không có targetId/targetEmail khi có >=2 Hiệu)
+            res_ambig = await execute_copilot_tool(
+                "execute_virtual_hands",
+                {
+                    "targetScreen": "qgroup",
+                    "intentSummary": "Hủy kết bạn với Hiệu",
+                    "actionType": "unfriend",
+                    "targetName": "Hiệu",
+                    "payload": {"targetName": "Hiệu"},
+                },
+                {"userEmail": "avanimechannel@gmail.com", "currentScreen": "qgroup"},
+                "hủy kb với Hiệu",
+            )
+            self.assertIsNone(res_ambig.get("action"))
+            self.assertEqual(res_ambig["result"].get("error"), "AMBIGUOUS_FRIEND_TARGET")
+            self.assertGreaterEqual(len(res_ambig["result"].get("matches", [])), 2)
+
+            # 3. Cho phép unfriend khi chỉ rõ targetId + targetEmail
+            res_clear = await execute_copilot_tool(
+                "execute_virtual_hands",
+                {
+                    "targetScreen": "qgroup",
+                    "intentSummary": "Hủy kết bạn với Hiệu Huỳnh Hồ Hiệu",
+                    "actionType": "unfriend",
+                    "targetName": "Hiệu Huỳnh Hồ Hiệu",
+                    "payload": {"targetId": "dm-1795750080541", "targetEmail": "hieuhhh2228@ut.edu.vn", "targetName": "Hiệu Huỳnh Hồ Hiệu"},
+                },
+                {"userEmail": "avanimechannel@gmail.com", "currentScreen": "forum"},
+                "hủy kết bạn với Hiệu Huỳnh Hồ Hiệu",
+            )
+            self.assertIsNotNone(res_clear.get("action"))
+            self.assertEqual(res_clear["action"]["data"]["payload"]["targetId"], "dm-1795750080541")
+
+            # 4. Chặn nhầm post_forum khi user yêu cầu chỉnh sửa bài viết cũ
+            res_edit_guard = await execute_copilot_tool(
+                "execute_virtual_hands",
+                {
+                    "targetScreen": "forum",
+                    "intentSummary": "Đăng bài mới",
+                    "actionType": "post_forum",
+                    "payload": {"title": "Bài mới", "content": "Nội dung"},
+                },
+                {"userEmail": "avanimechannel@gmail.com", "currentScreen": "forum"},
+                "em chỉnh sửa lại bài vừa đăng bằng cách thêm 1 khổ thơ nữa, không phải viết bài mới",
+            )
+            self.assertIsNone(res_edit_guard.get("action"))
+            self.assertEqual(res_edit_guard["result"].get("error"), "INTENT_MISMATCH_EDIT_NOT_NEW")
+
+            # 5. Cho phép call_huddle
+            res_huddle = await execute_copilot_tool(
+                "execute_virtual_hands",
+                {
+                    "targetScreen": "qgroup",
+                    "intentSummary": "Gọi Huddle cho Hiệu",
+                    "actionType": "call_huddle",
+                    "payload": {"targetId": "dm-1795750080541", "targetName": "Hiệu Huỳnh Hồ Hiệu"},
+                },
+                {"userEmail": "avanimechannel@gmail.com", "currentScreen": "qgroup"},
+                "gọi cho Hiệu qua Huddle",
+            )
+            self.assertIsNotNone(res_huddle.get("action"))
+            self.assertEqual(res_huddle["action"]["data"]["actionType"], "call_huddle")
+
+        asyncio.run(_run_guards())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

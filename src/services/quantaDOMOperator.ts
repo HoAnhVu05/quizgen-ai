@@ -7,6 +7,8 @@
  * - Tạo hiệu ứng viền sáng (Spotlight) để người dùng thấy con trỏ ảo trước khi click
  */
 
+import { QuantaNetworkMonitor } from './quantaNetworkMonitor';
+
 // Hàm chuẩn hóa chuỗi tiếng Việt loại bỏ dấu để so khớp linh hoạt
 function normalizeStr(s: string): string {
   return (s || '')
@@ -96,70 +98,111 @@ export class QuantaDOMOperator {
   }
 
   /**
-   * Tìm phần tử tương tác (button, link, input, conversation row) theo nhãn văn bản hoặc thuộc tính
+   * Tính điểm ưu tiên theo vùng giao diện (Modal > Main Workspace > Aside > Header)
+   * Đảm bảo các nút chức năng trong Main/Modal thắng tuyệt đối nút trang trí trên TopHeader (như "Hiệu ứng: Bật")
    */
-  public static findInteractiveElement(label: string): HTMLElement | null {
+  private static getSpatialZoneScore(el: HTMLElement): number {
+    if (el.closest('.fixed.inset-0, [role="dialog"], .modal-dialog, [data-testid="forum-edit-modal"], [data-testid="forum-share-modal"], [data-testid="profile-modal"]')) {
+      return 100;
+    }
+    if (el.closest('[data-testid="qgroup-sidebar"], [data-testid="forum-main-feed"], main')) {
+      return 60;
+    }
+    if (el.closest('aside')) {
+      return 25;
+    }
+    if (el.closest('header')) {
+      return 5;
+    }
+    return 30;
+  }
+
+  /**
+   * Tìm phần tử tương tác (button, link, input, conversation row) theo CSS selector hoặc xếp hạng ngữ nghĩa có Scope
+   */
+  public static findInteractiveElement(
+    label: string,
+    options: { scopeRoot?: ParentNode | null; preferModal?: boolean } = {}
+  ): HTMLElement | null {
     if (!label) return null;
     const rawTerms = label.split(',').map((s) => s.trim()).filter(Boolean);
     if (rawTerms.length === 0) return null;
 
-    // 0. Thử selector trực tiếp nếu có dấu hiệu CSS selector
+    const searchRoot: ParentNode = options.scopeRoot || document;
+
+    // 0. Thử CSS selector trực tiếp theo đúng thứ tự ưu tiên của rawTerms
     for (const term of rawTerms) {
-      if (/^[.#\[]/.test(term) || term.startsWith('button[') || term.startsWith('div[')) {
+      if (/^[.#\[]/.test(term) || term.includes('[') || term.startsWith('button[') || term.startsWith('div[')) {
         try {
-          const el = document.querySelector<HTMLElement>(term);
-          if (el && this.isVisible(el)) return el;
+          const allMatches = Array.from(searchRoot.querySelectorAll<HTMLElement>(term)).filter((el) =>
+            this.isVisible(el)
+          );
+          if (allMatches.length > 0) {
+            if (allMatches.length === 1) return allMatches[0];
+            // Nếu có nhiều phần tử khớp cùng selector, ưu tiên theo điểm vùng không gian
+            allMatches.sort((a, b) => this.getSpatialZoneScore(b) - this.getSpatialZoneScore(a));
+            return allMatches[0];
+          }
         } catch {}
       }
     }
 
-    const searchTerms = rawTerms.map((s) => normalizeStr(s)).filter(Boolean);
+    const searchTerms = rawTerms
+      .filter((t) => !(/^[.#\[]/.test(t) || t.includes('[')))
+      .map((s) => normalizeStr(s))
+      .filter(Boolean);
+    if (searchTerms.length === 0) return null;
+
     const candidates = Array.from(
-      document.querySelectorAll<HTMLElement>(
-        'button, [role="button"], a, input[type="button"], input[type="submit"], [data-action], [data-conversation-item], [data-channel-item], [data-testid], .conversation-item, label'
+      searchRoot.querySelectorAll<HTMLElement>(
+        'button, [role="button"], a, input[type="button"], input[type="submit"], [data-action], [data-conversation-item], [data-share-recipient], [data-channel-item], [data-testid], .conversation-item, label'
       )
     );
 
-    // 1. So khớp chính xác tuyệt đối (hoặc data-testid / data-action)
-    for (const el of candidates) {
-      if (!this.isVisible(el)) continue;
-      const text = normalizeStr(el.innerText || el.getAttribute('aria-label') || el.getAttribute('title') || '');
-      const testId = normalizeStr(el.getAttribute('data-testid') || el.getAttribute('data-action') || '');
-      for (const term of searchTerms) {
-        if (text === term || testId === term || (term.length >= 2 && testId.includes(term))) return el;
-      }
-    }
+    let bestEl: HTMLElement | null = null;
+    let bestTotalScore = -1;
 
-    // 2. So khớp chứa từ khóa (substring có độ dài hợp lý >= 2 ký tự)
     for (const el of candidates) {
       if (!this.isVisible(el)) continue;
-      const text = normalizeStr(el.innerText || el.getAttribute('aria-label') || el.getAttribute('title') || '');
+      // Bỏ qua hộp chat Quanta Copilot khi tìm kiếm phần tử trên trang web chính
+      if (!options.scopeRoot && el.closest('[data-quanta-copilot-panel="true"]')) continue;
+
+      const rawLabel =
+        el.innerText ||
+        el.getAttribute('aria-label') ||
+        el.getAttribute('title') ||
+        '';
+      const text = normalizeStr(rawLabel);
+      const testId = normalizeStr(el.getAttribute('data-testid') || el.getAttribute('data-action') || '');
+      if ((!text && !testId) || rawLabel.length > 150) continue;
+
+      let matchScore = 0;
       for (const term of searchTerms) {
-        if (term.length >= 2 && text.includes(term)) {
-          if (text.length > 0 && text.length < 120) return el;
+        if (text === term || testId === term) {
+          matchScore = Math.max(matchScore, 120);
+        } else if (term.length >= 2 && testId && testId.includes(term)) {
+          matchScore = Math.max(matchScore, 90);
+        } else {
+          const { matched, score } = matchTokenSet(term, text);
+          if (matched) {
+            matchScore = Math.max(matchScore, 50 + Math.round(score * 40));
+          } else if (term.length >= 2 && text.includes(term)) {
+            matchScore = Math.max(matchScore, 15);
+          }
         }
       }
-    }
 
-    // 3. So khớp Token-Set Fuzzy Matching (ví dụ: query "HIệu Hiệu" -> ['hieu'] khớp với candidate "Hiệu Huỳnh Hồ Hiệu")
-    let bestEl: HTMLElement | null = null;
-    let bestScore = -1;
-    for (const el of candidates) {
-      if (!this.isVisible(el)) continue;
-      const rawText = el.innerText || el.getAttribute('aria-label') || el.getAttribute('title') || el.getAttribute('data-testid') || '';
-      if (!rawText || rawText.length > 150) continue;
-      for (const term of rawTerms) {
-        if (/^[.#\[]/.test(term) || term.includes('[')) continue;
-        const { matched, score } = matchTokenSet(term, rawText);
-        if (matched && score > bestScore) {
-          bestScore = score;
+      if (matchScore > 0) {
+        const zoneScore = options.scopeRoot ? 50 : this.getSpatialZoneScore(el);
+        const total = matchScore + zoneScore;
+        if (total > bestTotalScore) {
+          bestTotalScore = total;
           bestEl = el;
         }
       }
     }
-    if (bestEl) return bestEl;
 
-    return null;
+    return bestEl;
   }
 
   /**
@@ -208,37 +251,39 @@ export class QuantaDOMOperator {
   }
 
   /**
-   * Chờ phần tử xuất hiện trong DOM (Polling chống Race Condition)
+   * Chờ phần tử xuất hiện trong DOM (MutationObserver + Network Monitor chống Race Condition & báo lag)
    */
   public static async waitForElement(
     labelOrSelector: string,
-    options: { timeoutMs?: number; preferModal?: boolean } = {}
+    options: {
+      timeoutMs?: number;
+      preferModal?: boolean;
+      scopeRoot?: ParentNode | null;
+      onStatus?: (message: string, kind: 'waiting' | 'slow' | 'offline') => void;
+    } = {}
   ): Promise<HTMLElement | null> {
     if (!labelOrSelector) return null;
-    const timeout = options.timeoutMs ?? 4000;
-    const startTime = Date.now();
+    const timeout = options.timeoutMs ?? 4500;
     const rawTerms = labelOrSelector.split(',').map((s) => s.trim()).filter(Boolean);
     if (rawTerms.length === 0) return null;
 
-    while (Date.now() - startTime < timeout) {
-      // 1. Thử tìm theo CSS Selectors hợp lệ trước (từng term một để tránh DOMException)
+    const searchRoot: ParentNode = options.scopeRoot || document;
+
+    const resolveOnce = (): HTMLElement | null => {
       for (const term of rawTerms) {
         if (/^[.#\[]/.test(term) || term.includes('[') || term.startsWith('button[') || term.startsWith('div[')) {
           try {
-            const el = document.querySelector<HTMLElement>(term);
+            const el = searchRoot.querySelector<HTMLElement>(term);
             if (el && this.isVisible(el)) return el;
-          } catch {
-            // ignore selector syntax errors
-          }
+          } catch {}
         }
       }
 
-      // 2. Thử tìm theo Modal nổi trước (nếu preferModal !== false)
-      if (options.preferModal !== false) {
+      if (options.preferModal !== false && !options.scopeRoot) {
         const modals = Array.from(document.querySelectorAll<HTMLElement>('.fixed.inset-0, [role="dialog"], .modal-dialog'));
         for (const activeModal of modals) {
           if (this.isVisible(activeModal)) {
-            const modalBtns = Array.from(activeModal.querySelectorAll<HTMLElement>('button, a, [role="button"], input[type="submit"]'));
+            const modalBtns = Array.from(activeModal.querySelectorAll<HTMLElement>('button, a, [role="button"], input[type="submit"], [data-testid]'));
             const normalizedTerms = rawTerms.map((s) => normalizeStr(s));
             const foundInModal = modalBtns.find((b) => {
               if (!this.isVisible(b)) return false;
@@ -255,14 +300,21 @@ export class QuantaDOMOperator {
         }
       }
 
-      // 3. Tìm phần tử tương tác thông thường
-      const el = this.findInteractiveElement(labelOrSelector);
+      const el = this.findInteractiveElement(labelOrSelector, {
+        scopeRoot: options.scopeRoot,
+        preferModal: options.preferModal,
+      });
       if (el && this.isVisible(el)) return el;
+      return null;
+    };
 
-      await new Promise((r) => setTimeout(r, 60));
-    }
-
-    return null;
+    const { element } = await QuantaNetworkMonitor.waitForCondition(resolveOnce, {
+      timeoutMs: timeout,
+      slowThresholdMs: 2000,
+      label: rawTerms[0],
+      onStatus: options.onStatus,
+    });
+    return element;
   }
 
   /**
@@ -325,12 +377,12 @@ export class QuantaDOMOperator {
   }
 
   /**
-   * Mô phỏng gõ phím con người (Human Keystroke Simulator - nhảy từng chữ sống động)
+   * Mô phỏng gõ phím con người (Human Keystroke Simulator - hỗ trợ cả 'replace' và 'append')
    */
   public static async humanType(
     el: HTMLInputElement | HTMLTextAreaElement,
     text: string,
-    options: { delayPerCharMs?: number } = {}
+    options: { delayPerCharMs?: number; mode?: 'replace' | 'append' } = {}
   ): Promise<boolean> {
     try {
       if (this._isVisualMode) {
@@ -343,18 +395,34 @@ export class QuantaDOMOperator {
       const prototype = isTextArea ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
       const valueSetter = Object.getOwnPropertyDescriptor(prototype, 'value')?.set;
 
-      let currentVal = '';
-      for (let i = 0; i < text.length; i++) {
-        currentVal += text[i];
+      const existingVal = options.mode === 'append' ? (el.value || '') : '';
+      const separator =
+        options.mode === 'append' && existingVal.trim().length > 0
+          ? existingVal.endsWith('\n')
+            ? '\n'
+            : '\n\n'
+          : '';
+      const prefix = existingVal + separator;
+      const toType = String(text || '');
+
+      let typed = '';
+      for (let i = 0; i < toType.length; i++) {
+        typed += toType[i];
+        const nextVal = prefix + typed;
         if (valueSetter) {
-          valueSetter.call(el, currentVal);
+          valueSetter.call(el, nextVal);
         } else {
-          el.value = currentVal;
+          el.value = nextVal;
         }
         el.dispatchEvent(new Event('input', { bubbles: true }));
         if (delay > 0) {
           await new Promise((r) => setTimeout(r, delay));
         }
+      }
+      if (toType.length === 0 && prefix) {
+        if (valueSetter) valueSetter.call(el, prefix);
+        else el.value = prefix;
+        el.dispatchEvent(new Event('input', { bubbles: true }));
       }
       el.dispatchEvent(new Event('change', { bubbles: true }));
       return true;

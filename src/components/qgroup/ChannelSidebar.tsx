@@ -161,7 +161,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
   };
 
   return (
-    <div className="h-full flex flex-col bg-slate-50/80 select-none">
+    <div data-testid="qgroup-sidebar" className="h-full flex flex-col bg-slate-50/80 select-none">
       {/* Sidebar Header */}
       <div className="p-3 border-b border-slate-200/80 space-y-2.5">
         <div className="flex items-center justify-between">
@@ -172,6 +172,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
           <div className="flex items-center gap-1">
             <button
               type="button"
+              data-testid="qgroup-add-friend-btn"
               onClick={onOpenAddFriend}
               className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center transition-colors cursor-pointer"
               title="Thêm đồng nghiệp mới"
@@ -180,6 +181,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
             </button>
             <button
               type="button"
+              data-testid="qgroup-create-group-btn"
               onClick={onOpenCreateGroup}
               className="w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-800 text-white flex items-center justify-center transition-colors shadow-xs cursor-pointer"
               title="Tạo kênh mới hoặc Nhập mã"
@@ -194,6 +196,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
           <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
             type="text"
+            data-testid="qgroup-search-input"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Tìm kiếm kênh hoặc đồng nghiệp..."
@@ -205,6 +208,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
         <div className="flex items-center gap-1">
           <button
             type="button"
+            data-testid="qgroup-filter-all-btn"
             onClick={(e) => {
               e.stopPropagation();
               setFilterTab('all');
@@ -219,6 +223,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
           </button>
           <button
             type="button"
+            data-testid="qgroup-filter-unread-btn"
             onClick={(e) => {
               e.stopPropagation();
               setFilterTab('unread');
@@ -233,6 +238,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
           </button>
           <button
             type="button"
+            data-testid="qgroup-filter-invitations-btn"
             onClick={(e) => {
               e.stopPropagation();
               setFilterTab('invitations');

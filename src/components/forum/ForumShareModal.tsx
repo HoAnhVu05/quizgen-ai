@@ -149,6 +149,7 @@ export const ForumShareModal: React.FC<ForumShareModalProps> = ({
 
   return (
     <div
+      data-testid="forum-share-modal"
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-fadeIn"
       onClick={onClose}
     >
@@ -179,6 +180,7 @@ export const ForumShareModal: React.FC<ForumShareModalProps> = ({
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
             <input
               type="text"
+              data-testid="forum-share-search-input"
               value={shareSearch}
               onChange={(e) => setShareSearch(e.target.value)}
               placeholder="Tìm theo tên đồng nghiệp hoặc tên nhóm chat..."
@@ -198,6 +200,10 @@ export const ForumShareModal: React.FC<ForumShareModalProps> = ({
                 return (
                   <div
                     key={g.id}
+                    data-testid="forum-share-recipient-item"
+                    data-share-recipient="true"
+                    data-group-id={g.id}
+                    data-partner-email={(g.directPartnerEmail || '').toLowerCase()}
                     onClick={() => setSelectedShareGroupId(g.id)}
                     className={`p-2 rounded-lg cursor-pointer flex items-center justify-between transition-colors ${
                       isSel ? 'bg-slate-900 text-white' : 'hover:bg-slate-100 text-slate-700'
@@ -232,6 +238,7 @@ export const ForumShareModal: React.FC<ForumShareModalProps> = ({
           <label className="block font-semibold text-slate-700 mb-1">Lời nhắn gửi kèm (tùy chọn):</label>
           <input
             type="text"
+            data-testid="forum-share-note-input"
             value={shareNote}
             onChange={(e) => setShareNote(e.target.value)}
             placeholder="Ví dụ: Kính mời Thầy/Cô tham khảo chủ đề này..."
@@ -249,6 +256,7 @@ export const ForumShareModal: React.FC<ForumShareModalProps> = ({
           </button>
           <button
             type="button"
+            data-testid="forum-share-submit-btn"
             disabled={!selectedShareGroupId || isSendingShare}
             onClick={handleSendShare}
             className="px-4 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white font-semibold rounded-lg shadow-2xs"

@@ -60,6 +60,16 @@ class ApiClient {
   private refreshPromise: Promise<string | null> | null = null;
   private onAuthExpiredListeners: Array<() => void> = [];
   private lastRevokeTime = 0;
+  private pendingRequests = 0;
+  private activeEndpoints: Set<string> = new Set();
+
+  public getPendingRequestCount(): number {
+    return this.pendingRequests;
+  }
+
+  public getActiveEndpoints(): string[] {
+    return Array.from(this.activeEndpoints);
+  }
 
   public getAccessToken(): string | null {
     try {
@@ -292,11 +302,21 @@ class ApiClient {
       headers,
     };
 
+    const isCopilotChatStream = urlStr.includes('/ai/chat');
+    if (!isCopilotChatStream) {
+      this.pendingRequests += 1;
+      this.activeEndpoints.add(urlStr.split('?')[0]);
+    }
     let res: Response;
     try {
       res = await fetch(input, modifiedInit);
     } catch (networkError) {
       throw networkError;
+    } finally {
+      if (!isCopilotChatStream) {
+        this.pendingRequests = Math.max(0, this.pendingRequests - 1);
+        this.activeEndpoints.delete(urlStr.split('?')[0]);
+      }
     }
 
     // Nếu tài khoản bị khóa (HTTP 403 Forbidden)

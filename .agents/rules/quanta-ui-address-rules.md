@@ -1,0 +1,34 @@
+---
+trigger: always_on
+description: Quy định bắt buộc gắn ID địa chỉ duy nhất cho mọi nút bấm/ô nhập trên giao diện QuizGen AI và đăng ký vào File Địa Chỉ Quanta
+---
+
+# Quanta UI Address Registry & Unique Element ID Rules
+
+Mọi phiên làm việc AI hoặc kỹ sư khi **tạo mới hoặc chỉnh sửa giao diện tương tác** trong `src/components/` PHẢI tuân thủ tuyệt đối các quy tắc sau để Bàn tay ảo Quanta tra cứu chính xác 100%, không tìm mò theo chữ hiển thị:
+
+1. **Bắt buộc gắn ID địa chỉ duy nhất (`data-testid`):**
+   - Mọi phần tử tương tác (`<button>`, `<a>`, `<input>`, `<textarea>`, `<select>`, `[role="button"]`, hoặc thẻ `div`/`span` có `onClick`/`cursor-pointer`) khi thêm mới hoặc sửa đổi ĐỀU PHẢI có `data-testid` theo quy ước kebab-case:
+     `<feature>-<zone>-<action>`
+     (Ví dụ: `forum-post-like-btn`, `forum-edit-save-btn`, `qgroup-header-huddle-btn`, `profile-avatar-upload-btn`).
+   - **TUYỆT ĐỐI KHÔNG đặt trùng `data-testid`** với bất kỳ ID nào đã tồn tại trong `src/config/quantaUIAddressMap.json` hoặc trong `src/components/`.
+   - Có thể chạy nhanh lệnh kiểm tra & gợi ý tên không trùng:
+     `node scripts/check_ui_address_map.cjs --suggest <feature> <zone> <action>`
+
+2. **Bắt buộc gắn ID động cho danh sách dữ liệu lặp (`Dynamic Items`):**
+   - Mọi thẻ đại diện cho 1 đối tượng dữ liệu sống (bạn bè, nhóm chat, bài viết diễn đàn, giáo trình, đề thi, câu hỏi) PHẢI gắn kèm thuộc tính định danh bản thể:
+     - Hội nhóm / Bạn bè Q-Group: `data-group-id={group.id}` (và `data-partner-email` nếu là chat 1-1)
+     - Bài viết Diễn đàn: `data-post-id={post.id}`
+     - Giáo trình / Tài liệu: `data-doc-id={doc.id}`
+     - Đề thi / Câu hỏi: `data-exam-id={exam.id}` / `data-question-id={q.id}`
+   - Không đặt `window.confirm` / `window.alert` / `window.prompt` gốc trình duyệt cho các luồng tương tác mới; phải dùng React Modal có `data-testid` chuẩn.
+
+3. **Bắt buộc cập nhật "File Địa Chỉ" (`src/config/quantaUIAddressMap.json`):**
+   - Ngay khi thêm nút/ô nhập mới hoặc Cửa/Modal/Menu mới (`zone`), PHẢI bổ sung ngay mục tương ứng vào `src/config/quantaUIAddressMap.json`:
+     - Với `zones` (nếu là màn hình/menu/modal mới): khai báo `screen`, `parentZone`, `openTriggerId`, `openCheckSelector`, `containerSelector`.
+     - Với `elements`: khai báo `id` (trùng với `data-testid`), `zone`, `label` (mô tả chức năng rõ bằng tiếng Việt), `type` (`button` | `menu_trigger` | `modal_trigger` | `input` | `textarea` | `select` | `dynamic_item` | `heading`), `selector`, `file`, và `inputMode` (`replace` | `append`) nếu là ô nhập liệu.
+
+4. **Kiểm chứng trước khi hoàn thành:**
+   - Sau khi sửa UI trong `src/components/` hoặc `src/config/quantaUIAddressMap.json`, PHẢI chạy:
+     `node scripts/check_ui_address_map.cjs`
+   - Đảm bảo **0 lỗi trùng ID** và **0 lỗi tham chiếu `zone` hỏng**, rồi mới chạy `cmd /c "npx tsc --noEmit"`.

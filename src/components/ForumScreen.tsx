@@ -101,11 +101,20 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
     }, 15000);
 
     const handleWindowFocus = () => fetchServerPosts();
+    const handleQuantaForumSync = (ev: Event) => {
+      const detail = (ev as CustomEvent)?.detail;
+      if (detail?.deletedPostId) {
+        setPosts((prev) => prev.filter((p) => p.id !== detail.deletedPostId));
+      }
+      void fetchServerPosts();
+    };
     window.addEventListener('focus', handleWindowFocus);
+    window.addEventListener('quanta:forum-sync', handleQuantaForumSync);
 
     return () => {
       window.clearInterval(intervalId);
       window.removeEventListener('focus', handleWindowFocus);
+      window.removeEventListener('quanta:forum-sync', handleQuantaForumSync);
     };
   }, [currentUser?.email]);
 
@@ -628,6 +637,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
 
           <button
             type="button"
+            data-testid="forum-filter-file-btn"
             onClick={() => setFilterWithFileOnly(!filterWithFileOnly)}
             className={`px-2.5 py-0.5 sm:py-1 rounded-md text-xs transition-all flex items-center gap-1 font-medium cursor-pointer shrink-0 border ${
               filterWithFileOnly
@@ -646,7 +656,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
       </header>
 
       {/* ─── 2. MAIN DISCUSSION FEED ───────────────────────────────────────── */}
-      <main className="flex-1 overflow-y-auto p-3 sm:p-6 space-y-3 sm:space-y-3.5 max-w-5xl mx-auto w-full">
+      <main data-testid="forum-main-feed" className="flex-1 overflow-y-auto p-3 sm:p-6 space-y-3 sm:space-y-3.5 max-w-5xl mx-auto w-full">
         {/* COMPOSER MODAL */}
         <ForumComposerModal
           isOpen={isComposerOpen}

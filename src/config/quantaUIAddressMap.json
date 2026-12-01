@@ -1,0 +1,490 @@
+{
+  "$schema": "quanta-ui-address-map/v1",
+  "version": "1.1.0",
+  "description": "File Địa Chỉ Trung Tâm (Single Source of Truth) lưu Cây Cửa (zones) và toàn bộ ID định danh nút bấm/ô nhập trên QuizGen AI để Quanta tra cứu khi thực thi lệnh.",
+  "namingConvention": "<feature>-<zone>-<action>",
+  "zones": {
+    "app.header": {
+      "screen": "*",
+      "parentZone": null,
+      "label": "Thanh tiêu đề trên cùng toàn hệ thống",
+      "containerSelector": "header",
+      "openTriggerId": null,
+      "openCheckSelector": "header"
+    },
+    "app.sidebar": {
+      "screen": "*",
+      "parentZone": null,
+      "label": "Thanh điều hướng chính bên trái",
+      "containerSelector": "aside",
+      "openTriggerId": null,
+      "openCheckSelector": "aside"
+    },
+    "profile.modal": {
+      "screen": "*",
+      "parentZone": "app.sidebar",
+      "label": "Hộp thoại Hồ sơ cá nhân & Ảnh đại diện",
+      "containerSelector": "[data-testid=\"profile-modal\"]",
+      "openTriggerId": "sidebar-profile-btn",
+      "openCheckSelector": "[data-testid=\"profile-modal\"]"
+    },
+    "generate.main": {
+      "screen": "generate",
+      "parentZone": null,
+      "label": "Bước 2: Cấu hình & Sinh câu hỏi AI",
+      "containerSelector": "main",
+      "openTriggerId": null,
+      "openCheckSelector": "[data-testid=\"generate-exam-start-btn\"]"
+    },
+    "forum.main": {
+      "screen": "forum",
+      "parentZone": null,
+      "label": "Diễn đàn Học thuật",
+      "containerSelector": "[data-testid=\"forum-main-feed\"]",
+      "openTriggerId": null,
+      "openCheckSelector": "[data-testid=\"create-post-btn\"], [data-testid=\"forum-main-feed\"]"
+    },
+    "forum.composer_modal": {
+      "screen": "forum",
+      "parentZone": "forum.main",
+      "label": "Hộp thoại Tạo bài viết Diễn đàn",
+      "containerSelector": "[role=\"dialog\"], .fixed.inset-0",
+      "openTriggerId": "create-post-btn",
+      "openCheckSelector": "#forum-post-title"
+    },
+    "forum.post_card": {
+      "screen": "forum",
+      "parentZone": "forum.main",
+      "label": "Thẻ bài viết trên Diễn đàn (phạm vi bài viết mục tiêu)",
+      "containerSelector": "article[data-post-id]",
+      "openTriggerId": null,
+      "openCheckSelector": "[data-testid=\"forum-post-card\"]"
+    },
+    "forum.post_comments": {
+      "screen": "forum",
+      "parentZone": "forum.post_card",
+      "label": "Khu vực Bình luận của bài viết Diễn đàn",
+      "containerSelector": "article[data-post-id]",
+      "openTriggerId": "forum-post-comment-toggle-btn",
+      "openCheckSelector": "[data-testid=\"forum-comment-input\"]"
+    },
+    "forum.post_menu": {
+      "screen": "forum",
+      "parentZone": "forum.post_card",
+      "label": "Menu 3 chấm của bài viết Diễn đàn",
+      "containerSelector": "article[data-post-id] div.relative",
+      "openTriggerId": "post-options-btn",
+      "openCheckSelector": "[data-testid=\"post-delete-btn\"], [data-testid=\"forum-post-edit-btn\"]"
+    },
+    "forum.edit_modal": {
+      "screen": "forum",
+      "parentZone": "forum.post_menu",
+      "label": "Hộp thoại Chỉnh sửa chủ đề Diễn đàn",
+      "containerSelector": "[data-testid=\"forum-edit-modal\"]",
+      "openTriggerId": "forum-post-edit-btn",
+      "openCheckSelector": "[data-testid=\"forum-edit-modal\"]"
+    },
+    "forum.share_modal": {
+      "screen": "forum",
+      "parentZone": "forum.post_card",
+      "label": "Hộp thoại Chia sẻ bài viết vào Q-Group",
+      "containerSelector": "[data-testid=\"forum-share-modal\"]",
+      "openTriggerId": "forum-post-share-btn",
+      "openCheckSelector": "[data-testid=\"forum-share-modal\"]"
+    },
+    "forum.delete_confirm_modal": {
+      "screen": "forum",
+      "parentZone": "forum.post_menu",
+      "label": "Modal Xác nhận xóa bài viết Diễn đàn",
+      "containerSelector": "[role=\"dialog\"], .fixed.inset-0",
+      "openTriggerId": "post-delete-btn",
+      "openCheckSelector": "[data-testid=\"forum-confirm-delete-btn\"]"
+    },
+    "qgroup.main": {
+      "screen": "qgroup",
+      "parentZone": null,
+      "label": "Không gian Hội nhóm Q-Group",
+      "containerSelector": "main",
+      "openTriggerId": null,
+      "openCheckSelector": "[data-testid=\"qgroup-sidebar\"]"
+    },
+    "qgroup.sidebar": {
+      "screen": "qgroup",
+      "parentZone": "qgroup.main",
+      "label": "Danh sách kênh & bạn bè Q-Group",
+      "containerSelector": "[data-testid=\"qgroup-sidebar\"]",
+      "openTriggerId": null,
+      "openCheckSelector": "[data-testid=\"qgroup-sidebar\"]"
+    },
+    "qgroup.chat_header": {
+      "screen": "qgroup",
+      "parentZone": "qgroup.sidebar",
+      "label": "Thanh tiêu đề phòng chat đang mở trong Q-Group",
+      "containerSelector": "div.border-b",
+      "openTriggerId": null,
+      "openCheckSelector": "[data-testid=\"chat-header-menu\"]"
+    },
+    "qgroup.header_menu": {
+      "screen": "qgroup",
+      "parentZone": "qgroup.chat_header",
+      "label": "Menu 3 chấm trên thanh tiêu đề Q-Group",
+      "containerSelector": "div.border-b div.relative",
+      "openTriggerId": "chat-header-menu",
+      "openCheckSelector": "div.border-b div.animate-fadeIn"
+    },
+    "qgroup.confirm_modal": {
+      "screen": "qgroup",
+      "parentZone": "qgroup.header_menu",
+      "label": "Modal Xác nhận hành động Q-Group (Hủy kết bạn / Rời nhóm / Xóa)",
+      "containerSelector": ".fixed.inset-0",
+      "openTriggerId": null,
+      "openCheckSelector": "[data-testid=\"confirm-modal-btn\"]"
+    }
+  },
+  "elements": {
+    "topheader-particle-toggle-btn": {
+      "zone": "app.header",
+      "label": "Nút bật/tắt hiệu ứng hạt theo mùa trên thanh Header",
+      "type": "button",
+      "selector": "[data-testid=\"topheader-particle-toggle-btn\"]",
+      "file": "src/components/TopHeader.tsx"
+    },
+    "sidebar-billing-btn": {
+      "zone": "app.sidebar",
+      "label": "Nút xem gói cước và lịch sử thanh toán",
+      "type": "modal_trigger",
+      "selector": "[data-testid=\"sidebar-billing-btn\"]",
+      "file": "src/components/Sidebar.tsx"
+    },
+    "sidebar-profile-btn": {
+      "zone": "app.sidebar",
+      "label": "Nút mở hộp thoại Hồ sơ cá nhân & đổi ảnh đại diện",
+      "type": "modal_trigger",
+      "selector": "[data-testid=\"sidebar-profile-btn\"]",
+      "file": "src/components/Sidebar.tsx"
+    },
+    "profile-modal": {
+      "zone": "profile.modal",
+      "label": "Khung Modal Hồ sơ cá nhân",
+      "type": "heading",
+      "selector": "[data-testid=\"profile-modal\"]",
+      "file": "src/components/UserProfileModal.tsx"
+    },
+    "profile-avatar-upload-btn": {
+      "zone": "profile.modal",
+      "label": "Nút tải lên / thay đổi ảnh đại diện trong Hồ sơ cá nhân",
+      "type": "button",
+      "selector": "[data-testid=\"profile-avatar-upload-btn\"]",
+      "file": "src/components/UserProfileModal.tsx"
+    },
+    "generate-exam-start-btn": {
+      "zone": "generate.main",
+      "label": "Nút bắt đầu sinh câu hỏi AI ở Bước 2",
+      "type": "button",
+      "selector": "[data-testid=\"generate-exam-start-btn\"]",
+      "file": "src/components/aigen/GenerationConfigPanel.tsx"
+    },
+    "forum-main-feed": {
+      "zone": "forum.main",
+      "label": "Khu vực dòng thời gian bài viết Diễn đàn",
+      "type": "heading",
+      "selector": "[data-testid=\"forum-main-feed\"]",
+      "file": "src/components/ForumScreen.tsx"
+    },
+    "forum-filter-file-btn": {
+      "zone": "forum.main",
+      "label": "Nút lọc chỉ xem các bài viết có đính kèm tệp",
+      "type": "button",
+      "selector": "[data-testid=\"forum-filter-file-btn\"]",
+      "file": "src/components/ForumScreen.tsx"
+    },
+    "create-post-btn": {
+      "zone": "forum.main",
+      "label": "Mở hộp thoại tạo bài viết/thảo luận mới trên Diễn đàn",
+      "type": "modal_trigger",
+      "selector": "[data-testid=\"create-post-btn\"]",
+      "file": "src/components/ForumScreen.tsx"
+    },
+    "forum-composer-title-input": {
+      "zone": "forum.composer_modal",
+      "label": "Ô nhập tiêu đề bài viết mới",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "#forum-post-title",
+      "file": "src/components/forum/ForumComposerModal.tsx"
+    },
+    "forum-composer-content-input": {
+      "zone": "forum.composer_modal",
+      "label": "Ô nhập nội dung bài viết mới",
+      "type": "textarea",
+      "inputMode": "replace",
+      "selector": "#forum-post-content",
+      "file": "src/components/forum/ForumComposerModal.tsx"
+    },
+    "forum-post-submit": {
+      "zone": "forum.composer_modal",
+      "label": "Nút Đăng chủ đề mới lên Diễn đàn",
+      "type": "button",
+      "selector": "[data-testid=\"forum-post-submit\"]",
+      "file": "src/components/forum/ForumComposerModal.tsx"
+    },
+    "forum-post-card": {
+      "zone": "forum.post_card",
+      "label": "Thẻ hiển thị một bài viết trên Diễn đàn",
+      "type": "dynamic_item",
+      "selector": "[data-testid=\"forum-post-card\"]",
+      "file": "src/components/forum/ForumPostCard.tsx"
+    },
+    "forum-post-title": {
+      "zone": "forum.post_card",
+      "label": "Tiêu đề bài viết hiển thị trên thẻ bài viết",
+      "type": "heading",
+      "selector": "[data-testid=\"forum-post-title\"]",
+      "file": "src/components/forum/ForumPostCard.tsx"
+    },
+    "forum-post-like-btn": {
+      "zone": "forum.post_card",
+      "label": "Nút Thích / Thả tim bài viết Diễn đàn",
+      "type": "button",
+      "selector": "[data-testid=\"forum-post-like-btn\"]",
+      "file": "src/components/forum/ForumPostCard.tsx"
+    },
+    "forum-post-comment-toggle-btn": {
+      "zone": "forum.post_card",
+      "label": "Nút mở / thu gọn khung bình luận bài viết Diễn đàn",
+      "type": "menu_trigger",
+      "selector": "[data-testid=\"forum-post-comment-toggle-btn\"]",
+      "file": "src/components/forum/ForumPostCard.tsx"
+    },
+    "forum-post-share-btn": {
+      "zone": "forum.post_card",
+      "label": "Nút Chia sẻ bài viết vào Q-Group ở thanh dưới bài viết",
+      "type": "modal_trigger",
+      "selector": "[data-testid=\"forum-post-share-btn\"]",
+      "file": "src/components/forum/ForumPostCard.tsx"
+    },
+    "forum-comment-input": {
+      "zone": "forum.post_comments",
+      "label": "Ô nhập nội dung bình luận bài viết Diễn đàn",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"forum-comment-input\"]",
+      "file": "src/components/forum/ForumCommentSection.tsx"
+    },
+    "forum-comment-submit-btn": {
+      "zone": "forum.post_comments",
+      "label": "Nút Gửi bình luận bài viết Diễn đàn",
+      "type": "button",
+      "selector": "[data-testid=\"forum-comment-submit-btn\"]",
+      "file": "src/components/forum/ForumCommentSection.tsx"
+    },
+    "post-options-btn": {
+      "zone": "forum.post_card",
+      "label": "Nút 3 chấm mở menu tùy chọn bài viết",
+      "type": "menu_trigger",
+      "selector": "[data-testid=\"post-options-btn\"]",
+      "file": "src/components/forum/ForumPostCard.tsx"
+    },
+    "forum-post-edit-btn": {
+      "zone": "forum.post_menu",
+      "label": "Nút Chỉnh sửa chủ đề trong menu 3 chấm bài viết",
+      "type": "modal_trigger",
+      "selector": "[data-testid=\"forum-post-edit-btn\"]",
+      "file": "src/components/forum/ForumPostCard.tsx"
+    },
+    "forum-menu-share-btn": {
+      "zone": "forum.post_menu",
+      "label": "Nút Chia sẻ vào Q-Group trong menu 3 chấm bài viết",
+      "type": "modal_trigger",
+      "selector": "[data-testid=\"forum-menu-share-btn\"]",
+      "file": "src/components/forum/ForumPostCard.tsx"
+    },
+    "post-delete-btn": {
+      "zone": "forum.post_menu",
+      "label": "Nút Xóa chủ đề trong menu bài viết",
+      "type": "modal_trigger",
+      "selector": "[data-testid=\"post-delete-btn\"]",
+      "file": "src/components/forum/ForumPostCard.tsx"
+    },
+    "forum-edit-modal": {
+      "zone": "forum.edit_modal",
+      "label": "Khung Modal Chỉnh sửa chủ đề",
+      "type": "heading",
+      "selector": "[data-testid=\"forum-edit-modal\"]",
+      "file": "src/components/forum/ForumEditPostModal.tsx"
+    },
+    "forum-edit-title-input": {
+      "zone": "forum.edit_modal",
+      "label": "Ô nhập tiêu đề khi chỉnh sửa bài viết",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"forum-edit-title-input\"]",
+      "file": "src/components/forum/ForumEditPostModal.tsx"
+    },
+    "forum-edit-content-input": {
+      "zone": "forum.edit_modal",
+      "label": "Ô nhập nội dung khi chỉnh sửa bài viết (hỗ trợ replace hoặc append)",
+      "type": "textarea",
+      "inputMode": "append",
+      "selector": "[data-testid=\"forum-edit-content-input\"]",
+      "file": "src/components/forum/ForumEditPostModal.tsx"
+    },
+    "forum-edit-save-btn": {
+      "zone": "forum.edit_modal",
+      "label": "Nút Lưu thay đổi bài viết Diễn đàn",
+      "type": "button",
+      "selector": "[data-testid=\"forum-edit-save-btn\"]",
+      "file": "src/components/forum/ForumEditPostModal.tsx"
+    },
+    "forum-share-modal": {
+      "zone": "forum.share_modal",
+      "label": "Khung Modal Chia sẻ bài viết vào Q-Group",
+      "type": "heading",
+      "selector": "[data-testid=\"forum-share-modal\"]",
+      "file": "src/components/forum/ForumShareModal.tsx"
+    },
+    "forum-share-search-input": {
+      "zone": "forum.share_modal",
+      "label": "Ô tìm kiếm đồng nghiệp/nhóm trong Modal Chia sẻ",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"forum-share-search-input\"]",
+      "file": "src/components/forum/ForumShareModal.tsx"
+    },
+    "forum-share-recipient-item": {
+      "zone": "forum.share_modal",
+      "label": "Dòng chọn người nhận hoặc nhóm khi chia sẻ bài viết",
+      "type": "dynamic_item",
+      "selector": "[data-testid=\"forum-share-recipient-item\"]",
+      "file": "src/components/forum/ForumShareModal.tsx"
+    },
+    "forum-share-note-input": {
+      "zone": "forum.share_modal",
+      "label": "Ô nhập lời nhắn gửi kèm khi chia sẻ bài viết",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"forum-share-note-input\"]",
+      "file": "src/components/forum/ForumShareModal.tsx"
+    },
+    "forum-share-submit-btn": {
+      "zone": "forum.share_modal",
+      "label": "Nút Gửi bài viết chia sẻ vào Q-Group",
+      "type": "button",
+      "selector": "[data-testid=\"forum-share-submit-btn\"]",
+      "file": "src/components/forum/ForumShareModal.tsx"
+    },
+    "forum-confirm-delete-btn": {
+      "zone": "forum.delete_confirm_modal",
+      "label": "Nút đỏ xác nhận xóa bài viết trên Modal",
+      "type": "button",
+      "selector": "[data-testid=\"forum-confirm-delete-btn\"]",
+      "file": "src/components/ForumScreen.tsx"
+    },
+    "qgroup-sidebar": {
+      "zone": "qgroup.sidebar",
+      "label": "Khung danh sách kênh và bạn bè Q-Group",
+      "type": "heading",
+      "selector": "[data-testid=\"qgroup-sidebar\"]",
+      "file": "src/components/qgroup/ChannelSidebar.tsx"
+    },
+    "qgroup-add-friend-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút mở hộp thoại thêm bạn bè đồng nghiệp mới",
+      "type": "modal_trigger",
+      "selector": "[data-testid=\"qgroup-add-friend-btn\"]",
+      "file": "src/components/qgroup/ChannelSidebar.tsx"
+    },
+    "qgroup-create-group-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút tạo kênh Q-Group mới hoặc nhập mã nhóm",
+      "type": "modal_trigger",
+      "selector": "[data-testid=\"qgroup-create-group-btn\"]",
+      "file": "src/components/qgroup/ChannelSidebar.tsx"
+    },
+    "qgroup-search-input": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô tìm kiếm kênh hoặc đồng nghiệp trong Q-Group",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"qgroup-search-input\"]",
+      "file": "src/components/qgroup/ChannelSidebar.tsx"
+    },
+    "qgroup-filter-all-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Tab lọc xem tất cả hội thoại Q-Group",
+      "type": "button",
+      "selector": "[data-testid=\"qgroup-filter-all-btn\"]",
+      "file": "src/components/qgroup/ChannelSidebar.tsx"
+    },
+    "qgroup-filter-unread-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Tab lọc hội thoại chưa đọc Q-Group",
+      "type": "button",
+      "selector": "[data-testid=\"qgroup-filter-unread-btn\"]",
+      "file": "src/components/qgroup/ChannelSidebar.tsx"
+    },
+    "qgroup-filter-invitations-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Tab xem lời mời kết bạn và lời mời vào nhóm Q-Group",
+      "type": "button",
+      "selector": "[data-testid=\"qgroup-filter-invitations-btn\"]",
+      "file": "src/components/qgroup/ChannelSidebar.tsx"
+    },
+    "chat-header-title": {
+      "zone": "qgroup.chat_header",
+      "label": "Tiêu đề tên người hoặc nhóm đang trò chuyện",
+      "type": "heading",
+      "selector": "[data-testid=\"chat-header-title\"]",
+      "file": "src/components/qgroup/ChatHeader.tsx"
+    },
+    "qgroup-header-add-member-btn": {
+      "zone": "qgroup.chat_header",
+      "label": "Nút thêm thành viên trực tiếp vào kênh Q-Group",
+      "type": "modal_trigger",
+      "selector": "[data-testid=\"qgroup-header-add-member-btn\"]",
+      "file": "src/components/qgroup/ChatHeader.tsx"
+    },
+    "qgroup-header-huddle-btn": {
+      "zone": "qgroup.chat_header",
+      "label": "Nút bắt đầu đàm thoại Huddle trong Q-Group",
+      "type": "modal_trigger",
+      "selector": "[data-testid=\"qgroup-header-huddle-btn\"]",
+      "file": "src/components/qgroup/ChatHeader.tsx"
+    },
+    "qgroup-header-mute-btn": {
+      "zone": "qgroup.chat_header",
+      "label": "Nút bật/tắt thông báo hội thoại Q-Group",
+      "type": "button",
+      "selector": "[data-testid=\"qgroup-header-mute-btn\"]",
+      "file": "src/components/qgroup/ChatHeader.tsx"
+    },
+    "chat-header-menu": {
+      "zone": "qgroup.chat_header",
+      "label": "Nút 3 chấm mở menu tùy chọn phòng chat/bạn bè Q-Group",
+      "type": "menu_trigger",
+      "selector": "[data-testid=\"chat-header-menu\"]",
+      "file": "src/components/qgroup/ChatHeader.tsx"
+    },
+    "chat-header-unfriend-btn": {
+      "zone": "qgroup.header_menu",
+      "label": "Nút Hủy kết bạn trong menu 3 chấm Q-Group",
+      "type": "modal_trigger",
+      "selector": "[data-testid=\"chat-header-unfriend-btn\"]",
+      "file": "src/components/qgroup/ChatHeader.tsx"
+    },
+    "chat-header-leave-btn": {
+      "zone": "qgroup.header_menu",
+      "label": "Nút Rời khỏi nhóm trong menu 3 chấm Q-Group",
+      "type": "modal_trigger",
+      "selector": "[data-testid=\"chat-header-leave-btn\"]",
+      "file": "src/components/qgroup/ChatHeader.tsx"
+    },
+    "confirm-modal-btn": {
+      "zone": "qgroup.confirm_modal",
+      "label": "Nút xác nhận hành động trên Modal Q-Group",
+      "type": "button",
+      "selector": "[data-testid=\"confirm-modal-btn\"]",
+      "file": "src/components/qgroup/QGroupConfirmModal.tsx"
+    }
+  }
+}
