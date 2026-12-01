@@ -1,4 +1,4 @@
-import { Question, BloomLevel } from '../../types';
+import { Question, BloomLevel, ExamBlueprint } from '../../types';
 
 export interface BloomDistribution {
   nhanBiet: number;
@@ -14,6 +14,8 @@ export interface GenerationHistoryRecord {
   documentName: string;
   chapters: string[];
   bloomDistribution: BloomDistribution;
+  blueprint?: ExamBlueprint;
+  isCustomBlueprint?: boolean;
   totalQuestions: number;
   questions: Question[];
   createdAt: string;

@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { TextbookFile, ScreenId, UserSubscriptionInfo, UserProfile } from '../../types';
 import apiClient from '../../services/apiClient';
+import { normalizeVietnameseLegacyFont } from '../../utils/vietnameseFontUtils';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api/v1';
 
@@ -19,7 +20,7 @@ const formatUploadedAt = (input?: string): string => {
 
 const normalizeTextbook = (item: any): TextbookFile => ({
   id: String(item.id ?? ''),
-  name: String(item.name ?? 'Unknown'),
+  name: normalizeVietnameseLegacyFont(String(item.name ?? 'Unknown')),
   size: String(item.size ?? 'N/A'),
   totalPages: Number(item.totalPages ?? 0),
   chaptersCount: Number(item.chaptersCount ?? 0),
@@ -336,7 +337,11 @@ export function useTextbookDocuments({
       if (!res.ok) throw new Error(await parseErrorMessage(res));
       const payload = await res.json();
       const chunks = Array.isArray(payload) ? payload : (payload?.chunks ?? []);
-      const previews = chunks.map((c: any) => `[Trang ${c?.metadata?.page_number ?? c?.pageNumber ?? '?'}] ${c?.metadata?.chapter ?? c?.chapter ?? 'Không rõ chương'}: ${c?.text ?? c?.textSnippet ?? ''}`);
+      const previews = chunks.map((c: any) => {
+        const ch = normalizeVietnameseLegacyFont(String(c?.metadata?.chapter ?? c?.chapter ?? 'Không rõ chương'));
+        const txt = normalizeVietnameseLegacyFont(String(c?.text ?? c?.textSnippet ?? ''));
+        return `[Trang ${c?.metadata?.page_number ?? c?.pageNumber ?? '?'}] ${ch}: ${txt}`;
+      });
       setInspectingChunks(previews);
     } catch {
       setInspectingChunks([]);

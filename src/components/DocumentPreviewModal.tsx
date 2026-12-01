@@ -23,6 +23,7 @@ import {
 import * as XLSX from 'xlsx';
 import { usePinchZoom } from '../hooks/usePinchZoom';
 import apiClient from '../services/apiClient';
+import { normalizeVietnameseLegacyFont } from '../utils/vietnameseFontUtils';
 
 interface DocumentPreviewModalProps {
   isOpen: boolean;
@@ -696,7 +697,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                 <FileText className="w-3.5 h-3.5" />
               </div>
               <span className="font-semibold text-xs text-slate-800 truncate max-w-md">
-                {fileName}
+                {normalizeVietnameseLegacyFont(fileName)}
               </span>
               {fileSize && (
                 <span className="text-[10px] text-slate-400 font-mono">
@@ -780,8 +781,8 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
               </div>
             ) : pdfBlobUrl ? (
               <iframe
-                src={`${pdfBlobUrl}#toolbar=1`}
-                title={fileName}
+                src={`${pdfBlobUrl}#toolbar=1&navpanes=0`}
+                title={normalizeVietnameseLegacyFont(fileName)}
                 className="w-full h-full border-0 bg-white"
               />
             ) : (
@@ -823,7 +824,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
               </button>
               <span className="text-slate-300">|</span>
               <span className="font-semibold text-xs text-slate-800 truncate max-w-md">
-                {fileName}
+                {normalizeVietnameseLegacyFont(fileName)}
               </span>
             </div>
 

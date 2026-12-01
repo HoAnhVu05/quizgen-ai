@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import MathRenderer from '../MathRenderer';
 import { ExamVariantQuestion } from './types';
+import { DynamicOmrPreview } from './DynamicOmrPreview';
 import { resolveImageUrl } from '../../services/apiClient';
 
 interface PaperPreviewViewProps {
@@ -809,8 +810,8 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                     }
                                   }
 
-                                  return opts.map((opt) => (
-                                    <div key={opt.id} className="text-xs sm:text-sm text-slate-800 flex items-start gap-1">
+                                  return opts.map((opt, oIdx) => (
+                                    <div key={`${opt.id}-${oIdx}`} className="text-xs sm:text-sm text-slate-800 flex items-start gap-1">
                                       <span className="font-bold shrink-0">{opt.label}.</span>
                                       <span className="flex-1">
                                         <MathRenderer content={opt.text} />
@@ -853,32 +854,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
             </span>
           </div>
 
-          {activeVariantQuestions.length === 0 ? (
-            <div className="py-8 text-center text-xs text-slate-400">
-              Chưa có câu hỏi để hiển thị phiếu OMR
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 gap-2.5 max-h-[340px] overflow-y-auto pr-1">
-              {activeVariantQuestions.map((_, i) => (
-                <div
-                  key={i}
-                  className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-200 text-xs"
-                >
-                  <span className="font-bold text-slate-700 w-7">{i + 1}.</span>
-                  <div className="flex items-center gap-1.5">
-                    {['A', 'B', 'C', 'D'].map((lbl) => (
-                      <span
-                        key={lbl}
-                        className="w-5 h-5 rounded-full border border-slate-400 text-[10px] font-bold flex items-center justify-center text-slate-600 bg-white"
-                      >
-                        {lbl}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+          <DynamicOmrPreview questions={activeVariantQuestions} examCode={activeExamCode} />
         </div>
 
         {/* Teacher's Live Answer Key for Active Code */}

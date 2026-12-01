@@ -187,14 +187,53 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
             );
           })()}
 
-          {/* Options List */}
+          {/* Options / Multi-type Answer List */}
           <div className="space-y-2.5">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block">
-              Các Phương Án Lựa Chọn (Đáp Án)
+              Nội Dung Đáp Án &amp; Phương Án
             </span>
+            {question.statements && question.statements.length > 0 ? (
+              <div className="space-y-1.5">
+                {question.statements.map((s, idx) => (
+                  <div key={s.id || idx} className={`p-2.5 rounded-xl border text-xs flex items-center justify-between ${s.isCorrect ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-rose-50/40 border-rose-200 text-slate-700'}`}>
+                    <span><strong>{s.label || String.fromCharCode(97 + idx)})</strong> {s.text}</span>
+                    <span className="font-bold">{s.isCorrect ? 'ĐÚNG' : 'SAI'}</span>
+                  </div>
+                ))}
+              </div>
+            ) : question.questionType === 'SHORT_ANSWER' ? (
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs font-mono font-bold text-slate-900">
+                Đáp án ngắn: {String(question.shortAnswer || '')}
+              </div>
+            ) : question.questionType === 'MATCHING' && question.matchingPairs ? (
+              <div className="space-y-1.5">
+                {question.matchingPairs.map((p, idx) => (
+                  <div key={p.id || idx} className="p-2.5 rounded-xl bg-cyan-50/50 border border-cyan-200 text-xs flex items-center justify-between gap-2">
+                    <span><strong>{idx + 1}.</strong> {p.leftText}</span>
+                    <span className="font-bold text-emerald-700">↔ {p.rightText}</span>
+                  </div>
+                ))}
+              </div>
+            ) : question.questionType === 'ESSAY' ? (
+              <div className="p-3 rounded-xl bg-rose-50/50 border border-rose-200 text-xs space-y-2">
+                {question.sampleAnswer && <div className="whitespace-pre-wrap text-slate-800">{question.sampleAnswer}</div>}
+                {question.essayRubric && question.essayRubric.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {question.essayRubric.map((rb, idx) => (
+                      <span key={idx} className="px-2 py-0.5 rounded bg-white border border-rose-200 text-rose-800 font-bold">
+                        {rb.step} ({rb.score}đ)
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {question.options.map((opt) => {
-                const isCorrect = opt.id === question.correctAnswerId;
+                const isCorrect =
+                  question.questionType === 'MULTIPLE_RESPONSE' && question.correctAnswerIds?.length
+                    ? question.correctAnswerIds.includes(opt.id)
+                    : opt.id === question.correctAnswerId;
                 return (
                   <div
                     key={opt.id}
@@ -228,6 +267,7 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
                 );
               })}
             </div>
+            )}
           </div>
 
           {/* Pedagogical Explanation */}

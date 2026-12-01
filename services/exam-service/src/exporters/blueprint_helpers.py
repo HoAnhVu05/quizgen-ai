@@ -48,6 +48,14 @@ def extract_matching_display(q: Dict[str, Any]) -> Tuple[List[str], List[str], s
     return left_lines, right_lines, ans_label
 
 
+def has_multipart_omr_types(questions: List[Dict[str, Any]]) -> bool:
+    for q in questions:
+        q_type = get_question_type(q)
+        if q_type in ("TRUE_FALSE_GROUP", "SHORT_ANSWER", "MATCHING", "ESSAY", "MULTIPLE_RESPONSE"):
+            return True
+    return False
+
+
 def resolve_answer_key_and_explanation(q: Dict[str, Any]) -> Tuple[str, str]:
     q_type = get_question_type(q)
     base_exp = str(q.get("explanation") or "").strip()

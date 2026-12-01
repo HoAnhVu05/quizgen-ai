@@ -209,26 +209,87 @@ export const QuestionListView: React.FC<QuestionListViewProps> = ({
 
                     {isExpanded && (
                       <div className="mt-4 space-y-3 pt-3 border-t border-slate-100">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          {q.options.map((opt) => {
-                            const isCorrect = opt.id === q.correctAnswerId;
-                            return (
+                        {q.passageData && (
+                          <div className="p-2.5 rounded-lg bg-purple-50/60 border border-purple-200 text-xs text-slate-700">
+                            <div className="font-bold text-purple-800 mb-1">
+                              {q.passageData.title || 'Bài đọc dùng chung'}
+                            </div>
+                            <div className="whitespace-pre-wrap leading-relaxed">{q.passageData.content}</div>
+                          </div>
+                        )}
+
+                        {q.statements && q.statements.length > 0 ? (
+                          <div className="space-y-1.5">
+                            {q.statements.map((stmt, sIdx) => (
                               <div
-                                key={opt.id}
-                                className={`p-2.5 rounded-lg border text-xs flex items-start gap-2 ${
-                                  isCorrect
-                                    ? 'bg-emerald-50 border-emerald-300 text-emerald-900 font-semibold'
-                                    : 'bg-white border-slate-200 text-slate-600'
+                                key={stmt.id || sIdx}
+                                className={`p-2 rounded-lg border text-xs flex items-center justify-between gap-2 ${
+                                  stmt.isCorrect
+                                    ? 'bg-emerald-50/60 border-emerald-200 text-emerald-900'
+                                    : 'bg-rose-50/40 border-rose-200 text-slate-700'
                                 }`}
                               >
-                                <span className="font-bold shrink-0">{opt.label}.</span>
                                 <span className="flex-1">
-                                  <MathRenderer content={opt.text} />
+                                  <strong>{stmt.label || String.fromCharCode(97 + sIdx)})</strong>{' '}
+                                  <MathRenderer content={stmt.text} inline />
                                 </span>
+                                <span className="font-bold shrink-0">{stmt.isCorrect ? 'Đúng' : 'Sai'}</span>
                               </div>
-                            );
-                          })}
-                        </div>
+                            ))}
+                          </div>
+                        ) : q.questionType === 'SHORT_ANSWER' ? (
+                          <div className="p-2.5 rounded-lg bg-amber-50/70 border border-amber-200 text-xs">
+                            <strong className="text-amber-800">Đáp án ngắn: </strong>
+                            <span className="font-mono font-bold text-slate-900">{String(q.shortAnswer || '')}</span>
+                          </div>
+                        ) : q.questionType === 'MATCHING' && q.matchingPairs && q.matchingPairs.length > 0 ? (
+                          <div className="space-y-1">
+                            {q.matchingPairs.map((p, pIdx) => (
+                              <div key={p.id || pIdx} className="p-2 rounded-lg bg-cyan-50/40 border border-cyan-200 text-xs flex items-center justify-between gap-2">
+                                <span><strong>{pIdx + 1}.</strong> {p.leftText}</span>
+                                <span className="text-emerald-700 font-semibold">↔ {p.rightText}</span>
+                              </div>
+                            ))}
+                          </div>
+                        ) : q.questionType === 'ESSAY' ? (
+                          <div className="p-2.5 rounded-lg bg-rose-50/50 border border-rose-200 text-xs space-y-1">
+                            <div className="font-bold text-rose-800">Tự luận — Bài giải mẫu &amp; Rubric:</div>
+                            {q.sampleAnswer && <div className="text-slate-700 whitespace-pre-wrap">{q.sampleAnswer}</div>}
+                            {q.essayRubric && q.essayRubric.length > 0 && (
+                              <div className="flex flex-wrap gap-1 pt-1">
+                                {q.essayRubric.map((rb, rIdx) => (
+                                  <span key={rIdx} className="px-2 py-0.5 rounded bg-white border border-rose-200 text-rose-800 font-semibold">
+                                    {rb.step} ({rb.score}đ)
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            {q.options.map((opt) => {
+                              const isCorrect =
+                                q.questionType === 'MULTIPLE_RESPONSE' && q.correctAnswerIds?.length
+                                  ? q.correctAnswerIds.includes(opt.id)
+                                  : opt.id === q.correctAnswerId;
+                              return (
+                                <div
+                                  key={opt.id}
+                                  className={`p-2.5 rounded-lg border text-xs flex items-start gap-2 ${
+                                    isCorrect
+                                      ? 'bg-emerald-50 border-emerald-300 text-emerald-900 font-semibold'
+                                      : 'bg-white border-slate-200 text-slate-600'
+                                  }`}
+                                >
+                                  <span className="font-bold shrink-0">{opt.label}.</span>
+                                  <span className="flex-1">
+                                    <MathRenderer content={opt.text} />
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
 
                         <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600 space-y-1">
                           <div>

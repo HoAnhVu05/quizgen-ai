@@ -572,10 +572,14 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
         if (Array.isArray(jobs) && jobs.length > 0) {
           setGenerationHistory((prev) => {
             const map = new Map<string, GenerationHistoryRecord>();
-            prev.forEach((r) => map.set(r.id, r));
+            const existingJobIds = new Set<string>();
+            prev.forEach((r) => {
+              map.set(r.id, r);
+              if (r.jobId) existingJobIds.add(r.jobId);
+            });
             jobs.forEach((j: any) => {
               const jid = j.id || j.jobId;
-              if (!map.has(jid)) {
+              if (jid && !map.has(jid) && !existingJobIds.has(jid)) {
                 map.set(jid, {
                   id: jid,
                   jobId: jid,
@@ -1249,6 +1253,8 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
         documentName: bookName,
         chapters: [...selectedChapters],
         bloomDistribution: { ...bloomDistribution },
+        blueprint: isCustomBlueprint ? blueprint : undefined,
+        isCustomBlueprint,
         totalQuestions: mappedQuestions.length,
         questions: mappedQuestions,
         createdAt: new Date().toLocaleString('vi-VN'),
@@ -1479,6 +1485,12 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
             setSelectedBook(record.documentId);
             setSelectedChapters(record.chapters);
             setBloomDistribution(record.bloomDistribution);
+            if (record.blueprint && record.isCustomBlueprint) {
+              setBlueprint(record.blueprint);
+              setIsCustomBlueprint(true);
+            } else {
+              setIsCustomBlueprint(false);
+            }
             setActiveMainTab('generate');
             onShowToast('info', 'Đã tải cấu hình', `Đã áp dụng cấu hình sinh câu hỏi từ ${record.documentName}.`);
           }}

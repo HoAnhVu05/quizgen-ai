@@ -582,8 +582,13 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
       '\n========================================================================',
       'II. LỜI GIẢI CHI TIẾT (THEO MÃ ĐỀ ĐANG CHỌN ' + activeExamCode + '):',
       ...activeVariantQuestions.map(
-        (q, i) =>
-          `Câu ${i + 1} (Đáp án đúng: ${q.correctLabel}) [${q.bloomLevel}]:\n- Câu hỏi: ${q.question}\n- Giải thích: ${q.explanation}\n`
+        (q, i) => {
+          const rubricStr = q.essayRubric?.length
+            ? `\n- Thang điểm Rubric: ${q.essayRubric.map((r) => `${r.step} (${r.score}đ)`).join('; ')}`
+            : '';
+          const sampleStr = q.sampleAnswer ? `\n- Bài giải mẫu: ${q.sampleAnswer}` : '';
+          return `Câu ${i + 1} (Đáp án đúng: ${q.correctLabel}) [${q.bloomLevel}]:\n- Câu hỏi: ${q.question}${sampleStr}${rubricStr}\n- Giải thích: ${q.explanation}\n`;
+        }
       ),
     ].join('\n');
 
@@ -820,6 +825,10 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
         isOpen={!!detailQuestion}
         question={detailQuestion}
         onClose={() => setDetailQuestion(null)}
+        onSave={(updatedQ) => {
+          handleQuickEditQuestion(updatedQ.id, updatedQ);
+          setDetailQuestion(updatedQ);
+        }}
       />
 
       {/* Image Lightbox Modal */}

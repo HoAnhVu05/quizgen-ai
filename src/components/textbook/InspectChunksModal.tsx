@@ -1,6 +1,7 @@
 import React from 'react';
 import { BookOpen, X, RefreshCw } from 'lucide-react';
 import { TextbookFile } from '../../types';
+import { normalizeVietnameseLegacyFont } from '../../utils/vietnameseFontUtils';
 
 export interface InspectChunksModalProps {
   inspectingBook: TextbookFile | null;
@@ -26,7 +27,7 @@ export const InspectChunksModal: React.FC<InspectChunksModalProps> = ({
               <BookOpen className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="font-bold text-slate-900 text-xs">{inspectingBook.name}</h3>
+              <h3 className="font-bold text-slate-900 text-xs">{normalizeVietnameseLegacyFont(inspectingBook.name)}</h3>
               <p className="text-[11px] text-slate-500 font-mono">
                 {inspectingBook.totalPages} trang • {inspectingBook.chaptersCount} chương
               </p>
@@ -65,7 +66,7 @@ export const InspectChunksModal: React.FC<InspectChunksModalProps> = ({
               key={idx}
               className="p-3 bg-slate-50 border border-slate-100 rounded-xl text-xs text-slate-700 leading-relaxed font-mono"
             >
-              {chunk}
+              {normalizeVietnameseLegacyFont(chunk)}
             </div>
           ))}
         </div>

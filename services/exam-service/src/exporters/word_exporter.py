@@ -16,6 +16,7 @@ from .blueprint_helpers import (
     resolve_section_title,
     extract_matching_display,
     resolve_answer_key_and_explanation,
+    has_multipart_omr_types,
 )
 
 def clean_latex_to_text(text: str) -> str:
@@ -787,16 +788,45 @@ class WordExamExporter:
                         exp_text = clean_latex_to_text(str(item["explanation"]))
                         p_item_exp.add_run(exp_text)
 
-        # Phiếu trả lời trắc nghiệm chuẩn OMR 50 câu (giống file PDF)
+        # Phiếu trả lời OMR (tự động chọn OMR Đa phần Bộ GD&ĐT 2025 nếu đề có Đúng/Sai, Trả lời ngắn, Ghép đôi, Tự luận)
         if include_omr_sheet:
-            cls.draw_omr_50_sheet(
-                doc=doc,
-                university=university,
-                faculty=faculty,
-                subject=subject,
-                exam_code=exam_code,
-                is_new_page=True
-            )
+            if has_multipart_omr_types(questions):
+                doc.add_page_break()
+                p_omr_h = doc.add_paragraph()
+                p_omr_h.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                r_omr_h = p_omr_h.add_run(f"PHIẾU TRẢ LỜI TRẮC NGHIỆM (CHUẨN ĐA PHẦN BỘ GD&ĐT 2025) - MÃ ĐỀ {exam_code}")
+                r_omr_h.bold = True
+                r_omr_h.font.size = Pt(12)
+
+                p_meta = doc.add_paragraph()
+                p_meta.add_run(f"Đơn vị: {university} | Khoa: {faculty} | Môn: {subject}\nHọ tên thí sinh: .............................................  SBD: [ ][ ][ ][ ][ ][ ]")
+
+                for idx, q in enumerate(questions, 1):
+                    q_type = get_question_type(q)
+                    p_row = doc.add_paragraph()
+                    p_row.paragraph_format.space_before = Pt(2)
+                    p_row.paragraph_format.space_after = Pt(2)
+                    if q_type == "TRUE_FALSE_GROUP" or q.get("statements"):
+                        p_row.add_run(f"Câu {idx:02d} (Đúng/Sai):   a) [Đ] [S]     b) [Đ] [S]     c) [Đ] [S]     d) [Đ] [S]")
+                    elif q_type == "SHORT_ANSWER":
+                        p_row.add_run(f"Câu {idx:02d} (Trả lời ngắn):   [  ] [  ] [  ] [  ]   (Ký tự: -, ,, 0..9 hoặc đáp án ngắn)")
+                    elif q_type == "MATCHING":
+                        p_row.add_run(f"Câu {idx:02d} (Ghép đôi):   1: [A][B][C][D]   2: [A][B][C][D]   3: [A][B][C][D]   4: [A][B][C][D]")
+                    elif q_type == "ESSAY":
+                        p_row.add_run(f"Câu {idx:02d} (Tự luận):   [ Làm bài trực tiếp vào giấy thi — Không tô OMR ]")
+                    elif q_type == "MULTIPLE_RESPONSE":
+                        p_row.add_run(f"Câu {idx:02d} (Nhiều ý):   [ A ]   [ B ]   [ C ]   [ D ]")
+                    else:
+                        p_row.add_run(f"Câu {idx:02d}:   ( A )   ( B )   ( C )   ( D )")
+            else:
+                cls.draw_omr_50_sheet(
+                    doc=doc,
+                    university=university,
+                    faculty=faculty,
+                    subject=subject,
+                    exam_code=exam_code,
+                    is_new_page=True
+                )
 
         # Ghi vào bộ nhớ buffer và trả về dạng byte stream
         buffer = io.BytesIO()

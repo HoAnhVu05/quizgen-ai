@@ -563,6 +563,7 @@ LOẠI CÂU HỎI: TRẮC NGHIỆM ĐÚNG / SAI 4 Ý (CHUẨN BỘ GIÁO DỤC V
 - Bạn PHẢI sinh CHÍNH XÁC {count} câu hỏi.
 - Mỗi câu hỏi gồm 1 đề dẫn ('question') và trường 'statements' chứa ĐÚNG 4 nhận định a, b, c, d độc lập.
 - Mỗi nhận định trong 'statements' gồm: {{"id": "stmt-a", "label": "a", "text": "Nội dung nhận định", "isCorrect": true/false, "explanation": "Giải thích vì sao đúng/sai"}}.
+- BẮT BUỘC phân bổ cân bằng cả nhận định ĐÚNG (true) lẫn nhận định SAI (false) (ví dụ 2 Đúng – 2 Sai hoặc 1 Đúng – 3 Sai hoặc 3 Đúng – 1 Sai). TUYỆT ĐỐI KHÔNG đặt cả 4 ý đều true hoặc đều false, và kiểm tra logic 'isCorrect' khớp 100% với nội dung nhận định.
 - TUYỆT ĐỐI KHÔNG sinh phương án A, B, C, D cho loại câu hỏi này.
 """
             elif q_type == "GROUP_PASSAGE":
@@ -574,7 +575,7 @@ LOẠI CÂU HỎI: TRẮC NGHIỆM ĐÚNG / SAI 4 Ý (CHUẨN BỘ GIÁO DỤC V
                         f"CHẾ ĐỘ ĐOẠN VĂN ĐỤC LỖ (CLOZE PASSAGE):\n"
                         f"- Tạo 01 đoạn văn học thuật/ngữ cảnh dài 120-220 từ có CHÍNH XÁC {count} chỗ trống được đánh số liên tiếp từ (1) ______ đến ({count}) ______.\n"
                         f"- Đặt 'isCloze': true bên trong 'passageData'.\n"
-                        f"- Câu hỏi thứ i (từ 1 đến {count}) phải hỏi phương án điền vào ĐÚNG chỗ trống (i) với 4 lựa chọn A, B, C, D."
+                        f"- Câu hỏi thứ i (từ 1 đến {count}) phải hỏi phương án điền vào ĐÚNG chỗ trống (i) với 4 lựa chọn A, B, C, D là từ/cụm từ ngắn gọn tự nhiên (KHÔNG lặp lại tiền tố 'Phương án ...')."
                     )
                 else:
                     passage_hint = "Hãy tự trích xuất hoặc tổng hợp 01 bài đọc học thuật/tình huống thực tế (Passage) 150-250 từ từ ngữ cảnh học liệu."
