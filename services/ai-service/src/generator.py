@@ -590,7 +590,7 @@ LOẠI CÂU HỎI: CHÙM CÂU HỎI THEO BÀI ĐỌC / ĐỤC LỖ CLOZE / TÌNH
                 type_spec = f"""
 LOẠI CÂU HỎI: TRẢ LỜI NGẮN / ĐIỀN SỐ CHỐT, ĐIỀN TỪ HOẶC VIẾT LẠI CÂU NGẮN.
 - Bạn PHẢI sinh CHÍNH XÁC {count} câu hỏi.
-- Mỗi câu hỏi gồm đề bài ('question') và đáp án ngắn chính xác trong trường 'shortAnswer' (con số chốt cuối cùng, từ khóa, hoặc 1 câu viết lại hoàn chỉnh nếu là Ngoại ngữ), kèm 'explanation' chi tiết các bước giải.
+- Mỗi câu hỏi gồm đề bài ('question'), ĐÁP ÁN NGẮN BẮT BUỘC trong trường 'shortAnswer' (chuỗi string hoặc số KHÁC RỖNG, TUYỆT ĐỐI KHÔNG ĐỂ null hay trống, ví dụ: "42", "O(n log n)" hoặc "She has lived here for 5 years."), kèm 'explanation' chi tiết các bước giải.
 - KHÔNG tạo các phương án A, B, C, D.
 """
             elif q_type == "MULTIPLE_RESPONSE":
@@ -1269,6 +1269,20 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
                 any("$" in opt.get("text", "") for opt in normalized_options)
             )
 
+            raw_short = q.get("shortAnswer")
+            if raw_short is None:
+                raw_short = q.get("short_answer")
+            if raw_short is None and q_type == "SHORT_ANSWER":
+                raw_short = q.get("answer") or q.get("correctAnswer") or q.get("correct_answer")
+            clean_short = None
+            if q_type == "SHORT_ANSWER":
+                s_val = str(raw_short).strip() if raw_short is not None else ""
+                if not s_val or s_val.lower() in ("null", "none"):
+                    exp_text = str(q.get("explanation") or "")
+                    m_ans = re.search(r"(?:đáp\s*án|kết\s*quả|bằng|=|là)\s*[:=]?\s*([\-+]?\d+(?:[.,]\d+)?)", exp_text, re.IGNORECASE)
+                    s_val = m_ans.group(1) if m_ans else "Xem hướng dẫn giải"
+                clean_short = s_val
+
             item = {
                 "id": q_id,
                 "sourceChunkId": chunk_id,
@@ -1299,8 +1313,8 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
                 "statements": q.get("statements"),
                 "passageData": q.get("passageData") or q.get("passage_data"),
                 "passage_data": q.get("passageData") or q.get("passage_data"),
-                "shortAnswer": q.get("shortAnswer") or q.get("short_answer"),
-                "short_answer": q.get("shortAnswer") or q.get("short_answer"),
+                "shortAnswer": clean_short,
+                "short_answer": clean_short,
                 "correctAnswerIds": q.get("correctAnswerIds") or q.get("correct_answer_ids"),
                 "correct_answer_ids": q.get("correctAnswerIds") or q.get("correct_answer_ids"),
                 "matchingPairs": q.get("matchingPairs") or q.get("matching_pairs"),

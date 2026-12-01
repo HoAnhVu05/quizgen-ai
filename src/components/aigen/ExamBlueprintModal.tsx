@@ -135,19 +135,35 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
   };
 
   const handleBalanceToTen = () => {
-    if (totalQuestions <= 0) return;
+    if (totalQuestions <= 0 || sections.length === 0) return;
     if (totalScore <= 0) {
-      const equalScore = Number((10 / totalQuestions).toFixed(2));
+      const equalScore = Number((10 / totalQuestions).toFixed(4));
       setSections(sections.map((s) => ({ ...s, scorePerQuestion: equalScore })));
       return;
     }
     const factor = 10 / totalScore;
-    setSections(
-      sections.map((s) => ({
-        ...s,
-        scorePerQuestion: Math.max(0.05, Number((s.scorePerQuestion * factor).toFixed(2))),
-      }))
-    );
+    const scaled = sections.map((s) => ({
+      ...s,
+      scorePerQuestion: Math.max(0.05, Number((s.scorePerQuestion * factor).toFixed(2))),
+    }));
+    const currentSum = scaled.reduce((sum, s) => sum + s.totalQuestions * s.scorePerQuestion, 0);
+    const diff = Number((10 - currentSum).toFixed(4));
+    if (Math.abs(diff) >= 0.001) {
+      let targetIdx = scaled.findIndex((s) => s.totalQuestions === 1);
+      if (targetIdx === -1) {
+        targetIdx = scaled.reduce(
+          (minIdx, s, idx, arr) => (s.totalQuestions < arr[minIdx].totalQuestions ? idx : minIdx),
+          0
+        );
+      }
+      const targetSec = scaled[targetIdx];
+      const adjusted = Math.max(
+        0.05,
+        Number(((targetSec.totalQuestions * targetSec.scorePerQuestion + diff) / targetSec.totalQuestions).toFixed(4))
+      );
+      scaled[targetIdx] = { ...targetSec, scorePerQuestion: adjusted };
+    }
+    setSections(scaled);
   };
 
   const handleSave = () => {

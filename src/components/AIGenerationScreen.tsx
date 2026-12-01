@@ -212,7 +212,12 @@ const normalizeGeneratedQuestion = (
     sectionOrder: raw.sectionOrder ?? raw.section_order,
     passageData,
     statements,
-    shortAnswer: raw.shortAnswer ?? raw.short_answer,
+    shortAnswer: (() => {
+      const rs = raw.shortAnswer ?? raw.short_answer;
+      if (rs === null || rs === undefined) return undefined;
+      const str = String(rs).trim();
+      return str && str.toLowerCase() !== 'null' ? str : undefined;
+    })(),
     correctAnswerIds: raw.correctAnswerIds || raw.correct_answer_ids,
     matchingPairs,
     sampleAnswer: raw.sampleAnswer ?? raw.sample_answer,

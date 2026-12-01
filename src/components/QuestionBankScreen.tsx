@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { Question, BloomLevel, UserProfile } from '../types';
 import apiClient, { API_BASE } from '../services/apiClient';
 import { ImageLightboxModal } from './ImageLightboxModal';
@@ -184,8 +184,13 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
     fetchSavedExams();
   }, [currentUser?.id, fetchSavedExams]);
 
+  const savedExamIdBySignatureRef = useRef<Record<string, string>>({});
+
   const saveExamToStorageAndApi = async (exportFormat: string) => {
-    const newExamId = `exam-${Date.now()}`;
+    const signature = `${examTitle}|${subjectName || ''}|${targetExamQuestions.map((q) => q.id).join(',')}`;
+    const existingSigId = savedExamIdBySignatureRef.current[signature];
+    const newExamId = existingSigId || `exam-${Date.now()}`;
+    savedExamIdBySignatureRef.current[signature] = newExamId;
     const newRecord: SavedExamItem = {
       id: newExamId,
       title: examTitle,

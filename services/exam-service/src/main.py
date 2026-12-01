@@ -557,7 +557,39 @@ def update_question(
     """
     q = db.query(QuestionDB).filter(QuestionDB.id == question_id).first()
     if not q:
-        raise HTTPException(status_code=404, detail="Câu hỏi không tồn tại.")
+        creator_uid = (
+            payload.lecturer_id
+            or payload.lecturerId
+            or x_user_id
+            or get_optional_user_id(authorization=request.headers.get("Authorization"), x_user_id=x_user_id)
+            or "lecturer"
+        )
+        opts_data = [opt.dict() for opt in (payload.options or [])]
+        q = QuestionDB(
+            id=question_id,
+            source_chunk_id=payload.sourceChunkId or payload.source_chunk_id or "chunk-ai",
+            textbook_name=payload.textbookName or payload.textbook_name or "Giáo trình chuẩn",
+            chapter=payload.chapter or "Chương tổng hợp",
+            bloom_level=payload.get_bloom_level() or "Thông hiểu",
+            question_text=payload.get_question_text() or "",
+            options=opts_data,
+            correct_answer_id=payload.get_correct_answer_id() or "",
+            explanation=payload.explanation or "",
+            confidence_score=payload.get_confidence_score() or 95,
+            status=payload.status or "pending",
+            image_url=payload.imageUrl or payload.image_url,
+            has_formula=bool(payload.hasFormula if payload.hasFormula is not None else payload.has_formula),
+            image_caption=payload.imageCaption or payload.image_caption,
+            created_by=creator_uid,
+        )
+        db.add(q)
+        db.commit()
+        db.refresh(q)
+        return {
+            "status": "success",
+            "message": "Đã lưu và cập nhật câu hỏi mới vào CSDL.",
+            "question": format_question_response(q),
+        }
 
     # 1. Chụp lại snapshot trạng thái trước khi sửa
     previous_state = {
@@ -1181,21 +1213,34 @@ def save_exam_record(
     q_ids = payload.get_question_ids()
     export_fmt = payload.format or "docx"
 
-    # 1. Lưu bài thi đã kiểm duyệt vào DB exams.exams
-    new_exam = ExamDB(
-        id=eid,
-        user_id=user_id,
-        title=title,
-        subject=subject,
-        faculty=faculty,
-        university=university,
-        duration_minutes=duration,
-        exam_codes=codes,
-        selected_question_ids=q_ids,
-        format=export_fmt,
-        created_at=datetime.utcnow()
-    )
-    db.add(new_exam)
+    # 1. Upsert bài thi đã kiểm duyệt vào DB exams.exams (tránh tạo bản ghi trùng khi xuất nhiều định dạng)
+    existing_exam = db.query(ExamDB).filter(ExamDB.id == eid).first()
+    if existing_exam:
+        existing_exam.title = title
+        existing_exam.subject = subject
+        existing_exam.faculty = faculty
+        existing_exam.university = university
+        existing_exam.duration_minutes = duration
+        existing_exam.exam_codes = codes
+        existing_exam.selected_question_ids = q_ids
+        existing_exam.format = export_fmt
+        new_exam = existing_exam
+        db.query(ExamVariantDB).filter(ExamVariantDB.exam_id == eid).delete()
+    else:
+        new_exam = ExamDB(
+            id=eid,
+            user_id=user_id,
+            title=title,
+            subject=subject,
+            faculty=faculty,
+            university=university,
+            duration_minutes=duration,
+            exam_codes=codes,
+            selected_question_ids=q_ids,
+            format=export_fmt,
+            created_at=datetime.utcnow()
+        )
+        db.add(new_exam)
 
     # 2. Lưu chi tiết các biến thể mã đề vào DB exams.exam_variants
     variants_to_save = payload.variants

@@ -1203,9 +1203,11 @@ const AppContent: React.FC = () => {
       return next;
     });
     try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (currentUser?.id) headers['X-User-Id'] = currentUser.id;
       await apiClient.fetch(`${API_BASE}/questions/${updated.id}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           questionText: updated.question,
           options: updated.options,
@@ -1213,6 +1215,13 @@ const AppContent: React.FC = () => {
           explanation: updated.explanation,
           bloomLevel: updated.bloomLevel,
           confidenceScore: updated.confidenceScore,
+          textbookName: updated.textbookName,
+          chapter: updated.chapter,
+          status: updated.status,
+          sourceChunkId: updated.sourceChunkId,
+          imageUrl: updated.imageUrl,
+          imageCaption: updated.imageCaption,
+          hasFormula: updated.hasFormula,
         }),
       });
     } catch (err) {

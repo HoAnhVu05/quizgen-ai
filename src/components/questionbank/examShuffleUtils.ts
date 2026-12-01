@@ -148,8 +148,9 @@ export function buildExamVariants(
         correctLabel = (q.statements || [])
           .map((s) => `${s.label}:${s.isCorrect ? 'Đ' : 'S'}`)
           .join(' ');
-      } else if (qType === 'SHORT_ANSWER' || (q.shortAnswer !== undefined && q.shortAnswer !== '')) {
-        correctLabel = String(q.shortAnswer || '');
+      } else if (qType === 'SHORT_ANSWER') {
+        const sa = q.shortAnswer;
+        correctLabel = sa !== null && sa !== undefined && String(sa).toLowerCase() !== 'null' ? String(sa) : '';
       }
 
       return {

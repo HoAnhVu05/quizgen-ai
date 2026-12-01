@@ -102,7 +102,11 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
     );
     setEditPassageTitle(q.passageData?.title || '');
     setEditPassageContent(q.passageData?.content || '');
-    setEditShortAnswer(q.shortAnswer !== undefined ? String(q.shortAnswer) : '');
+    setEditShortAnswer(
+      q.shortAnswer !== null && q.shortAnswer !== undefined && String(q.shortAnswer).trim().toLowerCase() !== 'null'
+        ? String(q.shortAnswer)
+        : ''
+    );
     setEditMatchingPairs((q.matchingPairs || []).map((p) => ({ ...p })));
     setEditSampleAnswer(q.sampleAnswer || '');
     setEditExplanation(q.explanation || '');
@@ -135,7 +139,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
       };
     }
 
-    if (isShort || editShortAnswer.trim()) {
+    if (isShort) {
       payload.shortAnswer = editShortAnswer.trim();
     }
 
@@ -766,12 +770,14 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                   </div>
                                 )}
                               </div>
-                            ) : q.questionType === 'SHORT_ANSWER' || (q.shortAnswer !== undefined && q.shortAnswer !== '') ? (
+                            ) : q.questionType === 'SHORT_ANSWER' ? (
                               <div className="pl-2 pt-1">
                                 <div className="text-xs text-slate-700 bg-amber-50/70 border border-amber-200 rounded-lg p-2.5 flex items-center gap-2">
                                   <span className="font-bold text-amber-800">Đáp án ngắn:</span>
                                   <span className="font-mono bg-white px-2 py-0.5 rounded border border-amber-300 font-bold text-slate-900">
-                                    {String(q.shortAnswer || '')}
+                                    {q.shortAnswer !== null && q.shortAnswer !== undefined && String(q.shortAnswer).toLowerCase() !== 'null'
+                                      ? String(q.shortAnswer)
+                                      : ''}
                                   </span>
                                 </div>
                               </div>

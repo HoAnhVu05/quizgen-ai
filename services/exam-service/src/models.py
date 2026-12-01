@@ -271,6 +271,12 @@ class QuestionUpdateSchema(BaseModel):
     hasFormula: Optional[bool] = None
     image_caption: Optional[str] = None
     imageCaption: Optional[str] = None
+    textbook_name: Optional[str] = None
+    textbookName: Optional[str] = None
+    chapter: Optional[str] = None
+    status: Optional[str] = None
+    source_chunk_id: Optional[str] = None
+    sourceChunkId: Optional[str] = None
 
     def get_question_text(self) -> Optional[str]:
         return self.questionText or self.question or self.question_text
