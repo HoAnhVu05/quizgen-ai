@@ -19,7 +19,13 @@ try:
         save_questions_docx_file,
         slugify_vietnamese_filename,
     )
-    from .copilot_context_broker import validate_virtual_hands_call
+    from .copilot_context_broker import (
+        find_matching_channels,
+        find_matching_friends,
+        get_recent_forum_posts,
+        get_user_qgroup_entities,
+        validate_virtual_hands_call,
+    )
 except ImportError:
     from src.copilot_media import (
         CHAT_EXPORTS_DIR,
@@ -27,7 +33,13 @@ except ImportError:
         save_questions_docx_file,
         slugify_vietnamese_filename,
     )
-    from src.copilot_context_broker import validate_virtual_hands_call
+    from src.copilot_context_broker import (
+        find_matching_channels,
+        find_matching_friends,
+        get_recent_forum_posts,
+        get_user_qgroup_entities,
+        validate_virtual_hands_call,
+    )
 
 SERVICES_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
 DOCS_DB = os.path.join(SERVICES_ROOT, "document-service/data/documents.db")
@@ -424,7 +436,48 @@ async def execute_copilot_tool(
             return {"result": {"user": u_rows[0] if u_rows else None, "quota": q_rows[0] if q_rows else None}, "action": None, "rag_sources": []}
 
         if name == "get_qgroup_and_forum_summary":
-            return {"result": {"info": "Hội nhóm Q-Group & Diễn đàn Học thuật đang hoạt động. Người dùng có thể mở Q-Group hoặc Diễn đàn qua thanh điều hướng."}, "action": None, "rag_sources": []}
+            ent = get_user_qgroup_entities(user_email) if user_email else {"friends": [], "channels": []}
+            posts = get_recent_forum_posts(limit=min(10, max(1, int(args.get("limit") or 5))))
+            return {
+                "result": {
+                    "friendsCount": len(ent["friends"]),
+                    "channelsCount": len(ent["channels"]),
+                    "recentPosts": posts,
+                },
+                "action": None,
+                "rag_sources": [],
+            }
+
+        if name == "lookup_qgroup_contacts":
+            if not user_email and effective_user_id in ("", "guest-copilot"):
+                return {"result": {"friends": [], "channels": [], "note": "Người dùng chưa đăng nhập."}, "action": None, "rag_sources": []}
+            q = str(args.get("query") or "").strip()
+            if q:
+                friends = find_matching_friends(user_email, q)
+                channels = find_matching_channels(user_email, q)
+            else:
+                ent = get_user_qgroup_entities(user_email)
+                friends = ent["friends"][:20]
+                channels = ent["channels"][:15]
+            result_obj: Dict[str, Any] = {
+                "query": q,
+                "friendsCount": len(friends),
+                "friends": friends,
+                "channelsCount": len(channels),
+                "channels": channels,
+            }
+            if q and len(friends) >= 2:
+                result_obj["ambiguousWarning"] = (
+                    f"Phát hiện {len(friends)} người bạn đều khớp '{q}'. "
+                    "BẮT BUỘC hỏi lại Thầy đích danh họ tên + email trước khi gọi execute_virtual_hands!"
+                )
+            return {"result": result_obj, "action": None, "rag_sources": []}
+
+        if name == "list_forum_posts":
+            q = str(args.get("query") or "").strip()
+            limit = min(15, max(1, int(args.get("limit") or 8)))
+            posts = get_recent_forum_posts(limit=limit, query=q)
+            return {"result": {"query": q, "count": len(posts), "posts": posts}, "action": None, "rag_sources": []}
 
         if name == "get_platform_metrics":
             m_type = str(args.get("metric_type") or "system_overview").strip().lower()

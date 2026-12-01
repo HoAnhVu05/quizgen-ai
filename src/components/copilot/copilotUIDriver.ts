@@ -6,6 +6,7 @@
 import { quantaUIDispatcher, QuantaUIAction } from '../../services/quantaUIDispatcher';
 import { QuantaWorkflowRegistry, WorkflowLiveStep } from '../../services/quantaWorkflowRegistry';
 import { QuantaForumWorkflows } from '../../services/quantaForumWorkflows';
+import { QuantaSupportBillingWorkflows } from '../../services/quantaSupportBillingWorkflows';
 import { QuantaDirectExecutor } from '../../services/quantaDirectExecutor';
 import { QuantaDOMOperator } from '../../services/quantaDOMOperator';
 import { QuantaTreeRunner } from '../../services/quantaTreeRunner';
@@ -229,6 +230,31 @@ export async function executeVirtualHandActions({
       if (actionType === 'open_profile') {
         return await QuantaForumWorkflows.executeOpenProfile((steps) =>
           dispatchWorkflowUpdate('Bàn tay ảo: Mở Hồ sơ & Đổi Avatar', steps)
+        );
+      }
+
+      if (actionType === 'open_billing') {
+        return await QuantaSupportBillingWorkflows.executeOpenBilling((steps) =>
+          dispatchWorkflowUpdate('Bàn tay ảo: Mở Gói cước & Lịch sử thanh toán', steps)
+        );
+      }
+
+      if (actionType === 'open_pricing') {
+        return await QuantaSupportBillingWorkflows.executeOpenPricing(
+          { planCode: payload.planCode || data.planCode },
+          (steps) => dispatchWorkflowUpdate('Bàn tay ảo: Mở Bảng giá nâng cấp gói', steps)
+        );
+      }
+
+      if (actionType === 'open_support_tab') {
+        return await QuantaSupportBillingWorkflows.executeSupportTab(
+          {
+            tab: payload.tab || data.tab,
+            text: payload.text || data.text,
+            title: payload.title || data.title,
+            description: payload.description || data.description,
+          },
+          (steps) => dispatchWorkflowUpdate('Bàn tay ảo: Trung tâm Hỗ trợ kỹ thuật', steps)
         );
       }
 

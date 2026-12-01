@@ -983,6 +983,60 @@ class TestQuantaCopilotE2E(unittest.TestCase):
 
         asyncio.run(_run_guards())
 
+    def test_22_lookup_qgroup_and_forum_read_tools(self):
+        """Kiểm tra Read Tools mới: lookup_qgroup_contacts & list_forum_posts giúp AI tự tra danh bạ trước khi hành động."""
+        from src.copilot_tools import READ_TOOLS
+
+        self.assertIn("lookup_qgroup_contacts", READ_TOOLS)
+        self.assertIn("list_forum_posts", READ_TOOLS)
+
+        async def _run_lookups():
+            # 1. Tra cứu tên Hiệu -> tìm ra >= 2 người và cảnh báo ambiguousWarning
+            res_hieu = await execute_copilot_tool(
+                "lookup_qgroup_contacts",
+                {"query": "Hiệu"},
+                {"userEmail": "avanimechannel@gmail.com", "currentScreen": "dashboard"},
+                "hủy kb Hiệu",
+            )
+            self.assertGreaterEqual(res_hieu["result"]["friendsCount"], 2)
+            self.assertIn("ambiguousWarning", res_hieu["result"])
+
+            # 2. Tra cứu toàn bộ danh bạ không cần từ khóa (query rỗng)
+            res_all = await execute_copilot_tool(
+                "lookup_qgroup_contacts",
+                {"query": ""},
+                {"userEmail": "avanimechannel@gmail.com", "currentScreen": "dashboard"},
+                "xem bạn bè",
+            )
+            self.assertGreaterEqual(res_all["result"]["friendsCount"], 2)
+
+            # 3. Tra cứu bài viết Diễn đàn
+            res_posts = await execute_copilot_tool(
+                "list_forum_posts",
+                {"limit": 5},
+                {"userEmail": "avanimechannel@gmail.com", "currentScreen": "dashboard"},
+                "xem bài viết diễn đàn",
+            )
+            self.assertIn("posts", res_posts["result"])
+
+            # 4. Huddle với tên trùng không rõ ID cũng bị chặn giống unfriend
+            res_huddle_ambig = await execute_copilot_tool(
+                "execute_virtual_hands",
+                {
+                    "targetScreen": "qgroup",
+                    "intentSummary": "Gọi Huddle",
+                    "actionType": "call_huddle",
+                    "targetName": "Hiệu",
+                    "payload": {"targetName": "Hiệu"},
+                },
+                {"userEmail": "avanimechannel@gmail.com", "currentScreen": "qgroup"},
+                "gọi huddle cho Hiệu",
+            )
+            self.assertIsNone(res_huddle_ambig.get("action"))
+            self.assertEqual(res_huddle_ambig["result"].get("error"), "AMBIGUOUS_FRIEND_TARGET")
+
+        asyncio.run(_run_lookups())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -19,7 +19,7 @@ FORUM_POSTS_PATH = os.path.join(SERVICES_ROOT, "document-service/data/forum_post
 ADDRESS_MAP_PATH = os.path.abspath(os.path.join(SERVICES_ROOT, "..", "src/config/quantaUIAddressMap.json"))
 
 _QGROUP_INTENT_RE = re.compile(
-    r"(kết bạn|\bkb\b|bạn bè|hủy kết|xóa bạn|rời nhóm|thoát nhóm|huddle|gọi|chia sẻ|share|qgroup|q-group|nhóm|hiệu|đức|tân|hân|hậu|phiên)",
+    r"(kết bạn|\bkb\b|bạn bè|hủy kết|xóa bạn|rời nhóm|thoát nhóm|huddle|gọi|chia sẻ|share|qgroup|q-group|nhóm|nhắn tin|trò chuyện)",
     re.IGNORECASE,
 )
 _FORUM_INTENT_RE = re.compile(
@@ -124,20 +124,51 @@ def find_matching_friends(user_email: str, query: str) -> List[Dict[str, Any]]:
     return exact if exact else partial
 
 
-def get_recent_forum_posts(limit: int = 6) -> List[Dict[str, Any]]:
+def find_matching_channels(user_email: str, query: str) -> List[Dict[str, Any]]:
+    q_tokens = set(_tokens(query))
+    entities = get_user_qgroup_entities(user_email)
+    if not q_tokens:
+        return entities["channels"]
+    exact: List[Dict[str, Any]] = []
+    partial: List[Dict[str, Any]] = []
+    q_norm = _strip_accents(query)
+
+    for ch in entities["channels"]:
+        name_norm = _strip_accents(ch["name"])
+        if q_norm == name_norm:
+            exact.append(ch)
+            continue
+        if q_tokens.issubset(set(_tokens(ch["name"]))):
+            partial.append(ch)
+
+    return exact if exact else partial
+
+
+def get_recent_forum_posts(limit: int = 6, query: str = "") -> List[Dict[str, Any]]:
     posts = _read_json_list(FORUM_POSTS_PATH)
     posts.sort(key=lambda p: str(p.get("createdAt") or p.get("timestamp") or ""), reverse=True)
+    q_tokens = set(_tokens(query))
+    q_norm = _strip_accents(query)
     out = []
-    for p in posts[:limit]:
+    for p in posts:
+        title = str(p.get("title") or "")
+        content = str(p.get("content") or "")
+        author = str(p.get("authorName") or "")
+        if q_tokens:
+            haystack = _strip_accents(f"{title} {author} {content}")
+            if q_norm not in haystack and not q_tokens.issubset(set(_tokens(haystack))):
+                continue
         out.append({
             "id": p.get("id"),
-            "title": p.get("title") or "",
-            "authorName": p.get("authorName") or "",
+            "title": title,
+            "authorName": author,
             "authorEmail": p.get("authorEmail") or "",
             "likes": p.get("likes") or 0,
             "commentsCount": len(p.get("comments") or []),
-            "contentPreview": str(p.get("content") or "")[:240],
+            "contentPreview": content[:240],
         })
+        if len(out) >= limit:
+            break
     return out
 
 
@@ -225,6 +256,16 @@ def validate_virtual_hands_call(
         has_id = bool(payload.get("targetId") or payload.get("recipientId") or payload.get("targetEmail") or payload.get("recipientEmail"))
         if not has_id and q_name:
             matches = find_matching_friends(user_email, q_name)
+            if len(matches) >= 2:
+                cand_desc = "; ".join(f"{m['name']} ({m['email']}, targetId={m['id']})" for m in matches)
+                return {
+                    "error": "AMBIGUOUS_FRIEND_TARGET",
+                    "matches": matches,
+                    "hint": (
+                        f"Đang có {len(matches)} bạn bè khớp '{q_name}': {cand_desc}. "
+                        "Hãy hỏi lại Thầy muốn chọn ai trong danh sách trên (nêu rõ họ tên & email) rồi chờ Thầy xác nhận."
+                    ),
+                }
             if len(matches) == 1:
                 if action_type == "share_post":
                     payload["recipientId"] = matches[0]["id"]
@@ -234,5 +275,20 @@ def validate_virtual_hands_call(
                     payload["targetId"] = matches[0]["id"]
                     payload["targetEmail"] = matches[0]["email"]
                     payload["targetName"] = matches[0]["name"]
+
+    if action_type == "leave_group" and user_email:
+        g_name = str(payload.get("groupName") or target_name or "").strip()
+        if not payload.get("targetId") and g_name:
+            ch_matches = find_matching_channels(user_email, g_name)
+            if len(ch_matches) >= 2:
+                cand_desc = "; ".join(f"{c['name']} (targetId={c['id']})" for c in ch_matches)
+                return {
+                    "error": "AMBIGUOUS_GROUP_TARGET",
+                    "matches": ch_matches,
+                    "hint": f"Đang có {len(ch_matches)} nhóm khớp '{g_name}': {cand_desc}. Hãy hỏi lại Thầy muốn rời nhóm nào.",
+                }
+            if len(ch_matches) == 1:
+                payload["targetId"] = ch_matches[0]["id"]
+                payload["groupName"] = ch_matches[0]["name"]
 
     return None

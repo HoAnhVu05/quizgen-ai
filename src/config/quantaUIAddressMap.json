@@ -139,6 +139,54 @@
       "containerSelector": ".fixed.inset-0",
       "openTriggerId": null,
       "openCheckSelector": "[data-testid=\"confirm-modal-btn\"]"
+    },
+    "billing.modal": {
+      "screen": "*",
+      "parentZone": "app.sidebar",
+      "label": "Hộp thoại Gói cước & Lịch sử thanh toán",
+      "containerSelector": "[data-testid=\"sidebar-account-modal\"]",
+      "openTriggerId": "sidebar-billing-btn",
+      "openCheckSelector": "[data-testid=\"sidebar-account-modal\"]"
+    },
+    "pricing.modal": {
+      "screen": "*",
+      "parentZone": "billing.modal",
+      "label": "Hộp thoại Bảng giá & Nâng cấp gói cước PRO",
+      "containerSelector": "[data-testid=\"pricing-modal\"]",
+      "openTriggerId": "billing-open-pricing-btn",
+      "openCheckSelector": "[data-testid=\"pricing-modal\"]"
+    },
+    "payment_qr.modal": {
+      "screen": "*",
+      "parentZone": "pricing.modal",
+      "label": "Hộp thoại Mã QR Thanh toán VietQR NAPAS 24/7",
+      "containerSelector": "[data-testid=\"payment-qr-modal\"]",
+      "openTriggerId": null,
+      "openCheckSelector": "[data-testid=\"payment-qr-modal\"]"
+    },
+    "support.main": {
+      "screen": "support",
+      "parentZone": null,
+      "label": "Trung tâm Hỗ trợ & Cẩm nang Học thuật",
+      "containerSelector": "[data-testid=\"support-main-screen\"]",
+      "openTriggerId": null,
+      "openCheckSelector": "[data-testid=\"support-main-screen\"]"
+    },
+    "support.faq_tab": {
+      "screen": "support",
+      "parentZone": "support.main",
+      "label": "Tab Cẩm nang FAQ trong Trung tâm Hỗ trợ",
+      "containerSelector": "[data-testid=\"support-main-screen\"]",
+      "openTriggerId": "support-tab-faq-btn",
+      "openCheckSelector": "[data-testid=\"support-faq-search-input\"]"
+    },
+    "support.create_ticket_tab": {
+      "screen": "support",
+      "parentZone": "support.main",
+      "label": "Tab Tạo phiếu hỗ trợ mới trong Trung tâm Hỗ trợ",
+      "containerSelector": "[data-testid=\"support-main-screen\"]",
+      "openTriggerId": "support-tab-create-ticket-btn",
+      "openCheckSelector": "[data-testid=\"support-ticket-subject-input\"]"
     }
   },
   "elements": {
@@ -485,6 +533,219 @@
       "type": "button",
       "selector": "[data-testid=\"confirm-modal-btn\"]",
       "file": "src/components/qgroup/QGroupConfirmModal.tsx"
+    },
+    "sidebar-account-modal": {
+      "zone": "billing.modal",
+      "label": "Khung Modal Tài khoản & Lịch sử mua gói",
+      "type": "heading",
+      "selector": "[data-testid=\"sidebar-account-modal\"]",
+      "file": "src/components/Sidebar.tsx"
+    },
+    "sidebar-account-close-btn": {
+      "zone": "billing.modal",
+      "label": "Nút đóng hộp thoại Tài khoản & Gói cước",
+      "type": "button",
+      "selector": "[data-testid=\"sidebar-account-close-btn\"]",
+      "file": "src/components/Sidebar.tsx"
+    },
+    "sidebar-modal-profile-tab": {
+      "zone": "billing.modal",
+      "label": "Tab Hồ sơ học thuật trong hộp thoại Tài khoản",
+      "type": "button",
+      "selector": "[data-testid=\"sidebar-modal-profile-tab\"]",
+      "file": "src/components/Sidebar.tsx"
+    },
+    "sidebar-modal-billing-tab": {
+      "zone": "billing.modal",
+      "label": "Tab Lịch sử mua gói & Thanh toán trong hộp thoại Tài khoản",
+      "type": "button",
+      "selector": "[data-testid=\"sidebar-modal-billing-tab\"]",
+      "file": "src/components/Sidebar.tsx"
+    },
+    "billing-open-pricing-btn": {
+      "zone": "billing.modal",
+      "label": "Nút Nâng cấp / Gia hạn gói để mở Bảng giá",
+      "type": "modal_trigger",
+      "selector": "[data-testid=\"billing-open-pricing-btn\"]",
+      "file": "src/components/Sidebar.tsx"
+    },
+    "billing-filter-all-btn": {
+      "zone": "billing.modal",
+      "label": "Nút lọc tất cả giao dịch thanh toán",
+      "type": "button",
+      "selector": "[data-testid=\"billing-filter-all-btn\"]",
+      "file": "src/components/Sidebar.tsx"
+    },
+    "billing-filter-completed-btn": {
+      "zone": "billing.modal",
+      "label": "Nút lọc giao dịch thanh toán thành công",
+      "type": "button",
+      "selector": "[data-testid=\"billing-filter-completed-btn\"]",
+      "file": "src/components/Sidebar.tsx"
+    },
+    "billing-filter-expired-btn": {
+      "zone": "billing.modal",
+      "label": "Nút lọc giao dịch hết hạn hoặc đang chờ",
+      "type": "button",
+      "selector": "[data-testid=\"billing-filter-expired-btn\"]",
+      "file": "src/components/Sidebar.tsx"
+    },
+    "pricing-modal": {
+      "zone": "pricing.modal",
+      "label": "Khung Modal Bảng giá các gói dịch vụ QuizGen AI",
+      "type": "heading",
+      "selector": "[data-testid=\"pricing-modal\"]",
+      "file": "src/components/PricingPlansModal.tsx"
+    },
+    "pricing-close-btn": {
+      "zone": "pricing.modal",
+      "label": "Nút đóng hộp thoại Bảng giá",
+      "type": "button",
+      "selector": "[data-testid=\"pricing-close-btn\"]",
+      "file": "src/components/PricingPlansModal.tsx"
+    },
+    "pricing-select-pro_month-btn": {
+      "zone": "pricing.modal",
+      "label": "Nút chọn mua gói PRO Tháng trên Bảng giá",
+      "type": "modal_trigger",
+      "selector": "[data-testid=\"pricing-select-pro_month-btn\"]",
+      "file": "src/components/PricingPlansModal.tsx"
+    },
+    "pricing-select-pro_year-btn": {
+      "zone": "pricing.modal",
+      "label": "Nút chọn mua gói PRO 1 Năm VIP trên Bảng giá",
+      "type": "modal_trigger",
+      "selector": "[data-testid=\"pricing-select-pro_year-btn\"]",
+      "file": "src/components/PricingPlansModal.tsx"
+    },
+    "pricing-select-enterprise-btn": {
+      "zone": "pricing.modal",
+      "label": "Nút đăng ký gói Khoa & Bộ môn Enterprise trên Bảng giá",
+      "type": "modal_trigger",
+      "selector": "[data-testid=\"pricing-select-enterprise-btn\"]",
+      "file": "src/components/PricingPlansModal.tsx"
+    },
+    "payment-qr-modal": {
+      "zone": "payment_qr.modal",
+      "label": "Khung Modal Mã QR thanh toán VietQR",
+      "type": "heading",
+      "selector": "[data-testid=\"payment-qr-modal\"]",
+      "file": "src/components/PaymentQRModal.tsx"
+    },
+    "payment-qr-close-btn": {
+      "zone": "payment_qr.modal",
+      "label": "Nút đóng hộp thoại Thanh toán VietQR",
+      "type": "button",
+      "selector": "[data-testid=\"payment-qr-close-btn\"]",
+      "file": "src/components/PaymentQRModal.tsx"
+    },
+    "payment-copy-content-btn": {
+      "zone": "payment_qr.modal",
+      "label": "Nút sao chép nội dung chuyển khoản VietQR",
+      "type": "button",
+      "selector": "[data-testid=\"payment-copy-content-btn\"]",
+      "file": "src/components/PaymentQRModal.tsx"
+    },
+    "payment-check-status-btn": {
+      "zone": "payment_qr.modal",
+      "label": "Nút kiểm tra trạng thái thanh toán VietQR",
+      "type": "button",
+      "selector": "[data-testid=\"payment-check-status-btn\"]",
+      "file": "src/components/PaymentQRModal.tsx"
+    },
+    "payment-success-continue-btn": {
+      "zone": "payment_qr.modal",
+      "label": "Nút Bắt đầu sử dụng sau khi thanh toán thành công",
+      "type": "button",
+      "selector": "[data-testid=\"payment-success-continue-btn\"]",
+      "file": "src/components/PaymentQRModal.tsx"
+    },
+    "support-main-screen": {
+      "zone": "support.main",
+      "label": "Khung màn hình Trung tâm Hỗ trợ & Cẩm nang",
+      "type": "heading",
+      "selector": "[data-testid=\"support-main-screen\"]",
+      "file": "src/components/SupportCenterScreen.tsx"
+    },
+    "support-tab-faq-btn": {
+      "zone": "support.main",
+      "label": "Tab Cẩm nang FAQ trong Trung tâm Hỗ trợ",
+      "type": "menu_trigger",
+      "selector": "[data-testid=\"support-tab-faq-btn\"]",
+      "file": "src/components/SupportCenterScreen.tsx"
+    },
+    "support-tab-my-tickets-btn": {
+      "zone": "support.main",
+      "label": "Tab Phiếu của tôi trong Trung tâm Hỗ trợ",
+      "type": "menu_trigger",
+      "selector": "[data-testid=\"support-tab-my-tickets-btn\"]",
+      "file": "src/components/SupportCenterScreen.tsx"
+    },
+    "support-tab-create-ticket-btn": {
+      "zone": "support.main",
+      "label": "Tab Tạo phiếu hỗ trợ mới trong Trung tâm Hỗ trợ",
+      "type": "menu_trigger",
+      "selector": "[data-testid=\"support-tab-create-ticket-btn\"]",
+      "file": "src/components/SupportCenterScreen.tsx"
+    },
+    "support-faq-search-input": {
+      "zone": "support.faq_tab",
+      "label": "Ô tìm kiếm giải pháp trên Cẩm nang FAQ",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"support-faq-search-input\"]",
+      "file": "src/components/SupportCenterScreen.tsx"
+    },
+    "support-faq-back-btn": {
+      "zone": "support.faq_tab",
+      "label": "Nút Quay lại danh sách bài Cẩm nang FAQ",
+      "type": "button",
+      "selector": "[data-testid=\"support-faq-back-btn\"]",
+      "file": "src/components/SupportCenterScreen.tsx"
+    },
+    "support-ticket-subject-input": {
+      "zone": "support.create_ticket_tab",
+      "label": "Ô nhập Tiêu đề sự cố khi tạo phiếu hỗ trợ",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"support-ticket-subject-input\"]",
+      "file": "src/components/SupportCenterScreen.tsx"
+    },
+    "support-ticket-category-select": {
+      "zone": "support.create_ticket_tab",
+      "label": "Ô chọn Phân hệ phát sinh sự cố khi tạo phiếu hỗ trợ",
+      "type": "select",
+      "selector": "[data-testid=\"support-ticket-category-select\"]",
+      "file": "src/components/SupportCenterScreen.tsx"
+    },
+    "support-ticket-priority-select": {
+      "zone": "support.create_ticket_tab",
+      "label": "Ô chọn Mức độ ưu tiên khi tạo phiếu hỗ trợ",
+      "type": "select",
+      "selector": "[data-testid=\"support-ticket-priority-select\"]",
+      "file": "src/components/SupportCenterScreen.tsx"
+    },
+    "support-ticket-description-input": {
+      "zone": "support.create_ticket_tab",
+      "label": "Ô nhập Mô tả chi tiết sự cố khi tạo phiếu hỗ trợ",
+      "type": "textarea",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"support-ticket-description-input\"]",
+      "file": "src/components/SupportCenterScreen.tsx"
+    },
+    "support-ticket-cancel-btn": {
+      "zone": "support.create_ticket_tab",
+      "label": "Nút Hủy bỏ soạn phiếu hỗ trợ mới",
+      "type": "button",
+      "selector": "[data-testid=\"support-ticket-cancel-btn\"]",
+      "file": "src/components/SupportCenterScreen.tsx"
+    },
+    "support-ticket-submit-btn": {
+      "zone": "support.create_ticket_tab",
+      "label": "Nút Gửi phiếu hỗ trợ tới Ban Quản Trị",
+      "type": "button",
+      "selector": "[data-testid=\"support-ticket-submit-btn\"]",
+      "file": "src/components/SupportCenterScreen.tsx"
     }
   }
 }

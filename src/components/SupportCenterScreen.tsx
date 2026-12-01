@@ -632,7 +632,10 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
   );
 
   return (
-    <div className="flex-1 h-full overflow-y-auto bg-slate-50/70 text-slate-800 flex flex-col font-sans select-text">
+    <div
+      data-testid="support-main-screen"
+      className="flex-1 h-full overflow-y-auto bg-slate-50/70 text-slate-800 flex flex-col font-sans select-text"
+    >
       {/* ─── Top Academic Header (Matching Notion / Canvas UI Style) ─── */}
       <header className="px-6 py-5 border-b border-slate-200/90 bg-white/90 backdrop-blur-md sticky top-0 z-30 shadow-2xs">
         <div className="max-w-6xl mx-auto flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
@@ -658,6 +661,8 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
           {/* Tab Switcher */}
           <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200/80">
             <button
+              type="button"
+              data-testid="support-tab-faq-btn"
               onClick={() => {
                 setActiveTab('faq');
                 handleBackToList();
@@ -673,6 +678,8 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
             </button>
 
             <button
+              type="button"
+              data-testid="support-tab-my-tickets-btn"
               onClick={() => {
                 setActiveTab('my_tickets');
                 handleBackToList();
@@ -694,6 +701,8 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
             </button>
 
             <button
+              type="button"
+              data-testid="support-tab-create-ticket-btn"
               onClick={() => {
                 setActiveTab('create_ticket');
                 handleBackToList();
@@ -728,6 +737,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                 <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
                 <input
                   type="text"
+                  data-testid="support-faq-search-input"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Tìm kiếm giải pháp hoặc bài viết hướng dẫn..."
@@ -740,6 +750,8 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
             {selectedArticle ? (
               <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-2xs space-y-4">
                 <button
+                  type="button"
+                  data-testid="support-faq-back-btn"
                   onClick={() => setSelectedArticle(null)}
                   className="inline-flex items-center gap-1.5 text-xs font-bold text-[#008689] hover:underline cursor-pointer"
                 >
@@ -1362,6 +1374,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                   </label>
                   <input
                     type="text"
+                    data-testid="support-ticket-subject-input"
                     required
                     value={formSubject}
                     onChange={(e) => setFormSubject(e.target.value)}
@@ -1374,6 +1387,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1.5">Phân hệ phát sinh sự cố</label>
                     <select
+                      data-testid="support-ticket-category-select"
                       value={formCategory}
                       onChange={(e) => setFormCategory(e.target.value)}
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-[#008689] focus:bg-white"
@@ -1391,6 +1405,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1.5">Mức độ ưu tiên</label>
                     <select
+                      data-testid="support-ticket-priority-select"
                       value={formPriority}
                       onChange={(e) => setFormPriority(e.target.value)}
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-[#008689] focus:bg-white"
@@ -1408,6 +1423,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                     Mô tả chi tiết sự cố <span className="text-rose-500">*</span>
                   </label>
                   <textarea
+                    data-testid="support-ticket-description-input"
                     required
                     rows={4}
                     value={formDescription}
@@ -1539,6 +1555,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                 <div className="pt-2 flex items-center justify-end gap-3">
                   <button
                     type="button"
+                    data-testid="support-ticket-cancel-btn"
                     onClick={() => setActiveTab('faq')}
                     className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-500 hover:text-slate-800 hover:bg-slate-100 cursor-pointer"
                   >
@@ -1546,6 +1563,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                   </button>
                   <button
                     type="submit"
+                    data-testid="support-ticket-submit-btn"
                     disabled={isSubmitting}
                     className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#008689] hover:bg-[#006d70] text-white font-bold text-xs transition-all shadow-xs disabled:opacity-50 cursor-pointer"
                   >

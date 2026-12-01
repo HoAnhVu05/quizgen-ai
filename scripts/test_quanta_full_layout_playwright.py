@@ -28,6 +28,7 @@ import { QuantaDOMOperator } from '../src/services/quantaDOMOperator';
 import { QuantaTreeRunner } from '../src/services/quantaTreeRunner';
 import { QuantaWorkflowRegistry } from '../src/services/quantaWorkflowRegistry';
 import { QuantaForumWorkflows } from '../src/services/quantaForumWorkflows';
+import { QuantaSupportBillingWorkflows } from '../src/services/quantaSupportBillingWorkflows';
 import { QuantaDirectExecutor } from '../src/services/quantaDirectExecutor';
 import { quantaUIDispatcher } from '../src/services/quantaUIDispatcher';
 import { executeVirtualHandActions } from '../src/components/copilot/copilotUIDriver';
@@ -37,6 +38,7 @@ import { executeVirtualHandActions } from '../src/components/copilot/copilotUIDr
   QuantaTreeRunner,
   QuantaWorkflowRegistry,
   QuantaForumWorkflows,
+  QuantaSupportBillingWorkflows,
   QuantaDirectExecutor,
   quantaUIDispatcher,
   executeVirtualHandActions,
@@ -85,6 +87,8 @@ FULL_APP_HTML = """<!DOCTYPE html>
     <aside>
       <button type="button" data-testid="nav-forum-btn" onclick="window.switchScreen('forum')">Diễn đàn</button>
       <button type="button" data-testid="nav-qgroup-btn" onclick="window.switchScreen('qgroup')">Hội nhóm Q-Group</button>
+      <button type="button" data-testid="nav-support-btn" onclick="window.switchScreen('support')">Hỗ trợ &amp; FAQ</button>
+      <button type="button" data-testid="sidebar-billing-btn" onclick="window.openBillingModal()">Gói cước</button>
       <button type="button" data-testid="sidebar-profile-btn" onclick="window.openProfileModal()">Hồ sơ cá nhân</button>
     </aside>
 
@@ -113,6 +117,36 @@ FULL_APP_HTML = """<!DOCTYPE html>
         renderQGroup();
       } else if (screen === 'forum') {
         renderForum();
+      } else if (screen === 'support') {
+        renderSupport();
+      }
+    };
+
+    function renderSupport() {
+      const main = document.getElementById('workspace-main');
+      main.innerHTML = `
+        <div data-testid="support-main-screen">
+          <button type="button" data-testid="support-tab-faq-btn" onclick="window.switchSupportTab('faq')">Cẩm nang FAQ</button>
+          <button type="button" data-testid="support-tab-my-tickets-btn" onclick="window.switchSupportTab('my_tickets')">Phiếu của tôi</button>
+          <button type="button" data-testid="support-tab-create-ticket-btn" onclick="window.switchSupportTab('create_ticket')">Tạo phiếu mới</button>
+          <div id="support-tab-body"><input type="text" data-testid="support-faq-search-input" /></div>
+        </div>
+      `;
+    }
+
+    window.switchSupportTab = function(tab) {
+      window.__events.push('support_tab:' + tab);
+      const body = document.getElementById('support-tab-body');
+      if (tab === 'create_ticket') {
+        body.innerHTML = `
+          <input type="text" data-testid="support-ticket-subject-input" id="sup-subj" />
+          <textarea data-testid="support-ticket-description-input" id="sup-desc"></textarea>
+          <button type="button" data-testid="support-ticket-submit-btn">Gửi phiếu hỗ trợ</button>
+        `;
+      } else if (tab === 'faq') {
+        body.innerHTML = `<input type="text" data-testid="support-faq-search-input" />`;
+      } else {
+        body.innerHTML = `<div>Danh sách ticket</div>`;
       }
     };
 
@@ -258,6 +292,38 @@ FULL_APP_HTML = """<!DOCTYPE html>
       window.__events.push('profile_modal_opened');
     };
 
+    window.openBillingModal = function() {
+      document.getElementById('modal-root').innerHTML = `
+        <div class="fixed inset-0" data-testid="sidebar-account-modal" role="dialog">
+          <button type="button" data-testid="sidebar-modal-profile-tab">Hồ Sơ</button>
+          <button type="button" data-testid="sidebar-modal-billing-tab">Lịch Sử Mua Gói</button>
+          <button type="button" data-testid="billing-open-pricing-btn" onclick="window.openPricingModal()">Nâng cấp / Gia hạn gói</button>
+        </div>
+      `;
+      window.__events.push('billing_modal_opened');
+    };
+
+    window.openPricingModal = function() {
+      document.getElementById('modal-root').innerHTML = `
+        <div class="fixed inset-0" data-testid="pricing-modal" role="dialog">
+          <button type="button" data-testid="pricing-select-pro_month-btn" onclick="window.openPaymentQRModal('PRO_MONTH')">Nâng Cấp Tháng</button>
+          <button type="button" data-testid="pricing-select-pro_year-btn" onclick="window.openPaymentQRModal('PRO_YEAR')">Nâng Cấp Năm</button>
+          <button type="button" data-testid="pricing-close-btn" onclick="document.getElementById('modal-root').innerHTML=''">Đóng</button>
+        </div>
+      `;
+      window.__events.push('pricing_modal_opened');
+    };
+
+    window.openPaymentQRModal = function(plan) {
+      document.getElementById('modal-root').innerHTML = `
+        <div class="fixed inset-0" data-testid="payment-qr-modal" role="dialog">
+          <span>VietQR ${plan}</span>
+          <button type="button" data-testid="payment-qr-close-btn" onclick="document.getElementById('modal-root').innerHTML=''">Đóng</button>
+        </div>
+      `;
+      window.__events.push('payment_qr_opened:' + plan);
+    };
+
     renderForum();
   </script>
 </body>
@@ -388,8 +454,37 @@ def run_tests():
             assert "profile_modal_opened" in events
             print("[PASS 7] Open Profile Modal & locate avatar upload button passed!")
 
+            # TEST 8: Tree Runner Billing -> Pricing -> Select PRO_YEAR -> PaymentQRModal
+            page.evaluate("document.getElementById('modal-root').innerHTML = ''; window.__events = [];")
+            res_pricing = page.evaluate("""async () => {
+              const H = window.QuantaTestHarness;
+              return await H.QuantaSupportBillingWorkflows.executeOpenPricing({ planCode: 'PRO_YEAR' });
+            }""")
+            assert res_pricing is True
+            events = page.evaluate("window.__events")
+            assert "billing_modal_opened" in events
+            assert "pricing_modal_opened" in events
+            assert "payment_qr_opened:PRO_YEAR" in events
+            print("[PASS 8] Tree Runner walked Billing -> Pricing -> PRO_YEAR -> VietQR Modal cleanly!")
+
+            # TEST 9: Support Center Tab & Form Prefill via Address Map
+            page.evaluate("document.getElementById('modal-root').innerHTML = ''; window.__events = [];")
+            res_sup = page.evaluate("""async () => {
+              const H = window.QuantaTestHarness;
+              return await H.QuantaSupportBillingWorkflows.executeSupportTab({
+                tab: 'create_ticket',
+                title: 'Lệch lề phiếu OMR',
+                description: 'Khi xuất PDF OMR dòng cuối bị sát mép.'
+              });
+            }""")
+            assert res_sup is True
+            subj_val = page.evaluate("document.getElementById('sup-subj').value")
+            desc_val = page.evaluate("document.getElementById('sup-desc').value")
+            assert "Lệch lề phiếu OMR" in subj_val and "sát mép" in desc_val
+            print("[PASS 9] Support Center navigation, tab switch, and ticket prefill passed!")
+
             browser.close()
-        print("\nALL 7 FULL-LAYOUT CHROMIUM PLAYWRIGHT TESTS PASSED 100%!")
+        print("\nALL 9 FULL-LAYOUT CHROMIUM PLAYWRIGHT TESTS PASSED 100%!")
     finally:
         for f in (tmp_entry, tmp_out):
             if os.path.exists(f):

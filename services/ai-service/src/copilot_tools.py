@@ -24,6 +24,8 @@ READ_TOOLS = {
     "get_my_support_tickets",
     "get_user_plan_and_quota",
     "get_qgroup_and_forum_summary",
+    "lookup_qgroup_contacts",
+    "list_forum_posts",
     "get_platform_metrics",
 }
 
@@ -54,6 +56,8 @@ TOOL_STATUS_LABELS: Dict[str, str] = {
     "get_my_support_tickets": "Đang tra cứu lịch sử ticket hỗ trợ...",
     "get_user_plan_and_quota": "Đang kiểm tra gói cước & hạn mức...",
     "get_qgroup_and_forum_summary": "Đang kiểm tra hoạt động Q-Group & Diễn đàn...",
+    "lookup_qgroup_contacts": "Đang tra cứu danh bạ bạn bè & nhóm Q-Group...",
+    "list_forum_posts": "Đang tra cứu danh sách bài viết Diễn đàn...",
     "get_platform_metrics": "Quản gia đang tra cứu số liệu thống kê hệ thống...",
     "navigate_screen": "Đang chuẩn bị điều hướng màn hình...",
     "execute_virtual_hands": "Quanta Bàn tay ảo đang điều khiển giao diện...",
@@ -276,6 +280,28 @@ def get_copilot_tool_declarations() -> genai.protos.Tool:
             parameters=_obj({"limit": _i("Số lượng mục tối đa (mặc định 5)")}),
         ),
         FuncDecl(
+            name="lookup_qgroup_contacts",
+            description=(
+                "TRA CỨU DANH BẠ Q-GROUP (Read Tool): Tìm bạn bè 1-1 và nhóm chuyên môn thật trong tài khoản người dùng theo tên hoặc email. "
+                "BẮT BUỘC gọi công cụ này TRƯỚC KHI unfriend, call_huddle, leave_group hoặc share_post nếu chưa biết chắc chắn targetId/email duy nhất, "
+                "đặc biệt để phát hiện trường hợp trùng tên (ví dụ 2 người tên Hiệu) và hỏi lại người dùng."
+            ),
+            parameters=_obj({
+                "query": _s("Từ khóa tên hoặc email bạn bè/nhóm cần tìm (để trống để liệt kê danh bạ gần đây)"),
+            }),
+        ),
+        FuncDecl(
+            name="list_forum_posts",
+            description=(
+                "TRA CỨU BÀI VIẾT DIỄN ĐÀN (Read Tool): Đọc danh sách bài viết thật trên Diễn đàn Học thuật (gồm postId, title, authorName, contentPreview). "
+                "Gọi công cụ này TRƯỚC KHI edit_post, delete_post, like_comment_post hoặc share_post để lấy chính xác postId và nội dung cũ."
+            ),
+            parameters=_obj({
+                "query": _s("Từ khóa tiêu đề, tác giả hoặc nội dung cần tìm (để trống để lấy mới nhất)"),
+                "limit": _i("Số lượng bài viết tối đa (mặc định 8)"),
+            }),
+        ),
+        FuncDecl(
             name="navigate_screen",
             description="Tạo nút điều hướng nhanh giúp người dùng chuyển đến màn hình chức năng của QuizGen AI.",
             parameters=_obj(
@@ -310,13 +336,15 @@ def get_copilot_tool_declarations() -> genai.protos.Tool:
                 "gọi Huddle Q-Group (call_huddle), đăng bài diễn đàn (post_forum), chỉnh sửa bài diễn đàn (edit_post), "
                 "xóa bài viết diễn đàn (delete_post), thả tim & bình luận bài viết (like_comment_post), "
                 "chia sẻ bài viết vào Q-Group (share_post), mở hồ sơ đổi ảnh đại diện (open_profile), "
+                "mở bảng giá gói cước (open_pricing), mở lịch sử thanh toán (open_billing), "
+                "chuyển tab/tìm FAQ ở Trung tâm Hỗ trợ (open_support_tab), "
                 "điều hướng chuyển màn hình thật (navigate), bấm nút (click), nhập liệu (type)."
             ),
             parameters=_obj(
                 {
                     "targetScreen": _s("Mã màn hình cần thao tác: 'qgroup', 'forum', 'upload', 'generate', 'review', 'bank', 'support', 'dashboard'"),
-                    "intentSummary": _s("Tóm tắt hành động hiển thị cho người dùng (vd: 'Chỉnh sửa bài viết', 'Hủy kết bạn với Hiệu Hồ', 'Gọi Huddle cho Hiệu')"),
-                    "actionType": _s("Loại hành vi: 'exam_generation', 'unfriend', 'leave_group', 'call_huddle', 'post_forum', 'edit_post', 'delete_post', 'like_comment_post', 'share_post', 'open_profile', 'navigate', 'click', 'type'"),
+                    "intentSummary": _s("Tóm tắt hành động hiển thị cho người dùng (vd: 'Chỉnh sửa bài viết', 'Hủy kết bạn với Hiệu Hồ', 'Mở bảng giá gói PRO')"),
+                    "actionType": _s("Loại hành vi: 'exam_generation', 'unfriend', 'leave_group', 'call_huddle', 'post_forum', 'edit_post', 'delete_post', 'like_comment_post', 'share_post', 'open_profile', 'open_pricing', 'open_billing', 'open_support_tab', 'navigate', 'click', 'type'"),
                     "targetName": _s("Tên nút / mã ID trong File Địa Chỉ / tên bạn bè / tên nhóm / tiêu đề bài viết"),
                     "payload": _obj({
                         "text": _s("Nội dung văn bản cần điền"),
@@ -334,6 +362,8 @@ def get_copilot_tool_declarations() -> genai.protos.Tool:
                         "recipientEmail": _s("Email người nhận chia sẻ (nếu share_post)"),
                         "recipientName": _s("Tên người nhận hoặc nhóm nhận chia sẻ (nếu share_post)"),
                         "note": _s("Lời nhắn kèm khi chia sẻ bài viết (nếu share_post)"),
+                        "tab": _s("Tên tab muốn mở (vd: 'faq', 'my_tickets', 'create_ticket' cho open_support_tab)"),
+                        "planCode": _s("Mã gói muốn nâng cấp (nếu open_pricing: 'PRO_MONTH', 'PRO_YEAR', 'ENTERPRISE')"),
                         "bookName": _s("Tên giáo trình (nếu exam_generation)"),
                         "questionCount": _i("Số lượng câu hỏi (nếu exam_generation)"),
                         "chapterTitle": _s("Tên chương / phạm vi (nếu exam_generation)"),

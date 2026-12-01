@@ -778,6 +778,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
         onClick={() => setShowProfileModal(false)}
       >
         <div
+          data-testid="sidebar-account-modal"
+          role="dialog"
           className="w-full max-w-2xl sm:max-w-3xl rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[92vh] animate-in fade-in zoom-in-95 duration-150 my-auto"
           onClick={(e) => e.stopPropagation()}
         >
@@ -801,6 +803,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
             <button
               type="button"
+              data-testid="sidebar-account-close-btn"
               onClick={() => setShowProfileModal(false)}
               className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 flex items-center justify-center transition-colors shrink-0 cursor-pointer ml-2 shadow-2xs"
               title="Đóng cửa sổ"
@@ -813,6 +816,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <div className="flex items-center gap-1 px-5 pt-2 border-b border-slate-200 bg-slate-50/40">
               <button
                 type="button"
+                data-testid="sidebar-modal-profile-tab"
                 onClick={() => setProfileModalTab('profile')}
                 className={`flex items-center gap-1.5 px-3 py-2 text-xs font-bold border-b-2 transition-all ${
                   profileModalTab === 'profile'
@@ -826,6 +830,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
               <button
                 type="button"
+                data-testid="sidebar-modal-billing-tab"
                 onClick={() => setProfileModalTab('billing')}
                 className={`flex items-center gap-1.5 px-3 py-2 text-xs font-bold border-b-2 transition-all ${
                   profileModalTab === 'billing'
@@ -1244,6 +1249,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     {onOpenPricingModal && (
                       <button
                         type="button"
+                        data-testid="billing-open-pricing-btn"
                         onClick={() => {
                           setShowProfileModal(false);
                           onOpenPricingModal();
@@ -1290,6 +1296,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl w-fit text-xs">
                         <button
                           type="button"
+                          data-testid="billing-filter-all-btn"
                           onClick={() => setOrderFilterTab('all')}
                           className={`px-3 py-1 rounded-lg font-bold transition-all ${
                             orderFilterTab === 'all'
@@ -1301,6 +1308,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         </button>
                         <button
                           type="button"
+                          data-testid="billing-filter-completed-btn"
                           onClick={() => setOrderFilterTab('completed')}
                           className={`px-3 py-1 rounded-lg font-bold transition-all flex items-center gap-1 ${
                             orderFilterTab === 'completed'
@@ -1313,6 +1321,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         </button>
                         <button
                           type="button"
+                          data-testid="billing-filter-expired-btn"
                           onClick={() => setOrderFilterTab('expired')}
                           className={`px-3 py-1 rounded-lg font-bold transition-all ${
                             orderFilterTab === 'expired'

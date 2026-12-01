@@ -130,7 +130,11 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/75 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="bg-white rounded-3xl max-w-7xl w-full max-h-[94vh] overflow-hidden shadow-2xl border border-slate-200/80 flex flex-col animate-in zoom-in-95 duration-200">
+      <div
+        data-testid="pricing-modal"
+        role="dialog"
+        className="bg-white rounded-3xl max-w-7xl w-full max-h-[94vh] overflow-hidden shadow-2xl border border-slate-200/80 flex flex-col animate-in zoom-in-95 duration-200"
+      >
         
         {/* ===== 1. Premium Animated Aurora Wave Header ===== */}
         <div className="wave-gradient-flow relative px-6 pt-7 pb-10 text-white shrink-0 overflow-visible shadow-md">
@@ -164,6 +168,8 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
             </div>
 
             <button
+              type="button"
+              data-testid="pricing-close-btn"
               onClick={onClose}
               className="p-2.5 rounded-2xl text-white/80 hover:text-white bg-white/10 hover:bg-white/20 border border-white/20 transition-all shrink-0 cursor-pointer shadow-xs"
               title="Đóng (Esc)"
@@ -365,6 +371,9 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
                   {/* CTA Button */}
                   <div className="pt-4 mt-5 border-t border-slate-100">
                     <button
+                      type="button"
+                      data-testid={`pricing-select-${p.code.toLowerCase()}-btn`}
+                      data-plan-code={p.code}
                       onClick={() => handleBuyPlan(p)}
                       disabled={isDisabled}
                       className={`w-full py-2.5 px-3 rounded-xl text-xs font-bold transition-all duration-200 flex items-center justify-center gap-1.5 ${

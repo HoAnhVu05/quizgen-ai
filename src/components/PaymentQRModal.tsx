@@ -141,7 +141,11 @@ export const PaymentQRModal: React.FC<PaymentQRModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/75 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="bg-white rounded-3xl max-w-4xl w-full overflow-hidden shadow-2xl border border-slate-200/90 flex flex-col max-h-[96vh] animate-in zoom-in-95 duration-200">
+      <div
+        data-testid="payment-qr-modal"
+        role="dialog"
+        className="bg-white rounded-3xl max-w-4xl w-full overflow-hidden shadow-2xl border border-slate-200/90 flex flex-col max-h-[96vh] animate-in zoom-in-95 duration-200"
+      >
         
         {/* ===== 1. COMPACT SLIM WAVE CANOPY (Thanh trên cùng thu nhỏ gọn, tinh tế) ===== */}
         <div className="wave-canopy-flow relative text-white px-5 sm:px-6 pt-3.5 pb-7 overflow-visible shadow-xs shrink-0">
@@ -177,6 +181,8 @@ export const PaymentQRModal: React.FC<PaymentQRModalProps> = ({
               </div>
 
               <button
+                type="button"
+                data-testid="payment-qr-close-btn"
                 onClick={onClose}
                 className="p-1.5 rounded-lg text-white/80 hover:text-white bg-white/10 hover:bg-white/20 border border-white/25 transition-all cursor-pointer shadow-xs"
                 title="Đóng (Esc)"
@@ -252,6 +258,8 @@ export const PaymentQRModal: React.FC<PaymentQRModalProps> = ({
               </div>
 
               <button
+                type="button"
+                data-testid="payment-success-continue-btn"
                 onClick={() => {
                   onSuccess();
                   onClose();
@@ -399,6 +407,8 @@ export const PaymentQRModal: React.FC<PaymentQRModalProps> = ({
                       </span>
                     </div>
                     <button
+                      type="button"
+                      data-testid="payment-copy-content-btn"
                       onClick={() => copyToClipboard(order.transfer_content, 'Nội dung chuyển khoản')}
                       className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white font-extrabold rounded-lg text-[11px] shadow-2xs transition-all shrink-0 flex items-center gap-1 cursor-pointer"
                     >
@@ -431,6 +441,8 @@ export const PaymentQRModal: React.FC<PaymentQRModalProps> = ({
                   </div>
 
                   <button
+                    type="button"
+                    data-testid="payment-check-status-btn"
                     onClick={handleManualConfirm}
                     disabled={isConfirmingManual}
                     className="w-full py-2.5 px-3 bg-gradient-to-r from-[#008689] to-teal-700 hover:from-[#007073] hover:to-teal-800 text-white font-extrabold text-xs rounded-xl shadow-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
