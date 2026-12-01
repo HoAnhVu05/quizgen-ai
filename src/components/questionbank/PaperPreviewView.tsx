@@ -15,6 +15,7 @@ import MathRenderer from '../MathRenderer';
 import { ExamVariantQuestion } from './types';
 import { DynamicOmrPreview } from './DynamicOmrPreview';
 import { resolveImageUrl } from '../../services/apiClient';
+import { InteractiveExamImage } from '../common/InteractiveExamImage';
 
 interface PaperPreviewViewProps {
   activeExamCode: string;
@@ -653,98 +654,49 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                         {!isInlineEditing && (() => {
                           const rawImg = q.imageUrl || (q as any).image_url;
                           if (!rawImg) return null;
-                          const normalizedSrc = resolveImageUrl(rawImg);
+                          const normalizedSrc = resolveImageUrl(rawImg) || rawImg;
                           const isBroken = brokenImageIds[q.id];
                           const imgAlign = q.imageAlign || 'center';
                           const imgWidthPct = q.imageWidthPct || 60;
-                          const alignCls =
-                            imgAlign === 'left'
-                              ? 'items-start text-left'
-                              : imgAlign === 'right'
-                              ? 'items-end text-right'
-                              : 'items-center text-center';
+                          const caption = q.imageCaption || (q as any).image_caption;
 
                           return (
-                            <div className={`my-2.5 flex flex-col justify-center print:break-inside-avoid print:my-2 ${alignCls}`}>
+                            <div className="my-2.5 print:break-inside-avoid print:my-2">
                               {!isBroken ? (
-                                <img
-                                  data-testid={`qbank-preview-image-zoom-${q.id}-img`}
+                                <InteractiveExamImage
                                   src={normalizedSrc}
-                                  alt={q.imageCaption || (q as any).image_caption || `Sơ đồ câu ${index + 1}`}
-                                  style={{ width: `${imgWidthPct}%`, maxWidth: '100%' }}
-                                  className="max-h-72 rounded-md object-contain border border-slate-200 shadow-2xs bg-white p-1 cursor-pointer hover:opacity-90 transition-all print:border-none print:shadow-none"
-                                  loading="eager"
-                                  onError={(e) => {
-                                    if (rawImg && e.currentTarget.src !== rawImg && !e.currentTarget.dataset.retried) {
-                                      e.currentTarget.dataset.retried = 'true';
-                                      e.currentTarget.src = rawImg;
-                                    } else {
-                                      setBrokenImageIds((prev) => ({ ...prev, [q.id]: true }));
-                                    }
-                                  }}
-                                  onClick={() => onImageClick(normalizedSrc, q.imageCaption || (q as any).image_caption)}
+                                  fallbackSrc={rawImg}
+                                  alt={caption || `Sơ đồ câu ${index + 1}`}
+                                  caption={caption}
+                                  widthPct={imgWidthPct}
+                                  align={imgAlign}
+                                  editable={Boolean(onQuickEditQuestion)}
+                                  testIdPrefix={`qbank-preview-img-${q.id}`}
+                                  imgTestId={`qbank-preview-image-zoom-${q.id}-img`}
+                                  onChangeLayout={
+                                    onQuickEditQuestion
+                                      ? (layout) => onQuickEditQuestion(q.id, layout)
+                                      : undefined
+                                  }
+                                  onZoom={() => onImageClick(normalizedSrc, caption)}
+                                  onImageError={() =>
+                                    setBrokenImageIds((prev) => ({ ...prev, [q.id]: true }))
+                                  }
                                 />
                               ) : (
-                                <div
-                                  data-testid={`qbank-preview-image-fallback-zoom-${q.id}-btn`}
-                                  className="w-full max-w-md p-3 rounded-lg border border-dashed border-slate-300 bg-slate-50 flex flex-col items-center justify-center text-center space-y-1 cursor-pointer hover:bg-slate-100 transition-colors print:bg-white print:border-slate-300"
-                                  onClick={() => onImageClick(normalizedSrc, q.imageCaption || (q as any).image_caption)}
-                                >
-                                  <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-                                    <ImageIcon className="w-4 h-4 text-slate-500" />
-                                    <span>{q.imageCaption || (q as any).image_caption || `Sơ đồ câu ${index + 1}`}</span>
-                                  </div>
-                                  <span className="text-[10px] text-slate-400 italic">
-                                    (Hình vẽ sơ đồ học thuật đính kèm theo đề thi)
-                                  </span>
-                                </div>
-                              )}
-                              {(q.imageCaption || (q as any).image_caption) && !isBroken && (
-                                <span className="text-[11px] text-slate-500 italic mt-1 font-medium print:text-[10px] print:text-slate-600">
-                                  ({q.imageCaption || (q as any).image_caption})
-                                </span>
-                              )}
-                              {!isBroken && onQuickEditQuestion && (
-                                <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px] opacity-85 hover:opacity-100 no-print">
-                                  <div className="inline-flex items-center gap-0.5 bg-slate-100 border border-slate-200 rounded-md p-0.5">
-                                    {[
-                                      { pct: 35, label: '35%' },
-                                      { pct: 60, label: '60%' },
-                                      { pct: 85, label: '85%' },
-                                    ].map((sz) => (
-                                      <button
-                                        key={sz.pct}
-                                        data-testid={`qbank-preview-img-size-${q.id}-${sz.pct}-btn`}
-                                        type="button"
-                                        onClick={() => onQuickEditQuestion(q.id, { imageWidthPct: sz.pct })}
-                                        className={`px-1.5 py-0.2 rounded font-bold cursor-pointer ${
-                                          imgWidthPct === sz.pct ? 'bg-[#008689] text-white' : 'text-slate-600 hover:bg-white'
-                                        }`}
-                                        title={`Kích thước ảnh ${sz.label}`}
-                                      >
-                                        {sz.label}
-                                      </button>
-                                    ))}
-                                  </div>
-                                  <div className="inline-flex items-center gap-0.5 bg-slate-100 border border-slate-200 rounded-md p-0.5">
-                                    {[
-                                      { al: 'left' as const, label: 'Trái' },
-                                      { al: 'center' as const, label: 'Giữa' },
-                                      { al: 'right' as const, label: 'Phải' },
-                                    ].map((alOpt) => (
-                                      <button
-                                        key={alOpt.al}
-                                        data-testid={`qbank-preview-img-align-${q.id}-${alOpt.al}-btn`}
-                                        type="button"
-                                        onClick={() => onQuickEditQuestion(q.id, { imageAlign: alOpt.al })}
-                                        className={`px-1.5 py-0.2 rounded font-bold cursor-pointer ${
-                                          imgAlign === alOpt.al ? 'bg-[#008689] text-white' : 'text-slate-600 hover:bg-white'
-                                        }`}
-                                        title={`Căn lề ${alOpt.label}`}
-                                      >
-                                        {alOpt.label}
-                                      </button>
-                                    ))}
+                                <div className="flex flex-col items-center">
+                                  <div
+                                    data-testid={`qbank-preview-image-fallback-zoom-${q.id}-btn`}
+                                    className="w-full max-w-md p-3 rounded-lg border border-dashed border-slate-300 bg-slate-50 flex flex-col items-center justify-center text-center space-y-1 cursor-pointer hover:bg-slate-100 transition-colors print:bg-white print:border-slate-300"
+                                    onClick={() => onImageClick(normalizedSrc, caption)}
+                                  >
+                                    <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                                      <ImageIcon className="w-4 h-4 text-slate-500" />
+                                      <span>{caption || `Sơ đồ câu ${index + 1}`}</span>
+                                    </div>
+                                    <span className="text-[10px] text-slate-400 italic">
+                                      (Hình vẽ sơ đồ học thuật đính kèm theo đề thi)
+                                    </span>
                                   </div>
                                 </div>
                               )}

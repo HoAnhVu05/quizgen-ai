@@ -23,7 +23,6 @@ import {
   ChevronRight,
   Lightbulb,
   FileCheck,
-  Maximize2,
   Image as ImageIcon,
   Upload,
   Link2,
@@ -33,6 +32,7 @@ import {
   Scissors,
 } from 'lucide-react';
 import { Question, BloomLevel, ScreenId, UserProfile, QuestionStatus } from '../types';
+import { InteractiveExamImage } from './common/InteractiveExamImage';
 import { MultiTypeReviewEditor, PassageReviewBanner } from './review/MultiTypeReviewEditor';
 import MathRenderer from './MathRenderer';
 import { resolveImageUrl } from '../services/apiClient';
@@ -1263,15 +1263,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                     <MathRenderer content={activeQuestion.question} />
                   </div>
                   {activeQuestion.hasImage && activeQuestion.imageUrl && (
-                    <div
-                      className={`p-3 bg-slate-50 border border-slate-200 rounded-lg shadow-xs group relative flex flex-col ${
-                        (activeQuestion.imageAlign || 'center') === 'left'
-                          ? 'items-start text-left'
-                          : (activeQuestion.imageAlign || 'center') === 'right'
-                          ? 'items-end text-right'
-                          : 'items-center text-center'
-                      }`}
-                    >
+                    <div className="p-3 bg-slate-50/70 border border-slate-200 rounded-lg shadow-2xs relative">
                       {imgErrorMap[activeQuestion.id] ? (
                         <div className="py-3 px-4 bg-amber-50/90 border border-amber-200 rounded-xl text-center space-y-2">
                           <p className="text-xs text-amber-800 font-semibold">
@@ -1323,103 +1315,29 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                           </div>
                         </div>
                       ) : (
-                        <>
-                          <img
-                            data-testid="review-editor-image-zoom-img"
-                            src={resolveImageUrl(activeQuestion.imageUrl)}
-                            alt={activeQuestion.imageCaption || 'Sơ đồ câu hỏi'}
-                            style={{ width: `${activeQuestion.imageWidthPct || 60}%`, maxWidth: '100%' }}
-                            className="max-h-72 rounded object-contain border border-slate-100 cursor-pointer hover:opacity-95 transition-all"
-                            onError={() => {
-                              setImgErrorMap((prev) => ({ ...prev, [activeQuestion.id]: true }));
-                            }}
-                            onClick={() =>
-                              setLightboxData({
-                                isOpen: true,
-                                url: resolveImageUrl(activeQuestion.imageUrl) || activeQuestion.imageUrl!,
-                                caption: activeQuestion.imageCaption,
-                              })
-                            }
-                          />
-                          <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2 text-[11px]">
-                            <button
-                              data-testid="review-editor-image-lightbox-trigger-btn"
-                              type="button"
-                              onClick={() =>
-                                setLightboxData({
-                                  isOpen: true,
-                                  url: resolveImageUrl(activeQuestion.imageUrl) || activeQuestion.imageUrl!,
-                                  caption: activeQuestion.imageCaption,
-                                })
-                              }
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-slate-200 hover:bg-slate-300 text-slate-700 font-medium transition-colors cursor-pointer"
-                            >
-                              <Maximize2 className="w-3 h-3" />
-                              Phóng to
-                            </button>
-
-                            <div className="inline-flex items-center gap-0.5 bg-white border border-slate-200 rounded-lg p-0.5">
-                              <span className="px-1.5 text-[10px] font-semibold text-slate-500">Cỡ:</span>
-                              {[
-                                { pct: 35, label: 'Nhỏ' },
-                                { pct: 60, label: 'Vừa' },
-                                { pct: 85, label: 'Lớn' },
-                              ].map((sz) => {
-                                const curPct = activeQuestion.imageWidthPct || 60;
-                                return (
-                                  <button
-                                    key={sz.pct}
-                                    data-testid={`review-editor-img-size-${sz.pct}-btn`}
-                                    type="button"
-                                    onClick={() =>
-                                      onUpdateQuestion({ ...activeQuestion, imageWidthPct: sz.pct })
-                                    }
-                                    className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors cursor-pointer ${
-                                      curPct === sz.pct
-                                        ? 'bg-[#008689] text-white'
-                                        : 'text-slate-600 hover:bg-slate-100'
-                                    }`}
-                                  >
-                                    {sz.label} ({sz.pct}%)
-                                  </button>
-                                );
-                              })}
-                            </div>
-
-                            <div className="inline-flex items-center gap-0.5 bg-white border border-slate-200 rounded-lg p-0.5">
-                              <span className="px-1.5 text-[10px] font-semibold text-slate-500">Lề:</span>
-                              {[
-                                { al: 'left' as const, label: 'Trái' },
-                                { al: 'center' as const, label: 'Giữa' },
-                                { al: 'right' as const, label: 'Phải' },
-                              ].map((alOpt) => {
-                                const curAl = activeQuestion.imageAlign || 'center';
-                                return (
-                                  <button
-                                    key={alOpt.al}
-                                    data-testid={`review-editor-img-align-${alOpt.al}-btn`}
-                                    type="button"
-                                    onClick={() =>
-                                      onUpdateQuestion({ ...activeQuestion, imageAlign: alOpt.al })
-                                    }
-                                    className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors cursor-pointer ${
-                                      curAl === alOpt.al
-                                        ? 'bg-[#008689] text-white'
-                                        : 'text-slate-600 hover:bg-slate-100'
-                                    }`}
-                                  >
-                                    {alOpt.label}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-                          {activeQuestion.imageCaption && (
-                            <p className="text-[11px] text-slate-500 italic mt-1 font-normal">
-                              {activeQuestion.imageCaption}
-                            </p>
-                          )}
-                        </>
+                        <InteractiveExamImage
+                          src={resolveImageUrl(activeQuestion.imageUrl) || activeQuestion.imageUrl}
+                          alt={activeQuestion.imageCaption || 'Sơ đồ câu hỏi'}
+                          caption={activeQuestion.imageCaption}
+                          widthPct={activeQuestion.imageWidthPct || 60}
+                          align={activeQuestion.imageAlign || 'center'}
+                          editable={true}
+                          testIdPrefix="review-editor-img"
+                          imgTestId="review-editor-image-zoom-img"
+                          onChangeLayout={(layout) =>
+                            onUpdateQuestion({ ...activeQuestion, ...layout })
+                          }
+                          onZoom={() =>
+                            setLightboxData({
+                              isOpen: true,
+                              url: resolveImageUrl(activeQuestion.imageUrl) || activeQuestion.imageUrl!,
+                              caption: activeQuestion.imageCaption,
+                            })
+                          }
+                          onImageError={() =>
+                            setImgErrorMap((prev) => ({ ...prev, [activeQuestion.id]: true }))
+                          }
+                        />
                       )}
                     </div>
                   )}

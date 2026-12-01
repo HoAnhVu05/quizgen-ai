@@ -4776,26 +4776,33 @@
       "selector": "[data-testid=\"review-editor-image-zoom-img\"]",
       "file": "src/components/ReviewWorkspaceScreen.tsx"
     },
-    "review-editor-image-lightbox-trigger-btn": {
+    "review-editor-img-zoom-btn": {
       "zone": "review.main",
-      "label": "Nút Phóng to hình ảnh / Xem chi tiết",
+      "label": "Nút Phóng to ảnh minh họa ở thanh nổi Bước 3",
       "type": "modal_trigger",
-      "selector": "[data-testid=\"review-editor-image-lightbox-trigger-btn\"]",
-      "file": "src/components/ReviewWorkspaceScreen.tsx"
+      "selector": "[data-testid=\"review-editor-img-zoom-btn\"]",
+      "file": "src/components/common/InteractiveExamImage.tsx"
     },
-    "review-editor-img-size-btn": {
+    "review-editor-img-size-range-input": {
       "zone": "review.main",
-      "label": "Nút chọn kích thước ảnh minh họa (35% / 60% / 85%) ở Bước 3",
-      "type": "dynamic_item",
-      "selector": "[data-testid^=\"review-editor-img-size-\"]",
-      "file": "src/components/ReviewWorkspaceScreen.tsx"
+      "label": "Thanh kéo điều chỉnh kích thước ảnh minh họa (20%–100%) ở Bước 3",
+      "type": "input",
+      "selector": "[data-testid=\"review-editor-img-size-range-input\"]",
+      "file": "src/components/common/InteractiveExamImage.tsx"
+    },
+    "review-editor-img-size-reset-btn": {
+      "zone": "review.main",
+      "label": "Nút đặt lại kích thước/căn lề mặc định ảnh ở Bước 3",
+      "type": "button",
+      "selector": "[data-testid=\"review-editor-img-size-reset-btn\"]",
+      "file": "src/components/common/InteractiveExamImage.tsx"
     },
     "review-editor-img-align-btn": {
       "zone": "review.main",
-      "label": "Nút chọn căn lề ảnh minh họa (Trái / Giữa / Phải) ở Bước 3",
+      "label": "Nút chọn căn lề ảnh minh họa (Trái / Giữa / Phải) ở thanh nổi Bước 3",
       "type": "dynamic_item",
       "selector": "[data-testid^=\"review-editor-img-align-\"]",
-      "file": "src/components/ReviewWorkspaceScreen.tsx"
+      "file": "src/components/common/InteractiveExamImage.tsx"
     },
     "review-editor-opt-correct-btn": {
       "zone": "review.main",
@@ -5260,19 +5267,12 @@
       "selector": "[data-testid^=\"qbank-preview-image-fallback-zoom-\"]",
       "file": "src/components/questionbank/PaperPreviewView.tsx"
     },
-    "qbank-preview-img-size-btn": {
+    "qbank-preview-img-control": {
       "zone": "qbank.paper_preview",
-      "label": "Nút chỉnh nhanh kích thước ảnh câu hỏi (35% / 60% / 85%) trên bản xem trước A4",
+      "label": "Thanh nổi chỉnh kích thước (20%-100%), căn lề và phóng to ảnh câu hỏi trên bản A4",
       "type": "dynamic_item",
-      "selector": "[data-testid^=\"qbank-preview-img-size-\"]",
-      "file": "src/components/questionbank/PaperPreviewView.tsx"
-    },
-    "qbank-preview-img-align-btn": {
-      "zone": "qbank.paper_preview",
-      "label": "Nút chỉnh nhanh căn lề ảnh câu hỏi (Trái / Giữa / Phải) trên bản xem trước A4",
-      "type": "dynamic_item",
-      "selector": "[data-testid^=\"qbank-preview-img-align-\"]",
-      "file": "src/components/questionbank/PaperPreviewView.tsx"
+      "selector": "[data-testid^=\"qbank-preview-img-\"]",
+      "file": "src/components/common/InteractiveExamImage.tsx"
     },
     "qbank-preview-view-all-keys-btn": {
       "zone": "qbank.paper_preview",
