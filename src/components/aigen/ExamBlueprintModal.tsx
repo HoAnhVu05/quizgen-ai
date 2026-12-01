@@ -22,6 +22,9 @@ import {
   ExamBlueprint,
   ExamSection,
   QuestionType,
+  BloomRatioPct,
+  DEFAULT_BLOOM_RATIO_PCT,
+  computeAggregateBlueprintBloom,
   QUESTION_TYPES_CATALOG,
   EXAM_PRESETS,
 } from '../../types/examBlueprint';
@@ -30,6 +33,7 @@ interface ExamBlueprintModalProps {
   isOpen: boolean;
   onClose: () => void;
   blueprint: ExamBlueprint;
+  defaultBloomRatio?: BloomRatioPct;
   onSaveBlueprint: (newBlueprint: ExamBlueprint) => void;
 }
 
@@ -37,6 +41,7 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
   isOpen,
   onClose,
   blueprint,
+  defaultBloomRatio = DEFAULT_BLOOM_RATIO_PCT,
   onSaveBlueprint,
 }) => {
   const [sections, setSections] = useState<ExamSection[]>(blueprint.sections || []);
@@ -61,6 +66,8 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
     0
   );
   const isScoreBalanced = Math.abs(totalScore - 10) < 0.01;
+  const activeDefaultRatio = blueprint.defaultBloomRatio || defaultBloomRatio;
+  const aggregateBloom = computeAggregateBlueprintBloom(sections, activeDefaultRatio);
 
   const getQuestionTypeIcon = (type: QuestionType) => {
     switch (type) {
@@ -480,6 +487,82 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
                       placeholder="Lời dặn thí sinh (ví dụ: Đọc kỹ bài khóa sau và chọn đáp án chính xác...)"
                     />
                   </div>
+
+                  {/* Per-section Bloom Override (Kế thừa tỷ lệ mặc định hoặc tùy chỉnh riêng) */}
+                  <div className="pt-2 border-t border-slate-100 space-y-2">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="text-[11px] font-semibold text-slate-600">
+                        Độ khó nhận thức Bloom phần này:
+                      </span>
+                      <button
+                        data-testid={`aigen-blueprint-sec-bloom-toggle-${sec.id}-btn`}
+                        type="button"
+                        onClick={() => {
+                          if (sec.bloomDistribution) {
+                            handleUpdateSection(sec.id, { bloomDistribution: undefined });
+                          } else {
+                            handleUpdateSection(sec.id, {
+                              bloomDistribution: { ...activeDefaultRatio },
+                            });
+                          }
+                        }}
+                        className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-colors cursor-pointer ${
+                          sec.bloomDistribution
+                            ? 'bg-teal-50 text-[#008689] border-teal-300'
+                            : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                        }`}
+                      >
+                        {sec.bloomDistribution
+                          ? 'Đang dùng Bloom riêng (Bấm về Mặc định)'
+                          : `Đang kế thừa mặc định (${activeDefaultRatio.nhanBiet}/${activeDefaultRatio.thongHieu}/${activeDefaultRatio.vanDung}/${activeDefaultRatio.phanTich}%) — Bấm để chỉnh riêng`}
+                      </button>
+                    </div>
+
+                    {sec.bloomDistribution && (() => {
+                      const sb = sec.bloomDistribution as BloomRatioPct;
+                      const secBloomSum =
+                        (Number(sb.nhanBiet) || 0) +
+                        (Number(sb.thongHieu) || 0) +
+                        (Number(sb.vanDung) || 0) +
+                        (Number(sb.phanTich) || 0);
+                      return (
+                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 items-end bg-teal-50/40 border border-teal-100 rounded-xl p-2.5 text-[11px]">
+                          {[
+                            { k: 'nhanBiet' as const, label: 'Nhận biết %' },
+                            { k: 'thongHieu' as const, label: 'Thông hiểu %' },
+                            { k: 'vanDung' as const, label: 'Vận dụng %' },
+                            { k: 'phanTich' as const, label: 'Phân tích %' },
+                          ].map(({ k, label }) => (
+                            <div key={k}>
+                              <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">
+                                {label}
+                              </label>
+                              <input
+                                data-testid={`aigen-blueprint-sec-bloom-${sec.id}-${k.toLowerCase()}-input`}
+                                type="number"
+                                min={0}
+                                max={100}
+                                step={5}
+                                value={Number(sb[k] ?? 0)}
+                                onChange={(e) => {
+                                  const nextVal = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+                                  handleUpdateSection(sec.id, {
+                                    bloomDistribution: { ...sb, [k]: nextVal },
+                                  });
+                                }}
+                                className="w-full px-2 py-1 rounded-lg border border-slate-300 bg-white text-xs font-mono font-bold text-slate-800 focus:outline-none focus:border-[#008689]"
+                              />
+                            </div>
+                          ))}
+                          <div className="flex items-center justify-between sm:justify-end gap-1.5">
+                            <span className={`font-mono font-bold ${secBloomSum === 100 ? 'text-emerald-700' : 'text-amber-700'}`}>
+                              Tổng: {secBloomSum}%
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })()}
+                  </div>
                 </div>
               );
             })}
@@ -512,6 +595,12 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
             <div>
               <span className="text-slate-500">Số phần thi: </span>
               <strong className="text-purple-700 text-sm">{sections.length} phần</strong>
+            </div>
+            <div className="text-[11px] text-slate-600 bg-white px-2.5 py-1 rounded-lg border border-slate-200 font-mono">
+              Bloom thực tế toàn đề:{' '}
+              <strong className="text-[#008689]">
+                {aggregateBloom.percentages.nhanBiet}/{aggregateBloom.percentages.thongHieu}/{aggregateBloom.percentages.vanDung}/{aggregateBloom.percentages.phanTich}%
+              </strong>
             </div>
           </div>
 

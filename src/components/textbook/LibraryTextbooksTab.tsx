@@ -6,6 +6,7 @@ import {
   Building2,
   Eye,
   FileText,
+  Share2,
   Zap,
   ArrowRight,
 } from 'lucide-react';
@@ -18,6 +19,7 @@ export interface LibraryTextbooksTabProps {
   filteredLibraryBooks: TextbookFile[];
   handleInspectChunks: (book: TextbookFile) => void | Promise<void>;
   handleViewOriginalDocument: (book: TextbookFile) => void;
+  onShareBook?: (book: TextbookFile) => void;
   handleUseBook: (book: TextbookFile) => void;
   currentUser?: UserProfile | null;
   onStatusChange?: (updated: TextbookFile) => void;
@@ -30,6 +32,7 @@ export const LibraryTextbooksTab: React.FC<LibraryTextbooksTabProps> = ({
   filteredLibraryBooks,
   handleInspectChunks,
   handleViewOriginalDocument,
+  onShareBook,
   handleUseBook,
   currentUser,
   onStatusChange,
@@ -147,6 +150,18 @@ export const LibraryTextbooksTab: React.FC<LibraryTextbooksTabProps> = ({
                   <FileText className="w-3.5 h-3.5" />
                   <span>File gốc</span>
                 </button>
+
+                {onShareBook && (
+                  <button
+                    data-testid={`textbook-library-share-btn-${book.id}`}
+                    data-doc-id={book.id}
+                    onClick={() => onShareBook(book)}
+                    className="px-2.5 py-2 rounded-xl border border-slate-200 text-slate-600 hover:text-indigo-700 hover:bg-indigo-50 hover:border-indigo-200 text-xs font-bold transition-all cursor-pointer flex items-center gap-1"
+                    title="Chia sẻ qua Q-Group, Diễn đàn hoặc Email"
+                  >
+                    <Share2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
 
                 <button
                   data-testid={`textbook-library-use-btn-${book.id}`}

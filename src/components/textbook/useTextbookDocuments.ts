@@ -371,14 +371,37 @@ export function useTextbookDocuments({
     });
   };
 
-  const handleSendDirectEmailShare = (e: React.FormEvent) => {
+  const handleSendDirectEmailShare = async (e: React.FormEvent, opts?: { attachFile?: boolean }) => {
     e.preventDefault();
-    if (!targetColleagueEmail.trim() || !selectedBookForEmail) return;
-    onShowToast('success', 'Đã gửi chia sẻ qua Email', `Giáo trình "${selectedBookForEmail.name}" đã được gửi đến ${targetColleagueEmail.trim()}.`);
-    setIsShareEmailModalOpen(false);
-    setTargetColleagueEmail('');
-    setShareEmailMessage('');
-    setSelectedBookForEmail(null);
+    const targetEmail = targetColleagueEmail.trim();
+    if (!targetEmail || !selectedBookForEmail) return;
+    try {
+      const res = await apiClient.fetch(
+        `${API_BASE}/documents/documents/${selectedBookForEmail.id}/share-email`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            recipient_email: targetEmail,
+            message: shareEmailMessage.trim(),
+            attach_file: Boolean(opts?.attachFile),
+          }),
+        }
+      );
+      if (!res.ok) throw new Error(await parseErrorMessage(res));
+      const payload = await res.json();
+      onShowToast(
+        'success',
+        'Đã gửi email thành công',
+        `Đã gửi "${selectedBookForEmail.name}" đến ${targetEmail}. ${payload?.note || ''}`.trim()
+      );
+      setIsShareEmailModalOpen(false);
+      setTargetColleagueEmail('');
+      setShareEmailMessage('');
+      setSelectedBookForEmail(null);
+    } catch (err: any) {
+      onShowToast('error', 'Gửi email thất bại', err?.message || 'Không thể gửi email qua SMTP.');
+    }
   };
 
   return {

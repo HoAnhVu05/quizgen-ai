@@ -125,6 +125,10 @@ export const TextbookUploadScreen: React.FC<TextbookUploadScreenProps> = ({
           filteredLibraryBooks={filteredLibraryBooks}
           handleInspectChunks={docState.handleInspectChunks}
           handleViewOriginalDocument={docState.handleViewOriginalDocument}
+          onShareBook={(book) => {
+            docState.setSelectedBookForEmail(book);
+            docState.setIsShareEmailModalOpen(true);
+          }}
           handleUseBook={docState.handleUseBook}
           currentUser={currentUser}
           onStatusChange={(updated) => {
@@ -245,6 +249,8 @@ export const TextbookUploadScreen: React.FC<TextbookUploadScreenProps> = ({
         shareEmailMessage={docState.shareEmailMessage}
         setShareEmailMessage={docState.setShareEmailMessage}
         onSubmit={docState.handleSendDirectEmailShare}
+        currentUser={currentUser}
+        onShowToast={onShowToast}
       />
 
       <InspectChunksModal

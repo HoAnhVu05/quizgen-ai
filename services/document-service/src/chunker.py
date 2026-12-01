@@ -20,13 +20,13 @@ class TextChunker:
     """
 
     FORMAL_CHAPTER_REGEX = re.compile(
-        r"^\s*(Chương\s+[0-9IVXLCDM]+(?:[:\.\-\s]+[^\n\r]+|$)|"
-        r"Chapter\s+[0-9IVXLCDM]+(?:[:\.\-\s]+[^\n\r]+|$)|"
-        r"Bài\s+[0-9IVXLCDM]+(?:[:\.\-\s]+[^\n\r]+|$)|"
-        r"Phần\s+[0-9IVXLCDM]+(?:[:\.\-\s]+[^\n\r]+|$)|"
-        r"Part\s+[0-9IVXLCDM]+(?:[:\.\-\s]+[^\n\r]+|$)|"
-        r"Module\s+[0-9IVXLCDM]+(?:[:\.\-\s]+[^\n\r]+|$))",
-        re.IGNORECASE | re.MULTILINE
+        r"^\s*(Chương\s+[0-9IVXLCDM]+(?:[:\.\-]\s*[^\n\r]+|\s+[A-ZÀ-ỸĐ][^\n\r]{2,90}|$)|"
+        r"Chapter\s+[0-9IVXLCDM]+(?:[:\.\-]\s*[^\n\r]+|\s+[A-Z][^\n\r]{2,90}|$)|"
+        r"Bài\s+[0-9IVXLCDM]+(?:[:\.\-]\s*[^\n\r]+|\s+[A-ZÀ-ỸĐ][^\n\r]{2,90}|$)|"
+        r"Phần\s+[0-9IVXLCDM]+(?:[:\.\-]\s*[^\n\r]+|\s+[A-ZÀ-ỸĐ][^\n\r]{2,90}|$)|"
+        r"Part\s+[0-9IVXLCDM]+(?:[:\.\-]\s*[^\n\r]+|\s+[A-Z][^\n\r]{2,90}|$)|"
+        r"Module\s+[0-9IVXLCDM]+(?:[:\.\-]\s*[^\n\r]+|\s+[A-ZÀ-ỸĐ][^\n\r]{2,90}|$))",
+        re.MULTILINE
     )
 
     SECTION_REGEX = re.compile(
@@ -40,10 +40,28 @@ class TextChunker:
 
     @classmethod
     def _is_junk_chapter_title(cls, title: str) -> bool:
-        """Loại bỏ các tiêu đề rác: số trang, mục lục, lời nói đầu, bìa sách, ký tự lỗi, tiểu mục sâu"""
+        """Loại bỏ các tiêu đề rác: số trang, mục lục, lời nói đầu, bìa sách, câu văn chứa số liệu MB/công thức"""
         if not title or len(title.strip()) < 3:
             return True
         s = title.strip()
+        # Tiêu đề bắt đầu bằng chữ thường (VD: "module 4 = 1). Theo bảng trang...") -> câu nội dung, không phải đầu chương
+        if s[0].islower():
+            return True
+        # Chứa dấu '=' (biểu thức toán), dấu ')' lạc (mảnh câu), hoặc chuỗi chấm mục lục
+        if "=" in s or ("." * 4) in s:
+            return True
+        if ")" in s and "(" not in s:
+            return True
+        # Dạng bảng thông số / dung lượng (VD: "Chương 2 200 MB", "Chương 1 150 MB")
+        if re.match(
+            r"^(?:Chương|Chapter|Bài|Phần|Part|Module)\s+[0-9IVXLCDM]+\s+\d+(?:[.,]\d+)?\s*(?:MB|GB|KB|TB|B|ms|s|Hz|kHz|MHz|GHz|V|A|W|%|px|trang)\b",
+            s,
+            re.IGNORECASE,
+        ):
+            return True
+        # Quá dài (> 115 ký tự) -> thường là cả câu văn mở đầu đoạn chứ không phải tên chương
+        if len(s) > 115:
+            return True
         # Số trang hoặc chuỗi rác kiểu "06 XIJÂN LÔI" hoặc bắt đầu bằng số trang
         if re.match(r"^\d+\s*[\w\W]{0,10}$", s):
             return True

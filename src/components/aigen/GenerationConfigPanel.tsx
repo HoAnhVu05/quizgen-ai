@@ -11,9 +11,15 @@ import {
   X,
 } from 'lucide-react';
 import { BloomDistribution, DocumentItem } from './aigenTypes';
-import { PromptGuidanceSection } from './PromptGuidanceSection';
+import { PromptGuidanceSection, PreflightStats } from './PromptGuidanceSection';
 import { normalizeVietnameseLegacyFont } from '../../utils/vietnameseFontUtils';
-import { ExamBlueprint } from '../../types/examBlueprint';
+import {
+  ExamBlueprint,
+  BloomRatioPct,
+  DEFAULT_BLOOM_RATIO_PCT,
+  computeAggregateBlueprintBloom,
+  QUESTION_TYPES_CATALOG,
+} from '../../types/examBlueprint';
 
 interface GenerationConfigPanelProps {
   selectedBook: string;
@@ -44,10 +50,16 @@ interface GenerationConfigPanelProps {
   totalQuestions: number;
   pedagogicalPrompt: string;
   onPedagogicalPromptChange: (val: string) => void;
+  domain?: string;
+  onDomainChange?: (dom: string) => void;
+  preflightStats?: PreflightStats | null;
   isGenerating: boolean;
   onStartGenerate: () => void;
   blueprint?: ExamBlueprint;
   isCustomBlueprint?: boolean;
+  defaultBloomRatio?: BloomRatioPct;
+  onDefaultBloomRatioChange?: (ratio: BloomRatioPct) => void;
+  onSelectBlueprintMode?: (useBlueprint: boolean) => void;
   onResetBlueprint?: () => void;
   onOpenBlueprintModal?: () => void;
 }
@@ -77,13 +89,26 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
   totalQuestions,
   pedagogicalPrompt,
   onPedagogicalPromptChange,
+  domain = 'auto',
+  onDomainChange,
+  preflightStats,
   isGenerating,
   onStartGenerate,
   blueprint,
   isCustomBlueprint = false,
+  defaultBloomRatio = DEFAULT_BLOOM_RATIO_PCT,
+  onDefaultBloomRatioChange,
+  onSelectBlueprintMode,
   onResetBlueprint,
   onOpenBlueprintModal,
 }) => {
+  const blueprintTotal = (blueprint?.sections || []).reduce((a, s) => a + (s.totalQuestions || 0), 0);
+  const effectiveTotalQuestions = isCustomBlueprint && blueprintTotal > 0 ? blueprintTotal : totalQuestions;
+  const aggregateBlueprintBloom = computeAggregateBlueprintBloom(
+    blueprint?.sections || [],
+    defaultBloomRatio
+  );
+  const activeBarCounts = isCustomBlueprint ? aggregateBlueprintBloom.counts : bloomDistribution;
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
       {/* Left Form: Parameters (2 Cols) */}
@@ -396,101 +421,222 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
           )}
         </div>
 
-        {/* Nút mở Blueprint Đa dạng loại câu hỏi */}
-        {onOpenBlueprintModal && (
-          <div className={`p-4 rounded-2xl border shadow-2xs flex flex-wrap items-center justify-between gap-3 ${
-            isCustomBlueprint
-              ? 'bg-gradient-to-r from-teal-50 via-emerald-50/70 to-cyan-50 border-teal-300'
-              : 'bg-gradient-to-r from-purple-50 via-indigo-50 to-teal-50 border-purple-200'
-          }`}>
-            <div className="flex items-center gap-3">
-              <div className={`p-2.5 rounded-xl text-white shadow-xs shrink-0 ${isCustomBlueprint ? 'bg-[#008689]' : 'bg-purple-600'}`}>
-                <Layers className="w-5 h-5" />
-              </div>
-              <div>
-                <div className="text-xs font-bold text-slate-900 flex items-center gap-2 flex-wrap">
-                  <span>Cấu hình Cấu trúc Đề thi Đa phần (Blueprint)</span>
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
-                    isCustomBlueprint
-                      ? 'bg-teal-100 text-teal-800 border-teal-300'
-                      : 'bg-purple-100 text-purple-700 border-purple-300'
-                  }`}>
-                    {isCustomBlueprint
-                      ? `Đang áp dụng • ${blueprint?.sections?.length || 1} phần (${blueprint?.sections?.reduce((a, s) => a + (s.totalQuestions || 0), 0) || 0} câu)`
-                      : `${blueprint?.sections?.length || 1} Phần thi kết hợp`}
-                  </span>
-                </div>
-                <div className="text-[11px] text-slate-500 mt-0.5">
-                  Hỗ trợ 7 dạng chuẩn Quốc gia & Quốc tế: TN đơn, Đúng/Sai 4 ý, Đọc hiểu/Đục lỗ Cloze, Trả lời ngắn, Ghép đôi, Tự luận (+ Rubric).
-                </div>
-              </div>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              {isCustomBlueprint && onResetBlueprint && (
-                <button
-                  data-testid="aigen-config-reset-blueprint-btn"
-                  type="button"
-                  onClick={onResetBlueprint}
-                  className="px-3 py-1.5 rounded-xl bg-white hover:bg-rose-50 text-slate-600 hover:text-rose-700 text-xs font-semibold border border-slate-200 transition-colors cursor-pointer"
-                >
-                  Về Bloom mặc định
-                </button>
-              )}
-              <button
-                data-testid="aigen-config-blueprint-btn"
-                type="button"
-                onClick={onOpenBlueprintModal}
-                className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-purple-50 text-purple-700 hover:text-purple-800 text-xs font-bold border border-purple-300 shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                <span>{isCustomBlueprint ? 'Chỉnh cấu trúc đề' : 'Tùy biến Cấu trúc Đề'}</span>
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Card 2: Thang đo Bloom */}
+        {/* Card 2: Chế độ cấu trúc đề & Thang đo Bloom (Gộp thông minh, không xung đột) */}
         <div className="bg-white border border-slate-200 p-5 rounded-2xl space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-              2. Phân bổ mức độ nhận thức Bloom
+              2. Cấu trúc Đề thi &amp; Phân bổ Bloom
             </h2>
             <span className="text-xs font-mono font-bold text-[#008689]">
-              Tổng: {totalQuestions} câu
+              Tổng: {effectiveTotalQuestions} câu
             </span>
           </div>
 
-          <div className="space-y-4">
-            {[
-              { key: 'nhanBiet' as const, label: 'Mức 1: Nhận biết', accent: 'accent-sky-500' },
-              { key: 'thongHieu' as const, label: 'Mức 2: Thông hiểu', accent: 'accent-teal-600' },
-              { key: 'vanDung' as const, label: 'Mức 3: Vận dụng', accent: 'accent-amber-500' },
-              { key: 'phanTich' as const, label: 'Mức 4: Phân tích', accent: 'accent-indigo-600' },
-            ].map(({ key, label, accent }) => (
-              <div key={key} className="space-y-1.5">
-                <div className="flex justify-between items-center text-xs">
-                  <span className="font-semibold text-slate-700">{label}</span>
-                  <span className="font-mono font-bold text-slate-900 bg-slate-100 px-2.5 py-0.5 rounded-lg">
-                    {bloomDistribution[key]} câu
-                  </span>
+          {/* 2-Mode Switcher */}
+          {onOpenBlueprintModal && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-1.5 rounded-xl bg-slate-100 border border-slate-200">
+              <button
+                data-testid="aigen-config-mode-bloom-btn"
+                type="button"
+                onClick={() => {
+                  if (onSelectBlueprintMode) onSelectBlueprintMode(false);
+                  else if (onResetBlueprint) onResetBlueprint();
+                }}
+                className={`px-3 py-2 rounded-lg text-xs font-bold transition-all text-left cursor-pointer ${
+                  !isCustomBlueprint
+                    ? 'bg-white text-[#008689] shadow-xs border border-teal-200'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <div>Trắc nghiệm đơn (Ma trận Bloom)</div>
+                <div className="text-[10px] font-normal text-slate-500 mt-0.5">
+                  100% câu 4 lựa chọn A, B, C, D theo số lượng Bloom
                 </div>
-                <input
-                  data-testid={`aigen-config-bloom-${key.toLowerCase()}-slider`}
-                  type="range"
-                  min="0"
-                  max="20"
-                  value={bloomDistribution[key]}
-                  onChange={(e) =>
-                    onBloomDistributionChange({
-                      ...bloomDistribution,
-                      [key]: parseInt(e.target.value) || 0,
-                    })
-                  }
-                  className={`w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer ${accent}`}
-                />
+              </button>
+
+              <button
+                data-testid="aigen-config-mode-blueprint-btn"
+                type="button"
+                onClick={() => {
+                  if (onSelectBlueprintMode) onSelectBlueprintMode(true);
+                  else onOpenBlueprintModal();
+                }}
+                className={`px-3 py-2 rounded-lg text-xs font-bold transition-all text-left cursor-pointer ${
+                  isCustomBlueprint
+                    ? 'bg-white text-purple-700 shadow-xs border border-purple-200'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <div className="flex items-center gap-1.5">
+                  <Layers className="w-3.5 h-3.5 text-purple-600" />
+                  <span>Đề Đa phần (Blueprint 7 dạng)</span>
+                </div>
+                <div className="text-[10px] font-normal text-slate-500 mt-0.5">
+                  Phối hợp Đúng/Sai 2025, Cloze, Trả lời ngắn, Tự luận + Bloom
+                </div>
+              </button>
+            </div>
+          )}
+
+          {!isCustomBlueprint ? (
+            <div className="space-y-4">
+              {[
+                { key: 'nhanBiet' as const, label: 'Mức 1: Nhận biết', accent: 'accent-sky-500' },
+                { key: 'thongHieu' as const, label: 'Mức 2: Thông hiểu', accent: 'accent-teal-600' },
+                { key: 'vanDung' as const, label: 'Mức 3: Vận dụng', accent: 'accent-amber-500' },
+                { key: 'phanTich' as const, label: 'Mức 4: Phân tích', accent: 'accent-indigo-600' },
+              ].map(({ key, label, accent }) => (
+                <div key={key} className="space-y-1.5">
+                  <div className="flex justify-between items-center text-xs">
+                    <span className="font-semibold text-slate-700">{label}</span>
+                    <span className="font-mono font-bold text-slate-900 bg-slate-100 px-2.5 py-0.5 rounded-lg">
+                      {bloomDistribution[key]} câu
+                    </span>
+                  </div>
+                  <input
+                    data-testid={`aigen-config-bloom-${key.toLowerCase()}-slider`}
+                    type="range"
+                    min="0"
+                    max="20"
+                    value={bloomDistribution[key]}
+                    onChange={(e) =>
+                      onBloomDistributionChange({
+                        ...bloomDistribution,
+                        [key]: parseInt(e.target.value) || 0,
+                      })
+                    }
+                    className={`w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer ${accent}`}
+                  />
+                </div>
+              ))}
+              {totalQuestions > 40 && (
+                <div className="p-2.5 rounded-xl bg-teal-50/70 border border-teal-200 text-[11px] text-teal-900">
+                  Sinh đề quy mô lớn (<strong>{totalQuestions}/80 câu</strong>): hệ thống tự động chia thành từng đợt nhỏ (≤12 câu/lượt) để đảm bảo ổn định chất lượng và chống timeout.
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {/* Tóm tắt các phần thi Blueprint */}
+              <div className="p-3.5 rounded-xl bg-purple-50/50 border border-purple-200 space-y-2.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div>
+                    <div className="text-xs font-bold text-slate-900">
+                      {blueprint?.title || 'Đề thi Đa phần Chuẩn hóa'}
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      {blueprint?.sections?.length || 1} phần thi • {blueprintTotal} câu • {blueprint?.durationMinutes || 60} phút
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {onResetBlueprint && (
+                      <button
+                        data-testid="aigen-config-reset-blueprint-btn"
+                        type="button"
+                        onClick={onResetBlueprint}
+                        className="px-2.5 py-1.5 rounded-xl bg-white hover:bg-rose-50 text-slate-600 hover:text-rose-700 text-xs font-semibold border border-slate-200 transition-colors cursor-pointer"
+                      >
+                        Về TN đơn
+                      </button>
+                    )}
+                    {onOpenBlueprintModal && (
+                      <button
+                        data-testid="aigen-config-blueprint-btn"
+                        type="button"
+                        onClick={onOpenBlueprintModal}
+                        className="px-3 py-1.5 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white text-xs font-bold shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Sparkles className="w-3.5 h-3.5 text-amber-200" />
+                        <span>Chỉnh cấu trúc đề</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  {(blueprint?.sections || []).map((sec, sIdx) => {
+                    const meta = QUESTION_TYPES_CATALOG.find((c) => c.type === sec.questionType);
+                    const hasOverride = Boolean(sec.bloomDistribution);
+                    return (
+                      <div
+                        key={sec.id || sIdx}
+                        className="px-3 py-2 rounded-lg bg-white border border-purple-100 flex items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-bold text-slate-800 truncate">{sec.title}</div>
+                          <div className="text-[10px] text-slate-500 flex items-center gap-1.5 flex-wrap">
+                            <span>{meta?.label || sec.questionType}</span>
+                            {hasOverride && (
+                              <span className="px-1.5 py-0.2 rounded bg-teal-50 text-[#008689] border border-teal-200 font-semibold">
+                                Bloom riêng: {(sec.bloomDistribution as any).nhanBiet}/{(sec.bloomDistribution as any).thongHieu}/{(sec.bloomDistribution as any).vanDung}/{(sec.bloomDistribution as any).phanTich}%
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0 font-mono text-[11px] font-bold text-purple-800">
+                          {sec.totalQuestions} câu • {(sec.totalQuestions * sec.scorePerQuestion).toFixed(2)}đ
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-            ))}
-          </div>
+
+              {/* Tỷ lệ Bloom mặc định (%) cho Blueprint */}
+              {onDefaultBloomRatioChange && (
+                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-xs font-bold text-slate-800">
+                      Tỷ lệ Bloom mặc định (%) áp dụng cho phần chưa tùy chỉnh riêng:
+                    </span>
+                    <button
+                      data-testid="aigen-config-default-bloom-preset-btn"
+                      type="button"
+                      onClick={() => onDefaultBloomRatioChange({ nhanBiet: 30, thongHieu: 40, vanDung: 20, phanTich: 10 })}
+                      className="text-[11px] font-bold text-[#008689] hover:underline cursor-pointer"
+                    >
+                      Đặt chuẩn 30/40/20/10
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {[
+                      { k: 'nhanBiet' as const, label: 'Nhận biết (%)' },
+                      { k: 'thongHieu' as const, label: 'Thông hiểu (%)' },
+                      { k: 'vanDung' as const, label: 'Vận dụng (%)' },
+                      { k: 'phanTich' as const, label: 'Phân tích (%)' },
+                    ].map(({ k, label }) => (
+                      <div key={k} className="bg-white border border-slate-200 rounded-xl p-2">
+                        <label className="block text-[10px] font-semibold text-slate-500 mb-1">{label}</label>
+                        <input
+                          data-testid={`aigen-config-default-bloom-${k.toLowerCase()}-input`}
+                          type="number"
+                          min={0}
+                          max={100}
+                          step={5}
+                          value={defaultBloomRatio[k]}
+                          onChange={(e) =>
+                            onDefaultBloomRatioChange({
+                              ...defaultBloomRatio,
+                              [k]: Math.max(0, Math.min(100, Number(e.target.value) || 0)),
+                            })
+                          }
+                          className="w-full px-2 py-1 rounded-lg border border-slate-300 text-xs font-mono font-bold text-slate-900 focus:outline-none focus:border-[#008689]"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                  <div className="text-[11px] text-slate-600 flex items-center justify-between gap-2 flex-wrap pt-1">
+                    <span>
+                      Tổng hợp Bloom thực tế toàn đề ({aggregateBlueprintBloom.total} câu):
+                    </span>
+                    <span className="font-mono font-bold text-[#008689]">
+                      NB {aggregateBlueprintBloom.counts.nhanBiet} ({aggregateBlueprintBloom.percentages.nhanBiet}%) · TH {aggregateBlueprintBloom.counts.thongHieu} ({aggregateBlueprintBloom.percentages.thongHieu}%) · VD {aggregateBlueprintBloom.counts.vanDung} ({aggregateBlueprintBloom.percentages.vanDung}%) · PT {aggregateBlueprintBloom.counts.phanTich} ({aggregateBlueprintBloom.percentages.phanTich}%)
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -504,7 +650,7 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
           <div className="space-y-2.5 text-xs">
             <div className="flex justify-between text-slate-500">
               <span>Tổng số câu:</span>
-              <span className="font-bold text-slate-900 font-mono">{totalQuestions} câu</span>
+              <span className="font-bold text-slate-900 font-mono">{effectiveTotalQuestions} câu</span>
             </div>
             <div className="flex justify-between text-slate-500">
               <span>Giáo trình:</span>
@@ -521,46 +667,44 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
                 {selectedChapters.length} chương
               </span>
             </div>
-            {blueprint && (
-              <div className="flex justify-between text-slate-500 pt-1 border-t border-slate-100">
-                <span>Cấu trúc đề:</span>
-                <span className="font-semibold text-purple-700">
-                  {blueprint.sections?.length || 1} phần thi đa dạng
-                </span>
-              </div>
-            )}
+            <div className="flex justify-between text-slate-500 pt-1 border-t border-slate-100">
+              <span>Chế độ:</span>
+              <span className={`font-semibold ${isCustomBlueprint ? 'text-purple-700' : 'text-[#008689]'}`}>
+                {isCustomBlueprint ? `Blueprint (${blueprint?.sections?.length || 1} phần)` : 'Trắc nghiệm đơn Bloom'}
+              </span>
+            </div>
           </div>
 
-          {totalQuestions > 0 && (
+          {effectiveTotalQuestions > 0 && (
             <div className="w-full h-2 rounded-full flex overflow-hidden bg-slate-100">
               <div
-                style={{ width: `${(bloomDistribution.nhanBiet / totalQuestions) * 100}%` }}
+                style={{ width: `${(activeBarCounts.nhanBiet / effectiveTotalQuestions) * 100}%` }}
                 className="bg-sky-500"
               />
               <div
-                style={{ width: `${(bloomDistribution.thongHieu / totalQuestions) * 100}%` }}
+                style={{ width: `${(activeBarCounts.thongHieu / effectiveTotalQuestions) * 100}%` }}
                 className="bg-[#008689]"
               />
               <div
-                style={{ width: `${(bloomDistribution.vanDung / totalQuestions) * 100}%` }}
+                style={{ width: `${(activeBarCounts.vanDung / effectiveTotalQuestions) * 100}%` }}
                 className="bg-amber-500"
               />
               <div
-                style={{ width: `${(bloomDistribution.phanTich / totalQuestions) * 100}%` }}
+                style={{ width: `${(activeBarCounts.phanTich / effectiveTotalQuestions) * 100}%` }}
                 className="bg-indigo-500"
               />
             </div>
           )}
 
           {/* Quanta Proactive Butler: Cảnh báo khảo thí thông minh khi ma trận Bloom lệch chuẩn */}
-          {totalQuestions > 0 && ((bloomDistribution.vanDung + bloomDistribution.phanTich) / totalQuestions) > 0.6 && (
+          {effectiveTotalQuestions > 0 && ((activeBarCounts.vanDung + activeBarCounts.phanTich) / effectiveTotalQuestions) > 0.6 && (
             <div className="p-2.5 bg-amber-50/90 border border-amber-200/80 rounded-xl flex items-start justify-between gap-2 text-[11px] text-amber-900 shadow-2xs">
               <div className="flex items-start gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
                 <div>
                   <span className="font-bold">Quanta gợi ý khảo thí: </span>
                   <span>
-                    Tỷ lệ Vận dụng & Phân tích đang chiếm {Math.round(((bloomDistribution.vanDung + bloomDistribution.phanTich) / totalQuestions) * 100)}%, đề thi có thể gây quá tải cho người học.
+                    Tỷ lệ Vận dụng &amp; Phân tích đang chiếm {Math.round(((activeBarCounts.vanDung + activeBarCounts.phanTich) / effectiveTotalQuestions) * 100)}%, đề thi có thể gây quá tải cho người học.
                   </span>
                 </div>
               </div>
@@ -568,11 +712,15 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
                 data-testid="aigen-config-balance-bloom-btn"
                 type="button"
                 onClick={() => {
-                  const nb = Math.round(totalQuestions * 0.3);
-                  const th = Math.round(totalQuestions * 0.4);
-                  const vd = Math.round(totalQuestions * 0.2);
-                  const vdc = Math.max(0, totalQuestions - nb - th - vd);
-                  onBloomDistributionChange({ nhanBiet: nb, thongHieu: th, vanDung: vd, phanTich: vdc });
+                  if (isCustomBlueprint && onDefaultBloomRatioChange) {
+                    onDefaultBloomRatioChange({ nhanBiet: 30, thongHieu: 40, vanDung: 20, phanTich: 10 });
+                  } else {
+                    const nb = Math.round(totalQuestions * 0.3);
+                    const th = Math.round(totalQuestions * 0.4);
+                    const vd = Math.round(totalQuestions * 0.2);
+                    const vdc = Math.max(0, totalQuestions - nb - th - vd);
+                    onBloomDistributionChange({ nhanBiet: nb, thongHieu: th, vanDung: vd, phanTich: vdc });
+                  }
                 }}
                 className="px-2 py-1 bg-white hover:bg-amber-100 border border-amber-300 text-amber-800 font-semibold rounded-lg text-[10px] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
               >
@@ -585,6 +733,10 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
           <PromptGuidanceSection
             value={pedagogicalPrompt}
             onChange={onPedagogicalPromptChange}
+            domain={domain}
+            onDomainChange={onDomainChange}
+            preflightStats={preflightStats}
+            requestedTotalQuestions={effectiveTotalQuestions}
           />
 
           <button
@@ -592,17 +744,17 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
             data-action="generate-exam"
             onClick={onStartGenerate}
             disabled={
-              isGenerating || totalQuestions === 0 || selectedChapters.length === 0 || !selectedBook
+              isGenerating || effectiveTotalQuestions === 0 || selectedChapters.length === 0 || !selectedBook
             }
             className={`w-full py-3 text-xs font-bold rounded-xl flex items-center justify-center space-x-2 transition-all ${
-              totalQuestions === 0 || selectedChapters.length === 0 || !selectedBook
+              effectiveTotalQuestions === 0 || selectedChapters.length === 0 || !selectedBook
                 ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
                 : 'bg-blue-600 hover:bg-blue-700 text-white shadow-sm shadow-blue-600/25'
             }`}
           >
             <Sparkles className="w-4 h-4" />
             <span>
-              {isGenerating ? 'Đang sinh câu hỏi...' : `Sinh ${totalQuestions} câu hỏi AI (Bước 2)`}
+              {isGenerating ? 'Đang sinh câu hỏi...' : `Sinh ${effectiveTotalQuestions} câu hỏi AI (Bước 2)`}
             </span>
           </button>
         </div>

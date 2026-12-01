@@ -45,6 +45,7 @@ from .models import (
     UserAcademicMemoryDB,
 )
 from .generator import QuestionGenerator
+from .prompts import detect_domain, DOMAIN_PROMPT_MAP
 from .cache import cache
 from .auth import get_current_user_id, get_optional_user_id
 from .copilot_media import (
@@ -280,13 +281,50 @@ async def generate_questions(
         job.completed_at = datetime.utcnow()
         db.commit()
 
+        requested_domain = (req.get_domain() or "auto").strip().lower()
+        sample_context_txt = " ".join((c.get("text") or c.get("text_snippet") or "")[:400] for c in retrieved_chunks[:6])
+        effective_domain = (
+            requested_domain
+            if requested_domain in DOMAIN_PROMPT_MAP
+            else detect_domain(sample_context_txt, textbook_name)
+        )
+        pedagogical_txt = (req.get_pedagogical_prompt() or "").strip()
+
+        available_imgs_set = set()
+        for im in (req.get_images() or []):
+            if isinstance(im, dict) and (im.get("url") or im.get("image_url") or im.get("id")):
+                available_imgs_set.add(str(im.get("url") or im.get("image_url") or im.get("id")))
+        for c in retrieved_chunks:
+            for im in (c.get("associated_images") or c.get("images") or []):
+                if isinstance(im, dict) and (im.get("url") or im.get("image_url") or im.get("id")):
+                    available_imgs_set.add(str(im.get("url") or im.get("image_url") or im.get("id")))
+
+        images_used_count = sum(1 for q in questions if q.get("hasImage") or q.get("imageUrl"))
+        notices: List[str] = []
+        if pedagogical_txt and any(k in pedagogical_txt.lower() for k in ("hình", "sơ đồ", "đồ thị", "biểu đồ", "ảnh")) and len(available_imgs_set) == 0:
+            notices.append("Chương/tài liệu đã chọn không có hình vẽ bóc tách nên câu hỏi được sinh hoàn toàn từ nội dung chữ.")
+        if total_req > 0 and len(questions) < total_req:
+            notices.append(f"Số câu thực sinh ({len(questions)}) thấp hơn mức yêu cầu ({total_req}) do giới hạn ngữ cảnh.")
+
         return {
             "success": True,
             "jobId": job_id,
             "document_id": document_id,
             "documentId": document_id,
+            "documentName": textbook_name,
             "totalGenerated": len(questions),
             "questions": questions,
+            "generationAudit": {
+                "requestedCount": total_req,
+                "generatedCount": len(questions),
+                "domainRequested": requested_domain,
+                "effectiveDomain": effective_domain,
+                "pedagogicalPromptProvided": bool(pedagogical_txt),
+                "pedagogicalPromptSnippet": pedagogical_txt[:120],
+                "availableImagesCount": len(available_imgs_set),
+                "imagesUsedCount": images_used_count,
+                "notices": notices,
+            },
             "rateLimit": {
                 "limit": rate_limit_max,
                 "remaining": remaining
@@ -350,12 +388,26 @@ def get_generation_history(
     if user_id and user_id not in ["lec-001", "usr-adm-quizgen"]:
         query = query.filter(AIGenerationJobDB.user_id == user_id)
     jobs = query.order_by(AIGenerationJobDB.created_at.desc()).limit(limit).all()
+
+    doc_names_map: Dict[str, str] = {}
+    try:
+        from sqlalchemy import text
+        doc_ids = list({j.document_id for j in jobs if j.document_id})
+        if doc_ids:
+            rows = db.execute(text("SELECT id, name FROM documents.documents")).fetchall()
+            for r in rows:
+                if r[0] and r[1]:
+                    doc_names_map[str(r[0])] = str(r[1])
+    except Exception:
+        pass
+
     return [
         {
             "id": job.id,
             "jobId": job.id,
             "userId": job.user_id,
             "documentId": job.document_id,
+            "documentName": doc_names_map.get(str(job.document_id or ""), f"Tài liệu #{job.document_id}"),
             "chapters": job.chapters or [],
             "bloomMatrix": job.bloom_matrix or {},
             "totalRequested": job.total_requested,

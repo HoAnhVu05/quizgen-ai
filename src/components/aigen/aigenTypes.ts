@@ -16,6 +16,8 @@ export interface GenerationHistoryRecord {
   bloomDistribution: BloomDistribution;
   blueprint?: ExamBlueprint;
   isCustomBlueprint?: boolean;
+  domain?: string;
+  pedagogicalPrompt?: string;
   totalQuestions: number;
   questions: Question[];
   createdAt: string;

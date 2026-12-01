@@ -2778,6 +2778,13 @@
       "selector": "button[data-testid^=\"textbook-library-view-original-btn-\"]",
       "file": "src/components/textbook/LibraryTextbooksTab.tsx"
     },
+    "textbook-library-share-item-btn": {
+      "zone": "textbook.library_tab",
+      "label": "Nút Chia sẻ giáo trình Thư viện qua Q-Group, Diễn đàn hoặc Email",
+      "type": "dynamic_item",
+      "selector": "button[data-testid^=\"textbook-library-share-btn-\"]",
+      "file": "src/components/textbook/LibraryTextbooksTab.tsx"
+    },
     "textbook-hod-approve-item-btn": {
       "zone": "textbook.library_tab",
       "label": "Nút Đóng dấu / Thu hồi thẩm định Trưởng bộ môn trên thẻ giáo trình",
@@ -2852,9 +2859,69 @@
     },
     "textbook-share-email-submit-btn": {
       "zone": "textbook.share_email_modal",
-      "label": "Nút Xác nhận gửi giáo trình qua Email",
+      "label": "Nút Xác nhận chia sẻ giáo trình qua kênh đang chọn",
       "type": "button",
       "selector": "[data-testid=\"textbook-share-email-submit-btn\"]",
+      "file": "src/components/textbook/ShareEmailModal.tsx"
+    },
+    "textbook-share-tab-email-btn": {
+      "zone": "textbook.share_email_modal",
+      "label": "Tab chọn kênh chia sẻ qua Email SMTP",
+      "type": "button",
+      "selector": "[data-testid=\"textbook-share-tab-email-btn\"]",
+      "file": "src/components/textbook/ShareEmailModal.tsx"
+    },
+    "textbook-share-tab-qgroup-btn": {
+      "zone": "textbook.share_email_modal",
+      "label": "Tab chọn kênh chia sẻ vào Hội nhóm Q-Group",
+      "type": "button",
+      "selector": "[data-testid=\"textbook-share-tab-qgroup-btn\"]",
+      "file": "src/components/textbook/ShareEmailModal.tsx"
+    },
+    "textbook-share-tab-forum-btn": {
+      "zone": "textbook.share_email_modal",
+      "label": "Tab chọn kênh đăng chia sẻ lên Diễn đàn Học thuật",
+      "type": "button",
+      "selector": "[data-testid=\"textbook-share-tab-forum-btn\"]",
+      "file": "src/components/textbook/ShareEmailModal.tsx"
+    },
+    "textbook-share-attach-checkbox": {
+      "zone": "textbook.share_email_modal",
+      "label": "Hộp kiểm đính kèm tệp giáo trình cá nhân khi gửi Email",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"textbook-share-attach-checkbox\"]",
+      "file": "src/components/textbook/ShareEmailModal.tsx"
+    },
+    "textbook-share-qgroup-select": {
+      "zone": "textbook.share_email_modal",
+      "label": "Danh sách chọn nhóm Q-Group để chia sẻ giáo trình",
+      "type": "select",
+      "selector": "[data-testid=\"textbook-share-qgroup-select\"]",
+      "file": "src/components/textbook/ShareEmailModal.tsx"
+    },
+    "textbook-share-forum-title-input": {
+      "zone": "textbook.share_email_modal",
+      "label": "Ô nhập tiêu đề bài đăng chia sẻ giáo trình lên Diễn đàn",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"textbook-share-forum-title-input\"]",
+      "file": "src/components/textbook/ShareEmailModal.tsx"
+    },
+    "textbook-share-qgroup-message-input": {
+      "zone": "textbook.share_email_modal",
+      "label": "Ô nhập lời nhắn gửi nhóm Q-Group khi chia sẻ giáo trình",
+      "type": "textarea",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"textbook-share-qgroup-message-input\"]",
+      "file": "src/components/textbook/ShareEmailModal.tsx"
+    },
+    "textbook-share-forum-content-input": {
+      "zone": "textbook.share_email_modal",
+      "label": "Ô nhập nội dung bài giới thiệu giáo trình trên Diễn đàn",
+      "type": "textarea",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"textbook-share-forum-content-input\"]",
       "file": "src/components/textbook/ShareEmailModal.tsx"
     },
     "textbook-dedup-modal": {
@@ -3736,6 +3803,34 @@
       "selector": "[data-testid=\"aigen-config-blueprint-btn\"]",
       "file": "src/components/aigen/GenerationConfigPanel.tsx"
     },
+    "aigen-config-mode-bloom-btn": {
+      "zone": "generate.main",
+      "label": "Nút chọn chế độ Trắc nghiệm đơn theo Ma trận Bloom",
+      "type": "button",
+      "selector": "[data-testid=\"aigen-config-mode-bloom-btn\"]",
+      "file": "src/components/aigen/GenerationConfigPanel.tsx"
+    },
+    "aigen-config-mode-blueprint-btn": {
+      "zone": "generate.main",
+      "label": "Nút chọn chế độ Đề Đa phần Blueprint 7 dạng",
+      "type": "button",
+      "selector": "[data-testid=\"aigen-config-mode-blueprint-btn\"]",
+      "file": "src/components/aigen/GenerationConfigPanel.tsx"
+    },
+    "aigen-config-default-bloom-preset-btn": {
+      "zone": "generate.main",
+      "label": "Nút đặt nhanh tỷ lệ Bloom mặc định chuẩn 30/40/20/10 cho Blueprint",
+      "type": "button",
+      "selector": "[data-testid=\"aigen-config-default-bloom-preset-btn\"]",
+      "file": "src/components/aigen/GenerationConfigPanel.tsx"
+    },
+    "aigen-config-default-bloom-input": {
+      "zone": "generate.main",
+      "label": "Ô nhập tỷ lệ phần trăm Bloom mặc định theo mức độ nhận thức cho Blueprint",
+      "type": "dynamic_item",
+      "selector": "[data-testid^=\"aigen-config-default-bloom-\"]",
+      "file": "src/components/aigen/GenerationConfigPanel.tsx"
+    },
     "aigen-config-bloom-nhanbiet-slider": {
       "zone": "generate.main",
       "label": "Thanh trượt số lượng câu hỏi Mức 1: Nhận biết",
@@ -3915,6 +4010,20 @@
       "selector": "[data-testid^=\"aigen-blueprint-sec-instruction-\"]",
       "file": "src/components/aigen/ExamBlueprintModal.tsx"
     },
+    "aigen-blueprint-sec-bloom-toggle-btn": {
+      "zone": "aigen.blueprint_modal",
+      "label": "Nút bật/tắt tùy chỉnh tỷ lệ Bloom riêng cho từng phần thi",
+      "type": "dynamic_item",
+      "selector": "[data-testid^=\"aigen-blueprint-sec-bloom-toggle-\"]",
+      "file": "src/components/aigen/ExamBlueprintModal.tsx"
+    },
+    "aigen-blueprint-sec-bloom-input": {
+      "zone": "aigen.blueprint_modal",
+      "label": "Ô nhập phần trăm Bloom riêng theo từng phần thi",
+      "type": "dynamic_item",
+      "selector": "[data-testid^=\"aigen-blueprint-sec-bloom-\"]",
+      "file": "src/components/aigen/ExamBlueprintModal.tsx"
+    },
     "aigen-blueprint-cancel-btn": {
       "zone": "aigen.blueprint_modal",
       "label": "Nút Hủy bỏ thay đổi cấu trúc đề",
@@ -4012,6 +4121,13 @@
       "label": "Nút nạp bộ câu hỏi đang xem vào Bước 3 Kiểm duyệt",
       "type": "button",
       "selector": "[data-testid=\"aigen-history-preview-apply-btn\"]",
+      "file": "src/components/aigen/GenerationHistoryDrawer.tsx"
+    },
+    "aigen-history-preview-restore-btn": {
+      "zone": "aigen.history_preview_modal",
+      "label": "Nút dùng lại cấu hình của bản ghi lịch sử đang xem",
+      "type": "button",
+      "selector": "[data-testid=\"aigen-history-preview-restore-btn\"]",
       "file": "src/components/aigen/GenerationHistoryDrawer.tsx"
     },
     "aigen-progress-modal": {
@@ -4386,6 +4502,13 @@
       "label": "Nút chốt tất cả và chuyển sang Bước 4 Đóng gói Tờ Đề A4",
       "type": "button",
       "selector": "[data-testid=\"review-proceed-export-btn\"]",
+      "file": "src/components/ReviewWorkspaceScreen.tsx"
+    },
+    "review-audit-dismiss-btn": {
+      "zone": "review.main",
+      "label": "Nút đóng banner báo cáo đối soát kết quả sinh AI",
+      "type": "button",
+      "selector": "[data-testid=\"review-audit-dismiss-btn\"]",
       "file": "src/components/ReviewWorkspaceScreen.tsx"
     },
     "review-list-item-btn": {

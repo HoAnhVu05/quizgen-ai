@@ -250,6 +250,24 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
   const [editSampleAnswer, setEditSampleAnswer] = useState('');
   const [editEssayRubric, setEditEssayRubric] = useState<NonNullable<Question['essayRubric']>>([]);
   const [activeFocusedField, setActiveFocusedField] = useState<'stem' | 'explanation' | string>('stem');
+  const [genAudit, setGenAudit] = useState<{
+    requestedCount: number;
+    generatedCount: number;
+    domainRequested?: string;
+    effectiveDomain?: string;
+    pedagogicalPromptProvided?: boolean;
+    pedagogicalPromptSnippet?: string;
+    availableImagesCount?: number;
+    imagesUsedCount?: number;
+    notices?: string[];
+  } | null>(() => {
+    try {
+      const raw = sessionStorage.getItem('quizgen_last_gen_audit');
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
 
   // Lightbox modal state
   const [lightboxData, setLightboxData] = useState<{
@@ -762,6 +780,53 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Generation Audit Feedback Banner (Phản hồi tình trạng áp dụng chuyên gia, chỉ đạo & hình ảnh) */}
+      {genAudit && (
+        <div className="bg-teal-50/70 border border-teal-200 rounded-xl px-4 py-3 flex flex-wrap items-start justify-between gap-3 text-xs text-slate-700">
+          <div className="space-y-1 flex-1 min-w-[240px]">
+            <div className="flex flex-wrap items-center gap-2 font-bold text-[#006d70]">
+              <Sparkles className="w-4 h-4 text-[#008689] shrink-0" />
+              <span>Đối soát kết quả AI:</span>
+              <span className="px-2 py-0.5 rounded bg-white border border-teal-200 text-[11px] font-semibold">
+                {genAudit.generatedCount}/{genAudit.requestedCount} câu
+              </span>
+              <span className="px-2 py-0.5 rounded bg-white border border-teal-200 text-[11px] font-semibold">
+                Chuyên gia: {genAudit.effectiveDomain || genAudit.domainRequested || 'auto'}
+              </span>
+              {genAudit.pedagogicalPromptProvided && (
+                <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold">
+                  Đã áp dụng chỉ đạo sư phạm riêng
+                </span>
+              )}
+              <span className="px-2 py-0.5 rounded bg-white border border-slate-200 text-[11px] text-slate-600">
+                Hình gắn kèm: {genAudit.imagesUsedCount ?? 0}/{genAudit.availableImagesCount ?? 0} hình
+              </span>
+            </div>
+            {genAudit.notices && genAudit.notices.length > 0 && (
+              <ul className="text-[11px] text-amber-800 list-disc pl-5 space-y-0.5">
+                {genAudit.notices.map((n, i) => (
+                  <li key={i}>{n}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <button
+            data-testid="review-audit-dismiss-btn"
+            type="button"
+            onClick={() => {
+              setGenAudit(null);
+              try {
+                sessionStorage.removeItem('quizgen_last_gen_audit');
+              } catch {}
+            }}
+            className="p-1 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-white/70 cursor-pointer"
+            title="Ẩn báo cáo đối soát"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {/* Main Split-View Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">

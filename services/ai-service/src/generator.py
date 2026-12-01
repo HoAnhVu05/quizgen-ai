@@ -473,6 +473,50 @@ class QuestionGenerator:
                 })
         return results
 
+    @staticmethod
+    def _extract_bloom_ratios(raw_dist: Optional[Dict[str, Any]]) -> Optional[Dict[str, float]]:
+        """Trích xuất bộ trọng số Bloom 4 mức (Nhận biết, Thông hiểu, Vận dụng, Phân tích) từ nhiều định dạng key."""
+        if not isinstance(raw_dist, dict) or not raw_dist:
+            return None
+
+        def _val(*keys: str) -> float:
+            for k in keys:
+                if k in raw_dist and raw_dist[k] is not None:
+                    try:
+                        return max(0.0, float(raw_dist[k]))
+                    except (ValueError, TypeError):
+                        pass
+            return 0.0
+
+        nb = _val("nhanBiet", "nhan_biet", "Nhận biết")
+        th = _val("thongHieu", "thong_hieu", "Thông hiểu")
+        vd = _val("vanDung", "van_dung", "Vận dụng")
+        pt = _val("phanTich", "phan_tich", "Phân tích")
+        total = nb + th + vd + pt
+        if total <= 0:
+            return None
+        return {
+            "nhanBiet": nb / total,
+            "thongHieu": th / total,
+            "vanDung": vd / total,
+            "phanTich": pt / total,
+        }
+
+    @staticmethod
+    def _allocate_bloom_counts(total_q: int, ratios: Dict[str, float]) -> Dict[str, int]:
+        """Phân bổ số câu nguyên dương cho từng mức Bloom theo phương pháp phần dư lớn nhất (sum == total_q)."""
+        if total_q <= 0:
+            return {"nhanBiet": 0, "thongHieu": 0, "vanDung": 0, "phanTich": 0}
+        keys = ["nhanBiet", "thongHieu", "vanDung", "phanTich"]
+        raw_vals = {k: ratios.get(k, 0.25) * total_q for k in keys}
+        floored = {k: int(raw_vals[k]) for k in keys}
+        remainder = total_q - sum(floored.values())
+        if remainder > 0:
+            by_frac = sorted(keys, key=lambda k: raw_vals[k] - floored[k], reverse=True)
+            for k in by_frac[:remainder]:
+                floored[k] += 1
+        return floored
+
     async def generate_questions_with_blueprint(
         self,
         chunks: List[Dict[str, Any]],
@@ -482,12 +526,19 @@ class QuestionGenerator:
         textbook_name: str = "Tài liệu học liệu",
         images: Optional[List[Dict[str, Any]]] = None,
         pedagogical_prompt: Optional[str] = "",
-        domain: Optional[str] = "auto"
+        domain: Optional[str] = "auto",
+        bloom_matrix: Optional[Dict[str, int]] = None,
     ) -> List[Dict[str, Any]]:
-        """Sinh câu hỏi AI theo cấu trúc đa phần (Exam Blueprint): Trắc nghiệm đơn, Đúng/Sai 4 ý, Câu hỏi chùm, Trả lời ngắn"""
+        """Sinh câu hỏi AI theo cấu trúc đa phần (Exam Blueprint) kết hợp tỷ lệ nhận thức Bloom mặc định/theo phần."""
         sections = blueprint.get("sections") or []
         if not sections:
             return []
+
+        default_ratios = (
+            self._extract_bloom_ratios(blueprint.get("defaultBloomRatio") or blueprint.get("default_bloom_ratio"))
+            or self._extract_bloom_ratios(bloom_matrix)
+            or {"nhanBiet": 0.3, "thongHieu": 0.4, "vanDung": 0.2, "phanTich": 0.1}
+        )
 
         context_str = "\n\n".join([
             f"[CHUNK_ID: {c.get('chunk_id') or c.get('chunkId') or c.get('id') or f'chunk-{i+1}'}] (Trang {c.get('page_number') or c.get('pageNumber', '?')})\n{c.get('text') or c.get('textSnippet') or c.get('text_snippet', '')}"
@@ -624,7 +675,24 @@ LOẠI CÂU HỎI: TRẮC NGHIỆM ĐƠN (4 LỰA CHỌN CHỌN 1 ĐÁP ÁN ĐÚ
 - Mỗi câu hỏi gồm 4 phương án A, B, C, D ('options') và 1 'correctAnswerId'.
 """
 
-            sec_prompt = f"""
+            sec_ratios = (
+                self._extract_bloom_ratios(sec.get("bloomDistribution") or sec.get("bloom_distribution"))
+                or default_ratios
+            )
+            sec_bloom_counts = self._allocate_bloom_counts(count, sec_ratios)
+            bloom_parts_desc = []
+            if sec_bloom_counts["nhanBiet"] > 0:
+                bloom_parts_desc.append(f"- Nhận biết: {sec_bloom_counts['nhanBiet']} câu")
+            if sec_bloom_counts["thongHieu"] > 0:
+                bloom_parts_desc.append(f"- Thông hiểu: {sec_bloom_counts['thongHieu']} câu")
+            if sec_bloom_counts["vanDung"] > 0:
+                bloom_parts_desc.append(f"- Vận dụng: {sec_bloom_counts['vanDung']} câu")
+            if sec_bloom_counts["phanTich"] > 0:
+                bloom_parts_desc.append(f"- Phân tích: {sec_bloom_counts['phanTich']} câu")
+            sec_bloom_spec = "\n".join(bloom_parts_desc) if bloom_parts_desc else f"- Phân bổ hợp lý cho {count} câu"
+
+            def _build_sec_prompt(batch_count: int, batch_bloom_spec: str) -> str:
+                return f"""
 NGỮ CẢNH HỌC LIỆU TỪ TÀI LIỆU '{textbook_name}':
 {context_str[:12000]}
 {images_prompt_desc}
@@ -634,30 +702,79 @@ PHẦN THI ĐANG THIẾT KẾ: "{sec_title}"
 HƯỚNG DẪN / DẶN DÒ: "{sec_instruction}"
 {type_spec}
 
+YÊU CẦU MỨC ĐỘ NHẬN THỨC BLOOM CHO PHẦN NÀY:
+{batch_bloom_spec}
+(Gán đúng trường "bloom_level": "Nhận biết" | "Thông hiểu" | "Vận dụng" | "Phân tích" tương ứng cho mỗi câu).
+
 YÊU CẦU SỐ LƯỢNG NGHIÊM NGẶT:
-- Bạn BẮT BUỘC phải sinh CHÍNH XÁC đúng {count} câu hỏi cho phần này.
+- Bạn BẮT BUỘC phải sinh CHÍNH XÁC đúng {batch_count} câu hỏi cho lượt này.
 - TUYỆT ĐỐI KHÔNG sinh thừa và KHÔNG sinh thiếu.
 - Định dạng JSON trả về: {{"questions": [...]}}
 - Sử dụng công thức LaTeX ($...$) nếu có công thức Toán, Lý, Hóa.
 {lang_reminder}
 """
-            sec_questions = []
+
+            sec_questions: List[Dict[str, Any]] = []
             if self.model:
-                try:
-                    parts: List[Any] = [effective_system_prompt, sec_prompt]
-                    if loaded_pil_images:
-                        parts.extend(loaded_pil_images)
-                    resp = await asyncio.to_thread(
-                        self._generate_with_fallback,
-                        contents=[{"role": "user", "parts": parts}],
-                        generation_config={"response_mime_type": "application/json"}
-                    )
-                    parsed = self._parse_json_safely(resp.text)
-                    raw_qs = parsed.get("questions", [])
-                    if isinstance(raw_qs, list) and len(raw_qs) > 0:
-                        sec_questions = raw_qs[:count]
-                except Exception as call_err:
-                    print(f"[AI-SERVICE] Gọi Gemini cho phần {sec_title}: {call_err}, dùng fallback...")
+                # Nếu một phần có > 15 câu (VD 40 câu trắc nghiệm đơn trong đề 80 câu) và không phải GROUP_PASSAGE, chia batch nhỏ <= 15 câu
+                if count > 15 and q_type != "GROUP_PASSAGE":
+                    rem = count
+                    batch_slices: List[int] = []
+                    while rem > 0:
+                        take = min(rem, 15)
+                        batch_slices.append(take)
+                        rem -= take
+
+                    sem_bp = asyncio.Semaphore(3)
+
+                    async def _run_bp_slice(s_cnt: int) -> List[Dict[str, Any]]:
+                        sl_bloom = self._allocate_bloom_counts(s_cnt, sec_ratios)
+                        sl_desc = "\n".join(
+                            f"- {lbl}: {sl_bloom[k]} câu"
+                            for k, lbl in [
+                                ("nhanBiet", "Nhận biết"),
+                                ("thongHieu", "Thông hiểu"),
+                                ("vanDung", "Vận dụng"),
+                                ("phanTich", "Phân tích"),
+                            ]
+                            if sl_bloom[k] > 0
+                        )
+                        p_parts: List[Any] = [effective_system_prompt, _build_sec_prompt(s_cnt, sl_desc)]
+                        if loaded_pil_images:
+                            p_parts.extend(loaded_pil_images)
+                        async with sem_bp:
+                            r = await asyncio.to_thread(
+                                self._generate_with_fallback,
+                                contents=[{"role": "user", "parts": p_parts}],
+                                generation_config={"response_mime_type": "application/json"},
+                            )
+                        parsed_sl = self._parse_json_safely(r.text)
+                        qs = parsed_sl.get("questions", [])
+                        return qs[:s_cnt] if isinstance(qs, list) else []
+
+                    try:
+                        sl_results = await asyncio.gather(*[_run_bp_slice(c_sl) for c_sl in batch_slices], return_exceptions=True)
+                        for res in sl_results:
+                            if isinstance(res, list):
+                                sec_questions.extend(res)
+                    except Exception as call_err:
+                        print(f"[AI-SERVICE] Lỗi chia batch Blueprint {sec_title}: {call_err}")
+                else:
+                    try:
+                        parts: List[Any] = [effective_system_prompt, _build_sec_prompt(count, sec_bloom_spec)]
+                        if loaded_pil_images:
+                            parts.extend(loaded_pil_images)
+                        resp = await asyncio.to_thread(
+                            self._generate_with_fallback,
+                            contents=[{"role": "user", "parts": parts}],
+                            generation_config={"response_mime_type": "application/json"}
+                        )
+                        parsed = self._parse_json_safely(resp.text)
+                        raw_qs = parsed.get("questions", [])
+                        if isinstance(raw_qs, list) and len(raw_qs) > 0:
+                            sec_questions = raw_qs[:count]
+                    except Exception as call_err:
+                        print(f"[AI-SERVICE] Gọi Gemini cho phần {sec_title}: {call_err}, dùng fallback...")
 
             if not sec_questions:
                 sec_questions = self._generate_blueprint_fallback_section(
@@ -743,7 +860,8 @@ YÊU CẦU SỐ LƯỢNG NGHIÊM NGẶT:
                 textbook_name=textbook_name,
                 images=images,
                 pedagogical_prompt=pedagogical_prompt,
-                domain=domain
+                domain=domain,
+                bloom_matrix=bloom_matrix,
             )
 
         # Đọc chính xác ma trận Bloom, tránh lỗi '0 or default' làm sai lệch số lượng
@@ -877,16 +995,19 @@ LƯU Ý QUAN TRỌNG:
             _add_sub_tasks("Vận dụng", req_van_dung)
             _add_sub_tasks("Phân tích", req_phan_tich)
 
+            sub_sem = asyncio.Semaphore(4)
+
             async def _run_sub_batch(matrix_desc: str, target_count: int) -> List[Dict[str, Any]]:
                 b_prompt = _build_batch_prompt(matrix_desc, target_count)
                 b_parts: List[Any] = [effective_system_prompt, b_prompt]
                 if loaded_pil_images:
                     b_parts.extend(loaded_pil_images)
-                resp = await asyncio.to_thread(
-                    self._generate_with_fallback,
-                    contents=[{"role": "user", "parts": b_parts}],
-                    generation_config={"response_mime_type": "application/json"}
-                )
+                async with sub_sem:
+                    resp = await asyncio.to_thread(
+                        self._generate_with_fallback,
+                        contents=[{"role": "user", "parts": b_parts}],
+                        generation_config={"response_mime_type": "application/json"}
+                    )
                 parsed = self._parse_json_safely(resp.text)
                 batch_qs = parsed.get("questions", [])
                 if isinstance(batch_qs, list) and len(batch_qs) > target_count:

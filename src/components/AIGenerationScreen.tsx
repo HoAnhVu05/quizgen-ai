@@ -17,7 +17,8 @@ import {
   GenerationProgressModal,
   ExamBlueprintModal,
 } from './aigen';
-import { ExamBlueprint } from '../types/examBlueprint';
+import { PreflightStats } from './aigen/PromptGuidanceSection';
+import { ExamBlueprint, BloomRatioPct, DEFAULT_BLOOM_RATIO_PCT } from '../types/examBlueprint';
 import { useQuantaAction, useQuantaStateObserver } from '../hooks/useQuantaAction';
 
 export type { GenerationHistoryRecord, BloomDistribution, DocumentItem } from './aigen';
@@ -624,7 +625,7 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
                   id: jid,
                   jobId: jid,
                   documentId: j.documentId || '',
-                  documentName: `Tài liệu #${j.documentId}`,
+                  documentName: j.documentName || `Tài liệu #${j.documentId}`,
                   chapters: j.chapters || [],
                   bloomDistribution: j.bloomMatrix || { nhanBiet: 0, thongHieu: 0, vanDung: 0, phanTich: 0 },
                   totalQuestions: j.totalGenerated || j.totalRequested || 0,
@@ -675,6 +676,11 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
   const [librarySearchQuery, setLibrarySearchQuery] = useState('');
   const [chapterSearchQuery, setChapterSearchQuery] = useState('');
   const [pedagogicalPrompt, setPedagogicalPrompt] = useState<string>('');
+  const [selectedDomain, setSelectedDomain] = useState<string>('auto');
+  const [defaultBloomRatio, setDefaultBloomRatio] = useState<BloomRatioPct>({
+    ...DEFAULT_BLOOM_RATIO_PCT,
+  });
+  const [preflightStats, setPreflightStats] = useState<PreflightStats | null>(null);
   const [previewDocumentFile, setPreviewDocumentFile] = useState<{
     url: string;
     name: string;
@@ -880,6 +886,61 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
   useEffect(() => {
     void fetchDocuments();
   }, [fetchDocuments]);
+
+  // 0-Token Pre-flight check: đếm nhanh số đoạn & hình ảnh thực tế của các chương đang chọn
+  useEffect(() => {
+    if (selectedBooks.length === 0) {
+      setPreflightStats(null);
+      return;
+    }
+    let cancelled = false;
+    setPreflightStats((prev) => ({
+      totalChunks: prev?.totalChunks || 0,
+      totalChars: prev?.totalChars || 0,
+      totalImages: prev?.totalImages || 0,
+      estimatedMaxQuestions: prev?.estimatedMaxQuestions || 0,
+      loading: true,
+    }));
+
+    const chaptersParam =
+      selectedChapters.length > 0 ? `?chapters=${encodeURIComponent(selectedChapters.join('||'))}` : '';
+
+    Promise.all(
+      selectedBooks.map(async (bId) => {
+        try {
+          const res = await apiClient.fetch(`${API_BASE}/documents/documents/${bId}/preflight${chaptersParam}`);
+          if (res.ok) return await res.json();
+        } catch {}
+        return null;
+      })
+    ).then((results) => {
+      if (cancelled) return;
+      const valid = results.filter(Boolean);
+      if (valid.length === 0) {
+        setPreflightStats(null);
+        return;
+      }
+      const totalChunks = valid.reduce((s, r) => s + Number(r.totalChunks || 0), 0);
+      const totalChars = valid.reduce((s, r) => s + Number(r.totalChars || 0), 0);
+      const totalImages = valid.reduce((s, r) => s + Number(r.totalImages || 0), 0);
+      const estimatedMaxQuestions = Math.min(
+        80,
+        valid.reduce((s, r) => s + Number(r.estimatedMaxQuestions || 0), 0)
+      );
+      setPreflightStats({
+        totalChunks,
+        totalChars,
+        totalImages,
+        estimatedMaxQuestions,
+        status: totalChunks === 0 ? 'empty' : totalChars < 1500 ? 'low_context' : 'ok',
+        loading: false,
+      });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedBooks, selectedChapters, API_BASE]);
 
   const selectedDocument = useMemo(
     () =>
@@ -1224,7 +1285,8 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
         bloom_matrix: bloomDistribution,
         pedagogicalPrompt: pedagogicalPrompt.trim(),
         pedagogical_prompt: pedagogicalPrompt.trim(),
-        blueprint: isCustomBlueprint ? blueprint : undefined,
+        domain: selectedDomain || 'auto',
+        blueprint: isCustomBlueprint ? { ...blueprint, defaultBloomRatio } : undefined,
       };
 
       const token = localStorage.getItem('quizgen_auth_token');
@@ -1315,6 +1377,14 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
         normalizeGeneratedQuestion(item, bookName, defaultChapter, index)
       );
 
+      try {
+        if (data?.generationAudit) {
+          sessionStorage.setItem('quizgen_last_gen_audit', JSON.stringify(data.generationAudit));
+        } else {
+          sessionStorage.removeItem('quizgen_last_gen_audit');
+        }
+      } catch {}
+
       const newRecord: GenerationHistoryRecord = {
         id: `gen-${Date.now()}`,
         jobId: data?.jobId,
@@ -1322,8 +1392,10 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
         documentName: bookName,
         chapters: [...selectedChapters],
         bloomDistribution: { ...bloomDistribution },
-        blueprint: isCustomBlueprint ? blueprint : undefined,
+        blueprint: isCustomBlueprint ? { ...blueprint, defaultBloomRatio } : undefined,
         isCustomBlueprint,
+        domain: data?.generationAudit?.effectiveDomain || selectedDomain,
+        pedagogicalPrompt: pedagogicalPrompt.trim() || undefined,
         totalQuestions: mappedQuestions.length,
         questions: mappedQuestions,
         createdAt: new Date().toLocaleString('vi-VN'),
@@ -1549,7 +1621,11 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
       {/* Main Tab Content */}
       {activeMainTab === 'history' ? (
         <GenerationHistoryDrawer
-          history={generationHistory}
+          history={generationHistory.map((h) => {
+            if (h.documentName && !h.documentName.startsWith('Tài liệu #')) return h;
+            const matchedDoc = documents.find((d) => d.id === h.documentId);
+            return matchedDoc ? { ...h, documentName: matchedDoc.name } : h;
+          })}
           onRestoreConfig={(record) => {
             setSelectedBook(record.documentId);
             setSelectedChapters(record.chapters);
@@ -1609,10 +1685,21 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
           totalQuestions={totalQuestions}
           pedagogicalPrompt={pedagogicalPrompt}
           onPedagogicalPromptChange={setPedagogicalPrompt}
+          domain={selectedDomain}
+          onDomainChange={setSelectedDomain}
+          preflightStats={preflightStats}
           isGenerating={isGenerating}
           onStartGenerate={handleStartGenerate}
           blueprint={blueprint}
           isCustomBlueprint={isCustomBlueprint}
+          defaultBloomRatio={defaultBloomRatio}
+          onDefaultBloomRatioChange={setDefaultBloomRatio}
+          onSelectBlueprintMode={(useBp) => {
+            setIsCustomBlueprint(useBp);
+            if (useBp && (!blueprint.sections || blueprint.sections.length <= 1)) {
+              setIsBlueprintModalOpen(true);
+            }
+          }}
           onResetBlueprint={() => {
             setIsCustomBlueprint(false);
             onShowToast('info', 'Đã quay về chế độ Ma trận Bloom', 'Hệ thống sẽ sinh câu hỏi theo tỷ lệ 4 mức Bloom.');
@@ -1626,23 +1713,15 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
         isOpen={isBlueprintModalOpen}
         onClose={() => setIsBlueprintModalOpen(false)}
         blueprint={blueprint}
+        defaultBloomRatio={defaultBloomRatio}
         onSaveBlueprint={(newBp) => {
-          setBlueprint({ ...newBp, isCustom: true });
+          setBlueprint({ ...newBp, isCustom: true, defaultBloomRatio });
           setIsCustomBlueprint(true);
           const totalQ = newBp.sections.reduce((acc, s) => acc + (s.totalQuestions || 0), 0);
-          if (totalQ > 0) {
-            const part = Math.max(1, Math.floor(totalQ / 4));
-            setBloomDistribution({
-              nhanBiet: part,
-              thongHieu: part,
-              vanDung: part,
-              phanTich: Math.max(0, totalQ - part * 3),
-            });
-          }
           onShowToast(
             'success',
             'Đã cập nhật cấu trúc đề',
-            `Đề thi cấu hình ${newBp.sections.length} phần thi với ${totalQ} câu hỏi.`
+            `Đề thi cấu hình ${newBp.sections.length} phần thi với ${totalQ} câu hỏi (áp dụng tỷ lệ Bloom đã thiết lập).`
           );
         }}
       />

@@ -13,6 +13,7 @@ import {
 import { Question } from '../../types';
 import { GenerationHistoryRecord } from './aigenTypes';
 import QuestionReviewCard from './QuestionReviewCard';
+import { normalizeVietnameseLegacyFont } from '../../utils/vietnameseFontUtils';
 
 interface GenerationHistoryDrawerProps {
   history: GenerationHistoryRecord[];
@@ -107,10 +108,24 @@ export const GenerationHistoryDrawer: React.FC<GenerationHistoryDrawerProps> = (
                     <BookOpen className="w-4 h-4" />
                   </div>
                   <div>
-                    <h4 className="text-xs font-bold text-slate-900">{item.documentName}</h4>
-                    <div className="flex items-center gap-2 text-[11px] text-slate-500">
-                      <Clock className="w-3 h-3 text-slate-400" />
-                      <span>{item.createdAt}</span>
+                    <h4 className="text-xs font-bold text-slate-900">
+                      {normalizeVietnameseLegacyFont(item.documentName)}
+                    </h4>
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 mt-0.5">
+                      <span className="inline-flex items-center gap-1">
+                        <Clock className="w-3 h-3 text-slate-400" />
+                        <span>{item.createdAt}</span>
+                      </span>
+                      <span className="px-1.5 py-0.2 rounded bg-slate-100 text-slate-700 font-semibold text-[10px]">
+                        {item.isCustomBlueprint && item.blueprint
+                          ? `Blueprint (${item.blueprint.sections?.length || 1} phần)`
+                          : 'Trắc nghiệm đơn Bloom'}
+                      </span>
+                      {item.domain && item.domain !== 'auto' && (
+                        <span className="px-1.5 py-0.2 rounded bg-teal-50 text-[#008689] border border-teal-200 font-semibold text-[10px]">
+                          Chuyên gia: {item.domain}
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -165,28 +180,28 @@ export const GenerationHistoryDrawer: React.FC<GenerationHistoryDrawerProps> = (
                 <button
                   data-testid={`aigen-history-restore-${item.id}-btn`}
                   onClick={() => onRestoreConfig(item)}
-                  className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors flex items-center gap-1.5"
+                  className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors flex items-center gap-1.5 cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5 text-[#008689]" />
                   Dùng lại cấu hình này
                 </button>
 
-                {item.questions && item.questions.length > 0 && (
-                  <button
-                    data-testid={`aigen-history-preview-${item.id}-btn`}
-                    onClick={() => setPreviewRecord(item)}
-                    className="px-3 py-1.5 rounded-xl border border-[#008689] text-[#008689] bg-[#e6f4f4]/40 hover:bg-[#e6f4f4] text-xs font-bold transition-colors flex items-center gap-1.5"
-                  >
-                    <Eye className="w-3.5 h-3.5" />
-                    Xem chi tiết câu hỏi ({item.questions.length})
-                  </button>
-                )}
+                <button
+                  data-testid={`aigen-history-preview-${item.id}-btn`}
+                  onClick={() => setPreviewRecord(item)}
+                  className="px-3 py-1.5 rounded-xl border border-[#008689] text-[#008689] bg-[#e6f4f4]/40 hover:bg-[#e6f4f4] text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  {item.questions && item.questions.length > 0
+                    ? `Xem chi tiết câu hỏi (${item.questions.length})`
+                    : 'Xem chi tiết cấu hình'}
+                </button>
 
                 {item.questions && item.questions.length > 0 && (
                   <button
                     data-testid={`aigen-history-apply-${item.id}-btn`}
                     onClick={() => onApplyQuestions(item.questions)}
-                    className="px-3.5 py-1.5 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white text-xs font-bold transition-colors flex items-center gap-1.5 shadow-2xs"
+                    className="px-3.5 py-1.5 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white text-xs font-bold transition-colors flex items-center gap-1.5 shadow-2xs cursor-pointer"
                   >
                     <ArrowRight className="w-3.5 h-3.5" />
                     Nạp vào Bước 3 (Kiểm duyệt)
@@ -210,7 +225,7 @@ export const GenerationHistoryDrawer: React.FC<GenerationHistoryDrawerProps> = (
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-slate-900">
-                    Chi tiết đợt sinh: {previewRecord.documentName}
+                    Chi tiết đợt sinh: {normalizeVietnameseLegacyFont(previewRecord.documentName)}
                   </h3>
                   <div className="flex items-center gap-2 text-[11px] text-slate-500 mt-0.5">
                     <span>{previewRecord.createdAt}</span>
@@ -231,15 +246,38 @@ export const GenerationHistoryDrawer: React.FC<GenerationHistoryDrawerProps> = (
               </button>
             </div>
 
-            {/* Questions List */}
+            {/* Questions List or DB Record Config Detail */}
             <div className="p-6 overflow-y-auto space-y-4 flex-1">
-              {previewRecord.questions.map((q, idx) => (
-                <QuestionReviewCard
-                  key={q.id || idx}
-                  question={q}
-                  index={idx}
-                />
-              ))}
+              {previewRecord.questions && previewRecord.questions.length > 0 ? (
+                previewRecord.questions.map((q, idx) => (
+                  <QuestionReviewCard
+                    key={q.id || idx}
+                    question={q}
+                    index={idx}
+                  />
+                ))
+              ) : (
+                <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 space-y-3 text-xs text-slate-700">
+                  <div className="font-bold text-slate-900">
+                    Bản ghi đồng bộ từ máy chủ (chỉ lưu cấu hình &amp; thống kê số lượng câu hỏi)
+                  </div>
+                  <div>
+                    <span className="font-semibold text-slate-500">Chương mục áp dụng:</span>{' '}
+                    {previewRecord.chapters.length > 0
+                      ? previewRecord.chapters.map((c) => normalizeVietnameseLegacyFont(c)).join(', ')
+                      : 'Toàn bộ tài liệu'}
+                  </div>
+                  {previewRecord.pedagogicalPrompt && (
+                    <div>
+                      <span className="font-semibold text-slate-500">Chỉ đạo sư phạm:</span>{' '}
+                      {previewRecord.pedagogicalPrompt}
+                    </div>
+                  )}
+                  <div className="text-[11px] text-slate-500">
+                    Bấm &quot;Dùng lại cấu hình này&quot; để nạp ngay sách, chương mục và ma trận Bloom sang màn hình sinh đề mới.
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Modal Footer */}
@@ -247,22 +285,36 @@ export const GenerationHistoryDrawer: React.FC<GenerationHistoryDrawerProps> = (
               <button
                 data-testid="aigen-history-preview-close-btn"
                 onClick={() => setPreviewRecord(null)}
-                className="px-4 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs"
+                className="px-4 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs cursor-pointer"
               >
                 Đóng
               </button>
 
-              <button
-                data-testid="aigen-history-preview-apply-btn"
-                onClick={() => {
-                  onApplyQuestions(previewRecord.questions);
-                  setPreviewRecord(null);
-                }}
-                className="px-4 py-2 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white font-bold text-xs flex items-center gap-1.5 shadow-sm"
-              >
-                <ArrowRight className="w-3.5 h-3.5" />
-                Nạp bộ câu hỏi này vào Bước 3 (Kiểm duyệt)
-              </button>
+              {previewRecord.questions && previewRecord.questions.length > 0 ? (
+                <button
+                  data-testid="aigen-history-preview-apply-btn"
+                  onClick={() => {
+                    onApplyQuestions(previewRecord.questions);
+                    setPreviewRecord(null);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white font-bold text-xs flex items-center gap-1.5 shadow-sm cursor-pointer"
+                >
+                  <ArrowRight className="w-3.5 h-3.5" />
+                  Nạp bộ câu hỏi này vào Bước 3 (Kiểm duyệt)
+                </button>
+              ) : (
+                <button
+                  data-testid="aigen-history-preview-restore-btn"
+                  onClick={() => {
+                    onRestoreConfig(previewRecord);
+                    setPreviewRecord(null);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white font-bold text-xs flex items-center gap-1.5 shadow-sm cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Dùng lại cấu hình này
+                </button>
+              )}
             </div>
           </div>
         </div>

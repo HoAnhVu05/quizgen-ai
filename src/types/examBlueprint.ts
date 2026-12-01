@@ -47,6 +47,13 @@ export interface EssayRubricStep {
   score: number;
 }
 
+export interface BloomRatioPct {
+  nhanBiet: number;
+  thongHieu: number;
+  vanDung: number;
+  phanTich: number;
+}
+
 export interface ExamSection {
   id: string;
   order: number;
@@ -58,7 +65,7 @@ export interface ExamSection {
   questions: any[];       // Danh sách câu hỏi thuộc phần này
   clozeMode?: boolean;    // Chế độ Đục lỗ (1)..(N) khi questionType === 'GROUP_PASSAGE'
   passageData?: PassageData;
-  bloomDistribution?: Partial<Record<BloomLevel, number>>;
+  bloomDistribution?: BloomRatioPct | Partial<Record<BloomLevel, number>>;
 }
 
 export interface ExamBlueprint {
@@ -68,8 +75,88 @@ export interface ExamBlueprint {
   durationMinutes: number;
   totalScore: number;
   isCustom?: boolean;
+  defaultBloomRatio?: BloomRatioPct;
   sections: ExamSection[];
   createdAt?: string;
+}
+
+export const DEFAULT_BLOOM_RATIO_PCT: BloomRatioPct = {
+  nhanBiet: 30,
+  thongHieu: 40,
+  vanDung: 20,
+  phanTich: 10,
+};
+
+function readRatioPct(raw: any, fallback: BloomRatioPct): BloomRatioPct {
+  if (!raw || typeof raw !== 'object') return fallback;
+  const nb = Number(raw.nhanBiet ?? raw['Nhận biết'] ?? 0) || 0;
+  const th = Number(raw.thongHieu ?? raw['Thông hiểu'] ?? 0) || 0;
+  const vd = Number(raw.vanDung ?? raw['Vận dụng'] ?? 0) || 0;
+  const pt = Number(raw.phanTich ?? raw['Phân tích'] ?? 0) || 0;
+  const sum = nb + th + vd + pt;
+  if (sum <= 0) return fallback;
+  return { nhanBiet: nb, thongHieu: th, vanDung: vd, phanTich: pt };
+}
+
+/**
+ * Tính tổng hợp số câu và % Bloom thực tế trên toàn bộ cấu trúc Blueprint
+ * theo quy tắc: phần nào tùy chỉnh riêng thì dùng tỷ lệ riêng, còn lại dùng tỷ lệ mặc định.
+ */
+export function computeAggregateBlueprintBloom(
+  sections: ExamSection[],
+  defaultRatio: BloomRatioPct = DEFAULT_BLOOM_RATIO_PCT
+): { counts: BloomRatioPct; percentages: BloomRatioPct; total: number } {
+  const counts: BloomRatioPct = { nhanBiet: 0, thongHieu: 0, vanDung: 0, phanTich: 0 };
+  let total = 0;
+
+  for (const sec of sections || []) {
+    const qCount = Math.max(0, Number(sec.totalQuestions || 0));
+    if (qCount === 0) continue;
+    total += qCount;
+    const ratio = readRatioPct(sec.bloomDistribution, defaultRatio);
+    const sumR = ratio.nhanBiet + ratio.thongHieu + ratio.vanDung + ratio.phanTich || 100;
+    const keys: (keyof BloomRatioPct)[] = ['nhanBiet', 'thongHieu', 'vanDung', 'phanTich'];
+    const rawVals: Record<keyof BloomRatioPct, number> = {
+      nhanBiet: (ratio.nhanBiet / sumR) * qCount,
+      thongHieu: (ratio.thongHieu / sumR) * qCount,
+      vanDung: (ratio.vanDung / sumR) * qCount,
+      phanTich: (ratio.phanTich / sumR) * qCount,
+    };
+    const floored: Record<keyof BloomRatioPct, number> = {
+      nhanBiet: Math.floor(rawVals.nhanBiet),
+      thongHieu: Math.floor(rawVals.thongHieu),
+      vanDung: Math.floor(rawVals.vanDung),
+      phanTich: Math.floor(rawVals.phanTich),
+    };
+    let rem = qCount - (floored.nhanBiet + floored.thongHieu + floored.vanDung + floored.phanTich);
+    if (rem > 0) {
+      const sorted = [...keys].sort((a, b) => (rawVals[b] - floored[b]) - (rawVals[a] - floored[a]));
+      for (let i = 0; i < rem && i < sorted.length; i++) {
+        floored[sorted[i]] += 1;
+      }
+    }
+    for (const k of keys) {
+      counts[k] += floored[k];
+    }
+  }
+
+  const percentages: BloomRatioPct =
+    total > 0
+      ? {
+          nhanBiet: Math.round((counts.nhanBiet / total) * 100),
+          thongHieu: Math.round((counts.thongHieu / total) * 100),
+          vanDung: Math.round((counts.vanDung / total) * 100),
+          phanTich: Math.max(
+            0,
+            100 -
+              Math.round((counts.nhanBiet / total) * 100) -
+              Math.round((counts.thongHieu / total) * 100) -
+              Math.round((counts.vanDung / total) * 100)
+          ),
+        }
+      : { ...defaultRatio };
+
+  return { counts, percentages, total };
 }
 
 export interface QuestionTypeMeta {

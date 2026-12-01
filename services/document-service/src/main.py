@@ -57,6 +57,7 @@ from .storage_helpers import (
 )
 DATA_DIR = STORAGE_DIR.parent
 from .routers import qgroups as qgroups_router, friends as friends_router, forum as forum_router
+from .share_email_helper import is_valid_email, send_textbook_share_email
 
 
 # [SCRUM-99] Bộ điều phối hàng đợi tác vụ bóc tách (Max 3 tác vụ chạy đồng thời)
@@ -1058,14 +1059,17 @@ def get_document(document_id: str, db: Session = Depends(get_db)):
         .order_by(DocumentChapterDB.chapter_index)
         .all()
     )
+    raw_titles = [c[0] for c in chapters]
+    clean_titles = [t for t in raw_titles if not TextChunker._is_junk_chapter_title(t)]
+    final_chapters = clean_titles if clean_titles else raw_titles
     return {
         "id": doc.id,
         "userId": doc.user_id,
         "name": doc.name,
         "size": doc.file_size,
         "totalPages": doc.total_pages,
-        "chaptersCount": doc.chapters_count,
-        "chapters": [c[0] for c in chapters],
+        "chaptersCount": len(final_chapters) if final_chapters else doc.chapters_count,
+        "chapters": final_chapters,
         "status": doc.status,
         "progress": doc.progress,
         "authorName": getattr(doc, "author_name", "Giảng viên UTH") or "Giảng viên UTH",
@@ -1330,3 +1334,129 @@ def get_operational_diagnostics(db: Session = Depends(get_db)):
             "mode": "redis" if cache.is_connected else "in-memory-fallback"
         }
     }
+
+
+@app.get("/{document_id}/preflight")
+@app.get("/documents/{document_id}/preflight")
+def get_document_preflight_health(
+    document_id: str,
+    chapters: Optional[str] = Query(None, description="Danh sách chương mục phân tách bằng '||'"),
+    db: Session = Depends(get_db),
+):
+    """
+    Kiểm tra nhanh sức khỏe học liệu (0 token AI, ~10-30ms SQL thuần):
+    đếm số đoạn trích khả dụng, tổng ký tự và số hình ảnh thực tế trong phạm vi chương chọn.
+    """
+    doc = db.execute(select(DocumentDB).filter_by(id=document_id)).scalar_one_or_none()
+    if not doc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Không tìm thấy tài liệu {document_id}")
+
+    all_chunks = db.query(DocumentChunkDB).filter_by(document_id=document_id).all()
+    selected_ch_list = [c.strip().lower() for c in (chapters or "").split("||") if c.strip()] if chapters else []
+
+    if selected_ch_list and not any("toàn bộ" in ch for ch in selected_ch_list):
+        matched_chunks = [
+            c for c in all_chunks
+            if any(
+                sel in (c.chapter or "").lower() or (c.chapter or "").lower() in sel
+                for sel in selected_ch_list
+            )
+        ]
+        if not matched_chunks:
+            matched_chunks = all_chunks
+    else:
+        matched_chunks = all_chunks
+
+    total_chars = 0
+    seen_image_urls = set()
+    for ch in matched_chunks:
+        txt = ch.text_snippet or ""
+        total_chars += int(ch.char_count or len(txt))
+        raw_imgs = getattr(ch, "images_json", None)
+        if raw_imgs:
+            try:
+                imgs = json.loads(raw_imgs)
+                if isinstance(imgs, list):
+                    for im in imgs:
+                        if isinstance(im, dict):
+                            url_key = im.get("url") or im.get("image_url") or im.get("id") or im.get("path")
+                            if url_key:
+                                seen_image_urls.add(str(url_key))
+            except Exception:
+                pass
+
+    total_chunks = len(matched_chunks)
+    total_images = len(seen_image_urls)
+    estimated_max_questions = min(80, max(5, total_chunks * 4)) if total_chunks > 0 else 0
+    health_status = "empty" if total_chunks == 0 else ("low_context" if total_chars < 1500 else "ok")
+
+    return {
+        "documentId": document_id,
+        "totalChunks": total_chunks,
+        "totalChars": total_chars,
+        "totalImages": total_images,
+        "estimatedMaxQuestions": estimated_max_questions,
+        "status": health_status,
+    }
+
+
+class ShareEmailPayload(BaseModel):
+    recipient_email: str
+    message: Optional[str] = ""
+    attach_file: Optional[bool] = False
+
+
+@app.post("/{document_id}/share-email")
+@app.post("/documents/{document_id}/share-email")
+async def share_document_via_email(
+    document_id: str,
+    payload: ShareEmailPayload,
+    user_info: Optional[Dict] = Depends(get_optional_user_info),
+    db: Session = Depends(get_db),
+):
+    """Gửi chia sẻ giáo trình thật qua máy chủ SMTP (.env) kèm kiểm soát bảo mật & chống spam."""
+    if not is_valid_email(payload.recipient_email):
+        raise HTTPException(status_code=400, detail="Địa chỉ email người nhận không hợp lệ.")
+
+    sender_id = (user_info or {}).get("user_id") or "guest"
+    allowed, _ = cache.check_ai_rate_limit(user_id=f"share_email:{sender_id}", limit=5, window_seconds=60)
+    if not allowed:
+        raise HTTPException(status_code=429, detail="Bạn gửi email quá nhanh (tối đa 5 thư/phút). Vui lòng thử lại sau.")
+
+    doc = db.execute(select(DocumentDB).filter_by(id=document_id)).scalar_one_or_none()
+    if not doc:
+        raise HTTPException(status_code=404, detail="Không tìm thấy tài liệu giáo trình.")
+
+    is_shared_doc = bool(getattr(doc, "is_shared", 0))
+    sender_email = ((user_info or {}).get("email") or "").strip()
+    sender_role = ((user_info or {}).get("role") or "").strip().lower()
+    if not is_shared_doc and doc.user_id and user_info and sender_id not in (doc.user_id, "lec-001") and sender_role != "admin":
+        raise HTTPException(status_code=403, detail="Bạn không có quyền gửi giáo trình riêng tư của giảng viên khác.")
+
+    target_path = doc.file_path if (doc.file_path and os.path.exists(doc.file_path)) else None
+    if not target_path:
+        matched = list(STORAGE_DIR.glob(f"{doc.id}_*"))
+        if matched and matched[0].exists():
+            target_path = str(matched[0])
+
+    sender_name = (user_info or {}).get("full_name") or (sender_email.split("@")[0] if sender_email else "Giảng viên QuizGen AI")
+
+    try:
+        result = await asyncio.to_thread(
+            send_textbook_share_email,
+            recipient_email=payload.recipient_email,
+            doc_id=doc.id,
+            doc_name=doc.name,
+            total_pages=int(doc.total_pages or 0),
+            chapters_count=int(doc.chapters_count or 0),
+            file_size_label=doc.file_size or "N/A",
+            sender_name=sender_name,
+            sender_email=sender_email,
+            note_message=payload.message or "",
+            is_shared=is_shared_doc,
+            attach_file=bool(payload.attach_file),
+            file_path=target_path,
+        )
+        return {"status": "success", **result}
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Không thể gửi email qua SMTP: {str(exc)}")

@@ -1,11 +1,40 @@
 import React from 'react';
-import { MessageSquareText, Sparkles, X, Lightbulb } from 'lucide-react';
+import {
+  MessageSquareText,
+  X,
+  Lightbulb,
+  Cpu,
+  Sigma,
+  BarChart3,
+  Scale,
+  Globe,
+  FlaskConical,
+  Target,
+  Ban,
+  Calculator,
+  Truck,
+  Code2,
+  AlertTriangle,
+  CheckCircle2,
+  Image as ImageIcon,
+} from 'lucide-react';
+
+export interface PreflightStats {
+  totalChunks: number;
+  totalChars: number;
+  totalImages: number;
+  estimatedMaxQuestions: number;
+  status?: 'ok' | 'low_context' | 'empty';
+  loading?: boolean;
+}
 
 export interface PromptGuidanceSectionProps {
   value: string;
   onChange: (value: string) => void;
   domain?: string;
   onDomainChange?: (domain: string) => void;
+  preflightStats?: PreflightStats | null;
+  requestedTotalQuestions?: number;
 }
 
 export const PromptGuidanceSection: React.FC<PromptGuidanceSectionProps> = ({
@@ -13,16 +42,22 @@ export const PromptGuidanceSection: React.FC<PromptGuidanceSectionProps> = ({
   onChange,
   domain = 'auto',
   onDomainChange,
+  preflightStats,
+  requestedTotalQuestions = 0,
 }) => {
   const [selectedDomain, setSelectedDomain] = React.useState<string>(domain);
 
+  React.useEffect(() => {
+    setSelectedDomain(domain || 'auto');
+  }, [domain]);
+
   const DOMAIN_OPTIONS = [
-    { id: 'auto', label: '🤖 Tự động nhận diện', hint: 'AI tự động phân tích giáo trình để chọn chuyên gia phù hợp' },
-    { id: 'stem', label: '📐 STEM & Kỹ thuật', hint: 'Toán, Lý, Tin học, Mạch điện, Cơ khí, Thuật toán, chuẩn LaTeX' },
-    { id: 'economics', label: '📊 Kinh tế & QTKD', hint: 'Kinh tế học, Quản trị, Tài chính, Kế toán, Chuỗi cung ứng, Case study' },
-    { id: 'law_humanities', label: '⚖️ Pháp luật & KHXH', hint: 'Luật, Triết học, Lịch sử, Tình huống pháp lý thực tiễn' },
-    { id: 'languages', label: '🌐 Ngoại ngữ', hint: 'Reading Comprehension, Grammar, Cloze Test theo chuẩn CEFR' },
-    { id: 'chem_env', label: '🧪 Hóa học & Môi trường', hint: 'Phương trình hóa học, nồng độ dung dịch, cân bằng, hóa nghiệm' },
+    { id: 'auto', label: 'Tự động nhận diện', icon: Cpu, hint: 'AI tự động phân tích giáo trình để chọn chuyên gia phù hợp' },
+    { id: 'stem', label: 'STEM & Kỹ thuật', icon: Sigma, hint: 'Toán, Lý, Tin học, Mạch điện, Cơ khí, Thuật toán, chuẩn LaTeX' },
+    { id: 'economics', label: 'Kinh tế & QTKD', icon: BarChart3, hint: 'Kinh tế học, Quản trị, Tài chính, Kế toán, Chuỗi cung ứng, Case study' },
+    { id: 'law_humanities', label: 'Pháp luật & KHXH', icon: Scale, hint: 'Luật, Triết học, Lịch sử, Tình huống pháp lý thực tiễn' },
+    { id: 'languages', label: 'Ngoại ngữ', icon: Globe, hint: 'Reading Comprehension, Grammar, Cloze Test theo chuẩn CEFR' },
+    { id: 'chem_env', label: 'Hóa & Môi trường', icon: FlaskConical, hint: 'Phương trình hóa học, nồng độ dung dịch, cân bằng, hóa nghiệm' },
   ];
 
   const handleSelectDomain = (domId: string) => {
@@ -33,26 +68,42 @@ export const PromptGuidanceSection: React.FC<PromptGuidanceSectionProps> = ({
   };
   const presetSuggestions = [
     {
-      label: '🎯 Bám sát tình huống thực tế',
+      label: 'Tình huống thực tế',
+      icon: Target,
       text: 'Tập trung vào các bài toán tình huống thực tiễn, yêu cầu sinh viên phân tích và ra quyết định thay vì hỏi định nghĩa.',
     },
     {
-      label: '🚫 Tránh câu hỏi lý thuyết suông',
+      label: 'Tránh lý thuyết suông',
+      icon: Ban,
       text: 'Tránh các câu hỏi học vẹt hoặc trích dẫn nguyên văn lý thuyết suông; câu hỏi cần kiểm tra năng lực tư duy logic.',
     },
     {
-      label: '🔢 Bài tập tính toán số liệu',
+      label: 'Tính toán số liệu',
+      icon: Calculator,
       text: 'Bổ sung các bài tập tính toán định lượng có số liệu cụ thể, yêu cầu áp dụng đúng công thức và đơn vị đo.',
     },
     {
-      label: '🚛 Vận tải & Logistics thực tiễn',
+      label: 'Vận tải & Logistics',
+      icon: Truck,
       text: 'Lấy bối cảnh thực tế ngành Giao thông vận tải, cảng biển, chuỗi cung ứng và điều hành logistics tại Việt Nam.',
     },
     {
-      label: '💻 Thuật toán & Độ phức tạp O(n)',
+      label: 'Thuật toán & O(n)',
+      icon: Code2,
       text: 'Ưu tiên câu hỏi về lựa chọn cấu trúc dữ liệu tối ưu, phân tích độ phức tạp thời gian/không gian của thuật toán.',
     },
   ];
+
+  const asksForImages = /(?:hình|sơ\s*đồ|đồ\s*thị|biểu\s*đồ|ảnh\s*minh\s*họa|figure|diagram)/i.test(value || '');
+  const noImagesWarning =
+    Boolean(preflightStats && !preflightStats.loading && asksForImages && preflightStats.totalImages === 0);
+  const lowContextWarning =
+    Boolean(
+      preflightStats &&
+        !preflightStats.loading &&
+        preflightStats.totalChunks > 0 &&
+        requestedTotalQuestions > preflightStats.estimatedMaxQuestions
+    );
 
   const handleApplyPreset = (presetText: string) => {
     if (!value.trim()) {
@@ -101,6 +152,7 @@ export const PromptGuidanceSection: React.FC<PromptGuidanceSectionProps> = ({
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
           {DOMAIN_OPTIONS.map((opt) => {
             const isSelected = selectedDomain === opt.id;
+            const IconComp = opt.icon;
             return (
               <button
                 data-testid={`aigen-prompt-domain-${opt.id}-btn`}
@@ -114,9 +166,12 @@ export const PromptGuidanceSection: React.FC<PromptGuidanceSectionProps> = ({
                     : 'border-slate-200 hover:border-slate-300 bg-slate-50/60 text-slate-700 hover:bg-slate-100'
                 }`}
               >
-                <div className="flex items-center justify-between">
-                  <span className="truncate">{opt.label}</span>
-                  {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-[#008689]" />}
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="inline-flex items-center gap-1.5 truncate">
+                    <IconComp className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-[#008689]' : 'text-slate-500'}`} />
+                    <span className="truncate">{opt.label}</span>
+                  </span>
+                  {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-[#008689] shrink-0" />}
                 </div>
               </button>
             );
@@ -139,6 +194,40 @@ export const PromptGuidanceSection: React.FC<PromptGuidanceSectionProps> = ({
         </div>
       </div>
 
+      {/* 0-Token Pre-flight Học liệu & Hình ảnh */}
+      {preflightStats && !preflightStats.loading && preflightStats.totalChunks > 0 && (
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+              Kiểm tra nhanh phạm vi đã chọn: <strong>{preflightStats.totalChunks}</strong> đoạn học liệu
+            </span>
+            <span className="inline-flex items-center gap-1.5 font-semibold">
+              <ImageIcon className="w-3.5 h-3.5 text-[#008689]" />
+              <span>
+                <strong>{preflightStats.totalImages}</strong> hình ảnh trích xuất
+              </span>
+            </span>
+          </div>
+          {noImagesWarning && (
+            <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <span>
+                <strong>Cảnh báo đầu vào:</strong> Thầy/Cô đang yêu cầu sinh câu hỏi có hình ảnh/sơ đồ, nhưng các chương đang chọn hiện có <strong>0 hình bóc tách</strong> từ giáo trình gốc. Hãy chọn thêm chương khác hoặc vẽ/chèn hình ở Bước 3.
+              </span>
+            </div>
+          )}
+          {lowContextWarning && (
+            <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <span>
+                <strong>Phạm vi nội dung hẹp:</strong> Chương đang chọn có {preflightStats.totalChunks} đoạn (khuyến nghị tối đa ~{preflightStats.estimatedMaxQuestions} câu để tránh trùng ý khi sinh {requestedTotalQuestions} câu).
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Preset Chips */}
       <div className="space-y-1.5 pt-1">
         <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
@@ -146,17 +235,21 @@ export const PromptGuidanceSection: React.FC<PromptGuidanceSectionProps> = ({
           <span>Gợi ý mẫu chỉ đạo nhanh (Bấm để chèn):</span>
         </div>
         <div className="flex flex-wrap gap-1.5">
-          {presetSuggestions.map((p, idx) => (
-            <button
-              data-testid={`aigen-prompt-preset-${idx}-btn`}
-              key={idx}
-              type="button"
-              onClick={() => handleApplyPreset(p.text)}
-              className="text-[11px] font-medium px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-teal-50 hover:text-[#008689] hover:border-teal-200 border border-slate-200/90 text-slate-700 transition-all cursor-pointer shadow-2xs active:scale-95 text-left"
-            >
-              {p.label}
-            </button>
-          ))}
+          {presetSuggestions.map((p, idx) => {
+            const ChipIcon = p.icon;
+            return (
+              <button
+                data-testid={`aigen-prompt-preset-${idx}-btn`}
+                key={idx}
+                type="button"
+                onClick={() => handleApplyPreset(p.text)}
+                className="inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-teal-50 hover:text-[#008689] hover:border-teal-200 border border-slate-200/90 text-slate-700 transition-all cursor-pointer shadow-2xs active:scale-95 text-left"
+              >
+                <ChipIcon className="w-3 h-3 text-slate-500 shrink-0" />
+                <span>{p.label}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
     </div>
