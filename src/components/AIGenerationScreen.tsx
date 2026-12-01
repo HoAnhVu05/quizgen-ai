@@ -213,6 +213,8 @@ const normalizeGeneratedQuestion = (
     hasImage: Boolean(raw.hasImage || raw.has_image || raw.imageUrl || raw.image_url),
     imageUrl: raw.imageUrl || raw.image_url || undefined,
     imageCaption: raw.imageCaption || raw.image_caption || undefined,
+    imageWidthPct: Number(raw.imageWidthPct ?? raw.image_width_pct ?? 60),
+    imageAlign: (raw.imageAlign || raw.image_align || 'center') as 'left' | 'center' | 'right',
     questionType: qType,
     sectionId: raw.sectionId || raw.section_id,
     sectionTitle: raw.sectionTitle || raw.section_title,
@@ -1696,9 +1698,6 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
           onDefaultBloomRatioChange={setDefaultBloomRatio}
           onSelectBlueprintMode={(useBp) => {
             setIsCustomBlueprint(useBp);
-            if (useBp && (!blueprint.sections || blueprint.sections.length <= 1)) {
-              setIsBlueprintModalOpen(true);
-            }
           }}
           onResetBlueprint={() => {
             setIsCustomBlueprint(false);

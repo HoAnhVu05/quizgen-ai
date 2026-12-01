@@ -164,6 +164,8 @@ export function buildExamVariants(
         hasImage: q.hasImage || !!((q as any).imageUrl || (q as any).image_url),
         imageUrl: (q as any).imageUrl || (q as any).image_url || q.imageUrl,
         imageCaption: (q as any).imageCaption || (q as any).image_caption || q.imageCaption,
+        imageWidthPct: Number((q as any).imageWidthPct ?? (q as any).image_width_pct ?? 60),
+        imageAlign: ((q as any).imageAlign || (q as any).image_align || 'center') as 'left' | 'center' | 'right',
         hasFormula: q.hasFormula,
         questionType: qType,
         shortAnswer: q.shortAnswer,

@@ -270,14 +270,82 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
       onLoadQuestions?.(examQs);
       setSelectedIds(examQs.map((q) => q.id));
       setSelectedSubject('all');
+      setViewMode('preview_paper');
+      setIsExamHistoryOpen(false);
+      onShowToast(
+        'success',
+        'Đã nạp đề thi thành công',
+        `Đã nạp ${examQs.length} câu hỏi từ đề "${item.title}" và chuyển sang bản xem trước A4.`
+      );
+    } else {
+      onShowToast(
+        'warning',
+        'Không tìm thấy câu hỏi chi tiết',
+        `Bản ghi "${item.title}" chỉ còn siêu dữ liệu cũ và không lưu danh sách câu hỏi để nạp lại.`
+      );
+    }
+  };
+
+  const handleQuickExportSavedExam = async (item: SavedExamItem, format: 'docx' | 'pdf') => {
+    let examQs: Question[] = [];
+    if (item.questions && item.questions.length > 0) {
+      examQs = item.questions;
+    } else {
+      try {
+        const res = await apiClient.fetch(`${API_BASE}/exams/${item.id}`);
+        if (res.ok) {
+          const detail = await res.json();
+          if (Array.isArray(detail?.questions)) examQs = detail.questions;
+        }
+      } catch {}
+    }
+    if (examQs.length === 0) {
+      onShowToast('warning', 'Thiếu dữ liệu câu hỏi', `Đề "${item.title}" chưa có câu hỏi chi tiết để xuất ${format.toUpperCase()}.`);
+      return;
     }
 
-    setIsExamHistoryOpen(false);
-    onShowToast(
-      'success',
-      'Đã nạp đề thi thành công',
-      `Đã nạp ${examQs.length || item.questionCount} câu hỏi từ đề "${item.title}". Đang hiển thị bản in A4 và phiếu OMR.`
-    );
+    const codeToExport = (item.examCodes && item.examCodes[0]) || activeExamCode || '101';
+    try {
+      const exportHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (currentUser?.id) exportHeaders['X-User-Id'] = currentUser.id;
+      const response = await apiClient.fetch(`${API_BASE}/exams/export`, {
+        method: 'POST',
+        headers: exportHeaders,
+        body: JSON.stringify({
+          format,
+          examCode: codeToExport,
+          exam_code: codeToExport,
+          code: codeToExport,
+          universityName: item.university || universityName,
+          facultyName: item.faculty || facultyName,
+          university: item.university || universityName,
+          faculty: item.faculty || facultyName,
+          subjectName: item.subject || subjectName,
+          subject: item.subject || subjectName,
+          config: {
+            universityName: item.university || universityName,
+            facultyName: item.faculty || facultyName,
+            subjectName: item.subject || subjectName,
+            examTitle: item.title,
+            durationMinutes: item.durationMinutes || 60,
+            examCode: codeToExport,
+            examCodes: item.examCodes || availableCodes,
+            includeAnswerKey: true,
+            includeExplanation: true,
+            includeOmrSheet: format === 'pdf',
+            format,
+          },
+          questions: examQs,
+        }),
+      });
+      if (!response.ok) throw new Error('Xuất file thất bại.');
+      const blob = await response.blob();
+      const ext = format === 'pdf' ? 'pdf' : 'docx';
+      triggerDownload(blob, `QuizGen_AI_${item.title.replace(/[^\w\s-]/g, '').slice(0, 28) || 'DeThi'}_${codeToExport}.${ext}`);
+      onShowToast('success', `Đã xuất ${format.toUpperCase()}`, `Đã xuất trực tiếp đề "${item.title}" (${examQs.length} câu).`);
+    } catch (err: any) {
+      onShowToast('error', 'Xuất đề thất bại', err?.message || 'Không thể kết nối máy chủ xuất đề.');
+    }
   };
 
   const handleDeleteSavedExam = async (id: string) => {
@@ -825,6 +893,7 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
         savedExams={savedExams}
         onLoadExam={handleLoadSavedExam}
         onDeleteExam={handleDeleteSavedExam}
+        onQuickExportExam={handleQuickExportSavedExam}
       />
 
       {/* MODAL: XEM NỘI DUNG TRỰC TIẾP CÂU HỎI & CĂN CỨ RAG */}

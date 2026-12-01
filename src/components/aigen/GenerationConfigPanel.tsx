@@ -103,6 +103,14 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
   onOpenBlueprintModal,
 }) => {
   const [blueprintBloomInputMode, setBlueprintBloomInputMode] = React.useState<'slider' | 'percent'>('slider');
+  const [singleBloomInputMode, setSingleBloomInputMode] = React.useState<'slider' | 'percent'>('slider');
+  const [singlePercentRatio, setSinglePercentRatio] = React.useState<BloomRatioPct>({
+    nhanBiet: 40,
+    thongHieu: 40,
+    vanDung: 20,
+    phanTich: 0,
+  });
+  const [singleTotalTarget, setSingleTotalTarget] = React.useState<number>(totalQuestions || 20);
   const [sliderCounts, setSliderCounts] = React.useState<{
     nhanBiet: number;
     thongHieu: number;
@@ -132,6 +140,55 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
     defaultBloomRatio.thongHieu,
     defaultBloomRatio.vanDung,
     defaultBloomRatio.phanTich,
+  ]);
+
+  const applySinglePercentToCounts = (targetTotal: number, pcts: BloomRatioPct) => {
+    const safeTotal = Math.max(1, Math.min(80, targetTotal || 20));
+    setSingleTotalTarget(safeTotal);
+    setSinglePercentRatio(pcts);
+    const sumPct = pcts.nhanBiet + pcts.thongHieu + pcts.vanDung + pcts.phanTich || 100;
+    const keys: (keyof BloomRatioPct)[] = ['nhanBiet', 'thongHieu', 'vanDung', 'phanTich'];
+    const raw: Record<keyof BloomRatioPct, number> = {
+      nhanBiet: (pcts.nhanBiet / sumPct) * safeTotal,
+      thongHieu: (pcts.thongHieu / sumPct) * safeTotal,
+      vanDung: (pcts.vanDung / sumPct) * safeTotal,
+      phanTich: (pcts.phanTich / sumPct) * safeTotal,
+    };
+    const floored: Record<keyof BloomRatioPct, number> = {
+      nhanBiet: Math.min(20, Math.floor(raw.nhanBiet)),
+      thongHieu: Math.min(20, Math.floor(raw.thongHieu)),
+      vanDung: Math.min(20, Math.floor(raw.vanDung)),
+      phanTich: Math.min(20, Math.floor(raw.phanTich)),
+    };
+    let rem = safeTotal - (floored.nhanBiet + floored.thongHieu + floored.vanDung + floored.phanTich);
+    const sorted = [...keys].sort((a, b) => (raw[b] - floored[b]) - (raw[a] - floored[a]));
+    for (let pass = 0; pass < 4 && rem > 0; pass++) {
+      for (const k of sorted) {
+        if (rem <= 0) break;
+        if (floored[k] < 20) {
+          floored[k] += 1;
+          rem -= 1;
+        }
+      }
+    }
+    onBloomDistributionChange(floored);
+  };
+
+  React.useEffect(() => {
+    if (totalQuestions > 0) {
+      setSingleTotalTarget(totalQuestions);
+      const nb = Math.round((bloomDistribution.nhanBiet / totalQuestions) * 100);
+      const th = Math.round((bloomDistribution.thongHieu / totalQuestions) * 100);
+      const vd = Math.round((bloomDistribution.vanDung / totalQuestions) * 100);
+      const pt = Math.max(0, 100 - nb - th - vd);
+      setSinglePercentRatio({ nhanBiet: nb, thongHieu: th, vanDung: vd, phanTich: pt });
+    }
+  }, [
+    totalQuestions,
+    bloomDistribution.nhanBiet,
+    bloomDistribution.thongHieu,
+    bloomDistribution.vanDung,
+    bloomDistribution.phanTich,
   ]);
 
   const applyCountsToDefaultRatio = (nextCounts: {
@@ -520,36 +577,132 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
           )}
 
           {!isCustomBlueprint ? (
-            <div className="space-y-4">
-              {[
-                { key: 'nhanBiet' as const, label: 'Mức 1: Nhận biết', accent: 'accent-sky-500' },
-                { key: 'thongHieu' as const, label: 'Mức 2: Thông hiểu', accent: 'accent-teal-600' },
-                { key: 'vanDung' as const, label: 'Mức 3: Vận dụng', accent: 'accent-amber-500' },
-                { key: 'phanTich' as const, label: 'Mức 4: Phân tích', accent: 'accent-indigo-600' },
-              ].map(({ key, label, accent }) => (
-                <div key={key} className="space-y-1.5">
-                  <div className="flex justify-between items-center text-xs">
-                    <span className="font-semibold text-slate-700">{label}</span>
-                    <span className="font-mono font-bold text-slate-900 bg-slate-100 px-2.5 py-0.5 rounded-lg">
-                      {bloomDistribution[key]} câu
-                    </span>
-                  </div>
-                  <input
-                    data-testid={`aigen-config-bloom-${key.toLowerCase()}-slider`}
-                    type="range"
-                    min="0"
-                    max="20"
-                    value={bloomDistribution[key]}
-                    onChange={(e) =>
-                      onBloomDistributionChange({
-                        ...bloomDistribution,
-                        [key]: parseInt(e.target.value) || 0,
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-xs font-bold text-slate-800">
+                  Phân bổ mức độ nhận thức Bloom:
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    data-testid="aigen-config-single-bloom-mode-btn"
+                    type="button"
+                    onClick={() =>
+                      setSingleBloomInputMode((prev) => (prev === 'slider' ? 'percent' : 'slider'))
+                    }
+                    className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-[#008689] text-[11px] font-bold text-[#008689] transition-colors cursor-pointer shadow-2xs"
+                  >
+                    {singleBloomInputMode === 'slider' ? 'Chuyển nhập %' : 'Chuyển thanh kéo (Số câu)'}
+                  </button>
+                  <button
+                    data-testid="aigen-config-single-bloom-preset-btn"
+                    type="button"
+                    onClick={() =>
+                      applySinglePercentToCounts(singleTotalTarget || 20, {
+                        nhanBiet: 30,
+                        thongHieu: 40,
+                        vanDung: 20,
+                        phanTich: 10,
                       })
                     }
-                    className={`w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer ${accent}`}
-                  />
+                    className="text-[11px] font-bold text-slate-600 hover:text-[#008689] hover:underline cursor-pointer"
+                  >
+                    Chuẩn 30/40/20/10
+                  </button>
                 </div>
-              ))}
+              </div>
+
+              {singleBloomInputMode === 'slider' ? (
+                <div className="bg-white border border-slate-200/90 rounded-xl p-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2.5">
+                    {[
+                      { key: 'nhanBiet' as const, label: 'Mức 1: Nhận biết', accent: 'accent-sky-500', badge: 'bg-sky-50 text-sky-700 border-sky-200' },
+                      { key: 'thongHieu' as const, label: 'Mức 2: Thông hiểu', accent: 'accent-teal-600', badge: 'bg-teal-50 text-[#008689] border-teal-200' },
+                      { key: 'vanDung' as const, label: 'Mức 3: Vận dụng', accent: 'accent-amber-500', badge: 'bg-amber-50 text-amber-700 border-amber-200' },
+                      { key: 'phanTich' as const, label: 'Mức 4: Phân tích', accent: 'accent-indigo-600', badge: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+                    ].map(({ key, label, accent, badge }) => {
+                      const pct = totalQuestions > 0 ? Math.round((bloomDistribution[key] / totalQuestions) * 100) : 0;
+                      return (
+                        <div key={key} className="space-y-1">
+                          <div className="flex justify-between items-center text-[11px]">
+                            <span className="font-semibold text-slate-700">{label}</span>
+                            <span className={`font-mono font-bold px-2 py-0.2 rounded-md border ${badge}`}>
+                              {bloomDistribution[key]} câu ({pct}%)
+                            </span>
+                          </div>
+                          <input
+                            data-testid={`aigen-config-bloom-${key.toLowerCase()}-slider`}
+                            type="range"
+                            min="0"
+                            max="20"
+                            value={bloomDistribution[key]}
+                            onChange={(e) =>
+                              onBloomDistributionChange({
+                                ...bloomDistribution,
+                                [key]: parseInt(e.target.value) || 0,
+                              })
+                            }
+                            className={`w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer ${accent}`}
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                    <div className="bg-white border border-teal-200 rounded-xl p-2">
+                      <label className="block text-[10px] font-bold text-[#008689] mb-1">Tổng số câu</label>
+                      <input
+                        data-testid="aigen-config-single-bloom-total-input"
+                        type="number"
+                        min={1}
+                        max={80}
+                        value={singleTotalTarget}
+                        onChange={(e) =>
+                          applySinglePercentToCounts(
+                            Math.max(1, Math.min(80, Number(e.target.value) || 1)),
+                            singlePercentRatio
+                          )
+                        }
+                        className="w-full px-2 py-1 rounded-lg border border-teal-300 text-xs font-mono font-bold text-slate-900 focus:outline-none focus:border-[#008689]"
+                      />
+                    </div>
+                    {[
+                      { k: 'nhanBiet' as const, label: 'Nhận biết (%)' },
+                      { k: 'thongHieu' as const, label: 'Thông hiểu (%)' },
+                      { k: 'vanDung' as const, label: 'Vận dụng (%)' },
+                      { k: 'phanTich' as const, label: 'Phân tích (%)' },
+                    ].map(({ k, label }) => (
+                      <div key={k} className="bg-white border border-slate-200 rounded-xl p-2">
+                        <label className="block text-[10px] font-semibold text-slate-500 mb-1">{label}</label>
+                        <input
+                          data-testid={`aigen-config-single-bloom-pct-${k.toLowerCase()}-input`}
+                          type="number"
+                          min={0}
+                          max={100}
+                          step={5}
+                          value={singlePercentRatio[k]}
+                          onChange={(e) =>
+                            applySinglePercentToCounts(singleTotalTarget, {
+                              ...singlePercentRatio,
+                              [k]: Math.max(0, Math.min(100, Number(e.target.value) || 0)),
+                            })
+                          }
+                          className="w-full px-2 py-1 rounded-lg border border-slate-300 text-xs font-mono font-bold text-slate-900 focus:outline-none focus:border-[#008689]"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                  <div className="text-[11px] text-slate-600 flex items-center justify-between gap-2 flex-wrap">
+                    <span>Quy đổi số câu thực tế ({totalQuestions} câu):</span>
+                    <span className="font-mono font-bold text-[#008689]">
+                      NB {bloomDistribution.nhanBiet} · TH {bloomDistribution.thongHieu} · VD {bloomDistribution.vanDung} · PT {bloomDistribution.phanTich}
+                    </span>
+                  </div>
+                </div>
+              )}
+
               {totalQuestions > 40 && (
                 <div className="p-2.5 rounded-xl bg-teal-50/70 border border-teal-200 text-[11px] text-teal-900">
                   Sinh đề quy mô lớn (<strong>{totalQuestions}/80 câu</strong>): hệ thống tự động chia thành từng đợt nhỏ (≤12 câu/lượt) để đảm bảo ổn định chất lượng và chống timeout.

@@ -51,9 +51,28 @@ def extract_matching_display(q: Dict[str, Any]) -> Tuple[List[str], List[str], s
 def has_multipart_omr_types(questions: List[Dict[str, Any]]) -> bool:
     for q in questions:
         q_type = get_question_type(q)
-        if q_type in ("TRUE_FALSE_GROUP", "SHORT_ANSWER", "MATCHING", "ESSAY", "MULTIPLE_RESPONSE"):
+        if q_type in ("TRUE_FALSE_GROUP", "SHORT_ANSWER", "MATCHING", "MULTIPLE_RESPONSE"):
             return True
     return False
+
+
+def has_machine_scorable_omr(questions: List[Dict[str, Any]]) -> bool:
+    """Trả về True nếu đề có ít nhất 1 câu trắc nghiệm / điền đáp án tô máy (không phải toàn bộ Tự luận)."""
+    return any(get_question_type(q) != "ESSAY" for q in (questions or []))
+
+
+def resolve_image_layout(q: Dict[str, Any]) -> Tuple[float, str]:
+    """Lấy phần trăm bề rộng ảnh (20..100, mặc định 60) và căn lề ('left' | 'center' | 'right')."""
+    raw_w = q.get("imageWidthPct") if q.get("imageWidthPct") is not None else q.get("image_width_pct")
+    try:
+        width_pct = float(raw_w) if raw_w is not None else 60.0
+    except (ValueError, TypeError):
+        width_pct = 60.0
+    width_pct = max(20.0, min(100.0, width_pct))
+
+    raw_align = str(q.get("imageAlign") or q.get("image_align") or "center").strip().lower()
+    align = raw_align if raw_align in ("left", "center", "right") else "center"
+    return width_pct, align
 
 
 def resolve_answer_key_and_explanation(q: Dict[str, Any]) -> Tuple[str, str]:

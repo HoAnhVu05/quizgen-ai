@@ -14,6 +14,8 @@ from .blueprint_helpers import (
     extract_matching_display,
     resolve_answer_key_and_explanation,
     has_multipart_omr_types,
+    has_machine_scorable_omr,
+    resolve_image_layout,
 )
 
 def clean_latex_to_text(text: str) -> str:
@@ -754,9 +756,9 @@ class ReportLabExamExporter:
             c.setFillColor(rl_colors.HexColor("#ffe4e6"))
             c.rect(12 * mm, yt(y_cursor + 6), 186 * mm, 6 * mm, fill=1, stroke=1)
             c.setFillColor(rl_colors.black)
-            c.setFont(bold_font, 8)
+            c.setFont(bold_font, 7.6)
             nums = ", ".join([f"Câu {n}" for n, _ in essay_items])
-            c.drawString(14 * mm, yt(y_cursor + 4.2), f"PHẦN TỰ LUẬN ({nums}): Thí sinh trình bày lời giải trực tiếp trên giấy thi (không tô OMR).")
+            c.drawString(14 * mm, yt(y_cursor + 4.2), f"LƯU Ý ĐỀ THI KẾT HỢP: Phần Tự luận ({nums}) làm bài trên giấy thi viết riêng — KHÔNG tô vào phiếu OMR.")
             y_cursor += 9.0
 
         c.setFont(italic_font, 7)
@@ -1007,16 +1009,19 @@ class ReportLabExamExporter:
                 res = _resolve_image_stream(img_ref)
                 if res:
                     stream, orig_w, orig_h = res
+                    width_pct, align_str = resolve_image_layout(q)
+                    target_w = 480.0 * (width_pct / 100.0)
+                    max_h = 260.0 if width_pct >= 80 else MAX_IMG_H_PT
                     aspect = orig_h / max(orig_w, 1.0)
-                    calc_w = min(MAX_IMG_W_PT, orig_w)
+                    calc_w = target_w
                     calc_h = calc_w * aspect
-                    if calc_h > MAX_IMG_H_PT:
-                        calc_h = MAX_IMG_H_PT
+                    if calc_h > max_h:
+                        calc_h = max_h
                         calc_w = calc_h / aspect
 
                     try:
                         rl_img = RLImage(stream, width=calc_w, height=calc_h)
-                        rl_img.hAlign = 'CENTER'
+                        rl_img.hAlign = align_str.upper()
                         q_flowables.append(Spacer(1, 2 * RL_MM))
                         q_flowables.append(rl_img)
 
@@ -1029,7 +1034,13 @@ class ReportLabExamExporter:
                             ""
                         )
                         if caption:
-                            q_flowables.append(Paragraph(f"({caption})", style_caption))
+                            cap_align_num = 0 if align_str == "left" else (2 if align_str == "right" else 1)
+                            cap_style = ParagraphStyle(
+                                f"Cap_{idx}",
+                                parent=style_caption,
+                                alignment=cap_align_num,
+                            )
+                            q_flowables.append(Paragraph(f"({caption})", cap_style))
                         else:
                             q_flowables.append(Spacer(1, 2 * RL_MM))
                     except Exception:
@@ -1135,8 +1146,8 @@ class ReportLabExamExporter:
         buf.seek(0)
         exam_bytes = buf.getvalue()
 
-        # 5. Nếu có yêu cầu Phiếu OMR 50 câu: ghép phiếu OMR vào cuối PDF bằng pypdf
-        if include_omr_sheet:
+        # 5. Nếu có yêu cầu Phiếu OMR và đề có câu hỏi tô máy: ghép phiếu OMR vào cuối PDF bằng pypdf (ẩn với đề 100% Tự luận)
+        if include_omr_sheet and has_machine_scorable_omr(questions):
             try:
                 omr_bytes = cls.generate_omr_50_pdf(
                     university=university,
@@ -1449,20 +1460,32 @@ class FPDFExamExporter:
                 res = _resolve_image_stream(img_ref)
                 if res:
                     stream, orig_w, orig_h = res
+                    width_pct, align_str = resolve_image_layout(q)
+                    target_w_mm = 174.0 * (width_pct / 100.0)
+                    max_h_mm = 90.0 if width_pct >= 80 else MAX_H_MM
                     aspect = orig_h / max(orig_w, 1.0)
-                    calc_w = min(MAX_W_MM, orig_w * 0.264583)  # px to mm
+                    calc_w = target_w_mm
                     calc_h = calc_w * aspect
-                    if calc_h > MAX_H_MM:
-                        calc_h = MAX_H_MM
+                    if calc_h > max_h_mm:
+                        calc_h = max_h_mm
                         calc_w = calc_h / aspect
 
                     # Kiểm tra ngắt trang nếu hình tràn mép dưới A4
                     if pdf.get_y() + calc_h > 275:
                         pdf.add_page()
 
-                    center_x = (210.0 - calc_w) / 2.0
+                    if align_str == "left":
+                        img_x = 18.0
+                        cap_align = "L"
+                    elif align_str == "right":
+                        img_x = 192.0 - calc_w
+                        cap_align = "R"
+                    else:
+                        img_x = (210.0 - calc_w) / 2.0
+                        cap_align = "C"
+
                     try:
-                        pdf.image(stream, x=center_x, y=pdf.get_y(), w=calc_w, h=calc_h)
+                        pdf.image(stream, x=img_x, y=pdf.get_y(), w=calc_w, h=calc_h)
                         pdf.set_y(pdf.get_y() + calc_h + 2)
 
                         caption = (
@@ -1475,7 +1498,7 @@ class FPDFExamExporter:
                         )
                         if caption:
                             cls._set_font_safe(pdf, font_name, "I", 8.5)
-                            pdf.cell(175, 4, cls._sanitize_text(f"({caption})", font_name), ln=1, align="C")
+                            pdf.cell(175, 4, cls._sanitize_text(f"({caption})", font_name), ln=1, align=cap_align)
                             pdf.ln(2)
                     except Exception:
                         pass
@@ -1559,7 +1582,7 @@ class FPDFExamExporter:
                         pdf.multi_cell(175, 5, exp_str)
                         pdf.ln(2)
 
-        if include_omr_sheet:
+        if include_omr_sheet and has_machine_scorable_omr(questions):
             cls.draw_omr_50_sheet(pdf, font_name, university, faculty, subject, exam_code)
 
         out = pdf.output()

@@ -143,6 +143,8 @@ export interface Question {
   hasImage?: boolean;
   imageUrl?: string;
   imageCaption?: string;
+  imageWidthPct?: number;
+  imageAlign?: 'left' | 'center' | 'right';
   // Mở rộng hỗ trợ Đề thi đa phần & Đa dạng loại câu hỏi chuẩn Quốc gia/Quốc tế
   questionType?:
     | 'SINGLE_CHOICE'

@@ -17,6 +17,8 @@ from .blueprint_helpers import (
     extract_matching_display,
     resolve_answer_key_and_explanation,
     has_multipart_omr_types,
+    has_machine_scorable_omr,
+    resolve_image_layout,
 )
 
 def clean_latex_to_text(text: str) -> str:
@@ -312,22 +314,28 @@ class WordExamExporter:
             return
 
         stream, orig_w, orig_h = res
+        width_pct, align_str = resolve_image_layout(q)
 
-        # Chuẩn kích thước in A4: Max width 4.8 in (12.2 cm), Max height 2.8 in (7.1 cm)
-        MAX_W = 4.8
-        MAX_H = 2.8
+        # Chuẩn kích thước in A4 theo tỷ lệ người dùng chọn (vùng nội dung ~6.2 inch)
+        MAX_W = 6.2 * (width_pct / 100.0)
+        MAX_H = 3.8 if width_pct >= 80 else 3.0
         aspect = orig_h / max(orig_w, 1.0)
 
-        calc_w = min(MAX_W, orig_w / 96.0) if orig_w > 0 else MAX_W
-        if calc_w > MAX_W:
-            calc_w = MAX_W
+        calc_w = MAX_W
         calc_h = calc_w * aspect
         if calc_h > MAX_H:
             calc_h = MAX_H
             calc_w = calc_h / aspect
 
+        align_map = {
+            "left": WD_ALIGN_PARAGRAPH.LEFT,
+            "center": WD_ALIGN_PARAGRAPH.CENTER,
+            "right": WD_ALIGN_PARAGRAPH.RIGHT,
+        }
+        p_align = align_map.get(align_str, WD_ALIGN_PARAGRAPH.CENTER)
+
         p_img = doc.add_paragraph()
-        p_img.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p_img.alignment = p_align
         p_img.paragraph_format.space_before = Pt(4)
         p_img.paragraph_format.space_after = Pt(2)
         r_img = p_img.add_run()
@@ -343,7 +351,7 @@ class WordExamExporter:
         )
         if caption:
             p_cap = doc.add_paragraph()
-            p_cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            p_cap.alignment = p_align
             p_cap.paragraph_format.space_before = Pt(0)
             p_cap.paragraph_format.space_after = Pt(4)
             r_cap = p_cap.add_run(f"({caption})")
@@ -788,21 +796,28 @@ class WordExamExporter:
                         exp_text = clean_latex_to_text(str(item["explanation"]))
                         p_item_exp.add_run(exp_text)
 
-        # Phiếu trả lời OMR (tự động chọn OMR Đa phần Bộ GD&ĐT 2025 nếu đề có Đúng/Sai, Trả lời ngắn, Ghép đôi, Tự luận)
-        if include_omr_sheet:
+        # Phiếu trả lời OMR (chỉ dành cho câu trắc nghiệm/điền đáp án; tách riêng phần Tự luận, ẩn nếu đề 100% Tự luận)
+        if include_omr_sheet and has_machine_scorable_omr(questions):
+            essay_nums = [idx for idx, q in enumerate(questions, 1) if get_question_type(q) == "ESSAY"]
             if has_multipart_omr_types(questions):
                 doc.add_page_break()
                 p_omr_h = doc.add_paragraph()
                 p_omr_h.alignment = WD_ALIGN_PARAGRAPH.CENTER
-                r_omr_h = p_omr_h.add_run(f"PHIẾU TRẢ LỜI TRẮC NGHIỆM (CHUẨN ĐA PHẦN BỘ GD&ĐT 2025) - MÃ ĐỀ {exam_code}")
+                r_omr_h = p_omr_h.add_run(f"PHIẾU TRẢ LỜI TRẮC NGHIỆM (CHUẨN BỘ GD&ĐT 2025) - MÃ ĐỀ {exam_code}")
                 r_omr_h.bold = True
                 r_omr_h.font.size = Pt(12)
 
                 p_meta = doc.add_paragraph()
                 p_meta.add_run(f"Đơn vị: {university} | Khoa: {faculty} | Môn: {subject}\nHọ tên thí sinh: .............................................  SBD: [ ][ ][ ][ ][ ][ ]")
+                if essay_nums:
+                    p_note = doc.add_paragraph()
+                    r_note = p_note.add_run(f"Lưu ý đề thi kết hợp: Phần Tự luận ({', '.join([f'Câu {n}' for n in essay_nums])}) làm trực tiếp trên giấy thi viết riêng, không tô trên phiếu OMR này.")
+                    r_note.italic = True
 
                 for idx, q in enumerate(questions, 1):
                     q_type = get_question_type(q)
+                    if q_type == "ESSAY":
+                        continue
                     p_row = doc.add_paragraph()
                     p_row.paragraph_format.space_before = Pt(2)
                     p_row.paragraph_format.space_after = Pt(2)
@@ -812,8 +827,6 @@ class WordExamExporter:
                         p_row.add_run(f"Câu {idx:02d} (Trả lời ngắn):   [  ] [  ] [  ] [  ]   (Ký tự: -, ,, 0..9 hoặc đáp án ngắn)")
                     elif q_type == "MATCHING":
                         p_row.add_run(f"Câu {idx:02d} (Ghép đôi):   1: [A][B][C][D]   2: [A][B][C][D]   3: [A][B][C][D]   4: [A][B][C][D]")
-                    elif q_type == "ESSAY":
-                        p_row.add_run(f"Câu {idx:02d} (Tự luận):   [ Làm bài trực tiếp vào giấy thi — Không tô OMR ]")
                     elif q_type == "MULTIPLE_RESPONSE":
                         p_row.add_run(f"Câu {idx:02d} (Nhiều ý):   [ A ]   [ B ]   [ C ]   [ D ]")
                     else:
@@ -827,6 +840,10 @@ class WordExamExporter:
                     exam_code=exam_code,
                     is_new_page=True
                 )
+                if essay_nums:
+                    p_note = doc.add_paragraph()
+                    r_note = p_note.add_run(f"Lưu ý đề thi kết hợp: Phần Tự luận ({', '.join([f'Câu {n}' for n in essay_nums])}) thí sinh làm trên giấy thi viết riêng.")
+                    r_note.italic = True
 
         # Ghi vào bộ nhớ buffer và trả về dạng byte stream
         buffer = io.BytesIO()

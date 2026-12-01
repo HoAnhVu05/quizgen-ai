@@ -3903,6 +3903,35 @@
       "selector": "input[data-testid^=\"aigen-config-blueprint-bloom-\"]",
       "file": "src/components/aigen/GenerationConfigPanel.tsx"
     },
+    "aigen-config-single-bloom-mode-btn": {
+      "zone": "generate.main",
+      "label": "Nút chuyển đổi giữa Thanh kéo (Số câu) và Nhập tỷ lệ (%) ở chế độ Trắc nghiệm đơn",
+      "type": "button",
+      "selector": "[data-testid=\"aigen-config-single-bloom-mode-btn\"]",
+      "file": "src/components/aigen/GenerationConfigPanel.tsx"
+    },
+    "aigen-config-single-bloom-preset-btn": {
+      "zone": "generate.main",
+      "label": "Nút đặt nhanh chuẩn 30/40/20/10 cho chế độ Trắc nghiệm đơn",
+      "type": "button",
+      "selector": "[data-testid=\"aigen-config-single-bloom-preset-btn\"]",
+      "file": "src/components/aigen/GenerationConfigPanel.tsx"
+    },
+    "aigen-config-single-bloom-total-input": {
+      "zone": "generate.main",
+      "label": "Ô nhập tổng số câu (1-80) khi chỉnh tỷ lệ % ở chế độ Trắc nghiệm đơn",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"aigen-config-single-bloom-total-input\"]",
+      "file": "src/components/aigen/GenerationConfigPanel.tsx"
+    },
+    "aigen-config-single-bloom-pct-input": {
+      "zone": "generate.main",
+      "label": "Ô nhập phần trăm từng mức Bloom khi chọn nhập % ở chế độ Trắc nghiệm đơn",
+      "type": "dynamic_item",
+      "selector": "[data-testid^=\"aigen-config-single-bloom-pct-\"]",
+      "file": "src/components/aigen/GenerationConfigPanel.tsx"
+    },
     "aigen-config-blueprint-bloom-fit-btn": {
       "zone": "generate.main",
       "label": "Nút cân khớp tổng số câu thanh kéo Bloom về đúng tổng câu của Blueprint",
@@ -4754,6 +4783,20 @@
       "selector": "[data-testid=\"review-editor-image-lightbox-trigger-btn\"]",
       "file": "src/components/ReviewWorkspaceScreen.tsx"
     },
+    "review-editor-img-size-btn": {
+      "zone": "review.main",
+      "label": "Nút chọn kích thước ảnh minh họa (35% / 60% / 85%) ở Bước 3",
+      "type": "dynamic_item",
+      "selector": "[data-testid^=\"review-editor-img-size-\"]",
+      "file": "src/components/ReviewWorkspaceScreen.tsx"
+    },
+    "review-editor-img-align-btn": {
+      "zone": "review.main",
+      "label": "Nút chọn căn lề ảnh minh họa (Trái / Giữa / Phải) ở Bước 3",
+      "type": "dynamic_item",
+      "selector": "[data-testid^=\"review-editor-img-align-\"]",
+      "file": "src/components/ReviewWorkspaceScreen.tsx"
+    },
     "review-editor-opt-correct-btn": {
       "zone": "review.main",
       "label": "Nút chọn phương án A/B/C/D làm đáp án đúng",
@@ -5217,6 +5260,20 @@
       "selector": "[data-testid^=\"qbank-preview-image-fallback-zoom-\"]",
       "file": "src/components/questionbank/PaperPreviewView.tsx"
     },
+    "qbank-preview-img-size-btn": {
+      "zone": "qbank.paper_preview",
+      "label": "Nút chỉnh nhanh kích thước ảnh câu hỏi (35% / 60% / 85%) trên bản xem trước A4",
+      "type": "dynamic_item",
+      "selector": "[data-testid^=\"qbank-preview-img-size-\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx"
+    },
+    "qbank-preview-img-align-btn": {
+      "zone": "qbank.paper_preview",
+      "label": "Nút chỉnh nhanh căn lề ảnh câu hỏi (Trái / Giữa / Phải) trên bản xem trước A4",
+      "type": "dynamic_item",
+      "selector": "[data-testid^=\"qbank-preview-img-align-\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx"
+    },
     "qbank-preview-view-all-keys-btn": {
       "zone": "qbank.paper_preview",
       "label": "Nút chuyển sang xem đủ bảng đáp án tất cả mã đề",
@@ -5391,6 +5448,49 @@
       "label": "Nút chọn nạp lại một đề thi đã lưu để in/xuất",
       "type": "dynamic_item",
       "selector": "[data-testid^=\"qbank-saved-load-\"]",
+      "file": "src/components/questionbank/SavedExamsModal.tsx"
+    },
+    "qbank-saved-search-input": {
+      "zone": "qbank.saved_exams_modal",
+      "label": "Ô tìm kiếm đề thi đã lưu theo tên, môn học hoặc khoa",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"qbank-saved-search-input\"]",
+      "file": "src/components/questionbank/SavedExamsModal.tsx"
+    },
+    "qbank-saved-preview-back-btn": {
+      "zone": "qbank.saved_exams_modal",
+      "label": "Nút quay lại danh sách từ màn hình xem nhanh đề thi đã lưu",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-saved-preview-back-btn\"]",
+      "file": "src/components/questionbank/SavedExamsModal.tsx"
+    },
+    "qbank-saved-preview-btn": {
+      "zone": "qbank.saved_exams_modal",
+      "label": "Nút Xem nhanh nội dung các câu hỏi trong đề thi đã lưu",
+      "type": "dynamic_item",
+      "selector": "[data-testid^=\"qbank-saved-preview-\"]",
+      "file": "src/components/questionbank/SavedExamsModal.tsx"
+    },
+    "qbank-saved-export-docx-btn": {
+      "zone": "qbank.saved_exams_modal",
+      "label": "Nút xuất trực tiếp đề thi đã lưu sang file Word (.docx)",
+      "type": "dynamic_item",
+      "selector": "[data-testid^=\"qbank-saved-export-docx-\"]",
+      "file": "src/components/questionbank/SavedExamsModal.tsx"
+    },
+    "qbank-saved-export-pdf-btn": {
+      "zone": "qbank.saved_exams_modal",
+      "label": "Nút xuất trực tiếp đề thi đã lưu sang file PDF + OMR",
+      "type": "dynamic_item",
+      "selector": "[data-testid^=\"qbank-saved-export-pdf-\"]",
+      "file": "src/components/questionbank/SavedExamsModal.tsx"
+    },
+    "qbank-saved-preview-load-btn": {
+      "zone": "qbank.saved_exams_modal",
+      "label": "Nút Mở đề thi đang xem trước lên bản in A4",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-saved-preview-load-btn\"]",
       "file": "src/components/questionbank/SavedExamsModal.tsx"
     },
     "qbank-saved-close-btn": {

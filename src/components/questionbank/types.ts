@@ -26,6 +26,8 @@ export interface ExamVariantQuestion {
   hasImage?: boolean;
   imageUrl?: string;
   imageCaption?: string;
+  imageWidthPct?: number;
+  imageAlign?: 'left' | 'center' | 'right';
   hasFormula?: boolean;
   questionType?: string;
   shortAnswer?: string | number;

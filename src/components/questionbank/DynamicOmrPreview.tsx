@@ -15,12 +15,26 @@ export const DynamicOmrPreview: React.FC<DynamicOmrPreviewProps> = ({ questions,
     );
   }
 
-  const hasMultiPart = questions.some(
-    (q) =>
+  const indexedQuestions = questions.map((q, idx) => ({ q, origIdx: idx }));
+  const scorableItems = indexedQuestions.filter(({ q }) => (q.questionType || 'SINGLE_CHOICE') !== 'ESSAY');
+  const essayItems = indexedQuestions.filter(({ q }) => (q.questionType || 'SINGLE_CHOICE') === 'ESSAY');
+
+  if (scorableItems.length === 0) {
+    return (
+      <div className="p-4 rounded-xl bg-rose-50/70 border border-rose-200 text-xs text-rose-900 space-y-1 text-center">
+        <div className="font-bold">Đề thi Tự luận hoàn toàn ({essayItems.length} câu)</div>
+        <p className="text-[11px] text-rose-700">
+          Không sử dụng Phiếu tô OMR — thí sinh trình bày bài làm trực tiếp trên giấy thi tự luận.
+        </p>
+      </div>
+    );
+  }
+
+  const hasMultiPart = scorableItems.some(
+    ({ q }) =>
       q.questionType === 'TRUE_FALSE_GROUP' ||
       q.questionType === 'SHORT_ANSWER' ||
       q.questionType === 'MATCHING' ||
-      q.questionType === 'ESSAY' ||
       q.questionType === 'MULTIPLE_RESPONSE' ||
       (q.statements && q.statements.length > 0)
   );
@@ -29,13 +43,20 @@ export const DynamicOmrPreview: React.FC<DynamicOmrPreviewProps> = ({ questions,
     <div className="space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10px] text-slate-500 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200">
         <span className="font-semibold text-slate-700">
-          {hasMultiPart ? 'Mẫu OMR Bộ GD&ĐT 2025 (Đa dạng)' : `Mẫu OMR Trắc nghiệm • Mã ${examCode}`}
+          {hasMultiPart ? 'OMR Bộ GD&ĐT 2025 (Chỉ phần tô máy)' : `OMR Trắc nghiệm • Mã ${examCode}`}
         </span>
-        <span>{questions.length} câu</span>
+        <span>{scorableItems.length} câu tô</span>
       </div>
 
+      {essayItems.length > 0 && (
+        <div className="p-2 rounded-lg bg-rose-50/70 border border-rose-200 text-[11px] text-rose-800">
+          <strong>Đề thi kết hợp:</strong> Phiếu OMR giữ nguyên cho {scorableItems.length} câu trắc nghiệm/điền đáp án;{' '}
+          {essayItems.length} câu Tự luận ({essayItems.map((e) => `Câu ${e.origIdx + 1}`).join(', ')}) đã tách riêng làm trên giấy thi.
+        </div>
+      )}
+
       <div className="space-y-2 max-h-[360px] overflow-y-auto pr-1">
-        {questions.map((q, i) => {
+        {scorableItems.map(({ q, origIdx: i }) => {
           const qType = q.questionType || 'SINGLE_CHOICE';
 
           if (qType === 'TRUE_FALSE_GROUP' || (q.statements && q.statements.length > 0)) {

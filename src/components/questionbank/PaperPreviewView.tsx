@@ -655,15 +655,24 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                           if (!rawImg) return null;
                           const normalizedSrc = resolveImageUrl(rawImg);
                           const isBroken = brokenImageIds[q.id];
+                          const imgAlign = q.imageAlign || 'center';
+                          const imgWidthPct = q.imageWidthPct || 60;
+                          const alignCls =
+                            imgAlign === 'left'
+                              ? 'items-start text-left'
+                              : imgAlign === 'right'
+                              ? 'items-end text-right'
+                              : 'items-center text-center';
 
                           return (
-                            <div className="my-2.5 flex flex-col items-center justify-center print:break-inside-avoid print:my-2">
+                            <div className={`my-2.5 flex flex-col justify-center print:break-inside-avoid print:my-2 ${alignCls}`}>
                               {!isBroken ? (
                                 <img
                                   data-testid={`qbank-preview-image-zoom-${q.id}-img`}
                                   src={normalizedSrc}
                                   alt={q.imageCaption || (q as any).image_caption || `Sơ đồ câu ${index + 1}`}
-                                  className="max-h-64 max-w-full rounded-md object-contain border border-slate-200 shadow-2xs bg-white p-1 cursor-pointer hover:opacity-90 transition-opacity print:border-none print:shadow-none"
+                                  style={{ width: `${imgWidthPct}%`, maxWidth: '100%' }}
+                                  className="max-h-72 rounded-md object-contain border border-slate-200 shadow-2xs bg-white p-1 cursor-pointer hover:opacity-90 transition-all print:border-none print:shadow-none"
                                   loading="eager"
                                   onError={(e) => {
                                     if (rawImg && e.currentTarget.src !== rawImg && !e.currentTarget.dataset.retried) {
@@ -691,9 +700,53 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                 </div>
                               )}
                               {(q.imageCaption || (q as any).image_caption) && !isBroken && (
-                                <span className="text-[11px] text-slate-500 italic mt-1 text-center font-medium print:text-[10px] print:text-slate-600">
+                                <span className="text-[11px] text-slate-500 italic mt-1 font-medium print:text-[10px] print:text-slate-600">
                                   ({q.imageCaption || (q as any).image_caption})
                                 </span>
+                              )}
+                              {!isBroken && onQuickEditQuestion && (
+                                <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px] opacity-85 hover:opacity-100 no-print">
+                                  <div className="inline-flex items-center gap-0.5 bg-slate-100 border border-slate-200 rounded-md p-0.5">
+                                    {[
+                                      { pct: 35, label: '35%' },
+                                      { pct: 60, label: '60%' },
+                                      { pct: 85, label: '85%' },
+                                    ].map((sz) => (
+                                      <button
+                                        key={sz.pct}
+                                        data-testid={`qbank-preview-img-size-${q.id}-${sz.pct}-btn`}
+                                        type="button"
+                                        onClick={() => onQuickEditQuestion(q.id, { imageWidthPct: sz.pct })}
+                                        className={`px-1.5 py-0.2 rounded font-bold cursor-pointer ${
+                                          imgWidthPct === sz.pct ? 'bg-[#008689] text-white' : 'text-slate-600 hover:bg-white'
+                                        }`}
+                                        title={`Kích thước ảnh ${sz.label}`}
+                                      >
+                                        {sz.label}
+                                      </button>
+                                    ))}
+                                  </div>
+                                  <div className="inline-flex items-center gap-0.5 bg-slate-100 border border-slate-200 rounded-md p-0.5">
+                                    {[
+                                      { al: 'left' as const, label: 'Trái' },
+                                      { al: 'center' as const, label: 'Giữa' },
+                                      { al: 'right' as const, label: 'Phải' },
+                                    ].map((alOpt) => (
+                                      <button
+                                        key={alOpt.al}
+                                        data-testid={`qbank-preview-img-align-${q.id}-${alOpt.al}-btn`}
+                                        type="button"
+                                        onClick={() => onQuickEditQuestion(q.id, { imageAlign: alOpt.al })}
+                                        className={`px-1.5 py-0.2 rounded font-bold cursor-pointer ${
+                                          imgAlign === alOpt.al ? 'bg-[#008689] text-white' : 'text-slate-600 hover:bg-white'
+                                        }`}
+                                        title={`Căn lề ${alOpt.label}`}
+                                      >
+                                        {alOpt.label}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
                               )}
                             </div>
                           );
