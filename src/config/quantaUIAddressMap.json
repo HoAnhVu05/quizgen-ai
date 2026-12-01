@@ -4591,6 +4591,13 @@
       "selector": "[data-testid=\"review-filter-status-rejected-btn\"]",
       "file": "src/components/ReviewWorkspaceScreen.tsx"
     },
+    "review-filter-status-flagged-btn": {
+      "zone": "review.main",
+      "label": "Tab lọc các câu bị AI Critic hoặc Fallback gắn cờ cần rà soát",
+      "type": "button",
+      "selector": "[data-testid=\"review-filter-status-flagged-btn\"]",
+      "file": "src/components/ReviewWorkspaceScreen.tsx"
+    },
     "review-filter-bloom-select": {
       "zone": "review.main",
       "label": "Ô chọn lọc danh sách câu hỏi theo mức độ Bloom",

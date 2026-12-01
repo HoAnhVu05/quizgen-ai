@@ -16,6 +16,7 @@ import {
   GraduationCap,
   Layers,
   ShieldCheck,
+  AlertTriangle,
   BookMarked,
   HelpCircle,
   RotateCcw,
@@ -207,7 +208,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
   onSelectQuestion,
 }) => {
   const [selectedId, setSelectedId] = useState<string>(questions[0]?.id || '');
-  const [filterStatus, setFilterStatus] = useState<'all' | QuestionStatus>('all');
+  const [filterStatus, setFilterStatus] = useState<'all' | 'flagged' | QuestionStatus>('all');
   const [filterBloom, setFilterBloom] = useState<'all' | BloomLevel>('all');
   const [isEditing, setIsEditing] = useState(false);
 
@@ -259,6 +260,13 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
     pedagogicalPromptSnippet?: string;
     availableImagesCount?: number;
     imagesUsedCount?: number;
+    samplingMode?: string;
+    sampledChaptersCount?: number;
+    sampledChunksCount?: number;
+    criticEnabled?: boolean;
+    criticPassedCount?: number;
+    criticFlaggedCount?: number;
+    fallbackCount?: number;
     notices?: string[];
   } | null>(() => {
     try {
@@ -299,7 +307,12 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
   }, [isAttachPopoverOpen]);
 
   const filteredQuestions = questions.filter((q) => {
-    const matchStatus = filterStatus === 'all' || q.status === filterStatus;
+    const matchStatus =
+      filterStatus === 'all'
+        ? true
+        : filterStatus === 'flagged'
+        ? Boolean(q.isFallback || q.needsReview || q.criticStatus === 'warning' || q.criticStatus === 'fallback_warning')
+        : q.status === filterStatus;
     const matchBloom = filterBloom === 'all' || q.bloomLevel === filterBloom;
     return matchStatus && matchBloom;
   });
@@ -562,6 +575,10 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
       imageUrl: editHasImage ? editImageUrl : undefined,
       imageCaption: editHasImage ? editImageCaption : undefined,
       hasFormula,
+      isFallback: false,
+      needsReview: false,
+      criticStatus: 'pass',
+      criticNote: undefined,
     });
     try {
       localStorage.removeItem(`quizgen_draft_q_${activeQuestion.id}`);
@@ -597,6 +614,9 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
   };
 
   const pendingCount = questions.filter((q) => q.status === 'pending').length;
+  const flaggedCount = questions.filter(
+    (q) => q.isFallback || q.needsReview || q.criticStatus === 'warning' || q.criticStatus === 'fallback_warning'
+  ).length;
   const approvedCount = questions.filter(
     (q) => q.status === 'approved' || q.status === 'locked_for_exam'
   ).length;
@@ -722,6 +742,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
             <div className="flex flex-wrap items-center bg-slate-100 p-1 rounded-lg border border-slate-200">
               {[
                 { id: 'all', label: `Tất cả (${questions.length})` },
+                ...(flaggedCount > 0 ? [{ id: 'flagged', label: `Cần rà soát (${flaggedCount})` }] : []),
                 { id: 'pending', label: `Chờ kiểm tra (${pendingCount})` },
                 { id: 'approved', label: `Đã chốt (${approvedCount})` },
                 { id: 'rejected', label: `Đã loại (${rejectedCount})` },
@@ -781,9 +802,17 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
         </div>
       </div>
 
-      {/* Generation Audit Feedback Banner (Phản hồi tình trạng áp dụng chuyên gia, chỉ đạo & hình ảnh) */}
+      {/* Generation Audit Feedback Banner (Phản hồi tình trạng áp dụng chuyên gia, chỉ đạo, lấy mẫu & AI Critic) */}
       {genAudit && (
-        <div className="bg-teal-50/70 border border-teal-200 rounded-xl px-4 py-3 flex flex-wrap items-start justify-between gap-3 text-xs text-slate-700">
+        <div
+          className={`rounded-xl px-4 py-3 flex flex-wrap items-start justify-between gap-3 text-xs text-slate-700 border ${
+            (genAudit.fallbackCount ?? 0) > 0
+              ? 'bg-rose-50/80 border-rose-300'
+              : (genAudit.criticFlaggedCount ?? 0) > 0
+              ? 'bg-amber-50/80 border-amber-200'
+              : 'bg-teal-50/70 border-teal-200'
+          }`}
+        >
           <div className="space-y-1 flex-1 min-w-[240px]">
             <div className="flex flex-wrap items-center gap-2 font-bold text-[#006d70]">
               <Sparkles className="w-4 h-4 text-[#008689] shrink-0" />
@@ -794,6 +823,29 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
               <span className="px-2 py-0.5 rounded bg-white border border-teal-200 text-[11px] font-semibold">
                 Chuyên gia: {genAudit.effectiveDomain || genAudit.domainRequested || 'auto'}
               </span>
+              {typeof genAudit.sampledChunksCount === 'number' && genAudit.sampledChunksCount > 0 && (
+                <span className="px-2 py-0.5 rounded bg-white border border-slate-200 text-[11px] text-slate-700">
+                  {genAudit.samplingMode === 'stratified_uniform' ? 'Phủ đều chương' : 'RAG trọng tâm'}:{' '}
+                  {genAudit.sampledChunksCount} đoạn/{genAudit.sampledChaptersCount || 1} chương
+                </span>
+              )}
+              {typeof genAudit.criticPassedCount === 'number' && (
+                <span
+                  className={`px-2 py-0.5 rounded border text-[11px] font-semibold ${
+                    (genAudit.criticFlaggedCount ?? 0) > 0
+                      ? 'bg-amber-100 text-amber-800 border-amber-300'
+                      : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  }`}
+                >
+                  {genAudit.criticEnabled ? 'AI Critic' : 'Kiểm tra công thức'}: {genAudit.criticPassedCount} đạt
+                  {(genAudit.criticFlaggedCount ?? 0) > 0 ? ` • ${genAudit.criticFlaggedCount} cần xem` : ''}
+                </span>
+              )}
+              {(genAudit.fallbackCount ?? 0) > 0 && (
+                <span className="px-2 py-0.5 rounded bg-rose-600 text-white text-[11px] font-bold">
+                  {genAudit.fallbackCount} câu mẫu Fallback
+                </span>
+              )}
               {genAudit.pedagogicalPromptProvided && (
                 <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold">
                   Đã áp dụng chỉ đạo sư phạm riêng
@@ -804,7 +856,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
               </span>
             </div>
             {genAudit.notices && genAudit.notices.length > 0 && (
-              <ul className="text-[11px] text-amber-800 list-disc pl-5 space-y-0.5">
+              <ul className="text-[11px] text-rose-800 list-disc pl-5 space-y-0.5 font-medium">
                 {genAudit.notices.map((n, i) => (
                   <li key={i}>{n}</li>
                 ))}
@@ -857,7 +909,18 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                   <div className="mt-0.5">{badge.icon}</div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-1">
-                      <span className="text-xs font-bold text-slate-700">Câu {idx + 1}</span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs font-bold text-slate-700">Câu {idx + 1}</span>
+                        {(q.isFallback || q.criticStatus === 'fallback_warning') ? (
+                          <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-600 text-white">
+                            FALLBACK
+                          </span>
+                        ) : q.needsReview ? (
+                          <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300">
+                            Cần xem
+                          </span>
+                        ) : null}
+                      </div>
                       <span
                         className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${bloomCfg.bg} ${bloomCfg.color} ${bloomCfg.border}`}
                       >
@@ -944,6 +1007,33 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                 )}
               </div>
             </div>
+
+            {(activeQuestion.isFallback || activeQuestion.needsReview || activeQuestion.criticNote) && (
+              <div
+                className={`rounded-xl px-3.5 py-2.5 border text-xs flex items-start gap-2.5 ${
+                  activeQuestion.isFallback || activeQuestion.criticStatus === 'fallback_warning'
+                    ? 'bg-rose-50 border-rose-300 text-rose-900'
+                    : 'bg-amber-50 border-amber-300 text-amber-900'
+                }`}
+              >
+                <AlertTriangle
+                  className={`w-4 h-4 shrink-0 mt-0.5 ${
+                    activeQuestion.isFallback ? 'text-rose-600' : 'text-amber-600'
+                  }`}
+                />
+                <div className="space-y-0.5 flex-1">
+                  <div className="font-bold">
+                    {activeQuestion.isFallback
+                      ? 'CẢNH BÁO ĐỎ: Câu hỏi dùng mẫu dự phòng (AI lỗi phần này)'
+                      : 'Cần rà soát lại (AI Critic / Bộ kiểm tra công thức)'}
+                  </div>
+                  <p className="text-[11px] leading-relaxed">
+                    {activeQuestion.criticNote ||
+                      'Vui lòng kiểm tra lại đáp án, công thức và nội dung câu hỏi trước khi đưa vào đề thi.'}
+                  </p>
+                </div>
+              </div>
+            )}
 
             {/* Question Stem */}
             <div>

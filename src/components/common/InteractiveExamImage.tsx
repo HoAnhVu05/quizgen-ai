@@ -133,9 +133,9 @@ export const InteractiveExamImage: React.FC<InteractiveExamImageProps> = ({
             }`}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center gap-1 px-2 py-1 rounded-full bg-slate-900/90 text-white shadow-lg backdrop-blur-xs border border-white/10">
+            <div className="flex items-center gap-1 px-2 py-1 rounded-full bg-white/95 text-slate-700 shadow-md backdrop-blur-sm border border-slate-200/90">
             {/* Alignment Icon Buttons */}
-            <div className="flex items-center gap-0.5 pr-1 border-r border-white/15">
+            <div className="flex items-center gap-0.5 pr-1 border-r border-slate-200">
               {(
                 [
                   { val: 'left' as const, label: 'Căn trái', Icon: AlignLeft },
@@ -151,8 +151,8 @@ export const InteractiveExamImage: React.FC<InteractiveExamImageProps> = ({
                   title={label}
                   className={`p-1 rounded-full transition-colors cursor-pointer ${
                     align === val
-                      ? 'bg-[#008689] text-white'
-                      : 'text-slate-300 hover:text-white hover:bg-white/15'
+                      ? 'bg-teal-50 text-[#008689] ring-1 ring-teal-200'
+                      : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5" />
@@ -175,9 +175,9 @@ export const InteractiveExamImage: React.FC<InteractiveExamImageProps> = ({
                   onChangeLayout?.({ imageWidthPct: val });
                 }}
                 aria-label="Kích thước ảnh (%)"
-                className="w-20 h-1 bg-slate-600 rounded-lg appearance-none cursor-pointer accent-teal-400"
+                className="w-20 h-1 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#008689]"
               />
-              <span className="text-[10px] font-bold tabular-nums w-8 text-center text-teal-300">
+              <span className="text-[10px] font-bold tabular-nums w-8 text-center text-[#008689]">
                 {activeWidth}%
               </span>
               {activeWidth !== 60 && (
@@ -186,7 +186,7 @@ export const InteractiveExamImage: React.FC<InteractiveExamImageProps> = ({
                   type="button"
                   onClick={() => onChangeLayout?.({ imageWidthPct: 60, imageAlign: 'center' })}
                   title="Đặt lại mặc định (60%, giữa)"
-                  className="p-0.5 rounded-full text-slate-300 hover:text-white hover:bg-white/15 cursor-pointer"
+                  className="p-0.5 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
                 >
                   <RotateCcw className="w-3 h-3" />
                 </button>
@@ -199,7 +199,7 @@ export const InteractiveExamImage: React.FC<InteractiveExamImageProps> = ({
                 type="button"
                 onClick={onZoom}
                 title="Phóng to xem chi tiết"
-                className="pl-1 border-l border-white/15 p-1 rounded-full text-slate-300 hover:text-white hover:bg-white/15 cursor-pointer"
+                className="pl-1 border-l border-slate-200 p-1 rounded-full text-slate-500 hover:text-[#008689] hover:bg-teal-50 cursor-pointer"
               >
                 <Maximize2 className="w-3.5 h-3.5" />
               </button>
@@ -229,7 +229,7 @@ export const InteractiveExamImage: React.FC<InteractiveExamImageProps> = ({
 
         {/* Live Percentage Pill While Dragging */}
         {isDragging && (
-          <div className="no-print print:hidden absolute bottom-2 right-2 px-2 py-0.5 rounded-md bg-slate-900/85 text-white text-[11px] font-bold tabular-nums shadow-sm pointer-events-none">
+          <div className="no-print print:hidden absolute bottom-2 right-2 px-2 py-0.5 rounded-md bg-white/95 text-[#008689] border border-teal-200 text-[11px] font-bold tabular-nums shadow-sm pointer-events-none">
             {activeWidth}%
           </div>
         )}

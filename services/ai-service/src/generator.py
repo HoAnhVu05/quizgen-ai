@@ -50,8 +50,18 @@ except Exception:
 
 try:
     from .prompts import BLOOM_SYSTEM_PROMPT, get_domain_system_prompt, detect_textbook_language
+    from .quality_guard import (
+        build_batch_context_slices,
+        format_chunks_context,
+        run_ai_critic_pass,
+    )
 except ImportError:
     from src.prompts import BLOOM_SYSTEM_PROMPT, get_domain_system_prompt, detect_textbook_language
+    from src.quality_guard import (
+        build_batch_context_slices,
+        format_chunks_context,
+        run_ai_critic_pass,
+    )
 
 
 class QuestionGenerator:
@@ -63,6 +73,7 @@ class QuestionGenerator:
         self.api_key = self.api_keys[0] if self.api_keys else ""
         self.model = None
         self.model_name = "gemini-2.5-flash"
+        self.last_critic_audit: Dict[str, Any] = {}
         self._init_model()
 
     def _get_active_key(self) -> str:
@@ -471,6 +482,17 @@ class QuestionGenerator:
                     "sectionId": sec_id,
                     "sectionTitle": sec_title
                 })
+        for item in results:
+            item["isFallback"] = True
+            item["is_fallback"] = True
+            item["needsReview"] = True
+            item["needs_review"] = True
+            item["criticStatus"] = "fallback_warning"
+            item["critic_status"] = "fallback_warning"
+            item["criticNote"] = "Phần này dùng mẫu dự phòng vì AI gặp lỗi kết nối/quota — Cần giảng viên biên tập hoặc sinh lại."
+            item["critic_note"] = item["criticNote"]
+            item["confidenceScore"] = 0
+            item["confidence_score"] = 0
         return results
 
     @staticmethod
@@ -589,6 +611,12 @@ class QuestionGenerator:
         )
 
         all_raw_blueprint_questions: List[Dict[str, Any]] = []
+        active_sections = [s for s in sections if int(s.get("totalQuestions") or s.get("total_questions") or 0) > 0]
+        section_contexts = build_batch_context_slices(
+            chunks, max(1, len(active_sections)), max_chars_per_batch=14000
+        )
+        active_sec_ptr = 0
+        ai_sections_ok = 0
 
         for s_idx, sec in enumerate(sections):
             q_type = sec.get("questionType") or sec.get("question_type") or "SINGLE_CHOICE"
@@ -607,6 +635,9 @@ class QuestionGenerator:
 
             if count <= 0:
                 continue
+
+            sec_context_window = section_contexts[active_sec_ptr % len(section_contexts)]
+            active_sec_ptr += 1
 
             if q_type == "TRUE_FALSE_GROUP":
                 type_spec = f"""
@@ -691,10 +722,10 @@ LOẠI CÂU HỎI: TRẮC NGHIỆM ĐƠN (4 LỰA CHỌN CHỌN 1 ĐÁP ÁN ĐÚ
                 bloom_parts_desc.append(f"- Phân tích: {sec_bloom_counts['phanTich']} câu")
             sec_bloom_spec = "\n".join(bloom_parts_desc) if bloom_parts_desc else f"- Phân bổ hợp lý cho {count} câu"
 
-            def _build_sec_prompt(batch_count: int, batch_bloom_spec: str) -> str:
+            def _build_sec_prompt(batch_count: int, batch_bloom_spec: str, ctx_override: Optional[str] = None) -> str:
                 return f"""
 NGỮ CẢNH HỌC LIỆU TỪ TÀI LIỆU '{textbook_name}':
-{context_str[:12000]}
+{ctx_override or sec_context_window}
 {images_prompt_desc}
 {guidance_text}
 
@@ -726,8 +757,11 @@ YÊU CẦU SỐ LƯỢNG NGHIÊM NGẶT:
                         rem -= take
 
                     sem_bp = asyncio.Semaphore(3)
+                    batch_ctx_slices = build_batch_context_slices(
+                        chunks, len(batch_slices), max_chars_per_batch=14000
+                    )
 
-                    async def _run_bp_slice(s_cnt: int) -> List[Dict[str, Any]]:
+                    async def _run_bp_slice(b_idx: int, s_cnt: int) -> List[Dict[str, Any]]:
                         sl_bloom = self._allocate_bloom_counts(s_cnt, sec_ratios)
                         sl_desc = "\n".join(
                             f"- {lbl}: {sl_bloom[k]} câu"
@@ -739,7 +773,10 @@ YÊU CẦU SỐ LƯỢNG NGHIÊM NGẶT:
                             ]
                             if sl_bloom[k] > 0
                         )
-                        p_parts: List[Any] = [effective_system_prompt, _build_sec_prompt(s_cnt, sl_desc)]
+                        p_parts: List[Any] = [
+                            effective_system_prompt,
+                            _build_sec_prompt(s_cnt, sl_desc, ctx_override=batch_ctx_slices[b_idx]),
+                        ]
                         if loaded_pil_images:
                             p_parts.extend(loaded_pil_images)
                         async with sem_bp:
@@ -753,7 +790,7 @@ YÊU CẦU SỐ LƯỢNG NGHIÊM NGẶT:
                         return qs[:s_cnt] if isinstance(qs, list) else []
 
                     try:
-                        sl_results = await asyncio.gather(*[_run_bp_slice(c_sl) for c_sl in batch_slices], return_exceptions=True)
+                        sl_results = await asyncio.gather(*[_run_bp_slice(b_i, c_sl) for b_i, c_sl in enumerate(batch_slices)], return_exceptions=True)
                         for res in sl_results:
                             if isinstance(res, list):
                                 sec_questions.extend(res)
@@ -776,7 +813,9 @@ YÊU CẦU SỐ LƯỢNG NGHIÊM NGẶT:
                     except Exception as call_err:
                         print(f"[AI-SERVICE] Gọi Gemini cho phần {sec_title}: {call_err}, dùng fallback...")
 
-            if not sec_questions:
+            if sec_questions:
+                ai_sections_ok += 1
+            else:
                 sec_questions = self._generate_blueprint_fallback_section(
                     q_type=q_type,
                     count=count,
@@ -807,7 +846,13 @@ YÊU CẦU SỐ LƯỢNG NGHIÊM NGẶT:
 
             all_raw_blueprint_questions.extend(sec_questions)
 
-        return self._normalize_questions(
+        if ai_sections_ok == 0 and all_raw_blueprint_questions:
+            raise RuntimeError(
+                "Mô hình Gemini AI không phản hồi hoặc quá tải ở toàn bộ các phần trong cấu trúc đề. "
+                "Hệ thống từ chối chèn câu hỏi mẫu giả — vui lòng thử sinh lại sau giây lát."
+            )
+
+        normalized_bp = self._normalize_questions(
             raw_list=all_raw_blueprint_questions,
             chunks=chunks,
             document_id=document_id,
@@ -817,6 +862,14 @@ YÊU CẦU SỐ LƯỢNG NGHIÊM NGẶT:
             expected_total=len(all_raw_blueprint_questions),
             is_blueprint=True
         )
+        verified_bp, critic_audit = await run_ai_critic_pass(
+            normalized_bp,
+            generate_fn=self._generate_with_fallback,
+            parse_json_fn=self._parse_json_safely,
+        )
+        critic_audit["fallbackCount"] = sum(1 for q in verified_bp if q.get("isFallback"))
+        self.last_critic_audit = critic_audit
+        return verified_bp
 
     async def generate_questions_from_context(
         self,
@@ -953,10 +1006,10 @@ Hãy vận dụng chỉ đạo trên để định hướng chủ đề câu h�
         )
 
         # Helper tạo prompt cho từng slice/batch
-        def _build_batch_prompt(matrix_desc: str, target_count: int) -> str:
+        def _build_batch_prompt(matrix_desc: str, target_count: int, ctx_override: Optional[str] = None) -> str:
             return f"""
 NGỮ CẢNH HỌC LIỆU TỪ TÀI LIỆU '{textbook_name}':
-{context_str}
+{ctx_override or format_chunks_context(chunks, max_chars=18000)}
 {images_prompt_desc}
 {guidance_text}
 
@@ -996,9 +1049,12 @@ LƯU Ý QUAN TRỌNG:
             _add_sub_tasks("Phân tích", req_phan_tich)
 
             sub_sem = asyncio.Semaphore(4)
+            std_ctx_slices = build_batch_context_slices(
+                chunks, len(sub_tasks_matrix), max_chars_per_batch=14000
+            )
 
-            async def _run_sub_batch(matrix_desc: str, target_count: int) -> List[Dict[str, Any]]:
-                b_prompt = _build_batch_prompt(matrix_desc, target_count)
+            async def _run_sub_batch(b_idx: int, matrix_desc: str, target_count: int) -> List[Dict[str, Any]]:
+                b_prompt = _build_batch_prompt(matrix_desc, target_count, ctx_override=std_ctx_slices[b_idx])
                 b_parts: List[Any] = [effective_system_prompt, b_prompt]
                 if loaded_pil_images:
                     b_parts.extend(loaded_pil_images)
@@ -1015,13 +1071,13 @@ LƯU Ý QUAN TRỌNG:
                 return batch_qs
 
             try:
-                batch_results = await asyncio.gather(*[_run_sub_batch(m, cnt) for m, cnt in sub_tasks_matrix], return_exceptions=True)
+                batch_results = await asyncio.gather(*[_run_sub_batch(i_b, m, cnt) for i_b, (m, cnt) in enumerate(sub_tasks_matrix)], return_exceptions=True)
                 gathered_questions = []
                 for res in batch_results:
                     if isinstance(res, list):
                         gathered_questions.extend(res)
                 if gathered_questions:
-                    return self._normalize_questions(
+                    normalized_std = self._normalize_questions(
                         gathered_questions,
                         chunks,
                         document_id,
@@ -1031,6 +1087,14 @@ LƯU Ý QUAN TRỌNG:
                         expected_total=total_questions,
                         bloom_matrix=target_matrix_clean
                     )
+                    verified_std, critic_audit = await run_ai_critic_pass(
+                        normalized_std,
+                        generate_fn=self._generate_with_fallback,
+                        parse_json_fn=self._parse_json_safely,
+                    )
+                    critic_audit["fallbackCount"] = sum(1 for q in verified_std if q.get("isFallback"))
+                    self.last_critic_audit = critic_audit
+                    return verified_std
             except Exception as e:
                 print(f"[AI GENERATOR] Warning in parallel batch: {e}, falling back to single batch.")
 
@@ -1056,7 +1120,7 @@ LƯU Ý QUAN TRỌNG:
             if not raw_questions:
                 raise RuntimeError("Mô hình AI phản hồi rỗng hoặc không có câu hỏi hợp lệ trong JSON.")
 
-            return self._normalize_questions(
+            normalized_single = self._normalize_questions(
                 raw_questions,
                 chunks,
                 document_id,
@@ -1066,6 +1130,14 @@ LƯU Ý QUAN TRỌNG:
                 expected_total=total_questions,
                 bloom_matrix=target_matrix_clean
             )
+            verified_single, critic_audit = await run_ai_critic_pass(
+                normalized_single,
+                generate_fn=self._generate_with_fallback,
+                parse_json_fn=self._parse_json_safely,
+            )
+            critic_audit["fallbackCount"] = sum(1 for q in verified_single if q.get("isFallback"))
+            self.last_critic_audit = critic_audit
+            return verified_single
         except Exception as exc:
             raise RuntimeError(f"Lỗi khi gọi mô hình Gemini AI: {str(exc)}")
 
@@ -1462,8 +1534,16 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
                 "correctAnswerId": correct_id,
                 "correct_answer_id": correct_id,
                 "explanation": q.get("explanation", "Căn cứ theo nội dung tài liệu trích xuất."),
-                "confidenceScore": conf,
-                "confidence_score": conf,
+                "confidenceScore": 0 if (q.get("isFallback") or q.get("is_fallback")) else conf,
+                "confidence_score": 0 if (q.get("isFallback") or q.get("is_fallback")) else conf,
+                "isFallback": bool(q.get("isFallback") or q.get("is_fallback")),
+                "is_fallback": bool(q.get("isFallback") or q.get("is_fallback")),
+                "needsReview": bool(q.get("needsReview") or q.get("needs_review") or q.get("isFallback") or q.get("is_fallback")),
+                "needs_review": bool(q.get("needsReview") or q.get("needs_review") or q.get("isFallback") or q.get("is_fallback")),
+                "criticStatus": q.get("criticStatus") or q.get("critic_status"),
+                "critic_status": q.get("criticStatus") or q.get("critic_status"),
+                "criticNote": q.get("criticNote") or q.get("critic_note"),
+                "critic_note": q.get("criticNote") or q.get("critic_note"),
                 "status": "pending",
                 "createdAt": datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
             }

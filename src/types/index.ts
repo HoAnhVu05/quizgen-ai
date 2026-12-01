@@ -186,6 +186,10 @@ export interface Question {
     step: string;
     score: number;
   }[]; // Cho ESSAY (Thang điểm từng bước)
+  isFallback?: boolean;
+  needsReview?: boolean;
+  criticStatus?: 'pass' | 'warning' | 'fallback_warning' | string;
+  criticNote?: string;
 }
 
 export * from './examBlueprint';

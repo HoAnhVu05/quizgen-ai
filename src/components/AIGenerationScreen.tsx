@@ -231,6 +231,10 @@ const normalizeGeneratedQuestion = (
     matchingPairs,
     sampleAnswer: raw.sampleAnswer ?? raw.sample_answer,
     essayRubric,
+    isFallback: Boolean(raw.isFallback ?? raw.is_fallback),
+    needsReview: Boolean(raw.needsReview ?? raw.needs_review ?? raw.isFallback ?? raw.is_fallback),
+    criticStatus: raw.criticStatus ?? raw.critic_status,
+    criticNote: raw.criticNote ?? raw.critic_note,
   };
 };
 
@@ -1422,11 +1426,23 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
 
       setTimeout(() => {
         setIsGenerating(false);
-        onShowToast(
-          'success',
-          'Sinh câu hỏi AI hoàn tất!',
-          `Đã khởi tạo thành công ${mappedQuestions.length} câu hỏi thật từ Quanta AI. Đang chuyển sang Không gian Kiểm duyệt...`
-        );
+        const fbCnt = Number(data?.generationAudit?.fallbackCount || 0);
+        const flagCnt = Number(data?.generationAudit?.criticFlaggedCount || 0);
+        if (fbCnt > 0 || flagCnt > 0) {
+          onShowToast(
+            'warning',
+            `Đã sinh ${mappedQuestions.length} câu — Có ${flagCnt} câu cần rà soát`,
+            fbCnt > 0
+              ? `Phát hiện ${fbCnt} câu mẫu Fallback và ${Math.max(0, flagCnt - fbCnt)} câu cần kiểm tra lại ở Bước 3.`
+              : `AI Critic & Bộ kiểm tra độc lập gắn cờ ${flagCnt} câu nên xem kỹ ở Bước 3 trước khi xuất đề.`
+          );
+        } else {
+          onShowToast(
+            'success',
+            'Sinh câu hỏi AI hoàn tất!',
+            `Đã khởi tạo & kiểm tra xong ${mappedQuestions.length} câu hỏi từ Quanta AI. Đang chuyển sang Không gian Kiểm duyệt...`
+          );
+        }
         if (selectedBook) {
           apiClient.post(`/documents/${selectedBook}/increment-usage`).catch(() => {});
         }

@@ -46,6 +46,7 @@ from .models import (
 )
 from .generator import QuestionGenerator
 from .prompts import detect_domain, DOMAIN_PROMPT_MAP
+from .quality_guard import is_valid_academic_chunk, sample_chunks_uniformly
 from .cache import cache
 from .auth import get_current_user_id, get_optional_user_id
 from .copilot_media import (
@@ -178,9 +179,18 @@ async def generate_questions(
     primary_chapter = req.chapters[0] if req.chapters else "Nội dung trích xuất"
     retrieved_chunks = []
 
-    # [SCRUM-145] Thu thập đoạn trích (chunks) từ tất cả tài liệu đã chọn (Multi-Document Retrieval)
-    for d_id in (document_ids or [document_id]):
-        d_chunks = []
+    # [SCRUM-145] Thu thập đoạn trích (chunks) từ tất cả tài liệu đã chọn (Multi-Document + Stratified Sampling)
+    rag_top_k = 20 if total_req > 25 else max(10, min(18, total_req))
+    sampling_meta: Dict[str, Any] = {
+        "samplingMode": "hybrid_rag",
+        "sampledChaptersCount": len(req.chapters or []),
+        "sampledChunksCount": 0,
+    }
+    target_docs = document_ids or [document_id]
+    per_doc_quota = max(12, total_req // max(1, len(target_docs)))
+
+    for d_id in target_docs:
+        rag_chunks: List[Dict[str, Any]] = []
         try:
             async with httpx.AsyncClient(timeout=10.0) as client:
                 res = await client.post(
@@ -189,27 +199,39 @@ async def generate_questions(
                         "query": query_text,
                         "document_id": d_id,
                         "chapters": req.chapters,
-                        "top_k": 10
+                        "top_k": rag_top_k
                     }
                 )
                 if res.status_code == 200:
-                    d_chunks = res.json().get("chunks", [])
+                    rag_chunks = res.json().get("chunks", [])
         except Exception as e:
             print(f"[AI-SERVICE] Cảnh báo kết nối RAG Service cho {d_id}: {e}")
 
-        if not d_chunks:
+        doc_all_chunks: List[Dict[str, Any]] = []
+        if total_req > 25 or not rag_chunks:
             try:
-                async with httpx.AsyncClient(timeout=5.0) as client:
-                    c_res = await client.get(f"{DOCUMENT_SERVICE_URL}/documents/{d_id}/chunks?limit=50")
+                async with httpx.AsyncClient(timeout=6.0) as client:
+                    c_res = await client.get(f"{DOCUMENT_SERVICE_URL}/documents/{d_id}/chunks?limit=500")
                     if c_res.status_code == 200:
-                        raw_chunks = c_res.json().get("chunks", [])
-                        if req.chapters:
-                            matched = [c for c in raw_chunks if any(ch.lower() in (c.get("chapter") or "").lower() for ch in req.chapters)]
-                            d_chunks = matched if matched else raw_chunks
-                        else:
-                            d_chunks = raw_chunks
+                        doc_all_chunks = c_res.json().get("chunks", [])
             except Exception as e:
                 print(f"[AI-SERVICE] Cảnh báo kết nối Document Service cho {d_id}: {e}")
+
+        if doc_all_chunks:
+            sampled_doc_chunks, doc_sampling_meta = sample_chunks_uniformly(
+                all_doc_chunks=doc_all_chunks,
+                selected_chapters=req.chapters or [],
+                total_questions=per_doc_quota,
+                rag_chunks=rag_chunks,
+            )
+            d_chunks = sampled_doc_chunks
+            sampling_meta["samplingMode"] = doc_sampling_meta.get("samplingMode", sampling_meta["samplingMode"])
+            sampling_meta["sampledChaptersCount"] = max(
+                sampling_meta["sampledChaptersCount"],
+                int(doc_sampling_meta.get("sampledChaptersCount") or 0),
+            )
+        else:
+            d_chunks = rag_chunks
 
         if d_chunks:
             retrieved_chunks.extend(d_chunks)
@@ -218,11 +240,11 @@ async def generate_questions(
     if retrieved_chunks:
         valid_academic_chunks = [
             c for c in retrieved_chunks
-            if not re.search(r"\.{5,}", c.get("text") or c.get("text_snippet") or "")
-            and not re.search(r"^\s*MỤC\s*LỤC\b", c.get("text") or c.get("text_snippet") or "", re.IGNORECASE)
+            if is_valid_academic_chunk(c)
         ]
         if valid_academic_chunks:
             retrieved_chunks = valid_academic_chunks
+    sampling_meta["sampledChunksCount"] = len(retrieved_chunks)
 
     if not retrieved_chunks:
         job.status = "failed"
@@ -299,12 +321,21 @@ async def generate_questions(
                 if isinstance(im, dict) and (im.get("url") or im.get("image_url") or im.get("id")):
                     available_imgs_set.add(str(im.get("url") or im.get("image_url") or im.get("id")))
 
+        critic_audit = getattr(generator, "last_critic_audit", None) or {}
+        fallback_count = int(critic_audit.get("fallbackCount") or sum(1 for q in questions if q.get("isFallback")))
+        critic_flagged = int(critic_audit.get("criticFlaggedCount") or sum(1 for q in questions if q.get("needsReview")))
+        critic_passed = int(critic_audit.get("criticPassedCount") or max(0, len(questions) - critic_flagged))
+
         images_used_count = sum(1 for q in questions if q.get("hasImage") or q.get("imageUrl"))
         notices: List[str] = []
         if pedagogical_txt and any(k in pedagogical_txt.lower() for k in ("hình", "sơ đồ", "đồ thị", "biểu đồ", "ảnh")) and len(available_imgs_set) == 0:
             notices.append("Chương/tài liệu đã chọn không có hình vẽ bóc tách nên câu hỏi được sinh hoàn toàn từ nội dung chữ.")
         if total_req > 0 and len(questions) < total_req:
             notices.append(f"Số câu thực sinh ({len(questions)}) thấp hơn mức yêu cầu ({total_req}) do giới hạn ngữ cảnh.")
+        if fallback_count > 0:
+            notices.append(f"CẢNH BÁO ĐỎ: Có {fallback_count} câu dùng mẫu dự phòng vì AI quá tải/lỗi ở phần tương ứng — đã gắn cờ đỏ để thầy/cô sửa hoặc sinh lại ở Bước 3.")
+        if critic_flagged > fallback_count:
+            notices.append(f"AI Critic & Bộ kiểm tra độc lập gắn cờ {critic_flagged - fallback_count} câu cần rà lại đáp án/LaTeX trước khi chốt.")
 
         return {
             "success": True,
@@ -323,6 +354,13 @@ async def generate_questions(
                 "pedagogicalPromptSnippet": pedagogical_txt[:120],
                 "availableImagesCount": len(available_imgs_set),
                 "imagesUsedCount": images_used_count,
+                "samplingMode": sampling_meta.get("samplingMode"),
+                "sampledChaptersCount": sampling_meta.get("sampledChaptersCount"),
+                "sampledChunksCount": sampling_meta.get("sampledChunksCount"),
+                "criticEnabled": bool(critic_audit.get("criticEnabled")),
+                "criticPassedCount": critic_passed,
+                "criticFlaggedCount": critic_flagged,
+                "fallbackCount": fallback_count,
                 "notices": notices,
             },
             "rateLimit": {
