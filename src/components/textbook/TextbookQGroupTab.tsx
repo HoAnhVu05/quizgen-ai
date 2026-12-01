@@ -74,6 +74,7 @@ export const TextbookQGroupTab: React.FC<TextbookQGroupTabProps> = ({
 
         <div className="flex items-center gap-2 shrink-0 flex-wrap">
           <button
+            data-testid="tbqgroup-header-new-direct-btn"
             type="button"
             onClick={onOpenNewDirectModal}
             className="px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold border border-indigo-200 transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs"
@@ -82,6 +83,7 @@ export const TextbookQGroupTab: React.FC<TextbookQGroupTabProps> = ({
             <span>+ Nhắn Riêng 1-1</span>
           </button>
           <button
+            data-testid="tbqgroup-header-join-btn"
             type="button"
             onClick={onOpenJoinGroupModal}
             className="px-3 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-bold border border-slate-200 transition-all cursor-pointer flex items-center gap-1.5"
@@ -90,6 +92,7 @@ export const TextbookQGroupTab: React.FC<TextbookQGroupTabProps> = ({
             <span>Nhập Mã Nhóm</span>
           </button>
           <button
+            data-testid="tbqgroup-header-create-btn"
             type="button"
             onClick={onOpenCreateGroupModal}
             className="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-xs transition-all cursor-pointer flex items-center gap-1.5"
@@ -135,6 +138,7 @@ export const TextbookQGroupTab: React.FC<TextbookQGroupTabProps> = ({
                 </div>
                 <div className="pt-2 border-t border-slate-100 flex items-center gap-2">
                   <button
+                    data-testid={`tbqgroup-inv-decline-btn-${inv.id}`}
                     type="button"
                     onClick={() => onDeclineInvitation(inv.id)}
                     className="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 font-bold text-xs transition-colors cursor-pointer"
@@ -142,6 +146,7 @@ export const TextbookQGroupTab: React.FC<TextbookQGroupTabProps> = ({
                     Từ Chối
                   </button>
                   <button
+                    data-testid={`tbqgroup-inv-accept-btn-${inv.id}`}
                     type="button"
                     onClick={() => onAcceptInvitation(inv)}
                     className="flex-1 px-3 py-1.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white font-bold text-xs shadow-xs transition-all cursor-pointer flex items-center justify-center gap-1.5"

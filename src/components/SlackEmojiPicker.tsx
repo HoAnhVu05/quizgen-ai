@@ -477,6 +477,7 @@ export const SlackEmojiPicker: React.FC<SlackEmojiPickerProps> = ({ onSelect, on
         <div className="relative flex items-center">
           <Search className="w-4 h-4 text-slate-400 absolute left-2.5 pointer-events-none" />
           <input
+            data-testid="emoji-picker-search-input"
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -486,6 +487,7 @@ export const SlackEmojiPicker: React.FC<SlackEmojiPickerProps> = ({ onSelect, on
           />
           {search && (
             <button
+              data-testid="emoji-picker-clear-search-btn"
               type="button"
               onClick={() => setSearch('')}
               className="absolute right-2 p-0.5 rounded-full hover:bg-slate-200 text-slate-400 hover:text-slate-700"
@@ -500,6 +502,7 @@ export const SlackEmojiPicker: React.FC<SlackEmojiPickerProps> = ({ onSelect, on
       {!searchResults && (
         <div className="flex items-center justify-between px-2 py-1.5 border-b border-slate-100 bg-white overflow-x-auto no-scrollbar gap-1">
           <button
+            data-testid="emoji-picker-cat-frequently-btn"
             type="button"
             onClick={() => setActiveCategory('frequently')}
             className={`p-1.5 rounded-lg transition-colors cursor-pointer shrink-0 ${
@@ -516,6 +519,7 @@ export const SlackEmojiPicker: React.FC<SlackEmojiPickerProps> = ({ onSelect, on
             const isActive = activeCategory === cat.id;
             return (
               <button
+                data-testid={`emoji-picker-cat-${cat.id}-btn`}
                 key={cat.id}
                 type="button"
                 onClick={() => setActiveCategory(cat.id)}
@@ -548,6 +552,7 @@ export const SlackEmojiPicker: React.FC<SlackEmojiPickerProps> = ({ onSelect, on
               <div className="grid grid-cols-8 sm:grid-cols-9 gap-1">
                 {searchResults.map((item, idx) => (
                   <button
+                    data-testid={`emoji-picker-search-item-${idx}`}
                     key={idx}
                     type="button"
                     onClick={() => handlePick(item.emoji)}
@@ -569,6 +574,7 @@ export const SlackEmojiPicker: React.FC<SlackEmojiPickerProps> = ({ onSelect, on
             <div className="grid grid-cols-8 sm:grid-cols-9 gap-1">
               {frequentEmojis.map((emoji, idx) => (
                 <button
+                  data-testid={`emoji-picker-frequent-item-${idx}`}
                   key={idx}
                   type="button"
                   onClick={() => handlePick(emoji)}
@@ -588,6 +594,7 @@ export const SlackEmojiPicker: React.FC<SlackEmojiPickerProps> = ({ onSelect, on
               <div className="grid grid-cols-8 sm:grid-cols-9 gap-1">
                 {EMOJI_CATEGORIES[0].emojis.slice(0, 36).map((item, idx) => (
                   <button
+                    data-testid={`emoji-picker-smileys-item-${idx}`}
                     key={idx}
                     type="button"
                     onClick={() => handlePick(item.emoji)}
@@ -612,6 +619,7 @@ export const SlackEmojiPicker: React.FC<SlackEmojiPickerProps> = ({ onSelect, on
                 <div className="grid grid-cols-8 sm:grid-cols-9 gap-1">
                   {cat.emojis.map((item, idx) => (
                     <button
+                      data-testid={`emoji-picker-cat-${cat.id}-item-${idx}`}
                       key={idx}
                       type="button"
                       onClick={() => handlePick(item.emoji)}

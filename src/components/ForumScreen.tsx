@@ -544,6 +544,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
             <div className="relative flex-1 max-w-[200px] sm:max-w-xs">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
               <input
+                data-testid="forum-search-input"
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -552,6 +553,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
               />
               {searchQuery && (
                 <button
+                  data-testid="forum-search-clear-btn"
                   type="button"
                   onClick={() => setSearchQuery('')}
                   className="absolute right-2 top-1.5 text-slate-400 hover:text-slate-600 cursor-pointer"
@@ -579,6 +581,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
         {/* Categories Bar & Filter Chips */}
         <div className="flex items-center gap-1.5 overflow-x-auto pt-1.5 mt-1.5 border-t border-slate-100 max-w-5xl mx-auto w-full text-xs scrollbar-none whitespace-nowrap">
           <button
+            data-testid="forum-category-all-btn"
             type="button"
             onClick={() => setSelectedCategory('all')}
             className={`px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-md text-xs font-semibold transition-all cursor-pointer shrink-0 ${
@@ -592,6 +595,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
           </button>
 
           <button
+            data-testid="forum-category-exam-btn"
             type="button"
             onClick={() => setSelectedCategory('exam')}
             className={`px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-md text-xs font-medium transition-all flex items-center gap-1 cursor-pointer shrink-0 ${
@@ -606,6 +610,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
           </button>
 
           <button
+            data-testid="forum-category-qa-btn"
             type="button"
             onClick={() => setSelectedCategory('qa')}
             className={`px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-md text-xs font-medium transition-all flex items-center gap-1 cursor-pointer shrink-0 ${
@@ -620,6 +625,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
           </button>
 
           <button
+            data-testid="forum-category-textbook-btn"
             type="button"
             onClick={() => setSelectedCategory('textbook')}
             className={`px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-md text-xs font-medium transition-all flex items-center gap-1 cursor-pointer shrink-0 ${
@@ -750,6 +756,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
             </p>
             <div className="flex justify-end items-center gap-2 pt-2">
               <button
+                data-testid="forum-confirm-cancel-btn"
                 type="button"
                 onClick={() => setDeleteConfirmPostId(null)}
                 className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"

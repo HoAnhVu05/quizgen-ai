@@ -317,6 +317,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
               <div>
                 <div className="flex items-center justify-between px-3 py-1 text-slate-500 hover:text-slate-800 select-none">
                   <button
+                    data-testid="qgroup-sidebar-toggle-channels-btn"
                     type="button"
                     onClick={() => setIsChannelsOpen((prev) => !prev)}
                     className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
@@ -330,6 +331,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
                     <span>Kênh chuyên môn ({channelGroups.length})</span>
                   </button>
                   <button
+                    data-testid="qgroup-sidebar-create-channel-btn"
                     type="button"
                     onClick={onOpenCreateGroup}
                     className="w-5 h-5 rounded hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center cursor-pointer transition-colors"
@@ -350,6 +352,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
               <div className="pt-2 border-t border-slate-200/60">
                 <div className="flex items-center justify-between px-3 py-1 text-slate-500 hover:text-slate-800 select-none">
                   <button
+                    data-testid="qgroup-sidebar-toggle-dms-btn"
                     type="button"
                     onClick={() => setIsDmsOpen((prev) => !prev)}
                     className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
@@ -363,6 +366,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
                     <span>Tin nhắn trực tiếp ({directGroups.length})</span>
                   </button>
                   <button
+                    data-testid="qgroup-sidebar-add-dm-btn"
                     type="button"
                     onClick={onOpenAddFriend}
                     className="w-5 h-5 rounded hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center cursor-pointer transition-colors"
@@ -387,6 +391,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
                 <div className="pt-2 border-t border-slate-200/60">
                   <div className="flex items-center justify-between px-3 py-1 text-slate-500 hover:text-slate-800 select-none">
                     <button
+                      data-testid="qgroup-sidebar-toggle-hidden-btn"
                       type="button"
                       onClick={() => setIsHiddenOpen((prev) => !prev)}
                       className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
@@ -408,6 +413,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
                         return (
                           <div
                             key={g.id}
+                            data-group-id={g.id}
                             className="flex items-center justify-between p-2 rounded-lg bg-white border border-slate-200 hover:border-slate-300 text-xs shadow-2xs"
                           >
                             <div
@@ -422,6 +428,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
                               </p>
                             </div>
                             <button
+                              data-testid={`qgroup-unhide-group-btn-${g.id}`}
                               type="button"
                               onClick={() => onUnhideGroup && onUnhideGroup(g.id)}
                               className="px-2 py-1 rounded bg-teal-50 hover:bg-teal-100 text-[#008689] font-semibold text-[10px] flex items-center gap-1 cursor-pointer shrink-0 border border-teal-200/60"

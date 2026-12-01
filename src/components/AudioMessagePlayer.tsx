@@ -179,6 +179,7 @@ export const AudioMessagePlayer: React.FC<AudioMessagePlayerProps> = ({ attachme
       <div className="flex items-center gap-3">
         {/* Play/Pause circular button */}
         <button
+          data-testid="audio-player-toggle-btn"
           type="button"
           onClick={togglePlay}
           className="w-10 h-10 rounded-full bg-teal-600 hover:bg-teal-700 active:scale-95 text-white flex items-center justify-center shrink-0 shadow-xs cursor-pointer transition-all"
@@ -221,6 +222,7 @@ export const AudioMessagePlayer: React.FC<AudioMessagePlayerProps> = ({ attachme
               })}
             </div>
             <input
+              data-testid="audio-player-seek-input"
               type="range"
               min={0}
               max={duration || 1}
@@ -235,6 +237,7 @@ export const AudioMessagePlayer: React.FC<AudioMessagePlayerProps> = ({ attachme
         {/* Speed toggle and download */}
         <div className="flex flex-col items-center gap-1 shrink-0">
           <button
+            data-testid="audio-player-speed-btn"
             type="button"
             onClick={toggleSpeed}
             className="px-1.5 py-0.5 rounded-md bg-white hover:bg-slate-200/80 text-[10px] font-bold text-slate-700 border border-slate-200 transition-colors cursor-pointer"
@@ -243,6 +246,7 @@ export const AudioMessagePlayer: React.FC<AudioMessagePlayerProps> = ({ attachme
             {playbackRate}x
           </button>
           <button
+            data-testid="audio-player-download-btn"
             type="button"
             onClick={handleDownload}
             className="p-1 rounded-md hover:bg-slate-200 text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"

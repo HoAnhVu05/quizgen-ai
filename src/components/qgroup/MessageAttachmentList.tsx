@@ -52,6 +52,7 @@ export const MessageAttachmentList: React.FC<MessageAttachmentListProps> = ({
                 />
                 <div className="absolute top-2 right-2 hidden group-hover:flex items-center bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-xl shadow-lg px-1.5 py-1 gap-1 z-20 animate-fade-in">
                   <button
+                    data-testid={`qgroup-att-download-image-btn-${attKey}`}
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
@@ -107,6 +108,7 @@ export const MessageAttachmentList: React.FC<MessageAttachmentListProps> = ({
                 {attItem.fileUrl && (
                   <div className="flex items-center gap-1 shrink-0 bg-slate-50 border border-slate-200/80 rounded-lg p-0.5">
                     <button
+                      data-testid={`qgroup-att-download-file-btn-${attKey}`}
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
@@ -137,6 +139,7 @@ export const MessageAttachmentList: React.FC<MessageAttachmentListProps> = ({
                 </div>
                 <div className="flex items-center gap-2 pt-1 border-t border-slate-100">
                   <button
+                    data-testid={`qgroup-att-use-textbook-btn-${attKey}`}
                     type="button"
                     onClick={() => {
                       onShowToast('success', 'Đã nạp giáo trình', `Đã chuyển ${attItem.name} vào màn hình sinh đề AI`);

@@ -297,7 +297,7 @@ export const TextbookSnipperModal: React.FC<TextbookSnipperModalProps> = ({
   const currentDoc = documents.find((d) => d.id === selectedDocId);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/75 backdrop-blur-xs select-none animate-in fade-in duration-100">
+    <div data-testid="snipper-modal" className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/75 backdrop-blur-xs select-none animate-in fade-in duration-100">
       <div className="relative w-full max-w-5xl h-[92vh] bg-slate-900 rounded-2xl shadow-2xl border border-slate-800 flex flex-col overflow-hidden text-slate-100">
         {/* Top Header */}
         <div className="h-12 px-4 bg-slate-900 border-b border-slate-800 flex items-center justify-between shrink-0">
@@ -321,6 +321,7 @@ export const TextbookSnipperModal: React.FC<TextbookSnipperModalProps> = ({
               <div className="relative">
                 <Search className="w-3 h-3 absolute left-2 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input
+                  data-testid="snipper-doc-search-input"
                   type="text"
                   placeholder="Lọc giáo trình..."
                   value={docSearchQuery}
@@ -332,6 +333,7 @@ export const TextbookSnipperModal: React.FC<TextbookSnipperModalProps> = ({
 
             {documents.length > 0 && (
               <select
+                data-testid="snipper-doc-select"
                 value={selectedDocId}
                 onChange={(e) => setSelectedDocId(e.target.value)}
                 className="max-w-[180px] sm:max-w-xs truncate px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-xs text-slate-200 focus:outline-none focus:border-teal-500"
@@ -347,12 +349,14 @@ export const TextbookSnipperModal: React.FC<TextbookSnipperModalProps> = ({
 
             {/* Nút tải tệp/ảnh từ máy tính */}
             <label
+              data-testid="snipper-local-file-label"
               className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium cursor-pointer transition-colors flex items-center gap-1.5 shrink-0"
               title="Chọn tệp PDF hoặc file ảnh minh họa từ máy tính để cắt ngay"
             >
               <Upload className="w-3.5 h-3.5 text-teal-400" />
               <span className="hidden sm:inline">Tải từ máy</span>
               <input
+                data-testid="snipper-local-file-input"
                 ref={localFileInputRef}
                 type="file"
                 accept=".pdf,image/*"
@@ -362,6 +366,7 @@ export const TextbookSnipperModal: React.FC<TextbookSnipperModalProps> = ({
             </label>
 
             <button
+              data-testid="snipper-close-btn"
               onClick={onClose}
               className="p-1 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition-colors"
               title="Đóng (Esc)"
@@ -387,10 +392,10 @@ export const TextbookSnipperModal: React.FC<TextbookSnipperModalProps> = ({
               vào đây để chỉnh crop và chèn!
             </span>
           </div>
-          <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-medium cursor-pointer transition-colors text-xs">
+          <label data-testid="snipper-image-upload-label" className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-medium cursor-pointer transition-colors text-xs">
             <Upload className="w-3.5 h-3.5 text-slate-400" />
             <span>Nạp ảnh chụp để crop</span>
-            <input type="file" accept="image/*" className="hidden" onChange={handleUploadImageFile} />
+            <input data-testid="snipper-image-upload-input" type="file" accept="image/*" className="hidden" onChange={handleUploadImageFile} />
           </label>
         </div>
 
@@ -456,6 +461,7 @@ export const TextbookSnipperModal: React.FC<TextbookSnipperModalProps> = ({
           <div className="flex-1 max-w-md flex items-center gap-2">
             <span className="text-xs text-slate-400 shrink-0">Chú thích hình:</span>
             <input
+              data-testid="snipper-caption-input"
               type="text"
               placeholder="Ví dụ: Hình 2.1: Sơ đồ dầm uốn chịu tải trọng phân bố..."
               value={caption}
@@ -467,6 +473,7 @@ export const TextbookSnipperModal: React.FC<TextbookSnipperModalProps> = ({
           <div className="flex items-center gap-2 shrink-0">
             {imageSrc && (
               <button
+                data-testid="snipper-reopen-doc-btn"
                 type="button"
                 onClick={() => {
                   setImageSrc(null);
@@ -479,6 +486,7 @@ export const TextbookSnipperModal: React.FC<TextbookSnipperModalProps> = ({
             )}
 
             <button
+              data-testid="snipper-apply-btn"
               type="button"
               onClick={handleApplyCrop}
               disabled={isProcessing || !imageSrc}

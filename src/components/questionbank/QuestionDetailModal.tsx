@@ -77,7 +77,7 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
+    <div data-testid="qbank-detail-modal" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
       <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]">
         {/* Header */}
         <div className="bg-slate-50/80 px-6 py-4 border-b border-slate-200 flex items-center justify-between">
@@ -103,6 +103,7 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
 
           <div className="flex items-center gap-1.5">
             <button
+              data-testid="qbank-detail-copy-btn"
               type="button"
               onClick={handleCopyText}
               title="Sao chép toàn bộ câu hỏi và đáp án"
@@ -111,6 +112,7 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
               {copied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
             </button>
             <button
+              data-testid="qbank-detail-close-x-btn"
               type="button"
               onClick={onClose}
               className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-200 transition-colors cursor-pointer"
@@ -131,6 +133,7 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
               </span>
               {!isEditing && onSave && (
                 <button
+                  data-testid="qbank-detail-edit-btn"
                   type="button"
                   onClick={handleStartEdit}
                   className="text-xs font-bold text-[#008689] hover:underline flex items-center gap-1 cursor-pointer"
@@ -143,6 +146,7 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
 
             {isEditing ? (
               <textarea
+                data-testid="qbank-detail-question-textarea"
                 rows={3}
                 value={editedText}
                 onChange={(e) => setEditedText(e.target.value)}
@@ -234,6 +238,7 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
             </div>
             {isEditing ? (
               <textarea
+                data-testid="qbank-detail-explanation-textarea"
                 rows={2}
                 value={editedExplanation}
                 onChange={(e) => setEditedExplanation(e.target.value)}
@@ -279,6 +284,7 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
           <div className="flex items-center gap-2">
             {isEditing && (
               <button
+                data-testid="qbank-detail-save-btn"
                 type="button"
                 onClick={handleSave}
                 className="px-4 py-1.5 rounded-xl text-xs font-bold bg-[#008689] hover:bg-[#007376] text-white flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
@@ -288,6 +294,7 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
               </button>
             )}
             <button
+              data-testid="qbank-detail-close-btn"
               type="button"
               onClick={onClose}
               className="px-4 py-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200 transition-colors cursor-pointer"

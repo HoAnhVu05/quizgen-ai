@@ -56,6 +56,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
 
         <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
           <button
+            data-testid="qgroup-confirm-cancel-btn"
             type="button"
             onClick={onCancel}
             className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition-colors cursor-pointer"

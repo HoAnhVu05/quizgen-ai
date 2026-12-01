@@ -77,6 +77,7 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
           </p>
           <div className="flex items-center gap-2">
             <button
+              data-testid="qgroup-welcome-view-profile-btn"
               type="button"
               onClick={() => {
                 handleOpenUserProfile(activeInfo.partnerEmail, activeInfo.displayName);
@@ -139,6 +140,7 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
                   {isOwner && !isHandled ? (
                     <div className="flex items-center justify-end gap-2 pt-2 border-t border-amber-200">
                       <button
+                        data-testid={`qgroup-join-req-approve-btn-${msg.id}`}
                         type="button"
                         onClick={() =>
                           void handleRespondJoinRequest(
@@ -154,6 +156,7 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
                         <span>Duyệt ngay</span>
                       </button>
                       <button
+                        data-testid={`qgroup-join-req-reject-btn-${msg.id}`}
                         type="button"
                         onClick={() =>
                           void handleRespondJoinRequest(

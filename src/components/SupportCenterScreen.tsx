@@ -772,6 +772,8 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                 <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
                   <span className="text-xs text-slate-500">Bài viết này có giúp Thầy/Cô giải quyết sự cố không?</span>
                   <button
+                    type="button"
+                    data-testid="support-faq-helpful-btn"
                     onClick={() => alert('Cảm ơn Thầy/Cô đã gửi phản hồi đánh giá!')}
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-50 text-[#008689] hover:bg-teal-100 text-xs font-bold border border-teal-200 cursor-pointer"
                   >
@@ -851,6 +853,8 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
               <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-2xs flex flex-col gap-4">
                 <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                   <button
+                    type="button"
+                    data-testid="support-ticket-back-list-btn"
                     onClick={handleBackToList}
                     className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-[#008689] transition-colors cursor-pointer"
                   >
@@ -975,6 +979,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                                 <ShieldCheck className="w-3.5 h-3.5 text-[#008689]" />
                                 <button
                                   type="button"
+                                  data-testid={`support-msg-agent-profile-btn-${msg.id}`}
                                   onClick={() => openUserProfile('support@quizgen.ai', msg.sender_name || 'Kỹ sư QuizGen AI')}
                                   className="font-bold text-slate-800 hover:text-[#008689] hover:underline cursor-pointer transition-colors"
                                   title="Xem hồ sơ hỗ trợ"
@@ -988,6 +993,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                                 <span className="text-[10px] text-slate-400">{formatVnDateTime(msg.created_at)} •</span>
                                 <button
                                   type="button"
+                                  data-testid={`support-msg-me-profile-btn-${msg.id}`}
                                   onClick={() => openUserProfile(currentUser?.email, currentUser?.fullName || 'Tôi')}
                                   className="font-bold text-[#008689] hover:underline cursor-pointer transition-colors"
                                   title="Xem hồ sơ cá nhân"
@@ -1112,6 +1118,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                                     <button
                                       key={star}
                                       type="button"
+                                      data-testid={`support-csat-star-${star}-btn`}
                                       onClick={() => setCsatRating(star)}
                                       onMouseEnter={() => setCsatHover(star)}
                                       onMouseLeave={() => setCsatHover(0)}
@@ -1146,6 +1153,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                                 Nhận xét đóng góp ý kiến:
                               </label>
                               <textarea
+                                data-testid="support-csat-comment-input"
                                 rows={2}
                                 value={csatComment}
                                 onChange={(e) => setCsatComment(e.target.value)}
@@ -1157,6 +1165,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                             <div className="flex items-center justify-end">
                               <button
                                 type="button"
+                                data-testid="support-csat-submit-btn"
                                 onClick={handleSubmitCsatFeedback}
                                 disabled={isSubmittingCsat}
                                 className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-white font-bold text-xs transition-all shadow-xs cursor-pointer flex items-center gap-1.5"
@@ -1188,6 +1197,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                         </div>
                         <button
                           type="button"
+                          data-testid={`support-reply-att-remove-btn-${idx}`}
                           onClick={() => removeReplyFile(idx)}
                           className="p-1 text-slate-400 hover:text-rose-500 cursor-pointer"
                         >
@@ -1201,6 +1211,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                 {/* Khung gửi phản hồi 2 chiều & Đính kèm */}
                 <div className="pt-2 border-t border-slate-100 flex items-center gap-2">
                   <input
+                    data-testid="support-reply-file-input"
                     type="file"
                     ref={replyFileInputRef}
                     multiple
@@ -1214,6 +1225,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                   />
                   <button
                     type="button"
+                    data-testid="support-reply-attach-btn"
                     onClick={() => replyFileInputRef.current?.click()}
                     title="Đính kèm ảnh chụp lỗi hoặc tệp minh chứng (Hỗ trợ Ctrl+V)"
                     className="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-[#008689] border border-slate-200 transition-colors cursor-pointer shrink-0"
@@ -1222,6 +1234,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                   </button>
 
                   <input
+                    data-testid="support-reply-input"
                     type="text"
                     value={replyMessage}
                     onChange={(e) => setReplyMessage(e.target.value)}
@@ -1235,6 +1248,8 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                     className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#008689] focus:bg-white"
                   />
                   <button
+                    type="button"
+                    data-testid="support-reply-send-btn"
                     onClick={handleSendReply}
                     disabled={isSendingReply || (!replyMessage.trim() && replyFiles.length === 0)}
                     className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#008689] hover:bg-[#006d70] text-white font-bold text-xs transition-all shadow-xs disabled:opacity-50 cursor-pointer shrink-0"
@@ -1251,6 +1266,8 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                   <div className="flex items-center gap-2">
                     <h3 className="text-sm font-bold text-slate-900">Danh sách phiếu hỗ trợ của bạn</h3>
                     <button
+                      type="button"
+                      data-testid="support-tickets-refresh-btn"
                       onClick={() => fetchTickets(false)}
                       disabled={isRefreshingTickets}
                       className="p-1 text-slate-400 hover:text-[#008689] transition-colors rounded-lg hover:bg-slate-100 cursor-pointer"
@@ -1260,6 +1277,8 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                     </button>
                   </div>
                   <button
+                    type="button"
+                    data-testid="support-tickets-new-btn"
                     onClick={() => setActiveTab('create_ticket')}
                     className="flex items-center gap-1.5 text-xs text-[#008689] hover:underline font-bold cursor-pointer"
                   >
@@ -1281,6 +1300,8 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                       </p>
                     </div>
                     <button
+                      type="button"
+                      data-testid="support-empty-create-ticket-btn"
                       onClick={() => setActiveTab('create_ticket')}
                       className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#008689] hover:bg-[#006d70] text-white font-bold text-xs shadow-xs transition-all cursor-pointer"
                     >
@@ -1467,6 +1488,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                     }`}
                   >
                     <input
+                      data-testid="support-create-file-input"
                       type="file"
                       ref={createFileInputRef}
                       multiple
@@ -1521,6 +1543,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                           </div>
                           <button
                             type="button"
+                            data-testid={`support-create-att-remove-btn-${idx}`}
                             onClick={(e) => {
                               e.stopPropagation();
                               removeCreateFile(idx);

@@ -142,6 +142,7 @@ export const ChatMessageRow: React.FC<ChatMessageRowProps> = ({
           >
             <Reply className="w-3 h-3 text-teal-600 shrink-0 group-hover/quote:scale-110 transition-transform" />
             <button
+              data-testid={`qgroup-msg-reply-author-btn-${msg.id}`}
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
@@ -167,6 +168,7 @@ export const ChatMessageRow: React.FC<ChatMessageRowProps> = ({
         ) : editingMessageId === msg.id ? (
           <div className="mt-1 space-y-2">
             <textarea
+              data-testid={`qgroup-msg-edit-textarea-${msg.id}`}
               value={editText}
               onChange={(e) => setEditText(e.target.value)}
               onKeyDown={(e) => {
@@ -183,6 +185,7 @@ export const ChatMessageRow: React.FC<ChatMessageRowProps> = ({
             />
             <div className="flex items-center gap-2 text-xs">
               <button
+                data-testid={`qgroup-msg-edit-save-btn-${msg.id}`}
                 type="button"
                 onClick={() => handleSaveEditMessage(msg.id)}
                 className="px-3 py-1 rounded-md bg-slate-900 hover:bg-slate-800 text-white font-semibold cursor-pointer text-[11px] transition-colors"
@@ -190,6 +193,7 @@ export const ChatMessageRow: React.FC<ChatMessageRowProps> = ({
                 Lưu thay đổi
               </button>
               <button
+                data-testid={`qgroup-msg-edit-cancel-btn-${msg.id}`}
                 type="button"
                 onClick={() => setEditingMessageId(null)}
                 className="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600 font-semibold cursor-pointer text-[11px] transition-colors"
@@ -241,6 +245,7 @@ export const ChatMessageRow: React.FC<ChatMessageRowProps> = ({
               const hasReacted = users.includes(myEmail);
               return (
                 <button
+                  data-testid={`qgroup-msg-reaction-badge-btn-${msg.id}-${emoji}`}
                   key={emoji}
                   type="button"
                   onClick={() => handleToggleReaction(msg.id, emoji)}
@@ -264,8 +269,9 @@ export const ChatMessageRow: React.FC<ChatMessageRowProps> = ({
       {!msg.isRecalled && (
         <div className="absolute right-2 -top-3 hidden group-hover:flex items-center bg-white border border-slate-200/90 rounded-xl shadow-lg px-1.5 py-1 gap-1 z-20 animate-fade-in">
           <div className="flex items-center gap-0.5 pr-1 border-r border-slate-200">
-            {['👍', '❤️', '👏', '🎉', '💡'].map((emoji) => (
+            {['👍', '❤️', '👏', '🎉', '💡'].map((emoji, eIdx) => (
               <button
+                data-testid={`qgroup-msg-quick-react-btn-${msg.id}-${eIdx}`}
                 key={emoji}
                 type="button"
                 onClick={() => handleToggleReaction(msg.id, emoji)}
@@ -277,6 +283,7 @@ export const ChatMessageRow: React.FC<ChatMessageRowProps> = ({
             ))}
           </div>
           <button
+            data-testid={`qgroup-msg-reply-btn-${msg.id}`}
             type="button"
             onClick={() => handleStartReply(msg)}
             className="w-6 h-6 rounded hover:bg-slate-100 text-slate-500 hover:text-slate-800 flex items-center justify-center text-xs cursor-pointer"
@@ -285,6 +292,7 @@ export const ChatMessageRow: React.FC<ChatMessageRowProps> = ({
             <Reply className="w-3.5 h-3.5" />
           </button>
           <button
+            data-testid={`qgroup-msg-copy-btn-${msg.id}`}
             type="button"
             onClick={() => {
               if (msg.text) {
@@ -298,6 +306,7 @@ export const ChatMessageRow: React.FC<ChatMessageRowProps> = ({
             <Copy className="w-3.5 h-3.5" />
           </button>
           <button
+            data-testid={`qgroup-msg-pin-btn-${msg.id}`}
             type="button"
             onClick={() => handleTogglePinMessage(msg.id)}
             className={`w-6 h-6 rounded hover:bg-slate-100 flex items-center justify-center text-xs cursor-pointer ${
@@ -309,6 +318,7 @@ export const ChatMessageRow: React.FC<ChatMessageRowProps> = ({
           </button>
           {isMe && (
             <button
+              data-testid={`qgroup-msg-edit-btn-${msg.id}`}
               type="button"
               onClick={() => handleStartEditMessage(msg)}
               className="w-6 h-6 rounded hover:bg-slate-100 text-slate-500 hover:text-slate-800 flex items-center justify-center text-xs cursor-pointer"
@@ -319,6 +329,7 @@ export const ChatMessageRow: React.FC<ChatMessageRowProps> = ({
           )}
           {(isMe || isOwner) && (
             <button
+              data-testid={`qgroup-msg-delete-btn-${msg.id}`}
               type="button"
               onClick={() => handleDeleteMessage(msg.id)}
               className="w-6 h-6 rounded hover:bg-rose-50 text-slate-500 hover:text-rose-600 flex items-center justify-center text-xs cursor-pointer"

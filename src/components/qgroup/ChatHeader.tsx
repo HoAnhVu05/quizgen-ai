@@ -117,6 +117,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
       <div className="flex items-center gap-2 sm:gap-3 min-w-0">
         {/* Mobile Back Button */}
         <button
+          data-testid="qgroup-header-mobile-back-btn"
           type="button"
           onClick={onBackToMobileList}
           className="md:hidden p-1.5 -ml-1 rounded-lg hover:bg-slate-100 text-slate-700 flex items-center justify-center shrink-0 cursor-pointer"
@@ -175,6 +176,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
 
             {/* Star Button */}
             <button
+              data-testid="qgroup-header-star-btn"
               type="button"
               onClick={onToggleStarred}
               className={`hidden sm:inline-flex p-1 rounded-md transition-colors ${
@@ -187,6 +189,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
 
             {!isDirectChat && (
               <button
+                data-testid="qgroup-header-copy-code-btn"
                 type="button"
                 onClick={() => {
                   navigator.clipboard.writeText(activeGroup.code);
@@ -301,6 +304,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
             >
               <div className="py-1">
                 <button
+                  data-testid="qgroup-menu-huddle-btn"
                   type="button"
                   onClick={() => {
                     setIsHeaderMenuOpen(false);
@@ -312,6 +316,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
                   <span>Tham gia đàm thoại Huddle</span>
                 </button>
                 <button
+                  data-testid="qgroup-menu-shared-media-btn"
                   type="button"
                   onClick={() => {
                     setIsHeaderMenuOpen(false);
@@ -329,6 +334,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
                 </button>
 
                 <button
+                  data-testid="qgroup-menu-pin-btn"
                   type="button"
                   onClick={() => {
                     setIsHeaderMenuOpen(false);
@@ -341,6 +347,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
                 </button>
 
                 <button
+                  data-testid="qgroup-menu-details-btn"
                   type="button"
                   onClick={() => {
                     setIsHeaderMenuOpen(false);
@@ -361,6 +368,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
 
                 {!isDirectChat && (
                   <button
+                    data-testid="qgroup-menu-copy-code-btn"
                     type="button"
                     onClick={() => {
                       setIsHeaderMenuOpen(false);
@@ -378,6 +386,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
                 )}
 
                 <button
+                  data-testid="qgroup-menu-mute-btn"
                   type="button"
                   onClick={() => {
                     setIsHeaderMenuOpen(false);
@@ -402,6 +411,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
               {!isDirectChat && isGroupOwner && (
                 <div className="py-1">
                   <button
+                    data-testid="qgroup-menu-transfer-owner-btn"
                     type="button"
                     onClick={() => {
                       setIsHeaderMenuOpen(false);
@@ -419,6 +429,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
                 {isDirectChat ? (
                   <>
                     <button
+                      data-testid="qgroup-menu-delete-dm-btn"
                       type="button"
                       onClick={() => {
                         setIsHeaderMenuOpen(false);
@@ -449,6 +460,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
                 ) : (
                   <>
                     <button
+                      data-testid="qgroup-menu-hide-group-btn"
                       type="button"
                       onClick={() => {
                         setIsHeaderMenuOpen(false);
@@ -462,6 +474,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
                     </button>
                     {isGroupOwner ? (
                       <button
+                        data-testid="qgroup-menu-disband-group-btn"
                         type="button"
                         onClick={() => {
                           setIsHeaderMenuOpen(false);

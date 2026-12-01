@@ -1510,6 +1510,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                   </label>
                   <button
                     id="forgot-password-trigger"
+                    data-testid="login-forgot-password-btn"
                     type="button"
                     onClick={() => {
                       setForgotEmail(email.trim());
@@ -1547,6 +1548,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                   />
                   <button
                     type="button"
+                    data-testid="login-toggle-password-btn"
                     disabled={isLocked}
                     onClick={() => setShowPassword(!showPassword)}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
@@ -1563,6 +1565,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
               <div className="flex items-center justify-between text-xs text-slate-600">
                 <label className="flex items-center gap-2 cursor-pointer select-none">
                   <input
+                    data-testid="login-remember-checkbox"
                     type="checkbox"
                     checked={rememberMe}
                     disabled={isLocked}
@@ -1576,6 +1579,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
               {/* Submit Button */}
               <button
                 id="login-submit-btn"
+                data-testid="login-submit-btn"
                 type="submit"
                 disabled={isLoading || isLocked}
                 className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-bold text-sm text-white bg-[#008689] hover:bg-[#006d70] transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
@@ -1608,6 +1612,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
               <div className="flex items-center gap-2">
                 <button
                   id="google-oauth-btn"
+                  data-testid="login-google-oauth-btn"
                   type="button"
                   disabled={isLocked || isLoading || googleLoading}
                   onClick={() => void startGoogleOAuthFlow()}
@@ -1626,6 +1631,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                 {!envGoogleClientId && (
                   <button
                     type="button"
+                    data-testid="login-google-setup-btn"
                     onClick={() => {
                       setGoogleSetupError('');
                       setGoogleClientIdDraft(customGoogleClientId);
@@ -1648,6 +1654,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                   {(googlePopupBlocked || activeGoogleClientId) && (
                     <button
                       type="button"
+                      data-testid="login-google-redirect-btn"
                       onClick={() => redirectToGoogleOAuthPage()}
                       className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#008689] hover:underline"
                     >
@@ -1663,7 +1670,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
             <div className="text-center text-xs text-slate-500 pt-2 border-t border-slate-100">
               Chưa có tài khoản?{' '}
               <button
+                type="button"
                 id="go-to-register-btn"
+                data-testid="login-go-register-btn"
                 onClick={onNavigateRegister}
                 className="text-[#008689] font-bold hover:underline"
               >
@@ -1685,6 +1694,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
           <div className="relative w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl space-y-4 animate-slideUp">
             <button
               type="button"
+              data-testid="login-forgot-close-btn"
               onClick={() => {
                 setShowForgotModal(false);
                 setForgotStep(1);
@@ -1731,6 +1741,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                   <div className="relative">
                     <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
+                      data-testid="login-forgot-email-input"
                       type="email"
                       value={forgotEmail}
                       disabled={forgotLoading}
@@ -1746,6 +1757,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
 
                 <button
                   type="submit"
+                  data-testid="login-forgot-send-otp-btn"
                   disabled={forgotLoading}
                   className="w-full py-2.5 rounded-xl font-bold text-xs text-white bg-[#008689] hover:bg-[#1d999d] transition-all flex items-center justify-center gap-2 shadow-md shadow-[#008689]/20 disabled:opacity-50"
                 >
@@ -1788,6 +1800,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                     <label className="text-[11px] font-bold text-slate-700 uppercase">Mã xác minh OTP (6 chữ số)</label>
                     <button
                       type="button"
+                      data-testid="login-forgot-resend-otp-btn"
                       disabled={forgotResendTimer > 0 || isResendingOtp || isSubmittingReset}
                       onClick={handleRequestResetOtp}
                       className="text-[11px] font-semibold text-[#008689] hover:text-[#006062] disabled:text-slate-400 disabled:cursor-not-allowed transition-colors flex items-center gap-1 cursor-pointer"
@@ -1797,6 +1810,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                     </button>
                   </div>
                   <input
+                    data-testid="login-forgot-otp-input"
                     type="text"
                     maxLength={6}
                     value={forgotOtp}
@@ -1814,6 +1828,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                   <label className="text-[11px] font-bold text-slate-700 uppercase">Mật khẩu mới (tối thiểu 6 ký tự)</label>
                   <div className="relative">
                     <input
+                      data-testid="login-forgot-newpass-input"
                       type={showForgotNewPass ? 'text' : 'password'}
                       value={forgotNewPass}
                       disabled={isSubmittingReset}
@@ -1826,6 +1841,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                     />
                     <button
                       type="button"
+                      data-testid="login-forgot-toggle-pass-btn"
                       onClick={() => setShowForgotNewPass(!showForgotNewPass)}
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
                     >
@@ -1837,6 +1853,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                 <div className="space-y-1">
                   <label className="text-[11px] font-bold text-slate-700 uppercase">Xác nhận lại mật khẩu mới</label>
                   <input
+                    data-testid="login-forgot-confirmpass-input"
                     type={showForgotNewPass ? 'text' : 'password'}
                     value={forgotConfirmPass}
                     disabled={isSubmittingReset}
@@ -1852,6 +1869,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                 <div className="flex items-center gap-2 pt-1">
                   <button
                     type="button"
+                    data-testid="login-forgot-back-btn"
                     onClick={() => {
                       setForgotStep(1);
                       setForgotError('');
@@ -1862,6 +1880,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                   </button>
                   <button
                     type="submit"
+                    data-testid="login-forgot-confirm-btn"
                     disabled={isSubmittingReset}
                     className="flex-1 py-2.5 rounded-xl font-bold text-xs text-white bg-emerald-600 hover:bg-emerald-500 transition-all flex items-center justify-center gap-2 shadow-md shadow-emerald-600/20 disabled:opacity-50 cursor-pointer"
                   >
@@ -1895,6 +1914,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                 </div>
                 <button
                   type="button"
+                  data-testid="login-forgot-done-btn"
                   onClick={() => {
                     setShowForgotModal(false);
                     setForgotStep(1);
@@ -1936,6 +1956,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
               </div>
               <button
                 type="button"
+                data-testid="login-google-modal-close-btn"
                 onClick={() => setShowGoogleSetupModal(false)}
                 aria-label="Đóng cửa sổ cấu hình Google"
                 className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center transition-colors"
@@ -1978,6 +1999,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                   </code>
                   <button
                     type="button"
+                    data-testid="login-google-copy-origin-btn"
                     onClick={() => {
                       const originStr =
                         typeof window !== 'undefined' ? window.location.origin : '';
@@ -2014,6 +2036,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                   Google OAuth 2.0 Client ID <span className="text-[#da1c2d]">*</span>
                 </label>
                 <input
+                  data-testid="login-google-client-id-input"
                   type="text"
                   autoFocus
                   value={googleClientIdDraft}
@@ -2035,6 +2058,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                 {customGoogleClientId && (
                   <button
                     type="button"
+                    data-testid="login-google-clear-id-btn"
                     onClick={() => {
                       try {
                         localStorage.removeItem('quizgen_google_client_id');
@@ -2052,6 +2076,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                 )}
                 <button
                   type="button"
+                  data-testid="login-google-cancel-btn"
                   onClick={() => setShowGoogleSetupModal(false)}
                   className="px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 transition-colors"
                 >
@@ -2059,6 +2084,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                 </button>
                 <button
                   type="submit"
+                  data-testid="login-google-save-btn"
                   className="flex-1 py-2.5 px-4 rounded-xl font-bold text-xs text-white bg-[#008689] hover:bg-[#1d999d] shadow-md shadow-[#008689]/20 transition-all flex items-center justify-center gap-2"
                 >
                   <GoogleLogo className="w-4 h-4 bg-white rounded-full p-0.5" />
@@ -2076,6 +2102,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
           <div className="relative w-full max-w-md rounded-2xl border-2 border-[#008689] bg-white p-6 shadow-2xl space-y-4">
             <button
               type="button"
+              data-testid="login-2fa-close-btn"
               onClick={() => {
                 setShowAdmin2FAModal(false);
                 setPendingAdminUser(null);
@@ -2128,6 +2155,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                   </span>
                 </div>
                 <input
+                  data-testid="login-2fa-pin-input"
                   type="password"
                   inputMode="numeric"
                   autoFocus
@@ -2148,6 +2176,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  data-testid="login-2fa-cancel-btn"
                   onClick={() => {
                     setShowAdmin2FAModal(false);
                     setPendingAdminUser(null);
@@ -2158,6 +2187,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                 </button>
                 <button
                   type="submit"
+                  data-testid="login-2fa-submit-btn"
                   className="flex-1 py-2.5 px-4 rounded-xl font-bold text-xs text-white bg-[#008689] hover:bg-[#006d70] transition-colors flex items-center justify-center gap-2 shadow-sm"
                 >
                   <ShieldCheck className="w-4 h-4" />
@@ -2226,12 +2256,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                     { value: 'TS.', label: 'TS.' },
                     { value: 'PGS. TS.', label: 'PGS. TS.' },
                     { value: 'GS. TS.', label: 'GS. TS.' },
-                  ].map((item) => {
+                  ].map((item, idx) => {
                     const isSelected = googleAcademicTitleDraft === item.value;
                     return (
                       <button
                         key={item.label}
                         type="button"
+                        data-testid={`login-onboarding-title-btn-${idx}`}
                         onClick={() => setGoogleAcademicTitleDraft(item.value)}
                         className={`py-2 px-2 rounded-xl text-xs font-bold border transition-all ${
                           isSelected
@@ -2254,6 +2285,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                   </label>
                   <button
                     type="button"
+                    data-testid="login-onboarding-reverse-name-btn"
                     onClick={() => {
                       const parts = googleFullNameDraft.trim().split(/\s+/);
                       if (parts.length > 1) {
@@ -2266,6 +2298,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                   </button>
                 </div>
                 <input
+                  data-testid="login-onboarding-fullname-input"
                   type="text"
                   value={googleFullNameDraft}
                   onChange={(e) => {
@@ -2283,6 +2316,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                   Khoa / Bộ môn công tác
                 </label>
                 <input
+                  data-testid="login-onboarding-department-input"
                   type="text"
                   value={googleDepartmentDraft}
                   onChange={(e) => setGoogleDepartmentDraft(e.target.value)}
@@ -2303,6 +2337,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
               <div className="flex items-center gap-2 pt-1">
                 <button
                   type="button"
+                  data-testid="login-onboarding-skip-btn"
                   onClick={() => void handleConfirmGoogleOnboarding(true)}
                   className="px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors"
                 >
@@ -2310,6 +2345,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                 </button>
                 <button
                   type="submit"
+                  data-testid="login-onboarding-submit-btn"
                   className="flex-1 py-2.5 px-4 rounded-xl font-bold text-xs text-white bg-[#008689] hover:bg-[#006d70] transition-colors flex items-center justify-center gap-2 shadow-sm"
                 >
                   <span>Xác nhận & Vào hệ thống</span>

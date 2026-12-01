@@ -29,6 +29,7 @@ import { QuantaTreeRunner } from '../src/services/quantaTreeRunner';
 import { QuantaWorkflowRegistry } from '../src/services/quantaWorkflowRegistry';
 import { QuantaForumWorkflows } from '../src/services/quantaForumWorkflows';
 import { QuantaSupportBillingWorkflows } from '../src/services/quantaSupportBillingWorkflows';
+import { QuantaLecturerWorkflows } from '../src/services/quantaLecturerWorkflows';
 import { QuantaDirectExecutor } from '../src/services/quantaDirectExecutor';
 import { quantaUIDispatcher } from '../src/services/quantaUIDispatcher';
 import { executeVirtualHandActions } from '../src/components/copilot/copilotUIDriver';
@@ -39,6 +40,7 @@ import { executeVirtualHandActions } from '../src/components/copilot/copilotUIDr
   QuantaWorkflowRegistry,
   QuantaForumWorkflows,
   QuantaSupportBillingWorkflows,
+  QuantaLecturerWorkflows,
   QuantaDirectExecutor,
   quantaUIDispatcher,
   executeVirtualHandActions,
@@ -119,8 +121,34 @@ FULL_APP_HTML = """<!DOCTYPE html>
         renderForum();
       } else if (screen === 'support') {
         renderSupport();
+      } else if (screen === 'review') {
+        renderReview();
+      } else if (screen === 'bank') {
+        renderBank();
       }
     };
+
+    function renderReview() {
+      const main = document.getElementById('workspace-main');
+      main.innerHTML = `
+        <div data-testid="review-main-workspace">
+          <button type="button" data-testid="review-batch-approve-btn" onclick="window.__events.push('review_approve_all')">Chốt nhanh tất cả</button>
+          <button type="button" data-testid="review-proceed-export-btn" onclick="window.__events.push('review_proceed_bank')">Chuyển sang Bước 4</button>
+        </div>
+      `;
+    }
+
+    function renderBank() {
+      const main = document.getElementById('workspace-main');
+      main.innerHTML = `
+        <div data-testid="qbank-main-workspace">
+          <div data-testid="qbank-studio-header">
+            <button type="button" data-testid="qbank-header-export-pdf-btn" onclick="window.__events.push('qbank_export_pdf')">Xuất PDF OMR</button>
+            <button type="button" data-testid="qbank-header-saved-exams-btn" onclick="window.__events.push('qbank_open_saved')">Kho đề đã sinh</button>
+          </div>
+        </div>
+      `;
+    }
 
     function renderSupport() {
       const main = document.getElementById('workspace-main');
@@ -176,6 +204,10 @@ FULL_APP_HTML = """<!DOCTYPE html>
             <button type="button" data-testid="chat-header-menu" onclick="window.toggleChatHeaderMenu('${name}', '${email}')">⋮</button>
             <div id="chat-header-dropdown"></div>
           </div>
+        </div>
+        <div class="composer">
+          <textarea data-testid="qgroup-composer-message-input" id="qg-msg-input"></textarea>
+          <button type="button" data-testid="qgroup-composer-send-btn" onclick="window.__events.push('qg_msg_sent:' + '${id}:' + document.getElementById('qg-msg-input').value)">Gửi</button>
         </div>
       `;
     };
@@ -483,8 +515,43 @@ def run_tests():
             assert "Lệch lề phiếu OMR" in subj_val and "sát mép" in desc_val
             print("[PASS 9] Support Center navigation, tab switch, and ticket prefill passed!")
 
+            # TEST 10: Q-Group Send Message to exact Hiệu ID without TopHeader hijack
+            page.evaluate("document.getElementById('modal-root').innerHTML = ''; window.__events = []; window.switchScreen('forum');")
+            res_qg_msg = page.evaluate("""async () => {
+              const H = window.QuantaTestHarness;
+              return await H.QuantaLecturerWorkflows.executeSendQGroupMessage({
+                targetId: 'dm-1795750080541',
+                targetName: 'Hiệu Huỳnh Hồ Hiệu',
+                message: 'Em gửi Thầy lịch họp bộ môn 9h sáng mai ạ'
+              });
+            }""")
+            assert res_qg_msg is True
+            events = page.evaluate("window.__events")
+            assert "qg_msg_sent:dm-1795750080541:Em gửi Thầy lịch họp bộ môn 9h sáng mai ạ" in events, f"Message not sent: {events}"
+            print("[PASS 10] Q-Group Send Message clicked exact friend ID, typed, and sent!")
+
+            # TEST 11: Review Workspace batch approve workflow
+            res_rev = page.evaluate("""async () => {
+              const H = window.QuantaTestHarness;
+              return await H.QuantaLecturerWorkflows.executeReviewAction({ reviewAction: 'approve_all' });
+            }""")
+            assert res_rev is True
+            events = page.evaluate("window.__events")
+            assert "review_approve_all" in events
+            print("[PASS 11] Review Workspace navigated & batch approved via Address Map!")
+
+            # TEST 12: Question Bank export PDF OMR workflow
+            res_bank = page.evaluate("""async () => {
+              const H = window.QuantaTestHarness;
+              return await H.QuantaLecturerWorkflows.executeQuestionBankAction({ bankAction: 'export', format: 'pdf' });
+            }""")
+            assert res_bank is True
+            events = page.evaluate("window.__events")
+            assert "qbank_export_pdf" in events
+            print("[PASS 12] Question Bank navigated & triggered Export PDF OMR cleanly!")
+
             browser.close()
-        print("\nALL 9 FULL-LAYOUT CHROMIUM PLAYWRIGHT TESTS PASSED 100%!")
+        print("\nALL 12 FULL-LAYOUT CHROMIUM PLAYWRIGHT TESTS PASSED 100%!")
     finally:
         for f in (tmp_entry, tmp_out):
             if os.path.exists(f):

@@ -15,11 +15,13 @@ from typing import Any, Dict, List, Optional
 
 SERVICES_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
 QGROUPS_PATH = os.path.join(SERVICES_ROOT, "document-service/data/qgroups.json")
+FRIEND_REQUESTS_PATH = os.path.join(SERVICES_ROOT, "document-service/data/friend_requests.json")
+QGROUP_INVITATIONS_PATH = os.path.join(SERVICES_ROOT, "document-service/data/qgroup_invitations.json")
 FORUM_POSTS_PATH = os.path.join(SERVICES_ROOT, "document-service/data/forum_posts.json")
 ADDRESS_MAP_PATH = os.path.abspath(os.path.join(SERVICES_ROOT, "..", "src/config/quantaUIAddressMap.json"))
 
 _QGROUP_INTENT_RE = re.compile(
-    r"(kết bạn|\bkb\b|bạn bè|hủy kết|xóa bạn|rời nhóm|thoát nhóm|huddle|gọi|chia sẻ|share|qgroup|q-group|nhóm|nhắn tin|trò chuyện)",
+    r"(kết bạn|\bkb\b|bạn bè|lời mời|chấp nhận|từ chối|hủy kết|xóa bạn|tạo nhóm|rời nhóm|thoát nhóm|huddle|gọi|chia sẻ|share|qgroup|q-group|nhóm|nhắn tin|tin nhắn|trò chuyện)",
     re.IGNORECASE,
 )
 _FORUM_INTENT_RE = re.compile(
@@ -144,6 +146,190 @@ def find_matching_channels(user_email: str, query: str) -> List[Dict[str, Any]]:
     return exact if exact else partial
 
 
+def get_user_friend_and_group_requests(
+    user_email: str,
+    direction: str = "all",
+    include_processed: bool = False,
+) -> Dict[str, Any]:
+    """Đọc lời mời kết bạn (friend_requests.json) và lời mời vào nhóm (qgroup_invitations.json) cho userEmail."""
+    clean_me = (user_email or "").strip().lower()
+    dir_norm = (direction or "all").strip().lower()
+    if dir_norm not in ("incoming", "outgoing", "all"):
+        dir_norm = "all"
+
+    incoming_fr: List[Dict[str, Any]] = []
+    outgoing_fr: List[Dict[str, Any]] = []
+    for r in _read_json_list(FRIEND_REQUESTS_PATH):
+        if not isinstance(r, dict):
+            continue
+        status = str(r.get("status") or "pending").strip().lower()
+        if not include_processed and status != "pending":
+            continue
+        sender = str(r.get("senderEmail") or "").strip().lower()
+        recipient = str(r.get("targetEmail") or r.get("recipientEmail") or "").strip().lower()
+        item = {
+            "id": r.get("id"),
+            "senderEmail": sender,
+            "senderName": str(r.get("senderName") or sender.split("@")[0]).strip(),
+            "senderTitle": str(r.get("senderTitle") or "").strip(),
+            "targetEmail": recipient,
+            "status": status,
+            "requestedAt": r.get("requestedAt") or "",
+        }
+        if clean_me and recipient == clean_me and dir_norm in ("incoming", "all"):
+            incoming_fr.append(item)
+        elif clean_me and sender == clean_me and dir_norm in ("outgoing", "all"):
+            outgoing_fr.append(item)
+
+    incoming_inv: List[Dict[str, Any]] = []
+    outgoing_inv: List[Dict[str, Any]] = []
+    for inv in _read_json_list(QGROUP_INVITATIONS_PATH):
+        if not isinstance(inv, dict):
+            continue
+        status = str(inv.get("status") or "pending").strip().lower()
+        if not include_processed and status != "pending":
+            continue
+        inviter = str(inv.get("inviterEmail") or "").strip().lower()
+        target = str(inv.get("targetEmail") or "").strip().lower()
+        item = {
+            "id": inv.get("id"),
+            "groupId": inv.get("groupId"),
+            "groupCode": inv.get("groupCode"),
+            "groupName": str(inv.get("groupName") or "").strip(),
+            "department": str(inv.get("department") or "").strip(),
+            "inviterEmail": inviter,
+            "inviterName": str(inv.get("inviterName") or "").strip(),
+            "targetEmail": target,
+            "targetName": str(inv.get("targetName") or "").strip(),
+            "status": status,
+            "invitedAt": inv.get("invitedAt") or "",
+        }
+        if clean_me and target == clean_me and dir_norm in ("incoming", "all"):
+            incoming_inv.append(item)
+        elif clean_me and inviter == clean_me and dir_norm in ("outgoing", "all"):
+            outgoing_inv.append(item)
+
+    return {
+        "userEmail": clean_me,
+        "direction": dir_norm,
+        "incomingFriendRequests": incoming_fr,
+        "outgoingFriendRequests": outgoing_fr,
+        "incomingGroupInvitations": incoming_inv,
+        "outgoingGroupInvitations": outgoing_inv,
+        "totalPendingCount": len(incoming_fr) + len(outgoing_fr) + len(incoming_inv) + len(outgoing_inv),
+    }
+
+
+def _user_groups_raw(user_email: str) -> List[Dict[str, Any]]:
+    clean_me = (user_email or "").strip().lower()
+    groups = _read_json_list(QGROUPS_PATH)
+    out: List[Dict[str, Any]] = []
+    for g in groups:
+        if not isinstance(g, dict):
+            continue
+        owner = str(g.get("ownerEmail") or "").strip().lower()
+        partner = str(g.get("directPartnerEmail") or "").strip().lower()
+        members = [str(m).strip().lower() for m in (g.get("members") or []) if m]
+        if clean_me and clean_me not in members and owner != clean_me and partner != clean_me:
+            continue
+        out.append(g)
+    out.sort(key=lambda x: x.get("updatedAt") or 0, reverse=True)
+    return out
+
+
+def get_qgroup_room_messages(
+    user_email: str,
+    target_id: str = "",
+    target_name: str = "",
+    limit: int = 15,
+) -> Dict[str, Any]:
+    """Đọc tin nhắn gần nhất từ qgroups.json theo targetId hoặc targetName."""
+    clean_me = (user_email or "").strip().lower()
+    cap = min(40, max(1, int(limit or 15)))
+    groups = _user_groups_raw(clean_me)
+    tid = (target_id or "").strip()
+    tname = (target_name or "").strip()
+
+    matched_group: Optional[Dict[str, Any]] = None
+    if tid:
+        for g in groups:
+            if str(g.get("id") or "") == tid or str(g.get("code") or "") == tid:
+                matched_group = g
+                break
+        if not matched_group:
+            return {"error": f"Không tìm thấy phòng chat '{tid}' trong tài khoản của bạn.", "hint": "Gọi lookup_qgroup_contacts để lấy đúng targetId."}
+    elif tname:
+        fr_matches = find_matching_friends(clean_me, tname)
+        if len(fr_matches) >= 2:
+            return {
+                "error": "AMBIGUOUS_FRIEND_TARGET",
+                "matches": fr_matches,
+                "hint": f"Có {len(fr_matches)} bạn bè khớp '{tname}'. Hãy hỏi lại Thầy muốn đọc tin nhắn của ai hoặc dùng targetId cụ thể.",
+            }
+        if len(fr_matches) == 1:
+            fid = fr_matches[0]["id"]
+            matched_group = next((g for g in groups if g.get("id") == fid), None)
+        else:
+            ch_matches = find_matching_channels(clean_me, tname)
+            if len(ch_matches) >= 2:
+                return {
+                    "error": "AMBIGUOUS_GROUP_TARGET",
+                    "matches": ch_matches,
+                    "hint": f"Có {len(ch_matches)} nhóm khớp '{tname}'. Hãy hỏi lại Thầy muốn đọc tin nhắn của nhóm nào.",
+                }
+            if len(ch_matches) == 1:
+                cid = ch_matches[0]["id"]
+                matched_group = next((g for g in groups if g.get("id") == cid), None)
+        if not matched_group:
+            return {"error": f"Không tìm thấy phòng chat nào khớp '{tname}'.", "hint": "Gọi lookup_qgroup_contacts để xem danh sách bạn bè và nhóm hiện có."}
+    else:
+        # Không truyền targetId/targetName -> tóm tắt các phòng chat gần nhất
+        rooms = []
+        for g in groups[:10]:
+            msgs = g.get("messages") or []
+            last_m = msgs[-1] if msgs else None
+            rooms.append({
+                "targetId": g.get("id"),
+                "name": g.get("directPartnerName") if (g.get("isDirect") and str(g.get("ownerEmail") or "").lower() == clean_me) else g.get("name"),
+                "isDirect": bool(g.get("isDirect") or g.get("type") == "direct"),
+                "messageCount": len(msgs),
+                "lastMessage": {
+                    "senderName": last_m.get("senderName"),
+                    "timestamp": last_m.get("timestamp"),
+                    "text": (last_m.get("text") or last_m.get("content") or "")[:180],
+                } if isinstance(last_m, dict) else None,
+            })
+        return {"mode": "recent_rooms", "roomCount": len(rooms), "rooms": rooms}
+
+    raw_msgs = [m for m in (matched_group.get("messages") or []) if isinstance(m, dict)]
+    recent = raw_msgs[-cap:]
+    formatted_msgs = []
+    for m in recent:
+        item: Dict[str, Any] = {
+            "id": m.get("id"),
+            "senderEmail": m.get("senderEmail") or "",
+            "senderName": m.get("senderName") or "",
+            "isSystem": bool(m.get("isSystem")),
+            "timestamp": m.get("timestamp") or "",
+            "text": str(m.get("text") or m.get("content") or ""),
+        }
+        if m.get("sharedPost") and isinstance(m.get("sharedPost"), dict):
+            item["sharedPostTitle"] = m["sharedPost"].get("title") or ""
+        if m.get("attachment") or m.get("attachments"):
+            item["hasAttachment"] = True
+        formatted_msgs.append(item)
+
+    return {
+        "mode": "room_messages",
+        "targetId": matched_group.get("id"),
+        "roomName": matched_group.get("name"),
+        "isDirect": bool(matched_group.get("isDirect") or matched_group.get("type") == "direct"),
+        "totalMessages": len(raw_msgs),
+        "returnedCount": len(formatted_msgs),
+        "messages": formatted_msgs,
+    }
+
+
 def get_recent_forum_posts(limit: int = 6, query: str = "") -> List[Dict[str, Any]]:
     posts = _read_json_list(FORUM_POSTS_PATH)
     posts.sort(key=lambda p: str(p.get("createdAt") or p.get("timestamp") or ""), reverse=True)
@@ -195,6 +381,19 @@ def build_proactive_ui_context(message: str, ctx: Dict[str, Any]) -> str:
                 for c in ent["channels"][:10]
             ]
             sections.append("DANH SÁCH NHÓM CHUYÊN MÔN Q-GROUP:\n" + "\n".join(ch_lines))
+        reqs = get_user_friend_and_group_requests(user_email, direction="incoming", include_processed=False)
+        if reqs["incomingFriendRequests"]:
+            fr_req_lines = [
+                f"  * [requestId={r['id']}] {r['senderTitle']} {r['senderName']} ({r['senderEmail']})".strip()
+                for r in reqs["incomingFriendRequests"][:8]
+            ]
+            sections.append("LỜI MỜI KẾT BẠN ĐANG CHỜ DUYỆT:\n" + "\n".join(fr_req_lines))
+        if reqs["incomingGroupInvitations"]:
+            inv_lines = [
+                f"  * [inviteId={i['id']}] Nhóm '{i['groupName']}' (từ {i['inviterName']})"
+                for i in reqs["incomingGroupInvitations"][:8]
+            ]
+            sections.append("LỜI MỜI VÀO NHÓM Q-GROUP ĐANG CHỜ:\n" + "\n".join(inv_lines))
 
     if need_forum:
         posts = get_recent_forum_posts(limit=6)
@@ -251,7 +450,7 @@ def validate_virtual_hands_call(
                 payload["targetEmail"] = matches[0]["email"]
                 payload["targetName"] = matches[0]["name"]
 
-    if action_type in ("call_huddle", "share_post") and user_email:
+    if action_type in ("call_huddle", "share_post", "send_qgroup_message") and user_email:
         q_name = str(payload.get("recipientName") or payload.get("targetName") or target_name or "").strip()
         has_id = bool(payload.get("targetId") or payload.get("recipientId") or payload.get("targetEmail") or payload.get("recipientEmail"))
         if not has_id and q_name:
@@ -275,6 +474,102 @@ def validate_virtual_hands_call(
                     payload["targetId"] = matches[0]["id"]
                     payload["targetEmail"] = matches[0]["email"]
                     payload["targetName"] = matches[0]["name"]
+            elif action_type == "send_qgroup_message":
+                ch_matches = find_matching_channels(user_email, q_name)
+                if len(ch_matches) >= 2:
+                    cand_desc = "; ".join(f"{c['name']} (targetId={c['id']})" for c in ch_matches)
+                    return {
+                        "error": "AMBIGUOUS_GROUP_TARGET",
+                        "matches": ch_matches,
+                        "hint": f"Đang có {len(ch_matches)} nhóm khớp '{q_name}': {cand_desc}. Hãy hỏi lại Thầy muốn nhắn vào nhóm nào.",
+                    }
+                if len(ch_matches) == 1:
+                    payload["targetId"] = ch_matches[0]["id"]
+                    payload["groupName"] = ch_matches[0]["name"]
+                    payload["targetName"] = ch_matches[0]["name"]
+
+    if action_type == "send_qgroup_message":
+        msg_text = str(payload.get("message") or payload.get("text") or payload.get("content") or "").strip()
+        if not msg_text:
+            return {
+                "error": "MISSING_MESSAGE_CONTENT",
+                "hint": "Thiếu nội dung tin nhắn (`payload.message` hoặc `payload.text`). Hãy điền rõ nội dung tin nhắn hoặc hỏi lại Thầy.",
+            }
+
+    if action_type == "send_friend_request":
+        if not (payload.get("targetEmail") or payload.get("targetName") or target_name):
+            return {
+                "error": "MISSING_FRIEND_TARGET",
+                "hint": "Thiếu email hoặc tên đồng nghiệp cần gửi lời mời kết bạn (`payload.targetEmail` hoặc `payload.targetName`).",
+            }
+
+    if action_type == "respond_friend_request":
+        decision = str(payload.get("decision") or "").strip().lower()
+        if decision not in ("accept", "reject", "decline"):
+            return {
+                "error": "INVALID_FRIEND_REQUEST_DECISION",
+                "hint": "Thiếu hoặc sai `payload.decision`. Phải là 'accept' (chấp nhận) hoặc 'reject' (từ chối).",
+            }
+        if user_email and not payload.get("requestId"):
+            q_sender = str(payload.get("senderEmail") or payload.get("senderName") or target_name or "").strip()
+            reqs = get_user_friend_and_group_requests(user_email, direction="incoming", include_processed=False)["incomingFriendRequests"]
+            if q_sender:
+                q_norm = _strip_accents(q_sender)
+                q_tok = set(_tokens(q_sender))
+                req_matches = [
+                    r for r in reqs
+                    if q_norm == _strip_accents(r["senderEmail"])
+                    or q_norm == _strip_accents(r["senderName"])
+                    or (q_tok and q_tok.issubset(set(_tokens(f"{r['senderName']} {r['senderEmail']}"))))
+                ]
+                if len(req_matches) >= 2:
+                    cand_desc = "; ".join(f"{r['senderName']} ({r['senderEmail']}, requestId={r['id']})" for r in req_matches)
+                    return {
+                        "error": "AMBIGUOUS_FRIEND_TARGET",
+                        "matches": req_matches,
+                        "hint": f"Đang có {len(req_matches)} lời mời kết bạn khớp '{q_sender}': {cand_desc}. Hãy hỏi lại Thầy muốn chọn lời mời nào.",
+                    }
+                if len(req_matches) == 1:
+                    payload["requestId"] = req_matches[0]["id"]
+                    payload["senderEmail"] = req_matches[0]["senderEmail"]
+                    payload["senderName"] = req_matches[0]["senderName"]
+
+    if action_type == "create_qgroup":
+        g_name = str(payload.get("groupName") or payload.get("name") or target_name or "").strip()
+        if not g_name:
+            return {
+                "error": "MISSING_GROUP_NAME",
+                "hint": "Thiếu tên nhóm mới (`payload.groupName`). Hãy hỏi Thầy tên nhóm muốn tạo.",
+            }
+        payload["groupName"] = g_name
+
+    if action_type in ("open_document_preview", "delete_document"):
+        if not (payload.get("documentId") or payload.get("documentName") or target_name):
+            return {
+                "error": "MISSING_DOCUMENT_TARGET",
+                "hint": "Thiếu `documentId` hoặc `documentName`. Hãy gọi `list_documents` trước để lấy chính xác giáo trình.",
+            }
+
+    if action_type == "manage_question_bank":
+        b_act = str(payload.get("bankAction") or "view").strip().lower()
+        if b_act not in ("view", "export", "delete", "filter"):
+            return {
+                "error": "INVALID_BANK_ACTION",
+                "hint": "`payload.bankAction` phải là một trong: 'view', 'export', 'delete', 'filter'.",
+            }
+        if b_act == "delete" and not (payload.get("examId") or payload.get("examTitle") or target_name):
+            return {
+                "error": "MISSING_EXAM_TARGET",
+                "hint": "Thiếu `examId` hoặc `examTitle` khi xóa đề thi. Hãy gọi `list_saved_exams` trước để lấy đúng đề thi.",
+            }
+
+    if action_type == "review_workspace_action":
+        r_act = str(payload.get("reviewAction") or "").strip().lower()
+        if r_act not in ("approve", "reject", "approve_all", "select_question", "proceed_to_bank"):
+            return {
+                "error": "INVALID_REVIEW_ACTION",
+                "hint": "`payload.reviewAction` phải là một trong: 'approve', 'reject', 'approve_all', 'select_question', 'proceed_to_bank'.",
+            }
 
     if action_type == "leave_group" and user_email:
         g_name = str(payload.get("groupName") or target_name or "").strip()

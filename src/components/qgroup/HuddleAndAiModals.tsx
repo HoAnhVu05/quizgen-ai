@@ -56,6 +56,7 @@ export const AiSummarizeModal: React.FC<{
             </div>
           </div>
           <button
+            data-testid="qgroup-ai-summary-close-btn"
             type="button"
             onClick={onClose}
             className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center cursor-pointer"
@@ -84,6 +85,7 @@ export const AiSummarizeModal: React.FC<{
 
         <div className="pt-2 flex justify-end">
           <button
+            data-testid="qgroup-ai-summary-ack-btn"
             type="button"
             onClick={onClose}
             className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs cursor-pointer transition-colors"
@@ -635,6 +637,7 @@ export const HuddleCallModal: React.FC<{
         {/* Cảnh báo tự động phát âm thanh bị chặn */}
         {needsAudioGesture && (
           <button
+            data-testid="qgroup-huddle-unlock-audio-btn"
             type="button"
             onClick={unlockAudio}
             className="w-full p-2.5 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-bold animate-pulse flex items-center justify-center gap-2 cursor-pointer shadow-md"
@@ -758,6 +761,7 @@ export const HuddleCallModal: React.FC<{
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-800/80 border border-slate-700/60 text-xs text-slate-300 max-w-xs mx-auto">
             <Mic className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
             <select
+              data-testid="qgroup-huddle-mic-select"
               value={selectedDeviceId}
               onChange={(e) => {
                 unlockAudio();
@@ -781,6 +785,7 @@ export const HuddleCallModal: React.FC<{
         {/* Call Controls */}
         <div className="flex items-center justify-center gap-3 pt-2">
           <button
+            data-testid="qgroup-huddle-toggle-mute-btn"
             type="button"
             onClick={toggleMute}
             className={`w-11 h-11 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
@@ -794,6 +799,7 @@ export const HuddleCallModal: React.FC<{
           </button>
 
           <button
+            data-testid="qgroup-huddle-leave-btn"
             type="button"
             onClick={() => {
               unlockAudio();

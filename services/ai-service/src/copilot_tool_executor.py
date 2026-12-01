@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Quanta Copilot Tool Executor & Safe Action Gating:
-- Thực thi 17 công cụ (Read Tools chạy tự động, Action Tools trả về thẻ tương tác an toàn).
+- Thực thi 24 công cụ (17 Read Tools chạy tự động, 7 Action Tools trả về thẻ tương tác an toàn hoặc Bàn tay ảo).
 - Hỗ trợ cơ chế tự sửa lỗi (Self-Correction): khi tool lỗi hoặc thiếu tham số, trả về error + hint cho LLM.
 """
 
@@ -22,7 +22,9 @@ try:
     from .copilot_context_broker import (
         find_matching_channels,
         find_matching_friends,
+        get_qgroup_room_messages,
         get_recent_forum_posts,
+        get_user_friend_and_group_requests,
         get_user_qgroup_entities,
         validate_virtual_hands_call,
     )
@@ -36,7 +38,9 @@ except ImportError:
     from src.copilot_context_broker import (
         find_matching_channels,
         find_matching_friends,
+        get_qgroup_room_messages,
         get_recent_forum_posts,
+        get_user_friend_and_group_requests,
         get_user_qgroup_entities,
         validate_virtual_hands_call,
     )
@@ -478,6 +482,131 @@ async def execute_copilot_tool(
             limit = min(15, max(1, int(args.get("limit") or 8)))
             posts = get_recent_forum_posts(limit=limit, query=q)
             return {"result": {"query": q, "count": len(posts), "posts": posts}, "action": None, "rag_sources": []}
+
+        if name == "list_friend_requests":
+            if not user_email and effective_user_id in ("", "guest-copilot"):
+                return {"result": {"incomingFriendRequests": [], "outgoingFriendRequests": [], "incomingGroupInvitations": [], "outgoingGroupInvitations": [], "note": "Người dùng chưa đăng nhập."}, "action": None, "rag_sources": []}
+            direction = str(args.get("direction") or "all").strip().lower()
+            include_processed = bool(args.get("include_processed", False))
+            res_reqs = get_user_friend_and_group_requests(
+                user_email=user_email,
+                direction=direction,
+                include_processed=include_processed,
+            )
+            return {"result": res_reqs, "action": None, "rag_sources": []}
+
+        if name == "get_qgroup_messages":
+            if not user_email and effective_user_id in ("", "guest-copilot"):
+                return {"result": {"messages": [], "note": "Người dùng chưa đăng nhập."}, "action": None, "rag_sources": []}
+            target_id = str(args.get("targetId") or "").strip()
+            target_name = str(args.get("targetName") or "").strip()
+            limit = min(40, max(1, int(args.get("limit") or 15)))
+            msg_res = get_qgroup_room_messages(
+                user_email=user_email,
+                target_id=target_id,
+                target_name=target_name,
+                limit=limit,
+            )
+            return {"result": msg_res, "action": None, "rag_sources": []}
+
+        if name == "inspect_saved_exam":
+            exam_id = str(args.get("examId") or args.get("exam_id") or "").strip()
+            title_q = str(args.get("title") or "").strip()
+            limit = min(50, max(1, int(args.get("limit") or 20)))
+            if not exam_id and not title_q:
+                return {"result": {"error": "Thiếu examId hoặc title.", "hint": "Gọi list_saved_exams trước để lấy ID hoặc tiêu đề đề thi."}, "action": None, "rag_sources": []}
+
+            if exam_id:
+                exam_rows = _db_query(
+                    EXAM_DB,
+                    "SELECT id, user_id, title, subject, faculty, university, duration_minutes, exam_codes, selected_question_ids, format, created_at FROM exams WHERE id = ? LIMIT 1",
+                    (exam_id,),
+                )
+            else:
+                kw = f"%{title_q.lower()}%"
+                exam_rows = _db_query(
+                    EXAM_DB,
+                    "SELECT id, user_id, title, subject, faculty, university, duration_minutes, exam_codes, selected_question_ids, format, created_at "
+                    "FROM exams WHERE LOWER(title) LIKE ? OR LOWER(subject) LIKE ? ORDER BY created_at DESC LIMIT 5",
+                    (kw, kw),
+                )
+
+            if not exam_rows:
+                return {"result": {"error": f"Không tìm thấy đề thi khớp '{exam_id or title_q}'.", "hint": "Gọi list_saved_exams để xem danh sách đề thi hiện có."}, "action": None, "rag_sources": []}
+
+            ex = exam_rows[0]
+            try:
+                exam_codes = json.loads(ex["exam_codes"]) if isinstance(ex.get("exam_codes"), str) else (ex.get("exam_codes") or [])
+            except Exception:
+                exam_codes = []
+            try:
+                q_ids = json.loads(ex["selected_question_ids"]) if isinstance(ex.get("selected_question_ids"), str) else (ex.get("selected_question_ids") or [])
+            except Exception:
+                q_ids = []
+
+            detailed_questions: List[Dict[str, Any]] = []
+            if q_ids:
+                subset_ids = [str(qid) for qid in q_ids[:limit] if qid]
+                if subset_ids:
+                    placeholders = ",".join("?" for _ in subset_ids)
+                    q_rows = _db_query(
+                        EXAM_DB,
+                        f"SELECT id, textbook_name, chapter, bloom_level, question_text, options, correct_answer_id, explanation FROM questions WHERE id IN ({placeholders})",
+                        tuple(subset_ids),
+                    )
+                    q_map = {}
+                    for r in q_rows:
+                        if isinstance(r.get("options"), str):
+                            try:
+                                r["options"] = json.loads(r["options"])
+                            except Exception:
+                                pass
+                        q_map[r["id"]] = r
+                    detailed_questions = [q_map[qid] for qid in subset_ids if qid in q_map]
+
+            variant_rows = _db_query(
+                EXAM_DB,
+                "SELECT exam_code, question_sequence, answer_keys FROM exam_variants WHERE exam_id = ? ORDER BY exam_code ASC LIMIT 6",
+                (ex["id"],),
+            )
+            answer_keys_preview: List[Dict[str, Any]] = []
+            variant_codes: List[str] = []
+            for idx_v, vr in enumerate(variant_rows):
+                variant_codes.append(str(vr.get("exam_code") or ""))
+                if idx_v == 0:
+                    raw_ak = vr.get("answer_keys")
+                    try:
+                        parsed_ak = json.loads(raw_ak) if isinstance(raw_ak, str) else (raw_ak or [])
+                    except Exception:
+                        parsed_ak = []
+                    if isinstance(parsed_ak, list):
+                        answer_keys_preview = parsed_ak[:limit]
+
+            inspect_res: Dict[str, Any] = {
+                "exam": {
+                    "id": ex["id"],
+                    "title": ex["title"],
+                    "subject": ex["subject"],
+                    "faculty": ex.get("faculty"),
+                    "university": ex.get("university"),
+                    "durationMinutes": ex.get("duration_minutes"),
+                    "format": ex.get("format"),
+                    "createdAt": ex.get("created_at"),
+                    "examCodes": exam_codes or variant_codes,
+                    "totalQuestions": len(q_ids),
+                    "selectedQuestionIds": q_ids[:limit],
+                },
+                "questions": detailed_questions,
+                "answerKeys": answer_keys_preview,
+            }
+            if len(exam_rows) > 1:
+                inspect_res["otherMatches"] = [
+                    {"id": r["id"], "title": r["title"], "subject": r["subject"], "createdAt": r.get("created_at")}
+                    for r in exam_rows[1:]
+                ]
+            if not detailed_questions and answer_keys_preview:
+                inspect_res["note"] = "Đề thi lưu danh sách mã câu hỏi và đáp án/giải thích trong exam_variants; nội dung câu hỏi chi tiết không lưu riêng trong bảng questions."
+            return {"result": inspect_res, "action": None, "rag_sources": []}
 
         if name == "get_platform_metrics":
             m_type = str(args.get("metric_type") or "system_overview").strip().lower()

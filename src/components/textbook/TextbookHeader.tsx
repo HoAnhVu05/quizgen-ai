@@ -61,6 +61,7 @@ export const TextbookHeader: React.FC<TextbookHeaderProps> = ({
 
         <div className="flex items-center gap-2 shrink-0">
           <button
+            data-testid="textbook-header-refresh-btn"
             onClick={onRefresh}
             disabled={isLoadingDocuments}
             className="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 shadow-2xs cursor-pointer transition-all"
@@ -75,6 +76,7 @@ export const TextbookHeader: React.FC<TextbookHeaderProps> = ({
       {/* 2. Interactive Feature Tabs Switcher */}
       <div className="flex items-center gap-2 p-1 bg-slate-200/60 rounded-2xl w-full sm:w-fit border border-slate-200/80">
         <button
+          data-testid="textbook-header-tab-my-btn"
           onClick={() => onTabChange('my')}
           className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
             activeTab === 'my'
@@ -90,6 +92,7 @@ export const TextbookHeader: React.FC<TextbookHeaderProps> = ({
         </button>
 
         <button
+          data-testid="textbook-header-tab-library-btn"
           onClick={() => onTabChange('library')}
           className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
             activeTab === 'library'
@@ -105,6 +108,7 @@ export const TextbookHeader: React.FC<TextbookHeaderProps> = ({
         </button>
 
         <button
+          data-testid="textbook-header-qgroup-nav-btn"
           onClick={() => onNavigate('qgroup')}
           className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-purple-700 bg-purple-50/70 hover:bg-purple-100 hover:text-purple-900 border border-purple-200/60 transition-all cursor-pointer ml-auto sm:ml-0"
           title="Chuyển sang module Trò chuyện & Hội nhóm chuyên môn độc lập"

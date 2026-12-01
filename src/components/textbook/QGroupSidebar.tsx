@@ -40,7 +40,7 @@ export const QGroupSidebar: React.FC<QGroupSidebarProps> = ({
   const directChats = qgroups.filter((g) => g.isDirect);
 
   return (
-    <div className="lg:col-span-4 xl:col-span-3.5 bg-white rounded-3xl border border-slate-200 shadow-2xs flex flex-col overflow-hidden">
+    <div data-testid="tbqgroup-sidebar" className="lg:col-span-4 xl:col-span-3.5 bg-white rounded-3xl border border-slate-200 shadow-2xs flex flex-col overflow-hidden">
       <div className="p-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
         <div className="flex items-center gap-2">
           <FolderGit2 className="w-4 h-4 text-purple-700" />
@@ -49,6 +49,7 @@ export const QGroupSidebar: React.FC<QGroupSidebarProps> = ({
           </span>
         </div>
         <button
+          data-testid="tbqgroup-sidebar-create-btn"
           onClick={onOpenCreateGroupModal}
           className="p-1 rounded-lg text-purple-700 hover:bg-purple-100 transition-colors cursor-pointer"
           title="Tạo nhóm mới"
@@ -60,6 +61,7 @@ export const QGroupSidebar: React.FC<QGroupSidebarProps> = ({
       {/* Sub-tabs: Groups vs Direct vs Invitations */}
       <div className="p-2 border-b border-slate-100 bg-slate-50/70 flex gap-1 text-[11px] font-bold">
         <button
+          data-testid="tbqgroup-sidebar-tab-groups-btn"
           type="button"
           onClick={() => setSidebarGroupFilter('groups')}
           className={`flex-1 py-1.5 rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1 ${
@@ -73,6 +75,7 @@ export const QGroupSidebar: React.FC<QGroupSidebarProps> = ({
         </button>
 
         <button
+          data-testid="tbqgroup-sidebar-tab-direct-btn"
           type="button"
           onClick={() => setSidebarGroupFilter('direct')}
           className={`flex-1 py-1.5 rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1 ${
@@ -86,6 +89,7 @@ export const QGroupSidebar: React.FC<QGroupSidebarProps> = ({
         </button>
 
         <button
+          data-testid="tbqgroup-sidebar-tab-invitations-btn"
           type="button"
           onClick={() => setSidebarGroupFilter('invitations')}
           className={`flex-1 py-1.5 rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1 relative ${
@@ -110,6 +114,7 @@ export const QGroupSidebar: React.FC<QGroupSidebarProps> = ({
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
+              data-testid="tbqgroup-sidebar-search-input"
               type="text"
               value={groupSearchQuery}
               onChange={(e) => setGroupSearchQuery(e.target.value)}
@@ -118,6 +123,7 @@ export const QGroupSidebar: React.FC<QGroupSidebarProps> = ({
             />
             {groupSearchQuery && (
               <button
+                data-testid="tbqgroup-sidebar-search-clear-btn"
                 onClick={() => setGroupSearchQuery('')}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
               >
@@ -145,6 +151,7 @@ export const QGroupSidebar: React.FC<QGroupSidebarProps> = ({
                 <div className="text-[10px] text-slate-500">Mời bởi: {inv.inviterName}</div>
                 <div className="pt-1.5 flex gap-1.5 border-t border-slate-100">
                   <button
+                    data-testid={`tbqgroup-sidebar-inv-decline-btn-${inv.id}`}
                     type="button"
                     onClick={() => onDeclineInvitation(inv.id)}
                     className="flex-1 py-1 text-slate-600 hover:bg-slate-100 rounded-lg text-[10px] font-bold border border-slate-200 cursor-pointer"
@@ -152,6 +159,7 @@ export const QGroupSidebar: React.FC<QGroupSidebarProps> = ({
                     Từ chối
                   </button>
                   <button
+                    data-testid={`tbqgroup-sidebar-inv-accept-btn-${inv.id}`}
                     type="button"
                     onClick={() => onAcceptInvitation(inv)}
                     className="flex-1 py-1 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-[10px] font-bold cursor-pointer shadow-xs"
@@ -179,6 +187,7 @@ export const QGroupSidebar: React.FC<QGroupSidebarProps> = ({
                     <p className="text-[11px] text-slate-500 mt-0.5">Nhắn tin trực tiếp với đồng nghiệp để chia sẻ học liệu và trao đổi riêng tư.</p>
                   </div>
                   <button
+                    data-testid="tbqgroup-sidebar-start-direct-btn"
                     type="button"
                     onClick={onOpenNewDirectModal}
                     className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer"
@@ -195,6 +204,9 @@ export const QGroupSidebar: React.FC<QGroupSidebarProps> = ({
               return (
                 <div
                   key={group.id}
+                  data-testid={`tbqgroup-sidebar-direct-item-${group.id}`}
+                  data-group-id={group.id}
+                  data-partner-email={group.directPartnerEmail || ''}
                   onClick={() => onSelectGroup(group.id)}
                   className={`w-full text-left p-3 rounded-2xl transition-all cursor-pointer border flex items-center gap-3 ${
                     isSelected
@@ -243,6 +255,8 @@ export const QGroupSidebar: React.FC<QGroupSidebarProps> = ({
               return (
                 <div
                   key={group.id}
+                  data-testid={`tbqgroup-sidebar-group-item-${group.id}`}
+                  data-group-id={group.id}
                   onClick={() => onSelectGroup(group.id)}
                   className={`w-full text-left p-3 rounded-2xl transition-all cursor-pointer border flex items-center gap-3 ${
                     isSelected

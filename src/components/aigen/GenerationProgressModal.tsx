@@ -25,7 +25,7 @@ export const GenerationProgressModal: React.FC<GenerationProgressModalProps> = (
   if (!isGenerating) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center backdrop-blur-sm bg-slate-900/50 p-4">
+    <div data-testid="aigen-progress-modal" className="fixed inset-0 z-50 flex items-center justify-center backdrop-blur-sm bg-slate-900/50 p-4">
       <div className="relative bg-white rounded-3xl p-8 sm:p-10 max-w-md w-full border border-slate-200 shadow-2xl overflow-hidden">
         {/* Shimmer wave bar at top */}
         <div className="absolute top-0 left-0 right-0 h-1 shimmer-bar" />
@@ -46,6 +46,7 @@ export const GenerationProgressModal: React.FC<GenerationProgressModalProps> = (
 
             <div className="space-y-2 pt-2">
               <button
+                data-testid="aigen-progress-retry-btn"
                 onClick={onRetry}
                 className="w-full py-2.5 rounded-xl font-bold text-xs text-white bg-gradient-to-r from-[#008689] to-[#1d999d] hover:brightness-105 transition-all flex items-center justify-center gap-2 shadow-md shadow-[#008689]/25"
               >
@@ -55,6 +56,7 @@ export const GenerationProgressModal: React.FC<GenerationProgressModalProps> = (
 
               {onUseFallback && (
                 <button
+                  data-testid="aigen-progress-fallback-btn"
                   onClick={onUseFallback}
                   className="w-full py-2.5 rounded-xl font-bold text-xs text-amber-700 bg-amber-50 hover:bg-amber-100 transition-colors flex items-center justify-center gap-2 border border-amber-200"
                 >
@@ -63,6 +65,7 @@ export const GenerationProgressModal: React.FC<GenerationProgressModalProps> = (
               )}
 
               <button
+                data-testid="aigen-progress-close-btn"
                 onClick={onClose}
                 className="w-full py-2.5 rounded-xl font-semibold text-xs text-slate-700 bg-slate-100 hover:bg-slate-200 transition-colors flex items-center justify-center gap-2 border border-slate-200"
               >

@@ -89,6 +89,7 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
             </h2>
             {selectedBook && (
               <button
+                data-testid="aigen-config-link-library-btn"
                 type="button"
                 onClick={() => {
                   onOpenLibraryModal(
@@ -120,6 +121,7 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
               </div>
               <div className="flex items-center justify-center gap-3 pt-1 flex-wrap">
                 <button
+                  data-testid="aigen-config-choose-library-btn"
                   type="button"
                   onClick={() => onOpenLibraryModal('shared')}
                   className="px-4 py-2.5 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white font-bold text-xs flex items-center gap-2 shadow-xs transition-colors cursor-pointer"
@@ -128,6 +130,7 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
                   Chọn từ Thư viện giáo trình ({sharedDocuments.length})
                 </button>
                 <button
+                  data-testid="aigen-config-upload-book-btn"
                   type="button"
                   onClick={onNavigateUpload}
                   className="px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center gap-2 shadow-2xs transition-colors cursor-pointer"
@@ -174,6 +177,7 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
 
                 <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
                   <button
+                    data-testid="aigen-config-view-original-btn"
                     type="button"
                     onClick={() => {
                       if (onViewOriginalDocument) {
@@ -206,11 +210,13 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
                       return (
                         <span
                           key={bId}
+                          data-doc-id={bId}
                           className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-semibold bg-white border border-teal-200 text-teal-800 shadow-2xs"
                         >
                           <span className="max-w-[180px] truncate">{doc?.name || bId}</span>
                           {onRemoveBook && selectedBooks.length > 1 && (
                             <button
+                              data-testid={`aigen-config-remove-book-${bId}-btn`}
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
@@ -226,6 +232,7 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
                       );
                     })}
                     <button
+                      data-testid="aigen-config-add-more-book-btn"
                       type="button"
                       onClick={() => onOpenLibraryModal('shared')}
                       className="px-2 py-1 text-xs font-bold text-[#008689] hover:bg-teal-100 rounded-lg transition-colors cursor-pointer"
@@ -246,6 +253,7 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
                   </div>
                   <div className="flex items-center gap-2">
                     <button
+                      data-testid="aigen-config-toggle-all-chapters-btn"
                       type="button"
                       onClick={() => {
                         const allSelected = selectedChapters.length === chaptersList.length;
@@ -264,6 +272,7 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
                   <div className="relative">
                     <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                     <input
+                      data-testid="aigen-config-chapter-search-input"
                       type="text"
                       value={chapterSearchQuery}
                       onChange={(e) => onChapterSearchChange(e.target.value)}
@@ -288,6 +297,7 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
                               <span className="truncate">{group.documentName}</span>
                             </span>
                             <button
+                              data-testid={`aigen-config-group-toggle-${group.documentId}-btn`}
                               type="button"
                               onClick={() => {
                                 if (groupAllSelected) {
@@ -306,10 +316,11 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
                             </button>
                           </div>
                           <div className="space-y-1">
-                            {groupChapters.map((ch) => {
+                            {groupChapters.map((ch, chIdx) => {
                               const isChecked = selectedChapters.includes(ch);
                               return (
                                 <div
+                                  data-testid={`aigen-config-grouped-chapter-${group.documentId}-${chIdx}-btn`}
                                   key={ch}
                                   onClick={() => onToggleChapter(ch)}
                                   className={`p-2 px-2.5 rounded-lg border cursor-pointer transition-all flex items-center justify-between ${
@@ -343,10 +354,11 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
                         Chưa có danh sách chương mục cho tài liệu này.
                       </div>
                     )}
-                    {filteredChapters.map((ch) => {
+                    {filteredChapters.map((ch, chIdx) => {
                       const isChecked = selectedChapters.includes(ch);
                       return (
                         <div
+                          data-testid={`aigen-config-chapter-item-${chIdx}-btn`}
                           key={ch}
                           onClick={() => onToggleChapter(ch)}
                           className={`p-2.5 px-3 rounded-xl border cursor-pointer transition-all flex items-center justify-between ${
@@ -397,6 +409,7 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
               </div>
             </div>
             <button
+              data-testid="aigen-config-blueprint-btn"
               type="button"
               onClick={onOpenBlueprintModal}
               className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-purple-50 text-purple-700 hover:text-purple-800 text-xs font-bold border border-purple-300 shadow-xs transition-all flex items-center gap-1.5 cursor-pointer shrink-0"
@@ -433,6 +446,7 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
                   </span>
                 </div>
                 <input
+                  data-testid={`aigen-config-bloom-${key.toLowerCase()}-slider`}
                   type="range"
                   min="0"
                   max="20"
@@ -522,6 +536,7 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
                 </div>
               </div>
               <button
+                data-testid="aigen-config-balance-bloom-btn"
                 type="button"
                 onClick={() => {
                   const nb = Math.round(totalQuestions * 0.3);
@@ -544,8 +559,8 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
           />
 
           <button
-            data-action="generate-exam"
             data-testid="generate-exam-start-btn"
+            data-action="generate-exam"
             onClick={onStartGenerate}
             disabled={
               isGenerating || totalQuestions === 0 || selectedChapters.length === 0 || !selectedBook

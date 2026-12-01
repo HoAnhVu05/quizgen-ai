@@ -182,7 +182,11 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
   };
 
   return (
-    <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 hover:border-slate-300 transition-all space-y-3">
+    <div
+      data-testid={`aigen-card-${question.id}`}
+      data-question-id={question.id}
+      className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 hover:border-slate-300 transition-all space-y-3"
+    >
       {/* Top Bar: Question Index & Bloom / LaTeX / Actions */}
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-2 flex-wrap">
@@ -225,6 +229,7 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
         <div className="flex items-center gap-1 shrink-0">
           {onRegenerate && (
             <button
+              data-testid={`aigen-card-regenerate-${question.id}-btn`}
               onClick={() => onRegenerate(question.id)}
               title="Sinh lại câu hỏi này bằng AI"
               className="p-1 rounded-lg text-slate-400 hover:text-[#008689] hover:bg-teal-50 transition-colors"
@@ -235,6 +240,7 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
 
           {isEditable && onEdit && !isEditing && (
             <button
+              data-testid={`aigen-card-edit-${question.id}-btn`}
               onClick={() => setIsEditing(true)}
               title="Chỉnh sửa câu hỏi"
               className="p-1 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors"
@@ -245,6 +251,7 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
 
           {onDelete && (
             <button
+              data-testid={`aigen-card-delete-${question.id}-btn`}
               onClick={() => onDelete(question.id)}
               title="Xóa câu hỏi"
               className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
@@ -264,6 +271,7 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
                 <BookOpen className="w-3.5 h-3.5 text-purple-700" /> Tiêu đề & Nội dung bài đọc chung (Passage):
               </label>
               <input
+                data-testid={`aigen-card-passage-title-${question.id}-input`}
                 type="text"
                 value={editPassageTitle}
                 onChange={(e) => setEditPassageTitle(e.target.value)}
@@ -271,6 +279,7 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
                 className="w-full p-2 text-xs border border-purple-200 rounded-lg bg-white font-semibold text-slate-800 focus:outline-none focus:border-purple-400"
               />
               <textarea
+                data-testid={`aigen-card-passage-content-${question.id}-textarea`}
                 value={editPassageContent}
                 onChange={(e) => setEditPassageContent(e.target.value)}
                 rows={3}
@@ -284,6 +293,7 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
               Nội dung câu hỏi (hỗ trợ $LaTeX$):
             </label>
             <textarea
+              data-testid={`aigen-card-stem-${question.id}-textarea`}
               value={editText}
               onChange={(e) => setEditText(e.target.value)}
               rows={3}
@@ -306,6 +316,7 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
             <div className="flex items-center gap-2">
               <label className="text-[11px] font-bold text-slate-700">Mức độ Bloom:</label>
               <select
+                data-testid={`aigen-card-bloom-${question.id}-select`}
                 value={editBloom}
                 onChange={(e) => setEditBloom(e.target.value as BloomLevel)}
                 className="text-xs p-1.5 rounded-lg border border-slate-300 bg-white"
@@ -321,6 +332,7 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
                     {!editImageUrl && (
                       <div className="relative inline-block" ref={attachPopoverRef}>
                         <button
+                          data-testid={`aigen-card-attach-toggle-${question.id}-btn`}
                           type="button"
                           onClick={() => setIsAttachPopoverOpen(!isAttachPopoverOpen)}
                           className="flex items-center gap-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-50 px-2 py-1.5 rounded-lg border border-slate-200 shadow-2xs transition-colors"
@@ -332,6 +344,7 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
                         {isAttachPopoverOpen && (
                           <div className="absolute right-0 mt-1.5 w-56 bg-white rounded-xl shadow-xl border border-slate-200 py-1 z-30 text-xs animate-in fade-in slide-in-from-top-1">
                             <button
+                              data-testid={`aigen-card-attach-studio-${question.id}-btn`}
                               type="button"
                               onClick={() => {
                                 setIsStudioOpen(true);
@@ -352,6 +365,7 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
                                 <div className="text-[10px] text-slate-400">PNG, JPG, SVG, WebP</div>
                               </div>
                               <input
+                                data-testid={`aigen-card-upload-image-${question.id}-input`}
                                 type="file"
                                 accept="image/*"
                                 className="hidden"
@@ -388,6 +402,7 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
                               />
                             </label>
                             <button
+                              data-testid={`aigen-card-attach-url-${question.id}-btn`}
                               type="button"
                               onClick={() => {
                                 setShowUrlInput(true);
@@ -411,6 +426,7 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
                   {showUrlInput && !editImageUrl && (
                     <div className="flex items-center gap-2 p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs">
                       <input
+                        data-testid={`aigen-card-url-${question.id}-input`}
                         type="text"
                         placeholder="Dán link ảnh (https://...) rồi nhấn Enter"
                         autoFocus
@@ -426,6 +442,7 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
                         className="flex-1 px-2.5 py-1 rounded border border-slate-300 text-xs focus:outline-none focus:border-[#008689] bg-white"
                       />
                       <button
+                        data-testid={`aigen-card-url-close-${question.id}-btn`}
                         type="button"
                         onClick={() => setShowUrlInput(false)}
                         className="text-slate-400 hover:text-slate-600 px-1 text-xs"
@@ -451,6 +468,7 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
                           <span className="text-[11px] font-semibold text-slate-700">Sơ đồ đính kèm:</span>
                           <div className="flex items-center gap-1.5">
                             <button
+                              data-testid={`aigen-card-edit-studio-${question.id}-btn`}
                               type="button"
                               onClick={() => setIsStudioOpen(true)}
                               className="px-2 py-0.5 rounded text-[11px] font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 transition-colors flex items-center gap-1"
@@ -462,6 +480,7 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
                               <Upload className="w-3 h-3 text-slate-500" />
                               <span>Đổi ảnh</span>
                               <input
+                                data-testid={`aigen-card-change-image-${question.id}-input`}
                                 type="file"
                                 accept="image/*"
                                 className="hidden"
@@ -495,6 +514,7 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
                               />
                             </label>
                             <button
+                              data-testid={`aigen-card-remove-image-${question.id}-btn`}
                               type="button"
                               onClick={() => {
                                 setEditImageUrl('');
@@ -510,6 +530,7 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
                           </div>
                         </div>
                         <input
+                          data-testid={`aigen-card-image-caption-${question.id}-input`}
                           type="text"
                           placeholder="Chú thích sơ đồ (tùy chọn)..."
                           value={editImageCaption}
@@ -563,6 +584,7 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
               <p className="text-[11px] text-amber-800 font-semibold">Không thể hiển thị hình ảnh của câu hỏi</p>
               <div className="flex items-center justify-center gap-1.5 flex-wrap">
                 <button
+                  data-testid={`aigen-card-error-upload-${question.id}-btn`}
                   type="button"
                   onClick={() => {
                     setIsEditing(true);
@@ -574,6 +596,7 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
                   <span>Tải ảnh</span>
                 </button>
                 <button
+                  data-testid={`aigen-card-error-studio-${question.id}-btn`}
                   type="button"
                   onClick={() => setIsStudioOpen(true)}
                   className="px-2 py-1 text-[10px] font-semibold bg-teal-50 text-[#008689] border border-teal-200 rounded hover:bg-teal-100 flex items-center gap-1"
@@ -583,6 +606,7 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
                 </button>
                 {onEdit && (
                   <button
+                    data-testid={`aigen-card-error-remove-${question.id}-btn`}
                     type="button"
                     onClick={() => {
                       onEdit({
@@ -637,6 +661,7 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
                   </span>
                   {isEditing ? (
                     <input
+                      data-testid={`aigen-card-stmt-text-${question.id}-${sIdx}-input`}
                       type="text"
                       value={stmt.text}
                       onChange={(e) => {
@@ -657,6 +682,7 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
                 {/* True / False Selection Buttons */}
                 <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
                   <button
+                    data-testid={`aigen-card-stmt-true-${question.id}-${sIdx}-btn`}
                     type="button"
                     disabled={!isEditing}
                     onClick={() => {
@@ -675,6 +701,7 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
                     ĐÚNG
                   </button>
                   <button
+                    data-testid={`aigen-card-stmt-false-${question.id}-${sIdx}-btn`}
                     type="button"
                     disabled={!isEditing}
                     onClick={() => {
@@ -704,6 +731,7 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
           </label>
           {isEditing ? (
             <input
+              data-testid={`aigen-card-short-answer-${question.id}-input`}
               type="text"
               value={editShortAnswer}
               onChange={(e) => setEditShortAnswer(e.target.value)}
@@ -742,6 +770,7 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
 
               return (
                 <div
+                  data-testid={`aigen-card-opt-select-${question.id}-${opt.id}-btn`}
                   key={opt.id}
                   onClick={() => {
                     if (isEditing) setEditCorrectId(opt.id);
@@ -767,6 +796,7 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
                   {isEditing ? (
                     <div className="flex-1 space-y-1">
                       <input
+                        data-testid={`aigen-card-opt-text-${question.id}-${opt.id}-input`}
                         type="text"
                         value={opt.text}
                         onChange={(e) => handleOptionTextChange(opt.id, e.target.value)}
@@ -805,6 +835,7 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
         <div className="space-y-1 pt-1">
           <label className="block text-[11px] font-bold text-slate-700">Giải thích chi tiết:</label>
           <textarea
+            data-testid={`aigen-card-explanation-${question.id}-textarea`}
             value={editExplanation}
             onChange={(e) => setEditExplanation(e.target.value)}
             rows={2}
@@ -824,12 +855,14 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
       {isEditing && (
         <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
           <button
+            data-testid={`aigen-card-cancel-${question.id}-btn`}
             onClick={handleCancel}
             className="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 border border-slate-200 flex items-center gap-1"
           >
             <X className="w-3.5 h-3.5" /> Hủy
           </button>
           <button
+            data-testid={`aigen-card-save-${question.id}-btn`}
             onClick={handleSave}
             className="px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 flex items-center gap-1 shadow-2xs"
           >

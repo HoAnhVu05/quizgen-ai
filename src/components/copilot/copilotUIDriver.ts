@@ -7,6 +7,7 @@ import { quantaUIDispatcher, QuantaUIAction } from '../../services/quantaUIDispa
 import { QuantaWorkflowRegistry, WorkflowLiveStep } from '../../services/quantaWorkflowRegistry';
 import { QuantaForumWorkflows } from '../../services/quantaForumWorkflows';
 import { QuantaSupportBillingWorkflows } from '../../services/quantaSupportBillingWorkflows';
+import { QuantaLecturerWorkflows } from '../../services/quantaLecturerWorkflows';
 import { QuantaDirectExecutor } from '../../services/quantaDirectExecutor';
 import { QuantaDOMOperator } from '../../services/quantaDOMOperator';
 import { QuantaTreeRunner } from '../../services/quantaTreeRunner';
@@ -255,6 +256,77 @@ export async function executeVirtualHandActions({
             description: payload.description || data.description,
           },
           (steps) => dispatchWorkflowUpdate('Bàn tay ảo: Trung tâm Hỗ trợ kỹ thuật', steps)
+        );
+      }
+
+      if (actionType === 'send_qgroup_message') {
+        return await QuantaLecturerWorkflows.executeSendQGroupMessage(
+          {
+            targetId: payload.targetId || data.targetId,
+            targetName: payload.targetName || data.targetName || data.target,
+            message: payload.message || payload.text || payload.content || data.message || text,
+          },
+          (steps) => dispatchWorkflowUpdate('Bàn tay ảo: Nhắn tin Q-Group', steps)
+        );
+      }
+
+      if (actionType === 'send_friend_request') {
+        return await QuantaLecturerWorkflows.executeSendFriendRequest(
+          { targetEmail: payload.targetEmail || data.targetEmail, targetName: payload.targetName || data.targetName },
+          (steps) => dispatchWorkflowUpdate('Bàn tay ảo: Gửi lời mời kết bạn', steps)
+        );
+      }
+
+      if (actionType === 'respond_friend_request') {
+        return await QuantaLecturerWorkflows.executeRespondFriendRequest(
+          {
+            decision: payload.decision || data.decision,
+            requestId: payload.requestId || data.requestId,
+            senderEmail: payload.senderEmail || data.senderEmail,
+            senderName: payload.senderName || data.senderName,
+          },
+          (steps) => dispatchWorkflowUpdate('Bàn tay ảo: Phản hồi lời mời Q-Group', steps)
+        );
+      }
+
+      if (actionType === 'create_qgroup') {
+        return await QuantaLecturerWorkflows.executeCreateQGroup(
+          {
+            groupName: payload.groupName || data.targetName || 'Nhóm học thuật mới',
+            department: payload.department,
+            description: payload.description,
+          },
+          (steps) => dispatchWorkflowUpdate('Bàn tay ảo: Tạo nhóm Q-Group', steps)
+        );
+      }
+
+      if (actionType === 'open_document_preview' || actionType === 'delete_document') {
+        return await QuantaLecturerWorkflows.executeTextbookAction(
+          actionType === 'delete_document' ? 'delete' : 'preview',
+          { documentId: payload.documentId || data.documentId, documentName: payload.documentName || data.targetName },
+          (steps) => dispatchWorkflowUpdate(
+            actionType === 'delete_document' ? 'Bàn tay ảo: Xóa giáo trình' : 'Bàn tay ảo: Xem chi tiết giáo trình',
+            steps
+          )
+        );
+      }
+
+      if (actionType === 'manage_question_bank') {
+        return await QuantaLecturerWorkflows.executeQuestionBankAction(
+          {
+            bankAction: payload.bankAction || data.bankAction,
+            examId: payload.examId || data.examId,
+            examTitle: payload.examTitle || data.targetName,
+            format: payload.format,
+          },
+          (steps) => dispatchWorkflowUpdate('Bàn tay ảo: Ngân hàng Đề thi', steps)
+        );
+      }
+
+      if (actionType === 'review_workspace_action') {
+        return await QuantaLecturerWorkflows.executeReviewAction(
+          { reviewAction: payload.reviewAction || data.reviewAction, questionId: payload.questionId },
+          (steps) => dispatchWorkflowUpdate('Bàn tay ảo: Duyệt câu hỏi Bước 3', steps)
         );
       }
 

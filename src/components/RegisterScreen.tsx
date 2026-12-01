@@ -442,6 +442,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
                 <div className="space-y-1">
                   <label className="text-xs font-semibold text-slate-700">Học vị / Học hàm</label>
                   <select
+                    data-testid="register-academic-title-select"
                     value={form.academicTitle}
                     onChange={(e) => setField('academicTitle', e.target.value)}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2.5 text-xs text-slate-900 outline-none focus:bg-white focus:border-[#008689] cursor-pointer"
@@ -459,6 +460,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
                   <div className="relative">
                     <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
+                      data-testid="register-fullname-input"
                       type="text"
                       value={form.fullName}
                       onChange={(e) => setField('fullName', e.target.value)}
@@ -480,6 +482,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
                 <div className="relative">
                   <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
+                    data-testid="register-email-input"
                     type="email"
                     value={form.email}
                     onChange={(e) => setField('email', e.target.value)}
@@ -505,6 +508,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
                   <div className="relative">
                     <School className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 z-10" />
                     <input
+                      data-testid="register-university-input"
                       type="text"
                       value={form.university}
                       onFocus={() => setIsUnivDropdownOpen(true)}
@@ -524,6 +528,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
                     />
                     <button
                       type="button"
+                      data-testid="register-univ-dropdown-btn"
                       onClick={() => setIsUnivDropdownOpen((prev) => !prev)}
                       className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
                     >
@@ -538,12 +543,13 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
                   {isUnivDropdownOpen && (
                     <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-xl max-h-52 overflow-y-auto z-50 py-1 divide-y divide-slate-50 animate-fadeIn">
                       {filteredUniversities.length > 0 ? (
-                        filteredUniversities.map((u) => {
+                        filteredUniversities.map((u, uIdx) => {
                           const isSelected = form.university === u.name;
                           return (
                             <button
                               key={u.id}
                               type="button"
+                              data-testid={`register-univ-opt-btn-${u.id || uIdx}`}
                               onClick={() => {
                                 setField('university', u.name);
                                 setIsUnivDropdownOpen(false);
@@ -585,6 +591,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
                     <label className="text-xs font-semibold text-slate-700">Khoa / Đơn vị</label>
                     <button
                       type="button"
+                      data-testid="register-custom-faculty-toggle-btn"
                       onClick={() => {
                         setIsCustomFaculty(!isCustomFaculty);
                         if (!isCustomFaculty) {
@@ -601,6 +608,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
                     <div className="relative">
                       <Building2 className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                       <input
+                        data-testid="register-custom-faculty-input"
                         type="text"
                         value={customFacultyText}
                         onChange={(e) => {
@@ -616,6 +624,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
                     <div className="relative">
                       <Building2 className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <select
+                        data-testid="register-faculty-select"
                         value={form.faculty}
                         onChange={(e) => {
                           const val = e.target.value;
@@ -657,6 +666,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
                   <div className="relative">
                     <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
+                      data-testid="register-password-input"
                       type={showPassword ? 'text' : 'password'}
                       value={form.password}
                       onChange={(e) => setField('password', e.target.value)}
@@ -667,6 +677,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
                     />
                     <button
                       type="button"
+                      data-testid="register-toggle-password-btn"
                       onClick={() => setShowPassword(!showPassword)}
                       className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
                     >
@@ -680,6 +691,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
                   <div className="relative">
                     <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
+                      data-testid="register-confirm-password-input"
                       type={showConfirmPassword ? 'text' : 'password'}
                       value={form.confirmPassword}
                       onChange={(e) => setField('confirmPassword', e.target.value)}
@@ -694,6 +706,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
                     />
                     <button
                       type="button"
+                      data-testid="register-toggle-confirm-password-btn"
                       onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                       className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
                     >
@@ -734,6 +747,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
               {/* 6. Terms */}
               <label className="flex items-center gap-2 cursor-pointer pt-1">
                 <input
+                  data-testid="register-terms-checkbox"
                   type="checkbox"
                   checked={agreedToTerms}
                   onChange={(e) => setAgreedToTerms(e.target.checked)}
@@ -747,6 +761,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
               {/* Submit Button */}
               <button
                 id="register-submit-btn"
+                data-testid="register-submit-btn"
                 type="submit"
                 disabled={isLoading || !agreedToTerms || !isPasswordSecure}
                 className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-bold text-sm text-white bg-[#008689] hover:bg-[#006d70] transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
@@ -768,7 +783,9 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
             <div className="text-center text-xs text-slate-500 pt-2 border-t border-slate-100">
               Đã có tài khoản?{' '}
               <button
+                type="button"
                 id="go-to-login-btn"
+                data-testid="register-go-login-btn"
                 onClick={onNavigateLogin}
                 className="text-[#008689] font-bold hover:underline"
               >

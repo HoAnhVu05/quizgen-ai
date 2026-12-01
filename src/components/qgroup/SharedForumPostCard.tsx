@@ -105,6 +105,7 @@ export const SharedForumPostCard: React.FC<SharedForumPostCardProps> = ({
               </div>
             </div>
             <button
+              data-testid={`qgroup-shared-post-download-btn-${msg.id}`}
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
@@ -119,6 +120,7 @@ export const SharedForumPostCard: React.FC<SharedForumPostCardProps> = ({
         )}
 
         <button
+          data-testid={`qgroup-shared-post-view-btn-${msg.id}`}
           type="button"
           onClick={() => {
             if (postId) {

@@ -71,7 +71,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
   filteredQuestionsCount,
 }) => {
   return (
-    <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3.5 no-print">
+    <div data-testid="qbank-studio-header" className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3.5 no-print">
       {/* Hàng trên: Cụm form thông tin (trái) + 5 Nút chức năng thu gọn (phải) */}
       <div className="flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-3 pb-3 border-b border-slate-100">
         {/* Cụm Form Thông Tin (Góc Trên Bên Trái) */}
@@ -84,6 +84,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
                 <span className="truncate">Trường / Học viện:</span>
               </label>
               <input
+                data-testid="qbank-header-university-input"
                 type="text"
                 value={universityName}
                 onChange={(e) => onUniversityNameChange(e.target.value)}
@@ -99,6 +100,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
                 <span className="truncate">Khoa / Viện:</span>
               </label>
               <input
+                data-testid="qbank-header-faculty-input"
                 type="text"
                 value={facultyName}
                 onChange={(e) => onFacultyNameChange(e.target.value)}
@@ -122,6 +124,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
               </label>
               <div className="relative">
                 <input
+                  data-testid="qbank-header-subject-input"
                   type="text"
                   list="exam-subject-datalist"
                   value={subjectName}
@@ -146,6 +149,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
                 <span className="truncate">Tiêu đề kỳ thi:</span>
               </label>
               <input
+                data-testid="qbank-header-exam-title-input"
                 type="text"
                 value={examTitle}
                 onChange={(e) => onExamTitleChange(e.target.value)}
@@ -161,6 +165,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
                 <span className="text-[10px] text-[#008689] font-bold shrink-0">{examCodeCount} mã</span>
               </label>
               <select
+                data-testid="qbank-header-code-count-select"
                 value={examCodeCount}
                 onChange={(e) => onExamCodeCountChange(Number(e.target.value))}
                 className="w-full h-8 px-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 bg-white focus:outline-none focus:border-[#008689] shadow-2xs cursor-pointer"
@@ -180,6 +185,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
               </label>
               <div className="flex items-center gap-1.5">
                 <select
+                  data-testid="qbank-header-duration-select"
                   value={examDuration}
                   onChange={(e) => onExamDurationChange(Number(e.target.value))}
                   className="w-16 h-8 px-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 bg-white focus:outline-none focus:border-[#008689] shadow-2xs cursor-pointer"
@@ -191,6 +197,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
                 </select>
 
                 <button
+                  data-testid="qbank-header-reshuffle-btn"
                   type="button"
                   onClick={onReshuffleCodes}
                   title={`Xáo trộn lại câu hỏi và các phương án A-B-C-D cho ${examCodeCount} mã đề`}
@@ -208,6 +215,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
         <div className="flex items-center gap-2 shrink-0 2xl:self-center">
           {/* 1. Nút Kho Đề Đã Sinh */}
           <button
+            data-testid="qbank-header-saved-exams-btn"
             type="button"
             onClick={onOpenExamHistory}
             className="h-9 inline-flex items-center justify-center gap-1.5 px-2.5 rounded-lg text-[11px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 transition-colors shadow-2xs whitespace-nowrap cursor-pointer"
@@ -221,6 +229,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
           <div className="grid grid-cols-2 gap-1.5">
             {/* Hàng trên: Tải Đề Word & Tải Đề PDF */}
             <button
+              data-testid="qbank-header-export-docx-btn"
               type="button"
               onClick={() => onExport('docx')}
               disabled={isExporting !== null || targetQuestionsCount === 0}
@@ -236,6 +245,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
             </button>
 
             <button
+              data-testid="qbank-header-export-pdf-btn"
               type="button"
               onClick={() => onExport('pdf')}
               disabled={isExporting !== null || targetQuestionsCount === 0}
@@ -252,6 +262,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
 
             {/* Hàng dưới: Tải Bảng Đáp Án & Xuất Gói LMS */}
             <button
+              data-testid="qbank-header-download-key-btn"
               type="button"
               onClick={onDownloadAnswerKey}
               disabled={targetQuestionsCount === 0}
@@ -263,6 +274,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
             </button>
 
             <button
+              data-testid="qbank-header-export-qti-btn"
               type="button"
               onClick={() => onExport('qti')}
               disabled={isExporting !== null || targetQuestionsCount === 0}
@@ -305,6 +317,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
             const isAct = viewMode === tab.id;
             return (
               <button
+                data-testid={`qbank-header-tab-${tab.id}-btn`}
                 key={tab.id}
                 onClick={() => onViewModeChange(tab.id as typeof viewMode)}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${

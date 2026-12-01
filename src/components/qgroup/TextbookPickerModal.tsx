@@ -298,6 +298,7 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
             </div>
           </div>
           <button
+            data-testid="qgroup-textbook-close-btn"
             type="button"
             onClick={onClose}
             className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0 ml-2"
@@ -312,6 +313,7 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
           <div className="relative flex items-center">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
             <input
+              data-testid="qgroup-textbook-search-input"
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -321,6 +323,7 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
             />
             {searchQuery && (
               <button
+                data-testid="qgroup-textbook-clear-search-btn"
                 type="button"
                 onClick={() => setSearchQuery('')}
                 className="w-6 h-6 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-600 absolute right-2.5 flex items-center justify-center cursor-pointer"
@@ -335,6 +338,7 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
         {/* Scope Tabs: Tất cả | Thư viện UTH | Giáo trình của tôi */}
         <div className="flex items-center border-b border-slate-200 px-4 sm:px-5 pt-1.5 bg-slate-50/40 gap-3 text-xs overflow-x-auto">
           <button
+            data-testid="qgroup-textbook-tab-all-btn"
             type="button"
             onClick={() => setActiveTab('all')}
             className={`pb-2.5 pt-1 font-bold border-b-2 transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
@@ -354,6 +358,7 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
           </button>
 
           <button
+            data-testid="qgroup-textbook-tab-shared-btn"
             type="button"
             onClick={() => setActiveTab('shared')}
             className={`pb-2.5 pt-1 font-bold border-b-2 transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
@@ -374,6 +379,7 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
           </button>
 
           <button
+            data-testid="qgroup-textbook-tab-my-btn"
             type="button"
             onClick={() => setActiveTab('my')}
             className={`pb-2.5 pt-1 font-bold border-b-2 transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
@@ -395,6 +401,7 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
 
           <div className="ml-auto flex items-center pb-1">
             <button
+              data-testid="qgroup-textbook-refresh-btn"
               type="button"
               onClick={() => void loadTextbooks()}
               disabled={isLoading}
@@ -430,6 +437,7 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
               </div>
               {onNavigateUpload && (
                 <button
+                  data-testid="qgroup-textbook-empty-upload-btn"
                   type="button"
                   onClick={() => {
                     onClose();
@@ -448,6 +456,7 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
               return (
                 <div
                   key={tb.id}
+                  data-doc-id={tb.id}
                   onClick={() => {
                     onSelectTextbook({
                       id: tb.id,
@@ -509,6 +518,7 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
                   {/* One-click attach button */}
                   <div className="shrink-0 flex items-center gap-2">
                     <button
+                      data-testid={`qgroup-textbook-attach-btn-${tb.id}`}
                       type="button"
                       className="px-2.5 py-1 rounded-xl bg-slate-100 group-hover:bg-[#008689] text-slate-600 group-hover:text-white font-bold text-xs flex items-center gap-1 transition-all cursor-pointer"
                     >
@@ -531,6 +541,7 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
 
           {onNavigateUpload && (
             <button
+              data-testid="qgroup-textbook-manage-btn"
               type="button"
               onClick={() => {
                 onClose();

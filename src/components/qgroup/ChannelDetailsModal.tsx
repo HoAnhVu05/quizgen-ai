@@ -230,6 +230,7 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
             </div>
           </div>
           <button
+            data-testid="qgroup-details-close-btn"
             type="button"
             onClick={onClose}
             className="w-7 h-7 rounded-lg bg-white hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center cursor-pointer border border-slate-200 transition-colors"
@@ -257,6 +258,7 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
             const Icon = tab.icon;
             return (
               <button
+                data-testid={`qgroup-details-tab-${tab.id}-btn`}
                 key={tab.id}
                 type="button"
                 onClick={() => onTabChange(tab.id)}
@@ -312,6 +314,7 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
                 <div className="space-y-2 pt-2 border-t border-slate-100">
                   {onDeleteChat && (
                     <button
+                      data-testid="qgroup-details-delete-dm-btn"
                       type="button"
                       onClick={onDeleteChat}
                       className="w-full py-2.5 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-700 font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
@@ -322,6 +325,7 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
                   )}
                   {onUnfriend && (
                     <button
+                      data-testid="qgroup-details-unfriend-btn"
                       type="button"
                       onClick={() => onUnfriend(dmInfo.partnerEmail || '', dmInfo.displayName)}
                       className="w-full py-2.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
@@ -349,6 +353,7 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
                   <div>
                     <label className="font-semibold text-slate-700 block mb-1">Tên kênh học thuật</label>
                     <input
+                      data-testid="qgroup-details-name-input"
                       type="text"
                       value={editName}
                       onChange={(e) => setEditName(e.target.value)}
@@ -361,6 +366,7 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
                     <div>
                       <label className="font-semibold text-slate-700 block mb-1">Khoa / Bộ môn</label>
                       <input
+                        data-testid="qgroup-details-dept-input"
                         type="text"
                         value={editDept}
                         onChange={(e) => setEditDept(e.target.value)}
@@ -372,6 +378,7 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
                     <div>
                       <label className="font-semibold text-slate-700 block mb-1">Trưởng nhóm</label>
                       <input
+                        data-testid="qgroup-details-owner-input"
                         type="text"
                         readOnly
                         value={group.ownerName || group.ownerEmail || 'Hồ Anh Vũ'}
@@ -383,6 +390,7 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
                   <div>
                     <label className="font-semibold text-slate-700 block mb-1">Mục đích & Nội dung hoạt động</label>
                     <textarea
+                      data-testid="qgroup-details-desc-input"
                       rows={2}
                       value={editDesc}
                       onChange={(e) => setEditDesc(e.target.value)}
@@ -397,6 +405,7 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
                     <label className="font-semibold text-slate-700 block mb-1">Chế độ tham gia</label>
                     {isOwner ? (
                       <select
+                        data-testid="qgroup-details-policy-select"
                         value={editJoinPolicy}
                         onChange={(e) => setEditJoinPolicy(e.target.value as any)}
                         className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg outline-none focus:border-slate-900 text-xs text-slate-800 font-medium"
@@ -429,6 +438,7 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
                         </span>
                       ) : <span />}
                       <button
+                        data-testid="qgroup-details-save-btn"
                         type="button"
                         onClick={handleSaveChannelSettings}
                         disabled={isSaving || !editName.trim()}
@@ -446,12 +456,14 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
                   <span className="font-semibold text-slate-700 block">Mã liên kết phòng học thuật</span>
                   <div className="flex items-center gap-2">
                     <input
+                      data-testid="qgroup-details-code-input"
                       type="text"
                       readOnly
                       value={group.code}
                       className="flex-1 px-3 py-2 bg-slate-100 rounded-lg font-mono text-slate-800 font-bold outline-none border border-slate-200"
                     />
                     <button
+                      data-testid="qgroup-details-copy-code-btn"
                       type="button"
                       onClick={() => {
                         navigator.clipboard.writeText(group.code);
@@ -469,6 +481,7 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
                   {isOwner ? (
                     onDisbandGroup && (
                       <button
+                        data-testid="qgroup-details-disband-btn"
                         type="button"
                         onClick={onDisbandGroup}
                         className="w-full py-2.5 rounded-xl border border-rose-200 bg-rose-50/60 hover:bg-rose-100 text-rose-700 font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
@@ -479,6 +492,7 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
                     )
                   ) : (
                     <button
+                      data-testid="qgroup-details-leave-btn"
                       type="button"
                       onClick={onLeaveGroup}
                       className="w-full py-2.5 rounded-xl border border-slate-300 hover:bg-rose-50 hover:border-rose-300 text-slate-700 hover:text-rose-700 font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
@@ -500,6 +514,7 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
                 <span className="font-semibold text-slate-700 block">Mời đồng nghiệp vào kênh</span>
                 <div className="flex items-center gap-2">
                   <input
+                    data-testid="qgroup-details-invite-email-input"
                     type="email"
                     value={inviteEmail}
                     onChange={(e) => onInviteEmailChange(e.target.value)}
@@ -507,6 +522,7 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
                     className="flex-1 px-3 py-2 bg-white border border-slate-300 rounded-lg outline-none focus:border-slate-900 text-xs"
                   />
                   <button
+                    data-testid="qgroup-details-invite-btn"
                     type="button"
                     onClick={onInvite}
                     disabled={!inviteEmail.trim()}
@@ -550,6 +566,7 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
                           <button
+                            data-testid={`qgroup-details-approve-req-btn-${req.id}`}
                             type="button"
                             onClick={() => onRespondJoinRequest?.(req.id, req.email, 'approve')}
                             className="px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 text-white font-semibold text-[11px] flex items-center gap-1 cursor-pointer"
@@ -558,6 +575,7 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
                             <span>Duyệt</span>
                           </button>
                           <button
+                            data-testid={`qgroup-details-reject-req-btn-${req.id}`}
                             type="button"
                             onClick={() => onRespondJoinRequest?.(req.id, req.email, 'reject')}
                             className="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px] flex items-center gap-1 cursor-pointer border border-slate-200"
@@ -630,6 +648,7 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
                           <div className="flex items-center gap-1.5 shrink-0">
                             {onTransferOwnershipToMember && (
                               <button
+                                data-testid={`qgroup-details-transfer-member-btn-${idx}`}
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
@@ -645,6 +664,7 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
 
                             {onKickMember && (
                               <button
+                                data-testid={`qgroup-details-kick-member-btn-${idx}`}
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();

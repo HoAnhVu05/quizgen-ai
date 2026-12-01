@@ -230,6 +230,8 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
         {/* Modal Top Header with UTH Teal Theme */}
         <div className="relative bg-gradient-to-r from-[#008689] via-[#007073] to-[#005a5c] px-6 py-5 text-white">
           <button
+            type="button"
+            data-testid="profile-modal-close-btn"
             onClick={onClose}
             className="absolute top-4 right-4 p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-colors"
             title="Đóng modal"
@@ -287,6 +289,8 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
           {/* Navigation Tabs */}
           <div className="flex items-center gap-2 mt-5 -mb-2 border-b border-white/20">
             <button
+              type="button"
+              data-testid="profile-tab-profile-btn"
               onClick={() => setActiveTab('profile')}
               className={`pb-2.5 px-3 text-xs font-bold transition-all border-b-2 flex items-center gap-1.5 ${
                 activeTab === 'profile'
@@ -298,6 +302,8 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               <span>Hồ sơ & Học vị</span>
             </button>
             <button
+              type="button"
+              data-testid="profile-tab-academic-btn"
               onClick={() => setActiveTab('academic')}
               className={`pb-2.5 px-3 text-xs font-bold transition-all border-b-2 flex items-center gap-1.5 ${
                 activeTab === 'academic'
@@ -309,6 +315,8 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               <span>Khoa & Bộ môn</span>
             </button>
             <button
+              type="button"
+              data-testid="profile-tab-security-btn"
               onClick={() => setActiveTab('security')}
               className={`pb-2.5 px-3 text-xs font-bold transition-all border-b-2 flex items-center gap-1.5 ${
                 activeTab === 'security'
@@ -326,6 +334,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-5">
           {/* Ẩn input file tải ảnh */}
           <input
+            data-testid="profile-avatar-file-input"
             ref={fileInputRef}
             type="file"
             accept="image/png,image/jpeg,image/webp,image/gif"
@@ -389,6 +398,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                     {draftAvatarUrl && (
                       <button
                         type="button"
+                        data-testid="profile-avatar-reset-btn"
                         onClick={() => {
                           setDraftAvatarUrl('');
                           onShowToast('info', 'Đã đặt lại', 'Ảnh đại diện sẽ hiển thị mặc định theo tên viết tắt.');
@@ -409,12 +419,13 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                   1. Học vị / Học hàm Giảng viên
                 </label>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {ACADEMIC_TITLES.map((t) => {
+                  {ACADEMIC_TITLES.map((t, idx) => {
                     const isSelected = draftTitle === t.value;
                     return (
                       <button
                         key={t.label}
                         type="button"
+                        data-testid={`profile-title-opt-btn-${idx}`}
                         onClick={() => setDraftTitle(t.value)}
                         className={`p-2 rounded-xl text-xs font-bold border text-left transition-all flex items-center justify-between ${
                           isSelected
@@ -439,6 +450,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                     </label>
                     <button
                       type="button"
+                      data-testid="profile-reverse-name-btn"
                       onClick={handleReverseName}
                       className="text-xs font-semibold text-[#008689] hover:underline flex items-center gap-1"
                       title="Hoán đổi Tên - Họ (chuẩn Google OAuth)"
@@ -448,6 +460,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                     </button>
                   </div>
                   <input
+                    data-testid="profile-name-input"
                     type="text"
                     value={draftName}
                     onChange={(e) => setDraftName(e.target.value)}
@@ -464,6 +477,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                   <div className="relative">
                     <Hash className="w-4 h-4 text-slate-400 absolute left-3.5 top-2.5" />
                     <input
+                      data-testid="profile-staffid-input"
                       type="text"
                       value={draftStaffId}
                       onChange={(e) => setDraftStaffId(e.target.value)}
@@ -483,6 +497,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                   <div className="relative">
                     <Briefcase className="w-4 h-4 text-slate-400 absolute left-3.5 top-2.5" />
                     <input
+                      data-testid="profile-position-input"
                       type="text"
                       value={draftPosition}
                       onChange={(e) => setDraftPosition(e.target.value)}
@@ -499,6 +514,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                   <div className="relative">
                     <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-2.5" />
                     <input
+                      data-testid="profile-phone-input"
                       type="tel"
                       value={draftPhone}
                       onChange={(e) => setDraftPhone(e.target.value)}
@@ -517,6 +533,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                 <div className="relative flex items-center">
                   <Mail className="w-4 h-4 text-slate-400 absolute left-3.5" />
                   <input
+                    data-testid="profile-email-input"
                     type="email"
                     disabled
                     value={currentUser?.email || ''}
@@ -535,6 +552,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                   Tiểu sử & Giới thiệu học thuật
                 </label>
                 <textarea
+                  data-testid="profile-bio-input"
                   rows={2}
                   value={draftBio}
                   onChange={(e) => setDraftBio(e.target.value)}
@@ -556,6 +574,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                   <div className="relative flex items-center">
                     <Building2 className="w-4 h-4 text-slate-400 absolute left-3.5" />
                     <input
+                      data-testid="profile-univ-input"
                       type="text"
                       value={draftUniversity}
                       onChange={(e) => setDraftUniversity(e.target.value)}
@@ -572,6 +591,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                   <div className="relative flex items-center">
                     <MapPin className="w-4 h-4 text-slate-400 absolute left-3.5" />
                     <input
+                      data-testid="profile-office-input"
                       type="text"
                       value={draftOffice}
                       onChange={(e) => setDraftOffice(e.target.value)}
@@ -589,6 +609,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                     2. Khoa / Viện đào tạo
                   </label>
                   <input
+                    data-testid="profile-faculty-input"
                     type="text"
                     value={draftFaculty}
                     onChange={(e) => setDraftFaculty(e.target.value)}
@@ -602,6 +623,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                     3. Bộ môn trực thuộc
                   </label>
                   <input
+                    data-testid="profile-dept-input"
                     type="text"
                     value={draftDept}
                     onChange={(e) => setDraftDept(e.target.value)}
@@ -617,6 +639,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                   4. Học phần giảng dạy phụ trách chính
                 </label>
                 <input
+                  data-testid="profile-subjects-input"
                   type="text"
                   value={draftSubjects}
                   onChange={(e) => setDraftSubjects(e.target.value)}
@@ -631,6 +654,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                   5. Hướng nghiên cứu chuyên sâu
                 </label>
                 <input
+                  data-testid="profile-research-input"
                   type="text"
                   value={draftResearch}
                   onChange={(e) => setDraftResearch(e.target.value)}
@@ -696,6 +720,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                   </span>
                   <button
                     type="button"
+                    data-testid="profile-revoke-sessions-btn"
                     onClick={handleRevokeOtherSessions}
                     disabled={isRevokingSessions}
                     className="px-3.5 py-2 rounded-xl text-xs font-bold bg-white hover:bg-rose-50 text-rose-700 hover:text-rose-800 border border-rose-200 hover:border-rose-300 shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50 self-end sm:self-auto"
@@ -712,6 +737,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
           <div className="pt-4 border-t border-slate-200 flex items-center justify-end gap-2.5">
             <button
               type="button"
+              data-testid="profile-cancel-btn"
               onClick={onClose}
               className="px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors"
             >
@@ -719,6 +745,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
             </button>
             <button
               type="submit"
+              data-testid="profile-save-btn"
               disabled={isSubmitting}
               className="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-[#008689] hover:bg-[#006d70] shadow-sm shadow-teal-700/20 flex items-center gap-1.5 transition-all"
             >

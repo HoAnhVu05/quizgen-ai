@@ -91,6 +91,7 @@ export const FriendModal: React.FC<FriendModalProps> = ({
             </p>
           </div>
           <button
+            data-testid="qgroup-friend-modal-close-btn"
             type="button"
             onClick={onClose}
             className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
@@ -110,6 +111,7 @@ export const FriendModal: React.FC<FriendModalProps> = ({
                   <span>Đã chọn ({selectedFriendsToInvite.length} đồng nghiệp):</span>
                 </span>
                 <button
+                  data-testid="qgroup-friend-clear-selected-btn"
                   type="button"
                   onClick={() => setSelectedFriendsToInvite([])}
                   className="text-[10px] text-rose-600 hover:text-rose-700 font-medium cursor-pointer"
@@ -135,6 +137,7 @@ export const FriendModal: React.FC<FriendModalProps> = ({
                       <span className="text-[9px] font-normal text-teal-700 shrink-0">({m.academicTitle})</span>
                     )}
                     <button
+                      data-testid={`qgroup-friend-remove-selected-btn-${m.email}`}
                       type="button"
                       onClick={() => setSelectedFriendsToInvite((prev) => prev.filter((x) => x.email !== m.email))}
                       className="hover:text-rose-600 transition-colors p-0.5 rounded cursor-pointer shrink-0"
@@ -155,6 +158,7 @@ export const FriendModal: React.FC<FriendModalProps> = ({
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
+                data-testid="qgroup-friend-search-input"
                 type="text"
                 value={friendEmailInput}
                 onChange={(e) => {
@@ -186,6 +190,7 @@ export const FriendModal: React.FC<FriendModalProps> = ({
               )}
               {friendEmailInput && (
                 <button
+                  data-testid="qgroup-friend-clear-search-btn"
                   type="button"
                   onClick={onClearLookedUpUser}
                   className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-slate-400 hover:text-slate-600"
@@ -318,6 +323,7 @@ export const FriendModal: React.FC<FriendModalProps> = ({
                     )}
                     {cardState.type === 'received_pending' && (
                       <button
+                        data-testid="qgroup-friend-lookedup-accept-btn"
                         type="button"
                         onClick={() => void onAcceptFriendRequest(cardState.req)}
                         className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-xs cursor-pointer transition-colors flex items-center gap-1.5"
@@ -334,6 +340,7 @@ export const FriendModal: React.FC<FriendModalProps> = ({
                         <div className="flex items-center gap-1.5 shrink-0">
                           {isSelected ? (
                             <button
+                              data-testid="qgroup-friend-lookedup-deselect-btn"
                               type="button"
                               onClick={() =>
                                 setSelectedFriendsToInvite((prev) =>
@@ -348,6 +355,7 @@ export const FriendModal: React.FC<FriendModalProps> = ({
                             </button>
                           ) : (
                             <button
+                              data-testid="qgroup-friend-lookedup-queue-btn"
                               type="button"
                               onClick={() => onQueueFriendInvite(friendLookedUpUser)}
                               className="w-8 h-8 rounded-lg border border-slate-300 text-slate-600 hover:text-[#008689] hover:border-[#008689] hover:bg-teal-50 flex items-center justify-center transition-all cursor-pointer"
@@ -357,6 +365,7 @@ export const FriendModal: React.FC<FriendModalProps> = ({
                             </button>
                           )}
                           <button
+                            data-testid="qgroup-friend-lookedup-add-btn"
                             type="button"
                             onClick={() => void onSendFriendRequest(friendLookedUpUser.email)}
                             className="px-3 py-1.5 rounded-lg bg-[#008689] hover:bg-[#007073] text-white font-semibold text-xs shadow-xs cursor-pointer transition-colors flex items-center gap-1.5"
@@ -456,6 +465,7 @@ export const FriendModal: React.FC<FriendModalProps> = ({
                       )}
                       {state.type === 'received_pending' && (
                         <button
+                          data-testid={`qgroup-friend-colleague-accept-btn-${f.email}`}
                           type="button"
                           onClick={() => void onAcceptFriendRequest(state.req)}
                           className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-2xs flex items-center gap-1 cursor-pointer transition-colors shrink-0"
@@ -469,6 +479,7 @@ export const FriendModal: React.FC<FriendModalProps> = ({
                         <div className="flex items-center gap-1.5 shrink-0">
                           {isSelected ? (
                             <button
+                              data-testid={`qgroup-friend-colleague-deselect-btn-${f.email}`}
                               type="button"
                               onClick={() =>
                                 setSelectedFriendsToInvite((prev) =>
@@ -483,6 +494,7 @@ export const FriendModal: React.FC<FriendModalProps> = ({
                             </button>
                           ) : (
                             <button
+                              data-testid={`qgroup-friend-colleague-queue-btn-${f.email}`}
                               type="button"
                               onClick={() => onQueueFriendInvite(f)}
                               className="w-8 h-8 rounded-lg border border-slate-300 text-slate-600 hover:text-[#008689] hover:border-[#008689] hover:bg-teal-50 flex items-center justify-center transition-all cursor-pointer"
@@ -492,6 +504,7 @@ export const FriendModal: React.FC<FriendModalProps> = ({
                             </button>
                           )}
                           <button
+                            data-testid={`qgroup-friend-colleague-add-btn-${f.email}`}
                             type="button"
                             onClick={() => void onSendFriendRequest(f.email)}
                             className="px-3 py-1.5 rounded-lg bg-[#008689] hover:bg-[#007073] text-white font-semibold text-xs shadow-2xs flex items-center gap-1.5 cursor-pointer transition-colors"
@@ -521,6 +534,7 @@ export const FriendModal: React.FC<FriendModalProps> = ({
           </div>
           <div className="flex items-center gap-2">
             <button
+              data-testid="qgroup-friend-modal-cancel-btn"
               type="button"
               onClick={onClose}
               className="px-4 py-2 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 font-semibold cursor-pointer transition-colors"
@@ -529,6 +543,7 @@ export const FriendModal: React.FC<FriendModalProps> = ({
             </button>
             {selectedFriendsToInvite.length > 0 && (
               <button
+                data-testid="qgroup-friend-batch-send-btn"
                 type="button"
                 onClick={() => void onBatchSendFriendRequests()}
                 className="px-4 py-2 rounded-lg bg-[#008689] hover:bg-[#007073] text-white font-semibold text-xs cursor-pointer transition-colors flex items-center gap-1.5 shadow-xs"

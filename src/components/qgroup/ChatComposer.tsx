@@ -158,6 +158,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
             <span className="text-slate-600 truncate italic">&ldquo;{replyingToMessage.text}&rdquo;</span>
           </div>
           <button
+            data-testid="qgroup-composer-cancel-reply-btn"
             type="button"
             onClick={(e) => {
               e.stopPropagation();
@@ -205,6 +206,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
                 </p>
               </div>
               <button
+                data-testid={`qgroup-composer-remove-att-btn-${att.id || idx}`}
                 type="button"
                 onClick={() => {
                   if (onRemoveAttachment) {
@@ -235,6 +237,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
       <div className="border border-slate-300 hover:border-slate-400 focus-within:border-slate-700 rounded-2xl bg-white shadow-xs transition-all relative">
         {/* Hidden File Input with multiple support */}
         <input
+          data-testid="qgroup-composer-file-input"
           type="file"
           ref={fileInputRef}
           multiple
@@ -271,6 +274,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
             <div className="max-h-52 overflow-y-auto p-1 divide-y divide-slate-50">
               {mentionCandidates.map((c) => (
                 <button
+                  data-testid={`qgroup-composer-mention-item-btn-${c.id}`}
                   key={c.id}
                   type="button"
                   onClick={() => {
@@ -303,6 +307,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
 
         {/* Textarea */}
         <textarea
+          data-testid="qgroup-composer-message-input"
           ref={textareaRef}
           rows={2}
           value={chatInput}
@@ -358,6 +363,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
                 {/* Nhãn Micro thông minh (tinh gọn, 1 click đổi nhanh không cồng kềnh) */}
                 {activeMicLabel && (
                   <button
+                    data-testid="qgroup-composer-cycle-mic-btn"
                     type="button"
                     onClick={onCycleMic}
                     className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-100/80 hover:bg-rose-200 text-rose-800 text-[10px] font-medium border border-rose-200 transition-all cursor-pointer"
@@ -372,6 +378,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
 
               <div className="flex items-center gap-2">
                 <button
+                  data-testid="qgroup-composer-cancel-recording-btn"
                   type="button"
                   onClick={onCancelRecording}
                   className="px-2.5 py-1 rounded-lg hover:bg-slate-200 text-slate-600 hover:text-slate-900 text-xs font-semibold flex items-center gap-1 transition-colors"
@@ -382,6 +389,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
                 </button>
 
                 <button
+                  data-testid="qgroup-composer-send-recording-btn"
                   type="button"
                   onClick={onStopAndSendRecording}
                   className="px-3 py-1 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold flex items-center gap-1 transition-colors shadow-xs"
@@ -398,6 +406,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
               <div className="flex items-center gap-1">
                 {/* 1. NÚT ĐÍNH KÈM TỆP & ẢNH & VIDEO */}
                 <button
+                  data-testid="qgroup-composer-attach-file-btn"
                   type="button"
                   disabled={isUploading}
                   onClick={(e) => {
@@ -416,6 +425,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
 
                 {/* 2. NÚT GIÁO TRÌNH THƯ VIỆN UTH */}
                 <button
+                  data-testid="qgroup-composer-textbook-btn"
                   type="button"
                   onClick={(e) => {
                     e.preventDefault();
@@ -430,6 +440,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
                 {/* 3. NÚT EMOJI */}
                 <div className="relative">
                   <button
+                    data-testid="qgroup-composer-emoji-btn"
                     type="button"
                     onClick={(e) => {
                       e.preventDefault();
@@ -459,6 +470,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
                 {/* 4. NÚT TAG / MENTION THÀNH VIÊN (@) - Chỉ hiển thị trong Kênh nhóm, ẩn hoàn toàn trong nhắn tin riêng 1-1 */}
                 {!isDirectChat && (
                   <button
+                    data-testid="qgroup-composer-mention-btn"
                     type="button"
                     onClick={(e) => {
                       e.preventDefault();
@@ -474,6 +486,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
 
                 {/* 5. NÚT GHI ÂM TIN NHẮN THOẠI (MIC) */}
                 <button
+                  data-testid="qgroup-composer-record-btn"
                   type="button"
                   onClick={(e) => {
                     e.preventDefault();
@@ -488,6 +501,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
 
               {/* Send Button */}
               <button
+                data-testid="qgroup-composer-send-btn"
                 type="button"
                 onClick={onSend}
                 disabled={!hasContentToSend || isUploading}

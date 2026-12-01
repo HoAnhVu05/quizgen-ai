@@ -187,7 +187,7 @@ export const LatexFormulaToolbar: React.FC<LatexFormulaToolbarProps> = ({
   const shouldShowPanel = isOpen || isPinned;
 
   return (
-    <div className={`space-y-1.5 ${className}`}>
+    <div data-testid="latex-toolbar" className={`space-y-1.5 ${className}`}>
       {/* Main Single-line Bar */}
       <div className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs">
         {/* Left: Quick Symbols Carousel */}
@@ -199,6 +199,7 @@ export const LatexFormulaToolbar: React.FC<LatexFormulaToolbarProps> = ({
 
           {QUICK_COMMONS.map((item, idx) => (
             <button
+              data-testid={`latex-quick-${idx}-btn`}
               key={idx}
               type="button"
               onClick={() => handleInsert(item.snippet)}
@@ -213,6 +214,7 @@ export const LatexFormulaToolbar: React.FC<LatexFormulaToolbarProps> = ({
         {/* Right: Expand / Pin Action Buttons */}
         <div className="flex items-center gap-1 shrink-0">
           <button
+            data-testid="latex-pin-toggle-btn"
             type="button"
             onClick={() => setIsPinned(!isPinned)}
             title={isPinned ? 'Bỏ ghim bảng phím ảo' : 'Ghim bảng phím ký hiệu cố định'}
@@ -226,6 +228,7 @@ export const LatexFormulaToolbar: React.FC<LatexFormulaToolbarProps> = ({
           </button>
 
           <button
+            data-testid="latex-panel-toggle-btn"
             type="button"
             onClick={() => setIsOpen(!isOpen)}
             className={`flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium border transition-colors cursor-pointer ${
@@ -253,6 +256,7 @@ export const LatexFormulaToolbar: React.FC<LatexFormulaToolbarProps> = ({
             <div className="relative flex-1 max-w-sm">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input
+                data-testid="latex-search-input"
                 type="text"
                 placeholder="Tìm nhanh: alpha, tích phân, ohm, căn, lim..."
                 value={searchQuery}
@@ -261,6 +265,7 @@ export const LatexFormulaToolbar: React.FC<LatexFormulaToolbarProps> = ({
               />
               {searchQuery && (
                 <button
+                  data-testid="latex-search-clear-btn"
                   type="button"
                   onClick={() => setSearchQuery('')}
                   className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
@@ -276,6 +281,7 @@ export const LatexFormulaToolbar: React.FC<LatexFormulaToolbarProps> = ({
               </span>
               {!isPinned && (
                 <button
+                  data-testid="latex-panel-close-btn"
                   type="button"
                   onClick={() => setIsOpen(false)}
                   className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100"
@@ -302,6 +308,7 @@ export const LatexFormulaToolbar: React.FC<LatexFormulaToolbarProps> = ({
                     const isCopied = copiedSnippet === item.snippet;
                     return (
                       <button
+                        data-testid={`latex-search-item-${idx}-btn`}
                         key={idx}
                         type="button"
                         onClick={() => handleInsert(item.snippet)}
@@ -331,6 +338,7 @@ export const LatexFormulaToolbar: React.FC<LatexFormulaToolbarProps> = ({
               <div className="flex items-center gap-1 border-b border-slate-100 pb-1.5 overflow-x-auto scrollbar-none">
                 {FORMULA_CATEGORIES.map((cat, idx) => (
                   <button
+                    data-testid={`latex-category-${idx}-btn`}
                     key={idx}
                     type="button"
                     onClick={() => setActiveCategory(idx)}
@@ -350,6 +358,7 @@ export const LatexFormulaToolbar: React.FC<LatexFormulaToolbarProps> = ({
                   const isCopied = copiedSnippet === item.snippet;
                   return (
                     <button
+                      data-testid={`latex-grid-item-${idx}-btn`}
                       key={idx}
                       type="button"
                       onClick={() => handleInsert(item.snippet)}

@@ -55,6 +55,7 @@ export const LibraryTextbooksTab: React.FC<LibraryTextbooksTabProps> = ({
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
           <input
+            data-testid="textbook-library-search-input"
             type="text"
             value={librarySearchQuery}
             onChange={(e) => setLibrarySearchQuery(e.target.value)}
@@ -79,6 +80,8 @@ export const LibraryTextbooksTab: React.FC<LibraryTextbooksTabProps> = ({
           filteredLibraryBooks.map((book) => (
             <div
               key={book.id}
+              data-doc-id={book.id}
+              data-testid={`textbook-library-card-${book.id}`}
               className="bg-white rounded-2xl p-5 border border-slate-200 hover:border-blue-300 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between space-y-4"
             >
               <div className="space-y-3">
@@ -121,6 +124,8 @@ export const LibraryTextbooksTab: React.FC<LibraryTextbooksTabProps> = ({
 
               <div className="pt-3 border-t border-slate-100 flex items-center gap-2">
                 <button
+                  data-testid={`textbook-library-inspect-btn-${book.id}`}
+                  data-doc-id={book.id}
                   onClick={() => void handleInspectChunks(book)}
                   className="px-3 py-2 rounded-xl border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-50 text-xs font-bold transition-all cursor-pointer flex items-center gap-1"
                   title="Xem mục lục & trích đoạn"
@@ -130,6 +135,8 @@ export const LibraryTextbooksTab: React.FC<LibraryTextbooksTabProps> = ({
                 </button>
 
                 <button
+                  data-testid={`textbook-library-use-btn-${book.id}`}
+                  data-doc-id={book.id}
                   onClick={() => handleUseBook(book)}
                   className="flex-1 px-3 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-bold shadow-xs hover:scale-[1.01] transition-all cursor-pointer flex items-center justify-center gap-1.5"
                 >

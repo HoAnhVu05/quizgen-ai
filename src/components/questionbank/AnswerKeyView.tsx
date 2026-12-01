@@ -17,7 +17,7 @@ export const AnswerKeyView: React.FC<AnswerKeyViewProps> = ({
   onDownloadAnswerKey,
 }) => {
   return (
-    <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm space-y-4">
+    <div data-testid="qbank-answer-key-view" className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
         <div>
           <h3 className="text-base font-bold text-slate-800">
@@ -28,6 +28,7 @@ export const AnswerKeyView: React.FC<AnswerKeyViewProps> = ({
           </p>
         </div>
         <button
+          data-testid="qbank-answerkey-download-btn"
           onClick={onDownloadAnswerKey}
           disabled={targetExamQuestions.length === 0}
           className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#008689] hover:bg-[#006f72] text-white text-xs font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"

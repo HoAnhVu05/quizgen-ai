@@ -52,6 +52,7 @@ export const PinnedMessagesBar: React.FC<PinnedMessagesBarProps> = ({
       <div className="flex items-center gap-1.5 shrink-0">
         {pinnedMessages.length > 1 && (
           <button
+            data-testid="qgroup-pinned-next-btn"
             type="button"
             onClick={onNextPinned}
             className="px-2 py-1 rounded-md bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-semibold transition-colors"
@@ -61,6 +62,7 @@ export const PinnedMessagesBar: React.FC<PinnedMessagesBarProps> = ({
           </button>
         )}
         <button
+          data-testid="qgroup-pinned-unpin-btn"
           type="button"
           onClick={() => onUnpin(currentMsg.id)}
           className="w-6 h-6 rounded-md hover:bg-amber-200 text-amber-700 hover:text-amber-900 flex items-center justify-center transition-colors"

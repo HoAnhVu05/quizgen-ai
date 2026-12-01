@@ -127,7 +127,7 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in duration-200">
+    <div data-testid="aigen-blueprint-modal" className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in duration-200">
       <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden text-slate-800">
         {/* Header */}
         <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between shrink-0">
@@ -148,6 +148,7 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
             </div>
           </div>
           <button
+            data-testid="aigen-blueprint-close-x-btn"
             onClick={onClose}
             className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
           >
@@ -165,6 +166,7 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
                 Mẫu đề thi chuẩn hóa cài sẵn (1-Chạm):
               </span>
               <button
+                data-testid="aigen-blueprint-default-preset-btn"
                 type="button"
                 onClick={() => handleApplyPreset('preset_university_mcq')}
                 className="text-[11px] text-slate-500 hover:text-slate-800 flex items-center gap-1 transition-colors"
@@ -176,6 +178,7 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               {EXAM_PRESETS.map((preset) => (
                 <button
+                  data-testid={`aigen-blueprint-preset-${preset.id}-btn`}
                   key={preset.id}
                   type="button"
                   onClick={() => handleApplyPreset(preset.id)}
@@ -202,6 +205,7 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
                 Tiêu đề / Tên bài thi:
               </label>
               <input
+                data-testid="aigen-blueprint-title-input"
                 type="text"
                 value={examTitle}
                 onChange={(e) => setExamTitle(e.target.value)}
@@ -214,6 +218,7 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
                 Thời gian làm bài (phút):
               </label>
               <input
+                data-testid="aigen-blueprint-duration-input"
                 type="number"
                 min={15}
                 max={180}
@@ -231,6 +236,7 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
                 Danh sách các Phần thi ({sections.length} phần)
               </h4>
               <button
+                data-testid="aigen-blueprint-add-section-btn"
                 type="button"
                 onClick={handleAddSection}
                 className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold shadow-xs transition-colors"
@@ -251,6 +257,7 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
                       {idx + 1}
                     </span>
                     <input
+                      data-testid={`aigen-blueprint-sec-title-${sec.id}-input`}
                       type="text"
                       value={sec.title}
                       onChange={(e) => handleUpdateSection(sec.id, { title: e.target.value })}
@@ -262,6 +269,7 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
                   {/* Actions & Ordering */}
                   <div className="flex items-center gap-1">
                     <button
+                      data-testid={`aigen-blueprint-sec-up-${sec.id}-btn`}
                       type="button"
                       disabled={idx === 0}
                       onClick={() => handleMoveSection(idx, 'up')}
@@ -271,6 +279,7 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
                       <ArrowUp className="w-3.5 h-3.5" />
                     </button>
                     <button
+                      data-testid={`aigen-blueprint-sec-down-${sec.id}-btn`}
                       type="button"
                       disabled={idx === sections.length - 1}
                       onClick={() => handleMoveSection(idx, 'down')}
@@ -280,6 +289,7 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
                       <ArrowDown className="w-3.5 h-3.5" />
                     </button>
                     <button
+                      data-testid={`aigen-blueprint-sec-remove-${sec.id}-btn`}
                       type="button"
                       onClick={() => handleRemoveSection(sec.id)}
                       className="p-1 rounded text-rose-500 hover:text-rose-700 hover:bg-rose-50"
@@ -298,6 +308,7 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
                     </label>
                     <div className="relative">
                       <select
+                        data-testid={`aigen-blueprint-sec-type-${sec.id}-select`}
                         value={sec.questionType}
                         onChange={(e) =>
                           handleUpdateSection(sec.id, {
@@ -323,6 +334,7 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
                       Số lượng câu hỏi:
                     </label>
                     <input
+                      data-testid={`aigen-blueprint-sec-count-${sec.id}-input`}
                       type="number"
                       min={1}
                       max={50}
@@ -341,6 +353,7 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
                       Điểm mỗi câu:
                     </label>
                     <input
+                      data-testid={`aigen-blueprint-sec-score-${sec.id}-input`}
                       type="number"
                       step={0.05}
                       min={0.1}
@@ -359,6 +372,7 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
                 {/* Sub-description & Instruction */}
                 <div>
                   <input
+                    data-testid={`aigen-blueprint-sec-instruction-${sec.id}-input`}
                     type="text"
                     value={sec.instruction}
                     onChange={(e) => handleUpdateSection(sec.id, { instruction: e.target.value })}
@@ -390,6 +404,7 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
 
           <div className="flex items-center gap-2">
             <button
+              data-testid="aigen-blueprint-cancel-btn"
               type="button"
               onClick={onClose}
               className="px-4 py-1.5 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 text-xs font-medium transition-colors"
@@ -397,6 +412,7 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
               Hủy bỏ
             </button>
             <button
+              data-testid="aigen-blueprint-save-btn"
               type="button"
               onClick={handleSave}
               className="px-5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold shadow-xs flex items-center gap-1.5 transition-colors cursor-pointer"

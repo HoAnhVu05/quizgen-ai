@@ -73,12 +73,13 @@ export const QuestionListView: React.FC<QuestionListViewProps> = ({
   const currentDisplayPage = Math.min(currentPage, totalPages);
 
   return (
-    <div className="space-y-4">
+    <div data-testid="qbank-question-list-view" className="space-y-4">
       {/* Search & Filters Bar */}
       <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-wrap items-center gap-2.5">
         <div className="relative flex-1 min-w-[220px]">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
+            data-testid="qbank-list-search-input"
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchQueryChange(e.target.value)}
@@ -88,6 +89,7 @@ export const QuestionListView: React.FC<QuestionListViewProps> = ({
         </div>
 
         <select
+          data-testid="qbank-list-subject-select"
           value={selectedSubject}
           onChange={(e) => onSubjectChange(e.target.value)}
           className="px-3 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 bg-white focus:outline-none focus:border-[#008689] cursor-pointer"
@@ -101,6 +103,7 @@ export const QuestionListView: React.FC<QuestionListViewProps> = ({
         </select>
 
         <select
+          data-testid="qbank-list-bloom-select"
           value={selectedBloom}
           onChange={(e) => onBloomChange(e.target.value as typeof selectedBloom)}
           className="px-3 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 bg-white focus:outline-none focus:border-[#008689] cursor-pointer"
@@ -120,6 +123,7 @@ export const QuestionListView: React.FC<QuestionListViewProps> = ({
         <div className="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs font-semibold text-slate-600">
           <div className="flex items-center gap-3">
             <input
+              data-testid="qbank-list-select-all-checkbox"
               type="checkbox"
               checked={
                 filteredQuestions.length > 0 &&
@@ -150,9 +154,10 @@ export const QuestionListView: React.FC<QuestionListViewProps> = ({
             const qCaption = q.imageCaption || (q as any).image_caption;
 
             return (
-              <div key={q.id} className="p-4 hover:bg-slate-50/60 transition-colors">
+              <div key={q.id} data-question-id={q.id} className="p-4 hover:bg-slate-50/60 transition-colors">
                 <div className="flex items-start gap-3">
                   <input
+                    data-testid={`qbank-list-item-checkbox-${q.id}`}
                     type="checkbox"
                     checked={isSelected}
                     onChange={() => onToggleSelect(q.id)}
@@ -187,6 +192,7 @@ export const QuestionListView: React.FC<QuestionListViewProps> = ({
                       {(q.hasImage || !!qImg) && qImg && (
                         <div className="mt-2.5 p-2 bg-slate-50 border border-slate-200 rounded max-w-sm">
                           <img
+                            data-testid={`qbank-list-item-image-${q.id}-img`}
                             src={resolveImageUrl(qImg)}
                             alt={qCaption || 'Hình sơ đồ'}
                             className="max-h-48 rounded object-contain mx-auto cursor-pointer hover:opacity-90 transition-opacity"
@@ -242,6 +248,7 @@ export const QuestionListView: React.FC<QuestionListViewProps> = ({
                         <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
                           {onViewDetail && (
                             <button
+                              data-testid={`qbank-list-item-detail-expanded-${q.id}-btn`}
                               type="button"
                               onClick={() => onViewDetail(q)}
                               className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-bold text-[#008689] bg-teal-50 hover:bg-teal-100 border border-teal-200 transition-colors shadow-2xs cursor-pointer"
@@ -252,6 +259,7 @@ export const QuestionListView: React.FC<QuestionListViewProps> = ({
                           )}
                           {onEditQuestion && (
                               <button
+                                data-testid={`qbank-list-item-edit-${q.id}-btn`}
                                 type="button"
                                 onClick={() => onEditQuestion(q)}
                                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors"
@@ -262,6 +270,7 @@ export const QuestionListView: React.FC<QuestionListViewProps> = ({
                             )}
                             {onDeleteQuestion && (
                               <button
+                                data-testid={`qbank-list-item-delete-${q.id}-btn`}
                                 type="button"
                                 onClick={() => onDeleteQuestion(q.id)}
                                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium text-rose-600 hover:text-rose-700 hover:bg-rose-50 transition-colors"
@@ -277,6 +286,7 @@ export const QuestionListView: React.FC<QuestionListViewProps> = ({
 
                   {onViewDetail && (
                     <button
+                      data-testid={`qbank-list-item-detail-${q.id}-btn`}
                       type="button"
                       onClick={() => onViewDetail(q)}
                       className="p-1.5 rounded-lg text-teal-600 hover:text-teal-800 hover:bg-teal-50 transition-colors cursor-pointer"
@@ -287,6 +297,7 @@ export const QuestionListView: React.FC<QuestionListViewProps> = ({
                   )}
 
                   <button
+                    data-testid={`qbank-list-item-toggle-${q.id}-btn`}
                     onClick={() => onToggleExpand(q.id)}
                     className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
                     title={isExpanded ? 'Thu gọn' : 'Xem chi tiết'}
@@ -324,6 +335,7 @@ export const QuestionListView: React.FC<QuestionListViewProps> = ({
               <div className="flex items-center gap-2">
                 <span>Hiển thị</span>
                 <select
+                  data-testid="qbank-list-page-size-select"
                   value={itemsPerPage}
                   onChange={(e) => onItemsPerPageChange(Number(e.target.value))}
                   className="px-2 py-1 rounded border border-slate-300 bg-white font-medium text-slate-700 focus:outline-none cursor-pointer"
@@ -342,6 +354,7 @@ export const QuestionListView: React.FC<QuestionListViewProps> = ({
 
               <div className="flex items-center gap-1">
                 <button
+                  data-testid="qbank-list-page-prev-btn"
                   type="button"
                   disabled={currentDisplayPage <= 1}
                   onClick={() => onPageChange(Math.max(1, currentDisplayPage - 1))}
@@ -358,6 +371,7 @@ export const QuestionListView: React.FC<QuestionListViewProps> = ({
                   ) {
                     return (
                       <button
+                        data-testid={`qbank-list-page-${p}-btn`}
                         key={p}
                         type="button"
                         onClick={() => onPageChange(p)}
@@ -381,6 +395,7 @@ export const QuestionListView: React.FC<QuestionListViewProps> = ({
                   return null;
                 })}
                 <button
+                  data-testid="qbank-list-page-next-btn"
                   type="button"
                   disabled={currentDisplayPage >= totalPages}
                   onClick={() => onPageChange(Math.min(totalPages, currentDisplayPage + 1))}

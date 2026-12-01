@@ -185,6 +185,7 @@ export const ForumEditPostModal: React.FC<ForumEditPostModalProps> = ({
             <h3 className="font-bold text-sm text-slate-900">Chỉnh sửa chủ đề thảo luận</h3>
           </div>
           <button
+            data-testid="forum-edit-close-btn"
             type="button"
             onClick={onClose}
             className="p-1 rounded text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
@@ -211,6 +212,7 @@ export const ForumEditPostModal: React.FC<ForumEditPostModalProps> = ({
             <div>
               <label className="block font-semibold text-slate-700 mb-1">Chuyên mục:</label>
               <select
+                data-testid="forum-edit-category-select"
                 value={editCategory}
                 onChange={(e) => setEditCategory(e.target.value as any)}
                 className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 font-medium focus:outline-none focus:bg-white focus:border-slate-800"
@@ -234,6 +236,7 @@ export const ForumEditPostModal: React.FC<ForumEditPostModalProps> = ({
                   >
                     #{t}
                     <button
+                      data-testid={`forum-edit-remove-tag-btn-${t}`}
                       type="button"
                       onClick={() => setEditTags(editTags.filter((x) => x !== t))}
                       className="text-slate-400 hover:text-white cursor-pointer"
@@ -244,6 +247,7 @@ export const ForumEditPostModal: React.FC<ForumEditPostModalProps> = ({
                 ))}
                 <div className="flex items-center gap-1 flex-1 min-w-[120px]">
                   <input
+                    data-testid="forum-edit-tag-input"
                     type="text"
                     value={editTagInput}
                     onChange={(e) => setEditTagInput(e.target.value)}
@@ -259,6 +263,7 @@ export const ForumEditPostModal: React.FC<ForumEditPostModalProps> = ({
                   />
                   {editTagInput.trim() && (
                     <button
+                      data-testid="forum-edit-add-tag-btn"
                       type="button"
                       onClick={handleAddEditTag}
                       className="px-2 py-0.5 bg-slate-200 hover:bg-slate-300 text-slate-800 rounded text-[11px] font-semibold cursor-pointer shrink-0"
@@ -309,6 +314,7 @@ export const ForumEditPostModal: React.FC<ForumEditPostModalProps> = ({
                 <label className="px-2 py-1 bg-white hover:bg-slate-100 border border-slate-200 rounded text-slate-700 font-semibold cursor-pointer text-[11px] flex items-center gap-1 transition-colors">
                   <span>{editAttachedFileName ? 'Đổi tệp' : 'Chọn tệp'}</span>
                   <input
+                    data-testid="forum-edit-file-input"
                     type="file"
                     accept=".docx,.pdf,.xlsx,.zip,.pptx,.txt"
                     onChange={handleSelectEditFile}
@@ -317,6 +323,7 @@ export const ForumEditPostModal: React.FC<ForumEditPostModalProps> = ({
                 </label>
                 {editAttachedFileName && (
                   <button
+                    data-testid="forum-edit-remove-file-btn"
                     type="button"
                     onClick={() => {
                       setEditAttachedFileName('');
@@ -343,6 +350,7 @@ export const ForumEditPostModal: React.FC<ForumEditPostModalProps> = ({
                   <label className="px-2 py-1 bg-white hover:bg-slate-100 border border-slate-200 rounded text-slate-700 font-semibold cursor-pointer text-[11px] flex items-center gap-1 transition-colors">
                     <span>{editImageUrl ? 'Đổi ảnh' : 'Chọn ảnh'}</span>
                     <input
+                      data-testid="forum-edit-image-file-input"
                       type="file"
                       accept="image/*"
                       onChange={handleSelectEditImage}
@@ -351,6 +359,7 @@ export const ForumEditPostModal: React.FC<ForumEditPostModalProps> = ({
                   </label>
                   {editImageUrl && (
                     <button
+                      data-testid="forum-edit-remove-image-btn"
                       type="button"
                       onClick={() => setEditImageUrl('')}
                       className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
@@ -379,6 +388,7 @@ export const ForumEditPostModal: React.FC<ForumEditPostModalProps> = ({
                 </span>
                 {editLinkUrl && (
                   <button
+                    data-testid="forum-edit-remove-link-btn"
                     type="button"
                     onClick={() => {
                       setEditLinkUrl('');
@@ -393,6 +403,7 @@ export const ForumEditPostModal: React.FC<ForumEditPostModalProps> = ({
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <input
+                  data-testid="forum-edit-link-url-input"
                   type="text"
                   value={editLinkUrl}
                   onChange={(e) => setEditLinkUrl(e.target.value)}
@@ -400,6 +411,7 @@ export const ForumEditPostModal: React.FC<ForumEditPostModalProps> = ({
                   className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-slate-800"
                 />
                 <input
+                  data-testid="forum-edit-link-label-input"
                   type="text"
                   value={editLinkLabel}
                   onChange={(e) => setEditLinkLabel(e.target.value)}
@@ -414,6 +426,7 @@ export const ForumEditPostModal: React.FC<ForumEditPostModalProps> = ({
         {/* Footer Buttons (Sticky) */}
         <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 shrink-0">
           <button
+            data-testid="forum-edit-cancel-btn"
             type="button"
             onClick={onClose}
             className="px-3 py-1.5 text-slate-600 hover:bg-slate-100 font-semibold rounded-lg cursor-pointer"

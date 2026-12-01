@@ -155,7 +155,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
     setEditingQId(null);
   };
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+    <div data-testid="qbank-paper-preview-view" className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       {/* Left: A4 Exam Paper Preview */}
       <div className="lg:col-span-8 bg-white rounded-xl border border-slate-300 shadow-sm p-3.5 sm:p-6 sm:p-8 space-y-4 sm:space-y-6">
         {/* Code Switcher Bar (Ẩn khi in) */}
@@ -166,6 +166,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
             </span>
             {availableCodes.map((code) => (
               <button
+                data-testid={`qbank-preview-code-${code}-btn`}
                 key={code}
                 onClick={() => onSelectExamCode(code)}
                 className={`px-3 py-1 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
@@ -180,6 +181,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
           </div>
 
           <button
+            data-testid="qbank-preview-print-btn"
             onClick={onPrint}
             disabled={activeVariantQuestions.length === 0}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
@@ -276,7 +278,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                         </div>
                       )}
 
-                      <div className="space-y-2 text-sm text-slate-900 exam-question-item group relative">
+                      <div data-question-id={q.id} className="space-y-2 text-sm text-slate-900 exam-question-item group relative">
                         {/* Question Text & Inline Comprehensive Edit */}
                         {isInlineEditing ? (
                           <div className="p-4 rounded-xl border-2 border-teal-500 bg-teal-50/20 space-y-3.5 no-print shadow-sm">
@@ -297,6 +299,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                   <BookOpen className="w-3.5 h-3.5 text-purple-700" /> Tiêu đề & Nội dung bài đọc chung (Passage):
                                 </label>
                                 <input
+                                  data-testid={`qbank-preview-edit-passage-title-${q.id}-input`}
                                   type="text"
                                   value={editPassageTitle}
                                   onChange={(e) => setEditPassageTitle(e.target.value)}
@@ -304,6 +307,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                   className="w-full p-2 text-xs border border-purple-200 rounded bg-white text-slate-800 focus:outline-none focus:border-purple-400 font-semibold"
                                 />
                                 <textarea
+                                  data-testid={`qbank-preview-edit-passage-content-${q.id}-textarea`}
                                   value={editPassageContent}
                                   onChange={(e) => setEditPassageContent(e.target.value)}
                                   rows={3}
@@ -317,6 +321,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                             <div className="space-y-1">
                               <label className="text-[11px] font-bold text-slate-700">Nội dung câu hỏi (hỗ trợ $LaTeX$):</label>
                               <textarea
+                                data-testid={`qbank-preview-edit-stem-${q.id}-textarea`}
                                 value={editText}
                                 onChange={(e) => setEditText(e.target.value)}
                                 rows={2}
@@ -344,6 +349,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                       {stmt.label || String.fromCharCode(97 + sIdx)})
                                     </span>
                                     <input
+                                      data-testid={`qbank-preview-edit-stmt-text-${q.id}-${sIdx}-input`}
                                       type="text"
                                       value={stmt.text}
                                       onChange={(e) => {
@@ -355,6 +361,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                       placeholder="Nội dung nhận định..."
                                     />
                                     <button
+                                      data-testid={`qbank-preview-edit-stmt-true-${q.id}-${sIdx}-btn`}
                                       type="button"
                                       onClick={() => {
                                         const next = [...editStatements];
@@ -370,6 +377,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                       ĐÚNG
                                     </button>
                                     <button
+                                      data-testid={`qbank-preview-edit-stmt-false-${q.id}-${sIdx}-btn`}
                                       type="button"
                                       onClick={() => {
                                         const next = [...editStatements];
@@ -391,6 +399,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                               <div className="space-y-1 pt-1">
                                 <label className="text-[11px] font-bold text-slate-700">Đáp án ngắn / Giá trị điền số:</label>
                                 <input
+                                  data-testid={`qbank-preview-edit-short-ans-${q.id}-input`}
                                   type="text"
                                   value={editShortAnswer}
                                   onChange={(e) => setEditShortAnswer(e.target.value)}
@@ -412,6 +421,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                       </label>
                                       {editOptions.length < 6 && (
                                         <button
+                                          data-testid={`qbank-preview-edit-add-opt-${q.id}-btn`}
                                           type="button"
                                           onClick={() => {
                                             const nextIdx = editOptions.length;
@@ -447,6 +457,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                             }`}
                                           >
                                             <input
+                                              data-testid={`qbank-preview-edit-opt-correct-${q.id}-${oIdx}-input`}
                                               type={isMultiple ? 'checkbox' : 'radio'}
                                               name={isMultiple ? undefined : `correct-choice-${q.id}`}
                                               checked={isCorr}
@@ -475,6 +486,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                               {['A', 'B', 'C', 'D', 'E', 'F'][oIdx] || opt.label}
                                             </span>
                                             <input
+                                              data-testid={`qbank-preview-edit-opt-text-${q.id}-${oIdx}-input`}
                                               type="text"
                                               value={opt.text}
                                               onChange={(e) => {
@@ -486,6 +498,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                             />
                                             {editOptions.length > 2 && (
                                               <button
+                                                data-testid={`qbank-preview-edit-opt-remove-${q.id}-${oIdx}-btn`}
                                                 type="button"
                                                 onClick={() => {
                                                   const next = editOptions.filter((_, idx) => idx !== oIdx);
@@ -514,6 +527,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                             <div className="space-y-1 pt-1">
                               <label className="text-[11px] font-bold text-slate-700">Lời giải thích chi tiết:</label>
                               <textarea
+                                data-testid={`qbank-preview-edit-explanation-${q.id}-textarea`}
                                 value={editExplanation}
                                 onChange={(e) => setEditExplanation(e.target.value)}
                                 rows={2}
@@ -525,6 +539,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                             {/* Actions */}
                             <div className="flex items-center justify-end gap-2 pt-2 border-t border-teal-200">
                               <button
+                                data-testid={`qbank-preview-edit-cancel-${q.id}-btn`}
                                 type="button"
                                 onClick={() => setEditingQId(null)}
                                 className="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200 cursor-pointer"
@@ -532,6 +547,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                 <X className="w-3.5 h-3.5 inline mr-1" /> Hủy
                               </button>
                               <button
+                                data-testid={`qbank-preview-edit-save-${q.id}-btn`}
                                 type="button"
                                 onClick={() => handleSaveEdit(q)}
                                 className="px-4 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs"
@@ -548,6 +564,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                             </div>
                             {onQuickEditQuestion && (
                               <button
+                                data-testid={`qbank-preview-edit-start-${q.id}-btn`}
                                 type="button"
                                 onClick={() => handleStartEdit(q)}
                                 className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-slate-100 text-slate-400 hover:text-teal-600 transition-opacity no-print cursor-pointer"
@@ -570,6 +587,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                             <div className="my-2.5 flex flex-col items-center justify-center print:break-inside-avoid print:my-2">
                               {!isBroken ? (
                                 <img
+                                  data-testid={`qbank-preview-image-zoom-${q.id}-img`}
                                   src={normalizedSrc}
                                   alt={q.imageCaption || (q as any).image_caption || `Sơ đồ câu ${index + 1}`}
                                   className="max-h-64 max-w-full rounded-md object-contain border border-slate-200 shadow-2xs bg-white p-1 cursor-pointer hover:opacity-90 transition-opacity print:border-none print:shadow-none"
@@ -586,6 +604,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                 />
                               ) : (
                                 <div
+                                  data-testid={`qbank-preview-image-fallback-zoom-${q.id}-btn`}
                                   className="w-full max-w-md p-3 rounded-lg border border-dashed border-slate-300 bg-slate-50 flex flex-col items-center justify-center text-center space-y-1 cursor-pointer hover:bg-slate-100 transition-colors print:bg-white print:border-slate-300"
                                   onClick={() => onImageClick(normalizedSrc, q.imageCaption || (q as any).image_caption)}
                                 >
@@ -745,6 +764,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
               Đáp Án Chấm Nhanh — Mã Đề {activeExamCode}
             </h4>
             <button
+              data-testid="qbank-preview-view-all-keys-btn"
               onClick={onViewAnswerKey}
               className="text-[11px] font-bold text-[#008689] hover:underline cursor-pointer"
             >

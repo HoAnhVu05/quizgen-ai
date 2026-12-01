@@ -224,6 +224,7 @@ export const SharedMediaDrawer: React.FC<SharedMediaDrawerProps> = ({
             <p className="text-[11px] text-slate-500 font-medium">#{group.name || 'Hội thoại'}</p>
           </div>
           <button
+            data-testid="qgroup-media-drawer-close-btn"
             type="button"
             onClick={onClose}
             className="w-8 h-8 rounded-lg hover:bg-slate-200/70 text-slate-500 hover:text-slate-800 flex items-center justify-center transition-colors cursor-pointer"
@@ -235,6 +236,7 @@ export const SharedMediaDrawer: React.FC<SharedMediaDrawerProps> = ({
         {/* Tab Navigator */}
         <div className="grid grid-cols-4 p-1.5 bg-slate-100 border-b border-slate-200 text-xs shrink-0 font-semibold">
           <button
+            data-testid="qgroup-media-drawer-tab-media-btn"
             type="button"
             onClick={() => setActiveTab('media')}
             className={`py-2 rounded-lg flex flex-col items-center gap-1 transition-all cursor-pointer ${
@@ -248,6 +250,7 @@ export const SharedMediaDrawer: React.FC<SharedMediaDrawerProps> = ({
           </button>
 
           <button
+            data-testid="qgroup-media-drawer-tab-files-btn"
             type="button"
             onClick={() => setActiveTab('files')}
             className={`py-2 rounded-lg flex flex-col items-center gap-1 transition-all cursor-pointer ${
@@ -261,6 +264,7 @@ export const SharedMediaDrawer: React.FC<SharedMediaDrawerProps> = ({
           </button>
 
           <button
+            data-testid="qgroup-media-drawer-tab-textbooks-btn"
             type="button"
             onClick={() => setActiveTab('textbooks')}
             className={`py-2 rounded-lg flex flex-col items-center gap-1 transition-all cursor-pointer ${
@@ -274,6 +278,7 @@ export const SharedMediaDrawer: React.FC<SharedMediaDrawerProps> = ({
           </button>
 
           <button
+            data-testid="qgroup-media-drawer-tab-links-btn"
             type="button"
             onClick={() => setActiveTab('links')}
             className={`py-2 rounded-lg flex flex-col items-center gap-1 transition-all cursor-pointer ${
@@ -292,6 +297,7 @@ export const SharedMediaDrawer: React.FC<SharedMediaDrawerProps> = ({
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
+              data-testid="qgroup-media-drawer-search-input"
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -343,6 +349,7 @@ export const SharedMediaDrawer: React.FC<SharedMediaDrawerProps> = ({
                         {/* Hover Overlay */}
                         <div className="absolute inset-0 bg-slate-900/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1.5 p-1">
                           <button
+                            data-testid={`qgroup-media-drawer-download-media-btn-${item.id}`}
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
@@ -391,6 +398,7 @@ export const SharedMediaDrawer: React.FC<SharedMediaDrawerProps> = ({
                         </div>
                       </div>
                       <button
+                        data-testid={`qgroup-media-drawer-download-file-btn-${item.id}`}
                         type="button"
                         onClick={() => {
                           downloadFileSafely(item.name, item.url, onShowToast);
@@ -441,6 +449,7 @@ export const SharedMediaDrawer: React.FC<SharedMediaDrawerProps> = ({
 
                       {/* Nút hành động học thuật độc bản */}
                       <button
+                        data-testid={`qgroup-media-drawer-use-textbook-btn-${item.id}`}
                         type="button"
                         onClick={() => {
                           onUseTextbookForExam(item.name);
@@ -494,6 +503,7 @@ export const SharedMediaDrawer: React.FC<SharedMediaDrawerProps> = ({
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
                         <button
+                          data-testid={`qgroup-media-drawer-copy-link-btn-${item.id}`}
                           type="button"
                           onClick={() => handleCopyLink(item.url)}
                           className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition-colors cursor-pointer"

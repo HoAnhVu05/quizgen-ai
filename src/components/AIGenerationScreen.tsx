@@ -1243,6 +1243,7 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
           {/* Main Tab Switcher */}
           <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
             <button
+              data-testid="aigen-header-tab-generate-btn"
               onClick={() => setActiveMainTab('generate')}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
                 activeMainTab === 'generate'
@@ -1255,6 +1256,7 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
             </button>
 
             <button
+              data-testid="aigen-header-tab-history-btn"
               onClick={() => setActiveMainTab('history')}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
                 activeMainTab === 'history'
@@ -1280,6 +1282,7 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
                 { id: 'quiz15p' as const, label: '15p (10 câu)' },
               ].map((preset) => (
                 <button
+                  data-testid={`aigen-header-preset-${preset.id.toLowerCase()}-btn`}
                   key={preset.id}
                   onClick={() => applyPreset(preset.id)}
                   className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${

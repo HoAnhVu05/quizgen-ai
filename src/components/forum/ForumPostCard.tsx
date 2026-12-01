@@ -120,6 +120,7 @@ export const ForumPostCard: React.FC<ForumPostCardProps> = ({
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 flex-wrap">
               <button
+                data-testid="forum-post-author-btn"
                 type="button"
                 onClick={() =>
                   openUserProfile(
@@ -185,6 +186,7 @@ export const ForumPostCard: React.FC<ForumPostCardProps> = ({
               </button>
 
               <button
+                data-testid="forum-menu-copy-link-btn"
                 type="button"
                 onClick={() => {
                   setActiveMenuId(null);
@@ -262,6 +264,7 @@ export const ForumPostCard: React.FC<ForumPostCardProps> = ({
           </div>
 
           <button
+            data-testid="forum-post-download-btn"
             type="button"
             onClick={() => onDownloadFile(post.attachmentFileName!, post.attachmentUrl)}
             className="px-3 py-1 bg-white hover:bg-slate-100 text-slate-800 text-xs font-semibold rounded-md border border-slate-200 shadow-2xs shrink-0 flex items-center gap-1.5 transition-colors cursor-pointer"
@@ -349,6 +352,7 @@ export const ForumPostCard: React.FC<ForumPostCardProps> = ({
 
         <div className="flex items-center gap-3">
           <button
+            data-testid="forum-post-copy-link-btn"
             type="button"
             onClick={onCopyPostLink}
             className="text-slate-400 hover:text-slate-700 font-medium flex items-center gap-1 transition-colors cursor-pointer"

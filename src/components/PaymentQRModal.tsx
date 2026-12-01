@@ -343,6 +343,8 @@ export const PaymentQRModal: React.FC<PaymentQRModalProps> = ({
                       </span>
                     </div>
                     <button
+                      type="button"
+                      data-testid="payment-copy-account-btn"
                       onClick={() => copyToClipboard(order.bank_info.account_no, 'Số tài khoản')}
                       className="px-2.5 py-1 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg text-slate-700 font-bold text-[11px] transition-colors flex items-center gap-1 cursor-pointer shadow-2xs"
                     >
@@ -382,6 +384,8 @@ export const PaymentQRModal: React.FC<PaymentQRModalProps> = ({
                       </span>
                     </div>
                     <button
+                      type="button"
+                      data-testid="payment-copy-amount-btn"
                       onClick={() => copyToClipboard(String(order.amount_vnd), 'Số tiền')}
                       className="px-2.5 py-1 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg text-slate-700 font-bold text-[11px] transition-colors flex items-center gap-1 cursor-pointer shadow-2xs"
                     >

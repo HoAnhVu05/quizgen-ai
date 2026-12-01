@@ -47,7 +47,7 @@ export const TextbookLibraryModal: React.FC<TextbookLibraryModalProps> = ({
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center backdrop-blur-sm bg-slate-900/50 p-4 animate-fade-in">
+    <div data-testid="aigen-library-modal" className="fixed inset-0 z-50 flex items-center justify-center backdrop-blur-sm bg-slate-900/50 p-4 animate-fade-in">
       <div className="bg-white rounded-3xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
         {/* Modal Header */}
         <div className="p-5 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-teal-50/50 via-white to-cyan-50/30">
@@ -65,6 +65,7 @@ export const TextbookLibraryModal: React.FC<TextbookLibraryModalProps> = ({
             </div>
           </div>
           <button
+            data-testid="aigen-library-close-x-btn"
             onClick={onClose}
             className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center transition-colors cursor-pointer"
           >
@@ -75,6 +76,7 @@ export const TextbookLibraryModal: React.FC<TextbookLibraryModalProps> = ({
         {/* Tabs: Thư viện dùng chung vs Giáo trình của tôi */}
         <div className="flex items-center border-b border-slate-200 px-5 pt-2 bg-slate-50/40 gap-4">
           <button
+            data-testid="aigen-library-tab-shared-btn"
             type="button"
             onClick={() => onTabChange('shared')}
             className={`pb-2.5 pt-1 text-xs font-bold border-b-2 transition-all flex items-center gap-2 cursor-pointer ${
@@ -96,6 +98,7 @@ export const TextbookLibraryModal: React.FC<TextbookLibraryModalProps> = ({
             </span>
           </button>
           <button
+            data-testid="aigen-library-tab-my-btn"
             type="button"
             onClick={() => onTabChange('my')}
             className={`pb-2.5 pt-1 text-xs font-bold border-b-2 transition-all flex items-center gap-2 cursor-pointer ${
@@ -123,6 +126,7 @@ export const TextbookLibraryModal: React.FC<TextbookLibraryModalProps> = ({
           <div className="relative">
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
+              data-testid="aigen-library-search-input"
               type="text"
               value={librarySearchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
@@ -143,6 +147,7 @@ export const TextbookLibraryModal: React.FC<TextbookLibraryModalProps> = ({
                 từ Thư viện dùng chung.
               </p>
               <button
+                data-testid="aigen-library-upload-btn"
                 type="button"
                 onClick={() => {
                   onClose();
@@ -160,6 +165,7 @@ export const TextbookLibraryModal: React.FC<TextbookLibraryModalProps> = ({
               return (
                 <div
                   key={doc.id}
+                  data-doc-id={doc.id}
                   className={`p-4 rounded-2xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                     isCurrent
                       ? 'border-[#008689] bg-[#e0f7fa]/30 ring-1 ring-[#008689]'
@@ -196,6 +202,7 @@ export const TextbookLibraryModal: React.FC<TextbookLibraryModalProps> = ({
                       </span>
                     ) : (
                       <button
+                        data-testid={`aigen-library-select-${doc.id}-btn`}
                         type="button"
                         onClick={() => onSelectBook(doc)}
                         className="px-3.5 py-1.5 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white font-bold text-xs flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
@@ -223,6 +230,7 @@ export const TextbookLibraryModal: React.FC<TextbookLibraryModalProps> = ({
             Hiển thị {filteredDocs.length} giáo trình
           </span>
           <button
+            data-testid="aigen-library-close-btn"
             type="button"
             onClick={onClose}
             className="px-4 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-colors cursor-pointer"

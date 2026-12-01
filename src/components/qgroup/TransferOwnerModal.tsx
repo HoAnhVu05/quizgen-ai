@@ -47,6 +47,7 @@ export const TransferOwnerModal: React.FC<TransferOwnerModalProps> = ({
             <span>Chuyển Quyền Trưởng Nhóm</span>
           </h3>
           <button
+            data-testid="qgroup-transfer-close-btn"
             type="button"
             onClick={onClose}
             className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center cursor-pointer transition-colors"
@@ -87,6 +88,7 @@ export const TransferOwnerModal: React.FC<TransferOwnerModalProps> = ({
                       <span className="truncate">{email}</span>
                     </div>
                     <input
+                      data-testid={`qgroup-transfer-owner-radio-${email}`}
                       type="radio"
                       name="newOwner"
                       checked={selectedNewOwner.toLowerCase() === email.toLowerCase()}
@@ -100,6 +102,7 @@ export const TransferOwnerModal: React.FC<TransferOwnerModalProps> = ({
 
           <label className="flex items-start gap-2.5 p-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 cursor-pointer transition-colors">
             <input
+              data-testid="qgroup-transfer-also-leave-checkbox"
               type="checkbox"
               checked={transferAlsoLeave}
               onChange={(e) => onToggleTransferAlsoLeave(e.target.checked)}
@@ -117,6 +120,7 @@ export const TransferOwnerModal: React.FC<TransferOwnerModalProps> = ({
 
           <div className="flex items-center justify-between pt-3 border-t border-slate-200">
             <button
+              data-testid="qgroup-transfer-disband-btn"
               type="button"
               onClick={() => {
                 onClose();
@@ -129,6 +133,7 @@ export const TransferOwnerModal: React.FC<TransferOwnerModalProps> = ({
 
             <div className="flex items-center gap-2">
               <button
+                data-testid="qgroup-transfer-cancel-btn"
                 type="button"
                 onClick={onClose}
                 className="px-3.5 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs cursor-pointer"
@@ -136,6 +141,7 @@ export const TransferOwnerModal: React.FC<TransferOwnerModalProps> = ({
                 Hủy
               </button>
               <button
+                data-testid="qgroup-transfer-submit-btn"
                 type="button"
                 disabled={!selectedNewOwner || isTransferringOwner}
                 onClick={onConfirmTransfer}

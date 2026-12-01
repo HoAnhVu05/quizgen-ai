@@ -54,6 +54,7 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts, onDismis
             </div>
             <button
               type="button"
+              data-testid={`toast-dismiss-btn-${toast.id}`}
               onClick={(e) => {
                 e.stopPropagation();
                 onDismiss(toast.id);

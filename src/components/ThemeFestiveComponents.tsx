@@ -1075,6 +1075,8 @@ export const ThemeLuckyMoneyModal: React.FC<{
       <div className="w-full max-w-sm rounded-3xl bg-gradient-to-b from-[#B82025] to-[#8F171C] border-2 border-[#E7B947] p-6 text-center text-white shadow-2xl relative overflow-hidden animate-in fade-in zoom-in-95 duration-200">
         {/* Nút đóng */}
         <button
+          type="button"
+          data-testid="theme-luckymoney-close-btn"
           onClick={onClose}
           className="absolute top-3.5 right-3.5 text-white/80 hover:text-white p-1 rounded-full hover:bg-white/10 text-xs font-bold"
           title="Đóng lời chúc"
@@ -1101,6 +1103,8 @@ export const ThemeLuckyMoneyModal: React.FC<{
 
         <div className="mt-5 flex gap-2">
           <button
+            type="button"
+            data-testid="theme-luckymoney-claim-btn"
             onClick={() => {
               onClaim?.();
               onClose();

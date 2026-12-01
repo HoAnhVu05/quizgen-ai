@@ -78,7 +78,7 @@ export const TextbookUploadScreen: React.FC<TextbookUploadScreenProps> = ({
   );
 
   return (
-    <div className="flex-1 p-3.5 sm:p-6 md:p-8 overflow-y-auto space-y-4 sm:space-y-6 bg-[#f7f9fb] text-slate-800">
+    <div data-testid="textbook-main-screen" className="flex-1 p-3.5 sm:p-6 md:p-8 overflow-y-auto space-y-4 sm:space-y-6 bg-[#f7f9fb] text-slate-800">
       <TextbookHeader
         isEnterprise={docState.isEnterprise}
         isPro={docState.isPro}

@@ -482,6 +482,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
         {onCloseMobile && (
           <button
+            type="button"
+            data-testid="sidebar-mobile-close-btn"
             onClick={onCloseMobile}
             className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 md:hidden ml-auto"
             title="Đóng menu"
@@ -510,6 +512,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
             return (
               <button
                 key={item.adminSubTab || item.id}
+                type="button"
+                data-testid={`nav-admin-${item.adminSubTab || item.id}-btn`}
                 onClick={() => {
                   onNavigate('admin_portal');
                   if (item.adminSubTab && onAdminTabChange) {
@@ -588,6 +592,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <div className="pt-2">
               <button
                 type="button"
+                data-testid="sidebar-workflow-toggle-btn"
                 onClick={() => setIsWorkflowExpanded((prev) => !prev)}
                 className={`w-full group flex items-center justify-between px-3 py-2 rounded-2xl text-left transition-all duration-200 cursor-pointer border ${
                   isWorkflowActive && !isWorkflowExpanded
@@ -759,7 +764,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </>
             )}
             <button
+              type="button"
               id="sidebar-logout-btn"
+              data-testid="sidebar-logout-btn"
               onClick={onLogout}
               title="Đăng xuất khỏi hệ thống"
               className="text-slate-400 hover:text-[#da1c2d] transition-colors p-1.5 rounded-lg hover:bg-rose-50 shrink-0 cursor-pointer"
@@ -887,6 +894,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       />
                       <button
                         type="button"
+                        data-testid="sidebar-profile-avatar-cam-btn"
                         onClick={() => avatarFileInputRef.current?.click()}
                         className="absolute -bottom-1 -right-1 p-1.5 rounded-xl bg-[#008689] text-white shadow-md hover:bg-[#006d70] transition-transform hover:scale-110 cursor-pointer"
                         title="Tải ảnh chân dung mới"
@@ -913,6 +921,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       </p>
                       <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-1">
                         <input
+                          data-testid="sidebar-profile-avatar-file-input"
                           ref={avatarFileInputRef}
                           type="file"
                           accept="image/*"
@@ -921,6 +930,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         />
                         <button
                           type="button"
+                          data-testid="sidebar-profile-avatar-upload-btn"
                           onClick={() => avatarFileInputRef.current?.click()}
                           className="px-3 py-1.5 rounded-xl bg-white border border-[#008689] text-[#008689] hover:bg-teal-50 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
                         >
@@ -930,6 +940,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         {draftAvatarUrl && (
                           <button
                             type="button"
+                            data-testid="sidebar-profile-avatar-reset-btn"
                             onClick={() => setDraftAvatarUrl('')}
                             className="px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 hover:bg-rose-100 text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
                           >
@@ -959,10 +970,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           { value: 'TS.', label: 'TS.' },
                           { value: 'PGS. TS.', label: 'PGS. TS.' },
                           { value: 'GS. TS.', label: 'GS. TS.' },
-                        ].map((item) => (
+                        ].map((item, idx) => (
                           <button
                             key={item.label}
                             type="button"
+                            data-testid={`sidebar-profile-title-btn-${idx}`}
                             onClick={() => setDraftTitle(item.value)}
                             className={`py-1.5 px-2 rounded-lg text-xs font-bold border transition-colors ${
                               draftTitle === item.value
@@ -982,6 +994,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           <label className="text-[11px] font-semibold text-slate-600">Họ và tên (*)</label>
                           <button
                             type="button"
+                            data-testid="sidebar-profile-reverse-name-btn"
                             onClick={() => {
                               const parts = draftName.trim().split(/\s+/);
                               if (parts.length > 1) setDraftName(parts.reverse().join(' '));
@@ -993,6 +1006,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           </button>
                         </div>
                         <input
+                          data-testid="sidebar-profile-name-input"
                           type="text"
                           value={draftName}
                           onChange={(e) => setDraftName(e.target.value)}
@@ -1007,6 +1021,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         <div className="relative">
                           <Hash className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
                           <input
+                            data-testid="sidebar-profile-staffid-input"
                             type="text"
                             value={draftStaffId}
                             onChange={(e) => setDraftStaffId(e.target.value)}
@@ -1022,6 +1037,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       <div className="relative">
                         <Briefcase className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
                         <input
+                          data-testid="sidebar-profile-position-input"
                           type="text"
                           value={draftPosition}
                           onChange={(e) => setDraftPosition(e.target.value)}
@@ -1043,6 +1059,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       <div className="space-y-1">
                         <label className="block text-[11px] font-semibold text-slate-600">Trường Đại học / Học viện</label>
                         <input
+                          data-testid="sidebar-profile-univ-input"
                           type="text"
                           value={draftUniv}
                           onChange={(e) => setDraftUniv(e.target.value)}
@@ -1054,6 +1071,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       <div className="space-y-1">
                         <label className="block text-[11px] font-semibold text-slate-600">Khoa / Viện</label>
                         <input
+                          data-testid="sidebar-profile-faculty-input"
                           type="text"
                           value={draftFaculty}
                           onChange={(e) => setDraftFaculty(e.target.value)}
@@ -1067,6 +1085,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       <div className="space-y-1">
                         <label className="block text-[11px] font-semibold text-slate-600">Bộ môn / Chuyên ngành</label>
                         <input
+                          data-testid="sidebar-profile-dept-input"
                           type="text"
                           value={draftDept}
                           onChange={(e) => setDraftDept(e.target.value)}
@@ -1080,6 +1099,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         <div className="relative">
                           <MapPin className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
                           <input
+                            data-testid="sidebar-profile-office-input"
                             type="text"
                             value={draftOffice}
                             onChange={(e) => setDraftOffice(e.target.value)}
@@ -1101,6 +1121,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     <div className="space-y-1">
                       <label className="block text-[11px] font-semibold text-slate-600">Môn học / Học phần phụ trách chính</label>
                       <input
+                        data-testid="sidebar-profile-subjects-input"
                         type="text"
                         value={draftSubjects}
                         onChange={(e) => setDraftSubjects(e.target.value)}
@@ -1112,6 +1133,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     <div className="space-y-1">
                       <label className="block text-[11px] font-semibold text-slate-600">Hướng nghiên cứu chuyên sâu</label>
                       <input
+                        data-testid="sidebar-profile-research-input"
                         type="text"
                         value={draftResearch}
                         onChange={(e) => setDraftResearch(e.target.value)}
@@ -1134,6 +1156,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         <div className="relative">
                           <Phone className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
                           <input
+                            data-testid="sidebar-profile-phone-input"
                             type="tel"
                             value={draftPhone}
                             onChange={(e) => setDraftPhone(e.target.value)}
@@ -1148,6 +1171,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         <div className="relative">
                           <Mail className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
                           <input
+                            data-testid="sidebar-profile-email-input"
                             type="email"
                             value={currentUser?.email || ''}
                             disabled
@@ -1160,6 +1184,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     <div className="space-y-1">
                       <label className="block text-[11px] font-semibold text-slate-600">Tiểu sử / Giới thiệu học thuật ngắn</label>
                       <textarea
+                        data-testid="sidebar-profile-bio-input"
                         rows={2}
                         value={draftBio}
                         onChange={(e) => setDraftBio(e.target.value)}
@@ -1189,6 +1214,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         </span>
                         <button
                           type="button"
+                          data-testid="sidebar-profile-revoke-sessions-btn"
                           onClick={handleRevokeOtherSessions}
                           disabled={isRevokingSessions}
                           className="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-white hover:bg-rose-50 text-rose-700 hover:text-rose-800 border border-rose-200 hover:border-rose-300 shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
@@ -1204,6 +1230,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 sticky bottom-0 bg-white/95 backdrop-blur-xs">
                     <button
                       type="button"
+                      data-testid="sidebar-profile-cancel-btn"
                       onClick={() => setShowProfileModal(false)}
                       className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors"
                     >
@@ -1211,6 +1238,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     </button>
                     <button
                       type="submit"
+                      data-testid="sidebar-profile-save-btn"
                       className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-[#008689] hover:bg-[#006d70] transition-colors shadow-xs flex items-center gap-1.5"
                     >
                       <Check className="w-3.5 h-3.5" />
@@ -1348,6 +1376,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         {onOpenPricingModal && (
                           <button
                             type="button"
+                            data-testid="billing-empty-open-pricing-btn"
                             onClick={() => {
                               setShowProfileModal(false);
                               onOpenPricingModal();
@@ -1426,6 +1455,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </span>
               <button
                 type="button"
+                data-testid="sidebar-account-footer-close-btn"
                 onClick={() => setShowProfileModal(false)}
                 className="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-xs cursor-pointer transition-colors"
               >

@@ -93,6 +93,8 @@ export const CopilotHeader: React.FC<CopilotHeaderProps> = ({
 
         <div className="flex items-center gap-1">
           <button
+            type="button"
+            data-testid="copilot-header-visual-mode-btn"
             onClick={handleToggleVisualMode}
             title={
               isVisualMode
@@ -114,6 +116,8 @@ export const CopilotHeader: React.FC<CopilotHeaderProps> = ({
             />
           </button>
           <button
+            type="button"
+            data-testid="copilot-header-memory-btn"
             onClick={onToggleMemoryPanel}
             title="Trí nhớ học thuật động của Quanta"
             className={`p-1.5 rounded-lg transition-colors ${
@@ -124,6 +128,8 @@ export const CopilotHeader: React.FC<CopilotHeaderProps> = ({
           </button>
           {!isMinimized && (
             <button
+              type="button"
+              data-testid="copilot-header-wide-btn"
               onClick={onToggleWide}
               title={isWide ? 'Thu gọn chiều ngang' : 'Mở rộng chiều ngang'}
               className="hidden sm:inline-flex p-1.5 rounded-lg hover:bg-white/10 text-white/80 hover:text-white transition-colors"
@@ -132,6 +138,8 @@ export const CopilotHeader: React.FC<CopilotHeaderProps> = ({
             </button>
           )}
           <button
+            type="button"
+            data-testid="copilot-header-clear-btn"
             onClick={onClearHistory}
             title="Xóa lịch sử chat (Bắt đầu phiên mới)"
             className="p-1.5 rounded-lg hover:bg-white/10 text-white/80 hover:text-white transition-colors"
@@ -139,6 +147,8 @@ export const CopilotHeader: React.FC<CopilotHeaderProps> = ({
             <RotateCcw className="w-3.5 h-3.5" />
           </button>
           <button
+            type="button"
+            data-testid="copilot-header-minimize-btn"
             onClick={onToggleMinimize}
             title={isMinimized ? 'Mở rộng' : 'Thu nhỏ'}
             className="p-1.5 rounded-lg hover:bg-white/10 text-white/80 hover:text-white transition-colors"
@@ -146,6 +156,8 @@ export const CopilotHeader: React.FC<CopilotHeaderProps> = ({
             {isMinimized ? <Maximize2 className="w-3.5 h-3.5" /> : <Minimize2 className="w-3.5 h-3.5" />}
           </button>
           <button
+            type="button"
+            data-testid="copilot-header-close-btn"
             onClick={onClose}
             title="Đóng cửa sổ"
             className="p-1.5 rounded-lg hover:bg-white/10 text-white/80 hover:text-white transition-colors"
@@ -164,13 +176,15 @@ export const CopilotHeader: React.FC<CopilotHeaderProps> = ({
             </span>
             <div className="flex items-center gap-1.5">
               <button
+                type="button"
+                data-testid="copilot-memory-reset-btn"
                 onClick={onResetMemory}
                 className="text-[10px] text-rose-600 hover:text-rose-700 font-semibold flex items-center gap-0.5"
               >
                 <Trash2 className="w-3 h-3" />
                 Đặt lại
               </button>
-              <button onClick={onToggleMemoryPanel} className="p-0.5 rounded hover:bg-slate-200 text-slate-500">
+              <button type="button" data-testid="copilot-memory-close-btn" onClick={onToggleMemoryPanel} className="p-0.5 rounded hover:bg-slate-200 text-slate-500">
                 <X className="w-3 h-3" />
               </button>
             </div>
@@ -216,6 +230,8 @@ export const CopilotHeader: React.FC<CopilotHeaderProps> = ({
             </span>
           </div>
           <button
+            type="button"
+            data-testid="copilot-header-dismiss-question-btn"
             onClick={() => onDismissQuestion(effectiveActiveQuestion.id)}
             className="p-0.5 hover:bg-teal-100 rounded text-slate-400 hover:text-slate-600 transition-colors shrink-0 cursor-pointer"
             title="Bỏ ghim câu hỏi này"

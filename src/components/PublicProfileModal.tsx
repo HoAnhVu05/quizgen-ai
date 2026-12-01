@@ -279,6 +279,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
         <div className="h-32 bg-gradient-to-r from-purple-600 via-indigo-600 to-teal-600 relative shrink-0">
           <button
             type="button"
+            data-testid="public-profile-close-btn"
             onClick={onClose}
             className="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-black/30 hover:bg-black/50 text-white flex items-center justify-center transition-colors cursor-pointer"
           >
@@ -324,6 +325,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                     </span>
                     <button
                       type="button"
+                      data-testid="public-profile-unfriend-btn"
                       onClick={handleUnfriendAction}
                       className="px-3.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold flex items-center gap-1.5 border border-rose-200 hover:border-rose-300 transition-all cursor-pointer shadow-2xs"
                       title="Hủy kết nối đồng nghiệp với người này"
@@ -340,6 +342,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                     </span>
                     <button
                       type="button"
+                      data-testid="public-profile-cancel-request-btn"
                       onClick={handleCancelFriendRequestAction}
                       className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-700 text-xs font-bold flex items-center gap-1.5 border border-slate-200 hover:border-rose-200 transition-all cursor-pointer"
                       title="Thu hồi lời mời kết bạn"
@@ -351,6 +354,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                 ) : (
                   <button
                     type="button"
+                    data-testid="public-profile-add-friend-btn"
                     onClick={handleSendFriendAction}
                     className="px-4 py-1.5 rounded-xl bg-gradient-to-r from-teal-600 to-indigo-600 hover:from-teal-700 hover:to-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-md hover:shadow-lg transition-all cursor-pointer"
                     title="Gửi lời mời kết bạn đồng nghiệp"
@@ -362,6 +366,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
 
                 <button
                   type="button"
+                  data-testid="public-profile-chat-btn"
                   onClick={handleStartChatAction}
                   className="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
                 >
@@ -383,6 +388,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
           <div className="flex items-center gap-2 mt-4">
             <button
               type="button"
+              data-testid="public-profile-tab-info-btn"
               onClick={() => setActiveTab('info')}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
                 activeTab === 'info'
@@ -394,6 +400,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
             </button>
             <button
               type="button"
+              data-testid="public-profile-tab-textbooks-btn"
               onClick={() => setActiveTab('textbooks')}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 ${
                 activeTab === 'textbooks'
@@ -406,6 +413,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
             </button>
             <button
               type="button"
+              data-testid="public-profile-tab-posts-btn"
               onClick={() => setActiveTab('posts')}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 ${
                 activeTab === 'posts'
@@ -551,6 +559,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
           </span>
           <button
             type="button"
+            data-testid="public-profile-footer-close-btn"
             onClick={onClose}
             className="px-4 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-bold transition-colors"
           >

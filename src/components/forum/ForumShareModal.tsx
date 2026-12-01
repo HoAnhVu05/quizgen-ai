@@ -159,7 +159,7 @@ export const ForumShareModal: React.FC<ForumShareModalProps> = ({
       >
         <div className="flex items-center justify-between pb-2 border-b border-slate-100">
           <h3 className="font-bold text-sm text-slate-900">Chia sẻ vào Cuộc trò chuyện / QGroup</h3>
-          <button type="button" onClick={onClose} className="text-slate-400 hover:text-slate-600">
+          <button data-testid="forum-share-close-btn" type="button" onClick={onClose} className="text-slate-400 hover:text-slate-600">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -248,6 +248,7 @@ export const ForumShareModal: React.FC<ForumShareModalProps> = ({
 
         <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
           <button
+            data-testid="forum-share-cancel-btn"
             type="button"
             onClick={onClose}
             className="px-3 py-1.5 text-slate-600 hover:bg-slate-100 font-semibold rounded-lg"

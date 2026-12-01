@@ -361,6 +361,8 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
       <div className="flex items-center space-x-2 sm:space-x-3 min-w-0 shrink">
         {onToggleMobileMenu && (
           <button
+            type="button"
+            data-testid="topheader-mobile-menu-btn"
             onClick={onToggleMobileMenu}
             className="relative p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 md:hidden transition-colors shrink-0"
             title="Mở menu điều hướng"
@@ -413,6 +415,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           {/* Ô tìm kiếm đầy đủ trên màn hình rộng */}
           <button
             type="button"
+            data-testid="topheader-search-desktop-btn"
             onClick={() => {
               setIsSearchOpen(true);
               setTimeout(() => searchInputRef.current?.focus(), 80);
@@ -432,6 +435,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           {/* Nút tìm kiếm gọn icon cho tablet & màn hình hẹp */}
           <button
             type="button"
+            data-testid="topheader-search-mobile-btn"
             onClick={() => {
               setIsSearchOpen(true);
               setTimeout(() => searchInputRef.current?.focus(), 80);
@@ -445,6 +449,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           {/* Nút làm mới trang nhanh cho thiết bị di động */}
           <button
             type="button"
+            data-testid="topheader-mobile-refresh-btn"
             onClick={() => window.location.reload()}
             className="md:hidden w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-slate-600 flex items-center justify-center transition-colors border border-slate-200/80 cursor-pointer shadow-2xs active:scale-95"
             title="Tải lại trang (Làm mới dữ liệu)"
@@ -469,6 +474,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             <div className="p-4 border-b border-slate-100 flex items-center gap-3 bg-white">
               <Search className="w-5 h-5 text-teal-600 shrink-0" />
               <input
+                data-testid="topheader-spotlight-search-input"
                 ref={searchInputRef}
                 type="text"
                 value={searchValue}
@@ -499,6 +505,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
               {searchValue ? (
                 <button
                   type="button"
+                  data-testid="topheader-spotlight-clear-btn"
                   onClick={() => {
                     setSearchValue('');
                     searchInputRef.current?.focus();
@@ -511,6 +518,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
               ) : null}
               <button
                 type="button"
+                data-testid="topheader-spotlight-close-btn"
                 onClick={() => setIsSearchOpen(false)}
                 title="Đóng thanh tìm kiếm (Phím ESC)"
                 className="flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold bg-slate-100 hover:bg-rose-50 hover:text-[#da1c2d] hover:border-rose-200 border border-slate-200 text-slate-600 rounded-xl transition-all cursor-pointer shadow-2xs"
@@ -618,6 +626,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             {/* Nút Chat Với Antigravity Agent Từ Xa */}
             <button
               type="button"
+              data-testid="topheader-admin-chat-agent-btn"
               onClick={() => {
                 onNavigate?.('admin_portal');
                 onAdminTabChange?.('secret_command');
@@ -633,6 +642,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             {/* Nút Kiểm tra Sức khỏe */}
             <button
               type="button"
+              data-testid="topheader-admin-health-btn"
               onClick={() => {
                 onNavigate?.('admin_portal');
                 onAdminTabChange?.('services');
@@ -649,6 +659,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             {/* Nút Tùy biến Giao diện */}
             <button
               type="button"
+              data-testid="topheader-admin-themes-btn"
               onClick={() => {
                 onNavigate?.('admin_portal');
                 onAdminTabChange?.('themes');
@@ -664,6 +675,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             {onNavigate && currentScreen !== 'admin_portal' && (
               <button
                 type="button"
+                data-testid="topheader-admin-portal-back-btn"
                 onClick={() => onNavigate('admin_portal')}
                 className="hidden sm:inline-block px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-800 text-white hover:bg-slate-900 transition-colors whitespace-nowrap shadow-2xs cursor-pointer"
                 title="Quay lại Cổng Quản trị Admin"
@@ -678,6 +690,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             {/* Nút biểu tượng tài khoản người dùng */}
             <button
               type="button"
+              data-testid="topheader-admin-profile-btn"
               onClick={onOpenProfileModal}
               className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white border border-slate-200/90 hover:border-[#008689] hover:bg-teal-50/40 text-slate-600 hover:text-[#008689] transition-all duration-200 shadow-2xs flex items-center justify-center cursor-pointer shrink-0 hover:-translate-y-0.5 active:translate-y-0"
               title="Hồ sơ tài khoản Quản trị viên"
@@ -688,6 +701,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             {/* Nút Đăng xuất */}
             <button
               type="button"
+              data-testid="topheader-admin-logout-btn"
               onClick={onLogout}
               className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white border border-slate-200/90 hover:border-rose-300 hover:bg-rose-50 text-slate-600 hover:text-rose-600 transition-all duration-200 shadow-2xs flex items-center justify-center cursor-pointer shrink-0 hover:-translate-y-0.5 active:translate-y-0"
               title="Đăng xuất khỏi hệ thống"
@@ -701,6 +715,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             {/* Nút Hỗ Trợ Kỹ Thuật (Compact Support Button) */}
             <button
               type="button"
+              data-testid="topheader-support-btn"
               onClick={() => onNavigate?.('support')}
               className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border transition-all text-left shadow-2xs group cursor-pointer hover:scale-[1.02] active:scale-[0.98] ${
                 currentScreen === 'support'
@@ -751,6 +766,8 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                   </div>
                   {onOpenPricingModal && (
                     <button
+                      type="button"
+                      data-testid="topheader-pricing-hero-year-btn"
                       onClick={onOpenPricingModal}
                       className={`hidden 2xl:flex items-center gap-1 px-2.5 py-1 rounded-xl font-bold text-[11px] shadow-2xs transition-all hover:scale-[1.02] cursor-pointer ${
                         activeThemeId === 'spring'
@@ -807,6 +824,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
+                    data-testid="topheader-pricing-free-btn"
                     onClick={onOpenPricingModal}
                     title="Bấm để xem bảng giá và nâng cấp gói cước"
                     className="flex items-center gap-1 text-[10px] sm:text-[11px] font-bold px-2 py-1 rounded-xl bg-slate-100 hover:bg-amber-50 hover:text-amber-800 hover:border-amber-300 text-slate-700 border border-slate-200 transition-all cursor-pointer shadow-2xs active:scale-95"
@@ -817,6 +835,8 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                   </button>
                   {onOpenPricingModal && (
                     <button
+                      type="button"
+                      data-testid="topheader-pricing-upgrade-btn"
                       onClick={onOpenPricingModal}
                       className={`hidden sm:flex items-center gap-1 px-2.5 py-1 rounded-xl font-bold text-[11px] shadow-2xs transition-all hover:scale-[1.02] cursor-pointer ${
                         activeThemeId === 'spring'
@@ -892,6 +912,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             {/* Global Logout Button */}
             <button
               type="button"
+              data-testid="topheader-logout-btn"
               onClick={onLogout}
               className="p-2 rounded-xl border border-slate-200 hover:border-rose-200 hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition-colors shadow-2xs"
               title="Đăng xuất khỏi hệ thống"

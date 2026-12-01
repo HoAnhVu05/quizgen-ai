@@ -47,6 +47,7 @@ export const CopilotFab: React.FC<CopilotFabProps> = ({
 
       <button
         type="button"
+        data-testid="copilot-fab-open-btn"
         aria-label="Mở Trợ lý Khảo thí AI"
         className={`w-full h-full rounded-full text-white shadow-xl hover:shadow-2xl transition-all duration-300 flex items-center justify-center relative ${
           isCurrentlyDragging ? 'ring-4 ring-teal-400/60 scale-105 shadow-2xl' : 'hover:scale-105 active:scale-95'

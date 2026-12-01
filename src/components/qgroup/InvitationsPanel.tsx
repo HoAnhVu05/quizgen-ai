@@ -51,6 +51,7 @@ export const InvitationsPanel: React.FC<InvitationsPanelProps> = ({
           <span>Trung Tâm Lời Mời</span>
         </span>
         <button
+          data-testid="qgroup-invite-back-btn"
           type="button"
           onClick={onBack}
           className="text-xs text-slate-700 hover:text-slate-900 font-semibold hover:underline cursor-pointer"
@@ -62,6 +63,7 @@ export const InvitationsPanel: React.FC<InvitationsPanelProps> = ({
       {/* Sub-tabs: Đã nhận vs Đã gửi */}
       <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg select-none">
         <button
+          data-testid="qgroup-invite-tab-received-btn"
           type="button"
           onClick={() => setSubTab('received')}
           className={`flex-1 py-1.5 rounded-md text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
@@ -78,6 +80,7 @@ export const InvitationsPanel: React.FC<InvitationsPanelProps> = ({
           )}
         </button>
         <button
+          data-testid="qgroup-invite-tab-sent-btn"
           type="button"
           onClick={() => setSubTab('sent')}
           className={`flex-1 py-1.5 rounded-md text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
@@ -130,6 +133,7 @@ export const InvitationsPanel: React.FC<InvitationsPanelProps> = ({
                   </div>
                   <div className="flex items-center gap-2 pt-1 border-t border-slate-100">
                     <button
+                      data-testid={`qgroup-invite-accept-friend-btn-${req.id}`}
                       type="button"
                       onClick={() => onAcceptFriend(req)}
                       className="flex-1 py-1.5 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs flex items-center justify-center gap-1 cursor-pointer transition-colors"
@@ -138,6 +142,7 @@ export const InvitationsPanel: React.FC<InvitationsPanelProps> = ({
                       Đồng ý
                     </button>
                     <button
+                      data-testid={`qgroup-invite-reject-friend-btn-${req.id}`}
                       type="button"
                       onClick={() => onRejectFriend(req)}
                       className="py-1.5 px-3 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs flex items-center justify-center gap-1 border border-slate-200 cursor-pointer transition-colors"
@@ -160,6 +165,7 @@ export const InvitationsPanel: React.FC<InvitationsPanelProps> = ({
               {groupInvitations.map((inv) => (
                 <div
                   key={inv.id}
+                  data-group-id={inv.groupId}
                   className="p-3 bg-white rounded-xl border border-slate-200 shadow-2xs space-y-2.5"
                 >
                   <div className="flex items-center gap-2.5">
@@ -176,6 +182,7 @@ export const InvitationsPanel: React.FC<InvitationsPanelProps> = ({
                   </div>
                   <div className="flex items-center gap-2 pt-1 border-t border-slate-100">
                     <button
+                      data-testid={`qgroup-invite-accept-group-btn-${inv.id}`}
                       type="button"
                       onClick={() => onAcceptGroup(inv)}
                       className="flex-1 py-1.5 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs flex items-center justify-center gap-1 cursor-pointer transition-colors"
@@ -184,6 +191,7 @@ export const InvitationsPanel: React.FC<InvitationsPanelProps> = ({
                       Tham gia
                     </button>
                     <button
+                      data-testid={`qgroup-invite-reject-group-btn-${inv.id}`}
                       type="button"
                       onClick={() => onRejectGroup(inv)}
                       className="py-1.5 px-3 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs flex items-center justify-center gap-1 border border-slate-200 cursor-pointer transition-colors"
@@ -236,6 +244,7 @@ export const InvitationsPanel: React.FC<InvitationsPanelProps> = ({
 
                     {onCancelFriend && (
                       <button
+                        data-testid={`qgroup-invite-cancel-friend-btn-${req.id}`}
                         type="button"
                         onClick={() => onCancelFriend(req.id)}
                         className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px] transition-colors cursor-pointer border border-slate-200 shrink-0"

@@ -78,6 +78,7 @@ export const PromptGuidanceSection: React.FC<PromptGuidanceSectionProps> = ({
 
         {value && (
           <button
+            data-testid="aigen-prompt-clear-btn"
             type="button"
             onClick={() => onChange('')}
             className="text-[11px] font-semibold text-slate-400 hover:text-rose-600 flex items-center gap-1 transition-colors"
@@ -102,6 +103,7 @@ export const PromptGuidanceSection: React.FC<PromptGuidanceSectionProps> = ({
             const isSelected = selectedDomain === opt.id;
             return (
               <button
+                data-testid={`aigen-prompt-domain-${opt.id}-btn`}
                 key={opt.id}
                 type="button"
                 onClick={() => handleSelectDomain(opt.id)}
@@ -125,6 +127,7 @@ export const PromptGuidanceSection: React.FC<PromptGuidanceSectionProps> = ({
       {/* Textarea */}
       <div className="relative">
         <textarea
+          data-testid="aigen-prompt-textarea"
           rows={3}
           value={value}
           onChange={(e) => onChange(e.target.value)}
@@ -145,6 +148,7 @@ export const PromptGuidanceSection: React.FC<PromptGuidanceSectionProps> = ({
         <div className="flex flex-wrap gap-1.5">
           {presetSuggestions.map((p, idx) => (
             <button
+              data-testid={`aigen-prompt-preset-${idx}-btn`}
               key={idx}
               type="button"
               onClick={() => handleApplyPreset(p.text)}

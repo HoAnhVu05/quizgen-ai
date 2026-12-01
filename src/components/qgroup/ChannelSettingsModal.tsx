@@ -72,6 +72,7 @@ export const ChannelSettingsModal: React.FC<ChannelSettingsModalProps> = ({
             </div>
           </div>
           <button
+            data-testid="qgroup-settings-close-btn"
             type="button"
             onClick={onClose}
             className="w-7 h-7 rounded-lg bg-white hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center cursor-pointer border border-slate-200 transition-colors"
@@ -98,6 +99,7 @@ export const ChannelSettingsModal: React.FC<ChannelSettingsModalProps> = ({
             <div>
               <label className="font-semibold text-slate-700 block mb-1">Tên kênh học thuật</label>
               <input
+                data-testid="qgroup-settings-name-input"
                 type="text"
                 value={editName}
                 onChange={(e) => setEditName(e.target.value)}
@@ -109,6 +111,7 @@ export const ChannelSettingsModal: React.FC<ChannelSettingsModalProps> = ({
             <div>
               <label className="font-semibold text-slate-700 block mb-1">Khoa / Bộ môn phụ trách</label>
               <input
+                data-testid="qgroup-settings-dept-input"
                 type="text"
                 value={editDept}
                 onChange={(e) => setEditDept(e.target.value)}
@@ -120,6 +123,7 @@ export const ChannelSettingsModal: React.FC<ChannelSettingsModalProps> = ({
             <div>
               <label className="font-semibold text-slate-700 block mb-1">Mục đích & Nội dung hoạt động</label>
               <textarea
+                data-testid="qgroup-settings-desc-input"
                 rows={2}
                 value={editDesc}
                 onChange={(e) => setEditDesc(e.target.value)}
@@ -141,6 +145,7 @@ export const ChannelSettingsModal: React.FC<ChannelSettingsModalProps> = ({
                   } ${!isOwner ? 'pointer-events-none opacity-70' : ''}`}
                 >
                   <input
+                    data-testid="qgroup-settings-policy-open-radio"
                     type="radio"
                     name="modalJoinPolicy"
                     checked={editJoinPolicy === 'open'}
@@ -168,6 +173,7 @@ export const ChannelSettingsModal: React.FC<ChannelSettingsModalProps> = ({
                   } ${!isOwner ? 'pointer-events-none opacity-70' : ''}`}
                 >
                   <input
+                    data-testid="qgroup-settings-policy-approval-radio"
                     type="radio"
                     name="modalJoinPolicy"
                     checked={editJoinPolicy === 'approval_required'}
@@ -195,6 +201,7 @@ export const ChannelSettingsModal: React.FC<ChannelSettingsModalProps> = ({
                   } ${!isOwner ? 'pointer-events-none opacity-70' : ''}`}
                 >
                   <input
+                    data-testid="qgroup-settings-policy-invite-radio"
                     type="radio"
                     name="modalJoinPolicy"
                     checked={editJoinPolicy === 'invite_only'}
@@ -230,6 +237,7 @@ export const ChannelSettingsModal: React.FC<ChannelSettingsModalProps> = ({
                     </p>
                   </div>
                   <button
+                    data-testid="qgroup-settings-transfer-owner-btn"
                     type="button"
                     onClick={onTransferOwner}
                     className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs shrink-0 cursor-pointer transition-colors"
@@ -246,6 +254,7 @@ export const ChannelSettingsModal: React.FC<ChannelSettingsModalProps> = ({
                     </p>
                   </div>
                   <button
+                    data-testid="qgroup-settings-disband-btn"
                     type="button"
                     onClick={onDisband}
                     className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs shrink-0 cursor-pointer transition-colors"
@@ -261,6 +270,7 @@ export const ChannelSettingsModal: React.FC<ChannelSettingsModalProps> = ({
         {/* Footer */}
         <div className="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2 text-xs">
           <button
+            data-testid="qgroup-settings-cancel-btn"
             type="button"
             onClick={onClose}
             className="px-4 py-2 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 font-semibold cursor-pointer transition-colors"
@@ -269,6 +279,7 @@ export const ChannelSettingsModal: React.FC<ChannelSettingsModalProps> = ({
           </button>
           {isOwner && (
             <button
+              data-testid="qgroup-settings-save-btn"
               type="button"
               onClick={() => onSaveSettings(editName, editDept, editDesc, editJoinPolicy)}
               className="px-4 py-2 rounded-lg bg-[#008689] hover:bg-[#007073] text-white font-semibold cursor-pointer transition-colors flex items-center gap-1.5 shadow-xs"

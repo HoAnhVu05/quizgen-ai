@@ -299,6 +299,7 @@ const SupportTicketCard: React.FC<{
         {!isSent ? (
           <div className="bg-white/95 p-2.5 rounded-xl border border-amber-200/80 space-y-2">
             <input
+              data-testid="markdown-ticket-title-input"
               type="text"
               value={editableTitle}
               onChange={(e) => setEditableTitle(e.target.value)}
@@ -306,6 +307,7 @@ const SupportTicketCard: React.FC<{
               className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] font-semibold text-slate-900 focus:outline-none focus:ring-1 focus:ring-amber-500"
             />
             <textarea
+              data-testid="markdown-ticket-desc-input"
               rows={4}
               value={editableDesc}
               onChange={(e) => setEditableDesc(e.target.value)}
@@ -313,6 +315,7 @@ const SupportTicketCard: React.FC<{
               className="w-full min-h-[110px] p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-xs leading-relaxed text-slate-700 focus:outline-none focus:ring-1 focus:ring-amber-500 break-words whitespace-pre-wrap resize-y custom-scrollbar"
             />
             <input
+              data-testid="markdown-ticket-note-input"
               type="text"
               placeholder="Mã giao dịch / ghi chú thêm (không bắt buộc)..."
               value={note}
@@ -321,6 +324,7 @@ const SupportTicketCard: React.FC<{
             />
             <div>
               <input
+                data-testid="markdown-ticket-file-input"
                 ref={fileInputRef}
                 type="file"
                 accept="image/*"
@@ -338,6 +342,7 @@ const SupportTicketCard: React.FC<{
                       <img src={item.url} alt={item.name} className="w-full h-full object-cover" />
                       <button
                         type="button"
+                        data-testid={`markdown-ticket-remove-file-btn-${idx}`}
                         onClick={() => handleRemoveFile(idx)}
                         className="absolute top-1 right-1 w-4 h-4 bg-red-600/90 text-white rounded-full flex items-center justify-center opacity-80 hover:opacity-100"
                         title="Xóa ảnh này"
@@ -350,6 +355,7 @@ const SupportTicketCard: React.FC<{
               )}
               <button
                 type="button"
+                data-testid="markdown-ticket-attach-btn"
                 onClick={() => fileInputRef.current?.click()}
                 className="w-full py-1.5 px-2 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-dashed border-amber-300 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
               >
@@ -361,6 +367,7 @@ const SupportTicketCard: React.FC<{
             <div className="flex items-center gap-2 pt-0.5">
               <button
                 type="button"
+                data-testid="markdown-ticket-submit-btn"
                 onClick={handleSend}
                 disabled={isSubmitting || (!editableTitle.trim() && !editableDesc.trim())}
                 className="flex-1 py-2 px-3 bg-amber-600 hover:bg-amber-700 active:scale-[0.99] text-white font-bold text-xs rounded-xl shadow-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40"
@@ -406,6 +413,7 @@ const SupportTicketCard: React.FC<{
               <div className="flex items-center justify-between pt-1 border-t border-emerald-200/60">
                 <button
                   type="button"
+                  data-testid="markdown-ticket-toggle-note-btn"
                   onClick={() => setIsExpandedNote(!isExpandedNote)}
                   className="text-emerald-800 hover:text-emerald-950 font-semibold text-[10px] flex items-center gap-1 cursor-pointer"
                 >
@@ -430,6 +438,7 @@ const SupportTicketCard: React.FC<{
         {isSent && isExpandedNote && (
           <div className="p-2.5 bg-white rounded-xl border border-amber-200 space-y-2 mt-2">
             <textarea
+              data-testid="markdown-ticket-extra-note-input"
               rows={2}
               placeholder="Bổ sung ghi chú thêm cho Admin..."
               value={note}
@@ -439,6 +448,7 @@ const SupportTicketCard: React.FC<{
 
             <div>
               <input
+                data-testid="markdown-ticket-extra-file-input"
                 ref={fileInputRef}
                 type="file"
                 accept="image/*"
@@ -457,6 +467,7 @@ const SupportTicketCard: React.FC<{
                       <img src={item.url} alt={item.name} className="w-full h-full object-cover" />
                       <button
                         type="button"
+                        data-testid={`markdown-ticket-add-remove-btn-${idx}`}
                         onClick={() => handleRemoveFile(idx)}
                         className="absolute top-1 right-1 w-4 h-4 bg-red-600/90 text-white rounded-full flex items-center justify-center opacity-80 hover:opacity-100 transition-opacity"
                         title="Xóa ảnh này"
@@ -473,6 +484,7 @@ const SupportTicketCard: React.FC<{
 
               <button
                 type="button"
+                data-testid="markdown-ticket-add-attach-btn"
                 onClick={() => fileInputRef.current?.click()}
                 className="w-full py-1.5 px-2 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-dashed border-amber-300 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
               >
@@ -483,6 +495,7 @@ const SupportTicketCard: React.FC<{
 
             <button
               type="button"
+              data-testid="markdown-ticket-update-btn"
               onClick={handleSend}
               disabled={isSubmitting || (files.length === 0 && !note.trim())}
               className="w-full py-1.5 px-3 bg-amber-600 hover:bg-amber-700 active:scale-[0.99] text-white font-bold text-xs rounded-lg shadow-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40"
@@ -605,6 +618,7 @@ const ExamBlueprintCard: React.FC<{
           <div className="flex items-center gap-2 pt-1">
             <button
               type="button"
+              data-testid="markdown-blueprint-start-btn"
               onClick={handleStartExamFlow}
               disabled={isProcessing}
               className="flex-1 py-1.5 px-3 bg-[#008689] hover:bg-[#007073] active:scale-[0.99] text-white font-bold text-xs rounded-xl shadow-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
@@ -620,6 +634,7 @@ const ExamBlueprintCard: React.FC<{
             </button>
             <button
               type="button"
+              data-testid="markdown-blueprint-customize-btn"
               onClick={handleSelfCustomize}
               className={`px-2.5 py-1.5 border rounded-xl text-xs font-semibold flex items-center gap-1 shadow-2xs transition-all cursor-pointer ${
                 isApplied
@@ -647,6 +662,8 @@ const ExamBlueprintCard: React.FC<{
               <span className="font-bold text-[11px]">Đã chuyển tiếp tới Không gian Thẩm định!</span>
             </div>
             <button
+              type="button"
+              data-testid="markdown-blueprint-view-review-btn"
               onClick={() => onNavigate?.('review')}
               className="text-[11px] font-bold text-teal-800 underline flex items-center gap-0.5"
             >
@@ -747,6 +764,7 @@ const QuestionPatchCard: React.FC<{
         {!isApplied ? (
           <button
             type="button"
+            data-testid="markdown-patch-apply-btn"
             onClick={handleApply}
             disabled={isApplying}
             className="w-full py-2 px-3 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-bold text-xs rounded-xl shadow-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
@@ -831,6 +849,7 @@ const ExamImportCard: React.FC<{
           <span>Xem trước danh sách câu hỏi:</span>
           <button
             type="button"
+            data-testid="markdown-import-toggle-expand-btn"
             onClick={() => setIsExpanded(!isExpanded)}
             className="text-indigo-600 hover:text-indigo-800 font-semibold text-[10px] flex items-center gap-1 cursor-pointer"
           >
@@ -878,6 +897,7 @@ const ExamImportCard: React.FC<{
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <button
               type="button"
+              data-testid="markdown-import-bank-btn"
               onClick={() => handleImport('bank')}
               disabled={Boolean(isImporting)}
               className="w-full py-2 px-3 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 active:scale-[0.99] text-white font-bold text-xs rounded-xl shadow-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
@@ -887,6 +907,7 @@ const ExamImportCard: React.FC<{
             </button>
             <button
               type="button"
+              data-testid="markdown-import-review-btn"
               onClick={() => handleImport('review')}
               disabled={Boolean(isImporting)}
               className="w-full py-2 px-3 bg-white hover:bg-slate-50 active:scale-[0.99] border border-indigo-200 text-indigo-700 font-semibold text-xs rounded-xl shadow-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
@@ -898,6 +919,7 @@ const ExamImportCard: React.FC<{
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
+              data-testid="markdown-import-docx-btn"
               onClick={() => void downloadQuestionsAsDocx(title, questions)}
               className="w-full py-1.5 px-2.5 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 font-semibold text-[11px] rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer"
             >
@@ -906,6 +928,7 @@ const ExamImportCard: React.FC<{
             </button>
             <button
               type="button"
+              data-testid="markdown-import-print-btn"
               onClick={() => quickPrintQuestions(title, questions)}
               className="w-full py-1.5 px-2.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 font-semibold text-[11px] rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer"
             >
@@ -967,6 +990,7 @@ const DocxExportCard: React.FC<{ data: ExportDocxActionData }> = ({ data }) => {
       <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
+          data-testid="markdown-export-download-btn"
           onClick={() => void handleDownload()}
           disabled={isDownloading}
           className="py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
@@ -976,6 +1000,7 @@ const DocxExportCard: React.FC<{ data: ExportDocxActionData }> = ({ data }) => {
         </button>
         <button
           type="button"
+          data-testid="markdown-export-print-btn"
           onClick={() => quickPrintQuestions(title, questions)}
           className="py-2 px-3 bg-white hover:bg-slate-50 border border-emerald-200 text-emerald-800 font-semibold text-xs rounded-xl flex items-center justify-center gap-1.5 cursor-pointer"
         >
@@ -1009,6 +1034,7 @@ const QuickNavCard: React.FC<{
     <div className="my-2">
       <button
         type="button"
+        data-testid="markdown-quicknav-btn"
         onClick={() => onNavigate?.(data.targetScreen)}
         className="w-full group p-2.5 bg-gradient-to-r from-teal-50 to-cyan-50 hover:from-teal-100 hover:to-cyan-100 border border-teal-200 rounded-xl flex items-center justify-between text-xs transition-all shadow-2xs cursor-pointer"
       >
@@ -1041,6 +1067,8 @@ const CodeBlock: React.FC<{ code: string; language?: string }> = ({ code, langua
       <div className="px-3 py-1.5 bg-slate-800 flex items-center justify-between text-[10px] text-slate-400 font-mono border-b border-slate-700">
         <span>{language || 'code'}</span>
         <button
+          type="button"
+          data-testid="markdown-codeblock-copy-btn"
           onClick={handleCopy}
           className="flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-slate-700 text-slate-300 transition-colors cursor-pointer"
         >

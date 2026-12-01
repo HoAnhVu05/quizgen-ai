@@ -72,7 +72,7 @@ export const QGroupChatArea: React.FC<QGroupChatAreaProps> = ({
   const isOwner = activeGroup.ownerEmail === currentUser?.email;
 
   return (
-    <div className="lg:col-span-8 xl:col-span-8.5 bg-white rounded-3xl border border-slate-200 shadow-2xs flex flex-col overflow-hidden">
+    <div data-testid="tbqgroup-chat-area" data-group-id={activeGroup.id} className="lg:col-span-8 xl:col-span-8.5 bg-white rounded-3xl border border-slate-200 shadow-2xs flex flex-col overflow-hidden">
       {/* Chat Top Bar */}
       <div className="p-3.5 sm:p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-white z-10 shadow-2xs">
         <div className="flex items-center gap-3 min-w-0">
@@ -83,6 +83,7 @@ export const QGroupChatArea: React.FC<QGroupChatAreaProps> = ({
             <div className="flex items-center gap-2 flex-wrap">
               <h3 className="font-extrabold text-slate-900 text-sm truncate">{activeGroup.name}</h3>
               <button
+                data-testid="tbqgroup-chat-copy-code-btn"
                 type="button"
                 onClick={() => {
                   navigator.clipboard.writeText(activeGroup.code);
@@ -125,6 +126,7 @@ export const QGroupChatArea: React.FC<QGroupChatAreaProps> = ({
         {/* Chat Action Buttons */}
         <div className="flex items-center gap-2 shrink-0">
           <button
+            data-testid="tbqgroup-chat-search-toggle-btn"
             type="button"
             onClick={() => setIsChatSearchOpen((prev) => !prev)}
             className={`p-2 rounded-xl border text-xs font-bold transition-all cursor-pointer flex items-center justify-center ${
@@ -138,6 +140,7 @@ export const QGroupChatArea: React.FC<QGroupChatAreaProps> = ({
           </button>
 
           <button
+            data-testid="tbqgroup-chat-settings-btn"
             type="button"
             onClick={() => onOpenGroupSettings((activeGroup.pendingRequests || []).length > 0 ? 'requests' : 'info')}
             className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
@@ -163,6 +166,7 @@ export const QGroupChatArea: React.FC<QGroupChatAreaProps> = ({
         <div className="px-4 py-2 bg-purple-50/70 border-b border-purple-200/80 flex items-center gap-2 animate-in slide-in-from-top-1">
           <Search className="w-3.5 h-3.5 text-purple-600" />
           <input
+            data-testid="tbqgroup-chat-search-input"
             type="text"
             value={chatSearchQuery}
             onChange={(e) => setChatSearchQuery(e.target.value)}
@@ -171,7 +175,7 @@ export const QGroupChatArea: React.FC<QGroupChatAreaProps> = ({
             autoFocus
           />
           {chatSearchQuery && (
-            <button type="button" onClick={() => setChatSearchQuery('')} className="text-purple-400 hover:text-purple-700 text-xs cursor-pointer">
+            <button data-testid="tbqgroup-chat-search-clear-btn" type="button" onClick={() => setChatSearchQuery('')} className="text-purple-400 hover:text-purple-700 text-xs cursor-pointer">
               <X className="w-3.5 h-3.5" />
             </button>
           )}
@@ -190,6 +194,7 @@ export const QGroupChatArea: React.FC<QGroupChatAreaProps> = ({
             </div>
           </div>
           <button
+            data-testid="tbqgroup-chat-unpin-btn"
             type="button"
             onClick={() => onTogglePinMessage(pinnedMsg.id)}
             className="text-amber-800 hover:text-amber-950 font-bold text-[11px] shrink-0 px-2 py-0.5 rounded-md hover:bg-amber-100 transition-colors flex items-center gap-1 cursor-pointer"
@@ -239,6 +244,7 @@ export const QGroupChatArea: React.FC<QGroupChatAreaProps> = ({
         {isAttachMenuOpen && (
           <div className="absolute bottom-16 left-4 bg-white rounded-2xl shadow-xl border border-slate-200 p-2 space-y-1 z-30 animate-in fade-in duration-100">
             <button
+              data-testid="tbqgroup-chat-attach-textbook-btn"
               type="button"
               onClick={() => { setIsAttachMenuOpen(false); onOpenAttachTextbook(); }}
               className="w-full text-left px-3.5 py-2 rounded-xl hover:bg-teal-50 text-slate-700 hover:text-[#008689] text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer"
@@ -247,6 +253,7 @@ export const QGroupChatArea: React.FC<QGroupChatAreaProps> = ({
               <span>Đính kèm Giáo trình từ Kho của tôi</span>
             </button>
             <button
+              data-testid="tbqgroup-chat-attach-exam-btn"
               type="button"
               onClick={() => { setIsAttachMenuOpen(false); onOpenAttachExam(); }}
               className="w-full text-left px-3.5 py-2 rounded-xl hover:bg-indigo-50 text-slate-700 hover:text-indigo-600 text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer"
@@ -259,6 +266,7 @@ export const QGroupChatArea: React.FC<QGroupChatAreaProps> = ({
 
         <form onSubmit={onSendMessage} className="flex items-center gap-2">
           <button
+            data-testid="tbqgroup-chat-attach-toggle-btn"
             type="button"
             onClick={() => setIsAttachMenuOpen((prev) => !prev)}
             className={`p-2.5 rounded-xl border transition-colors cursor-pointer ${
@@ -269,6 +277,7 @@ export const QGroupChatArea: React.FC<QGroupChatAreaProps> = ({
             <Paperclip className="w-4 h-4" />
           </button>
           <input
+            data-testid="tbqgroup-chat-message-input"
             type="text"
             value={chatInputText}
             onChange={(e) => setChatInputText(e.target.value)}
@@ -276,6 +285,7 @@ export const QGroupChatArea: React.FC<QGroupChatAreaProps> = ({
             className="flex-1 px-4 py-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-purple-600 text-slate-800 placeholder-slate-400"
           />
           <button
+            data-testid="tbqgroup-chat-send-btn"
             type="submit"
             disabled={!chatInputText.trim()}
             className="px-4 py-2.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer flex items-center gap-1.5"

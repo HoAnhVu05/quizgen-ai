@@ -35,7 +35,7 @@ export const SmartDeduplicationModal: React.FC<SmartDeduplicationModalProps> = (
   const isExact = duplicateInfo.type === 'exact';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
+    <div data-testid="textbook-dedup-modal" data-doc-id={doc.id} className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
       <div className="relative w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col">
         {/* Header */}
         <div className="px-6 py-5 bg-gradient-to-r from-amber-50 to-orange-50 border-b border-amber-200 flex items-start justify-between">
@@ -57,6 +57,7 @@ export const SmartDeduplicationModal: React.FC<SmartDeduplicationModalProps> = (
             </div>
           </div>
           <button
+            data-testid="textbook-dedup-close-btn"
             type="button"
             onClick={onClose}
             className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
@@ -118,6 +119,7 @@ export const SmartDeduplicationModal: React.FC<SmartDeduplicationModalProps> = (
         {/* Footer Actions */}
         <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2.5">
           <button
+            data-testid="textbook-dedup-cancel-btn"
             type="button"
             onClick={onClose}
             className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200 transition-colors cursor-pointer"
@@ -125,6 +127,7 @@ export const SmartDeduplicationModal: React.FC<SmartDeduplicationModalProps> = (
             Đóng
           </button>
           <button
+            data-testid="textbook-dedup-use-existing-btn"
             type="button"
             onClick={() => {
               onSelectExisting(doc);

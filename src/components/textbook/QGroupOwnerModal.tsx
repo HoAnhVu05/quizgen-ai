@@ -49,7 +49,7 @@ export const QGroupOwnerModal: React.FC<QGroupOwnerModalProps> = ({
   const isOwner = activeGroup.ownerEmail === currentUser?.email;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div data-testid="tbqgroup-owner-modal" data-group-id={activeGroup.id} className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
       <div className="bg-white w-full max-w-xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[85vh]">
         <div className="p-4 sm:p-5 border-b border-slate-200 flex items-center justify-between bg-purple-50/50">
           <div className="flex items-center gap-2.5">
@@ -63,7 +63,7 @@ export const QGroupOwnerModal: React.FC<QGroupOwnerModalProps> = ({
               </p>
             </div>
           </div>
-          <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-700 rounded-lg">
+          <button data-testid="tbqgroup-owner-close-btn" onClick={onClose} className="p-1 text-slate-400 hover:text-slate-700 rounded-lg">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -81,6 +81,7 @@ export const QGroupOwnerModal: React.FC<QGroupOwnerModalProps> = ({
             const active = ownerSettingsTab === t.id;
             return (
               <button
+                data-testid={`tbqgroup-owner-tab-${t.id}-btn`}
                 key={t.id}
                 type="button"
                 onClick={() => setOwnerSettingsTab(t.id as any)}
@@ -109,6 +110,7 @@ export const QGroupOwnerModal: React.FC<QGroupOwnerModalProps> = ({
               <div>
                 <label className="font-bold text-slate-700 block mb-1.5">Tên Q-Group:</label>
                 <input
+                  data-testid="tbqgroup-owner-name-input"
                   type="text" required disabled={!isOwner} value={editGroupName}
                   onChange={(e) => setEditGroupName(e.target.value)}
                   className="w-full px-3.5 py-2 text-xs bg-slate-50 disabled:bg-slate-100 border border-slate-200 rounded-xl focus:outline-none focus:border-purple-600 text-slate-900"
@@ -117,6 +119,7 @@ export const QGroupOwnerModal: React.FC<QGroupOwnerModalProps> = ({
               <div>
                 <label className="font-bold text-slate-700 block mb-1.5">Khoa / Ban Chuyên Ngành:</label>
                 <input
+                  data-testid="tbqgroup-owner-dept-input"
                   type="text" disabled={!isOwner} value={editGroupDept}
                   onChange={(e) => setEditGroupDept(e.target.value)}
                   className="w-full px-3.5 py-2 text-xs bg-slate-50 disabled:bg-slate-100 border border-slate-200 rounded-xl focus:outline-none focus:border-purple-600 text-slate-900"
@@ -125,6 +128,7 @@ export const QGroupOwnerModal: React.FC<QGroupOwnerModalProps> = ({
               <div>
                 <label className="font-bold text-slate-700 block mb-1.5">Mô Tả &amp; Mục Đích Nhóm:</label>
                 <textarea
+                  data-testid="tbqgroup-owner-desc-input"
                   rows={3} disabled={!isOwner} value={editGroupDesc}
                   onChange={(e) => setEditGroupDesc(e.target.value)}
                   className="w-full px-3.5 py-2 text-xs bg-slate-50 disabled:bg-slate-100 border border-slate-200 rounded-xl focus:outline-none focus:border-purple-600 text-slate-900 resize-none"
@@ -132,7 +136,7 @@ export const QGroupOwnerModal: React.FC<QGroupOwnerModalProps> = ({
               </div>
               {isOwner ? (
                 <div className="pt-2 flex justify-end">
-                  <button type="submit" className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl font-bold transition-all cursor-pointer shadow-xs flex items-center gap-1.5">
+                  <button data-testid="tbqgroup-owner-save-info-btn" type="submit" className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl font-bold transition-all cursor-pointer shadow-xs flex items-center gap-1.5">
                     <Check className="w-3.5 h-3.5" />
                     <span>Lưu Thay Đổi Thông Tin</span>
                   </button>
@@ -150,12 +154,13 @@ export const QGroupOwnerModal: React.FC<QGroupOwnerModalProps> = ({
               {isOwner && (
                 <form onSubmit={onAddDirectMember} className="flex gap-2">
                   <input
+                    data-testid="tbqgroup-owner-add-member-input"
                     type="email" required value={newMemberEmailInput}
                     onChange={(e) => setNewMemberEmailInput(e.target.value)}
                     placeholder="Nhập email đồng nghiệp cần thêm (vd: gv@ut.edu.vn)..."
                     className="flex-1 px-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-purple-600"
                   />
-                  <button type="submit" className="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold transition-all cursor-pointer shadow-xs shrink-0 flex items-center gap-1">
+                  <button data-testid="tbqgroup-owner-add-member-btn" type="submit" className="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold transition-all cursor-pointer shadow-xs shrink-0 flex items-center gap-1">
                     <UserPlus className="w-3.5 h-3.5" />
                     <span>Thêm Vào Nhóm</span>
                   </button>
@@ -180,7 +185,7 @@ export const QGroupOwnerModal: React.FC<QGroupOwnerModalProps> = ({
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
                         {email !== (currentUser?.email || '').toLowerCase() && (
-                          <button type="button" onClick={() => onStartDirectMessage(email)} className="px-2 py-1 bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-lg text-[10px] font-bold transition-colors cursor-pointer flex items-center gap-1">
+                          <button data-testid={`tbqgroup-owner-member-dm-btn-${idx}`} type="button" onClick={() => onStartDirectMessage(email)} className="px-2 py-1 bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-lg text-[10px] font-bold transition-colors cursor-pointer flex items-center gap-1">
                             <MessageSquare className="w-2.5 h-2.5" />
                             <span>Nhắn riêng</span>
                           </button>
@@ -192,10 +197,10 @@ export const QGroupOwnerModal: React.FC<QGroupOwnerModalProps> = ({
                             <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-slate-200 text-slate-600">Thành viên</span>
                             {isOwner && (
                               <>
-                                <button type="button" onClick={() => onTransferOwner(email)} className="px-2 py-1 bg-white hover:bg-purple-50 text-purple-700 border border-purple-200 rounded-lg text-[10px] font-bold transition-colors cursor-pointer">
+                                <button data-testid={`tbqgroup-owner-member-transfer-btn-${idx}`} type="button" onClick={() => onTransferOwner(email)} className="px-2 py-1 bg-white hover:bg-purple-50 text-purple-700 border border-purple-200 rounded-lg text-[10px] font-bold transition-colors cursor-pointer">
                                   Nhượng quyền
                                 </button>
-                                <button type="button" onClick={() => onKickMember(email)} className="p-1 hover:bg-rose-50 text-slate-400 hover:text-rose-600 rounded-lg transition-colors cursor-pointer">
+                                <button data-testid={`tbqgroup-owner-member-kick-btn-${idx}`} type="button" onClick={() => onKickMember(email)} className="p-1 hover:bg-rose-50 text-slate-400 hover:text-rose-600 rounded-lg transition-colors cursor-pointer">
                                   <UserX className="w-3.5 h-3.5" />
                                 </button>
                               </>
@@ -220,13 +225,14 @@ export const QGroupOwnerModal: React.FC<QGroupOwnerModalProps> = ({
                   { id: 'email_only', title: '🔒 Khóa Mã - Chỉ Mời Đích Danh Qua Email (Email Only)', desc: 'Chỉ những ai được Trưởng nhóm thêm trực tiếp qua Email mới vào được.' }
                 ].map((opt) => (
                   <label
+                    data-testid={`tbqgroup-owner-policy-option-${opt.id}`}
                     key={opt.id}
                     onClick={() => isOwner && onUpdatePolicy(activeGroup.id, opt.id as any)}
                     className={`p-3.5 rounded-2xl border flex items-start gap-3 transition-all ${!isOwner ? 'opacity-80 cursor-not-allowed' : 'cursor-pointer'} ${
                       activeGroup.joinPolicy === opt.id ? 'bg-purple-50/80 border-purple-400 shadow-xs' : 'bg-white border-slate-200 hover:bg-slate-50'
                     }`}
                   >
-                    <input type="radio" name="joinPolicy" disabled={!isOwner} checked={activeGroup.joinPolicy === opt.id} onChange={() => isOwner && onUpdatePolicy(activeGroup.id, opt.id as any)} className="mt-1 text-purple-600" />
+                    <input data-testid={`tbqgroup-owner-policy-radio-${opt.id}`} type="radio" name="joinPolicy" disabled={!isOwner} checked={activeGroup.joinPolicy === opt.id} onChange={() => isOwner && onUpdatePolicy(activeGroup.id, opt.id as any)} className="mt-1 text-purple-600" />
                     <div>
                       <strong className="text-slate-900 block text-xs">{opt.title}</strong>
                       <span className="text-[11px] text-slate-500 leading-snug block mt-0.5">{opt.desc}</span>
@@ -255,10 +261,10 @@ export const QGroupOwnerModal: React.FC<QGroupOwnerModalProps> = ({
                     </div>
                     {isOwner ? (
                       <div className="flex items-center gap-1.5 shrink-0">
-                        <button type="button" onClick={() => onRejectRequest(activeGroup.id, req.id)} className="px-2.5 py-1.5 rounded-xl border border-slate-200 text-rose-600 hover:bg-rose-50 font-bold transition-colors cursor-pointer">
+                        <button data-testid={`tbqgroup-owner-req-reject-btn-${req.id}`} type="button" onClick={() => onRejectRequest(activeGroup.id, req.id)} className="px-2.5 py-1.5 rounded-xl border border-slate-200 text-rose-600 hover:bg-rose-50 font-bold transition-colors cursor-pointer">
                           Từ Chối
                         </button>
-                        <button type="button" onClick={() => onApproveRequest(activeGroup.id, req.id)} className="px-3.5 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold transition-colors cursor-pointer shadow-xs flex items-center gap-1">
+                        <button data-testid={`tbqgroup-owner-req-approve-btn-${req.id}`} type="button" onClick={() => onApproveRequest(activeGroup.id, req.id)} className="px-3.5 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold transition-colors cursor-pointer shadow-xs flex items-center gap-1">
                           <UserCheck className="w-3.5 h-3.5" />
                           <span>Duyệt Cho Vào</span>
                         </button>
@@ -280,7 +286,7 @@ export const QGroupOwnerModal: React.FC<QGroupOwnerModalProps> = ({
                   <span>Rời Khỏi Nhóm Này</span>
                 </div>
                 <p className="text-[11px] text-slate-500 leading-relaxed">Thầy/Cô sẽ không còn nhận được tin nhắn trao đổi và học liệu trong nhóm này nữa.</p>
-                <button type="button" onClick={onLeaveGroup} className="px-3.5 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-colors cursor-pointer flex items-center gap-1.5">
+                <button data-testid="tbqgroup-owner-leave-btn" type="button" onClick={onLeaveGroup} className="px-3.5 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-colors cursor-pointer flex items-center gap-1.5">
                   <LogOut className="w-3.5 h-3.5" />
                   <span>Rời Khỏi Q-Group</span>
                 </button>
@@ -296,16 +302,16 @@ export const QGroupOwnerModal: React.FC<QGroupOwnerModalProps> = ({
                     <div className="p-3 bg-white rounded-xl border border-rose-300 space-y-2">
                       <p className="font-bold text-rose-900 text-xs">Thầy/Cô có chắc chắn muốn giải tán nhóm "{activeGroup.name}"?</p>
                       <div className="flex items-center gap-2">
-                        <button type="button" onClick={onDeleteGroup} className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition-colors cursor-pointer shadow-xs">
+                        <button data-testid="tbqgroup-owner-confirm-delete-btn" type="button" onClick={onDeleteGroup} className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition-colors cursor-pointer shadow-xs">
                           Xác Nhận Giải Tán
                         </button>
-                        <button type="button" onClick={() => setIsConfirmDeleteGroupOpen(false)} className="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-50 font-semibold text-xs transition-colors cursor-pointer">
+                        <button data-testid="tbqgroup-owner-cancel-delete-btn" type="button" onClick={() => setIsConfirmDeleteGroupOpen(false)} className="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-50 font-semibold text-xs transition-colors cursor-pointer">
                           Hủy Bỏ
                         </button>
                       </div>
                     </div>
                   ) : (
-                    <button type="button" onClick={() => setIsConfirmDeleteGroupOpen(true)} className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition-colors cursor-pointer shadow-xs flex items-center gap-1.5">
+                    <button data-testid="tbqgroup-owner-delete-btn" type="button" onClick={() => setIsConfirmDeleteGroupOpen(true)} className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition-colors cursor-pointer shadow-xs flex items-center gap-1.5">
                       <Trash2 className="w-3.5 h-3.5" />
                       <span>Giải Tán &amp; Xóa Nhóm</span>
                     </button>
@@ -317,7 +323,7 @@ export const QGroupOwnerModal: React.FC<QGroupOwnerModalProps> = ({
         </div>
 
         <div className="p-4 border-t border-slate-100 bg-slate-50 flex justify-end">
-          <button onClick={onClose} className="px-4 py-2 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-slate-800 transition-colors cursor-pointer">
+          <button data-testid="tbqgroup-owner-footer-close-btn" onClick={onClose} className="px-4 py-2 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-slate-800 transition-colors cursor-pointer">
             Đóng
           </button>
         </div>

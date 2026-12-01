@@ -121,6 +121,8 @@ export const CopilotMessageList: React.FC<CopilotMessageListProps> = ({
 
                 {!isUser && (
                   <button
+                    type="button"
+                    data-testid={`copilot-msg-copy-btn-${m.id}`}
                     onClick={() => onCopy(m.id, m.content)}
                     title="Sao chép câu trả lời"
                     className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 p-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-600 transition-opacity"
@@ -159,6 +161,8 @@ export const CopilotMessageList: React.FC<CopilotMessageListProps> = ({
                   {m.suggestedActions.map((action, idx) => (
                     <button
                       key={idx}
+                      type="button"
+                      data-testid={`copilot-suggestion-btn-${m.id}-${idx}`}
                       disabled={isLoading}
                       onClick={() => onSelectSuggestion(action)}
                       className="px-2.5 py-1 rounded-full text-[11px] font-medium bg-white hover:bg-[#e0f7fa] text-slate-700 hover:text-[#008689] border border-slate-200 hover:border-[#008689]/40 shadow-2xs transition-all active:scale-95 text-left"

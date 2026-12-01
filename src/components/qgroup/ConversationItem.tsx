@@ -41,12 +41,14 @@ export interface ConversationItemProps {
 }
 
 export const MenuBtn: React.FC<{
+  testId: string;
   icon: React.ReactNode;
   label: string;
   onClick: () => void;
   danger?: boolean;
-}> = ({ icon, label, onClick, danger }) => (
+}> = ({ testId, icon, label, onClick, danger }) => (
   <button
+    data-testid={testId}
     type="button"
     onClick={onClick}
     className={`w-full px-3.5 py-2 text-left hover:bg-slate-50 flex items-center gap-2 cursor-pointer ${
@@ -146,6 +148,7 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
             <span className="w-2 h-2 rounded-full bg-teal-600 shrink-0" />
           )}
           <button
+            data-testid={`qgroup-conv-group-menu-btn-${group.id}`}
             type="button"
             onClick={onMenuToggle}
             className="opacity-0 group-hover:opacity-100 focus:opacity-100 w-6 h-6 rounded hover:bg-slate-300/60 text-slate-500 hover:text-slate-800 flex items-center justify-center transition-all cursor-pointer"
@@ -161,19 +164,22 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
             onClick={(e) => e.stopPropagation()}
             className="absolute right-6 top-7 z-40 w-56 bg-white border border-slate-200 rounded-xl shadow-xl py-1 text-xs animate-fade-in"
           >
-            <MenuBtn icon={<Info className="w-3.5 h-3.5 text-slate-600" />} label="Chi tiết kênh" onClick={onViewDetails} />
-            <MenuBtn icon={<Copy className="w-3.5 h-3.5 text-slate-500" />} label="Sao chép mã nhóm" onClick={onCopyCode} />
+            <MenuBtn testId={`qgroup-conv-details-btn-${group.id}`} icon={<Info className="w-3.5 h-3.5 text-slate-600" />} label="Chi tiết kênh" onClick={onViewDetails} />
+            <MenuBtn testId={`qgroup-conv-copy-code-btn-${group.id}`} icon={<Copy className="w-3.5 h-3.5 text-slate-500" />} label="Sao chép mã nhóm" onClick={onCopyCode} />
             <MenuBtn
+              testId={`qgroup-conv-pin-btn-${group.id}`}
               icon={<Pin className={`w-3.5 h-3.5 ${isPinned ? 'text-amber-500 fill-amber-500' : 'text-slate-500'}`} />}
               label={isPinned ? 'Bỏ ghim kênh' : 'Ghim kênh lên đầu'}
               onClick={onTogglePin}
             />
             <MenuBtn
+              testId={`qgroup-conv-mute-btn-${group.id}`}
               icon={group.muted ? <Bell className="w-3.5 h-3.5 text-slate-600" /> : <BellOff className="w-3.5 h-3.5 text-slate-400" />}
               label={group.muted ? 'Bật thông báo' : 'Tắt thông báo'}
               onClick={onMute}
             />
             <MenuBtn
+              testId={`qgroup-conv-hide-btn-${group.id}`}
               icon={<EyeOff className="w-3.5 h-3.5 text-slate-500" />}
               label="Ẩn cuộc trò chuyện nhóm"
               onClick={onDelete}
@@ -182,6 +188,7 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
             {isOwner ? (
               <>
                 <MenuBtn
+                  testId={`qgroup-conv-transfer-owner-btn-${group.id}`}
                   icon={<UserCheck className="w-3.5 h-3.5 text-slate-700" />}
                   label="Chuyển quyền Trưởng nhóm"
                   onClick={() => {
@@ -190,11 +197,11 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
                   }}
                 />
                 {onDisband && (
-                  <MenuBtn icon={<Trash2 className="w-3.5 h-3.5 text-rose-600" />} label="Giải tán nhóm" onClick={onDisband} danger />
+                  <MenuBtn testId={`qgroup-conv-disband-btn-${group.id}`} icon={<Trash2 className="w-3.5 h-3.5 text-rose-600" />} label="Giải tán nhóm" onClick={onDisband} danger />
                 )}
               </>
             ) : (
-              <MenuBtn icon={<LogOut className="w-3.5 h-3.5 text-rose-500" />} label="Rời khỏi nhóm" onClick={onLeave} danger />
+              <MenuBtn testId={`qgroup-conv-leave-btn-${group.id}`} icon={<LogOut className="w-3.5 h-3.5 text-rose-500" />} label="Rời khỏi nhóm" onClick={onLeave} danger />
             )}
           </div>
         )}
@@ -248,6 +255,7 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
           <span className="w-2 h-2 rounded-full bg-teal-600 shrink-0" />
         )}
         <button
+          data-testid={`qgroup-conv-dm-menu-btn-${group.id}`}
           type="button"
           onClick={onMenuToggle}
           className="opacity-0 group-hover:opacity-100 focus:opacity-100 w-6 h-6 rounded hover:bg-slate-300/60 text-slate-500 hover:text-slate-800 flex items-center justify-center transition-all cursor-pointer"
@@ -263,19 +271,21 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
           onClick={(e) => e.stopPropagation()}
           className="absolute right-6 top-7 z-40 w-52 bg-white border border-slate-200 rounded-xl shadow-xl py-1 text-xs animate-fade-in"
         >
-          <MenuBtn icon={<User className="w-3.5 h-3.5 text-slate-600" />} label="Xem trang cá nhân" onClick={onViewProfile} />
+          <MenuBtn testId={`qgroup-conv-dm-profile-btn-${group.id}`} icon={<User className="w-3.5 h-3.5 text-slate-600" />} label="Xem trang cá nhân" onClick={onViewProfile} />
           <MenuBtn
+            testId={`qgroup-conv-dm-pin-btn-${group.id}`}
             icon={<Pin className={`w-3.5 h-3.5 ${isPinned ? 'text-amber-500 fill-amber-500' : 'text-slate-500'}`} />}
             label={isPinned ? 'Bỏ ghim hội thoại' : 'Ghim hội thoại lên đầu'}
             onClick={onTogglePin}
           />
           <MenuBtn
+            testId={`qgroup-conv-dm-mute-btn-${group.id}`}
             icon={group.muted ? <Bell className="w-3.5 h-3.5 text-slate-600" /> : <BellOff className="w-3.5 h-3.5 text-slate-400" />}
             label={group.muted ? 'Bật thông báo' : 'Tắt thông báo'}
             onClick={onMute}
           />
           <div className="border-t border-slate-100 my-1" />
-          <MenuBtn icon={<EyeOff className="w-3.5 h-3.5 text-slate-500" />} label="Ẩn cuộc trò chuyện" onClick={onDelete} />
+          <MenuBtn testId={`qgroup-conv-dm-hide-btn-${group.id}`} icon={<EyeOff className="w-3.5 h-3.5 text-slate-500" />} label="Ẩn cuộc trò chuyện" onClick={onDelete} />
         </div>
       )}
     </div>

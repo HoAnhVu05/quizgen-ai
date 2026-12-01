@@ -60,6 +60,7 @@ export const MediaLightboxModal: React.FC<MediaLightboxModalProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         <button
+          data-testid="qgroup-lightbox-back-btn"
           type="button"
           onClick={onClose}
           className="flex items-center gap-1.5 px-3 py-2 rounded-full bg-white/20 hover:bg-white/30 active:bg-white/40 text-white font-medium text-xs backdrop-blur-sm transition-all"
@@ -77,6 +78,7 @@ export const MediaLightboxModal: React.FC<MediaLightboxModalProps> = ({
         <div className="flex items-center gap-1.5 sm:gap-2">
           <div className="flex items-center bg-black/50 border border-white/20 rounded-full p-0.5 sm:p-1 backdrop-blur-sm">
             <button
+              data-testid="qgroup-lightbox-zoom-in-btn"
               type="button"
               onClick={zoomIn}
               className="p-1 sm:p-1.5 hover:bg-white/20 rounded-full text-white/90 hover:text-white transition-colors"
@@ -85,6 +87,7 @@ export const MediaLightboxModal: React.FC<MediaLightboxModalProps> = ({
               <ZoomIn className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </button>
             <button
+              data-testid="qgroup-lightbox-zoom-out-btn"
               type="button"
               onClick={zoomOut}
               className="p-1 sm:p-1.5 hover:bg-white/20 rounded-full text-white/90 hover:text-white transition-colors"
@@ -93,6 +96,7 @@ export const MediaLightboxModal: React.FC<MediaLightboxModalProps> = ({
               <ZoomOut className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </button>
             <button
+              data-testid="qgroup-lightbox-rotate-btn"
               type="button"
               onClick={rotate}
               className="p-1 sm:p-1.5 hover:bg-white/20 rounded-full text-white/90 hover:text-white transition-colors"
@@ -101,6 +105,7 @@ export const MediaLightboxModal: React.FC<MediaLightboxModalProps> = ({
               <RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </button>
             <button
+              data-testid="qgroup-lightbox-reset-btn"
               type="button"
               onClick={reset}
               className="px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-xs text-white/80 hover:text-white font-mono"
@@ -111,6 +116,7 @@ export const MediaLightboxModal: React.FC<MediaLightboxModalProps> = ({
           </div>
 
           <button
+            data-testid="qgroup-lightbox-top-close-btn"
             type="button"
             onClick={onClose}
             className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white/20 hover:bg-white/30 active:bg-white/40 text-white flex items-center justify-center transition-all"
@@ -152,6 +158,7 @@ export const MediaLightboxModal: React.FC<MediaLightboxModalProps> = ({
         <span className="font-medium truncate max-w-[120px] sm:max-w-sm">{previewMedia.name}</span>
         <div className="h-3 w-[1px] bg-white/20 mx-1" />
         <button
+          data-testid="qgroup-lightbox-download-btn"
           type="button"
           onClick={() => downloadFileSafely(previewMedia.name, previewMedia.url)}
           className="flex items-center gap-1.5 text-teal-400 hover:text-teal-300 font-bold cursor-pointer hover:underline"
@@ -160,6 +167,7 @@ export const MediaLightboxModal: React.FC<MediaLightboxModalProps> = ({
           <span>Tải về</span>
         </button>
         <button
+          data-testid="qgroup-lightbox-bottom-close-btn"
           type="button"
           onClick={onClose}
           className="flex items-center gap-1 text-rose-300 hover:text-rose-200 font-semibold px-2 py-0.5 rounded hover:bg-white/10"

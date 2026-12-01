@@ -1037,6 +1037,132 @@ class TestQuantaCopilotE2E(unittest.TestCase):
 
         asyncio.run(_run_lookups())
 
+    def test_23_full_lecturer_tools_and_qgroup_message_guard(self):
+        """Kiểm tra bộ công cụ Giảng viên mở rộng: list_friend_requests, get_qgroup_messages, inspect_saved_exam & chốt send_qgroup_message."""
+        from src.copilot_tools import READ_TOOLS, ACTION_TOOLS, get_copilot_tool_declarations
+
+        self.assertIn("list_friend_requests", READ_TOOLS)
+        self.assertIn("get_qgroup_messages", READ_TOOLS)
+        self.assertIn("inspect_saved_exam", READ_TOOLS)
+        decls = get_copilot_tool_declarations()
+        self.assertEqual(len(decls.function_declarations), len(READ_TOOLS) + len(ACTION_TOOLS))
+
+        async def _run_lecturer():
+            # 1. Đọc lời mời kết bạn / nhóm
+            res_req = await execute_copilot_tool(
+                "list_friend_requests",
+                {"direction": "all"},
+                {"userEmail": "avanimechannel@gmail.com", "currentScreen": "qgroup"},
+                "xem lời mời kết bạn",
+            )
+            self.assertIn("incomingFriendRequests", res_req["result"])
+            self.assertIn("outgoingGroupInvitations", res_req["result"])
+
+            # 2. Đọc tin nhắn Q-Group khi tên trùng -> báo AMBIGUOUS_FRIEND_TARGET
+            res_msg_ambig = await execute_copilot_tool(
+                "get_qgroup_messages",
+                {"targetName": "Hiệu"},
+                {"userEmail": "avanimechannel@gmail.com", "currentScreen": "qgroup"},
+                "xem tin nhắn của Hiệu",
+            )
+            self.assertEqual(res_msg_ambig["result"].get("error"), "AMBIGUOUS_FRIEND_TARGET")
+
+            # 3. Đọc tin nhắn Q-Group theo ID chính xác -> thành công
+            res_msg_ok = await execute_copilot_tool(
+                "get_qgroup_messages",
+                {"targetId": "dm-1795750080541", "limit": 5},
+                {"userEmail": "avanimechannel@gmail.com", "currentScreen": "qgroup"},
+                "xem tin nhắn với Hiệu Huỳnh Hồ Hiệu",
+            )
+            self.assertIn("messages", res_msg_ok["result"])
+
+            # 4. Inspect saved exam in exam.db (self-correction when missing args, or real exam if exists)
+            res_ex_err = await execute_copilot_tool(
+                "inspect_saved_exam",
+                {"limit": 3},
+                {"userEmail": "avanimechannel@gmail.com", "currentScreen": "bank"},
+                "xem chi tiết đề thi",
+            )
+            self.assertIn("hint", res_ex_err["result"])
+            saved_list = await execute_copilot_tool("list_saved_exams", {"limit": 1}, {}, "lấy đề đầu")
+            if saved_list["result"].get("exams"):
+                first_id = saved_list["result"]["exams"][0]["id"]
+                res_ex_ok = await execute_copilot_tool("inspect_saved_exam", {"examId": first_id}, {}, "xem đề")
+                self.assertIn("questions", res_ex_ok["result"])
+
+            # 5. send_qgroup_message với tên Hiệu không rõ ID -> chặn AMBIGUOUS_FRIEND_TARGET
+            res_send_ambig = await execute_copilot_tool(
+                "execute_virtual_hands",
+                {
+                    "targetScreen": "qgroup",
+                    "intentSummary": "Nhắn tin cho Hiệu",
+                    "actionType": "send_qgroup_message",
+                    "targetName": "Hiệu",
+                    "payload": {"targetName": "Hiệu", "message": "Chào thầy ạ"},
+                },
+                {"userEmail": "avanimechannel@gmail.com", "currentScreen": "qgroup"},
+                "nhắn cho Hiệu câu Chào thầy ạ",
+            )
+            self.assertIsNone(res_send_ambig.get("action"))
+            self.assertEqual(res_send_ambig["result"].get("error"), "AMBIGUOUS_FRIEND_TARGET")
+
+            # 6. send_qgroup_message với targetId đầy đủ -> phát lệnh thành công
+            res_send_ok = await execute_copilot_tool(
+                "execute_virtual_hands",
+                {
+                    "targetScreen": "qgroup",
+                    "intentSummary": "Nhắn tin cho Hiệu Huỳnh Hồ Hiệu",
+                    "actionType": "send_qgroup_message",
+                    "payload": {"targetId": "dm-1795750080541", "targetName": "Hiệu Huỳnh Hồ Hiệu", "message": "Chào thầy ạ"},
+                },
+                {"userEmail": "avanimechannel@gmail.com", "currentScreen": "dashboard"},
+                "nhắn cho Hiệu Huỳnh Hồ Hiệu câu Chào thầy ạ",
+            )
+            self.assertIsNotNone(res_send_ok.get("action"))
+            self.assertEqual(res_send_ok["action"]["data"]["actionType"], "send_qgroup_message")
+
+            # 7. review_workspace_action & manage_question_bank
+            res_rev = await execute_copilot_tool(
+                "execute_virtual_hands",
+                {
+                    "targetScreen": "review",
+                    "intentSummary": "Chốt duyệt tất cả câu hỏi",
+                    "actionType": "review_workspace_action",
+                    "payload": {"reviewAction": "approve_all"},
+                },
+                {"userEmail": "avanimechannel@gmail.com", "currentScreen": "review"},
+                "duyệt tất cả câu hỏi",
+            )
+            self.assertIsNotNone(res_rev.get("action"))
+            res_bank_del_guard = await execute_copilot_tool(
+                "execute_virtual_hands",
+                {
+                    "targetScreen": "bank",
+                    "intentSummary": "Xóa đề thi không rõ ID",
+                    "actionType": "manage_question_bank",
+                    "payload": {"bankAction": "delete"},
+                },
+                {"userEmail": "avanimechannel@gmail.com", "currentScreen": "bank"},
+                "xóa đề thi",
+            )
+            self.assertIsNone(res_bank_del_guard.get("action"))
+            self.assertEqual(res_bank_del_guard["result"].get("error"), "MISSING_EXAM_TARGET")
+
+            res_bank = await execute_copilot_tool(
+                "execute_virtual_hands",
+                {
+                    "targetScreen": "bank",
+                    "intentSummary": "Xuất đề PDF từ Ngân hàng đề",
+                    "actionType": "manage_question_bank",
+                    "payload": {"bankAction": "export", "format": "pdf"},
+                },
+                {"userEmail": "avanimechannel@gmail.com", "currentScreen": "bank"},
+                "xuất PDF đề thi ở bước 4",
+            )
+            self.assertIsNotNone(res_bank.get("action"))
+
+        asyncio.run(_run_lecturer())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

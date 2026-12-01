@@ -743,6 +743,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           {role === 'lecturer' && (
             <>
               <button
+                type="button"
+                data-testid="dashboard-hero-upload-btn"
                 onClick={() => onNavigate('upload')}
                 className={`flex items-center justify-center gap-2 px-4 py-2.5 text-white font-bold text-xs sm:text-sm rounded-xl transition-colors shadow-xs w-full sm:w-auto ${
                   activeThemeId === 'spring'
@@ -762,6 +764,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 Nạp Giáo trình Mới
               </button>
               <button
+                type="button"
+                data-testid="dashboard-hero-generate-btn"
                 onClick={() => onNavigate('generate')}
                 className={`flex items-center justify-center gap-2 px-4 py-2.5 bg-white/95 hover:bg-slate-50 border font-bold text-xs sm:text-sm rounded-xl transition-colors shadow-xs w-full sm:w-auto ${
                   activeThemeId === 'spring'
@@ -797,6 +801,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           {role === 'head_of_department' && (
             <>
               <button
+                type="button"
+                data-testid="dashboard-hero-hod-review-btn"
                 onClick={() => onNavigate('review')}
                 className="flex items-center justify-center gap-2 px-4 py-2.5 bg-[#008689] hover:bg-[#006f72] text-white font-semibold text-xs sm:text-sm rounded-lg transition-colors w-full sm:w-auto"
               >
@@ -804,6 +810,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 Duyệt Đề thi Bộ môn ({pendingReviewCount})
               </button>
               <button
+                type="button"
+                data-testid="dashboard-hero-hod-bank-btn"
                 onClick={() => onNavigate('bank')}
                 className="flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs sm:text-sm rounded-lg transition-colors w-full sm:w-auto"
               >
@@ -815,6 +823,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           {role === 'admin' && (
             <>
               <button
+                type="button"
+                data-testid="dashboard-hero-admin-review-btn"
                 onClick={() => onNavigate('review')}
                 className="flex items-center justify-center gap-2 px-4 py-2.5 bg-[#008689] hover:bg-[#006f72] text-white font-semibold text-xs sm:text-sm rounded-lg transition-colors w-full sm:w-auto"
               >
@@ -822,6 +832,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 Giám sát & Xuất bản OMR / QTI
               </button>
               <button
+                type="button"
+                data-testid="dashboard-hero-admin-bank-btn"
                 onClick={() => onNavigate('bank')}
                 className="flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs sm:text-sm rounded-lg transition-colors w-full sm:w-auto"
               >
@@ -937,6 +949,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             </div>
 
             <button
+              type="button"
+              data-testid="dashboard-library-open-btn"
               onClick={handleOpenLibrary}
               className="px-3.5 py-1.5 rounded-xl border border-teal-200 bg-teal-50/70 hover:bg-teal-100 text-[#008689] font-bold text-xs transition-colors cursor-pointer flex items-center gap-1.5 shrink-0 self-start sm:self-auto"
             >
@@ -979,6 +993,9 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 </div>
 
                 <button
+                  type="button"
+                  data-testid={`dashboard-library-use-btn-${book.id || idx}`}
+                  data-doc-id={book.id}
                   onClick={() => handleQuickUseBook(book.id, book.name)}
                   className="w-full py-2 rounded-xl bg-[#008689] hover:bg-[#007073] text-white font-bold text-xs shadow-xs hover:shadow-sm transition-all cursor-pointer flex items-center justify-center gap-1.5"
                 >
@@ -995,6 +1012,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 Hiển thị 4 giáo trình tiêu biểu. Kho đang lưu trữ <strong>{serverSharedBooks.length}</strong> giáo trình chuẩn.
               </span>
               <button
+                type="button"
+                data-testid="dashboard-library-view-more-btn"
                 onClick={handleOpenLibrary}
                 className="text-[#008689] hover:underline font-bold text-xs flex items-center gap-1 cursor-pointer self-start sm:self-auto"
               >
@@ -1079,6 +1098,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 ].map((item, i) => {
                   return (
                     <button
+                      type="button"
+                      data-testid={`dashboard-workflow-step-btn-${item.screen}`}
                       key={i}
                       onClick={() => onNavigate(item.screen)}
                       className="group text-left p-3.5 rounded-2xl border border-slate-200/90 bg-white hover:border-[#008689]/40 hover:bg-slate-50/60 transition-all flex items-center justify-between shadow-2xs hover:shadow-xs gap-3"
@@ -1116,6 +1137,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <button
+                  type="button"
+                  data-testid="dashboard-review-shortcut-btn"
                   onClick={() => onNavigate('review')}
                   className="group text-left p-4 rounded-lg border border-slate-200 hover:border-[#008689] hover:bg-slate-50/70 transition-all flex flex-col justify-between"
                 >
@@ -1141,6 +1164,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 </button>
 
                 <button
+                  type="button"
+                  data-testid="dashboard-bank-shortcut-btn"
                   onClick={() => onNavigate('bank')}
                   className="group text-left p-4 rounded-lg border border-slate-200 hover:border-[#008689] hover:bg-slate-50/70 transition-all flex flex-col justify-between"
                 >

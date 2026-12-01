@@ -237,7 +237,7 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-slate-950 w-full h-full max-h-[100dvh] overflow-hidden select-none animate-in fade-in duration-100">
+    <div data-testid="diagram-studio-modal" className="fixed inset-0 z-50 flex flex-col bg-slate-950 w-full h-full max-h-[100dvh] overflow-hidden select-none animate-in fade-in duration-100">
       {/* Top Header Bar with integrated tabs (Monochrome IDE style, ultra-thin 38px) */}
       <div className="h-10 px-3 bg-slate-900 border-b border-slate-800 flex items-center justify-between shrink-0 select-none">
         {/* Left: Studio Branding & Tab Bar */}
@@ -257,6 +257,7 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
           {/* Integrated Tabs */}
           <div className="flex items-center gap-1 overflow-x-auto scrollbar-none">
             <button
+              data-testid="diagram-tab-drawio-btn"
               onClick={() => setActiveTab('drawio')}
               className={`px-2.5 py-1 text-xs font-medium rounded flex items-center gap-1.5 transition-colors shrink-0 ${
                 activeTab === 'drawio'
@@ -269,6 +270,7 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
             </button>
 
             <button
+              data-testid="diagram-tab-geogebra-btn"
               onClick={() => setActiveTab('geogebra')}
               className={`px-2.5 py-1 text-xs font-medium rounded flex items-center gap-1.5 transition-colors shrink-0 ${
                 activeTab === 'geogebra'
@@ -281,6 +283,7 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
             </button>
 
             <button
+              data-testid="diagram-tab-desmos-btn"
               onClick={() => setActiveTab('desmos')}
               className={`px-2.5 py-1 text-xs font-medium rounded flex items-center gap-1.5 transition-colors shrink-0 ${
                 activeTab === 'desmos'
@@ -293,6 +296,7 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
             </button>
 
             <button
+              data-testid="diagram-tab-molview-btn"
               onClick={() => setActiveTab('molview')}
               className={`px-2.5 py-1 text-xs font-medium rounded flex items-center gap-1.5 transition-colors shrink-0 ${
                 activeTab === 'molview'
@@ -305,6 +309,7 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
             </button>
 
             <button
+              data-testid="diagram-tab-circuit-btn"
               onClick={() => setActiveTab('circuit')}
               className={`px-2.5 py-1 text-xs font-medium rounded flex items-center gap-1.5 transition-colors shrink-0 ${
                 activeTab === 'circuit'
@@ -321,6 +326,7 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
         {/* Right Window Controls */}
         <div className="flex items-center gap-1.5 shrink-0 pl-2">
           <button
+            data-testid="diagram-close-btn"
             onClick={onClose}
             className="p-1 rounded text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition-colors"
             title="Đóng Studio (Esc)"
@@ -435,6 +441,7 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
         <div className="flex-1 max-w-lg flex items-center gap-2 min-w-[200px]">
           <span className="text-xs text-slate-400 shrink-0">Chú thích sơ đồ:</span>
           <input
+            data-testid="diagram-caption-input"
             type="text"
             placeholder="Ví dụ: Hình 1: Sơ đồ nguyên lý mạch dao động RLC..."
             value={caption}
@@ -449,6 +456,7 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
           </span>
 
           <button
+            data-testid="diagram-paste-clipboard-btn"
             type="button"
             onClick={handlePasteFromClipboardButton}
             className="px-3 py-1.5 rounded bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold shadow-xs flex items-center gap-1.5 transition-colors cursor-pointer"
@@ -461,11 +469,12 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
           <label className="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium cursor-pointer transition-colors flex items-center gap-1.5">
             <Upload className="w-3.5 h-3.5 text-slate-400" />
             <span>Tải file ảnh</span>
-            <input type="file" accept="image/*" className="hidden" onChange={handleUploadLocalFile} />
+            <input data-testid="diagram-upload-file-input" type="file" accept="image/*" className="hidden" onChange={handleUploadLocalFile} />
           </label>
 
           {(activeTab === 'drawio' || activeTab === 'molview') && (
             <button
+              data-testid="diagram-apply-btn"
               type="button"
               onClick={handleApplyCurrentTab}
               disabled={isProcessing}

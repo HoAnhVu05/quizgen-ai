@@ -63,7 +63,7 @@ export const TextbookHodBadge: React.FC<TextbookHodBadgeProps> = ({
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div data-doc-id={textbook.id} className="flex flex-wrap items-center gap-2">
       {/* 1. Con dấu Thẩm định Bộ môn (Tier 2 Badge) */}
       {textbook.isApproved ? (
         <div
@@ -96,6 +96,8 @@ export const TextbookHodBadge: React.FC<TextbookHodBadgeProps> = ({
       {/* 3. Nút đóng dấu / Thu hồi dành riêng cho Trưởng bộ môn & Admin */}
       {isHodOrAdmin && (
         <button
+          data-testid={`textbook-hod-approve-btn-${textbook.id}`}
+          data-doc-id={textbook.id}
           type="button"
           onClick={handleToggleApprove}
           disabled={isApproving}

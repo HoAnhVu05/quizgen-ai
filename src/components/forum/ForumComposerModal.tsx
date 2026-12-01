@@ -204,6 +204,7 @@ export const ForumComposerModal: React.FC<ForumComposerModalProps> = ({
           </h3>
         </div>
         <button
+          data-testid="forum-composer-close-btn"
           type="button"
           onClick={onClose}
           className="p-1 rounded text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
@@ -216,6 +217,7 @@ export const ForumComposerModal: React.FC<ForumComposerModalProps> = ({
         <div>
           <label className="block font-semibold text-slate-700 mb-1">Tiêu đề chủ đề:</label>
           <input
+            data-testid="forum-composer-title-input"
             id="forum-post-title"
             type="text"
             value={newTitle}
@@ -229,6 +231,7 @@ export const ForumComposerModal: React.FC<ForumComposerModalProps> = ({
           <div>
             <label className="block font-semibold text-slate-700 mb-1">Phân loại chuyên mục:</label>
             <select
+              data-testid="forum-composer-category-select"
               value={newCategory}
               onChange={(e) => setNewCategory(e.target.value as any)}
               className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 font-medium focus:outline-none focus:bg-white focus:border-slate-800"
@@ -252,6 +255,7 @@ export const ForumComposerModal: React.FC<ForumComposerModalProps> = ({
                 >
                   #{t}
                   <button
+                    data-testid={`forum-composer-remove-tag-btn-${t}`}
                     type="button"
                     onClick={() => handleRemoveTag(t)}
                     className="text-slate-400 hover:text-white cursor-pointer"
@@ -262,6 +266,7 @@ export const ForumComposerModal: React.FC<ForumComposerModalProps> = ({
               ))}
               <div className="flex items-center gap-1 flex-1 min-w-[150px]">
                 <input
+                  data-testid="forum-composer-tag-input"
                   type="text"
                   value={tagInput}
                   onChange={(e) => setTagInput(e.target.value)}
@@ -277,6 +282,7 @@ export const ForumComposerModal: React.FC<ForumComposerModalProps> = ({
                 />
                 {tagInput.trim() && (
                   <button
+                    data-testid="forum-composer-add-tag-btn"
                     type="button"
                     onClick={handleAddTag}
                     className="px-2 py-0.5 bg-slate-200 hover:bg-slate-300 text-slate-800 rounded text-[11px] font-semibold cursor-pointer shrink-0"
@@ -292,6 +298,7 @@ export const ForumComposerModal: React.FC<ForumComposerModalProps> = ({
         <div>
           <label className="block font-semibold text-slate-700 mb-1">Nội dung chi tiết:</label>
           <textarea
+            data-testid="forum-composer-content-input"
             id="forum-post-content"
             rows={4}
             value={newContent}
@@ -315,6 +322,7 @@ export const ForumComposerModal: React.FC<ForumComposerModalProps> = ({
               )}
             </div>
             <button
+              data-testid="forum-composer-remove-file-btn"
               type="button"
               onClick={() => {
                 setAttachedFileName('');
@@ -337,6 +345,7 @@ export const ForumComposerModal: React.FC<ForumComposerModalProps> = ({
                 <span>Ảnh / Sơ đồ đính kèm</span>
               </span>
               <button
+                data-testid="forum-composer-remove-image-btn"
                 type="button"
                 onClick={() => {
                   setImageUrl('');
@@ -351,6 +360,7 @@ export const ForumComposerModal: React.FC<ForumComposerModalProps> = ({
               <img src={imageUrl} alt="Preview" className="max-h-40 rounded-lg object-contain border border-slate-200" />
             ) : (
               <input
+                data-testid="forum-composer-image-url-input"
                 type="text"
                 placeholder="Dán đường dẫn ảnh trực tiếp (URL)..."
                 className="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs"
@@ -368,6 +378,7 @@ export const ForumComposerModal: React.FC<ForumComposerModalProps> = ({
                 <span>Đính kèm liên kết (Website, Tài liệu hoặc Video)</span>
               </span>
               <button
+                data-testid="forum-composer-remove-link-btn"
                 type="button"
                 onClick={() => {
                   setLinkUrl('');
@@ -381,6 +392,7 @@ export const ForumComposerModal: React.FC<ForumComposerModalProps> = ({
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <input
+                data-testid="forum-composer-link-url-input"
                 type="text"
                 value={linkUrl}
                 onChange={(e) => setLinkUrl(e.target.value)}
@@ -388,6 +400,7 @@ export const ForumComposerModal: React.FC<ForumComposerModalProps> = ({
                 className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-slate-800"
               />
               <input
+                data-testid="forum-composer-link-label-input"
                 type="text"
                 value={linkLabel}
                 onChange={(e) => setLinkLabel(e.target.value)}
@@ -405,6 +418,7 @@ export const ForumComposerModal: React.FC<ForumComposerModalProps> = ({
               <FileText className="w-3.5 h-3.5 text-slate-600" />
               <span>File Word/PDF</span>
               <input
+                data-testid="forum-composer-file-input"
                 type="file"
                 accept=".docx,.pdf,.xlsx,.zip,.pptx,.txt"
                 onChange={handleSelectLocalFile}
@@ -416,6 +430,7 @@ export const ForumComposerModal: React.FC<ForumComposerModalProps> = ({
               <ImageIcon className="w-3.5 h-3.5 text-slate-600" />
               <span>Ảnh</span>
               <input
+                data-testid="forum-composer-image-file-input"
                 type="file"
                 accept="image/*"
                 onChange={handleSelectLocalImage}
@@ -424,6 +439,7 @@ export const ForumComposerModal: React.FC<ForumComposerModalProps> = ({
             </label>
 
             <button
+              data-testid="forum-composer-toggle-link-btn"
               type="button"
               onClick={() => setShowAttachLink(!showAttachLink)}
               className={`px-2.5 py-1.5 font-medium rounded-lg text-xs flex items-center gap-1.5 transition-colors cursor-pointer ${
@@ -439,6 +455,7 @@ export const ForumComposerModal: React.FC<ForumComposerModalProps> = ({
 
           <div className="flex items-center gap-2">
             <button
+              data-testid="forum-composer-cancel-btn"
               type="button"
               onClick={onClose}
               className="px-3.5 py-1.5 text-slate-600 hover:bg-slate-100 font-semibold rounded-lg text-xs transition-colors"

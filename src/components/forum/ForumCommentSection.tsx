@@ -69,6 +69,7 @@ export const ForumCommentSection: React.FC<ForumCommentSectionProps> = ({
                       }
                     />
                     <button
+                      data-testid={`forum-comment-author-btn-${cm.id}`}
                       type="button"
                       onClick={() =>
                         openUserProfile(
@@ -89,6 +90,7 @@ export const ForumCommentSection: React.FC<ForumCommentSectionProps> = ({
                     {/* Edit / Delete comment buttons */}
                     <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                       <button
+                        data-testid={`forum-comment-edit-btn-${cm.id}`}
                         type="button"
                         onClick={() =>
                           setEditingComment({ postId, commentId: cm.id, text: cm.content })
@@ -99,6 +101,7 @@ export const ForumCommentSection: React.FC<ForumCommentSectionProps> = ({
                         <Pencil className="w-3 h-3" />
                       </button>
                       <button
+                        data-testid={`forum-comment-delete-btn-${cm.id}`}
                         type="button"
                         onClick={() => onDeleteComment(cm.id)}
                         className="p-1 hover:text-rose-600 text-slate-400 cursor-pointer"
@@ -113,6 +116,7 @@ export const ForumCommentSection: React.FC<ForumCommentSectionProps> = ({
                 {isEditingThis ? (
                   <div className="space-y-1.5 pt-1">
                     <input
+                      data-testid={`forum-comment-edit-input-${cm.id}`}
                       type="text"
                       value={editingComment.text}
                       onChange={(e) =>
@@ -123,6 +127,7 @@ export const ForumCommentSection: React.FC<ForumCommentSectionProps> = ({
                     />
                     <div className="flex items-center gap-1.5 justify-end">
                       <button
+                        data-testid={`forum-comment-edit-cancel-btn-${cm.id}`}
                         type="button"
                         onClick={() => setEditingComment(null)}
                         className="px-2 py-0.5 rounded text-[11px] text-slate-500 hover:bg-slate-200 cursor-pointer"
@@ -130,6 +135,7 @@ export const ForumCommentSection: React.FC<ForumCommentSectionProps> = ({
                         Hủy
                       </button>
                       <button
+                        data-testid={`forum-comment-edit-save-btn-${cm.id}`}
                         type="button"
                         onClick={onSaveEditComment}
                         className="px-2.5 py-0.5 rounded text-[11px] bg-slate-900 text-white font-semibold cursor-pointer"

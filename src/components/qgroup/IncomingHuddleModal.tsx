@@ -87,6 +87,7 @@ export const IncomingHuddleModal: React.FC<IncomingHuddleModalProps> = ({
         {/* Action Buttons */}
         <div className="mt-4 grid grid-cols-2 gap-2.5">
           <button
+            data-testid="qgroup-incoming-huddle-decline-btn"
             type="button"
             onClick={() => onDecline(incomingCall)}
             className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-slate-800 hover:bg-rose-950/80 border border-slate-700/80 hover:border-rose-500/50 text-rose-300 hover:text-rose-200 text-xs font-semibold transition-all active:scale-95"
@@ -96,6 +97,7 @@ export const IncomingHuddleModal: React.FC<IncomingHuddleModalProps> = ({
           </button>
 
           <button
+            data-testid="qgroup-incoming-huddle-accept-btn"
             type="button"
             onClick={handleAcceptWithAudioUnlock}
             className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold shadow-lg shadow-emerald-900/40 transition-all active:scale-95 animate-pulse"

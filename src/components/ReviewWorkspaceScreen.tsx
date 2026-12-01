@@ -591,6 +591,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
           {/* 2 Clean Action Buttons */}
           <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-1">
             <button
+              data-testid="review-empty-generate-btn"
               onClick={() => onNavigate('generate')}
               className="w-full sm:w-auto px-5 py-2.5 bg-[#008689] hover:bg-[#006f72] text-white font-bold text-xs rounded-xl shadow-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
@@ -599,6 +600,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
             </button>
 
             <button
+              data-testid="review-empty-load-sample-btn"
               onClick={() => {
                 if (onLoadQuestions) {
                   onLoadQuestions(SAMPLE_REVIEW_QUESTIONS);
@@ -639,7 +641,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
   }
 
   return (
-    <div className="flex-1 overflow-y-auto p-3.5 sm:p-5 md:p-6 space-y-3.5 sm:space-y-4">
+    <div data-testid="review-main-workspace" className="flex-1 overflow-y-auto p-3.5 sm:p-5 md:p-6 space-y-3.5 sm:space-y-4">
       {/* Top Connected Workflow Bar */}
       <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
@@ -667,6 +669,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                 { id: 'rejected', label: `Đã loại (${rejectedCount})` },
               ].map((tab) => (
                 <button
+                  data-testid={`review-filter-status-${tab.id}-btn`}
                   key={tab.id}
                   onClick={() => setFilterStatus(tab.id as typeof filterStatus)}
                   className={`px-2.5 py-1.5 rounded-md text-xs font-semibold transition-all ${
@@ -681,6 +684,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
             </div>
 
             <select
+              data-testid="review-filter-bloom-select"
               value={filterBloom}
               onChange={(e) => setFilterBloom(e.target.value as typeof filterBloom)}
               className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 bg-white focus:outline-none focus:border-amber-500"
@@ -698,6 +702,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             {pendingCount > 0 && (
               <button
+                data-testid="review-batch-approve-btn"
                 onClick={onBatchApprove}
                 className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-semibold text-xs rounded-lg transition-colors"
               >
@@ -707,6 +712,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
             )}
 
             <button
+              data-testid="review-proceed-export-btn"
               onClick={handleApproveAllAndProceedToExport}
               className="flex items-center gap-1.5 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs rounded-lg transition-all shadow-sm shadow-purple-600/20"
             >
@@ -733,6 +739,8 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
               const badge = getStatusBadge(q.status);
               return (
                 <button
+                  data-testid={`review-list-item-${q.id}-btn`}
+                  data-question-id={q.id}
                   key={q.id}
                   onClick={() => setSelectedId(q.id)}
                   className={`w-full text-left p-3.5 transition-colors flex items-start gap-2.5 ${
@@ -803,6 +811,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                 {!isEditing ? (
                   <>
                     <button
+                      data-testid="review-editor-edit-btn"
                       onClick={() => setIsEditing(true)}
                       className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-50 border border-slate-300 shadow-2xs transition-colors"
                     >
@@ -810,6 +819,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                       Chỉnh sửa câu hỏi (E)
                     </button>
                     <button
+                      data-testid="review-editor-cycle-bloom-btn"
                       onClick={handleQuickBloomCycle}
                       className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#008689] bg-[#e6f4f4] hover:bg-[#d5ecec] transition-colors"
                     >
@@ -819,6 +829,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                   </>
                 ) : (
                   <button
+                    data-testid="review-editor-save-btn"
                     onClick={handleSaveEdit}
                     className="flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-semibold bg-[#008689] text-white hover:bg-[#006f72]"
                   >
@@ -851,6 +862,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
               {isEditing ? (
                 <div className="space-y-2">
                   <textarea
+                    data-testid="review-editor-stem-textarea"
                     rows={3}
                     value={editStem}
                     onFocus={() => setActiveFocusedField('stem')}
@@ -875,6 +887,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                     <div className="flex items-center gap-2">
                       <span className="text-xs font-semibold text-slate-600">Mức độ Bloom:</span>
                       <select
+                        data-testid="review-editor-bloom-select"
                         value={editBloom}
                         onChange={(e) => setEditBloom(e.target.value as BloomLevel)}
                         className="px-2.5 py-1 rounded border border-slate-300 text-xs font-semibold text-slate-700"
@@ -891,6 +904,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                     {!editImageUrl && (
                       <div className="relative inline-block" ref={attachPopoverRef}>
                         <button
+                          data-testid="review-editor-attach-toggle-btn"
                           type="button"
                           onClick={() => setIsAttachPopoverOpen(!isAttachPopoverOpen)}
                           className="flex items-center gap-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200 shadow-2xs transition-colors"
@@ -902,6 +916,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                         {isAttachPopoverOpen && (
                           <div className="absolute right-0 mt-1.5 w-60 bg-white rounded-xl shadow-xl border border-slate-200 py-1 z-30 text-xs animate-in fade-in slide-in-from-top-1">
                             <button
+                              data-testid="review-editor-diagram-studio-btn"
                               type="button"
                               onClick={() => {
                                 setIsDiagramStudioOpen(true);
@@ -916,6 +931,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                               </div>
                             </button>
                             <button
+                              data-testid="review-editor-snipper-btn"
                               type="button"
                               onClick={() => {
                                 setIsSnipperOpen(true);
@@ -936,6 +952,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                                 <div className="text-[10px] text-slate-400">PNG, JPG, SVG, WebP</div>
                               </div>
                               <input
+                                data-testid="review-editor-upload-image-input"
                                 type="file"
                                 accept="image/*"
                                 className="hidden"
@@ -972,6 +989,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                               />
                             </label>
                             <button
+                              data-testid="review-editor-url-btn"
                               type="button"
                               onClick={() => {
                                 setShowUrlInput(true);
@@ -995,6 +1013,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                   {showUrlInput && !editImageUrl && (
                     <div className="flex items-center gap-2 p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs">
                       <input
+                        data-testid="review-editor-url-input"
                         type="text"
                         placeholder="Dán URL hình ảnh rồi nhấn Enter..."
                         autoFocus
@@ -1010,6 +1029,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                         className="flex-1 px-2.5 py-1 rounded border border-slate-300 text-xs focus:outline-none focus:border-[#008689] bg-white"
                       />
                       <button
+                        data-testid="review-editor-url-close-btn"
                         type="button"
                         onClick={() => setShowUrlInput(false)}
                         className="text-slate-400 hover:text-slate-600 px-1 text-xs"
@@ -1029,6 +1049,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                           className="w-full h-full object-contain p-0.5"
                         />
                         <button
+                          data-testid="review-editor-preview-zoom-btn"
                           type="button"
                           onClick={() => setLightboxData({ isOpen: true, url: resolveImageUrl(editImageUrl), caption: editImageCaption })}
                           className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white transition-opacity text-[10px] font-medium"
@@ -1042,6 +1063,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                           <span className="text-[11px] font-semibold text-slate-700">Sơ đồ đính kèm:</span>
                           <div className="flex items-center gap-1.5">
                             <button
+                              data-testid="review-editor-edit-diagram-btn"
                               type="button"
                               onClick={() => setIsDiagramStudioOpen(true)}
                               className="px-2 py-0.5 rounded text-[11px] font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 transition-colors flex items-center gap-1"
@@ -1053,6 +1075,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                               <Upload className="w-3 h-3 text-slate-500" />
                               <span>Đổi ảnh</span>
                               <input
+                                data-testid="review-editor-change-image-input"
                                 type="file"
                                 accept="image/*"
                                 className="hidden"
@@ -1086,6 +1109,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                               />
                             </label>
                             <button
+                              data-testid="review-editor-remove-image-btn"
                               type="button"
                               onClick={() => {
                                 setEditImageUrl('');
@@ -1101,6 +1125,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                           </div>
                         </div>
                         <input
+                          data-testid="review-editor-image-caption-input"
                           type="text"
                           placeholder="Ghi chú chú thích sơ đồ (tùy chọn)..."
                           value={editImageCaption}
@@ -1125,6 +1150,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                           </p>
                           <div className="flex flex-wrap items-center justify-center gap-2">
                             <button
+                              data-testid="review-editor-error-upload-btn"
                               type="button"
                               onClick={() => {
                                 setIsEditing(true);
@@ -1136,6 +1162,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                               <span>Tải ảnh từ máy</span>
                             </button>
                             <button
+                              data-testid="review-editor-error-studio-btn"
                               type="button"
                               onClick={() => {
                                 setIsEditing(true);
@@ -1148,6 +1175,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                               <span>Vẽ hình trong Studio</span>
                             </button>
                             <button
+                              data-testid="review-editor-error-remove-btn"
                               type="button"
                               onClick={() => {
                                 onUpdateQuestion({
@@ -1168,6 +1196,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                       ) : (
                         <>
                           <img
+                            data-testid="review-editor-image-zoom-img"
                             src={resolveImageUrl(activeQuestion.imageUrl)}
                             alt={activeQuestion.imageCaption || 'Sơ đồ câu hỏi'}
                             className="max-h-60 mx-auto rounded object-contain border border-slate-100 cursor-pointer hover:opacity-95 transition-opacity"
@@ -1183,6 +1212,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                             }
                           />
                           <button
+                            data-testid="review-editor-image-lightbox-trigger-btn"
                             type="button"
                             onClick={() =>
                               setLightboxData({
@@ -1227,6 +1257,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                     }`}
                   >
                     <button
+                      data-testid={`review-editor-opt-correct-${opt.id}-btn`}
                       type="button"
                       disabled={!isEditing}
                       onClick={() => setEditCorrectId(opt.id)}
@@ -1241,6 +1272,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                     {isEditing ? (
                       <div className="flex-1 space-y-1">
                         <input
+                          data-testid={`review-editor-opt-text-${opt.id}-input`}
                           type="text"
                           value={opt.text}
                           onFocus={() => setActiveFocusedField(opt.id)}
@@ -1276,6 +1308,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
               {isEditing ? (
                 <div className="space-y-1">
                   <textarea
+                    data-testid="review-editor-explanation-textarea"
                     rows={2}
                     value={editExplanation}
                     onFocus={() => setActiveFocusedField('explanation')}
@@ -1303,6 +1336,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
             {/* Decision Bar */}
             <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-3">
               <button
+                data-testid="review-decision-reject-btn"
                 onClick={() => handleStatusChange('rejected')}
                 className="w-full sm:flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs font-semibold transition-colors"
               >
@@ -1310,6 +1344,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                 Loại câu này (R)
               </button>
               <button
+                data-testid="review-decision-approve-btn"
                 onClick={() => handleStatusChange('approved')}
                 className="w-full sm:flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-lg bg-[#008689] text-white hover:bg-[#006f72] text-xs font-semibold transition-colors"
               >

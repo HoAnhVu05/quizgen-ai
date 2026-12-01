@@ -60,6 +60,7 @@ export const ActiveHuddleBanner: React.FC<ActiveHuddleBannerProps> = ({
             </span>
           ) : (
             <button
+              data-testid="qgroup-huddle-banner-join-mobile-btn"
               type="button"
               onClick={handleJoin}
               className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-bold text-[11px] shadow-sm transition-all active:scale-95 cursor-pointer"
@@ -103,6 +104,7 @@ export const ActiveHuddleBanner: React.FC<ActiveHuddleBannerProps> = ({
             </span>
           ) : (
             <button
+              data-testid="qgroup-huddle-banner-join-btn"
               type="button"
               onClick={handleJoin}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white font-bold text-xs shadow-md shadow-emerald-950 transition-all hover:scale-105 active:scale-95 cursor-pointer"

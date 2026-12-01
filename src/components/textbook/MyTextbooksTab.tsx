@@ -74,6 +74,7 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
   return (
     <div className="space-y-5 animate-in fade-in duration-150">
       <input
+        data-testid="textbook-my-file-input"
         type="file"
         ref={activeFileInputRef as React.RefObject<HTMLInputElement>}
         multiple
@@ -116,6 +117,7 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
         </div>
       ) : (
         <div
+          data-testid="textbook-my-upload-dropzone"
           onDragOver={(e) => {
             e.preventDefault();
             setIsDragging(true);
@@ -175,6 +177,7 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
           <div className="relative w-full sm:w-auto">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
             <input
+              data-testid="textbook-my-search-input"
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -211,7 +214,7 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
                 </tr>
               )}
               {filteredMyBooks.map((book) => (
-                <tr key={book.id} className="hover:bg-slate-50/80 transition-colors">
+                <tr key={book.id} data-doc-id={book.id} data-testid={`textbook-my-row-${book.id}`} className="hover:bg-slate-50/80 transition-colors">
                   <td className="py-3.5 px-5">
                     <div className="flex items-center space-x-3">
                       <FileText className="w-4 h-4 text-[#008689] shrink-0" />
@@ -231,6 +234,8 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
                   {/* Privacy Column */}
                   <td className="py-3.5 px-4">
                     <button
+                      data-testid={`textbook-my-toggle-share-btn-${book.id}`}
+                      data-doc-id={book.id}
                       onClick={() => void handleToggleShare(book)}
                       className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-all cursor-pointer ${
                         book.isShared
@@ -304,6 +309,8 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
 
                   <td className="py-3.5 px-5 text-right space-x-1 whitespace-nowrap">
                     <button
+                      data-testid={`textbook-my-share-email-btn-${book.id}`}
+                      data-doc-id={book.id}
                       onClick={() => {
                         setSelectedBookForEmail(book);
                         setIsShareEmailModalOpen(true);
@@ -314,6 +321,8 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
                       <Mail className="w-3.5 h-3.5" />
                     </button>
                     <button
+                      data-testid={`textbook-my-inspect-btn-${book.id}`}
+                      data-doc-id={book.id}
                       onClick={() => void handleInspectChunks(book)}
                       className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer inline-flex items-center"
                       title="Xem mục lục & trích đoạn giáo trình"
@@ -321,6 +330,8 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
                       <Eye className="w-4 h-4" />
                     </button>
                     <button
+                      data-testid={`textbook-my-use-btn-${book.id}`}
+                      data-doc-id={book.id}
                       onClick={() => handleUseBook(book)}
                       className="px-2.5 py-1 text-xs font-bold text-[#008689] hover:bg-[#e0f7fa] rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1"
                       title="Sử dụng giáo trình này để sinh đề thi Bloom"
@@ -329,6 +340,8 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
                       <ArrowRight className="w-3 h-3" />
                     </button>
                     <button
+                      data-testid={`textbook-my-delete-btn-${book.id}`}
+                      data-doc-id={book.id}
                       onClick={() => void handleDelete(book.id, book.name)}
                       className="p-1.5 text-slate-300 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer inline-flex items-center"
                       title="Xóa tài liệu"

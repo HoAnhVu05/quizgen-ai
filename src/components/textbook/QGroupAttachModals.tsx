@@ -52,14 +52,14 @@ export const QGroupAttachModals: React.FC<QGroupAttachModalsProps> = ({
   return (
     <>
       {isAttachTextbookOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+        <div data-testid="tbqgroup-attach-textbook-modal" className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white w-full max-w-lg rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[80vh]">
             <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-teal-50/50">
               <div className="flex items-center gap-2">
                 <BookOpen className="w-4 h-4 text-[#008689]" />
                 <h3 className="font-extrabold text-slate-900 text-xs">Chọn Giáo Trình Để Chia Sẻ Vào Nhóm</h3>
               </div>
-              <button onClick={onCloseAttachTextbook} className="text-slate-400 hover:text-slate-700">
+              <button data-testid="tbqgroup-attach-textbook-close-btn" onClick={onCloseAttachTextbook} className="text-slate-400 hover:text-slate-700">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -70,12 +70,14 @@ export const QGroupAttachModals: React.FC<QGroupAttachModalsProps> = ({
                 </div>
               ) : (
                 textbooks.map((book) => (
-                  <div key={book.id} className="p-3 rounded-2xl border border-slate-200 hover:border-teal-300 bg-white flex items-center justify-between gap-3 shadow-2xs">
+                  <div key={book.id} data-doc-id={book.id} className="p-3 rounded-2xl border border-slate-200 hover:border-teal-300 bg-white flex items-center justify-between gap-3 shadow-2xs">
                     <div className="min-w-0">
                       <div className="font-bold text-slate-900 text-xs truncate" title={book.name}>{book.name}</div>
                       <div className="text-[10px] text-slate-500 font-mono">{book.totalPages} trang • {book.size}</div>
                     </div>
                     <button
+                      data-testid={`tbqgroup-attach-textbook-send-btn-${book.id}`}
+                      data-doc-id={book.id}
                       onClick={() => onShareTextbook(book)}
                       className="px-3 py-1.5 bg-[#008689] hover:bg-[#007073] text-white rounded-xl font-bold text-xs shrink-0 shadow-xs transition-colors cursor-pointer flex items-center gap-1"
                     >
@@ -87,7 +89,7 @@ export const QGroupAttachModals: React.FC<QGroupAttachModalsProps> = ({
               )}
             </div>
             <div className="p-3 border-t border-slate-100 bg-slate-50 flex justify-end">
-              <button onClick={onCloseAttachTextbook} className="px-4 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-xs">
+              <button data-testid="tbqgroup-attach-textbook-cancel-btn" onClick={onCloseAttachTextbook} className="px-4 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-xs">
                 Hủy
               </button>
             </div>
@@ -96,20 +98,20 @@ export const QGroupAttachModals: React.FC<QGroupAttachModalsProps> = ({
       )}
 
       {isAttachExamOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+        <div data-testid="tbqgroup-attach-exam-modal" className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white w-full max-w-lg rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[80vh]">
             <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-indigo-50/50">
               <div className="flex items-center gap-2">
                 <FileCheck2 className="w-4 h-4 text-indigo-600" />
                 <h3 className="font-extrabold text-slate-900 text-xs">Chọn Bộ Đề Thi Để Chia Sẻ Vào Nhóm</h3>
               </div>
-              <button onClick={onCloseAttachExam} className="text-slate-400 hover:text-slate-700">
+              <button data-testid="tbqgroup-attach-exam-close-btn" onClick={onCloseAttachExam} className="text-slate-400 hover:text-slate-700">
                 <X className="w-4 h-4" />
               </button>
             </div>
             <div className="p-4 overflow-y-auto space-y-2 flex-1 text-xs">
               {getSavedExams().map((exam) => (
-                <div key={exam.id} className="p-3 rounded-2xl border border-slate-200 hover:border-indigo-300 bg-white flex items-center justify-between gap-3 shadow-2xs">
+                <div key={exam.id} data-exam-id={exam.id} className="p-3 rounded-2xl border border-slate-200 hover:border-indigo-300 bg-white flex items-center justify-between gap-3 shadow-2xs">
                   <div className="min-w-0">
                     <div className="font-bold text-slate-900 text-xs truncate" title={exam.title || exam.name}>{exam.title || exam.name}</div>
                     <div className="text-[10px] text-slate-500 font-mono">
@@ -117,6 +119,8 @@ export const QGroupAttachModals: React.FC<QGroupAttachModalsProps> = ({
                     </div>
                   </div>
                   <button
+                    data-testid={`tbqgroup-attach-exam-send-btn-${exam.id}`}
+                    data-exam-id={exam.id}
                     onClick={() => onShareExam(exam)}
                     className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-xs shrink-0 shadow-xs transition-colors cursor-pointer flex items-center gap-1"
                   >
@@ -127,7 +131,7 @@ export const QGroupAttachModals: React.FC<QGroupAttachModalsProps> = ({
               ))}
             </div>
             <div className="p-3 border-t border-slate-100 bg-slate-50 flex justify-end">
-              <button onClick={onCloseAttachExam} className="px-4 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-xs">
+              <button data-testid="tbqgroup-attach-exam-cancel-btn" onClick={onCloseAttachExam} className="px-4 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-xs">
                 Hủy
               </button>
             </div>

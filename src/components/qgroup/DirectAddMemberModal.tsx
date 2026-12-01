@@ -102,6 +102,7 @@ export const DirectAddMemberModal: React.FC<DirectAddMemberModalProps> = ({
             </p>
           </div>
           <button
+            data-testid="qgroup-direct-add-close-btn"
             type="button"
             onClick={onClose}
             className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
@@ -121,6 +122,7 @@ export const DirectAddMemberModal: React.FC<DirectAddMemberModalProps> = ({
                   <span>Đã chọn ({directAddSelectedMembers.length} đồng nghiệp):</span>
                 </span>
                 <button
+                  data-testid="qgroup-direct-add-clear-selected-btn"
                   type="button"
                   onClick={() => setDirectAddSelectedMembers([])}
                   className="text-[10px] text-rose-600 hover:text-rose-700 font-medium cursor-pointer"
@@ -146,6 +148,7 @@ export const DirectAddMemberModal: React.FC<DirectAddMemberModalProps> = ({
                       <span className="text-[9px] font-normal text-teal-700 shrink-0">({m.academicTitle})</span>
                     )}
                     <button
+                      data-testid={`qgroup-direct-add-remove-member-btn-${m.email}`}
                       type="button"
                       onClick={() => setDirectAddSelectedMembers((prev) => prev.filter((x) => x.email !== m.email))}
                       className="hover:text-rose-600 transition-colors p-0.5 rounded cursor-pointer shrink-0"
@@ -166,6 +169,7 @@ export const DirectAddMemberModal: React.FC<DirectAddMemberModalProps> = ({
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
+                data-testid="qgroup-direct-add-search-input"
                 type="text"
                 value={directAddMemberEmail}
                 onChange={(e) => {
@@ -189,6 +193,7 @@ export const DirectAddMemberModal: React.FC<DirectAddMemberModalProps> = ({
               )}
               {directAddMemberEmail && (
                 <button
+                  data-testid="qgroup-direct-add-clear-search-btn"
                   type="button"
                   onClick={onClearLookedUpUser}
                   className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-slate-400 hover:text-slate-600"
@@ -309,6 +314,7 @@ export const DirectAddMemberModal: React.FC<DirectAddMemberModalProps> = ({
                       {!isAlreadyInChannel && (
                         isUserSelected ? (
                           <button
+                            data-testid="qgroup-direct-add-lookedup-deselect-btn"
                             type="button"
                             onClick={() =>
                               setDirectAddSelectedMembers((prev) =>
@@ -323,6 +329,7 @@ export const DirectAddMemberModal: React.FC<DirectAddMemberModalProps> = ({
                           </button>
                         ) : (
                           <button
+                            data-testid="qgroup-direct-add-lookedup-queue-btn"
                             type="button"
                             onClick={() => onQueueDirectAddMember(lookedUpUser)}
                             className="w-8 h-8 rounded-lg border border-slate-300 text-slate-600 hover:text-[#008689] hover:border-[#008689] hover:bg-teal-50 flex items-center justify-center transition-all cursor-pointer"
@@ -344,6 +351,7 @@ export const DirectAddMemberModal: React.FC<DirectAddMemberModalProps> = ({
                         </span>
                       ) : isFriend ? (
                         <button
+                          data-testid="qgroup-direct-add-lookedup-add-now-btn"
                           type="button"
                           onClick={() => void onAddUserToActiveChannel(lookedUpUser.email, lookedUpUser.fullName)}
                           disabled={isAddingMember}
@@ -355,6 +363,7 @@ export const DirectAddMemberModal: React.FC<DirectAddMemberModalProps> = ({
                         </button>
                       ) : (
                         <button
+                          data-testid="qgroup-direct-add-lookedup-invite-btn"
                           type="button"
                           onClick={() => void onSendGroupInvitation(lookedUpUser.email, lookedUpUser.fullName)}
                           className="px-3 py-1.5 rounded-lg bg-[#008689] hover:bg-[#007073] text-white font-semibold text-xs shadow-xs cursor-pointer transition-colors flex items-center gap-1.5"
@@ -452,6 +461,7 @@ export const DirectAddMemberModal: React.FC<DirectAddMemberModalProps> = ({
                         {!isAlreadyInChannel && (
                           isSelected ? (
                             <button
+                              data-testid={`qgroup-direct-add-deselect-friend-btn-${f.email}`}
                               type="button"
                               onClick={() =>
                                 setDirectAddSelectedMembers((prev) =>
@@ -466,6 +476,7 @@ export const DirectAddMemberModal: React.FC<DirectAddMemberModalProps> = ({
                             </button>
                           ) : (
                             <button
+                              data-testid={`qgroup-direct-add-queue-friend-btn-${f.email}`}
                               type="button"
                               onClick={() => onQueueDirectAddMember(f)}
                               className="w-8 h-8 rounded-lg border border-slate-300 text-slate-600 hover:text-[#008689] hover:border-[#008689] hover:bg-teal-50 flex items-center justify-center transition-all cursor-pointer"
@@ -488,6 +499,7 @@ export const DirectAddMemberModal: React.FC<DirectAddMemberModalProps> = ({
                           </span>
                         ) : isFriend ? (
                           <button
+                            data-testid={`qgroup-direct-add-now-friend-btn-${f.email}`}
                             type="button"
                             onClick={() => void onAddUserToActiveChannel(f.email, f.name)}
                             disabled={isAddingMember}
@@ -499,6 +511,7 @@ export const DirectAddMemberModal: React.FC<DirectAddMemberModalProps> = ({
                           </button>
                         ) : (
                           <button
+                            data-testid={`qgroup-direct-add-invite-friend-btn-${f.email}`}
                             type="button"
                             onClick={() => void onSendGroupInvitation(f.email, f.name)}
                             className="px-3 py-1.5 rounded-lg bg-[#008689] hover:bg-[#007073] text-white font-semibold text-xs shadow-2xs flex items-center gap-1 cursor-pointer transition-colors"
@@ -528,6 +541,7 @@ export const DirectAddMemberModal: React.FC<DirectAddMemberModalProps> = ({
           </div>
           <div className="flex items-center gap-2">
             <button
+              data-testid="qgroup-direct-add-cancel-btn"
               type="button"
               onClick={() => {
                 onClose();
@@ -540,6 +554,7 @@ export const DirectAddMemberModal: React.FC<DirectAddMemberModalProps> = ({
             {directAddSelectedMembers.length > 0 && (
               <>
                 <button
+                  data-testid="qgroup-direct-add-batch-invite-btn"
                   type="button"
                   onClick={() => void onBatchSendGroupInvitations()}
                   className="px-3.5 py-2 rounded-lg bg-white border border-teal-600 text-[#008689] hover:bg-teal-50 font-semibold text-xs cursor-pointer transition-colors flex items-center gap-1.5 shadow-2xs"
@@ -549,6 +564,7 @@ export const DirectAddMemberModal: React.FC<DirectAddMemberModalProps> = ({
                   <span>Gửi lời mời ({directAddSelectedMembers.length})</span>
                 </button>
                 <button
+                  data-testid="qgroup-direct-add-batch-add-btn"
                   type="button"
                   onClick={() => void onBatchAddUsersToActiveChannel()}
                   disabled={isAddingMember}

@@ -74,6 +74,42 @@ function collectExistingTestIds(tsxFiles) {
   return { seenInCode, totalButtons, buttonsWithIdOrTestId };
 }
 
+function collectNonAdminCoverage(tsxFiles) {
+  let nonAdminBtns = 0;
+  let nonAdminTaggedBtns = 0;
+  let nonAdminFields = 0;
+  let nonAdminTaggedFields = 0;
+  const untaggedItems = [];
+
+  for (const filePath of tsxFiles) {
+    const rel = path.relative(ROOT, filePath).replace(/\\/g, '/');
+    if (rel.startsWith('src/components/admin/') || rel === 'src/components/AdminPortalScreen.tsx') {
+      continue;
+    }
+    const lines = fs.readFileSync(filePath, 'utf8').split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const l = lines[i];
+      if (/<button\b/.test(l)) {
+        nonAdminBtns++;
+        let chunk = lines.slice(i, Math.min(i + 15, lines.length)).join(' ');
+        const end = chunk.indexOf('>');
+        if (end !== -1) chunk = chunk.slice(0, end + 1);
+        if (/data-testid=/.test(chunk)) nonAdminTaggedBtns++;
+        else untaggedItems.push(`${rel}:${i + 1} (<button>)`);
+      }
+      if (/<(input|textarea|select)\b/.test(l)) {
+        nonAdminFields++;
+        let chunk = lines.slice(i, Math.min(i + 15, lines.length)).join(' ');
+        const end = chunk.indexOf('>');
+        if (end !== -1) chunk = chunk.slice(0, end + 1);
+        if (/(?:data-testid|id)=/.test(chunk)) nonAdminTaggedFields++;
+        else untaggedItems.push(`${rel}:${i + 1} (<form-control>)`);
+      }
+    }
+  }
+  return { nonAdminBtns, nonAdminTaggedBtns, nonAdminFields, nonAdminTaggedFields, untaggedItems };
+}
+
 function main() {
   const args = process.argv.slice(2);
   const map = loadAddressMap();
@@ -114,8 +150,15 @@ function main() {
     }
   }
 
-  // 2. Validate zones parent pointers and openTriggerId
+  // 2. Validate zones parent pointers, openTriggerId, and screen IDs
+  const ALLOWED_SCREENS = new Set([
+    '*', 'login', 'register', 'dashboard', 'upload', 'generate', 'review', 'bank', 'qgroup', 'forum', 'support',
+  ]);
   for (const [zoneId, zoneDef] of Object.entries(zones)) {
+    if (zoneDef.screen && !ALLOWED_SCREENS.has(zoneDef.screen)) {
+      console.error(`[ERROR] Zone "${zoneId}" khai báo screen không hợp lệ: "${zoneDef.screen}"`);
+      errors++;
+    }
     if (zoneDef.parentZone && !zones[zoneDef.parentZone]) {
       console.error(`[ERROR] Zone "${zoneId}" tham chiếu parentZone không tồn tại: "${zoneDef.parentZone}"`);
       errors++;
@@ -153,10 +196,19 @@ function main() {
     }
   }
 
+  const nonAdmin = collectNonAdminCoverage(tsxFiles);
   console.log(`=== QUANTA UI ADDRESS MAP REPORT ===`);
   console.log(`Zones đã khai báo        : ${Object.keys(zones).length}`);
   console.log(`Phần tử đã đăng ký Map   : ${Object.keys(elements).length}`);
-  console.log(`Nút <button> có ID/testid: ${buttonsWithIdOrTestId} / ${totalButtons}`);
+  console.log(`Nút <button> toàn app    : ${buttonsWithIdOrTestId} / ${totalButtons}`);
+  console.log(`Nút User/Lecturer (!admin): ${nonAdmin.nonAdminTaggedBtns} / ${nonAdmin.nonAdminBtns}`);
+  console.log(`Ô nhập User/Lecturer     : ${nonAdmin.nonAdminTaggedFields} / ${nonAdmin.nonAdminFields}`);
+
+  if (args.includes('--strict-non-admin') && nonAdmin.untaggedItems.length > 0) {
+    console.error(`\n[ERROR] Còn ${nonAdmin.untaggedItems.length} phần tử ngoài Admin chưa có data-testid:`);
+    nonAdmin.untaggedItems.forEach((u) => console.error(`  - ${u}`));
+    errors += nonAdmin.untaggedItems.length;
+  }
 
   if (warnings.length > 0) {
     console.warn(`\nWarnings (${warnings.length}):`);

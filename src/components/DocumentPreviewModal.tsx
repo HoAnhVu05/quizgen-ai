@@ -65,6 +65,7 @@ const ImageLightboxView: React.FC<{
 
   return (
     <div
+      data-testid="docpreview-image-modal"
       role="dialog"
       aria-modal="true"
       className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/90 backdrop-blur-md animate-fadeIn select-none"
@@ -76,6 +77,7 @@ const ImageLightboxView: React.FC<{
         onClick={(e) => e.stopPropagation()}
       >
         <button
+          data-testid="docpreview-image-back-btn"
           type="button"
           onClick={handleSafeClose}
           className="flex items-center gap-1.5 px-3 py-2 rounded-full bg-white/20 hover:bg-white/30 active:bg-white/40 text-white font-medium text-xs backdrop-blur-sm transition-all cursor-pointer shadow-md"
@@ -93,6 +95,7 @@ const ImageLightboxView: React.FC<{
         <div className="flex items-center gap-1.5 sm:gap-2">
           <div className="flex items-center bg-black/50 border border-white/20 rounded-full p-0.5 sm:p-1 backdrop-blur-sm">
             <button
+              data-testid="docpreview-image-zoom-in-btn"
               type="button"
               onClick={zoomIn}
               className="p-1 sm:p-1.5 hover:bg-white/20 rounded-full text-white/90 hover:text-white transition-colors cursor-pointer"
@@ -101,6 +104,7 @@ const ImageLightboxView: React.FC<{
               <ZoomIn className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </button>
             <button
+              data-testid="docpreview-image-zoom-out-btn"
               type="button"
               onClick={zoomOut}
               className="p-1 sm:p-1.5 hover:bg-white/20 rounded-full text-white/90 hover:text-white transition-colors cursor-pointer"
@@ -109,6 +113,7 @@ const ImageLightboxView: React.FC<{
               <ZoomOut className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </button>
             <button
+              data-testid="docpreview-image-rotate-btn"
               type="button"
               onClick={rotate}
               className="p-1 sm:p-1.5 hover:bg-white/20 rounded-full text-white/90 hover:text-white transition-colors cursor-pointer"
@@ -117,6 +122,7 @@ const ImageLightboxView: React.FC<{
               <RotateCw className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </button>
             <button
+              data-testid="docpreview-image-reset-btn"
               type="button"
               onClick={reset}
               className="px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-xs text-white/80 hover:text-white font-mono cursor-pointer"
@@ -127,6 +133,7 @@ const ImageLightboxView: React.FC<{
           </div>
 
           <button
+            data-testid="docpreview-image-close-btn"
             type="button"
             onClick={handleSafeClose}
             className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white/20 hover:bg-white/30 active:bg-white/40 text-white flex items-center justify-center transition-all cursor-pointer shadow-md"
@@ -168,6 +175,7 @@ const ImageLightboxView: React.FC<{
         <span className="font-medium truncate max-w-[120px] sm:max-w-sm">{fileName}</span>
         <div className="h-3 w-[1px] bg-white/20 mx-1" />
         <button
+          data-testid="docpreview-image-download-btn"
           type="button"
           onClick={onDownload}
           className="flex items-center gap-1.5 text-teal-400 hover:text-teal-300 font-bold cursor-pointer hover:underline"
@@ -176,6 +184,7 @@ const ImageLightboxView: React.FC<{
           <span>Tải về</span>
         </button>
         <button
+          data-testid="docpreview-image-footer-close-btn"
           type="button"
           onClick={handleSafeClose}
           className="flex items-center gap-1 text-rose-300 hover:text-rose-200 font-semibold px-2 py-0.5 rounded hover:bg-white/10 cursor-pointer"
@@ -413,6 +422,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
   if (isExcel) {
     return (
       <div
+        data-testid="docpreview-excel-modal"
         role="dialog"
         aria-modal="true"
         className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 md:p-6 bg-black/60 backdrop-blur-sm animate-fade-in select-none"
@@ -454,6 +464,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
               <div className="hidden sm:flex items-center relative max-w-xs w-full">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" />
                 <input
+                  data-testid="docpreview-excel-search-input"
                   type="text"
                   value={excelSearch}
                   onChange={(e) => setExcelSearch(e.target.value)}
@@ -462,6 +473,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                 />
                 {excelSearch && (
                   <button
+                    data-testid="docpreview-excel-search-clear-btn"
                     type="button"
                     onClick={() => setExcelSearch('')}
                     className="absolute right-2 text-slate-400 hover:text-slate-600 p-0.5 rounded cursor-pointer"
@@ -475,6 +487,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
             {/* Actions */}
             <div className="flex items-center gap-2 shrink-0">
               <button
+                data-testid="docpreview-excel-download-btn"
                 type="button"
                 onClick={onDownload}
                 className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-all cursor-pointer"
@@ -484,6 +497,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                 <span>Tải về</span>
               </button>
               <button
+                data-testid="docpreview-excel-close-btn"
                 type="button"
                 onClick={handleSafeClose}
                 className="p-1.5 rounded-lg hover:bg-slate-200 text-slate-400 hover:text-slate-700 transition-colors cursor-pointer"
@@ -500,8 +514,9 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
               <span className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider mr-1 flex items-center gap-1 shrink-0">
                 <Layers className="w-3 h-3" /> Trang tính:
               </span>
-              {workbook.SheetNames.map((sheetName: string) => (
+              {workbook.SheetNames.map((sheetName: string, idx: number) => (
                 <button
+                  data-testid={`docpreview-excel-sheet-tab-${idx}`}
                   key={sheetName}
                   type="button"
                   onClick={() => {
@@ -545,6 +560,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                 </p>
                 <div className="mt-4 flex items-center gap-2">
                   <button
+                    data-testid="docpreview-excel-error-download-btn"
                     type="button"
                     onClick={onDownload}
                     className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
@@ -634,6 +650,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                     </span>
                     <div className="flex items-center gap-2">
                       <button
+                        data-testid="docpreview-excel-load-more-btn"
                         type="button"
                         onClick={() => setVisibleRowsLimit((prev) => prev + 100)}
                         className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 font-medium transition-colors cursor-pointer shadow-2xs"
@@ -641,6 +658,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                         + Xem thêm 100 hàng
                       </button>
                       <button
+                        data-testid="docpreview-excel-load-all-btn"
                         type="button"
                         onClick={() => setVisibleRowsLimit(filteredRows.length)}
                         className="px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-100 font-semibold transition-colors cursor-pointer"
@@ -662,6 +680,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
   if (isPdf) {
     return (
       <div
+        data-testid="docpreview-pdf-modal"
         role="dialog"
         aria-modal="true"
         className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/60 backdrop-blur-sm animate-fade-in select-none"
@@ -688,6 +707,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
 
             <div className="flex items-center gap-2 shrink-0">
               <a
+                data-testid="docpreview-pdf-open-newtab-link"
                 href={pdfBlobUrl || fileUrl}
                 target="_blank"
                 rel="noopener noreferrer"
@@ -697,6 +717,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                 <ExternalLink className="w-4 h-4" />
               </a>
               <button
+                data-testid="docpreview-pdf-download-btn"
                 type="button"
                 onClick={onDownload}
                 className="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-all cursor-pointer"
@@ -706,6 +727,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                 <span>Tải về</span>
               </button>
               <button
+                data-testid="docpreview-pdf-close-btn"
                 type="button"
                 onClick={handleSafeClose}
                 className="p-1.5 rounded-lg hover:bg-slate-200 text-slate-400 hover:text-slate-700 transition-colors cursor-pointer"
@@ -738,6 +760,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                 </p>
                 <div className="flex items-center gap-2 pt-2">
                   <button
+                    data-testid="docpreview-pdf-error-download-btn"
                     type="button"
                     onClick={onDownload}
                     className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-xs flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
@@ -746,6 +769,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                     <span>Tải tệp về máy</span>
                   </button>
                   <button
+                    data-testid="docpreview-pdf-error-close-btn"
                     type="button"
                     onClick={handleSafeClose}
                     className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs transition-colors cursor-pointer"
@@ -775,6 +799,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
   if (isLiveViewerOpen) {
     return (
       <div
+        data-testid="docpreview-office-modal"
         role="dialog"
         aria-modal="true"
         className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/60 backdrop-blur-sm animate-fade-in select-none"
@@ -787,6 +812,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
           <div className="h-12 px-4 border-b border-slate-200 flex items-center justify-between bg-slate-50 shrink-0">
             <div className="flex items-center gap-2.5 min-w-0 pr-3">
               <button
+                data-testid="docpreview-office-back-btn"
                 type="button"
                 onClick={() => setIsLiveViewerOpen(false)}
                 className="p-1.5 rounded-lg hover:bg-slate-200 text-slate-600 hover:text-slate-900 transition-colors flex items-center gap-1 text-xs font-medium cursor-pointer"
@@ -803,6 +829,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
 
             <div className="flex items-center gap-2 shrink-0">
               <a
+                data-testid="docpreview-office-open-newtab-link"
                 href={googleViewerUrl}
                 target="_blank"
                 rel="noopener noreferrer"
@@ -812,6 +839,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                 <ExternalLink className="w-4 h-4" />
               </a>
               <button
+                data-testid="docpreview-office-download-btn"
                 type="button"
                 onClick={onDownload}
                 className="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-all cursor-pointer"
@@ -821,6 +849,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                 <span>Tải về</span>
               </button>
               <button
+                data-testid="docpreview-office-close-btn"
                 type="button"
                 onClick={handleSafeClose}
                 className="p-1.5 rounded-lg hover:bg-slate-200 text-slate-400 hover:text-slate-700 transition-colors cursor-pointer"
@@ -846,6 +875,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
   // ── 5. AIRY & LUXURIOUS QUICKLOOK CARD (Modern Apple / Linear Minimalist for Word/Other) ──
   return (
     <div
+      data-testid="docpreview-quicklook-modal"
       role="dialog"
       aria-modal="true"
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/40 backdrop-blur-xs animate-fade-in select-none"
@@ -857,6 +887,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
       >
         {/* Top Close Button */}
         <button
+          data-testid="docpreview-quicklook-close-btn"
           type="button"
           onClick={handleSafeClose}
           className="absolute top-4 right-4 w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-400 hover:text-slate-700 flex items-center justify-center transition-colors cursor-pointer"
@@ -921,6 +952,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
         <div className="mt-6 flex items-center gap-2">
           {/* Xem trực tuyến */}
           <button
+            data-testid="docpreview-quicklook-preview-btn"
             type="button"
             onClick={() => setIsLiveViewerOpen(true)}
             className="flex-1 py-2.5 px-3 rounded-xl bg-teal-600 hover:bg-teal-700 active:scale-95 text-white font-semibold text-xs flex items-center justify-center gap-1.5 shadow-xs transition-all cursor-pointer"
@@ -932,6 +964,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
 
           {/* Tải về */}
           <button
+            data-testid="docpreview-quicklook-download-btn"
             type="button"
             onClick={onDownload}
             className="flex-1 py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-95 text-white font-semibold text-xs flex items-center justify-center gap-1.5 shadow-xs transition-all cursor-pointer"
@@ -943,6 +976,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
 
           {/* Mở tab mới */}
           <a
+            data-testid="docpreview-quicklook-open-newtab-link"
             href={fileUrl}
             target="_blank"
             rel="noopener noreferrer"

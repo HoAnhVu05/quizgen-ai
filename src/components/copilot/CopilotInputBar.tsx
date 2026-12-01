@@ -48,6 +48,7 @@ export const CopilotInputBar: React.FC<CopilotInputBarProps> = ({
               <span className="truncate font-medium">{att.name}</span>
               <button
                 type="button"
+                data-testid={`copilot-att-remove-btn-${att.id}`}
                 onClick={() => onRemoveAttachment(att.id)}
                 className="absolute right-1 top-1 p-0.5 rounded-full hover:bg-slate-200 text-slate-500"
                 title="Xóa tệp"
@@ -67,6 +68,7 @@ export const CopilotInputBar: React.FC<CopilotInputBarProps> = ({
         className="flex items-end gap-1.5"
       >
         <input
+          data-testid="copilot-input-file"
           ref={chatFileInputRef}
           type="file"
           accept="image/*,application/pdf,.txt,.md,.csv,.json,.py,.ts,.tsx,.js"
@@ -79,6 +81,7 @@ export const CopilotInputBar: React.FC<CopilotInputBarProps> = ({
         />
         <button
           type="button"
+          data-testid="copilot-input-attach-btn"
           disabled={isLoading}
           onClick={() => chatFileInputRef.current?.click()}
           title="Đính kèm ảnh, PDF hoặc tệp văn bản (hoặc kéo thả / Ctrl+V dán ảnh)"
@@ -88,6 +91,7 @@ export const CopilotInputBar: React.FC<CopilotInputBarProps> = ({
         </button>
 
         <textarea
+          data-testid="copilot-input-textarea"
           ref={textareaRef}
           rows={1}
           value={inputMessage}
@@ -116,6 +120,7 @@ export const CopilotInputBar: React.FC<CopilotInputBarProps> = ({
         {isLoading ? (
           <button
             type="button"
+            data-testid="copilot-input-stop-btn"
             onClick={onStopStreaming}
             title="Dừng phản hồi"
             className="w-8 h-8 rounded-xl bg-rose-500 hover:bg-rose-600 text-white flex items-center justify-center shrink-0 transition-colors shadow-sm"
@@ -125,6 +130,7 @@ export const CopilotInputBar: React.FC<CopilotInputBarProps> = ({
         ) : (
           <button
             type="submit"
+            data-testid="copilot-input-send-btn"
             disabled={!inputMessage.trim() && pendingAttachments.length === 0}
             className="w-8 h-8 rounded-xl bg-[#008689] hover:bg-[#007072] disabled:bg-slate-200 text-white disabled:text-slate-400 flex items-center justify-center shrink-0 transition-colors shadow-sm"
           >

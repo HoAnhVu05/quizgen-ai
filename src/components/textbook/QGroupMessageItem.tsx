@@ -97,6 +97,8 @@ export const QGroupMessageItem: React.FC<QGroupMessageItemProps> = ({
             </div>
             <div className="pt-2 border-t border-slate-100 flex items-center gap-2">
               <button
+                data-testid={`tbqgroup-msg-use-textbook-btn-${msg.id}`}
+                data-doc-id={msg.attachment?.id || ''}
                 type="button"
                 onClick={() => {
                   localStorage.setItem('quizgen_selected_book_id', msg.attachment?.id || '');
@@ -132,6 +134,8 @@ export const QGroupMessageItem: React.FC<QGroupMessageItemProps> = ({
             </div>
             <div className="pt-2 border-t border-slate-100 flex items-center gap-2">
               <button
+                data-testid={`tbqgroup-msg-use-exam-btn-${msg.id}`}
+                data-exam-id={msg.attachment?.id || ''}
                 type="button"
                 onClick={() => {
                   onShowToast('success', 'Đã Nạp Đề Thi Nhóm', `Đang mở bộ đề "${msg.attachment?.name}" trong Bước 4 Đóng gói & Xuất đề...`);
@@ -149,11 +153,12 @@ export const QGroupMessageItem: React.FC<QGroupMessageItemProps> = ({
         {/* Emoji Reactions */}
         {msg.reactions && Object.keys(msg.reactions).length > 0 && (
           <div className={`flex flex-wrap gap-1 mt-1 ${isMe ? 'justify-end' : 'justify-start'}`}>
-            {Object.entries(msg.reactions).map(([emoji, users]) => {
+            {Object.entries(msg.reactions).map(([emoji, users], rIdx) => {
               if (users.length === 0) return null;
               const userReacted = users.includes(myId);
               return (
                 <button
+                  data-testid={`tbqgroup-msg-reaction-chip-${msg.id}-${rIdx}`}
                   key={emoji}
                   type="button"
                   onClick={() => onToggleReaction(msg.id, emoji)}
@@ -176,8 +181,9 @@ export const QGroupMessageItem: React.FC<QGroupMessageItemProps> = ({
             isMe ? 'left-0 -translate-x-full pr-2' : 'right-0 translate-x-full pl-2'
           } flex items-center gap-1 bg-white border border-slate-200 rounded-xl px-1.5 py-1 shadow-md z-20`}
         >
-          {['👍', '❤️', '👏', '💡', '🔥'].map((em) => (
+          {['👍', '❤️', '👏', '💡', '🔥'].map((em, idx) => (
             <button
+              data-testid={`tbqgroup-msg-react-btn-${msg.id}-${idx}`}
               key={em}
               type="button"
               onClick={() => onToggleReaction(msg.id, em)}
@@ -189,6 +195,7 @@ export const QGroupMessageItem: React.FC<QGroupMessageItemProps> = ({
           ))}
           <div className="w-[1px] h-3.5 bg-slate-200 mx-0.5" />
           <button
+            data-testid={`tbqgroup-msg-pin-btn-${msg.id}`}
             type="button"
             onClick={() => onTogglePin(msg.id)}
             className={`p-1 rounded-md transition-colors cursor-pointer ${
@@ -200,6 +207,7 @@ export const QGroupMessageItem: React.FC<QGroupMessageItemProps> = ({
           </button>
           {(isMe || isOwner) && (
             <button
+              data-testid={`tbqgroup-msg-delete-btn-${msg.id}`}
               type="button"
               onClick={() => onDeleteMessage(msg.id)}
               className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-colors cursor-pointer"

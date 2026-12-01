@@ -44,6 +44,7 @@ export class ErrorBoundary extends Component<Props, State> {
             <div className="flex items-center justify-center gap-3 pt-2">
               <button
                 type="button"
+                data-testid="error-boundary-reload-btn"
                 onClick={() => {
                   this.setState({ hasError: false, error: null, errorInfo: null });
                   window.location.reload();

@@ -115,6 +115,8 @@ export const QuantaUIBridge: React.FC<QuantaUIBridgeProps> = ({
 
           <div className="flex items-center justify-end gap-2 pt-1 border-t border-slate-800">
             <button
+              type="button"
+              data-testid="copilot-bridge-manual-btn"
               onClick={() => {
                 intervention.cancel();
                 setIntervention(null);
@@ -126,6 +128,8 @@ export const QuantaUIBridge: React.FC<QuantaUIBridgeProps> = ({
               Để Thầy tự làm
             </button>
             <button
+              type="button"
+              data-testid="copilot-bridge-resume-btn"
               onClick={() => {
                 intervention.resume();
                 setIntervention(null);
@@ -155,6 +159,8 @@ export const QuantaUIBridge: React.FC<QuantaUIBridgeProps> = ({
         <span className="text-slate-200">{currentLabel || 'Đang thao tác giao diện...'}</span>
         <Loader2 className="w-3.5 h-3.5 animate-spin text-teal-400" />
         <button
+          type="button"
+          data-testid="copilot-bridge-abort-btn"
           onClick={() => {
             quantaUIDispatcher.abort();
             onShowToast?.('info', 'Đã dừng', 'Đã dừng chuỗi thao tác Bàn tay ảo theo yêu cầu.');

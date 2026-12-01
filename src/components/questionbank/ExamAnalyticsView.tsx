@@ -133,7 +133,7 @@ export const ExamAnalyticsView: React.FC<ExamAnalyticsViewProps> = ({
 
   if (total === 0) {
     return (
-      <div className="bg-white rounded-xl border border-slate-200 p-12 text-center shadow-sm space-y-3">
+      <div data-testid="qbank-analytics-empty-view" className="bg-white rounded-xl border border-slate-200 p-12 text-center shadow-sm space-y-3">
         <div className="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
           <FileQuestion className="w-6 h-6" />
         </div>
@@ -148,7 +148,7 @@ export const ExamAnalyticsView: React.FC<ExamAnalyticsViewProps> = ({
   }
 
   return (
-    <div className="space-y-6">
+    <div data-testid="qbank-analytics-view" className="space-y-6">
       {/* Top Banner & Balance Status */}
       <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>

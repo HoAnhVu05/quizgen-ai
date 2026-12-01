@@ -761,7 +761,7 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
       : targetExamQuestions[0]?.textbookName?.replace(/\.[^/.]+$/, '') || 'Chưa đặt tên học phần');
 
   return (
-    <div className="flex-1 overflow-y-auto p-3 sm:p-5 md:p-6 space-y-3.5 sm:space-y-5">
+    <div data-testid="qbank-main-workspace" className="flex-1 overflow-y-auto p-3 sm:p-5 md:p-6 space-y-3.5 sm:space-y-5">
       {/* Top Studio Header & Direct Output Bar for Lecturer */}
       <ExamStudioHeader
         universityName={universityName}

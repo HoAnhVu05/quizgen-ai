@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """
-Quanta Copilot Native Function Calling Tool Declarations (17 Tools):
-- Read Tools (chạy tự động trong ReAct loop)
-- Write/Action Tools (trả về Thẻ Xác Nhận Tương Tác mặc định, trừ khi có lệnh rõ ràng + đủ dữ liệu)
+Quanta Copilot Native Function Calling Tool Declarations (24 Tools: 17 Read + 7 Action):
+- Read Tools (17 công cụ - chạy tự động trong ReAct loop)
+- Write/Action Tools (7 công cụ - trả về Thẻ Xác Nhận Tương Tác hoặc kích hoạt Bàn tay ảo)
 """
 
 from typing import Dict, List, Optional
@@ -25,7 +25,10 @@ READ_TOOLS = {
     "get_user_plan_and_quota",
     "get_qgroup_and_forum_summary",
     "lookup_qgroup_contacts",
+    "list_friend_requests",
+    "get_qgroup_messages",
     "list_forum_posts",
+    "inspect_saved_exam",
     "get_platform_metrics",
 }
 
@@ -57,7 +60,10 @@ TOOL_STATUS_LABELS: Dict[str, str] = {
     "get_user_plan_and_quota": "Đang kiểm tra gói cước & hạn mức...",
     "get_qgroup_and_forum_summary": "Đang kiểm tra hoạt động Q-Group & Diễn đàn...",
     "lookup_qgroup_contacts": "Đang tra cứu danh bạ bạn bè & nhóm Q-Group...",
+    "list_friend_requests": "Đang kiểm tra lời mời kết bạn & lời mời vào nhóm...",
+    "get_qgroup_messages": "Đang đọc tin nhắn trò chuyện trong Q-Group...",
     "list_forum_posts": "Đang tra cứu danh sách bài viết Diễn đàn...",
+    "inspect_saved_exam": "Đang đọc chi tiết câu hỏi trong đề thi đã lưu...",
     "get_platform_metrics": "Quản gia đang tra cứu số liệu thống kê hệ thống...",
     "navigate_screen": "Đang chuẩn bị điều hướng màn hình...",
     "execute_virtual_hands": "Quanta Bàn tay ảo đang điều khiển giao diện...",
@@ -85,7 +91,7 @@ def _arr(item: Schema, desc: str = "") -> Schema:
 
 
 def get_copilot_tool_declarations() -> genai.protos.Tool:
-    """Trả về genai.protos.Tool chứa toàn bộ 17 công cụ cho Quanta Agentic ReAct loop."""
+    """Trả về genai.protos.Tool chứa toàn bộ 24 công cụ (17 Read + 7 Action) cho Quanta Agentic ReAct loop."""
     question_item_schema = _obj(
         {
             "question": _s("Nội dung câu hỏi trắc nghiệm (dùng LaTeX $...$ nếu có công thức)"),
@@ -283,11 +289,34 @@ def get_copilot_tool_declarations() -> genai.protos.Tool:
             name="lookup_qgroup_contacts",
             description=(
                 "TRA CỨU DANH BẠ Q-GROUP (Read Tool): Tìm bạn bè 1-1 và nhóm chuyên môn thật trong tài khoản người dùng theo tên hoặc email. "
-                "BẮT BUỘC gọi công cụ này TRƯỚC KHI unfriend, call_huddle, leave_group hoặc share_post nếu chưa biết chắc chắn targetId/email duy nhất, "
+                "BẮT BUỘC gọi công cụ này TRƯỚC KHI unfriend, call_huddle, send_qgroup_message, leave_group hoặc share_post nếu chưa biết chắc chắn targetId/email duy nhất, "
                 "đặc biệt để phát hiện trường hợp trùng tên (ví dụ 2 người tên Hiệu) và hỏi lại người dùng."
             ),
             parameters=_obj({
                 "query": _s("Từ khóa tên hoặc email bạn bè/nhóm cần tìm (để trống để liệt kê danh bạ gần đây)"),
+            }),
+        ),
+        FuncDecl(
+            name="list_friend_requests",
+            description=(
+                "TRA CỨU LỜI MỜI KẾT BẠN & VÀO NHÓM (Read Tool): Đọc danh sách lời mời kết bạn (friend_requests.json) và lời mời vào nhóm Q-Group (qgroup_invitations.json) "
+                "đang chờ (incoming / outgoing) cho tài khoản hiện tại. BẮT BUỘC gọi công cụ này trước khi respond_friend_request nếu chưa có requestId."
+            ),
+            parameters=_obj({
+                "direction": _s("Chiều lời mời: 'incoming' (nhận được), 'outgoing' (đã gửi), hoặc 'all' (tất cả, mặc định 'all')"),
+                "include_processed": _b("Có bao gồm lời mời đã chấp nhận/từ chối không (mặc định false, chỉ lấy lời mời đang chờ 'pending')"),
+            }),
+        ),
+        FuncDecl(
+            name="get_qgroup_messages",
+            description=(
+                "ĐỌC TIN NHẮN PHÒNG CHAT Q-GROUP (Read Tool): Đọc các tin nhắn gần nhất trong 1 phòng chat 1-1 hoặc nhóm Q-Group (từ qgroups.json) theo targetId hoặc targetName. "
+                "Nếu bỏ trống cả targetId và targetName sẽ trả về tóm tắt các phòng chat hoạt động gần nhất."
+            ),
+            parameters=_obj({
+                "targetId": _s("ID hoặc mã code của phòng chat / bạn bè Q-Group (ưu tiên nếu đã biết)"),
+                "targetName": _s("Tên bạn bè hoặc tên nhóm cần đọc tin nhắn (nếu chưa có targetId)"),
+                "limit": _i("Số tin nhắn gần nhất muốn đọc (mặc định 15, tối đa 40)"),
             }),
         ),
         FuncDecl(
@@ -299,6 +328,17 @@ def get_copilot_tool_declarations() -> genai.protos.Tool:
             parameters=_obj({
                 "query": _s("Từ khóa tiêu đề, tác giả hoặc nội dung cần tìm (để trống để lấy mới nhất)"),
                 "limit": _i("Số lượng bài viết tối đa (mặc định 8)"),
+            }),
+        ),
+        FuncDecl(
+            name="inspect_saved_exam",
+            description=(
+                "XEM CHI TIẾT ĐỀ THI ĐÃ LƯU (Read Tool): Truy vấn thông tin chi tiết đề thi, các mã đề, đáp án, giải thích và câu hỏi liên kết trong Ngân hàng Đề (exam.db) theo examId hoặc title."
+            ),
+            parameters=_obj({
+                "examId": _s("ID của đề thi đã lưu (ví dụ 'exam-...')"),
+                "title": _s("Tiêu đề hoặc tên môn học của đề thi (nếu chưa có examId)"),
+                "limit": _i("Số lượng câu hỏi/đáp án chi tiết tối đa trả về (mặc định 20, tối đa 50)"),
             }),
         ),
         FuncDecl(
@@ -331,8 +371,12 @@ def get_copilot_tool_declarations() -> genai.protos.Tool:
             name="execute_virtual_hands",
             description=(
                 "KÍCH HOẠT BÀN TAY ẢO ĐIỀU KHIỂN GIAO DIỆN (Quanta Virtual Hands). "
-                "Điều khiển trực tiếp giao diện ứng dụng web QuizGen AI: "
-                "sinh đề Bước 2 (exam_generation), hủy kết bạn (unfriend), rời khỏi nhóm (leave_group), "
+                "Điều khiển trực tiếp giao diện ứng dụng web QuizGen AI cho Giảng viên: "
+                "sinh đề Bước 2 (exam_generation), thao tác duyệt câu hỏi ở màn Review (review_workspace_action), "
+                "mở xem/xuất/xóa/lọc đề trong Ngân hàng đề (manage_question_bank), "
+                "mở xem trước hoặc xóa giáo trình trong Thư viện (open_document_preview, delete_document), "
+                "nhắn tin tới bạn bè/nhóm Q-Group (send_qgroup_message), gửi hoặc chấp nhận/từ chối lời mời kết bạn (send_friend_request, respond_friend_request), "
+                "tạo nhóm học thuật Q-Group mới (create_qgroup), hủy kết bạn (unfriend), rời khỏi nhóm (leave_group), "
                 "gọi Huddle Q-Group (call_huddle), đăng bài diễn đàn (post_forum), chỉnh sửa bài diễn đàn (edit_post), "
                 "xóa bài viết diễn đàn (delete_post), thả tim & bình luận bài viết (like_comment_post), "
                 "chia sẻ bài viết vào Q-Group (share_post), mở hồ sơ đổi ảnh đại diện (open_profile), "
@@ -343,15 +387,40 @@ def get_copilot_tool_declarations() -> genai.protos.Tool:
             parameters=_obj(
                 {
                     "targetScreen": _s("Mã màn hình cần thao tác: 'qgroup', 'forum', 'upload', 'generate', 'review', 'bank', 'support', 'dashboard'"),
-                    "intentSummary": _s("Tóm tắt hành động hiển thị cho người dùng (vd: 'Chỉnh sửa bài viết', 'Hủy kết bạn với Hiệu Hồ', 'Mở bảng giá gói PRO')"),
-                    "actionType": _s("Loại hành vi: 'exam_generation', 'unfriend', 'leave_group', 'call_huddle', 'post_forum', 'edit_post', 'delete_post', 'like_comment_post', 'share_post', 'open_profile', 'open_pricing', 'open_billing', 'open_support_tab', 'navigate', 'click', 'type'"),
-                    "targetName": _s("Tên nút / mã ID trong File Địa Chỉ / tên bạn bè / tên nhóm / tiêu đề bài viết"),
+                    "intentSummary": _s("Tóm tắt hành động hiển thị cho người dùng (vd: 'Nhắn tin cho Hiệu Hồ', 'Chấp nhận lời mời kết bạn', 'Duyệt câu hỏi ở Review')"),
+                    "actionType": _s(
+                        "Loại hành vi: 'exam_generation', 'review_workspace_action', 'manage_question_bank', "
+                        "'open_document_preview', 'delete_document', 'send_qgroup_message', 'send_friend_request', 'respond_friend_request', "
+                        "'create_qgroup', 'unfriend', 'leave_group', 'call_huddle', 'post_forum', 'edit_post', 'delete_post', "
+                        "'like_comment_post', 'share_post', 'open_profile', 'open_pricing', 'open_billing', 'open_support_tab', 'navigate', 'click', 'type'"
+                    ),
+                    "targetName": _s("Tên nút / mã ID trong File Địa Chỉ / tên bạn bè / tên nhóm / tên giáo trình / tiêu đề bài viết"),
                     "payload": _obj({
                         "text": _s("Nội dung văn bản cần điền"),
+                        "message": _s("Nội dung tin nhắn Q-Group (cho send_qgroup_message) hoặc lời nhắn làm quen (cho send_friend_request)"),
                         "targetId": _s("ID phòng Q-Group hoặc ID đối tượng (lấy từ danh sách thực tế nếu có)"),
-                        "targetEmail": _s("Email đối tác Q-Group (lấy từ danh sách thực tế nếu có)"),
-                        "targetName": _s("Tên người dùng / bạn bè (nếu unfriend hoặc call_huddle)"),
-                        "groupName": _s("Tên nhóm cần rời (nếu leave_group)"),
+                        "targetEmail": _s("Email đối tác Q-Group hoặc người nhận lời mời kết bạn"),
+                        "targetName": _s("Tên người dùng / bạn bè / nhóm nhận tin (cho unfriend, call_huddle, send_qgroup_message, send_friend_request)"),
+                        "requestId": _s("ID lời mời kết bạn (lấy từ list_friend_requests cho respond_friend_request)"),
+                        "senderEmail": _s("Email người gửi lời mời kết bạn (cho respond_friend_request)"),
+                        "senderName": _s("Tên người gửi lời mời kết bạn (cho respond_friend_request)"),
+                        "decision": _s("Quyết định xử lý lời mời kết bạn cho respond_friend_request: 'accept' hoặc 'reject'"),
+                        "groupName": _s("Tên nhóm Q-Group (cho leave_group hoặc create_qgroup)"),
+                        "department": _s("Khoa / Bộ môn của nhóm Q-Group mới (cho create_qgroup)"),
+                        "description": _s("Mô tả nhóm Q-Group mới (cho create_qgroup)"),
+                        "joinPolicy": _s("Chính sách tham gia nhóm Q-Group cho create_qgroup: 'open' hoặc 'approval'"),
+                        "memberEmails": _arr(_s("Email thành viên mời vào nhóm"), "Danh sách email thành viên mời ban đầu (cho create_qgroup)"),
+                        "documentId": _s("ID giáo trình trong thư viện (lấy từ list_documents cho open_document_preview, delete_document)"),
+                        "documentName": _s("Tên giáo trình trong thư viện (cho open_document_preview, delete_document)"),
+                        "pageNumber": _i("Số trang muốn mở tới khi xem trước giáo trình (cho open_document_preview)"),
+                        "bankAction": _s("Thao tác trong Ngân hàng đề cho manage_question_bank: 'view', 'export', 'delete', hoặc 'filter'"),
+                        "examId": _s("ID đề thi đã lưu (lấy từ list_saved_exams/inspect_saved_exam cho manage_question_bank)"),
+                        "examTitle": _s("Tiêu đề đề thi mục tiêu (cho manage_question_bank)"),
+                        "format": _s("Định dạng xuất khi bankAction='export': 'docx', 'pdf', hoặc 'bundle'"),
+                        "keyword": _s("Từ khóa lọc câu hỏi/đề thi khi bankAction='filter'"),
+                        "reviewAction": _s("Thao tác duyệt câu hỏi ở Bước 3 cho review_workspace_action: 'approve', 'reject', 'approve_all', 'select_question', hoặc 'proceed_to_bank'"),
+                        "questionId": _s("ID câu hỏi đang thao tác ở màn Review (cho review_workspace_action)"),
+                        "questionIndex": _i("Số thứ tự câu hỏi 1-based ở màn Review (cho review_workspace_action)"),
                         "postId": _s("ID bài viết diễn đàn (nếu edit_post, delete_post, like_comment_post, share_post)"),
                         "title": _s("Tiêu đề bài viết diễn đàn"),
                         "postTitle": _s("Tiêu đề bài viết diễn đàn mục tiêu"),
@@ -361,7 +430,7 @@ def get_copilot_tool_declarations() -> genai.protos.Tool:
                         "recipientId": _s("ID nhóm/người nhận chia sẻ (nếu share_post)"),
                         "recipientEmail": _s("Email người nhận chia sẻ (nếu share_post)"),
                         "recipientName": _s("Tên người nhận hoặc nhóm nhận chia sẻ (nếu share_post)"),
-                        "note": _s("Lời nhắn kèm khi chia sẻ bài viết (nếu share_post)"),
+                        "note": _s("Lời nhắn kèm khi chia sẻ bài viết (share_post) hoặc ghi chú duyệt/từ chối (review_workspace_action)"),
                         "tab": _s("Tên tab muốn mở (vd: 'faq', 'my_tickets', 'create_ticket' cho open_support_tab)"),
                         "planCode": _s("Mã gói muốn nâng cấp (nếu open_pricing: 'PRO_MONTH', 'PRO_YEAR', 'ENTERPRISE')"),
                         "bookName": _s("Tên giáo trình (nếu exam_generation)"),

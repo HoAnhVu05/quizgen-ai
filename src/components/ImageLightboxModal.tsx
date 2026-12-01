@@ -95,6 +95,7 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({
             <div className="flex items-center bg-slate-800 rounded-lg p-0.5 sm:p-1 border border-slate-700/60">
               <button
                 type="button"
+                data-testid="lightbox-zoom-in-btn"
                 onClick={zoomIn}
                 className="p-1 sm:p-1.5 hover:bg-slate-700 rounded text-slate-300 hover:text-white transition-colors"
                 title="Phóng to"
@@ -103,6 +104,7 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({
               </button>
               <button
                 type="button"
+                data-testid="lightbox-zoom-out-btn"
                 onClick={zoomOut}
                 className="p-1 sm:p-1.5 hover:bg-slate-700 rounded text-slate-300 hover:text-white transition-colors"
                 title="Thu nhỏ"
@@ -111,6 +113,7 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({
               </button>
               <button
                 type="button"
+                data-testid="lightbox-rotate-btn"
                 onClick={rotate}
                 className="p-1 sm:p-1.5 hover:bg-slate-700 rounded text-slate-300 hover:text-white transition-colors"
                 title="Xoay hình"
@@ -119,6 +122,7 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({
               </button>
               <button
                 type="button"
+                data-testid="lightbox-reset-btn"
                 onClick={reset}
                 className="px-1.5 sm:px-2 py-0.5 sm:py-1 text-[11px] sm:text-xs hover:bg-slate-700 rounded text-slate-300 hover:text-white transition-colors font-mono"
                 title="Khôi phục kích thước ban đầu (100%)"
@@ -127,6 +131,7 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({
               </button>
               <button
                 type="button"
+                data-testid="lightbox-download-btn"
                 onClick={handleDownload}
                 className="p-1 sm:p-1.5 hover:bg-slate-700 rounded text-slate-300 hover:text-white transition-colors"
                 title="Tải ảnh về máy"
@@ -137,6 +142,7 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({
 
             <button
               type="button"
+              data-testid="lightbox-close-btn"
               onClick={handleSafeClose}
               className="p-1.5 rounded-lg bg-slate-800 hover:bg-red-500/20 text-slate-400 hover:text-red-400 border border-slate-700/60 transition-colors"
               title="Đóng (Esc)"
