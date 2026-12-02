@@ -276,47 +276,50 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
 
       {/* Row 2: Heatmap 7x24 (2/3) + Department & Plan Breakdown (1/3) */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
-        <div className="lg:col-span-2 bg-white border border-[#E5EDF5] rounded-[22px] p-5 shadow-[0_4px_18px_rgba(25,70,100,0.04)] flex flex-col justify-between gap-4">
+        <div className="lg:col-span-2 bg-white border border-[#E5EDF5] rounded-[22px] p-5 shadow-[0_4px_18px_rgba(25,70,100,0.04)] flex flex-col justify-between gap-3.5 overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
-            <div>
+            <div className="min-w-0 flex-1">
               <h3 className="text-sm font-bold text-[#142B45] flex items-center gap-2">
-                <Flame className="w-4 h-4 text-amber-500" />
-                <span>Heatmap Tần suất Hoạt động (7 ngày × 24 giờ)</span>
+                <Flame className="w-4 h-4 text-amber-500 shrink-0" />
+                <span className="truncate">Heatmap Tần suất Hoạt động (7 ngày × 24 giờ)</span>
               </h3>
-              <p className="text-[11px] text-slate-500 mt-0.5">
+              <p className="text-[11px] text-slate-500 mt-0.5 h-4 leading-4 truncate">
                 {hoveredHeat
                   ? `${hoveredHeat.day} lúc ${String(hoveredHeat.hour).padStart(2, '0')}:00 — ${hoveredHeat.count} tác vụ`
                   : 'Di chuột vào từng ô để xem mật độ đăng nhập, sinh AI & xuất đề theo giờ'}
               </p>
             </div>
-            <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold">
+            <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold shrink-0">
               Cao điểm: {chartsData.heatmap.peakDay} • {String(chartsData.heatmap.peakHour).padStart(2, '0')}:00 ({chartsData.heatmap.peakActivityCount} tác vụ)
             </span>
           </div>
 
-          <div className="flex-1 flex flex-col justify-center overflow-x-auto">
-            <div className="min-w-[560px] flex-1 flex flex-col justify-between gap-2">
-              <div className="grid grid-cols-[44px_repeat(24,minmax(0,1fr))] gap-1.5 text-[10px] font-mono text-slate-400 text-center">
+          <div className="flex-1 flex flex-col overflow-x-auto overflow-y-hidden p-1 -m-1">
+            <div className="min-w-[540px] flex-1 flex flex-col gap-1.5">
+              <div className="grid grid-cols-[42px_repeat(24,minmax(0,1fr))] gap-1.5 text-[10px] font-mono text-slate-400 text-center shrink-0">
                 <span />
                 {Array.from({ length: 24 }, (_, hIdx) => (
                   <span key={hIdx}>{hIdx % 3 === 0 ? `${hIdx}h` : ''}</span>
                 ))}
               </div>
-              <div className="flex-1 flex flex-col justify-between gap-1.5">
+              <div className="flex-1 grid grid-rows-7 gap-1.5 min-h-[210px]">
                 {(chartsData.heatmap.days || []).map((dayLabel, dIdx) => (
-                  <div key={dayLabel} className="grid grid-cols-[44px_repeat(24,minmax(0,1fr))] gap-1.5 items-center flex-1">
-                    <span className="text-[11px] font-semibold text-slate-600">{dayLabel}</span>
+                  <div key={dayLabel} className="grid grid-cols-[42px_repeat(24,minmax(0,1fr))] gap-1.5 items-stretch">
+                    <span className="text-[11px] font-semibold text-slate-600 flex items-center">{dayLabel}</span>
                     {(heatMatrix[dIdx] || []).map((val, hIdx) => {
                       const intensity = val === 0 ? 0 : Math.ceil((val / heatMax) * 4);
                       const cellColor =
                         intensity === 0 ? 'bg-slate-100' : intensity === 1 ? 'bg-teal-100' : intensity === 2 ? 'bg-teal-300' : intensity === 3 ? 'bg-[#008689]' : 'bg-teal-900';
+                      const isHovered = hoveredHeat?.day === dayLabel && hoveredHeat?.hour === hIdx;
                       return (
                         <div
                           key={hIdx}
                           onMouseEnter={() => setHoveredHeat({ day: dayLabel, hour: hIdx, count: val })}
                           onMouseLeave={() => setHoveredHeat(null)}
                           title={`${dayLabel} ${String(hIdx).padStart(2, '0')}:00 — ${val} hoạt động`}
-                          className={`h-6 sm:h-7 rounded-[5px] ${cellColor} transition-transform hover:scale-110 cursor-pointer`}
+                          className={`h-full min-h-[24px] rounded-[5px] ${cellColor} transition-colors duration-100 cursor-pointer ${
+                            isHovered ? 'ring-2 ring-inset ring-[#142B45]/45 brightness-95' : 'hover:brightness-95'
+                          }`}
                         />
                       );
                     })}
