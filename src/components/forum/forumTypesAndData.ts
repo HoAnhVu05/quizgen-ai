@@ -69,7 +69,7 @@ export const getFormattedAuthorName = (name: string, title?: string) => {
   return `${cleanTitle} ${name}`;
 };
 
-// Định dạng thời gian tương đối chuẩn xác theo mốc thời gian thực
+// Định dạng thời gian tương đối chuẩn xác theo mốc thời gian thực & ngày lịch
 export const formatTimeAgo = (dateStr: string) => {
   if (!dateStr) return 'Vừa xong';
   const date = new Date(dateStr);
@@ -82,14 +82,19 @@ export const formatTimeAgo = (dateStr: string) => {
   const diffMin = Math.floor(diffSec / 60);
   if (diffMin < 60) return `${diffMin} phút trước`;
   const diffHour = Math.floor(diffMin / 60);
-  if (diffHour < 24) return `${diffHour} giờ trước`;
-  const diffDay = Math.floor(diffHour / 24);
-  if (diffDay === 1) {
-    const timeStr = date.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
-    return `Hôm qua lúc ${timeStr}`;
+  if (diffHour < 24 && now.toDateString() === date.toDateString()) {
+    return `${diffHour} giờ trước`;
   }
-  if (diffDay < 7) return `${diffDay} ngày trước`;
-  return date.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
+
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const dateStart = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  const calendarDays = Math.round((todayStart - dateStart) / (24 * 60 * 60 * 1000));
+  const timeStr = date.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+
+  if (calendarDays === 1) return `Hôm qua lúc ${timeStr}`;
+  if (calendarDays === 2) return `Hôm kia lúc ${timeStr}`;
+  if (calendarDays > 2 && calendarDays < 7) return `${calendarDays} ngày trước (${timeStr})`;
+  return `${date.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' })} lúc ${timeStr}`;
 };
 
 // Làm sạch tên cuộc trò chuyện 1-1 (bỏ tên chính mình, chỉ hiển thị đối tác)
@@ -287,7 +292,7 @@ export const parseServerPost = (sp: any, userEmail?: string): ForumPost => {
     timestamp: sp.timestamp,
     category,
     tags: Array.isArray(tags) ? tags : [tags],
-    content,
+    content: String(content || '').replace(/\\r\\n/g, '\n').replace(/\\n/g, '\n'),
     imageUrl: sp.imageUrl || meta.imageUrl,
     attachmentFileName: sp.attachmentFileName || meta.attachmentFileName,
     attachmentFileSize: sp.attachmentFileSize || meta.attachmentFileSize,

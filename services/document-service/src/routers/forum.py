@@ -50,7 +50,7 @@ def _parse_post_timestamp(post: Dict[str, Any]) -> float:
             norm = raw_dt[:-1] + "+00:00" if raw_dt.endswith("Z") else raw_dt
             dt = datetime.fromisoformat(norm)
             if dt.tzinfo is None:
-                dt = dt.replace(tzinfo=timezone.utc)
+                dt = dt.replace(tzinfo=datetime.now().astimezone().tzinfo)
             return dt.timestamp()
         except Exception:
             pass

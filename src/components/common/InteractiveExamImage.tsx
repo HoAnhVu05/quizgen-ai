@@ -145,7 +145,7 @@ export const InteractiveExamImage: React.FC<InteractiveExamImageProps> = ({
       {/* Hover-Only Compact Pale Floating Pill (stays centered & fixed on the outer image frame) */}
       {canEdit && (
         <div
-          className={`no-print print:hidden absolute -top-9 left-1/2 -translate-x-1/2 z-20 pb-2 transition-all duration-150 ${
+          className={`no-print print:hidden absolute top-1.5 left-1/2 -translate-x-1/2 z-20 transition-all duration-150 ${
             isDraggingWidth
               ? 'opacity-100 scale-100 pointer-events-auto'
               : 'opacity-0 scale-95 pointer-events-none group-hover/examimg:opacity-100 group-hover/examimg:scale-100 group-hover/examimg:pointer-events-auto group-focus-within/examimg:opacity-100 group-focus-within/examimg:scale-100 group-focus-within/examimg:pointer-events-auto'

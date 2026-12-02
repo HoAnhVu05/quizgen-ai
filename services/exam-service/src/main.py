@@ -1577,7 +1577,7 @@ def get_exam(exam_id: str, db: Session = Depends(get_db)):
             "id": v.id,
             "examCode": v.exam_code,
             "questionSequence": v.question_sequence if isinstance(v.question_sequence, list) else json.loads(v.question_sequence or "[]"),
-            "answerKey": v.answer_key if isinstance(v.answer_key, list) else json.loads(v.answer_key or "[]")
+            "answerKey": v.answer_keys if isinstance(v.answer_keys, list) else json.loads(v.answer_keys or "[]")
         }
         for v in variants
     ]

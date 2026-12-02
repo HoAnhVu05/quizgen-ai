@@ -1465,7 +1465,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                   <div>
                     <MathRenderer content={activeQuestion.question} />
                   </div>
-                  {activeQuestion.hasImage && activeQuestion.imageUrl && (
+                  {Boolean(activeQuestion.imageUrl || (activeQuestion as any).image_url) && (
                     <div className="p-3 bg-slate-50/70 border border-slate-200 rounded-lg shadow-2xs relative">
                       {imgErrorMap[activeQuestion.id] ? (
                         <div className="py-3 px-4 bg-amber-50/90 border border-amber-200 rounded-xl text-center space-y-2">
@@ -1519,7 +1519,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                         </div>
                       ) : (
                         <InteractiveExamImage
-                          src={resolveImageUrl(activeQuestion.imageUrl) || activeQuestion.imageUrl}
+                          src={resolveImageUrl(activeQuestion.imageUrl || (activeQuestion as any).image_url) || activeQuestion.imageUrl || (activeQuestion as any).image_url}
                           alt={activeQuestion.imageCaption || 'Sơ đồ câu hỏi'}
                           caption={activeQuestion.imageCaption}
                           widthPct={activeQuestion.imageWidthPct || 60}

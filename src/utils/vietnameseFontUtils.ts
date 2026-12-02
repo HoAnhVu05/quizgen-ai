@@ -129,10 +129,11 @@ export function cleanExtractedChunkPreview(text: string): string {
   // Rút gọn chuỗi dấu chấm mục lục dài từ PDF
   result = result.replace(/(?:\.\s*){5,}/g, ' … ');
 
-  // Khắc phục chữ in hoa tiếng Việt bị PDF tách khoảng trắng trước nguyên âm có dấu (H Ồ, V Ề, Đ ẠO, CH Í, NG ƯỜI, TH ÀNH, TƯ ỞNG...)
-  result = result.replace(/\bTƯ\s+ỞNG\b/g, 'TƯỞNG');
+  // Khắc phục chữ tiếng Việt bị PDF tách khoảng trắng trước nguyên âm có dấu (H Ồ, TƯ ỞNG, Th ị, h ệ, tr ở, tr ò, lu ận...)
+  result = result.replace(/\b([tT][uưƯ])\s+(ởng|ỞNG)\b/g, '$1$2');
+  result = result.replace(/\b([lL]u)\s+(ận|ẬN)\b/g, '$1$2');
   result = result.replace(
-    /(^|[\s,(])(CH|GH|KH|NG|NH|PH|QU|TH|TR|[BCDĐGHKLMNPQRSTVX])\s+([ÀÁÂÃÈÉÊÌÍÒÓÔÕÙÚĂĐĨŨƠƯẠẢẤẦẨẪẬẮẰẲẴẶẸẺẼẾỀỂỄỆỈỊỌỎỐỒỔỖỘỚỜỞỠỢỤỦỨỪỬỮỰỲỴỶỸ][A-ZÀ-ỸĐ]*)/g,
+    /(^|[\s,(“"])(CH|GH|KH|NG|NH|PH|QU|TH|TR|ch|gh|kh|ng|nh|ph|qu|th|tr|Ch|Gh|Kh|Ng|Nh|Ph|Qu|Th|Tr|[BCDĐGHKLMNPQRSTVXbcdđghklmnpqrstvx])\s+([àáâãèéêìíòóôõùúăđĩũơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹÀÁÂÃÈÉÊÌÍÒÓÔÕÙÚĂĐĨŨƠƯẠẢẤẦẨẪẬẮẰẲẴẶẸẺẼẾỀỂỄỆỈỊỌỎỐỒỔỖỘỚỜỞỠỢỤỦỨỪỬỮỰỲỴỶỸ][a-zA-Zà-ỹÀ-ỸđĐ]*)/g,
     '$1$2$3'
   );
 
