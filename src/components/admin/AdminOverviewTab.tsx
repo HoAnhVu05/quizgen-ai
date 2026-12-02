@@ -30,6 +30,11 @@ import {
 import { UserProfile, SecurityAuditLog } from '../../types';
 import { MicroserviceStatus, RealOverviewKPIs } from './adminTypes';
 import apiClient, { API_BASE } from '../../services/apiClient';
+import {
+  broadcastSystemConfig,
+  getCachedSystemConfig,
+  SystemOperationalConfig,
+} from '../../utils/systemConfig';
 import { AdminGlobalFilterBar, AdminTimeRange } from './AdminGlobalFilterBar';
 import { AdminExecutiveCharts, DashboardChartsData } from './AdminExecutiveCharts';
 import { AdminAiAnalystModal } from './AdminAiAnalystModal';
@@ -78,25 +83,31 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
 
   // ─── Tùy biến Hệ thống Master Controls State (Đồng bộ thật với admin.db) ─
   const [allowRegistration, setAllowRegistration] = useState<boolean>(() => {
-    return localStorage.getItem('quizgen_cfg_allow_reg') !== 'false';
+    return getCachedSystemConfig().allow_registration;
   });
   const [defaultModel, setDefaultModel] = useState<string>(() => {
-    return localStorage.getItem('quizgen_cfg_ai_model') || 'gemini-2.5-flash';
+    return getCachedSystemConfig().default_ai_model;
   });
   const [maxUploadMb, setMaxUploadMb] = useState<number>(() => {
-    return parseInt(localStorage.getItem('quizgen_cfg_max_upload_mb') || '50', 10);
+    return getCachedSystemConfig().max_upload_mb;
   });
   const [peakExamMode, setPeakExamMode] = useState<boolean>(() => {
-    return localStorage.getItem('quizgen_cfg_peak_mode') === 'true';
+    return getCachedSystemConfig().peak_exam_mode;
   });
-  const [featureFlags, setFeatureFlags] = useState<Record<string, boolean>>({
-    forum_enabled: true,
-    qgroup_enabled: true,
-    payments_enabled: true,
-    ai_copilot_enabled: true,
-    qti_export_enabled: true,
-  });
-  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [featureFlags, setFeatureFlags] = useState<Record<string, boolean>>(() => ({
+    ...getCachedSystemConfig().feature_flags,
+  }));
+  const [actionNotice, setActionNotice] = useState<{ text: string; isError?: boolean } | null>(null);
+  const [savingConfig, setSavingConfig] = useState<boolean>(false);
+
+  const applyServerConfig = (cfg: Partial<SystemOperationalConfig>) => {
+    const synced = broadcastSystemConfig(cfg);
+    setAllowRegistration(synced.allow_registration);
+    setDefaultModel(synced.default_ai_model);
+    setMaxUploadMb(synced.max_upload_mb);
+    setPeakExamMode(synced.peak_exam_mode);
+    setFeatureFlags({ ...synced.feature_flags });
+  };
 
   const loadChartsAndConfig = async (rangeVal = timeRange, deptVal = department) => {
     setLoadingCharts(true);
@@ -112,11 +123,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
         const sJson = await sRes.json();
         const cfg = sJson?.config;
         if (cfg) {
-          if (typeof cfg.allow_registration === 'boolean') setAllowRegistration(cfg.allow_registration);
-          if (cfg.default_ai_model) setDefaultModel(cfg.default_ai_model);
-          if (cfg.max_upload_mb) setMaxUploadMb(Number(cfg.max_upload_mb));
-          if (typeof cfg.peak_exam_mode === 'boolean') setPeakExamMode(cfg.peak_exam_mode);
-          if (cfg.feature_flags) setFeatureFlags(cfg.feature_flags);
+          applyServerConfig(cfg);
         }
       }
     } finally {
@@ -128,56 +135,88 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
     loadChartsAndConfig(timeRange, department);
   }, [timeRange, department]);
 
-  const showNotice = (msg: string) => {
-    setActionNotice(msg);
-    setTimeout(() => setActionNotice(null), 3500);
+  const showNotice = (text: string, isError = false) => {
+    setActionNotice({ text, isError });
+    setTimeout(() => setActionNotice(null), 4000);
   };
 
-  const persistSystemConfig = async (patch: Record<string, any>) => {
+  const persistSystemConfig = async (patch: Record<string, any>, successMessage: string) => {
+    setSavingConfig(true);
     try {
-      await apiClient.fetch(`${API_BASE}/admin/system-config`, {
+      const res = await apiClient.fetch(`${API_BASE}/admin/system-config`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...patch, actor_email: actorEmail || 'quizgen.ai.team@gmail.com' }),
       });
-    } catch {}
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody?.detail || `HTTP ${res.status} — Không thể lưu cấu hình vào máy chủ.`);
+      }
+      const data = await res.json();
+      if (data?.config) {
+        applyServerConfig(data.config);
+      } else {
+        broadcastSystemConfig(patch);
+      }
+      showNotice(successMessage, false);
+    } catch (err: any) {
+      showNotice(`Lỗi lưu cấu hình: ${err?.message || 'Không kết nối được admin-service (cổng 8006).'}`, true);
+      void loadChartsAndConfig(timeRange, department);
+    } finally {
+      setSavingConfig(false);
+    }
   };
 
   const handleToggleRegistration = () => {
     const nextVal = !allowRegistration;
     setAllowRegistration(nextVal);
-    localStorage.setItem('quizgen_cfg_allow_reg', String(nextVal));
-    persistSystemConfig({ allow_registration: nextVal });
-    showNotice(nextVal ? 'Đã MỞ đăng ký tự do cho giảng viên (đã lưu admin.db).' : 'Đã KHÓA đăng ký tự do (đã lưu admin.db).');
+    broadcastSystemConfig({ allow_registration: nextVal });
+    void persistSystemConfig(
+      { allow_registration: nextVal },
+      nextVal
+        ? 'Đã MỞ cổng đăng ký tự do cho giảng viên (đã lưu admin.db).'
+        : 'Đã KHÓA cổng đăng ký tự do toàn hệ thống (đã lưu admin.db).'
+    );
   };
 
   const handleModelChange = (model: string) => {
     setDefaultModel(model);
-    localStorage.setItem('quizgen_cfg_ai_model', model);
-    persistSystemConfig({ default_ai_model: model });
-    showNotice(`Đã đổi mô hình AI mặc định toàn trường sang: ${model}`);
+    broadcastSystemConfig({ default_ai_model: model });
+    void persistSystemConfig(
+      { default_ai_model: model },
+      `Đã đổi mô hình AI mặc định toàn trường sang: ${model} (đã lưu admin.db).`
+    );
   };
 
   const handleUploadLimitChange = (mb: number) => {
     setMaxUploadMb(mb);
-    localStorage.setItem('quizgen_cfg_max_upload_mb', String(mb));
-    persistSystemConfig({ max_upload_mb: mb });
-    showNotice(`Đã cập nhật hạn mức upload giáo trình: ${mb}MB/tệp.`);
+    broadcastSystemConfig({ max_upload_mb: mb });
+    void persistSystemConfig(
+      { max_upload_mb: mb },
+      `Đã cập nhật hạn mức tải giáo trình tối đa: ${mb}MB/tệp (đã áp dụng cho backend upload).`
+    );
   };
 
   const handleTogglePeakMode = () => {
     const nextVal = !peakExamMode;
     setPeakExamMode(nextVal);
-    localStorage.setItem('quizgen_cfg_peak_mode', String(nextVal));
-    persistSystemConfig({ peak_exam_mode: nextVal });
-    showNotice(nextVal ? 'Đã KÍCH HOẠT chế độ Giờ cao điểm Khảo thí.' : 'Đã TẮT chế độ cao điểm, vận hành cân bằng.');
+    broadcastSystemConfig({ peak_exam_mode: nextVal });
+    void persistSystemConfig(
+      { peak_exam_mode: nextVal },
+      nextVal
+        ? 'Đã KÍCH HOẠT chế độ Giờ cao điểm Khảo thí (nhân đôi hạn mức AI & ưu tiên đề thi).'
+        : 'Đã TẮT chế độ giờ cao điểm, vận hành tiêu chuẩn (đã lưu admin.db).'
+    );
   };
 
   const handleToggleFeatureFlag = (flagKey: string, label: string) => {
-    const nextFlags = { ...featureFlags, [flagKey]: !featureFlags[flagKey] };
+    const nextFlags = { ...featureFlags, [flagKey]: !(featureFlags[flagKey] !== false) };
     setFeatureFlags(nextFlags);
-    persistSystemConfig({ feature_flags: nextFlags });
-    showNotice(`${nextFlags[flagKey] ? 'Đã BẬT' : 'Đã TẠM ĐÓNG'} phân hệ ${label} toàn trường.`);
+    broadcastSystemConfig({ feature_flags: nextFlags as any });
+    void persistSystemConfig(
+      { feature_flags: nextFlags },
+      `${nextFlags[flagKey] ? 'Đã BẬT' : 'Đã TẠM ĐÓNG'} phân hệ ${label} toàn trường (đã lưu admin.db).`
+    );
   };
 
   const handleExportExecutiveExcel = () => {
@@ -208,9 +247,26 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
     showNotice('Đã xuất báo cáo điều hành Excel (.xlsx) thành công!');
   };
 
-  const handleClearSystemCache = () => {
-    loadChartsAndConfig(timeRange, department);
-    showNotice('Đã dọn sạch bộ nhớ đệm Cache & đồng bộ lại toàn bộ số liệu CSDL.');
+  const handleClearSystemCache = async () => {
+    setSavingConfig(true);
+    try {
+      const res = await apiClient.fetch(`${API_BASE}/admin/system-config/clear-cache`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ actor_email: actorEmail || 'quizgen.ai.team@gmail.com' }),
+      });
+      await loadChartsAndConfig(timeRange, department);
+      if (res.ok) {
+        const data = await res.json();
+        showNotice(data?.message || 'Đã dọn sạch bộ nhớ đệm Cache & đồng bộ lại toàn bộ số liệu CSDL.');
+      } else {
+        showNotice(`Không thể dọn cache từ máy chủ (HTTP ${res.status}).`, true);
+      }
+    } catch (err: any) {
+      showNotice(`Lỗi kết nối khi dọn bộ nhớ đệm: ${err?.message || 'admin-service offline'}`, true);
+    } finally {
+      setSavingConfig(false);
+    }
   };
 
   return (
@@ -356,14 +412,24 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
 
           {/* Action Notification Toast inside Admin Overview */}
           {actionNotice && (
-            <div className="bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-bold px-4 py-3 rounded-2xl flex items-center justify-between shadow-xs animate-in fade-in">
+            <div
+              className={`text-xs font-bold px-4 py-3 rounded-2xl flex items-center justify-between shadow-xs animate-in fade-in border ${
+                actionNotice.isError
+                  ? 'bg-rose-50 border-rose-300 text-rose-800'
+                  : 'bg-emerald-50 border-emerald-300 text-emerald-800'
+              }`}
+            >
               <div className="flex items-center gap-2">
-                <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>{actionNotice}</span>
+                <Check className={`w-4 h-4 shrink-0 ${actionNotice.isError ? 'text-rose-600' : 'text-emerald-600'}`} />
+                <span>{actionNotice.text}</span>
               </div>
               <button
+                type="button"
+                data-testid="admin-overview-notice-close-btn"
                 onClick={() => setActionNotice(null)}
-                className="text-emerald-600 hover:text-emerald-900 text-xs font-semibold"
+                className={`text-xs font-semibold ${
+                  actionNotice.isError ? 'text-rose-600 hover:text-rose-900' : 'text-emerald-600 hover:text-emerald-900'
+                }`}
               >
                 Đóng
               </button>
@@ -390,6 +456,8 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
               {/* Quick Actions Shortcuts */}
               <div className="flex items-center gap-2 flex-wrap">
                 <button
+                  type="button"
+                  data-testid="admin-overview-goto-exams-btn"
                   onClick={() => setActiveTab('exams')}
                   className="px-3 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-[#008689] border border-teal-200 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
@@ -397,6 +465,8 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
                   <span>Đề thi &amp; Giáo trình</span>
                 </button>
                 <button
+                  type="button"
+                  data-testid="admin-overview-goto-users-btn"
                   onClick={() => setActiveTab('users')}
                   className="px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
@@ -404,6 +474,8 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
                   <span>Người dùng ({usersList.length})</span>
                 </button>
                 <button
+                  type="button"
+                  data-testid="admin-overview-goto-payments-btn"
                   onClick={() => setActiveTab('payments')}
                   className="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
@@ -428,8 +500,10 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
                 </div>
                 <button
                   type="button"
+                  data-testid="admin-overview-reg-toggle-btn"
+                  disabled={savingConfig}
                   onClick={handleToggleRegistration}
-                  className={`w-full py-1.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                  className={`w-full py-1.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-60 ${
                     allowRegistration
                       ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs'
                       : 'bg-rose-100 text-rose-800 border border-rose-300'
@@ -451,12 +525,14 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
                   </p>
                 </div>
                 <select
+                  data-testid="admin-overview-ai-model-select"
+                  disabled={savingConfig}
                   value={defaultModel}
                   onChange={(e) => handleModelChange(e.target.value)}
-                  className="w-full bg-white border border-slate-200 text-slate-800 text-xs font-bold rounded-xl px-2.5 py-1.5 outline-none focus:border-[#008689] cursor-pointer"
+                  className="w-full bg-white border border-slate-200 text-slate-800 text-xs font-bold rounded-xl px-2.5 py-1.5 outline-none focus:border-[#008689] cursor-pointer disabled:opacity-60"
                 >
                   <option value="gemini-2.5-flash">Gemini 2.5 Flash (Tốc độ cao)</option>
-                  <option value="gemini-1.5-pro">Gemini 1.5 Pro (Độ sâu học thuật)</option>
+                  <option value="gemini-2.5-pro">Gemini 2.5 Pro (Độ sâu học thuật)</option>
                   <option value="claude-3-5-sonnet">Claude 3.5 Sonnet (Nâng cao)</option>
                   <option value="local-ollama">Ollama Qwen2.5 (Máy chủ nội bộ)</option>
                 </select>
@@ -478,8 +554,10 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
                     <button
                       key={mb}
                       type="button"
+                      data-testid={`admin-overview-upload-${mb}-btn`}
+                      disabled={savingConfig}
                       onClick={() => handleUploadLimitChange(mb)}
-                      className={`py-1 rounded-lg text-xs font-bold transition-all ${
+                      className={`py-1 rounded-lg text-xs font-bold transition-all cursor-pointer disabled:opacity-60 ${
                         maxUploadMb === mb
                           ? 'bg-[#008689] text-white shadow-2xs'
                           : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
@@ -504,8 +582,10 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
                 </div>
                 <button
                   type="button"
+                  data-testid="admin-overview-peak-mode-btn"
+                  disabled={savingConfig}
                   onClick={handleTogglePeakMode}
-                  className={`w-full py-1.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                  className={`w-full py-1.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-60 ${
                     peakExamMode
                       ? 'bg-amber-500 hover:bg-amber-600 text-white shadow-2xs animate-pulse'
                       : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
@@ -554,12 +634,17 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
                 </div>
                 <div className="flex items-center gap-2">
                   <button
+                    type="button"
+                    data-testid="admin-overview-clear-cache-btn"
+                    disabled={savingConfig}
                     onClick={handleClearSystemCache}
-                    className="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold transition-colors cursor-pointer"
+                    className="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold transition-colors cursor-pointer disabled:opacity-60"
                   >
                     Dọn dẹp bộ nhớ đệm
                   </button>
                   <button
+                    type="button"
+                    data-testid="admin-overview-pipeline-btn"
                     onClick={() => setActiveTab('pipeline_monitor')}
                     className="px-3 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-[#008689] font-semibold transition-colors cursor-pointer"
                   >

@@ -48,6 +48,12 @@ import {
 import { ScreenId, UserProfile, UserRole } from '../types';
 import { apiClient, API_BASE } from '../services/apiClient';
 import { UserAvatar } from './common/UserAvatar';
+import {
+  fetchPublicSystemConfig,
+  getCachedSystemConfig,
+  SYSTEM_CONFIG_EVENT,
+  SystemOperationalConfig,
+} from '../utils/systemConfig';
 import { useTheme } from '../context/ThemeContext';
 import { ThemeLogoBadge } from './ThemeStickers';
 import { ThemeChibiMascot, ThemeSidebarHeaderCorner } from './ThemeFestiveComponents';
@@ -183,6 +189,23 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const { currentTheme, activeThemeId } = useTheme();
   const activeRole: UserRole = currentUser?.role || 'lecturer';
   const isSystemAdmin = activeRole === 'admin';
+  const [sysConfig, setSysConfig] = useState<SystemOperationalConfig>(() => getCachedSystemConfig());
+
+  useEffect(() => {
+    let active = true;
+    void fetchPublicSystemConfig().then((cfg) => {
+      if (active) setSysConfig(cfg);
+    });
+    const onCfgUpdate = (e: Event) => {
+      const detail = (e as CustomEvent<SystemOperationalConfig>).detail;
+      if (detail) setSysConfig(detail);
+    };
+    window.addEventListener(SYSTEM_CONFIG_EVENT, onCfgUpdate);
+    return () => {
+      active = false;
+      window.removeEventListener(SYSTEM_CONFIG_EVENT, onCfgUpdate);
+    };
+  }, []);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [profileModalTab, setProfileModalTab] = useState<'profile' | 'billing'>('profile');
   const [draftName, setDraftName] = useState('');
@@ -554,10 +577,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
           })
         ) : (
           <>
-            {/* Primary Lecturer Items (Dashboard, Diễn đàn) */}
+            {/* Primary Lecturer Items (Dashboard, Diễn đàn, Q-Group) */}
             {lecturerPrimaryItems.map((item) => {
               const Icon = item.icon;
               const isActive = currentScreen === item.id;
+              const isModuleClosed =
+                (item.id === 'forum' && sysConfig.feature_flags.forum_enabled === false) ||
+                (item.id === 'qgroup' && sysConfig.feature_flags.qgroup_enabled === false);
               return (
                 <button
                   key={item.id}
@@ -566,6 +592,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   className={`w-full group flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-left transition-all duration-200 cursor-pointer ${
                     isActive
                       ? 'bg-[#dff5f4] text-[#007d80] font-bold shadow-2xs'
+                      : isModuleClosed
+                      ? 'text-slate-400 hover:text-slate-600 hover:bg-slate-50 font-medium opacity-75'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50 font-medium'
                   }`}
                 >
@@ -584,11 +612,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     </span>
                   </div>
 
-                  {/* Badge số tin nhắn chưa đọc dẫn đường tới Q-Group (ẩn đi khi đang ở trong trang Q-Group) */}
-                  {item.id === 'qgroup' && unreadQGroupCount > 0 && currentScreen !== 'qgroup' && (
-                    <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-rose-500 text-white shadow-xs animate-pulse shrink-0">
-                      {unreadQGroupCount > 99 ? '99+' : unreadQGroupCount}
+                  {isModuleClosed ? (
+                    <span className="px-1.5 py-0.5 text-[9px] font-bold rounded-full bg-rose-50 text-rose-600 border border-rose-200 shrink-0">
+                      Đóng
                     </span>
+                  ) : (
+                    item.id === 'qgroup' && unreadQGroupCount > 0 && currentScreen !== 'qgroup' && (
+                      <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-rose-500 text-white shadow-xs animate-pulse shrink-0">
+                        {unreadQGroupCount > 99 ? '99+' : unreadQGroupCount}
+                      </span>
+                    )
                   )}
                 </button>
               );

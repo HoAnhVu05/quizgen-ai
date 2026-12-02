@@ -32,6 +32,12 @@ import { ringtoneManager } from './utils/huddleRingtone';
 import { syncGlobalAvatarsFromBackend } from './utils/avatarHelper';
 import { saveUserAvatarSync } from './utils/avatarHelper';
 import {
+  fetchPublicSystemConfig,
+  getCachedSystemConfig,
+  SYSTEM_CONFIG_EVENT,
+  SystemOperationalConfig,
+} from './utils/systemConfig';
+import {
   filterCleanQuestions,
   readLocalUpdatedAt,
   writeLocalUpdatedAt,
@@ -119,6 +125,23 @@ const AppContent: React.FC = () => {
   const [subscriptionInfo, setSubscriptionInfo] = useState<UserSubscriptionInfo | null>(null);
   const [isPricingModalOpen, setIsPricingModalOpen] = useState<boolean>(false);
   const [activePaymentOrder, setActivePaymentOrder] = useState<OrderData | null>(null);
+  const [systemConfig, setSystemConfig] = useState<SystemOperationalConfig>(() => getCachedSystemConfig());
+
+  useEffect(() => {
+    let active = true;
+    void fetchPublicSystemConfig().then((cfg) => {
+      if (active) setSystemConfig(cfg);
+    });
+    const onCfgUpdate = (e: Event) => {
+      const detail = (e as CustomEvent<SystemOperationalConfig>).detail;
+      if (detail) setSystemConfig(detail);
+    };
+    window.addEventListener(SYSTEM_CONFIG_EVENT, onCfgUpdate);
+    return () => {
+      active = false;
+      window.removeEventListener(SYSTEM_CONFIG_EVENT, onCfgUpdate);
+    };
+  }, []);
 
   // ─── Q-Group & Huddle Global Notification State ───────────────────────────
   const [unreadQGroupCount, setUnreadQGroupCount] = useState<number>(0);
@@ -1788,7 +1811,13 @@ const AppContent: React.FC = () => {
         adminTab={adminTab}
         onAdminTabChange={setAdminTab}
         onUpdateProfile={handleUpdateUserProfile}
-        onOpenPricingModal={() => setIsPricingModalOpen(true)}
+        onOpenPricingModal={() => {
+          if (systemConfig.feature_flags.payments_enabled === false && currentUser?.role !== 'admin') {
+            handleShowToast('warning', 'Thanh toán tạm đóng', 'Quản trị viên đã tạm đóng cổng Thanh toán VietQR toàn trường.');
+            return;
+          }
+          setIsPricingModalOpen(true);
+        }}
         isMobileOpen={isMobileMenuOpen}
         onCloseMobile={() => setIsMobileMenuOpen(false)}
         onOpenProfileModal={() => {
@@ -1805,7 +1834,13 @@ const AppContent: React.FC = () => {
           currentUser={currentUser}
           subscriptionInfo={subscriptionInfo}
           unreadQGroupCount={unreadQGroupCount}
-          onOpenPricingModal={() => setIsPricingModalOpen(true)}
+          onOpenPricingModal={() => {
+          if (systemConfig.feature_flags.payments_enabled === false && currentUser?.role !== 'admin') {
+            handleShowToast('warning', 'Thanh toán tạm đóng', 'Quản trị viên đã tạm đóng cổng Thanh toán VietQR toàn trường.');
+            return;
+          }
+          setIsPricingModalOpen(true);
+        }}
           onLogout={handleLogout}
           onNavigate={(screen) => {
             if (screen === 'qgroup') {
@@ -1820,6 +1855,16 @@ const AppContent: React.FC = () => {
           onToggleMobileMenu={() => setIsMobileMenuOpen((prev) => !prev)}
           onOpenProfileModal={() => setIsProfileModalOpen(true)}
         />
+
+        {/* Peak Exam Mode Banner */}
+        {systemConfig.peak_exam_mode && (
+          <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-[11px] font-bold text-amber-800 flex items-center justify-center gap-2 shrink-0">
+            <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+            <span>
+              Chế độ Giờ Cao Điểm Khảo Thí đang kích hoạt — Hệ thống ưu tiên luồng AI Sinh đề &amp; Xuất bản Đề thi.
+            </span>
+          </div>
+        )}
 
         {/* Screen Content Viewport */}
         <div className="flex-1 flex flex-col overflow-hidden relative">
@@ -1846,11 +1891,25 @@ const AppContent: React.FC = () => {
             )}
 
             {currentScreen === 'forum' && (
-              <ForumScreen
-                currentUser={currentUser}
-                onNavigate={setCurrentScreen}
-                onShowToast={handleShowToast}
-              />
+              systemConfig.feature_flags.forum_enabled === false && currentUser?.role !== 'admin' ? (
+                <div className="flex-1 flex items-center justify-center p-8 bg-[#f7f9fb]">
+                  <div className="max-w-md w-full bg-white border border-rose-200 rounded-2xl p-6 text-center space-y-3 shadow-xs">
+                    <div className="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
+                      <Lock className="w-6 h-6" />
+                    </div>
+                    <h3 className="text-base font-bold text-slate-800">Phân hệ Diễn đàn đang tạm đóng</h3>
+                    <p className="text-xs text-slate-500 leading-relaxed">
+                      Quản trị viên đã tạm đóng Diễn đàn học thuật toàn trường. Vui lòng quay lại sau hoặc chuyển sang màn hình khác.
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <ForumScreen
+                  currentUser={currentUser}
+                  onNavigate={setCurrentScreen}
+                  onShowToast={handleShowToast}
+                />
+              )
             )}
 
             {currentScreen === 'upload' && (
@@ -1860,18 +1919,38 @@ const AppContent: React.FC = () => {
                 subscriptionInfo={subscriptionInfo}
                 currentUser={currentUser}
                 initialTab="my"
-                onOpenPricingModal={() => setIsPricingModalOpen(true)}
+                onOpenPricingModal={() => {
+                  if (systemConfig.feature_flags.payments_enabled === false && currentUser?.role !== 'admin') {
+                    handleShowToast('warning', 'Thanh toán tạm đóng', 'Quản trị viên đã tạm đóng cổng Thanh toán VietQR toàn trường.');
+                    return;
+                  }
+                  setIsPricingModalOpen(true);
+                }}
               />
             )}
 
             {currentScreen === 'qgroup' && (
-              <QGroupScreen
-                onNavigate={setCurrentScreen}
-                onShowToast={handleShowToast}
-                subscriptionInfo={subscriptionInfo}
-                currentUser={currentUser}
-                onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
-              />
+              systemConfig.feature_flags.qgroup_enabled === false && currentUser?.role !== 'admin' ? (
+                <div className="flex-1 flex items-center justify-center p-8 bg-[#f7f9fb]">
+                  <div className="max-w-md w-full bg-white border border-rose-200 rounded-2xl p-6 text-center space-y-3 shadow-xs">
+                    <div className="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
+                      <Lock className="w-6 h-6" />
+                    </div>
+                    <h3 className="text-base font-bold text-slate-800">Phân hệ Nhóm Q-Group đang tạm đóng</h3>
+                    <p className="text-xs text-slate-500 leading-relaxed">
+                      Quản trị viên đã tạm đóng tính năng Nhóm cộng tác Q-Group toàn trường. Vui lòng quay lại sau.
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <QGroupScreen
+                  onNavigate={setCurrentScreen}
+                  onShowToast={handleShowToast}
+                  subscriptionInfo={subscriptionInfo}
+                  currentUser={currentUser}
+                  onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
+                />
+              )
             )}
 
             {currentScreen === 'generate' && (
@@ -2088,7 +2167,7 @@ const AppContent: React.FC = () => {
       </ErrorBoundary>
 
       {/* QuizGen Copilot: Trợ lý Khảo thí Học thuật AI (Bong bóng chat thông minh) */}
-      {isAuthenticated && currentScreen !== 'admin_portal' && (
+      {isAuthenticated && currentScreen !== 'admin_portal' && systemConfig.feature_flags.ai_copilot_enabled !== false && (
         <AIChatCopilot
           currentScreen={currentScreen}
           currentUser={currentUser}

@@ -5,6 +5,7 @@ import json
 import random
 import secrets
 import hashlib
+import sqlite3
 import smtplib
 import ssl
 import logging
@@ -264,13 +265,43 @@ def check_user_lock_or_raise(user: UserDB, db: Session):
             detail=f"Tài khoản của bạn đã bị {lock_desc} bởi Quản trị viên.{reason_part}{until_part} Vui lòng liên hệ Ban Quản trị UTH."
         )
 
+def _is_registration_allowed() -> bool:
+    try:
+        admin_db = os.path.abspath(
+            os.path.join(os.path.dirname(__file__), "..", "..", "admin-service", "data", "admin.db")
+        )
+        if not os.path.exists(admin_db):
+            return True
+        conn = sqlite3.connect(f"file:{admin_db}?mode=ro", uri=True, timeout=2.0)
+        try:
+            row = conn.execute(
+                "SELECT value FROM admin_configs WHERE key = ?",
+                ("system_master_config",),
+            ).fetchone()
+            if row and row[0]:
+                cfg = json.loads(row[0])
+                if isinstance(cfg, dict) and isinstance(cfg.get("allow_registration"), bool):
+                    return cfg["allow_registration"]
+        finally:
+            conn.close()
+    except Exception:
+        pass
+    return True
+
+
 @app.post("/register", response_model=LecturerResponse)
 def register(user_in: LecturerCreate, db: Session = Depends(get_db)):
     """
     Đăng ký tài khoản người dùng mới:
+    - Kiểm tra cổng đăng ký tự do từ cấu hình Admin (allow_registration)
     - Nếu đã điền đầy đủ thông tin (Họ tên, Trường, Khoa) -> profile_completed = True
     - Nếu là đăng ký nhanh chỉ có Email/Password -> profile_completed = False (yêu cầu điền tiếp thông tin)
     """
+    if not _is_registration_allowed():
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cổng đăng ký tự do hiện đang tạm khóa bởi Quản trị viên. Vui lòng liên hệ Ban Quản trị để được cấp tài khoản."
+        )
     normalized_email = user_in.email.strip().lower()
     existing = db.execute(select(UserDB).filter_by(email=normalized_email)).scalar_one_or_none()
     if existing:

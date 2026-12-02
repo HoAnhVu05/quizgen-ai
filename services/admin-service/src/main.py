@@ -22,6 +22,7 @@ from .routers import (
     theme_pipelines as tp_router,
     analytics_power as analytics_router,
     power_controls as power_router,
+    system_config as system_config_router,
 )
 
 app = FastAPI(
@@ -156,3 +157,4 @@ app.include_router(mon_router.router)
 app.include_router(tp_router.router)
 app.include_router(analytics_router.router)
 app.include_router(power_router.router)
+app.include_router(system_config_router.router)

@@ -7421,6 +7421,125 @@
       "type": "button",
       "selector": "[data-testid=\"admin-charts-metric-actions-btn\"]",
       "file": "src/components/admin/AdminExecutiveCharts.tsx"
+    },
+    "admin-overview-notice-close-btn": {
+      "zone": "admin.portal",
+      "label": "Đóng thông báo thao tác cài đặt hệ thống",
+      "type": "button",
+      "selector": "[data-testid=\"admin-overview-notice-close-btn\"]",
+      "file": "src/components/admin/AdminOverviewTab.tsx"
+    },
+    "admin-overview-goto-exams-btn": {
+      "zone": "admin.portal",
+      "label": "Mở nhanh tab Đề thi và Giáo trình",
+      "type": "button",
+      "selector": "[data-testid=\"admin-overview-goto-exams-btn\"]",
+      "file": "src/components/admin/AdminOverviewTab.tsx"
+    },
+    "admin-overview-goto-users-btn": {
+      "zone": "admin.portal",
+      "label": "Mở nhanh tab Quản lý Người dùng",
+      "type": "button",
+      "selector": "[data-testid=\"admin-overview-goto-users-btn\"]",
+      "file": "src/components/admin/AdminOverviewTab.tsx"
+    },
+    "admin-overview-goto-payments-btn": {
+      "zone": "admin.portal",
+      "label": "Mở nhanh tab Gói cước và Doanh thu",
+      "type": "button",
+      "selector": "[data-testid=\"admin-overview-goto-payments-btn\"]",
+      "file": "src/components/admin/AdminOverviewTab.tsx"
+    },
+    "admin-overview-reg-toggle-btn": {
+      "zone": "admin.portal",
+      "label": "Bật hoặc tắt cổng đăng ký tài khoản tự do",
+      "type": "button",
+      "selector": "[data-testid=\"admin-overview-reg-toggle-btn\"]",
+      "file": "src/components/admin/AdminOverviewTab.tsx"
+    },
+    "admin-overview-ai-model-select": {
+      "zone": "admin.portal",
+      "label": "Chọn mô hình AI mặc định toàn trường",
+      "type": "select",
+      "selector": "[data-testid=\"admin-overview-ai-model-select\"]",
+      "file": "src/components/admin/AdminOverviewTab.tsx"
+    },
+    "admin-overview-upload-25-btn": {
+      "zone": "admin.portal",
+      "label": "Đặt hạn mức tải giáo trình tối đa 25MB",
+      "type": "button",
+      "selector": "[data-testid=\"admin-overview-upload-25-btn\"]",
+      "file": "src/components/admin/AdminOverviewTab.tsx"
+    },
+    "admin-overview-upload-50-btn": {
+      "zone": "admin.portal",
+      "label": "Đặt hạn mức tải giáo trình tối đa 50MB",
+      "type": "button",
+      "selector": "[data-testid=\"admin-overview-upload-50-btn\"]",
+      "file": "src/components/admin/AdminOverviewTab.tsx"
+    },
+    "admin-overview-upload-100-btn": {
+      "zone": "admin.portal",
+      "label": "Đặt hạn mức tải giáo trình tối đa 100MB",
+      "type": "button",
+      "selector": "[data-testid=\"admin-overview-upload-100-btn\"]",
+      "file": "src/components/admin/AdminOverviewTab.tsx"
+    },
+    "admin-overview-peak-mode-btn": {
+      "zone": "admin.portal",
+      "label": "Bật hoặc tắt chế độ giờ cao điểm khảo thí",
+      "type": "button",
+      "selector": "[data-testid=\"admin-overview-peak-mode-btn\"]",
+      "file": "src/components/admin/AdminOverviewTab.tsx"
+    },
+    "admin-overview-flag-forum_enabled-btn": {
+      "zone": "admin.portal",
+      "label": "Đóng hoặc mở phân hệ Diễn đàn toàn trường",
+      "type": "button",
+      "selector": "[data-testid=\"admin-overview-flag-forum_enabled-btn\"]",
+      "file": "src/components/admin/AdminOverviewTab.tsx"
+    },
+    "admin-overview-flag-qgroup_enabled-btn": {
+      "zone": "admin.portal",
+      "label": "Đóng hoặc mở phân hệ Nhóm Q-Group toàn trường",
+      "type": "button",
+      "selector": "[data-testid=\"admin-overview-flag-qgroup_enabled-btn\"]",
+      "file": "src/components/admin/AdminOverviewTab.tsx"
+    },
+    "admin-overview-flag-payments_enabled-btn": {
+      "zone": "admin.portal",
+      "label": "Đóng hoặc mở phân hệ Thanh toán VietQR toàn trường",
+      "type": "button",
+      "selector": "[data-testid=\"admin-overview-flag-payments_enabled-btn\"]",
+      "file": "src/components/admin/AdminOverviewTab.tsx"
+    },
+    "admin-overview-flag-ai_copilot_enabled-btn": {
+      "zone": "admin.portal",
+      "label": "Đóng hoặc mở phân hệ Quanta AI Copilot toàn trường",
+      "type": "button",
+      "selector": "[data-testid=\"admin-overview-flag-ai_copilot_enabled-btn\"]",
+      "file": "src/components/admin/AdminOverviewTab.tsx"
+    },
+    "admin-overview-flag-qti_export_enabled-btn": {
+      "zone": "admin.portal",
+      "label": "Đóng hoặc mở phân hệ Xuất QTI LMS toàn trường",
+      "type": "button",
+      "selector": "[data-testid=\"admin-overview-flag-qti_export_enabled-btn\"]",
+      "file": "src/components/admin/AdminOverviewTab.tsx"
+    },
+    "admin-overview-clear-cache-btn": {
+      "zone": "admin.portal",
+      "label": "Dọn dẹp bộ nhớ đệm hệ thống",
+      "type": "button",
+      "selector": "[data-testid=\"admin-overview-clear-cache-btn\"]",
+      "file": "src/components/admin/AdminOverviewTab.tsx"
+    },
+    "admin-overview-pipeline-btn": {
+      "zone": "admin.portal",
+      "label": "Mở tab Giám sát tiến trình nền",
+      "type": "button",
+      "selector": "[data-testid=\"admin-overview-pipeline-btn\"]",
+      "file": "src/components/admin/AdminOverviewTab.tsx"
     }
   }
 }

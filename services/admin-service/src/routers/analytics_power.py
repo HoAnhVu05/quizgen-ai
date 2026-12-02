@@ -21,31 +21,6 @@ from ..shared import (
 
 router = APIRouter()
 
-DEFAULT_SYSTEM_CONFIG: Dict[str, Any] = {
-    "allow_registration": True,
-    "default_ai_model": "gemini-2.5-flash",
-    "max_upload_mb": 50,
-    "peak_exam_mode": False,
-    "vat_rate_percent": 8,
-    "feature_flags": {
-        "forum_enabled": True,
-        "qgroup_enabled": True,
-        "payments_enabled": True,
-        "ai_copilot_enabled": True,
-        "qti_export_enabled": True,
-    },
-}
-
-
-class SystemConfigUpdateRequest(BaseModel):
-    allow_registration: Optional[bool] = None
-    default_ai_model: Optional[str] = None
-    max_upload_mb: Optional[int] = None
-    peak_exam_mode: Optional[bool] = None
-    vat_rate_percent: Optional[float] = None
-    feature_flags: Optional[Dict[str, bool]] = None
-    actor_email: Optional[str] = None
-
 
 def _parse_dt(val: Any) -> Optional[datetime]:
     if not val:
@@ -63,61 +38,6 @@ def _parse_dt(val: Any) -> Optional[datetime]:
         return datetime.fromisoformat(s.replace("Z", "+00:00")).replace(tzinfo=None)
     except Exception:
         return None
-
-
-def _load_system_config(db: Session) -> Dict[str, Any]:
-    row = db.execute(select(AdminConfigDB).filter_by(key="system_master_config")).scalar_one_or_none()
-    cfg = json.loads(json.dumps(DEFAULT_SYSTEM_CONFIG))
-    if row and row.value:
-        try:
-            saved = json.loads(row.value)
-            for k, v in saved.items():
-                if k == "feature_flags" and isinstance(v, dict):
-                    cfg["feature_flags"].update(v)
-                else:
-                    cfg[k] = v
-        except Exception:
-            pass
-    return cfg
-
-
-@router.get("/system-config")
-def get_system_config(db: Session = Depends(get_db)):
-    return {"status": "success", "config": _load_system_config(db)}
-
-
-@router.put("/system-config")
-def update_system_config(req: SystemConfigUpdateRequest, db: Session = Depends(get_db)):
-    cfg = _load_system_config(db)
-    changed_keys: List[str] = []
-    for field in ("allow_registration", "default_ai_model", "max_upload_mb", "peak_exam_mode", "vat_rate_percent"):
-        val = getattr(req, field)
-        if val is not None and cfg.get(field) != val:
-            cfg[field] = val
-            changed_keys.append(f"{field}={val}")
-    if req.feature_flags is not None:
-        cfg["feature_flags"].update(req.feature_flags)
-        changed_keys.append("feature_flags")
-
-    row = db.execute(select(AdminConfigDB).filter_by(key="system_master_config")).scalar_one_or_none()
-    if row:
-        row.value = json.dumps(cfg, ensure_ascii=False)
-        row.updated_at = datetime.utcnow()
-    else:
-        db.add(AdminConfigDB(
-            key="system_master_config",
-            value=json.dumps(cfg, ensure_ascii=False),
-            description="Cấu hình vận hành toàn hệ thống QuizGen AI",
-        ))
-    if changed_keys:
-        db.add(AdminAuditLogDB(
-            actor_email=req.actor_email or "quizgen.ai.team@gmail.com",
-            action="ADMIN_UPDATE_SYSTEM_CONFIG",
-            detail=f"Cập nhật cấu hình hệ thống: {', '.join(changed_keys)}",
-            severity="warning" if "allow_registration" in str(changed_keys) or "feature_flags" in changed_keys else "info",
-        ))
-    db.commit()
-    return {"status": "success", "config": cfg}
 
 
 @router.get("/analytics/dashboard-charts")

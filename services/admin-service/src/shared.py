@@ -42,6 +42,12 @@ def set_to_analytics_cache(key: str, data: Any):
             "data": data
         }
 
+def clear_analytics_cache() -> int:
+    with _CACHE_LOCK:
+        cleared = len(_ANALYTICS_CACHE)
+        _ANALYTICS_CACHE.clear()
+        return cleared
+
 def get_auth_connection():
     os.makedirs(os.path.dirname(AUTH_DB_PATH), exist_ok=True)
     conn = sqlite3.connect(AUTH_DB_PATH, timeout=5.0)

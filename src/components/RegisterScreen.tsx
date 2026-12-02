@@ -25,6 +25,12 @@ import { UserProfile, UserRole } from '../types';
 import { useTheme } from '../context/ThemeContext';
 import { ThemeCornerSticker, ThemeLogoBadge, ThemeHangingScrolls } from './ThemeStickers';
 import {
+  fetchPublicSystemConfig,
+  getCachedSystemConfig,
+  SYSTEM_CONFIG_EVENT,
+  SystemOperationalConfig,
+} from '../utils/systemConfig';
+import {
   ACADEMIC_TITLES,
   VIETNAMESE_UNIVERSITIES,
   getFacultiesForUniversity,
@@ -94,6 +100,27 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
   const [isCustomFaculty, setIsCustomFaculty] = useState(false);
   const [customFacultyText, setCustomFacultyText] = useState('');
   const univDropdownRef = useRef<HTMLDivElement>(null);
+  const [allowRegistration, setAllowRegistration] = useState<boolean>(() => {
+    return getCachedSystemConfig().allow_registration;
+  });
+
+  useEffect(() => {
+    let active = true;
+    void fetchPublicSystemConfig().then((cfg) => {
+      if (active) setAllowRegistration(cfg.allow_registration);
+    });
+    const onCfgUpdate = (e: Event) => {
+      const detail = (e as CustomEvent<SystemOperationalConfig>).detail;
+      if (detail && typeof detail.allow_registration === 'boolean') {
+        setAllowRegistration(detail.allow_registration);
+      }
+    };
+    window.addEventListener(SYSTEM_CONFIG_EVENT, onCfgUpdate);
+    return () => {
+      active = false;
+      window.removeEventListener(SYSTEM_CONFIG_EVENT, onCfgUpdate);
+    };
+  }, []);
 
   // Đóng dropdown trường đại học khi click ngoài
   useEffect(() => {
@@ -240,6 +267,12 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!allowRegistration) {
+      setErrors({
+        general: 'Cổng đăng ký tự do hiện đang tạm khóa bởi Quản trị viên. Vui lòng liên hệ Ban Quản trị để được cấp tài khoản.',
+      });
+      return;
+    }
     if (!validate()) return;
 
     if (!agreedToTerms) {
@@ -413,6 +446,18 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
                 Tạo tài khoản mới
               </h2>
             </div>
+
+            {!allowRegistration && (
+              <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-300 text-rose-800 text-xs font-semibold flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 mt-0.5" />
+                <div>
+                  <p className="font-bold">Cổng đăng ký tự do đang TẠM KHÓA</p>
+                  <p className="text-[11px] font-normal text-rose-700 mt-0.5">
+                    Quản trị viên đã đóng tính năng tự đăng ký. Tài khoản mới chỉ được cấp bởi Ban Quản trị hệ thống.
+                  </p>
+                </div>
+              </div>
+            )}
 
             {errors.general && (
               <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-[#da1c2d] text-xs flex items-center gap-2">
@@ -763,7 +808,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
                 id="register-submit-btn"
                 data-testid="register-submit-btn"
                 type="submit"
-                disabled={isLoading || !agreedToTerms || !isPasswordSecure}
+                disabled={!allowRegistration || isLoading || !agreedToTerms || !isPasswordSecure}
                 className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-bold text-sm text-white bg-[#008689] hover:bg-[#006d70] transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isLoading ? (

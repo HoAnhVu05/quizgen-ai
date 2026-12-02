@@ -2,6 +2,12 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { TextbookFile, ScreenId, UserSubscriptionInfo, UserProfile } from '../../types';
 import apiClient from '../../services/apiClient';
 import { normalizeVietnameseLegacyFont } from '../../utils/vietnameseFontUtils';
+import {
+  fetchPublicSystemConfig,
+  getCachedSystemConfig,
+  SYSTEM_CONFIG_EVENT,
+  SystemOperationalConfig,
+} from '../../utils/systemConfig';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api/v1';
 
@@ -94,7 +100,31 @@ export function useTextbookDocuments({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const isEnterprise = subscriptionInfo?.plan_code === 'ENTERPRISE';
   const isPro = subscriptionInfo?.plan_code === 'PRO_MONTH' || subscriptionInfo?.plan_code === 'PRO_YEAR' || isEnterprise;
-  const maxUploadMb = isEnterprise ? 100 : isPro ? 50 : 15;
+  const [sysMaxUploadMb, setSysMaxUploadMb] = useState<number>(() => getCachedSystemConfig().max_upload_mb);
+
+  useEffect(() => {
+    let active = true;
+    void fetchPublicSystemConfig().then((cfg) => {
+      if (active && cfg.max_upload_mb) setSysMaxUploadMb(cfg.max_upload_mb);
+    });
+    const onCfgUpdate = (e: Event) => {
+      const detail = (e as CustomEvent<SystemOperationalConfig>).detail;
+      if (detail?.max_upload_mb) setSysMaxUploadMb(detail.max_upload_mb);
+    };
+    window.addEventListener(SYSTEM_CONFIG_EVENT, onCfgUpdate);
+    return () => {
+      active = false;
+      window.removeEventListener(SYSTEM_CONFIG_EVENT, onCfgUpdate);
+    };
+  }, []);
+
+  const maxUploadMb = [15, 25, 50, 100].includes(sysMaxUploadMb)
+    ? sysMaxUploadMb
+    : isEnterprise
+    ? 100
+    : isPro
+    ? 50
+    : 15;
   const activeDocsCount = textbooks.filter((t) => t.status !== 'error').length;
   const userStorageKey = currentUser?.id ? `quizgen_uploaded_documents_${currentUser.id}` : 'quizgen_uploaded_documents';
 

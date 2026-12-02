@@ -9,6 +9,7 @@ Mô-đun sinh câu hỏi trắc nghiệm Đa phương thức (Multimodal Questio
 
 import json
 import os
+import sqlite3
 import sys
 import time
 import base64
@@ -120,18 +121,55 @@ class QuestionGenerator:
                     print(f"[AI-SERVICE] Model {candidate} test failed: {e}")
                     self.model = None
 
-    def _generate_with_fallback(self, system_instruction: Optional[str] = None, **kwargs):
-        """Tự động luân chuyển Key Pool và chuyển tiếp Model dự phòng khi gặp 429 hoặc lỗi hạn mức"""
+    def _get_configured_default_model(self) -> Optional[str]:
+        try:
+            admin_db = os.path.abspath(
+                os.path.join(os.path.dirname(__file__), "..", "..", "admin-service", "data", "admin.db")
+            )
+            if not os.path.exists(admin_db):
+                return None
+            conn = sqlite3.connect(f"file:{admin_db}?mode=ro", uri=True, timeout=2.0)
+            try:
+                row = conn.execute(
+                    "SELECT value FROM admin_configs WHERE key = ?",
+                    ("system_master_config",),
+                ).fetchone()
+                if row and row[0]:
+                    cfg = json.loads(row[0])
+                    m = cfg.get("default_ai_model") if isinstance(cfg, dict) else None
+                    if isinstance(m, str) and m.strip():
+                        return m.strip()
+            finally:
+                conn.close()
+        except Exception:
+            pass
+        return None
+
+    def _resolve_candidate_models(self) -> List[str]:
+        configured = self._get_configured_default_model() or self.model_name
+        model_map: Dict[str, List[str]] = {
+            "gemini-2.5-flash": ["gemini-2.5-flash", "gemini-2.5-flash-lite"],
+            "gemini-2.5-pro": ["gemini-2.5-pro", "gemini-1.5-pro", "gemini-2.5-flash"],
+            "gemini-1.5-pro": ["gemini-2.5-pro", "gemini-1.5-pro", "gemini-2.5-flash"],
+            "claude-3-5-sonnet": ["gemini-2.5-pro", "gemini-2.5-flash"],
+            "local-ollama": ["gemini-2.5-flash-lite", "gemini-2.5-flash"],
+        }
+        prioritized = model_map.get(configured, [configured])
         candidates = [
+            *prioritized,
             self.model_name,
             "gemini-2.5-flash",
             "gemini-2.5-flash-lite",
             "gemini-flash-latest",
             "gemini-flash-lite-latest",
-            "gemini-2.5-pro"
+            "gemini-2.5-pro",
         ]
         seen = set()
-        unique_candidates = [c for c in candidates if not (c in seen or seen.add(c))]
+        return [c for c in candidates if c and not (c in seen or seen.add(c))]
+
+    def _generate_with_fallback(self, system_instruction: Optional[str] = None, **kwargs):
+        """Tự động luân chuyển Key Pool và chuyển tiếp Model dự phòng khi gặp 429 hoặc lỗi hạn mức"""
+        unique_candidates = self._resolve_candidate_models()
         last_err = None
 
         # Thử qua từng model và từng key trong pool
@@ -166,16 +204,7 @@ class QuestionGenerator:
 
     def _generate_stream_with_fallback(self, system_instruction: Optional[str] = None, **kwargs):
         """Phiên bản streaming của _generate_with_fallback: tự động luân chuyển Key Pool & Model dự phòng."""
-        candidates = [
-            self.model_name,
-            "gemini-2.5-flash",
-            "gemini-2.5-flash-lite",
-            "gemini-flash-latest",
-            "gemini-flash-lite-latest",
-            "gemini-2.5-pro"
-        ]
-        seen = set()
-        unique_candidates = [c for c in candidates if not (c in seen or seen.add(c))]
+        unique_candidates = self._resolve_candidate_models()
         last_err = None
 
         max_key_attempts = max(1, len(self.api_keys))

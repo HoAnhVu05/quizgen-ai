@@ -1,5 +1,7 @@
 import io
+import os
 import json
+import sqlite3
 import uuid
 import random
 from typing import List, Dict, Any, Optional
@@ -1118,10 +1120,40 @@ def export_exam_bundle(req: ExportBundleRequest, db: Session = Depends(get_db)):
         media_type="application/zip",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'}
     )
+def _is_qti_export_enabled() -> bool:
+    try:
+        admin_db = os.path.abspath(
+            os.path.join(os.path.dirname(__file__), "..", "..", "admin-service", "data", "admin.db")
+        )
+        if not os.path.exists(admin_db):
+            return True
+        conn = sqlite3.connect(f"file:{admin_db}?mode=ro", uri=True, timeout=2.0)
+        try:
+            row = conn.execute(
+                "SELECT value FROM admin_configs WHERE key = ?",
+                ("system_master_config",),
+            ).fetchone()
+            if row and row[0]:
+                cfg = json.loads(row[0])
+                flags = cfg.get("feature_flags") if isinstance(cfg, dict) else None
+                if isinstance(flags, dict) and isinstance(flags.get("qti_export_enabled"), bool):
+                    return flags["qti_export_enabled"]
+        finally:
+            conn.close()
+    except Exception:
+        pass
+    return True
+
+
 @app.post("/export/qti")
 @app.post("/exams/export/qti")
 @app.post("/api/v1/exams/export/qti")
 def export_qti(req: ExportQtiRequest, db: Session = Depends(get_db)):
+    if not _is_qti_export_enabled():
+        raise HTTPException(
+            status_code=403,
+            detail="Phân hệ Xuất QTI LMS hiện đang tạm đóng bởi Quản trị viên."
+        )
     questions = _resolve_questions(req.questions, req.selectedQuestionIds, db)
     if not questions:
         raise HTTPException(status_code=400, detail="Danh sách câu hỏi không được rỗng.")
@@ -1236,6 +1268,11 @@ def unified_export(
         )
 
     elif export_fmt == "qti":
+        if not _is_qti_export_enabled():
+            raise HTTPException(
+                status_code=403,
+                detail="Phân hệ Xuất QTI LMS hiện đang tạm đóng bởi Quản trị viên."
+            )
         # Mặc định export QTI trả về gói IMS Content Package ZIP
         zip_bytes = QTIExporter.export_qti21_package_zip(
             title=exam_title,
