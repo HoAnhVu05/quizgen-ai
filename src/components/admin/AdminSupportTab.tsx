@@ -15,6 +15,7 @@ import {
 import { UserProfile } from '../../types';
 import { apiClient, API_BASE } from '../../services/apiClient';
 import { ImageLightboxModal } from '../ImageLightboxModal';
+import { DonutChartCard, HorizontalBarChartCard, VerticalBarChartCard } from './AdminMiniCharts';
 
 export interface AdminSupportTabProps {
   currentUser: UserProfile | null;
@@ -394,6 +395,65 @@ export const AdminSupportTab: React.FC<AdminSupportTabProps> = ({
           </select>
         </div>
       </div>
+
+      {/* Real-Data Support Ticket Analytics Charts */}
+      {(() => {
+        const statusCounts = { OPEN: 0, IN_PROGRESS: 0, RESOLVED: 0, CLOSED: 0 };
+        const priorityCounts = { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0 };
+        const categoryCounts: Record<string, number> = {};
+        for (const t of adminSupportTickets) {
+          const st = String(t.status || 'OPEN').toUpperCase();
+          if (st in statusCounts) (statusCounts as any)[st] += 1;
+          else statusCounts.OPEN += 1;
+
+          const pr = String(t.priority || 'MEDIUM').toUpperCase();
+          if (pr in priorityCounts) (priorityCounts as any)[pr] += 1;
+          else priorityCounts.MEDIUM += 1;
+
+          const cat = t.category || 'Khác';
+          categoryCounts[cat] = (categoryCounts[cat] || 0) + 1;
+        }
+        const catPalette = ['#008689', '#6366f1', '#f59e0b', '#ec4899', '#10b981'];
+        const catBars = Object.entries(categoryCounts)
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 5)
+          .map(([label, value], idx) => ({
+            label,
+            value,
+            color: catPalette[idx % catPalette.length],
+          }));
+        return (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <DonutChartCard
+              title="Trạng Thái Phiếu Hỗ Trợ"
+              subtitle="Số liệu thực tế từ support.db"
+              centerLabel="Tickets"
+              data={[
+                { label: 'Mới mở', value: statusCounts.OPEN, color: '#ef4444' },
+                { label: 'Đang xử lý', value: statusCounts.IN_PROGRESS, color: '#f59e0b' },
+                { label: 'Đã giải quyết', value: statusCounts.RESOLVED, color: '#10b981' },
+                { label: 'Đã đóng', value: statusCounts.CLOSED, color: '#94a3b8' },
+              ]}
+            />
+            <VerticalBarChartCard
+              title="Phân Bổ Mức Độ Ưu Tiên"
+              subtitle="Theo quy chuẩn SLA từng hạng gói"
+              data={[
+                { label: 'Khẩn cấp', value: priorityCounts.CRITICAL, color: '#dc2626' },
+                { label: 'Cao', value: priorityCounts.HIGH, color: '#f97316' },
+                { label: 'Trung bình', value: priorityCounts.MEDIUM, color: '#0ea5e9' },
+                { label: 'Thấp', value: priorityCounts.LOW, color: '#94a3b8' },
+              ]}
+            />
+            <HorizontalBarChartCard
+              title="Phân Loại Danh Mục Sự Cố"
+              subtitle="Nhóm yêu cầu giảng viên gửi nhiều nhất"
+              data={catBars}
+              valueFormatter={(v) => `${v} phiếu`}
+            />
+          </div>
+        );
+      })()}
 
       {/* Split Workspace: Left List & Right Detail Drawer */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">

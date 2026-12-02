@@ -84,6 +84,7 @@ import {
   AdminThemesTab,
   AdminSupportTab,
   AdminUserPermissionsPanel,
+  AdminUserTokenPanel,
   QuickHealthModal,
   QuickThemeModal,
   MicroserviceStatus,
@@ -205,7 +206,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
   // User 360 Inspection State (Nút Con Mắt Xem Toàn Bộ Hoạt Động)
   const [selectedUserDetails, setSelectedUserDetails] = useState<any | null>(null);
   const [isLoadingUserDetails, setIsLoadingUserDetails] = useState(false);
-  const [userDetailsTab, setUserDetailsTab] = useState<'overview' | 'permissions' | 'documents' | 'questions' | 'exams' | 'logins' | 'audits' | 'subscriptions'>('overview');
+  const [userDetailsTab, setUserDetailsTab] = useState<'overview' | 'tokens' | 'permissions' | 'documents' | 'questions' | 'exams' | 'logins' | 'audits' | 'subscriptions'>('overview');
 
   // Lock Account Modal State
   const [showLockModal, setShowLockModal] = useState(false);
@@ -519,7 +520,10 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
   };
 
   // ─── Xử lý Xem Chi Tiết 360° Người Dùng (Nút Con Mắt) ───────────────────
-  const handleViewUserDetails = async (target: UserProfile | string) => {
+  const handleViewUserDetails = async (
+    target: UserProfile | string,
+    initialTab: 'overview' | 'tokens' | 'permissions' | 'documents' | 'questions' | 'exams' | 'logins' | 'audits' | 'subscriptions' = 'overview'
+  ) => {
     const uid = typeof target === 'string' ? target : target.id;
     setIsLoadingUserDetails(true);
     try {
@@ -527,7 +531,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
       if (res.ok) {
         const data = await res.json();
         setSelectedUserDetails(data);
-        setUserDetailsTab('overview');
+        setUserDetailsTab(initialTab);
       } else {
         const err = await res.json().catch(() => ({}));
         onShowToast('error', 'Lỗi tải dữ liệu', err.detail || 'Không thể xem thông tin chi tiết.');
@@ -1635,6 +1639,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                   </span>
                   {[
                     { id: 'subscriptions', label: 'Gói Cước & Thanh Toán', icon: Crown, count: selectedUserDetails.payments?.length ?? 0, highlight: true },
+                    { id: 'tokens', label: 'Quản Lý Token AI', icon: Cpu, count: null, highlight: true },
                     { id: 'overview', label: 'Hồ Sơ Học Thuật', icon: UserCheck, count: null },
                     { id: 'permissions', label: 'Quyền Riêng & Quota', icon: ShieldCheck, count: null },
                     { id: 'documents', label: 'Tài Liệu Giáo Trình', icon: FileText, count: selectedUserDetails.documents.length },
@@ -1682,6 +1687,16 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
 
               {/* Right Column: Spacious Workspace Viewport */}
               <div className="flex-1 bg-white p-6 overflow-y-auto space-y-6">
+              {/* TAB: QUẢN LÝ TOKEN AI THEO GÓI */}
+              {userDetailsTab === 'tokens' && (
+                <AdminUserTokenPanel
+                  userId={selectedUserDetails.user.id}
+                  userEmail={selectedUserDetails.user.email}
+                  actorEmail={currentUser?.email}
+                  onShowToast={onShowToast}
+                />
+              )}
+
               {/* TAB: QUYỀN RIÊNG & HẠN MỨC */}
               {userDetailsTab === 'permissions' && (
                 <AdminUserPermissionsPanel

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Activity,
   Ban,
@@ -19,6 +19,7 @@ import { formatVietnameseDateTime } from '../../utils/dateUtils';
 import { AdminRejectOrderModal } from './AdminRejectOrderModal';
 import { AdminRevenueBreakdown } from './AdminRevenueBreakdown';
 import { AdminFinancePowerPanel } from './AdminFinancePowerPanel';
+import { DonutChartCard, VerticalBarChartCard } from './AdminMiniCharts';
 
 export interface AdminPaymentsTabProps {
   paymentData: PaymentOverviewData | null;
@@ -148,6 +149,70 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
               </p>
             </div>
           </div>
+
+          {/* Real-Data Payment & Subscription Analytics Charts */}
+          {(() => {
+            const orders = paymentData?.orders || [];
+            const revByPlan: Record<string, number> = {};
+            const cntByPlan: Record<string, number> = {};
+            let paidCnt = 0;
+            let pendingCnt = 0;
+            let otherCnt = 0;
+            for (const o of orders) {
+              const code = o.plan_code || 'OTHER';
+              cntByPlan[code] = (cntByPlan[code] || 0) + 1;
+              if (o.status === 'COMPLETED') {
+                paidCnt += 1;
+                revByPlan[code] = (revByPlan[code] || 0) + (o.amount_vnd || 0);
+              } else if (o.status === 'PENDING') {
+                pendingCnt += 1;
+              } else {
+                otherCnt += 1;
+              }
+            }
+            const planColors: Record<string, string> = {
+              PRO_MONTH: '#008689',
+              PRO_YEAR: '#f59e0b',
+              ENTERPRISE: '#6366f1',
+              FREE: '#94a3b8',
+            };
+            const revSlices = Object.entries(revByPlan).map(([k, v]) => ({
+              label: k,
+              value: v,
+              color: planColors[k] || '#0ea5e9',
+            }));
+            const countBars = Object.entries(cntByPlan).map(([k, v]) => ({
+              label: k,
+              value: v,
+              color: planColors[k] || '#0ea5e9',
+            }));
+            return (
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                <DonutChartCard
+                  title="Doanh Thu Thực Theo Gói"
+                  subtitle="Tổng VNĐ các đơn đã thanh toán trong payment.db"
+                  centerLabel="VNĐ"
+                  data={revSlices}
+                  valueFormatter={(v) => `${v.toLocaleString('vi-VN')}đ`}
+                />
+                <DonutChartCard
+                  title="Tỷ Lệ Trạng Thái Đơn Hàng"
+                  subtitle="Thống kê trực tiếp từ danh sách đơn VietQR"
+                  centerLabel="Đơn hàng"
+                  data={[
+                    { label: 'Đã thanh toán', value: paidCnt, color: '#10b981' },
+                    { label: 'Chờ duyệt', value: pendingCnt, color: '#f59e0b' },
+                    { label: 'Hủy / Hết hạn', value: otherCnt, color: '#94a3b8' },
+                  ]}
+                />
+                <VerticalBarChartCard
+                  title="Số Lượng Đơn Theo Gói"
+                  subtitle="Tổng số đơn phát sinh theo từng gói cước"
+                  data={countBars}
+                />
+              </div>
+            );
+          })()}
 
           {/* MB Bank Real Account Config Banner (PayOS VietQR PRO) */}
           <div className="p-4 bg-gradient-to-r from-emerald-500/10 via-teal-500/5 to-white border border-emerald-200 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-4">

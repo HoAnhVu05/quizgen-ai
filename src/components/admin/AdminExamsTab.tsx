@@ -17,6 +17,7 @@ import { ExamComplianceData, AdminExamItem } from './adminTypes';
 import { formatVietnameseDateTime } from '../../utils/dateUtils';
 import { AdminExamPreviewModal } from './AdminExamPreviewModal';
 import { AdminModerationPanel } from './AdminModerationPanel';
+import { DonutChartCard, HorizontalBarChartCard, VerticalBarChartCard } from './AdminMiniCharts';
 import { apiClient } from '../../services/apiClient';
 
 const API_BASE = '/api/v1';
@@ -210,6 +211,59 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
           </p>
         </div>
       </div>
+
+      {/* Real-Data Exam & Bloom Visual Charts */}
+      {(() => {
+        const exams = complianceData?.recentApprovals || [];
+        const byCourse: Record<string, number> = {};
+        for (const ex of exams) {
+          const name = ex.courseName || 'Chưa phân môn';
+          byCourse[name] = (byCourse[name] || 0) + 1;
+        }
+        const palette = ['#008689', '#6366f1', '#f59e0b', '#10b981', '#ec4899', '#0ea5e9'];
+        const courseBars = Object.entries(byCourse)
+          .slice(0, 6)
+          .map(([label, value], i) => ({
+            label: label.length > 14 ? `${label.slice(0, 14)}…` : label,
+            value,
+            color: palette[i % palette.length],
+          }));
+        const variantBars = exams.slice(0, 5).map((ex, i) => ({
+          id: ex.examId,
+          label: ex.title || ex.courseName || ex.examId,
+          sublabel: ex.questionCount ? `(${ex.questionCount} câu)` : undefined,
+          value: ex.variantsCount || 0,
+          color: palette[i % palette.length],
+        }));
+        return (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <DonutChartCard
+              title="Cơ Cấu 4 Cấp Độ Bloom"
+              subtitle="Tỷ lệ câu hỏi thực tế trong ngân hàng đề"
+              centerLabel="Bloom"
+              centerValue="100%"
+              data={[
+                { label: 'Nhận biết (L1)', value: complianceData?.bloomDistribution?.remember ?? 0, color: '#008689' },
+                { label: 'Thông hiểu (L2)', value: complianceData?.bloomDistribution?.understand ?? 0, color: '#10b981' },
+                { label: 'Vận dụng (L3)', value: complianceData?.bloomDistribution?.apply ?? 0, color: '#f59e0b' },
+                { label: 'Phân tích (L4)', value: complianceData?.bloomDistribution?.analyze ?? 0, color: '#da1c2d' },
+              ]}
+              valueFormatter={(v) => `${v}%`}
+            />
+            <VerticalBarChartCard
+              title="Số Bộ Đề Theo Môn Học"
+              subtitle="Thống kê thực tế từ exam.db"
+              data={courseBars}
+            />
+            <HorizontalBarChartCard
+              title="Số Mã Đề Hoán Vị Gần Nhất"
+              subtitle="Số lượng mã đề đã sinh trên mỗi đợt thi"
+              data={variantBars}
+              valueFormatter={(v) => `${v} mã đề`}
+            />
+          </div>
+        );
+      })()}
 
       {/* Real Exams Repository Table */}
       <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs space-y-4 p-5">

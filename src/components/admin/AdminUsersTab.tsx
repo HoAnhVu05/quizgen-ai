@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
+  Cpu,
   Crown,
   Eye,
   Lock,
@@ -27,6 +28,8 @@ import { exportUsersToExcel } from '../../utils/userExcelHelper';
 import apiClient from '../../services/apiClient';
 import { openUserProfile } from '../../utils/userProfileModalHelper';
 import { UserAvatar } from '../common/UserAvatar';
+import { DonutChartCard, HorizontalBarChartCard, VerticalBarChartCard } from './AdminMiniCharts';
+import { AdminSystemTokenSection } from './AdminSystemTokenSection';
 
 export interface AdminUsersTabProps {
   usersList: UserProfile[];
@@ -39,7 +42,10 @@ export interface AdminUsersTabProps {
   handleChangeRole: (user: UserProfile, newRole: UserRole) => void;
   handleDeleteUser: (user: UserProfile) => void;
   handleResetPassword?: (user: UserProfile) => void;
-  handleViewUserDetails: (user: UserProfile) => void;
+  handleViewUserDetails: (
+    user: UserProfile | string,
+    initialTab?: 'overview' | 'tokens' | 'permissions' | 'documents' | 'questions' | 'exams' | 'logins' | 'audits' | 'subscriptions'
+  ) => void;
   onReloadUsers?: () => void;
   onSwitchToRbac?: () => void;
   onShowToast?: (type: 'success' | 'error' | 'warning' | 'info', title: string, message: string) => void;
@@ -61,6 +67,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
   onSwitchToRbac,
   onShowToast,
 }) => {
+  const [usersViewMode, setUsersViewMode] = useState<'list' | 'tokens'>('list');
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<'all' | 'admin' | 'lecturer' | 'head_of_department'>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'locked'>('all');
@@ -283,6 +290,26 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
     }
   };
 
+  const userAnalytics = useMemo(() => {
+    const tierCounts: Record<string, number> = { FREE: 0, PRO_MONTH: 0, PRO_YEAR: 0, ENTERPRISE: 0 };
+    const roleCounts: Record<string, number> = { admin: 0, head_of_department: 0, lecturer: 0 };
+    let activeCnt = 0;
+    let lockedCnt = 0;
+    for (const u of usersList) {
+      const rawTier = String((u as any).planTier || (u as any).plan_tier || 'FREE').toUpperCase();
+      const normTier = rawTier === 'PRO' || rawTier === 'STANDARD' ? 'PRO_MONTH' : rawTier in tierCounts ? rawTier : 'FREE';
+      tierCounts[normTier] = (tierCounts[normTier] || 0) + 1;
+
+      const r = u.role || 'lecturer';
+      if (r in roleCounts) roleCounts[r] += 1;
+      else roleCounts.lecturer += 1;
+
+      if ((u as any).status === 'locked' || (u as any).isActive === false) lockedCnt += 1;
+      else activeCnt += 1;
+    }
+    return { tierCounts, roleCounts, activeCnt, lockedCnt };
+  }, [usersList]);
+
   return (
         <div className="space-y-4">
           {/* Users Header Banner */}
@@ -290,13 +317,34 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
             <div className="space-y-1">
               <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
                 <Users className="w-5 h-5 text-[#008689]" />
-                <span>Quản lý Người dùng &amp; Phân quyền</span>
+                <span>Quản lý Người dùng, Phân quyền &amp; Token AI</span>
               </h3>
               <p className="text-xs text-slate-500 max-w-3xl leading-relaxed">
-                Quản lý danh sách tài khoản ({usersList.length}), cấp gói cước và thiết lập phân quyền vai trò (Admin, Trưởng bộ môn, Giảng viên).
+                Quản lý danh sách tài khoản ({usersList.length}), cấp gói cước, quản lý hạn mức Token theo gói và giám sát tiêu thụ Token toàn hệ thống.
               </p>
             </div>
             <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+              <div className="inline-flex p-1 rounded-xl bg-slate-100 border border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setUsersViewMode('list')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    usersViewMode === 'list' ? 'bg-white text-[#008689] shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Danh sách ({usersList.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setUsersViewMode('tokens')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    usersViewMode === 'tokens' ? 'bg-[#008689] text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Cpu className="w-3.5 h-3.5" />
+                  <span>Token Hệ thống</span>
+                </button>
+              </div>
               {onSwitchToRbac && (
                 <button
                   type="button"
@@ -335,6 +383,47 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                 <span>Thêm Tài Khoản</span>
               </button>
             </div>
+          </div>
+
+          {/* Sub-view: System Token Management */}
+          {usersViewMode === 'tokens' ? (
+            <AdminSystemTokenSection
+              actorEmail={currentUser?.email}
+              onInspectUser={(uid) => handleViewUserDetails(uid, 'tokens')}
+              onShowToast={onShowToast}
+            />
+          ) : (
+          <>
+          {/* Real-data User Distribution Charts */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <DonutChartCard
+              title="Phân Bổ Theo Gói Cước"
+              subtitle="Số tài khoản thực tế theo từng hạng gói"
+              centerLabel="Tài khoản"
+              data={[
+                { label: 'FREE', value: userAnalytics.tierCounts.FREE, color: '#94a3b8' },
+                { label: 'PRO Tháng', value: userAnalytics.tierCounts.PRO_MONTH, color: '#008689' },
+                { label: 'PRO Năm', value: userAnalytics.tierCounts.PRO_YEAR, color: '#f59e0b' },
+                { label: 'ENTERPRISE', value: userAnalytics.tierCounts.ENTERPRISE, color: '#6366f1' },
+              ]}
+            />
+            <HorizontalBarChartCard
+              title="Cơ Cấu Vai Trò Hệ Thống"
+              subtitle="Phân quyền thực tế trong auth.db"
+              data={[
+                { label: 'Giảng viên', value: userAnalytics.roleCounts.lecturer, color: '#008689' },
+                { label: 'Trưởng bộ môn', value: userAnalytics.roleCounts.head_of_department, color: '#6366f1' },
+                { label: 'Quản trị viên (Admin)', value: userAnalytics.roleCounts.admin, color: '#dc2626' },
+              ]}
+            />
+            <VerticalBarChartCard
+              title="Trạng Thái Hoạt Động"
+              subtitle="Tài khoản đang mở vs bị khóa"
+              data={[
+                { label: 'Hoạt động', value: userAnalytics.activeCnt, color: '#10b981' },
+                { label: 'Bị khóa', value: userAnalytics.lockedCnt, color: '#ef4444' },
+              ]}
+            />
           </div>
 
           {/* Bulk Actions Floating Bar */}
@@ -926,6 +1015,8 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                 </div>
               </div>
             </div>
+          )}
+          </>
           )}
         </div>
 
