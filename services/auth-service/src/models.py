@@ -152,6 +152,7 @@ class LecturerCreate(BaseModel):
     university: Optional[str] = ""
     department: Optional[str] = ""
     role: Optional[str] = "lecturer"
+    otp: Optional[str] = ""
 
 
 class UpdateProfileRequest(BaseModel):

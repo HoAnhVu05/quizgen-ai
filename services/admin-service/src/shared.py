@@ -17,6 +17,9 @@ AUTH_DB_PATH = os.path.join(BASE_DIR, "auth-service", "data", "auth.db")
 DOC_DB_PATH = os.path.join(BASE_DIR, "document-service", "data", "documents.db")
 EXAM_DB_PATH = os.path.join(BASE_DIR, "exam-service", "data", "exam.db")
 PAYMENT_DB_PATH = os.path.join(BASE_DIR, "payment-service", "data", "payment.db")
+AI_DB_PATH = os.path.join(BASE_DIR, "ai-service", "data", "ai.db")
+RAG_DB_PATH = os.path.join(BASE_DIR, "rag-service", "data", "rag.db")
+SUPPORT_DB_PATH = os.path.join(BASE_DIR, "support-service", "data", "support.db")
 
 # [SCRUM-99] In-memory TTL Caching Layer cho các tác vụ phân tích nặng
 _ANALYTICS_CACHE: Dict[str, Dict[str, Any]] = {}
@@ -38,6 +41,12 @@ def set_to_analytics_cache(key: str, data: Any):
             "timestamp": time.time(),
             "data": data
         }
+
+def clear_analytics_cache() -> int:
+    with _CACHE_LOCK:
+        cleared = len(_ANALYTICS_CACHE)
+        _ANALYTICS_CACHE.clear()
+        return cleared
 
 def get_auth_connection():
     os.makedirs(os.path.dirname(AUTH_DB_PATH), exist_ok=True)
@@ -66,7 +75,40 @@ def get_payment_connection():
         return conn
     return None
 
+def get_ai_connection():
+    if os.path.exists(AI_DB_PATH):
+        conn = sqlite3.connect(AI_DB_PATH, timeout=5.0)
+        conn.row_factory = sqlite3.Row
+        return conn
+    return None
+
+def get_rag_connection():
+    if os.path.exists(RAG_DB_PATH):
+        conn = sqlite3.connect(RAG_DB_PATH, timeout=5.0)
+        conn.row_factory = sqlite3.Row
+        return conn
+    return None
+
+def get_support_connection():
+    if os.path.exists(SUPPORT_DB_PATH):
+        conn = sqlite3.connect(SUPPORT_DB_PATH, timeout=5.0)
+        conn.row_factory = sqlite3.Row
+        return conn
+    return None
+
 ROOT_ADMIN_EMAIL = "quizgen.ai.team@gmail.com"
+
+SERVICES_CONFIG = [
+    {"name": "API Gateway", "port": 8000, "role": "Cổng định tuyến tập trung & Reverse Proxy", "technology": "FastAPI, Uvicorn"},
+    {"name": "Auth Service", "port": 8001, "role": "Xác thực đa vai trò, Bcrypt & JWT Access/Refresh", "technology": "FastAPI, SQLite, Bcrypt"},
+    {"name": "Document Service", "port": 8002, "role": "Trích xuất giáo trình PDF/DOCX & Lọc nhiễu Noise Filter", "technology": "PyMuPDF, python-docx"},
+    {"name": "RAG Service", "port": 8003, "role": "Vector Search, MMR Diversity Re-rank & SLA Window", "technology": "ChromaDB, all-MiniLM-L6-v2"},
+    {"name": "AI Service", "port": 8004, "role": "Sinh câu hỏi ma trận Bloom, Prompt Engineering (Zero Mock)", "technology": "Google Gemini API"},
+    {"name": "Exam Service", "port": 8005, "role": "Trộn 4 mã đề, Đóng gói xuất Word DOCX / PDF OMR", "technology": "FastAPI, python-docx, ReportLab"},
+    {"name": "Admin Service", "port": 8006, "role": "Quản trị RBAC, Giám sát 9 Services & Khóa/Mở khóa tài khoản", "technology": "FastAPI, SQLite, SQLAlchemy"},
+    {"name": "Payment Service", "port": 8007, "role": "Quản lý Gói cước, Sinh mã VietQR MB Bank & Kích hoạt tự động", "technology": "FastAPI, SQLite, PayOS SDK"},
+    {"name": "Support Service", "port": 8008, "role": "Quản trị Ticket Hỗ trợ, SLA Tracking & Cẩm nang FAQ", "technology": "FastAPI, SQLite WAL"}
+]
 
 # ─── Pydantic Schemas ────────────────────────────────────────────────────────
 class LockUserRequest(BaseModel):

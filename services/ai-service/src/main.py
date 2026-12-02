@@ -10,6 +10,7 @@ if hasattr(sys.stdout, "reconfigure"):
 
 import json
 import re
+import sqlite3
 from uuid import uuid4
 from typing import List, Dict, Any, Optional
 from datetime import datetime, timedelta, timezone
@@ -82,12 +83,37 @@ def startup_db():
     except Exception as e:
         print(f"[AI-SERVICE] DB Startup Warning: {e}")
 
+def _read_system_operational_config() -> Dict[str, Any]:
+    try:
+        admin_db = os.path.abspath(
+            os.path.join(os.path.dirname(__file__), "..", "..", "admin-service", "data", "admin.db")
+        )
+        if not os.path.exists(admin_db):
+            return {}
+        conn = sqlite3.connect(f"file:{admin_db}?mode=ro", uri=True, timeout=2.0)
+        try:
+            row = conn.execute(
+                "SELECT value FROM admin_configs WHERE key = ?",
+                ("system_master_config",),
+            ).fetchone()
+            if row and row[0]:
+                data = json.loads(row[0])
+                return data if isinstance(data, dict) else {}
+        finally:
+            conn.close()
+    except Exception:
+        pass
+    return {}
+
+
 @app.get("/health")
 def health():
+    sys_cfg = _read_system_operational_config()
     return {
         "status": "healthy",
         "service": "ai-service",
-        "llm_engine": getattr(generator, "model_name", "gemini-2.5-flash"),
+        "llm_engine": sys_cfg.get("default_ai_model") or getattr(generator, "model_name", "gemini-2.5-flash"),
+        "peak_exam_mode": bool(sys_cfg.get("peak_exam_mode", False)),
         "has_api_key": bool(os.getenv("GEMINI_API_KEY"))
     }
 
@@ -106,8 +132,11 @@ async def generate_questions(
     # Dùng user_id từ JWT nếu có, hỗ trợ fallback 'lec-001' khi Frontend đang phát triển cục bộ
     effective_user_id = user_id or "lec-001"
 
-    # Kiểm tra Rate Limit qua Redis (Section 5 Spec)
-    rate_limit_max = int(os.getenv("AI_RATE_LIMIT_PER_MINUTE", "10"))
+    # Kiểm tra Rate Limit qua Redis (ưu tiên gấp đôi lưu lượng khi Chế độ Giờ cao điểm bật)
+    sys_cfg = _read_system_operational_config()
+    peak_mode = bool(sys_cfg.get("peak_exam_mode", False))
+    base_rate = int(os.getenv("AI_RATE_LIMIT_PER_MINUTE", "10"))
+    rate_limit_max = base_rate * 2 if peak_mode else base_rate
     allowed, remaining = cache.check_ai_rate_limit(user_id=effective_user_id, limit=rate_limit_max, window_seconds=60)
     if not allowed:
         raise HTTPException(
@@ -655,6 +684,13 @@ async def chat_copilot_endpoint(
     db: Session = Depends(get_db),
 ):
     """API QuizGen Copilot: Trợ lý hội thoại học thuật AI (Multi-turn, Multimodal, Dynamic Memory, Structured Actions)"""
+    sys_cfg = _read_system_operational_config()
+    flags = sys_cfg.get("feature_flags") or {}
+    if flags.get("ai_copilot_enabled") is False:
+        raise HTTPException(
+            status_code=403,
+            detail="Phân hệ Quanta AI Copilot hiện đang tạm đóng bởi Quản trị viên."
+        )
     message = str(req.get("message") or "").strip()
     attachments = req.get("attachments") or []
     if not message and not attachments:
@@ -701,6 +737,13 @@ async def chat_copilot_stream_endpoint(
     db: Session = Depends(get_db),
 ):
     """API Streaming SSE cho QuizGen Copilot: Trả lời theo từng token thời gian thực."""
+    sys_cfg = _read_system_operational_config()
+    flags = sys_cfg.get("feature_flags") or {}
+    if flags.get("ai_copilot_enabled") is False:
+        raise HTTPException(
+            status_code=403,
+            detail="Phân hệ Quanta AI Copilot hiện đang tạm đóng bởi Quản trị viên."
+        )
     message = str(req.get("message") or "").strip()
     attachments = req.get("attachments") or []
     if not message and not attachments:

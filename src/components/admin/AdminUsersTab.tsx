@@ -116,6 +116,21 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
         current_refresh_token: localStorage.getItem('quizgen_refresh_token') || undefined,
       });
 
+      // Xoá cache override mật khẩu cũ trong localStorage (nếu có) để đồng bộ tuyệt đối với auth.db
+      try {
+        const rawOverrides = localStorage.getItem('quizgen_password_overrides');
+        if (rawOverrides && payload.userEmail) {
+          const parsed = JSON.parse(rawOverrides);
+          const lowerEmail = payload.userEmail.toLowerCase();
+          if (parsed && typeof parsed === 'object' && lowerEmail in parsed) {
+            delete parsed[lowerEmail];
+            localStorage.setItem('quizgen_password_overrides', JSON.stringify(parsed));
+          }
+        }
+      } catch {
+        // ignore localStorage cleanup errors
+      }
+
       const isSelf =
         currentUser &&
         (currentUser.id === payload.userId ||

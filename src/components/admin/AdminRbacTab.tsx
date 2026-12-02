@@ -1,11 +1,14 @@
-import React from 'react';
-import { Check, Layers, X, ArrowLeft } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Check, Layers, X, ArrowLeft, ShieldCheck, Save, Loader2 } from 'lucide-react';
+import apiClient, { API_BASE } from '../../services/apiClient';
 
 export interface AdminRbacTabProps {
   lecCount: number;
   hodCount: number;
   adminCount: number;
   onBackToUsers?: () => void;
+  actorEmail?: string;
+  onShowToast?: (type: 'success' | 'error' | 'warning' | 'info', title: string, message: string) => void;
 }
 
 export const AdminRbacTab: React.FC<AdminRbacTabProps> = ({
@@ -13,7 +16,66 @@ export const AdminRbacTab: React.FC<AdminRbacTabProps> = ({
   hodCount,
   adminCount,
   onBackToUsers,
+  actorEmail,
+  onShowToast,
 }) => {
+  const [catalog, setCatalog] = useState<Array<{ key: string; label: string; category: string }>>([]);
+  const [matrix, setMatrix] = useState<Record<string, Record<string, boolean>>>({});
+  const [loadingMatrix, setLoadingMatrix] = useState(true);
+  const [savingMatrix, setSavingMatrix] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    const loadMatrix = async () => {
+      setLoadingMatrix(true);
+      try {
+        const res = await apiClient.fetch(`${API_BASE}/admin/rbac/matrix`);
+        if (res.ok && mounted) {
+          const data = await res.json();
+          setCatalog(data.catalog || []);
+          setMatrix(data.matrix || {});
+        }
+      } finally {
+        if (mounted) setLoadingMatrix(false);
+      }
+    };
+    loadMatrix();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const toggleRolePerm = (role: 'lecturer' | 'head_of_department', key: string) => {
+    setMatrix((prev) => ({
+      ...prev,
+      [role]: {
+        ...(prev[role] || {}),
+        [key]: !prev?.[role]?.[key],
+      },
+    }));
+  };
+
+  const handleSaveMatrix = async () => {
+    setSavingMatrix(true);
+    try {
+      const res = await apiClient.fetch(`${API_BASE}/admin/rbac/matrix`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          matrix,
+          actor_email: actorEmail || 'quizgen.ai.team@gmail.com',
+        }),
+      });
+      if (res.ok) {
+        onShowToast?.('success', 'Đã lưu Ma trận Quyền', 'Cấu hình phân quyền chi tiết đã được đồng bộ vào admin.db.');
+      } else {
+        onShowToast?.('error', 'Lỗi lưu RBAC', 'Không thể cập nhật ma trận phân quyền.');
+      }
+    } finally {
+      setSavingMatrix(false);
+    }
+  };
+
   return (
         <div className="space-y-5">
           <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -155,6 +217,101 @@ export const AdminRbacTab: React.FC<AdminRbacTabProps> = ({
                 </li>
               </ul>
             </div>
+          </div>
+
+          {/* Interactive Granular RBAC Matrix */}
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+              <div>
+                <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-[#008689]" />
+                  <span>Cấu hình Chi tiết Quyền theo Vai trò (Live RBAC Matrix)</span>
+                </h4>
+                <p className="text-xs text-slate-500">
+                  Bật/tắt từng quyền cụ thể cho Giảng viên và Trưởng bộ môn, lưu trực tiếp vào hệ thống.
+                </p>
+              </div>
+              <button
+                type="button"
+                data-testid="admin-rbac-save-matrix-btn"
+                onClick={handleSaveMatrix}
+                disabled={savingMatrix || loadingMatrix}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#008689] hover:bg-teal-800 text-white text-xs font-bold shadow-xs cursor-pointer disabled:opacity-50"
+              >
+                {savingMatrix ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                <span>Lưu Ma trận Quyền</span>
+              </button>
+            </div>
+
+            {loadingMatrix ? (
+              <div className="py-8 flex items-center justify-center gap-2 text-xs text-slate-500">
+                <Loader2 className="w-4 h-4 animate-spin text-[#008689]" />
+                <span>Đang tải ma trận phân quyền...</span>
+              </div>
+            ) : (
+              <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 text-[11px] font-bold text-slate-600 uppercase border-b border-slate-200">
+                    <tr>
+                      <th className="py-2.5 px-4">Quyền hạn chức năng</th>
+                      <th className="py-2.5 px-4">Phân hệ</th>
+                      <th className="py-2.5 px-4 text-center">Giảng viên</th>
+                      <th className="py-2.5 px-4 text-center">Trưởng bộ môn</th>
+                      <th className="py-2.5 px-4 text-center">Admin</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {catalog.map((perm) => {
+                      const lecOn = !!matrix?.lecturer?.[perm.key];
+                      const hodOn = !!matrix?.head_of_department?.[perm.key];
+                      return (
+                        <tr key={perm.key} className="hover:bg-slate-50">
+                          <td className="py-2.5 px-4 font-semibold text-slate-800">{perm.label}</td>
+                          <td className="py-2.5 px-4">
+                            <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-bold">
+                              {perm.category}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-4 text-center">
+                            <button
+                              type="button"
+                              data-testid={`admin-rbac-lec-${perm.key}-btn`}
+                              onClick={() => toggleRolePerm('lecturer', perm.key)}
+                              className={`px-3 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition-all ${
+                                lecOn
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                  : 'bg-slate-100 text-slate-500 border-slate-200'
+                              }`}
+                            >
+                              {lecOn ? 'Cho phép' : 'Tắt'}
+                            </button>
+                          </td>
+                          <td className="py-2.5 px-4 text-center">
+                            <button
+                              type="button"
+                              data-testid={`admin-rbac-hod-${perm.key}-btn`}
+                              onClick={() => toggleRolePerm('head_of_department', perm.key)}
+                              className={`px-3 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition-all ${
+                                hodOn
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                  : 'bg-slate-100 text-slate-500 border-slate-200'
+                              }`}
+                            >
+                              {hodOn ? 'Cho phép' : 'Tắt'}
+                            </button>
+                          </td>
+                          <td className="py-2.5 px-4 text-center">
+                            <span className="px-2.5 py-1 rounded-lg bg-rose-50 text-[#da1c2d] border border-rose-200 text-[11px] font-bold">
+                              Toàn quyền
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </div>
 

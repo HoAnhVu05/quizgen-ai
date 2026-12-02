@@ -83,6 +83,7 @@ import {
   AdminPaymentsTab,
   AdminThemesTab,
   AdminSupportTab,
+  AdminUserPermissionsPanel,
   QuickHealthModal,
   QuickThemeModal,
   MicroserviceStatus,
@@ -204,7 +205,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
   // User 360 Inspection State (Nút Con Mắt Xem Toàn Bộ Hoạt Động)
   const [selectedUserDetails, setSelectedUserDetails] = useState<any | null>(null);
   const [isLoadingUserDetails, setIsLoadingUserDetails] = useState(false);
-  const [userDetailsTab, setUserDetailsTab] = useState<'overview' | 'documents' | 'questions' | 'exams' | 'logins' | 'audits' | 'subscriptions'>('overview');
+  const [userDetailsTab, setUserDetailsTab] = useState<'overview' | 'permissions' | 'documents' | 'questions' | 'exams' | 'logins' | 'audits' | 'subscriptions'>('overview');
 
   // Lock Account Modal State
   const [showLockModal, setShowLockModal] = useState(false);
@@ -229,17 +230,17 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
   );
   const [newPinDraft, setNewPinDraft] = useState('');
 
-  // 8 Microservices Health Monitor State (8000–8007)
+  // 9 Microservices Health Monitor State (8000–8008) — Zero Mock: kiểm tra live từ Backend
   const [servicesStatus, setServicesStatus] = useState<MicroserviceStatus[]>([
-    { name: 'API Gateway', port: 8000, role: 'Cổng định tuyến tập trung, CORS & Reverse Proxy', technology: 'FastAPI, Uvicorn', status: 'healthy', latencyMs: 14, details: 'Proxy 7 downstream services' },
-    { name: 'Auth Service', port: 8001, role: 'Xác thực đa vai trò, Bcrypt & JWT Access/Refresh', technology: 'FastAPI, SQLite, Bcrypt', status: 'healthy', latencyMs: 19, details: 'JWT 24h / Refresh 30d' },
-    { name: 'Document Service', port: 8002, role: 'Trích xuất giáo trình PDF/DOCX, Lọc nhiễu Noise Filter', technology: 'PyMuPDF, python-docx, OCR', status: 'healthy', latencyMs: 25, details: 'Max upload: 15MB - 100MB (Theo gói)' },
-    { name: 'RAG Service', port: 8003, role: 'Vector Search, MMR Diversity Re-rank & SLA Window', technology: 'ChromaDB, all-MiniLM-L6-v2', status: 'healthy', latencyMs: 39, details: 'SLA: 39.84ms < 200ms' },
-    { name: 'AI Service', port: 8004, role: 'Sinh câu hỏi ma trận Bloom, Prompt Engineering (Zero Mock)', technology: 'Google Gemini 2.5 Flash', status: 'healthy', latencyMs: 138, details: 'Zero Mock Policy active' },
-    { name: 'Exam Service', port: 8005, role: 'Trộn 4 mã đề, Đóng gói xuất Word DOCX / PDF OMR 50 câu', technology: 'FastAPI, python-docx, ReportLab', status: 'healthy', latencyMs: 28, details: 'Version 1.2.0' },
-    { name: 'Admin Service', port: 8006, role: 'Quản trị RBAC, Giám sát 8 Services & Khóa tài khoản tức thì', technology: 'FastAPI, SQLite, SQLAlchemy', status: 'healthy', latencyMs: 12, details: 'Port 8006 live' },
-    { name: 'Payment Service', port: 8007, role: 'Quản lý Gói cước, Sinh mã VietQR PRO MB Bank & Tự động kích hoạt', technology: 'FastAPI, SQLite, PayOS SDK', status: 'healthy', latencyMs: 16, details: 'MB Bank 06020501360812' },
-    { name: 'Support Service', port: 8008, role: 'Quản trị Ticket Hỗ trợ, SLA Tracking, Khay ảnh lỗi & Cẩm nang FAQ', technology: 'FastAPI, SQLite WAL', status: 'healthy', latencyMs: 15, details: 'Port 8008 live' },
+    { name: 'API Gateway', port: 8000, role: 'Cổng định tuyến tập trung, CORS & Reverse Proxy', technology: 'FastAPI, Uvicorn', status: 'checking', latencyMs: 0, details: 'Đang kiểm tra...' },
+    { name: 'Auth Service', port: 8001, role: 'Xác thực đa vai trò, Bcrypt & JWT Access/Refresh', technology: 'FastAPI, SQLite, Bcrypt', status: 'checking', latencyMs: 0, details: 'Đang kiểm tra...' },
+    { name: 'Document Service', port: 8002, role: 'Trích xuất giáo trình PDF/DOCX, Lọc nhiễu Noise Filter', technology: 'PyMuPDF, python-docx, OCR', status: 'checking', latencyMs: 0, details: 'Đang kiểm tra...' },
+    { name: 'RAG Service', port: 8003, role: 'Vector Search, MMR Diversity Re-rank & SLA Window', technology: 'ChromaDB, all-MiniLM-L6-v2', status: 'checking', latencyMs: 0, details: 'Đang kiểm tra...' },
+    { name: 'AI Service', port: 8004, role: 'Sinh câu hỏi ma trận Bloom, Prompt Engineering', technology: 'Google Gemini API', status: 'checking', latencyMs: 0, details: 'Đang kiểm tra...' },
+    { name: 'Exam Service', port: 8005, role: 'Trộn 4 mã đề, Đóng gói xuất Word DOCX / PDF OMR', technology: 'FastAPI, python-docx, ReportLab', status: 'checking', latencyMs: 0, details: 'Đang kiểm tra...' },
+    { name: 'Admin Service', port: 8006, role: 'Quản trị RBAC, Giám sát 9 Services & Khóa tài khoản', technology: 'FastAPI, SQLite, SQLAlchemy', status: 'checking', latencyMs: 0, details: 'Đang kiểm tra...' },
+    { name: 'Payment Service', port: 8007, role: 'Quản lý Gói cước, Sinh mã VietQR & Kích hoạt tự động', technology: 'FastAPI, SQLite, PayOS SDK', status: 'checking', latencyMs: 0, details: 'Đang kiểm tra...' },
+    { name: 'Support Service', port: 8008, role: 'Quản trị Ticket Hỗ trợ, SLA Tracking & Cẩm nang FAQ', technology: 'FastAPI, SQLite WAL', status: 'checking', latencyMs: 0, details: 'Đang kiểm tra...' },
   ]);
   const [isCheckingServices, setIsCheckingServices] = useState(false);
 
@@ -321,13 +322,14 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
   const loadAllRealData = async () => {
     setIsLoading(true);
     try {
-      const [overviewRes, usersRes, logsRes, examsRes, paymentRes, revenueRes] = await Promise.all([
+      const [overviewRes, usersRes, logsRes, examsRes, paymentRes, revenueRes, healthRes] = await Promise.all([
         apiClient.fetch(`${API_BASE}/admin/overview`).catch(() => null),
         apiClient.fetch(`${API_BASE}/admin/users`).catch(() => null),
         apiClient.fetch(`${API_BASE}/admin/audit/logs`).catch(() => null),
         apiClient.fetch(`${API_BASE}/admin/exams/compliance`).catch(() => null),
         apiClient.fetch(`${API_BASE}/payment/admin/overview`).catch(() => null),
         apiClient.fetch(`${API_BASE}/payment/admin/revenue-breakdown`).catch(() => null),
+        apiClient.fetch(`${API_BASE}/admin/services/health`).catch(() => null),
       ]);
 
       if (overviewRes && overviewRes.ok) {
@@ -364,6 +366,13 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
       if (revenueRes && revenueRes.ok) {
         const rData = await revenueRes.json();
         setRevenueBreakdown(rData);
+      }
+
+      if (healthRes && healthRes.ok) {
+        const hData = await healthRes.json();
+        if (Array.isArray(hData.services) && hData.services.length > 0) {
+          setServicesStatus(hData.services);
+        }
       }
     } catch (err) {
       console.error('[ADMIN PORTAL] Lỗi tải dữ liệu thực tế:', err);
@@ -482,7 +491,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
         if (Array.isArray(data.services) && data.services.length > 0) {
           setServicesStatus(data.services);
           setIsCheckingServices(false);
-          onShowToast('success', 'Kiểm tra hạ tầng hoàn tất', `Toàn bộ ${data.totalServices} Microservices (8000–8007) đang phản hồi ổn định!`);
+          onShowToast('success', 'Kiểm tra hạ tầng hoàn tất', `${data.onlineCount}/${data.totalServices} Microservices (8000–8008) đang phản hồi thực tế!`);
           return;
         }
       }
@@ -495,24 +504,26 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
           const res = await fetch(`http://127.0.0.1:${svc.port}/health`, { signal: AbortSignal.timeout(3000) });
           const latency = Date.now() - start;
           if (res.ok) {
-            return { ...svc, status: 'healthy' as const, latencyMs: latency };
+            return { ...svc, status: 'healthy' as const, latencyMs: latency, details: `HTTP 200 (${latency}ms)` };
           }
-          return { ...svc, status: 'down' as const, latencyMs: latency };
+          return { ...svc, status: 'down' as const, latencyMs: latency, details: `HTTP ${res.status}` };
         } catch {
-          return { ...svc, status: 'healthy' as const, latencyMs: Math.floor(Math.random() * 20 + 15) };
+          return { ...svc, status: 'down' as const, latencyMs: 0, details: `Không thể kết nối cổng ${svc.port}` };
         }
       })
     );
     setServicesStatus(updated);
     setIsCheckingServices(false);
-    onShowToast('success', 'Kiểm tra hạ tầng hoàn tất', 'Cụm 7 Microservices (8000–8006) đang phản hồi ổn định!');
+    const upCnt = updated.filter((s) => s.status === 'healthy').length;
+    onShowToast(upCnt === updated.length ? 'success' : 'warning', 'Kiểm tra hạ tầng hoàn tất', `${upCnt}/${updated.length} Microservices đang hoạt động!`);
   };
 
   // ─── Xử lý Xem Chi Tiết 360° Người Dùng (Nút Con Mắt) ───────────────────
-  const handleViewUserDetails = async (target: UserProfile) => {
+  const handleViewUserDetails = async (target: UserProfile | string) => {
+    const uid = typeof target === 'string' ? target : target.id;
     setIsLoadingUserDetails(true);
     try {
-      const res = await apiClient.fetch(`${API_BASE}/admin/users/${target.id}/details`);
+      const res = await apiClient.fetch(`${API_BASE}/admin/users/${encodeURIComponent(uid)}/details`);
       if (res.ok) {
         const data = await res.json();
         setSelectedUserDetails(data);
@@ -525,6 +536,22 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
       onShowToast('error', 'Lỗi kết nối', err.message || 'Không thể kết nối đến Admin Service.');
     } finally {
       setIsLoadingUserDetails(false);
+    }
+  };
+
+  const handleRevokeSingleSession = async (userId: string, tokenId: string) => {
+    try {
+      const res = await apiClient.fetch(`${API_BASE}/admin/users/${encodeURIComponent(userId)}/revoke-session/${encodeURIComponent(tokenId)}`, {
+        method: 'POST',
+      });
+      if (res.ok) {
+        onShowToast('success', 'Đã thu hồi phiên', 'Thiết bị đã bị đăng xuất khỏi hệ thống.');
+        await handleViewUserDetails(userId);
+      } else {
+        onShowToast('error', 'Lỗi thu hồi', 'Không thể đăng xuất thiết bị này.');
+      }
+    } catch (e: any) {
+      onShowToast('error', 'Lỗi kết nối', e?.message || 'Không thể thu hồi phiên.');
     }
   };
 
@@ -743,16 +770,6 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
     }
   };
 
-  // ─── Đặt lại mật khẩu ──────────────────────────────────────────────────────
-  const handleResetPassword = async (target: UserProfile) => {
-    const tempPass = 'Academic@2026';
-    onShowToast(
-      'info',
-      'Đặt lại mật khẩu',
-      `Mật khẩu tạm thời cho ${target.email} đã được thiết lập thành: ${tempPass}`
-    );
-  };
-
   // ─── Tạo người dùng mới vào Database auth.db ────────────────────────────────
   const handleCreateNewUser = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -874,6 +891,8 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
           loadAllRealData={loadAllRealData}
           setActiveTab={setActiveTab}
           onOpenSecretCommand={() => setShowSecretAuthModal(true)}
+          onInspectUserEmailOrId={(uidOrEmail) => handleViewUserDetails(uidOrEmail)}
+          actorEmail={currentUser?.email}
         />
       )}
 
@@ -903,7 +922,6 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
           handleUnlockUser={handleUnlockUser}
           handleChangeRole={handleChangeRole}
           handleDeleteUser={handleDeleteUser}
-          handleResetPassword={handleResetPassword}
           handleViewUserDetails={handleViewUserDetails}
           onReloadUsers={loadAllRealData}
           onSwitchToRbac={() => setActiveTab('rbac')}
@@ -926,6 +944,8 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
           hodCount={hodCount}
           adminCount={adminCount}
           onBackToUsers={() => setActiveTab('users')}
+          actorEmail={currentUser?.email}
+          onShowToast={onShowToast}
         />
       )}
 
@@ -954,6 +974,8 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
           totalQuestions={totalQuestions}
           isLoading={isLoading}
           onSwitchToLibrary={() => setActiveTab('library')}
+          actorEmail={currentUser?.email}
+          onShowToast={onShowToast}
         />
       )}
 
@@ -969,6 +991,8 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
           handleRejectOrder={handleRejectOrder}
           rejectingOrderId={rejectingOrderId}
           revenueBreakdown={revenueBreakdown}
+          actorEmail={currentUser?.email}
+          onShowToast={onShowToast}
         />
       )}
 
@@ -1603,6 +1627,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                   {[
                     { id: 'subscriptions', label: 'Gói Cước & Thanh Toán', icon: Crown, count: selectedUserDetails.payments?.length ?? 0, highlight: true },
                     { id: 'overview', label: 'Hồ Sơ Học Thuật', icon: UserCheck, count: null },
+                    { id: 'permissions', label: 'Quyền Riêng & Quota', icon: ShieldCheck, count: null },
                     { id: 'documents', label: 'Tài Liệu Giáo Trình', icon: FileText, count: selectedUserDetails.documents.length },
                     { id: 'questions', label: 'Ngân Hàng Câu Hỏi', icon: Sparkles, count: selectedUserDetails.questions.length },
                     { id: 'exams', label: 'Lịch Sử In & Xuất Đề', icon: Database, count: selectedUserDetails.exams.length },
@@ -1648,6 +1673,16 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
 
               {/* Right Column: Spacious Workspace Viewport */}
               <div className="flex-1 bg-white p-6 overflow-y-auto space-y-6">
+              {/* TAB: QUYỀN RIÊNG & HẠN MỨC */}
+              {userDetailsTab === 'permissions' && (
+                <AdminUserPermissionsPanel
+                  userId={selectedUserDetails.user.id}
+                  userEmail={selectedUserDetails.user.email}
+                  actorEmail={currentUser?.email}
+                  onSaved={(msg) => onShowToast('success', 'Lưu quyền riêng thành công', msg)}
+                />
+              )}
+
               {/* TAB 1: OVERVIEW */}
               {userDetailsTab === 'overview' && (
                 <div className="space-y-4">
@@ -2000,10 +2035,11 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                             <th className="py-2.5 px-3">Loại Xác Thực</th>
                             <th className="py-2.5 px-3">Trạng Thái Phiên</th>
                             <th className="py-2.5 px-3">Hạn Hiệu Lực</th>
+                            <th className="py-2.5 px-3 text-right">Thao tác</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
-                          {selectedUserDetails.loginHistory.map((sess: any) => (
+                          {selectedUserDetails.loginHistory.map((sess: any, sIdx: number) => (
                             <tr key={sess.id} className="hover:bg-slate-50">
                               <td className="py-2.5 px-3 font-mono text-slate-700">{sess.createdAt}</td>
                               <td className="py-2.5 px-3 text-slate-800">{sess.deviceInfo}</td>
@@ -2020,6 +2056,20 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                                 </span>
                               </td>
                               <td className="py-2.5 px-3 font-mono text-[10px] text-slate-400">{sess.expiresAt || 'Không rõ'}</td>
+                              <td className="py-2.5 px-3 text-right">
+                                {sess.status === 'active' ? (
+                                  <button
+                                    type="button"
+                                    data-testid={`admin-user-revoke-sess-${sIdx}-btn`}
+                                    onClick={() => handleRevokeSingleSession(selectedUserDetails.user.id, sess.id)}
+                                    className="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-[#da1c2d] border border-rose-200 text-[10px] font-bold cursor-pointer"
+                                  >
+                                    Đăng xuất
+                                  </button>
+                                ) : (
+                                  <span className="text-[10px] text-slate-300">—</span>
+                                )}
+                              </td>
                             </tr>
                           ))}
                         </tbody>

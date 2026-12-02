@@ -384,13 +384,39 @@ def process_document_pipeline(
         pipeline_semaphore.release()
 
 
+def _get_system_max_upload_mb() -> Optional[int]:
+    try:
+        admin_db = os.path.abspath(
+            os.path.join(os.path.dirname(__file__), "..", "..", "admin-service", "data", "admin.db")
+        )
+        if not os.path.exists(admin_db):
+            return None
+        conn = sqlite3.connect(f"file:{admin_db}?mode=ro", uri=True, timeout=2.0)
+        try:
+            row = conn.execute(
+                "SELECT value FROM admin_configs WHERE key = ?",
+                ("system_master_config",),
+            ).fetchone()
+            if row and row[0]:
+                cfg = json.loads(row[0])
+                mb = cfg.get("max_upload_mb") if isinstance(cfg, dict) else None
+                if mb is not None and int(mb) in (15, 25, 50, 100):
+                    return int(mb)
+        finally:
+            conn.close()
+    except Exception:
+        pass
+    return None
+
+
 @app.get("/health")
 def health():
     """Kiểm tra sức khỏe dịch vụ và thông số cấu hình"""
+    sys_max = _get_system_max_upload_mb()
     return {
         "status": "healthy",
         "service": "document-service",
-        "maxUploadSizeMb": MAX_UPLOAD_SIZE_MB,
+        "maxUploadSizeMb": sys_max if sys_max is not None else MAX_UPLOAD_SIZE_MB,
         "ragServiceUrl": RAG_SERVICE_URL,
         "storageDir": str(STORAGE_DIR)
     }
@@ -414,11 +440,12 @@ async def upload_document(
     if not file.filename:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Tên tệp không hợp lệ.")
 
-    # ─── SIẾT CHẶT HẠN MỨC GÓI CƯỚC (QUOTA ENFORCEMENT) ──────────────────────
+    # ─── SIẾT CHẶT HẠN MỨC GÓI CƯỚC & CẤU HÌNH ADMIN ─────────────────────────
     plan_tier = get_user_plan_tier(user_id)
     is_pro = plan_tier in ["PRO_MONTH", "PRO_YEAR", "ENTERPRISE"]
     max_allowed_docs = 999999 if is_pro else 3
-    max_upload_mb = 100 if plan_tier == "ENTERPRISE" else 50 if is_pro else 15
+    sys_max_mb = _get_system_max_upload_mb()
+    max_upload_mb = sys_max_mb if sys_max_mb is not None else (100 if plan_tier == "ENTERPRISE" else 50 if is_pro else 15)
 
     current_doc_count = db.query(DocumentDB).filter(
         DocumentDB.user_id == user_id,
@@ -463,7 +490,7 @@ async def upload_document(
     if len(content) > max_bytes:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail=f"Kích thước tệp ({_format_file_size(len(content))}) vượt quá giới hạn cho phép {max_upload_mb} MB của gói {plan_tier}.",
+            detail=f"Kích thước tệp ({_format_file_size(len(content))}) vượt quá hạn mức tải lên hiện hành {max_upload_mb} MB.",
         )
 
     # [SCRUM-99] Tính toán SHA-256 để chống trùng lặp dữ liệu (Deduplication Layer 1)

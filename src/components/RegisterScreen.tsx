@@ -25,6 +25,12 @@ import { UserProfile, UserRole } from '../types';
 import { useTheme } from '../context/ThemeContext';
 import { ThemeCornerSticker, ThemeLogoBadge, ThemeHangingScrolls } from './ThemeStickers';
 import {
+  fetchPublicSystemConfig,
+  getCachedSystemConfig,
+  SYSTEM_CONFIG_EVENT,
+  SystemOperationalConfig,
+} from '../utils/systemConfig';
+import {
   ACADEMIC_TITLES,
   VIETNAMESE_UNIVERSITIES,
   getFacultiesForUniversity,
@@ -94,6 +100,27 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
   const [isCustomFaculty, setIsCustomFaculty] = useState(false);
   const [customFacultyText, setCustomFacultyText] = useState('');
   const univDropdownRef = useRef<HTMLDivElement>(null);
+  const [allowRegistration, setAllowRegistration] = useState<boolean>(() => {
+    return getCachedSystemConfig().allow_registration;
+  });
+
+  useEffect(() => {
+    let active = true;
+    void fetchPublicSystemConfig().then((cfg) => {
+      if (active) setAllowRegistration(cfg.allow_registration);
+    });
+    const onCfgUpdate = (e: Event) => {
+      const detail = (e as CustomEvent<SystemOperationalConfig>).detail;
+      if (detail && typeof detail.allow_registration === 'boolean') {
+        setAllowRegistration(detail.allow_registration);
+      }
+    };
+    window.addEventListener(SYSTEM_CONFIG_EVENT, onCfgUpdate);
+    return () => {
+      active = false;
+      window.removeEventListener(SYSTEM_CONFIG_EVENT, onCfgUpdate);
+    };
+  }, []);
 
   // Đóng dropdown trường đại học khi click ngoài
   useEffect(() => {
@@ -127,6 +154,16 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
   const [isLoading, setIsLoading] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
   const [agreedToTerms, setAgreedToTerms] = useState(false);
+  const [registerStep, setRegisterStep] = useState<1 | 2>(1);
+  const [registerOtp, setRegisterOtp] = useState('');
+  const [registerOtpInfo, setRegisterOtpInfo] = useState('');
+  const [registerResendTimer, setRegisterResendTimer] = useState(0);
+
+  useEffect(() => {
+    if (registerResendTimer <= 0) return;
+    const t = setTimeout(() => setRegisterResendTimer((v) => Math.max(0, v - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [registerResendTimer]);
 
   // ─── 4 Tiêu chí mật khẩu bảo mật học thuật ──────────────────────────────
   const passwordCriteria = useMemo(() => {
@@ -238,15 +275,74 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!validate()) return;
+  const sendRegistrationOtp = async (): Promise<boolean> => {
+    if (!allowRegistration) {
+      setErrors({
+        general: 'Cổng đăng ký tự do hiện đang tạm khóa bởi Quản trị viên. Vui lòng liên hệ Ban Quản trị để được cấp tài khoản.',
+      });
+      return false;
+    }
+    if (!validate()) return false;
 
     if (!agreedToTerms) {
       setErrors((p) => ({
         ...p,
         general: 'Vui lòng tích xác nhận cam kết tuân thủ Quy chế Khảo thí và Bảo mật đề thi.',
       }));
+      return false;
+    }
+
+    setIsLoading(true);
+    setErrors({});
+    setRegisterOtpInfo('');
+
+    const normalizedEmail = form.email.trim().toLowerCase();
+    try {
+      const API_BASE = (import.meta as any).env?.VITE_API_BASE_URL || '/api/v1';
+      const res = await fetch(`${API_BASE}/auth/register/send-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: normalizedEmail,
+          full_name: form.fullName.trim(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrors({ general: data?.detail || 'Không thể gửi mã OTP xác nhận về email này.' });
+        setIsLoading(false);
+        return false;
+      }
+
+      setRegisterOtp('');
+      setRegisterStep(2);
+      setRegisterResendTimer(60);
+      setRegisterOtpInfo(data?.message || `Đã gửi mã OTP 6 chữ số về email ${normalizedEmail}.`);
+      setIsLoading(false);
+      return true;
+    } catch {
+      setErrors({ general: 'Không thể kết nối máy chủ xác thực để gửi mã OTP.' });
+      setIsLoading(false);
+      return false;
+    }
+  };
+
+  const handleRequestOtpStep = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await sendRegistrationOtp();
+  };
+
+  const handleVerifyOtpAndRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!allowRegistration) {
+      setErrors({
+        general: 'Cổng đăng ký tự do hiện đang tạm khóa bởi Quản trị viên. Vui lòng liên hệ Ban Quản trị để được cấp tài khoản.',
+      });
+      return;
+    }
+    const cleanOtp = registerOtp.trim();
+    if (!/^\d{6}$/.test(cleanOtp)) {
+      setErrors({ general: 'Vui lòng nhập đầy đủ mã xác nhận OTP gồm 6 chữ số đã gửi về email.' });
       return;
     }
 
@@ -268,63 +364,51 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
 
     try {
       const API_BASE = (import.meta as any).env?.VITE_API_BASE_URL || '/api/v1';
+      const res = await fetch(`${API_BASE}/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: normalizedEmail,
+          password: form.password,
+          full_name: newUser.fullName,
+          academic_title: newUser.academicTitle,
+          university: newUser.university,
+          department: newUser.department,
+          role: newUser.role,
+          otp: cleanOtp,
+        }),
+      });
 
-      // 1. Gửi đăng ký tới Backend Auth Service qua Mock Gateway hoặc Service thực tế
-      try {
-        const res = await fetch(`${API_BASE}/auth/register`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            email: normalizedEmail,
-            password: form.password,
-            full_name: newUser.fullName,
-            academic_title: newUser.academicTitle,
-            university: newUser.university,
-            department: newUser.department,
-            role: newUser.role,
-          }),
-        });
-
-        if (res.ok) {
-          const data = await res.json();
-          if (data.id) {
-            newUser.id = data.id;
-          }
-          if (data.access_token) {
-            localStorage.setItem('quizgen_token', data.access_token);
-            localStorage.setItem('quizgen_auth_token', data.access_token);
-          }
-        } else {
-          const errData = await res.json().catch(() => ({}));
-          const errMsg = errData.detail || 'Không thể tạo tài khoản trên máy chủ.';
-          setErrors({ general: errMsg });
-          setIsLoading(false);
-          return;
-        }
-      } catch (netErr) {
-        // Backend offline, fallback lưu cục bộ
-      }
-
-      // 2. Lưu trữ vào danh sách người dùng đã đăng ký (LocalStorage)
-      const existingUsers: Array<UserProfile & { password?: string }> = JSON.parse(
-        localStorage.getItem('quizgen_registered_users') || '[]'
-      );
-
-      // Phòng ngừa trùng lặp lần 2
-      if (existingUsers.some((u) => u.email.toLowerCase() === normalizedEmail)) {
-        setErrors({ email: 'Email này đã tồn tại trong danh sách tài khoản.' });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        setErrors({ general: errData.detail || 'Mã OTP không đúng hoặc không thể tạo tài khoản.' });
         setIsLoading(false);
         return;
       }
 
-      existingUsers.push({
-        ...newUser,
-        role: form.role,
-        roleLabel: getRoleLabel(form.role),
-        status: 'active',
-        password: form.password,
-      });
-      localStorage.setItem('quizgen_registered_users', JSON.stringify(existingUsers));
+      const data = await res.json();
+      if (data.id) {
+        newUser.id = data.id;
+      }
+      if (data.access_token) {
+        localStorage.setItem('quizgen_token', data.access_token);
+        localStorage.setItem('quizgen_auth_token', data.access_token);
+      }
+
+      // 2. Đồng bộ metadata tài khoản đã đăng ký (không lưu mật khẩu thô)
+      try {
+        const existingUsers: Array<UserProfile> = JSON.parse(
+          localStorage.getItem('quizgen_registered_users') || '[]'
+        );
+        const filtered = existingUsers.filter((u) => u.email.toLowerCase() !== normalizedEmail);
+        filtered.push({
+          ...newUser,
+          role: form.role,
+          roleLabel: getRoleLabel(form.role),
+          status: 'active',
+        });
+        localStorage.setItem('quizgen_registered_users', JSON.stringify(filtered));
+      } catch {}
 
       // Ghi log đăng ký tài khoản mới cho Admin Portal
       try {
@@ -334,21 +418,19 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
           timestamp: new Date().toLocaleString('vi-VN'),
           actorEmail: normalizedEmail,
           action: 'REGISTER_LECTURER_ACCOUNT',
-          detail: `Đăng ký tài khoản Giảng viên mới: ${newUser.academicTitle} ${newUser.fullName} (${newUser.faculty})`,
+          detail: `Đăng ký tài khoản Giảng viên mới (đã xác thực OTP email): ${newUser.academicTitle} ${newUser.fullName} (${newUser.faculty})`,
           severity: 'info',
           ipAddress: '127.0.0.1',
         });
         localStorage.setItem('quizgen_security_audit_logs', JSON.stringify(logs.slice(0, 100)));
       } catch {}
 
-      // Tự động thiết lập phiên đăng nhập
       localStorage.setItem('quizgen_user', JSON.stringify(newUser));
-
       setIsLoading(false);
       onRegister(newUser);
     } catch (err: any) {
       setIsLoading(false);
-      setErrors({ general: err.message || 'Lỗi khi khởi tạo tài khoản.' });
+      setErrors({ general: err?.message || 'Lỗi kết nối khi khởi tạo tài khoản.' });
     }
   };
 
@@ -414,6 +496,18 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
               </h2>
             </div>
 
+            {!allowRegistration && (
+              <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-300 text-rose-800 text-xs font-semibold flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 mt-0.5" />
+                <div>
+                  <p className="font-bold">Cổng đăng ký tự do đang TẠM KHÓA</p>
+                  <p className="text-[11px] font-normal text-rose-700 mt-0.5">
+                    Quản trị viên đã đóng tính năng tự đăng ký. Tài khoản mới chỉ được cấp bởi Ban Quản trị hệ thống.
+                  </p>
+                </div>
+              </div>
+            )}
+
             {errors.general && (
               <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-[#da1c2d] text-xs flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0 text-[#da1c2d]" />
@@ -421,7 +515,8 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-3.5" noValidate>
+            {registerStep === 1 ? (
+            <form onSubmit={handleRequestOtpStep} className="space-y-3.5" noValidate>
               {/* Loại tài khoản: Giảng viên (Mặc định cho người dùng) */}
               <div className="p-3 rounded-xl bg-[#e6f4f4] border border-[#008689]/30 flex items-center justify-between text-[#006d70]">
                 <div className="flex items-center gap-2.5">
@@ -763,22 +858,95 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
                 id="register-submit-btn"
                 data-testid="register-submit-btn"
                 type="submit"
-                disabled={isLoading || !agreedToTerms || !isPasswordSecure}
-                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-bold text-sm text-white bg-[#008689] hover:bg-[#006d70] transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                disabled={!allowRegistration || isLoading || !agreedToTerms || !isPasswordSecure}
+                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-bold text-sm text-white bg-[#008689] hover:bg-[#006d70] transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
                 {isLoading ? (
                   <>
                     <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                    <span>Đang tạo tài khoản...</span>
+                    <span>Đang gửi mã OTP...</span>
                   </>
                 ) : (
                   <>
-                    <span>Đăng ký tài khoản</span>
+                    <span>Gửi mã OTP xác nhận &amp; Tiếp tục</span>
                     <ArrowRight className="w-4 h-4" />
                   </>
                 )}
               </button>
             </form>
+            ) : (
+            <form onSubmit={handleVerifyOtpAndRegister} className="space-y-4" noValidate>
+              <div className="p-3.5 rounded-xl bg-teal-50/90 border border-teal-200 flex items-start gap-2.5 text-teal-900">
+                <Mail className="w-4 h-4 text-[#008689] shrink-0 mt-0.5" />
+                <div className="text-xs leading-relaxed">
+                  <p className="font-bold">Xác minh Email Đăng ký</p>
+                  <p className="text-[11px] text-teal-800 mt-0.5">
+                    {registerOtpInfo || `Mã OTP 6 chữ số đã được gửi tới ${form.email.trim().toLowerCase()}.`}{' '}
+                    Vui lòng kiểm tra cả mục <strong>Hộp thư đến</strong>, <strong>Quảng cáo</strong> hoặc <strong>Thư rác (Spam)</strong>.
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-slate-700">Mã xác nhận OTP (6 chữ số)</label>
+                <input
+                  data-testid="register-otp-input"
+                  type="text"
+                  inputMode="numeric"
+                  autoFocus
+                  maxLength={6}
+                  value={registerOtp}
+                  onChange={(e) => {
+                    setRegisterOtp(e.target.value.replace(/\D/g, ''));
+                    setErrors((p) => ({ ...p, general: undefined }));
+                  }}
+                  placeholder="• • • • • •"
+                  className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-4 py-3 text-center text-lg font-mono font-bold tracking-[0.5em] text-slate-900 outline-none focus:bg-white focus:border-[#008689]"
+                />
+                <div className="flex items-center justify-between text-[11px] pt-1">
+                  <button
+                    type="button"
+                    data-testid="register-back-step-btn"
+                    onClick={() => {
+                      setRegisterStep(1);
+                      setErrors({});
+                    }}
+                    className="text-slate-500 hover:text-slate-800 underline cursor-pointer"
+                  >
+                    Quay lại sửa thông tin
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="register-resend-otp-btn"
+                    disabled={registerResendTimer > 0 || isLoading}
+                    onClick={() => { void sendRegistrationOtp(); }}
+                    className="text-[#008689] font-semibold hover:underline disabled:opacity-50 cursor-pointer"
+                  >
+                    {registerResendTimer > 0 ? `Gửi lại OTP (${registerResendTimer}s)` : 'Gửi lại mã OTP'}
+                  </button>
+                </div>
+              </div>
+
+              <button
+                data-testid="register-verify-submit-btn"
+                type="submit"
+                disabled={!allowRegistration || isLoading || registerOtp.trim().length !== 6}
+                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-bold text-sm text-white bg-[#008689] hover:bg-[#006d70] transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              >
+                {isLoading ? (
+                  <>
+                    <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                    <span>Đang xác nhận &amp; tạo tài khoản...</span>
+                  </>
+                ) : (
+                  <>
+                    <ShieldCheck className="w-4 h-4" />
+                    <span>Xác nhận OTP &amp; Tạo tài khoản</span>
+                  </>
+                )}
+              </button>
+            </form>
+            )}
 
             <div className="text-center text-xs text-slate-500 pt-2 border-t border-slate-100">
               Đã có tài khoản?{' '}

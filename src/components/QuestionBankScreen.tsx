@@ -3,6 +3,7 @@ import { Question, BloomLevel, UserProfile } from '../types';
 import apiClient, { API_BASE } from '../services/apiClient';
 import { ImageLightboxModal } from './ImageLightboxModal';
 import { cleanMathForPlainText } from '../utils/vietnameseFontUtils';
+import { getCachedSystemConfig } from '../utils/systemConfig';
 import {
   SavedExamItem,
   ExamStudioHeader,
@@ -739,6 +740,14 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
   };
 
   const handleExport = async (format: 'docx' | 'pdf' | 'qti') => {
+    if (format === 'qti' && !getCachedSystemConfig().feature_flags.qti_export_enabled) {
+      onShowToast(
+        'warning',
+        'Phân hệ Xuất QTI LMS đang tạm đóng',
+        'Quản trị viên đã tạm đóng tính năng Xuất gói QTI LMS toàn trường.'
+      );
+      return;
+    }
     if (targetExamQuestions.length === 0) {
       onShowToast('warning', 'Chưa có câu hỏi', 'Không có câu hỏi nào phù hợp để xuất đề thi.');
       return;
@@ -805,6 +814,16 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
           questions: currentQuestionsToExport,
         }),
       });
+
+      if (response.status === 403 && format === 'qti') {
+        const errJson = await response.json().catch(() => ({}));
+        onShowToast(
+          'warning',
+          'Phân hệ Xuất QTI LMS đang tạm đóng',
+          errJson?.detail || 'Quản trị viên đã tạm đóng tính năng Xuất gói QTI LMS toàn trường.'
+        );
+        return;
+      }
 
       // Lưu vết bài thi này vào CSDL và localStorage để giảng viên có thể chọn lại sau này
       void saveExamToStorageAndApi(format);
