@@ -257,32 +257,38 @@ def save_friend_requests(requests: list):
 
 
 _CACHED_FORUM_POSTS = None
+_CACHED_FORUM_MTIME_NS = None
 
 def load_server_forum_posts() -> list:
-    global _CACHED_FORUM_POSTS
-    if _CACHED_FORUM_POSTS is not None:
-        return _CACHED_FORUM_POSTS
+    global _CACHED_FORUM_POSTS, _CACHED_FORUM_MTIME_NS
     if not FORUM_POSTS_FILE.exists():
         _CACHED_FORUM_POSTS = []
-        return _CACHED_FORUM_POSTS
+        _CACHED_FORUM_MTIME_NS = None
+        return []
     try:
+        stat = FORUM_POSTS_FILE.stat()
+        if _CACHED_FORUM_POSTS is not None and _CACHED_FORUM_MTIME_NS == stat.st_mtime_ns:
+            return list(_CACHED_FORUM_POSTS)
         with open(FORUM_POSTS_FILE, "r", encoding="utf-8") as f:
             data = json.load(f)
             if isinstance(data, list):
                 _CACHED_FORUM_POSTS = data
-                return _CACHED_FORUM_POSTS
+                _CACHED_FORUM_MTIME_NS = stat.st_mtime_ns
+                return list(_CACHED_FORUM_POSTS)
     except Exception as e:
         logger.error(f"Error loading forum posts from server storage: {e}")
-    _CACHED_FORUM_POSTS = []
-    return _CACHED_FORUM_POSTS
+    return list(_CACHED_FORUM_POSTS) if isinstance(_CACHED_FORUM_POSTS, list) else []
 
 def save_server_forum_posts(posts: list):
-    global _CACHED_FORUM_POSTS
-    _CACHED_FORUM_POSTS = posts
+    global _CACHED_FORUM_POSTS, _CACHED_FORUM_MTIME_NS
+    _CACHED_FORUM_POSTS = list(posts)
     try:
         FORUM_POSTS_FILE.parent.mkdir(parents=True, exist_ok=True)
-        with open(FORUM_POSTS_FILE, "w", encoding="utf-8") as f:
-            json.dump(posts, f, ensure_ascii=False, indent=2)
+        tmp_path = FORUM_POSTS_FILE.with_suffix(".json.tmp")
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            json.dump(_CACHED_FORUM_POSTS, f, ensure_ascii=False, indent=2)
+        os.replace(tmp_path, FORUM_POSTS_FILE)
+        _CACHED_FORUM_MTIME_NS = FORUM_POSTS_FILE.stat().st_mtime_ns
     except Exception as e:
         logger.error(f"Error saving forum posts to server storage: {e}")
 

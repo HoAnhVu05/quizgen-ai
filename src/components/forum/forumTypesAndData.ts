@@ -115,7 +115,30 @@ export const getCleanChatName = (g: any, myName: string, myEmail: string) => {
   return g.name || 'Cuộc trò chuyện';
 };
 
-export const NOW = Date.now();
+export const getPostSortTimeMs = (post: Partial<ForumPost> | any): number => {
+  if (!post) return 0;
+  const rawCreated = String(post.createdAt || '').trim();
+  if (rawCreated) {
+    const parsed = new Date(rawCreated).getTime();
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  const rawId = String(post.id || '');
+  const idEpochMatch = rawId.match(/(\d{13})/);
+  if (idEpochMatch) {
+    const ms = Number(idEpochMatch[1]);
+    if (Number.isFinite(ms)) return ms;
+  }
+  const rawTs = String(post.timestamp || '').trim();
+  if (rawTs) {
+    const parsedTs = new Date(rawTs).getTime();
+    if (Number.isFinite(parsedTs)) return parsedTs;
+  }
+  return 0;
+};
+
+export const sortPostsNewestFirst = (items: ForumPost[]): ForumPost[] =>
+  [...items].sort((a, b) => getPostSortTimeMs(b) - getPostSortTimeMs(a));
+
 export const DEFAULT_POSTS: ForumPost[] = [
   {
     id: 'post-1',
@@ -124,7 +147,7 @@ export const DEFAULT_POSTS: ForumPost[] = [
     authorTitle: 'TS.',
     authorRole: 'Trưởng bộ môn Khoa học Máy tính',
     department: 'Khoa Công nghệ Thông tin',
-    createdAt: new Date(NOW - 35 * 60 * 1000).toISOString(), // 35 phút trước
+    createdAt: '2026-11-20T09:00:00.000Z',
     category: 'exam',
     tags: ['CS101', 'HeDieuHanh', 'Bloom40Cau'],
     content: 'Tôi vừa hoàn tất bóc tách và phân đoạn RAG trọn bộ 1.278 trang giáo trình "Operating System Concepts 10th".\n\nKính gửi quý Thầy/Cô sơ đồ kiến trúc bộ nhớ ảo và file ma trận mẫu 40 câu trắc nghiệm theo 4 mức nhận thức Bloom đính kèm. Thầy/Cô có thể tải trực tiếp file Word bên dưới về máy để tham khảo hoặc đưa vào AI để sinh đề giữa kỳ chuẩn xác nhé!',
@@ -142,14 +165,14 @@ export const DEFAULT_POSTS: ForumPost[] = [
         authorName: 'ThS. Nguyễn Văn Tân',
         authorTitle: 'ThS.',
         content: 'Tài liệu cực kỳ chi tiết Thầy Vũ ơi! Em vừa thử sinh đề trắc nghiệm chương Quản lý Bộ nhớ, tỷ lệ bám sát giáo trình đạt gần 100%.',
-        createdAt: new Date(NOW - 20 * 60 * 1000).toISOString()
+        createdAt: '2026-11-20T09:15:00.000Z'
       },
       {
         id: 'c-2',
         authorName: 'Ngô Phạm Công Đức',
         authorTitle: 'KS.',
         content: 'Thầy cho em hỏi phần xuất bản phiếu OMR 4 mã đề có cần căn chỉnh thêm lề in A4 không ạ? Bộ ReportLab em đã đồng bộ sẵn rồi.',
-        createdAt: new Date(NOW - 10 * 60 * 1000).toISOString()
+        createdAt: '2026-11-20T09:25:00.000Z'
       }
     ]
   },
@@ -160,7 +183,7 @@ export const DEFAULT_POSTS: ForumPost[] = [
     authorTitle: 'ThS.',
     authorRole: 'Giảng viên',
     department: 'Khoa Lý luận Chính trị',
-    createdAt: new Date(NOW - 4 * 60 * 60 * 1000).toISOString(), // 4 giờ trước
+    createdAt: '2026-11-19T14:00:00.000Z',
     category: 'qa',
     tags: ['TuTuongHCM', 'HoiDapLLCT'],
     content: 'Kính gửi các Thầy/Cô bộ môn LLCT, em đã chia sẻ bộ slide bài giảng và giáo trình chuẩn 12 chương (102 trang) vào Thư Viện Giáo Trình.\n\nKinh nghiệm biên soạn đề thi: Với môn Lý luận, nên chú trọng các câu hỏi mức Thông hiểu và Vận dụng phân tích bối cảnh lịch sử để sinh viên tránh học vẹt. Mời các Thầy/Cô xem tài liệu đề cương hướng dẫn phân bổ đính kèm bên dưới.',
@@ -180,7 +203,7 @@ export const DEFAULT_POSTS: ForumPost[] = [
     authorTitle: 'KTS.',
     authorRole: 'Chuyên viên Khảo thí',
     department: 'Phòng Đào tạo & Khảo thí',
-    createdAt: new Date(NOW - 26 * 60 * 60 * 1000).toISOString(), // Hôm qua
+    createdAt: '2026-11-18T10:00:00.000Z',
     category: 'textbook',
     tags: ['KhaoThi', 'PresetBloom', 'QuyDinh2026'],
     content: 'Cập nhật hướng dẫn mới nhất về thiết lập tỷ lệ Bloom chuẩn khảo thí năm học 2026 - 2027:\n- Đề kiểm tra 15 phút: 10 câu (50% Nhận biết, 30% Thông hiểu, 20% Vận dụng)\n- Đề kiểm tra Giữa kỳ: 20 câu (40% Nhận biết, 30% Thông hiểu, 20% Vận dụng, 10% Vận dụng cao)\n- Đề thi Kết thúc học phần: 40 câu (30% Nhận biết, 30% Thông hiểu, 25% Vận dụng, 15% Vận dụng cao)\n\nThầy/Cô vào Bước 2 chỉ cần bấm chọn Preset tương ứng là AI tự động chia số câu chuẩn xác!',
@@ -208,8 +231,10 @@ export const serializeForServer = (post: ForumPost) => {
 
   return {
     id: post.id,
+    createdAt: post.createdAt,
     authorEmail: post.authorEmail || '',
     authorName: post.authorName,
+    authorAvatarUrl: post.authorAvatarUrl || '',
     authorTitle: post.authorTitle || 'TS.',
     authorRole: post.authorRole,
     department: post.department,
@@ -220,6 +245,8 @@ export const serializeForServer = (post: ForumPost) => {
     attachmentFileSize: post.attachmentFileSize || null,
     attachmentDownloadUrl: post.attachmentUrl || null,
     videoUrl: post.linkUrl || null,
+    likes: post.likes || 0,
+    comments: Array.isArray(post.comments) ? post.comments : [],
   };
 };
 
@@ -242,6 +269,10 @@ export const parseServerPost = (sp: any, userEmail?: string): ForumPost => {
   const normEmail = userEmail ? userEmail.trim().toLowerCase() : '';
   const likedBy = Array.isArray(sp.likedByEmails) ? sp.likedByEmails.map((e: string) => String(e).toLowerCase()) : [];
   const bookmarkedBy = Array.isArray(sp.bookmarkedByEmails) ? sp.bookmarkedByEmails.map((e: string) => String(e).toLowerCase()) : [];
+  const fallbackMs = getPostSortTimeMs(sp);
+  const resolvedCreatedAt =
+    sp.createdAt ||
+    (fallbackMs > 0 ? new Date(fallbackMs).toISOString() : '2026-11-18T00:00:00.000Z');
 
   return {
     id: sp.id,
@@ -252,7 +283,7 @@ export const parseServerPost = (sp: any, userEmail?: string): ForumPost => {
     authorTitle: meta.authorTitle || sp.authorTitle || 'TS.',
     authorRole: sp.authorRole || 'Giảng viên',
     department: sp.department || 'Khoa Công nghệ Thông tin',
-    createdAt: sp.createdAt || new Date().toISOString(),
+    createdAt: resolvedCreatedAt,
     timestamp: sp.timestamp,
     category,
     tags: Array.isArray(tags) ? tags : [tags],

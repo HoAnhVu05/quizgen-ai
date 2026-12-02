@@ -157,12 +157,16 @@ async def auth_proxy(path: str, request: Request):
 @app.api_route("/api/documents/{path:path}", methods=METHODS)
 async def document_proxy(request: Request, path: str = ""):
     target = f"/{path}".rstrip("/") if not path else f"/{path}"
+    if target.endswith("/forum/stream"):
+        return await proxy_sse_request(settings.DOCUMENT_SERVICE_URL, target, request, timeout=None)
     return await proxy_request(settings.DOCUMENT_SERVICE_URL, target or "/documents", request)
 
 @app.api_route("/api/v1/forum", methods=METHODS)
 @app.api_route("/api/v1/forum/{path:path}", methods=METHODS)
 async def forum_proxy(request: Request, path: str = ""):
     target = f"/forum/{path}".rstrip("/") if not path else f"/forum/{path}"
+    if target.endswith("/forum/stream"):
+        return await proxy_sse_request(settings.DOCUMENT_SERVICE_URL, target, request, timeout=None)
     return await proxy_request(settings.DOCUMENT_SERVICE_URL, target or "/forum/posts", request)
 
 @app.api_route("/api/v1/rag", methods=METHODS)

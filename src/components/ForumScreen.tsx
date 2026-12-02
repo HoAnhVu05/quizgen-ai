@@ -20,6 +20,8 @@ import {
   DEFAULT_POSTS,
   serializeForServer,
   parseServerPost,
+  sortPostsNewestFirst,
+  getPostSortTimeMs,
 } from './forum/forumTypesAndData';
 import { ForumComposerModal } from './forum/ForumComposerModal';
 import { ForumEditPostModal } from './forum/ForumEditPostModal';
@@ -45,37 +47,43 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed.map((p: any) => ({
-            ...p,
-            category: p.category === 'general' ? 'qa' : p.category,
-            tags: Array.isArray(p.tags) ? p.tags.filter((t: string) => t && t !== 'Chung') : [],
-          }));
+          return sortPostsNewestFirst(
+            parsed.map((p: any) => ({
+              ...p,
+              category: p.category === 'general' ? 'qa' : p.category,
+              tags: Array.isArray(p.tags) ? p.tags.filter((t: string) => t && t !== 'Chung') : [],
+            }))
+          );
         }
       }
     } catch {}
-    return DEFAULT_POSTS;
+    return sortPostsNewestFirst(DEFAULT_POSTS);
   });
 
-  // Đồng bộ danh sách bài viết từ Backend Server để các máy/tài khoản khác nhau cùng thấy bài mới của nhau
+  // Đồng bộ danh sách bài viết từ Backend Server (sắp xếp chuẩn mới nhất lên đầu, tôn trọng bản server)
   const fetchServerPosts = async () => {
     try {
-      const res = await fetch('/api/v1/documents/forum/posts');
+      const res = await fetch(`/api/v1/documents/forum/posts?_ts=${Date.now()}`, { cache: 'no-store' });
       if (res.ok) {
         const serverData = await res.json();
-        if (Array.isArray(serverData) && serverData.length > 0) {
+        if (Array.isArray(serverData)) {
           const parsedServerPosts = serverData.map((sp) => parseServerPost(sp, currentUser?.email));
 
           setPosts((prevPosts) => {
+            const nowMs = Date.now();
             const map = new Map<string, ForumPost>();
-            DEFAULT_POSTS.forEach((p) => map.set(p.id, p));
-            prevPosts.forEach((p) => map.set(p.id, p));
+            if (parsedServerPosts.length === 0) {
+              DEFAULT_POSTS.forEach((p) => map.set(p.id, p));
+            }
             parsedServerPosts.forEach((p) => map.set(p.id, p));
-
-            const merged = Array.from(map.values()).sort((a, b) => {
-              const tA = new Date(a.createdAt || a.timestamp || 0).getTime();
-              const tB = new Date(b.createdAt || b.timestamp || 0).getTime();
-              return tB - tA;
+            // Chỉ giữ lại bài vừa đăng optimistically trong 10 giây gần đây nếu server chưa phản hồi xong
+            prevPosts.forEach((p) => {
+              if (!map.has(p.id) && nowMs - getPostSortTimeMs(p) < 10000) {
+                map.set(p.id, p);
+              }
             });
+
+            const merged = sortPostsNewestFirst(Array.from(map.values()));
 
             try {
               localStorage.setItem('quizgen_academic_forum_posts_v3', JSON.stringify(merged));
@@ -91,16 +99,60 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
   };
 
   useEffect(() => {
-    fetchServerPosts();
+    void fetchServerPosts();
 
-    // Tự động đồng bộ mỗi 15 giây & khi quay lại tab để thấy like/bình luận mới từ người khác
+    // Real-time SSE stream: nhận tức thời tim, bình luận và bài đăng mới từ các trình duyệt khác
+    let es: EventSource | null = null;
+    try {
+      es = new EventSource('/api/v1/documents/forum/stream');
+      es.onmessage = (evt) => {
+        try {
+          const msg = JSON.parse(evt.data);
+          if (msg.type === 'post_deleted' && msg.postId) {
+            setPosts((prev) => {
+              const next = prev.filter((p) => p.id !== msg.postId);
+              try {
+                localStorage.setItem('quizgen_academic_forum_posts_v3', JSON.stringify(next));
+              } catch {}
+              return next;
+            });
+          } else if ((msg.type === 'post_created' || msg.type === 'post_updated') && msg.post) {
+            const parsed = parseServerPost(msg.post, currentUser?.email);
+            setPosts((prev) => {
+              const exists = prev.some((p) => p.id === parsed.id);
+              const nextList = exists
+                ? prev.map((p) => (p.id === parsed.id ? parsed : p))
+                : [parsed, ...prev];
+              const sorted = sortPostsNewestFirst(nextList);
+              try {
+                localStorage.setItem('quizgen_academic_forum_posts_v3', JSON.stringify(sorted));
+              } catch {}
+              return sorted;
+            });
+          }
+        } catch {}
+      };
+    } catch {}
+
+    // BroadcastChannel đồng bộ tức thời giữa các tab trên cùng trình duyệt
+    let bc: BroadcastChannel | null = null;
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        bc = new BroadcastChannel('quizgen_forum_sync');
+        bc.onmessage = () => {
+          void fetchServerPosts();
+        };
+      }
+    } catch {}
+
+    // Polling dự phòng mỗi 5 giây khi đang xem tab (trường hợp proxy ngắt SSE)
     const intervalId = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
-        fetchServerPosts();
+        void fetchServerPosts();
       }
-    }, 15000);
+    }, 5000);
 
-    const handleWindowFocus = () => fetchServerPosts();
+    const handleWindowFocus = () => void fetchServerPosts();
     const handleQuantaForumSync = (ev: Event) => {
       const detail = (ev as CustomEvent)?.detail;
       if (detail?.deletedPostId) {
@@ -112,6 +164,8 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
     window.addEventListener('quanta:forum-sync', handleQuantaForumSync);
 
     return () => {
+      if (es) es.close();
+      if (bc) bc.close();
       window.clearInterval(intervalId);
       window.removeEventListener('focus', handleWindowFocus);
       window.removeEventListener('quanta:forum-sync', handleQuantaForumSync);
@@ -204,10 +258,21 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
   const [sharingPost, setSharingPost] = useState<ForumPost | null>(null);
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
 
-  const savePosts = (updated: ForumPost[]) => {
-    setPosts(updated);
+  const notifyForumTabSync = () => {
     try {
-      localStorage.setItem('quizgen_academic_forum_posts_v3', JSON.stringify(updated));
+      if (typeof BroadcastChannel !== 'undefined') {
+        const ch = new BroadcastChannel('quizgen_forum_sync');
+        ch.postMessage({ ts: Date.now() });
+        ch.close();
+      }
+    } catch {}
+  };
+
+  const savePosts = (updated: ForumPost[]) => {
+    const sorted = sortPostsNewestFirst(updated);
+    setPosts(sorted);
+    try {
+      localStorage.setItem('quizgen_academic_forum_posts_v3', JSON.stringify(sorted));
     } catch {}
   };
 
@@ -219,7 +284,9 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(serializeForServer(newPost)),
-      }).catch((err) => console.warn('Lỗi lưu bài viết lên server:', err));
+      })
+        .then(() => notifyForumTabSync())
+        .catch((err) => console.warn('Lỗi lưu bài viết lên server:', err));
     } catch {}
   };
 
@@ -306,6 +373,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
 
       if (res.ok) {
         const data = await res.json();
+        notifyForumTabSync();
         setPosts((curr) => {
           const synced = curr.map((p) =>
             p.id === postId
@@ -351,6 +419,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
       const payload = JSON.stringify({
         authorEmail: (currentUser?.email || '').toLowerCase(),
         authorName: newC.authorName,
+        authorAvatarUrl: newC.authorAvatarUrl,
         authorTitle: newC.authorTitle,
         content: draft,
       });
@@ -372,6 +441,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
 
       if (res.ok) {
         const data = await res.json();
+        notifyForumTabSync();
         if (data?.comment) {
           setPosts((curr) => {
             const synced = curr.map((p) =>

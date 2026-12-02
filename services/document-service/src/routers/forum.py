@@ -3,13 +3,14 @@ import re
 import time
 import json
 import uuid
+import asyncio
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Dict, Optional, Any
 
 from fastapi import APIRouter, File, HTTPException, UploadFile, Depends, Query, status, Body, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy.orm import Session
 
 from ..database import get_db, SessionLocal
@@ -34,6 +35,78 @@ from ..storage_helpers import (
 logger = logging.getLogger("document-service")
 router = APIRouter()
 
+_FORUM_SSE_SUBSCRIBERS: set = set()
+
+
+def _utc_iso_now() -> str:
+    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def _parse_post_timestamp(post: Dict[str, Any]) -> float:
+    """Chuyển createdAt (hoặc epoch trong id) về epoch giây để sắp xếp nhất quán mới nhất lên đầu."""
+    raw_dt = str(post.get("createdAt") or "").strip()
+    if raw_dt:
+        try:
+            norm = raw_dt[:-1] + "+00:00" if raw_dt.endswith("Z") else raw_dt
+            dt = datetime.fromisoformat(norm)
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            return dt.timestamp()
+        except Exception:
+            pass
+    raw_id = str(post.get("id") or "")
+    m = re.search(r"(\d{13})", raw_id)
+    if m:
+        return int(m.group(1)) / 1000.0
+    return 0.0
+
+
+def _sort_posts_newest_first(posts: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    return sorted(posts, key=_parse_post_timestamp, reverse=True)
+
+
+def _broadcast_forum_event(event_type: str, payload: Dict[str, Any]) -> None:
+    if not _FORUM_SSE_SUBSCRIBERS:
+        return
+    msg = json.dumps({"type": event_type, **payload}, ensure_ascii=False)
+    dead = []
+    for q in list(_FORUM_SSE_SUBSCRIBERS):
+        try:
+            q.put_nowait(msg)
+        except Exception:
+            dead.append(q)
+    for q in dead:
+        _FORUM_SSE_SUBSCRIBERS.discard(q)
+
+
+@router.get("/forum/stream")
+@router.get("/documents/forum/stream")
+async def stream_forum_events(request: Request):
+    """SSE đẩy tức thời bài viết mới, lượt tim và bình luận tới mọi trình duyệt đang mở Diễn đàn."""
+    queue: asyncio.Queue = asyncio.Queue(maxsize=100)
+    _FORUM_SSE_SUBSCRIBERS.add(queue)
+
+    async def event_generator():
+        try:
+            yield f"data: {json.dumps({'type': 'connected'})}\n\n"
+            while True:
+                if await request.is_disconnected():
+                    break
+                try:
+                    data = await asyncio.wait_for(queue.get(), timeout=20.0)
+                    yield f"data: {data}\n\n"
+                except asyncio.TimeoutError:
+                    yield ": keepalive\n\n"
+        finally:
+            _FORUM_SSE_SUBSCRIBERS.discard(queue)
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "Connection": "keep-alive", "X-Accel-Buffering": "no"},
+    )
+
+
 @router.get("/forum/posts")
 @router.get("/documents/forum/posts")
 def get_forum_posts(
@@ -42,7 +115,7 @@ def get_forum_posts(
     author_email: Optional[str] = Query(None, description="Lọc theo email tác giả"),
     department: Optional[str] = Query(None, description="Lọc theo khoa"),
 ):
-    posts = load_server_forum_posts()
+    posts = _sort_posts_newest_first(load_server_forum_posts())
     result = posts
     if tag and tag.lower() != "all":
         result = [p for p in result if str(p.get("tag", "")).lower() == tag.lower()]
@@ -85,16 +158,34 @@ async def create_forum_post(request: Request):
     posts = load_server_forum_posts()
     now_ms = int(time.time() * 1000)
     post_id = payload.get("id") or f"post-{now_ms}"
-    
+
+    # Tránh nhân bản bài hoặc làm mới createdAt của bài cũ khi ensurePostOnServer được gọi
+    existing = next((p for p in posts if p.get("id") == post_id), None)
+    if existing:
+        return {"status": "success", "post": existing}
+
+    raw_created = str(payload.get("createdAt") or "").strip()
+    created_at = _utc_iso_now()
+    if raw_created:
+        try:
+            norm = raw_created[:-1] + "+00:00" if raw_created.endswith("Z") else raw_created
+            dt = datetime.fromisoformat(norm)
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            created_at = dt.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+        except Exception:
+            pass
+
     new_post = {
         "id": post_id,
         "authorEmail": payload.get("authorEmail", "").strip().lower(),
         "authorName": payload.get("authorName", "Giảng viên UTH"),
         "authorTitle": payload.get("authorTitle", "TS."),
         "authorRole": payload.get("authorRole", "Giảng viên"),
+        "authorAvatarUrl": payload.get("authorAvatarUrl", ""),
         "department": payload.get("department", "Khoa Công nghệ Thông tin"),
         "timestamp": payload.get("timestamp", "Vừa xong"),
-        "createdAt": datetime.now().isoformat(),
+        "createdAt": created_at,
         "tag": payload.get("tag", "Hệ Điều Hành"),
         "privacy": payload.get("privacy", "public"),
         "content": content,
@@ -103,14 +194,16 @@ async def create_forum_post(request: Request):
         "attachmentFileSize": payload.get("attachmentFileSize"),
         "attachmentDownloadUrl": payload.get("attachmentDownloadUrl"),
         "videoUrl": payload.get("videoUrl"),
-        "likes": 0,
-        "likedByEmails": [],
-        "bookmarkedByEmails": [],
-        "comments": []
+        "likes": int(payload.get("likes") or 0),
+        "likedByEmails": payload.get("likedByEmails") if isinstance(payload.get("likedByEmails"), list) else [],
+        "bookmarkedByEmails": payload.get("bookmarkedByEmails") if isinstance(payload.get("bookmarkedByEmails"), list) else [],
+        "comments": payload.get("comments") if isinstance(payload.get("comments"), list) else []
     }
-    
+
     posts.insert(0, new_post)
+    posts = _sort_posts_newest_first(posts)
     save_server_forum_posts(posts)
+    _broadcast_forum_event("post_created", {"postId": post_id, "post": new_post})
     return {"status": "success", "post": new_post}
 
 @router.put("/forum/posts/{post_id}")
@@ -132,10 +225,10 @@ async def update_forum_post(post_id: str, request: Request):
         post["imageUrl"] = payload["imageUrl"]
     if "videoUrl" in payload:
         post["videoUrl"] = payload["videoUrl"]
-    if "updatedAt" not in post:
-        post["updatedAt"] = datetime.now().isoformat()
-        
+    post["updatedAt"] = _utc_iso_now()
+
     save_server_forum_posts(posts)
+    _broadcast_forum_event("post_updated", {"postId": post_id, "post": post})
     return {"status": "success", "post": post}
 
 @router.delete("/forum/posts/{post_id}")
@@ -148,6 +241,7 @@ def delete_forum_post(post_id: str):
     
     deleted = posts.pop(idx)
     save_server_forum_posts(posts)
+    _broadcast_forum_event("post_deleted", {"postId": post_id})
     return {"status": "success", "deletedPostId": post_id}
 
 @router.post("/forum/posts/{post_id}/like")
@@ -163,9 +257,9 @@ async def toggle_forum_post_like(post_id: str, request: Request):
     if not post:
         raise HTTPException(status_code=404, detail="Không tìm thấy bài viết")
     
-    liked_by = post.get("likedByEmails", [])
+    liked_by = [str(e).strip().lower() for e in (post.get("likedByEmails") or []) if str(e).strip()]
     if user_email in liked_by:
-        liked_by.remove(user_email)
+        liked_by = [e for e in liked_by if e != user_email]
         has_liked = False
     else:
         liked_by.append(user_email)
@@ -174,7 +268,8 @@ async def toggle_forum_post_like(post_id: str, request: Request):
     post["likedByEmails"] = liked_by
     post["likes"] = len(liked_by)
     save_server_forum_posts(posts)
-    return {"status": "success", "likes": post["likes"], "hasLiked": has_liked}
+    _broadcast_forum_event("post_updated", {"postId": post_id, "post": post})
+    return {"status": "success", "likes": post["likes"], "hasLiked": has_liked, "likedByEmails": liked_by}
 
 @router.post("/forum/posts/{post_id}/bookmark")
 @router.post("/documents/forum/posts/{post_id}/bookmark")
@@ -220,14 +315,16 @@ async def add_forum_comment(post_id: str, request: Request):
         "id": comment_id,
         "authorEmail": (payload.get("authorEmail") or "").strip().lower(),
         "authorName": payload.get("authorName", "Giảng viên"),
+        "authorAvatarUrl": payload.get("authorAvatarUrl", ""),
         "authorTitle": payload.get("authorTitle", "ThS."),
         "content": content,
-        "timestamp": payload.get("timestamp", time.strftime("%H:%M Hôm nay")),
-        "createdAt": datetime.now().isoformat()
+        "timestamp": payload.get("timestamp", "Vừa xong"),
+        "createdAt": _utc_iso_now()
     }
     comments.append(new_comment)
     post["comments"] = comments
     save_server_forum_posts(posts)
+    _broadcast_forum_event("post_updated", {"postId": post_id, "post": post})
     return {"status": "success", "comment": new_comment, "totalComments": len(comments)}
 
 @router.put("/forum/posts/{post_id}/comments/{comment_id}")
@@ -249,9 +346,10 @@ async def update_forum_comment(post_id: str, comment_id: str, request: Request):
         raise HTTPException(status_code=404, detail="Không tìm thấy bình luận")
 
     comment["content"] = content
-    comment["updatedAt"] = datetime.now().isoformat()
+    comment["updatedAt"] = _utc_iso_now()
     post["comments"] = comments
     save_server_forum_posts(posts)
+    _broadcast_forum_event("post_updated", {"postId": post_id, "post": post})
     return {"status": "success", "comment": comment}
 
 @router.delete("/forum/posts/{post_id}/comments/{comment_id}")
@@ -270,6 +368,7 @@ def delete_forum_comment(post_id: str, comment_id: str):
     deleted = comments.pop(idx)
     post["comments"] = comments
     save_server_forum_posts(posts)
+    _broadcast_forum_event("post_updated", {"postId": post_id, "post": post})
     return {"status": "success", "deletedCommentId": comment_id, "totalComments": len(comments)}
 
 @router.post("/forum/upload")
