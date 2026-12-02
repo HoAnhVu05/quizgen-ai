@@ -275,15 +275,15 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
       </div>
 
       {/* Row 2: Heatmap 7x24 (2/3) + Department & Plan Breakdown (1/3) */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="lg:col-span-2 bg-white border border-[#E5EDF5] rounded-[22px] p-5 shadow-[0_4px_18px_rgba(25,70,100,0.04)] space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
+        <div className="lg:col-span-2 bg-white border border-[#E5EDF5] rounded-[22px] p-5 shadow-[0_4px_18px_rgba(25,70,100,0.04)] flex flex-col justify-between gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
             <div>
               <h3 className="text-sm font-bold text-[#142B45] flex items-center gap-2">
                 <Flame className="w-4 h-4 text-amber-500" />
                 <span>Heatmap Tần suất Hoạt động (7 ngày × 24 giờ)</span>
               </h3>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[11px] text-slate-500 mt-0.5">
                 {hoveredHeat
                   ? `${hoveredHeat.day} lúc ${String(hoveredHeat.hour).padStart(2, '0')}:00 — ${hoveredHeat.count} tác vụ`
                   : 'Di chuột vào từng ô để xem mật độ đăng nhập, sinh AI & xuất đề theo giờ'}
@@ -294,33 +294,50 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
             </span>
           </div>
 
-          <div className="overflow-x-auto pb-1">
-            <div className="min-w-[560px] space-y-1">
-              <div className="grid grid-cols-[44px_repeat(24,minmax(0,1fr))] gap-1 text-[9px] font-mono text-slate-400 text-center">
+          <div className="flex-1 flex flex-col justify-center overflow-x-auto">
+            <div className="min-w-[560px] flex-1 flex flex-col justify-between gap-2">
+              <div className="grid grid-cols-[44px_repeat(24,minmax(0,1fr))] gap-1.5 text-[10px] font-mono text-slate-400 text-center">
                 <span />
                 {Array.from({ length: 24 }, (_, hIdx) => (
                   <span key={hIdx}>{hIdx % 3 === 0 ? `${hIdx}h` : ''}</span>
                 ))}
               </div>
-              {(chartsData.heatmap.days || []).map((dayLabel, dIdx) => (
-                <div key={dayLabel} className="grid grid-cols-[44px_repeat(24,minmax(0,1fr))] gap-1 items-center">
-                  <span className="text-[10px] font-semibold text-slate-600">{dayLabel}</span>
-                  {(heatMatrix[dIdx] || []).map((val, hIdx) => {
-                    const intensity = val === 0 ? 0 : Math.ceil((val / heatMax) * 4);
-                    const cellColor =
-                      intensity === 0 ? 'bg-slate-100' : intensity === 1 ? 'bg-teal-100' : intensity === 2 ? 'bg-teal-300' : intensity === 3 ? 'bg-[#008689]' : 'bg-teal-900';
-                    return (
-                      <div
-                        key={hIdx}
-                        onMouseEnter={() => setHoveredHeat({ day: dayLabel, hour: hIdx, count: val })}
-                        onMouseLeave={() => setHoveredHeat(null)}
-                        title={`${dayLabel} ${String(hIdx).padStart(2, '0')}:00 — ${val} hoạt động`}
-                        className={`h-4 rounded-[4px] ${cellColor} transition-transform hover:scale-110 cursor-pointer`}
-                      />
-                    );
-                  })}
-                </div>
-              ))}
+              <div className="flex-1 flex flex-col justify-between gap-1.5">
+                {(chartsData.heatmap.days || []).map((dayLabel, dIdx) => (
+                  <div key={dayLabel} className="grid grid-cols-[44px_repeat(24,minmax(0,1fr))] gap-1.5 items-center flex-1">
+                    <span className="text-[11px] font-semibold text-slate-600">{dayLabel}</span>
+                    {(heatMatrix[dIdx] || []).map((val, hIdx) => {
+                      const intensity = val === 0 ? 0 : Math.ceil((val / heatMax) * 4);
+                      const cellColor =
+                        intensity === 0 ? 'bg-slate-100' : intensity === 1 ? 'bg-teal-100' : intensity === 2 ? 'bg-teal-300' : intensity === 3 ? 'bg-[#008689]' : 'bg-teal-900';
+                      return (
+                        <div
+                          key={hIdx}
+                          onMouseEnter={() => setHoveredHeat({ day: dayLabel, hour: hIdx, count: val })}
+                          onMouseLeave={() => setHoveredHeat(null)}
+                          title={`${dayLabel} ${String(hIdx).padStart(2, '0')}:00 — ${val} hoạt động`}
+                          className={`h-6 sm:h-7 rounded-[5px] ${cellColor} transition-transform hover:scale-110 cursor-pointer`}
+                        />
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 shrink-0">
+            <span>
+              Tổng cộng <strong className="text-slate-800">{heatMatrix.flat().reduce((a, b) => a + b, 0).toLocaleString('vi-VN')}</strong> hoạt động ghi nhận trong tuần
+            </span>
+            <div className="flex items-center gap-1.5">
+              <span className="text-[10px] text-slate-400">Ít</span>
+              <span className="w-3.5 h-3.5 rounded-[3px] bg-slate-100 border border-slate-200/60" />
+              <span className="w-3.5 h-3.5 rounded-[3px] bg-teal-100" />
+              <span className="w-3.5 h-3.5 rounded-[3px] bg-teal-300" />
+              <span className="w-3.5 h-3.5 rounded-[3px] bg-[#008689]" />
+              <span className="w-3.5 h-3.5 rounded-[3px] bg-teal-900" />
+              <span className="text-[10px] text-slate-400">Nhiều</span>
             </div>
           </div>
         </div>
