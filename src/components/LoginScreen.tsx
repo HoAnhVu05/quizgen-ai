@@ -263,12 +263,25 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
   const [failedAttempts, setFailedAttempts] = useState<number>(0);
   const [lockoutSeconds, setLockoutSeconds] = useState<number>(0);
 
-  // ─── Admin 2FA Security Shield States (Lớp Bảo Mật Kép 6 số) ─────────────
+  // ─── Admin 2FA Security Shield States (OTP qua Email cá nhân của Admin) ────
   const [showAdmin2FAModal, setShowAdmin2FAModal] = useState(false);
   const [pendingAdminUser, setPendingAdminUser] = useState<UserProfile | null>(null);
+  const [pendingAdminTokens, setPendingAdminTokens] = useState<{ accessToken: string; refreshToken: string } | null>(null);
+  const [admin2FAPersonalEmail, setAdmin2FAPersonalEmail] = useState('');
+  const [admin2FAStep, setAdmin2FAStep] = useState<'email' | 'otp'>('email');
   const [admin2FAPin, setAdmin2FAPin] = useState('');
   const [admin2FAError, setAdmin2FAError] = useState('');
+  const [admin2FAInfo, setAdmin2FAInfo] = useState('');
   const [admin2FAFailedCount, setAdmin2FAFailedCount] = useState(0);
+  const [admin2FASendingOtp, setAdmin2FASendingOtp] = useState(false);
+  const [admin2FAVerifying, setAdmin2FAVerifying] = useState(false);
+  const [admin2FAResendTimer, setAdmin2FAResendTimer] = useState(0);
+
+  useEffect(() => {
+    if (admin2FAResendTimer <= 0) return;
+    const t = setTimeout(() => setAdmin2FAResendTimer((v) => Math.max(0, v - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [admin2FAResendTimer]);
 
   // ─── Forgot Password Modal States (2-Step OTP Flow) ───────────────────────
   const savedForgotSession = useMemo(() => loadSavedForgotSession(), []);
@@ -533,19 +546,14 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
             return;
           }
 
-          // Nếu là tài khoản Admin chính thức nhưng DB cục bộ chưa cập nhật -> Fallback sang kiểm tra nghiêm ngặt cục bộ
-          if (normalizedEmail === 'quizgen.ai.team@gmail.com') {
-            backendFailed = true;
-          } else {
-            // Backend từ chối xác thực (sai mật khẩu hoặc không tồn tại)
-            setErrors({ general: errMsg });
-            setIsLoading(false);
-            recordFailedAttempt(errMsg);
-            return;
-          }
+          // Backend từ chối xác thực (sai mật khẩu hoặc không tồn tại) — Tuyệt đối không fallback sang mật khẩu cũ
+          setErrors({ general: errMsg });
+          setIsLoading(false);
+          recordFailedAttempt(errMsg);
+          return;
         }
       } catch (netErr) {
-        // Backend offline -> Fallback qua xác thực cục bộ nghiêm ngặt
+        // Chỉ fallback khi không thể kết nối mạng tới máy chủ
         backendFailed = true;
       }
 
@@ -605,7 +613,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
               }
             } catch {}
 
-            if (expectedPass !== password && password !== 'Admin@123456') {
+            if (expectedPass !== password) {
               setIsLoading(false);
               appendSecurityAuditLog(
                 normalizedEmail,
@@ -668,14 +676,23 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
       if (authenticatedUser) {
         if (authenticatedUser.role === 'admin') {
           setPendingAdminUser(authenticatedUser);
+          setPendingAdminTokens(
+            backendAccessToken
+              ? { accessToken: backendAccessToken, refreshToken: backendRefreshToken }
+              : null
+          );
+          setAdmin2FAStep('email');
+          setAdmin2FAPersonalEmail('');
           setAdmin2FAPin('');
           setAdmin2FAError('');
+          setAdmin2FAInfo('');
           setAdmin2FAFailedCount(0);
+          setAdmin2FAResendTimer(0);
           setShowAdmin2FAModal(true);
           appendSecurityAuditLog(
             authenticatedUser.email,
             'ADMIN_STEP1_PASSED',
-            'Xác thực mật khẩu Admin Bước 1 thành công — Đang chờ nhập Mã Bảo Mật 2FA (6 chữ số).',
+            'Xác thực mật khẩu Admin Bước 1 thành công — Đang chờ xác thực OTP qua email cá nhân.',
             'info'
           );
           return;
@@ -1306,77 +1323,134 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
     onLogin(finalizedUser);
   };
 
-  // ─── Xác thực Bước 2: Mã Khóa Bảo Mật 2FA cho Tài khoản Admin (6 chữ số) ──
-  const handleVerifyAdmin2FA = (e: React.FormEvent) => {
+  // ─── Xác thực Bước 2A: Gửi mã OTP 6 số về Email cá nhân của Admin ────────
+  const handleSendAdmin2FAOtp = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!pendingAdminUser) return;
+
+    const cleanPersonal = admin2FAPersonalEmail.trim().toLowerCase();
+    setAdmin2FAError('');
+    setAdmin2FAInfo('');
+
+    if (!cleanPersonal || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanPersonal)) {
+      setAdmin2FAError('Vui lòng nhập địa chỉ email cá nhân hợp lệ của Quản trị viên.');
+      return;
+    }
+
+    setAdmin2FASendingOtp(true);
+    try {
+      const API_BASE = (import.meta as any).env?.VITE_API_BASE_URL || '/api/v1';
+      const res = await fetch(`${API_BASE}/auth/admin/2fa/send-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          admin_email: pendingAdminUser.email,
+          personal_email: cleanPersonal,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setAdmin2FAError(data.detail || 'Không thể gửi mã OTP về email cá nhân.');
+        return;
+      }
+      setAdmin2FAStep('otp');
+      setAdmin2FAPin('');
+      setAdmin2FAResendTimer(60);
+      setAdmin2FAInfo(data.message || `Đã gửi mã OTP 6 chữ số về ${cleanPersonal}. Vui lòng kiểm tra hòm thư.`);
+    } catch (err: any) {
+      setAdmin2FAError(err?.message || 'Lỗi kết nối tới dịch vụ xác thực OTP.');
+    } finally {
+      setAdmin2FASendingOtp(false);
+    }
+  };
+
+  // ─── Xác thực Bước 2B: Kiểm tra mã OTP đã gửi về Email cá nhân của Admin ─
+  const handleVerifyAdmin2FA = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!pendingAdminUser) return;
 
     const cleanPin = admin2FAPin.trim();
-    const expectedPin = (localStorage.getItem('quizgen_admin_2fa_pin') || '246810').trim();
+    const cleanPersonal = admin2FAPersonalEmail.trim().toLowerCase();
 
     if (cleanPin.length !== 6) {
-      setAdmin2FAError('Vui lòng nhập đủ 6 chữ số Mã Khóa Bảo Mật Quản trị viên (2FA PIN).');
+      setAdmin2FAError('Vui lòng nhập đủ 6 chữ số mã OTP đã gửi về email cá nhân.');
       return;
     }
 
-    if (cleanPin !== expectedPin) {
-      const nextCount = admin2FAFailedCount + 1;
-      setAdmin2FAFailedCount(nextCount);
+    setAdmin2FAVerifying(true);
+    setAdmin2FAError('');
+    try {
+      const API_BASE = (import.meta as any).env?.VITE_API_BASE_URL || '/api/v1';
+      const res = await fetch(`${API_BASE}/auth/admin/2fa/verify-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          admin_email: pendingAdminUser.email,
+          personal_email: cleanPersonal,
+          otp: cleanPin,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
 
-      if (nextCount >= 3) {
-        // Khóa tự động 60 giây + Ghi cảnh báo ĐỎ vào Audit Log
-        setShowAdmin2FAModal(false);
-        setPendingAdminUser(null);
-        setLockoutSeconds(LOCKOUT_DURATION_SECONDS);
-        appendSecurityAuditLog(
-          pendingAdminUser.email,
-          'ADMIN_2FA_BRUTEFORCE_LOCKOUT',
-          'CẢNH BÁO ĐỎ: Nhập sai Mã Bảo Mật 2FA Admin 3 lần liên tiếp — Hệ thống đã tự động khóa phiên đăng nhập 60 giây!',
-          'critical'
-        );
-        setErrors({
-          general:
-            'CẢNH BÁO AN NINH: Đã nhập sai Mã Khóa Bảo Mật 2FA quá 3 lần. Cổng đăng nhập tạm khóa 60 giây và đã ghi nhận vào Nhật ký Kiểm toán!',
-        });
-      } else {
-        const remaining = 3 - nextCount;
-        appendSecurityAuditLog(
-          pendingAdminUser.email,
-          'ADMIN_2FA_PIN_FAILED',
-          `Nhập sai Mã Bảo Mật 2FA Admin (Lần ${nextCount}/3).`,
-          'warning'
-        );
-        setAdmin2FAError(
-          `Mã Khóa Bảo Mật 2FA không chính xác! Còn ${remaining} lần thử trước khi hệ thống khóa phiên và báo động.`
-        );
+      if (!res.ok) {
+        const nextCount = admin2FAFailedCount + 1;
+        setAdmin2FAFailedCount(nextCount);
+        if (nextCount >= 3) {
+          setShowAdmin2FAModal(false);
+          setPendingAdminUser(null);
+          setPendingAdminTokens(null);
+          setLockoutSeconds(LOCKOUT_DURATION_SECONDS);
+          appendSecurityAuditLog(
+            pendingAdminUser.email,
+            'ADMIN_2FA_BRUTEFORCE_LOCKOUT',
+            'CẢNH BÁO ĐỎ: Nhập sai OTP 2FA Admin 3 lần liên tiếp — Khóa phiên 60 giây!',
+            'critical'
+          );
+          setErrors({
+            general:
+              'CẢNH BÁO AN NINH: Nhập sai OTP 2FA quá 3 lần. Cổng đăng nhập tạm khóa 60 giây.',
+          });
+        } else {
+          appendSecurityAuditLog(
+            pendingAdminUser.email,
+            'ADMIN_2FA_PIN_FAILED',
+            `Nhập sai OTP 2FA Admin (${nextCount}/3) tới ${cleanPersonal}.`,
+            'warning'
+          );
+          setAdmin2FAError(data.detail || `Mã OTP không chính xác! Còn ${3 - nextCount} lần thử.`);
+        }
+        return;
       }
-      return;
+
+      const realAccess = pendingAdminTokens?.accessToken || `mock-jwt-access-admin-${Date.now()}`;
+      const realRefresh = pendingAdminTokens?.refreshToken || `mock-jwt-refresh-admin-${Date.now()}`;
+      apiClient.setTokens(realAccess, realRefresh);
+      localStorage.setItem('quizgen_token', realAccess);
+      localStorage.setItem('quizgen_auth_token', realAccess);
+
+      const verifiedAdmin: UserProfile = {
+        ...pendingAdminUser,
+        role: 'admin',
+        roleLabel: 'Quản trị Hệ thống',
+        twoFactorVerified: true,
+      };
+
+      saveUserSession(verifiedAdmin, realAccess, rememberMe, realRefresh);
+      appendSecurityAuditLog(
+        verifiedAdmin.email,
+        'ADMIN_2FA_LOGIN_VERIFIED',
+        `Xác thực 2FA qua email cá nhân (${cleanPersonal}) thành công — Mở Cổng Quản Trị.`,
+        'info'
+      );
+      setShowAdmin2FAModal(false);
+      setPendingAdminUser(null);
+      setPendingAdminTokens(null);
+      onLogin(verifiedAdmin);
+    } catch (err: any) {
+      setAdmin2FAError(err?.message || 'Lỗi xác minh mã OTP.');
+    } finally {
+      setAdmin2FAVerifying(false);
     }
-
-    // Xác thực 2FA thành công -> Mở khóa tiến vào Cổng Quản Trị Hệ Thống (Admin Portal)
-    const mockAccess = 'mock-jwt-access-admin-' + Date.now();
-    const mockRefresh = 'mock-jwt-refresh-admin-' + Date.now();
-    apiClient.setTokens(mockAccess, mockRefresh);
-    localStorage.setItem('quizgen_token', mockAccess);
-    localStorage.setItem('quizgen_auth_token', mockAccess);
-
-    const verifiedAdmin: UserProfile = {
-      ...pendingAdminUser,
-      role: 'admin',
-      roleLabel: 'Quản trị Hệ thống',
-      twoFactorVerified: true,
-    };
-
-    saveUserSession(verifiedAdmin, mockAccess, rememberMe);
-    appendSecurityAuditLog(
-      verifiedAdmin.email,
-      'ADMIN_2FA_LOGIN_VERIFIED',
-      'Xác thực 2 lớp (2FA Security PIN) thành công — Mở phiên Cổng Quản Trị Hệ Thống.',
-      'info'
-    );
-    setShowAdmin2FAModal(false);
-    setPendingAdminUser(null);
-    onLogin(verifiedAdmin);
   };
 
   return (
@@ -2096,7 +2170,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
         </div>
       )}
 
-      {/* Admin 2-Factor Authentication (2FA Security PIN) Shield Modal */}
+      {/* Admin 2-Factor Authentication (OTP via Admin Personal Email) Shield Modal */}
       {showAdmin2FAModal && pendingAdminUser && (
         <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
           <div className="relative w-full max-w-md rounded-2xl border-2 border-[#008689] bg-white p-6 shadow-2xl space-y-4">
@@ -2106,6 +2180,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
               onClick={() => {
                 setShowAdmin2FAModal(false);
                 setPendingAdminUser(null);
+                setPendingAdminTokens(null);
               }}
               className="absolute top-4 right-4 text-slate-400 hover:text-slate-700 p-1.5 rounded-lg hover:bg-slate-100 transition-colors"
               title="Hủy đăng nhập Admin"
@@ -2119,7 +2194,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
               </div>
               <div>
                 <span className="inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-rose-50 text-[#da1c2d] border border-rose-200 mb-0.5">
-                  Khiên Bảo Mật Kép (2FA Security)
+                  Khiên Bảo Mật Kép (2FA Email OTP)
                 </span>
                 <h3 className="text-base font-extrabold text-slate-900">
                   Xác thực Quản trị viên Cấp 2
@@ -2129,13 +2204,21 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
 
             <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 space-y-1">
               <p>
-                Tài khoản: <strong className="text-slate-900">{pendingAdminUser.email}</strong>
+                Tài khoản quản trị: <strong className="text-slate-900">{pendingAdminUser.email}</strong>
               </p>
               <p>
-                Để ngăn chặn truy cập trái phép khi lộ mật khẩu, vui lòng nhập{' '}
-                <strong className="text-[#008689]">Mã Khóa Bảo Mật Admin 6 chữ số (2FA PIN)</strong>.
+                {admin2FAStep === 'email'
+                  ? 'Nhập email cá nhân của bạn để hệ thống gửi mã xác thực OTP 6 chữ số bảo mật.'
+                  : `Vui lòng nhập mã OTP 6 chữ số đã được gửi tới email cá nhân ${admin2FAPersonalEmail}.`}
               </p>
             </div>
+
+            {admin2FAInfo && (
+              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-start gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 mt-0.5" />
+                <span>{admin2FAInfo}</span>
+              </div>
+            )}
 
             {admin2FAError && (
               <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-[#da1c2d] text-xs flex items-start gap-2">
@@ -2144,57 +2227,128 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
               </div>
             )}
 
-            <form onSubmit={handleVerifyAdmin2FA} className="space-y-4" noValidate>
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
+            {admin2FAStep === 'email' ? (
+              <form onSubmit={handleSendAdmin2FAOtp} className="space-y-4" noValidate>
+                <div className="space-y-1.5">
                   <label className="text-[11px] font-bold text-slate-700 uppercase">
-                    Mã PIN Bảo mật 6 chữ số
+                    Email cá nhân của Admin nhận OTP
                   </label>
-                  <span className="text-[11px] text-slate-400">
-                    Số lần thử: {admin2FAFailedCount}/3
-                  </span>
+                  <div className="relative">
+                    <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      data-testid="login-2fa-personal-email-input"
+                      type="email"
+                      autoFocus
+                      value={admin2FAPersonalEmail}
+                      onChange={(e) => {
+                        setAdmin2FAPersonalEmail(e.target.value);
+                        setAdmin2FAError('');
+                      }}
+                      placeholder="email.canhan@gmail.com"
+                      className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl pl-10 pr-4 py-2.5 text-xs text-slate-900 outline-none focus:bg-white focus:border-[#008689]"
+                    />
+                  </div>
                 </div>
-                <input
-                  data-testid="login-2fa-pin-input"
-                  type="password"
-                  inputMode="numeric"
-                  autoFocus
-                  maxLength={6}
-                  value={admin2FAPin}
-                  onChange={(e) => {
-                    setAdmin2FAPin(e.target.value.replace(/\D/g, ''));
-                    setAdmin2FAError('');
-                  }}
-                  placeholder="• • • • • •"
-                  className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-4 py-3 text-center text-lg font-mono font-bold tracking-[0.5em] text-slate-900 outline-none focus:bg-white focus:border-[#008689]"
-                />
-                <p className="text-[11px] text-slate-400 text-center">
-                  (Mã PIN Admin mặc định của hệ thống: <code className="font-mono font-bold text-slate-600">246810</code>)
-                </p>
-              </div>
 
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  data-testid="login-2fa-cancel-btn"
-                  onClick={() => {
-                    setShowAdmin2FAModal(false);
-                    setPendingAdminUser(null);
-                  }}
-                  className="px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors"
-                >
-                  Hủy bỏ
-                </button>
-                <button
-                  type="submit"
-                  data-testid="login-2fa-submit-btn"
-                  className="flex-1 py-2.5 px-4 rounded-xl font-bold text-xs text-white bg-[#008689] hover:bg-[#006d70] transition-colors flex items-center justify-center gap-2 shadow-sm"
-                >
-                  <ShieldCheck className="w-4 h-4" />
-                  <span>Xác minh 2FA & Mở Cổng Admin</span>
-                </button>
-              </div>
-            </form>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    data-testid="login-2fa-email-cancel-btn"
+                    onClick={() => {
+                      setShowAdmin2FAModal(false);
+                      setPendingAdminUser(null);
+                      setPendingAdminTokens(null);
+                    }}
+                    className="px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors"
+                  >
+                    Hủy bỏ
+                  </button>
+                  <button
+                    type="submit"
+                    data-testid="login-2fa-send-otp-btn"
+                    disabled={admin2FASendingOtp}
+                    className="flex-1 py-2.5 px-4 rounded-xl font-bold text-xs text-white bg-[#008689] hover:bg-[#006d70] transition-colors flex items-center justify-center gap-2 shadow-sm disabled:opacity-50"
+                  >
+                    <Send className="w-4 h-4" />
+                    <span>{admin2FASendingOtp ? 'Đang gửi OTP...' : 'Gửi mã OTP về Email'}</span>
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <form onSubmit={handleVerifyAdmin2FA} className="space-y-4" noValidate>
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] font-bold text-slate-700 uppercase">
+                      Mã OTP 6 chữ số từ Email
+                    </label>
+                    <span className="text-[11px] text-slate-400">
+                      Số lần thử: {admin2FAFailedCount}/3
+                    </span>
+                  </div>
+                  <input
+                    data-testid="login-2fa-pin-input"
+                    type="text"
+                    inputMode="numeric"
+                    autoFocus
+                    maxLength={6}
+                    value={admin2FAPin}
+                    onChange={(e) => {
+                      setAdmin2FAPin(e.target.value.replace(/\D/g, ''));
+                      setAdmin2FAError('');
+                    }}
+                    placeholder="• • • • • •"
+                    className="w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-4 py-3 text-center text-lg font-mono font-bold tracking-[0.5em] text-slate-900 outline-none focus:bg-white focus:border-[#008689]"
+                  />
+                  <div className="flex items-center justify-between text-[11px] pt-1">
+                    <button
+                      type="button"
+                      data-testid="login-2fa-change-email-btn"
+                      onClick={() => {
+                        setAdmin2FAStep('email');
+                        setAdmin2FAError('');
+                        setAdmin2FAInfo('');
+                      }}
+                      className="text-slate-500 hover:text-slate-800 underline"
+                    >
+                      Đổi email cá nhân
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="login-2fa-resend-otp-btn"
+                      disabled={admin2FAResendTimer > 0 || admin2FASendingOtp}
+                      onClick={() => handleSendAdmin2FAOtp()}
+                      className="text-[#008689] font-semibold hover:underline disabled:opacity-50"
+                    >
+                      {admin2FAResendTimer > 0 ? `Gửi lại (${admin2FAResendTimer}s)` : 'Gửi lại mã OTP'}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    data-testid="login-2fa-cancel-btn"
+                    onClick={() => {
+                      setShowAdmin2FAModal(false);
+                      setPendingAdminUser(null);
+                      setPendingAdminTokens(null);
+                    }}
+                    className="px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors"
+                  >
+                    Hủy bỏ
+                  </button>
+                  <button
+                    type="submit"
+                    data-testid="login-2fa-submit-btn"
+                    disabled={admin2FAVerifying}
+                    className="flex-1 py-2.5 px-4 rounded-xl font-bold text-xs text-white bg-[#008689] hover:bg-[#006d70] transition-colors flex items-center justify-center gap-2 shadow-sm disabled:opacity-50"
+                  >
+                    <ShieldCheck className="w-4 h-4" />
+                    <span>{admin2FAVerifying ? 'Đang xác minh...' : 'Xác minh OTP & Mở Cổng Admin'}</span>
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
         </div>
       )}

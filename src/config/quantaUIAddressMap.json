@@ -1513,16 +1513,52 @@
     },
     "login-2fa-cancel-btn": {
       "zone": "auth.login",
-      "label": "Thao tác login 2fa cancel btn",
+      "label": "Hủy xác thực OTP 2FA",
       "type": "button",
       "selector": "[data-testid=\"login-2fa-cancel-btn\"]",
       "file": "src/components/LoginScreen.tsx"
     },
+    "login-2fa-email-cancel-btn": {
+      "zone": "auth.login",
+      "label": "Hủy bước nhập email cá nhân 2FA",
+      "type": "button",
+      "selector": "[data-testid=\"login-2fa-email-cancel-btn\"]",
+      "file": "src/components/LoginScreen.tsx"
+    },
     "login-2fa-submit-btn": {
       "zone": "auth.login",
-      "label": "Thao tác login 2fa submit btn",
+      "label": "Xác thực OTP và vào Admin Portal",
       "type": "button",
       "selector": "[data-testid=\"login-2fa-submit-btn\"]",
+      "file": "src/components/LoginScreen.tsx"
+    },
+    "login-2fa-personal-email-input": {
+      "zone": "auth.login",
+      "label": "Ô nhập email cá nhân của Admin để nhận OTP 2FA",
+      "type": "input",
+      "selector": "[data-testid=\"login-2fa-personal-email-input\"]",
+      "file": "src/components/LoginScreen.tsx",
+      "inputMode": "replace"
+    },
+    "login-2fa-send-otp-btn": {
+      "zone": "auth.login",
+      "label": "Gửi mã OTP 2FA về email cá nhân",
+      "type": "button",
+      "selector": "[data-testid=\"login-2fa-send-otp-btn\"]",
+      "file": "src/components/LoginScreen.tsx"
+    },
+    "login-2fa-change-email-btn": {
+      "zone": "auth.login",
+      "label": "Đổi email cá nhân nhận OTP 2FA",
+      "type": "button",
+      "selector": "[data-testid=\"login-2fa-change-email-btn\"]",
+      "file": "src/components/LoginScreen.tsx"
+    },
+    "login-2fa-resend-otp-btn": {
+      "zone": "auth.login",
+      "label": "Gửi lại mã OTP 2FA về email cá nhân",
+      "type": "button",
+      "selector": "[data-testid=\"login-2fa-resend-otp-btn\"]",
       "file": "src/components/LoginScreen.tsx"
     },
     "login-onboarding-reverse-name-btn": {
