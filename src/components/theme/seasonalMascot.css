@@ -43,37 +43,37 @@
 
 @keyframes mascotHeadLook {
   0%, 100% { transform: rotate(0deg) translate3d(0, 0, 0); }
-  18%      { transform: rotate(-4.5deg) translate3d(-0.5px, 1px, 0); }
-  38%      { transform: rotate(1.2deg) translate3d(0, -1.5px, 0); }
-  58%      { transform: rotate(5deg) translate3d(0.5px, 0.8px, 0); }
-  78%      { transform: rotate(-2.2deg) translate3d(0, -1px, 0); }
+  18%      { transform: rotate(-6deg) translate3d(-0.5px, 1px, 0); }
+  38%      { transform: rotate(1.5deg) translate3d(0, -1.5px, 0); }
+  58%      { transform: rotate(6.5deg) translate3d(0.5px, 0.8px, 0); }
+  78%      { transform: rotate(-2.5deg) translate3d(0, -1px, 0); }
 }
 
 @keyframes mascotArmWave {
   0%, 100% { transform: rotate(0deg); }
-  22%      { transform: rotate(-12deg); }
-  38%      { transform: rotate(8deg); }
-  54%      { transform: rotate(-14deg); }
-  72%      { transform: rotate(6deg); }
+  22%      { transform: rotate(-17deg); }
+  38%      { transform: rotate(10deg); }
+  54%      { transform: rotate(-19deg); }
+  72%      { transform: rotate(8deg); }
 }
 
 @keyframes mascotArmFront {
   0%, 100% { transform: rotate(0deg) translate3d(0, 0, 0); }
-  30%      { transform: rotate(10deg) translate3d(0, -2px, 0); }
-  65%      { transform: rotate(-8deg) translate3d(0, 1px, 0); }
+  30%      { transform: rotate(14deg) translate3d(0, -2.5px, 0); }
+  65%      { transform: rotate(-11deg) translate3d(0, 1.5px, 0); }
 }
 
 @keyframes mascotLegStep {
   0%, 100% { transform: rotate(0deg) translate3d(0, 0, 0); }
-  25%      { transform: rotate(-8deg) translate3d(0, -2.5px, 0); }
+  25%      { transform: rotate(-11deg) translate3d(0, -3px, 0); }
   50%      { transform: rotate(0deg) translate3d(0, 0, 0); }
-  75%      { transform: rotate(8deg) translate3d(0, 0.5px, 0); }
+  75%      { transform: rotate(11deg) translate3d(0, 0.5px, 0); }
 }
 
 @keyframes mascotTailSway {
   0%, 100% { transform: rotate(0deg); }
-  30%      { transform: rotate(11deg); }
-  70%      { transform: rotate(-9deg); }
+  30%      { transform: rotate(14deg); }
+  70%      { transform: rotate(-12deg); }
 }
 
 @keyframes mascotPropTilt {

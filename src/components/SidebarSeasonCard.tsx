@@ -1,6 +1,7 @@
 import React from 'react';
 import { SystemThemeId } from '../types/theme';
-import { MascotPartRig, RasterMascotId } from './theme/MascotPartRig';
+import { SpringLionMascotSVG, SummerDuckMascotSVG } from './theme/SpringSummerMascots';
+import { AutumnSquirrelMascotSVG, WinterPenguinMascotSVG } from './theme/AutumnWinterMascots';
 import {
   VictoryDoveMascotSVG,
   NationalDayStarMascotSVG,
@@ -12,22 +13,26 @@ interface SidebarSeasonCardProps {
   className?: string;
 }
 
-const RASTER_IDS: ReadonlySet<SystemThemeId> = new Set<SystemThemeId>([
-  'spring',
-  'summer',
-  'autumn',
-  'winter',
-]);
+const SEASONAL_SVG_MAP: Partial<Record<SystemThemeId, React.FC>> = {
+  spring: SpringLionMascotSVG,
+  summer: SummerDuckMascotSVG,
+  autumn: AutumnSquirrelMascotSVG,
+  winter: WinterPenguinMascotSVG,
+  victory_30_4: VictoryDoveMascotSVG,
+  national_day_2_9: NationalDayStarMascotSVG,
+};
 
 /**
- * Linh vật theo mùa nền trong suốt với chuyển động đa khớp chậm rãi (đầu, tay/cánh, chân, đuôi, phụ kiện)
- * di chuyển tuần tra nhẹ nhàng ngay phía trên card thông tin Giảng viên/Admin ở Sidebar.
+ * Linh vật theo mùa Vector SVG phân khớp khép kín (100% không rách khớp)
+ * chuyển động nhiều động tác chậm rãi tự nhiên ngay phía trên card thông tin Giảng viên/Admin.
  */
 export const SidebarSeasonCard: React.FC<SidebarSeasonCardProps> = ({ themeId, className = '' }) => {
   if (themeId === 'default') return null;
 
-  const isFloat = themeId === 'victory_30_4';
-  const patrolClass = isFloat ? 'mascot-gentle-float' : 'mascot-patrol-walk';
+  const MascotComponent = SEASONAL_SVG_MAP[themeId];
+  if (!MascotComponent) return null;
+
+  const patrolClass = themeId === 'victory_30_4' ? 'mascot-gentle-float' : 'mascot-patrol-walk';
 
   return (
     <div
@@ -35,13 +40,7 @@ export const SidebarSeasonCard: React.FC<SidebarSeasonCardProps> = ({ themeId, c
       aria-hidden="true"
     >
       <div className={`relative flex flex-col items-center ${patrolClass}`}>
-        {RASTER_IDS.has(themeId) ? (
-          <MascotPartRig mascotId={themeId as RasterMascotId} />
-        ) : themeId === 'victory_30_4' ? (
-          <VictoryDoveMascotSVG />
-        ) : themeId === 'national_day_2_9' ? (
-          <NationalDayStarMascotSVG />
-        ) : null}
+        <MascotComponent />
         {/* Subtle grounded shadow synced with walking/floating stride */}
         <div className="w-14 h-2 -mt-1 rounded-full bg-slate-900/15 blur-[3px] mascot-shadow-pulse" />
       </div>
