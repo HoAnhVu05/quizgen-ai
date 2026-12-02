@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "check:ui-map": "node scripts/check_ui_address_map.cjs --strict-non-admin",
+    "prepare": "node scripts/install-git-hooks.cjs",
+    "build": "node scripts/check_ui_address_map.cjs --strict-non-admin && tsc && vite build",
     "preview": "vite preview"
   },
   "dependencies": {

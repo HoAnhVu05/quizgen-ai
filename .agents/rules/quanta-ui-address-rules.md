@@ -26,9 +26,11 @@ Mọi phiên làm việc AI hoặc kỹ sư khi **tạo mới hoặc chỉnh s�
 3. **Bắt buộc cập nhật "File Địa Chỉ" (`src/config/quantaUIAddressMap.json`):**
    - Ngay khi thêm nút/ô nhập mới hoặc Cửa/Modal/Menu mới (`zone`), PHẢI bổ sung ngay mục tương ứng vào `src/config/quantaUIAddressMap.json`:
      - Với `zones` (nếu là màn hình/menu/modal mới): khai báo `screen`, `parentZone`, `openTriggerId`, `openCheckSelector`, `containerSelector`.
-     - Với `elements`: khai báo `id` (trùng với `data-testid`), `zone`, `label` (mô tả chức năng rõ bằng tiếng Việt), `type` (`button` | `menu_trigger` | `modal_trigger` | `input` | `textarea` | `select` | `dynamic_item` | `heading`), `selector`, `file`, và `inputMode` (`replace` | `append`) nếu là ô nhập liệu.
+     - Với `elements`: khai báo `id` (trùng với `data-testid`), `zone`, `label` (mô tả chức năng rõ bằng tiếng Việt), `type` (`button` | `menu_trigger` | `modal_trigger` | `input` | `textarea` | `select` | `range` | `checkbox` | `dynamic_item` | `heading`), `selector`, `file`, và `inputMode` (`replace` | `append`) nếu là ô nhập liệu.
+     - **Tự động nhận diện ở Quanta:** Backend tự đọc `src/config/quantaUIAddressMap.json` theo thời gian thực (`mtime` cache). Khi bạn thêm nút/ô nhập/zone đúng quy tắc này, Quanta tự nhìn thấy ID mới và tự điều khiển được bằng `click` / `type` / `set_value` / `select_item` / `wait_for` mà KHÔNG cần sửa code Quanta.
 
-4. **Kiểm chứng trước khi hoàn thành:**
+4. **Kiểm chứng bắt buộc & Khóa cứng Git/Build:**
    - Sau khi sửa UI trong `src/components/` hoặc `src/config/quantaUIAddressMap.json`, PHẢI chạy:
-     `node scripts/check_ui_address_map.cjs`
-   - Đảm bảo **0 lỗi trùng ID** và **0 lỗi tham chiếu `zone` hỏng**, rồi mới chạy `cmd /c "npx tsc --noEmit"`.
+     `node scripts/check_ui_address_map.cjs --strict-non-admin` (hoặc `npm run check:ui-map`)
+   - Lệnh này cũng đã được khóa cứng trong `.githooks/pre-commit` và `npm run build`: nếu thiếu `data-testid`, trùng ID, sai `zone`, hoặc chưa khai báo vào `quantaUIAddressMap.json`, Git commit & build sẽ bị **từ chối ngay**.
+   - Đảm bảo **0 lỗi**, rồi mới chạy `cmd /c "npx tsc --noEmit"`.

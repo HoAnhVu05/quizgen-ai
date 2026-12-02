@@ -386,7 +386,9 @@ def get_copilot_tool_declarations() -> genai.protos.Tool:
                 "chia sẻ bài viết vào Q-Group (share_post), mở hồ sơ đổi ảnh đại diện (open_profile), "
                 "mở bảng giá gói cước (open_pricing), mở lịch sử thanh toán (open_billing), "
                 "chuyển tab/tìm FAQ ở Trung tâm Hỗ trợ (open_support_tab), "
-                "điều hướng chuyển màn hình thật (navigate), bấm nút (click), nhập liệu (type)."
+                "điều hướng chuyển màn hình thật (navigate), bấm nút (click), nhập liệu (type), "
+                "đặt giá trị dropdown/slider/checkbox (set_value), chọn thẻ dữ liệu theo ID (select_item), hoặc chờ màn hình/zone xuất hiện (wait_for). "
+                "Có thể gọi NHIỀU LẦN liên tiếp để thực hiện chuỗi hành động đa bước hoặc gửi tin tới nhiều nhóm!"
             ),
             parameters=_obj(
                 {
@@ -396,11 +398,18 @@ def get_copilot_tool_declarations() -> genai.protos.Tool:
                         "Loại hành vi: 'exam_generation', 'review_workspace_action', 'manage_question_bank', "
                         "'open_document_preview', 'delete_document', 'send_qgroup_message', 'send_friend_request', 'respond_friend_request', "
                         "'create_qgroup', 'unfriend', 'leave_group', 'call_huddle', 'post_forum', 'edit_post', 'delete_post', "
-                        "'like_comment_post', 'share_post', 'open_profile', 'open_pricing', 'open_billing', 'open_support_tab', 'toggle_particles', 'navigate', 'click', 'type'"
+                        "'like_comment_post', 'share_post', 'open_profile', 'open_pricing', 'open_billing', 'open_support_tab', 'toggle_particles', "
+                        "'navigate', 'click', 'type', 'set_value', 'select_item', 'wait_for'"
                     ),
-                    "targetName": _s("Tên nút / mã ID trong File Địa Chỉ / tên bạn bè / tên nhóm / tên giáo trình / tiêu đề bài viết"),
+                    "targetName": _s("Mã ID trong ĐỊA CHỈ UI / tên nút / tên bạn bè / tên nhóm / tên giáo trình / tiêu đề bài viết"),
                     "payload": _obj({
                         "enabled": _b("Trạng thái bật (true) hoặc tắt (false) dùng cho toggle_particles (hiệu ứng nền)"),
+                        "value": _s("Giá trị cần gán cho `set_value` (vd: '30', 'PRO_YEAR', tên lựa chọn dropdown, hoặc 'true'/'false' cho checkbox)"),
+                        "checked": _b("Trạng thái tick/bỏ tick cho checkbox khi dùng `set_value`"),
+                        "itemId": _s("ID dữ liệu bản thể (data-doc-id / data-exam-id / data-group-id / data-post-id / data-question-id) cho `select_item`"),
+                        "waitScreen": _s("Mã màn hình cần đợi xuất hiện cho `wait_for` (vd: 'review' sau khi bấm Sinh đề)"),
+                        "waitZone": _s("Mã zone cần đợi mở cho `wait_for` (vd: 'textbook.inspect_modal')"),
+                        "timeoutMs": _i("Thời gian chờ tối đa bằng mili-giây cho `wait_for` (mặc định 30000, tối đa 60000)"),
                         "text": _s("Nội dung văn bản cần điền"),
                         "message": _s("Nội dung tin nhắn Q-Group (cho send_qgroup_message) hoặc lời nhắn làm quen (cho send_friend_request)"),
                         "targetId": _s("ID phòng Q-Group hoặc ID đối tượng (lấy từ danh sách thực tế nếu có)"),

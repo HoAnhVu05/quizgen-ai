@@ -1,6 +1,7 @@
 import React from 'react';
 import apiClient, { API_BASE } from '../../services/apiClient';
 import { ScreenId, UserProfile, Question } from '../../types';
+import { quantaUIDispatcher } from '../../services/quantaUIDispatcher';
 import { QuantaAction } from '../QuantaMarkdownRenderer';
 import { ChatAttachment, ChatMessage } from './types';
 
@@ -41,6 +42,7 @@ export const buildCopilotRequestBody = (params: {
       documentId: activeBook?.id || null,
       documentName: activeBook?.name || null,
       documentPages: activeBook?.totalPages || null,
+      uiSnapshot: quantaUIDispatcher.getSnapshot(),
       allDocuments: uploadedBooks.map((b: any) => ({
         id: b.id,
         name: b.name,

@@ -27,7 +27,7 @@ except ImportError:
     from src.copilot_context_broker import build_proactive_ui_context
     from src.vn_lunar_calendar import get_vietnam_calendar_summary
 
-MAX_AGENT_STEPS = 5
+MAX_AGENT_STEPS = 10
 
 
 def _build_agent_system_instruction(
@@ -139,15 +139,29 @@ def _build_agent_system_instruction(
         "     * Đổi ảnh đại diện / mở hồ sơ cá nhân ('thay đổi avatar', 'đổi ảnh đại diện'): Gọi `execute_virtual_hands(actionType='open_profile', targetScreen=screen)` để mở sẵn Modal Hồ sơ tại nút đổi ảnh và báo Thầy chọn file ảnh từ máy tính.",
         "     * Bật / Tắt hiệu ứng hạt nền giao diện ('tắt hiệu ứng', 'bật hiệu ứng', 'tắt hiệu ứng lá rơi/hạt'): BẮT BUỘC gọi `execute_virtual_hands(actionType='toggle_particles', targetScreen=screen, payload={'enabled': False|True})`. Tuyệt đối KHÔNG trả lời chữ suông!",
         "     * Khi tổng hợp kết quả từ `search_web`: BẮT BUỘC đính kèm 2-4 liên kết nguồn dạng `[Tiêu đề nguồn](url)` ở cuối câu trả lời để người dùng bấm kiểm chứng.",
-        "     * Nhấn nút lẻ / nhập liệu bất kỳ: Gọi `execute_virtual_hands(actionType='click'|'type', targetScreen=..., targetName='...')`.",
+        "     * Nhấn nút lẻ / nhập liệu / chọn dropdown / kéo slider bất kỳ từ `ĐỊA CHỈ UI ĐÃ ĐĂNG KÝ TỰ ĐỘNG`: Truyền đúng mã ID vào `targetName` với `actionType='click'|'type'|'set_value'|'select_item'|'wait_for'`.",
+        "",
+        "13. THỰC THI ĐA BƯỚC TUẦN TỰ & CHẠY ĐÚNG PHẠM VI (MULTI-STEP PIPELINE):",
+        "   - Khi người dùng yêu cầu thực hiện NHIỀU VIỆC NỐI TIẾP ('làm việc A xong làm việc B rồi làm C') hoặc THAO TÁC HÀNG LOẠT ('gửi tin nhắn tới toàn bộ các nhóm Q-Group', 'duyệt hết câu hỏi rồi qua Bước 4 xuất Word'):",
+        "     * PHẢI phát TẤT CẢ các lời gọi `execute_virtual_hands` tương ứng theo đúng thứ tự thực thi (gọi nhiều `execute_virtual_hands` trong cùng lượt hoặc nối tiếp các bước ReAct). TUYỆT ĐỐI KHÔNG chỉ làm mỗi nhóm đầu tiên hoặc việc đầu tiên rồi dừng!",
+        "     * Với lệnh gửi tin nhắn cho TOÀN BỘ nhóm Q-Group: kiểm tra danh sách nhóm trong `DANH SÁCH NHÓM CHUYÊN MÔN Q-GROUP` và phát đủ 1 `execute_virtual_hands(actionType='send_qgroup_message')` cho MỖI `targetId` nhóm (chỉ hỏi lại nếu chưa có nội dung tin nhắn).",
+        "   - ĐÚNG PHẠM VI XÁC NHẬN: Chỉ thực hiện đúng phạm vi người dùng yêu cầu/đồng ý (đòi làm Bước 1 chỉ làm Bước 1; đòi sinh đề chỉ sinh Bước 2; có sẵn đề đòi xuất thì xuất Bước 4). CHỈ khi người dùng yêu cầu chạy trọn mạch 4 bước từ đầu tới cuối mới ghép chuỗi `navigate`/`open_document_preview` -> `exam_generation` -> `wait_for(waitScreen='review')` -> `review_workspace_action(approve_all)` -> `review_workspace_action(proceed_to_bank)` -> `manage_question_bank(export)`.",
     ]
+
+    ui_snap = ctx.get("uiSnapshot") or {}
+    snap_glob = ui_snap.get("global") if isinstance(ui_snap, dict) else {}
+    effective_doc_id = (snap_glob or {}).get("activeBookId") or doc_id
+    effective_doc_name = (snap_glob or {}).get("activeBookName") or doc_name
+    total_qs_on_ui = (snap_glob or {}).get("totalQuestions")
 
     proactive_context = build_proactive_ui_context(user_message, ctx, history=history)
     if proactive_context:
         lines.append(f"\nTÌNH BÁO DỮ LIỆU THỰC TẾ HỆ THỐNG (0-TOKEN PREFETCH):\n{proactive_context}")
 
-    if doc_id or doc_name:
-        lines.append(f"\nGIÁO TRÌNH ĐANG MỞ: '{doc_name}' (ID: {doc_id})")
+    if effective_doc_id or effective_doc_name:
+        lines.append(f"\nGIÁO TRÌNH ĐANG CHỌN TRÊN UI: '{effective_doc_name}' (ID: {effective_doc_id})")
+    if isinstance(total_qs_on_ui, int):
+        lines.append(f"SỐ CÂU HỎI HIỆN CÓ TRONG PHIÊN UI (BƯỚC 3/4): {total_qs_on_ui} câu")
     if subjects:
         lines.append(f"BỘ MÔN GẦN ĐÂY: {', '.join(subjects[:6])}")
     if bloom_pref:

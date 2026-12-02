@@ -551,8 +551,82 @@ def run_tests():
             assert "qbank_export_pdf" in events
             print("[PASS 12] Question Bank navigated & triggered Export PDF OMR cleanly!")
 
+            # TEST 13: Multi-Step sequential executeVirtualHandActions (does NOT stop at step 1!)
+            page.evaluate("""() => {
+              window.__events = [];
+              window.switchScreen('review');
+            }""")
+            res_multi = page.evaluate("""async () => {
+              const H = window.QuantaTestHarness;
+              H.QuantaDOMOperator.setVisualMode(false);
+              window.__multiWorkflowEvents = [];
+              const onWf = (e) => window.__multiWorkflowEvents.push(e.detail);
+              window.addEventListener('quanta:workflow-update', onWf);
+              const ok = await H.executeVirtualHandActions({
+                userText: 'duyệt hết câu hỏi rồi sang Bước 4 xuất PDF',
+                currentScreen: 'review',
+                onNavigate: (scr) => window.switchScreen(scr),
+                structuredActions: [
+                  { type: 'virtual_hands', data: { actionType: 'click', targetScreen: 'review', targetName: 'review-batch-approve-btn', payload: {} } },
+                  { type: 'virtual_hands', data: { actionType: 'navigate', targetScreen: 'bank', payload: {} } },
+                  { type: 'virtual_hands', data: { actionType: 'click', targetScreen: 'bank', targetName: 'qbank-header-export-pdf-btn', payload: {} } }
+                ]
+              });
+              window.removeEventListener('quanta:workflow-update', onWf);
+              return ok;
+            }""")
+            assert res_multi is True, "Multi-step executeVirtualHandActions should execute all 3 steps!"
+            events = page.evaluate("window.__events")
+            assert "review_approve_all" in events and "nav:bank" in events and "qbank_export_pdf" in events, (
+                f"Expected full 3-step sequence in events, got {events}"
+            )
+            multi_wf = page.evaluate("window.__multiWorkflowEvents")
+            assert any(w.get("status") == "completed" and w.get("totalSteps") == 3 for w in multi_wf), (
+                f"Expected completed 3-step Live Card update, got {multi_wf}"
+            )
+            print("[PASS 13] Multi-step executeVirtualHandActions executed 3 steps sequentially without stopping at step 1!")
+
+            # TEST 14: Universal Primitives: setAddressValue (select/range/checkbox) + selectDynamicItem (data-doc-id) + waitForTarget
+            page.evaluate("""() => {
+              window.__events = [];
+              const main = document.getElementById('workspace-main');
+              window.switchScreen('support');
+              const tabBtn = document.querySelector('[data-testid="support-tab-create-ticket-btn"]');
+              if (tabBtn) tabBtn.click();
+              const host = document.createElement('div');
+              host.innerHTML = `
+                <select data-testid="support-ticket-category-select">
+                  <option value="other">Khác</option>
+                  <option value="exam">Lỗi Sinh đề AI</option>
+                </select>
+                <div data-doc-id="tb-072" style="padding:8px;cursor:pointer;" onclick="window.__events.push('picked:tb-072')">
+                  Giáo trình Pháp luật Đại cương
+                </div>
+              `;
+              main.appendChild(host);
+            }""")
+            res_univ = page.evaluate("""async () => {
+              const H = window.QuantaTestHarness;
+              const okSelect = await H.executeVirtualHandActions({
+                userText: 'chọn phân hệ Sinh đề AI rồi chọn giáo trình Pháp luật',
+                currentScreen: 'support',
+                structuredActions: [
+                  { type: 'virtual_hands', data: { actionType: 'set_value', targetName: 'support-ticket-category-select', payload: { value: 'Sinh đề AI' } } },
+                  { type: 'virtual_hands', data: { actionType: 'select_item', targetName: 'document', payload: { itemId: 'tb-072' } } },
+                  { type: 'virtual_hands', data: { actionType: 'wait_for', payload: { selector: '[data-testid="support-ticket-category-select"]', timeoutMs: 2000 } } }
+                ]
+              });
+              const selectedVal = document.querySelector('[data-testid="support-ticket-category-select"]').value;
+              return { okSelect, selectedVal };
+            }""")
+            assert res_univ["okSelect"] is True, f"Universal primitives failed: {res_univ}"
+            assert res_univ["selectedVal"] == "exam", f"Expected select value 'exam', got {res_univ}"
+            events = page.evaluate("window.__events")
+            assert "picked:tb-072" in events, f"Expected selectDynamicItem click on tb-072, got {events}"
+            print("[PASS 14] Universal Primitives (set_value + select_item + wait_for) verified in Chromium!")
+
             browser.close()
-        print("\nALL 12 FULL-LAYOUT CHROMIUM PLAYWRIGHT TESTS PASSED 100%!")
+        print("\nALL 14 FULL-LAYOUT CHROMIUM PLAYWRIGHT TESTS PASSED 100%!")
     finally:
         for f in (tmp_entry, tmp_out):
             if os.path.exists(f):

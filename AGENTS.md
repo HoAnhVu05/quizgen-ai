@@ -1,0 +1,16 @@
+# QuizGen AI — Engineering & Quanta UI Rules (Mandatory for All Engineers & AI Agents)
+
+Mọi kỹ sư và mọi công cụ AI (Antigravity, Cursor, Codex, Claude Code, Copilot...) khi làm việc trên repository này **BẮT BUỘC** tuân thủ đầy đủ 2 bộ quy tắc sau:
+
+1. **Quanta UI Address Registry (`data-testid` + `quantaUIAddressMap.json`):**
+   - Xem chi tiết tại [quanta-ui-address-rules.md](.agents/rules/quanta-ui-address-rules.md).
+   - Mọi `<button>`, `<a>`, `<input>`, `<textarea>`, `<select>`, `[role="button"]` mới hoặc sửa trong `src/components/` (non-admin) PHẢI có `data-testid` duy nhất (kebab-case `<feature>-<zone>-<action>`) và đăng ký ngay vào `src/config/quantaUIAddressMap.json`.
+   - Mọi thẻ dữ liệu lặp PHẢI giữ nguyên/gắn thuộc tính định danh (`data-group-id`, `data-post-id`, `data-doc-id`, `data-exam-id`, `data-question-id`). KHÔNG tự ý đổi tên hoặc xóa các `data-testid` đang có.
+   - Quy tắc này được **khóa cứng kỹ thuật** qua `npm run check:ui-map`, `npm run build`, và `.githooks/pre-commit`.
+
+2. **Workspace Coordination, Git & Jira Hygiene:**
+   - Xem chi tiết tại [quizgen-workspace-rules.md](.agents/rules/quizgen-workspace-rules.md).
+   - KHÔNG tự ý chạy hoặc tắt server đang chạy trên cổng `3000`, `8000`–`8008`.
+   - TUYỆT ĐỐI KHÔNG dùng `git add .` hoặc `git add -A`; chỉ `git add <đúng các file phiên hiện tại sửa>`.
+   - Luôn chạy `git pull --rebase --autostash origin develop` trước khi push nếu remote có commit mới, và gắn mã `[SCRUM-xx]` theo Jira.
+   - Chạy kiểm chứng trước khi hoàn tất: `npm run check:ui-map`, `cmd /c "npx tsc --noEmit"`, và `python -m py_compile` cho file Python.

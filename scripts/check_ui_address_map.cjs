@@ -196,6 +196,8 @@ function main() {
     }
   }
 
+  const isStrictNonAdmin = args.includes('--strict-non-admin');
+
   // 4. Check data-testid in TSX vs quantaUIAddressMap.json
   for (const [tid, locs] of seenInCode.entries()) {
     if (locs.length > 1) {
@@ -203,7 +205,15 @@ function main() {
       errors++;
     }
     if (!elements[tid] && !zoneTestIds.has(tid)) {
-      warnings.push(`data-testid="${tid}" trong code (${locs[0].file}:${locs[0].line}) chưa đăng ký vào quantaUIAddressMap.json.`);
+      const isAdminOnlyLoc = locs.every(
+        (l) => l.file.startsWith('src/components/admin/') || l.file === 'src/components/AdminPortalScreen.tsx'
+      );
+      if (isStrictNonAdmin && !isAdminOnlyLoc) {
+        console.error(`[ERROR] data-testid="${tid}" trong code (${locs[0].file}:${locs[0].line}) CHƯA đăng ký vào src/config/quantaUIAddressMap.json.`);
+        errors++;
+      } else {
+        warnings.push(`data-testid="${tid}" trong code (${locs[0].file}:${locs[0].line}) chưa đăng ký vào quantaUIAddressMap.json.`);
+      }
     }
   }
 
@@ -215,7 +225,7 @@ function main() {
   console.log(`Nút User/Lecturer (!admin): ${nonAdmin.nonAdminTaggedBtns} / ${nonAdmin.nonAdminBtns}`);
   console.log(`Ô nhập User/Lecturer     : ${nonAdmin.nonAdminTaggedFields} / ${nonAdmin.nonAdminFields}`);
 
-  if (args.includes('--strict-non-admin') && nonAdmin.untaggedItems.length > 0) {
+  if (isStrictNonAdmin && nonAdmin.untaggedItems.length > 0) {
     console.error(`\n[ERROR] Còn ${nonAdmin.untaggedItems.length} phần tử ngoài Admin chưa có data-testid:`);
     nonAdmin.untaggedItems.forEach((u) => console.error(`  - ${u}`));
     errors += nonAdmin.untaggedItems.length;

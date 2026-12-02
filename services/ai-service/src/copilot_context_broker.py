@@ -432,6 +432,83 @@ def _normalize_qgroup_target_payload(user_email: str, action_type: str, payload:
                 break
 
 
+_ADDRESS_MAP_CACHE: Dict[str, Any] = {"mtime": 0.0, "data": {}}
+
+_SCREEN_DETECT_HINTS = [
+    ("upload", re.compile(r"(?:thư\s*viện|giáo\s*trình|bước\s*1|tải\s*lên|upload)", re.IGNORECASE)),
+    ("generate", re.compile(r"(?:sinh\s*đề|bước\s*2|ma\s*trận|bloom|cấu\s*hình\s*đề)", re.IGNORECASE)),
+    ("review", re.compile(r"(?:duyệt\s*đề|duyệt\s*câu|đối\s*soát|chỉnh\s*sửa\s*câu|bước\s*3)", re.IGNORECASE)),
+    ("bank", re.compile(r"(?:ngân\s*hàng\s*đề|bước\s*4|xuất\s*đề|trộn\s*mã|mã\s*đề|kho\s*đề)", re.IGNORECASE)),
+    ("forum", re.compile(r"(?:diễn\s*đàn|forum|bài\s*đăng|bài\s*viết|bình\s*luận)", re.IGNORECASE)),
+    ("qgroup", re.compile(r"(?:q-?group|hội\s*nhóm|tin\s*nhắn|bạn\s*bè|kết\s*bạn|huddle)", re.IGNORECASE)),
+    ("support", re.compile(r"(?:hỗ\s*trợ|\bsupport\b|ticket|phiếu|faq)", re.IGNORECASE)),
+    ("*", re.compile(r"(?:gói\s*cước|bảng\s*giá|pricing|billing|thanh\s*toán|hồ\s*sơ|avatar|tài\s*khoản|hiệu\s*ứng)", re.IGNORECASE)),
+]
+
+
+def _get_address_map_cached() -> Dict[str, Any]:
+    """Đọc src/config/quantaUIAddressMap.json với cache tự làm mới theo mtime file."""
+    if not os.path.exists(ADDRESS_MAP_PATH):
+        return {}
+    try:
+        mtime = os.path.getmtime(ADDRESS_MAP_PATH)
+        if mtime != _ADDRESS_MAP_CACHE["mtime"] or not _ADDRESS_MAP_CACHE["data"]:
+            with open(ADDRESS_MAP_PATH, "r", encoding="utf-8") as f:
+                _ADDRESS_MAP_CACHE["data"] = json.load(f) or {}
+                _ADDRESS_MAP_CACHE["mtime"] = mtime
+        return _ADDRESS_MAP_CACHE["data"]
+    except Exception:
+        return {}
+
+
+def get_screen_ui_manifest(screen: str, message: str = "") -> str:
+    """Trích xuất tự động danh sách địa chỉ UI thuộc màn hình hiện tại/mục tiêu cho Gemini."""
+    amap = _get_address_map_cached()
+    zones = amap.get("zones") or {}
+    elements = amap.get("elements") or {}
+    if not zones or not elements:
+        return ""
+
+    target_screens: List[str] = [screen or "dashboard"]
+    for scr, pat in _SCREEN_DETECT_HINTS:
+        if scr not in target_screens and pat.search(message or ""):
+            target_screens.append(scr)
+    if len(target_screens) == 1 and "*" not in target_screens:
+        target_screens.append("*")
+
+    # Giới hạn tối đa 3 màn hình để prompt gọn nhẹ
+    selected_screens = set(target_screens[:3])
+    matched_zones = {
+        z_id for z_id, z_def in zones.items()
+        if (z_def.get("screen") or "") in selected_screens
+    }
+
+    interactive_lines: List[str] = []
+    for eid, edef in elements.items():
+        ezone = edef.get("zone") or ""
+        if ezone not in matched_zones:
+            continue
+        etype = edef.get("type") or "button"
+        if etype == "heading":
+            continue
+        elabel = str(edef.get("label") or "").strip()
+        mode_tag = f"|{edef['inputMode']}" if edef.get("inputMode") else ""
+        interactive_lines.append(f"  * {eid} [{etype}{mode_tag} @ {ezone}]: {elabel}")
+
+    if not interactive_lines:
+        return ""
+
+    cap = 110
+    header = (
+        f"ĐỊA CHỈ UI ĐÃ ĐĂNG KÝ TỰ ĐỘNG ({', '.join(sorted(selected_screens))}) — "
+        "Dùng chính xác mã ID ở đầu dòng vào `targetName` khi gọi `execute_virtual_hands` (`click`/`type`/`set_value`/`select_item`):"
+    )
+    body = "\n".join(interactive_lines[:cap])
+    if len(interactive_lines) > cap:
+        body += f"\n  ... (còn {len(interactive_lines) - cap} phần tử khác trên các màn hình này)"
+    return f"{header}\n{body}"
+
+
 def build_proactive_ui_context(
     message: str,
     ctx: Dict[str, Any],
@@ -441,6 +518,10 @@ def build_proactive_ui_context(
     screen = str(ctx.get("currentScreen") or "dashboard")
     user_email = str(ctx.get("userEmail") or "").strip().lower()
     sections: List[str] = []
+
+    ui_manifest = get_screen_ui_manifest(screen, message)
+    if ui_manifest:
+        sections.append(ui_manifest)
 
     need_qgroup = screen == "qgroup" or bool(_QGROUP_INTENT_RE.search(message or "")) or bool(_CONFIRM_SHORT_RE.match(message or ""))
     need_forum = screen == "forum" or bool(_FORUM_INTENT_RE.search(message or ""))
@@ -618,6 +699,12 @@ def validate_virtual_hands_call(
             return {
                 "error": "MISSING_MESSAGE_CONTENT",
                 "hint": "Thiếu nội dung tin nhắn (`payload.message` hoặc `payload.text`). Hãy điền rõ nội dung tin nhắn hoặc hỏi lại Thầy.",
+            }
+        raw_target_check = str(payload.get("targetName") or target_name or "").strip().lower()
+        if not payload.get("targetId") and re.search(r"(?:tất\s*cả|toàn\s*bộ|mọi\s*nhóm|các\s*nhóm)", raw_target_check):
+            return {
+                "error": "BATCH_SPLIT_REQUIRED",
+                "hint": "KHÔNG gộp 'toàn bộ nhóm' vào 1 lệnh! Hãy gọi riêng TỪNG lệnh `execute_virtual_hands(actionType='send_qgroup_message')` với `targetId` và `targetName` của TỪNG nhóm trong DANH SÁCH NHÓM CHUYÊN MÔN Q-GROUP.",
             }
 
     if action_type == "send_friend_request":

@@ -343,24 +343,29 @@ export function useCopilotActions({
         /(\?|làm sao|như thế nào|cách nào|hướng dẫn|có thể|được không|giải thích|tư vấn|là gì)/i.test(userText) &&
         !isExplicitCommand;
 
-      // 0. Bàn tay ảo Quanta: Chỉ thực thi duy nhất 1 lần khi nhận được action có cấu trúc chuẩn từ backend (Single-flight Lock)
-      const virtualHandsAct = actionsList.find((a) => a.type === 'virtual_hands');
-      const actType = (virtualHandsAct?.data as any)?.actionType;
-      const isLightweightImmediate = actType === 'navigate' || actType === 'toggle_particles';
-      if (virtualHandsAct && (isLightweightImmediate || !isExecutingWorkflowRef.current)) {
+      // 0. Bàn tay ảo Quanta: Thu thập toàn bộ chuỗi hành động virtual_hands từ backend để chạy tuần tự đa bước (Single-flight Lock)
+      const virtualHandsActs = actionsList.filter((a) => a.type === 'virtual_hands');
+      const isLightweightImmediate =
+        virtualHandsActs.length > 0 &&
+        virtualHandsActs.every((a) => {
+          const actType = (a?.data as any)?.actionType;
+          return actType === 'navigate' || actType === 'toggle_particles';
+        });
+      if (virtualHandsActs.length > 0 && (isLightweightImmediate || !isExecutingWorkflowRef.current)) {
         if (!isLightweightImmediate) {
           isExecutingWorkflowRef.current = true;
         }
+        const lockTimeoutMs = Math.min(120000, Math.max(20000, virtualHandsActs.length * 15000));
         const lockTimer = !isLightweightImmediate
           ? setTimeout(() => {
               isExecutingWorkflowRef.current = false;
-            }, 20000)
+            }, lockTimeoutMs)
           : null;
         void executeVirtualHandActions({
           userText,
           replyContent,
           currentScreen,
-          structuredActions: [virtualHandsAct],
+          structuredActions: virtualHandsActs,
           chatHistory: messages,
           onNavigate,
         }).finally(() => {

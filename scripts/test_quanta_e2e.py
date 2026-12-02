@@ -255,10 +255,12 @@ class TestQuantaCopilotE2E(unittest.TestCase):
         synth_resp = SimpleNamespace(
             candidates=[SimpleNamespace(content=SimpleNamespace(parts=[SimpleNamespace(text="Tổng hợp cuối cùng từ dữ liệu tool.", function_call=None)]))]
         )
-        # 5 lần trả về tool_call + 1 lần tổng hợp cuối cùng
-        with patch("src.copilot_agent._generate_step_with_fallback", side_effect=[tool_resp, tool_resp, tool_resp, tool_resp, tool_resp, synth_resp]) as mock_gen:
+        # N lượt trả về tool_call (bằng MAX_AGENT_STEPS) + 1 lần tổng hợp cuối cùng với tools=None
+        from src.copilot_agent import MAX_AGENT_STEPS
+
+        with patch("src.copilot_agent._generate_step_with_fallback", side_effect=[tool_resp] * MAX_AGENT_STEPS + [synth_resp]) as mock_gen:
             res = asyncio.run(run_copilot_agent(fake_gen, "Kiểm tra nhiều bước", context={"currentScreen": "upload"}))
-            self.assertEqual(mock_gen.call_count, 6)
+            self.assertEqual(mock_gen.call_count, MAX_AGENT_STEPS + 1)
             self.assertIsNone(mock_gen.call_args_list[-1].args[3])
             self.assertIn("Tổng hợp cuối cùng", res["reply"])
 
@@ -907,81 +909,155 @@ class TestQuantaCopilotE2E(unittest.TestCase):
             db.commit()
             db.close()
 
+    def _patched_qgroups_fixture(self):
+        """Fixture qgroups.json độc lập để test_21..24 không phụ thuộc dữ liệu sống trên ổ đĩa."""
+        import contextlib
+        import json
+        import tempfile
+
+        @contextlib.contextmanager
+        def _ctx():
+            sample = [
+                {
+                    "id": "dm-1795750080541",
+                    "code": "DM-750080",
+                    "name": "Hồ Anh Vũ & Hiệu Huỳnh Hồ Hiệu",
+                    "isDirect": True,
+                    "ownerEmail": "avanimechannel@gmail.com",
+                    "ownerName": "Hồ Anh Vũ",
+                    "directPartnerEmail": "hieuhhh2228@ut.edu.vn",
+                    "directPartnerName": "Hiệu Huỳnh Hồ Hiệu",
+                    "members": ["avanimechannel@gmail.com", "hieuhhh2228@ut.edu.vn"],
+                    "messages": [
+                        {"id": "msg-1", "senderName": "Hiệu Huỳnh Hồ Hiệu", "text": "Dạ em chào Thầy ạ", "timestamp": "09:00"}
+                    ],
+                },
+                {
+                    "id": "dm-1795576259691",
+                    "code": "DM-576259",
+                    "name": "Hồ Anh Vũ & Hieu Huynh",
+                    "isDirect": True,
+                    "ownerEmail": "avanimechannel@gmail.com",
+                    "ownerName": "Hồ Anh Vũ",
+                    "directPartnerEmail": "hieuhieu22112005@gmail.com",
+                    "directPartnerName": "Hieu Huynh",
+                    "members": ["avanimechannel@gmail.com", "hieuhieu22112005@gmail.com"],
+                    "messages": [
+                        {"id": "msg-2", "senderName": "Hieu Huynh", "text": "Hello Thầy", "timestamp": "09:05"}
+                    ],
+                },
+                {
+                    "id": "qg-1",
+                    "code": "BM-MHDH",
+                    "name": "Bộ Môn Mạng & Hệ Điều Hành",
+                    "isDirect": False,
+                    "ownerEmail": "avanimechannel@gmail.com",
+                    "ownerName": "Hồ Anh Vũ",
+                    "members": ["avanimechannel@gmail.com", "hieuhhh2228@ut.edu.vn"],
+                    "messages": [
+                        {"id": "msg-3", "senderName": "Hồ Anh Vũ", "text": "Lịch họp bộ môn sáng thứ Hai", "timestamp": "10:00"}
+                    ],
+                },
+                {
+                    "id": "qg-2",
+                    "code": "NHOM-2",
+                    "name": "Nhóm 2",
+                    "isDirect": False,
+                    "ownerEmail": "avanimechannel@gmail.com",
+                    "ownerName": "Hồ Anh Vũ",
+                    "members": ["avanimechannel@gmail.com"],
+                    "messages": [],
+                },
+            ]
+            fd, tmp_path = tempfile.mkstemp(prefix="quanta_qgroups_", suffix=".json")
+            os.close(fd)
+            try:
+                with open(tmp_path, "w", encoding="utf-8") as f:
+                    json.dump(sample, f, ensure_ascii=False)
+                with patch("src.copilot_context_broker.QGROUPS_PATH", tmp_path):
+                    yield tmp_path
+            finally:
+                if os.path.exists(tmp_path):
+                    os.remove(tmp_path)
+
+        return _ctx()
+
     def test_21_context_broker_disambiguation_and_guard(self):
         """Kiểm tra Context Broker: 1) Chặn unfriend khi trùng 2 người tên Hiệu; 2) Cho phép khi có targetId; 3) Chặn nhầm post_forum khi user bảo chỉnh sửa; 4) Hỗ trợ call_huddle."""
         from src.copilot_context_broker import build_proactive_ui_context
 
-        # 1. Prefetch phát hiện đủ 2 bạn tên Hiệu của tài khoản Thầy
-        prefetched = build_proactive_ui_context("hủy kb với Hiệu", {"userEmail": "avanimechannel@gmail.com", "currentScreen": "forum"})
-        self.assertIn("Hiệu Huỳnh Hồ Hiệu", prefetched)
-        self.assertIn("Hieu Huynh", prefetched)
-        self.assertIn("dm-1795750080541", prefetched)
+        with self._patched_qgroups_fixture():
+            # 1. Prefetch phát hiện đủ 2 bạn tên Hiệu của tài khoản Thầy
+            prefetched = build_proactive_ui_context("hủy kb với Hiệu", {"userEmail": "avanimechannel@gmail.com", "currentScreen": "forum"})
+            self.assertIn("Hiệu Huỳnh Hồ Hiệu", prefetched)
+            self.assertIn("Hieu Huynh", prefetched)
+            self.assertIn("dm-1795750080541", prefetched)
 
-        async def _run_guards():
-            # 2. Chặn unfriend mơ hồ (không có targetId/targetEmail khi có >=2 Hiệu)
-            res_ambig = await execute_copilot_tool(
-                "execute_virtual_hands",
-                {
-                    "targetScreen": "qgroup",
-                    "intentSummary": "Hủy kết bạn với Hiệu",
-                    "actionType": "unfriend",
-                    "targetName": "Hiệu",
-                    "payload": {"targetName": "Hiệu"},
-                },
-                {"userEmail": "avanimechannel@gmail.com", "currentScreen": "qgroup"},
-                "hủy kb với Hiệu",
-            )
-            self.assertIsNone(res_ambig.get("action"))
-            self.assertEqual(res_ambig["result"].get("error"), "AMBIGUOUS_FRIEND_TARGET")
-            self.assertGreaterEqual(len(res_ambig["result"].get("matches", [])), 2)
+            async def _run_guards():
+                # 2. Chặn unfriend mơ hồ (không có targetId/targetEmail khi có >=2 Hiệu)
+                res_ambig = await execute_copilot_tool(
+                    "execute_virtual_hands",
+                    {
+                        "targetScreen": "qgroup",
+                        "intentSummary": "Hủy kết bạn với Hiệu",
+                        "actionType": "unfriend",
+                        "targetName": "Hiệu",
+                        "payload": {"targetName": "Hiệu"},
+                    },
+                    {"userEmail": "avanimechannel@gmail.com", "currentScreen": "qgroup"},
+                    "hủy kb với Hiệu",
+                )
+                self.assertIsNone(res_ambig.get("action"))
+                self.assertEqual(res_ambig["result"].get("error"), "AMBIGUOUS_FRIEND_TARGET")
+                self.assertGreaterEqual(len(res_ambig["result"].get("matches", [])), 2)
 
-            # 3. Cho phép unfriend khi chỉ rõ targetId + targetEmail
-            res_clear = await execute_copilot_tool(
-                "execute_virtual_hands",
-                {
-                    "targetScreen": "qgroup",
-                    "intentSummary": "Hủy kết bạn với Hiệu Huỳnh Hồ Hiệu",
-                    "actionType": "unfriend",
-                    "targetName": "Hiệu Huỳnh Hồ Hiệu",
-                    "payload": {"targetId": "dm-1795750080541", "targetEmail": "hieuhhh2228@ut.edu.vn", "targetName": "Hiệu Huỳnh Hồ Hiệu"},
-                },
-                {"userEmail": "avanimechannel@gmail.com", "currentScreen": "forum"},
-                "hủy kết bạn với Hiệu Huỳnh Hồ Hiệu",
-            )
-            self.assertIsNotNone(res_clear.get("action"))
-            self.assertEqual(res_clear["action"]["data"]["payload"]["targetId"], "dm-1795750080541")
+                # 3. Cho phép unfriend khi chỉ rõ targetId + targetEmail
+                res_clear = await execute_copilot_tool(
+                    "execute_virtual_hands",
+                    {
+                        "targetScreen": "qgroup",
+                        "intentSummary": "Hủy kết bạn với Hiệu Huỳnh Hồ Hiệu",
+                        "actionType": "unfriend",
+                        "targetName": "Hiệu Huỳnh Hồ Hiệu",
+                        "payload": {"targetId": "dm-1795750080541", "targetEmail": "hieuhhh2228@ut.edu.vn", "targetName": "Hiệu Huỳnh Hồ Hiệu"},
+                    },
+                    {"userEmail": "avanimechannel@gmail.com", "currentScreen": "forum"},
+                    "hủy kết bạn với Hiệu Huỳnh Hồ Hiệu",
+                )
+                self.assertIsNotNone(res_clear.get("action"))
+                self.assertEqual(res_clear["action"]["data"]["payload"]["targetId"], "dm-1795750080541")
 
-            # 4. Chặn nhầm post_forum khi user yêu cầu chỉnh sửa bài viết cũ
-            res_edit_guard = await execute_copilot_tool(
-                "execute_virtual_hands",
-                {
-                    "targetScreen": "forum",
-                    "intentSummary": "Đăng bài mới",
-                    "actionType": "post_forum",
-                    "payload": {"title": "Bài mới", "content": "Nội dung"},
-                },
-                {"userEmail": "avanimechannel@gmail.com", "currentScreen": "forum"},
-                "em chỉnh sửa lại bài vừa đăng bằng cách thêm 1 khổ thơ nữa, không phải viết bài mới",
-            )
-            self.assertIsNone(res_edit_guard.get("action"))
-            self.assertEqual(res_edit_guard["result"].get("error"), "INTENT_MISMATCH_EDIT_NOT_NEW")
+                # 4. Chặn nhầm post_forum khi user yêu cầu chỉnh sửa bài viết cũ
+                res_edit_guard = await execute_copilot_tool(
+                    "execute_virtual_hands",
+                    {
+                        "targetScreen": "forum",
+                        "intentSummary": "Đăng bài mới",
+                        "actionType": "post_forum",
+                        "payload": {"title": "Bài mới", "content": "Nội dung"},
+                    },
+                    {"userEmail": "avanimechannel@gmail.com", "currentScreen": "forum"},
+                    "em chỉnh sửa lại bài vừa đăng bằng cách thêm 1 khổ thơ nữa, không phải viết bài mới",
+                )
+                self.assertIsNone(res_edit_guard.get("action"))
+                self.assertEqual(res_edit_guard["result"].get("error"), "INTENT_MISMATCH_EDIT_NOT_NEW")
 
-            # 5. Cho phép call_huddle
-            res_huddle = await execute_copilot_tool(
-                "execute_virtual_hands",
-                {
-                    "targetScreen": "qgroup",
-                    "intentSummary": "Gọi Huddle cho Hiệu",
-                    "actionType": "call_huddle",
-                    "payload": {"targetId": "dm-1795750080541", "targetName": "Hiệu Huỳnh Hồ Hiệu"},
-                },
-                {"userEmail": "avanimechannel@gmail.com", "currentScreen": "qgroup"},
-                "gọi cho Hiệu qua Huddle",
-            )
-            self.assertIsNotNone(res_huddle.get("action"))
-            self.assertEqual(res_huddle["action"]["data"]["actionType"], "call_huddle")
+                # 5. Cho phép call_huddle
+                res_huddle = await execute_copilot_tool(
+                    "execute_virtual_hands",
+                    {
+                        "targetScreen": "qgroup",
+                        "intentSummary": "Gọi Huddle cho Hiệu",
+                        "actionType": "call_huddle",
+                        "payload": {"targetId": "dm-1795750080541", "targetName": "Hiệu Huỳnh Hồ Hiệu"},
+                    },
+                    {"userEmail": "avanimechannel@gmail.com", "currentScreen": "qgroup"},
+                    "gọi cho Hiệu qua Huddle",
+                )
+                self.assertIsNotNone(res_huddle.get("action"))
+                self.assertEqual(res_huddle["action"]["data"]["actionType"], "call_huddle")
 
-        asyncio.run(_run_guards())
+            asyncio.run(_run_guards())
 
     def test_22_lookup_qgroup_and_forum_read_tools(self):
         """Kiểm tra Read Tools mới: lookup_qgroup_contacts & list_forum_posts giúp AI tự tra danh bạ trước khi hành động."""
@@ -1035,7 +1111,8 @@ class TestQuantaCopilotE2E(unittest.TestCase):
             self.assertIsNone(res_huddle_ambig.get("action"))
             self.assertEqual(res_huddle_ambig["result"].get("error"), "AMBIGUOUS_FRIEND_TARGET")
 
-        asyncio.run(_run_lookups())
+        with self._patched_qgroups_fixture():
+            asyncio.run(_run_lookups())
 
     def test_23_full_lecturer_tools_and_qgroup_message_guard(self):
         """Kiểm tra bộ công cụ Giảng viên mở rộng: list_friend_requests, get_qgroup_messages, inspect_saved_exam & chốt send_qgroup_message."""
@@ -1161,7 +1238,8 @@ class TestQuantaCopilotE2E(unittest.TestCase):
             )
             self.assertIsNotNone(res_bank.get("action"))
 
-        asyncio.run(_run_lecturer())
+        with self._patched_qgroups_fixture():
+            asyncio.run(_run_lecturer())
 
     def test_24_verifier_lunar_search_and_recent_friend_context(self):
         """Kiểm tra vá 3 nhóm lỗi vận hành + Lịch Âm Việt Nam + tool search_web."""
@@ -1215,40 +1293,93 @@ class TestQuantaCopilotE2E(unittest.TestCase):
         self.assertIn("chưa kích hoạt được công cụ", san[0]["content"])
 
         # 5. Smart recent friend disambiguation & targetId email normalization
-        hist = [
-            {"role": "user", "content": "nhắn tin cho bạn hiệu với nội dung:hello"},
-            {"role": "assistant", "content": "1. Hiệu Huỳnh Hồ Hiệu (hieuhhh2228@ut.edu.vn) 2. Hieu Huynh"},
-            {"role": "user", "content": "Hồ Hiệu"},
-            {"role": "assistant", "content": "Dạ, em đã gửi tin nhắn hello đến Hiệu Huỳnh Hồ Hiệu rồi ạ."},
-        ]
-        ctx = {"userEmail": "avanimechannel@gmail.com", "currentScreen": "qgroup"}
-        recent = infer_recent_friend_from_history("avanimechannel@gmail.com", hist)
-        self.assertIsNotNone(recent)
-        self.assertEqual(recent["email"], "hieuhhh2228@ut.edu.vn")
-        ctx["_recentQGroupFriend"] = recent
+        with self._patched_qgroups_fixture():
+            hist = [
+                {"role": "user", "content": "nhắn tin cho bạn hiệu với nội dung:hello"},
+                {"role": "assistant", "content": "1. Hiệu Huỳnh Hồ Hiệu (hieuhhh2228@ut.edu.vn) 2. Hieu Huynh"},
+                {"role": "user", "content": "Hồ Hiệu"},
+                {"role": "assistant", "content": "Dạ, em đã gửi tin nhắn hello đến Hiệu Huỳnh Hồ Hiệu rồi ạ."},
+            ]
+            ctx = {"userEmail": "avanimechannel@gmail.com", "currentScreen": "qgroup"}
+            recent = infer_recent_friend_from_history("avanimechannel@gmail.com", hist)
+            self.assertIsNotNone(recent)
+            self.assertEqual(recent["email"], "hieuhhh2228@ut.edu.vn")
+            ctx["_recentQGroupFriend"] = recent
 
-        # call_huddle with short "Hiệu" right after messaging Hồ Hiệu -> auto resolves without asking 1-2 again
-        huddle_payload = {"targetName": "Hiệu"}
-        err_h = validate_virtual_hands_call("call_huddle", "Hiệu", huddle_payload, "bật voice cho anh nói chuyện với hiệu", ctx)
-        self.assertIsNone(err_h)
-        self.assertEqual(huddle_payload.get("targetId"), recent["id"])
+            # call_huddle with short "Hiệu" right after messaging Hồ Hiệu -> auto resolves without asking 1-2 again
+            huddle_payload = {"targetName": "Hiệu"}
+            err_h = validate_virtual_hands_call("call_huddle", "Hiệu", huddle_payload, "bật voice cho anh nói chuyện với hiệu", ctx)
+            self.assertIsNone(err_h)
+            self.assertEqual(huddle_payload.get("targetId"), recent["id"])
 
-        # unfriend with short "Hiệu" right after messaging -> asks 1-sentence confirmation instead of blind delete or 1-2 list
-        unf_payload = {"targetId": recent["id"], "targetEmail": recent["email"], "targetName": recent["name"]}
-        err_u = validate_virtual_hands_call("unfriend", "Hiệu", unf_payload, "xóa kết bạn với Hiệu", ctx)
-        self.assertIsNotNone(err_u)
-        self.assertEqual(err_u["error"], "AMBIGUOUS_FRIEND_TARGET")
-        self.assertIn("Có phải Thầy muốn hủy kết bạn", err_u["hint"])
+            # unfriend with short "Hiệu" right after messaging -> asks 1-sentence confirmation instead of blind delete or 1-2 list
+            unf_payload = {"targetId": recent["id"], "targetEmail": recent["email"], "targetName": recent["name"]}
+            err_u = validate_virtual_hands_call("unfriend", "Hiệu", unf_payload, "xóa kết bạn với Hiệu", ctx)
+            self.assertIsNotNone(err_u)
+            self.assertEqual(err_u["error"], "AMBIGUOUS_FRIEND_TARGET")
+            self.assertIn("Có phải Thầy muốn hủy kết bạn", err_u["hint"])
 
-        # unfriend confirmation ("đúng rồi") -> passes immediately
-        err_u_ok = validate_virtual_hands_call("unfriend", "", {}, "đúng rồi", ctx)
-        self.assertIsNone(err_u_ok)
+            # unfriend confirmation ("đúng rồi") -> passes immediately
+            err_u_ok = validate_virtual_hands_call("unfriend", "", {}, "đúng rồi", ctx)
+            self.assertIsNone(err_u_ok)
 
-        # email passed as targetId in send_qgroup_message -> normalized to dm-...
-        msg_payload = {"targetId": "hieuhhh2228@ut.edu.vn", "targetName": "Hiệu Huỳnh Hồ Hiệu", "message": "hello"}
-        err_m = validate_virtual_hands_call("send_qgroup_message", "", msg_payload, "nhắn cho Hồ Hiệu", ctx)
-        self.assertIsNone(err_m)
-        self.assertEqual(msg_payload["targetId"], recent["id"])
+            # email passed as targetId in send_qgroup_message -> normalized to dm-...
+            msg_payload = {"targetId": "hieuhhh2228@ut.edu.vn", "targetName": "Hiệu Huỳnh Hồ Hiệu", "message": "hello"}
+            err_m = validate_virtual_hands_call("send_qgroup_message", "", msg_payload, "nhắn cho Hồ Hiệu", ctx)
+            self.assertIsNone(err_m)
+            self.assertEqual(msg_payload["targetId"], recent["id"])
+
+    def test_25_auto_manifest_batch_split_and_multistep_tools(self):
+        """Verify schema-driven Address Map manifest, batch-split guard, uiSnapshot & multi-step schema."""
+        from src.copilot_context_broker import get_screen_ui_manifest, validate_virtual_hands_call
+        from src.copilot_agent import MAX_AGENT_STEPS, _build_agent_system_instruction
+        from src.copilot_tools import get_copilot_tool_declarations
+
+        with self._patched_qgroups_fixture():
+            # 1. Auto UI manifest includes registered elements without manual hardcoding
+            manifest = get_screen_ui_manifest("generate", "cấu hình đề thi")
+            self.assertIn("ĐỊA CHỈ UI ĐÃ ĐĂNG KÝ TỰ ĐỘNG", manifest)
+            self.assertIn("generate", manifest)
+
+            # 2. Aggregate "toàn bộ nhóm" without targetId triggers BATCH_SPLIT_REQUIRED
+            ctx = {"userEmail": "avanimechannel@gmail.com", "currentScreen": "qgroup"}
+            err_batch = validate_virtual_hands_call(
+                "send_qgroup_message",
+                "toàn bộ nhóm",
+                {"targetName": "toàn bộ nhóm", "message": "Chúc mừng tuần mới"},
+                "gửi tin nhắn tới toàn bộ nhóm",
+                ctx,
+            )
+            self.assertIsNotNone(err_batch)
+            self.assertEqual(err_batch["error"], "BATCH_SPLIT_REQUIRED")
+
+            # 3. _build_agent_system_instruction consumes live uiSnapshot
+            sys_prompt = _build_agent_system_instruction(
+                {
+                    "currentScreen": "review",
+                    "uiSnapshot": {
+                        "global": {
+                            "activeBookId": "tb-999",
+                            "activeBookName": "Giáo trình Giải tích",
+                            "totalQuestions": 15,
+                        }
+                    },
+                },
+                user_message="xuất đề ngay",
+                history=[],
+            )
+            self.assertIn("tb-999", sys_prompt)
+            self.assertIn("Giáo trình Giải tích", sys_prompt)
+            self.assertIn("15 câu", sys_prompt)
+            self.assertGreaterEqual(MAX_AGENT_STEPS, 10)
+
+            # 4. execute_virtual_hands schema advertises set_value, select_item, wait_for
+            decls = get_copilot_tool_declarations()
+            vh_decl = next((f for f in decls.function_declarations if f.name == "execute_virtual_hands"), None)
+            self.assertIsNotNone(vh_decl)
+            action_desc = vh_decl.parameters.properties["actionType"].description
+            for prim in ("set_value", "select_item", "wait_for"):
+                self.assertIn(prim, action_desc)
 
 
 if __name__ == "__main__":
