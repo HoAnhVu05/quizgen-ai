@@ -1827,7 +1827,16 @@ const AppContent: React.FC = () => {
       />
 
       {/* Main Content Area */}
-      <main className="flex-1 flex flex-col h-full overflow-hidden bg-[#f7f9fb] min-w-0">
+      <main
+        className="flex-1 flex flex-col h-full overflow-hidden bg-[#f7f9fb] min-w-0 transition-colors duration-300"
+        style={
+          activeThemeId !== 'default'
+            ? {
+                background: `linear-gradient(180deg, ${currentTheme.colors.primary}08 0%, #f7f9fb 200px, #f7f9fb 100%)`,
+              }
+            : undefined
+        }
+      >
         {/* Unified Top Header Bar synchronized with User Account & Role */}
         <TopHeader
           currentScreen={currentScreen}

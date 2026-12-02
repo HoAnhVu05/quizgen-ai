@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import { UserProfile, UserRole } from '../types';
 import { useTheme } from '../context/ThemeContext';
-import { ThemeCornerSticker, ThemeLogoBadge, ThemeHangingScrolls } from './ThemeStickers';
+import { ThemeLogoBadge } from './ThemeStickers';
 import {
   fetchPublicSystemConfig,
   getCachedSystemConfig,
@@ -436,12 +436,22 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
 
   return (
     <div className="w-full min-h-full bg-[#f4f7f9] text-slate-800 flex flex-col justify-between selection:bg-[#008689]/20 selection:text-[#006d70] relative overflow-hidden">
-      {/* Festive Corner Stickers */}
-      <ThemeCornerSticker themeId={activeThemeId} position="top-right" />
-      <ThemeCornerSticker themeId={activeThemeId} position="top-left" />
-
-      {/* Đôi câu đối / Dải liễn đỏ 2 bên hông theo ảnh mẫu tham khảo */}
-      <ThemeHangingScrolls themeId={activeThemeId} />
+      {/* Minimalist Atmospheric Seasonal Background matching Popup Cards */}
+      {activeThemeId !== 'default' && currentTheme?.cardImage && (
+        <div className="fixed inset-0 pointer-events-none select-none z-0 overflow-hidden" aria-hidden="true">
+          <img
+            src={currentTheme.cardImage}
+            alt=""
+            className="w-full h-full object-cover object-center opacity-20 scale-105"
+          />
+          <div
+            className="absolute inset-0"
+            style={{
+              background: 'radial-gradient(circle at center, rgba(244,247,249,0.90) 0%, rgba(244,247,249,0.68) 65%, rgba(244,247,249,0.48) 100%)',
+            }}
+          />
+        </div>
+      )}
 
       {/* Dynamic Seasonal Top Accent Bar */}
       <div

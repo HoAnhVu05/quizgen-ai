@@ -879,7 +879,16 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
   const totalExams = overviewKpis?.totalApprovedExams ?? 0;
 
   return (
-    <div className="flex-1 overflow-y-auto bg-[#f0f4f8] p-5 sm:p-6 space-y-5 sm:space-y-6 select-none">
+    <div
+      className="flex-1 overflow-y-auto bg-[#f0f4f8] p-5 sm:p-6 space-y-5 sm:space-y-6 select-none transition-colors duration-300"
+      style={
+        activeThemeId !== 'default'
+          ? {
+              background: `linear-gradient(180deg, ${currentTheme.colors.primary}0a 0%, #f0f4f8 220px, #f0f4f8 100%)`,
+            }
+          : undefined
+      }
+    >
       {/* ── TAB 1: EXECUTIVE OVERVIEW & KPIS (REAL DATA) ── */}
       {activeTab === 'overview' && (
         <AdminOverviewTab

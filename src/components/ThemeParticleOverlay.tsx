@@ -27,35 +27,24 @@ export const ThemeParticleOverlay: React.FC<ThemeParticleOverlayProps> = ({
   showParticles,
   onToggleParticles
 }) => {
-  // Generate a stable pool of 10-12 particles on safe margin areas
+  // Minimalist side-margin particles so central workspace stays completely calm and unobstructed
   const particles = useMemo<ParticleItem[]>(() => {
     if (particleType === 'none') return [];
 
     const items: ParticleItem[] = [];
-    const count = themeId === 'winter' ? 18 : 16;
+    const count = 8;
 
-    // Distribute particles across screen: left flank, right flank, and ambient center
     for (let i = 0; i < count; i++) {
-      let leftPct: number;
-      if (i % 3 === 0) {
-        // Left flank
-        leftPct = Math.random() * 22 + 1;
-      } else if (i % 3 === 1) {
-        // Right flank
-        leftPct = Math.random() * 22 + 76;
-      } else {
-        // Center spread
-        leftPct = Math.random() * 54 + 23;
-      }
+      const leftPct = i % 2 === 0 ? Math.random() * 7 + 1 : Math.random() * 7 + 91;
 
       items.push({
         id: i,
         left: leftPct,
-        size: Math.floor(Math.random() * 10) + 14, // 14px - 24px
-        duration: Math.random() * 5 + 9,           // 9s - 14s
-        delay: Math.random() * 7,                  // Staggered start
-        swayDuration: Math.random() * 2 + 3,       // 3s - 5s horizontal sway
-        opacity: Math.random() * 0.25 + 0.75,      // 0.75 - 1.0 vibrant
+        size: Math.floor(Math.random() * 5) + 10, // 10px - 14px delicate size
+        duration: Math.random() * 6 + 14,          // 14s - 20s calm drift
+        delay: Math.random() * 9,
+        swayDuration: Math.random() * 2 + 4,
+        opacity: Math.random() * 0.18 + 0.35,      // 0.35 - 0.53 soft opacity
         rotation: Math.floor(Math.random() * 360),
         type: i % 3 === 0 ? 'type-a' : i % 3 === 1 ? 'type-b' : 'type-c'
       });

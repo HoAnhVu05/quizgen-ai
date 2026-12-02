@@ -354,6 +354,14 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
 
   return (
     <header
+      style={
+        activeThemeId !== 'default'
+          ? {
+              background: `linear-gradient(90deg, ${currentTheme.colors.primary}09 0%, #ffffff 38%, #ffffff 78%, ${currentTheme.colors.accent}0c 100%)`,
+              borderBottomColor: `${currentTheme.colors.primary}26`,
+            }
+          : undefined
+      }
       className={`sticky top-0 ${
         showAdminHeader ? 'h-[72px]' : 'h-16'
       } bg-white border-b border-[#E5EDF5] px-2.5 sm:px-5 lg:px-6 flex items-center justify-between z-30 shrink-0 select-none gap-2 sm:gap-3 shadow-2xs transition-all w-full max-w-full overflow-x-hidden`}
