@@ -16,6 +16,7 @@ import {
 import { ExamComplianceData, AdminExamItem } from './adminTypes';
 import { formatVietnameseDateTime } from '../../utils/dateUtils';
 import { AdminExamPreviewModal } from './AdminExamPreviewModal';
+import { AdminModerationPanel } from './AdminModerationPanel';
 import { apiClient } from '../../services/apiClient';
 
 const API_BASE = '/api/v1';
@@ -25,6 +26,8 @@ export interface AdminExamsTabProps {
   totalQuestions?: number;
   isLoading?: boolean;
   onSwitchToLibrary?: () => void;
+  actorEmail?: string;
+  onShowToast?: (type: 'success' | 'error' | 'warning' | 'info', title: string, message: string) => void;
 }
 
 export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
@@ -32,7 +35,10 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
   totalQuestions = 0,
   isLoading = false,
   onSwitchToLibrary,
+  actorEmail,
+  onShowToast,
 }) => {
+  const [viewMode, setViewMode] = useState<'compliance' | 'moderation'>('compliance');
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedExamForPreview, setSelectedExamForPreview] = useState<AdminExamItem | null>(null);
   const [downloadingExamId, setDownloadingExamId] = useState<string | null>(null);
@@ -91,7 +97,29 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
               Kiểm soát quy trình đóng gói đề thi, ngân hàng câu hỏi và tài liệu giáo trình toàn trường.
             </p>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="flex bg-slate-100 p-1 rounded-xl">
+              <button
+                type="button"
+                data-testid="admin-exams-view-compliance-btn"
+                onClick={() => setViewMode('compliance')}
+                className={`px-3 py-1 rounded-lg text-xs font-bold cursor-pointer ${
+                  viewMode === 'compliance' ? 'bg-white text-[#008689] shadow-2xs' : 'text-slate-600'
+                }`}
+              >
+                Đề thi &amp; Tuân thủ
+              </button>
+              <button
+                type="button"
+                data-testid="admin-exams-view-moderation-btn"
+                onClick={() => setViewMode('moderation')}
+                className={`px-3 py-1 rounded-lg text-xs font-bold cursor-pointer ${
+                  viewMode === 'moderation' ? 'bg-white text-[#da1c2d] shadow-2xs' : 'text-slate-600'
+                }`}
+              >
+                Kiểm duyệt Nội dung
+              </button>
+            </div>
             {onSwitchToLibrary && (
               <button
                 type="button"
@@ -109,6 +137,11 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
           </div>
         </div>
       </div>
+
+      {viewMode === 'moderation' ? (
+        <AdminModerationPanel actorEmail={actorEmail} onShowToast={onShowToast} />
+      ) : (
+        <>
 
       {/* KPI Cards: Bloom Distribution & Packaging */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -328,6 +361,8 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
         exam={selectedExamForPreview}
         onClose={() => setSelectedExamForPreview(null)}
       />
+        </>
+      )}
     </div>
   );
 };

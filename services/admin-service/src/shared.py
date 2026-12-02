@@ -17,6 +17,9 @@ AUTH_DB_PATH = os.path.join(BASE_DIR, "auth-service", "data", "auth.db")
 DOC_DB_PATH = os.path.join(BASE_DIR, "document-service", "data", "documents.db")
 EXAM_DB_PATH = os.path.join(BASE_DIR, "exam-service", "data", "exam.db")
 PAYMENT_DB_PATH = os.path.join(BASE_DIR, "payment-service", "data", "payment.db")
+AI_DB_PATH = os.path.join(BASE_DIR, "ai-service", "data", "ai.db")
+RAG_DB_PATH = os.path.join(BASE_DIR, "rag-service", "data", "rag.db")
+SUPPORT_DB_PATH = os.path.join(BASE_DIR, "support-service", "data", "support.db")
 
 # [SCRUM-99] In-memory TTL Caching Layer cho các tác vụ phân tích nặng
 _ANALYTICS_CACHE: Dict[str, Dict[str, Any]] = {}
@@ -62,6 +65,27 @@ def get_exam_connection():
 def get_payment_connection():
     if os.path.exists(PAYMENT_DB_PATH):
         conn = sqlite3.connect(PAYMENT_DB_PATH, timeout=5.0)
+        conn.row_factory = sqlite3.Row
+        return conn
+    return None
+
+def get_ai_connection():
+    if os.path.exists(AI_DB_PATH):
+        conn = sqlite3.connect(AI_DB_PATH, timeout=5.0)
+        conn.row_factory = sqlite3.Row
+        return conn
+    return None
+
+def get_rag_connection():
+    if os.path.exists(RAG_DB_PATH):
+        conn = sqlite3.connect(RAG_DB_PATH, timeout=5.0)
+        conn.row_factory = sqlite3.Row
+        return conn
+    return None
+
+def get_support_connection():
+    if os.path.exists(SUPPORT_DB_PATH):
+        conn = sqlite3.connect(SUPPORT_DB_PATH, timeout=5.0)
         conn.row_factory = sqlite3.Row
         return conn
     return None

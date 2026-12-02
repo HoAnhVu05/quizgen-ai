@@ -18,6 +18,7 @@ import { PaymentOverviewData, PlanItem, OrderItem, RevenueBreakdownData } from '
 import { formatVietnameseDateTime } from '../../utils/dateUtils';
 import { AdminRejectOrderModal } from './AdminRejectOrderModal';
 import { AdminRevenueBreakdown } from './AdminRevenueBreakdown';
+import { AdminFinancePowerPanel } from './AdminFinancePowerPanel';
 
 export interface AdminPaymentsTabProps {
   paymentData: PaymentOverviewData | null;
@@ -29,6 +30,8 @@ export interface AdminPaymentsTabProps {
   handleRejectOrder?: (order: OrderItem, reason: string) => Promise<void> | void;
   rejectingOrderId?: string | null;
   revenueBreakdown?: RevenueBreakdownData | null;
+  actorEmail?: string;
+  onShowToast?: (type: 'success' | 'error' | 'warning' | 'info', title: string, message: string) => void;
 }
 
 export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
@@ -41,6 +44,8 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
   handleRejectOrder,
   rejectingOrderId,
   revenueBreakdown,
+  actorEmail,
+  onShowToast,
 }) => {
   const [paymentSearch, setPaymentSearch] = useState('');
   const [paymentStatusFilter, setPaymentStatusFilter] = useState<'all' | 'COMPLETED' | 'PENDING' | 'EXPIRED' | 'CANCELLED'>('all');
@@ -454,6 +459,9 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
               </table>
             </div>
           </div>
+
+          {/* 12-Month VAT Report & Academic Vouchers */}
+          <AdminFinancePowerPanel actorEmail={actorEmail} onShowToast={onShowToast} />
 
           {/* Reject Order Modal */}
           <AdminRejectOrderModal

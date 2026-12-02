@@ -15,7 +15,13 @@ from .shared import (
     get_doc_connection,
     get_exam_connection,
 )
-from .routers import users as users_router, monitoring_audit as mon_router, theme_pipelines as tp_router
+from .routers import (
+    users as users_router,
+    monitoring_audit as mon_router,
+    theme_pipelines as tp_router,
+    analytics_power as analytics_router,
+    power_controls as power_router,
+)
 
 app = FastAPI(
     title="QuizGen AI - Admin Service",
@@ -136,3 +142,5 @@ def get_real_overview(db: Session = Depends(get_db)):
 app.include_router(users_router.router)
 app.include_router(mon_router.router)
 app.include_router(tp_router.router)
+app.include_router(analytics_router.router)
+app.include_router(power_router.router)

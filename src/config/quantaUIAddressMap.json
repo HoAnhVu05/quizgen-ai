@@ -675,6 +675,14 @@
       "containerSelector": "[data-testid=\"qgroup-lightbox-top-close-btn\"]",
       "openTriggerId": null,
       "openCheckSelector": "[data-testid=\"qgroup-lightbox-top-close-btn\"]"
+    },
+    "admin.portal": {
+      "screen": "*",
+      "parentZone": null,
+      "label": "Trung tâm Quản trị Hệ thống (Admin Portal)",
+      "containerSelector": "main",
+      "openTriggerId": null,
+      "openCheckSelector": "[data-testid=\"admin-filter-ai-analyze-btn\"]"
     }
   },
   "elements": {
@@ -7147,6 +7155,236 @@
       "inputMode": "replace",
       "selector": "[data-testid^=\"qbank-preview-edit-img-caption-\"]",
       "file": "src/components/common/QuestionMediaEditor.tsx"
+    },
+    "admin-filter-range-7d-btn": {
+      "zone": "admin.portal",
+      "label": "Lọc dữ liệu 7 ngày qua",
+      "type": "button",
+      "selector": "[data-testid=\"admin-filter-range-7d-btn\"]",
+      "file": "src/components/admin/AdminGlobalFilterBar.tsx"
+    },
+    "admin-filter-range-30d-btn": {
+      "zone": "admin.portal",
+      "label": "Lọc dữ liệu 30 ngày qua",
+      "type": "button",
+      "selector": "[data-testid=\"admin-filter-range-30d-btn\"]",
+      "file": "src/components/admin/AdminGlobalFilterBar.tsx"
+    },
+    "admin-filter-range-12m-btn": {
+      "zone": "admin.portal",
+      "label": "Lọc dữ liệu 12 tháng qua",
+      "type": "button",
+      "selector": "[data-testid=\"admin-filter-range-12m-btn\"]",
+      "file": "src/components/admin/AdminGlobalFilterBar.tsx"
+    },
+    "admin-filter-dept-select": {
+      "zone": "admin.portal",
+      "label": "Chọn Khoa / Bộ môn lọc dữ liệu Admin",
+      "type": "select",
+      "selector": "[data-testid=\"admin-filter-dept-select\"]",
+      "file": "src/components/admin/AdminGlobalFilterBar.tsx"
+    },
+    "admin-filter-ai-analyze-btn": {
+      "zone": "admin.portal",
+      "label": "Mở Quanta AI Phân tích hệ thống",
+      "type": "modal_trigger",
+      "selector": "[data-testid=\"admin-filter-ai-analyze-btn\"]",
+      "file": "src/components/admin/AdminGlobalFilterBar.tsx"
+    },
+    "admin-filter-export-excel-btn": {
+      "zone": "admin.portal",
+      "label": "Xuất báo cáo điều hành Admin ra Excel",
+      "type": "button",
+      "selector": "[data-testid=\"admin-filter-export-excel-btn\"]",
+      "file": "src/components/admin/AdminGlobalFilterBar.tsx"
+    },
+    "admin-filter-refresh-btn": {
+      "zone": "admin.portal",
+      "label": "Làm mới toàn bộ số liệu Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-filter-refresh-btn\"]",
+      "file": "src/components/admin/AdminGlobalFilterBar.tsx"
+    },
+    "admin-ai-analyst-close-btn": {
+      "zone": "admin.portal",
+      "label": "Đóng hộp thoại Quanta AI Phân tích",
+      "type": "button",
+      "selector": "[data-testid=\"admin-ai-analyst-close-btn\"]",
+      "file": "src/components/admin/AdminAiAnalystModal.tsx"
+    },
+    "admin-charts-metric-questions-btn": {
+      "zone": "admin.portal",
+      "label": "Xem biểu đồ xu hướng theo Câu hỏi",
+      "type": "button",
+      "selector": "[data-testid=\"admin-charts-metric-questions-btn\"]",
+      "file": "src/components/admin/AdminExecutiveCharts.tsx"
+    },
+    "admin-charts-metric-tokens-btn": {
+      "zone": "admin.portal",
+      "label": "Xem biểu đồ xu hướng theo Token AI",
+      "type": "button",
+      "selector": "[data-testid=\"admin-charts-metric-tokens-btn\"]",
+      "file": "src/components/admin/AdminExecutiveCharts.tsx"
+    },
+    "admin-charts-metric-revenue-btn": {
+      "zone": "admin.portal",
+      "label": "Xem biểu đồ xu hướng theo Doanh thu",
+      "type": "button",
+      "selector": "[data-testid=\"admin-charts-metric-revenue-btn\"]",
+      "file": "src/components/admin/AdminExecutiveCharts.tsx"
+    },
+    "admin-exams-view-compliance-btn": {
+      "zone": "admin.portal",
+      "label": "Chuyển sang chế độ xem Đề thi và Tuân thủ",
+      "type": "button",
+      "selector": "[data-testid=\"admin-exams-view-compliance-btn\"]",
+      "file": "src/components/admin/AdminExamsTab.tsx"
+    },
+    "admin-exams-view-moderation-btn": {
+      "zone": "admin.portal",
+      "label": "Chuyển sang chế độ Kiểm duyệt Nội dung",
+      "type": "button",
+      "selector": "[data-testid=\"admin-exams-view-moderation-btn\"]",
+      "file": "src/components/admin/AdminExamsTab.tsx"
+    },
+    "admin-mod-tab-forum-btn": {
+      "zone": "admin.portal",
+      "label": "Kiểm duyệt bài viết Diễn đàn",
+      "type": "button",
+      "selector": "[data-testid=\"admin-mod-tab-forum-btn\"]",
+      "file": "src/components/admin/AdminModerationPanel.tsx"
+    },
+    "admin-mod-tab-qgroups-btn": {
+      "zone": "admin.portal",
+      "label": "Kiểm duyệt nhóm Q-Group",
+      "type": "button",
+      "selector": "[data-testid=\"admin-mod-tab-qgroups-btn\"]",
+      "file": "src/components/admin/AdminModerationPanel.tsx"
+    },
+    "admin-mod-tab-docs-btn": {
+      "zone": "admin.portal",
+      "label": "Kiểm duyệt tài liệu giáo trình",
+      "type": "button",
+      "selector": "[data-testid=\"admin-mod-tab-docs-btn\"]",
+      "file": "src/components/admin/AdminModerationPanel.tsx"
+    },
+    "admin-mod-refresh-btn": {
+      "zone": "admin.portal",
+      "label": "Làm mới danh sách kiểm duyệt nội dung",
+      "type": "button",
+      "selector": "[data-testid=\"admin-mod-refresh-btn\"]",
+      "file": "src/components/admin/AdminModerationPanel.tsx"
+    },
+    "admin-vat-year-select": {
+      "zone": "admin.portal",
+      "label": "Chọn năm thống kê báo cáo VAT 12 tháng",
+      "type": "select",
+      "selector": "[data-testid=\"admin-vat-year-select\"]",
+      "file": "src/components/admin/AdminFinancePowerPanel.tsx"
+    },
+    "admin-vat-rate-select": {
+      "zone": "admin.portal",
+      "label": "Chọn mức thuế suất VAT (0%, 8%, 10%)",
+      "type": "select",
+      "selector": "[data-testid=\"admin-vat-rate-select\"]",
+      "file": "src/components/admin/AdminFinancePowerPanel.tsx"
+    },
+    "admin-vat-export-btn": {
+      "zone": "admin.portal",
+      "label": "Xuất bảng kê thuế VAT 12 tháng ra Excel",
+      "type": "button",
+      "selector": "[data-testid=\"admin-vat-export-btn\"]",
+      "file": "src/components/admin/AdminFinancePowerPanel.tsx"
+    },
+    "admin-voucher-code-input": {
+      "zone": "admin.portal",
+      "label": "Nhập mã giảm giá Voucher mới",
+      "type": "input",
+      "selector": "[data-testid=\"admin-voucher-code-input\"]",
+      "file": "src/components/admin/AdminFinancePowerPanel.tsx",
+      "inputMode": "replace"
+    },
+    "admin-voucher-discount-input": {
+      "zone": "admin.portal",
+      "label": "Nhập phần trăm giảm giá Voucher",
+      "type": "input",
+      "selector": "[data-testid=\"admin-voucher-discount-input\"]",
+      "file": "src/components/admin/AdminFinancePowerPanel.tsx",
+      "inputMode": "replace"
+    },
+    "admin-voucher-max-uses-input": {
+      "zone": "admin.portal",
+      "label": "Nhập số lượt sử dụng tối đa của Voucher",
+      "type": "input",
+      "selector": "[data-testid=\"admin-voucher-max-uses-input\"]",
+      "file": "src/components/admin/AdminFinancePowerPanel.tsx",
+      "inputMode": "replace"
+    },
+    "admin-voucher-create-btn": {
+      "zone": "admin.portal",
+      "label": "Phát hành mã ưu đãi Voucher mới",
+      "type": "button",
+      "selector": "[data-testid=\"admin-voucher-create-btn\"]",
+      "file": "src/components/admin/AdminFinancePowerPanel.tsx"
+    },
+    "admin-voucher-desc-input": {
+      "zone": "admin.portal",
+      "label": "Nhập mô tả chương trình ưu đãi Voucher",
+      "type": "input",
+      "selector": "[data-testid=\"admin-voucher-desc-input\"]",
+      "file": "src/components/admin/AdminFinancePowerPanel.tsx",
+      "inputMode": "replace"
+    },
+    "admin-rbac-save-matrix-btn": {
+      "zone": "admin.portal",
+      "label": "Lưu ma trận phân quyền RBAC chi tiết",
+      "type": "button",
+      "selector": "[data-testid=\"admin-rbac-save-matrix-btn\"]",
+      "file": "src/components/admin/AdminRbacTab.tsx"
+    },
+    "admin-user-perm-reset-btn": {
+      "zone": "admin.portal",
+      "label": "Đặt lại quyền người dùng về mặc định vai trò",
+      "type": "button",
+      "selector": "[data-testid=\"admin-user-perm-reset-btn\"]",
+      "file": "src/components/admin/AdminUserPermissionsPanel.tsx"
+    },
+    "admin-user-perm-save-btn": {
+      "zone": "admin.portal",
+      "label": "Lưu quyền riêng và hạn mức tùy biến cho người dùng",
+      "type": "button",
+      "selector": "[data-testid=\"admin-user-perm-save-btn\"]",
+      "file": "src/components/admin/AdminUserPermissionsPanel.tsx"
+    },
+    "admin-user-perm-quota-exams-input": {
+      "zone": "admin.portal",
+      "label": "Nhập hạn mức đề thi/tháng riêng cho người dùng",
+      "type": "input",
+      "selector": "[data-testid=\"admin-user-perm-quota-exams-input\"]",
+      "file": "src/components/admin/AdminUserPermissionsPanel.tsx",
+      "inputMode": "replace"
+    },
+    "admin-user-perm-quota-storage-input": {
+      "zone": "admin.portal",
+      "label": "Nhập dung lượng lưu trữ (MB) riêng cho người dùng",
+      "type": "input",
+      "selector": "[data-testid=\"admin-user-perm-quota-storage-input\"]",
+      "file": "src/components/admin/AdminUserPermissionsPanel.tsx",
+      "inputMode": "replace"
+    },
+    "admin-filter-range-all-btn": {
+      "zone": "admin.portal",
+      "label": "Lọc toàn bộ dữ liệu từ trước đến nay",
+      "type": "button",
+      "selector": "[data-testid=\"admin-filter-range-all-btn\"]",
+      "file": "src/components/admin/AdminGlobalFilterBar.tsx"
+    },
+    "admin-charts-metric-actions-btn": {
+      "zone": "admin.portal",
+      "label": "Xem biểu đồ xu hướng theo Tổng hoạt động",
+      "type": "button",
+      "selector": "[data-testid=\"admin-charts-metric-actions-btn\"]",
+      "file": "src/components/admin/AdminExecutiveCharts.tsx"
     }
   }
 }

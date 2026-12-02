@@ -83,6 +83,7 @@ import {
   AdminPaymentsTab,
   AdminThemesTab,
   AdminSupportTab,
+  AdminUserPermissionsPanel,
   QuickHealthModal,
   QuickThemeModal,
   MicroserviceStatus,
@@ -204,7 +205,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
   // User 360 Inspection State (Nút Con Mắt Xem Toàn Bộ Hoạt Động)
   const [selectedUserDetails, setSelectedUserDetails] = useState<any | null>(null);
   const [isLoadingUserDetails, setIsLoadingUserDetails] = useState(false);
-  const [userDetailsTab, setUserDetailsTab] = useState<'overview' | 'documents' | 'questions' | 'exams' | 'logins' | 'audits' | 'subscriptions'>('overview');
+  const [userDetailsTab, setUserDetailsTab] = useState<'overview' | 'permissions' | 'documents' | 'questions' | 'exams' | 'logins' | 'audits' | 'subscriptions'>('overview');
 
   // Lock Account Modal State
   const [showLockModal, setShowLockModal] = useState(false);
@@ -509,10 +510,11 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
   };
 
   // ─── Xử lý Xem Chi Tiết 360° Người Dùng (Nút Con Mắt) ───────────────────
-  const handleViewUserDetails = async (target: UserProfile) => {
+  const handleViewUserDetails = async (target: UserProfile | string) => {
+    const uid = typeof target === 'string' ? target : target.id;
     setIsLoadingUserDetails(true);
     try {
-      const res = await apiClient.fetch(`${API_BASE}/admin/users/${target.id}/details`);
+      const res = await apiClient.fetch(`${API_BASE}/admin/users/${encodeURIComponent(uid)}/details`);
       if (res.ok) {
         const data = await res.json();
         setSelectedUserDetails(data);
@@ -525,6 +527,22 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
       onShowToast('error', 'Lỗi kết nối', err.message || 'Không thể kết nối đến Admin Service.');
     } finally {
       setIsLoadingUserDetails(false);
+    }
+  };
+
+  const handleRevokeSingleSession = async (userId: string, tokenId: string) => {
+    try {
+      const res = await apiClient.fetch(`${API_BASE}/admin/users/${encodeURIComponent(userId)}/revoke-session/${encodeURIComponent(tokenId)}`, {
+        method: 'POST',
+      });
+      if (res.ok) {
+        onShowToast('success', 'Đã thu hồi phiên', 'Thiết bị đã bị đăng xuất khỏi hệ thống.');
+        await handleViewUserDetails(userId);
+      } else {
+        onShowToast('error', 'Lỗi thu hồi', 'Không thể đăng xuất thiết bị này.');
+      }
+    } catch (e: any) {
+      onShowToast('error', 'Lỗi kết nối', e?.message || 'Không thể thu hồi phiên.');
     }
   };
 
@@ -874,6 +892,8 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
           loadAllRealData={loadAllRealData}
           setActiveTab={setActiveTab}
           onOpenSecretCommand={() => setShowSecretAuthModal(true)}
+          onInspectUserEmailOrId={(uidOrEmail) => handleViewUserDetails(uidOrEmail)}
+          actorEmail={currentUser?.email}
         />
       )}
 
@@ -926,6 +946,8 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
           hodCount={hodCount}
           adminCount={adminCount}
           onBackToUsers={() => setActiveTab('users')}
+          actorEmail={currentUser?.email}
+          onShowToast={onShowToast}
         />
       )}
 
@@ -954,6 +976,8 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
           totalQuestions={totalQuestions}
           isLoading={isLoading}
           onSwitchToLibrary={() => setActiveTab('library')}
+          actorEmail={currentUser?.email}
+          onShowToast={onShowToast}
         />
       )}
 
@@ -969,6 +993,8 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
           handleRejectOrder={handleRejectOrder}
           rejectingOrderId={rejectingOrderId}
           revenueBreakdown={revenueBreakdown}
+          actorEmail={currentUser?.email}
+          onShowToast={onShowToast}
         />
       )}
 
@@ -1603,6 +1629,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                   {[
                     { id: 'subscriptions', label: 'Gói Cước & Thanh Toán', icon: Crown, count: selectedUserDetails.payments?.length ?? 0, highlight: true },
                     { id: 'overview', label: 'Hồ Sơ Học Thuật', icon: UserCheck, count: null },
+                    { id: 'permissions', label: 'Quyền Riêng & Quota', icon: ShieldCheck, count: null },
                     { id: 'documents', label: 'Tài Liệu Giáo Trình', icon: FileText, count: selectedUserDetails.documents.length },
                     { id: 'questions', label: 'Ngân Hàng Câu Hỏi', icon: Sparkles, count: selectedUserDetails.questions.length },
                     { id: 'exams', label: 'Lịch Sử In & Xuất Đề', icon: Database, count: selectedUserDetails.exams.length },
@@ -1648,6 +1675,16 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
 
               {/* Right Column: Spacious Workspace Viewport */}
               <div className="flex-1 bg-white p-6 overflow-y-auto space-y-6">
+              {/* TAB: QUYỀN RIÊNG & HẠN MỨC */}
+              {userDetailsTab === 'permissions' && (
+                <AdminUserPermissionsPanel
+                  userId={selectedUserDetails.user.id}
+                  userEmail={selectedUserDetails.user.email}
+                  actorEmail={currentUser?.email}
+                  onSaved={(msg) => onShowToast('success', 'Lưu quyền riêng thành công', msg)}
+                />
+              )}
+
               {/* TAB 1: OVERVIEW */}
               {userDetailsTab === 'overview' && (
                 <div className="space-y-4">
@@ -2000,10 +2037,11 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                             <th className="py-2.5 px-3">Loại Xác Thực</th>
                             <th className="py-2.5 px-3">Trạng Thái Phiên</th>
                             <th className="py-2.5 px-3">Hạn Hiệu Lực</th>
+                            <th className="py-2.5 px-3 text-right">Thao tác</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
-                          {selectedUserDetails.loginHistory.map((sess: any) => (
+                          {selectedUserDetails.loginHistory.map((sess: any, sIdx: number) => (
                             <tr key={sess.id} className="hover:bg-slate-50">
                               <td className="py-2.5 px-3 font-mono text-slate-700">{sess.createdAt}</td>
                               <td className="py-2.5 px-3 text-slate-800">{sess.deviceInfo}</td>
@@ -2020,6 +2058,20 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                                 </span>
                               </td>
                               <td className="py-2.5 px-3 font-mono text-[10px] text-slate-400">{sess.expiresAt || 'Không rõ'}</td>
+                              <td className="py-2.5 px-3 text-right">
+                                {sess.status === 'active' ? (
+                                  <button
+                                    type="button"
+                                    data-testid={`admin-user-revoke-sess-${sIdx}-btn`}
+                                    onClick={() => handleRevokeSingleSession(selectedUserDetails.user.id, sess.id)}
+                                    className="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-[#da1c2d] border border-rose-200 text-[10px] font-bold cursor-pointer"
+                                  >
+                                    Đăng xuất
+                                  </button>
+                                ) : (
+                                  <span className="text-[10px] text-slate-300">—</span>
+                                )}
+                              </td>
                             </tr>
                           ))}
                         </tbody>

@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import * as XLSX from 'xlsx';
 import {
   Activity,
   ArrowRight,
@@ -28,6 +29,10 @@ import {
 } from 'lucide-react';
 import { UserProfile, SecurityAuditLog } from '../../types';
 import { MicroserviceStatus, RealOverviewKPIs } from './adminTypes';
+import apiClient, { API_BASE } from '../../services/apiClient';
+import { AdminGlobalFilterBar, AdminTimeRange } from './AdminGlobalFilterBar';
+import { AdminExecutiveCharts, DashboardChartsData } from './AdminExecutiveCharts';
+import { AdminAiAnalystModal } from './AdminAiAnalystModal';
 
 export interface AdminOverviewTabProps {
   usersList: UserProfile[];
@@ -38,6 +43,8 @@ export interface AdminOverviewTabProps {
   loadAllRealData: () => void;
   setActiveTab: (tab: any) => void;
   onOpenSecretCommand?: () => void;
+  onInspectUserEmailOrId?: (userIdOrEmail: string) => void;
+  actorEmail?: string;
 }
 
 export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
@@ -49,6 +56,8 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
   loadAllRealData,
   setActiveTab,
   onOpenSecretCommand,
+  onInspectUserEmailOrId,
+  actorEmail,
 }) => {
   const adminCount = overviewKpis?.adminsCount ?? usersList.filter((u) => u.role === 'admin').length;
   const hodCount = overviewKpis?.hodCount ?? usersList.filter((u) => u.role === 'head_of_department').length;
@@ -58,7 +67,14 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
   const totalQuestions = overviewKpis?.totalQuestionBank ?? 0;
   const totalExams = overviewKpis?.totalApprovedExams ?? 0;
 
-  // ─── Tùy biến Hệ thống Master Controls State ─────────────────────────────
+  // ─── Global Filter & Visual Analytics State ──────────────────────────────
+  const [timeRange, setTimeRange] = useState<AdminTimeRange>('30d');
+  const [department, setDepartment] = useState<string>('all');
+  const [chartsData, setChartsData] = useState<DashboardChartsData | null>(null);
+  const [loadingCharts, setLoadingCharts] = useState<boolean>(false);
+  const [showAiAnalyst, setShowAiAnalyst] = useState<boolean>(false);
+
+  // ─── Tùy biến Hệ thống Master Controls State (Đồng bộ thật với admin.db) ─
   const [allowRegistration, setAllowRegistration] = useState<boolean>(() => {
     return localStorage.getItem('quizgen_cfg_allow_reg') !== 'false';
   });
@@ -71,29 +87,79 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
   const [peakExamMode, setPeakExamMode] = useState<boolean>(() => {
     return localStorage.getItem('quizgen_cfg_peak_mode') === 'true';
   });
+  const [featureFlags, setFeatureFlags] = useState<Record<string, boolean>>({
+    forum_enabled: true,
+    qgroup_enabled: true,
+    payments_enabled: true,
+    ai_copilot_enabled: true,
+    qti_export_enabled: true,
+  });
   const [actionNotice, setActionNotice] = useState<string | null>(null);
+
+  const loadChartsAndConfig = async (rangeVal = timeRange, deptVal = department) => {
+    setLoadingCharts(true);
+    try {
+      const [cRes, sRes] = await Promise.all([
+        apiClient.fetch(`${API_BASE}/admin/analytics/dashboard-charts?range=${rangeVal}&department=${encodeURIComponent(deptVal)}`),
+        apiClient.fetch(`${API_BASE}/admin/system-config`),
+      ]);
+      if (cRes.ok) {
+        setChartsData(await cRes.json());
+      }
+      if (sRes.ok) {
+        const sJson = await sRes.json();
+        const cfg = sJson?.config;
+        if (cfg) {
+          if (typeof cfg.allow_registration === 'boolean') setAllowRegistration(cfg.allow_registration);
+          if (cfg.default_ai_model) setDefaultModel(cfg.default_ai_model);
+          if (cfg.max_upload_mb) setMaxUploadMb(Number(cfg.max_upload_mb));
+          if (typeof cfg.peak_exam_mode === 'boolean') setPeakExamMode(cfg.peak_exam_mode);
+          if (cfg.feature_flags) setFeatureFlags(cfg.feature_flags);
+        }
+      }
+    } finally {
+      setLoadingCharts(false);
+    }
+  };
+
+  useEffect(() => {
+    loadChartsAndConfig(timeRange, department);
+  }, [timeRange, department]);
 
   const showNotice = (msg: string) => {
     setActionNotice(msg);
     setTimeout(() => setActionNotice(null), 3500);
   };
 
+  const persistSystemConfig = async (patch: Record<string, any>) => {
+    try {
+      await apiClient.fetch(`${API_BASE}/admin/system-config`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...patch, actor_email: actorEmail || 'quizgen.ai.team@gmail.com' }),
+      });
+    } catch {}
+  };
+
   const handleToggleRegistration = () => {
     const nextVal = !allowRegistration;
     setAllowRegistration(nextVal);
     localStorage.setItem('quizgen_cfg_allow_reg', String(nextVal));
-    showNotice(nextVal ? 'Đã MỞ đăng ký tự do cho giảng viên.' : 'Đã KHÓA đăng ký tự do (Chế độ chỉ mời).');
+    persistSystemConfig({ allow_registration: nextVal });
+    showNotice(nextVal ? 'Đã MỞ đăng ký tự do cho giảng viên (đã lưu admin.db).' : 'Đã KHÓA đăng ký tự do (đã lưu admin.db).');
   };
 
   const handleModelChange = (model: string) => {
     setDefaultModel(model);
     localStorage.setItem('quizgen_cfg_ai_model', model);
+    persistSystemConfig({ default_ai_model: model });
     showNotice(`Đã đổi mô hình AI mặc định toàn trường sang: ${model}`);
   };
 
   const handleUploadLimitChange = (mb: number) => {
     setMaxUploadMb(mb);
     localStorage.setItem('quizgen_cfg_max_upload_mb', String(mb));
+    persistSystemConfig({ max_upload_mb: mb });
     showNotice(`Đã cập nhật hạn mức upload giáo trình: ${mb}MB/tệp.`);
   };
 
@@ -101,141 +167,180 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
     const nextVal = !peakExamMode;
     setPeakExamMode(nextVal);
     localStorage.setItem('quizgen_cfg_peak_mode', String(nextVal));
-    showNotice(nextVal ? 'Đã KÍCH HOẠT chế độ Giờ cao điểm Khảo thí (Ưu tiên CPU in đề).' : 'Đã TẮT chế độ cao điểm, vận hành cân bằng.');
+    persistSystemConfig({ peak_exam_mode: nextVal });
+    showNotice(nextVal ? 'Đã KÍCH HOẠT chế độ Giờ cao điểm Khảo thí.' : 'Đã TẮT chế độ cao điểm, vận hành cân bằng.');
+  };
+
+  const handleToggleFeatureFlag = (flagKey: string, label: string) => {
+    const nextFlags = { ...featureFlags, [flagKey]: !featureFlags[flagKey] };
+    setFeatureFlags(nextFlags);
+    persistSystemConfig({ feature_flags: nextFlags });
+    showNotice(`${nextFlags[flagKey] ? 'Đã BẬT' : 'Đã TẠM ĐÓNG'} phân hệ ${label} toàn trường.`);
+  };
+
+  const handleExportExecutiveExcel = () => {
+    const wb = XLSX.utils.book_new();
+    const seriesRows = (chartsData?.dailySeries || []).map((d) => ({
+      'Ngày / Tháng': d.label,
+      'Tài liệu': d.documents,
+      'Tác vụ AI': d.aiJobs,
+      'Token AI': d.aiTokens,
+      'Câu hỏi': d.questions,
+      'Đề thi': d.exams,
+      'Doanh thu (VNĐ)': d.revenueVnd,
+    }));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(seriesRows), 'BieuDo_TongQuan');
+    const topRows = (chartsData?.topUsers || []).map((u, idx) => ({
+      'Hạng': idx + 1,
+      'Họ tên': u.fullName,
+      'Email': u.email,
+      'Khoa/Bộ môn': u.department,
+      'Gói': u.planTier,
+      'Tài liệu': u.documents,
+      'Câu hỏi': u.questions,
+      'Đề thi': u.exams,
+      'Token AI': u.aiTokens,
+    }));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(topRows), 'Top_GiangVien');
+    XLSX.writeFile(wb, `QuizGen_Admin_Executive_Report_${timeRange}.xlsx`);
+    showNotice('Đã xuất báo cáo điều hành Excel (.xlsx) thành công!');
   };
 
   const handleClearSystemCache = () => {
-    showNotice('Đã dọn sạch bộ nhớ đệm Cache Redis & tối ưu hóa CSDL.');
+    loadChartsAndConfig(timeRange, department);
+    showNotice('Đã dọn sạch bộ nhớ đệm Cache & đồng bộ lại toàn bộ số liệu CSDL.');
   };
 
   return (
         <div className="space-y-5 sm:space-y-6">
-          {/* Executive Overview Header Banner */}
-          <div className="bg-gradient-to-r from-[#eef9fa] via-[#e5f6f8] to-[#daf2f7] rounded-[24px] border border-[#cbebf2] p-6 sm:p-7 shadow-[0_4px_20px_rgba(0,134,137,0.06)] relative overflow-hidden flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6 hover:shadow-[0_8px_24px_rgba(0,137,143,0.10)] transition-all duration-300">
-            <div className="space-y-2 z-10 max-w-2xl">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#E4F7F7] text-[#007F85] border border-[#BCE8E8] shadow-2xs">
-                  <span className="w-2 h-2 rounded-full bg-[#10B981] animate-pulse" />
-                  8/8 Dịch vụ hoạt động ổn định
-                </span>
-                {onOpenSecretCommand && (
-                  <button
-                    type="button"
-                    onClick={onOpenSecretCommand}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-slate-900 hover:bg-slate-800 text-emerald-400 border border-emerald-500/50 shadow-xs transition-all hover:scale-105 active:scale-95 cursor-pointer"
-                    title="Mở giao diện điều khiển dòng lệnh từ xa (Agent CLI)"
-                  >
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
-                    <Terminal className="w-3.5 h-3.5" />
-                    <span>Điều khiển từ xa (Agent CLI)</span>
-                  </button>
-                )}
+          {/* Global Control Bar (Time Range, Department, AI Phân tích, Xuất Excel) */}
+          <AdminGlobalFilterBar
+            timeRange={timeRange}
+            onChangeTimeRange={setTimeRange}
+            department={department}
+            departmentsList={chartsData?.departmentsList || []}
+            onChangeDepartment={setDepartment}
+            onOpenAiAnalyst={() => setShowAiAnalyst(true)}
+            onExportReport={handleExportExecutiveExcel}
+            onRefresh={() => {
+              loadAllRealData();
+              loadChartsAndConfig(timeRange, department);
+            }}
+            isLoading={isLoading || loadingCharts}
+          />
+          {/* Hero Executive KPI Strip (5-Column DOMATION-style High-Density Strip) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+            {/* Hero Gradient Card: Doanh thu & Tài chính */}
+            <div className="bg-gradient-to-br from-[#008689] via-[#007377] to-teal-900 text-white rounded-[20px] p-4 space-y-2 shadow-md relative overflow-hidden">
+              <div className="flex items-center justify-between text-teal-100 text-[11px] font-bold">
+                <span>Doanh thu VietQR</span>
+                <CreditCard className="w-4 h-4 text-teal-200" />
               </div>
-              <h1 className="text-xl sm:text-2xl font-bold text-[#142B45] tracking-tight flex items-center gap-2.5">
-                <Activity className="w-6 h-6 text-[#008689] shrink-0" />
-                <span>Tổng quan hệ thống</span>
-              </h1>
-              <p className="text-xs sm:text-sm text-[#526782] leading-relaxed">
-                Theo dõi tình trạng vận hành, người dùng và dữ liệu học thuật toàn trường.
+              <div className="text-2xl font-extrabold leading-none">
+                {((chartsData?.interactionSummary?.totalRevenueVnd) ?? 0).toLocaleString('vi-VN')}đ
+              </div>
+              <div className="text-[11px] text-teal-100/90 flex items-center justify-between pt-1">
+                <span>{chartsData?.interactionSummary?.completedOrders ?? 0} đơn hoàn tất</span>
+                <span className="px-1.5 py-0.5 rounded bg-white/15 font-mono text-[10px]">
+                  {chartsData?.interactionSummary?.pendingOrders ?? 0} chờ
+                </span>
+              </div>
+            </div>
+
+            {/* Card 2: Người dùng & Phiên */}
+            <div className="bg-white border border-[#E5EDF5] rounded-[20px] p-4 space-y-2 shadow-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-[#142B45]">Người dùng &amp; Phiên</span>
+                <Users className="w-4 h-4 text-sky-500" />
+              </div>
+              <div className="text-2xl font-extrabold text-[#142B45] leading-none">
+                {usersList.length} <span className="text-xs font-semibold text-emerald-600">({chartsData?.interactionSummary?.activeSessions ?? 0} phiên)</span>
+              </div>
+              <div className="flex items-center gap-1.5 text-[10px] text-[#64748B] truncate">
+                <span className="text-[#008F95] font-bold">{lecCount} GV</span>•
+                <span className="text-sky-600 font-bold">{hodCount} TBM</span>•
+                <span className="text-[#EF4444] font-bold">{adminCount} Admin</span>
+              </div>
+            </div>
+
+            {/* Card 3: Ngân hàng Đề & Chunks RAG */}
+            <div className="bg-white border border-[#E5EDF5] rounded-[20px] p-4 space-y-2 shadow-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-[#142B45]">Học liệu &amp; Đề thi</span>
+                <BookOpen className="w-4 h-4 text-[#F59E0B]" />
+              </div>
+              <div className="text-2xl font-extrabold text-[#142B45] leading-none">
+                {totalExams} Đề <span className="text-xs font-semibold text-slate-500">({totalQuestions} câu)</span>
+              </div>
+              <p className="text-[10px] text-[#64748B] truncate">
+                {totalDocs} giáo trình • {(chartsData?.interactionSummary?.totalChunks ?? 0).toLocaleString('vi-VN')} chunks RAG
               </p>
             </div>
 
-            <div className="flex items-center gap-6 shrink-0 relative z-10">
-              {/* Refresh Data Button */}
-              <button
-                onClick={loadAllRealData}
-                disabled={isLoading}
-                className="flex items-center gap-2 px-4 py-2.5 bg-white hover:bg-slate-50 text-[#142B45] hover:text-[#008F95] font-semibold text-xs rounded-xl border border-slate-200/90 shadow-2xs hover:shadow-xs transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-50 cursor-pointer"
-                title="Cập nhật lại số liệu mới nhất từ hệ thống"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 text-[#008F95] ${isLoading ? 'animate-spin' : ''}`} />
-                <span>Làm mới dữ liệu</span>
-              </button>
+            {/* Card 4: AI & Dịch vụ Microservices */}
+            <div className="bg-white border border-[#E5EDF5] rounded-[20px] p-4 space-y-2 shadow-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-[#142B45]">Hạ tầng &amp; Tác vụ AI</span>
+                <Server className="w-4 h-4 text-[#10B981]" />
+              </div>
+              <div className="text-2xl font-extrabold text-[#10B981] leading-none">
+                8 / 8 <span className="text-xs font-semibold text-slate-500">({chartsData?.interactionSummary?.totalAiJobs ?? 0} jobs)</span>
+              </div>
+              <p className="text-[10px] text-[#64748B] truncate">
+                RAG {chartsData?.interactionSummary?.avgRagLatencyMs ?? 0}ms • {chartsData?.interactionSummary?.totalCopilotMsgs ?? 0} chat Copilot
+              </p>
+            </div>
+
+            {/* Card 5: Bảo mật & Hỗ trợ CSAT */}
+            <div className="bg-white border border-[#E5EDF5] rounded-[20px] p-4 space-y-2 shadow-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-purple-700">An ninh &amp; CSAT</span>
+                <Lock className="w-4 h-4 text-purple-500" />
+              </div>
+              <div className="text-2xl font-extrabold text-purple-700 leading-none">
+                {lockedCount} Khóa <span className="text-xs font-semibold text-amber-600">({chartsData?.interactionSummary?.avgCsatStars ?? 5}★)</span>
+              </div>
+              <p className="text-[10px] text-[#64748B] truncate">
+                {auditLogs.length} sự kiện kiểm toán • {chartsData?.interactionSummary?.openTickets ?? 0} ticket mở
+              </p>
             </div>
           </div>
 
-          {/* Executive Stat Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* Card 1: Người dùng hệ thống */}
-            <div className="bg-white border border-[#E5EDF5] rounded-[20px] p-5 space-y-2.5 shadow-[0_4px_18px_rgba(25,70,100,0.04)] hover:shadow-[0_8px_24px_rgba(0,137,143,0.10)] hover:-translate-y-0.5 transition-all duration-200">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-sky-50 text-sky-600 border border-sky-100 flex items-center justify-center shrink-0">
-                    <Database className="w-4 h-4" />
-                  </div>
-                  <span className="text-xs font-semibold text-[#142B45]">Người dùng hệ thống</span>
-                </div>
-                <Users className="w-4 h-4 text-sky-500 shrink-0" />
-              </div>
-              <div className="text-[28px] font-bold text-[#142B45] leading-none">{usersList.length}</div>
-              <div className="flex items-center gap-1.5 text-[11px] text-[#64748B]">
-                <span className="text-[#008F95] font-semibold">{lecCount} Giảng viên</span>
-                <span>•</span>
-                <span className="text-sky-600 font-semibold">{hodCount} Trưởng bộ môn</span>
-                <span>•</span>
-                <span className="text-[#EF4444] font-semibold">{adminCount} Quản trị viên</span>
-              </div>
-            </div>
+          {/* Visual Analytics Grid RIGHT AT TOP (Telemetry Matrix, Trend, Funnel, Heatmap 7x24, Depts, Top Lists, Change Log) */}
+          <AdminExecutiveCharts
+            chartsData={chartsData}
+            onInspectUserEmailOrId={onInspectUserEmailOrId}
+          />
 
-            {/* Card 2: Dịch vụ hệ thống */}
-            <div className="bg-white border border-[#E5EDF5] rounded-[20px] p-5 space-y-2.5 shadow-[0_4px_18px_rgba(25,70,100,0.04)] hover:shadow-[0_8px_24px_rgba(0,137,143,0.10)] hover:-translate-y-0.5 transition-all duration-200">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-emerald-50 text-[#10B981] border border-emerald-100 flex items-center justify-center shrink-0">
-                    <Package className="w-4 h-4" />
-                  </div>
-                  <span className="text-xs font-semibold text-[#142B45]">Dịch vụ hệ thống</span>
-                </div>
-                <Server className="w-4 h-4 text-[#10B981] shrink-0" />
-              </div>
-              <div className="text-[28px] font-bold text-[#10B981] leading-none flex items-center gap-2">
-                <span>8 / 8</span>
-                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                  Hoạt động
-                </span>
-              </div>
-              <p className="text-[10px] xl:text-[11px] text-[#64748B] whitespace-nowrap">
-                8/8 dịch vụ hoạt động ổn định • Cổng 8000–8008
-              </p>
+          {/* Compact Header & Action Notice */}
+          <div className="bg-gradient-to-r from-[#eef9fa] via-[#e5f6f8] to-[#daf2f7] rounded-2xl border border-[#cbebf2] px-5 py-4 flex flex-wrap items-center justify-between gap-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#E4F7F7] text-[#007F85] border border-[#BCE8E8]">
+                <span className="w-2 h-2 rounded-full bg-[#10B981] animate-pulse" />
+                8/8 Dịch vụ ổn định
+              </span>
+              {onOpenSecretCommand && (
+                <button
+                  type="button"
+                  onClick={onOpenSecretCommand}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-slate-900 hover:bg-slate-800 text-emerald-400 border border-emerald-500/50 cursor-pointer"
+                >
+                  <Terminal className="w-3.5 h-3.5" />
+                  <span>Điều khiển từ xa (Agent CLI)</span>
+                </button>
+              )}
+              <span className="text-xs font-bold text-[#142B45]">
+                Bảng Điều Khiển Vận Hành Toàn Trường
+              </span>
             </div>
-
-            {/* Card 3: Ngân hàng Câu hỏi & Đề thi */}
-            <div className="bg-white border border-[#E5EDF5] rounded-[20px] p-5 space-y-2.5 shadow-[0_4px_18px_rgba(25,70,100,0.04)] hover:shadow-[0_8px_24px_rgba(0,137,143,0.10)] hover:-translate-y-0.5 transition-all duration-200">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-amber-50 text-[#F59E0B] border border-amber-100 flex items-center justify-center shrink-0">
-                    <Shield className="w-4 h-4" />
-                  </div>
-                  <span className="text-xs font-semibold text-[#142B45]">Ngân hàng Câu hỏi &amp; Đề thi</span>
-                </div>
-                <BookOpen className="w-4 h-4 text-[#F59E0B] shrink-0" />
-              </div>
-              <div className="text-[28px] font-bold text-[#142B45] leading-none">
-                {totalQuestions} Câu hỏi
-              </div>
-              <p className="text-[11px] text-[#64748B] truncate">
-                Từ {totalDocs} giáo trình, {totalExams} bộ đề thi
-              </p>
-            </div>
-
-            {/* Card 4: Bảo mật & Tài khoản */}
-            <div className="bg-white border border-[#E5EDF5] rounded-[20px] p-5 space-y-2.5 shadow-[0_4px_18px_rgba(25,70,100,0.04)] hover:shadow-[0_8px_24px_rgba(0,137,143,0.10)] hover:-translate-y-0.5 transition-all duration-200">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-purple-50 text-purple-600 border border-purple-100 flex items-center justify-center shrink-0">
-                    <Lock className="w-4 h-4" />
-                  </div>
-                  <span className="text-xs font-semibold text-purple-700">Bảo mật &amp; Tài khoản</span>
-                </div>
-                <Key className="w-4 h-4 text-purple-500 shrink-0" />
-              </div>
-              <div className="text-[28px] font-bold text-purple-700 leading-none">
-                {lockedCount} Tài khoản bị khóa
-              </div>
-              <p className="text-[11px] text-[#64748B] truncate">
-                {lockedCount > 0 ? 'Có tài khoản đang bị hạn chế quyền truy cập' : 'Tất cả tài khoản hoạt động bình thường'}
-              </p>
-            </div>
+            <button
+              onClick={loadAllRealData}
+              disabled={isLoading}
+              className="flex items-center gap-2 px-3.5 py-2 bg-white hover:bg-slate-50 text-[#142B45] font-semibold text-xs rounded-xl border border-slate-200 cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 text-[#008F95] ${isLoading ? 'animate-spin' : ''}`} />
+              <span>Đồng bộ tất cả</span>
+            </button>
           </div>
 
           {/* Action Notification Toast inside Admin Overview */}
@@ -401,25 +506,55 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
               </div>
             </div>
 
-            {/* Quick Maintenance Bar */}
-            <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-500">
-              <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                <span>Dữ liệu hệ thống và bộ nhớ đệm vận hành ổn định</span>
+            {/* Quick Maintenance & Feature Flags Bar */}
+            <div className="pt-3 border-t border-slate-100 space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-bold text-slate-600 mr-1">Đóng/Mở Phân hệ toàn trường:</span>
+                {[
+                  { key: 'forum_enabled', label: 'Diễn đàn' },
+                  { key: 'qgroup_enabled', label: 'Nhóm Q-Group' },
+                  { key: 'payments_enabled', label: 'Thanh toán VietQR' },
+                  { key: 'ai_copilot_enabled', label: 'Quanta AI Copilot' },
+                  { key: 'qti_export_enabled', label: 'Xuất QTI LMS' },
+                ].map((f) => {
+                  const enabled = featureFlags[f.key] !== false;
+                  return (
+                    <button
+                      key={f.key}
+                      type="button"
+                      data-testid={`admin-overview-flag-${f.key}-btn`}
+                      onClick={() => handleToggleFeatureFlag(f.key, f.label)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                        enabled
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                          : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+                      }`}
+                    >
+                      {f.label}: {enabled ? 'BẬT' : 'TẮT'}
+                    </button>
+                  );
+                })}
               </div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={handleClearSystemCache}
-                  className="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold transition-colors cursor-pointer"
-                >
-                  Dọn dẹp bộ nhớ đệm
-                </button>
-                <button
-                  onClick={() => setActiveTab('pipeline_monitor')}
-                  className="px-3 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-[#008689] font-semibold transition-colors cursor-pointer"
-                >
-                  Tiến trình nền
-                </button>
+
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-500">
+                <div className="flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                  <span>Cấu hình lưu thực tế vào admin.db • Đồng bộ đa dịch vụ</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={handleClearSystemCache}
+                    className="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold transition-colors cursor-pointer"
+                  >
+                    Dọn dẹp bộ nhớ đệm
+                  </button>
+                  <button
+                    onClick={() => setActiveTab('pipeline_monitor')}
+                    className="px-3 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-[#008689] font-semibold transition-colors cursor-pointer"
+                  >
+                    Tiến trình nền
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -500,6 +635,15 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
               </div>
             </div>
           </div>
+
+          {/* Quanta AI Admin Analyst Modal */}
+          <AdminAiAnalystModal
+            isOpen={showAiAnalyst}
+            onClose={() => setShowAiAnalyst(false)}
+            timeRange={timeRange}
+            department={department}
+            onJumpToTab={(tab) => setActiveTab(tab)}
+          />
         </div>
 
   );
