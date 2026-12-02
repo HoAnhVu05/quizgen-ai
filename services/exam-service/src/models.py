@@ -2,7 +2,7 @@ import json
 from datetime import datetime
 from typing import List, Dict, Any, Optional
 from pydantic import BaseModel, Field
-from sqlalchemy import Column, String, Integer, Text, DateTime, JSON, ForeignKey, Boolean
+from sqlalchemy import Column, String, Integer, BigInteger, Text, DateTime, JSON, ForeignKey, Boolean
 from sqlalchemy.orm import relationship
 from .database import Base, DATABASE_URL
 
@@ -90,10 +90,23 @@ class ExamDB(Base):
     duration_minutes = Column(Integer, default=60)
     exam_codes = Column(JSON, nullable=False) # ["101", "102", "103", "104"]
     selected_question_ids = Column(JSON, nullable=False) # ["q-1", "q-2"]
+    questions_snapshot = Column(JSON, nullable=True) # Full rich question objects for cross-browser restore
     format = Column(String(20), default="docx") # docx, pdf, qti
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
 
     variants = relationship("ExamVariantDB", back_populates="exam", cascade="all, delete-orphan")
+
+
+class UserWorkspaceSyncDB(Base):
+    """Lưu trạng thái đề thi & câu hỏi đang làm dở của giảng viên để đồng bộ xuyên trình duyệt/thiết bị."""
+    __tablename__ = "user_workspace_syncs"
+    __table_args__ = {"schema": SCHEMA_NAME} if SCHEMA_NAME else ()
+
+    user_id = Column(String(100), primary_key=True, index=True)
+    questions_json = Column(JSON, nullable=False, default=list)
+    exam_meta_json = Column(JSON, nullable=True)
+    updated_at_ms = Column(BigInteger, nullable=False, default=0)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
 
 class ExamVariantDB(Base):
@@ -762,6 +775,12 @@ class SubjectResponse(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+class WorkspaceSyncRequest(BaseModel):
+    questions: Optional[List[Dict[str, Any]]] = None
+    examMeta: Optional[Dict[str, Any]] = None
+    clientUpdatedAt: Optional[int] = None
 
 
 class ActivityResponse(BaseModel):

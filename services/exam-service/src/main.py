@@ -9,11 +9,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from sqlalchemy import select, func, desc
 
-from .database import engine, Base, get_db, SessionLocal
+from .database import engine, Base, get_db, SessionLocal, DATABASE_URL
 from .models import (
+    SCHEMA_NAME,
     QuestionDB, 
     ExamDB, 
     ExamVariantDB,
+    UserWorkspaceSyncDB,
     SubjectDB,
     LearningOutcomeDB,
     SystemActivityDB,
@@ -36,6 +38,7 @@ from .models import (
     ExportOmrRequest,
     ExportBundleRequest,
     CreateExamRecordRequest,
+    WorkspaceSyncRequest,
     SubjectResponse,
     ActivityResponse
 )
@@ -94,6 +97,13 @@ def format_question_response(q: QuestionDB) -> dict:
 def format_exam_response(e: ExamDB) -> dict:
     codes = e.exam_codes if isinstance(e.exam_codes, list) else json.loads(e.exam_codes or "[]")
     q_ids = e.selected_question_ids if isinstance(e.selected_question_ids, list) else json.loads(e.selected_question_ids or "[]")
+    snap = getattr(e, "questions_snapshot", None)
+    if isinstance(snap, str):
+        try:
+            snap = json.loads(snap or "[]")
+        except Exception:
+            snap = []
+    q_count = len(q_ids) if len(q_ids) > 0 else (len(snap) if isinstance(snap, list) else 0)
     return {
         "id": e.id,
         "userId": e.user_id,
@@ -104,10 +114,75 @@ def format_exam_response(e: ExamDB) -> dict:
         "durationMinutes": e.duration_minutes,
         "examCodes": codes,
         "selectedQuestionIds": q_ids,
-        "questionCount": len(q_ids),
+        "questionCount": q_count,
         "format": e.format,
         "createdAt": e.created_at.isoformat() if e.created_at else datetime.utcnow().isoformat()
     }
+
+
+def _upsert_exam_questions_to_db(db: Session, questions: Optional[List[Dict[str, Any]]], user_id: str) -> None:
+    """Lưu hoặc cập nhật câu hỏi từ gói đề vào bảng questions để đồng bộ analytics và tải lại đề."""
+    if not questions or not isinstance(questions, list):
+        return
+    for q in questions:
+        if not isinstance(q, dict):
+            continue
+        raw_id = str(q.get("id") or "").strip()
+        if not raw_id:
+            continue
+        qid = raw_id[:50]
+        q_text = str(q.get("question") or q.get("questionText") or "").strip()
+        if not q_text:
+            continue
+        opts = q.get("options") if isinstance(q.get("options"), list) else []
+        corr_id = str(q.get("correctAnswerId") or (opts[0].get("id") if opts and isinstance(opts[0], dict) else "opt-a") or "opt-a")[:20]
+        bloom = str(q.get("bloomLevel") or "Thông hiểu")[:30]
+        tb_name = str(q.get("textbookName") or "Giáo trình tổng hợp")[:255]
+        chapter = str(q.get("chapter") or "Chương tổng hợp")[:255]
+        doc_id = str(q.get("documentId") or "")[:50] or None
+        chunk_id = str(q.get("sourceChunkId") or "chunk-exam-saved")[:100]
+        status_val = str(q.get("status") or "approved")[:20]
+        img_url = q.get("imageUrl") or q.get("image_url")
+        img_cap = q.get("imageCaption") or q.get("image_caption")
+        has_formula = bool(q.get("hasFormula") or q.get("has_formula") or False)
+        try:
+            existing = db.query(QuestionDB).filter(QuestionDB.id == qid).first()
+            if existing:
+                existing.question_text = q_text
+                existing.options = opts
+                existing.correct_answer_id = corr_id
+                existing.explanation = q.get("explanation") or existing.explanation
+                existing.bloom_level = bloom
+                existing.textbook_name = tb_name
+                existing.chapter = chapter
+                if doc_id:
+                    existing.document_id = doc_id
+                existing.source_chunk_id = chunk_id
+                existing.status = status_val
+                existing.image_url = img_url
+                existing.image_caption = img_cap
+                existing.has_formula = has_formula
+            else:
+                db.add(QuestionDB(
+                    id=qid,
+                    document_id=doc_id,
+                    source_chunk_id=chunk_id,
+                    textbook_name=tb_name,
+                    chapter=chapter,
+                    bloom_level=bloom,
+                    question_text=q_text,
+                    options=opts,
+                    correct_answer_id=corr_id,
+                    explanation=q.get("explanation") or "",
+                    confidence_score=int(round(float(q.get("confidenceScore") or 0.95) * 100)) if float(q.get("confidenceScore") or 0) <= 1 else int(q.get("confidenceScore") or 95),
+                    status=status_val,
+                    image_url=img_url,
+                    has_formula=has_formula,
+                    image_caption=img_cap,
+                    created_by=(user_id or "lecturer")[:50],
+                ))
+        except Exception as err:
+            print(f"[EXAM-SERVICE] Upsert question {qid} warning: {err}")
 
 
 def format_audit_log_response(log: QuestionAuditLogDB) -> dict:
@@ -346,15 +421,17 @@ def startup_db():
     try:
         Base.metadata.create_all(bind=engine)
 
-        # Tự động đảm bảo schema SQLite có đầy đủ cột Multimodal SCRUM-90
-        for col_def in [
-            "image_url TEXT",
-            "has_formula BOOLEAN DEFAULT 0",
-            "image_caption TEXT"
+        # Tự động đảm bảo schema SQLite / PostgreSQL có đầy đủ cột Multimodal & Snapshot
+        table_prefix = f"{SCHEMA_NAME}." if DATABASE_URL.startswith("postgresql") and SCHEMA_NAME else ""
+        for tbl_name, col_def in [
+            ("questions", "image_url TEXT"),
+            ("questions", "has_formula BOOLEAN DEFAULT FALSE" if DATABASE_URL.startswith("postgresql") else "has_formula BOOLEAN DEFAULT 0"),
+            ("questions", "image_caption TEXT"),
+            ("exams", "questions_snapshot JSON" if DATABASE_URL.startswith("postgresql") else "questions_snapshot TEXT"),
         ]:
             try:
                 with engine.begin() as conn:
-                    conn.exec_driver_sql(f"ALTER TABLE questions ADD COLUMN {col_def}")
+                    conn.exec_driver_sql(f"ALTER TABLE {table_prefix}{tbl_name} ADD COLUMN {col_def}")
             except Exception:
                 pass
 
@@ -1214,6 +1291,7 @@ def save_exam_record(
     export_fmt = payload.format or "docx"
 
     # 1. Upsert bài thi đã kiểm duyệt vào DB exams.exams (tránh tạo bản ghi trùng khi xuất nhiều định dạng)
+    _upsert_exam_questions_to_db(db, payload.questions, user_id)
     existing_exam = db.query(ExamDB).filter(ExamDB.id == eid).first()
     if existing_exam:
         existing_exam.title = title
@@ -1223,6 +1301,8 @@ def save_exam_record(
         existing_exam.duration_minutes = duration
         existing_exam.exam_codes = codes
         existing_exam.selected_question_ids = q_ids
+        if payload.questions is not None:
+            existing_exam.questions_snapshot = payload.questions
         existing_exam.format = export_fmt
         new_exam = existing_exam
         db.query(ExamVariantDB).filter(ExamVariantDB.exam_id == eid).delete()
@@ -1237,6 +1317,7 @@ def save_exam_record(
             duration_minutes=duration,
             exam_codes=codes,
             selected_question_ids=q_ids,
+            questions_snapshot=payload.questions,
             format=export_fmt,
             created_at=datetime.utcnow()
         )
@@ -1371,6 +1452,118 @@ def get_analytics(db: Session = Depends(get_db)):
     }
 
 
+@app.get("/exams/workspace/sync")
+@app.get("/api/v1/exams/workspace/sync")
+def get_workspace_sync(
+    user_id: Optional[str] = Query(None),
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Lấy trạng thái câu hỏi & cấu hình đề thi đang làm dở theo tài khoản để đồng bộ xuyên trình duyệt."""
+    target_uid = (current_user.get("user_id") or user_id or "").strip()
+    if not target_uid:
+        return {"questions": [], "examMeta": None, "updatedAtMs": 0, "source": "empty"}
+
+    sync_row = db.query(UserWorkspaceSyncDB).filter(UserWorkspaceSyncDB.user_id == target_uid).first()
+    if sync_row:
+        qs = sync_row.questions_json
+        if isinstance(qs, str):
+            try:
+                qs = json.loads(qs or "[]")
+            except Exception:
+                qs = []
+        meta = sync_row.exam_meta_json
+        if isinstance(meta, str):
+            try:
+                meta = json.loads(meta or "null")
+            except Exception:
+                meta = None
+        if isinstance(qs, list) and (len(qs) > 0 or (sync_row.updated_at_ms or 0) > 0):
+            return {
+                "questions": qs,
+                "examMeta": meta,
+                "updatedAtMs": int(sync_row.updated_at_ms or 0),
+                "source": "workspace",
+            }
+
+    # Fallback: Nếu tài khoản chưa từng sync workspace nhưng đã có đề lưu trong ExamDB
+    latest_exam = (
+        db.query(ExamDB)
+        .filter(ExamDB.user_id == target_uid)
+        .order_by(desc(ExamDB.created_at))
+        .first()
+    )
+    if latest_exam:
+        snap = getattr(latest_exam, "questions_snapshot", None)
+        if isinstance(snap, str):
+            try:
+                snap = json.loads(snap or "[]")
+            except Exception:
+                snap = []
+        fallback_qs = snap if isinstance(snap, list) and len(snap) > 0 else []
+        if not fallback_qs and latest_exam.selected_question_ids:
+            q_ids = latest_exam.selected_question_ids
+            q_rows = db.query(QuestionDB).filter(QuestionDB.id.in_(q_ids)).all()
+            q_map = {q.id: format_question_response(q) for q in q_rows}
+            fallback_qs = [q_map[qid] for qid in q_ids if qid in q_map]
+        if fallback_qs:
+            return {
+                "questions": fallback_qs,
+                "examMeta": {
+                    "examTitle": latest_exam.title,
+                    "subjectName": latest_exam.subject,
+                    "facultyName": latest_exam.faculty,
+                    "universityName": latest_exam.university,
+                    "examDuration": latest_exam.duration_minutes,
+                    "examCodeCount": len(latest_exam.exam_codes or []) or 4,
+                },
+                "updatedAtMs": int(latest_exam.created_at.timestamp() * 1000) if latest_exam.created_at else 1,
+                "source": "saved_exam",
+            }
+
+    return {"questions": [], "examMeta": None, "updatedAtMs": 0, "source": "empty"}
+
+
+@app.put("/exams/workspace/sync")
+@app.put("/api/v1/exams/workspace/sync")
+def upsert_workspace_sync(
+    payload: WorkspaceSyncRequest,
+    user_id: Optional[str] = Query(None),
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Lưu trạng thái câu hỏi & cấu hình đề thi đang làm dở của giảng viên lên DB để đồng bộ mọi trình duyệt."""
+    target_uid = (current_user.get("user_id") or user_id or "").strip()
+    if not target_uid:
+        raise HTTPException(status_code=400, detail="Thiếu mã người dùng để đồng bộ.")
+
+    now_ms = int(datetime.utcnow().timestamp() * 1000)
+    incoming_ms = int(payload.clientUpdatedAt or now_ms)
+    row = db.query(UserWorkspaceSyncDB).filter(UserWorkspaceSyncDB.user_id == target_uid).first()
+    if row:
+        if payload.questions is not None:
+            row.questions_json = payload.questions
+        if payload.examMeta is not None:
+            row.exam_meta_json = payload.examMeta
+        row.updated_at_ms = max(incoming_ms, int(row.updated_at_ms or 0) + 1) if payload.clientUpdatedAt is None else incoming_ms
+        row.updated_at = datetime.utcnow()
+    else:
+        row = UserWorkspaceSyncDB(
+            user_id=target_uid,
+            questions_json=payload.questions if payload.questions is not None else [],
+            exam_meta_json=payload.examMeta,
+            updated_at_ms=incoming_ms,
+            updated_at=datetime.utcnow(),
+        )
+        db.add(row)
+    db.commit()
+    return {
+        "status": "ok",
+        "updatedAtMs": int(row.updated_at_ms or 0),
+        "questionCount": len(row.questions_json or []),
+    }
+
+
 @app.get("/exams/{exam_id}")
 def get_exam(exam_id: str, db: Session = Depends(get_db)):
     exam = db.query(ExamDB).filter(ExamDB.id == exam_id).first()
@@ -1388,13 +1581,22 @@ def get_exam(exam_id: str, db: Session = Depends(get_db)):
         }
         for v in variants
     ]
-    q_ids = res.get("selectedQuestionIds", [])
-    if q_ids:
-        q_rows = db.query(QuestionDB).filter(QuestionDB.id.in_(q_ids)).all()
-        q_map = {q.id: format_question_response(q) for q in q_rows}
-        res["questions"] = [q_map[qid] for qid in q_ids if qid in q_map]
+    snap = getattr(exam, "questions_snapshot", None)
+    if isinstance(snap, str):
+        try:
+            snap = json.loads(snap or "[]")
+        except Exception:
+            snap = []
+    if isinstance(snap, list) and len(snap) > 0:
+        res["questions"] = snap
     else:
-        res["questions"] = []
+        q_ids = res.get("selectedQuestionIds", [])
+        if q_ids:
+            q_rows = db.query(QuestionDB).filter(QuestionDB.id.in_(q_ids)).all()
+            q_map = {q.id: format_question_response(q) for q in q_rows}
+            res["questions"] = [q_map[qid] for qid in q_ids if qid in q_map]
+        else:
+            res["questions"] = []
     return res
 
 @app.get("/exams/{exam_id}/download")

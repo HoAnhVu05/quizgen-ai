@@ -31,6 +31,15 @@ import { isGroupMuted } from './utils/notificationPrefs';
 import { ringtoneManager } from './utils/huddleRingtone';
 import { syncGlobalAvatarsFromBackend } from './utils/avatarHelper';
 import { saveUserAvatarSync } from './utils/avatarHelper';
+import {
+  filterCleanQuestions,
+  readLocalUpdatedAt,
+  writeLocalUpdatedAt,
+  readLocalExamMeta,
+  writeLocalExamMeta,
+  pullWorkspaceFromServer,
+  pushWorkspaceToServer,
+} from './utils/workspaceSync';
 
 const INITIAL_QUESTIONS: Question[] = [];
 const getUserQuestionStorageKey = (uid?: string) => (uid ? `quizgen_questions_${uid}` : 'quizgen_questions');
@@ -489,21 +498,45 @@ const AppContent: React.FC = () => {
     } catch {}
   }, [currentUser?.id]);
 
-  // ─── Tự động lưu nháp toàn bộ câu hỏi (Auto-Save Questions Draft) ─────────
+  const [workspaceSyncEpoch, setWorkspaceSyncEpoch] = useState(0);
+  const hasInitialWorkspaceSyncedRef = useRef<string | null>(null);
+  const skipNextCloudPushRef = useRef(false);
+  const lastWorkspacePullRef = useRef(0);
+  const cloudPushTimerRef = useRef<number | null>(null);
+  const questionsRef = useRef<Question[]>(questions);
+  questionsRef.current = questions;
+
+  // ─── Tự động lưu nháp toàn bộ câu hỏi (Auto-Save Local + Cloud Sync) ────
   useEffect(() => {
+    const uid = currentUser?.id;
     if (questions && questions.length > 0) {
       try {
-        const uid = currentUser?.id;
         const userKey = getUserQuestionStorageKey(uid);
         const pendingKey = getUserPendingQuestionStorageKey(uid);
         localStorage.setItem(userKey, JSON.stringify(questions));
         localStorage.setItem(pendingKey, JSON.stringify(questions));
-        localStorage.setItem('quizgen_questions_last_saved', Date.now().toString());
       } catch (e) {
         console.warn('[Auto-Save] Lỗi lưu nháp câu hỏi vào localStorage:', e);
       }
     }
-  }, [questions, currentUser?.id]);
+
+    if (!isAuthenticated || !uid) return;
+    if (skipNextCloudPushRef.current) {
+      skipNextCloudPushRef.current = false;
+      return;
+    }
+    if (hasInitialWorkspaceSyncedRef.current !== uid) return;
+
+    const nowMs = Date.now();
+    writeLocalUpdatedAt(uid, nowMs);
+
+    if (cloudPushTimerRef.current) {
+      window.clearTimeout(cloudPushTimerRef.current);
+    }
+    cloudPushTimerRef.current = window.setTimeout(() => {
+      void pushWorkspaceToServer(API_BASE, uid, questions, readLocalExamMeta(uid), nowMs);
+    }, 600);
+  }, [questions, isAuthenticated, currentUser?.id]);
 
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
@@ -1140,55 +1173,133 @@ const AppContent: React.FC = () => {
     });
     return unbind;
   }, [handleShowToast]);
-  // Đồng bộ câu hỏi từ Backend Database nếu có sẵn (và bảo toàn câu hỏi đang kiểm duyệt)
+  // Đồng bộ câu hỏi & cấu hình đề xuyên trình duyệt qua Backend DB
   useEffect(() => {
-    if (!isAuthenticated || !currentUser?.id) return;
+    if (!isAuthenticated || !currentUser?.id) {
+      hasInitialWorkspaceSyncedRef.current = null;
+      return;
+    }
     const uid = currentUser.id;
-    const fetchQuestions = async () => {
-      try {
-        // Nếu người dùng đang ở bước Kiểm duyệt và có câu hỏi vừa sinh, bảo lưu tuyệt đối không đè rỗng
-        const pendingKey = getUserPendingQuestionStorageKey(uid);
-        const pendingStr = localStorage.getItem(pendingKey);
-        if (pendingStr) {
-          const pending = JSON.parse(pendingStr);
-          if (Array.isArray(pending) && pending.length > 0) {
-            setQuestions(pending);
-            return;
-          }
-        }
+    let isCancelled = false;
 
-        const queryParam = `?user_id=${encodeURIComponent(uid)}`;
-        const headers: Record<string, string> = { 'X-User-Id': uid };
-        const res = await apiClient.fetch(`${API_BASE}/questions${queryParam}`, { headers });
-        if (res.ok) {
-          const data = await res.json();
-          if (Array.isArray(data) && data.length > 0) {
-            const clean = data.filter(
-              (q: any) =>
-                q &&
-                !q.id?.startsWith('q-init-') &&
-                q.id !== 'q-1' &&
-                q.id !== 'q-2' &&
-                q.id !== 'q-3' &&
-                q.id !== 'q-4' &&
-                q.textbookName !== 'GiaoTrinh_Chung.pdf' &&
-                q.textbookName !== 'GiaoTrinh_KinhTeViMo_2025.pdf'
-            );
+    const readCurrentLocalQs = (): Question[] => {
+      if (questionsRef.current && questionsRef.current.length > 0) {
+        return filterCleanQuestions(questionsRef.current);
+      }
+      try {
+        const pendingKey = getUserPendingQuestionStorageKey(uid);
+        const userKey = getUserQuestionStorageKey(uid);
+        const raw = localStorage.getItem(pendingKey) || localStorage.getItem(userKey);
+        if (raw) {
+          return filterCleanQuestions(JSON.parse(raw));
+        }
+      } catch {}
+      return [];
+    };
+
+    const syncWorkspace = async (isInitialMount: boolean) => {
+      const now = Date.now();
+      if (!isInitialMount && now - lastWorkspacePullRef.current < 6000) return;
+      lastWorkspacePullRef.current = now;
+
+      const localQs = readCurrentLocalQs();
+      const localUpdatedAt = readLocalUpdatedAt(uid);
+      const server = await pullWorkspaceFromServer(API_BASE, uid);
+      if (isCancelled) return;
+
+      if (server && server.questions.length > 0 && (localQs.length === 0 || server.updatedAtMs > localUpdatedAt + 500)) {
+        skipNextCloudPushRef.current = true;
+        writeLocalUpdatedAt(uid, server.updatedAtMs);
+        try {
+          const userKey = getUserQuestionStorageKey(uid);
+          const pendingKey = getUserPendingQuestionStorageKey(uid);
+          localStorage.setItem(userKey, JSON.stringify(server.questions));
+          localStorage.setItem(pendingKey, JSON.stringify(server.questions));
+        } catch {}
+        if (server.examMeta) {
+          writeLocalExamMeta(uid, server.examMeta);
+          setWorkspaceSyncEpoch((e) => e + 1);
+        }
+        setQuestions(server.questions);
+        hasInitialWorkspaceSyncedRef.current = uid;
+        if (localQs.length === 0) {
+          handleShowToast(
+            'info',
+            'Đã đồng bộ bộ câu hỏi',
+            `Đã tải ${server.questions.length} câu hỏi từ tài khoản của bạn.`
+          );
+        }
+        return;
+      }
+
+      if (localQs.length > 0 && (!server || server.questions.length === 0 || localUpdatedAt > server.updatedAtMs + 500)) {
+        const stamp = localUpdatedAt || Date.now();
+        writeLocalUpdatedAt(uid, stamp);
+        await pushWorkspaceToServer(API_BASE, uid, localQs, readLocalExamMeta(uid), stamp);
+        if (isCancelled) return;
+        hasInitialWorkspaceSyncedRef.current = uid;
+        return;
+      }
+
+      if (server && server.examMeta && server.updatedAtMs > localUpdatedAt + 500) {
+        writeLocalUpdatedAt(uid, server.updatedAtMs);
+        writeLocalExamMeta(uid, server.examMeta);
+        setWorkspaceSyncEpoch((e) => e + 1);
+      }
+
+      if (localQs.length === 0 && (!server || server.questions.length === 0)) {
+        try {
+          const queryParam = `?user_id=${encodeURIComponent(uid)}`;
+          const headers: Record<string, string> = { 'X-User-Id': uid };
+          const res = await apiClient.fetch(`${API_BASE}/questions${queryParam}`, { headers });
+          if (res.ok && !isCancelled) {
+            const data = await res.json();
+            const clean = filterCleanQuestions(data);
             if (clean.length > 0) {
-              setQuestions(clean);
+              skipNextCloudPushRef.current = true;
+              const stamp = Date.now();
+              writeLocalUpdatedAt(uid, stamp);
               try {
                 const userKey = getUserQuestionStorageKey(uid);
+                const pendingKey = getUserPendingQuestionStorageKey(uid);
                 localStorage.setItem(userKey, JSON.stringify(clean));
+                localStorage.setItem(pendingKey, JSON.stringify(clean));
               } catch {}
+              setQuestions(clean);
             }
           }
-        }
-      } catch (err) {
-        // Fallback tự nhiên về INITIAL_QUESTIONS
+        } catch {}
+      }
+
+      hasInitialWorkspaceSyncedRef.current = uid;
+    };
+
+    void syncWorkspace(true);
+
+    const handleFocusPull = () => {
+      if (document.visibilityState === 'visible') {
+        void syncWorkspace(false);
       }
     };
-    fetchQuestions();
-  }, [isAuthenticated, currentUser?.id]);
+    const handleExamMetaChanged = () => {
+      const stamp = Date.now();
+      writeLocalUpdatedAt(uid, stamp);
+      if (cloudPushTimerRef.current) window.clearTimeout(cloudPushTimerRef.current);
+      cloudPushTimerRef.current = window.setTimeout(() => {
+        void pushWorkspaceToServer(API_BASE, uid, questionsRef.current, readLocalExamMeta(uid), stamp);
+      }, 600);
+    };
+
+    window.addEventListener('focus', handleFocusPull);
+    document.addEventListener('visibilitychange', handleFocusPull);
+    window.addEventListener('quizgen:exam-meta-changed', handleExamMetaChanged);
+    return () => {
+      isCancelled = true;
+      window.removeEventListener('focus', handleFocusPull);
+      document.removeEventListener('visibilitychange', handleFocusPull);
+      window.removeEventListener('quizgen:exam-meta-changed', handleExamMetaChanged);
+    };
+  }, [isAuthenticated, currentUser?.id, handleShowToast]);
 
   const handleUpdateQuestion = async (updated: Question) => {
     setQuestions((prev) => {
@@ -1799,7 +1910,9 @@ const AppContent: React.FC = () => {
                 onShowToast={handleShowToast}
                 currentUser={currentUser}
                 onNavigate={setCurrentScreen}
+                syncEpoch={workspaceSyncEpoch}
                 onLoadQuestions={(loadedQs) => {
+                  writeLocalUpdatedAt(currentUser?.id, Date.now());
                   setQuestions(loadedQs);
                   try {
                     const uid = currentUser?.id;

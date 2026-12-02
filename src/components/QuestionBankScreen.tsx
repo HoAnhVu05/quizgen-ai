@@ -28,6 +28,7 @@ interface QuestionBankScreenProps {
   currentUser?: UserProfile | null;
   onNavigate?: (screen: any) => void;
   onLoadQuestions?: (questions: Question[]) => void;
+  syncEpoch?: number;
 }
 
 export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
@@ -36,6 +37,7 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
   currentUser,
   onNavigate,
   onLoadQuestions,
+  syncEpoch = 0,
 }) => {
   const [internalLoadedQuestions, setInternalLoadedQuestions] = useState<Question[] | null>(null);
   const [viewMode, setViewMode] = useState<'preview_paper' | 'question_list' | 'answer_key' | 'analytics'>(
@@ -387,6 +389,55 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
       setSubjectName(selectedSubject.replace(/\.[^/.]+$/, ''));
     }
   }, [selectedSubject]);
+
+  const isApplyingSyncMetaRef = useRef(false);
+  // Đồng bộ meta đề thi từ cloud sync khi thiết bị khác vừa cập nhật
+  useEffect(() => {
+    if (!syncEpoch) return;
+    try {
+      const raw = localStorage.getItem(activeExamMetaKey);
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (parsed) {
+        isApplyingSyncMetaRef.current = true;
+        if (parsed.examTitle) setExamTitle(String(parsed.examTitle));
+        if (parsed.subjectName !== undefined) setSubjectName(String(parsed.subjectName || ''));
+        if (parsed.facultyName) setFacultyName(String(parsed.facultyName));
+        if (parsed.universityName) setUniversityName(String(parsed.universityName));
+        if (parsed.examDuration && Number(parsed.examDuration) > 0) setExamDuration(Number(parsed.examDuration));
+        if (parsed.examCodeCount && Number(parsed.examCodeCount) > 0) setExamCodeCount(Number(parsed.examCodeCount));
+      }
+    } catch {}
+  }, [syncEpoch, activeExamMetaKey]);
+
+  const didInitExamMetaRef = useRef(false);
+  useEffect(() => {
+    if (!didInitExamMetaRef.current) {
+      didInitExamMetaRef.current = true;
+      return;
+    }
+    if (isApplyingSyncMetaRef.current) {
+      isApplyingSyncMetaRef.current = false;
+      return;
+    }
+    try {
+      localStorage.setItem(
+        activeExamMetaKey,
+        JSON.stringify({
+          examTitle,
+          subjectName,
+          facultyName,
+          universityName,
+          examDuration,
+          examCodeCount,
+        })
+      );
+      window.dispatchEvent(new CustomEvent('quizgen:exam-meta-changed'));
+    } catch {}
+  }, [examTitle, subjectName, facultyName, universityName, examDuration, examCodeCount, activeExamMetaKey]);
+
+  useEffect(() => {
+    setInternalLoadedQuestions(null);
+  }, [questions]);
 
   // Tự động khôi phục bộ câu hỏi của đúng user nếu F5 trực tiếp tại Bước 4
   useEffect(() => {
