@@ -29,11 +29,14 @@ export interface UserProfile {
   researchFocus?: string;
   phone?: string;
   authProvider?: 'local' | 'google';
-  status?: 'active' | 'locked';
+  status?: 'active' | 'locked' | 'deleted';
   lockType?: 'temporary' | 'permanent';
   lockReason?: string;
   lockedUntil?: string;
   lockedAt?: string;
+  deletedAt?: string;
+  deletedBy?: string;
+  deleteReason?: string;
   twoFactorVerified?: boolean;
   planTier?: 'FREE' | 'PRO_MONTH' | 'PRO_YEAR' | 'ENTERPRISE' | string;
   planExpiresAt?: string;
@@ -158,6 +161,8 @@ export interface Question {
     | 'SHORT_ANSWER'
     | 'MATCHING'
     | 'ESSAY';
+  answerMode?: 'MCQ_OMR' | 'OMR_2025' | 'WRITTEN';
+  examStandard?: 'UNIVERSITY_ABCD' | 'THPT_2025' | 'GENERAL_PAPER';
   sectionId?: string;
   sectionTitle?: string;
   sectionOrder?: number;

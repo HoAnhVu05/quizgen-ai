@@ -34,6 +34,13 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { Question, BloomLevel, ScreenId, UserProfile, QuestionStatus } from '../types';
+import {
+  getAnswerModeMeta,
+  getQuestionTypeDisplayLabel,
+  isOmrScannableQuestion,
+  partitionExamQuestions,
+  resolveQuestionAnswerMode,
+} from '../utils/examPartitionUtils';
 import { InteractiveExamImage } from './common/InteractiveExamImage';
 import { MultiTypeReviewEditor, PassageReviewBanner } from './review/MultiTypeReviewEditor';
 import MathRenderer from './MathRenderer';
@@ -212,6 +219,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
 }) => {
   const [selectedId, setSelectedId] = useState<string>(questions[0]?.id || '');
   const [filterStatus, setFilterStatus] = useState<'all' | 'flagged' | QuestionStatus>('all');
+  const [filterPart, setFilterPart] = useState<'all' | 'omr' | 'written'>('all');
   const [filterBloom, setFilterBloom] = useState<'all' | BloomLevel>('all');
   const [isEditing, setIsEditing] = useState(false);
 
@@ -319,7 +327,8 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
     }
   }, [isAttachPopoverOpen]);
 
-  const filteredQuestions = questions.filter((q) => {
+  const partitionedAll = partitionExamQuestions(questions);
+  const filteredQuestions = partitionedAll.orderedQuestions.filter((q) => {
     const matchStatus =
       filterStatus === 'all'
         ? true
@@ -327,7 +336,10 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
         ? Boolean(q.isFallback || q.needsReview || q.criticStatus === 'warning' || q.criticStatus === 'fallback_warning')
         : q.status === filterStatus;
     const matchBloom = filterBloom === 'all' || q.bloomLevel === filterBloom;
-    return matchStatus && matchBloom;
+    const isOmr = isOmrScannableQuestion(q);
+    const matchPart =
+      filterPart === 'all' ? true : filterPart === 'omr' ? isOmr : !isOmr;
+    return matchStatus && matchBloom && matchPart;
   });
 
   const activeQuestion =
@@ -876,6 +888,30 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                 </option>
               ))}
             </select>
+
+            {partitionedAll.hasMixedParts && (
+              <div className="flex flex-wrap items-center bg-teal-50/70 p-1 rounded-lg border border-teal-200">
+                {[
+                  { id: 'all', label: `Cả 2 phần (${questions.length})` },
+                  { id: 'omr', label: `Phần I: OMR (${partitionedAll.omrQuestions.length})` },
+                  { id: 'written', label: `Phần II: Tự luận/Giấy (${partitionedAll.writtenQuestions.length})` },
+                ].map((pt) => (
+                  <button
+                    data-testid={`review-filter-part-${pt.id}-btn`}
+                    key={pt.id}
+                    type="button"
+                    onClick={() => setFilterPart(pt.id as 'all' | 'omr' | 'written')}
+                    className={`px-2.5 py-1 rounded-md text-xs font-bold transition-all cursor-pointer ${
+                      filterPart === pt.id
+                        ? 'bg-white text-[#006d70] shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {pt.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Action Buttons connecting Step 3 -> Step 4 */}
@@ -1007,6 +1043,8 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
               const isSelected = activeQuestion?.id === q.id;
               const bloomCfg = BLOOM_STYLE[q.bloomLevel];
               const badge = getStatusBadge(q.status);
+              const qMode = resolveQuestionAnswerMode(q);
+              const modeMeta = getAnswerModeMeta(qMode);
               return (
                 <button
                   data-testid={`review-list-item-${q.id}-btn`}
@@ -1021,9 +1059,12 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                 >
                   <div className="mt-0.5">{badge.icon}</div>
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1">
+                    <div className="flex items-center justify-between gap-1 flex-wrap">
                       <div className="flex items-center gap-1.5">
                         <span className="text-xs font-bold text-slate-700">Câu {idx + 1}</span>
+                        <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded border ${modeMeta.badgeClass}`}>
+                          {modeMeta.badgeLabel}
+                        </span>
                         {(q.isFallback || q.criticStatus === 'fallback_warning') ? (
                           <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-600 text-white">
                             FALLBACK
@@ -1150,12 +1191,17 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
 
             {/* Question Stem */}
             <div>
-              {activeQuestion.sectionTitle && (
-                <div className="mb-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-purple-50 border border-purple-200 text-[11px] font-bold text-purple-800">
-                  <Layers className="w-3.5 h-3.5 text-purple-600" />
-                  <span>{activeQuestion.sectionTitle}</span>
-                </div>
-              )}
+              <div className="mb-2 flex items-center gap-2 flex-wrap">
+                {activeQuestion.sectionTitle && (
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-purple-50 border border-purple-200 text-[11px] font-bold text-purple-800">
+                    <Layers className="w-3.5 h-3.5 text-purple-600" />
+                    <span>{activeQuestion.sectionTitle}</span>
+                  </div>
+                )}
+                <span className={`inline-flex items-center px-2 py-1 rounded-lg border text-[11px] font-bold ${getAnswerModeMeta(resolveQuestionAnswerMode(activeQuestion)).badgeClass}`}>
+                  {getQuestionTypeDisplayLabel(activeQuestion)}
+                </span>
+              </div>
 
               <PassageReviewBanner
                 question={activeQuestion}
@@ -1550,103 +1596,118 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
             </div>
 
             {/* Options or Multi-Type Body */}
-            {(activeQuestion.questionType === 'TRUE_FALSE_GROUP' ||
-              activeQuestion.questionType === 'SHORT_ANSWER' ||
-              activeQuestion.questionType === 'MULTIPLE_RESPONSE' ||
-              activeQuestion.questionType === 'MATCHING' ||
-              activeQuestion.questionType === 'ESSAY' ||
-              (activeQuestion.statements && activeQuestion.statements.length > 0)) ? (
-              <MultiTypeReviewEditor
-                question={activeQuestion}
-                isEditing={isEditing}
-                editStatements={editStatements}
-                onChangeStatements={setEditStatements}
-                editShortAnswer={editShortAnswer}
-                onChangeShortAnswer={setEditShortAnswer}
-                editCorrectIds={editCorrectIds}
-                onToggleMultiCorrectId={(optId) =>
-                  setEditCorrectIds((prev) =>
-                    prev.includes(optId)
-                      ? prev.length > 1
-                        ? prev.filter((id) => id !== optId)
-                        : prev
-                      : [...prev, optId]
-                  )
-                }
-                editOptions={editOptions}
-                onOptionTextChange={handleOptionTextChange}
-                editPassageTitle={editPassageTitle}
-                editPassageContent={editPassageContent}
-                onChangePassageTitle={setEditPassageTitle}
-                onChangePassageContent={setEditPassageContent}
-                editMatchingPairs={editMatchingPairs}
-                onChangeMatchingPairs={setEditMatchingPairs}
-                editSampleAnswer={editSampleAnswer}
-                onChangeSampleAnswer={setEditSampleAnswer}
-                editEssayRubric={editEssayRubric}
-                onChangeEssayRubric={setEditEssayRubric}
-              />
-            ) : (
-            <div className="space-y-2.5">
-              <label className="block text-[11px] font-bold text-slate-400 uppercase">
-                Phương án trả lời {isEditing && '(Bấm vào A/B/C/D để chọn đáp án đúng)'}
-              </label>
-              {(isEditing ? editOptions : activeQuestion.options).map((opt) => {
-                const isCorrect =
-                  (isEditing ? editCorrectId : activeQuestion.correctAnswerId) === opt.id;
-                return (
-                  <div
-                    key={opt.id}
-                    className={`p-3 rounded-lg border text-sm flex items-start gap-3 ${
-                      isCorrect
-                        ? 'bg-emerald-50/60 border-emerald-300 text-emerald-950'
-                        : 'bg-slate-50/60 border-slate-200 text-slate-700'
-                    }`}
-                  >
-                    <button
-                      data-testid={`review-editor-opt-correct-${opt.id}-btn`}
-                      type="button"
-                      disabled={!isEditing}
-                      onClick={() => setEditCorrectId(opt.id)}
-                      className={`w-6 h-6 rounded-md text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 ${
-                        isCorrect
-                          ? 'bg-emerald-600 text-white'
-                          : 'bg-white border border-slate-300 text-slate-600'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                    {isEditing ? (
-                      <div className="flex-1 space-y-1">
-                        <input
-                          data-testid={`review-editor-opt-text-${opt.id}-input`}
-                          type="text"
-                          value={opt.text}
-                          onFocus={() => setActiveFocusedField(opt.id)}
-                          onChange={(e) => handleOptionTextChange(opt.id, e.target.value)}
-                          className="w-full bg-white px-2.5 py-1 rounded border border-slate-300 text-sm focus:outline-none focus:border-[#008689]"
-                        />
-                        {(opt.text.includes('$') || opt.text.includes('\\')) && (
-                          <div className="px-2 py-1 rounded bg-slate-50 border border-slate-200 text-xs text-slate-800 flex items-start gap-2">
-                            <span className="text-[10px] font-mono uppercase text-slate-400 font-semibold tracking-wider shrink-0 mt-0.5">
-                              KaTeX:
-                            </span>
-                            <div className="flex-1 overflow-x-auto text-xs">
-                              <MathRenderer content={opt.text} inline />
-                            </div>
+            {(() => {
+              const activeMode = resolveQuestionAnswerMode(activeQuestion);
+              const qType = activeQuestion.questionType || 'SINGLE_CHOICE';
+              const showMultiTypeBody =
+                qType === 'TRUE_FALSE_GROUP' ||
+                qType === 'MULTIPLE_RESPONSE' ||
+                qType === 'MATCHING' ||
+                qType === 'ESSAY' ||
+                (qType === 'SHORT_ANSWER' && activeMode !== 'MCQ_OMR') ||
+                (qType === 'GROUP_PASSAGE' && activeMode === 'WRITTEN') ||
+                Boolean(activeQuestion.statements && activeQuestion.statements.length > 0);
+              const showAbcdOptionsBody =
+                qType === 'SINGLE_CHOICE' ||
+                (activeMode === 'MCQ_OMR' && qType !== 'MULTIPLE_RESPONSE');
+              return (
+                <>
+                  {showMultiTypeBody && (
+                    <MultiTypeReviewEditor
+                      question={activeQuestion}
+                      isEditing={isEditing}
+                      editStatements={editStatements}
+                      onChangeStatements={setEditStatements}
+                      editShortAnswer={editShortAnswer}
+                      onChangeShortAnswer={setEditShortAnswer}
+                      editCorrectIds={editCorrectIds}
+                      onToggleMultiCorrectId={(optId) =>
+                        setEditCorrectIds((prev) =>
+                          prev.includes(optId)
+                            ? prev.length > 1
+                              ? prev.filter((id) => id !== optId)
+                              : prev
+                            : [...prev, optId]
+                        )
+                      }
+                      editOptions={editOptions}
+                      onOptionTextChange={handleOptionTextChange}
+                      editPassageTitle={editPassageTitle}
+                      editPassageContent={editPassageContent}
+                      onChangePassageTitle={setEditPassageTitle}
+                      onChangePassageContent={setEditPassageContent}
+                      editMatchingPairs={editMatchingPairs}
+                      onChangeMatchingPairs={setEditMatchingPairs}
+                      editSampleAnswer={editSampleAnswer}
+                      onChangeSampleAnswer={setEditSampleAnswer}
+                      editEssayRubric={editEssayRubric}
+                      onChangeEssayRubric={setEditEssayRubric}
+                    />
+                  )}
+                  {showAbcdOptionsBody && (
+                    <div className="space-y-2.5">
+                      <label className="block text-[11px] font-bold text-slate-400 uppercase">
+                        Phương án trả lời {isEditing && '(Bấm vào A/B/C/D để chọn đáp án đúng)'}
+                      </label>
+                      {(isEditing ? editOptions : activeQuestion.options).map((opt) => {
+                        const isCorrect =
+                          (isEditing ? editCorrectId : activeQuestion.correctAnswerId) === opt.id;
+                        return (
+                          <div
+                            key={opt.id}
+                            className={`p-3 rounded-lg border text-sm flex items-start gap-3 ${
+                              isCorrect
+                                ? 'bg-emerald-50/60 border-emerald-300 text-emerald-950'
+                                : 'bg-slate-50/60 border-slate-200 text-slate-700'
+                            }`}
+                          >
+                            <button
+                              data-testid={`review-editor-opt-correct-${opt.id}-btn`}
+                              type="button"
+                              disabled={!isEditing}
+                              onClick={() => setEditCorrectId(opt.id)}
+                              className={`w-6 h-6 rounded-md text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 ${
+                                isCorrect
+                                  ? 'bg-emerald-600 text-white'
+                                  : 'bg-white border border-slate-300 text-slate-600'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                            {isEditing ? (
+                              <div className="flex-1 space-y-1">
+                                <input
+                                  data-testid={`review-editor-opt-text-${opt.id}-input`}
+                                  type="text"
+                                  value={opt.text}
+                                  onFocus={() => setActiveFocusedField(opt.id)}
+                                  onChange={(e) => handleOptionTextChange(opt.id, e.target.value)}
+                                  className="w-full bg-white px-2.5 py-1 rounded border border-slate-300 text-sm focus:outline-none focus:border-[#008689]"
+                                />
+                                {(opt.text.includes('$') || opt.text.includes('\\')) && (
+                                  <div className="px-2 py-1 rounded bg-slate-50 border border-slate-200 text-xs text-slate-800 flex items-start gap-2">
+                                    <span className="text-[10px] font-mono uppercase text-slate-400 font-semibold tracking-wider shrink-0 mt-0.5">
+                                      KaTeX:
+                                    </span>
+                                    <div className="flex-1 overflow-x-auto text-xs">
+                                      <MathRenderer content={opt.text} inline />
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
+                              <div className="flex-1 leading-relaxed">
+                                <MathRenderer content={opt.text} />
+                              </div>
+                            )}
                           </div>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="flex-1 leading-relaxed">
-                        <MathRenderer content={opt.text} />
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-            )}
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
+              );
+            })()}
 
             {/* Explanation */}
             <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200">

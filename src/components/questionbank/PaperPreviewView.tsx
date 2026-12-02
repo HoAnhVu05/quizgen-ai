@@ -15,6 +15,12 @@ import MathRenderer from '../MathRenderer';
 import { LatexFormulaToolbar } from '../LatexFormulaToolbar';
 import { repairLatexControlChars } from '../../utils/vietnameseFontUtils';
 import { BloomLevel } from '../../types';
+import { ExamStandardMode, PartNumberingMode } from '../../types/examBlueprint';
+import {
+  getPartAwareQuestionNumber,
+  partitionExamQuestions,
+  resolveQuestionAnswerMode,
+} from '../../utils/examPartitionUtils';
 import { ExamVariantQuestion } from './types';
 import { DynamicOmrPreview } from './DynamicOmrPreview';
 import { resolveImageUrl } from '../../services/apiClient';
@@ -37,6 +43,13 @@ interface PaperPreviewViewProps {
   onImageClick: (url: string, caption?: string) => void;
   onViewAnswerKey: () => void;
   onQuickEditQuestion?: (questionId: string, updatedData: any) => void;
+  examStandard?: ExamStandardMode;
+  partNumberingMode?: PartNumberingMode;
+  onPartNumberingModeChange?: (mode: PartNumberingMode) => void;
+  includeOmrSheet?: boolean;
+  onIncludeOmrSheetChange?: (val: boolean) => void;
+  exportPartScope?: 'all' | 'omr' | 'written';
+  onExportPartScopeChange?: (scope: 'all' | 'omr' | 'written') => void;
 }
 
 export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
@@ -53,6 +66,13 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
   onImageClick,
   onViewAnswerKey,
   onQuickEditQuestion,
+  examStandard = 'UNIVERSITY_ABCD',
+  partNumberingMode = 'restart',
+  onPartNumberingModeChange,
+  includeOmrSheet = true,
+  onIncludeOmrSheetChange,
+  exportPartScope = 'all',
+  onExportPartScopeChange,
 }) => {
   const [brokenImageIds, setBrokenImageIds] = useState<Record<string, boolean>>({});
   const [editingQId, setEditingQId] = useState<string | null>(null);
@@ -161,12 +181,13 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
 
   const handleSaveEdit = (q: ExamVariantQuestion) => {
     if (!onQuickEditQuestion) return;
+    const qMode = resolveQuestionAnswerMode(q, examStandard);
     const isTf =
       q.questionType === 'TRUE_FALSE_GROUP' ||
       Boolean(q.statements && q.statements.length > 0);
-    const isShort = q.questionType === 'SHORT_ANSWER';
+    const isShort = q.questionType === 'SHORT_ANSWER' || (q.questionType === 'GROUP_PASSAGE' && qMode === 'WRITTEN');
     const isPassage = Boolean(q.passageData);
-    const isMultiple = q.questionType === 'MULTIPLE_RESPONSE' || editCorrectIds.length > 1;
+    const isMultiple = qMode === 'MCQ_OMR' && (q.questionType === 'MULTIPLE_RESPONSE' || editCorrectIds.length > 1);
     const cleanImgUrl = editHasImage && editImageUrl.trim() ? editImageUrl.trim() : '';
 
     const payload: any = {
@@ -213,7 +234,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
       payload.essayRubric = editEssayRubric.filter((r) => r.step.trim().length > 0);
     }
 
-    if (q.questionType !== 'MATCHING' && q.questionType !== 'ESSAY' && !isTf && !isShort && editOptions && editOptions.length > 0) {
+    if (resolveQuestionAnswerMode(q, examStandard) === 'MCQ_OMR' && editOptions && editOptions.length > 0) {
       const labels = ['A', 'B', 'C', 'D', 'E', 'F'];
       payload.options = editOptions.map((o, idx) => ({
         id: o.id || `opt-${idx}`,
@@ -233,42 +254,127 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
     onQuickEditQuestion(q.id, payload);
     setEditingQId(null);
   };
+  const partitionedPreview = partitionExamQuestions<ExamVariantQuestion>(activeVariantQuestions, examStandard);
+  const omrCountPreview = partitionedPreview.omrQuestions.length;
+  const writtenCountPreview = partitionedPreview.writtenQuestions.length;
+  const scopedVariantQuestions =
+    exportPartScope === 'omr'
+      ? partitionedPreview.omrQuestions
+      : exportPartScope === 'written'
+      ? partitionedPreview.writtenQuestions
+      : partitionedPreview.orderedQuestions;
+
   return (
     <div data-testid="qbank-paper-preview-view" className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
       {/* Left: A4 Exam Paper Preview */}
       <div className="xl:col-span-8 bg-white rounded-xl border border-slate-300 shadow-sm p-3.5 sm:p-6 md:p-8 space-y-4 sm:space-y-6">
         {/* Code Switcher Bar (Ẩn khi in) */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-200 no-print">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-slate-500 uppercase">
-              Chọn Mã Đề Xem Trước:
-            </span>
-            {availableCodes.map((code) => (
-              <button
-                data-testid={`qbank-preview-code-${code}-btn`}
-                key={code}
-                onClick={() => onSelectExamCode(code)}
-                className={`px-3 py-1 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
-                  activeExamCode === code
-                    ? 'bg-[#008689] text-white border-[#008689]'
-                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                }`}
-              >
-                Mã đề {code}
-              </button>
-            ))}
+        <div className="space-y-2.5 pb-4 border-b border-slate-200 no-print">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xs font-bold text-slate-500 uppercase">
+                Chọn Mã Đề Xem Trước:
+              </span>
+              {availableCodes.map((code) => (
+                <button
+                  data-testid={`qbank-preview-code-${code}-btn`}
+                  key={code}
+                  onClick={() => onSelectExamCode(code)}
+                  className={`px-3 py-1 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+                    activeExamCode === code
+                      ? 'bg-[#008689] text-white border-[#008689]'
+                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  Mã đề {code}
+                </button>
+              ))}
+            </div>
+
+            <button
+              data-testid="qbank-preview-print-btn"
+              onClick={onPrint}
+              disabled={scopedVariantQuestions.length === 0}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              title="In trực tiếp tờ đề hiện tại ra máy in hoặc lưu file PDF (Chỉ in nội dung tờ đề)"
+            >
+              <Printer className="w-3.5 h-3.5 text-[#008689]" />
+              In trực tiếp tờ đề này
+            </button>
           </div>
 
-          <button
-            data-testid="qbank-preview-print-btn"
-            onClick={onPrint}
-            disabled={activeVariantQuestions.length === 0}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
-            title="In trực tiếp tờ đề hiện tại ra máy in hoặc lưu file PDF (Chỉ in nội dung tờ đề)"
-          >
-            <Printer className="w-3.5 h-3.5 text-[#008689]" />
-            In trực tiếp tờ đề này
-          </button>
+          {/* Interactive Part Scope, Numbering & OMR Toggle Controls */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 text-[11px]">
+            {onExportPartScopeChange && (omrCountPreview > 0 || writtenCountPreview > 0) && (
+              <div className="flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-lg border border-slate-200">
+                <button
+                  data-testid="qbank-preview-scope-all-btn"
+                  type="button"
+                  onClick={() => onExportPartScopeChange('all')}
+                  className={`px-2 py-1 rounded-md font-bold transition-all cursor-pointer ${
+                    exportPartScope === 'all' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Đầy đủ ({activeVariantQuestions.length})
+                </button>
+                {omrCountPreview > 0 && (
+                  <button
+                    data-testid="qbank-preview-scope-omr-btn"
+                    type="button"
+                    onClick={() => onExportPartScopeChange('omr')}
+                    className={`px-2 py-1 rounded-md font-bold transition-all cursor-pointer ${
+                      exportPartScope === 'omr' ? 'bg-white text-blue-700 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Chỉ Phần I: OMR ({omrCountPreview})
+                  </button>
+                )}
+                {writtenCountPreview > 0 && (
+                  <button
+                    data-testid="qbank-preview-scope-written-btn"
+                    type="button"
+                    onClick={() => onExportPartScopeChange('written')}
+                    className={`px-2 py-1 rounded-md font-bold transition-all cursor-pointer ${
+                      exportPartScope === 'written' ? 'bg-white text-amber-800 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Chỉ Phần II: Tự luận/Giấy ({writtenCountPreview})
+                  </button>
+                )}
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2">
+              {onPartNumberingModeChange && partitionedPreview.hasMixedParts && exportPartScope === 'all' && (
+                <button
+                  data-testid="qbank-preview-numbering-toggle-btn"
+                  type="button"
+                  onClick={() =>
+                    onPartNumberingModeChange(partNumberingMode === 'restart' ? 'continuous' : 'restart')
+                  }
+                  className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:border-[#008689] font-semibold text-slate-700 cursor-pointer"
+                  title="Chuyển cách đánh số Phần II (Bắt đầu lại từ Câu 1 hoặc Đánh nối tiếp)"
+                >
+                  Đánh số Phần II: <strong className="text-[#008689]">{partNumberingMode === 'restart' ? 'Từ Câu 1' : 'Nối tiếp'}</strong>
+                </button>
+              )}
+
+              {onIncludeOmrSheetChange && omrCountPreview > 0 && exportPartScope !== 'written' && (
+                <button
+                  data-testid="qbank-preview-omr-toggle-btn"
+                  type="button"
+                  onClick={() => onIncludeOmrSheetChange(!includeOmrSheet)}
+                  className={`px-2.5 py-1 rounded-lg border font-semibold cursor-pointer transition-colors ${
+                    includeOmrSheet
+                      ? 'bg-teal-50 border-teal-300 text-[#006d70]'
+                      : 'bg-slate-50 border-slate-200 text-slate-600'
+                  }`}
+                >
+                  Phiếu OMR khi xuất PDF: <strong>{includeOmrSheet ? 'BẬT' : 'TẮT'}</strong>
+                </button>
+              )}
+            </div>
+          </div>
         </div>
 
         {/* Printable Exam Paper Container: Chỉ in toàn bộ nội dung trong tờ đề này */}
@@ -310,35 +416,59 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
           </div>
 
           {/* Shuffled Questions List on A4 Paper or Empty State */}
-          {activeVariantQuestions.length === 0 ? (
+          {scopedVariantQuestions.length === 0 ? (
             <div className="py-12 px-4 text-center border border-dashed border-slate-200 rounded-xl bg-slate-50/50 space-y-3">
               <div className="w-12 h-12 rounded-full bg-teal-50 text-[#008689] flex items-center justify-center mx-auto">
                 <FileQuestion className="w-6 h-6" />
               </div>
               <div className="space-y-1 max-w-md mx-auto">
                 <h4 className="text-sm font-bold text-slate-800">
-                  Chưa có câu hỏi nào trong đề thi
+                  Chưa có câu hỏi nào trong phần xem này
                 </h4>
                 <p className="text-xs text-slate-500 leading-relaxed">
-                  Hệ thống đã dọn dẹp sạch toàn bộ dữ liệu câu hỏi ảo. Để xuất đề thi, vui lòng tải lên tài liệu giáo trình tại <strong>Bước 1</strong> và thực hiện tạo câu hỏi tại <strong>Bước 2 & Bước 3</strong>.
+                  Vui lòng chọn phạm vi phần thi khác hoặc tạo thêm câu hỏi tại <strong>Bước 2 & Bước 3</strong>.
                 </p>
               </div>
             </div>
           ) : (
             <>
               <div className="space-y-5 pt-2">
-                {activeVariantQuestions.map((q, index) => {
+                {scopedVariantQuestions.map((q, index) => {
+                  const qMode = resolveQuestionAnswerMode(q, examStandard);
+                  const isWrittenQ = qMode === 'WRITTEN';
+                  const prevQ = index > 0 ? scopedVariantQuestions[index - 1] : null;
+                  const prevMode = prevQ ? resolveQuestionAnswerMode(prevQ, examStandard) : null;
+                  const showMixedPartsBanner = partitionedPreview.hasMixedParts && exportPartScope === 'all';
+                  const isPartIStart = index === 0 && !isWrittenQ && showMixedPartsBanner;
+                  const isPartIIStart = isWrittenQ && (index === 0 || prevMode !== 'WRITTEN') && showMixedPartsBanner;
+                  const displayNum =
+                    exportPartScope === 'written'
+                      ? index + 1
+                      : getPartAwareQuestionNumber(index, omrCountPreview, isWrittenQ, partNumberingMode);
+
                   const isFirstOfSection =
                     Boolean(q.sectionTitle) &&
-                    (index === 0 || activeVariantQuestions[index - 1]?.sectionTitle !== q.sectionTitle);
+                    (!prevQ || prevQ.sectionTitle !== q.sectionTitle || isPartIStart || isPartIIStart);
                   const isFirstOfPassage =
                     q.passageData &&
-                    (index === 0 || activeVariantQuestions[index - 1]?.passageData?.id !== q.passageData.id);
+                    (!prevQ || prevQ.passageData?.id !== q.passageData.id);
                   const isInlineEditing = editingQId === q.id;
 
                   return (
                     <React.Fragment key={`${activeExamCode}-${q.id}`}>
-                      {/* Section Header Banner (PHẦN I, PHẦN II, ...) */}
+                      {/* Top-Level Part Separator Banner (PHẦN I: TRẮC NGHIỆM OMR | PHẦN II: TỰ LUẬN & ĐIỀN GIẤY) */}
+                      {isPartIStart && (
+                        <div className="px-3.5 py-2 rounded-lg bg-blue-50/80 border-2 border-blue-800 text-blue-950 font-extrabold text-xs sm:text-sm uppercase tracking-wide">
+                          PHẦN I: TRẮC NGHIỆM KHÁCH QUAN ({partitionedPreview.hasOmr2025 ? 'CHUẨN BỘ GD&ĐT 2025' : 'TÔ PHIẾU OMR A–B–C–D'})
+                        </div>
+                      )}
+                      {isPartIIStart && (
+                        <div className="mt-6 px-3.5 py-2 rounded-lg bg-amber-50/90 border-2 border-amber-800 text-amber-950 font-extrabold text-xs sm:text-sm uppercase tracking-wide print:break-before-auto">
+                          PHẦN II: TỰ LUẬN &amp; LÀM BÀI TRỰC TIẾP TRÊN GIẤY
+                        </div>
+                      )}
+
+                      {/* Section Header Banner (Sub-section Title) */}
                       {isFirstOfSection && q.sectionTitle && (
                         <div className="pt-3 pb-1.5 border-b-2 border-slate-800 flex items-center justify-between gap-2">
                           <h4 className="text-xs sm:text-sm font-extrabold text-slate-900 uppercase tracking-wide">
@@ -347,7 +477,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                         </div>
                       )}
 
-                      {/* Passage Header & Content (Render 1 lần cho cụm câu hỏi chùm) */}
+                      {/* Passage Header & Content (Render 1 lần cho cụm câu hỏi chùm — bọc MathRenderer!) */}
                       {isFirstOfPassage && q.passageData && (
                         <div className="my-3 p-3.5 rounded-xl bg-purple-50/70 border border-purple-200 text-xs text-slate-800 space-y-2 print:border-slate-300 print:bg-white">
                           <div className="flex items-center gap-2 font-bold text-purple-900 text-xs uppercase tracking-wide">
@@ -355,7 +485,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                             <span>{q.passageData.title || 'Bài đọc / Kịch bản Tình huống dùng chung'}</span>
                           </div>
                           <div className="text-slate-800 leading-relaxed text-xs whitespace-pre-wrap font-sans">
-                            {q.passageData.content}
+                            <MathRenderer content={q.passageData.content} />
                           </div>
                           {q.passageData.imageUrl && (
                             <div className="text-center pt-1">
@@ -517,15 +647,17 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                   </div>
                                 ))}
                               </div>
-                            ) : q.questionType === 'SHORT_ANSWER' ? (
+                            ) : ((q.questionType === 'SHORT_ANSWER' || (q.questionType === 'GROUP_PASSAGE' && qMode === 'WRITTEN')) && qMode !== 'MCQ_OMR') ? (
                               <div className="space-y-1 pt-1">
-                                <label className="text-[11px] font-bold text-slate-700">Đáp án ngắn / Giá trị điền số:</label>
+                                <label className="text-[11px] font-bold text-slate-700">
+                                  {qMode === 'OMR_2025' ? 'Đáp án điền số (Bộ GD 2025):' : 'Đáp án Tự luận ngắn / Điền tay:'}
+                                </label>
                                 <input
                                   data-testid={`qbank-preview-edit-short-ans-${q.id}-input`}
                                   type="text"
                                   value={editShortAnswer}
                                   onChange={(e) => setEditShortAnswer(e.target.value)}
-                                  placeholder="Nhập giá trị đáp án chính xác..."
+                                  placeholder="Nhập giá trị hoặc từ/câu đáp án chính xác..."
                                   className="w-full p-2 text-xs border border-slate-300 rounded bg-white text-slate-800 focus:outline-none focus:border-teal-500 font-mono font-bold"
                                 />
                               </div>
@@ -805,7 +937,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                         ) : (
                           <div className="font-semibold leading-relaxed flex items-start justify-between gap-2">
                             <div className="flex-1">
-                              <span className="font-extrabold mr-1">Câu {index + 1}:</span>
+                              <span className="font-extrabold mr-1">Câu {displayNum}:</span>
                               <MathRenderer content={q.question} inline />
                             </div>
                             {onQuickEditQuestion && (
@@ -881,7 +1013,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                         {/* Render options / statements / shortAnswer (chỉ khi không sửa inline) */}
                         {!isInlineEditing && (
                           <>
-                            {q.statements && q.statements.length > 0 ? (
+                            {q.statements && q.statements.length > 0 && (
                               <div className="space-y-1.5 pl-2 pt-1">
                                 {q.statements.map((stmt, sIdx) => (
                                   <div
@@ -894,13 +1026,25 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                         <MathRenderer content={stmt.text} inline />
                                       </span>
                                     </div>
-                                    <span className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 shrink-0">
-                                      [ {stmt.isCorrect ? 'Đ' : 'S'} ]
-                                    </span>
+                                    {qMode === 'WRITTEN' ? (
+                                      <div className="flex items-center gap-2 shrink-0 text-[11px] font-semibold text-slate-700">
+                                        <span>[ ] Đúng</span>
+                                        <span>[ ] Sai</span>
+                                        <span className="text-[10px] font-bold px-1 py-0.2 rounded bg-emerald-50 text-emerald-700 no-print">
+                                          ({stmt.isCorrect ? 'Đ' : 'S'})
+                                        </span>
+                                      </div>
+                                    ) : (
+                                      <span className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 shrink-0 no-print">
+                                        [ {stmt.isCorrect ? 'Đ' : 'S'} ]
+                                      </span>
+                                    )}
                                   </div>
                                 ))}
                               </div>
-                            ) : q.questionType === 'MATCHING' && q.matchingPairs && q.matchingPairs.length > 0 ? (
+                            )}
+
+                            {q.questionType === 'MATCHING' && q.matchingPairs && q.matchingPairs.length > 0 && (
                               <div className="pl-2 pt-2 space-y-2">
                                 <div className="grid grid-cols-1 md:grid-cols-12 print:grid-cols-12 gap-4 md:gap-2 print:gap-2 items-stretch text-xs">
                                   <div className="md:col-span-5 print:col-span-5 space-y-2">
@@ -925,8 +1069,15 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                     ))}
                                   </div>
                                 </div>
+                                {qMode === 'WRITTEN' && (
+                                  <div className="text-xs text-slate-600 pt-1">
+                                    Ghi cặp ghép: {q.matchingPairs.map((_, pIdx) => `${pIdx + 1} - ____`).join('  ;  ')}
+                                  </div>
+                                )}
                               </div>
-                            ) : q.questionType === 'ESSAY' ? (
+                            )}
+
+                            {(q.questionType === 'ESSAY' || (q.questionType === 'MULTIPLE_RESPONSE' && qMode === 'WRITTEN')) ? (
                               <div className="pl-2 pt-1.5 space-y-2">
                                 <div className="space-y-2 pt-1">
                                   <div className="border-b border-dotted border-slate-400 h-5" />
@@ -953,19 +1104,22 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                   </div>
                                 )}
                               </div>
-                            ) : q.questionType === 'SHORT_ANSWER' ? (
-                              <div className="pl-2 pt-1">
-                                <div className="text-xs text-slate-700 bg-amber-50/70 border border-amber-200 rounded-lg p-2.5 flex items-center gap-2">
-                                  <span className="font-bold text-amber-800">Đáp án ngắn:</span>
+                            ) : ((q.questionType === 'SHORT_ANSWER' || q.questionType === 'GROUP_PASSAGE') && qMode !== 'MCQ_OMR') ? (
+                              <div className="pl-2 pt-1 space-y-1.5">
+                                <div className="text-xs text-slate-700 pt-1">
+                                  {qMode === 'OMR_2025' ? 'Điền kết quả số (tối đa 4 ký tự): [___][___][___][___]' : 'Đáp án / Trả lời: ......................................................................................'}
+                                </div>
+                                <div className="text-[11px] text-slate-700 bg-amber-50/70 border border-amber-200 rounded-lg px-2.5 py-1.5 flex items-center gap-2 no-print">
+                                  <span className="font-bold text-amber-800">Đáp án chuẩn (GV):</span>
                                   <span className="font-mono bg-white px-2 py-0.5 rounded border border-amber-300 font-bold text-slate-900">
                                     {q.shortAnswer !== null && q.shortAnswer !== undefined && String(q.shortAnswer).toLowerCase() !== 'null'
                                       ? String(q.shortAnswer)
-                                      : ''}
+                                      : q.sampleAnswer || 'Xem giải thích'}
                                   </span>
                                 </div>
                               </div>
-                            ) : (
-                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pl-2">
+                            ) : qMode === 'MCQ_OMR' ? (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pl-2 pt-1">
                                 {(() => {
                                   const labels = ['A', 'B', 'C', 'D', 'E', 'F'];
                                   let opts = Array.isArray(q.options) && q.options.length > 0
@@ -1002,7 +1156,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                   ));
                                 })()}
                               </div>
-                            )}
+                            ) : null}
                           </>
                         )}
                       </div>
@@ -1036,7 +1190,13 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
             </span>
           </div>
 
-          <DynamicOmrPreview questions={activeVariantQuestions} examCode={activeExamCode} />
+          <DynamicOmrPreview
+            questions={scopedVariantQuestions}
+            examCode={activeExamCode}
+            examStandard={examStandard}
+            partNumberingMode={partNumberingMode}
+            includeOmrSheet={includeOmrSheet}
+          />
         </div>
 
         {/* Teacher's Live Answer Key for Active Code */}
@@ -1053,21 +1213,30 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
               Xem đủ {availableCodes.length} mã đề →
             </button>
           </div>
-          {activeVariantQuestions.length === 0 ? (
+          {scopedVariantQuestions.length === 0 ? (
             <div className="py-6 text-center text-xs text-slate-400">
               Chưa có đáp án chấm
             </div>
           ) : (
             <div className="grid grid-cols-4 gap-2">
-              {activeVariantQuestions.map((q, idx) => (
-                <div
-                  key={idx}
-                  className="p-2 rounded-lg bg-emerald-50 border border-emerald-200 text-center text-xs"
-                >
-                  <span className="font-semibold text-slate-600">{idx + 1}: </span>
-                  <strong className="text-emerald-800">{q.correctLabel}</strong>
-                </div>
-              ))}
+              {scopedVariantQuestions.map((q, idx) => {
+                const isW = resolveQuestionAnswerMode(q, examStandard) === 'WRITTEN';
+                const num =
+                  exportPartScope === 'written'
+                    ? idx + 1
+                    : getPartAwareQuestionNumber(idx, omrCountPreview, isW, partNumberingMode);
+                return (
+                  <div
+                    key={idx}
+                    className={`p-2 rounded-lg border text-center text-xs ${
+                      isW ? 'bg-amber-50/70 border-amber-200' : 'bg-emerald-50 border-emerald-200'
+                    }`}
+                  >
+                    <span className="font-semibold text-slate-600">{num}: </span>
+                    <strong className={isW ? 'text-amber-900' : 'text-emerald-800'}>{q.correctLabel}</strong>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>

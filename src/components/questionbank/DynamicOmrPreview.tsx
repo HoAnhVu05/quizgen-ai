@@ -1,12 +1,26 @@
 import React from 'react';
+import { ExamStandardMode, PartNumberingMode } from '../../types/examBlueprint';
+import {
+  getPartAwareQuestionNumber,
+  resolveQuestionAnswerMode,
+} from '../../utils/examPartitionUtils';
 import { ExamVariantQuestion } from './types';
 
 interface DynamicOmrPreviewProps {
   questions: ExamVariantQuestion[];
   examCode: string;
+  examStandard?: ExamStandardMode;
+  partNumberingMode?: PartNumberingMode;
+  includeOmrSheet?: boolean;
 }
 
-export const DynamicOmrPreview: React.FC<DynamicOmrPreviewProps> = ({ questions, examCode }) => {
+export const DynamicOmrPreview: React.FC<DynamicOmrPreviewProps> = ({
+  questions,
+  examCode,
+  examStandard = 'UNIVERSITY_ABCD',
+  partNumberingMode = 'restart',
+  includeOmrSheet = true,
+}) => {
   if (questions.length === 0) {
     return (
       <div className="py-8 text-center text-xs text-slate-400">
@@ -15,50 +29,64 @@ export const DynamicOmrPreview: React.FC<DynamicOmrPreviewProps> = ({ questions,
     );
   }
 
-  const indexedQuestions = questions.map((q, idx) => ({ q, origIdx: idx }));
-  const scorableItems = indexedQuestions.filter(({ q }) => (q.questionType || 'SINGLE_CHOICE') !== 'ESSAY');
-  const essayItems = indexedQuestions.filter(({ q }) => (q.questionType || 'SINGLE_CHOICE') === 'ESSAY');
+  const indexedQuestions = questions.map((q, idx) => ({
+    q,
+    origIdx: idx,
+    mode: resolveQuestionAnswerMode(q, examStandard),
+  }));
+  const scorableItems = indexedQuestions.filter(
+    ({ mode }) => mode === 'MCQ_OMR' || mode === 'OMR_2025'
+  );
+  const writtenItems = indexedQuestions.filter(({ mode }) => mode === 'WRITTEN');
 
   if (scorableItems.length === 0) {
     return (
-      <div className="p-4 rounded-xl bg-rose-50/70 border border-rose-200 text-xs text-rose-900 space-y-1 text-center">
-        <div className="font-bold">Đề thi Tự luận hoàn toàn ({essayItems.length} câu)</div>
-        <p className="text-[11px] text-rose-700">
-          Không sử dụng Phiếu tô OMR — thí sinh trình bày bài làm trực tiếp trên giấy thi tự luận.
+      <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-200 text-xs text-amber-900 space-y-1 text-center">
+        <div className="font-bold">Đề thi Tự luận / Làm trực tiếp trên giấy ({writtenItems.length} câu)</div>
+        <p className="text-[11px] text-amber-800">
+          Không sử dụng Phiếu tô OMR — thí sinh điền đáp án hoặc trình bày trực tiếp trên tờ đề / giấy thi.
         </p>
       </div>
     );
   }
 
-  const hasMultiPart = scorableItems.some(
-    ({ q }) =>
-      q.questionType === 'TRUE_FALSE_GROUP' ||
-      q.questionType === 'SHORT_ANSWER' ||
-      q.questionType === 'MATCHING' ||
-      (q.statements && q.statements.length > 0)
-  );
+  if (!includeOmrSheet) {
+    return (
+      <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-1 text-center">
+        <div className="font-bold">Phiếu OMR đang tắt (Chế độ làm trực tiếp trên đề giấy)</div>
+        <p className="text-[11px] text-slate-500">
+          Thí sinh khoanh tròn đáp án A, B, C, D và làm bài trực tiếp trên đề thi. Bật công tắc OMR nếu cần in phiếu chấm máy.
+        </p>
+      </div>
+    );
+  }
+
+  const hasOmr2025 = scorableItems.some(({ mode }) => mode === 'OMR_2025');
 
   return (
     <div className="space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10px] text-slate-500 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200">
         <span className="font-semibold text-slate-700">
-          {hasMultiPart ? 'OMR Bộ GD&ĐT 2025 (Chỉ phần tô máy)' : `OMR Trắc nghiệm • Mã ${examCode}`}
+          {hasOmr2025 ? `OMR Bộ GD&ĐT 2025 • Mã ${examCode}` : `OMR Chuẩn A–B–C–D • Mã ${examCode}`}
         </span>
-        <span>{scorableItems.length} câu tô</span>
+        <span>{scorableItems.length} câu tô OMR</span>
       </div>
 
-      {essayItems.length > 0 && (
-        <div className="p-2 rounded-lg bg-rose-50/70 border border-rose-200 text-[11px] text-rose-800">
-          <strong>Đề thi kết hợp:</strong> Phiếu OMR giữ nguyên cho {scorableItems.length} câu trắc nghiệm/điền đáp án;{' '}
-          {essayItems.length} câu Tự luận ({essayItems.map((e) => `Câu ${e.origIdx + 1}`).join(', ')}) đã tách riêng làm trên giấy thi.
+      {writtenItems.length > 0 && (
+        <div className="p-2 rounded-lg bg-amber-50/80 border border-amber-200 text-[11px] text-amber-900">
+          <strong>Phần II — Tự luận / Làm trên giấy ({writtenItems.length} câu):</strong>{' '}
+          {writtenItems
+            .map(({ origIdx }) => `Câu ${getPartAwareQuestionNumber(origIdx, scorableItems.length, true, partNumberingMode)}`)
+            .join(', ')}{' '}
+          làm trực tiếp trên đề / giấy thi — KHÔNG tô vào phiếu OMR.
         </div>
       )}
 
       <div className="space-y-2 max-h-[360px] overflow-y-auto pr-1">
-        {scorableItems.map(({ q, origIdx: i }) => {
+        {scorableItems.map(({ q, origIdx: i, mode }) => {
           const qType = q.questionType || 'SINGLE_CHOICE';
 
-          if (qType === 'TRUE_FALSE_GROUP' || (q.statements && q.statements.length > 0)) {
+          if (mode === 'OMR_2025' && (qType === 'TRUE_FALSE_GROUP' || (q.statements && q.statements.length > 0))) {
             const stmts = q.statements && q.statements.length > 0
               ? q.statements
               : [{ label: 'a' }, { label: 'b' }, { label: 'c' }, { label: 'd' }];
@@ -97,7 +125,7 @@ export const DynamicOmrPreview: React.FC<DynamicOmrPreviewProps> = ({ questions,
             );
           }
 
-          if (qType === 'SHORT_ANSWER') {
+          if (mode === 'OMR_2025' && qType === 'SHORT_ANSWER') {
             return (
               <div
                 key={q.id || i}
@@ -106,7 +134,7 @@ export const DynamicOmrPreview: React.FC<DynamicOmrPreviewProps> = ({ questions,
                 <div>
                   <span className="font-bold text-slate-800">Câu {i + 1}.</span>
                   <span className="ml-1.5 text-[10px] font-semibold text-amber-800">
-                    Trả lời ngắn (- , 0–9)
+                    Điền số 2025 (- , 0–9)
                   </span>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
@@ -119,57 +147,6 @@ export const DynamicOmrPreview: React.FC<DynamicOmrPreviewProps> = ({ questions,
                     </span>
                   ))}
                 </div>
-              </div>
-            );
-          }
-
-          if (qType === 'MATCHING') {
-            const pairCount = (q.matchingPairs || []).length || 4;
-            return (
-              <div
-                key={q.id || i}
-                className="p-2.5 rounded-lg bg-cyan-50/40 border border-cyan-200 text-xs space-y-1.5"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-800">Câu {i + 1}.</span>
-                  <span className="text-[10px] font-bold text-cyan-800 bg-cyan-100 px-1.5 py-0.5 rounded">
-                    Ghép đôi Cột A – B
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {Array.from({ length: pairCount }).map((_, pIdx) => (
-                    <div
-                      key={pIdx}
-                      className="flex items-center justify-between bg-white px-2 py-1 rounded border border-slate-200"
-                    >
-                      <span className="font-bold text-[11px] text-slate-700">{pIdx + 1}-</span>
-                      <div className="flex items-center gap-0.5">
-                        {['A', 'B', 'C', 'D'].map((lbl) => (
-                          <span
-                            key={lbl}
-                            className="w-3.5 h-3.5 rounded-full border border-slate-400 text-[8px] font-bold flex items-center justify-center text-slate-600"
-                          >
-                            {lbl}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            );
-          }
-
-          if (qType === 'ESSAY') {
-            return (
-              <div
-                key={q.id || i}
-                className="p-2.5 rounded-lg bg-rose-50/40 border border-rose-200 text-xs flex items-center justify-between"
-              >
-                <span className="font-bold text-slate-800">Câu {i + 1}.</span>
-                <span className="text-[10px] font-semibold text-rose-700 bg-white px-2 py-0.5 rounded border border-rose-200">
-                  Tự luận — Làm bài trên giấy thi
-                </span>
               </div>
             );
           }

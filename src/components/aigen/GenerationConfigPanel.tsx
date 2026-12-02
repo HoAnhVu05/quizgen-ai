@@ -20,6 +20,7 @@ import {
   computeAggregateBlueprintBloom,
   QUESTION_TYPES_CATALOG,
 } from '../../types/examBlueprint';
+import { getAnswerModeMeta, resolveSectionAnswerMode } from '../../utils/examPartitionUtils';
 
 interface GenerationConfigPanelProps {
   selectedBook: string;
@@ -740,6 +741,8 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
                 <div className="space-y-1.5">
                   {(blueprint?.sections || []).map((sec, sIdx) => {
                     const meta = QUESTION_TYPES_CATALOG.find((c) => c.type === sec.questionType);
+                    const secMode = resolveSectionAnswerMode(sec, blueprint?.examStandard || 'UNIVERSITY_ABCD');
+                    const modeMeta = getAnswerModeMeta(secMode);
                     const hasOverride = Boolean(sec.bloomDistribution);
                     return (
                       <div
@@ -750,6 +753,9 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
                           <div className="font-bold text-slate-800 truncate">{sec.title}</div>
                           <div className="text-[10px] text-slate-500 flex items-center gap-1.5 flex-wrap">
                             <span>{meta?.label || sec.questionType}</span>
+                            <span className={`px-1.5 py-0.2 rounded border font-bold ${modeMeta.badgeClass}`}>
+                              {modeMeta.badgeLabel}
+                            </span>
                             {hasOverride && (
                               <span className="px-1.5 py-0.2 rounded bg-teal-50 text-[#008689] border border-teal-200 font-semibold">
                                 Bloom riêng: {(sec.bloomDistribution as any).nhanBiet}/{(sec.bloomDistribution as any).thongHieu}/{(sec.bloomDistribution as any).vanDung}/{(sec.bloomDistribution as any).phanTich}%

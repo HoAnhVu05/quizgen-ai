@@ -1,5 +1,10 @@
 import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { Question, BloomLevel, UserProfile } from '../types';
+import { ExamStandardMode, PartNumberingMode } from '../types/examBlueprint';
+import {
+  partitionExamQuestions,
+  resolveQuestionAnswerMode,
+} from '../utils/examPartitionUtils';
 import apiClient, { API_BASE } from '../services/apiClient';
 import { ImageLightboxModal } from './ImageLightboxModal';
 import { cleanMathForPlainText } from '../utils/vietnameseFontUtils';
@@ -107,6 +112,34 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
     } catch {}
     return 60;
   });
+  const [examStandard, setExamStandard] = useState<ExamStandardMode>(() => {
+    try {
+      const raw = localStorage.getItem(activeExamMetaKey);
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (parsed?.examStandard) return parsed.examStandard as ExamStandardMode;
+    } catch {}
+    return 'UNIVERSITY_ABCD';
+  });
+  const [partNumberingMode, setPartNumberingMode] = useState<PartNumberingMode>(() => {
+    try {
+      const raw = localStorage.getItem(activeExamMetaKey);
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (parsed?.partNumberingMode === 'continuous' || parsed?.partNumberingMode === 'restart') {
+        return parsed.partNumberingMode;
+      }
+    } catch {}
+    return 'restart';
+  });
+  const [includeOmrSheet, setIncludeOmrSheet] = useState<boolean>(() => {
+    try {
+      const raw = localStorage.getItem(activeExamMetaKey);
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (typeof parsed?.includeOmrDefault === 'boolean') return parsed.includeOmrDefault;
+      if (parsed?.examStandard === 'GENERAL_PAPER') return false;
+    } catch {}
+    return true;
+  });
+  const [exportPartScope, setExportPartScope] = useState<'all' | 'omr' | 'written'>('all');
   const [examCodeCount, setExamCodeCount] = useState<number>(4);
   const availableCodes = useMemo(() => {
     const count = Math.max(1, Math.min(8, examCodeCount));
@@ -493,10 +526,10 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
     return activeSelected.length > 0 ? activeSelected : filteredQuestions;
   }, [filteredQuestions, selectedIds]);
 
-  // Generate shuffled exam variants with dynamic codes (101..10N), preserving Section boundaries & Cloze order
+  // Generate shuffled exam variants with dynamic codes (101..10N), preserving Part I/II separation, Section boundaries & Cloze order
   const examVariants = useMemo(
-    () => buildExamVariants(availableCodes, targetExamQuestions, shuffleCounter),
-    [availableCodes, targetExamQuestions, shuffleCounter]
+    () => buildExamVariants(availableCodes, targetExamQuestions, shuffleCounter, examStandard),
+    [availableCodes, targetExamQuestions, shuffleCounter, examStandard]
   );
 
   const activeVariantQuestions = examVariants[activeExamCode] || [];
@@ -769,10 +802,31 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
           ? selectedSubject.replace(/\.[^/.]+$/, '')
           : targetExamQuestions[0]?.textbookName?.replace(/\.[^/.]+$/, '') || 'Chưa đặt tên học phần');
 
-      const currentQuestionsToExport =
+      const baseVariantQuestions = (
         activeVariantQuestions && activeVariantQuestions.length > 0
           ? activeVariantQuestions
-          : targetExamQuestions;
+          : partitionExamQuestions(targetExamQuestions, examStandard).orderedQuestions
+      ) as Question[];
+
+      const partitionedExport = partitionExamQuestions(baseVariantQuestions, examStandard);
+      const currentQuestionsToExport =
+        exportPartScope === 'omr'
+          ? partitionedExport.omrQuestions
+          : exportPartScope === 'written'
+          ? partitionedExport.writtenQuestions
+          : partitionedExport.orderedQuestions;
+
+      if (currentQuestionsToExport.length === 0) {
+        onShowToast('warning', 'Không có câu hỏi thuộc phần đã chọn', 'Vui lòng chuyển phạm vi về Đầy đủ hoặc phần còn lại để xuất file.');
+        setIsExporting(null);
+        return;
+      }
+
+      const shouldIncludeOmr =
+        format === 'pdf' &&
+        includeOmrSheet &&
+        exportPartScope !== 'written' &&
+        currentQuestionsToExport.some((q) => resolveQuestionAnswerMode(q as any, examStandard) !== 'WRITTEN');
 
       const exportHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
       if (currentUser?.id) exportHeaders['X-User-Id'] = currentUser.id;
@@ -790,6 +844,8 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
           faculty: facultyName,
           subjectName: currentSubject,
           subject: currentSubject,
+          examStandard,
+          partNumberingMode,
           config: {
             universityName,
             facultyName,
@@ -803,11 +859,14 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
             exam_code: activeExamCode,
             examCodeCount: availableCodes.length,
             examCodes: availableCodes,
+            examStandard,
+            partNumberingMode,
+            exportPartScope,
             shuffleQuestions: false,
             shuffleOptions: false,
             includeAnswerKey: true,
             includeExplanation: true,
-            includeOmrSheet: format === 'pdf',
+            includeOmrSheet: shouldIncludeOmr,
             baseExamCode: Number(activeExamCode),
             format,
           },
@@ -913,6 +972,13 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
           }
           onViewAnswerKey={() => setViewMode('answer_key')}
           onQuickEditQuestion={handleQuickEditQuestion}
+          examStandard={examStandard}
+          partNumberingMode={partNumberingMode}
+          onPartNumberingModeChange={setPartNumberingMode}
+          includeOmrSheet={includeOmrSheet}
+          onIncludeOmrSheetChange={setIncludeOmrSheet}
+          exportPartScope={exportPartScope}
+          onExportPartScopeChange={setExportPartScope}
         />
       )}
 

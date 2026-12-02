@@ -19,6 +19,9 @@ from .blueprint_helpers import (
     resolve_image_layout,
     resolve_image_offset,
     clean_latex_to_text,
+    resolve_answer_mode,
+    partition_exam_questions,
+    get_part_aware_question_number,
 )
 
 # Import ReportLab với cơ chế kiểm tra khả dụng an toàn
@@ -509,11 +512,11 @@ class ReportLabExamExporter:
                 c.showPage()
                 y_cursor = 18.0
 
-        mcq_items = [(i + 1, q) for i, q in enumerate(questions) if get_question_type(q) in ("SINGLE_CHOICE", "GROUP_PASSAGE", "MULTIPLE_RESPONSE")]
-        tf_items = [(i + 1, q) for i, q in enumerate(questions) if get_question_type(q) == "TRUE_FALSE_GROUP"]
-        sa_items = [(i + 1, q) for i, q in enumerate(questions) if get_question_type(q) == "SHORT_ANSWER"]
-        match_items = [(i + 1, q) for i, q in enumerate(questions) if get_question_type(q) == "MATCHING"]
-        essay_items = [(i + 1, q) for i, q in enumerate(questions) if get_question_type(q) == "ESSAY"]
+        mcq_items = [(i + 1, q) for i, q in enumerate(questions) if resolve_answer_mode(q) == "MCQ_OMR"]
+        tf_items = [(i + 1, q) for i, q in enumerate(questions) if resolve_answer_mode(q) == "OMR_2025" and get_question_type(q) == "TRUE_FALSE_GROUP"]
+        sa_items = [(i + 1, q) for i, q in enumerate(questions) if resolve_answer_mode(q) == "OMR_2025" and get_question_type(q) == "SHORT_ANSWER"]
+        match_items: List[Tuple[int, Dict[str, Any]]] = []
+        written_items = [(i + 1, q) for i, q in enumerate(questions) if resolve_answer_mode(q) == "WRITTEN"]
 
         if mcq_items:
             ensure_space(16)
@@ -614,14 +617,14 @@ class ReportLabExamExporter:
                 y_cursor += 9.0
             y_cursor += 3.0
 
-        if essay_items:
+        if written_items:
             ensure_space(14)
-            c.setFillColor(rl_colors.HexColor("#ffe4e6"))
+            c.setFillColor(rl_colors.HexColor("#fef3c7"))
             c.rect(12 * mm, yt(y_cursor + 6), 186 * mm, 6 * mm, fill=1, stroke=1)
             c.setFillColor(rl_colors.black)
             c.setFont(bold_font, 7.6)
-            nums = ", ".join([f"Câu {n}" for n, _ in essay_items])
-            c.drawString(14 * mm, yt(y_cursor + 4.2), f"LƯU Ý ĐỀ THI KẾT HỢP: Phần Tự luận ({nums}) làm bài trên giấy thi viết riêng — KHÔNG tô vào phiếu OMR.")
+            omr_cnt = len(mcq_items) + len(tf_items) + len(sa_items)
+            c.drawString(14 * mm, yt(y_cursor + 4.2), f"LƯU Ý ĐỀ THI KẾT HỢP: Phần II Tự luận / Làm giấy ({len(written_items)} câu) làm trực tiếp trên đề/giấy thi — KHÔNG tô OMR.")
             y_cursor += 9.0
 
         c.setFont(italic_font, 7)
@@ -638,14 +641,16 @@ class ReportLabExamExporter:
         faculty: str = "Khoa Công nghệ Thông tin",
         subject: str = "Môn học",
         exam_code: str = "101",
-        questions: Optional[List[Dict[str, Any]]] = None
+        questions: Optional[List[Dict[str, Any]]] = None,
+        exam_standard: Optional[str] = None,
     ) -> bytes:
-        """Sinh riêng tệp PDF Phiếu OMR (tự động chọn OMR 50 câu hoặc OMR Đa phần chuẩn Bộ GD&ĐT 2025)."""
+        """Sinh riêng tệp PDF Phiếu OMR (mặc định 1 kiểu A-B-C-D; dùng OMR 2025 khi có câu OMR_2025)."""
         font_name = cls.setup_fonts()
         buf = io.BytesIO()
         c = rl_canvas.Canvas(buf, pagesize=RL_A4)
-        if questions and has_multipart_omr_types(questions):
-            cls.draw_dynamic_omr_canvas(c, font_name, questions, university, faculty, subject, exam_code)
+        _, _, ordered_qs, _, _ = partition_exam_questions(questions or [], exam_standard) if questions else ([], [], [], False, False)
+        if ordered_qs and has_multipart_omr_types(ordered_qs, exam_standard):
+            cls.draw_dynamic_omr_canvas(c, font_name, ordered_qs, university, faculty, subject, exam_code)
         else:
             cls.draw_omr_50_canvas(c, font_name, university, faculty, subject, exam_code)
         c.showPage()
@@ -665,7 +670,9 @@ class ReportLabExamExporter:
         duration_minutes: int = 60,
         include_answer_key: bool = True,
         include_explanation: bool = False,
-        include_omr_sheet: bool = False
+        include_omr_sheet: bool = False,
+        exam_standard: Optional[str] = None,
+        part_numbering_mode: str = "restart",
     ) -> bytes:
         """
         Sinh tài liệu đề thi PDF hoàn chỉnh bằng ReportLab Platypus:
@@ -813,14 +820,38 @@ class ReportLabExamExporter:
         story.append(Spacer(1, 2 * RL_MM))
         story.append(HRFlowable(width="100%", thickness=1, color=rl_colors.HexColor("#cbd5e1"), spaceBefore=1, spaceAfter=4 * RL_MM))
 
-        # 3. Danh sách câu hỏi
+        # 3. Phân tách Phần I (OMR) và Phần II (Tự luận/Giấy) & danh sách câu hỏi
+        omr_qs, written_qs, ordered_qs, has_mixed_parts, has_omr_2025 = partition_exam_questions(questions, exam_standard)
+        omr_count = len(omr_qs)
+
         answer_keys = []
         MAX_IMG_W_PT = 380.0  # ~134 mm, chuẩn lề A4
         MAX_IMG_H_PT = 200.0  # ~70 mm
         last_passage_id = None
         last_section_title = None
+        printed_part_i = False
+        printed_part_ii = False
 
-        for idx, q in enumerate(questions, 1):
+        for idx, q in enumerate(ordered_qs, 1):
+            q_type = get_question_type(q)
+            q_mode = resolve_answer_mode(q, exam_standard)
+            is_written = q_mode == "WRITTEN"
+            display_num = get_part_aware_question_number(idx, omr_count, is_written, part_numbering_mode)
+
+            if has_mixed_parts and not is_written and not printed_part_i:
+                printed_part_i = True
+                story.append(Spacer(1, 2 * RL_MM))
+                part_label = f"PHẦN I: TRẮC NGHIỆM KHÁCH QUAN ({'CHUẨN BỘ GD&ĐT 2025' if has_omr_2025 else 'TÔ PHIẾU OMR A–B–C–D'})"
+                story.append(Paragraph(f"<b>{part_label}</b>", style_exam_title))
+                story.append(HRFlowable(width="100%", thickness=1.2, color=rl_colors.HexColor("#1e3a8a"), spaceBefore=1, spaceAfter=2 * RL_MM))
+                last_section_title = None
+            elif has_mixed_parts and is_written and not printed_part_ii:
+                printed_part_ii = True
+                story.append(Spacer(1, 4 * RL_MM))
+                story.append(Paragraph("<b>PHẦN II: TỰ LUẬN &amp; LÀM BÀI TRỰC TIẾP TRÊN GIẤY</b>", style_exam_title))
+                story.append(HRFlowable(width="100%", thickness=1.2, color=rl_colors.HexColor("#92400e"), spaceBefore=1, spaceAfter=2 * RL_MM))
+                last_section_title = None
+
             sec_title = resolve_section_title(q)
             if sec_title and sec_title != last_section_title:
                 last_section_title = sec_title
@@ -854,7 +885,7 @@ class ReportLabExamExporter:
             q_flowables = []
             raw_q_text = q.get("question") or q.get("question_text") or ""
             q_text = clean_latex_to_text(raw_q_text)
-            q_flowables.append(Paragraph(f"<b>Câu {idx}:</b> {q_text}", style_q))
+            q_flowables.append(Paragraph(f"<b>Câu {display_num}:</b> {q_text}", style_q))
 
             # Tự động chèn hình vẽ sơ đồ vào ngay dưới nội dung câu hỏi
             img_ref = (
@@ -921,8 +952,7 @@ class ReportLabExamExporter:
                     except Exception:
                         pass
 
-            # Xử lý đủ 7 dạng câu hỏi chuẩn Quốc gia & Quốc tế
-            q_type = get_question_type(q)
+            # Xử lý đồng bộ theo (QuestionType × AnswerMode)
             statements = q.get("statements") or []
             options = q.get("options", [])
 
@@ -930,10 +960,11 @@ class ReportLabExamExporter:
                 for stmt in statements:
                     s_label = stmt.get("label", "")
                     s_text = clean_latex_to_text(str(stmt.get("text", "")))
-                    q_flowables.append(Paragraph(f"<b>{s_label})</b> [ Đ / S ] &nbsp;&nbsp; {s_text}", style_opt))
-            elif q_type == "SHORT_ANSWER":
-                q_flowables.append(Paragraph("<i>Đáp án:</i> ________________________________________", style_opt))
-            elif q_type == "MATCHING":
+                    if q_mode == "WRITTEN":
+                        q_flowables.append(Paragraph(f"<b>{s_label})</b> {s_text} &nbsp;&nbsp;&nbsp; [ &nbsp; ] Đúng &nbsp;&nbsp; [ &nbsp; ] Sai", style_opt))
+                    else:
+                        q_flowables.append(Paragraph(f"<b>{s_label})</b> [ Đ / S ] &nbsp;&nbsp; {s_text}", style_opt))
+            if q_type == "MATCHING":
                 left_lines, right_lines, _ = extract_matching_display(q)
                 m_rows = [[Paragraph("<b>CỘT A</b>", style_opt), Paragraph("", style_opt), Paragraph("<b>CỘT B</b>", style_opt)]]
                 for r_i in range(max(len(left_lines), len(right_lines))):
@@ -953,23 +984,34 @@ class ReportLabExamExporter:
                 ]))
                 q_flowables.append(Spacer(1, 2 * RL_MM))
                 q_flowables.append(m_table)
-            elif q_type == "ESSAY":
+                if q_mode == "WRITTEN" and left_lines:
+                    q_flowables.append(Spacer(1, 1.5 * RL_MM))
+                    fill_str = " &nbsp;;&nbsp; ".join([f"{m_i + 1} - ____" for m_i in range(len(left_lines))])
+                    q_flowables.append(Paragraph(f"<i>Ghi cặp ghép:</i> {fill_str}", style_opt))
+
+            if (q_type in ("SHORT_ANSWER", "GROUP_PASSAGE")) and q_mode != "MCQ_OMR":
+                if q_mode == "OMR_2025":
+                    q_flowables.append(Paragraph("<i>Điền kết quả số (tối đa 4 ký tự):</i> [___][___][___][___]", style_opt))
+                else:
+                    q_flowables.append(Paragraph("<i>Đáp án / Trả lời:</i> ________________________________________", style_opt))
+            elif q_type == "ESSAY" or (q_type == "MULTIPLE_RESPONSE" and q_mode == "WRITTEN"):
                 for _ in range(4):
                     q_flowables.append(Paragraph("...........................................................................................................................", style_opt))
-            else:
+            elif q_mode == "MCQ_OMR":
                 for opt in options:
                     opt_label = opt.get("label", "A")
                     raw_opt_text = opt.get("text", "")
                     opt_text = clean_latex_to_text(str(raw_opt_text))
                     q_flowables.append(Paragraph(f"<b>{opt_label}.</b> {opt_text}", style_opt))
 
-            correct_label, full_exp = resolve_answer_key_and_explanation(q)
+            correct_label, full_exp = resolve_answer_key_and_explanation(q, exam_standard)
 
             q_flowables.append(Spacer(1, 2 * RL_MM))
             story.append(KeepTogether(q_flowables))
 
             answer_keys.append({
-                "idx": idx,
+                "idx": display_num,
+                "part_prefix": "TL-" if (has_mixed_parts and is_written and part_numbering_mode == "restart") else "",
                 "label": correct_label,
                 "explanation": full_exp
             })
@@ -984,7 +1026,7 @@ class ReportLabExamExporter:
             table_rows = [["Câu - ĐA"] * 5]
             curr_row = []
             for item in answer_keys:
-                curr_row.append(f"Câu {item['idx']}: {item['label']}")
+                curr_row.append(f"{item.get('part_prefix', '')}Câu {item['idx']}: {item['label']}")
                 if len(curr_row) == 5:
                     table_rows.append(curr_row)
                     curr_row = []
@@ -1016,7 +1058,7 @@ class ReportLabExamExporter:
                 for item in answer_keys:
                     if item.get("explanation"):
                         exp_text = clean_latex_to_text(str(item["explanation"]))
-                        p_exp = Paragraph(f"<b>Câu {item['idx']} (Đáp án {item['label']}):</b> {exp_text}", style_q)
+                        p_exp = Paragraph(f"<b>{item.get('part_prefix', '')}Câu {item['idx']} (Đáp án {item['label']}):</b> {exp_text}", style_q)
                         story.append(p_exp)
 
         doc.build(story)
@@ -1024,14 +1066,15 @@ class ReportLabExamExporter:
         exam_bytes = buf.getvalue()
 
         # 5. Nếu có yêu cầu Phiếu OMR và đề có câu hỏi tô máy: ghép phiếu OMR vào cuối PDF bằng pypdf (ẩn với đề 100% Tự luận)
-        if include_omr_sheet and has_machine_scorable_omr(questions):
+        if include_omr_sheet and has_machine_scorable_omr(ordered_qs, exam_standard):
             try:
                 omr_bytes = cls.generate_omr_50_pdf(
                     university=university,
                     faculty=faculty,
                     subject=subject,
                     exam_code=exam_code,
-                    questions=questions
+                    questions=ordered_qs,
+                    exam_standard=exam_standard,
                 )
                 writer = pypdf.PdfWriter()
                 exam_reader = pypdf.PdfReader(io.BytesIO(exam_bytes))
@@ -1250,7 +1293,9 @@ class FPDFExamExporter:
         duration_minutes: int = 60,
         include_answer_key: bool = True,
         include_explanation: bool = False,
-        include_omr_sheet: bool = False
+        include_omr_sheet: bool = False,
+        exam_standard: Optional[str] = None,
+        part_numbering_mode: str = "restart",
     ) -> bytes:
         pdf = FPDF(orientation="P", unit="mm", format="A4")
         pdf.set_auto_page_break(auto=True, margin=15)
@@ -1280,13 +1325,35 @@ class FPDFExamExporter:
         pdf.line(18, pdf.get_y(), 193, pdf.get_y())
         pdf.ln(5)
 
+        omr_qs, _, ordered_qs, has_mixed_parts, has_omr_2025 = partition_exam_questions(questions, exam_standard)
+        omr_count = len(omr_qs)
         answer_keys = []
         MAX_W_MM = 135.0
         MAX_H_MM = 72.0
         last_passage_id = None
         last_section_title = None
+        printed_part_i = False
+        printed_part_ii = False
 
-        for idx, q in enumerate(questions, 1):
+        for idx, q in enumerate(ordered_qs, 1):
+            q_type = get_question_type(q)
+            q_mode = resolve_answer_mode(q, exam_standard)
+            is_written = q_mode == "WRITTEN"
+            display_num = get_part_aware_question_number(idx, omr_count, is_written, part_numbering_mode)
+
+            if has_mixed_parts and not is_written and not printed_part_i:
+                printed_part_i = True
+                cls._set_font_safe(pdf, font_name, "B", 11)
+                pdf.ln(2)
+                pdf.multi_cell(175, 6, cls._sanitize_text(f"PHẦN I: TRẮC NGHIỆM KHÁCH QUAN ({'CHUẨN 2025' if has_omr_2025 else 'TÔ OMR A-B-C-D'})", font_name))
+                last_section_title = None
+            elif has_mixed_parts and is_written and not printed_part_ii:
+                printed_part_ii = True
+                cls._set_font_safe(pdf, font_name, "B", 11)
+                pdf.ln(3)
+                pdf.multi_cell(175, 6, cls._sanitize_text("PHẦN II: TỰ LUẬN & LÀM BÀI TRỰC TIẾP TRÊN GIẤY", font_name))
+                last_section_title = None
+
             sec_title = resolve_section_title(q)
             if sec_title and sec_title != last_section_title:
                 last_section_title = sec_title
@@ -1316,7 +1383,7 @@ class FPDFExamExporter:
             correct_id = q.get("correct_answer_id") or q.get("correctAnswerId")
 
             cls._set_font_safe(pdf, font_name, "B", 10)
-            pdf.write(5, cls._sanitize_text(f"Câu {idx}: ", font_name))
+            pdf.write(5, cls._sanitize_text(f"Câu {display_num}: ", font_name))
             cls._set_font_safe(pdf, font_name, "", 10)
             pdf.write(5, cls._sanitize_text(q_text, font_name))
             pdf.ln(6)
@@ -1374,19 +1441,15 @@ class FPDFExamExporter:
                     except Exception:
                         pass
 
-            q_type = get_question_type(q)
             if q_type == "TRUE_FALSE_GROUP" or statements:
                 for stmt in statements:
                     s_label = stmt.get("label", "")
                     s_text = stmt.get("text", "")
                     pdf.set_x(25)
                     cls._set_font_safe(pdf, font_name, "", 9.5)
-                    pdf.cell(165, 5, cls._sanitize_text(f"{s_label}) [ Đ / S ]  {s_text}", font_name), ln=1)
-            elif q_type == "SHORT_ANSWER":
-                pdf.set_x(25)
-                cls._set_font_safe(pdf, font_name, "", 9.5)
-                pdf.cell(165, 6, cls._sanitize_text("Dap an: _______________________________", font_name), ln=1)
-            elif q_type == "MATCHING":
+                    suffix = f"{s_label}) {s_text}   [  ] Đúng  [  ] Sai" if q_mode == "WRITTEN" else f"{s_label}) [ Đ / S ]  {s_text}"
+                    pdf.cell(165, 5, cls._sanitize_text(suffix, font_name), ln=1)
+            if q_type == "MATCHING":
                 left_lines, right_lines, _ = extract_matching_display(q)
                 cls._set_font_safe(pdf, font_name, "", 9)
                 for r_i in range(max(len(left_lines), len(right_lines))):
@@ -1394,12 +1457,16 @@ class FPDFExamExporter:
                     r_t = right_lines[r_i] if r_i < len(right_lines) else ""
                     pdf.set_x(22)
                     pdf.multi_cell(170, 5, cls._sanitize_text(f"{l_t}   |   {r_t}", font_name))
-            elif q_type == "ESSAY":
+            if (q_type in ("SHORT_ANSWER", "GROUP_PASSAGE")) and q_mode != "MCQ_OMR":
+                pdf.set_x(25)
+                cls._set_font_safe(pdf, font_name, "", 9.5)
+                pdf.cell(165, 6, cls._sanitize_text("Đáp án: _______________________________", font_name), ln=1)
+            elif q_type == "ESSAY" or (q_type == "MULTIPLE_RESPONSE" and q_mode == "WRITTEN"):
                 cls._set_font_safe(pdf, font_name, "", 9)
                 for _ in range(4):
                     pdf.set_x(22)
                     pdf.cell(170, 5, "................................................................................", ln=1)
-            else:
+            elif q_mode == "MCQ_OMR":
                 for opt in options:
                     opt_label = opt.get("label", "A")
                     opt_text = opt.get("text", "")
@@ -1407,12 +1474,13 @@ class FPDFExamExporter:
                     cls._set_font_safe(pdf, font_name, "", 9.5)
                     pdf.cell(165, 5, cls._sanitize_text(f"{opt_label}. {opt_text}", font_name), ln=1)
 
-            correct_label, full_exp = resolve_answer_key_and_explanation(q)
+            correct_label, full_exp = resolve_answer_key_and_explanation(q, exam_standard)
 
             pdf.ln(3)
 
             answer_keys.append({
-                "idx": idx,
+                "idx": display_num,
+                "part_prefix": "TL-" if (has_mixed_parts and is_written and part_numbering_mode == "restart") else "",
                 "label": correct_label,
                 "explanation": full_exp
             })
@@ -1452,7 +1520,7 @@ class FPDFExamExporter:
                         pdf.multi_cell(175, 5, exp_str)
                         pdf.ln(2)
 
-        if include_omr_sheet and has_machine_scorable_omr(questions):
+        if include_omr_sheet and has_machine_scorable_omr(ordered_qs, exam_standard):
             cls.draw_omr_50_sheet(pdf, font_name, university, faculty, subject, exam_code)
 
         out = pdf.output()
@@ -1510,7 +1578,9 @@ class PDFExamExporter:
         duration_minutes: int = 60,
         include_answer_key: bool = True,
         include_explanation: bool = False,
-        include_omr_sheet: bool = False
+        include_omr_sheet: bool = False,
+        exam_standard: Optional[str] = None,
+        part_numbering_mode: str = "restart",
     ) -> bytes:
         if REPORTLAB_AVAILABLE:
             try:
@@ -1524,9 +1594,11 @@ class PDFExamExporter:
                     duration_minutes=duration_minutes,
                     include_answer_key=include_answer_key,
                     include_explanation=include_explanation,
-                    include_omr_sheet=include_omr_sheet
+                    include_omr_sheet=include_omr_sheet,
+                    exam_standard=exam_standard,
+                    part_numbering_mode=part_numbering_mode,
                 )
-            except Exception as e:
+            except Exception:
                 pass
 
         # Fallback sang FPDF2
@@ -1540,5 +1612,7 @@ class PDFExamExporter:
             duration_minutes=duration_minutes,
             include_answer_key=include_answer_key,
             include_explanation=include_explanation,
-            include_omr_sheet=include_omr_sheet
+            include_omr_sheet=include_omr_sheet,
+            exam_standard=exam_standard,
+            part_numbering_mode=part_numbering_mode,
         )

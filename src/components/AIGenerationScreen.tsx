@@ -19,6 +19,11 @@ import {
 } from './aigen';
 import { PreflightStats } from './aigen/PromptGuidanceSection';
 import { ExamBlueprint, BloomRatioPct, DEFAULT_BLOOM_RATIO_PCT } from '../types/examBlueprint';
+import {
+  partitionExamQuestions,
+  resolveQuestionAnswerMode,
+  resolveSectionAnswerMode,
+} from '../utils/examPartitionUtils';
 import { useQuantaAction, useQuantaStateObserver } from '../hooks/useQuantaAction';
 
 export type { GenerationHistoryRecord, BloomDistribution, DocumentItem } from './aigen';
@@ -48,8 +53,37 @@ const normalizeGeneratedQuestion = (
   index: number
 ): Question => {
   let options: QuestionOption[] = [];
-  if (Array.isArray(raw.options) && raw.options.length > 0) {
-    options = raw.options.map((opt: any, optIdx: number) => {
+  const rawOptions = raw.options;
+  const rawQType = String(
+    raw.questionType ||
+      raw.question_type ||
+      (raw.statements
+        ? 'TRUE_FALSE_GROUP'
+        : raw.matchingPairs || raw.matching_pairs
+        ? 'MATCHING'
+        : raw.essayRubric || raw.essay_rubric || raw.sampleAnswer || raw.sample_answer
+        ? 'ESSAY'
+        : raw.passageData || raw.passage_data
+        ? 'GROUP_PASSAGE'
+        : raw.shortAnswer || raw.short_answer
+        ? 'SHORT_ANSWER'
+        : 'SINGLE_CHOICE')
+  );
+  const rawExamStandard = (raw.examStandard || raw.exam_standard || 'UNIVERSITY_ABCD') as any;
+  const rawAnswerMode = resolveQuestionAnswerMode(
+    {
+      questionType: rawQType,
+      answerMode: raw.answerMode || raw.answer_mode,
+      examStandard: rawExamStandard,
+      options: rawOptions,
+      statements: raw.statements,
+    } as any,
+    rawExamStandard
+  );
+  const expectsAbcdOptions = rawAnswerMode === 'MCQ_OMR';
+
+  if (Array.isArray(rawOptions) && rawOptions.length > 0 && expectsAbcdOptions) {
+    options = rawOptions.map((opt: any, optIdx: number) => {
       if (typeof opt === 'string') {
         const labels = ['A', 'B', 'C', 'D', 'E', 'F'];
         return {
@@ -66,13 +100,7 @@ const normalizeGeneratedQuestion = (
     });
 
     // Bổ sung đầy đủ 4 phương án A, B, C, D nếu mô hình trả về thiếu lựa chọn
-    if (
-      options.length < 4 &&
-      raw.questionType !== 'TRUE_FALSE_GROUP' &&
-      raw.question_type !== 'TRUE_FALSE_GROUP' &&
-      raw.questionType !== 'SHORT_ANSWER' &&
-      raw.question_type !== 'SHORT_ANSWER'
-    ) {
+    if (options.length < 4) {
       const labels = ['A', 'B', 'C', 'D'];
       while (options.length < 4) {
         const idx = options.length;
@@ -83,22 +111,7 @@ const normalizeGeneratedQuestion = (
         });
       }
     }
-  } else if (
-    !raw.statements &&
-    !raw.shortAnswer &&
-    !raw.matchingPairs &&
-    !raw.matching_pairs &&
-    !raw.essayRubric &&
-    !raw.essay_rubric &&
-    raw.questionType !== 'TRUE_FALSE_GROUP' &&
-    raw.question_type !== 'TRUE_FALSE_GROUP' &&
-    raw.questionType !== 'SHORT_ANSWER' &&
-    raw.question_type !== 'SHORT_ANSWER' &&
-    raw.questionType !== 'MATCHING' &&
-    raw.question_type !== 'MATCHING' &&
-    raw.questionType !== 'ESSAY' &&
-    raw.question_type !== 'ESSAY'
-  ) {
+  } else if (expectsAbcdOptions) {
     options = [
       { id: 'opt-a', label: 'A', text: 'Phương án A' },
       { id: 'opt-b', label: 'B', text: 'Phương án B' },
@@ -222,6 +235,8 @@ const normalizeGeneratedQuestion = (
       ? Number(raw.imageOffsetPct ?? raw.image_offset_pct)
       : undefined,
     questionType: qType,
+    answerMode: rawAnswerMode,
+    examStandard: rawExamStandard,
     sectionId: raw.sectionId || raw.section_id,
     sectionTitle: raw.sectionTitle || raw.section_title,
     sectionOrder: raw.sectionOrder ?? raw.section_order,
@@ -266,6 +281,8 @@ const generateDraftQuestions = (
       if (count <= 0) return;
       const ch = chapters.length > 0 ? chapters[sIdx % chapters.length] : 'Chương tổng hợp';
       const knowledge = findKnowledgeForChapter(bookName, ch);
+      const secMode = resolveSectionAnswerMode(sec, blueprint.examStandard || 'UNIVERSITY_ABCD');
+      const secStd = blueprint.examStandard || 'UNIVERSITY_ABCD';
 
       if (sec.questionType === 'TRUE_FALSE_GROUP') {
         for (let i = 0; i < count; i++) {
@@ -277,18 +294,28 @@ const generateDraftQuestions = (
             bloomLevel: 'Thông hiểu',
             question: `Xét tính Đúng / Sai của các nhận định chuyên môn sau đây trong học phần:`,
             questionType: 'TRUE_FALSE_GROUP',
+            answerMode: secMode,
+            examStandard: secStd,
             sectionId: sec.id,
             sectionTitle: sec.title,
             sectionOrder: sec.order ?? sIdx + 1,
-            options: [],
-            correctAnswerId: 'stmt-a',
+            options:
+              secMode === 'MCQ_OMR'
+                ? [
+                    { id: `opt-a-${qIndex}`, label: 'A', text: 'a-Đ, b-S, c-Đ, d-S' },
+                    { id: `opt-b-${qIndex}`, label: 'B', text: 'a-Đ, b-Đ, c-S, d-S' },
+                    { id: `opt-c-${qIndex}`, label: 'C', text: 'a-S, b-Đ, c-Đ, d-S' },
+                    { id: `opt-d-${qIndex}`, label: 'D', text: 'a-S, b-S, c-Đ, d-Đ' },
+                  ]
+                : [],
+            correctAnswerId: secMode === 'MCQ_OMR' ? `opt-a-${qIndex}` : '',
             statements: [
               { id: 'stmt-a', label: 'a', text: `Nguyên lý cơ bản của ${ch} luôn được bảo toàn trong điều kiện chuẩn.`, isCorrect: true, explanation: 'Đúng theo lý thuyết giáo trình.' },
               { id: 'stmt-b', label: 'b', text: `Hệ số đáp ứng không phụ thuộc vào tần số và môi trường làm việc.`, isCorrect: false, explanation: 'Sai vì hệ số này phụ thuộc vào môi trường.' },
               { id: 'stmt-c', label: 'c', text: `Khi tham số đầu vào tăng thì đáp ứng ra biến thiên theo hàm số xác định.`, isCorrect: true, explanation: 'Đúng theo mô hình giải tích.' },
               { id: 'stmt-d', label: 'd', text: `Sai số tích lũy bằng 0 trong mọi trường hợp khảo sát thực tế.`, isCorrect: false, explanation: 'Sai vì luôn có sai số ngẫu nhiên.' }
             ],
-            explanation: `Đánh giá 4 nhận định Đúng / Sai theo chuẩn Bộ GD&ĐT cho phần ${sec.title}.`,
+            explanation: `Đánh giá 4 nhận định Đúng / Sai theo cấu trúc ${sec.title}.`,
             confidenceScore: 95,
             status: 'pending',
             createdAt: 'Vừa sinh AI',
@@ -310,27 +337,39 @@ const generateDraftQuestions = (
         };
         for (let i = 0; i < count; i++) {
           const t = knowledge.templates[i % knowledge.templates.length];
+          const isWrittenPassage = secMode === 'WRITTEN';
           result.push({
             id: `q-bp-${timestamp}-${qIndex}`,
             sourceChunkId: `chunk-${knowledge.pageNumber}-${qIndex}`,
             textbookName: bookName,
             chapter: ch,
             bloomLevel: 'Vận dụng',
-            question: isCloze
+            question: isWrittenPassage
+              ? isCloze
+                ? `Điền từ/cụm từ thích hợp vào chỗ trống (${i + 1}) trong đoạn văn trên:`
+                : `Dựa vào bài đọc trên, trình bày câu trả lời ngắn cho vấn đề ${i + 1}:`
+              : isCloze
               ? `Chọn phương án phù hợp nhất điền vào chỗ trống (${i + 1}) trong đoạn văn trên:`
               : `Dựa vào dữ liệu tình huống bài đọc trên, ${t ? t.question.toLowerCase() : 'kết luận nào sau đây là chính xác'}?`,
             questionType: 'GROUP_PASSAGE',
+            answerMode: secMode,
+            examStandard: secStd,
             sectionId: sec.id,
             sectionTitle: sec.title,
             sectionOrder: sec.order ?? sIdx + 1,
             passageData: passData,
-            options: t ? t.options.map(o => ({ ...o, id: `${o.id}-${qIndex}` })) : [
-              { id: `opt-a-${qIndex}`, label: 'A', text: 'Phù hợp với dữ liệu thực nghiệm trong bài đọc.' },
-              { id: `opt-b-${qIndex}`, label: 'B', text: 'Mâu thuẫn với giả thiết ban đầu.' },
-              { id: `opt-c-${qIndex}`, label: 'C', text: 'Chỉ xảy ra khi loại trừ toàn bộ yếu tố môi trường.' },
-              { id: `opt-d-${qIndex}`, label: 'D', text: 'Không xác định được theo bài đọc.' },
-            ],
-            correctAnswerId: t ? `${t.correctAnswerId}-${qIndex}` : `opt-a-${qIndex}`,
+            options: isWrittenPassage
+              ? []
+              : t
+              ? t.options.map(o => ({ ...o, id: `${o.id}-${qIndex}` }))
+              : [
+                  { id: `opt-a-${qIndex}`, label: 'A', text: 'Phù hợp với dữ liệu thực nghiệm trong bài đọc.' },
+                  { id: `opt-b-${qIndex}`, label: 'B', text: 'Mâu thuẫn với giả thiết ban đầu.' },
+                  { id: `opt-c-${qIndex}`, label: 'C', text: 'Chỉ xảy ra khi loại trừ toàn bộ yếu tố môi trường.' },
+                  { id: `opt-d-${qIndex}`, label: 'D', text: 'Không xác định được theo bài đọc.' },
+                ],
+            correctAnswerId: isWrittenPassage ? '' : t ? `${t.correctAnswerId}-${qIndex}` : `opt-a-${qIndex}`,
+            shortAnswer: isWrittenPassage ? `Đáp án câu ${i + 1}` : undefined,
             explanation: `Căn cứ theo ngữ cảnh bài đọc tình huống của ${sec.title}.`,
             confidenceScore: 94,
             status: 'pending',
@@ -340,20 +379,32 @@ const generateDraftQuestions = (
         }
       } else if (sec.questionType === 'SHORT_ANSWER') {
         for (let i = 0; i < count; i++) {
+          const isMcqSa = secMode === 'MCQ_OMR';
           result.push({
             id: `q-bp-${timestamp}-${qIndex}`,
             sourceChunkId: `chunk-${knowledge.pageNumber}-${qIndex}`,
             textbookName: bookName,
             chapter: ch,
             bloomLevel: 'Vận dụng',
-            question: `Hãy tính toán và điền giá trị định lượng (hoặc thuật ngữ cốt lõi) cho bài toán trong phần ${sec.title} khi các thông số đầu vào đạt mức danh định:`,
+            question: isMcqSa
+              ? `Chọn phương án điền vào chỗ trống (______) phù hợp nhất trong phát biểu thuộc ${sec.title}:`
+              : `Hãy tính toán và điền giá trị định lượng (hoặc thuật ngữ cốt lõi) cho bài toán trong phần ${sec.title}:`,
             questionType: 'SHORT_ANSWER',
+            answerMode: secMode,
+            examStandard: secStd,
             sectionId: sec.id,
             sectionTitle: sec.title,
             sectionOrder: sec.order ?? sIdx + 1,
-            shortAnswer: `${10 * (i + 1)}`,
-            options: [],
-            correctAnswerId: '',
+            shortAnswer: isMcqSa ? undefined : secMode === 'OMR_2025' ? `${10 * (i + 1)}` : `Đáp án ${i + 1}`,
+            options: isMcqSa
+              ? [
+                  { id: `opt-a-${qIndex}`, label: 'A', text: `Giá trị/từ khóa chuẩn ${i + 1}` },
+                  { id: `opt-b-${qIndex}`, label: 'B', text: 'Giá trị nhiễu B' },
+                  { id: `opt-c-${qIndex}`, label: 'C', text: 'Giá trị nhiễu C' },
+                  { id: `opt-d-${qIndex}`, label: 'D', text: 'Giá trị nhiễu D' },
+                ]
+              : [],
+            correctAnswerId: isMcqSa ? `opt-a-${qIndex}` : '',
             explanation: `Căn cứ công thức tính toán và số liệu học phần ${bookName}.`,
             confidenceScore: 93,
             status: 'pending',
@@ -363,6 +414,7 @@ const generateDraftQuestions = (
         }
       } else if (sec.questionType === 'MATCHING') {
         for (let i = 0; i < count; i++) {
+          const isMcqMatch = secMode === 'MCQ_OMR';
           result.push({
             id: `q-bp-${timestamp}-${qIndex}`,
             sourceChunkId: `chunk-${knowledge.pageNumber}-${qIndex}`,
@@ -371,11 +423,20 @@ const generateDraftQuestions = (
             bloomLevel: 'Thông hiểu',
             question: `Hãy ghép mỗi khái niệm ở Cột A với định nghĩa hoặc công thức tương ứng ở Cột B (${ch}):`,
             questionType: 'MATCHING',
+            answerMode: secMode,
+            examStandard: secStd,
             sectionId: sec.id,
             sectionTitle: sec.title,
             sectionOrder: sec.order ?? sIdx + 1,
-            options: [],
-            correctAnswerId: '',
+            options: isMcqMatch
+              ? [
+                  { id: `opt-a-${qIndex}`, label: 'A', text: '1-a, 2-b, 3-c, 4-d' },
+                  { id: `opt-b-${qIndex}`, label: 'B', text: '1-b, 2-a, 3-d, 4-c' },
+                  { id: `opt-c-${qIndex}`, label: 'C', text: '1-c, 2-d, 3-a, 4-b' },
+                  { id: `opt-d-${qIndex}`, label: 'D', text: '1-d, 2-c, 3-b, 4-a' },
+                ]
+              : [],
+            correctAnswerId: isMcqMatch ? `opt-a-${qIndex}` : '',
             matchingPairs: [
               { id: `pair-1-${qIndex}`, leftText: `Khái niệm 1 (${ch})`, rightText: 'Định nghĩa / Đặc trưng tương ứng 1' },
               { id: `pair-2-${qIndex}`, leftText: `Khái niệm 2 (${ch})`, rightText: 'Định nghĩa / Đặc trưng tương ứng 2' },
@@ -399,6 +460,8 @@ const generateDraftQuestions = (
             bloomLevel: 'Phân tích',
             question: `Trình bày lời giải chi tiết và lập luận cho bài toán chuyên sâu thuộc ${ch} (${bookName}):`,
             questionType: 'ESSAY',
+            answerMode: 'WRITTEN',
+            examStandard: secStd,
             sectionId: sec.id,
             sectionTitle: sec.title,
             sectionOrder: sec.order ?? sIdx + 1,
@@ -420,9 +483,12 @@ const generateDraftQuestions = (
       } else {
         // SINGLE_CHOICE or MULTIPLE_RESPONSE
         const isMulti = sec.questionType === 'MULTIPLE_RESPONSE';
+        const isWrittenMulti = isMulti && secMode === 'WRITTEN';
         for (let i = 0; i < count; i++) {
           const t = knowledge.templates[i % knowledge.templates.length];
-          const opts = isMulti
+          const opts = isWrittenMulti
+            ? []
+            : isMulti
             ? [
                 { id: `opt-a-${qIndex}`, label: 'A', text: '(1) và (2)' },
                 { id: `opt-b-${qIndex}`, label: 'B', text: '(2) và (3)' },
@@ -444,17 +510,20 @@ const generateDraftQuestions = (
             chapter: ch,
             bloomLevel: isMulti ? 'Thông hiểu' : 'Nhận biết',
             question: isMulti
-              ? `Cho các nhận định sau về ${ch}:\n(1) Nhận định khoa học thứ nhất từ giáo trình.\n(2) Nhận định khoa học thứ hai từ giáo trình.\n(3) Nhận định sai lệch về điều kiện áp dụng.\n(4) Nhận định trái ngược với định lý nền tảng.\nNhững nhận định nào là ĐÚNG?`
+              ? `Cho các nhận định sau về ${ch}:\n(1) Nhận định khoa học thứ nhất từ giáo trình.\n(2) Nhận định khoa học thứ hai từ giáo trình.\n(3) Nhận định sai lệch về điều kiện áp dụng.\n(4) Nhận định trái ngược với định lý nền tảng.\n${isWrittenMulti ? 'Chỉ ra các nhận định ĐÚNG và giải thích:' : 'Những nhận định nào là ĐÚNG?'}`
               : t
               ? t.question
               : `Khái niệm nào sau đây là chuẩn xác trong ${ch}?`,
             questionType: sec.questionType || 'SINGLE_CHOICE',
+            answerMode: secMode,
+            examStandard: secStd,
             sectionId: sec.id,
             sectionTitle: sec.title,
             sectionOrder: sec.order ?? sIdx + 1,
             options: opts,
-            correctAnswerId: isMulti ? opts[0].id : t ? `${t.correctAnswerId}-${qIndex}` : `opt-a-${qIndex}`,
-            correctAnswerIds: isMulti ? [opts[0].id] : undefined,
+            correctAnswerId: isWrittenMulti ? '' : isMulti ? opts[0].id : t ? `${t.correctAnswerId}-${qIndex}` : `opt-a-${qIndex}`,
+            correctAnswerIds: isMulti && !isWrittenMulti ? [opts[0].id] : undefined,
+            sampleAnswer: isWrittenMulti ? 'Các nhận định đúng là (1) và (2).' : undefined,
             explanation: t ? t.explanation : `Minh chứng từ giáo trình ${bookName}.`,
             confidenceScore: 95,
             status: 'pending',
@@ -466,7 +535,7 @@ const generateDraftQuestions = (
     });
 
     if (result.length > 0) {
-      return result;
+      return partitionExamQuestions(result, blueprint.examStandard).orderedQuestions;
     }
   }
 
@@ -1398,9 +1467,12 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
           ? rawQuestions.slice(0, expectedTotalQuestions)
           : rawQuestions;
 
-      const mappedQuestions: Question[] = trimmedRaw.map((item, index) =>
+      const rawMapped: Question[] = trimmedRaw.map((item, index) =>
         normalizeGeneratedQuestion(item, bookName, defaultChapter, index)
       );
+      const mappedQuestions: Question[] = isCustomBlueprint
+        ? partitionExamQuestions(rawMapped, blueprint?.examStandard || 'UNIVERSITY_ABCD').orderedQuestions
+        : rawMapped;
 
       try {
         if (data?.generationAudit) {
@@ -1437,6 +1509,11 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
               ? blueprint.subject
               : bookName.replace(/\.[^/.]+$/, ''),
             examDuration: isCustomBlueprint && blueprint?.durationMinutes ? blueprint.durationMinutes : 60,
+            examStandard: isCustomBlueprint ? (blueprint?.examStandard || 'UNIVERSITY_ABCD') : 'UNIVERSITY_ABCD',
+            partNumberingMode: isCustomBlueprint ? (blueprint?.partNumberingMode || 'restart') : 'restart',
+            includeOmrDefault: isCustomBlueprint && blueprint?.includeOmrDefault !== undefined
+              ? blueprint.includeOmrDefault
+              : blueprint?.examStandard !== 'GENERAL_PAPER',
           })
         );
       } catch {}

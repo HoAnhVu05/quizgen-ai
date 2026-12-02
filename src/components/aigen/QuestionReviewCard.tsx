@@ -18,6 +18,7 @@ import {
   Hash,
 } from 'lucide-react';
 import { Question, BloomLevel, QuestionOption } from '../../types';
+import { resolveQuestionAnswerMode } from '../../utils/examPartitionUtils';
 import MathRenderer from '../MathRenderer';
 import { DiagramStudioModal } from '../DiagramStudioModal';
 import { resolveImageUrl } from '../../services/apiClient';
@@ -57,7 +58,7 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
         label: o.label || labels[idx] || String(idx + 1),
       }));
     }
-    if (question.questionType !== 'SHORT_ANSWER' && question.questionType !== 'TRUE_FALSE_GROUP') {
+    if (resolveQuestionAnswerMode(question) === 'MCQ_OMR') {
       return [
         { id: 'opt-a', label: 'A', text: 'Phương án A' },
         { id: 'opt-b', label: 'B', text: 'Phương án B' },

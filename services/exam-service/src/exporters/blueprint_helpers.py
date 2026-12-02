@@ -1,4 +1,4 @@
-from typing import Dict, Any, List, Tuple
+from typing import Dict, Any, List, Tuple, Optional
 import re
 
 
@@ -236,17 +236,80 @@ def extract_matching_display(q: Dict[str, Any]) -> Tuple[List[str], List[str], s
     return left_lines, right_lines, ans_label
 
 
-def has_multipart_omr_types(questions: List[Dict[str, Any]]) -> bool:
-    for q in questions:
-        q_type = get_question_type(q)
-        if q_type in ("TRUE_FALSE_GROUP", "SHORT_ANSWER", "MATCHING"):
+def resolve_answer_mode(q: Dict[str, Any], fallback_standard: Optional[str] = None) -> str:
+    """
+    Suy luận hình thức làm bài: 'MCQ_OMR' (4 lựa chọn A-D), 'OMR_2025' (Bộ GD 2025 Đ/S & số), hoặc 'WRITTEN' (Tự luận/giấy).
+    Tương thích ngược cho dữ liệu cũ chưa gắn trường answerMode.
+    """
+    q_type = get_question_type(q)
+    explicit = str(q.get("answerMode") or q.get("answer_mode") or "").strip().upper()
+    if q_type == "ESSAY":
+        return "WRITTEN"
+    if q_type == "SINGLE_CHOICE":
+        return "MCQ_OMR"
+    if explicit in ("MCQ_OMR", "OMR_2025", "WRITTEN"):
+        return explicit
+
+    std = str(q.get("examStandard") or q.get("exam_standard") or fallback_standard or "UNIVERSITY_ABCD").strip().upper()
+    opts = q.get("options") or []
+    has_opts = isinstance(opts, list) and len(opts) >= 2
+
+    if q_type == "MULTIPLE_RESPONSE":
+        if not has_opts and q.get("statements"):
+            return "WRITTEN"
+        return "MCQ_OMR"
+    if q_type in ("GROUP_PASSAGE", "MATCHING"):
+        return "MCQ_OMR" if has_opts else "WRITTEN"
+    if q_type in ("TRUE_FALSE_GROUP", "SHORT_ANSWER"):
+        if has_opts:
+            return "MCQ_OMR"
+        return "OMR_2025" if std == "THPT_2025" else "WRITTEN"
+    return "MCQ_OMR" if has_opts else "WRITTEN"
+
+
+def partition_exam_questions(
+    questions: List[Dict[str, Any]],
+    fallback_standard: Optional[str] = None,
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]], bool, bool]:
+    """Tách đề thi hỗn hợp thành Khối OMR (Phần I) đứng trước Khối Tự luận/Giấy (Phần II)."""
+    omr_qs: List[Dict[str, Any]] = []
+    written_qs: List[Dict[str, Any]] = []
+    has_omr_2025 = False
+    for q in (questions or []):
+        mode = resolve_answer_mode(q, fallback_standard)
+        if mode == "OMR_2025":
+            has_omr_2025 = True
+        if mode in ("MCQ_OMR", "OMR_2025"):
+            omr_qs.append(q)
+        else:
+            written_qs.append(q)
+    ordered = omr_qs + written_qs
+    has_mixed = len(omr_qs) > 0 and len(written_qs) > 0
+    return omr_qs, written_qs, ordered, has_mixed, has_omr_2025
+
+
+def get_part_aware_question_number(
+    one_based_idx: int,
+    omr_count: int,
+    is_written: bool,
+    part_numbering_mode: str = "restart",
+) -> int:
+    if not is_written or part_numbering_mode == "continuous":
+        return one_based_idx
+    return max(1, one_based_idx - omr_count)
+
+
+def has_multipart_omr_types(questions: List[Dict[str, Any]], fallback_standard: Optional[str] = None) -> bool:
+    """Chỉ dùng bảng OMR đa phần 2025 khi có câu hỏi thực sự ở chế độ OMR_2025."""
+    for q in (questions or []):
+        if resolve_answer_mode(q, fallback_standard) == "OMR_2025":
             return True
     return False
 
 
-def has_machine_scorable_omr(questions: List[Dict[str, Any]]) -> bool:
-    """Trả về True nếu đề có ít nhất 1 câu trắc nghiệm / điền đáp án tô máy (không phải toàn bộ Tự luận)."""
-    return any(get_question_type(q) != "ESSAY" for q in (questions or []))
+def has_machine_scorable_omr(questions: List[Dict[str, Any]], fallback_standard: Optional[str] = None) -> bool:
+    """Trả về True nếu đề có ít nhất 1 câu trắc nghiệm / tô máy (MCQ_OMR hoặc OMR_2025)."""
+    return any(resolve_answer_mode(q, fallback_standard) in ("MCQ_OMR", "OMR_2025") for q in (questions or []))
 
 
 def resolve_image_layout(q: Dict[str, Any]) -> Tuple[float, str]:
@@ -279,24 +342,43 @@ def resolve_image_offset(q: Dict[str, Any]) -> float:
     return 50.0
 
 
-def resolve_answer_key_and_explanation(q: Dict[str, Any]) -> Tuple[str, str]:
+def resolve_answer_key_and_explanation(q: Dict[str, Any], fallback_standard: Optional[str] = None) -> Tuple[str, str]:
     q_type = get_question_type(q)
+    q_mode = resolve_answer_mode(q, fallback_standard)
     base_exp = str(q.get("explanation") or "").strip()
+
+    if q_mode == "MCQ_OMR":
+        options = q.get("options") or []
+        if q_type == "MULTIPLE_RESPONSE":
+            c_ids = q.get("correctAnswerIds") or q.get("correct_answer_ids") or []
+            matched = [str(o.get("label", "")) for o in options if o.get("id") in c_ids]
+            if matched:
+                return ", ".join(matched), base_exp
+        correct_id = q.get("correct_answer_id") or q.get("correctAnswerId")
+        correct_opt = next((o for o in options if o.get("id") == correct_id), None)
+        lbl = correct_opt.get("label") if correct_opt else q.get("correctLabel", "A")
+        if q.get("statements"):
+            tf_detail = " - ".join([f"{s.get('label', '')}:{'Đ' if s.get('isCorrect') else 'S'}" for s in (q.get("statements") or [])])
+            base_exp = f"{tf_detail}. {base_exp}".strip() if tf_detail else base_exp
+        elif q_type == "MATCHING" and q.get("matchingPairs"):
+            _, _, m_detail = extract_matching_display(q)
+            base_exp = f"Ghép cặp chuẩn: {m_detail}. {base_exp}".strip() if m_detail else base_exp
+        return str(lbl or "A"), base_exp
 
     if q_type == "TRUE_FALSE_GROUP" or q.get("statements"):
         stmts = q.get("statements") or []
         lbl = " - ".join([f"{s.get('label', '')}:{'Đ' if s.get('isCorrect') else 'S'}" for s in stmts])
         return lbl or "Đ/S", base_exp
 
-    if q_type == "SHORT_ANSWER":
-        ans = q.get("shortAnswer") if q.get("shortAnswer") is not None else q.get("short_answer")
-        return str(ans or "").strip() or "Trả lời ngắn", base_exp
+    if q_type == "SHORT_ANSWER" or q_type == "GROUP_PASSAGE":
+        ans = q.get("shortAnswer") if q.get("shortAnswer") is not None else (q.get("short_answer") if q.get("short_answer") is not None else q.get("sampleAnswer"))
+        return str(ans or "").strip() or "Điền tay", base_exp
 
     if q_type == "MATCHING":
         _, _, lbl = extract_matching_display(q)
         return lbl or "Ghép đôi", base_exp
 
-    if q_type == "ESSAY":
+    if q_type == "ESSAY" or q_type == "MULTIPLE_RESPONSE":
         parts: List[str] = []
         sample = str(q.get("sampleAnswer") or q.get("sample_answer") or "").strip()
         if sample:
@@ -310,12 +392,6 @@ def resolve_answer_key_and_explanation(q: Dict[str, Any]) -> Tuple[str, str]:
         return "Tự luận", "\n".join(parts)
 
     options = q.get("options") or []
-    if q_type == "MULTIPLE_RESPONSE":
-        c_ids = q.get("correctAnswerIds") or q.get("correct_answer_ids") or []
-        matched = [str(o.get("label", "")) for o in options if o.get("id") in c_ids]
-        if matched:
-            return ", ".join(matched), base_exp
-
     correct_id = q.get("correct_answer_id") or q.get("correctAnswerId")
     correct_opt = next((o for o in options if o.get("id") == correct_id), None)
     lbl = correct_opt.get("label") if correct_opt else q.get("correctLabel", "A")

@@ -1,4 +1,6 @@
 import { Question } from '../../types';
+import { ExamStandardMode } from '../../types/examBlueprint';
+import { partitionExamQuestions, resolveQuestionAnswerMode } from '../../utils/examPartitionUtils';
 import { ExamVariantQuestion, shuffleWithSeed } from './types';
 
 function isClozePassage(q: Question): boolean {
@@ -10,20 +12,23 @@ function isClozePassage(q: Question): boolean {
 export function buildExamVariants(
   availableCodes: string[],
   targetExamQuestions: Question[],
-  shuffleCounter: number
+  shuffleCounter: number,
+  examStandard?: ExamStandardMode
 ): Record<string, ExamVariantQuestion[]> {
   const labels = ['A', 'B', 'C', 'D', 'E', 'F'];
   const map: Record<string, ExamVariantQuestion[]> = {};
+  const partitionedInput = partitionExamQuestions(targetExamQuestions, examStandard).orderedQuestions;
 
   availableCodes.forEach((code, cIdx) => {
     const baseSeed = Number(code) * 31 + shuffleCounter * 97 + cIdx * 17;
 
-    // 1. Nhóm theo Phần thi (Section) để giữ nguyên ranh giới PHẦN I -> PHẦN II -> PHẦN III khi trộn mã đề
+    // 1. Nhóm theo Khối (OMR vs Written) + Phần thi (Section) để luôn giữ ranh giới Phần I (OMR) trước Phần II (Tự luận)
     const sectionGroups: Array<{ key: string; questions: Question[] }> = [];
     const sectionIndexMap = new Map<string, number>();
 
-    targetExamQuestions.forEach((q) => {
-      const secKey = q.sectionId || q.sectionTitle || '__default__';
+    partitionedInput.forEach((q) => {
+      const partBucket = resolveQuestionAnswerMode(q, examStandard) === 'WRITTEN' ? 'WRITTEN' : 'OMR';
+      const secKey = `${partBucket}::${q.sectionId || q.sectionTitle || '__default__'}`;
       const existingIdx = sectionIndexMap.get(secKey);
       if (existingIdx !== undefined) {
         sectionGroups[existingIdx].questions.push(q);
@@ -70,18 +75,16 @@ export function buildExamVariants(
 
     map[code] = shuffledQs.map((q, qIdx) => {
       const qType = q.questionType || 'SINGLE_CHOICE';
+      const qStd = (q.examStandard || examStandard || 'UNIVERSITY_ABCD') as ExamStandardMode;
+      const qMode = resolveQuestionAnswerMode(q, qStd);
       const normalizedRawCorrectIds = Array.isArray(q.correctAnswerIds)
         ? q.correctAnswerIds.map((x) => String(x || '').trim()).filter(Boolean)
         : [];
       const isMultiple =
-        (qType === 'MULTIPLE_RESPONSE' && normalizedRawCorrectIds.length > 1) ||
-        normalizedRawCorrectIds.length > 1;
-      const isNonChoice =
-        qType === 'SHORT_ANSWER' ||
-        qType === 'TRUE_FALSE_GROUP' ||
-        qType === 'MATCHING' ||
-        qType === 'ESSAY' ||
-        Boolean(q.statements && q.statements.length > 0);
+        qMode === 'MCQ_OMR' &&
+        ((qType === 'MULTIPLE_RESPONSE' && normalizedRawCorrectIds.length > 1) ||
+          normalizedRawCorrectIds.length > 1);
+      const isNonChoice = qMode !== 'MCQ_OMR';
 
       const rawOpts =
         Array.isArray(q.options) && q.options.length > 0
@@ -137,7 +140,7 @@ export function buildExamVariants(
       let shuffledMatchingRight: ExamVariantQuestion['shuffledMatchingRight'];
       let correctLabel = correctOpt ? correctOpt.label : 'A';
 
-      if (qType === 'MATCHING' && Array.isArray(q.matchingPairs) && q.matchingPairs.length > 0) {
+      if (qMode !== 'MCQ_OMR' && qType === 'MATCHING' && Array.isArray(q.matchingPairs) && q.matchingPairs.length > 0) {
         const indexedRight = q.matchingPairs.map((pair, pIdx) => ({
           text: pair.rightText,
           origIndex: pIdx,
@@ -154,17 +157,17 @@ export function buildExamVariants(
             return `${leftIdx + 1}-${foundRight?.label || 'A'}`;
           })
           .join(', ');
-      } else if (qType === 'ESSAY') {
+      } else if (qType === 'ESSAY' || (qType === 'MULTIPLE_RESPONSE' && qMode === 'WRITTEN')) {
         correctLabel = 'Tự luận';
-      } else if (isMultiple && correctLabels.length > 0) {
+      } else if (qMode === 'MCQ_OMR' && isMultiple && correctLabels.length > 0) {
         correctLabel = correctLabels.join(', ');
-      } else if (qType === 'TRUE_FALSE_GROUP' || (q.statements && q.statements.length > 0)) {
+      } else if (qMode !== 'MCQ_OMR' && (qType === 'TRUE_FALSE_GROUP' || (q.statements && q.statements.length > 0))) {
         correctLabel = (q.statements || [])
           .map((s) => `${s.label}:${s.isCorrect ? 'Đ' : 'S'}`)
           .join(' ');
-      } else if (qType === 'SHORT_ANSWER') {
-        const sa = q.shortAnswer;
-        correctLabel = sa !== null && sa !== undefined && String(sa).toLowerCase() !== 'null' ? String(sa) : '';
+      } else if (qMode !== 'MCQ_OMR' && (qType === 'SHORT_ANSWER' || qType === 'GROUP_PASSAGE')) {
+        const sa = q.shortAnswer ?? q.sampleAnswer;
+        correctLabel = sa !== null && sa !== undefined && String(sa).toLowerCase() !== 'null' ? String(sa) : 'Điền giấy';
       }
 
       return {
@@ -187,6 +190,8 @@ export function buildExamVariants(
             : undefined,
         hasFormula: q.hasFormula,
         questionType: qType,
+        answerMode: qMode,
+        examStandard: qStd,
         shortAnswer: q.shortAnswer,
         correctAnswerId: q.correctAnswerId,
         correctAnswerIds: q.correctAnswerIds,

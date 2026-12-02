@@ -19,8 +19,11 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import {
+  AnswerMode,
   ExamBlueprint,
   ExamSection,
+  ExamStandardMode,
+  PartNumberingMode,
   QuestionType,
   BloomRatioPct,
   DEFAULT_BLOOM_RATIO_PCT,
@@ -28,42 +31,20 @@ import {
   QUESTION_TYPES_CATALOG,
   EXAM_PRESETS,
 } from '../../types/examBlueprint';
+import {
+  getAnswerModeMeta,
+  getDefaultSectionTitleAndInstruction,
+  getSupportedModesForType,
+  resolveSectionAnswerMode,
+} from '../../utils/examPartitionUtils';
 
 const ROMAN_NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
 
-const DEFAULT_SECTION_LABEL_BY_TYPE: Record<QuestionType, { titleSuffix: string; instruction: string }> = {
-  SINGLE_CHOICE: {
-    titleSuffix: 'CÂU TRẮC NGHIỆM NHIỀU PHƯƠNG ÁN LỰA CHỌN',
-    instruction: 'Mỗi câu hỏi chỉ chọn một phương án chính xác nhất.',
-  },
-  TRUE_FALSE_GROUP: {
-    titleSuffix: 'CÂU TRẮC NGHIỆM ĐÚNG / SAI',
-    instruction: 'Trong mỗi ý a), b), c), d) ở mỗi câu, thí sinh chọn Đúng hoặc Sai.',
-  },
-  MULTIPLE_RESPONSE: {
-    titleSuffix: 'CÂU HỎI TỔ HỢP NHIỀU Ý ĐÚNG',
-    instruction: 'Đọc các nhận định đánh số và chọn 1 tổ hợp phương án A, B, C, D chính xác nhất.',
-  },
-  SHORT_ANSWER: {
-    titleSuffix: 'CÂU TRẮC NGHIỆM TRẢ LỜI NGẮN',
-    instruction: 'Thí sinh điền kết quả số học hoặc từ khóa ngắn gọn theo yêu cầu.',
-  },
-  MATCHING: {
-    titleSuffix: 'CÂU HỎI GHÉP ĐÔI CỘT A – CỘT B',
-    instruction: 'Thí sinh ghép mỗi nội dung ở Cột A với một đáp án tương ứng ở Cột B sao cho đúng.',
-  },
-  GROUP_PASSAGE: {
-    titleSuffix: 'CÂU HỎI ĐỌC HIỂU / ĐỤC LỖ THEO NGỮ CẢNH',
-    instruction: 'Đọc đoạn văn / tình huống chung và chọn phương án đúng cho từng câu hỏi.',
-  },
-  ESSAY: {
-    titleSuffix: 'CÂU HỎI TỰ LUẬN TRÌNH BÀY LỜI GIẢI',
-    instruction: 'Thí sinh trình bày chi tiết lập luận và các bước giải trên giấy thi.',
-  },
-};
-
 const isAutoDefaultSectionTitle = (title: string): boolean =>
-  /^PHẦN\s+[IVX0-9]+\s*:\s*(?:CÂU HỎI MỚI|CÂU TRẮC NGHIỆM|TRẮC NGHIỆM|CÂU HỎI ĐÚNG|CÂU HỎI TỔ HỢP|CÂU HỎI GHÉP ĐÔI|CÂU HỎI ĐỌC HIỂU|CÂU HỎI TỰ LUẬN|BÀI ĐỌC|GHÉP ĐÔI)/i.test(
+  /^(?:PHẦN|PART)\s+[IVX0-9]+\s*:\s*(?:CÂU HỎI MỚI|CÂU TRẮC NGHIỆM|PHẦN |TRẮC NGHIỆM|CÂU HỎI ĐÚNG|ĐÁNH GIÁ ĐÚNG|ĐÚNG \/ SAI|CÂU HỎI TỔ HỢP|PHÂN TÍCH NHIỀU|CÂU HỎI GHÉP ĐÔI|GHÉP ĐÔI|CÂU HỎI ĐỌC HIỂU|BÀI ĐỌC|ĐỌC ĐIỀN|ĐỌC HIỂU|ĐỤC LỖ|CÂU HỎI TỰ LUẬN|TỰ LUẬN|ĐIỀN KHUYẾT)/i.test(
+    (title || '').trim()
+  ) ||
+  /^(?:PHẦN\s+(?:TRẮC NGHIỆM|ĐÁNH GIÁ|ĐÚNG|PHÂN TÍCH|GHÉP ĐÔI|ĐỌC|ĐỤC LỖ|BÀI ĐỌC|TỰ LUẬN|CÂU TRẮC NGHIỆM))/i.test(
     (title || '').trim()
   );
 
@@ -85,17 +66,24 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
   const [sections, setSections] = useState<ExamSection[]>(blueprint.sections || []);
   const [examTitle, setExamTitle] = useState(blueprint.title || 'Đề thi Đa phần Chuẩn hóa');
   const [duration, setDuration] = useState(blueprint.durationMinutes || 60);
+  const [examStandard, setExamStandard] = useState<ExamStandardMode>(blueprint.examStandard || 'UNIVERSITY_ABCD');
+  const [partNumberingMode, setPartNumberingMode] = useState<PartNumberingMode>(blueprint.partNumberingMode || 'restart');
+  const [includeOmrDefault, setIncludeOmrDefault] = useState<boolean>(
+    blueprint.includeOmrDefault !== undefined ? blueprint.includeOmrDefault : blueprint.examStandard !== 'GENERAL_PAPER'
+  );
   const [inlineError, setInlineError] = useState<string | null>(null);
   const [selectedPresetId, setSelectedPresetId] = useState<string | null>(null);
 
-  const inferMatchingPresetId = (secs: ExamSection[]): string | null => {
+  const inferMatchingPresetId = (secs: ExamSection[], std?: ExamStandardMode): string | null => {
     const matched = EXAM_PRESETS.find(
       (p) =>
+        (!std || p.examStandard === std) &&
         p.sections.length === secs.length &&
         p.sections.every(
           (ps, idx) =>
             ps.questionType === secs[idx]?.questionType &&
-            ps.totalQuestions === secs[idx]?.totalQuestions
+            ps.totalQuestions === secs[idx]?.totalQuestions &&
+            (!ps.answerMode || !secs[idx]?.answerMode || ps.answerMode === secs[idx]?.answerMode)
         )
     );
     return matched?.id || null;
@@ -104,11 +92,17 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       const initialSecs = blueprint.sections || [];
+      const initialStd = blueprint.examStandard || 'UNIVERSITY_ABCD';
       setSections(initialSecs);
       setExamTitle(blueprint.title || 'Đề thi Đa phần Chuẩn hóa');
       setDuration(blueprint.durationMinutes || 60);
+      setExamStandard(initialStd);
+      setPartNumberingMode(blueprint.partNumberingMode || 'restart');
+      setIncludeOmrDefault(
+        blueprint.includeOmrDefault !== undefined ? blueprint.includeOmrDefault : initialStd !== 'GENERAL_PAPER'
+      );
       setInlineError(null);
-      setSelectedPresetId(inferMatchingPresetId(initialSecs));
+      setSelectedPresetId(inferMatchingPresetId(initialSecs, initialStd));
     }
   }, [isOpen, blueprint]);
 
@@ -122,6 +116,17 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
   const isScoreBalanced = Math.abs(totalScore - 10) < 0.01;
   const activeDefaultRatio = blueprint.defaultBloomRatio || defaultBloomRatio;
   const aggregateBloom = computeAggregateBlueprintBloom(sections, activeDefaultRatio);
+
+  const omrQuestionCount = sections.reduce((sum, s) => {
+    const m = resolveSectionAnswerMode(s, examStandard);
+    return m === 'MCQ_OMR' || m === 'OMR_2025' ? sum + (s.totalQuestions || 0) : sum;
+  }, 0);
+  const writtenQuestionCount = Math.max(0, totalQuestions - omrQuestionCount);
+  const omrTotalScore = sections.reduce((sum, s) => {
+    const m = resolveSectionAnswerMode(s, examStandard);
+    return m === 'MCQ_OMR' || m === 'OMR_2025' ? sum + (s.totalQuestions || 0) * (s.scorePerQuestion || 0) : sum;
+  }, 0);
+  const writtenTotalScore = Math.max(0, totalScore - omrTotalScore);
 
   const getQuestionTypeIcon = (type: QuestionType) => {
     switch (type) {
@@ -153,18 +158,51 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
       questions: [],
     }));
     setSections(newSecs);
+    setExamStandard(preset.examStandard);
+    setIncludeOmrDefault(
+      preset.includeOmrDefault !== undefined ? preset.includeOmrDefault : preset.examStandard !== 'GENERAL_PAPER'
+    );
     setSelectedPresetId(presetId);
     setInlineError(null);
   };
 
+  const handleChangeExamStandard = (nextStd: ExamStandardMode) => {
+    setExamStandard(nextStd);
+    setIncludeOmrDefault(nextStd !== 'GENERAL_PAPER');
+    setSelectedPresetId(null);
+    setSections((prev) =>
+      prev.map((sec, idx) => {
+        const roman = ROMAN_NUMERALS[idx] || String(idx + 1);
+        if (sec.questionType === 'TRUE_FALSE_GROUP' || sec.questionType === 'SHORT_ANSWER') {
+          const nextMode: AnswerMode =
+            nextStd === 'THPT_2025' ? 'OMR_2025' : nextStd === 'GENERAL_PAPER' ? 'WRITTEN' : sec.answerMode || 'WRITTEN';
+          const autoText = getDefaultSectionTitleAndInstruction(sec.questionType, nextMode, sec.clozeMode);
+          return {
+            ...sec,
+            answerMode: nextMode,
+            ...(isAutoDefaultSectionTitle(sec.title)
+              ? { title: `PHẦN ${roman}: ${autoText.title}`, instruction: autoText.instruction }
+              : {}),
+          };
+        }
+        return sec;
+      })
+    );
+  };
+
   const handleAddSection = () => {
     const nextOrder = sections.length + 1;
+    const roman = ROMAN_NUMERALS[nextOrder - 1] || String(nextOrder);
+    const defaultMode: AnswerMode = examStandard === 'GENERAL_PAPER' ? 'WRITTEN' : 'MCQ_OMR';
+    const defaultType: QuestionType = defaultMode === 'WRITTEN' ? 'SHORT_ANSWER' : 'SINGLE_CHOICE';
+    const autoText = getDefaultSectionTitleAndInstruction(defaultType, defaultMode);
     const newSec: ExamSection = {
       id: `sec-${Date.now()}-${nextOrder}`,
       order: nextOrder,
-      title: `PHẦN ${nextOrder}: CÂU HỎI MỚI`,
-      instruction: 'Thí sinh hoàn thành các câu hỏi trong phần này.',
-      questionType: 'SINGLE_CHOICE',
+      title: `PHẦN ${roman}: ${autoText.title}`,
+      instruction: autoText.instruction,
+      questionType: defaultType,
+      answerMode: defaultMode,
       scorePerQuestion: 0.25,
       totalQuestions: 10,
       questions: [],
@@ -230,13 +268,20 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
   };
 
   const handleSave = () => {
+    const normalizedSecs = sections.map((sec) => ({
+      ...sec,
+      answerMode: resolveSectionAnswerMode(sec, examStandard),
+    }));
     onSaveBlueprint({
       ...blueprint,
       title: examTitle,
       durationMinutes: duration,
       totalScore: Number(totalScore.toFixed(2)),
       isCustom: true,
-      sections,
+      examStandard,
+      partNumberingMode,
+      includeOmrDefault,
+      sections: normalizedSecs,
     });
     onClose();
   };
@@ -347,6 +392,91 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
             </div>
           </div>
 
+          {/* Standard & Numbering Mode Config Bar */}
+          <div className="p-3.5 rounded-xl bg-teal-50/40 border border-teal-200/80 space-y-2.5">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+              <div className="lg:col-span-2 space-y-1.5">
+                <span className="text-[11px] font-bold text-slate-700 block">
+                  Chuẩn đề thi &amp; Quy cách Phiếu OMR:
+                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                  {[
+                    {
+                      id: 'UNIVERSITY_ABCD' as ExamStandardMode,
+                      tid: 'aigen-blueprint-standard-university-btn',
+                      title: 'OMR A–D + Tự luận tách phần',
+                      sub: 'ĐH / Phổ thông • OMR 100% A–D',
+                    },
+                    {
+                      id: 'THPT_2025' as ExamStandardMode,
+                      tid: 'aigen-blueprint-standard-thpt2025-btn',
+                      title: 'Bộ GD&ĐT 2025 (THPT)',
+                      sub: 'OMR ABCD + Đ/S + Số 4 ký tự',
+                    },
+                    {
+                      id: 'GENERAL_PAPER' as ExamStandardMode,
+                      tid: 'aigen-blueprint-standard-paper-btn',
+                      title: 'Tiểu học / THCS (Làm giấy)',
+                      sub: 'Làm trên đề • Mặc định tắt OMR',
+                    },
+                  ].map((stdOpt) => {
+                    const active = examStandard === stdOpt.id;
+                    return (
+                      <button
+                        key={stdOpt.id}
+                        data-testid={stdOpt.tid}
+                        type="button"
+                        onClick={() => handleChangeExamStandard(stdOpt.id)}
+                        className={`px-2.5 py-2 rounded-lg border text-left transition-all cursor-pointer ${
+                          active
+                            ? 'bg-white border-[#008689] text-[#006d70] ring-1 ring-[#008689]/30 shadow-2xs'
+                            : 'bg-white/70 border-slate-200 text-slate-600 hover:border-[#008689]/50'
+                        }`}
+                      >
+                        <div className="text-[11px] font-bold leading-tight">{stdOpt.title}</div>
+                        <div className="text-[10px] text-slate-500 mt-0.5">{stdOpt.sub}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <span className="text-[11px] font-bold text-slate-700 block">
+                  Đánh số câu khi tách Phần II (Tự luận):
+                </span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    data-testid="aigen-blueprint-numbering-restart-btn"
+                    type="button"
+                    onClick={() => setPartNumberingMode('restart')}
+                    className={`px-2.5 py-2 rounded-lg border text-left transition-all cursor-pointer ${
+                      partNumberingMode === 'restart'
+                        ? 'bg-white border-[#008689] text-[#006d70] ring-1 ring-[#008689]/30 shadow-2xs'
+                        : 'bg-white/70 border-slate-200 text-slate-600 hover:border-[#008689]/50'
+                    }`}
+                  >
+                    <div className="text-[11px] font-bold">Từ Câu 1</div>
+                    <div className="text-[10px] text-slate-500">Khớp 1–1 OMR</div>
+                  </button>
+                  <button
+                    data-testid="aigen-blueprint-numbering-continuous-btn"
+                    type="button"
+                    onClick={() => setPartNumberingMode('continuous')}
+                    className={`px-2.5 py-2 rounded-lg border text-left transition-all cursor-pointer ${
+                      partNumberingMode === 'continuous'
+                        ? 'bg-white border-[#008689] text-[#006d70] ring-1 ring-[#008689]/30 shadow-2xs'
+                        : 'bg-white/70 border-slate-200 text-slate-600 hover:border-[#008689]/50'
+                    }`}
+                  >
+                    <div className="text-[11px] font-bold">Nối tiếp</div>
+                    <div className="text-[10px] text-slate-500">Câu 1 → Cuối đề</div>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
           {/* Exam Info Row */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="sm:col-span-2">
@@ -397,6 +527,9 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
 
             {sections.map((sec, idx) => {
               const typeMeta = QUESTION_TYPES_CATALOG.find((c) => c.type === sec.questionType);
+              const supportedModes = getSupportedModesForType(sec.questionType);
+              const currentMode = resolveSectionAnswerMode(sec, examStandard);
+              const modeMeta = getAnswerModeMeta(currentMode);
               return (
                 <div
                   key={sec.id}
@@ -464,14 +597,31 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
                           onChange={(e) => {
                             const nextType = e.target.value as QuestionType;
                             const roman = ROMAN_NUMERALS[idx] || String(idx + 1);
-                            const meta = DEFAULT_SECTION_LABEL_BY_TYPE[nextType];
+                            const nextCatalog = QUESTION_TYPES_CATALOG.find((c) => c.type === nextType);
+                            const nextSupported = nextCatalog?.supportedAnswerModes || ['MCQ_OMR'];
+                            let nextMode: AnswerMode = nextCatalog?.defaultAnswerMode || 'MCQ_OMR';
+                            if (nextType === 'ESSAY') nextMode = 'WRITTEN';
+                            else if (nextType === 'SINGLE_CHOICE') nextMode = 'MCQ_OMR';
+                            else if (
+                              examStandard === 'THPT_2025' &&
+                              (nextType === 'TRUE_FALSE_GROUP' || nextType === 'SHORT_ANSWER')
+                            ) {
+                              nextMode = 'OMR_2025';
+                            } else if (examStandard === 'GENERAL_PAPER' && nextSupported.includes('WRITTEN')) {
+                              nextMode = 'WRITTEN';
+                            } else if (nextSupported.includes(currentMode)) {
+                              nextMode = currentMode;
+                            }
+                            const nextCloze = nextType === 'GROUP_PASSAGE' ? Boolean(sec.clozeMode) : false;
+                            const autoText = getDefaultSectionTitleAndInstruction(nextType, nextMode, nextCloze);
                             const updates: Partial<ExamSection> = {
                               questionType: nextType,
-                              clozeMode: nextType === 'GROUP_PASSAGE' ? Boolean(sec.clozeMode) : false,
+                              answerMode: nextMode,
+                              clozeMode: nextCloze,
                             };
-                            if (meta && (!sec.title?.trim() || isAutoDefaultSectionTitle(sec.title))) {
-                              updates.title = `PHẦN ${roman}: ${meta.titleSuffix}`;
-                              updates.instruction = meta.instruction;
+                            if (!sec.title?.trim() || isAutoDefaultSectionTitle(sec.title)) {
+                              updates.title = `PHẦN ${roman}: ${autoText.title}`;
+                              updates.instruction = autoText.instruction;
                             }
                             setSelectedPresetId(null);
                             handleUpdateSection(sec.id, updates);
@@ -528,6 +678,65 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
                         className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold focus:outline-none focus:border-[#008689]"
                       />
                     </div>
+                  </div>
+
+                  {/* Answer Format Toggle (MCQ_OMR A-D vs OMR_2025 vs WRITTEN) */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200/80 text-[11px]">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="font-semibold text-slate-600">Hình thức làm bài:</span>
+                      {supportedModes.map((mOpt) => {
+                        const isM = currentMode === mOpt;
+                        const labelText =
+                          mOpt === 'MCQ_OMR'
+                            ? 'Trắc nghiệm OMR (A–D)'
+                            : mOpt === 'OMR_2025'
+                            ? 'Tô máy Bộ GD 2025'
+                            : 'Tự luận / Điền giấy';
+                        const modeKey = mOpt === 'MCQ_OMR' ? 'mcq' : mOpt === 'OMR_2025' ? 'omr2025' : 'written';
+                        return (
+                          <button
+                            key={mOpt}
+                            data-testid={`aigen-blueprint-sec-mode-${modeKey}-${sec.id}-btn`}
+                            type="button"
+                            disabled={supportedModes.length === 1}
+                            onClick={() => {
+                              const roman = ROMAN_NUMERALS[idx] || String(idx + 1);
+                              const autoText = getDefaultSectionTitleAndInstruction(
+                                sec.questionType,
+                                mOpt,
+                                sec.clozeMode
+                              );
+                              setSelectedPresetId(null);
+                              handleUpdateSection(sec.id, {
+                                answerMode: mOpt,
+                                ...(isAutoDefaultSectionTitle(sec.title)
+                                  ? {
+                                      title: `PHẦN ${roman}: ${autoText.title}`,
+                                      instruction: autoText.instruction,
+                                    }
+                                  : {}),
+                              });
+                            }}
+                            className={`px-2 py-1 rounded-md border font-semibold transition-all ${
+                              supportedModes.length === 1 ? 'cursor-default' : 'cursor-pointer'
+                            } ${
+                              isM
+                                ? mOpt === 'WRITTEN'
+                                  ? 'bg-amber-100 text-amber-900 border-amber-300 shadow-2xs'
+                                  : mOpt === 'OMR_2025'
+                                  ? 'bg-emerald-100 text-emerald-900 border-emerald-300 shadow-2xs'
+                                  : 'bg-blue-100 text-blue-900 border-blue-300 shadow-2xs'
+                                : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
+                            }`}
+                          >
+                            {labelText}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${modeMeta.badgeClass}`}>
+                      {modeMeta.shortLabel}
+                    </span>
                   </div>
 
                   {/* Type Helper + Optional Cloze Mode */}
@@ -671,8 +880,10 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
               )}
             </div>
             <div>
-              <span className="text-slate-500">Số phần thi: </span>
-              <strong className="text-purple-700 text-sm">{sections.length} phần</strong>
+              <span className="text-slate-500">Phân tách xuất đề: </span>
+              <strong className="text-blue-700">TN OMR {omrQuestionCount}c ({omrTotalScore.toFixed(1)}đ)</strong>
+              <span className="text-slate-400 mx-1">/</span>
+              <strong className="text-amber-700">TL-Giấy {writtenQuestionCount}c ({writtenTotalScore.toFixed(1)}đ)</strong>
             </div>
             <div className="text-[11px] text-slate-600 bg-white px-2.5 py-1 rounded-lg border border-slate-200 font-mono">
               Bloom thực tế toàn đề:{' '}

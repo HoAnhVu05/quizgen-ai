@@ -13,6 +13,7 @@ import {
   HelpCircle,
 } from 'lucide-react';
 import { Question, BloomLevel } from '../../types';
+import { resolveQuestionAnswerMode } from '../../utils/examPartitionUtils';
 import { resolveImageUrl } from '../../services/apiClient';
 import MathRenderer from '../MathRenderer';
 
@@ -193,7 +194,48 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
             <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block">
               Nội Dung Đáp Án &amp; Phương Án
             </span>
-            {question.statements && question.statements.length > 0 ? (
+            {(() => {
+              const qMode = resolveQuestionAnswerMode(question);
+              const qType = question.questionType || 'SINGLE_CHOICE';
+              if (qMode === 'MCQ_OMR') {
+                return (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {question.options.map((opt) => {
+                      const isCorrect =
+                        qType === 'MULTIPLE_RESPONSE' && question.correctAnswerIds?.length
+                          ? question.correctAnswerIds.includes(opt.id)
+                          : opt.id === question.correctAnswerId;
+                      return (
+                        <div
+                          key={opt.id}
+                          className={`p-3 rounded-2xl border transition-all flex items-start gap-3 ${
+                            isCorrect
+                              ? 'bg-emerald-50/80 border-emerald-300 ring-1 ring-emerald-300'
+                              : 'bg-white border-slate-200'
+                          }`}
+                        >
+                          <div
+                            className={`w-6 h-6 rounded-lg font-bold text-xs flex items-center justify-center shrink-0 ${
+                              isCorrect
+                                ? 'bg-emerald-600 text-white'
+                                : 'bg-slate-100 text-slate-700'
+                            }`}
+                          >
+                            {opt.label}
+                          </div>
+                          <div className="text-xs text-slate-800 leading-relaxed flex-1">
+                            <MathRenderer content={opt.text} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              }
+              return null;
+            })()}
+            {resolveQuestionAnswerMode(question) !== 'MCQ_OMR' && (
+              question.statements && question.statements.length > 0 ? (
               <div className="space-y-1.5">
                 {question.statements.map((s, idx) => (
                   <div key={s.id || idx} className={`p-2.5 rounded-xl border text-xs flex items-center justify-between gap-2 ${s.isCorrect ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-rose-50/40 border-rose-200 text-slate-700'}`}>
@@ -236,45 +278,10 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
                 )}
               </div>
             ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {question.options.map((opt) => {
-                const isCorrect =
-                  question.questionType === 'MULTIPLE_RESPONSE' && question.correctAnswerIds?.length
-                    ? question.correctAnswerIds.includes(opt.id)
-                    : opt.id === question.correctAnswerId;
-                return (
-                  <div
-                    key={opt.id}
-                    className={`p-3 rounded-2xl border transition-all flex items-start gap-3 ${
-                      isCorrect
-                        ? 'bg-emerald-50/80 border-emerald-300 ring-1 ring-emerald-300'
-                        : 'bg-white border-slate-200'
-                    }`}
-                  >
-                    <div
-                      className={`w-6 h-6 rounded-lg font-bold text-xs flex items-center justify-center shrink-0 ${
-                        isCorrect
-                          ? 'bg-emerald-600 text-white'
-                          : 'bg-slate-100 text-slate-700'
-                      }`}
-                    >
-                      {opt.label}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className={`text-xs font-medium leading-relaxed ${isCorrect ? 'text-emerald-950 font-bold' : 'text-slate-800'}`}>
-                        <MathRenderer content={opt.text} inline />
-                      </div>
-                      {isCorrect && (
-                        <div className="flex items-center gap-1 text-[11px] font-bold text-emerald-700 mt-1">
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>Đáp án chính xác</span>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-800">
+                Đáp án: <MathRenderer content={String(question.shortAnswer || question.sampleAnswer || 'Xem hướng dẫn chấm')} inline />
+              </div>
+            )
             )}
           </div>
 

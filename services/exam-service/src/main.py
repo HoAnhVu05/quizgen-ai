@@ -1158,6 +1158,8 @@ def export_qti(req: ExportQtiRequest, db: Session = Depends(get_db)):
     if not questions:
         raise HTTPException(status_code=400, detail="Danh sách câu hỏi không được rỗng.")
 
+    exam_standard = (req.config or {}).get("examStandard") or (req.config or {}).get("exam_standard")
+    part_numbering_mode = (req.config or {}).get("partNumberingMode") or (req.config or {}).get("part_numbering_mode") or "restart"
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     qti_format = (req.format or "zip").lower()
 
@@ -1222,6 +1224,8 @@ def unified_export(
     include_explanation = req.get_include_explanation()
     include_omr = req.get_include_omr_sheet()
 
+    exam_standard = (req.config or {}).get("examStandard") or (req.config or {}).get("exam_standard")
+    part_numbering_mode = (req.config or {}).get("partNumberingMode") or (req.config or {}).get("part_numbering_mode") or "restart"
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 
     if export_fmt in ("zip", "bundle"):
@@ -1258,7 +1262,9 @@ def unified_export(
             duration_minutes=duration_minutes,
             include_answer_key=include_answer_key,
             include_explanation=include_explanation,
-            include_omr_sheet=include_omr
+            include_omr_sheet=include_omr,
+            exam_standard=exam_standard,
+            part_numbering_mode=part_numbering_mode,
         )
         filename = f"De_Thi_{exam_code}_{timestamp}.pdf"
         return Response(
@@ -1296,7 +1302,9 @@ def unified_export(
             duration_minutes=duration_minutes,
             include_answer_key=include_answer_key,
             include_explanation=include_explanation,
-            include_omr_sheet=include_omr
+            include_omr_sheet=include_omr,
+            exam_standard=exam_standard,
+            part_numbering_mode=part_numbering_mode,
         )
         filename = f"De_Thi_{exam_code}_{timestamp}.docx"
         return Response(
@@ -1658,6 +1666,8 @@ def download_saved_exam(
     if not questions:
         raise HTTPException(status_code=400, detail="Không tìm thấy câu hỏi thuộc gói đề thi này.")
 
+    exam_standard = (req.config or {}).get("examStandard") or (req.config or {}).get("exam_standard")
+    part_numbering_mode = (req.config or {}).get("partNumberingMode") or (req.config or {}).get("part_numbering_mode") or "restart"
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     export_fmt = format.lower()
     exam_code = (exam.exam_codes[0] if exam.exam_codes else "101")

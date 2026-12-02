@@ -22,6 +22,9 @@ from .blueprint_helpers import (
     resolve_image_layout,
     resolve_image_offset,
     clean_latex_to_text,
+    resolve_answer_mode,
+    partition_exam_questions,
+    get_part_aware_question_number,
 )
 
 class WordExamExporter:
@@ -479,7 +482,9 @@ class WordExamExporter:
         duration_minutes: int = 60,
         include_answer_key: bool = True,
         include_explanation: bool = False,
-        include_omr_sheet: bool = True
+        include_omr_sheet: bool = True,
+        exam_standard: Optional[str] = None,
+        part_numbering_mode: str = "restart",
     ) -> bytes:
         doc = Document()
 
@@ -527,16 +532,49 @@ class WordExamExporter:
         p_div = doc.add_paragraph("_______________________________________________________________________________")
         p_div.alignment = WD_ALIGN_PARAGRAPH.CENTER
 
+        # Phân tách dứt khoát Phần I (OMR) & Phần II (Tự luận/Giấy)
+        omr_qs, written_qs, ordered_qs, has_mixed_parts, has_omr_2025 = partition_exam_questions(questions, exam_standard)
+        omr_count = len(omr_qs)
+
         # Danh sách câu hỏi
         answer_keys = []
         last_passage_id = None
         last_section_title = None
-        for idx, q in enumerate(questions, 1):
+        printed_part_i = False
+        printed_part_ii = False
+
+        for idx, q in enumerate(ordered_qs, 1):
+            q_type = get_question_type(q)
+            q_mode = resolve_answer_mode(q, exam_standard)
+            is_written = q_mode == "WRITTEN"
+            display_num = get_part_aware_question_number(idx, omr_count, is_written, part_numbering_mode)
+
+            if has_mixed_parts and not is_written and not printed_part_i:
+                printed_part_i = True
+                p_part = doc.add_paragraph()
+                p_part.paragraph_format.space_before = Pt(12)
+                p_part.paragraph_format.space_after = Pt(4)
+                r_part = p_part.add_run(
+                    f"PHẦN I: TRẮC NGHIỆM KHÁCH QUAN ({'CHUẨN BỘ GD&ĐT 2025' if has_omr_2025 else 'TÔ PHIẾU OMR A–B–C–D'})"
+                )
+                r_part.bold = True
+                r_part.font.size = Pt(12)
+                last_section_title = None
+            elif has_mixed_parts and is_written and not printed_part_ii:
+                printed_part_ii = True
+                p_part = doc.add_paragraph()
+                p_part.paragraph_format.space_before = Pt(14)
+                p_part.paragraph_format.space_after = Pt(4)
+                r_part = p_part.add_run("PHẦN II: TỰ LUẬN & LÀM BÀI TRỰC TIẾP TRÊN GIẤY")
+                r_part.bold = True
+                r_part.font.size = Pt(12)
+                last_section_title = None
+
             sec_title = resolve_section_title(q)
             if sec_title and sec_title != last_section_title:
                 last_section_title = sec_title
                 p_sec = doc.add_paragraph()
-                p_sec.paragraph_format.space_before = Pt(12)
+                p_sec.paragraph_format.space_before = Pt(10)
                 p_sec.paragraph_format.space_after = Pt(4)
                 r_sec = p_sec.add_run(sec_title.upper())
                 r_sec.bold = True
@@ -552,7 +590,7 @@ class WordExamExporter:
                     p_pas.paragraph_format.space_before = Pt(10)
                     p_pas.paragraph_format.space_after = Pt(4)
                     p_pas.paragraph_format.left_indent = Inches(0.2)
-                    r_pas_h = p_pas.add_run(f"BÀI ĐỌC / TÌNH HUỐNG DÙNG CHUNG: {passage_data.get('title', '')}\n")
+                    r_pas_h = p_pas.add_run(f"BÀI ĐỌC / TÌNH HUỐNG DÙNG CHUNG: {clean_latex_to_text(str(passage_data.get('title', '')))}\n")
                     r_pas_h.bold = True
                     r_pas_h.font.size = Pt(10.5)
                     r_pas_c = p_pas.add_run(clean_latex_to_text(passage_data.get("content", "")))
@@ -563,7 +601,7 @@ class WordExamExporter:
             p_q.paragraph_format.space_before = Pt(8)
             p_q.paragraph_format.space_after = Pt(4)
             
-            r_num = p_q.add_run(f"Câu {idx}: ")
+            r_num = p_q.add_run(f"Câu {display_num}: ")
             r_num.bold = True
             raw_q_text = q.get("question") or q.get("question_text") or ""
             q_text = clean_latex_to_text(raw_q_text)
@@ -572,8 +610,7 @@ class WordExamExporter:
             # Tự động chèn hình vẽ sơ đồ vào ngay dưới nội dung câu hỏi
             cls._insert_question_diagram(doc, q)
 
-            # 2. Xử lý đủ 7 dạng câu hỏi chuẩn Quốc gia & Quốc tế
-            q_type = get_question_type(q)
+            # 2. Xử lý đồng bộ theo (QuestionType × AnswerMode)
             statements = q.get("statements") or []
             options = q.get("options", [])
 
@@ -584,13 +621,11 @@ class WordExamExporter:
                     p_stmt.paragraph_format.space_after = Pt(2)
                     s_label = stmt.get("label", "")
                     s_text = clean_latex_to_text(str(stmt.get("text", "")))
-                    p_stmt.add_run(f"{s_label}) [ Đ / S ]  {s_text}")
-            elif q_type == "SHORT_ANSWER":
-                p_sa = doc.add_paragraph()
-                p_sa.paragraph_format.left_indent = Inches(0.3)
-                p_sa.paragraph_format.space_after = Pt(4)
-                p_sa.add_run("Đáp án: ____________________________________________")
-            elif q_type == "MATCHING":
+                    if q_mode == "WRITTEN":
+                        p_stmt.add_run(f"{s_label}) {s_text}     [  ] Đúng   [  ] Sai")
+                    else:
+                        p_stmt.add_run(f"{s_label}) [ Đ / S ]  {s_text}")
+            if q_type == "MATCHING":
                 left_lines, right_lines, _ = extract_matching_display(q)
                 m_table = doc.add_table(rows=max(len(left_lines), len(right_lines), 1) + 1, cols=3)
                 m_table.alignment = WD_TABLE_ALIGNMENT.CENTER
@@ -607,13 +642,26 @@ class WordExamExporter:
                 for row in m_table.rows:
                     for c_i, w_in in enumerate(col_widths):
                         row.cells[c_i].width = w_in
-            elif q_type == "ESSAY":
+                if q_mode == "WRITTEN" and left_lines:
+                    p_m_ans = doc.add_paragraph()
+                    p_m_ans.paragraph_format.left_indent = Inches(0.3)
+                    p_m_ans.add_run("Ghi cặp ghép: " + "  ;  ".join([f"{m_i + 1} - ____" for m_i in range(len(left_lines))]))
+
+            if (q_type in ("SHORT_ANSWER", "GROUP_PASSAGE")) and q_mode != "MCQ_OMR":
+                p_sa = doc.add_paragraph()
+                p_sa.paragraph_format.left_indent = Inches(0.3)
+                p_sa.paragraph_format.space_after = Pt(4)
+                if q_mode == "OMR_2025":
+                    p_sa.add_run("Điền kết quả số (tối đa 4 ký tự): [___][___][___][___]")
+                else:
+                    p_sa.add_run("Đáp án / Trả lời: ____________________________________________")
+            elif q_type == "ESSAY" or (q_type == "MULTIPLE_RESPONSE" and q_mode == "WRITTEN"):
                 for _ in range(4):
                     p_line = doc.add_paragraph()
                     p_line.paragraph_format.left_indent = Inches(0.25)
                     p_line.paragraph_format.space_after = Pt(2)
                     p_line.add_run(".................................................................................................................................")
-            else:
+            elif q_mode == "MCQ_OMR":
                 for opt in options:
                     p_opt = doc.add_paragraph()
                     p_opt.paragraph_format.left_indent = Inches(0.3)
@@ -621,10 +669,11 @@ class WordExamExporter:
                     opt_text = clean_latex_to_text(str(opt.get('text', '')))
                     p_opt.add_run(f"{opt.get('label')}. {opt_text}")
 
-            correct_label, full_exp = resolve_answer_key_and_explanation(q)
+            correct_label, full_exp = resolve_answer_key_and_explanation(q, exam_standard)
 
             answer_keys.append({
-                "idx": idx,
+                "idx": display_num,
+                "part_prefix": "TL-" if (has_mixed_parts and is_written and part_numbering_mode == "restart") else "",
                 "label": correct_label,
                 "explanation": full_exp
             })
@@ -650,7 +699,7 @@ class WordExamExporter:
                 col_idx = i % 5
                 if col_idx == 0:
                     row_cells = ans_table.add_row().cells
-                row_cells[col_idx].text = f"Câu {item['idx']}: {item['label']}"
+                row_cells[col_idx].text = f"{item.get('part_prefix', '')}Câu {item['idx']}: {item['label']}"
 
             # Phần giải thích chi tiết nếu có yêu cầu
             if include_explanation:
@@ -663,15 +712,19 @@ class WordExamExporter:
                 for item in answer_keys:
                     if item.get("explanation"):
                         p_item_exp = doc.add_paragraph()
-                        r_item_title = p_item_exp.add_run(f"Câu {item['idx']} (Đáp án {item['label']}): ")
+                        r_item_title = p_item_exp.add_run(f"{item.get('part_prefix', '')}Câu {item['idx']} (Đáp án {item['label']}): ")
                         r_item_title.bold = True
                         exp_text = clean_latex_to_text(str(item["explanation"]))
                         p_item_exp.add_run(exp_text)
 
-        # Phiếu trả lời OMR (chỉ dành cho câu trắc nghiệm/điền đáp án; tách riêng phần Tự luận, ẩn nếu đề 100% Tự luận)
-        if include_omr_sheet and has_machine_scorable_omr(questions):
-            essay_nums = [idx for idx, q in enumerate(questions, 1) if get_question_type(q) == "ESSAY"]
-            if has_multipart_omr_types(questions):
+        # Phiếu trả lời OMR (chỉ dành cho câu OMR; tách riêng phần Tự luận / Điền giấy)
+        if include_omr_sheet and has_machine_scorable_omr(ordered_qs, exam_standard):
+            written_nums = [
+                get_part_aware_question_number(idx, omr_count, True, part_numbering_mode)
+                for idx, q in enumerate(ordered_qs, 1)
+                if resolve_answer_mode(q, exam_standard) == "WRITTEN"
+            ]
+            if has_multipart_omr_types(ordered_qs, exam_standard):
                 doc.add_page_break()
                 p_omr_h = doc.add_paragraph()
                 p_omr_h.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -681,24 +734,23 @@ class WordExamExporter:
 
                 p_meta = doc.add_paragraph()
                 p_meta.add_run(f"Đơn vị: {university} | Khoa: {faculty} | Môn: {subject}\nHọ tên thí sinh: .............................................  SBD: [ ][ ][ ][ ][ ][ ]")
-                if essay_nums:
+                if written_nums:
                     p_note = doc.add_paragraph()
-                    r_note = p_note.add_run(f"Lưu ý đề thi kết hợp: Phần Tự luận ({', '.join([f'Câu {n}' for n in essay_nums])}) làm trực tiếp trên giấy thi viết riêng, không tô trên phiếu OMR này.")
+                    r_note = p_note.add_run(f"Lưu ý đề thi kết hợp: Phần II Tự luận / Làm giấy ({', '.join([f'Câu {n}' for n in written_nums])}) làm trực tiếp trên giấy đề/giấy thi, không tô trên phiếu OMR này.")
                     r_note.italic = True
 
-                for idx, q in enumerate(questions, 1):
+                for idx, q in enumerate(ordered_qs, 1):
                     q_type = get_question_type(q)
-                    if q_type == "ESSAY":
+                    q_mode = resolve_answer_mode(q, exam_standard)
+                    if q_mode == "WRITTEN":
                         continue
                     p_row = doc.add_paragraph()
                     p_row.paragraph_format.space_before = Pt(2)
                     p_row.paragraph_format.space_after = Pt(2)
-                    if q_type == "TRUE_FALSE_GROUP" or q.get("statements"):
+                    if q_mode == "OMR_2025" and (q_type == "TRUE_FALSE_GROUP" or q.get("statements")):
                         p_row.add_run(f"Câu {idx:02d} (Đúng/Sai):   a) [Đ] [S]     b) [Đ] [S]     c) [Đ] [S]     d) [Đ] [S]")
-                    elif q_type == "SHORT_ANSWER":
-                        p_row.add_run(f"Câu {idx:02d} (Trả lời ngắn):   [  ] [  ] [  ] [  ]   (Ký tự: -, ,, 0..9 hoặc đáp án ngắn)")
-                    elif q_type == "MATCHING":
-                        p_row.add_run(f"Câu {idx:02d} (Ghép đôi):   1: [A][B][C][D]   2: [A][B][C][D]   3: [A][B][C][D]   4: [A][B][C][D]")
+                    elif q_mode == "OMR_2025" and q_type == "SHORT_ANSWER":
+                        p_row.add_run(f"Câu {idx:02d} (Điền số 2025):   [  ] [  ] [  ] [  ]   (Chỉ tô số: -, ,, 0..9)")
                     else:
                         p_row.add_run(f"Câu {idx:02d}:   ( A )   ( B )   ( C )   ( D )")
             else:
@@ -710,9 +762,9 @@ class WordExamExporter:
                     exam_code=exam_code,
                     is_new_page=True
                 )
-                if essay_nums:
+                if written_nums:
                     p_note = doc.add_paragraph()
-                    r_note = p_note.add_run(f"Lưu ý đề thi kết hợp: Phần Tự luận ({', '.join([f'Câu {n}' for n in essay_nums])}) thí sinh làm trên giấy thi viết riêng.")
+                    r_note = p_note.add_run(f"Lưu ý đề thi kết hợp: Phần II Tự luận / Làm trên giấy ({', '.join([f'Câu {n}' for n in written_nums])}) thí sinh làm trực tiếp trên đề / giấy thi viết.")
                     r_note.italic = True
 
         # Ghi vào bộ nhớ buffer và trả về dạng byte stream

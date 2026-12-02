@@ -7646,6 +7646,112 @@
       "type": "button",
       "selector": "[data-testid=\"admin-quick-theme-card-national_day_2_9\"]",
       "file": "src/components/admin/QuickThemeModal.tsx"
+    },
+    "aigen-blueprint-standard-university-btn": {
+      "zone": "aigen.blueprint_modal",
+      "label": "Nút chọn chuẩn đề OMR A-B-C-D và Tự luận tách phần",
+      "type": "button",
+      "selector": "[data-testid=\"aigen-blueprint-standard-university-btn\"]",
+      "file": "src/components/aigen/ExamBlueprintModal.tsx"
+    },
+    "aigen-blueprint-standard-thpt2025-btn": {
+      "zone": "aigen.blueprint_modal",
+      "label": "Nút chọn chuẩn đề Bộ GD&ĐT 2025 THPT",
+      "type": "button",
+      "selector": "[data-testid=\"aigen-blueprint-standard-thpt2025-btn\"]",
+      "file": "src/components/aigen/ExamBlueprintModal.tsx"
+    },
+    "aigen-blueprint-standard-paper-btn": {
+      "zone": "aigen.blueprint_modal",
+      "label": "Nút chọn chuẩn đề Tiểu học và THCS làm trực tiếp trên giấy",
+      "type": "button",
+      "selector": "[data-testid=\"aigen-blueprint-standard-paper-btn\"]",
+      "file": "src/components/aigen/ExamBlueprintModal.tsx"
+    },
+    "aigen-blueprint-numbering-restart-btn": {
+      "zone": "aigen.blueprint_modal",
+      "label": "Nút chọn đánh số câu Phần II Tự luận bắt đầu lại từ Câu 1",
+      "type": "button",
+      "selector": "[data-testid=\"aigen-blueprint-numbering-restart-btn\"]",
+      "file": "src/components/aigen/ExamBlueprintModal.tsx"
+    },
+    "aigen-blueprint-numbering-continuous-btn": {
+      "zone": "aigen.blueprint_modal",
+      "label": "Nút chọn đánh số câu Phần II Tự luận nối tiếp liên tục theo Phần I",
+      "type": "button",
+      "selector": "[data-testid=\"aigen-blueprint-numbering-continuous-btn\"]",
+      "file": "src/components/aigen/ExamBlueprintModal.tsx"
+    },
+    "aigen-blueprint-sec-mode-btn": {
+      "zone": "aigen.blueprint_modal",
+      "label": "Nút chuyển hình thức làm bài (Trắc nghiệm OMR A-D, Bộ GD 2025, hoặc Tự luận làm giấy) cho từng phần thi",
+      "type": "dynamic_item",
+      "selector": "[data-testid^=\"aigen-blueprint-sec-mode-\"]",
+      "file": "src/components/aigen/ExamBlueprintModal.tsx"
+    },
+    "review-filter-part-all-btn": {
+      "zone": "review.main",
+      "label": "Tab hiển thị cả Phần I Trắc nghiệm OMR và Phần II Tự luận tại Bước 3",
+      "type": "button",
+      "selector": "[data-testid=\"review-filter-part-all-btn\"]",
+      "file": "src/components/ReviewWorkspaceScreen.tsx"
+    },
+    "review-filter-part-omr-btn": {
+      "zone": "review.main",
+      "label": "Tab chỉ lọc Phần I Trắc nghiệm tô phiếu OMR tại Bước 3",
+      "type": "button",
+      "selector": "[data-testid=\"review-filter-part-omr-btn\"]",
+      "file": "src/components/ReviewWorkspaceScreen.tsx"
+    },
+    "review-filter-part-written-btn": {
+      "zone": "review.main",
+      "label": "Tab chỉ lọc Phần II Tự luận và làm trên giấy tại Bước 3",
+      "type": "button",
+      "selector": "[data-testid=\"review-filter-part-written-btn\"]",
+      "file": "src/components/ReviewWorkspaceScreen.tsx"
+    },
+    "review-multitype-multi-sample-textarea": {
+      "zone": "review.main",
+      "label": "Ô nhập đáp án mẫu câu hỏi nhiều ý đúng chế độ Tự luận ở Bước 3",
+      "type": "textarea",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"review-multitype-multi-sample-textarea\"]",
+      "file": "src/components/review/MultiTypeReviewEditor.tsx"
+    },
+    "qbank-preview-scope-all-btn": {
+      "zone": "qbank.paper_preview",
+      "label": "Nút xem trước và xuất đầy đủ cả Phần I OMR và Phần II Tự luận",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-preview-scope-all-btn\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx"
+    },
+    "qbank-preview-scope-omr-btn": {
+      "zone": "qbank.paper_preview",
+      "label": "Nút xem trước và xuất riêng Phần I Trắc nghiệm OMR",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-preview-scope-omr-btn\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx"
+    },
+    "qbank-preview-scope-written-btn": {
+      "zone": "qbank.paper_preview",
+      "label": "Nút xem trước và xuất riêng Phần II Tự luận và Điền tay",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-preview-scope-written-btn\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx"
+    },
+    "qbank-preview-numbering-toggle-btn": {
+      "zone": "qbank.paper_preview",
+      "label": "Nút chuyển đổi cách đánh số câu Phần II (từ Câu 1 hoặc nối tiếp)",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-preview-numbering-toggle-btn\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx"
+    },
+    "qbank-preview-omr-toggle-btn": {
+      "zone": "qbank.paper_preview",
+      "label": "Nút bật hoặc tắt đính kèm Phiếu tô trắc nghiệm OMR khi xuất PDF",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-preview-omr-toggle-btn\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx"
     }
   }
 }

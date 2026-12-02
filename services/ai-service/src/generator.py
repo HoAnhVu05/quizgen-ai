@@ -343,6 +343,26 @@ class QuestionGenerator:
 
         raise ValueError("Không thể giải mã cấu trúc JSON câu hỏi từ phản hồi của mô hình AI.")
 
+    @staticmethod
+    def _resolve_section_answer_mode(
+        q_type: str,
+        explicit_mode: Optional[str],
+        exam_standard: Optional[str] = "UNIVERSITY_ABCD",
+    ) -> str:
+        mode = str(explicit_mode or "").strip().upper()
+        std = str(exam_standard or "UNIVERSITY_ABCD").strip().upper()
+        if q_type == "ESSAY":
+            return "WRITTEN"
+        if q_type == "SINGLE_CHOICE":
+            return "MCQ_OMR"
+        if mode in ("MCQ_OMR", "OMR_2025", "WRITTEN"):
+            return mode
+        if q_type in ("GROUP_PASSAGE", "MULTIPLE_RESPONSE"):
+            return "MCQ_OMR"
+        if q_type in ("TRUE_FALSE_GROUP", "SHORT_ANSWER"):
+            return "OMR_2025" if std == "THPT_2025" else "WRITTEN"
+        return "WRITTEN"
+
     def _generate_blueprint_fallback_section(
         self,
         q_type: str,
@@ -353,8 +373,11 @@ class QuestionGenerator:
         chunks: List[Dict[str, Any]],
         textbook_name: str,
         chapter_name: str,
-        cloze_mode: bool = False
+        cloze_mode: bool = False,
+        answer_mode: Optional[str] = None,
+        exam_standard: Optional[str] = "UNIVERSITY_ABCD",
     ) -> List[Dict[str, Any]]:
+        eff_mode = self._resolve_section_answer_mode(q_type, answer_mode, exam_standard)
         results = []
         snippets = []
         for c in chunks:
@@ -377,10 +400,11 @@ class QuestionGenerator:
                 s1 = snippets[(i * 4 + 1) % len(snippets)]
                 s2 = snippets[(i * 4 + 2) % len(snippets)]
                 s3 = snippets[(i * 4 + 3) % len(snippets)]
-                results.append({
+                tf_item: Dict[str, Any] = {
                     "id": f"q-bp-{int(time.time()*1000)%1000000}-{i+1}",
                     "question": f"Xét các nhận định chuyên môn liên quan đến nội dung '{chapter_name}': {base_s[:100]}...",
                     "questionType": "TRUE_FALSE_GROUP",
+                    "answerMode": eff_mode,
                     "bloomLevel": "Thông hiểu",
                     "statements": [
                         {"id": f"stmt-a-{i}", "label": "a", "text": f"Nhận định 1: {base_s[:120]}.", "isCorrect": True, "explanation": "Phù hợp với nội dung chuẩn của tài liệu."},
@@ -391,7 +415,16 @@ class QuestionGenerator:
                     "explanation": f"Tổng hợp đối soát 4 nhận định học thuật về {chapter_name}.",
                     "sectionId": sec_id,
                     "sectionTitle": sec_title
-                })
+                }
+                if eff_mode == "MCQ_OMR":
+                    tf_item["options"] = [
+                        {"id": "opt-a", "label": "A", "text": "a-Đ, b-S, c-Đ, d-S"},
+                        {"id": "opt-b", "label": "B", "text": "a-Đ, b-Đ, c-S, d-S"},
+                        {"id": "opt-c", "label": "C", "text": "a-S, b-Đ, c-Đ, d-S"},
+                        {"id": "opt-d", "label": "D", "text": "a-S, b-S, c-Đ, d-Đ"},
+                    ]
+                    tf_item["correctAnswerId"] = "opt-a"
+                results.append(tf_item)
         elif q_type == "GROUP_PASSAGE":
             if cloze_mode:
                 blanks_str = ", ".join([f"({idx+1}) ______" for idx in range(count)])
@@ -412,49 +445,81 @@ class QuestionGenerator:
                 p_data = {"id": f"pass-{sec_id}", "title": p_title, "content": p_content, "isCloze": False}
             for i in range(count):
                 focus_s = snippets[(i + 1) % len(snippets)]
-                q_stem = (
-                    f"Chọn phương án đúng nhất điền vào chỗ trống ({i+1}) trong đoạn văn trên:"
-                    if cloze_mode
-                    else f"Dựa vào đoạn văn bản trên, kết luận nào sau đây giải thích đúng nhất về '{focus_s[:60]}...'?"
-                )
-                results.append({
-                    "id": f"q-bp-{int(time.time()*1000)%1000000}-{i+1}",
-                    "question": q_stem,
-                    "questionType": "GROUP_PASSAGE",
-                    "passageData": p_data,
-                    "bloomLevel": "Vận dụng",
-                    "options": [
-                        {"id": "opt-a", "label": "A", "text": f"Phù hợp với cơ chế: {focus_s[:80]}."},
-                        {"id": "opt-b", "label": "B", "text": "Mâu thuẫn với nội dung được trình bày trong bài đọc."},
-                        {"id": "opt-c", "label": "C", "text": "Chỉ xảy ra khi loại trừ toàn bộ các yếu tố môi trường."},
-                        {"id": "opt-d", "label": "D", "text": "Không xác định được theo dữ liệu bài viết."}
-                    ],
-                    "correctAnswerId": "opt-a",
-                    "explanation": f"Căn cứ trực tiếp vào đoạn văn bản học liệu của phần {sec_title}.",
-                    "sectionId": sec_id,
-                    "sectionTitle": sec_title
-                })
+                if eff_mode == "WRITTEN":
+                    q_stem = (
+                        f"Điền từ/cụm từ phù hợp vào chỗ trống ({i+1}) trong đoạn văn trên:"
+                        if cloze_mode
+                        else f"Dựa vào bài đọc trên, hãy trả lời ngắn gọn về nội dung '{focus_s[:60]}...':"
+                    )
+                    results.append({
+                        "id": f"q-bp-{int(time.time()*1000)%1000000}-{i+1}",
+                        "question": q_stem,
+                        "questionType": "GROUP_PASSAGE",
+                        "answerMode": "WRITTEN",
+                        "passageData": p_data,
+                        "bloomLevel": "Vận dụng",
+                        "options": [],
+                        "shortAnswer": f"Đáp án điền chỗ trống ({i+1})",
+                        "sampleAnswer": f"Căn cứ nội dung '{focus_s[:80]}' trong đoạn văn.",
+                        "explanation": f"Căn cứ trực tiếp vào đoạn văn bản học liệu của phần {sec_title}.",
+                        "sectionId": sec_id,
+                        "sectionTitle": sec_title
+                    })
+                else:
+                    q_stem = (
+                        f"Chọn phương án đúng nhất điền vào chỗ trống ({i+1}) trong đoạn văn trên:"
+                        if cloze_mode
+                        else f"Dựa vào đoạn văn bản trên, kết luận nào sau đây giải thích đúng nhất về '{focus_s[:60]}...'?"
+                    )
+                    results.append({
+                        "id": f"q-bp-{int(time.time()*1000)%1000000}-{i+1}",
+                        "question": q_stem,
+                        "questionType": "GROUP_PASSAGE",
+                        "answerMode": "MCQ_OMR",
+                        "passageData": p_data,
+                        "bloomLevel": "Vận dụng",
+                        "options": [
+                            {"id": "opt-a", "label": "A", "text": f"Phù hợp với cơ chế: {focus_s[:80]}."},
+                            {"id": "opt-b", "label": "B", "text": "Mâu thuẫn với nội dung được trình bày trong bài đọc."},
+                            {"id": "opt-c", "label": "C", "text": "Chỉ xảy ra khi loại trừ toàn bộ các yếu tố môi trường."},
+                            {"id": "opt-d", "label": "D", "text": "Không xác định được theo dữ liệu bài viết."}
+                        ],
+                        "correctAnswerId": "opt-a",
+                        "explanation": f"Căn cứ trực tiếp vào đoạn văn bản học liệu của phần {sec_title}.",
+                        "sectionId": sec_id,
+                        "sectionTitle": sec_title
+                    })
         elif q_type == "MATCHING":
             for i in range(count):
                 s1 = snippets[(i * 4) % len(snippets)]
                 s2 = snippets[(i * 4 + 1) % len(snippets)]
                 s3 = snippets[(i * 4 + 2) % len(snippets)]
                 s4 = snippets[(i * 4 + 3) % len(snippets)]
-                results.append({
+                m_item: Dict[str, Any] = {
                     "id": f"q-bp-{int(time.time()*1000)%1000000}-{i+1}",
                     "question": f"Ghép mỗi khái niệm/thuật ngữ ở Cột A với nội dung tương ứng ở Cột B ({chapter_name}):",
                     "questionType": "MATCHING",
+                    "answerMode": eff_mode,
                     "bloomLevel": "Thông hiểu",
                     "matchingPairs": [
-                        {"id": f"pair-1-{i}", "leftText": f"Nội dung A1: {s1[:45]}", "rightText": f"Giải thích tương ứng B1 ({textbook_name})"},
-                        {"id": f"pair-2-{i}", "leftText": f"Nội dung A2: {s2[:45]}", "rightText": f"Giải thích tương ứng B2 ({textbook_name})"},
-                        {"id": f"pair-3-{i}", "leftText": f"Nội dung A3: {s3[:45]}", "rightText": f"Giải thích tương ứng B3 ({textbook_name})"},
-                        {"id": f"pair-4-{i}", "leftText": f"Nội dung A4: {s4[:45]}", "rightText": f"Giải thích tương ứng B4 ({textbook_name})"},
+                        {"id": f"pair-1-{i}", "leftText": f"Nội dung A1: {s1[:45]}", "rightText": f"Giải thích tương ứng ({textbook_name}) 1"},
+                        {"id": f"pair-2-{i}", "leftText": f"Nội dung A2: {s2[:45]}", "rightText": f"Giải thích tương ứng ({textbook_name}) 2"},
+                        {"id": f"pair-3-{i}", "leftText": f"Nội dung A3: {s3[:45]}", "rightText": f"Giải thích tương ứng ({textbook_name}) 3"},
+                        {"id": f"pair-4-{i}", "leftText": f"Nội dung A4: {s4[:45]}", "rightText": f"Giải thích tương ứng ({textbook_name}) 4"},
                     ],
                     "explanation": f"Đối chiếu chính xác các cặp kiến thức trong {chapter_name}.",
                     "sectionId": sec_id,
                     "sectionTitle": sec_title
-                })
+                }
+                if eff_mode == "MCQ_OMR":
+                    m_item["options"] = [
+                        {"id": "opt-a", "label": "A", "text": "1-A, 2-B, 3-C, 4-D"},
+                        {"id": "opt-b", "label": "B", "text": "1-B, 2-A, 3-D, 4-C"},
+                        {"id": "opt-c", "label": "C", "text": "1-C, 2-D, 3-A, 4-B"},
+                        {"id": "opt-d", "label": "D", "text": "1-D, 2-C, 3-B, 4-A"},
+                    ]
+                    m_item["correctAnswerId"] = "opt-a"
+                results.append(m_item)
         elif q_type == "ESSAY":
             for i in range(count):
                 s = snippets[i % len(snippets)]
@@ -476,21 +541,41 @@ class QuestionGenerator:
         elif q_type == "SHORT_ANSWER":
             for i in range(count):
                 s = snippets[i % len(snippets)]
-                results.append({
-                    "id": f"q-bp-{int(time.time()*1000)%1000000}-{i+1}",
-                    "question": f"Hãy nêu tên thuật ngữ hoặc giá trị định lượng tương ứng trong phát biểu: '{s[:120]}...'?",
-                    "questionType": "SHORT_ANSWER",
-                    "bloomLevel": "Vận dụng",
-                    "shortAnswer": f"Thuật ngữ {i+1}",
-                    "explanation": f"Căn cứ theo định nghĩa và công thức quy chuẩn trong {chapter_name}.",
-                    "sectionId": sec_id,
-                    "sectionTitle": sec_title
-                })
+                if eff_mode == "MCQ_OMR":
+                    results.append({
+                        "id": f"q-bp-{int(time.time()*1000)%1000000}-{i+1}",
+                        "question": f"Chọn đáp án điền vào chỗ trống / trả lời ngắn cho phát biểu: '{s[:110]}...'?",
+                        "questionType": "SHORT_ANSWER",
+                        "answerMode": "MCQ_OMR",
+                        "bloomLevel": "Vận dụng",
+                        "options": [
+                            {"id": "opt-a", "label": "A", "text": f"Phương án chính xác theo {chapter_name}"},
+                            {"id": "opt-b", "label": "B", "text": "Phương án nhiễu tương cận 1"},
+                            {"id": "opt-c", "label": "C", "text": "Phương án nhiễu tương cận 2"},
+                            {"id": "opt-d", "label": "D", "text": "Phương án nhiễu tương cận 3"},
+                        ],
+                        "correctAnswerId": "opt-a",
+                        "explanation": f"Căn cứ theo định nghĩa và công thức quy chuẩn trong {chapter_name}.",
+                        "sectionId": sec_id,
+                        "sectionTitle": sec_title
+                    })
+                else:
+                    results.append({
+                        "id": f"q-bp-{int(time.time()*1000)%1000000}-{i+1}",
+                        "question": f"Hãy nêu tên thuật ngữ hoặc giá trị định lượng tương ứng trong phát biểu: '{s[:120]}...'?",
+                        "questionType": "SHORT_ANSWER",
+                        "answerMode": eff_mode,
+                        "bloomLevel": "Vận dụng",
+                        "shortAnswer": f"{10 * (i + 1)}" if eff_mode == "OMR_2025" else f"Thuật ngữ {i+1}",
+                        "explanation": f"Căn cứ theo định nghĩa và công thức quy chuẩn trong {chapter_name}.",
+                        "sectionId": sec_id,
+                        "sectionTitle": sec_title
+                    })
         elif q_type == "MULTIPLE_RESPONSE":
             for i in range(count):
                 s1 = snippets[i % len(snippets)]
                 s2 = snippets[(i+1) % len(snippets)]
-                results.append({
+                mr_item: Dict[str, Any] = {
                     "id": f"q-bp-{int(time.time()*1000)%1000000}-{i+1}",
                     "question": (
                         f"Cho các nhận định sau về {chapter_name}:\n"
@@ -501,19 +586,24 @@ class QuestionGenerator:
                         f"Những nhận định nào là ĐÚNG?"
                     ),
                     "questionType": "MULTIPLE_RESPONSE",
+                    "answerMode": eff_mode,
                     "bloomLevel": "Thông hiểu",
-                    "options": [
+                    "explanation": "Nhận định (1) và (2) đúng với cơ sở lý thuyết trong giáo trình; (3) và (4) sai.",
+                    "sectionId": sec_id,
+                    "sectionTitle": sec_title
+                }
+                if eff_mode == "WRITTEN":
+                    mr_item["sampleAnswer"] = "Các nhận định đúng là (1) và (2) vì phù hợp trực tiếp với tài liệu giáo trình."
+                else:
+                    mr_item["options"] = [
                         {"id": "opt-a", "label": "A", "text": "(1) và (2)"},
                         {"id": "opt-b", "label": "B", "text": "(2) và (3)"},
                         {"id": "opt-c", "label": "C", "text": "(1), (3) và (4)"},
                         {"id": "opt-d", "label": "D", "text": "Cả (1), (2), (3) và (4)"}
-                    ],
-                    "correctAnswerIds": ["opt-a"],
-                    "correctAnswerId": "opt-a",
-                    "explanation": "Nhận định (1) và (2) đúng với cơ sở lý thuyết trong giáo trình; (3) và (4) sai.",
-                    "sectionId": sec_id,
-                    "sectionTitle": sec_title
-                })
+                    ]
+                    mr_item["correctAnswerIds"] = ["opt-a"]
+                    mr_item["correctAnswerId"] = "opt-a"
+                results.append(mr_item)
         else:
             for i in range(count):
                 s = snippets[i % len(snippets)]
@@ -662,6 +752,7 @@ class QuestionGenerator:
         )
 
         all_raw_blueprint_questions: List[Dict[str, Any]] = []
+        exam_standard = blueprint.get("examStandard") or blueprint.get("exam_standard") or "UNIVERSITY_ABCD"
         active_sections = [s for s in sections if int(s.get("totalQuestions") or s.get("total_questions") or 0) > 0]
         section_contexts = build_batch_context_slices(
             chunks, max(1, len(active_sections)), max_chars_per_batch=14000
@@ -671,6 +762,8 @@ class QuestionGenerator:
 
         for s_idx, sec in enumerate(sections):
             q_type = sec.get("questionType") or sec.get("question_type") or "SINGLE_CHOICE"
+            explicit_mode = sec.get("answerMode") or sec.get("answer_mode")
+            answer_mode = self._resolve_section_answer_mode(q_type, explicit_mode, exam_standard)
             count = int(sec.get("totalQuestions") or sec.get("total_questions") or 0)
             sec_id = sec.get("id") or f"sec-{s_idx+1}"
             sec_order = sec.get("order") or (s_idx + 1)
@@ -691,13 +784,18 @@ class QuestionGenerator:
             active_sec_ptr += 1
 
             if q_type == "TRUE_FALSE_GROUP":
+                tf_mode_note = (
+                    "- HÌNH THỨC TÔ OMR (A, B, C, D): Ngoài 'statements' (a, b, c, d), BẮT BUỘC tạo thêm trường 'options' gồm ĐÚNG 4 phương án tổ hợp A, B, C, D (ví dụ A: \"a-Đ, b-S, c-Đ, d-S\", B: \"a-Đ, b-Đ, c-S, d-S\", C: \"a-S, b-Đ, c-Đ, d-S\", D: \"a-S, b-S, c-Đ, d-Đ\") sao cho CHÍNH XÁC 1 phương án khớp 100% với 4 cờ 'isCorrect' của 'statements', ghi trong 'correctAnswerId'."
+                    if answer_mode == "MCQ_OMR"
+                    else "- TUYỆT ĐỐI KHÔNG sinh phương án A, B, C, D cho phần này (thí sinh đánh dấu Đúng / Sai trực tiếp theo từng ý a, b, c, d)."
+                )
                 type_spec = f"""
-LOẠI CÂU HỎI: TRẮC NGHIỆM ĐÚNG / SAI 4 Ý (CHUẨN BỘ GIÁO DỤC VÀ ĐÀO TẠO 2025).
+LOẠI CÂU HỎI: ĐÚNG / SAI 4 Ý ({'CHỌN TỔ HỢP OMR A–D' if answer_mode == 'MCQ_OMR' else 'CHUẨN BỘ GD&ĐT 2025' if answer_mode == 'OMR_2025' else 'ĐÁNH DẤU TRỰC TIẾP TRÊN GIẤY'}).
 - Bạn PHẢI sinh CHÍNH XÁC {count} câu hỏi.
 - Mỗi câu hỏi gồm 1 đề dẫn ('question') và trường 'statements' chứa ĐÚNG 4 nhận định a, b, c, d độc lập.
 - Mỗi nhận định trong 'statements' gồm: {{"id": "stmt-a", "label": "a", "text": "Nội dung nhận định", "isCorrect": true/false, "explanation": "Giải thích vì sao đúng/sai"}}.
 - BẮT BUỘC phân bổ cân bằng cả nhận định ĐÚNG (true) lẫn nhận định SAI (false) (ví dụ 2 Đúng – 2 Sai hoặc 1 Đúng – 3 Sai hoặc 3 Đúng – 1 Sai). TUYỆT ĐỐI KHÔNG đặt cả 4 ý đều true hoặc đều false, và kiểm tra logic 'isCorrect' khớp 100% với nội dung nhận định.
-- TUYỆT ĐỐI KHÔNG sinh phương án A, B, C, D cho loại câu hỏi này.
+{tf_mode_note}
 """
             elif q_type == "GROUP_PASSAGE":
                 passage_hint = ""
@@ -707,28 +805,62 @@ LOẠI CÂU HỎI: TRẮC NGHIỆM ĐÚNG / SAI 4 Ý (CHUẨN BỘ GIÁO DỤC V
                     passage_hint = (
                         f"CHẾ ĐỘ ĐOẠN VĂN ĐỤC LỖ (CLOZE PASSAGE):\n"
                         f"- Tạo 01 đoạn văn học thuật/ngữ cảnh dài 120-220 từ có CHÍNH XÁC {count} chỗ trống được đánh số liên tiếp từ (1) ______ đến ({count}) ______.\n"
-                        f"- Đặt 'isCloze': true bên trong 'passageData'.\n"
-                        f"- Câu hỏi thứ i (từ 1 đến {count}) phải hỏi phương án điền vào ĐÚNG chỗ trống (i) với 4 lựa chọn A, B, C, D là từ/cụm từ ngắn gọn tự nhiên (KHÔNG lặp lại tiền tố 'Phương án ...')."
+                        f"- Đặt 'isCloze': true bên trong 'passageData'."
                     )
                 else:
                     passage_hint = "Hãy tự trích xuất hoặc tổng hợp 01 bài đọc học thuật/tình huống thực tế (Passage) 150-250 từ từ ngữ cảnh học liệu."
 
+                if answer_mode == "WRITTEN":
+                    passage_q_rule = (
+                        "- HÌNH THỨC TỰ LUẬN / TỰ ĐIỀN TRÊN GIẤY:\n"
+                        "  + TUYỆT ĐỐI KHÔNG sinh các phương án A, B, C, D ('options': []).\n"
+                        "  + Nếu là Cloze đục lỗ (1)..(N): mỗi câu i là yêu cầu điền đúng từ/cụm từ vào chỗ trống (i), đặt đáp án chuẩn trong 'shortAnswer' (ngắn gọn, chính xác) + 'explanation'.\n"
+                        "  + Nếu là Đọc hiểu tự luận: mỗi câu hỏi mở yêu cầu phân tích từ bài đọc, đặt đáp án mẫu trong 'sampleAnswer' (hoặc 'shortAnswer') + 'explanation'."
+                    )
+                else:
+                    passage_q_rule = (
+                        "- HÌNH THỨC TRẮC NGHIỆM OMR (A, B, C, D):\n"
+                        "  + Mỗi câu hỏi có ĐÚNG 4 lựa chọn A, B, C, D ('options') và 1 'correctAnswerId' (nếu là Cloze thì các phương án phải là từ/cụm từ tự nhiên điền vào ĐÚNG chỗ trống (i))."
+                    )
+
                 type_spec = f"""
 LOẠI CÂU HỎI: CHÙM CÂU HỎI THEO BÀI ĐỌC / ĐỤC LỖ CLOZE / TÌNH HUỐNG (PASSAGE).
 {passage_hint}
-- Bạn PHẢI sinh CHÍNH XÁC {count} câu hỏi trắc nghiệm gắn với đoạn văn trên theo đúng thứ tự.
+- Bạn PHẢI sinh CHÍNH XÁC {count} câu hỏi gắn với đoạn văn trên theo đúng thứ tự từ 1 đến {count}.
 - Trong mỗi câu hỏi, kèm trường 'passageData': {{"id": "pass-{sec_id}", "title": "Tiêu đề đoạn văn", "content": "Toàn văn đoạn văn", "isCloze": {str(cloze_mode).lower()}}}.
-- Mỗi câu hỏi có 4 lựa chọn A, B, C, D ('options') và 1 'correctAnswerId'.
+{passage_q_rule}
 """
             elif q_type == "SHORT_ANSWER":
-                type_spec = f"""
-LOẠI CÂU HỎI: TRẢ LỜI NGẮN / ĐIỀN SỐ CHỐT, ĐIỀN TỪ HOẶC VIẾT LẠI CÂU NGẮN.
-- Bạn PHẢI sinh CHÍNH XÁC {count} câu hỏi.
-- Mỗi câu hỏi gồm đề bài ('question'), ĐÁP ÁN NGẮN BẮT BUỘC trong trường 'shortAnswer' (chuỗi string hoặc số KHÁC RỖNG, TUYỆT ĐỐI KHÔNG ĐỂ null hay trống, ví dụ: "42", "O(n log n)" hoặc "She has lived here for 5 years."), kèm 'explanation' chi tiết các bước giải.
-- KHÔNG tạo các phương án A, B, C, D.
+                if answer_mode == "MCQ_OMR":
+                    type_spec = f"""
+LOẠI CÂU HỎI: ĐIỀN KHUYẾT / TRẢ LỜI NGẮN THEO KIỂU TRẮC NGHIỆM OMR (4 LỰA CHỌN A, B, C, D).
+- Bạn PHẢI sinh CHÍNH XÁC {count} câu hỏi điền khuyết (dạng câu có chỗ trống ____ hoặc câu hỏi tính nhanh / viết lại câu ngắn).
+- Mỗi câu hỏi BẮT BUỘC có ĐÚNG 4 phương án A, B, C, D ('options') và 1 'correctAnswerId' để thí sinh tô lên phiếu OMR A–D, kèm 'explanation'.
+"""
+                elif answer_mode == "OMR_2025":
+                    type_spec = f"""
+LOẠI CÂU HỎI: TRẢ LỜI NGẮN ĐIỀN SỐ CHUẨN BỘ GD&ĐT 2025 (CHỈ NHẬN SỐ TỐI ĐA 4 KÝ TỰ).
+- Bạn PHẢI sinh CHÍNH XÁC {count} bài toán tính toán hoặc định lượng.
+- QUY TẮC BẮT BUỘC: Đáp án chốt trong trường 'shortAnswer' PHẢI LÀ SỐ THUẦN TÚY chỉ gồm các ký tự số '0-9', dấu âm '-' hoặc dấu phẩy thập phân ',' (TỐI ĐA 4 KÝ TỰ, ví dụ: "42", "-15", "3,5", "0,25"). TUYỆT ĐỐI CẤM trả về chữ, đơn vị hay cụm từ tiếng Việt trong 'shortAnswer'.
+- Kèm 'explanation' chi tiết từng bước tính và KHÔNG tạo phương án A, B, C, D.
+"""
+                else:
+                    type_spec = f"""
+LOẠI CÂU HỎI: TỰ LUẬN NGẮN / ĐIỀN ĐÁP ÁN TRỰC TIẾP TRÊN GIẤY.
+- Bạn PHẢI sinh CHÍNH XÁC {count} câu hỏi (có thể là điền từ khóa, điền giá trị, hoàn thành phát biểu, hoặc viết lại câu ngắn).
+- Mỗi câu hỏi gồm đề bài ('question'), ĐÁP ÁN NGẮN BẮT BUỘC trong trường 'shortAnswer' (chuỗi string hoặc số KHÁC RỖNG, TUYỆT ĐỐI KHÔNG ĐỂ null hay trống), kèm 'explanation' chi tiết.
+- TUYỆT ĐỐI KHÔNG tạo các phương án A, B, C, D.
 """
             elif q_type == "MULTIPLE_RESPONSE":
-                type_spec = f"""
+                if answer_mode == "WRITTEN":
+                    type_spec = f"""
+LOẠI CÂU HỎI: NHIỀU Ý ĐÚNG (TỰ LUẬN LIỆT KÊ VÀ GIẢI THÍCH TRÊN GIẤY).
+- Bạn PHẢI sinh CHÍNH XÁC {count} câu hỏi.
+- Trong phần 'question', nêu rõ vấn đề và liệt kê 4 nhận định (1), (2), (3), (4), yêu cầu thí sinh chỉ ra tất cả các nhận định ĐÚNG và giải thích ngắn gọn lý do.
+- Ghi rõ đáp án chuẩn và giải thích trong 'sampleAnswer' + 'explanation'. TUYỆT ĐỐI KHÔNG tạo phương án A, B, C, D.
+"""
+                else:
+                    type_spec = f"""
 LOẠI CÂU HỎI: TRẮC NGHIỆM NHIỀU Ý ĐÚNG (DẠNG TỔ HỢP CHUẨN PHIẾU TÔ OMR A/B/C/D).
 - Bạn PHẢI sinh CHÍNH XÁC {count} câu hỏi.
 - Trong phần 'question', liệt kê 4 nhận định/mệnh đề đánh số rõ ràng (1), (2), (3), (4) (hoặc (1), (2), (3)) rồi hỏi thí sinh tổ hợp nào ĐÚNG (hoặc SAI).
@@ -736,12 +868,17 @@ LOẠI CÂU HỎI: TRẮC NGHIỆM NHIỀU Ý ĐÚNG (DẠNG TỔ HỢP CHUẨN 
 - CHỈ CÓ DUY NHẤT 1 phương án tổ hợp đúng để thí sinh tô 1 ô A/B/C/D trên phiếu OMR: ghi rõ trong 'correctAnswerId' (ví dụ: "opt-a") và 'correctAnswerIds': ["opt-a"].
 """
             elif q_type == "MATCHING":
+                match_omr_rule = (
+                    "- HÌNH THỨC TÔ OMR (A, B, C, D): Kèm thêm trường 'options' gồm ĐÚNG 4 phương án tổ hợp ghép đúng A, B, C, D (ví dụ A: \"1-a, 2-b, 3-c, 4-d\", B: \"1-b, 2-a, 3-d, 4-c\", ...) và chỉ rõ 1 'correctAnswerId' khớp với 'matchingPairs'!"
+                    if answer_mode == "MCQ_OMR"
+                    else "- KHÔNG tạo các phương án A, B, C, D (thí sinh nối hoặc ghi cặp ghép trực tiếp trên đề giấy)."
+                )
                 type_spec = f"""
 LOẠI CÂU HỎI: GHÉP ĐÔI / NỐI CỘT TƯƠNG ỨNG (CỘT A - CỘT B).
 - Bạn PHẢI sinh CHÍNH XÁC {count} câu hỏi ghép đôi.
 - Mỗi câu hỏi gồm đề dẫn ('question') và trường 'matchingPairs' chứa 4 cặp tương ứng:
   [{{"id": "pair-1", "leftText": "Nội dung cột A1", "rightText": "Đáp án đúng cột B1"}}, ...].
-- KHÔNG tạo các phương án A, B, C, D.
+{match_omr_rule}
 """
             elif q_type == "ESSAY":
                 type_spec = f"""
@@ -877,7 +1014,9 @@ YÊU CẦU SỐ LƯỢNG NGHIÊM NGẶT:
                     chunks=chunks,
                     textbook_name=textbook_name,
                     chapter_name=chapter_name,
-                    cloze_mode=cloze_mode
+                    cloze_mode=cloze_mode,
+                    answer_mode=answer_mode,
+                    exam_standard=exam_standard,
                 )
 
             for q in sec_questions:
@@ -889,6 +1028,10 @@ YÊU CẦU SỐ LƯỢNG NGHIÊM NGẶT:
                 q["section_order"] = sec_order
                 q["questionType"] = q_type
                 q["question_type"] = q_type
+                q["answerMode"] = answer_mode
+                q["answer_mode"] = answer_mode
+                q["examStandard"] = exam_standard
+                q["exam_standard"] = exam_standard
                 if sec_passage and not q.get("passageData"):
                     q["passageData"] = sec_passage
                     q["passage_data"] = sec_passage
@@ -1526,8 +1669,47 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
                         })
 
             q_type = q.get("questionType") or q.get("question_type") or "SINGLE_CHOICE"
-            if q_type not in ("SHORT_ANSWER", "TRUE_FALSE_GROUP", "MATCHING", "ESSAY"):
-                if not normalized_options:
+            q_exam_std = q.get("examStandard") or q.get("exam_standard") or "UNIVERSITY_ABCD"
+            q_answer_mode = self._resolve_section_answer_mode(
+                q_type,
+                q.get("answerMode") or q.get("answer_mode") or ("MCQ_OMR" if normalized_options else None),
+                q_exam_std,
+            )
+
+            if q_answer_mode == "MCQ_OMR":
+                if q_type == "TRUE_FALSE_GROUP" and (not normalized_options or len(normalized_options) < 4):
+                    stmts = q.get("statements") or []
+                    true_seq = ", ".join(
+                        f"{(s.get('label') or chr(97 + idx))}-{'Đ' if s.get('isCorrect') else 'S'}"
+                        for idx, s in enumerate(stmts[:4])
+                    ) or "a-Đ, b-S, c-Đ, d-S"
+                    alt1 = ", ".join(
+                        f"{(s.get('label') or chr(97 + idx))}-{'S' if s.get('isCorrect') else 'Đ'}"
+                        for idx, s in enumerate(stmts[:4])
+                    ) or "a-S, b-Đ, c-S, d-Đ"
+                    normalized_options = [
+                        {"id": "opt-a", "label": "A", "text": true_seq},
+                        {"id": "opt-b", "label": "B", "text": "a-Đ, b-Đ, c-S, d-S" if true_seq != "a-Đ, b-Đ, c-S, d-S" else "a-Đ, b-S, c-S, d-Đ"},
+                        {"id": "opt-c", "label": "C", "text": alt1},
+                        {"id": "opt-d", "label": "D", "text": "a-S, b-Đ, c-S, d-Đ" if true_seq != "a-S, b-Đ, c-S, d-Đ" else "a-S, b-S, c-Đ, d-S"},
+                    ]
+                    correct_id = "opt-a"
+                elif q_type == "MATCHING" and (not normalized_options or len(normalized_options) < 4):
+                    m_pairs = q.get("matchingPairs") or q.get("matching_pairs") or []
+                    n_p = max(1, len(m_pairs))
+                    right_letters = [chr(97 + idx) for idx in range(n_p)]
+                    correct_seq = ", ".join(f"{idx + 1}-{right_letters[idx]}" for idx in range(n_p))
+                    perm1 = ", ".join(f"{idx + 1}-{right_letters[(idx + 1) % n_p]}" for idx in range(n_p))
+                    perm2 = ", ".join(f"{idx + 1}-{right_letters[(idx + 2) % n_p]}" for idx in range(n_p))
+                    perm3 = ", ".join(f"{idx + 1}-{right_letters[(n_p - 1 - idx) % n_p]}" for idx in range(n_p))
+                    normalized_options = [
+                        {"id": "opt-a", "label": "A", "text": correct_seq},
+                        {"id": "opt-b", "label": "B", "text": perm1},
+                        {"id": "opt-c", "label": "C", "text": perm2},
+                        {"id": "opt-d", "label": "D", "text": perm3 if perm3 != correct_seq else perm1 + " (đảo)"},
+                    ]
+                    correct_id = "opt-a"
+                elif not normalized_options:
                     normalized_options = [
                         {"id": "opt-a", "label": "A", "text": "Phương án A"},
                         {"id": "opt-b", "label": "B", "text": "Phương án B"},
@@ -1543,6 +1725,9 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
                             "label": lbl,
                             "text": f"Phương án {lbl}"
                         })
+            else:
+                normalized_options = []
+                correct_id = ""
 
             if normalized_options and correct_id not in [o["id"] for o in normalized_options]:
                 match_by_label = [o["id"] for o in normalized_options if o["label"].lower() == str(correct_id).lower() or o["label"].lower() == str(correct_id).replace("opt-", "").lower()]
@@ -1596,16 +1781,28 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
             raw_short = q.get("shortAnswer")
             if raw_short is None:
                 raw_short = q.get("short_answer")
-            if raw_short is None and q_type == "SHORT_ANSWER":
+            if raw_short is None and q_type == "SHORT_ANSWER" and q_answer_mode != "MCQ_OMR":
                 raw_short = q.get("answer") or q.get("correctAnswer") or q.get("correct_answer")
             clean_short = None
-            if q_type == "SHORT_ANSWER":
+            if q_type == "SHORT_ANSWER" or (q_type == "GROUP_PASSAGE" and q_answer_mode == "WRITTEN"):
                 s_val = str(raw_short).strip() if raw_short is not None else ""
-                if not s_val or s_val.lower() in ("null", "none"):
-                    exp_text = str(q.get("explanation") or "")
-                    m_ans = re.search(r"(?:đáp\s*án|kết\s*quả|bằng|=|là)\s*[:=]?\s*([\-+]?\d+(?:[.,]\d+)?)", exp_text, re.IGNORECASE)
-                    s_val = m_ans.group(1) if m_ans else "Xem hướng dẫn giải"
-                clean_short = s_val
+                if q_answer_mode == "OMR_2025":
+                    # Ép chuẩn Bộ GD&ĐT 2025: chỉ nhận số (-, ,, 0-9 tối đa 4 ký tự)
+                    m_num = re.search(r"[-+]?\d+(?:[.,]\d+)?", s_val.replace(" ", ""))
+                    if not m_num:
+                        exp_text = str(q.get("explanation") or "")
+                        m_num = re.search(r"(?:đáp\s*án|kết\s*quả|bằng|=|là)\s*[:=]?\s*([\-+]?\d+(?:[.,]\d+)?)", exp_text, re.IGNORECASE)
+                    num_str = m_num.group(1) if m_num and m_num.lastindex else (m_num.group(0) if m_num else "0")
+                    num_str = num_str.replace("+", "").replace(".", ",")
+                    clean_short = num_str[:4]
+                elif q_answer_mode == "WRITTEN":
+                    if not s_val or s_val.lower() in ("null", "none"):
+                        exp_text = str(q.get("explanation") or "")
+                        m_ans = re.search(r"(?:đáp\s*án|kết\s*quả|bằng|=|là)\s*[:=]?\s*([\-+]?\d+(?:[.,]\d+)?)", exp_text, re.IGNORECASE)
+                        s_val = m_ans.group(1) if m_ans else (str(q.get("sampleAnswer") or "").strip() or "Xem hướng dẫn giải")
+                    clean_short = s_val
+                else:
+                    clean_short = s_val if s_val and s_val.lower() not in ("null", "none") else None
 
             item = {
                 "id": q_id,
@@ -1633,6 +1830,10 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
                 "has_formula": has_formula,
                 "questionType": q_type,
                 "question_type": q_type,
+                "answerMode": q_answer_mode,
+                "answer_mode": q_answer_mode,
+                "examStandard": q_exam_std,
+                "exam_standard": q_exam_std,
                 "sectionId": q.get("sectionId") or q.get("section_id"),
                 "section_id": q.get("sectionId") or q.get("section_id"),
                 "sectionTitle": q.get("sectionTitle") or q.get("section_title"),
