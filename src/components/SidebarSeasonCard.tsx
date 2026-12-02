@@ -1,31 +1,50 @@
 import React from 'react';
-import { SYSTEM_THEMES, SystemThemeId } from '../types/theme';
+import { SystemThemeId } from '../types/theme';
+import { MascotPartRig, RasterMascotId } from './theme/MascotPartRig';
+import {
+  VictoryDoveMascotSVG,
+  NationalDayStarMascotSVG,
+} from './theme/HeritageAnimatedMascots';
+import './theme/seasonalMascot.css';
 
 interface SidebarSeasonCardProps {
   themeId: SystemThemeId;
   className?: string;
 }
 
+const RASTER_IDS: ReadonlySet<SystemThemeId> = new Set<SystemThemeId>([
+  'spring',
+  'summer',
+  'autumn',
+  'winter',
+]);
+
 /**
- * Linh vật theo mùa nền trong suốt đặt gọn phía trên card thông tin Giảng viên/Admin ở Sidebar.
- * Tối giản, hòa mượt vào nền sidebar và không tạo khung chữ nhật rối mắt.
+ * Linh vật theo mùa nền trong suốt với chuyển động đa khớp chậm rãi (đầu, tay/cánh, chân, đuôi, phụ kiện)
+ * di chuyển tuần tra nhẹ nhàng ngay phía trên card thông tin Giảng viên/Admin ở Sidebar.
  */
 export const SidebarSeasonCard: React.FC<SidebarSeasonCardProps> = ({ themeId, className = '' }) => {
   if (themeId === 'default') return null;
 
-  const theme = SYSTEM_THEMES[themeId];
-  if (!theme?.mascotImage) return null;
+  const isFloat = themeId === 'victory_30_4';
+  const patrolClass = isFloat ? 'mascot-gentle-float' : 'mascot-patrol-walk';
 
   return (
     <div
-      className={`flex items-center justify-center mb-1.5 pointer-events-none select-none ${className}`}
+      className={`relative h-[104px] w-full flex items-end justify-center mb-1 pointer-events-none select-none overflow-visible ${className}`}
       aria-hidden="true"
     >
-      <img
-        src={theme.mascotImage}
-        alt=""
-        className="h-24 w-auto max-w-[140px] object-contain drop-shadow-[0_6px_12px_rgba(15,23,42,0.14)] transition-transform duration-300"
-      />
+      <div className={`relative flex flex-col items-center ${patrolClass}`}>
+        {RASTER_IDS.has(themeId) ? (
+          <MascotPartRig mascotId={themeId as RasterMascotId} />
+        ) : themeId === 'victory_30_4' ? (
+          <VictoryDoveMascotSVG />
+        ) : themeId === 'national_day_2_9' ? (
+          <NationalDayStarMascotSVG />
+        ) : null}
+        {/* Subtle grounded shadow synced with walking/floating stride */}
+        <div className="w-14 h-2 -mt-1 rounded-full bg-slate-900/15 blur-[3px] mascot-shadow-pulse" />
+      </div>
     </div>
   );
 };
