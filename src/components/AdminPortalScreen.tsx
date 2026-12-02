@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   ShieldCheck,
   Users,
@@ -241,6 +241,10 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
     { name: 'Support Service', port: 8008, role: 'Quản trị Ticket Hỗ trợ, SLA Tracking & Cẩm nang FAQ', technology: 'FastAPI, SQLite WAL', status: 'checking', latencyMs: 0, details: 'Đang kiểm tra...' },
   ]);
   const [isCheckingServices, setIsCheckingServices] = useState(false);
+  const [servicesLastUpdated, setServicesLastUpdated] = useState<string | null>(null);
+  const isPollingServicesRef = useRef(false);
+  const servicesStatusRef = useRef(servicesStatus);
+  servicesStatusRef.current = servicesStatus;
 
   // ─── Live Pipeline & Performance Monitor State (NOC Command Center) ──────────
   const [pipelineTasks, setPipelineTasks] = useState<any[]>([]);
@@ -370,6 +374,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
         const hData = await healthRes.json();
         if (Array.isArray(hData.services) && hData.services.length > 0) {
           setServicesStatus(hData.services);
+          setServicesLastUpdated(new Date().toLocaleTimeString('vi-VN', { hour12: false }));
         }
       }
     } catch (err) {
@@ -479,42 +484,82 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
     }
   };
 
-  // Ping Microservices Live Check qua Admin Service (Port 8006)
-  const handlePingServices = async () => {
-    setIsCheckingServices(true);
-    try {
-      const res = await apiClient.fetch(`${API_BASE}/admin/services/health`);
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data.services) && data.services.length > 0) {
-          setServicesStatus(data.services);
-          setIsCheckingServices(false);
-          onShowToast('success', 'Kiểm tra hạ tầng hoàn tất', `${data.onlineCount}/${data.totalServices} Microservices (8000–8008) đang phản hồi thực tế!`);
-          return;
-        }
-      }
-    } catch {}
+  // Ping Microservices Live Check qua Admin Service (Port 8006) — hỗ trợ cả polling ngầm thời gian thực
+  const refreshServicesHealth = useCallback(async (silent = false) => {
+    if (isPollingServicesRef.current) return;
+    isPollingServicesRef.current = true;
+    if (!silent) setIsCheckingServices(true);
 
-    const updated = await Promise.all(
-      servicesStatus.map(async (svc) => {
-        const start = Date.now();
-        try {
-          const res = await fetch(`http://127.0.0.1:${svc.port}/health`, { signal: AbortSignal.timeout(3000) });
-          const latency = Date.now() - start;
-          if (res.ok) {
-            return { ...svc, status: 'healthy' as const, latencyMs: latency, details: `HTTP 200 (${latency}ms)` };
+    try {
+      try {
+        const res = await apiClient.fetch(`${API_BASE}/admin/services/health`);
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data.services) && data.services.length > 0) {
+            setServicesStatus(data.services);
+            setServicesLastUpdated(new Date().toLocaleTimeString('vi-VN', { hour12: false }));
+            if (!silent) {
+              onShowToast('success', 'Kiểm tra hạ tầng hoàn tất', `${data.onlineCount}/${data.totalServices} Microservices (8000–8008) đang phản hồi thực tế!`);
+            }
+            return;
           }
-          return { ...svc, status: 'down' as const, latencyMs: latency, details: `HTTP ${res.status}` };
-        } catch {
-          return { ...svc, status: 'down' as const, latencyMs: 0, details: `Không thể kết nối cổng ${svc.port}` };
         }
-      })
-    );
-    setServicesStatus(updated);
-    setIsCheckingServices(false);
-    const upCnt = updated.filter((s) => s.status === 'healthy').length;
-    onShowToast(upCnt === updated.length ? 'success' : 'warning', 'Kiểm tra hạ tầng hoàn tất', `${upCnt}/${updated.length} Microservices đang hoạt động!`);
+      } catch {}
+
+      if (silent) return;
+
+      const updated = await Promise.all(
+        servicesStatusRef.current.map(async (svc) => {
+          const start = performance.now();
+          try {
+            const res = await fetch(`http://127.0.0.1:${svc.port}/health`, { signal: AbortSignal.timeout(3000) });
+            const latency = Math.round((performance.now() - start) * 10) / 10;
+            if (res.ok) {
+              return { ...svc, status: 'healthy' as const, latencyMs: latency, details: `HTTP 200 (${latency}ms)` };
+            }
+            return { ...svc, status: 'down' as const, latencyMs: latency, details: `HTTP ${res.status}` };
+          } catch {
+            return { ...svc, status: 'down' as const, latencyMs: 0, details: `Không thể kết nối cổng ${svc.port}` };
+          }
+        })
+      );
+      setServicesStatus(updated);
+      setServicesLastUpdated(new Date().toLocaleTimeString('vi-VN', { hour12: false }));
+      const upCnt = updated.filter((s) => s.status === 'healthy').length;
+      onShowToast(upCnt === updated.length ? 'success' : 'warning', 'Kiểm tra hạ tầng hoàn tất', `${upCnt}/${updated.length} Microservices đang hoạt động!`);
+    } finally {
+      isPollingServicesRef.current = false;
+      if (!silent) setIsCheckingServices(false);
+    }
+  }, [onShowToast]);
+
+  const handlePingServices = async () => {
+    await refreshServicesHealth(false);
   };
+
+  // Tự động cập nhật độ trễ (...ms) theo thời gian thực khi đang xem Tổng quan, Dịch vụ hoặc Quick Health
+  useEffect(() => {
+    const shouldPoll = activeTab === 'overview' || activeTab === 'services' || showQuickHealthModal;
+    if (!shouldPoll) return;
+
+    const triggerLivePing = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      void refreshServicesHealth(true);
+    };
+
+    const interval = setInterval(triggerLivePing, 2500);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshServicesHealth(true);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [activeTab, showQuickHealthModal, refreshServicesHealth]);
 
   // ─── Xử lý Xem Chi Tiết 360° Người Dùng (Nút Con Mắt) ───────────────────
   const handleViewUserDetails = async (
@@ -871,6 +916,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
         <AdminOverviewTab
           usersList={usersList}
           servicesStatus={servicesStatus}
+          servicesLastUpdated={servicesLastUpdated}
           auditLogs={auditLogs}
           overviewKpis={overviewKpis}
           isLoading={isLoading}
@@ -945,10 +991,11 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
         />
       )}
 
-      {/* ── TAB 3: 7 MICROSERVICES MONITOR ── */}
+      {/* ── TAB 3: MICROSERVICES MONITOR ── */}
       {activeTab === 'services' && (
         <AdminServicesTab
           servicesStatus={servicesStatus}
+          servicesLastUpdated={servicesLastUpdated}
           isCheckingServices={isCheckingServices}
           handlePingServices={handlePingServices}
         />

@@ -42,6 +42,7 @@ import { AdminAiAnalystModal } from './AdminAiAnalystModal';
 export interface AdminOverviewTabProps {
   usersList: UserProfile[];
   servicesStatus: MicroserviceStatus[];
+  servicesLastUpdated?: string | null;
   auditLogs: SecurityAuditLog[];
   overviewKpis: RealOverviewKPIs | null;
   isLoading: boolean;
@@ -55,6 +56,7 @@ export interface AdminOverviewTabProps {
 export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
   usersList,
   servicesStatus,
+  servicesLastUpdated,
   auditLogs,
   overviewKpis,
   isLoading,
@@ -657,14 +659,23 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
 
           {/* Quick Microservices Overview Grid */}
           <div className="bg-white border border-[#E5EDF5] rounded-[20px] p-6 sm:p-7 space-y-4 shadow-[0_4px_18px_rgba(25,70,100,0.04)]">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <div className="w-7 h-7 rounded-lg bg-[#E4F7F7] text-[#008F95] flex items-center justify-center shrink-0">
                   <Server className="w-4 h-4" />
                 </div>
                 <h3 className="text-xs sm:text-sm font-bold text-[#142B45] uppercase tracking-wide">
                   Trạng thái các dịch vụ hệ thống
                 </h3>
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#ECFDF5] border border-[#A7F3D0] text-[11px] font-semibold text-[#047857] whitespace-nowrap tabular-nums">
+                  <span className="relative flex h-2 w-2 shrink-0">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+                  </span>
+                  <span>
+                    Thời gian thực{servicesLastUpdated ? ` • ${servicesLastUpdated}` : ''}
+                  </span>
+                </span>
               </div>
               <button
                 onClick={() => setActiveTab('services')}
@@ -676,26 +687,57 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-              {servicesStatus.map((s) => (
-                <div
-                  key={s.port}
-                  className="p-3.5 sm:p-4 rounded-2xl bg-[#F7FAFC] border border-[#E2EAF2] hover:border-[#008F95]/50 hover:bg-white transition-all duration-200 shadow-2xs hover:shadow-xs flex flex-col justify-between hover:-translate-y-0.5"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="w-2 h-2 rounded-full bg-[#10B981] animate-pulse shrink-0" />
-                      <span className="text-xs sm:text-sm font-bold text-[#142B45] truncate">{s.name}</span>
-                      <span className="text-xs text-[#91A2B8] font-mono">
-                        :{s.port}
+              {servicesStatus.map((s) => {
+                const isHealthy = s.status === 'healthy';
+                const isChecking = s.status === 'checking';
+                const latencyMs = s.latencyMs ?? 0;
+                const dotClass = isHealthy
+                  ? 'bg-[#10B981] animate-pulse'
+                  : isChecking
+                    ? 'bg-amber-400 animate-pulse'
+                    : 'bg-rose-500';
+                const latencyClass = !isHealthy
+                  ? isChecking
+                    ? 'text-slate-500 bg-slate-100 border-slate-200'
+                    : 'text-rose-700 bg-rose-50 border-rose-200'
+                  : latencyMs >= 250
+                    ? 'text-rose-700 bg-rose-50 border-rose-200'
+                    : latencyMs >= 80
+                      ? 'text-amber-700 bg-amber-50 border-amber-200'
+                      : 'text-[#047857] bg-[#ECFDF5] border-[#A7F3D0]';
+                const latencyLabel = isChecking
+                  ? '...'
+                  : isHealthy
+                    ? `${latencyMs}ms`
+                    : 'Offline';
+
+                return (
+                  <div
+                    key={s.port}
+                    className={`p-3.5 sm:p-4 rounded-2xl border transition-all duration-200 shadow-2xs hover:shadow-xs flex flex-col justify-between hover:-translate-y-0.5 ${
+                      !isHealthy && !isChecking
+                        ? 'bg-rose-50/40 border-rose-200 hover:border-rose-300 hover:bg-white'
+                        : 'bg-[#F7FAFC] border-[#E2EAF2] hover:border-[#008F95]/50 hover:bg-white'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className={`w-2 h-2 rounded-full shrink-0 ${dotClass}`} />
+                        <span className="text-xs sm:text-sm font-bold text-[#142B45] truncate">{s.name}</span>
+                        <span className="text-xs text-[#91A2B8] font-mono">
+                          :{s.port}
+                        </span>
+                      </div>
+                      <span
+                        className={`text-[11px] font-mono font-bold px-2 py-0.5 rounded-md border shrink-0 min-w-[60px] text-center tabular-nums transition-colors duration-300 ${latencyClass}`}
+                      >
+                        {latencyLabel}
                       </span>
                     </div>
-                    <span className="text-[11px] font-mono text-[#047857] font-bold bg-[#ECFDF5] px-2 py-0.5 rounded-md border border-[#A7F3D0] shrink-0">
-                      {s.latencyMs}ms
-                    </span>
+                    <p className="text-[11px] text-[#526782] line-clamp-1 mt-1.5 leading-relaxed">{s.role}</p>
                   </div>
-                  <p className="text-[11px] text-[#526782] line-clamp-1 mt-1.5 leading-relaxed">{s.role}</p>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 
