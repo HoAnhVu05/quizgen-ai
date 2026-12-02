@@ -148,12 +148,17 @@ const AppContent: React.FC = () => {
     }
   }, [currentUser?.id, fetchSubscription]);
 
-  // Đồng bộ Avatar toàn hệ thống từ backend (Đảm bảo mọi tài khoản nhìn thấy đúng avatar của nhau)
+  // Đồng bộ Avatar toàn hệ thống từ backend (chỉ chạy sau khi đã đăng nhập, tránh nghẽn ở màn hình Login)
   useEffect(() => {
-    syncGlobalAvatarsFromBackend();
-    const interval = setInterval(syncGlobalAvatarsFromBackend, 45000);
+    if (!isAuthenticated) return;
+    void syncGlobalAvatarsFromBackend();
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void syncGlobalAvatarsFromBackend();
+      }
+    }, 60000);
     return () => clearInterval(interval);
-  }, []);
+  }, [isAuthenticated]);
 
   const lastSyncedAvatarKeyRef = useRef<string>('');
   // Tự động đẩy avatar hiện tại của user lên database backend nếu có (tránh gửi lặp và gửi đủ full_name)
@@ -1056,8 +1061,19 @@ const AppContent: React.FC = () => {
       }
     };
 
-    void pollNotifications();
-    const intervalId = setInterval(pollNotifications, 2500);
+    let isPollingNotifs = false;
+    const runPoll = async () => {
+      if (isPollingNotifs || document.visibilityState !== 'visible') return;
+      isPollingNotifs = true;
+      try {
+        await pollNotifications();
+      } finally {
+        isPollingNotifs = false;
+      }
+    };
+
+    void runPoll();
+    const intervalId = setInterval(runPoll, 6000);
     return () => clearInterval(intervalId);
   }, [isAuthenticated, currentUser?.email, currentScreen, handleShowToast]);
 

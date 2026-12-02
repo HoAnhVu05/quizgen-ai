@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { SystemThemeId, ThemeConfig, SYSTEM_THEMES } from '../types/theme';
 import { apiClient, API_BASE } from '../services/apiClient';
 
@@ -103,8 +103,12 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
   }, [applyThemeLocally]);
 
+  const isFetchingThemeRef = useRef(false);
+
   // ─── 2. FETCH LATEST THEME FROM BACKEND ON MOUNT & PERIODIC HEARTBEAT ─────
   const fetchCurrentThemeFromBackend = useCallback(async () => {
+    if (isFetchingThemeRef.current) return;
+    isFetchingThemeRef.current = true;
     try {
       const res = await apiClient.fetch(`${API_BASE}/theme/current`);
       if (res && res.ok) {
@@ -115,14 +119,20 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
     } catch {
       // Fallback silently to cached theme
+    } finally {
+      isFetchingThemeRef.current = false;
     }
   }, [applyThemeLocally]);
 
   useEffect(() => {
-    fetchCurrentThemeFromBackend();
+    void fetchCurrentThemeFromBackend();
 
-    // Heartbeat every 4s to sync across different browsers / computers
-    const interval = setInterval(fetchCurrentThemeFromBackend, 4000);
+    // Heartbeat mỗi 60s khi tab đang hiển thị (tránh dồn request khi qua Tunnel)
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void fetchCurrentThemeFromBackend();
+      }
+    }, 60000);
     return () => clearInterval(interval);
   }, [fetchCurrentThemeFromBackend]);
 
