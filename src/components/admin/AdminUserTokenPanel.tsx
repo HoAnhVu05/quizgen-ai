@@ -11,7 +11,7 @@ import {
   Sliders,
   Sparkles,
 } from 'lucide-react';
-import { apiClient, API_BASE } from '../../services/apiClient';
+import { apiClient } from '../../services/apiClient';
 import { DonutChartCard } from './AdminMiniCharts';
 
 interface AdminUserTokenPanelProps {
@@ -44,7 +44,7 @@ export const AdminUserTokenPanel: React.FC<AdminUserTokenPanelProps> = ({
   const fetchTokenDetail = async () => {
     setLoading(true);
     try {
-      const res = await apiClient.get(`${API_BASE}/admin/tokens/users/${encodeURIComponent(userId || userEmail)}`);
+      const res = await apiClient.get(`/admin/tokens/users/${encodeURIComponent(userId || userEmail)}`);
       setData(res);
       if (res?.tokenProfile?.customLimit !== null && res?.tokenProfile?.customLimit !== undefined) {
         setCustomLimitInput(String(res.tokenProfile.customLimit));
@@ -66,7 +66,7 @@ export const AdminUserTokenPanel: React.FC<AdminUserTokenPanelProps> = ({
     setSubmitting(true);
     try {
       const res = await apiClient.post(
-        `${API_BASE}/admin/tokens/users/${encodeURIComponent(userId || userEmail)}/adjust`,
+        `/admin/tokens/users/${encodeURIComponent(userId || userEmail)}/adjust`,
         { action, amount, note, actor_email: actorEmail }
       );
       setData(res);

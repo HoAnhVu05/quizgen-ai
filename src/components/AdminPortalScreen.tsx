@@ -85,6 +85,7 @@ import {
   AdminSupportTab,
   AdminUserPermissionsPanel,
   AdminUserTokenPanel,
+  AdminSystemTokenSection,
   QuickHealthModal,
   QuickThemeModal,
   MicroserviceStatus,
@@ -119,7 +120,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
   const ROOT_ADMIN_EMAIL = 'quizgen.ai.team@gmail.com';
   const isCurrentRootAdmin = (currentUser?.email || '').toLowerCase() === ROOT_ADMIN_EMAIL;
 
-  const [internalTab, setInternalTab] = useState<'overview' | 'pipeline_monitor' | 'users' | 'library' | 'services' | 'security' | 'audit' | 'exams' | 'rbac' | 'payments' | 'themes' | 'support'>('overview');
+  const [internalTab, setInternalTab] = useState<'overview' | 'pipeline_monitor' | 'users' | 'tokens' | 'library' | 'services' | 'security' | 'audit' | 'exams' | 'rbac' | 'payments' | 'themes' | 'support'>('overview');
   const activeTab = (externalTab as any) || internalTab;
   const setActiveTab = (tab: any) => {
     setInternalTab(tab);
@@ -903,6 +904,15 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
           handleViewUserDetails={handleViewUserDetails}
           onReloadUsers={loadAllRealData}
           onSwitchToRbac={() => setActiveTab('rbac')}
+          onShowToast={onShowToast}
+        />
+      )}
+
+      {/* ── TAB: QUẢN LÝ TOKEN AI TOÀN HỆ THỐNG ── */}
+      {activeTab === 'tokens' && (
+        <AdminSystemTokenSection
+          actorEmail={currentUser?.email}
+          onInspectUser={(uid) => handleViewUserDetails(uid, 'tokens')}
           onShowToast={onShowToast}
         />
       )}

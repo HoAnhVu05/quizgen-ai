@@ -47,7 +47,7 @@ export const AdminSystemTokenSection: React.FC<AdminSystemTokenSectionProps> = (
   const loadOverview = async () => {
     setLoading(true);
     try {
-      const res = await apiClient.get(`${API_BASE}/admin/tokens/system-overview`);
+      const res = await apiClient.get('/admin/tokens/system-overview');
       setData(res);
       if (res?.tierPolicies) {
         setPolicyDraft(res.tierPolicies);

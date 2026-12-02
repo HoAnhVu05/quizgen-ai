@@ -1798,6 +1798,13 @@
       "selector": "[data-testid=\"topheader-admin-chat-agent-btn\"]",
       "file": "src/components/TopHeader.tsx"
     },
+    "topheader-admin-tokens-btn": {
+      "zone": "app.header",
+      "label": "Mở trang quản lý Token AI toàn hệ thống",
+      "type": "button",
+      "selector": "[data-testid=\"topheader-admin-tokens-btn\"]",
+      "file": "src/components/TopHeader.tsx"
+    },
     "topheader-admin-health-btn": {
       "zone": "app.header",
       "label": "Kiểm tra trạng thái sức khỏe các dịch vụ hệ thống",

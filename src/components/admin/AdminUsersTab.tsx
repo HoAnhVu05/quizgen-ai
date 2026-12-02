@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Cpu,
   Crown,
   Eye,
   Lock,
@@ -29,7 +28,6 @@ import apiClient from '../../services/apiClient';
 import { openUserProfile } from '../../utils/userProfileModalHelper';
 import { UserAvatar } from '../common/UserAvatar';
 import { LollipopChartCard, SemiGaugeCard, StackedSegmentBarCard } from './AdminMiniCharts';
-import { AdminSystemTokenSection } from './AdminSystemTokenSection';
 
 export interface AdminUsersTabProps {
   usersList: UserProfile[];
@@ -67,7 +65,6 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
   onSwitchToRbac,
   onShowToast,
 }) => {
-  const [usersViewMode, setUsersViewMode] = useState<'list' | 'tokens'>('list');
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<'all' | 'admin' | 'lecturer' | 'head_of_department'>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'locked'>('all');
@@ -371,57 +368,8 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                 </button>
               </div>
             </div>
-
-            {/* Integrated Sub-navigation Tab Bar */}
-            <div className="px-6 border-t border-slate-100 bg-slate-50/50 flex items-center gap-6 overflow-x-auto">
-              <button
-                type="button"
-                onClick={() => setUsersViewMode('list')}
-                className={`relative py-3 text-xs font-bold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
-                  usersViewMode === 'list'
-                    ? 'text-[#008689]'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                <Users className="w-3.5 h-3.5" />
-                <span>Danh bạ &amp; Phân quyền</span>
-                <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold ${
-                  usersViewMode === 'list' ? 'bg-teal-100/80 text-[#008689]' : 'bg-slate-200/70 text-slate-600'
-                }`}>
-                  {usersList.length}
-                </span>
-                {usersViewMode === 'list' && (
-                  <span className="absolute bottom-0 left-0 right-0 h-0.5 rounded-full bg-[#008689]" />
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setUsersViewMode('tokens')}
-                className={`relative py-3 text-xs font-bold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
-                  usersViewMode === 'tokens'
-                    ? 'text-[#008689]'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                <Cpu className="w-3.5 h-3.5" />
-                <span>Quản lý Token Hệ thống</span>
-                {usersViewMode === 'tokens' && (
-                  <span className="absolute bottom-0 left-0 right-0 h-0.5 rounded-full bg-[#008689]" />
-                )}
-              </button>
-            </div>
           </div>
 
-          {/* Sub-view: System Token Management */}
-          {usersViewMode === 'tokens' ? (
-            <AdminSystemTokenSection
-              actorEmail={currentUser?.email}
-              onInspectUser={(uid) => handleViewUserDetails(uid, 'tokens')}
-              onShowToast={onShowToast}
-            />
-          ) : (
-          <>
           {/* Diverse Real-Data User Analytics (Stacked Segment + Semi-Gauge + Lollipop) */}
           {(() => {
             const totalU = usersList.length || 1;
@@ -1166,8 +1114,6 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                 </div>
               </div>
             </div>
-          )}
-          </>
           )}
         </div>
 
