@@ -138,7 +138,7 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
     { label: 'Tác vụ Sinh AI', val: s.totalAiJobs ?? 0, sub: `${s.totalCopilotMsgs ?? 0} chat Copilot`, icon: Cpu, color: 'text-indigo-600 bg-indigo-50' },
     { label: 'Câu hỏi & Bộ đề', val: s.totalQuestions ?? 0, sub: `${s.totalExams ?? 0} đề • ${s.totalVariants ?? 0} mã đề`, icon: Sparkles, color: 'text-amber-600 bg-amber-50' },
     { label: 'Diễn đàn & Q-Group', val: s.forumPostsCount ?? 0, sub: `${s.qgroupsCount ?? 0} nhóm • ${s.qgroupMessagesCount ?? 0} tin`, icon: MessageSquare, color: 'text-purple-600 bg-purple-50' },
-    { label: 'Phiên & Hỗ trợ CSAT', val: s.activeSessions ?? 0, sub: `${s.totalTickets ?? 0} ticket (${s.avgCsatStars ?? 5}★)`, icon: KeyRound, color: 'text-emerald-700 bg-emerald-50' },
+    { label: 'Phiên & Hỗ trợ CSAT', val: s.activeSessions ?? 0, sub: `${s.totalTickets ?? 0} ticket (${(s.feedbacksCount ?? 0) > 0 ? `${s.avgCsatStars}★` : 'chưa đánh giá'})`, icon: KeyRound, color: 'text-emerald-700 bg-emerald-50' },
   ];
 
   return (

@@ -14,6 +14,7 @@ from .shared import (
     get_auth_connection,
     get_doc_connection,
     get_exam_connection,
+    get_rag_connection,
 )
 from .routers import (
     users as users_router,
@@ -112,10 +113,21 @@ def get_real_overview(db: Session = Depends(get_db)):
     except Exception as e:
         print(f"[ADMIN OVERVIEW] Error reading exam.db: {e}")
 
-    # 4. Đếm nhật ký kiểm toán thực tế từ admin.db
+    # 4. Đếm nhật ký kiểm toán thực tế từ admin.db & token quota thực tế từ rag.db
     total_logs = db.query(AdminAuditLogDB).count()
     critical_logs = db.query(AdminAuditLogDB).filter_by(severity="critical").count()
     warning_logs = db.query(AdminAuditLogDB).filter_by(severity="warning").count()
+
+    token_usage_pct = 0.0
+    try:
+        r_conn = get_rag_connection()
+        if r_conn:
+            with r_conn:
+                row_u = r_conn.execute("SELECT COALESCE(SUM(used_tokens), 0), COALESCE(SUM(max_tokens), 0) FROM usage_quotas").fetchone()
+                if row_u and row_u[1] and row_u[1] > 0:
+                    token_usage_pct = round((row_u[0] / row_u[1]) * 100.0, 2)
+    except Exception:
+        pass
 
     return {
         "kpis": {
@@ -131,8 +143,8 @@ def get_real_overview(db: Session = Depends(get_db)):
             "totalAudits": total_logs,
             "criticalAlerts": critical_logs,
             "warningAlerts": warning_logs,
-            "tokenUsagePercent": 42.6,
-            "systemUptime": "99.98%"
+            "tokenUsagePercent": token_usage_pct,
+            "systemUptime": "100%" if os.path.exists(AUTH_DB_PATH) else "0%"
         },
         "systemStatus": "OPERATIONAL_STABLE",
         "generatedAt": datetime.utcnow().isoformat()

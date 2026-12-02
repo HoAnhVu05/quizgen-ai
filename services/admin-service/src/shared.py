@@ -92,6 +92,18 @@ def get_support_connection():
 
 ROOT_ADMIN_EMAIL = "quizgen.ai.team@gmail.com"
 
+SERVICES_CONFIG = [
+    {"name": "API Gateway", "port": 8000, "role": "Cổng định tuyến tập trung & Reverse Proxy", "technology": "FastAPI, Uvicorn"},
+    {"name": "Auth Service", "port": 8001, "role": "Xác thực đa vai trò, Bcrypt & JWT Access/Refresh", "technology": "FastAPI, SQLite, Bcrypt"},
+    {"name": "Document Service", "port": 8002, "role": "Trích xuất giáo trình PDF/DOCX & Lọc nhiễu Noise Filter", "technology": "PyMuPDF, python-docx"},
+    {"name": "RAG Service", "port": 8003, "role": "Vector Search, MMR Diversity Re-rank & SLA Window", "technology": "ChromaDB, all-MiniLM-L6-v2"},
+    {"name": "AI Service", "port": 8004, "role": "Sinh câu hỏi ma trận Bloom, Prompt Engineering (Zero Mock)", "technology": "Google Gemini API"},
+    {"name": "Exam Service", "port": 8005, "role": "Trộn 4 mã đề, Đóng gói xuất Word DOCX / PDF OMR", "technology": "FastAPI, python-docx, ReportLab"},
+    {"name": "Admin Service", "port": 8006, "role": "Quản trị RBAC, Giám sát 9 Services & Khóa/Mở khóa tài khoản", "technology": "FastAPI, SQLite, SQLAlchemy"},
+    {"name": "Payment Service", "port": 8007, "role": "Quản lý Gói cước, Sinh mã VietQR MB Bank & Kích hoạt tự động", "technology": "FastAPI, SQLite, PayOS SDK"},
+    {"name": "Support Service", "port": 8008, "role": "Quản trị Ticket Hỗ trợ, SLA Tracking & Cẩm nang FAQ", "technology": "FastAPI, SQLite WAL"}
+]
+
 # ─── Pydantic Schemas ────────────────────────────────────────────────────────
 class LockUserRequest(BaseModel):
     lock_type: str = "temporary"  # 'temporary' | 'permanent'

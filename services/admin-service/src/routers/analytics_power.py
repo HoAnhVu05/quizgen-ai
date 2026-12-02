@@ -228,17 +228,12 @@ def get_dashboard_charts(
         if not uid_raw:
             return
         u = users_by_id.get(uid_raw) or users_by_id.get(str(uid_raw).lower())
-        key = u["id"] if u else str(uid_raw)
+        if not u:
+            # Chỉ thống kê tài khoản thực tế đang tồn tại trong auth.db (Zero Mock)
+            return
+        key = u["id"]
         if key not in user_scores:
-            user_scores[key] = {
-                "userId": u["id"] if u else key,
-                "email": u["email"] if u else key,
-                "fullName": u["full_name"] if u else key,
-                "department": u["department"] if u else "Khác",
-                "planTier": (u.get("plan_tier") or "FREE").upper() if u else "FREE",
-                "avatarUrl": u.get("avatar_url") if u else None,
-                "documents": 0, "questions": 0, "exams": 0, "aiTokens": 0, "sessions": 0, "score": 0,
-            }
+            return
         user_scores[key][field] += inc
         user_scores[key]["score"] += (inc if field != "aiTokens" else max(1, inc // 1000))
 
@@ -367,13 +362,15 @@ def get_dashboard_charts(
                     _record_heat(dt, 1)
                     _bump_bucket(dt)
 
-    # 5. RAG Vectors & Latency
-    total_vectors, avg_rag_latency_ms = 0, 0
+    # 5. RAG Vectors, Tokens & Latency
+    total_vectors, avg_rag_latency_ms, rag_tokens_used = 0, 0, 0
     r_conn = get_rag_connection()
     if r_conn:
         with r_conn:
             rv = r_conn.execute("SELECT COALESCE(SUM(total_vectors), 0) FROM vector_indexes").fetchone()
             total_vectors = int(rv[0] or 0) if rv else 0
+            ru = r_conn.execute("SELECT COALESCE(SUM(used_tokens), 0) FROM usage_quotas").fetchone()
+            rag_tokens_used = int(ru[0] or 0) if ru else 0
             rl = r_conn.execute("SELECT AVG(latency_ms) FROM retrieval_logs").fetchone()
             avg_rag_latency_ms = round(float(rl[0] or 0), 1) if rl and rl[0] else 0
             for rt in r_conn.execute("SELECT created_at FROM retrieval_logs").fetchall():
@@ -397,16 +394,17 @@ def get_dashboard_charts(
                     pending_orders += 1
 
     # 7. Support Tickets & CSAT + Community (Forum/Q-Group)
-    open_tickets, total_tickets, avg_csat = 0, 0, 5.0
+    open_tickets, total_tickets, avg_csat, feedback_cnt = 0, 0, 0.0, 0
     s_conn = get_support_connection()
     if s_conn:
         with s_conn:
             r_all = s_conn.execute("SELECT COUNT(*) FROM support_tickets").fetchone()
             r_open = s_conn.execute("SELECT COUNT(*) FROM support_tickets WHERE status IN ('OPEN','IN_PROGRESS')").fetchone()
-            r_csat = s_conn.execute("SELECT AVG(rating_stars) FROM support_feedbacks").fetchone()
+            r_csat = s_conn.execute("SELECT AVG(rating_stars), COUNT(*) FROM support_feedbacks").fetchone()
             total_tickets = r_all[0] if r_all else 0
             open_tickets = r_open[0] if r_open else 0
-            avg_csat = round(float(r_csat[0]), 2) if r_csat and r_csat[0] else 5.0
+            feedback_cnt = int(r_csat[1] or 0) if r_csat else 0
+            avg_csat = round(float(r_csat[0]), 2) if (r_csat and r_csat[0] is not None and feedback_cnt > 0) else 0.0
 
     forum_posts_cnt, qgroups_cnt, qgroup_msgs_cnt = 0, 0, 0
     base_doc_data = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "document-service", "data"))
@@ -481,6 +479,7 @@ def get_dashboard_charts(
             "avgRagLatencyMs": avg_rag_latency_ms,
             "totalAiJobs": total_ai_jobs,
             "totalTokens": total_tokens,
+            "ragTokensUsed": rag_tokens_used,
             "totalCopilotMsgs": total_copilot_msgs,
             "totalQuestions": total_questions,
             "totalExams": total_exams,
@@ -491,6 +490,7 @@ def get_dashboard_charts(
             "totalTickets": total_tickets,
             "openTickets": open_tickets,
             "avgCsatStars": avg_csat,
+            "feedbacksCount": feedback_cnt,
             "activeSessions": active_sessions,
             "totalSessions": total_sessions,
             "forumPostsCount": forum_posts_cnt,

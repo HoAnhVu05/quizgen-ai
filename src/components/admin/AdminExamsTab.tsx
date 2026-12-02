@@ -154,25 +154,25 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
             <div className="flex justify-between">
               <span>Nhận biết (L1):</span>
               <span className="font-bold text-sky-600">
-                {complianceData?.bloomDistribution?.remember ?? 30}%
+                {complianceData?.bloomDistribution?.remember ?? 0}%
               </span>
             </div>
             <div className="flex justify-between">
               <span>Thông hiểu (L2):</span>
               <span className="font-bold text-emerald-600">
-                {complianceData?.bloomDistribution?.understand ?? 40}%
+                {complianceData?.bloomDistribution?.understand ?? 0}%
               </span>
             </div>
             <div className="flex justify-between">
               <span>Vận dụng (L3):</span>
               <span className="font-bold text-amber-600">
-                {complianceData?.bloomDistribution?.apply ?? 20}%
+                {complianceData?.bloomDistribution?.apply ?? 0}%
               </span>
             </div>
             <div className="flex justify-between">
               <span>Phân tích (L4):</span>
               <span className="font-bold text-[#da1c2d]">
-                {complianceData?.bloomDistribution?.analyze ?? 10}%
+                {complianceData?.bloomDistribution?.analyze ?? 0}%
               </span>
             </div>
           </div>

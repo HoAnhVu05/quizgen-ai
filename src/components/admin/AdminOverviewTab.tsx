@@ -66,6 +66,8 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
   const totalDocs = overviewKpis?.totalDocuments ?? 0;
   const totalQuestions = overviewKpis?.totalQuestionBank ?? 0;
   const totalExams = overviewKpis?.totalApprovedExams ?? 0;
+  const totalServicesCount = servicesStatus.length;
+  const onlineServicesCount = servicesStatus.filter((s) => s.status === 'healthy').length;
 
   // ─── Global Filter & Visual Analytics State ──────────────────────────────
   const [timeRange, setTimeRange] = useState<AdminTimeRange>('30d');
@@ -281,10 +283,10 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
             <div className="bg-white border border-[#E5EDF5] rounded-[20px] p-4 space-y-2 shadow-xs">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-[#142B45]">Hạ tầng &amp; Tác vụ AI</span>
-                <Server className="w-4 h-4 text-[#10B981]" />
+                <Server className={`w-4 h-4 ${onlineServicesCount === totalServicesCount ? 'text-[#10B981]' : 'text-amber-500'}`} />
               </div>
-              <div className="text-2xl font-extrabold text-[#10B981] leading-none">
-                8 / 8 <span className="text-xs font-semibold text-slate-500">({chartsData?.interactionSummary?.totalAiJobs ?? 0} jobs)</span>
+              <div className={`text-2xl font-extrabold leading-none ${onlineServicesCount === totalServicesCount ? 'text-[#10B981]' : 'text-amber-600'}`}>
+                {onlineServicesCount} / {totalServicesCount} <span className="text-xs font-semibold text-slate-500">({chartsData?.interactionSummary?.totalAiJobs ?? 0} jobs)</span>
               </div>
               <p className="text-[10px] text-[#64748B] truncate">
                 RAG {chartsData?.interactionSummary?.avgRagLatencyMs ?? 0}ms • {chartsData?.interactionSummary?.totalCopilotMsgs ?? 0} chat Copilot
@@ -298,7 +300,12 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
                 <Lock className="w-4 h-4 text-purple-500" />
               </div>
               <div className="text-2xl font-extrabold text-purple-700 leading-none">
-                {lockedCount} Khóa <span className="text-xs font-semibold text-amber-600">({chartsData?.interactionSummary?.avgCsatStars ?? 5}★)</span>
+                {lockedCount} Khóa{' '}
+                <span className="text-xs font-semibold text-amber-600">
+                  ({(chartsData?.interactionSummary?.feedbacksCount ?? 0) > 0
+                    ? `${chartsData?.interactionSummary?.avgCsatStars}★`
+                    : 'Chưa có đánh giá'})
+                </span>
               </div>
               <p className="text-[10px] text-[#64748B] truncate">
                 {auditLogs.length} sự kiện kiểm toán • {chartsData?.interactionSummary?.openTickets ?? 0} ticket mở
@@ -315,9 +322,13 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
           {/* Compact Header & Action Notice */}
           <div className="bg-gradient-to-r from-[#eef9fa] via-[#e5f6f8] to-[#daf2f7] rounded-2xl border border-[#cbebf2] px-5 py-4 flex flex-wrap items-center justify-between gap-4">
             <div className="flex flex-wrap items-center gap-3">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#E4F7F7] text-[#007F85] border border-[#BCE8E8]">
-                <span className="w-2 h-2 rounded-full bg-[#10B981] animate-pulse" />
-                8/8 Dịch vụ ổn định
+              <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border ${
+                onlineServicesCount === totalServicesCount
+                  ? 'bg-[#E4F7F7] text-[#007F85] border-[#BCE8E8]'
+                  : 'bg-amber-50 text-amber-800 border-amber-200'
+              }`}>
+                <span className={`w-2 h-2 rounded-full animate-pulse ${onlineServicesCount === totalServicesCount ? 'bg-[#10B981]' : 'bg-amber-500'}`} />
+                {onlineServicesCount}/{totalServicesCount} Dịch vụ hoạt động
               </span>
               {onOpenSecretCommand && (
                 <button

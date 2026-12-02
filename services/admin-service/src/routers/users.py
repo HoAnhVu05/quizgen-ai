@@ -19,6 +19,7 @@ from ..shared import (
     EXAM_DB_PATH,
     PAYMENT_DB_PATH,
     ROOT_ADMIN_EMAIL,
+    SERVICES_CONFIG,
     get_from_analytics_cache,
     set_to_analytics_cache,
     get_auth_connection,
@@ -1163,16 +1164,4 @@ def get_user_full_details(user_id: str, db: Session = Depends(get_db)):
         "subscription": current_subscription,
         "payments": orders_list
     }
-
-# ─── Microservices Monitor (Live Pings) ──────────────────────────────────────
-SERVICES_CONFIG = [
-    {"name": "API Gateway", "port": 8000, "role": "Cổng định tuyến tập trung & Reverse Proxy", "technology": "FastAPI, Uvicorn"},
-    {"name": "Auth Service", "port": 8001, "role": "Xác thực đa vai trò, Bcrypt & JWT Access/Refresh", "technology": "FastAPI, SQLite, Bcrypt"},
-    {"name": "Document Service", "port": 8002, "role": "Trích xuất giáo trình PDF/DOCX & Lọc nhiễu Noise Filter", "technology": "PyMuPDF, python-docx"},
-    {"name": "RAG Service", "port": 8003, "role": "Vector Search, MMR Diversity Re-rank & SLA Window", "technology": "ChromaDB, all-MiniLM-L6-v2"},
-    {"name": "AI Service", "port": 8004, "role": "Sinh câu hỏi ma trận Bloom, Prompt Engineering (Zero Mock)", "technology": "Google Gemini 2.5 Flash"},
-    {"name": "Exam Service", "port": 8005, "role": "Trộn 4 mã đề, Đóng gói xuất Word DOCX / PDF OMR 50 câu", "technology": "FastAPI, python-docx, ReportLab"},
-    {"name": "Admin Service", "port": 8006, "role": "Quản trị RBAC, Giám sát 8 Services & Khóa/Mở khóa tài khoản", "technology": "FastAPI, SQLite, SQLAlchemy"},
-    {"name": "Payment Service", "port": 8007, "role": "Quản lý Gói cước, Sinh mã VietQR TPBank & Kích hoạt thuê bao tự động", "technology": "FastAPI, SQLite, SePay API"}
-]
 
