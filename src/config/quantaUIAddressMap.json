@@ -1100,6 +1100,13 @@
       "selector": "[data-testid=\"pricing-close-btn\"]",
       "file": "src/components/PricingPlansModal.tsx"
     },
+    "maintenance-payments-close-btn": {
+      "zone": "pricing.modal",
+      "label": "Nút đóng thông báo bảo trì Thanh toán VietQR",
+      "type": "button",
+      "selector": "[data-testid=\"maintenance-payments-close-btn\"]",
+      "file": "src/components/PricingPlansModal.tsx"
+    },
     "pricing-select-pro_month-btn": {
       "zone": "pricing.modal",
       "label": "Nút chọn mua gói PRO Tháng trên Bảng giá",
@@ -2763,6 +2770,27 @@
       "type": "button",
       "selector": "[data-testid=\"copilot-fab-open-btn\"]",
       "file": "src/components/copilot/CopilotFab.tsx"
+    },
+    "maintenance-copilot-close-btn": {
+      "zone": "copilot.panel",
+      "label": "Nút đóng thông báo bảo trì Quanta AI Copilot",
+      "type": "button",
+      "selector": "[data-testid=\"maintenance-copilot-close-btn\"]",
+      "file": "src/components/AIChatCopilot.tsx"
+    },
+    "maintenance-forum-back-btn": {
+      "zone": "app.global_ui",
+      "label": "Nút quay về Tổng quan khi Diễn đàn đang bảo trì",
+      "type": "button",
+      "selector": "[data-testid=\"maintenance-forum-back-btn\"]",
+      "file": "src/App.tsx"
+    },
+    "maintenance-qgroup-back-btn": {
+      "zone": "app.global_ui",
+      "label": "Nút quay về Tổng quan khi Nhóm Q-Group đang bảo trì",
+      "type": "button",
+      "selector": "[data-testid=\"maintenance-qgroup-back-btn\"]",
+      "file": "src/App.tsx"
     },
     "textbook-main-screen": {
       "zone": "textbook.main",
@@ -5185,6 +5213,13 @@
       "type": "button",
       "selector": "[data-testid=\"qbank-header-export-qti-btn\"]",
       "file": "src/components/questionbank/ExamStudioHeader.tsx"
+    },
+    "maintenance-qti-close-btn": {
+      "zone": "qbank.main",
+      "label": "Nút đóng thông báo bảo trì Xuất QTI LMS",
+      "type": "button",
+      "selector": "[data-testid=\"maintenance-qti-close-btn\"]",
+      "file": "src/components/QuestionBankScreen.tsx"
     },
     "qbank-header-tab-preview_paper-btn": {
       "zone": "qbank.main",

@@ -652,8 +652,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   </div>
 
                   {isModuleClosed ? (
-                    <span className="px-1.5 py-0.5 text-[9px] font-bold rounded-full bg-rose-50 text-rose-600 border border-rose-200 shrink-0">
-                      Đóng
+                    <span className="px-1.5 py-0.5 text-[9px] font-bold rounded-full bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
+                      Bảo trì
                     </span>
                   ) : (
                     item.id === 'qgroup' && unreadQGroupCount > 0 && currentScreen !== 'qgroup' && (

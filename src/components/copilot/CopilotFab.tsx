@@ -1,5 +1,5 @@
 import React from 'react';
-import { Sparkles } from 'lucide-react';
+import { Sparkles, Wrench } from 'lucide-react';
 
 interface CopilotFabProps {
   fabElementRef: React.RefObject<HTMLDivElement>;
@@ -8,6 +8,7 @@ interface CopilotFabProps {
   isCurrentlyDragging: boolean;
   isOpen: boolean;
   activeThemeId: string;
+  isMaintenanceMode?: boolean;
   onPointerDown: (e: React.PointerEvent) => void;
 }
 
@@ -18,6 +19,7 @@ export const CopilotFab: React.FC<CopilotFabProps> = ({
   isCurrentlyDragging,
   isOpen,
   activeThemeId,
+  isMaintenanceMode = false,
   onPointerDown,
 }) => {
   return (
@@ -41,7 +43,7 @@ export const CopilotFab: React.FC<CopilotFabProps> = ({
           }`}
         >
           <Sparkles className={`w-3.5 h-3.5 ${activeThemeId === 'spring' ? 'text-[#E7B947]' : 'text-[#008689]'}`} />
-          <span>Hỏi Quanta AI</span>
+          <span>{isMaintenanceMode ? 'Quanta AI (Đang bảo trì)' : 'Hỏi Quanta AI'}</span>
         </div>
       )}
 
@@ -52,16 +54,30 @@ export const CopilotFab: React.FC<CopilotFabProps> = ({
         className={`w-full h-full rounded-full text-white shadow-xl hover:shadow-2xl transition-all duration-300 flex items-center justify-center relative ${
           isCurrentlyDragging ? 'ring-4 ring-teal-400/60 scale-105 shadow-2xl' : 'hover:scale-105 active:scale-95'
         } ${
-          activeThemeId === 'spring'
+          isMaintenanceMode
+            ? 'bg-gradient-to-tr from-amber-500 to-amber-600'
+            : activeThemeId === 'spring'
             ? 'bg-gradient-to-tr from-[#087E79] to-[#00a3a8] ring-2 ring-[#E7B947] ring-offset-2 tet-gold-glow'
             : 'bg-gradient-to-tr from-[#008689] to-[#00b4b8]'
         }`}
       >
         {!isCurrentlyDragging && (
-          <div className="absolute inset-0 rounded-full bg-[#008689] opacity-25 animate-ping pointer-events-none" />
+          <div
+            className={`absolute inset-0 rounded-full opacity-25 animate-ping pointer-events-none ${
+              isMaintenanceMode ? 'bg-amber-500' : 'bg-[#008689]'
+            }`}
+          />
         )}
-        <Sparkles className="w-5 h-5 sm:w-6 sm:h-6 text-white group-hover:rotate-12 transition-transform duration-300 relative z-10 pointer-events-none" />
-        <span className="absolute top-0 right-0 w-3 h-3 sm:w-3.5 sm:h-3.5 bg-emerald-400 border-2 border-white rounded-full pointer-events-none" />
+        {isMaintenanceMode ? (
+          <Wrench className="w-5 h-5 sm:w-6 sm:h-6 text-white relative z-10 pointer-events-none" />
+        ) : (
+          <Sparkles className="w-5 h-5 sm:w-6 sm:h-6 text-white group-hover:rotate-12 transition-transform duration-300 relative z-10 pointer-events-none" />
+        )}
+        <span
+          className={`absolute top-0 right-0 w-3 h-3 sm:w-3.5 sm:h-3.5 border-2 border-white rounded-full pointer-events-none ${
+            isMaintenanceMode ? 'bg-amber-300' : 'bg-emerald-400'
+          }`}
+        />
       </button>
     </div>
   );

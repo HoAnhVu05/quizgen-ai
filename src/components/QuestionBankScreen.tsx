@@ -4,6 +4,7 @@ import apiClient, { API_BASE } from '../services/apiClient';
 import { ImageLightboxModal } from './ImageLightboxModal';
 import { cleanMathForPlainText } from '../utils/vietnameseFontUtils';
 import { getCachedSystemConfig } from '../utils/systemConfig';
+import { ModuleMaintenanceNotice } from './common/ModuleMaintenanceNotice';
 import {
   SavedExamItem,
   ExamStudioHeader,
@@ -66,6 +67,7 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
     url: '',
     caption: '',
   });
+  const [showQtiMaintenanceModal, setShowQtiMaintenanceModal] = useState(false);
 
   // Tự động trở về trang 1 khi lọc hoặc tìm kiếm
   useEffect(() => {
@@ -740,12 +742,12 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
   };
 
   const handleExport = async (format: 'docx' | 'pdf' | 'qti') => {
-    if (format === 'qti' && !getCachedSystemConfig().feature_flags.qti_export_enabled) {
-      onShowToast(
-        'warning',
-        'Phân hệ Xuất QTI LMS đang tạm đóng',
-        'Quản trị viên đã tạm đóng tính năng Xuất gói QTI LMS toàn trường.'
-      );
+    if (
+      format === 'qti' &&
+      !getCachedSystemConfig().feature_flags.qti_export_enabled &&
+      currentUser?.role !== 'admin'
+    ) {
+      setShowQtiMaintenanceModal(true);
       return;
     }
     if (targetExamQuestions.length === 0) {
@@ -816,12 +818,7 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
       });
 
       if (response.status === 403 && format === 'qti') {
-        const errJson = await response.json().catch(() => ({}));
-        onShowToast(
-          'warning',
-          'Phân hệ Xuất QTI LMS đang tạm đóng',
-          errJson?.detail || 'Quản trị viên đã tạm đóng tính năng Xuất gói QTI LMS toàn trường.'
-        );
+        setShowQtiMaintenanceModal(true);
         return;
       }
 
@@ -995,6 +992,28 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
         imageCaption={lightboxData.caption}
         onClose={() => setLightboxData({ isOpen: false, url: '', caption: '' })}
       />
+
+      {/* QTI Maintenance Modal */}
+      {showQtiMaintenanceModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-150">
+          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full overflow-hidden animate-in zoom-in-95 duration-150">
+            <ModuleMaintenanceNotice
+              moduleName="Xuất QTI LMS"
+              compact
+              actionSlot={
+                <button
+                  type="button"
+                  data-testid="maintenance-qti-close-btn"
+                  onClick={() => setShowQtiMaintenanceModal(false)}
+                  className="px-5 py-2 rounded-xl bg-[#008689] hover:bg-[#007073] text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+                >
+                  Đã hiểu
+                </button>
+              }
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 };

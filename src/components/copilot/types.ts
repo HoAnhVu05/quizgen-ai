@@ -32,6 +32,7 @@ export interface AIChatCopilotProps {
   currentScreen: ScreenId;
   currentUser: UserProfile | null;
   activeQuestion?: Question | null;
+  isMaintenanceMode?: boolean;
   onNavigate?: (screen: ScreenId) => void;
   onGenerateSuccess?: (newQuestions: Question[], targetScreen?: ScreenId) => void;
   onUpdateQuestion?: (updated: Question) => void;

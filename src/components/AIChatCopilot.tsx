@@ -9,6 +9,7 @@ import { CopilotFab } from './copilot/CopilotFab';
 import { CopilotHeader } from './copilot/CopilotHeader';
 import { CopilotMessageList } from './copilot/CopilotMessageList';
 import { CopilotInputBar } from './copilot/CopilotInputBar';
+import { ModuleMaintenanceNotice } from './common/ModuleMaintenanceNotice';
 
 export type { ChatAttachment } from './copilot/types';
 
@@ -16,6 +17,7 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
   currentScreen,
   currentUser,
   activeQuestion,
+  isMaintenanceMode = false,
   onNavigate,
   onGenerateSuccess,
   onUpdateQuestion,
@@ -176,6 +178,7 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
         isCurrentlyDragging={isCurrentlyDragging}
         isOpen={isOpen}
         activeThemeId={activeThemeId}
+        isMaintenanceMode={isMaintenanceMode}
         onPointerDown={handlePointerDown}
       />
 
@@ -239,45 +242,64 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
         />
 
         {!isMinimized && (
-          <>
-            <CopilotMessageList
-              chatContainerRef={chatContainerRef}
-              messagesEndRef={messagesEndRef}
-              messages={messages}
-              isLoading={isLoading}
-              streamStatus={streamStatus}
-              copiedId={copiedId}
-              onScroll={handleChatScroll}
-              onMediaLoad={() => {
-                if (!isUserScrolledUpRef.current) scrollToBottom('auto');
-              }}
-              onCopy={handleCopy}
-              onSelectSuggestion={(action) => {
-                isUserScrolledUpRef.current = false;
-                void handleSendMessage(processStructuredOrFallbackActions, action);
-              }}
-              onNavigate={onNavigate}
-              onSubmitTicket={handleSubmitSupportTicket}
-              onAutoGenerateExam={handleAutoGenerateExam}
-              onPatchQuestion={handlePatchQuestion}
-              onImportExam={handleImportExam}
-            />
+          isMaintenanceMode ? (
+            <div className="flex-1 flex items-center justify-center bg-slate-50/50 overflow-y-auto">
+              <ModuleMaintenanceNotice
+                moduleName="Quanta AI Copilot"
+                compact
+                actionSlot={
+                  <button
+                    type="button"
+                    data-testid="maintenance-copilot-close-btn"
+                    onClick={() => setIsOpen(false)}
+                    className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer"
+                  >
+                    Đóng trợ lý
+                  </button>
+                }
+              />
+            </div>
+          ) : (
+            <>
+              <CopilotMessageList
+                chatContainerRef={chatContainerRef}
+                messagesEndRef={messagesEndRef}
+                messages={messages}
+                isLoading={isLoading}
+                streamStatus={streamStatus}
+                copiedId={copiedId}
+                onScroll={handleChatScroll}
+                onMediaLoad={() => {
+                  if (!isUserScrolledUpRef.current) scrollToBottom('auto');
+                }}
+                onCopy={handleCopy}
+                onSelectSuggestion={(action) => {
+                  isUserScrolledUpRef.current = false;
+                  void handleSendMessage(processStructuredOrFallbackActions, action);
+                }}
+                onNavigate={onNavigate}
+                onSubmitTicket={handleSubmitSupportTicket}
+                onAutoGenerateExam={handleAutoGenerateExam}
+                onPatchQuestion={handlePatchQuestion}
+                onImportExam={handleImportExam}
+              />
 
-            <CopilotInputBar
-              inputMessage={inputMessage}
-              setInputMessage={setInputMessage}
-              pendingAttachments={pendingAttachments}
-              onRemoveAttachment={(id) => setPendingAttachments((prev) => prev.filter((p) => p.id !== id))}
-              onAddFiles={(files) => void handleAddChatFiles(files)}
-              isLoading={isLoading}
-              textareaRef={textareaRef}
-              onSend={() => {
-                isUserScrolledUpRef.current = false;
-                void handleSendMessage(processStructuredOrFallbackActions);
-              }}
-              onStopStreaming={handleStopStreaming}
-            />
-          </>
+              <CopilotInputBar
+                inputMessage={inputMessage}
+                setInputMessage={setInputMessage}
+                pendingAttachments={pendingAttachments}
+                onRemoveAttachment={(id) => setPendingAttachments((prev) => prev.filter((p) => p.id !== id))}
+                onAddFiles={(files) => void handleAddChatFiles(files)}
+                isLoading={isLoading}
+                textareaRef={textareaRef}
+                onSend={() => {
+                  isUserScrolledUpRef.current = false;
+                  void handleSendMessage(processStructuredOrFallbackActions);
+                }}
+                onStopStreaming={handleStopStreaming}
+              />
+            </>
+          )
         )}
       </div>
     </>
