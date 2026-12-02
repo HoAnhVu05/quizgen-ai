@@ -775,8 +775,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Floating Profile Card at Bottom */}
       <div className="p-3 relative z-10">
-        {/* Minimalist Seasonal Card Strip matching Theme Picker artwork */}
-        <SidebarSeasonCard themeId={activeThemeId} />
+        {/* Minimalist Seasonal Diorama Scene & Mascot matching active theme */}
+        <SidebarSeasonCard key={activeThemeId} themeId={activeThemeId} />
         <div className="p-2.5 rounded-2xl bg-white border border-slate-200/90 shadow-xs flex items-center justify-between gap-2 group hover:border-[#008689]/60 transition-all">
           <div
             onClick={() => {

@@ -27,24 +27,26 @@ export const ThemeParticleOverlay: React.FC<ThemeParticleOverlayProps> = ({
   showParticles,
   onToggleParticles
 }) => {
-  // Minimalist side-margin particles so central workspace stays completely calm and unobstructed
+  // Evenly distribute particles across the entire viewport width (stratified lanes)
   const particles = useMemo<ParticleItem[]>(() => {
     if (particleType === 'none') return [];
 
     const items: ParticleItem[] = [];
-    const count = 8;
+    const count = themeId === 'winter' ? 18 : 15;
+    const laneWidth = 96 / count;
 
     for (let i = 0; i < count; i++) {
-      const leftPct = i % 2 === 0 ? Math.random() * 7 + 1 : Math.random() * 7 + 91;
+      // Stratified horizontal placement prevents clustering on just one side
+      const leftPct = 2 + i * laneWidth + Math.random() * laneWidth * 0.75;
 
       items.push({
         id: i,
         left: leftPct,
-        size: Math.floor(Math.random() * 5) + 10, // 10px - 14px delicate size
-        duration: Math.random() * 6 + 14,          // 14s - 20s calm drift
-        delay: Math.random() * 9,
-        swayDuration: Math.random() * 2 + 4,
-        opacity: Math.random() * 0.18 + 0.35,      // 0.35 - 0.53 soft opacity
+        size: Math.floor(Math.random() * 8) + 13, // 13px - 20px balanced size
+        duration: Math.random() * 5 + 10,         // 10s - 15s calm fall
+        delay: Math.random() * 10,
+        swayDuration: Math.random() * 2 + 3.5,
+        opacity: Math.random() * 0.25 + 0.58,     // 0.58 - 0.83 gentle visibility
         rotation: Math.floor(Math.random() * 360),
         type: i % 3 === 0 ? 'type-a' : i % 3 === 1 ? 'type-b' : 'type-c'
       });

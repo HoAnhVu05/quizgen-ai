@@ -301,13 +301,15 @@ export const SummerDuckMascotSVG: React.FC = () => (
         </g>
 
         {/* Swaying coral hibiscus blossom */}
-        <g transform="translate(210, 66)" className="mascot-leaf-flutter" style={{ transformOrigin: '0px 8px' }}>
-          <circle cx="-10" cy="-6" r="10" fill="url(#sdHibiscus)" />
-          <circle cx="8" cy="-10" r="10" fill="url(#sdHibiscus)" />
-          <circle cx="14" cy="6" r="10" fill="url(#sdHibiscus)" />
-          <circle cx="0" cy="14" r="10" fill="url(#sdHibiscus)" />
-          <circle cx="-12" cy="8" r="10" fill="url(#sdHibiscus)" />
-          <circle cx="2" cy="2" r="5" fill="#fef08a" />
+        <g transform="translate(210, 66)">
+          <g className="mascot-leaf-flutter" style={{ transformOrigin: '0px 8px' }}>
+            <circle cx="-10" cy="-6" r="10" fill="url(#sdHibiscus)" />
+            <circle cx="8" cy="-10" r="10" fill="url(#sdHibiscus)" />
+            <circle cx="14" cy="6" r="10" fill="url(#sdHibiscus)" />
+            <circle cx="0" cy="14" r="10" fill="url(#sdHibiscus)" />
+            <circle cx="-12" cy="8" r="10" fill="url(#sdHibiscus)" />
+            <circle cx="2" cy="2" r="5" fill="#fef08a" />
+          </g>
         </g>
       </g>
 

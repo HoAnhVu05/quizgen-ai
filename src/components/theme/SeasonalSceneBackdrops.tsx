@@ -75,17 +75,19 @@ const SpringTetBackdrop: React.FC = () => (
     </g>
 
     {/* Companion: Cute Chibi Tet Bunny cheering with a lucky red envelope */}
-    <g transform="translate(214, 78)" className="scene-buddy-cheer">
-      <ellipse cx="-5" cy="-14" rx="4" ry="10" transform="rotate(-10 -5 -14)" fill="#fff7ed" stroke="#d6d3d1" strokeWidth="1" />
-      <ellipse cx="5" cy="-14" rx="4" ry="10" transform="rotate(10 5 -14)" fill="#fff7ed" stroke="#d6d3d1" strokeWidth="1" />
-      <ellipse cx="0" cy="14" rx="11" ry="11" fill="#dc2626" stroke="#fde047" strokeWidth="1.2" />
-      <circle cx="0" cy="0" r="10.5" fill="#fff7ed" stroke="#d6d3d1" strokeWidth="1" />
-      <circle cx="-3.5" cy="-1" r="1.5" fill="#1e293b" />
-      <circle cx="3.5" cy="-1" r="1.5" fill="#1e293b" />
-      <ellipse cx="-6" cy="2" rx="2.2" ry="1.3" fill="#fda4af" />
-      <ellipse cx="6" cy="2" rx="2.2" ry="1.3" fill="#fda4af" />
-      {/* Tiny red lucky envelope */}
-      <rect x="-15" y="6" width="8" height="11" rx="1.5" transform="rotate(-18 -11 11)" fill="#ef4444" stroke="#fde047" strokeWidth="1" />
+    <g transform="translate(214, 78)">
+      <g className="scene-buddy-cheer">
+        <ellipse cx="-5" cy="-14" rx="4" ry="10" transform="rotate(-10 -5 -14)" fill="#fff7ed" stroke="#d6d3d1" strokeWidth="1" />
+        <ellipse cx="5" cy="-14" rx="4" ry="10" transform="rotate(10 5 -14)" fill="#fff7ed" stroke="#d6d3d1" strokeWidth="1" />
+        <ellipse cx="0" cy="14" rx="11" ry="11" fill="#dc2626" stroke="#fde047" strokeWidth="1.2" />
+        <circle cx="0" cy="0" r="10.5" fill="#fff7ed" stroke="#d6d3d1" strokeWidth="1" />
+        <circle cx="-3.5" cy="-1" r="1.5" fill="#1e293b" />
+        <circle cx="3.5" cy="-1" r="1.5" fill="#1e293b" />
+        <ellipse cx="-6" cy="2" rx="2.2" ry="1.3" fill="#fda4af" />
+        <ellipse cx="6" cy="2" rx="2.2" ry="1.3" fill="#fda4af" />
+        {/* Tiny red lucky envelope */}
+        <rect x="-15" y="6" width="8" height="11" rx="1.5" transform="rotate(-18 -11 11)" fill="#ef4444" stroke="#fde047" strokeWidth="1" />
+      </g>
     </g>
 
     {/* Mini festive drum on left */}
@@ -132,10 +134,12 @@ const SummerBeachBackdrop: React.FC = () => (
     </g>
 
     {/* Drifting puffy cloud */}
-    <g className="scene-cloud-drift" transform="translate(132, 20)">
-      <ellipse cx="0" cy="4" rx="18" ry="8" fill="#ffffff" opacity="0.9" />
-      <circle cx="-6" cy="-1" r="8" fill="#ffffff" opacity="0.95" />
-      <circle cx="6" cy="0" r="7" fill="#ffffff" opacity="0.95" />
+    <g transform="translate(132, 20)">
+      <g className="scene-cloud-drift">
+        <ellipse cx="0" cy="4" rx="18" ry="8" fill="#ffffff" opacity="0.9" />
+        <circle cx="-6" cy="-1" r="8" fill="#ffffff" opacity="0.95" />
+        <circle cx="6" cy="0" r="7" fill="#ffffff" opacity="0.95" />
+      </g>
     </g>
 
     {/* Rippling turquoise sea horizon */}
@@ -216,17 +220,19 @@ const AutumnStudyBackdrop: React.FC = () => (
     <path d="M168 18 L173 24 L166 25 Z" fill="#ea580c" className="scene-fall-slow" style={{ animationDelay: '-3.8s' }} />
 
     {/* Companion: Cute Mini Hedgehog Scholar reading a tiny open book */}
-    <g transform="translate(206, 86)" className="scene-buddy-cheer" style={{ animationDuration: '4.8s' }}>
-      {/* Spiky warm chestnut back + tiny round ears */}
-      <ellipse cx="4" cy="2" rx="14" ry="12" fill="#9a3412" />
-      <circle cx="-7" cy="-5" r="3" fill="#fed7aa" stroke="#9a3412" strokeWidth="1" />
-      <circle cx="7" cy="-5" r="3" fill="#fed7aa" stroke="#9a3412" strokeWidth="1" />
-      <ellipse cx="0" cy="4" rx="11" ry="9.5" fill="#fed7aa" />
-      <circle cx="-4" cy="2" r="1.4" fill="#29150e" />
-      <circle cx="3" cy="2" r="1.4" fill="#29150e" />
-      <circle cx="-0.5" cy="5" r="1.8" fill="#7c2d12" />
-      {/* Tiny open book */}
-      <path d="M-12 9 L-1 12 L10 9 L10 15 L-1 17 L-12 15 Z" fill="#ffffff" stroke="#b45309" strokeWidth="1.2" />
+    <g transform="translate(206, 86)">
+      <g className="scene-buddy-cheer" style={{ animationDuration: '4.8s' }}>
+        {/* Spiky warm chestnut back + tiny round ears */}
+        <ellipse cx="4" cy="2" rx="14" ry="12" fill="#9a3412" />
+        <circle cx="-7" cy="-5" r="3" fill="#fed7aa" stroke="#9a3412" strokeWidth="1" />
+        <circle cx="7" cy="-5" r="3" fill="#fed7aa" stroke="#9a3412" strokeWidth="1" />
+        <ellipse cx="0" cy="4" rx="11" ry="9.5" fill="#fed7aa" />
+        <circle cx="-4" cy="2" r="1.4" fill="#29150e" />
+        <circle cx="3" cy="2" r="1.4" fill="#29150e" />
+        <circle cx="-0.5" cy="5" r="1.8" fill="#7c2d12" />
+        {/* Tiny open book */}
+        <path d="M-12 9 L-1 12 L10 9 L10 15 L-1 17 L-12 15 Z" fill="#ffffff" stroke="#b45309" strokeWidth="1.2" />
+      </g>
     </g>
   </svg>
 );
@@ -266,17 +272,19 @@ const WinterSnowBackdrop: React.FC = () => (
     <circle cx="192" cy="18" r="2.5" fill="#93c5fd" className="scene-fall-slow" style={{ animationDelay: '-4.9s' }} />
 
     {/* Companion: Cute Mini Snowman waving twig arms */}
-    <g transform="translate(204, 84)" className="scene-buddy-cheer">
-      <line x1="-10" y1="2" x2="-20" y2="-6" stroke="#78350f" strokeWidth="2" strokeLinecap="round" />
-      <line x1="10" y1="2" x2="20" y2="-5" stroke="#78350f" strokeWidth="2" strokeLinecap="round" />
-      <circle cx="0" cy="8" r="12" fill="#ffffff" stroke="#bae6fd" strokeWidth="1.4" />
-      <circle cx="0" cy="-6" r="9" fill="#ffffff" stroke="#bae6fd" strokeWidth="1.4" />
-      {/* Cozy scarf & beanie */}
-      <rect x="-7" y="0" width="14" height="4" rx="2" fill="#ef4444" />
-      <path d="M-8 -11 Q0 -21 8 -11 Z" fill="#2563eb" />
-      <circle cx="-3" cy="-7" r="1.2" fill="#0f172a" />
-      <circle cx="3" cy="-7" r="1.2" fill="#0f172a" />
-      <polygon points="0,-5 6,-4 0,-3" fill="#f97316" />
+    <g transform="translate(204, 84)">
+      <g className="scene-buddy-cheer">
+        <line x1="-10" y1="2" x2="-20" y2="-6" stroke="#78350f" strokeWidth="2" strokeLinecap="round" />
+        <line x1="10" y1="2" x2="20" y2="-5" stroke="#78350f" strokeWidth="2" strokeLinecap="round" />
+        <circle cx="0" cy="8" r="12" fill="#ffffff" stroke="#bae6fd" strokeWidth="1.4" />
+        <circle cx="0" cy="-6" r="9" fill="#ffffff" stroke="#bae6fd" strokeWidth="1.4" />
+        {/* Cozy scarf & beanie */}
+        <rect x="-7" y="0" width="14" height="4" rx="2" fill="#ef4444" />
+        <path d="M-8 -11 Q0 -21 8 -11 Z" fill="#2563eb" />
+        <circle cx="-3" cy="-7" r="1.2" fill="#0f172a" />
+        <circle cx="3" cy="-7" r="1.2" fill="#0f172a" />
+        <polygon points="0,-5 6,-4 0,-3" fill="#f97316" />
+      </g>
     </g>
   </svg>
 );
@@ -299,25 +307,31 @@ const VictoryLotusBackdrop: React.FC = () => (
     </g>
 
     {/* Left lotus pad & blooming lotus bud */}
-    <g transform="translate(38, 98)" className="mascot-leaf-flutter" style={{ transformOrigin: '0px 0px', animationDuration: '6s' }}>
-      <ellipse cx="0" cy="4" rx="22" ry="6" fill="#10b981" opacity="0.72" />
-      <path d="M-8 0 Q0 -18 8 0 Z" fill="#f472b6" />
-      <path d="M-12 2 Q-4 -12 0 2 Z" fill="#f9a8d4" />
+    <g transform="translate(38, 98)">
+      <g className="mascot-leaf-flutter" style={{ transformOrigin: '0px 0px', animationDuration: '6s' }}>
+        <ellipse cx="0" cy="4" rx="22" ry="6" fill="#10b981" opacity="0.72" />
+        <path d="M-8 0 Q0 -18 8 0 Z" fill="#f472b6" />
+        <path d="M-12 2 Q-4 -12 0 2 Z" fill="#f9a8d4" />
+      </g>
     </g>
 
     {/* Right lotus pad & bud */}
-    <g transform="translate(222, 98)" className="mascot-leaf-flutter" style={{ transformOrigin: '0px 0px', animationDelay: '-2.5s', animationDuration: '6s' }}>
-      <ellipse cx="0" cy="4" rx="20" ry="6" fill="#10b981" opacity="0.72" />
-      <path d="M-7 0 Q0 -16 7 0 Z" fill="#f472b6" />
+    <g transform="translate(222, 98)">
+      <g className="mascot-leaf-flutter" style={{ transformOrigin: '0px 0px', animationDelay: '-2.5s', animationDuration: '6s' }}>
+        <ellipse cx="0" cy="4" rx="20" ry="6" fill="#10b981" opacity="0.72" />
+        <path d="M-7 0 Q0 -16 7 0 Z" fill="#f472b6" />
+      </g>
     </g>
 
     {/* Companion: Second smaller Peace Dove gliding gracefully on left sky */}
-    <g transform="translate(54, 34)" className="scene-bird-glide">
-      <path d="M-12 0 C-18 -10, -28 -8, -24 2 C-18 5, -12 3, -8 2 Z" fill="#ffffff" stroke="#cbd5e1" strokeWidth="1" />
-      <path d="M4 -2 C10 -12, 20 -10, 16 0 C10 3, 4 2, 0 1 Z" fill="#ffffff" stroke="#cbd5e1" strokeWidth="1" />
-      <ellipse cx="-2" cy="2" rx="8" ry="6" fill="#ffffff" stroke="#cbd5e1" strokeWidth="1" />
-      <circle cx="5" cy="-2" r="5" fill="#ffffff" stroke="#cbd5e1" strokeWidth="1" />
-      <polygon points="9,-2 13,-1 9,0" fill="#f59e0b" />
+    <g transform="translate(54, 34)">
+      <g className="scene-bird-glide">
+        <path d="M-12 0 C-18 -10, -28 -8, -24 2 C-18 5, -12 3, -8 2 Z" fill="#f8fafc" stroke="#94a3b8" strokeWidth="1.2" />
+        <path d="M4 -2 C10 -12, 20 -10, 16 0 C10 3, 4 2, 0 1 Z" fill="#f8fafc" stroke="#94a3b8" strokeWidth="1.2" />
+        <ellipse cx="-2" cy="2" rx="8" ry="6" fill="#ffffff" stroke="#94a3b8" strokeWidth="1.2" />
+        <circle cx="5" cy="-2" r="5" fill="#ffffff" stroke="#94a3b8" strokeWidth="1.2" />
+        <polygon points="9,-2 13,-1 9,0" fill="#f59e0b" />
+      </g>
     </g>
 
     {/* Distant birds */}
@@ -350,35 +364,41 @@ const NationalDayFestivalBackdrop: React.FC = () => (
     </g>
 
     {/* Gentle celebratory fireworks bursts */}
-    <g transform="translate(64, 26)" className="scene-firework-pop">
-      {[0, 60, 120, 180, 240, 300].map((d) => (
-        <line key={d} x1="0" y1="-4" x2="0" y2="-10" transform={`rotate(${d})`} stroke="#facc15" strokeWidth="1.8" strokeLinecap="round" />
-      ))}
+    <g transform="translate(64, 26)">
+      <g className="scene-firework-pop">
+        {[0, 60, 120, 180, 240, 300].map((d) => (
+          <line key={d} x1="0" y1="-4" x2="0" y2="-10" transform={`rotate(${d})`} stroke="#facc15" strokeWidth="1.8" strokeLinecap="round" />
+        ))}
+      </g>
     </g>
-    <g transform="translate(194, 22)" className="scene-firework-pop" style={{ animationDelay: '-2.4s' }}>
-      {[0, 60, 120, 180, 240, 300].map((d) => (
-        <line key={d} x1="0" y1="-4" x2="0" y2="-9" transform={`rotate(${d})`} stroke="#fb7185" strokeWidth="1.8" strokeLinecap="round" />
-      ))}
+    <g transform="translate(194, 22)">
+      <g className="scene-firework-pop" style={{ animationDelay: '-2.4s' }}>
+        {[0, 60, 120, 180, 240, 300].map((d) => (
+          <line key={d} x1="0" y1="-4" x2="0" y2="-9" transform={`rotate(${d})`} stroke="#fb7185" strokeWidth="1.8" strokeLinecap="round" />
+        ))}
+      </g>
     </g>
 
     {/* Companion: Cute Mini Star Buddy waving a tiny Vietnam flag */}
-    <g transform="translate(210, 82)" className="scene-buddy-cheer">
-      {/* Tiny waving flag */}
-      <g className="mascot-arm-wave" style={{ transformOrigin: '-8px 4px' }}>
-        <line x1="-10" y1="8" x2="-16" y2="-12" stroke="#b45309" strokeWidth="1.8" strokeLinecap="round" />
-        <rect x="-32" y="-16" width="17" height="11" rx="1.5" fill="#dc2626" stroke="#fde047" strokeWidth="0.9" />
-        <polygon points="-23.5,-13.5 -22.6,-11 -20,-10.8 -22,-9.2 -21.3,-6.8 -23.5,-8.2 -25.7,-6.8 -25,-9.2 -27,-10.8 -24.4,-11" fill="#fde047" />
+    <g transform="translate(210, 82)">
+      <g className="scene-buddy-cheer">
+        {/* Tiny waving flag */}
+        <g className="mascot-arm-wave" style={{ transformOrigin: '-8px 4px' }}>
+          <line x1="-10" y1="8" x2="-16" y2="-12" stroke="#b45309" strokeWidth="1.8" strokeLinecap="round" />
+          <rect x="-32" y="-16" width="17" height="11" rx="1.5" fill="#dc2626" stroke="#fde047" strokeWidth="0.9" />
+          <polygon points="-23.5,-13.5 -22.6,-11 -20,-10.8 -22,-9.2 -21.3,-6.8 -23.5,-8.2 -25.7,-6.8 -25,-9.2 -27,-10.8 -24.4,-11" fill="#fde047" />
+        </g>
+        <polygon
+          points="0,-16 4.5,-5.5 16,-4.5 7,3 9.8,14 0,8 -9.8,14 -7,3 -16,-4.5 -4.5,-5.5"
+          fill="#facc15"
+          stroke="#b45309"
+          strokeWidth="1.4"
+          strokeLinejoin="round"
+        />
+        <circle cx="-3.2" cy="-2" r="1.4" fill="#1e293b" />
+        <circle cx="3.2" cy="-2" r="1.4" fill="#1e293b" />
+        <path d="M-2.2 1.5 Q0 4 2.2 1.5" stroke="#7c2d12" strokeWidth="1.3" fill="none" strokeLinecap="round" />
       </g>
-      <polygon
-        points="0,-16 4.5,-5.5 16,-4.5 7,3 9.8,14 0,8 -9.8,14 -7,3 -16,-4.5 -4.5,-5.5"
-        fill="#facc15"
-        stroke="#b45309"
-        strokeWidth="1.4"
-        strokeLinejoin="round"
-      />
-      <circle cx="-3.2" cy="-2" r="1.4" fill="#1e293b" />
-      <circle cx="3.2" cy="-2" r="1.4" fill="#1e293b" />
-      <path d="M-2.2 1.5 Q0 4 2.2 1.5" stroke="#7c2d12" strokeWidth="1.3" fill="none" strokeLinecap="round" />
     </g>
   </svg>
 );

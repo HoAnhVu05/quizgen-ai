@@ -245,14 +245,16 @@ export const WinterPenguinMascotSVG: React.FC = () => (
       </g>
 
       {/* Sparkling faceted crystal snowflake hovering & gently tilting in front */}
-      <g transform="translate(136, 248)" className="mascot-prop-tilt" style={{ transformOrigin: '0px 0px' }}>
-        {[0, 60, 120].map((deg) => (
-          <g key={deg} transform={`rotate(${deg})`}>
-            <line x1="0" y1="-34" x2="0" y2="34" stroke="url(#wpIce)" strokeWidth="6" strokeLinecap="round" />
-            <path d="M-9 -20 L0 -28 L9 -20 M-9 20 L0 28 L9 20" stroke="#7dd3fc" strokeWidth="4" fill="none" strokeLinecap="round" />
-          </g>
-        ))}
-        <circle cx="0" cy="0" r="7" fill="#ffffff" stroke="#38bdf8" strokeWidth="2.5" />
+      <g transform="translate(136, 248)">
+        <g className="mascot-prop-tilt" style={{ transformOrigin: '0px 0px' }}>
+          {[0, 60, 120].map((deg) => (
+            <g key={deg} transform={`rotate(${deg})`}>
+              <line x1="0" y1="-34" x2="0" y2="34" stroke="url(#wpIce)" strokeWidth="6" strokeLinecap="round" />
+              <path d="M-9 -20 L0 -28 L9 -20 M-9 20 L0 28 L9 20" stroke="#7dd3fc" strokeWidth="4" fill="none" strokeLinecap="round" />
+            </g>
+          ))}
+          <circle cx="0" cy="0" r="7" fill="#ffffff" stroke="#38bdf8" strokeWidth="2.5" />
+        </g>
       </g>
     </g>
   </svg>

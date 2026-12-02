@@ -85,7 +85,8 @@ export const VictoryDoveMascotSVG: React.FC = () => (
     </g>
 
     {/* Articulated Chibi White Peace Dove */}
-    <g transform="translate(180, 118)" className="mascot-stride-bob" style={{ animationDuration: '3.4s' }}>
+    <g transform="translate(180, 118)">
+      <g className="mascot-stride-bob" style={{ animationDuration: '3.4s' }}>
       {/* Little golden dove feet */}
       <g className="mascot-leg-step" style={{ transformOrigin: '-9px 34px', animationDuration: '3.2s' }}>
         <path d="M-12 34 L-15 44 M-9 35 L-9 45 M-6 34 L-4 43" stroke="#f59e0b" strokeWidth="2.6" strokeLinecap="round" />
@@ -143,6 +144,7 @@ export const VictoryDoveMascotSVG: React.FC = () => (
           <ellipse cx="26" cy="-20" rx="5" ry="2.6" transform="rotate(-15 26 -20)" fill="#4ade80" />
         </g>
       </g>
+      </g>
     </g>
   </svg>
 );
@@ -194,7 +196,8 @@ export const NationalDayStarMascotSVG: React.FC = () => (
     <circle cx="308" cy="138" r="4" fill="#fca5a5" className="mascot-sparkle-pulse" style={{ transformOrigin: '308px 138px', animationDelay: '-3.1s' }} />
 
     {/* Articulated Chibi Golden Star */}
-    <g transform="translate(180, 176)" className="mascot-stride-bob">
+    <g transform="translate(180, 176)">
+      <g className="mascot-stride-bob">
       {/* Stepping little red-gold sneakers at star lower points */}
       <g className="mascot-leg-step" style={{ transformOrigin: '-42px 72px' }}>
         <path d="M-44 68 L-48 92" stroke="#ca8a04" strokeWidth="10" strokeLinecap="round" />
@@ -244,6 +247,7 @@ export const NationalDayStarMascotSVG: React.FC = () => (
           <ellipse cx="30" cy="0" rx="8" ry="4.5" fill="#fb7185" opacity="0.65" />
           <path d="M-10 0 Q0 11 10 0" stroke="#7c2d12" strokeWidth="3.5" fill="none" strokeLinecap="round" />
         </g>
+      </g>
       </g>
     </g>
   </svg>
