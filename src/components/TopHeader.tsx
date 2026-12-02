@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { useTheme } from '../context/ThemeContext';
 import {
   ShieldCheck,
@@ -459,10 +460,10 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
         </div>
       )}
 
-      {/* Spotlight Command Palette Modal (Raycast / Mac Spotlight Style) */}
-      {isSearchOpen && (
+      {/* Spotlight Command Palette Modal (Raycast / Mac Spotlight Style) — Rendered via Portal at document.body */}
+      {isSearchOpen && typeof document !== 'undefined' && createPortal(
         <div
-          className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-24 px-4 backdrop-blur-sm bg-slate-900/50 animate-fade-in"
+          className="fixed inset-0 z-[120] flex items-start justify-center pt-16 sm:pt-24 px-4 backdrop-blur-sm bg-slate-900/55 animate-fade-in"
           onClick={() => setIsSearchOpen(false)}
         >
           <div
@@ -615,7 +616,8 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
               </span>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Right: Actions */}

@@ -41,11 +41,13 @@ export interface ThemeConfig {
   greetingSubtitle: string;
   colors: ThemeColors;
   particleType: ParticleType;
+  particleLabel: string;
   particleCount: number;
   hasStickerCorner: boolean;
   hasLogoAccessory: boolean;
   stickerDescription: string;
   previewGradient: string;
+  cardImage: string;
 }
 
 export const SYSTEM_THEMES: Record<SystemThemeId, ThemeConfig> = {
@@ -68,11 +70,13 @@ export const SYSTEM_THEMES: Record<SystemThemeId, ThemeConfig> = {
       glowColor: 'rgba(0,134,137,0.15)'
     },
     particleType: 'none',
+    particleLabel: 'Không hiệu ứng hạt',
     particleCount: 0,
     hasStickerCorner: false,
     hasLogoAccessory: false,
     stickerDescription: 'Giao diện phẳng tiêu chuẩn, khiên học thuật UTH nguyên bản',
-    previewGradient: 'from-[#008689] to-[#142B45]'
+    previewGradient: 'from-[#008689] to-[#142B45]',
+    cardImage: '/themes/default.jpg'
   },
 
   spring: {
@@ -94,11 +98,13 @@ export const SYSTEM_THEMES: Record<SystemThemeId, ThemeConfig> = {
       glowColor: 'rgba(184,32,37,0.18)'
     },
     particleType: 'flower_petals',
+    particleLabel: 'Hoa đào & mai vàng rơi',
     particleCount: 14,
     hasStickerCorner: true,
     hasLogoAccessory: true,
     stickerDescription: 'Bé Chibi Lân Sư Rồng cầm liễn Tết, nhành mai vàng, lồng đèn đỏ lụa',
-    previewGradient: 'from-[#B82025] via-[#8F171C] to-[#E7B947]'
+    previewGradient: 'from-[#B82025] via-[#8F171C] to-[#E7B947]',
+    cardImage: '/themes/spring.jpg'
   },
 
   summer: {
@@ -120,11 +126,13 @@ export const SYSTEM_THEMES: Record<SystemThemeId, ThemeConfig> = {
       glowColor: 'rgba(8,126,173,0.18)'
     },
     particleType: 'sparkles',
+    particleLabel: 'Ánh nắng lấp lánh',
     particleCount: 12,
     hasStickerCorner: false,
     hasLogoAccessory: true,
     stickerDescription: 'Bé Chibi Học Sinh năng động, sóng biển nhiệt đới & ánh dương rực rỡ',
-    previewGradient: 'from-[#087EAD] via-[#26B9D5] to-[#FFD166]'
+    previewGradient: 'from-[#087EAD] via-[#26B9D5] to-[#FFD166]',
+    cardImage: '/themes/summer.jpg'
   },
 
   autumn: {
@@ -146,11 +154,13 @@ export const SYSTEM_THEMES: Record<SystemThemeId, ThemeConfig> = {
       glowColor: 'rgba(184,92,56,0.18)'
     },
     particleType: 'leaves',
+    particleLabel: 'Lá phong vàng bay',
     particleCount: 12,
     hasStickerCorner: false,
     hasLogoAccessory: true,
     stickerDescription: 'Bé Chibi Tựu Trường, lá phong vàng êm đềm & ánh nắng chiều ấm áp',
-    previewGradient: 'from-[#B85C38] via-[#D98E36] to-[#E9B85D]'
+    previewGradient: 'from-[#B85C38] via-[#D98E36] to-[#E9B85D]',
+    cardImage: '/themes/autumn.jpg'
   },
 
   winter: {
@@ -172,11 +182,13 @@ export const SYSTEM_THEMES: Record<SystemThemeId, ThemeConfig> = {
       glowColor: 'rgba(37,99,166,0.18)'
     },
     particleType: 'snowflakes',
+    particleLabel: 'Bông tuyết rơi nhẹ',
     particleCount: 14,
     hasStickerCorner: false,
     hasLogoAccessory: true,
     stickerDescription: 'Bé Chibi Người Tuyết, bông tuyết pha lê & ánh sáng băng giá',
-    previewGradient: 'from-[#2563A6] via-[#78BDE8] to-[#C8E8FA]'
+    previewGradient: 'from-[#2563A6] via-[#78BDE8] to-[#C8E8FA]',
+    cardImage: '/themes/winter.jpg'
   },
 
   victory_30_4: {
@@ -198,11 +210,13 @@ export const SYSTEM_THEMES: Record<SystemThemeId, ThemeConfig> = {
       glowColor: 'rgba(218,37,29,0.18)'
     },
     particleType: 'stars_peace',
+    particleLabel: 'Sao vàng & hòa bình',
     particleCount: 8,
     hasStickerCorner: false,
     hasLogoAccessory: true,
     stickerDescription: 'Bé Chibi Bộ Đội, cờ đỏ sao vàng, đóa sen hồng & chim bồ câu hòa bình',
-    previewGradient: 'from-[#DA251D] via-[#8F171C] to-[#FFCD00]'
+    previewGradient: 'from-[#DA251D] via-[#8F171C] to-[#FFCD00]',
+    cardImage: '/themes/victory_30_4.jpg'
   },
 
   national_day_2_9: {
@@ -224,10 +238,12 @@ export const SYSTEM_THEMES: Record<SystemThemeId, ThemeConfig> = {
       glowColor: 'rgba(218,37,29,0.18)'
     },
     particleType: 'stars_peace',
+    particleLabel: 'Sao vàng rực rỡ',
     particleCount: 8,
     hasStickerCorner: false,
     hasLogoAccessory: true,
     stickerDescription: 'Bé Chibi Sao Vàng, Cờ Tổ quốc trang nghiêm, Ba Đình lịch sử & Sen vàng',
-    previewGradient: 'from-[#DA251D] via-[#B91C1C] to-[#FFCD00]'
+    previewGradient: 'from-[#DA251D] via-[#B91C1C] to-[#FFCD00]',
+    cardImage: '/themes/national_day_2_9.jpg'
   }
 };

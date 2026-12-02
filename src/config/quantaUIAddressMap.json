@@ -7569,6 +7569,83 @@
       "type": "button",
       "selector": "[data-testid=\"admin-overview-pipeline-btn\"]",
       "file": "src/components/admin/AdminOverviewTab.tsx"
+    },
+    "admin-quick-theme-modal": {
+      "zone": "admin.portal",
+      "label": "Cửa sổ chọn giao diện hệ thống theo mùa và lễ hội",
+      "type": "modal_trigger",
+      "selector": "[data-testid=\"admin-quick-theme-modal\"]",
+      "file": "src/components/admin/QuickThemeModal.tsx"
+    },
+    "admin-quick-theme-particles-btn": {
+      "zone": "admin.portal",
+      "label": "Bật hoặc tắt hiệu ứng hạt rơi theo mùa",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quick-theme-particles-btn\"]",
+      "file": "src/components/admin/QuickThemeModal.tsx"
+    },
+    "admin-quick-theme-close-btn": {
+      "zone": "admin.portal",
+      "label": "Đóng popup giao diện hệ thống",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quick-theme-close-btn\"]",
+      "file": "src/components/admin/QuickThemeModal.tsx"
+    },
+    "admin-quick-theme-done-btn": {
+      "zone": "admin.portal",
+      "label": "Hoàn tất đóng popup giao diện hệ thống",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quick-theme-done-btn\"]",
+      "file": "src/components/admin/QuickThemeModal.tsx"
+    },
+    "admin-quick-theme-card-default": {
+      "zone": "admin.portal",
+      "label": "Chọn chủ đề Mặc Định",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quick-theme-card-default\"]",
+      "file": "src/components/admin/QuickThemeModal.tsx"
+    },
+    "admin-quick-theme-card-spring": {
+      "zone": "admin.portal",
+      "label": "Chọn chủ đề Tết và Mùa Xuân",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quick-theme-card-spring\"]",
+      "file": "src/components/admin/QuickThemeModal.tsx"
+    },
+    "admin-quick-theme-card-summer": {
+      "zone": "admin.portal",
+      "label": "Chọn chủ đề Mùa Hạ Rực Rỡ",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quick-theme-card-summer\"]",
+      "file": "src/components/admin/QuickThemeModal.tsx"
+    },
+    "admin-quick-theme-card-autumn": {
+      "zone": "admin.portal",
+      "label": "Chọn chủ đề Mùa Thu Tri Thức",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quick-theme-card-autumn\"]",
+      "file": "src/components/admin/QuickThemeModal.tsx"
+    },
+    "admin-quick-theme-card-winter": {
+      "zone": "admin.portal",
+      "label": "Chọn chủ đề Mùa Đông Tinh Khiết",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quick-theme-card-winter\"]",
+      "file": "src/components/admin/QuickThemeModal.tsx"
+    },
+    "admin-quick-theme-card-victory_30_4": {
+      "zone": "admin.portal",
+      "label": "Chọn chủ đề Kỷ Niệm Ngày 30/4",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quick-theme-card-victory_30_4\"]",
+      "file": "src/components/admin/QuickThemeModal.tsx"
+    },
+    "admin-quick-theme-card-national_day_2_9": {
+      "zone": "admin.portal",
+      "label": "Chọn chủ đề Kỷ Niệm Quốc Khánh 2/9",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quick-theme-card-national_day_2_9\"]",
+      "file": "src/components/admin/QuickThemeModal.tsx"
     }
   }
 }
