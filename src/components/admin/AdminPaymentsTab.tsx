@@ -8,12 +8,15 @@ import {
   CreditCard,
   Crown,
   Edit3,
+  Plus,
   RefreshCw,
   Search,
   Sliders,
+  Trash2,
   TrendingUp,
   X,
 } from 'lucide-react';
+import { apiClient, API_BASE } from '../../services/apiClient';
 import { PaymentOverviewData, PlanItem, OrderItem, RevenueBreakdownData } from './adminTypes';
 import { formatVietnameseDateTime } from '../../utils/dateUtils';
 import { AdminRejectOrderModal } from './AdminRejectOrderModal';
@@ -52,6 +55,94 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
   const [paymentStatusFilter, setPaymentStatusFilter] = useState<'all' | 'COMPLETED' | 'PENDING' | 'EXPIRED' | 'CANCELLED'>('all');
   const [rejectModalOrder, setRejectModalOrder] = useState<OrderItem | null>(null);
   const [isSubmittingReject, setIsSubmittingReject] = useState(false);
+
+  // Create & Delete Plan state
+  const [isCreatePlanOpen, setIsCreatePlanOpen] = useState(false);
+  const [isCreatingPlan, setIsCreatingPlan] = useState(false);
+  const [newPlanDraft, setNewPlanDraft] = useState({
+    code: '',
+    name: '',
+    price_vnd: 99000,
+    duration_days: 30,
+    max_documents: 30,
+    max_questions_month: 500,
+    max_exams_month: 50,
+    featuresText: 'Sinh đề AI ưu tiên\nXuất DOCX & PDF OMR\nHỗ trợ kỹ thuật ưu tiên',
+    is_popular: false,
+    is_active: true,
+  });
+  const [deletingPlan, setDeletingPlan] = useState<PlanItem | null>(null);
+  const [isDeletingPlan, setIsDeletingPlan] = useState(false);
+
+  const handleCreatePlan = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newPlanDraft.code.trim() || !newPlanDraft.name.trim()) return;
+    setIsCreatingPlan(true);
+    try {
+      const features = newPlanDraft.featuresText
+        .split('\n')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const res = await apiClient.fetch(`${API_BASE}/payment/plans`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          code: newPlanDraft.code.trim().toUpperCase(),
+          name: newPlanDraft.name.trim(),
+          price_vnd: Number(newPlanDraft.price_vnd) || 0,
+          duration_days: Number(newPlanDraft.duration_days) || 0,
+          max_documents: Number(newPlanDraft.max_documents) || 10,
+          max_questions_month: Number(newPlanDraft.max_questions_month) || 500,
+          max_exams_month: Number(newPlanDraft.max_exams_month) || 50,
+          allow_qti_export: true,
+          allow_full_bloom: true,
+          features,
+          is_popular: newPlanDraft.is_popular,
+          is_active: newPlanDraft.is_active,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.detail || 'Không thể tạo gói cước mới.');
+      onShowToast?.('success', 'Đã thêm gói cước mới', data?.message || `Đã tạo gói ${newPlanDraft.name}.`);
+      setIsCreatePlanOpen(false);
+      setNewPlanDraft({
+        code: '',
+        name: '',
+        price_vnd: 99000,
+        duration_days: 30,
+        max_documents: 30,
+        max_questions_month: 500,
+        max_exams_month: 50,
+        featuresText: 'Sinh đề AI ưu tiên\nXuất DOCX & PDF OMR\nHỗ trợ kỹ thuật ưu tiên',
+        is_popular: false,
+        is_active: true,
+      });
+      loadAllRealData();
+    } catch (err: any) {
+      onShowToast?.('error', 'Lỗi tạo gói cước', err?.message || 'Không thể kết nối đến Payment Service.');
+    } finally {
+      setIsCreatingPlan(false);
+    }
+  };
+
+  const handleConfirmDeletePlan = async () => {
+    if (!deletingPlan) return;
+    setIsDeletingPlan(true);
+    try {
+      const res = await apiClient.fetch(`${API_BASE}/payment/plans/${encodeURIComponent(deletingPlan.id)}`, {
+        method: 'DELETE',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.detail || 'Không thể xóa gói cước.');
+      onShowToast?.('success', 'Đã xóa gói cước', data?.message || `Đã xóa gói ${deletingPlan.name}.`);
+      setDeletingPlan(null);
+      loadAllRealData();
+    } catch (err: any) {
+      onShowToast?.('error', 'Không thể xóa gói cước', err?.message || 'Vui lòng thử lại.');
+    } finally {
+      setIsDeletingPlan(false);
+    }
+  };
 
   return (
         <div className="space-y-6">
@@ -194,9 +285,19 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                   Admin có quyền trực tiếp thay đổi đơn giá VNĐ, chu kỳ hạn dùng, hạn mức giáo trình và trạng thái mở bán.
                 </p>
               </div>
-              <span className="text-xs font-bold text-slate-500 px-3 py-1 bg-slate-50 rounded-xl border border-slate-200 self-start sm:self-auto">
-                {paymentData?.plans?.length || 0} Gói cước niêm yết
-              </span>
+              <div className="flex items-center gap-2 self-start sm:self-auto">
+                <span className="text-xs font-semibold text-slate-500 px-2.5 py-1.5 bg-slate-50 rounded-xl border border-slate-200">
+                  {paymentData?.plans?.length || 0} gói
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setIsCreatePlanOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#008689] hover:bg-[#007073] text-white text-xs font-bold shadow-xs transition-all cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Thêm gói cước</span>
+                </button>
+              </div>
             </div>
 
             <div className="overflow-x-auto">
@@ -268,13 +369,26 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                         </span>
                       </td>
                       <td className="py-3.5 px-4 text-right">
-                        <button
-                          onClick={() => setEditingPlan(p)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-[#008689] hover:text-white text-slate-700 font-bold text-xs border border-slate-200 transition-colors shadow-2xs"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                          <span>Chỉnh sửa gói &amp; ưu đãi</span>
-                        </button>
+                        <div className="inline-flex items-center justify-end gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setEditingPlan(p)}
+                            title="Chỉnh sửa gói & đơn giá"
+                            className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-[#008689] hover:bg-teal-50 transition-colors cursor-pointer"
+                          >
+                            <Edit3 className="w-4 h-4" />
+                          </button>
+                          {(p.code || '').toUpperCase() !== 'FREE' && (
+                            <button
+                              type="button"
+                              onClick={() => setDeletingPlan(p)}
+                              title="Xóa gói cước"
+                              className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -483,6 +597,214 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
             }}
             isSubmitting={isSubmittingReject}
           />
+
+          {/* Create Plan Modal */}
+          {isCreatePlanOpen && (
+            <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-lg w-full overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+                <div className="px-6 py-4 bg-gradient-to-r from-slate-900 to-slate-800 text-white flex items-center justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <Plus className="w-5 h-5 text-teal-400" />
+                    <div>
+                      <h3 className="font-bold text-sm">Thêm Gói Cước Mới</h3>
+                      <p className="text-[11px] text-slate-300">Tạo gói mới đồng bộ trực tiếp vào payment.db</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsCreatePlanOpen(false)}
+                    disabled={isCreatingPlan}
+                    className="p-1 rounded-lg hover:bg-white/10 text-slate-300 transition-colors cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <form onSubmit={handleCreatePlan} className="p-6 space-y-3.5 text-xs">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Mã gói (Code) (*)</label>
+                      <input
+                        type="text"
+                        value={newPlanDraft.code}
+                        onChange={(e) => setNewPlanDraft({ ...newPlanDraft, code: e.target.value.toUpperCase() })}
+                        placeholder="VD: PRO_SEMESTER"
+                        className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#008689] outline-none font-mono font-bold text-slate-900"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Tên hiển thị (*)</label>
+                      <input
+                        type="text"
+                        value={newPlanDraft.name}
+                        onChange={(e) => setNewPlanDraft({ ...newPlanDraft, name: e.target.value })}
+                        placeholder="VD: Gói PRO Học Kỳ"
+                        className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#008689] outline-none font-bold text-slate-900"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Đơn giá (VNĐ)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="1000"
+                        value={newPlanDraft.price_vnd}
+                        onChange={(e) => setNewPlanDraft({ ...newPlanDraft, price_vnd: parseInt(e.target.value) || 0 })}
+                        className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#008689] outline-none font-black text-amber-600"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Chu kỳ (ngày, 0 = vĩnh viễn)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={newPlanDraft.duration_days}
+                        onChange={(e) => setNewPlanDraft({ ...newPlanDraft, duration_days: parseInt(e.target.value) || 0 })}
+                        className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#008689] outline-none font-semibold text-slate-800"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2.5">
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Max giáo trình</label>
+                      <input
+                        type="number"
+                        min="1"
+                        value={newPlanDraft.max_documents}
+                        onChange={(e) => setNewPlanDraft({ ...newPlanDraft, max_documents: parseInt(e.target.value) || 1 })}
+                        className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#008689] outline-none font-semibold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Câu hỏi/tháng</label>
+                      <input
+                        type="number"
+                        min="1"
+                        value={newPlanDraft.max_questions_month}
+                        onChange={(e) => setNewPlanDraft({ ...newPlanDraft, max_questions_month: parseInt(e.target.value) || 1 })}
+                        className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#008689] outline-none font-semibold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Đề thi/tháng</label>
+                      <input
+                        type="number"
+                        min="1"
+                        value={newPlanDraft.max_exams_month}
+                        onChange={(e) => setNewPlanDraft({ ...newPlanDraft, max_exams_month: parseInt(e.target.value) || 1 })}
+                        className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#008689] outline-none font-semibold"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Quyền lợi nổi bật (mỗi dòng 1 mục)</label>
+                    <textarea
+                      rows={3}
+                      value={newPlanDraft.featuresText}
+                      onChange={(e) => setNewPlanDraft({ ...newPlanDraft, featuresText: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#008689] outline-none resize-none leading-relaxed"
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-5 pt-1">
+                    <label className="inline-flex items-center gap-2 cursor-pointer font-semibold text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={newPlanDraft.is_popular}
+                        onChange={(e) => setNewPlanDraft({ ...newPlanDraft, is_popular: e.target.checked })}
+                        className="rounded border-slate-300 text-[#008689] focus:ring-[#008689]"
+                      />
+                      <span>Gắn nhãn Phổ biến</span>
+                    </label>
+                    <label className="inline-flex items-center gap-2 cursor-pointer font-semibold text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={newPlanDraft.is_active}
+                        onChange={(e) => setNewPlanDraft({ ...newPlanDraft, is_active: e.target.checked })}
+                        className="rounded border-slate-300 text-[#008689] focus:ring-[#008689]"
+                      />
+                      <span>Mở bán ngay</span>
+                    </label>
+                  </div>
+
+                  <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsCreatePlanOpen(false)}
+                      disabled={isCreatingPlan}
+                      className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                    >
+                      Hủy
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={isCreatingPlan}
+                      className="px-5 py-2 rounded-xl text-xs font-bold bg-[#008689] hover:bg-[#007073] text-white shadow-xs transition-all disabled:opacity-50 cursor-pointer"
+                    >
+                      {isCreatingPlan ? 'Đang tạo...' : 'Tạo gói cước'}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
+
+          {/* Delete Plan Confirmation Modal */}
+          {deletingPlan && (
+            <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+                <div className="px-6 py-4 bg-rose-50 border-b border-rose-100 flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-rose-800 font-bold text-sm">
+                    <Trash2 className="w-4 h-4 text-rose-600" />
+                    <span>Xác nhận xóa gói cước</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setDeletingPlan(null)}
+                    disabled={isDeletingPlan}
+                    className="p-1 rounded-lg text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="p-6 space-y-2 text-xs text-slate-600 leading-relaxed">
+                  <p>
+                    Bạn có chắc chắn muốn xóa gói cước{' '}
+                    <strong className="text-slate-900">{deletingPlan.name}</strong>{' '}
+                    (<span className="font-mono font-bold">{deletingPlan.code}</span>)?
+                  </p>
+                  <p className="text-rose-600">
+                    Lưu ý: Hệ thống sẽ từ chối xóa nếu gói vẫn đang có thuê bao hoạt động để bảo vệ quyền lợi người dùng.
+                  </p>
+                </div>
+                <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setDeletingPlan(null)}
+                    disabled={isDeletingPlan}
+                    className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200 cursor-pointer"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleConfirmDeletePlan}
+                    disabled={isDeletingPlan}
+                    className="px-5 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-xs transition-all disabled:opacity-50 cursor-pointer"
+                  >
+                    {isDeletingPlan ? 'Đang xóa...' : 'Xóa gói'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
   );
