@@ -14,10 +14,14 @@ import {
 import MathRenderer from '../MathRenderer';
 import { LatexFormulaToolbar } from '../LatexFormulaToolbar';
 import { repairLatexControlChars } from '../../utils/vietnameseFontUtils';
+import { BloomLevel } from '../../types';
 import { ExamVariantQuestion } from './types';
 import { DynamicOmrPreview } from './DynamicOmrPreview';
 import { resolveImageUrl } from '../../services/apiClient';
 import { InteractiveExamImage } from '../common/InteractiveExamImage';
+import { QuestionMediaEditor } from '../common/QuestionMediaEditor';
+
+const BLOOM_LEVEL_OPTIONS: BloomLevel[] = ['Nhận biết', 'Thông hiểu', 'Vận dụng', 'Phân tích'];
 
 interface PaperPreviewViewProps {
   activeExamCode: string;
@@ -66,7 +70,12 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
   const [editShortAnswer, setEditShortAnswer] = useState('');
   const [editMatchingPairs, setEditMatchingPairs] = useState<Array<{ id: string; leftText: string; rightText: string }>>([]);
   const [editSampleAnswer, setEditSampleAnswer] = useState('');
+  const [editEssayRubric, setEditEssayRubric] = useState<Array<{ step: string; score: number }>>([]);
   const [editExplanation, setEditExplanation] = useState('');
+  const [editBloom, setEditBloom] = useState<BloomLevel>('Nhận biết');
+  const [editHasImage, setEditHasImage] = useState(false);
+  const [editImageUrl, setEditImageUrl] = useState('');
+  const [editImageCaption, setEditImageCaption] = useState('');
   const [activeFocusField, setActiveFocusField] = useState<string>('stem');
 
   const handleInsertFormula = (latexSnippet: string) => {
@@ -141,7 +150,13 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
     );
     setEditMatchingPairs((q.matchingPairs || []).map((p) => ({ ...p })));
     setEditSampleAnswer(repairLatexControlChars(q.sampleAnswer || ''));
+    setEditEssayRubric(Array.isArray(q.essayRubric) ? q.essayRubric.map((r) => ({ ...r })) : []);
     setEditExplanation(repairLatexControlChars(q.explanation || ''));
+    setEditBloom(q.bloomLevel || 'Nhận biết');
+    const initialImg = q.imageUrl || (q as any).image_url || '';
+    setEditImageUrl(initialImg);
+    setEditHasImage(Boolean(q.hasImage || initialImg));
+    setEditImageCaption(q.imageCaption || (q as any).image_caption || '');
   };
 
   const handleSaveEdit = (q: ExamVariantQuestion) => {
@@ -152,11 +167,25 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
     const isShort = q.questionType === 'SHORT_ANSWER';
     const isPassage = Boolean(q.passageData);
     const isMultiple = q.questionType === 'MULTIPLE_RESPONSE' || editCorrectIds.length > 1;
+    const cleanImgUrl = editHasImage && editImageUrl.trim() ? editImageUrl.trim() : '';
 
     const payload: any = {
       question: editText,
       explanation: editExplanation,
-      hasFormula: editText.includes('$') || editOptions.some((o) => o.text.includes('$')),
+      bloomLevel: editBloom,
+      hasImage: Boolean(cleanImgUrl),
+      imageUrl: cleanImgUrl || undefined,
+      image_url: cleanImgUrl || undefined,
+      imageCaption: cleanImgUrl ? editImageCaption : undefined,
+      image_caption: cleanImgUrl ? editImageCaption : undefined,
+      hasFormula:
+        editText.includes('$') ||
+        editExplanation.includes('$') ||
+        editShortAnswer.includes('$') ||
+        editSampleAnswer.includes('$') ||
+        editOptions.some((o) => o.text.includes('$')) ||
+        editStatements.some((s) => s.text.includes('$')) ||
+        editMatchingPairs.some((p) => p.leftText.includes('$') || p.rightText.includes('$')),
     };
 
     if (isTf) {
@@ -181,6 +210,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
 
     if (q.questionType === 'ESSAY') {
       payload.sampleAnswer = editSampleAnswer;
+      payload.essayRubric = editEssayRubric.filter((r) => r.step.trim().length > 0);
     }
 
     if (q.questionType !== 'MATCHING' && q.questionType !== 'ESSAY' && !isTf && !isShort && editOptions && editOptions.length > 0) {
@@ -199,6 +229,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
       }
     }
 
+    setBrokenImageIds((prev) => ({ ...prev, [q.id]: false }));
     onQuickEditQuestion(q.id, payload);
     setEditingQId(null);
   };
@@ -342,14 +373,26 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                         {/* Question Text & Inline Comprehensive Edit */}
                         {isInlineEditing ? (
                           <div className="p-4 rounded-xl border-2 border-teal-500 bg-teal-50/20 space-y-3.5 no-print shadow-sm">
-                            <div className="flex items-center justify-between pb-2 border-b border-teal-200">
+                            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-teal-200">
                               <span className="text-xs font-bold text-teal-800 uppercase flex items-center gap-1.5">
                                 <Edit3 className="w-3.5 h-3.5 text-teal-600" />
                                 Chỉnh sửa toàn diện câu {index + 1}
                               </span>
-                              <span className="text-[11px] text-teal-600 font-medium">
-                                Sửa nhanh câu hỏi, đáp án, bài đọc và giải thích
-                              </span>
+                              <div className="flex items-center gap-2">
+                                <span className="text-[11px] font-semibold text-slate-600">Bloom:</span>
+                                <select
+                                  data-testid={`qbank-preview-edit-bloom-${q.id}-select`}
+                                  value={editBloom}
+                                  onChange={(e) => setEditBloom(e.target.value as BloomLevel)}
+                                  className="px-2 py-0.5 rounded border border-teal-300 bg-white text-[11px] font-semibold text-slate-700 focus:outline-none focus:border-teal-500"
+                                >
+                                  {BLOOM_LEVEL_OPTIONS.map((lvl) => (
+                                    <option key={lvl} value={lvl}>
+                                      {lvl}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
                             </div>
 
                             {/* Passage Editor if question has passageData */}
@@ -400,6 +443,21 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                 </div>
                               )}
                             </div>
+
+                            {/* Full Media & Diagram Editor (Studio / Snipper / Upload / URL / Caption / Remove) */}
+                            <QuestionMediaEditor
+                              questionId={q.id}
+                              textbookName={q.textbookName || subjectName}
+                              imageUrl={editHasImage ? editImageUrl : ''}
+                              imageCaption={editImageCaption}
+                              onImageChange={(url, hasImg, cap) => {
+                                setEditImageUrl(url);
+                                setEditHasImage(hasImg);
+                                if (cap !== undefined) setEditImageCaption(cap);
+                              }}
+                              onCaptionChange={setEditImageCaption}
+                              onOpenZoom={(url, cap) => onImageClick(url, cap)}
+                            />
 
                             {/* True / False Statements Editor */}
                             {(q.questionType === 'TRUE_FALSE_GROUP' || (q.statements && q.statements.length > 0)) ? (
@@ -504,16 +562,79 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                 ))}
                               </div>
                             ) : q.questionType === 'ESSAY' ? (
-                              <div className="space-y-1 pt-1">
-                                <label className="text-[11px] font-bold text-rose-800">Bài giải mẫu / Hướng dẫn chấm Tự luận:</label>
-                                <textarea
-                                  data-testid={`qbank-preview-edit-essay-sample-${q.id}-textarea`}
-                                  rows={3}
-                                  value={editSampleAnswer}
-                                  onChange={(e) => setEditSampleAnswer(e.target.value)}
-                                  className="w-full p-2 text-xs border border-slate-300 rounded bg-white"
-                                  placeholder="Nhập các bước giải mẫu..."
-                                />
+                              <div className="space-y-2.5 pt-1">
+                                <div className="space-y-1">
+                                  <label className="text-[11px] font-bold text-rose-800">Bài giải mẫu / Hướng dẫn chấm Tự luận:</label>
+                                  <textarea
+                                    data-testid={`qbank-preview-edit-essay-sample-${q.id}-textarea`}
+                                    rows={3}
+                                    value={editSampleAnswer}
+                                    onFocus={() => setActiveFocusField('sampleAnswer')}
+                                    onChange={(e) => setEditSampleAnswer(e.target.value)}
+                                    className="w-full p-2 text-xs border border-slate-300 rounded bg-white"
+                                    placeholder="Nhập các bước giải mẫu..."
+                                  />
+                                  {(editSampleAnswer.includes('$') || editSampleAnswer.includes('\\')) && (
+                                    <div className="px-2 py-1 rounded bg-slate-100 border border-slate-200 text-xs text-slate-700 flex items-center gap-1.5">
+                                      <span className="text-[10px] font-mono uppercase text-slate-400 font-bold shrink-0">KaTeX:</span>
+                                      <div className="overflow-x-auto">
+                                        <MathRenderer content={editSampleAnswer} inline />
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>
+
+                                <div className="space-y-1.5 p-2.5 rounded-lg bg-rose-50/50 border border-rose-200">
+                                  <div className="flex items-center justify-between">
+                                    <label className="text-[11px] font-bold text-rose-800">Thang điểm chấm ý (Rubric):</label>
+                                    <button
+                                      data-testid={`qbank-preview-edit-essay-rubric-add-${q.id}-btn`}
+                                      type="button"
+                                      onClick={() => setEditEssayRubric((prev) => [...prev, { step: '', score: 0.5 }])}
+                                      className="text-[11px] font-semibold text-rose-700 hover:underline flex items-center gap-1 cursor-pointer"
+                                    >
+                                      <Plus className="w-3 h-3" /> Thêm ý chấm
+                                    </button>
+                                  </div>
+                                  {editEssayRubric.map((rb, rIdx) => (
+                                    <div key={rIdx} className="flex items-center gap-2">
+                                      <input
+                                        data-testid={`qbank-preview-edit-essay-rubric-step-${q.id}-${rIdx}-input`}
+                                        type="text"
+                                        value={rb.step}
+                                        onChange={(e) => {
+                                          const next = [...editEssayRubric];
+                                          next[rIdx] = { ...next[rIdx], step: e.target.value };
+                                          setEditEssayRubric(next);
+                                        }}
+                                        placeholder={`Ý ${rIdx + 1}...`}
+                                        className="flex-1 px-2 py-1 text-xs rounded border border-rose-200 bg-white"
+                                      />
+                                      <input
+                                        data-testid={`qbank-preview-edit-essay-rubric-score-${q.id}-${rIdx}-input`}
+                                        type="number"
+                                        step="0.25"
+                                        min="0"
+                                        value={rb.score}
+                                        onChange={(e) => {
+                                          const next = [...editEssayRubric];
+                                          next[rIdx] = { ...next[rIdx], score: Number(e.target.value) || 0 };
+                                          setEditEssayRubric(next);
+                                        }}
+                                        className="w-16 px-2 py-1 text-xs rounded border border-rose-200 bg-white text-center font-semibold"
+                                      />
+                                      <button
+                                        data-testid={`qbank-preview-edit-essay-rubric-remove-${q.id}-${rIdx}-btn`}
+                                        type="button"
+                                        onClick={() => setEditEssayRubric((prev) => prev.filter((_, idx) => idx !== rIdx))}
+                                        className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
+                                        title="Xóa ý chấm"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
+                                  ))}
+                                </div>
                               </div>
                             ) : (
                               /* Options Editor for SINGLE_CHOICE / MULTIPLE_RESPONSE */

@@ -20,6 +20,7 @@ export interface ExamVariantQuestion {
   question: string;
   bloomLevel: BloomLevel;
   chapter: string;
+  textbookName?: string;
   explanation: string;
   options: Array<{ id: string; label: string; text: string; isCorrect: boolean }>;
   correctLabel: string;

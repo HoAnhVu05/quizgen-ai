@@ -880,6 +880,18 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
 
           {/* Action Buttons connecting Step 3 -> Step 4 */}
           <div className="flex flex-wrap items-center gap-2">
+            {flaggedCount === 0 ? (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                0 cảnh báo — Có thể sang Bước 4 ngay
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
+                {flaggedCount} câu cần rà soát trước khi xuất
+              </span>
+            )}
+
             {pendingCount > 0 && (
               <button
                 data-testid="review-batch-approve-btn"
@@ -896,7 +908,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
               onClick={handleApproveAllAndProceedToExport}
               className="flex items-center gap-1.5 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs rounded-lg transition-all shadow-sm shadow-purple-600/20"
             >
-              <span>Bước 4: Đóng gói Tờ Đề A4 & Xuất File ({questions.length} câu)</span>
+              <span>Duyệt nhanh &amp; Sang Bước 4 ({questions.length} câu)</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>

@@ -7017,6 +7017,136 @@
       "inputMode": "replace",
       "selector": "[data-testid^=\"qbank-preview-edit-essay-sample-\"]",
       "file": "src/components/questionbank/PaperPreviewView.tsx"
+    },
+    "qbank-preview-edit-bloom-select": {
+      "zone": "qbank.paper_preview",
+      "label": "Menu chọn mức độ Bloom khi sửa inline câu hỏi trên tờ đề A4",
+      "type": "select",
+      "selector": "[data-testid^=\"qbank-preview-edit-bloom-\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx"
+    },
+    "qbank-preview-edit-essay-rubric-add-btn": {
+      "zone": "qbank.paper_preview",
+      "label": "Nút thêm ý chấm thang điểm Tự luận trên tờ đề A4",
+      "type": "dynamic_item",
+      "selector": "[data-testid^=\"qbank-preview-edit-essay-rubric-add-\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx"
+    },
+    "qbank-preview-edit-essay-rubric-step-input": {
+      "zone": "qbank.paper_preview",
+      "label": "Ô nhập nội dung ý chấm thang điểm Tự luận trên tờ đề A4",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid^=\"qbank-preview-edit-essay-rubric-step-\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx"
+    },
+    "qbank-preview-edit-essay-rubric-score-input": {
+      "zone": "qbank.paper_preview",
+      "label": "Ô nhập điểm số cho ý chấm Tự luận trên tờ đề A4",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid^=\"qbank-preview-edit-essay-rubric-score-\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx"
+    },
+    "qbank-preview-edit-essay-rubric-remove-btn": {
+      "zone": "qbank.paper_preview",
+      "label": "Nút xóa một ý chấm thang điểm Tự luận trên tờ đề A4",
+      "type": "dynamic_item",
+      "selector": "[data-testid^=\"qbank-preview-edit-essay-rubric-remove-\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx"
+    },
+    "qbank-preview-edit-attach-toggle-btn": {
+      "zone": "qbank.paper_preview",
+      "label": "Nút mở menu đính kèm sơ đồ/ảnh khi sửa câu hỏi Bước 4",
+      "type": "dynamic_item",
+      "selector": "[data-testid^=\"qbank-preview-edit-attach-toggle-\"]",
+      "file": "src/components/common/QuestionMediaEditor.tsx"
+    },
+    "qbank-preview-edit-studio-btn": {
+      "zone": "qbank.paper_preview",
+      "label": "Nút mở Studio vẽ kỹ thuật khi sửa câu hỏi Bước 4",
+      "type": "dynamic_item",
+      "selector": "[data-testid^=\"qbank-preview-edit-studio-\"]",
+      "file": "src/components/common/QuestionMediaEditor.tsx"
+    },
+    "qbank-preview-edit-snipper-btn": {
+      "zone": "qbank.paper_preview",
+      "label": "Nút cắt hình từ giáo trình khi sửa câu hỏi Bước 4",
+      "type": "dynamic_item",
+      "selector": "[data-testid^=\"qbank-preview-edit-snipper-\"]",
+      "file": "src/components/common/QuestionMediaEditor.tsx"
+    },
+    "qbank-preview-edit-upload-input": {
+      "zone": "qbank.paper_preview",
+      "label": "Input tải file ảnh từ máy khi sửa câu hỏi Bước 4",
+      "type": "input",
+      "selector": "[data-testid^=\"qbank-preview-edit-upload-\"]",
+      "file": "src/components/common/QuestionMediaEditor.tsx"
+    },
+    "qbank-preview-edit-url-toggle-btn": {
+      "zone": "qbank.paper_preview",
+      "label": "Nút mở ô dán URL hình ảnh khi sửa câu hỏi Bước 4",
+      "type": "dynamic_item",
+      "selector": "[data-testid^=\"qbank-preview-edit-url-toggle-\"]",
+      "file": "src/components/common/QuestionMediaEditor.tsx"
+    },
+    "qbank-preview-edit-url-input": {
+      "zone": "qbank.paper_preview",
+      "label": "Ô dán URL hình ảnh khi sửa câu hỏi Bước 4",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid^=\"qbank-preview-edit-url-input-\"]",
+      "file": "src/components/common/QuestionMediaEditor.tsx"
+    },
+    "qbank-preview-edit-url-close-btn": {
+      "zone": "qbank.paper_preview",
+      "label": "Nút đóng ô dán URL hình ảnh khi sửa câu hỏi Bước 4",
+      "type": "dynamic_item",
+      "selector": "[data-testid^=\"qbank-preview-edit-url-close-\"]",
+      "file": "src/components/common/QuestionMediaEditor.tsx"
+    },
+    "qbank-preview-edit-img-zoom-btn": {
+      "zone": "qbank.paper_preview",
+      "label": "Nút phóng to ảnh minh họa đang chỉnh ở Bước 4",
+      "type": "dynamic_item",
+      "selector": "[data-testid^=\"qbank-preview-edit-img-zoom-\"]",
+      "file": "src/components/common/QuestionMediaEditor.tsx"
+    },
+    "qbank-preview-edit-img-studio-btn": {
+      "zone": "qbank.paper_preview",
+      "label": "Nút vẽ lại sơ đồ trong Studio từ thẻ ảnh Bước 4",
+      "type": "dynamic_item",
+      "selector": "[data-testid^=\"qbank-preview-edit-img-studio-\"]",
+      "file": "src/components/common/QuestionMediaEditor.tsx"
+    },
+    "qbank-preview-edit-img-snipper-btn": {
+      "zone": "qbank.paper_preview",
+      "label": "Nút cắt lại hình từ sách từ thẻ ảnh Bước 4",
+      "type": "dynamic_item",
+      "selector": "[data-testid^=\"qbank-preview-edit-img-snipper-\"]",
+      "file": "src/components/common/QuestionMediaEditor.tsx"
+    },
+    "qbank-preview-edit-img-change-input": {
+      "zone": "qbank.paper_preview",
+      "label": "Input đổi ảnh minh họa khác khi sửa câu hỏi Bước 4",
+      "type": "input",
+      "selector": "[data-testid^=\"qbank-preview-edit-img-change-\"]",
+      "file": "src/components/common/QuestionMediaEditor.tsx"
+    },
+    "qbank-preview-edit-img-remove-btn": {
+      "zone": "qbank.paper_preview",
+      "label": "Nút gỡ bỏ hình ảnh khỏi câu hỏi khi sửa Bước 4",
+      "type": "dynamic_item",
+      "selector": "[data-testid^=\"qbank-preview-edit-img-remove-\"]",
+      "file": "src/components/common/QuestionMediaEditor.tsx"
+    },
+    "qbank-preview-edit-img-caption-input": {
+      "zone": "qbank.paper_preview",
+      "label": "Ô sửa chú thích ảnh minh họa khi sửa câu hỏi Bước 4",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid^=\"qbank-preview-edit-img-caption-\"]",
+      "file": "src/components/common/QuestionMediaEditor.tsx"
     }
   }
 }

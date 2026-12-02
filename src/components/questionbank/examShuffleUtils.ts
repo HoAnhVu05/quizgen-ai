@@ -158,6 +158,7 @@ export function buildExamVariants(
         question: q.question,
         bloomLevel: q.bloomLevel,
         chapter: q.chapter,
+        textbookName: q.textbookName,
         explanation: q.explanation,
         options: shuffledOpts,
         correctLabel,
