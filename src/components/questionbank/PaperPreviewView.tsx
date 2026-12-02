@@ -901,22 +901,25 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                 ))}
                               </div>
                             ) : q.questionType === 'MATCHING' && q.matchingPairs && q.matchingPairs.length > 0 ? (
-                              <div className="pl-2 pt-1.5 space-y-1.5">
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                                  <div className="space-y-1">
-                                    <div className="font-bold text-slate-700 uppercase text-[10px]">Cột A</div>
+                              <div className="pl-2 pt-2 space-y-2">
+                                <div className="grid grid-cols-1 md:grid-cols-12 print:grid-cols-12 gap-4 md:gap-2 print:gap-2 items-stretch text-xs">
+                                  <div className="md:col-span-5 print:col-span-5 space-y-2">
+                                    <div className="font-bold text-slate-700 uppercase text-[10px] tracking-wide">Cột A</div>
                                     {q.matchingPairs.map((pair, pIdx) => (
-                                      <div key={pair.id || pIdx} className="p-1.5 rounded bg-slate-50 border border-slate-200">
-                                        <span className="font-bold mr-1">{pIdx + 1}.</span>
+                                      <div key={pair.id || pIdx} className="p-2 rounded-lg bg-slate-50 border border-slate-200 min-h-[40px] flex items-center">
+                                        <span className="font-bold mr-1.5 shrink-0">{pIdx + 1}.</span>
                                         <MathRenderer content={pair.leftText} inline />
                                       </div>
                                     ))}
                                   </div>
-                                  <div className="space-y-1">
-                                    <div className="font-bold text-slate-700 uppercase text-[10px]">Cột B</div>
+                                  <div className="hidden md:flex print:flex md:col-span-2 print:col-span-2 flex-col justify-end pb-1">
+                                    <div className="h-full border-x border-dashed border-slate-200/70 print:border-slate-300/60" aria-hidden="true" />
+                                  </div>
+                                  <div className="md:col-span-5 print:col-span-5 space-y-2">
+                                    <div className="font-bold text-slate-700 uppercase text-[10px] tracking-wide">Cột B</div>
                                     {(q.shuffledMatchingRight || q.matchingPairs.map((p, i) => ({ label: String.fromCharCode(65 + i), text: p.rightText }))).map((item, rIdx) => (
-                                      <div key={rIdx} className="p-1.5 rounded bg-slate-50 border border-slate-200">
-                                        <span className="font-bold mr-1">{item.label}.</span>
+                                      <div key={rIdx} className="p-2 rounded-lg bg-slate-50 border border-slate-200 min-h-[40px] flex items-center">
+                                        <span className="font-bold mr-1.5 shrink-0">{item.label}.</span>
                                         <MathRenderer content={item.text} inline />
                                       </div>
                                     ))}

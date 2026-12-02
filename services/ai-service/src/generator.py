@@ -1360,6 +1360,14 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
                 or ""
             )
             clean_evidence = repair_latex_control_chars(str(raw_evidence).strip())
+            try:
+                doc_src_dir = str(Path(__file__).resolve().parent.parent.parent / "document-service" / "src")
+                if doc_src_dir not in sys.path:
+                    sys.path.insert(0, doc_src_dir)
+                from font_engine import UniversalFontEngine
+                clean_evidence = UniversalFontEngine.normalize_vietnamese_text(clean_evidence)
+            except Exception:
+                pass
             clean_evidence = re.sub(r"(?:\.\s*){5,}", " … ", clean_evidence)[:750].strip()
             bloom = q.get("bloom_level") or q.get("bloomLevel") or "Nhận biết"
             correct_id = q.get("correct_answer_id") or q.get("correctAnswerId") or "opt-a"

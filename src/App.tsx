@@ -758,11 +758,13 @@ const AppContent: React.FC = () => {
             setAuthScreen('login');
             setLockedAlert({ isOpen: true, message: lockMsg });
           } else {
+            const latestUser = currentUserRef.current;
+            const latestScreen = currentScreenRef.current;
             // 1. Đồng bộ thay đổi vai trò (Role)
-            if (data.email !== 'lecturer@quizgen.ai' && data.role && currentUser && data.role !== currentUser.role) {
+            if (data.email !== 'lecturer@quizgen.ai' && data.role && latestUser && data.role !== latestUser.role) {
               const newRole = data.role as UserRole;
               const updatedUser: UserProfile = {
-                ...currentUser,
+                ...latestUser,
                 role: newRole,
                 roleLabel:
                   newRole === 'head_of_department'
@@ -771,16 +773,17 @@ const AppContent: React.FC = () => {
                     ? 'Quản trị Hệ thống'
                     : 'Giảng viên',
               };
+              currentUserRef.current = updatedUser;
               setCurrentUser(updatedUser);
               localStorage.setItem('quizgen_user', JSON.stringify(updatedUser));
-              if (newRole !== 'admin' && currentScreen === 'admin_portal') {
+              if (newRole !== 'admin' && latestScreen === 'admin_portal') {
                 setCurrentScreen('dashboard');
                 handleShowToast(
                   'info',
                   'Thay đổi phân quyền',
                   `Vai trò của bạn đã được chuyển sang: ${updatedUser.roleLabel}.`
                 );
-              } else if (newRole === 'admin' && currentScreen !== 'admin_portal') {
+              } else if (newRole === 'admin' && latestScreen !== 'admin_portal') {
                 setCurrentScreen('admin_portal');
                 handleShowToast(
                   'info',
@@ -790,29 +793,42 @@ const AppContent: React.FC = () => {
               }
             }
 
-            // 2. Đồng bộ gói dịch vụ (Plan Tier) theo thời gian thực (Thu hồi / Nâng cấp tức thì)
+            // 2. Đồng bộ gói dịch vụ (Plan Tier) theo thời gian thực — chỉ báo toast DUY NHẤT 1 lần khi gói thực sự đổi
             const serverTier = (data.plan_tier || data.planTier || 'FREE').toUpperCase();
-            const localTier = (currentUser?.planTier || 'FREE').toUpperCase();
-            if (serverTier !== localTier && currentUser) {
+            const userAfterRole = currentUserRef.current;
+            const localTier = (userAfterRole?.planTier || 'FREE').toUpperCase();
+            if (serverTier !== localTier && userAfterRole) {
               const updatedUser: UserProfile = {
-                ...currentUser,
+                ...userAfterRole,
                 planTier: serverTier,
               };
+              currentUserRef.current = updatedUser;
               setCurrentUser(updatedUser);
               localStorage.setItem('quizgen_user', JSON.stringify(updatedUser));
-              fetchSubscription(currentUser.id);
-              if (serverTier === 'FREE' && localTier !== 'FREE') {
-                handleShowToast(
-                  'warning',
-                  'Thu hồi gói dịch vụ',
-                  'Gói dịch vụ của bạn đã được điều chỉnh về Gói Trải Nghiệm (Free).'
-                );
-              } else if (serverTier !== 'FREE') {
-                handleShowToast(
-                  'success',
-                  'Cập nhật gói dịch vụ',
-                  `Tài khoản của bạn đã được cập nhật lên gói: ${serverTier}.`
-                );
+              fetchSubscription(userAfterRole.id);
+
+              const notifiedKey = `quizgen_notified_tier_${userAfterRole.id}`;
+              const lastNotifiedTier = (localStorage.getItem(notifiedKey) || '').toUpperCase();
+              if (lastNotifiedTier !== serverTier) {
+                localStorage.setItem(notifiedKey, serverTier);
+                if (serverTier === 'FREE' && localTier !== 'FREE') {
+                  handleShowToast(
+                    'warning',
+                    'Thu hồi gói dịch vụ',
+                    'Gói dịch vụ của bạn đã được điều chỉnh về Gói Trải Nghiệm (Free).'
+                  );
+                } else if (serverTier !== 'FREE' && lastNotifiedTier !== '') {
+                  handleShowToast(
+                    'success',
+                    'Cập nhật gói dịch vụ',
+                    `Tài khoản của bạn đã được nâng cấp lên gói: ${serverTier}.`
+                  );
+                }
+              }
+            } else if (userAfterRole) {
+              const notifiedKey = `quizgen_notified_tier_${userAfterRole.id}`;
+              if (!localStorage.getItem(notifiedKey)) {
+                localStorage.setItem(notifiedKey, serverTier);
               }
             }
           }

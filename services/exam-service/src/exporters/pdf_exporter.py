@@ -935,18 +935,21 @@ class ReportLabExamExporter:
                 q_flowables.append(Paragraph("<i>Đáp án:</i> ________________________________________", style_opt))
             elif q_type == "MATCHING":
                 left_lines, right_lines, _ = extract_matching_display(q)
-                m_rows = [[Paragraph("<b>CỘT A</b>", style_opt), Paragraph("<b>CỘT B</b>", style_opt)]]
+                m_rows = [[Paragraph("<b>CỘT A</b>", style_opt), Paragraph("", style_opt), Paragraph("<b>CỘT B</b>", style_opt)]]
                 for r_i in range(max(len(left_lines), len(right_lines))):
                     l_txt = clean_latex_to_text(left_lines[r_i]) if r_i < len(left_lines) else ""
                     r_txt = clean_latex_to_text(right_lines[r_i]) if r_i < len(right_lines) else ""
-                    m_rows.append([Paragraph(l_txt, style_opt), Paragraph(r_txt, style_opt)])
-                m_table = Table(m_rows, colWidths=[240, 240])
+                    m_rows.append([Paragraph(l_txt, style_opt), Paragraph("", style_opt), Paragraph(r_txt, style_opt)])
+                m_table = Table(m_rows, colWidths=[205, 70, 205])
                 m_table.setStyle(TableStyle([
-                    ('BOX', (0, 0), (-1, -1), 0.5, rl_colors.HexColor("#cbd5e1")),
-                    ('INNERGRID', (0, 0), (-1, -1), 0.4, rl_colors.HexColor("#e2e8f0")),
-                    ('BACKGROUND', (0, 0), (-1, 0), rl_colors.HexColor("#f1f5f9")),
-                    ('TOPPADDING', (0, 0), (-1, -1), 3),
-                    ('BOTTOMPADDING', (0, 0), (-1, -1), 3),
+                    ('BOX', (0, 0), (0, -1), 0.5, rl_colors.HexColor("#cbd5e1")),
+                    ('INNERGRID', (0, 0), (0, -1), 0.4, rl_colors.HexColor("#e2e8f0")),
+                    ('BOX', (2, 0), (2, -1), 0.5, rl_colors.HexColor("#cbd5e1")),
+                    ('INNERGRID', (2, 0), (2, -1), 0.4, rl_colors.HexColor("#e2e8f0")),
+                    ('BACKGROUND', (0, 0), (0, 0), rl_colors.HexColor("#f1f5f9")),
+                    ('BACKGROUND', (2, 0), (2, 0), rl_colors.HexColor("#f1f5f9")),
+                    ('TOPPADDING', (0, 0), (-1, -1), 4),
+                    ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
                 ]))
                 q_flowables.append(Spacer(1, 2 * RL_MM))
                 q_flowables.append(m_table)

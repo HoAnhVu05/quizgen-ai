@@ -29,6 +29,44 @@ import {
   EXAM_PRESETS,
 } from '../../types/examBlueprint';
 
+const ROMAN_NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+
+const DEFAULT_SECTION_LABEL_BY_TYPE: Record<QuestionType, { titleSuffix: string; instruction: string }> = {
+  SINGLE_CHOICE: {
+    titleSuffix: 'CÂU TRẮC NGHIỆM NHIỀU PHƯƠNG ÁN LỰA CHỌN',
+    instruction: 'Mỗi câu hỏi chỉ chọn một phương án chính xác nhất.',
+  },
+  TRUE_FALSE_GROUP: {
+    titleSuffix: 'CÂU TRẮC NGHIỆM ĐÚNG / SAI',
+    instruction: 'Trong mỗi ý a), b), c), d) ở mỗi câu, thí sinh chọn Đúng hoặc Sai.',
+  },
+  MULTIPLE_RESPONSE: {
+    titleSuffix: 'CÂU HỎI TỔ HỢP NHIỀU Ý ĐÚNG',
+    instruction: 'Đọc các nhận định đánh số và chọn 1 tổ hợp phương án A, B, C, D chính xác nhất.',
+  },
+  SHORT_ANSWER: {
+    titleSuffix: 'CÂU TRẮC NGHIỆM TRẢ LỜI NGẮN',
+    instruction: 'Thí sinh điền kết quả số học hoặc từ khóa ngắn gọn theo yêu cầu.',
+  },
+  MATCHING: {
+    titleSuffix: 'CÂU HỎI GHÉP ĐÔI CỘT A – CỘT B',
+    instruction: 'Thí sinh ghép mỗi nội dung ở Cột A với một đáp án tương ứng ở Cột B sao cho đúng.',
+  },
+  GROUP_PASSAGE: {
+    titleSuffix: 'CÂU HỎI ĐỌC HIỂU / ĐỤC LỖ THEO NGỮ CẢNH',
+    instruction: 'Đọc đoạn văn / tình huống chung và chọn phương án đúng cho từng câu hỏi.',
+  },
+  ESSAY: {
+    titleSuffix: 'CÂU HỎI TỰ LUẬN TRÌNH BÀY LỜI GIẢI',
+    instruction: 'Thí sinh trình bày chi tiết lập luận và các bước giải trên giấy thi.',
+  },
+};
+
+const isAutoDefaultSectionTitle = (title: string): boolean =>
+  /^PHẦN\s+[IVX0-9]+\s*:\s*(?:CÂU HỎI MỚI|CÂU TRẮC NGHIỆM|TRẮC NGHIỆM|CÂU HỎI ĐÚNG|CÂU HỎI TỔ HỢP|CÂU HỎI GHÉP ĐÔI|CÂU HỎI ĐỌC HIỂU|CÂU HỎI TỰ LUẬN|BÀI ĐỌC|GHÉP ĐÔI)/i.test(
+    (title || '').trim()
+  );
+
 interface ExamBlueprintModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -425,10 +463,18 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
                           value={sec.questionType}
                           onChange={(e) => {
                             const nextType = e.target.value as QuestionType;
-                            handleUpdateSection(sec.id, {
+                            const roman = ROMAN_NUMERALS[idx] || String(idx + 1);
+                            const meta = DEFAULT_SECTION_LABEL_BY_TYPE[nextType];
+                            const updates: Partial<ExamSection> = {
                               questionType: nextType,
                               clozeMode: nextType === 'GROUP_PASSAGE' ? Boolean(sec.clozeMode) : false,
-                            });
+                            };
+                            if (meta && (!sec.title?.trim() || isAutoDefaultSectionTitle(sec.title))) {
+                              updates.title = `PHẦN ${roman}: ${meta.titleSuffix}`;
+                              updates.instruction = meta.instruction;
+                            }
+                            setSelectedPresetId(null);
+                            handleUpdateSection(sec.id, updates);
                           }}
                           className="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 focus:outline-none focus:border-[#008689] appearance-none"
                         >

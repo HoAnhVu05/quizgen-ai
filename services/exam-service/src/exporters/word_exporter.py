@@ -592,14 +592,21 @@ class WordExamExporter:
                 p_sa.add_run("Đáp án: ____________________________________________")
             elif q_type == "MATCHING":
                 left_lines, right_lines, _ = extract_matching_display(q)
-                m_table = doc.add_table(rows=max(len(left_lines), len(right_lines), 1) + 1, cols=2)
+                m_table = doc.add_table(rows=max(len(left_lines), len(right_lines), 1) + 1, cols=3)
                 m_table.alignment = WD_TABLE_ALIGNMENT.CENTER
+                m_table.autofit = False
+                col_widths = [Inches(2.7), Inches(0.85), Inches(2.7)]
                 m_table.rows[0].cells[0].text = "CỘT A"
-                m_table.rows[0].cells[1].text = "CỘT B"
+                m_table.rows[0].cells[1].text = ""
+                m_table.rows[0].cells[2].text = "CỘT B"
                 for r_i in range(max(len(left_lines), len(right_lines))):
                     row_c = m_table.rows[r_i + 1].cells
                     row_c[0].text = clean_latex_to_text(left_lines[r_i]) if r_i < len(left_lines) else ""
-                    row_c[1].text = clean_latex_to_text(right_lines[r_i]) if r_i < len(right_lines) else ""
+                    row_c[1].text = ""
+                    row_c[2].text = clean_latex_to_text(right_lines[r_i]) if r_i < len(right_lines) else ""
+                for row in m_table.rows:
+                    for c_i, w_in in enumerate(col_widths):
+                        row.cells[c_i].width = w_in
             elif q_type == "ESSAY":
                 for _ in range(4):
                     p_line = doc.add_paragraph()

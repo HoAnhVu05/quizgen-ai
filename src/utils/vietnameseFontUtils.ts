@@ -79,6 +79,44 @@ export function repairLatexControlChars(text: string): string {
 }
 
 /**
+ * Khôi phục văn bản PDF bị lệch bảng CMap (liờn -> liên, trờn -> trên, cỏc -> các, khụng -> không, hỳt -> hút...).
+ */
+export function repairBrokenCmapVietnamese(text: string): string {
+  if (!text) return '';
+  const sigMatches = text.match(
+    /\b(?:liờn|trờn|nờn|siờu|nguyờn|cỏc|tỏc|khỏc|nhỏnh|khụng|gõy|phõn|nhõn|hỳt|tớnh|phớa|kộo|nhúm|đú|chỳ)\b/gi
+  );
+  if (!sigMatches || sigMatches.length < 2) return text;
+
+  let res = text;
+  res = res.replace(/(^|[^ưƯ])ờ([ncmptu]|ng|nh|ch)\b/gi, '$1ê$2');
+  res = res.replace(/ỳ([tcnmp]|ng|nh|ch|i)\b/g, 'ú$1');
+  res = res.replace(/ỏ([ctnmp]|ng|nh|ch|i|y)\b/g, 'á$1');
+  res = res.replace(/\bgiỏ\b/gi, 'giá');
+  res = res.replace(/\b([^rRvVmM\s]+)õ([nyum]|ng|nh)\b/g, '$1â$2');
+  res = res.replace(/\b(kh|c|đ|th|n|m|s|l)ụ(ng|i)\b/gi, '$1ô$2');
+  res = res.replace(/\bdựng\b/g, 'dùng');
+  res = res.replace(/\bngtử([a-zA-Zà-ỹ])/g, 'ngtử $1');
+
+  const pairs: [RegExp, string][] = [
+    [/\bcú\b/g, 'có'], [/\bCú\b/g, 'Có'],
+    [/\bđú\b/g, 'đó'], [/\bĐú\b/g, 'Đó'],
+    [/\bnhúm\b/g, 'nhóm'], [/\bNhúm\b/g, 'Nhóm'],
+    [/\btớnh\b/g, 'tính'], [/\bTớnh\b/g, 'Tính'],
+    [/\bphớa\b/g, 'phía'], [/\bPhớa\b/g, 'Phía'],
+    [/\bkhớ\b/g, 'khí'], [/\bchớnh\b/g, 'chính'],
+    [/\bvớ\b/g, 'ví'], [/\bớt\b/g, 'ít'],
+    [/\bkộo\b/g, 'kéo'], [/\bKộo\b/g, 'Kéo'],
+    [/\bphộp\b/g, 'phép'], [/\bkộm\b/g, 'kém'],
+    [/\bchỳ\b/g, 'chú'], [/\bcỳ\b/g, 'cú'],
+  ];
+  for (const [pat, rep] of pairs) {
+    res = res.replace(pat, rep);
+  }
+  return res;
+}
+
+/**
  * Chuẩn hóa các chuỗi văn bản hoặc tiêu đề chương mục bị lỗi mã font VNI-Windows/TCVN3 sang Unicode chuẩn.
  */
 export function normalizeVietnameseLegacyFont(text: string): string {
@@ -107,6 +145,9 @@ export function normalizeVietnameseLegacyFont(text: string): string {
       }
     }
   }
+
+  // 1b. Khôi phục văn bản PDF bị lệch bảng CMap (liờn hợp, trờn, cỏc, khụng, hỳt...)
+  result = repairBrokenCmapVietnamese(result);
 
   // 2. Chuẩn hóa các chuỗi TCVN3 bị mất glyph thành '-' hoặc ',' (vd: "Ch-ng 3Giao thoa ,nh s,ng")
   result = result.replace(/\bCh-ng\b/g, 'Chương').replace(/\bCH-NG\b/g, 'CHƯƠNG');

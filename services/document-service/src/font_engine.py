@@ -194,6 +194,12 @@ class UniversalFontEngine:
         """Kiểm tra xem văn bản có chứa các dấu hiệu đặc trưng của bảng mã TCVN3 / ABC không"""
         if not text:
             return False
+        # Nếu văn bản đã là Unicode tiếng Việt hợp lệ (có chữ ngoài ASCII/Latin-1 như ư, ơ, ệ, ờ, ỳ...) thì KHÔNG phải TCVN3
+        if re.search(r'[ăâêôơưđàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]', text, re.IGNORECASE):
+            # Ngoại trừ trường hợp hiếm lẫn 1 vài chữ Unicode + nhiều cụm TCVN3 rõ rệt
+            tcvn_explicit = ('®¹i', '®−îc', 'c−¬ng', 'gi¶ng', 'truyÒn', 'chiÕt', 'ViÖn', 'Tr−êng', 'Bµi gi¶ng', 'VËt lý')
+            if not any(m in text for m in tcvn_explicit):
+                return False
         # Các mẫu từ đặc trưng chỉ có trong TCVN3
         tcvn_markers = (
             '®¹i', '®−îc', 'c−¬ng', 'gi¶ng', 's¸ng', '¸nh', 'kh«ng', 'nguån',
@@ -278,8 +284,61 @@ class UniversalFontEngine:
         return text
 
     @classmethod
+    def repair_broken_cmap_vietnamese(cls, text: str) -> str:
+        """
+        Khôi phục văn bản tiếng Việt từ file PDF có bảng ToUnicode CMap bị lệch ký tự ISO-8859-1 sang Unicode khác
+        (ví dụ: 'liờn hợp' -> 'liên hợp', 'trờn' -> 'trên', 'cỏc' -> 'các', 'khụng' -> 'không', 'hỳt' -> 'hút',
+        'phõn' -> 'phân', 'tớnh' -> 'tính', 'nhúm' -> 'nhóm', 'kộo' -> 'kéo').
+        Chỉ kích hoạt khi phát hiện >= 2 từ dấu hiệu đặc trưng để tránh ảnh hưởng văn bản chuẩn.
+        """
+        if not text:
+            return ""
+        sig = re.findall(
+            r'\b(?:liờn|trờn|nờn|siờu|nguyờn|cỏc|tỏc|khỏc|nhỏnh|khụng|gõy|phõn|nhõn|hỳt|tớnh|phớa|kộo|nhúm|đú|chỳ)\b',
+            text,
+            re.IGNORECASE,
+        )
+        if len(sig) < 2:
+            return text
+
+        # 1. Thay thế nhóm âm tiết chắc chắn bị lệch dấu (cẩn trọng giữ từ hợp lệ như 'độ', 'một', 'bền')
+        res = text
+        # ờ -> ê trong âm tiết có vần đóng (trừ 'ườ' như Thường, đường, trường...)
+        res = re.sub(r'(?<![ưƯ])ờ([ncmptu]|ng|nh|ch)\b', r'ê\1', res, flags=re.IGNORECASE)
+        res = re.sub(r'(?<![ưƯ])Ờ([NCMPUT]|NG|NH|CH)\b', r'Ê\1', res)
+        # ỳ -> ú trước phụ âm cuối (vì tiếng Việt chuẩn không có vần 'ỳ' + phụ âm cuối)
+        res = re.sub(r'ỳ([tcnmp]|ng|nh|ch|i)\b', r'ú\1', res)
+        res = re.sub(r'Ỳ([TCNMP]|NG|NH|CH|I)\b', r'Ú\1', res)
+        # ỏ -> á trong các vần/từ đặc trưng
+        res = re.sub(r'ỏ([ctnmp]|ng|nh|ch|i|y)\b', r'á\1', res)
+        res = re.sub(r'\bgiỏ\b', 'giá', res, flags=re.IGNORECASE)
+        # õ -> â trong các âm tiết không phải 'rõ / võ / mõ / lõm'
+        res = re.sub(r'(?<![rRvVmM])õ([nyum]|ng|nh)\b', r'â\1', res)
+        # ụ -> ô trong các từ đặc trưng (khụng, cụng, đụng, thụng, sụi, nụi, lụi, tụi...)
+        res = re.sub(r'\b(kh|c|đ|th|n|m|s|l)ụ(ng|i)\b', r'\1ô\2', res, flags=re.IGNORECASE)
+        res = re.sub(r'\bdựng\b', 'dùng', res)  # xử lý 'chưa dựng' -> 'chưa dùng'
+        res = re.sub(r'\bngtử([a-zA-Zà-ỹ])', r'ngtử \1', res)
+
+        word_map = [
+            (r'\bcú\b', 'có'), (r'\bCú\b', 'Có'),
+            (r'\bđú\b', 'đó'), (r'\bĐú\b', 'Đó'),
+            (r'\bnhúm\b', 'nhóm'), (r'\bNhúm\b', 'Nhóm'),
+            (r'\btớnh\b', 'tính'), (r'\bTớnh\b', 'Tính'),
+            (r'\bphớa\b', 'phía'), (r'\bPhớa\b', 'Phía'),
+            (r'\bkhớ\b', 'khí'), (r'\bchớnh\b', 'chính'),
+            (r'\bvớ\b', 'ví'), (r'\bớt\b', 'ít'),
+            (r'\bkộo\b', 'kéo'), (r'\bKộo\b', 'Kéo'),
+            (r'\bphộp\b', 'phép'), (r'\bkộm\b', 'kém'),
+            (r'\bngtử', 'ngtử'),  # giữ nguyên viết tắt gốc
+            (r'\bchỳ\b', 'chú'), (r'\bcỳ\b', 'cú'),
+        ]
+        for pat, rep in word_map:
+            res = re.sub(pat, rep, res)
+        return res
+
+    @classmethod
     def normalize_vietnamese_text(cls, text: str) -> str:
-        """Quy trình chuẩn hóa toàn diện: PDF Ligatures -> TCVN3 / VNI / VIQR -> Unicode NFC"""
+        """Quy trình chuẩn hóa toàn diện: PDF Ligatures -> TCVN3 / VNI / VIQR -> broken CMap -> Unicode NFC"""
         if not text:
             return ""
 
@@ -293,6 +352,9 @@ class UniversalFontEngine:
             text = cls.convert_vni(text)
         elif cls.is_viqr(text):
             text = cls.convert_viqr(text)
+
+        # 2b. Khôi phục văn bản từ PDF có bảng CMap bị lệch ký tự (liờn -> liên, cỏc -> các, khụng -> không...)
+        text = cls.repair_broken_cmap_vietnamese(text)
 
         # Khắc phục trường hợp PDF font TCVN3 bị mất glyph thành '-' hoặc ',' (VD: 'Ch-ng 3Giao thoa ,nh s,ng')
         text = re.sub(r'\bCh-ng\b', 'Chương', text)
