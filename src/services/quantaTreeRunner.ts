@@ -557,7 +557,7 @@ export class QuantaTreeRunner {
     timeoutMs?: number;
     onStatus?: TreeExecOptions['onStatus'];
   }): Promise<{ ok: boolean; error?: string }> {
-    const timeoutMs = Math.min(60000, Math.max(1000, Number(opts.timeoutMs) || 30000));
+    const timeoutMs = Math.min(120000, Math.max(1000, Number(opts.timeoutMs) || 30000));
     const waitLabel = opts.text || opts.selector || opts.waitZone || opts.waitScreen || 'Trạng thái giao diện';
     const { element, reason } = await QuantaNetworkMonitor.waitForCondition(
       () => {

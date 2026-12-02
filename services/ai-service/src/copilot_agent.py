@@ -139,7 +139,7 @@ def _build_agent_system_instruction(
         "     * Đổi ảnh đại diện / mở hồ sơ cá nhân ('thay đổi avatar', 'đổi ảnh đại diện'): Gọi `execute_virtual_hands(actionType='open_profile', targetScreen=screen)` để mở sẵn Modal Hồ sơ tại nút đổi ảnh và báo Thầy chọn file ảnh từ máy tính.",
         "     * Bật / Tắt hiệu ứng hạt nền giao diện ('tắt hiệu ứng', 'bật hiệu ứng', 'tắt hiệu ứng lá rơi/hạt'): BẮT BUỘC gọi `execute_virtual_hands(actionType='toggle_particles', targetScreen=screen, payload={'enabled': False|True})`. Tuyệt đối KHÔNG trả lời chữ suông!",
         "     * Khi tổng hợp kết quả từ `search_web`: BẮT BUỘC đính kèm 2-4 liên kết nguồn dạng `[Tiêu đề nguồn](url)` ở cuối câu trả lời để người dùng bấm kiểm chứng.",
-        "     * Nhấn nút lẻ / nhập liệu / chọn dropdown / kéo slider bất kỳ từ `ĐỊA CHỈ UI ĐÃ ĐĂNG KÝ TỰ ĐỘNG`: Truyền đúng mã ID vào `targetName` với `actionType='click'|'type'|'set_value'|'select_item'|'wait_for'`.",
+        "     * Nhấn nút lẻ / nhập liệu / chọn dropdown / kéo slider bất kỳ (Bản đồ 2 tầng): Xem `TẦNG 1 — BẢN ĐỒ ĐƯỜNG ĐI TOÀN HỆ THỐNG` để biết đường đi giữa 11 màn hình & 85 zones; ưu tiên lấy ID sẵn trong `TẦNG 2 — ĐỊA CHỈ UI CHI TIẾT ĐÃ NẠP SẴN`, hoặc nếu nút nằm ở màn hình xa chưa nạp thì gọi `lookup_ui_addresses(query, screen)` rồi truyền đúng mã ID vào `targetName` của `execute_virtual_hands(actionType='click'|'type'|'set_value'|'select_item'|'wait_for')`.",
         "",
         "13. THỰC THI ĐA BƯỚC TUẦN TỰ & CHẠY ĐÚNG PHẠM VI (MULTI-STEP PIPELINE):",
         "   - Khi người dùng yêu cầu thực hiện NHIỀU VIỆC NỐI TIẾP ('làm việc A xong làm việc B rồi làm C') hoặc THAO TÁC HÀNG LOẠT ('gửi tin nhắn tới toàn bộ các nhóm Q-Group', 'duyệt hết câu hỏi rồi qua Bước 4 xuất Word'):",

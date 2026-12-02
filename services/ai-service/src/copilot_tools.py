@@ -29,6 +29,7 @@ READ_TOOLS = {
     "get_qgroup_messages",
     "list_forum_posts",
     "inspect_saved_exam",
+    "lookup_ui_addresses",
     "get_platform_metrics",
     "search_web",
 }
@@ -64,6 +65,7 @@ TOOL_STATUS_LABELS: Dict[str, str] = {
     "get_qgroup_messages": "Đang đọc tin nhắn trò chuyện trong Q-Group...",
     "list_forum_posts": "Đang tra cứu danh sách bài viết Diễn đàn...",
     "inspect_saved_exam": "Đang đọc chi tiết câu hỏi trong đề thi đã lưu...",
+    "lookup_ui_addresses": "Đang tra cứu vị trí nút & phần tử trên bản đồ hệ thống...",
     "get_platform_metrics": "Quản gia đang tra cứu số liệu thống kê hệ thống...",
     "search_web": "Đang tra cứu thông tin thực tế trên Internet...",
     "execute_virtual_hands": "Quanta Bàn tay ảo đang điều khiển giao diện...",
@@ -342,6 +344,19 @@ def get_copilot_tool_declarations() -> genai.protos.Tool:
             }),
         ),
         FuncDecl(
+            name="lookup_ui_addresses",
+            description=(
+                "TRA CỨU ĐỊA CHỈ NÚT & Ô NHẬP TOÀN HỆ THỐNG (Tầng 2 Kính lúp): "
+                "Tìm chính xác mã ID (`data-testid`), màn hình (`screen`), zone và nút mở (`openTriggerId`) từ `quantaUIAddressMap.json`. "
+                "Gọi công cụ này khi nút/ô nhập nằm ở màn hình khác chưa được nạp sẵn ở `TẦNG 2 — ĐỊA CHỈ UI CHI TIẾT`."
+            ),
+            parameters=_obj({
+                "query": _s("Từ khóa chức năng tiếng Việt hoặc tiếng Anh (vd: 'tên trường in trên đề', 'xuất pdf', 'bảo mật')"),
+                "screen": _s("Lọc theo mã màn hình (tùy chọn): 'dashboard', 'upload', 'generate', 'review', 'bank', 'qgroup', 'forum', 'support', '*'"),
+                "limit": _i("Số lượng phần tử tối đa trả về (mặc định 30, tối đa 50)"),
+            }),
+        ),
+        FuncDecl(
             name="search_web",
             description=(
                 "TRA CỨU INTERNET / THÔNG TIN BÊN NGOÀI (External Web Search): "
@@ -409,7 +424,7 @@ def get_copilot_tool_declarations() -> genai.protos.Tool:
                         "itemId": _s("ID dữ liệu bản thể (data-doc-id / data-exam-id / data-group-id / data-post-id / data-question-id) cho `select_item`"),
                         "waitScreen": _s("Mã màn hình cần đợi xuất hiện cho `wait_for` (vd: 'review' sau khi bấm Sinh đề)"),
                         "waitZone": _s("Mã zone cần đợi mở cho `wait_for` (vd: 'textbook.inspect_modal')"),
-                        "timeoutMs": _i("Thời gian chờ tối đa bằng mili-giây cho `wait_for` (mặc định 30000, tối đa 60000)"),
+                        "timeoutMs": _i("Thời gian chờ tối đa bằng mili-giây cho `wait_for` (mặc định 30000, tối đa 120000)"),
                         "text": _s("Nội dung văn bản cần điền"),
                         "message": _s("Nội dung tin nhắn Q-Group (cho send_qgroup_message) hoặc lời nhắn làm quen (cho send_friend_request)"),
                         "targetId": _s("ID phòng Q-Group hoặc ID đối tượng (lấy từ danh sách thực tế nếu có)"),

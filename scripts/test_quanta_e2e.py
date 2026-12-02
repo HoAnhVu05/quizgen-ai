@@ -1330,15 +1330,25 @@ class TestQuantaCopilotE2E(unittest.TestCase):
             self.assertEqual(msg_payload["targetId"], recent["id"])
 
     def test_25_auto_manifest_batch_split_and_multistep_tools(self):
-        """Verify schema-driven Address Map manifest, batch-split guard, uiSnapshot & multi-step schema."""
-        from src.copilot_context_broker import get_screen_ui_manifest, validate_virtual_hands_call
+        """Verify 2-tier system UI map, lookup_ui_addresses tool, batch-split guard, uiSnapshot & 120s wait_for."""
+        from src.copilot_context_broker import (
+            get_screen_ui_manifest,
+            get_system_zone_map_summary,
+            validate_virtual_hands_call,
+        )
         from src.copilot_agent import MAX_AGENT_STEPS, _build_agent_system_instruction
-        from src.copilot_tools import get_copilot_tool_declarations
+        from src.copilot_tools import READ_TOOLS, get_copilot_tool_declarations
 
         with self._patched_qgroups_fixture():
-            # 1. Auto UI manifest includes 100% registered non-heading elements of active screen (not truncated by '*')
+            # 1a. Tier 1: System-wide zone tree covers all lecturer screens compactly
+            tier1 = get_system_zone_map_summary()
+            self.assertIn("TẦNG 1 — BẢN ĐỒ ĐƯỜNG ĐI TOÀN HỆ THỐNG", tier1)
+            for scr in ("dashboard", "upload", "generate", "review", "bank", "qgroup", "forum", "support"):
+                self.assertIn(f"[{scr}]", tier1)
+
+            # 1b. Tier 2: Auto UI manifest includes 100% registered non-heading elements of active screen
             manifest = get_screen_ui_manifest("generate", "cấu hình đề thi")
-            self.assertIn("ĐỊA CHỈ UI ĐÃ ĐĂNG KÝ TỰ ĐỘNG", manifest)
+            self.assertIn("TẦNG 2 — ĐỊA CHỈ UI CHI TIẾT ĐÃ NẠP SẴN", manifest)
             self.assertIn("generate", manifest)
             import json as _json
             with open(os.path.join(ROOT_DIR, "src", "config", "quantaUIAddressMap.json"), encoding="utf-8") as _f:
@@ -1349,6 +1359,21 @@ class TestQuantaCopilotE2E(unittest.TestCase):
             ]
             for _gid in _gen_ids:
                 self.assertIn(f"  * {_gid} ", manifest, f"Screen element {_gid} was truncated out of auto manifest!")
+
+            # 1c. Tier 2 Magnifier: lookup_ui_addresses finds distant screen elements by semantic query
+            self.assertIn("lookup_ui_addresses", READ_TOOLS)
+            res_lookup = asyncio.run(
+                execute_copilot_tool(
+                    "lookup_ui_addresses",
+                    {"query": "tên trường in trên đề"},
+                    {"currentScreen": "dashboard"},
+                    "tìm ô tên trường",
+                )
+            )
+            found_ids = [el["id"] for el in res_lookup["result"].get("elements", [])]
+            self.assertIn("qbank-header-university-input", found_ids)
+            top_el = next(el for el in res_lookup["result"]["elements"] if el["id"] == "qbank-header-university-input")
+            self.assertEqual(top_el["screen"], "bank")
 
             # 2. Aggregate "toàn bộ nhóm" without targetId triggers BATCH_SPLIT_REQUIRED
             ctx = {"userEmail": "avanimechannel@gmail.com", "currentScreen": "qgroup"}
@@ -1362,7 +1387,7 @@ class TestQuantaCopilotE2E(unittest.TestCase):
             self.assertIsNotNone(err_batch)
             self.assertEqual(err_batch["error"], "BATCH_SPLIT_REQUIRED")
 
-            # 3. _build_agent_system_instruction consumes live uiSnapshot
+            # 3. _build_agent_system_instruction includes Tier 1 map and consumes live uiSnapshot
             sys_prompt = _build_agent_system_instruction(
                 {
                     "currentScreen": "review",
@@ -1377,18 +1402,21 @@ class TestQuantaCopilotE2E(unittest.TestCase):
                 user_message="xuất đề ngay",
                 history=[],
             )
+            self.assertIn("TẦNG 1 — BẢN ĐỒ ĐƯỜNG ĐI TOÀN HỆ THỐNG", sys_prompt)
             self.assertIn("tb-999", sys_prompt)
             self.assertIn("Giáo trình Giải tích", sys_prompt)
             self.assertIn("15 câu", sys_prompt)
             self.assertGreaterEqual(MAX_AGENT_STEPS, 10)
 
-            # 4. execute_virtual_hands schema advertises set_value, select_item, wait_for
+            # 4. execute_virtual_hands schema advertises set_value, select_item, wait_for (up to 120000ms)
             decls = get_copilot_tool_declarations()
             vh_decl = next((f for f in decls.function_declarations if f.name == "execute_virtual_hands"), None)
             self.assertIsNotNone(vh_decl)
             action_desc = vh_decl.parameters.properties["actionType"].description
             for prim in ("set_value", "select_item", "wait_for"):
                 self.assertIn(prim, action_desc)
+            timeout_desc = vh_decl.parameters.properties["payload"].properties["timeoutMs"].description
+            self.assertIn("120000", timeout_desc)
 
 
 if __name__ == "__main__":

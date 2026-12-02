@@ -515,14 +515,116 @@ def get_screen_ui_manifest(screen: str, message: str = "") -> str:
 
     shown_screens = sorted(selected_non_global | ({"*"} if selected_global else set()))
     header = (
-        f"ĐỊA CHỈ UI ĐÃ ĐĂNG KÝ TỰ ĐỘNG ({', '.join(shown_screens)}) — "
+        f"TẦNG 2 — ĐỊA CHỈ UI CHI TIẾT ĐÃ NẠP SẴN ({', '.join(shown_screens)}) — "
         "Dùng chính xác mã ID ở đầu dòng vào `targetName` khi gọi `execute_virtual_hands` (`click`/`type`/`set_value`/`select_item`):"
     )
     body = "\n".join(combined)
     omitted = (len(primary_entries) - len(selected_primary)) + (len(global_entries) - len(selected_global))
     if omitted > 0:
-        body += f"\n  ... (còn {omitted} phần tử global/ít liên quan khác)"
+        body += f"\n  ... (còn {omitted} phần tử global/ít liên quan khác — gọi `lookup_ui_addresses` nếu cần tìm)"
     return f"{header}\n{body}"
+
+
+def get_system_zone_map_summary() -> str:
+    """Tầng 1 Bản đồ hệ thống: Sơ đồ cây toàn bộ screens -> zones -> openTriggerId (siêu gọn ~1.5k tokens)."""
+    amap = _get_address_map_cached()
+    zones = amap.get("zones") or {}
+    if not zones:
+        return ""
+
+    by_screen: Dict[str, List[str]] = {}
+    total_zones = 0
+    for zid, zdef in zones.items():
+        if zid.startswith("copilot.") or zid == "lightbox.modal":
+            continue
+        total_zones += 1
+        scr = str(zdef.get("screen") or "*")
+        parent = zdef.get("parentZone") or ""
+        trig = zdef.get("openTriggerId") or ""
+        zlabel = str(zdef.get("label") or "").strip()
+        meta_parts: List[str] = []
+        if parent:
+            meta_parts.append(f"con của {parent}")
+        if trig:
+            meta_parts.append(f"mở bằng {trig}")
+        meta = f" ({'; '.join(meta_parts)})" if meta_parts else ""
+        desc = f": {zlabel}" if zlabel else ""
+        by_screen.setdefault(scr, []).append(f"{zid}{meta}{desc}")
+
+    lines = [
+        f"TẦNG 1 — BẢN ĐỒ ĐƯỜNG ĐI TOÀN HỆ THỐNG ({len(by_screen)} màn hình, {total_zones} zones — nếu thao tác tới zone/màn hình chưa có nút ở Tầng 2, gọi `lookup_ui_addresses(query, screen)`):"
+    ]
+    preferred_order = ["dashboard", "upload", "generate", "review", "bank", "qgroup", "forum", "support", "*", "login", "register"]
+    ordered_screens = [s for s in preferred_order if s in by_screen] + [s for s in sorted(by_screen) if s not in preferred_order]
+    for scr in ordered_screens:
+        lines.append(f"  [{scr}] " + " | ".join(by_screen[scr]))
+    return "\n".join(lines)
+
+
+def lookup_ui_addresses(query: str = "", screen: str = "", limit: int = 30) -> Dict[str, Any]:
+    """Tầng 2 Kính lúp: Tra cứu toàn bộ các phần tử trong quantaUIAddressMap.json theo từ khóa & màn hình."""
+    amap = _get_address_map_cached()
+    zones = amap.get("zones") or {}
+    elements = amap.get("elements") or {}
+    q = (query or "").strip()
+    scr_filter = (screen or "").strip().lower()
+    cap = min(50, max(1, int(limit or 30)))
+    q_tokens = _tokens(q)
+    q_norm = _strip_accents(q)
+
+    matches: List[tuple] = []
+    for idx, (eid, edef) in enumerate(elements.items()):
+        ezone = str(edef.get("zone") or "")
+        etype = str(edef.get("type") or "button")
+        if etype == "heading" or ezone.startswith("copilot.") or ezone == "lightbox.modal":
+            continue
+        zdef = zones.get(ezone) or {}
+        zscreen = str(zdef.get("screen") or "")
+        if scr_filter and zscreen.lower() != scr_filter:
+            continue
+
+        elabel = str(edef.get("label") or "").strip()
+        hay_id = _strip_accents(eid)
+        hay_zone = _strip_accents(ezone)
+        hay_label = _strip_accents(elabel)
+        hay_all = f"{hay_id} {hay_zone} {_strip_accents(zscreen)} {hay_label}"
+
+        if q_tokens:
+            hit_count = sum(1 for t in q_tokens if t in hay_all)
+            if hit_count == 0:
+                continue
+            score = hit_count * 10
+            if q_norm and (q_norm in hay_label or q_norm in hay_id):
+                score += 15
+            if hit_count == len(q_tokens):
+                score += 10
+        else:
+            score = 1
+
+        matches.append((
+            -score,
+            idx,
+            {
+                "id": eid,
+                "screen": zscreen,
+                "zone": ezone,
+                "parentZone": zdef.get("parentZone"),
+                "openTriggerId": zdef.get("openTriggerId"),
+                "type": etype,
+                "inputMode": edef.get("inputMode"),
+                "label": elabel,
+            },
+        ))
+
+    matches.sort(key=lambda x: (x[0], x[1]))
+    results = [item[2] for item in matches[:cap]]
+    return {
+        "query": q,
+        "screen": scr_filter or None,
+        "totalMatches": len(matches),
+        "returnedCount": len(results),
+        "elements": results,
+    }
 
 
 def build_proactive_ui_context(
@@ -534,6 +636,10 @@ def build_proactive_ui_context(
     screen = str(ctx.get("currentScreen") or "dashboard")
     user_email = str(ctx.get("userEmail") or "").strip().lower()
     sections: List[str] = []
+
+    zone_map = get_system_zone_map_summary()
+    if zone_map:
+        sections.append(zone_map)
 
     ui_manifest = get_screen_ui_manifest(screen, message)
     if ui_manifest:

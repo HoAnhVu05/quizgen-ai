@@ -28,6 +28,7 @@ try:
         get_recent_forum_posts,
         get_user_friend_and_group_requests,
         get_user_qgroup_entities,
+        lookup_ui_addresses,
         validate_virtual_hands_call,
     )
     from .web_search_helper import run_external_web_search
@@ -47,6 +48,7 @@ except ImportError:
         get_recent_forum_posts,
         get_user_friend_and_group_requests,
         get_user_qgroup_entities,
+        lookup_ui_addresses,
         validate_virtual_hands_call,
     )
     from src.web_search_helper import run_external_web_search
@@ -544,6 +546,13 @@ async def execute_copilot_tool(
                 limit=limit,
             )
             return {"result": msg_res, "action": None, "rag_sources": []}
+
+        if name == "lookup_ui_addresses":
+            q = str(args.get("query") or "").strip()
+            scr = str(args.get("screen") or "").strip()
+            limit = min(50, max(1, int(args.get("limit") or 30)))
+            res_ui = lookup_ui_addresses(query=q, screen=scr, limit=limit)
+            return {"result": res_ui, "action": None, "rag_sources": []}
 
         if name == "inspect_saved_exam":
             exam_id = str(args.get("examId") or args.get("exam_id") or "").strip()
