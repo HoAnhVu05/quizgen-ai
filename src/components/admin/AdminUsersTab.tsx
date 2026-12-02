@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Crown,
   Eye,
@@ -234,8 +234,19 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
     try {
       let lockedUntil: string | null = null;
       if (bulkLockType === 'temporary') {
-        const hours = bulkLockDuration === '1h' ? 1 : bulkLockDuration === '24h' ? 24 : bulkLockDuration === '7d' ? 168 : 72;
-        const d = new Date(Date.now() + hours * 3600 * 1000);
+        const mins =
+          bulkLockDuration === '5m'
+            ? 5
+            : bulkLockDuration === '15m'
+            ? 15
+            : bulkLockDuration === '1h'
+            ? 60
+            : bulkLockDuration === '24h'
+            ? 24 * 60
+            : bulkLockDuration === '7d'
+            ? 7 * 24 * 60
+            : 72 * 60;
+        const d = new Date(Date.now() + mins * 60 * 1000);
         lockedUntil = d.toISOString().replace('T', ' ').slice(0, 19);
       }
 
@@ -277,6 +288,36 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
       setIsProcessingBulk(false);
     }
   };
+
+  // Tự động làm mới danh sách khi tài khoản tạm khóa đến hạn tự động mở khóa
+  useEffect(() => {
+    if (!onReloadUsers) return;
+    let earliestRemainingMs: number | null = null;
+    const nowMs = Date.now();
+    for (const u of usersList) {
+      if (u.status === 'locked' && u.lockType === 'temporary' && u.lockedUntil) {
+        const raw = String(u.lockedUntil).trim();
+        const iso = raw.includes('T')
+          ? raw.endsWith('Z') || raw.includes('+')
+            ? raw
+            : `${raw}Z`
+          : `${raw.replace(' ', 'T')}Z`;
+        const untilMs = Date.parse(iso);
+        if (!isNaN(untilMs)) {
+          const remaining = untilMs - nowMs;
+          if (earliestRemainingMs === null || remaining < earliestRemainingMs) {
+            earliestRemainingMs = remaining;
+          }
+        }
+      }
+    }
+    if (earliestRemainingMs === null) return;
+    const delayMs = Math.max(1500, Math.min(earliestRemainingMs + 1500, 2_147_000_000));
+    const timer = window.setTimeout(() => {
+      onReloadUsers();
+    }, delayMs);
+    return () => window.clearTimeout(timer);
+  }, [usersList, onReloadUsers]);
 
   const userAnalytics = useMemo(() => {
     const tierCounts: Record<string, number> = { FREE: 0, PRO_MONTH: 0, PRO_YEAR: 0, ENTERPRISE: 0 };
@@ -998,8 +1039,10 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                   {bulkLockType === 'temporary' && (
                     <div>
                       <label className="font-bold text-slate-700 block mb-1">2. Thời Hạn Tự Động Mở Khóa:</label>
-                      <div className="grid grid-cols-3 gap-2">
+                      <div className="grid grid-cols-5 gap-1.5">
                         {[
+                          { id: '5m', label: '5 phút' },
+                          { id: '15m', label: '15 phút' },
                           { id: '1h', label: '1 giờ' },
                           { id: '24h', label: '24 giờ' },
                           { id: '7d', label: '7 ngày' },

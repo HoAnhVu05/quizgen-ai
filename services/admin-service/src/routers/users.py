@@ -3,7 +3,7 @@ import time
 import uuid
 import sqlite3
 import httpx
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional, List, Dict, Any
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
@@ -44,6 +44,48 @@ from ..shared import (
 
 router = APIRouter()
 
+
+def _auto_unlock_expired_users(conn) -> None:
+    """Tự động mở khóa các tài khoản tạm khóa đã hết hạn trong auth.db (so sánh chuẩn UTC)."""
+    now_iso = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+    rows = conn.execute(
+        "SELECT id, locked_until FROM users WHERE lock_type='temporary' AND locked_until IS NOT NULL AND (status='locked' OR is_active=0)"
+    ).fetchall()
+    for row in rows:
+        raw_until = str(row["locked_until"] or "").strip()
+        if not raw_until:
+            continue
+        norm_until = raw_until.replace("T", " ").rstrip("Z")[:19]
+        if norm_until <= now_iso:
+            conn.execute(
+                """UPDATE users SET
+                   status='active', is_active=1, lock_type=NULL, lock_reason=NULL,
+                   locked_until=NULL, locked_at=NULL, updated_at=?
+                   WHERE id=?""",
+                (now_iso, row["id"]),
+            )
+    conn.commit()
+
+
+def _normalize_locked_until_utc(raw_val: Optional[str]) -> Optional[str]:
+    """Chuẩn hóa chuỗi locked_until từ client về định dạng UTC 'YYYY-MM-DD HH:MM:SS' và kiểm tra phải ở tương lai."""
+    if not raw_val or not raw_val.strip():
+        return None
+    cleaned = raw_val.strip()
+    try:
+        iso = cleaned.replace(" ", "T")
+        if iso.endswith("Z"):
+            iso = iso[:-1] + "+00:00"
+        dt = datetime.fromisoformat(iso)
+        if dt.tzinfo is not None:
+            dt = dt.astimezone(timezone.utc).replace(tzinfo=None)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Định dạng thời gian mở khóa không hợp lệ.")
+    if dt <= datetime.utcnow():
+        raise HTTPException(status_code=400, detail="Thời gian tự động mở khóa phải lớn hơn thời điểm hiện tại.")
+    return dt.strftime("%Y-%m-%d %H:%M:%S")
+
+
 @router.get("/users")
 def list_real_users(
     role: Optional[str] = Query(None),
@@ -52,13 +94,7 @@ def list_real_users(
 ):
     """Lấy danh sách người dùng thực tế 100% từ auth.db kèm trạng thái khóa chi tiết"""
     with get_auth_connection() as conn:
-        # Tự động mở khóa tài khoản tạm khóa đã hết hạn
-        now_iso = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
-        conn.execute(
-            "UPDATE users SET status='active', is_active=1, lock_type=NULL, lock_reason=NULL, locked_until=NULL WHERE lock_type='temporary' AND locked_until IS NOT NULL AND locked_until <= ?",
-            (now_iso,)
-        )
-        conn.commit()
+        _auto_unlock_expired_users(conn)
 
         for col in [
             "plan_tier VARCHAR(30) DEFAULT 'free'",
@@ -203,8 +239,10 @@ def lock_user_endpoint(user_id: str, req: LockUserRequest, db: Session = Depends
 
         now_str = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
         locked_until_str = None
-        if req.lock_type == "temporary" and req.locked_until:
-            locked_until_str = req.locked_until.strip()
+        if req.lock_type == "temporary":
+            if not req.locked_until or not req.locked_until.strip():
+                raise HTTPException(status_code=400, detail="Vui lòng chọn thời gian tự động mở khóa cho hình thức tạm khóa.")
+            locked_until_str = _normalize_locked_until_utc(req.locked_until)
 
         # 1. Cập nhật trạng thái khóa
         conn.execute(
@@ -227,7 +265,11 @@ def lock_user_endpoint(user_id: str, req: LockUserRequest, db: Session = Depends
         user_email = user["email"]
 
     lock_label = "Tạm khóa" if req.lock_type == "temporary" else "Khóa vĩnh viễn"
-    time_label = f" đến {locked_until_str}" if locked_until_str else ""
+    if locked_until_str:
+        vn_until = (datetime.strptime(locked_until_str, "%Y-%m-%d %H:%M:%S") + timedelta(hours=7)).strftime("%H:%M %d/%m/%Y")
+        time_label = f" đến {vn_until} (giờ VN)"
+    else:
+        time_label = ""
     log_detail = f"Quản trị viên đã {lock_label} tài khoản {user_email}{time_label}. Lý do: {req.lock_reason.strip()}."
 
     db.add(AdminAuditLogDB(
@@ -648,6 +690,11 @@ def bulk_lock_users_endpoint(req: BulkLockUsersRequest, db: Session = Depends(ge
     
     clean_actor = (req.actor_email or "").strip().lower() or ROOT_ADMIN_EMAIL
     now_str = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+    locked_until_str = None
+    if req.lock_type == "temporary":
+        if not req.locked_until or not req.locked_until.strip():
+            raise HTTPException(status_code=400, detail="Vui lòng chọn thời gian tự động mở khóa cho hình thức tạm khóa.")
+        locked_until_str = _normalize_locked_until_utc(req.locked_until)
     locked_emails = []
 
     with get_auth_connection() as conn:
@@ -660,7 +707,7 @@ def bulk_lock_users_endpoint(req: BulkLockUsersRequest, db: Session = Depends(ge
                 """UPDATE users 
                    SET is_active = 0, status = 'locked', lock_type = ?, lock_reason = ?, locked_until = ?, locked_at = ?, updated_at = ?
                    WHERE id = ?""",
-                (req.lock_type, req.lock_reason, req.locked_until, now_str, now_str, uid)
+                (req.lock_type, req.lock_reason, locked_until_str, now_str, now_str, uid)
             )
             conn.execute("UPDATE user_tokens SET revoked = 1 WHERE user_id = ?", (uid,))
             locked_emails.append(u_email)
@@ -901,6 +948,7 @@ def get_user_full_details(user_id: str, db: Session = Depends(get_db)):
     """
     # 1. Lấy thông tin user từ auth.db
     with get_auth_connection() as a_conn:
+        _auto_unlock_expired_users(a_conn)
         user_row = a_conn.execute(
             """SELECT id, email, full_name, academic_title, university, department, 
                       role, is_active, status, lock_type, lock_reason, locked_until, 

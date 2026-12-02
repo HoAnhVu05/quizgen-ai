@@ -53,6 +53,7 @@ import {
   Palette,
 } from 'lucide-react';
 import { UserProfile, SecurityAuditLog, ScreenId, UserRole } from '../types';
+import { formatVietnameseDateTime } from '../utils/dateUtils';
 import { apiClient, API_BASE } from '../services/apiClient';
 import { useTheme } from '../context/ThemeContext';
 import { SYSTEM_THEMES, SystemThemeId } from '../types/theme';
@@ -579,8 +580,8 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
   };
 
   // ─── Thiết lập nhanh thời gian khóa (Presets) ──────────────────────────────
-  const handleSetLockPreset = (hours: number) => {
-    const targetDate = new Date(Date.now() + hours * 60 * 60 * 1000);
+  const handleSetLockPresetMinutes = (minutes: number) => {
+    const targetDate = new Date(Date.now() + minutes * 60 * 1000);
     const tzOffset = targetDate.getTimezoneOffset() * 60000;
     const localISOTime = new Date(targetDate.getTime() - tzOffset).toISOString().slice(0, 16);
     setLockedUntil(localISOTime);
@@ -601,7 +602,13 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
         onShowToast('warning', 'Thiếu thời gian', 'Vui lòng chọn ngày giờ tự động mở khóa.');
         return;
       }
-      finalLockedUntil = lockedUntil.replace('T', ' ') + ':00';
+      const parsedLocal = new Date(lockedUntil);
+      if (isNaN(parsedLocal.getTime()) || parsedLocal.getTime() <= Date.now()) {
+        onShowToast('warning', 'Thời gian không hợp lệ', 'Thời gian tự động mở khóa phải lớn hơn thời điểm hiện tại.');
+        return;
+      }
+      // Chuẩn hóa sang UTC (YYYY-MM-DD HH:MM:SS) để khớp 100% với datetime.utcnow() ở backend
+      finalLockedUntil = parsedLocal.toISOString().replace('T', ' ').slice(0, 19);
     }
 
     setIsSubmittingLock(true);
@@ -1324,34 +1331,23 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                   {/* Preset quick buttons */}
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-[11px] text-slate-500 mr-1">Chọn nhanh:</span>
-                    <button
-                      type="button"
-                      onClick={() => handleSetLockPreset(1)}
-                      className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-white hover:bg-amber-100 text-slate-700 border border-slate-200 transition-colors"
-                    >
-                      +1 Giờ
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleSetLockPreset(24)}
-                      className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-white hover:bg-amber-100 text-slate-700 border border-slate-200 transition-colors"
-                    >
-                      +24 Giờ (1 Ngày)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleSetLockPreset(168)}
-                      className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-white hover:bg-amber-100 text-slate-700 border border-slate-200 transition-colors"
-                    >
-                      +7 Ngày
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleSetLockPreset(720)}
-                      className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-white hover:bg-amber-100 text-slate-700 border border-slate-200 transition-colors"
-                    >
-                      +30 Ngày
-                    </button>
+                    {[
+                      { label: '+5 Phút', mins: 5 },
+                      { label: '+15 Phút', mins: 15 },
+                      { label: '+1 Giờ', mins: 60 },
+                      { label: '+24 Giờ', mins: 24 * 60 },
+                      { label: '+7 Ngày', mins: 7 * 24 * 60 },
+                      { label: '+30 Ngày', mins: 30 * 24 * 60 },
+                    ].map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => handleSetLockPresetMinutes(preset.mins)}
+                        className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-white hover:bg-amber-100 text-slate-700 border border-slate-200 transition-colors cursor-pointer"
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
                   </div>
 
                   {/* Custom Datetime Input */}
@@ -1739,12 +1735,12 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                         </p>
                         {selectedUserDetails.user.lockedUntil && (
                           <p className="text-[11px] font-mono">
-                            <strong>Hẹn giờ tự động mở:</strong> {selectedUserDetails.user.lockedUntil}
+                            <strong>Hẹn giờ tự động mở:</strong> {formatVietnameseDateTime(selectedUserDetails.user.lockedUntil)}
                           </p>
                         )}
                         {selectedUserDetails.user.lockedAt && (
                           <p className="text-[11px] font-mono">
-                            <strong>Thời điểm khóa:</strong> {selectedUserDetails.user.lockedAt}
+                            <strong>Thời điểm khóa:</strong> {formatVietnameseDateTime(selectedUserDetails.user.lockedAt)}
                           </p>
                         )}
                       </div>

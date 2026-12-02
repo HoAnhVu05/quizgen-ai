@@ -439,7 +439,13 @@ def generate_ai_admin_insights(payload: Optional[Dict[str, Any]] = None, db: Ses
     summary = charts["interactionSummary"]
 
     total_users, locked_users, free_users = 0, 0, 0
+    now_iso = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
     with get_auth_connection() as a_conn:
+        a_conn.execute(
+            "UPDATE users SET status='active', is_active=1, lock_type=NULL, lock_reason=NULL, locked_until=NULL, locked_at=NULL WHERE lock_type='temporary' AND locked_until IS NOT NULL AND locked_until <= ?",
+            (now_iso,),
+        )
+        a_conn.commit()
         for r in a_conn.execute("SELECT status, is_active, plan_tier FROM users").fetchall():
             total_users += 1
             if r["status"] == "locked" or not r["is_active"]:
