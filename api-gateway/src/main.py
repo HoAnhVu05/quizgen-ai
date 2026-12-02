@@ -97,9 +97,30 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+_shared_proxy_client: Optional[httpx.AsyncClient] = None
+
+
+def get_shared_proxy_client() -> httpx.AsyncClient:
+    global _shared_proxy_client
+    if _shared_proxy_client is None or _shared_proxy_client.is_closed:
+        _shared_proxy_client = httpx.AsyncClient(
+            limits=httpx.Limits(max_connections=200, max_keepalive_connections=50, keepalive_expiry=30.0),
+            timeout=httpx.Timeout(300.0, connect=5.0),
+            follow_redirects=True,
+        )
+    return _shared_proxy_client
+
+
+@app.on_event("shutdown")
+async def shutdown_shared_proxy_client():
+    global _shared_proxy_client
+    if _shared_proxy_client is not None and not _shared_proxy_client.is_closed:
+        await _shared_proxy_client.aclose()
+
+
 async def proxy_request(service_url: str, path: str, request: Request, timeout: float = 300.0) -> Response:
-    client = httpx.AsyncClient(base_url=service_url, timeout=timeout, follow_redirects=True)
-    url = httpx.URL(path=path, query=request.url.query.encode("utf-8"))
+    client = get_shared_proxy_client()
+    url = httpx.URL(f"{service_url.rstrip('/')}{path}", query=request.url.query.encode("utf-8"))
     body = await request.body()
     
     headers = dict(request.headers)
@@ -111,7 +132,8 @@ async def proxy_request(service_url: str, path: str, request: Request, timeout: 
             method=request.method,
             url=url,
             headers=headers,
-            content=body
+            content=body,
+            timeout=timeout,
         )
         res = await client.send(req)
         return Response(
@@ -124,8 +146,6 @@ async def proxy_request(service_url: str, path: str, request: Request, timeout: 
             status_code=503,
             detail=f"Service at {service_url} is unavailable: {str(exc)}"
         )
-    finally:
-        await client.aclose()
 
 @app.get("/health")
 def health_check():

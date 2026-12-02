@@ -733,7 +733,7 @@ class GoogleAuthRequest(BaseModel):
 
 
 def _fetch_google_json(req_url: str, headers: Optional[dict] = None) -> Optional[dict]:
-    """Tải JSON từ Google API an toàn, hỗ trợ SSL fallback và bắt lỗi êm dịu."""
+    """Tải JSON từ Google API với timeout ngắn (3.5s) để không làm treo luồng đăng nhập Google."""
     req_headers = {
         "User-Agent": "QuizGenAI-AuthService/1.0",
         "Accept": "application/json",
@@ -750,17 +750,19 @@ def _fetch_google_json(req_url: str, headers: Optional[dict] = None) -> Optional
             ctx.load_verify_locations(certifi.where())
         except Exception:
             pass
-        with urllib.request.urlopen(req, context=ctx, timeout=8) as resp:
+        with urllib.request.urlopen(req, context=ctx, timeout=3.5) as resp:
             return json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         logger.warning(f"Google API HTTPError {exc.code} for {req_url}: {exc.reason}")
         return None
     except Exception as exc:
         logger.warning(f"Google API SSL/Network error for {req_url}: {exc}")
-        # 2. Thử context unverified trong môi trường dev nếu bị proxy SSL chặn
+        is_ssl_err = isinstance(exc, ssl.SSLError) or "SSL" in str(exc).upper() or "CERTIFICATE" in str(exc).upper()
+        if not is_ssl_err:
+            return None
         try:
             unverified_ctx = ssl._create_unverified_context()
-            with urllib.request.urlopen(req, context=unverified_ctx, timeout=8) as resp:
+            with urllib.request.urlopen(req, context=unverified_ctx, timeout=3.5) as resp:
                 return json.loads(resp.read().decode("utf-8"))
         except Exception:
             return None

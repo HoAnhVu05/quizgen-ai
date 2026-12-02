@@ -88,11 +88,7 @@ class ApiClient {
     try {
       return (
         localStorage.getItem('quizgen_refresh_token') ||
-        sessionStorage.getItem('quizgen_refresh_token') ||
-        localStorage.getItem('quizgen_auth_token') ||
-        localStorage.getItem('quizgen_token') ||
-        sessionStorage.getItem('quizgen_auth_token') ||
-        sessionStorage.getItem('quizgen_token')
+        sessionStorage.getItem('quizgen_refresh_token')
       );
     } catch {
       return null;
@@ -213,7 +209,11 @@ class ApiClient {
     }
 
     const refreshToken = this.getRefreshToken();
-    if (!refreshToken) {
+    const hasSavedUser = () =>
+      typeof window !== 'undefined' &&
+      Boolean(localStorage.getItem('quizgen_user') || sessionStorage.getItem('quizgen_user'));
+
+    if (!refreshToken || refreshToken.startsWith('mock-jwt-')) {
       return null;
     }
 
@@ -238,18 +238,25 @@ class ApiClient {
           if (data.access_token) {
             this.setTokens(data.access_token, data.refresh_token || refreshToken);
             if (data.user) {
-              const currentSaved = localStorage.getItem('quizgen_user');
+              const currentSaved = localStorage.getItem('quizgen_user') || sessionStorage.getItem('quizgen_user');
               const prev = currentSaved ? JSON.parse(currentSaved) : {};
-              localStorage.setItem('quizgen_user', JSON.stringify({ ...prev, ...data.user }));
+              const merged = JSON.stringify({ ...prev, ...data.user });
+              if (localStorage.getItem('quizgen_user')) localStorage.setItem('quizgen_user', merged);
+              if (sessionStorage.getItem('quizgen_user')) sessionStorage.setItem('quizgen_user', merged);
             }
             return data.access_token;
           }
         }
 
-        // Nếu máy chủ chưa phản hồi hoặc refresh token không hợp lệ nhưng còn user cục bộ
-        const saved = localStorage.getItem('quizgen_user');
-        if (saved) {
-          console.warn('[API Client] Tái cấp token thất bại, duy trì chế độ ngoại tuyến an toàn.');
+        // Nếu tab khác vừa rotate refresh token thành công trong lúc request này chạy -> dùng token mới từ storage
+        const latestToken = this.getAccessToken();
+        if (latestToken && latestToken !== currentToken && !latestToken.startsWith('mock-jwt-')) {
+          return latestToken;
+        }
+
+        // Nếu máy chủ chưa phản hồi hoặc refresh token không hợp lệ nhưng còn user cục bộ (localStorage/sessionStorage)
+        if (hasSavedUser()) {
+          console.warn('[API Client] Tái cấp token thất bại, duy trì phiên làm việc hiện tại.');
           return null;
         }
 

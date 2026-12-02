@@ -156,7 +156,7 @@ class LecturerCreate(BaseModel):
 
 class UpdateProfileRequest(BaseModel):
     email: Optional[str] = None
-    full_name: str
+    full_name: Optional[str] = None
     academic_title: Optional[str] = "ThS."
     university: Optional[str] = "Trường Đại học Giao thông Vận tải TP.HCM (UTH)"
     department: Optional[str] = "Khoa Công nghệ Thông tin"

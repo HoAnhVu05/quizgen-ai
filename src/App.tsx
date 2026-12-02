@@ -155,19 +155,23 @@ const AppContent: React.FC = () => {
     return () => clearInterval(interval);
   }, []);
 
-  // Tự động đẩy avatar hiện tại của user lên database backend nếu có
+  const lastSyncedAvatarKeyRef = useRef<string>('');
+  // Tự động đẩy avatar hiện tại của user lên database backend nếu có (tránh gửi lặp và gửi đủ full_name)
   useEffect(() => {
-    if (currentUser?.email && currentUser?.avatarUrl) {
-      apiClient.fetch(`${API_BASE}/auth/profile`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: currentUser.email,
-          avatar_url: currentUser.avatarUrl,
-        }),
-      }).catch(() => {});
-    }
-  }, [currentUser?.email, currentUser?.avatarUrl]);
+    if (!isAuthenticated || !currentUser?.email || !currentUser?.avatarUrl) return;
+    const syncKey = `${currentUser.email}|${currentUser.avatarUrl}`;
+    if (lastSyncedAvatarKeyRef.current === syncKey) return;
+    lastSyncedAvatarKeyRef.current = syncKey;
+    apiClient.fetch(`${API_BASE}/auth/profile`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: currentUser.email,
+        full_name: currentUser.fullName || currentUser.email.split('@')[0],
+        avatar_url: currentUser.avatarUrl,
+      }),
+    }).catch(() => {});
+  }, [isAuthenticated, currentUser?.email, currentUser?.fullName, currentUser?.avatarUrl]);
 
   // ─── App State ────────────────────────────────────────────────────────────
   const [currentScreen, setCurrentScreen] = useState<ScreenId>(() => {
@@ -690,11 +694,18 @@ const AppContent: React.FC = () => {
     verifySession();
   }, [API_BASE]);
 
-  // ─── Real-time Lock Enforcement Heartbeat: Kiểm tra trạng thái khóa mỗi 3.5s ───
+  // ─── Real-time Lock & Session Heartbeat (mỗi 20s khi tab đang hiển thị, tránh nghẽn auth-service) ───
+  const currentUserRef = useRef(currentUser);
+  currentUserRef.current = currentUser;
+  const currentScreenRef = useRef(currentScreen);
+  currentScreenRef.current = currentScreen;
+
   useEffect(() => {
     if (!isAuthenticated) return;
 
     const checkLockStatus = async () => {
+      if (document.visibilityState !== 'visible') return;
+      const activeUser = currentUserRef.current;
       const token =
         sessionStorage.getItem('quizgen_token') ||
         sessionStorage.getItem('quizgen_auth_token') ||
@@ -708,8 +719,8 @@ const AppContent: React.FC = () => {
           method: 'GET',
           headers: {
             Authorization: `Bearer ${token}`,
-            'X-User-Email': currentUser?.email || '',
-            'X-User-Id': currentUser?.id || '',
+            'X-User-Email': activeUser?.email || '',
+            'X-User-Id': activeUser?.id || '',
             'Content-Type': 'application/json',
           },
         });
@@ -804,9 +815,9 @@ const AppContent: React.FC = () => {
       } catch {}
     };
 
-    const intervalId = setInterval(checkLockStatus, 3500);
+    const intervalId = setInterval(checkLockStatus, 20000);
     return () => clearInterval(intervalId);
-  }, [isAuthenticated, API_BASE, currentUser, currentScreen]);
+  }, [isAuthenticated, API_BASE]);
 
   // ─── Real-time Multi-Tab Role Synchronization Listener ─────────────────────
   useEffect(() => {
@@ -884,40 +895,14 @@ const AppContent: React.FC = () => {
 
     window.addEventListener('quizgen:account-locked', handleAccountLocked);
     window.addEventListener('quizgen:auth-revoked', handleAuthRevoked);
-    window.addEventListener('quizgen:auth-expired', handleAuthRevoked);
 
     return () => {
       window.removeEventListener('quizgen:account-locked', handleAccountLocked);
       window.removeEventListener('quizgen:auth-revoked', handleAuthRevoked);
-      window.removeEventListener('quizgen:auth-expired', handleAuthRevoked);
     };
   }, []);
 
-  // ─── Heartbeat kiểm tra tính hợp lệ của tài khoản định kỳ (30s) ─────────────
-  useEffect(() => {
-    if (!isAuthenticated || !currentUser) return;
-
-    const checkSessionAlive = async () => {
-      try {
-        const res = await apiClient.fetch('/api/v1/auth/me');
-        if (res.status === 403) {
-          apiClient.notifyAuthRevoked('Tài khoản đã bị tạm khóa bởi Quản trị viên.');
-        } else if (res.status === 401) {
-          const data = await res.json().catch(() => ({}));
-          const detail = String(data?.detail || '');
-          if (
-            (detail.includes('ACCOUNT_REVOKED') || detail.includes('đã bị xóa') || detail.includes('không còn tồn tại')) &&
-            !detail.includes('Chưa xác thực')
-          ) {
-            apiClient.notifyAuthRevoked(detail || 'Tài khoản đã bị xóa hoặc bị khóa bởi Quản trị viên.');
-          }
-        }
-      } catch {}
-    };
-
-    const timer = setInterval(checkSessionAlive, 30000);
-    return () => clearInterval(timer);
-  }, [isAuthenticated, currentUser?.id]);
+  // Bỏ vòng lặp checkSessionAlive 30s trùng với checkLockStatus 20s ở trên để giảm nghẽn auth-service
 
   const handleShowToast = useCallback((
     type: 'success' | 'info' | 'warning' | 'error',
