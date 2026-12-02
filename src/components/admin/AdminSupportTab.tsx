@@ -16,7 +16,7 @@ import {
 import { UserProfile } from '../../types';
 import { apiClient, API_BASE } from '../../services/apiClient';
 import { ImageLightboxModal } from '../ImageLightboxModal';
-import { LollipopChartCard, SemiGaugeCard, StackedSegmentBarCard } from './AdminMiniCharts';
+import { LollipopChartCard, RadialRingsCard, SemiGaugeCard } from './AdminMiniCharts';
 
 export interface AdminSupportTabProps {
   currentUser: UserProfile | null;
@@ -354,8 +354,8 @@ export const AdminSupportTab: React.FC<AdminSupportTabProps> = ({
         </button>
       </div>
 
-      {/* Diverse Real-Data Support Analytics (Semi-Gauge + Stacked Bar + Lollipop) */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      {/* Diverse Real-Data Support Analytics (Semi-Gauge + Radial Rings + Lollipop) */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
         <SemiGaugeCard
           title="Hiệu Quả SLA & Hài Lòng CSAT"
           subtitle="Cam kết phản hồi < 30 phút (support.db)"
@@ -368,15 +368,17 @@ export const AdminSupportTab: React.FC<AdminSupportTabProps> = ({
             { label: 'Đang mở', value: `${activeOpenCount}`, tone: activeOpenCount > 0 ? 'text-amber-600' : 'text-emerald-600' },
           ]}
         />
-        <StackedSegmentBarCard
+        <RadialRingsCard
           title="Tiến Độ Xử Lý Phiếu Hỗ Trợ"
           subtitle="Phân tầng trạng thái phiếu thực tế"
+          centerLabel="Phiếu"
           data={[
             { label: 'Mới mở', value: statusCounts.OPEN, color: '#ef4444' },
             { label: 'Đang xử lý', value: statusCounts.IN_PROGRESS, color: '#f59e0b' },
             { label: 'Đã giải quyết', value: statusCounts.RESOLVED, color: '#10b981' },
             { label: 'Đã đóng', value: statusCounts.CLOSED, color: '#64748b' },
           ]}
+          valueFormatter={(v) => `${v}`}
         />
         <LollipopChartCard
           title="Danh Mục Sự Cố Nổi Bật"

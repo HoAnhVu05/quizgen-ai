@@ -27,7 +27,7 @@ import { exportUsersToExcel } from '../../utils/userExcelHelper';
 import apiClient from '../../services/apiClient';
 import { openUserProfile } from '../../utils/userProfileModalHelper';
 import { UserAvatar } from '../common/UserAvatar';
-import { LollipopChartCard, SemiGaugeCard, StackedSegmentBarCard } from './AdminMiniCharts';
+import { RadialRingsCard, SemiGaugeCard, VerticalBarChartCard } from './AdminMiniCharts';
 
 export interface AdminUsersTabProps {
   usersList: UserProfile[];
@@ -378,38 +378,40 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
               userAnalytics.tierCounts.PRO_YEAR +
               userAnalytics.tierCounts.ENTERPRISE;
             return (
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                <StackedSegmentBarCard
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
+                <VerticalBarChartCard
                   title="Phân Bổ Theo Gói Cước"
                   subtitle="Tỷ trọng tài khoản thực tế trong auth.db"
                   data={[
                     { label: 'FREE', value: userAnalytics.tierCounts.FREE, color: '#94a3b8' },
                     { label: 'PRO Tháng', value: userAnalytics.tierCounts.PRO_MONTH, color: '#008689' },
                     { label: 'PRO Năm', value: userAnalytics.tierCounts.PRO_YEAR, color: '#f59e0b' },
-                    { label: 'ENTERPRISE', value: userAnalytics.tierCounts.ENTERPRISE, color: '#6366f1' },
+                    { label: 'Enterprise', value: userAnalytics.tierCounts.ENTERPRISE, color: '#6366f1' },
                   ]}
+                  valueFormatter={(v) => `${v} TK`}
                 />
                 <SemiGaugeCard
                   title="Sức Khỏe Tài Khoản"
                   subtitle="Tỷ lệ tài khoản đang hoạt động & trả phí"
                   percent={activePct}
                   displayValue={`${activePct}%`}
-                  displaySub={`${userAnalytics.activeCnt}/${usersList.length} đang hoạt động`}
+                  displaySub={`${userAnalytics.activeCnt}/${usersList.length} hoạt động`}
                   color="#10b981"
                   footerStats={[
                     { label: 'Gói trả phí', value: `${paidCnt} TK`, tone: 'text-[#008689]' },
                     { label: 'Đang bị khóa', value: `${userAnalytics.lockedCnt} TK`, tone: userAnalytics.lockedCnt > 0 ? 'text-rose-600' : 'text-slate-600' },
                   ]}
                 />
-                <LollipopChartCard
+                <RadialRingsCard
                   title="Cơ Cấu Vai Trò Hệ Thống"
                   subtitle="Phân quyền thực tế theo chức danh"
+                  centerLabel="Tài khoản"
                   data={[
                     { label: 'Giảng viên', value: userAnalytics.roleCounts.lecturer, color: '#008689' },
                     { label: 'Trưởng bộ môn', value: userAnalytics.roleCounts.head_of_department, color: '#6366f1' },
                     { label: 'Quản trị viên', value: userAnalytics.roleCounts.admin, color: '#dc2626' },
                   ]}
-                  valueFormatter={(v) => `${v} người`}
+                  valueFormatter={(v) => `${v}`}
                 />
               </div>
             );

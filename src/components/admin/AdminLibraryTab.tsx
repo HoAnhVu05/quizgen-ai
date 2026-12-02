@@ -213,7 +213,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
       </div>
 
       {/* Diverse Real-Data Library Charts (Donut Scope/Status + Lollipop Pages) */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
         <DonutChartCard
           title="Phân Bổ Phạm Vi Lưu Trữ Giáo Trình"
           subtitle="Số liệu thực tế từ documents.db"

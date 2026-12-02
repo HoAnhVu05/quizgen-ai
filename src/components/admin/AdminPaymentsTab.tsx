@@ -22,7 +22,7 @@ import { formatVietnameseDateTime } from '../../utils/dateUtils';
 import { AdminRejectOrderModal } from './AdminRejectOrderModal';
 import { AdminRevenueBreakdown } from './AdminRevenueBreakdown';
 import { AdminFinancePowerPanel } from './AdminFinancePowerPanel';
-import { AreaTrendChartCard, SemiGaugeCard, StackedSegmentBarCard } from './AdminMiniCharts';
+import { AreaTrendChartCard, DonutChartCard, SemiGaugeCard } from './AdminMiniCharts';
 
 export interface AdminPaymentsTabProps {
   paymentData: PaymentOverviewData | null;
@@ -230,13 +230,13 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                 secondaryValue: byDay[d].paid,
               }));
             return (
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
                 <SemiGaugeCard
                   title="Hiệu Suất Thanh Toán VietQR"
                   subtitle="Tỷ lệ hoàn thành đơn & tổng doanh thu thực tế"
                   percent={convPct}
                   displayValue={`${(paymentData?.kpis?.totalRevenueVnd || 0).toLocaleString('vi-VN')}đ`}
-                  displaySub={`Hoàn tất ${paidCnt}/${totalOrders} đơn (${convPct}%)`}
+                  displaySub={`Hoàn tất ${paidCnt}/${totalOrders} đơn`}
                   color="#10b981"
                   footerStats={[
                     { label: 'Thuê bao PRO', value: `${paymentData?.kpis?.activeSubscribers || 0} TK`, tone: 'text-amber-600' },
@@ -252,9 +252,10 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                   secondaryColor="#10b981"
                   points={orderTrend}
                 />
-                <StackedSegmentBarCard
+                <DonutChartCard
                   title="Cơ Cấu Doanh Thu Theo Gói"
                   subtitle="Phân bổ tỷ trọng doanh thu thực tế (payment.db)"
+                  centerLabel="Doanh thu"
                   data={revSlices}
                   valueFormatter={(v) => `${v.toLocaleString('vi-VN')}đ`}
                 />

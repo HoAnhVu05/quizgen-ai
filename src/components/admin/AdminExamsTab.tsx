@@ -181,7 +181,7 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
             secondaryValue: byDate[d].variants,
           }));
         return (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
             <RadarBloomCard
               title="Ma Trận Radar 4 Cấp Độ Bloom"
               subtitle={`Phân phối thực tế (${complianceData?.totalQuestionsAudited ?? totalQuestions} câu hỏi)`}

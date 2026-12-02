@@ -19,8 +19,22 @@ const fmtCompact = (n: number): string => {
   return n.toLocaleString('vi-VN');
 };
 
+const ChartCardHeader: React.FC<{
+  title: string;
+  subtitle?: string;
+  rightSlot?: React.ReactNode;
+}> = ({ title, subtitle, rightSlot }) => (
+  <div className="flex items-start justify-between gap-2 mb-3.5 shrink-0">
+    <div className="min-w-0">
+      <h4 className="text-xs font-bold text-slate-800 tracking-tight truncate">{title}</h4>
+      {subtitle && <p className="text-[11px] text-slate-400 mt-0.5 truncate">{subtitle}</p>}
+    </div>
+    {rightSlot && <div className="shrink-0">{rightSlot}</div>}
+  </div>
+);
+
 /**
- * Biểu đồ Donut SVG chuyên nghiệp (100% dữ liệu thật) kèm hover tương tác và chú thích tỷ lệ.
+ * Biểu đồ Donut SVG chuẩn Executive (100% dữ liệu thật) kèm hover tương tác và căn giữa cân đối.
  */
 export const DonutChartCard: React.FC<{
   title: string;
@@ -49,7 +63,7 @@ export const DonutChartCard: React.FC<{
     .filter((d) => d.value > 0)
     .map((d, idx) => {
       const pct = total > 0 ? d.value / total : 0;
-      const strokeDasharray = `${pct * circumference} ${circumference}`;
+      const strokeDasharray = `${Math.max(0, pct * circumference - 2)} ${circumference}`;
       const strokeDashoffset = -cumulativePct * circumference;
       cumulativePct += pct;
       return { ...d, idx, pct, strokeDasharray, strokeDashoffset };
@@ -58,28 +72,36 @@ export const DonutChartCard: React.FC<{
   const activeSeg = hoverIdx !== null ? segments.find((s) => s.idx === hoverIdx) : null;
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-2xs flex flex-col justify-between">
-      <div className="mb-3">
-        <h4 className="text-xs font-extrabold text-slate-800 uppercase tracking-wide">{title}</h4>
-        {subtitle && <p className="text-[11px] text-slate-500 mt-0.5">{subtitle}</p>}
-      </div>
+    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs flex flex-col justify-between h-full min-h-[244px]">
+      <ChartCardHeader
+        title={title}
+        subtitle={subtitle}
+        rightSlot={
+          total > 0 ? (
+            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-[10px] font-bold text-slate-600 tabular-nums">
+              {valueFormatter(total)}
+            </span>
+          ) : null
+        }
+      />
 
       {total === 0 ? (
-        <div className="py-8 text-center text-xs text-slate-400">{emptyText}</div>
+        <div className="flex-1 flex items-center justify-center text-xs text-slate-400">{emptyText}</div>
       ) : (
-        <div className="flex items-center gap-4">
-          <div className="relative w-28 h-28 shrink-0">
-            <svg viewBox="0 0 112 112" className="w-full h-full -rotate-90">
-              <circle cx="56" cy="56" r={radius} fill="none" stroke="#f1f5f9" strokeWidth="14" />
+        <div className="flex-1 flex items-center gap-5">
+          <div className="relative w-32 h-32 shrink-0">
+            <svg viewBox="0 0 116 116" className="w-full h-full -rotate-90">
+              <circle cx="58" cy="58" r={radius} fill="none" stroke="#f1f5f9" strokeWidth="13" />
               {segments.map((seg) => (
                 <circle
                   key={seg.label}
-                  cx="56"
-                  cy="56"
+                  cx="58"
+                  cy="58"
                   r={radius}
                   fill="none"
                   stroke={seg.color}
-                  strokeWidth={hoverIdx === seg.idx ? '17' : '14'}
+                  strokeWidth={hoverIdx === seg.idx ? '16' : '13'}
+                  strokeLinecap="round"
                   strokeDasharray={seg.strokeDasharray}
                   strokeDashoffset={seg.strokeDashoffset}
                   className="transition-all duration-200 cursor-pointer"
@@ -89,30 +111,30 @@ export const DonutChartCard: React.FC<{
               ))}
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center px-2">
-              <span className="text-sm font-black text-slate-800 leading-none">
+              <span className="text-sm font-black text-slate-900 leading-none tabular-nums">
                 {activeSeg ? valueFormatter(activeSeg.value) : centerValue || valueFormatter(total)}
               </span>
-              <span className="text-[9px] font-semibold text-slate-500 mt-1 truncate max-w-[74px]">
+              <span className="text-[10px] font-semibold text-slate-400 mt-1 truncate max-w-[78px]">
                 {activeSeg ? `${Math.round(activeSeg.pct * 100)}%` : centerLabel}
               </span>
             </div>
           </div>
 
-          <div className="flex-1 min-w-0 space-y-1.5">
+          <div className="flex-1 min-w-0 space-y-2">
             {data.map((item, i) => {
               const pct = total > 0 ? Math.round((Math.max(0, item.value) / total) * 100) : 0;
               return (
                 <div
                   key={item.label}
-                  className={`flex items-center justify-between gap-2 text-[11px] px-1.5 py-0.5 rounded-md transition-colors ${
+                  className={`flex items-center justify-between gap-2 text-[11px] px-2 py-1 rounded-lg transition-colors cursor-default ${
                     hoverIdx === i ? 'bg-slate-50' : ''
                   }`}
                   onMouseEnter={() => setHoverIdx(i)}
                   onMouseLeave={() => setHoverIdx(null)}
                 >
-                  <div className="flex items-center gap-1.5 min-w-0">
+                  <div className="flex items-center gap-2 min-w-0">
                     <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
-                    <span className="text-slate-700 font-medium truncate">{item.label}</span>
+                    <span className="text-slate-600 font-medium truncate">{item.label}</span>
                   </div>
                   <span className="font-bold text-slate-800 shrink-0 tabular-nums">
                     {valueFormatter(item.value)}{' '}
@@ -129,7 +151,123 @@ export const DonutChartCard: React.FC<{
 };
 
 /**
- * Biểu đồ Cột đứng SVG với lưới trục tung & nhãn số liệu trực tiếp.
+ * Biểu đồ Vòng Đồng Tâm (Concentric Activity Rings SVG) — thay thế thanh ngang đơn điệu, cực kỳ cân đối.
+ */
+export const RadialRingsCard: React.FC<{
+  title: string;
+  subtitle?: string;
+  centerLabel?: string;
+  data: ChartSlice[];
+  emptyText?: string;
+  valueFormatter?: (v: number) => string;
+}> = ({
+  title,
+  subtitle,
+  centerLabel = 'Tổng',
+  data,
+  emptyText = 'Chưa có dữ liệu thực tế',
+  valueFormatter = fmtCompact,
+}) => {
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const total = data.reduce((sum, d) => sum + Math.max(0, d.value), 0);
+  const visible = data.slice(0, 4);
+  const radii = [46, 36, 26, 16];
+
+  return (
+    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs flex flex-col justify-between h-full min-h-[244px]">
+      <ChartCardHeader
+        title={title}
+        subtitle={subtitle}
+        rightSlot={
+          total > 0 ? (
+            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-[10px] font-bold text-slate-600 tabular-nums">
+              {valueFormatter(total)}
+            </span>
+          ) : null
+        }
+      />
+
+      {total === 0 ? (
+        <div className="flex-1 flex items-center justify-center text-xs text-slate-400">{emptyText}</div>
+      ) : (
+        <div className="flex-1 flex items-center gap-5">
+          <div className="relative w-32 h-32 shrink-0">
+            <svg viewBox="0 0 116 116" className="w-full h-full -rotate-90">
+              {visible.map((item, idx) => {
+                const r = radii[idx] ?? 16;
+                const circ = 2 * Math.PI * r;
+                const pct = total > 0 ? Math.max(item.value > 0 ? 0.06 : 0, item.value / total) : 0;
+                const offset = circ * (1 - Math.min(1, pct));
+                return (
+                  <g
+                    key={item.label}
+                    className="cursor-pointer"
+                    onMouseEnter={() => setHoverIdx(idx)}
+                    onMouseLeave={() => setHoverIdx(null)}
+                  >
+                    <circle cx="58" cy="58" r={r} fill="none" stroke="#f1f5f9" strokeWidth="6.5" />
+                    <circle
+                      cx="58"
+                      cy="58"
+                      r={r}
+                      fill="none"
+                      stroke={item.color}
+                      strokeWidth={hoverIdx === idx ? '8' : '6.5'}
+                      strokeLinecap="round"
+                      strokeDasharray={circ}
+                      strokeDashoffset={offset}
+                      className="transition-all duration-300"
+                    />
+                  </g>
+                );
+              })}
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center">
+              <span className="text-xs font-black text-slate-800 leading-none tabular-nums">
+                {hoverIdx !== null && visible[hoverIdx]
+                  ? valueFormatter(visible[hoverIdx].value)
+                  : valueFormatter(total)}
+              </span>
+              <span className="text-[9px] font-semibold text-slate-400 mt-0.5">
+                {hoverIdx !== null && visible[hoverIdx]
+                  ? `${Math.round((visible[hoverIdx].value / total) * 100)}%`
+                  : centerLabel}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex-1 min-w-0 space-y-2">
+            {visible.map((item, idx) => {
+              const pct = total > 0 ? Math.round((Math.max(0, item.value) / total) * 100) : 0;
+              return (
+                <div
+                  key={item.label}
+                  onMouseEnter={() => setHoverIdx(idx)}
+                  onMouseLeave={() => setHoverIdx(null)}
+                  className={`flex items-center justify-between gap-2 text-[11px] px-2 py-1 rounded-lg transition-colors ${
+                    hoverIdx === idx ? 'bg-slate-50' : ''
+                  }`}
+                >
+                  <span className="flex items-center gap-2 min-w-0">
+                    <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
+                    <span className="font-medium text-slate-600 truncate">{item.label}</span>
+                  </span>
+                  <span className="font-bold text-slate-800 shrink-0 tabular-nums">
+                    {valueFormatter(item.value)}{' '}
+                    <span className="text-[10px] font-medium text-slate-400">({pct}%)</span>
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+/**
+ * Biểu đồ Cột đứng SVG với lưới đường kẻ nét đứt & cột bo tròn cân đối.
  */
 export const VerticalBarChartCard: React.FC<{
   title: string;
@@ -145,44 +283,61 @@ export const VerticalBarChartCard: React.FC<{
   valueFormatter = fmtCompact,
 }) => {
   const maxVal = Math.max(...data.map((d) => d.value), 0);
+  const total = data.reduce((s, d) => s + Math.max(0, d.value), 0);
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-2xs flex flex-col justify-between">
-      <div className="mb-3">
-        <h4 className="text-xs font-extrabold text-slate-800 uppercase tracking-wide">{title}</h4>
-        {subtitle && <p className="text-[11px] text-slate-500 mt-0.5">{subtitle}</p>}
-      </div>
+    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs flex flex-col justify-between h-full min-h-[244px]">
+      <ChartCardHeader
+        title={title}
+        subtitle={subtitle}
+        rightSlot={
+          total > 0 ? (
+            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-[10px] font-bold text-slate-600 tabular-nums">
+              {valueFormatter(total)}
+            </span>
+          ) : null
+        }
+      />
 
       {data.length === 0 || maxVal === 0 ? (
-        <div className="py-8 text-center text-xs text-slate-400">{emptyText}</div>
+        <div className="flex-1 flex items-center justify-center text-xs text-slate-400">{emptyText}</div>
       ) : (
-        <div className="flex items-end gap-2.5 h-32 pt-5 pb-1 border-b border-slate-100">
-          {data.map((item) => {
-            const heightPct = maxVal > 0 ? Math.max(6, Math.round((item.value / maxVal) * 100)) : 0;
-            return (
-              <div key={item.label} className="flex-1 min-w-0 h-full flex flex-col items-center justify-end group">
-                <span className="text-[10px] font-bold text-slate-700 mb-1 tabular-nums">
-                  {valueFormatter(item.value)}
-                </span>
-                <div className="w-full max-w-[34px] flex-1 flex items-end">
-                  <div
-                    className="w-full rounded-t-lg transition-all duration-300 group-hover:opacity-85"
-                    style={{
-                      height: `${heightPct}%`,
-                      backgroundColor: item.color,
-                    }}
-                    title={`${item.label}: ${item.value.toLocaleString('vi-VN')}`}
-                  />
+        <div className="flex-1 flex flex-col justify-end pt-2">
+          <div className="relative flex items-end gap-3 h-36 px-1">
+            {/* Subtle dashed horizontal guide lines */}
+            <div className="absolute inset-x-0 top-5 bottom-6 flex flex-col justify-between pointer-events-none">
+              <div className="border-b border-dashed border-slate-100" />
+              <div className="border-b border-dashed border-slate-100" />
+              <div className="border-b border-slate-100" />
+            </div>
+
+            {data.map((item) => {
+              const heightPct = maxVal > 0 ? Math.max(8, Math.round((item.value / maxVal) * 100)) : 0;
+              return (
+                <div key={item.label} className="relative z-10 flex-1 min-w-0 h-full flex flex-col items-center justify-end group">
+                  <span className="text-[11px] font-bold text-slate-800 mb-1.5 tabular-nums">
+                    {valueFormatter(item.value)}
+                  </span>
+                  <div className="w-full max-w-[36px] flex-1 flex items-end pb-0.5">
+                    <div
+                      className="w-full rounded-t-xl transition-all duration-300 group-hover:brightness-105 shadow-2xs"
+                      style={{
+                        height: `${heightPct}%`,
+                        background: `linear-gradient(180deg, ${item.color} 0%, ${item.color}cc 100%)`,
+                      }}
+                      title={`${item.label}: ${item.value.toLocaleString('vi-VN')}`}
+                    />
+                  </div>
+                  <span
+                    className="text-[10px] font-semibold text-slate-500 mt-1.5 truncate w-full text-center"
+                    title={item.label}
+                  >
+                    {item.label}
+                  </span>
                 </div>
-                <span
-                  className="text-[10px] font-semibold text-slate-500 mt-1.5 truncate w-full text-center"
-                  title={item.label}
-                >
-                  {item.label}
-                </span>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       )}
     </div>
@@ -210,16 +365,13 @@ export const HorizontalBarChartCard: React.FC<{
   const maxVal = Math.max(...data.map((d) => d.value), 1);
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-2xs flex flex-col justify-between">
-      <div className="mb-3">
-        <h4 className="text-xs font-extrabold text-slate-800 uppercase tracking-wide">{title}</h4>
-        {subtitle && <p className="text-[11px] text-slate-500 mt-0.5">{subtitle}</p>}
-      </div>
+    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs flex flex-col justify-between h-full min-h-[244px]">
+      <ChartCardHeader title={title} subtitle={subtitle} />
 
       {data.length === 0 ? (
-        <div className="py-8 text-center text-xs text-slate-400">{emptyText}</div>
+        <div className="flex-1 flex items-center justify-center text-xs text-slate-400">{emptyText}</div>
       ) : (
-        <div className="space-y-2.5">
+        <div className="flex-1 flex flex-col justify-center space-y-3">
           {data.map((item) => {
             const pct = Math.max(4, Math.min(100, Math.round((item.value / maxVal) * 100)));
             const interactive = Boolean(onItemClick);
@@ -257,7 +409,7 @@ export const HorizontalBarChartCard: React.FC<{
 };
 
 /**
- * Biểu đồ Đường & Miền xu hướng theo thời gian (Area / Line Trend SVG).
+ * Biểu đồ Đường cong Bezier & Miền xu hướng theo thời gian (Smooth Area Trend SVG).
  */
 export const AreaTrendChartCard: React.FC<{
   title: string;
@@ -278,14 +430,15 @@ export const AreaTrendChartCard: React.FC<{
   secondaryLabel,
   emptyText = 'Chưa có chuỗi thời gian thực tế',
 }) => {
-  const w = 280;
-  const h = 110;
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const w = 300;
+  const h = 132;
   const padX = 14;
-  const padY = 14;
+  const padY = 16;
   const allVals = points.flatMap((p) => [p.value, p.secondaryValue ?? 0]);
   const maxVal = Math.max(...allVals, 1);
 
-  const buildPath = (vals: number[]) => {
+  const buildSmoothPath = (vals: number[]) => {
     if (vals.length === 0) return { line: '', area: '', coords: [] as { x: number; y: number; v: number }[] };
     const stepX = vals.length > 1 ? (w - padX * 2) / (vals.length - 1) : 0;
     const coords = vals.map((v, i) => ({
@@ -293,49 +446,69 @@ export const AreaTrendChartCard: React.FC<{
       y: h - padY - (v / maxVal) * (h - padY * 2),
       v,
     }));
-    const line = coords.map((c, i) => `${i === 0 ? 'M' : 'L'}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
-    const area =
-      coords.length > 1
-        ? `${line} L${coords[coords.length - 1].x.toFixed(1)},${(h - padY).toFixed(1)} L${coords[0].x.toFixed(1)},${(h - padY).toFixed(1)} Z`
-        : '';
-    return { line, area, coords };
+
+    if (coords.length === 1) {
+      return { line: '', area: '', coords };
+    }
+
+    let d = `M${coords[0].x.toFixed(1)},${coords[0].y.toFixed(1)}`;
+    for (let i = 0; i < coords.length - 1; i++) {
+      const p0 = coords[i];
+      const p1 = coords[i + 1];
+      const cpX = ((p0.x + p1.x) / 2).toFixed(1);
+      d += ` C${cpX},${p0.y.toFixed(1)} ${cpX},${p1.y.toFixed(1)} ${p1.x.toFixed(1)},${p1.y.toFixed(1)}`;
+    }
+
+    const baseLine = (h - padY).toFixed(1);
+    const area = `${d} L${coords[coords.length - 1].x.toFixed(1)},${baseLine} L${coords[0].x.toFixed(1)},${baseLine} Z`;
+    return { line: d, area, coords };
   };
 
-  const primary = buildPath(points.map((p) => p.value));
+  const primary = buildSmoothPath(points.map((p) => p.value));
   const hasSecondary = Boolean(secondaryLabel) && points.some((p) => p.secondaryValue !== undefined);
-  const secondary = hasSecondary ? buildPath(points.map((p) => p.secondaryValue ?? 0)) : null;
+  const secondary = hasSecondary ? buildSmoothPath(points.map((p) => p.secondaryValue ?? 0)) : null;
   const gradId = `areaGrad_${title.replace(/[^a-zA-Z0-9]/g, '')}`;
 
+  const activePoint = hoverIdx !== null ? points[hoverIdx] : null;
+
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-2xs flex flex-col justify-between">
-      <div className="flex items-start justify-between gap-2 mb-2">
-        <div>
-          <h4 className="text-xs font-extrabold text-slate-800 uppercase tracking-wide">{title}</h4>
-          {subtitle && <p className="text-[11px] text-slate-500 mt-0.5">{subtitle}</p>}
-        </div>
-        <div className="flex items-center gap-2 text-[10px] font-semibold shrink-0">
-          <span className="flex items-center gap-1 text-slate-600">
-            <span className="w-2 h-2 rounded-full" style={{ backgroundColor: color }} />
-            {primaryLabel}
-          </span>
-          {hasSecondary && secondaryLabel && (
+    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs flex flex-col justify-between h-full min-h-[244px]">
+      <ChartCardHeader
+        title={title}
+        subtitle={
+          activePoint
+            ? `${activePoint.label}: ${activePoint.value.toLocaleString('vi-VN')} ${primaryLabel.toLowerCase()}${
+                activePoint.secondaryValue !== undefined && secondaryLabel
+                  ? ` • ${activePoint.secondaryValue.toLocaleString('vi-VN')} ${secondaryLabel.toLowerCase()}`
+                  : ''
+              }`
+            : subtitle
+        }
+        rightSlot={
+          <div className="flex items-center gap-2.5 text-[10px] font-semibold">
             <span className="flex items-center gap-1 text-slate-600">
-              <span className="w-2 h-2 rounded-full" style={{ backgroundColor: secondaryColor }} />
-              {secondaryLabel}
+              <span className="w-2 h-2 rounded-full" style={{ backgroundColor: color }} />
+              {primaryLabel}
             </span>
-          )}
-        </div>
-      </div>
+            {hasSecondary && secondaryLabel && (
+              <span className="flex items-center gap-1 text-slate-600">
+                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: secondaryColor }} />
+                {secondaryLabel}
+              </span>
+            )}
+          </div>
+        }
+      />
 
       {points.length === 0 ? (
-        <div className="py-8 text-center text-xs text-slate-400">{emptyText}</div>
+        <div className="flex-1 flex items-center justify-center text-xs text-slate-400">{emptyText}</div>
       ) : (
-        <div>
-          <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-28 overflow-visible">
+        <div className="flex-1 flex flex-col justify-end">
+          <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-36 overflow-visible">
             <defs>
               <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={color} stopOpacity="0.28" />
-                <stop offset="100%" stopColor={color} stopOpacity="0.02" />
+                <stop offset="0%" stopColor={color} stopOpacity="0.24" />
+                <stop offset="100%" stopColor={color} stopOpacity="0.01" />
               </linearGradient>
             </defs>
             {[0.25, 0.5, 0.75, 1].map((r) => (
@@ -346,21 +519,46 @@ export const AreaTrendChartCard: React.FC<{
                 x2={w - padX}
                 y2={h - padY - r * (h - padY * 2)}
                 stroke="#f1f5f9"
+                strokeDasharray="3 3"
                 strokeWidth="1"
               />
             ))}
+            <line x1={padX} y1={h - padY} x2={w - padX} y2={h - padY} stroke="#e2e8f0" strokeWidth="1" />
             {primary.area && <path d={primary.area} fill={`url(#${gradId})`} />}
-            {primary.line && <path d={primary.line} fill="none" stroke={color} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />}
+            {primary.line && (
+              <path d={primary.line} fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" />
+            )}
             {secondary?.line && (
-              <path d={secondary.line} fill="none" stroke={secondaryColor} strokeWidth="2" strokeDasharray="4 3" strokeLinecap="round" />
+              <path
+                d={secondary.line}
+                fill="none"
+                stroke={secondaryColor}
+                strokeWidth="2"
+                strokeDasharray="4 3"
+                strokeLinecap="round"
+              />
             )}
             {primary.coords.map((c, idx) => (
-              <circle key={idx} cx={c.x} cy={c.y} r="3.2" fill="#ffffff" stroke={color} strokeWidth="2">
-                <title>{`${points[idx].label}: ${c.v.toLocaleString('vi-VN')}`}</title>
-              </circle>
+              <g
+                key={idx}
+                className="cursor-pointer"
+                onMouseEnter={() => setHoverIdx(idx)}
+                onMouseLeave={() => setHoverIdx(null)}
+              >
+                <circle
+                  cx={c.x}
+                  cy={c.y}
+                  r={hoverIdx === idx ? '5' : '3.2'}
+                  fill="#ffffff"
+                  stroke={color}
+                  strokeWidth="2"
+                  className="transition-all duration-150"
+                />
+                <circle cx={c.x} cy={c.y} r="10" fill="transparent" />
+              </g>
             ))}
           </svg>
-          <div className="flex items-center justify-between text-[10px] text-slate-400 px-1 mt-0.5">
+          <div className="flex items-center justify-between text-[10px] font-medium text-slate-400 px-1 mt-1">
             <span>{points[0]?.label}</span>
             {points.length > 2 && <span>{points[Math.floor(points.length / 2)]?.label}</span>}
             {points.length > 1 && <span>{points[points.length - 1]?.label}</span>}
@@ -372,7 +570,7 @@ export const AreaTrendChartCard: React.FC<{
 };
 
 /**
- * Biểu đồ Đồng hồ Bán Nguyệt (Semi-Circle Arc Gauge) — lý tưởng cho SLA, Tỷ lệ chuyển đổi, Sức khỏe tài khoản.
+ * Biểu đồ Đồng hồ Bán Nguyệt (Semi-Circle Arc Gauge) — cân đối chiều cao và vạch chia tinh tế.
  */
 export const SemiGaugeCard: React.FC<{
   title: string;
@@ -392,30 +590,42 @@ export const SemiGaugeCard: React.FC<{
   footerStats = [],
 }) => {
   const clamped = Math.max(0, Math.min(100, percent));
-  const r = 46;
+  const r = 48;
   const halfCirc = Math.PI * r;
   const dashOffset = halfCirc * (1 - clamped / 100);
+  const gId = `gauge_${title.replace(/[^a-zA-Z0-9]/g, '')}`;
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-2xs flex flex-col justify-between">
-      <div className="mb-2">
-        <h4 className="text-xs font-extrabold text-slate-800 uppercase tracking-wide">{title}</h4>
-        {subtitle && <p className="text-[11px] text-slate-500 mt-0.5">{subtitle}</p>}
-      </div>
+    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs flex flex-col justify-between h-full min-h-[244px]">
+      <ChartCardHeader
+        title={title}
+        subtitle={subtitle}
+        rightSlot={
+          <span className="px-2 py-0.5 rounded-md bg-slate-100 text-[10px] font-bold text-slate-600 tabular-nums">
+            {clamped}%
+          </span>
+        }
+      />
 
-      <div className="relative flex flex-col items-center justify-center my-1">
-        <svg viewBox="0 0 120 68" className="w-40 h-24 overflow-visible">
+      <div className="relative flex-1 flex flex-col items-center justify-center">
+        <svg viewBox="0 0 128 74" className="w-44 h-28 overflow-visible">
+          <defs>
+            <linearGradient id={gId} x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor={color} stopOpacity="0.75" />
+              <stop offset="100%" stopColor={color} stopOpacity="1" />
+            </linearGradient>
+          </defs>
           <path
-            d="M 14 60 A 46 46 0 0 1 106 60"
+            d="M 16 64 A 48 48 0 0 1 112 64"
             fill="none"
             stroke="#f1f5f9"
             strokeWidth="12"
             strokeLinecap="round"
           />
           <path
-            d="M 14 60 A 46 46 0 0 1 106 60"
+            d="M 16 64 A 48 48 0 0 1 112 64"
             fill="none"
-            stroke={color}
+            stroke={`url(#${gId})`}
             strokeWidth="12"
             strokeLinecap="round"
             strokeDasharray={halfCirc}
@@ -423,18 +633,18 @@ export const SemiGaugeCard: React.FC<{
             className="transition-all duration-500"
           />
         </svg>
-        <div className="absolute bottom-1 text-center">
+        <div className="absolute bottom-2 text-center">
           <div className="text-lg font-black text-slate-900 leading-none tabular-nums">{displayValue}</div>
-          {displaySub && <div className="text-[10px] font-semibold text-slate-500 mt-1">{displaySub}</div>}
+          {displaySub && <div className="text-[10px] font-medium text-slate-400 mt-1">{displaySub}</div>}
         </div>
       </div>
 
       {footerStats.length > 0 && (
-        <div className="grid grid-cols-2 gap-2 pt-2.5 mt-2 border-t border-slate-100">
+        <div className="grid grid-cols-2 gap-2.5 pt-3 mt-2 border-t border-slate-100 shrink-0">
           {footerStats.map((st) => (
-            <div key={st.label} className="text-center px-2 py-1 rounded-lg bg-slate-50">
-              <div className={`text-xs font-extrabold tabular-nums ${st.tone || 'text-slate-800'}`}>{st.value}</div>
-              <div className="text-[10px] text-slate-500 truncate">{st.label}</div>
+            <div key={st.label} className="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-slate-50/80">
+              <span className="text-[10px] text-slate-500 truncate">{st.label}</span>
+              <span className={`text-xs font-extrabold tabular-nums ${st.tone || 'text-slate-800'}`}>{st.value}</span>
             </div>
           ))}
         </div>
@@ -444,7 +654,7 @@ export const SemiGaugeCard: React.FC<{
 };
 
 /**
- * Biểu đồ Thanh Phân Tầng Tỷ Lệ (Proportional Stacked Segmented Bar) kèm thẻ thống kê nhỏ.
+ * Biểu đồ Phân Bổ Gọn (Grid Progress Cards — giữ tương thích ngược nhưng thay thanh ngang 1 dòng bằng các cột dọc nhỏ gọn).
  */
 export const StackedSegmentBarCard: React.FC<{
   title: string;
@@ -452,74 +662,12 @@ export const StackedSegmentBarCard: React.FC<{
   data: ChartSlice[];
   emptyText?: string;
   valueFormatter?: (v: number) => string;
-}> = ({
-  title,
-  subtitle,
-  data,
-  emptyText = 'Chưa có dữ liệu thực tế',
-  valueFormatter = fmtCompact,
-}) => {
-  const total = data.reduce((sum, d) => sum + Math.max(0, d.value), 0);
-
-  return (
-    <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-2xs flex flex-col justify-between">
-      <div className="flex items-start justify-between gap-2 mb-3">
-        <div>
-          <h4 className="text-xs font-extrabold text-slate-800 uppercase tracking-wide">{title}</h4>
-          {subtitle && <p className="text-[11px] text-slate-500 mt-0.5">{subtitle}</p>}
-        </div>
-        <span className="px-2 py-0.5 rounded-full bg-slate-100 text-[11px] font-extrabold text-slate-700 tabular-nums shrink-0">
-          {valueFormatter(total)}
-        </span>
-      </div>
-
-      {total === 0 ? (
-        <div className="py-8 text-center text-xs text-slate-400">{emptyText}</div>
-      ) : (
-        <div className="space-y-3">
-          <div className="w-full h-4 rounded-full bg-slate-100 overflow-hidden flex gap-0.5 p-0.5">
-            {data
-              .filter((d) => d.value > 0)
-              .map((item) => {
-                const pct = (item.value / total) * 100;
-                return (
-                  <div
-                    key={item.label}
-                    className="h-full first:rounded-l-full last:rounded-r-full transition-all duration-300"
-                    style={{ width: `${Math.max(4, pct)}%`, backgroundColor: item.color }}
-                    title={`${item.label}: ${valueFormatter(item.value)} (${Math.round(pct)}%)`}
-                  />
-                );
-              })}
-          </div>
-
-          <div className="grid grid-cols-2 gap-2">
-            {data.map((item) => {
-              const pct = total > 0 ? Math.round((Math.max(0, item.value) / total) * 100) : 0;
-              return (
-                <div
-                  key={item.label}
-                  className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-50/80 border border-slate-100 text-[11px]"
-                >
-                  <span className="flex items-center gap-1.5 min-w-0">
-                    <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ backgroundColor: item.color }} />
-                    <span className="font-semibold text-slate-700 truncate">{item.label}</span>
-                  </span>
-                  <span className="font-extrabold text-slate-800 shrink-0 tabular-nums">
-                    {valueFormatter(item.value)} <span className="text-[9px] text-slate-400">({pct}%)</span>
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-    </div>
-  );
+}> = (props) => {
+  return <VerticalBarChartCard {...props} />;
 };
 
 /**
- * Biểu đồ Mạng Nhện / Radar 4 Trục (Bloom Taxonomy L1–L4).
+ * Biểu đồ Mạng Nhện / Radar 4 Trục (Bloom Taxonomy L1–L4) — cân đối & có tương tác.
  */
 export const RadarBloomCard: React.FC<{
   title: string;
@@ -529,9 +677,9 @@ export const RadarBloomCard: React.FC<{
   apply: number;
   analyze: number;
 }> = ({ title, subtitle, remember, understand, apply, analyze }) => {
-  const cx = 70;
-  const cy = 62;
-  const maxR = 44;
+  const cx = 74;
+  const cy = 66;
+  const maxR = 46;
   const vals = [remember, understand, apply, analyze];
   const peak = Math.max(...vals, 25);
 
@@ -544,14 +692,11 @@ export const RadarBloomCard: React.FC<{
   const polyPoints = [pt(remember, -90), pt(understand, 0), pt(apply, 90), pt(analyze, 180)].join(' ');
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-2xs flex flex-col justify-between">
-      <div className="mb-2">
-        <h4 className="text-xs font-extrabold text-slate-800 uppercase tracking-wide">{title}</h4>
-        {subtitle && <p className="text-[11px] text-slate-500 mt-0.5">{subtitle}</p>}
-      </div>
+    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs flex flex-col justify-between h-full min-h-[244px]">
+      <ChartCardHeader title={title} subtitle={subtitle} />
 
-      <div className="flex items-center gap-3">
-        <svg viewBox="0 0 140 124" className="w-32 h-28 shrink-0">
+      <div className="flex-1 flex items-center gap-4">
+        <svg viewBox="0 0 148 132" className="w-36 h-32 shrink-0">
           {[0.33, 0.66, 1].map((scale) => {
             const r = maxR * scale;
             return (
@@ -560,13 +705,14 @@ export const RadarBloomCard: React.FC<{
                 points={`${cx},${cy - r} ${cx + r},${cy} ${cx},${cy + r} ${cx - r},${cy}`}
                 fill="none"
                 stroke="#e2e8f0"
+                strokeDasharray={scale < 1 ? '2 2' : undefined}
                 strokeWidth="1"
               />
             );
           })}
           <line x1={cx} y1={cy - maxR} x2={cx} y2={cy + maxR} stroke="#e2e8f0" strokeWidth="1" />
           <line x1={cx - maxR} y1={cy} x2={cx + maxR} y2={cy} stroke="#e2e8f0" strokeWidth="1" />
-          <polygon points={polyPoints} fill="#008689" fillOpacity="0.22" stroke="#008689" strokeWidth="2.2" />
+          <polygon points={polyPoints} fill="#008689" fillOpacity="0.18" stroke="#008689" strokeWidth="2.2" />
           {[
             { v: remember, a: -90, c: '#008689' },
             { v: understand, a: 0, c: '#10b981' },
@@ -574,27 +720,27 @@ export const RadarBloomCard: React.FC<{
             { v: analyze, a: 180, c: '#da1c2d' },
           ].map((node, idx) => {
             const [x, y] = pt(node.v, node.a).split(',');
-            return <circle key={idx} cx={x} cy={y} r="3.5" fill={node.c} stroke="#fff" strokeWidth="1.5" />;
+            return <circle key={idx} cx={x} cy={y} r="3.6" fill={node.c} stroke="#fff" strokeWidth="1.5" />;
           })}
-          <text x={cx} y="11" textAnchor="middle" fontSize="8.5" fontWeight="700" fill="#008689">L1</text>
-          <text x="126" y={cy + 3} textAnchor="middle" fontSize="8.5" fontWeight="700" fill="#10b981">L2</text>
-          <text x={cx} y="120" textAnchor="middle" fontSize="8.5" fontWeight="700" fill="#f59e0b">L3</text>
-          <text x="14" y={cy + 3} textAnchor="middle" fontSize="8.5" fontWeight="700" fill="#da1c2d">L4</text>
+          <text x={cx} y="12" textAnchor="middle" fontSize="9" fontWeight="700" fill="#008689">L1</text>
+          <text x="134" y={cy + 3} textAnchor="middle" fontSize="9" fontWeight="700" fill="#10b981">L2</text>
+          <text x={cx} y="126" textAnchor="middle" fontSize="9" fontWeight="700" fill="#f59e0b">L3</text>
+          <text x="14" y={cy + 3} textAnchor="middle" fontSize="9" fontWeight="700" fill="#da1c2d">L4</text>
         </svg>
 
-        <div className="flex-1 space-y-1.5 text-[11px]">
+        <div className="flex-1 space-y-2 text-[11px]">
           {[
-            { label: 'L1 Nhận biết', value: remember, color: '#008689' },
-            { label: 'L2 Thông hiểu', value: understand, color: '#10b981' },
-            { label: 'L3 Vận dụng', value: apply, color: '#f59e0b' },
-            { label: 'L4 Phân tích', value: analyze, color: '#da1c2d' },
+            { label: 'Nhận biết', tag: 'L1', value: remember, color: '#008689' },
+            { label: 'Thông hiểu', tag: 'L2', value: understand, color: '#10b981' },
+            { label: 'Vận dụng', tag: 'L3', value: apply, color: '#f59e0b' },
+            { label: 'Phân tích', tag: 'L4', value: analyze, color: '#da1c2d' },
           ].map((row) => (
-            <div key={row.label} className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-1.5 text-slate-600 font-medium">
-                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: row.color }} />
+            <div key={row.tag} className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 text-slate-600 font-medium truncate">
+                <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: row.color }} />
                 {row.label}
               </span>
-              <span className="font-extrabold text-slate-800 tabular-nums">{row.value}%</span>
+              <span className="font-bold text-slate-800 tabular-nums shrink-0">{row.value}%</span>
             </div>
           ))}
         </div>
@@ -604,7 +750,7 @@ export const RadarBloomCard: React.FC<{
 };
 
 /**
- * Biểu đồ Kẹo Mút (Lollipop Stem-and-Dot Chart) — phong cách hiện đại, sắc nét cho xếp hạng danh mục/môn học.
+ * Biểu đồ Kẹo Mút (Lollipop Stem-and-Dot Chart) — căn đều chiều cao theo không gian thẻ.
  */
 export const LollipopChartCard: React.FC<{
   title: string;
@@ -622,20 +768,17 @@ export const LollipopChartCard: React.FC<{
   const maxVal = Math.max(...data.map((d) => d.value), 1);
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-2xs flex flex-col justify-between">
-      <div className="mb-3">
-        <h4 className="text-xs font-extrabold text-slate-800 uppercase tracking-wide">{title}</h4>
-        {subtitle && <p className="text-[11px] text-slate-500 mt-0.5">{subtitle}</p>}
-      </div>
+    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs flex flex-col justify-between h-full min-h-[244px]">
+      <ChartCardHeader title={title} subtitle={subtitle} />
 
       {data.length === 0 ? (
-        <div className="py-8 text-center text-xs text-slate-400">{emptyText}</div>
+        <div className="flex-1 flex items-center justify-center text-xs text-slate-400">{emptyText}</div>
       ) : (
-        <div className="space-y-2.5">
+        <div className="flex-1 flex flex-col justify-center space-y-3">
           {data.map((item) => {
             const pct = Math.max(8, Math.min(100, Math.round((item.value / maxVal) * 100)));
             return (
-              <div key={item.id || item.label} className="flex items-center gap-2.5 text-[11px]">
+              <div key={item.id || item.label} className="flex items-center gap-3 text-[11px]">
                 <span className="w-28 shrink-0 font-semibold text-slate-700 truncate" title={item.label}>
                   {item.label}
                 </span>
@@ -653,7 +796,7 @@ export const LollipopChartCard: React.FC<{
                     }}
                   />
                 </div>
-                <span className="w-16 text-right font-extrabold text-slate-800 shrink-0 tabular-nums">
+                <span className="w-16 text-right font-bold text-slate-800 shrink-0 tabular-nums">
                   {valueFormatter(item.value)}
                 </span>
               </div>
