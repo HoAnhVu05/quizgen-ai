@@ -10,7 +10,10 @@ import sqlite3
 import smtplib
 import ssl
 import logging
-from email.message import EmailMessage
+from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
+from email.header import Header as EmailHeader
+from email.utils import formataddr, formatdate, make_msgid
 import urllib.request
 import urllib.parse
 import urllib.error
@@ -1154,6 +1157,12 @@ def _send_otp_email_smtp(to_email: str, otp: str, purpose: str = "reset_password
     heading = tpl["heading"]
     desc = tpl["desc"]
 
+    footer_note = (
+        "Nếu bạn không yêu cầu đăng ký tài khoản này, vui lòng bỏ qua email này."
+        if purpose == "register"
+        else "Không chia sẻ mã này cho bất kỳ ai. Nếu không phải bạn thực hiện, hãy đổi mật khẩu ngay lập tức."
+    )
+
     html_body = f"""
     <div style="font-family:Segoe UI,Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:16px;background:#ffffff;">
       <div style="background:linear-gradient(135deg,#008689,#004d50);padding:20px;border-radius:12px;text-align:center;color:#fff;">
@@ -1166,24 +1175,36 @@ def _send_otp_email_smtp(to_email: str, otp: str, purpose: str = "reset_password
           <div style="font-size:11px;font-weight:700;color:#0f766e;letter-spacing:1.5px;margin-bottom:6px;">MÃ XÁC THỰC OTP (HIỆU LỰC 5 PHÚT)</div>
           <div style="font-family:Consolas,monospace;font-size:34px;font-weight:800;letter-spacing:8px;color:#008689;">{otp}</div>
         </div>
-        <p style="font-size:12px;color:#64748b;">Không chia sẻ mã này cho bất kỳ ai. Nếu không phải bạn thực hiện, hãy đổi mật khẩu ngay lập tức.</p>
+        <p style="font-size:12px;color:#64748b;">{footer_note}</p>
       </div>
     </div>
     """
 
-    msg = EmailMessage()
-    msg["Subject"] = subject
-    msg["From"] = f"{smtp_from} <{smtp_user}>"
+    plain_text = (
+        f"QuizGen AI - {heading}\n\n"
+        f"Ma xac thuc OTP cua ban la: {otp}\n"
+        f"Ma co hieu luc trong 5 phut. Vui long khong chia se ma nay cho bat ky ai."
+    )
+
+    msg = MIMEMultipart("alternative")
+    msg["Subject"] = str(EmailHeader(subject, "utf-8"))
+    msg["From"] = formataddr((str(EmailHeader(smtp_from or "QuizGen AI", "utf-8")), smtp_user))
     msg["To"] = to_email
-    msg.set_content(f"Mã xác thực OTP QuizGen AI của bạn là: {otp} (Hiệu lực 5 phút).")
-    msg.add_alternative(html_body, subtype="html")
+    msg["Reply-To"] = smtp_user
+    msg["Date"] = formatdate(localtime=True)
+    msg["Message-ID"] = make_msgid(domain="gmail.com")
+    msg.attach(MIMEText(plain_text, "plain", "utf-8"))
+    msg.attach(MIMEText(html_body, "html", "utf-8"))
 
     try:
         with smtplib.SMTP(smtp_host, smtp_port, timeout=15) as server:
             server.ehlo()
             server.starttls()
+            server.ehlo()
             server.login(smtp_user, smtp_pass)
-            server.send_message(msg)
+            refused = server.send_message(msg)
+            if refused:
+                return False, f"Máy chủ SMTP từ chối gửi tới: {list(refused.keys())}"
         return True, None
     except Exception as exc:
         return False, str(exc)

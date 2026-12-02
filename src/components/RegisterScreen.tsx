@@ -881,7 +881,8 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
                 <div className="text-xs leading-relaxed">
                   <p className="font-bold">Xác minh Email Đăng ký</p>
                   <p className="text-[11px] text-teal-800 mt-0.5">
-                    {registerOtpInfo || `Mã OTP 6 chữ số đã được gửi tới ${form.email.trim().toLowerCase()}. Vui lòng kiểm tra hộp thư (kể cả thư mục Spam).`}
+                    {registerOtpInfo || `Mã OTP 6 chữ số đã được gửi tới ${form.email.trim().toLowerCase()}.`}{' '}
+                    Vui lòng kiểm tra cả mục <strong>Hộp thư đến</strong>, <strong>Quảng cáo</strong> hoặc <strong>Thư rác (Spam)</strong>.
                   </p>
                 </div>
               </div>
