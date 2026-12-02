@@ -35,7 +35,6 @@ export const DynamicOmrPreview: React.FC<DynamicOmrPreviewProps> = ({ questions,
       q.questionType === 'TRUE_FALSE_GROUP' ||
       q.questionType === 'SHORT_ANSWER' ||
       q.questionType === 'MATCHING' ||
-      q.questionType === 'MULTIPLE_RESPONSE' ||
       (q.statements && q.statements.length > 0)
   );
 
@@ -183,23 +182,14 @@ export const DynamicOmrPreview: React.FC<DynamicOmrPreviewProps> = ({ questions,
           return (
             <div
               key={q.id || i}
-              className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-200 text-xs"
+              className="flex items-center justify-between gap-2 p-2 rounded-lg bg-slate-50 border border-slate-200 text-xs"
             >
-              <div className="flex items-center gap-1.5">
-                <span className="font-bold text-slate-700 w-7">{i + 1}.</span>
-                {qType === 'MULTIPLE_RESPONSE' && (
-                  <span className="text-[9px] font-bold px-1 py-0.5 rounded bg-indigo-100 text-indigo-700">
-                    Nhiều ý
-                  </span>
-                )}
-              </div>
-              <div className="flex items-center gap-1.5">
+              <span className="font-bold text-slate-700 w-8 shrink-0">{i + 1}.</span>
+              <div className="flex items-center gap-1.5 flex-wrap justify-end">
                 {optLabels.slice(0, 6).map((lbl) => (
                   <span
                     key={lbl}
-                    className={`w-5 h-5 border border-slate-400 text-[10px] font-bold flex items-center justify-center text-slate-600 bg-white ${
-                      qType === 'MULTIPLE_RESPONSE' ? 'rounded' : 'rounded-full'
-                    }`}
+                    className="w-5 h-5 rounded-full border border-slate-400 text-[10px] font-bold flex items-center justify-center text-slate-600 bg-white shrink-0"
                   >
                     {lbl}
                   </span>

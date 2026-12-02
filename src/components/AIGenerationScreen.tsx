@@ -422,26 +422,39 @@ const generateDraftQuestions = (
         const isMulti = sec.questionType === 'MULTIPLE_RESPONSE';
         for (let i = 0; i < count; i++) {
           const t = knowledge.templates[i % knowledge.templates.length];
-          const opts = t ? t.options.map(o => ({ ...o, id: `${o.id}-${qIndex}` })) : [
-            { id: `opt-a-${qIndex}`, label: 'A', text: 'Phương án A chuẩn xác' },
-            { id: `opt-b-${qIndex}`, label: 'B', text: 'Phương án B' },
-            { id: `opt-c-${qIndex}`, label: 'C', text: 'Phương án C' },
-            { id: `opt-d-${qIndex}`, label: 'D', text: 'Phương án D' },
-          ];
+          const opts = isMulti
+            ? [
+                { id: `opt-a-${qIndex}`, label: 'A', text: '(1) và (2)' },
+                { id: `opt-b-${qIndex}`, label: 'B', text: '(2) và (3)' },
+                { id: `opt-c-${qIndex}`, label: 'C', text: '(1), (3) và (4)' },
+                { id: `opt-d-${qIndex}`, label: 'D', text: 'Cả (1), (2), (3) và (4)' },
+              ]
+            : t
+            ? t.options.map((o) => ({ ...o, id: `${o.id}-${qIndex}` }))
+            : [
+                { id: `opt-a-${qIndex}`, label: 'A', text: 'Phương án A chuẩn xác' },
+                { id: `opt-b-${qIndex}`, label: 'B', text: 'Phương án B' },
+                { id: `opt-c-${qIndex}`, label: 'C', text: 'Phương án C' },
+                { id: `opt-d-${qIndex}`, label: 'D', text: 'Phương án D' },
+              ];
           result.push({
             id: `q-bp-${timestamp}-${qIndex}`,
             sourceChunkId: `chunk-${knowledge.pageNumber}-${qIndex}`,
             textbookName: bookName,
             chapter: ch,
             bloomLevel: isMulti ? 'Thông hiểu' : 'Nhận biết',
-            question: t ? t.question : `Khái niệm nào sau đây là chuẩn xác trong ${ch}?`,
+            question: isMulti
+              ? `Cho các nhận định sau về ${ch}:\n(1) Nhận định khoa học thứ nhất từ giáo trình.\n(2) Nhận định khoa học thứ hai từ giáo trình.\n(3) Nhận định sai lệch về điều kiện áp dụng.\n(4) Nhận định trái ngược với định lý nền tảng.\nNhững nhận định nào là ĐÚNG?`
+              : t
+              ? t.question
+              : `Khái niệm nào sau đây là chuẩn xác trong ${ch}?`,
             questionType: sec.questionType || 'SINGLE_CHOICE',
             sectionId: sec.id,
             sectionTitle: sec.title,
             sectionOrder: sec.order ?? sIdx + 1,
             options: opts,
-            correctAnswerId: t ? `${t.correctAnswerId}-${qIndex}` : `opt-a-${qIndex}`,
-            correctAnswerIds: isMulti ? [opts[0].id, opts[1].id] : undefined,
+            correctAnswerId: isMulti ? opts[0].id : t ? `${t.correctAnswerId}-${qIndex}` : `opt-a-${qIndex}`,
+            correctAnswerIds: isMulti ? [opts[0].id] : undefined,
             explanation: t ? t.explanation : `Minh chứng từ giáo trình ${bookName}.`,
             confidenceScore: 95,
             status: 'pending',

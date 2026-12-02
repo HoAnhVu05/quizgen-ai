@@ -302,10 +302,23 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
                       </div>
                     )}
                     {book.status === 'error' && (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
-                        <AlertCircle className="w-3 h-3 text-rose-600" />
-                        Lỗi xử lý
-                      </span>
+                      <div className="space-y-1">
+                        <span
+                          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200"
+                          title={book.errorMessage || 'Quá trình bóc tách tài liệu gặp sự cố'}
+                        >
+                          <AlertCircle className="w-3 h-3 text-rose-600" />
+                          Lỗi xử lý
+                        </span>
+                        {book.errorMessage && (
+                          <p
+                            className="text-[10px] text-rose-600 max-w-[200px] leading-snug line-clamp-2"
+                            title={book.errorMessage}
+                          >
+                            {book.errorMessage}
+                          </p>
+                        )}
+                      </div>
                     )}
                   </td>
 

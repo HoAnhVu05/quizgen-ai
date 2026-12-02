@@ -149,7 +149,7 @@ export const PromptGuidanceSection: React.FC<PromptGuidanceSectionProps> = ({
         <label className="block text-[11px] font-bold text-slate-700">
           Chuyên gia Khảo thí AI Chuyên ngành:
         </label>
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           {DOMAIN_OPTIONS.map((opt) => {
             const isSelected = selectedDomain === opt.id;
             const IconComp = opt.icon;
@@ -160,16 +160,16 @@ export const PromptGuidanceSection: React.FC<PromptGuidanceSectionProps> = ({
                 type="button"
                 onClick={() => handleSelectDomain(opt.id)}
                 title={opt.hint}
-                className={`p-2 rounded-xl text-left border text-xs transition-all cursor-pointer ${
+                className={`px-2.5 py-2 rounded-xl text-left border text-xs transition-all cursor-pointer min-w-0 ${
                   isSelected
-                    ? 'border-[#008689] bg-teal-50/70 text-[#006d70] font-bold shadow-2xs ring-1 ring-[#008689]/30'
+                    ? 'border-[#008689] bg-teal-50/80 text-[#006d70] font-bold shadow-2xs ring-1 ring-[#008689]/30'
                     : 'border-slate-200 hover:border-slate-300 bg-slate-50/60 text-slate-700 hover:bg-slate-100'
                 }`}
               >
-                <div className="flex items-center justify-between gap-1.5">
-                  <span className="inline-flex items-center gap-1.5 truncate">
+                <div className="flex items-center justify-between gap-2 min-w-0">
+                  <span className="inline-flex items-center gap-1.5 min-w-0">
                     <IconComp className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-[#008689]' : 'text-slate-500'}`} />
-                    <span className="truncate">{opt.label}</span>
+                    <span className="leading-snug break-words">{opt.label}</span>
                   </span>
                   {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-[#008689] shrink-0" />}
                 </div>

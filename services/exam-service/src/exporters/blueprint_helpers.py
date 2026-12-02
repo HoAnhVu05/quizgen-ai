@@ -26,6 +26,169 @@ def repair_latex_control_chars(text: str) -> str:
     return res
 
 
+_LATEX_SUP_MAP = {
+    '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴',
+    '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹',
+    '+': '⁺', '-': '⁻', '=': '⁼', '(': '⁽', ')': '⁾',
+    'n': 'ⁿ', 'i': 'ⁱ', 'a': 'ᵃ', 'b': 'ᵇ', 'c': 'ᶜ', 'd': 'ᵈ',
+    'e': 'ᵉ', 'f': 'ᶠ', 'g': 'ᵍ', 'h': 'ʰ', 'j': 'ʲ', 'k': 'ᵏ',
+    'l': 'ˡ', 'm': 'ᵐ', 'o': 'ᵒ', 'p': 'ᵖ', 'r': 'ʳ', 's': 'ˢ',
+    't': 'ᵗ', 'u': 'ᵘ', 'v': 'ᵛ', 'w': 'ʷ', 'x': 'ˣ', 'y': 'ʸ', 'z': 'ᶻ',
+    'α': 'ᵅ', 'β': 'ᵝ', 'γ': 'ᵞ', 'δ': 'ᵟ', 'ε': 'ᵋ', 'θ': 'ᶿ', 'φ': 'ᵠ', 'χ': 'ᵡ',
+    '/': '⁄', ' ': ' ',
+}
+
+_LATEX_SUB_MAP = {
+    '0': '₀', '1': '₁', '2': '₂', '3': '₃', '4': '₄',
+    '5': '₅', '6': '₆', '7': '₇', '8': '₈', '9': '₉',
+    '+': '₊', '-': '₋', '=': '₌', '(': '₍', ')': '₎',
+    'a': 'ₐ', 'e': 'ₑ', 'h': 'ₕ', 'i': 'ᵢ', 'j': 'ⱼ', 'k': 'ₖ',
+    'l': 'ₗ', 'm': 'ₘ', 'n': 'ₙ', 'o': 'ₒ', 'p': 'ₚ', 'r': 'ᵣ',
+    's': 'ₛ', 't': 'ₜ', 'u': 'ᵤ', 'v': 'ᵥ', 'x': 'ₓ',
+}
+
+_LATEX_SYMBOLS_MAP = [
+    (r'\\neq(?![a-zA-Z])|(?<=\s)\neq(?![a-zA-Z])|\n\s*eq(?![a-zA-Z])', ' ≠ '),
+    (r'\\notin(?![a-zA-Z])|(?<=\s)\notin(?![a-zA-Z])|\n\s*otin(?![a-zA-Z])', ' ∉ '),
+    (r'\\oint(?![a-zA-Z])', '∮'), (r'\\iiint(?![a-zA-Z])', '∭'), (r'\\iint(?![a-zA-Z])', '∬'),
+    (r'\\phi(?![a-zA-Z])', 'φ'), (r'\\varphi(?![a-zA-Z])', 'φ'), (r'\\Phi(?![a-zA-Z])', 'Φ'),
+    (r'\\psi(?![a-zA-Z])', 'ψ'), (r'\\Psi(?![a-zA-Z])', 'Ψ'),
+    (r'\\alpha(?![a-zA-Z])', 'α'), (r'\\beta(?![a-zA-Z])', 'β'), (r'\\gamma(?![a-zA-Z])', 'γ'), (r'\\delta(?![a-zA-Z])', 'δ'),
+    (r'\\epsilon(?![a-zA-Z])', 'ε'), (r'\\varepsilon(?![a-zA-Z])', 'ε'),
+    (r'\\theta(?![a-zA-Z])', 'θ'), (r'\\vartheta(?![a-zA-Z])', 'θ'), (r'\\Theta(?![a-zA-Z])', 'Θ'),
+    (r'\\lambda(?![a-zA-Z])', 'λ'), (r'\\Lambda(?![a-zA-Z])', 'Λ'), (r'\\mu(?![a-zA-Z])', 'μ'),
+    (r'\\pi(?![a-zA-Z])', 'π'), (r'\\sigma(?![a-zA-Z])', 'σ'), (r'\\Sigma(?![a-zA-Z])', 'Σ'), (r'\\tau(?![a-zA-Z])', 'τ'),
+    (r'\\omega(?![a-zA-Z])', 'ω'), (r'\\Omega(?![a-zA-Z])', 'Ω'), (r'\\Delta(?![a-zA-Z])', 'Δ'), (r'\\Gamma(?![a-zA-Z])', 'Γ'),
+    (r'\\eta(?![a-zA-Z])', 'η'), (r'\\rho(?![a-zA-Z])', 'ρ'), (r'\\varrho(?![a-zA-Z])', 'ρ'),
+    (r'\\xi(?![a-zA-Z])', 'ξ'), (r'\\Xi(?![a-zA-Z])', 'Ξ'), (r'\\zeta(?![a-zA-Z])', 'ζ'), (r'\\chi(?![a-zA-Z])', 'χ'),
+    (r'\\nu(?![a-zA-Z])', 'ν'), (r'\\kappa(?![a-zA-Z])', 'κ'), (r'\\upsilon(?![a-zA-Z])', 'υ'), (r'\\Upsilon(?![a-zA-Z])', 'Υ'),
+    (r'\\times(?![a-zA-Z])', '×'), (r'\\div(?![a-zA-Z])', '÷'), (r'\\pm(?![a-zA-Z])', '±'), (r'\\mp(?![a-zA-Z])', '∓'),
+    (r'\\le(q)?(?![a-zA-Z])', '≤'), (r'\\ge(q)?(?![a-zA-Z])', '≥'), (r'\\approx(?![a-zA-Z])', '≈'),
+    (r'\\infty(?![a-zA-Z])', '∞'), (r'\\partial(?![a-zA-Z])', '∂'), (r'\\nabla(?![a-zA-Z])', '∇'),
+    (r'\\int(?![a-zA-Z])', '∫'), (r'\\sum(?![a-zA-Z])', '∑'), (r'\\prod(?![a-zA-Z])', '∏'),
+    (r'\\in(?![a-zA-Z])', '∈'), (r'\\subset(?![a-zA-Z])', '⊂'), (r'\\subseteq(?![a-zA-Z])', '⊆'),
+    (r'\\supset(?![a-zA-Z])', '⊃'), (r'\\supseteq(?![a-zA-Z])', '⊇'), (r'\\setminus(?![a-zA-Z])', '∖'),
+    (r'\\cap(?![a-zA-Z])', '∩'), (r'\\cup(?![a-zA-Z])', '∪'), (r'\\emptyset(?![a-zA-Z])', '∅'),
+    (r'\\forall(?![a-zA-Z])', '∀'), (r'\\exists(?![a-zA-Z])', '∃'),
+    (r'\\land(?![a-zA-Z])', '∧'), (r'\\wedge(?![a-zA-Z])', '∧'), (r'\\lor(?![a-zA-Z])', '∨'), (r'\\vee(?![a-zA-Z])', '∨'),
+    (r'\\neg(?![a-zA-Z])', '¬'), (r'\\lnot(?![a-zA-Z])', '¬'), (r'\\sim(?![a-zA-Z])', '∼'), (r'\\simeq(?![a-zA-Z])', '≃'),
+    (r'\\implies(?![a-zA-Z])', '⇒'), (r'\\iff(?![a-zA-Z])', '⇔'), (r'\\mapsto(?![a-zA-Z])', '↦'), (r'\\propto(?![a-zA-Z])', '∝'),
+    (r'\\rightarrow(?![a-zA-Z])', '→'), (r'\\leftarrow(?![a-zA-Z])', '←'), (r'\\to(?![a-zA-Z])', '→'),
+    (r'\\Rightarrow(?![a-zA-Z])', '⇒'), (r'\\Leftrightarrow(?![a-zA-Z])', '⇔'), (r'\\leftrightarrow(?![a-zA-Z])', '↔'),
+    (r'\\equiv(?![a-zA-Z])', '≡'), (r'\\oplus(?![a-zA-Z])', '⊕'), (r'\\bot(?![a-zA-Z])', '⊥'), (r'\\top(?![a-zA-Z])', '⊤'),
+    (r'\\vdash(?![a-zA-Z])', '⊢'), (r'\\models(?![a-zA-Z])', '⊨'),
+    (r'\\langle(?![a-zA-Z])', '⟨'), (r'\\rangle(?![a-zA-Z])', '⟩'),
+    (r'\\mathbb\{R\}', 'ℝ'), (r'\\mathbb\{N\}', 'ℕ'), (r'\\mathbb\{Z\}', 'ℤ'), (r'\\mathbb\{Q\}', 'ℚ'), (r'\\mathbb\{C\}', 'ℂ'),
+    (r'\\log(?![a-zA-Z])', 'log'), (r'\\ln(?![a-zA-Z])', 'ln'), (r'\\lg(?![a-zA-Z])', 'lg'), (r'\\exp(?![a-zA-Z])', 'exp'),
+    (r'\\sin(?![a-zA-Z])', 'sin'), (r'\\cos(?![a-zA-Z])', 'cos'), (r'\\tan(?![a-zA-Z])', 'tan'), (r'\\cot(?![a-zA-Z])', 'cot'),
+    (r'\\arcsin(?![a-zA-Z])', 'arcsin'), (r'\\arccos(?![a-zA-Z])', 'arccos'), (r'\\arctan(?![a-zA-Z])', 'arctan'),
+    (r'\\sinh(?![a-zA-Z])', 'sinh'), (r'\\cosh(?![a-zA-Z])', 'cosh'), (r'\\tanh(?![a-zA-Z])', 'tanh'),
+    (r'\\lim(?![a-zA-Z])', 'lim'), (r'\\max(?![a-zA-Z])', 'max'), (r'\\min(?![a-zA-Z])', 'min'), (r'\\det(?![a-zA-Z])', 'det'),
+    (r'\\cdot(?![a-zA-Z])', '·'), (r'\\bullet(?![a-zA-Z])', '•'),
+    (r'\\circ(?![a-zA-Z])|\\degree(?![a-zA-Z])', '°'),
+    (r'\\perp(?![a-zA-Z])', '⊥'), (r'\\parallel(?![a-zA-Z])', '∥'),
+    (r'\\angle(?![a-zA-Z])', '∠'), (r'\\triangle(?![a-zA-Z])', '△'),
+    (r'\\dots|\\ldots|\\cdots', '...'), (r'\\cong(?![a-zA-Z])', '≅'),
+    (r'\\prime(?![a-zA-Z])', '′'),
+    (r'\\%', '%'), (r'\\&', '&'), (r'\\_', '_'), (r'\\#', '#'),
+]
+
+
+def _convert_math_expr_to_unicode(expr: str) -> str:
+    """Chuyển đổi nội dung bên trong $...$ hoặc công thức LaTeX sang Unicode dễ đọc."""
+    s = expr
+    s = re.sub(r'([0-9a-zA-Zα-ωΑ-Ω])\\(sin|cos|tan|cot|arcsin|arccos|arctan|sinh|cosh|tanh|ln|log|exp)', r'\1 \\\2', s)
+    s = re.sub(r'\\(left|right)', '', s)
+    for _ in range(3):
+        s = re.sub(r'\\(text|texttt|textbf|textit|textrm|textsf|textsc|emph|underline|mathbf|mathit|mathrm|mathbb|mathcal|mathsf|operatorname|code)\{([^{}]*)\}', r'\2', s)
+    s = re.sub(r'\\sqrt\{([^{}]+)\}', r'√(\1)', s)
+    s = re.sub(r'\\sqrt\[([^{}]+)\]\{([^{}]+)\}', r'^\1√(\2)', s)
+    for _ in range(3):
+        s = re.sub(r'\\frac\{([^{}]+)\}\{([^{}]+)\}', r'(\1/\2)', s)
+    for pattern, repl in _LATEX_SYMBOLS_MAP:
+        s = re.sub(pattern, repl, s)
+    s = re.sub(r'\^°|\^\{\s*°\s*\}|\^\{\s*\\circ\s*\}', '°', s)
+    s = re.sub(r'([0-9a-zA-Zα-ωΑ-Ω])(arcsin|arccos|arctan|sinh|cosh|tanh|cot|(?<!arc)sin|(?<!arc)cos|(?<!arc)tan|ln|log|exp)', r'\1 \2', s)
+    s = re.sub(r'(\d)\s*(e\^)', r'\1 \2', s)
+    s = re.sub(r'(arcsin|arccos|arctan|sinh|cosh|tanh|cot|(?<!arc)sin(?!h)|(?<!arc)cos(?!h)|(?<!arc)tan(?!h)|ln|log|exp)\s*([α-ωΑ-Ωa-zA-Z])', r'\1 \2', s)
+
+    def replace_sup(match):
+        val = match.group(1).strip()
+        if val and all(c in _LATEX_SUP_MAP for c in val):
+            return "".join(_LATEX_SUP_MAP[c] for c in val)
+        return f"^({val})"
+
+    s = re.sub(r'\^\{([^{}]+)\}', replace_sup, s)
+    s = re.sub(r'\^([0-9a-zA-Zα-ω])', lambda m: _LATEX_SUP_MAP.get(m.group(1), f'^{m.group(1)}'), s)
+
+    def replace_sub(match):
+        val = match.group(1).replace(' ', '')
+        if val and all(c in _LATEX_SUB_MAP for c in val):
+            return "".join(_LATEX_SUB_MAP[c] for c in val)
+        return f"_({val})"
+
+    s = re.sub(r'_\{([^{}]+)\}', replace_sub, s)
+    # Chỉ chuyển _k dạng toán học ngắn (tránh làm hỏng snake_case trong code như max_val hay user_id)
+    s = re.sub(r'(?<![a-zA-Z]{2})_([0-9])(?![a-zA-Z0-9_])', lambda m: _LATEX_SUB_MAP.get(m.group(1), f'_{m.group(1)}'), s)
+    s = re.sub(r'(?<![a-zA-Z]{2})(?<=[A-Za-z0-9])_([a-zA-Z])(?![a-zA-Z0-9_])', lambda m: _LATEX_SUB_MAP.get(m.group(1), f'_{m.group(1)}'), s)
+    s = re.sub(r'\\,|\\;|\\:|\\!', ' ', s)
+    s = re.sub(r'\\quad|\\qquad', '   ', s)
+    s = re.sub(r'\\([{}])', r'\1', s)
+    return s
+
+
+def clean_latex_to_text(text: str) -> str:
+    """
+    Chuyển đổi và làm sạch LaTeX / Markdown sang văn bản Unicode chuẩn xác cho Word (.docx) và PDF:
+    - Bảo toàn định danh code snake_case (vd: `user_id`, `max_length`), bỏ dấu backtick Markdown và thẻ `\\texttt{...}`.
+    - Chuyển các biểu thức toán `$ ... $` sang ký hiệu Unicode sắc nét (phân số, căn, chỉ số mũ/dưới).
+    """
+    if not text or not isinstance(text, str):
+        return ""
+
+    s = repair_latex_control_chars(text)
+    s = s.replace('\\\\', '\\')
+
+    # Gỡ các lệnh LaTeX bọc ngoài văn bản/code xuất hiện cả ngoài khối $...$ (như \texttt{...}, \textbf{...})
+    s = re.sub(r'\\(?:verb|lstinline)\*?\|([^|]*)\|', r'\1', s)
+    for _ in range(3):
+        s = re.sub(r'\\(texttt|textbf|textit|textrm|textsf|textsc|emph|underline|text|mathbf|mathit|mathrm|mathbb|mathcal|mathsf|operatorname|code)\{([^{}]*)\}', r'\2', s)
+
+    # Xử lý từng khối toán $$...$$ và $...$ riêng biệt để không làm hỏng snake_case trong văn bản/code
+    def _replace_block_or_inline(match):
+        token = match.group(0)
+        if token.startswith('$$') and token.endswith('$$'):
+            return _convert_math_expr_to_unicode(token[2:-2])
+        if token.startswith(r'\[') and token.endswith(r'\]'):
+            return _convert_math_expr_to_unicode(token[2:-2])
+        if token.startswith(r'\(') and token.endswith(r'\)'):
+            return _convert_math_expr_to_unicode(token[2:-2])
+        if token.startswith('$') and token.endswith('$'):
+            return _convert_math_expr_to_unicode(token[1:-1])
+        return token
+
+    math_pat = re.compile(r'(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$(?:\\\$|[^$\n])+\$)')
+    if math_pat.search(s):
+        s = math_pat.sub(_replace_block_or_inline, s)
+
+    # Nếu vẫn còn lệnh LaTeX rời ngoài $...$ (không có dấu $ bao quanh), xử lý an toàn mà không đụng snake_case
+    if '\\' in s:
+        s = re.sub(r'\\sqrt\{([^{}]+)\}', r'√(\1)', s)
+        for _ in range(3):
+            s = re.sub(r'\\frac\{([^{}]+)\}\{([^{}]+)\}', r'(\1/\2)', s)
+        for pattern, repl in _LATEX_SYMBOLS_MAP:
+            s = re.sub(pattern, repl, s)
+        s = re.sub(r'\\,|\\;|\\:|\\!', ' ', s)
+        s = re.sub(r'\\quad|\\qquad', '   ', s)
+        s = re.sub(r'\\([{}])', r'\1', s)
+
+    # Bỏ dấu $ sót lại nếu bị lẻ cặp, bỏ Markdown inline backticks `code` và **bold**
+    s = s.replace('$$', '').replace('$', '')
+    s = re.sub(r'`([^`\n]+)`', r'\1', s)
+    s = re.sub(r'\*\*([^*\n]+)\*\*', r'\1', s)
+    return s.strip()
+
+
 def get_question_type(q: Dict[str, Any]) -> str:
     q_type = q.get("questionType") or q.get("question_type")
     if q_type:
@@ -76,7 +239,7 @@ def extract_matching_display(q: Dict[str, Any]) -> Tuple[List[str], List[str], s
 def has_multipart_omr_types(questions: List[Dict[str, Any]]) -> bool:
     for q in questions:
         q_type = get_question_type(q)
-        if q_type in ("TRUE_FALSE_GROUP", "SHORT_ANSWER", "MATCHING", "MULTIPLE_RESPONSE"):
+        if q_type in ("TRUE_FALSE_GROUP", "SHORT_ANSWER", "MATCHING"):
             return True
     return False
 

@@ -70,9 +70,12 @@ export function buildExamVariants(
 
     map[code] = shuffledQs.map((q, qIdx) => {
       const qType = q.questionType || 'SINGLE_CHOICE';
+      const normalizedRawCorrectIds = Array.isArray(q.correctAnswerIds)
+        ? q.correctAnswerIds.map((x) => String(x || '').trim()).filter(Boolean)
+        : [];
       const isMultiple =
-        qType === 'MULTIPLE_RESPONSE' ||
-        (Array.isArray(q.correctAnswerIds) && q.correctAnswerIds.length > 0);
+        (qType === 'MULTIPLE_RESPONSE' && normalizedRawCorrectIds.length > 1) ||
+        normalizedRawCorrectIds.length > 1;
       const isNonChoice =
         qType === 'SHORT_ANSWER' ||
         qType === 'TRUE_FALSE_GROUP' ||
@@ -92,6 +95,15 @@ export function buildExamVariants(
             ]
           : [];
 
+      const matchesMultiId = (opt: any) => {
+        const oid = String(opt?.id || '').trim();
+        const olabel = String(opt?.label || '').trim().toUpperCase();
+        return normalizedRawCorrectIds.some((cid) => {
+          const cleanCid = cid.replace(/^opt[-_]/i, '').toUpperCase();
+          return cid === oid || (olabel && cleanCid === olabel);
+        }) || Boolean(opt?.isCorrect);
+      };
+
       const shuffledOpts = shuffleWithSeed(rawOpts, baseSeed + qIdx * 13).map((opt, oIdx) => ({
         id: opt.id || `opt-${oIdx}`,
         label: labels[oIdx] || opt.label || String.fromCharCode(65 + oIdx),
@@ -100,8 +112,10 @@ export function buildExamVariants(
             ? opt
             : opt.text || (opt as any).content || `Phương án ${labels[oIdx] || oIdx + 1}`,
         isCorrect: isMultiple
-          ? (q.correctAnswerIds || []).includes(opt.id)
-          : opt.id === q.correctAnswerId || Boolean((opt as any).isCorrect),
+          ? matchesMultiId(opt)
+          : opt.id === q.correctAnswerId ||
+            (normalizedRawCorrectIds.length === 1 && matchesMultiId(opt)) ||
+            Boolean((opt as any).isCorrect),
       }));
 
       if (shuffledOpts.length > 0 && shuffledOpts.length < 4 && !isNonChoice) {

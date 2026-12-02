@@ -294,6 +294,12 @@ class UniversalFontEngine:
         elif cls.is_viqr(text):
             text = cls.convert_viqr(text)
 
+        # Khắc phục trường hợp PDF font TCVN3 bị mất glyph thành '-' hoặc ',' (VD: 'Ch-ng 3Giao thoa ,nh s,ng')
+        text = re.sub(r'\bCh-ng\b', 'Chương', text)
+        text = re.sub(r'\bCH-NG\b', 'CHƯƠNG', text)
+        text = re.sub(r'(?<![0-9]),nh\s+s,ng\b', 'ánh sáng', text, flags=re.IGNORECASE)
+        text = re.sub(r'(Chương\s+\d+)([A-ZÀ-Ỹ])', r'\1: \2', text)
+
         # 3. Chuẩn hóa dạng dựng sẵn Unicode NFC
         text = unicodedata.normalize("NFC", text)
 

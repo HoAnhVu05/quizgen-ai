@@ -208,9 +208,9 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
     onDefaultBloomRatioChange({ nhanBiet: nb, thongHieu: th, vanDung: vd, phanTich: pt });
   };
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
       {/* Left Form: Parameters (2 Cols) */}
-      <div className="lg:col-span-2 space-y-5">
+      <div className="xl:col-span-2 space-y-5">
         {/* Card 1: Chọn giáo trình & chương (Modern Unified UX) */}
         <div className="bg-white border border-slate-200 p-5 rounded-2xl space-y-4">
           <div className="flex items-center justify-between">
@@ -258,8 +258,8 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
           ) : (
             <div className="space-y-4">
               {/* Selected Textbook Showcase Banner */}
-              <div className="p-4 rounded-2xl bg-gradient-to-r from-teal-50/80 via-white to-cyan-50/30 border border-teal-200 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-start gap-3 min-w-0">
+              <div className="p-4 rounded-2xl bg-gradient-to-r from-teal-50/80 via-white to-cyan-50/30 border border-teal-200 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div className="flex items-start gap-3 min-w-0 flex-1">
                   <div className="w-11 h-11 rounded-2xl bg-[#008689] text-white flex items-center justify-center shrink-0 shadow-xs">
                     <BookOpen className="w-5 h-5" />
                   </div>
@@ -905,7 +905,7 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
 
       {/* Right Summary Sidebar (1 Col) */}
       <div>
-        <div className="bg-white border border-slate-200 p-4 sm:p-5 rounded-2xl space-y-4 sticky lg:top-6">
+        <div className="bg-white border border-slate-200 p-4 sm:p-5 rounded-2xl space-y-4 sticky xl:top-6">
           <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider pb-3 border-b border-slate-100">
             Tóm tắt cấu hình
           </h3>

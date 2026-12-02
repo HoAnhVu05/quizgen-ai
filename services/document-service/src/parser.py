@@ -8,8 +8,10 @@ import docx
 
 try:
     from .font_engine import UniversalFontEngine
+    from .ocr_helper import ocr_scanned_pdf
 except ImportError:
     from font_engine import UniversalFontEngine
+    from ocr_helper import ocr_scanned_pdf
 
 
 class DocumentParser:
@@ -223,19 +225,10 @@ class DocumentParser:
                     pass
                 raw_pages_images.append(page_imgs)
 
-            # [SCRUM-145] Scanned PDF OCR Fallback: Phát hiện PDF dạng ảnh quét không có text
+            # [SCRUM-145] Scanned PDF OCR Fallback: PyMuPDF Tesseract (nếu có) -> Gemini Vision OCR
             total_raw_chars = sum(sum(len(l) for l in lines) for lines in raw_pages_lines)
             if total_raw_chars < 50 and len(doc) > 0:
-                ocr_pages_lines = []
-                for page_idx, page in enumerate(doc):
-                    ocr_text = ""
-                    try:
-                        textpage = page.get_textpage_ocr(flags=0, language="vie+eng", dpi=150)
-                        ocr_text = page.get_text("text", textpage=textpage) or ""
-                    except Exception:
-                        pass
-                    lines = [DocumentParser._clean_text(l) for l in ocr_text.split("\n") if l.strip()]
-                    ocr_pages_lines.append(lines)
+                ocr_pages_lines = ocr_scanned_pdf(doc, DocumentParser._clean_text)
                 if sum(sum(len(l) for l in lines) for lines in ocr_pages_lines) > 50:
                     raw_pages_lines = ocr_pages_lines
 

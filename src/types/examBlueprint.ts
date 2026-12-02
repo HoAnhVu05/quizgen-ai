@@ -203,8 +203,8 @@ export const QUESTION_TYPES_CATALOG: QuestionTypeMeta[] = [
   },
   {
     type: 'MULTIPLE_RESPONSE',
-    label: 'Trắc nghiệm nhiều đáp án đúng (Chọn tất cả ý đúng)',
-    shortDesc: 'Có từ 2 phương án đúng trở lên; yêu cầu chọn đầy đủ các ý đúng (chuẩn Y khoa, CNTT, Luật, QTI).',
+    label: 'Trắc nghiệm nhiều ý đúng (Tổ hợp A/B/C/D chuẩn OMR)',
+    shortDesc: 'Đề bài nêu nhiều nhận định (1), (2), (3), (4); 4 lựa chọn A, B, C, D là các tổ hợp để tô 1 ô tròn OMR chuẩn xác.',
     iconName: 'CheckSquare',
     badgeColor: 'bg-indigo-100 text-indigo-800 border-indigo-200',
     recommendedSubjects: ['Y Dược', 'CNTT', 'Luật học', 'Quản trị'],

@@ -48,13 +48,29 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
   const [examTitle, setExamTitle] = useState(blueprint.title || 'Đề thi Đa phần Chuẩn hóa');
   const [duration, setDuration] = useState(blueprint.durationMinutes || 60);
   const [inlineError, setInlineError] = useState<string | null>(null);
+  const [selectedPresetId, setSelectedPresetId] = useState<string | null>(null);
+
+  const inferMatchingPresetId = (secs: ExamSection[]): string | null => {
+    const matched = EXAM_PRESETS.find(
+      (p) =>
+        p.sections.length === secs.length &&
+        p.sections.every(
+          (ps, idx) =>
+            ps.questionType === secs[idx]?.questionType &&
+            ps.totalQuestions === secs[idx]?.totalQuestions
+        )
+    );
+    return matched?.id || null;
+  };
 
   useEffect(() => {
     if (isOpen) {
-      setSections(blueprint.sections || []);
+      const initialSecs = blueprint.sections || [];
+      setSections(initialSecs);
       setExamTitle(blueprint.title || 'Đề thi Đa phần Chuẩn hóa');
       setDuration(blueprint.durationMinutes || 60);
       setInlineError(null);
+      setSelectedPresetId(inferMatchingPresetId(initialSecs));
     }
   }, [isOpen, blueprint]);
 
@@ -99,6 +115,7 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
       questions: [],
     }));
     setSections(newSecs);
+    setSelectedPresetId(presetId);
     setInlineError(null);
   };
 
@@ -115,6 +132,7 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
       questions: [],
     };
     setSections([...sections, newSec]);
+    setSelectedPresetId(null);
     setInlineError(null);
   };
 
@@ -251,23 +269,37 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
                   (acc, s) => acc + s.totalQuestions * s.scorePerQuestion,
                   0
                 );
+                const isSelected = selectedPresetId === preset.id;
                 return (
                   <button
                     data-testid={`aigen-blueprint-preset-${preset.id}-btn`}
                     key={preset.id}
                     type="button"
+                    aria-pressed={isSelected}
                     onClick={() => handleApplyPreset(preset.id)}
-                    className="p-2.5 rounded-xl bg-white border border-slate-200 hover:border-[#008689] hover:shadow-xs transition-all text-left group cursor-pointer"
+                    className={`p-2.5 rounded-xl border transition-all text-left group cursor-pointer ${
+                      isSelected
+                        ? 'bg-teal-50/90 border-[#008689] ring-2 ring-[#008689]/25 shadow-xs'
+                        : 'bg-white border-slate-200 hover:border-[#008689]/60 hover:bg-slate-50/50 hover:shadow-xs'
+                    }`}
                   >
-                    <div className="font-bold text-xs text-slate-800 group-hover:text-[#008689]">
-                      {preset.name}
+                    <div className="flex items-start justify-between gap-1.5">
+                      <div className={`font-bold text-xs ${isSelected ? 'text-[#006d70]' : 'text-slate-800 group-hover:text-[#008689]'}`}>
+                        {preset.name}
+                      </div>
+                      {isSelected && (
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-[#008689] text-white shrink-0">
+                          <Check className="w-2.5 h-2.5 stroke-[3]" />
+                          Đang chọn
+                        </span>
+                      )}
                     </div>
                     <div className="text-[10px] text-slate-500 mt-0.5 line-clamp-2">
                       {preset.description}
                     </div>
                     <div className="text-[10px] font-semibold text-[#008689] mt-1 flex items-center justify-between">
                       <span>{preset.sections.length} phần thi</span>
-                      <span className="px-1.5 py-0.5 rounded bg-teal-50 border border-teal-100">
+                      <span className={`px-1.5 py-0.5 rounded border ${isSelected ? 'bg-white border-[#008689]/30 text-[#006d70]' : 'bg-teal-50 border-teal-100'}`}>
                         {pScore.toFixed(1)}đ
                       </span>
                     </div>

@@ -26,6 +26,7 @@ const normalizeTextbook = (item: any): TextbookFile => ({
   chaptersCount: Number(item.chaptersCount ?? 0),
   status: (item.status ?? 'error') as TextbookFile['status'],
   progress: Number(item.progress ?? 0),
+  errorMessage: item.errorMessage || item.error_message || undefined,
   uploadedAt: formatUploadedAt(item.uploadedAt),
   userId: item.userId,
   authorName: item.authorName || 'Giảng viên',
@@ -142,7 +143,14 @@ export function useTextbookDocuments({
                 setTextbooks((prev) =>
                   prev.map((b) =>
                     b.id === book.id
-                      ? { ...b, status: progData.status || b.status, progress: progData.progress ?? b.progress, totalPages: progData.totalPages || b.totalPages, chaptersCount: progData.chaptersCount || b.chaptersCount }
+                      ? {
+                          ...b,
+                          status: progData.status || b.status,
+                          progress: progData.progress ?? b.progress,
+                          errorMessage: progData.errorMessage || progData.error_message || b.errorMessage,
+                          totalPages: progData.totalPages || b.totalPages,
+                          chaptersCount: progData.chaptersCount || b.chaptersCount,
+                        }
                       : b
                   )
                 );

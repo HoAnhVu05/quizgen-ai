@@ -463,18 +463,25 @@ class QuestionGenerator:
                 s2 = snippets[(i+1) % len(snippets)]
                 results.append({
                     "id": f"q-bp-{int(time.time()*1000)%1000000}-{i+1}",
-                    "question": f"Những nhận định nào sau đây là ĐÚNG về {chapter_name} (Chọn tất cả các phương án đúng)?",
+                    "question": (
+                        f"Cho các nhận định sau về {chapter_name}:\n"
+                        f"(1) {s1[:85]}.\n"
+                        f"(2) {s2[:85]}.\n"
+                        f"(3) Hệ thống luôn đạt hiệu suất 100% không tiêu hao năng lượng.\n"
+                        f"(4) Không phụ thuộc vào bất kỳ tham số đầu vào nào.\n"
+                        f"Những nhận định nào là ĐÚNG?"
+                    ),
                     "questionType": "MULTIPLE_RESPONSE",
                     "bloomLevel": "Thông hiểu",
                     "options": [
-                        {"id": "opt-a", "label": "A", "text": f"Luận điểm thứ nhất: {s1[:90]}."},
-                        {"id": "opt-b", "label": "B", "text": f"Luận điểm thứ hai: {s2[:90]}."},
-                        {"id": "opt-c", "label": "C", "text": "Hệ thống luôn đạt hiệu suất 100% không tiêu hao năng lượng."},
-                        {"id": "opt-d", "label": "D", "text": "Không phụ thuộc vào bất kỳ tham số đầu vào nào."}
+                        {"id": "opt-a", "label": "A", "text": "(1) và (2)"},
+                        {"id": "opt-b", "label": "B", "text": "(2) và (3)"},
+                        {"id": "opt-c", "label": "C", "text": "(1), (3) và (4)"},
+                        {"id": "opt-d", "label": "D", "text": "Cả (1), (2), (3) và (4)"}
                     ],
-                    "correctAnswerIds": ["opt-a", "opt-b"],
+                    "correctAnswerIds": ["opt-a"],
                     "correctAnswerId": "opt-a",
-                    "explanation": f"Hai phương án A và B là các luận điểm khoa học chuẩn mực theo tài liệu.",
+                    "explanation": "Nhận định (1) và (2) đúng với cơ sở lý thuyết trong giáo trình; (3) và (4) sai.",
                     "sectionId": sec_id,
                     "sectionTitle": sec_title
                 })
@@ -693,10 +700,11 @@ LOẠI CÂU HỎI: TRẢ LỜI NGẮN / ĐIỀN SỐ CHỐT, ĐIỀN TỪ HOẶC
 """
             elif q_type == "MULTIPLE_RESPONSE":
                 type_spec = f"""
-LOẠI CÂU HỎI: TRẮC NGHIỆM NHIỀU ĐÁP ÁN ĐÚNG.
+LOẠI CÂU HỎI: TRẮC NGHIỆM NHIỀU Ý ĐÚNG (DẠNG TỔ HỢP CHUẨN PHIẾU TÔ OMR A/B/C/D).
 - Bạn PHẢI sinh CHÍNH XÁC {count} câu hỏi.
-- Mỗi câu hỏi có 4-5 phương án ('options'), trong đó CÓ TỪ 2 ĐÁP ÁN ĐÚNG TRỞ LÊN.
-- Trường 'correctAnswerIds' chứa danh sách id các đáp án đúng (ví dụ: ["opt-a", "opt-c"]).
+- Trong phần 'question', liệt kê 4 nhận định/mệnh đề đánh số rõ ràng (1), (2), (3), (4) (hoặc (1), (2), (3)) rồi hỏi thí sinh tổ hợp nào ĐÚNG (hoặc SAI).
+- Trong phần 'options', tạo ĐÚNG 4 phương án A, B, C, D là các TỔ HỢP số hiệu (ví dụ: A. "(1), (2), (3)", B. "(2), (3)", C. "(1), (4)", D. "Cả (1), (2), (3), (4)" — ghi rõ số hiệu để khi trộn thứ tự phương án vẫn chuẩn xác, tránh viết "Tất cả các ý trên").
+- CHỈ CÓ DUY NHẤT 1 phương án tổ hợp đúng để thí sinh tô 1 ô A/B/C/D trên phiếu OMR: ghi rõ trong 'correctAnswerId' (ví dụ: "opt-a") và 'correctAnswerIds': ["opt-a"].
 """
             elif q_type == "MATCHING":
                 type_spec = f"""
@@ -1506,6 +1514,40 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
                 else:
                     correct_id = normalized_options[0]["id"]
 
+            # Chuẩn hóa danh sách correctAnswerIds (chống lỗi AI trả label "B", "C", "D" hoặc thiếu khớp opt.id)
+            raw_c_ids = q.get("correctAnswerIds") or q.get("correct_answer_ids")
+            normalized_c_ids = None
+            if normalized_options:
+                opt_id_set = {o["id"] for o in normalized_options}
+                label_to_opt_id = {o["label"].upper(): o["id"] for o in normalized_options}
+                tokens = []
+                if isinstance(raw_c_ids, list):
+                    tokens = [str(x).strip() for x in raw_c_ids if str(x).strip()]
+                elif isinstance(raw_c_ids, str) and raw_c_ids.strip():
+                    tokens = [t.strip() for t in re.split(r"[,;\s]+", raw_c_ids.strip()) if t.strip()]
+
+                mapped_ids = []
+                for tok in tokens:
+                    if tok in opt_id_set:
+                        mapped_ids.append(tok)
+                    else:
+                        up_tok = re.sub(r"^opt[-_]", "", tok, flags=re.IGNORECASE).strip().upper()
+                        if up_tok in label_to_opt_id:
+                            mapped_ids.append(label_to_opt_id[up_tok])
+                # Nếu option có gắn sẵn isCorrect: True mà mảng tokens rỗng thì thu thập tự động
+                if not mapped_ids:
+                    flagged_ids = [o["id"] for o in (raw_options if isinstance(raw_options, list) else []) if isinstance(o, dict) and o.get("isCorrect") and (o.get("id") or f"opt-{str(o.get('label', '')).lower()}") in opt_id_set]
+                    mapped_ids = flagged_ids
+                # Loại trùng giữ nguyên thứ tự
+                seen_cid = set()
+                dedup_cids = [x for x in mapped_ids if not (x in seen_cid or seen_cid.add(x))]
+                if dedup_cids:
+                    normalized_c_ids = dedup_cids
+                    if correct_id not in normalized_c_ids:
+                        correct_id = normalized_c_ids[0]
+                elif q_type == "MULTIPLE_RESPONSE":
+                    normalized_c_ids = [correct_id]
+
             # Tự động nhận diện công thức LaTeX nếu chứa ký hiệu $
             has_formula = bool(
                 q.get("has_formula") or 
@@ -1565,8 +1607,8 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
                 "passage_data": q.get("passageData") or q.get("passage_data"),
                 "shortAnswer": clean_short,
                 "short_answer": clean_short,
-                "correctAnswerIds": q.get("correctAnswerIds") or q.get("correct_answer_ids"),
-                "correct_answer_ids": q.get("correctAnswerIds") or q.get("correct_answer_ids"),
+                "correctAnswerIds": normalized_c_ids,
+                "correct_answer_ids": normalized_c_ids,
                 "matchingPairs": q.get("matchingPairs") or q.get("matching_pairs"),
                 "matching_pairs": q.get("matchingPairs") or q.get("matching_pairs"),
                 "sampleAnswer": q.get("sampleAnswer") or q.get("sample_answer"),

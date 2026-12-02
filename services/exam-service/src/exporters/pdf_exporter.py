@@ -18,146 +18,8 @@ from .blueprint_helpers import (
     repair_latex_control_chars,
     resolve_image_layout,
     resolve_image_offset,
+    clean_latex_to_text,
 )
-
-def clean_latex_to_text(text: str) -> str:
-    """
-    [SCRUM-102] / [SCRUM-145] Bộ chuyển đổi và chuẩn hóa công thức LaTeX sang chuỗi hiển thị trực quan trong PDF:
-    Chuyển phân số, căn số, số mũ, chỉ số dưới và ký hiệu toán học sang ký tự Unicode tương ứng.
-    """
-    if not text or not isinstance(text, str):
-        return ""
-
-    s = repair_latex_control_chars(text)
-
-    # Khử lớp escape backslash kép từ JSON payload
-    s = s.replace('\\\\', '\\')
-
-    # Khử \neq và \notin kể cả khi bị decode thành ký tự xuống dòng \n kèm eq/otin
-    s = re.sub(r'\\neq(?![a-zA-Z])|(?<=\s)\neq(?![a-zA-Z])|\n\s*eq(?![a-zA-Z])', ' ≠ ', s)
-    s = re.sub(r'\\notin(?![a-zA-Z])|(?<=\s)\notin(?![a-zA-Z])|\n\s*otin(?![a-zA-Z])', ' ∉ ', s)
-    s = re.sub(r'\\oint(?![a-zA-Z])', '∮', s)
-    s = re.sub(r'\\iiint(?![a-zA-Z])', '∭', s)
-    s = re.sub(r'\\iint(?![a-zA-Z])', '∬', s)
-
-    # Tách khoảng trắng trước hàm nếu bị dính liền với biến số (vd: i\sin -> i \sin, i\cos -> i \cos)
-    s = re.sub(r'([0-9a-zA-Zα-ωΑ-Ω])\\(sin|cos|tan|cot|arcsin|arccos|arctan|sinh|cosh|tanh|ln|log|exp)', r'\1 \\\2', s)
-
-    # Bỏ các chỉ thị kích thước ngoặc LaTeX
-    s = re.sub(r'\\(left|right)', '', s)
-
-    # Thay thế căn bậc hai trước khi làm phân số để xử lý lồng nhau
-    s = re.sub(r'\\sqrt\{([^{}]+)\}', r'√(\1)', s)
-    s = re.sub(r'\\sqrt\[([^{}]+)\]\{([^{}]+)\}', r'^\1√(\2)', s)
-
-    # Thay thế phân số \frac{a}{b} -> (a/b) (chạy 3 lần để xử lý phân số lồng nhau)
-    for _ in range(3):
-        s = re.sub(r'\\frac\{([^{}]+)\}\{([^{}]+)\}', r'(\1/\2)', s)
-
-    # Ký hiệu toán học & Hy Lạp đầy đủ
-    symbols_map = [
-        (r'\\phi(?![a-zA-Z])', 'φ'), (r'\\varphi(?![a-zA-Z])', 'φ'), (r'\\Phi(?![a-zA-Z])', 'Φ'),
-        (r'\\psi(?![a-zA-Z])', 'ψ'), (r'\\Psi(?![a-zA-Z])', 'Ψ'),
-        (r'\\alpha(?![a-zA-Z])', 'α'), (r'\\beta(?![a-zA-Z])', 'β'), (r'\\gamma(?![a-zA-Z])', 'γ'), (r'\\delta(?![a-zA-Z])', 'δ'),
-        (r'\\epsilon(?![a-zA-Z])', 'ε'), (r'\\theta(?![a-zA-Z])', 'θ'), (r'\\vartheta(?![a-zA-Z])', 'θ'), (r'\\Theta(?![a-zA-Z])', 'Θ'),
-        (r'\\lambda(?![a-zA-Z])', 'λ'), (r'\\Lambda(?![a-zA-Z])', 'Λ'), (r'\\mu(?![a-zA-Z])', 'μ'),
-        (r'\\pi(?![a-zA-Z])', 'π'), (r'\\sigma(?![a-zA-Z])', 'σ'), (r'\\Sigma(?![a-zA-Z])', 'Σ'), (r'\\tau(?![a-zA-Z])', 'τ'),
-        (r'\\omega(?![a-zA-Z])', 'ω'), (r'\\Omega(?![a-zA-Z])', 'Ω'), (r'\\Delta(?![a-zA-Z])', 'Δ'), (r'\\Gamma(?![a-zA-Z])', 'Γ'),
-        (r'\\eta(?![a-zA-Z])', 'η'), (r'\\rho(?![a-zA-Z])', 'ρ'), (r'\\varrho(?![a-zA-Z])', 'ρ'),
-        (r'\\xi(?![a-zA-Z])', 'ξ'), (r'\\Xi(?![a-zA-Z])', 'Ξ'), (r'\\zeta(?![a-zA-Z])', 'ζ'), (r'\\chi(?![a-zA-Z])', 'χ'),
-        (r'\\nu(?![a-zA-Z])', 'ν'), (r'\\kappa(?![a-zA-Z])', 'κ'), (r'\\upsilon(?![a-zA-Z])', 'υ'), (r'\\Upsilon(?![a-zA-Z])', 'Υ'),
-        (r'\\times(?![a-zA-Z])', '×'), (r'\\div(?![a-zA-Z])', '÷'), (r'\\pm(?![a-zA-Z])', '±'), (r'\\mp(?![a-zA-Z])', '∓'),
-        (r'\\le(q)?(?![a-zA-Z])', '≤'), (r'\\ge(q)?(?![a-zA-Z])', '≥'), (r'\\approx(?![a-zA-Z])', '≈'),
-        (r'\\infty(?![a-zA-Z])', '∞'), (r'\\partial(?![a-zA-Z])', '∂'), (r'\\nabla(?![a-zA-Z])', '∇'),
-        (r'\\int(?![a-zA-Z])', '∫'), (r'\\sum(?![a-zA-Z])', '∑'), (r'\\prod(?![a-zA-Z])', '∏'),
-        (r'\\in(?![a-zA-Z])', '∈'), (r'\\subset(?![a-zA-Z])', '⊂'), (r'\\subseteq(?![a-zA-Z])', '⊆'),
-        (r'\\supset(?![a-zA-Z])', '⊃'), (r'\\supseteq(?![a-zA-Z])', '⊇'), (r'\\setminus(?![a-zA-Z])', '∖'),
-        (r'\\cap(?![a-zA-Z])', '∩'), (r'\\cup(?![a-zA-Z])', '∪'), (r'\\emptyset(?![a-zA-Z])', '∅'),
-        (r'\\forall(?![a-zA-Z])', '∀'), (r'\\exists(?![a-zA-Z])', '∃'),
-        (r'\\land(?![a-zA-Z])', '∧'), (r'\\wedge(?![a-zA-Z])', '∧'), (r'\\lor(?![a-zA-Z])', '∨'), (r'\\vee(?![a-zA-Z])', '∨'),
-        (r'\\neg(?![a-zA-Z])', '¬'), (r'\\lnot(?![a-zA-Z])', '¬'), (r'\\sim(?![a-zA-Z])', '∼'),
-        (r'\\rightarrow(?![a-zA-Z])', '→'), (r'\\leftarrow(?![a-zA-Z])', '←'), (r'\\to(?![a-zA-Z])', '→'),
-        (r'\\Rightarrow(?![a-zA-Z])', '⇒'), (r'\\Leftrightarrow(?![a-zA-Z])', '⇔'), (r'\\leftrightarrow(?![a-zA-Z])', '↔'),
-        (r'\\equiv(?![a-zA-Z])', '≡'), (r'\\oplus(?![a-zA-Z])', '⊕'), (r'\\bot(?![a-zA-Z])', '⊥'), (r'\\top(?![a-zA-Z])', '⊤'),
-        (r'\\vdash(?![a-zA-Z])', '⊢'), (r'\\models(?![a-zA-Z])', '⊨'),
-        (r'\\mathbb\{R\}', 'ℝ'), (r'\\mathbb\{N\}', 'ℕ'), (r'\\mathbb\{Z\}', 'ℤ'), (r'\\mathbb\{Q\}', 'ℚ'), (r'\\mathbb\{C\}', 'ℂ'),
-        (r'\\log(?![a-zA-Z])', 'log'), (r'\\ln(?![a-zA-Z])', 'ln'), (r'\\lg(?![a-zA-Z])', 'lg'), (r'\\exp(?![a-zA-Z])', 'exp'),
-        (r'\\sin(?![a-zA-Z])', 'sin'), (r'\\cos(?![a-zA-Z])', 'cos'), (r'\\tan(?![a-zA-Z])', 'tan'), (r'\\cot(?![a-zA-Z])', 'cot'),
-        (r'\\arcsin(?![a-zA-Z])', 'arcsin'), (r'\\arccos(?![a-zA-Z])', 'arccos'), (r'\\arctan(?![a-zA-Z])', 'arctan'),
-        (r'\\sinh(?![a-zA-Z])', 'sinh'), (r'\\cosh(?![a-zA-Z])', 'cosh'), (r'\\tanh(?![a-zA-Z])', 'tanh'),
-        (r'\\lim(?![a-zA-Z])', 'lim'), (r'\\max(?![a-zA-Z])', 'max'), (r'\\min(?![a-zA-Z])', 'min'), (r'\\det(?![a-zA-Z])', 'det'),
-        (r'\\cdot(?![a-zA-Z])', '·'), (r'\\bullet(?![a-zA-Z])', '•'),
-        (r'\\circ(?![a-zA-Z])|\\degree(?![a-zA-Z])', '°'),
-        (r'\\perp(?![a-zA-Z])', '⊥'), (r'\\parallel(?![a-zA-Z])', '∥'),
-        (r'\\angle(?![a-zA-Z])', '∠'), (r'\\triangle(?![a-zA-Z])', '△'),
-        (r'\\dots|\\ldots|\\cdots', '...'), (r'\\cong(?![a-zA-Z])', '≅'),
-        (r'\\prime(?![a-zA-Z])', '′'),
-        (r'\\%', '%'), (r'\\&', '&'), (r'\\_', '_'), (r'\\#', '#')
-    ]
-    for pattern, repl in symbols_map:
-        s = re.sub(pattern, repl, s)
-
-    # Xử lý độ: 2^\circ -> 2°, ^° -> °
-    s = re.sub(r'\^°|\^\{\s*°\s*\}|\^\{\s*\\circ\s*\}', '°', s)
-
-    # Tự động tách khoảng trắng giữa biến số/số và hàm toán học (vd: iarctan -> i arctan, 5e^ -> 5 e^)
-    s = re.sub(r'([0-9a-zA-Zα-ωΑ-Ω])(arcsin|arccos|arctan|sinh|cosh|tanh|cot|(?<!arc)sin|(?<!arc)cos|(?<!arc)tan|ln|log|exp)', r'\1 \2', s)
-    s = re.sub(r'(\d)\s*(e\^)', r'\1 \2', s)
-    # Tách hàm và biến sau nó: không tách chữ h của sinh, cosh, tanh
-    s = re.sub(r'(arcsin|arccos|arctan|sinh|cosh|tanh|cot|(?<!arc)sin(?!h)|(?<!arc)cos(?!h)|(?<!arc)tan(?!h)|ln|log|exp)\s*([α-ωΑ-Ωa-zA-Z])', r'\1 \2', s)
-
-    # Thay thế lũy thừa số và biến Unicode siêu ký tự
-    sup_map = {
-        '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴',
-        '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹',
-        '+': '⁺', '-': '⁻', '=': '⁼', '(': '⁽', ')': '⁾',
-        'n': 'ⁿ', 'i': 'ⁱ', 'a': 'ᵃ', 'b': 'ᵇ', 'c': 'ᶜ', 'd': 'ᵈ',
-        'e': 'ᵉ', 'f': 'ᶠ', 'g': 'ᵍ', 'h': 'ʰ', 'j': 'ʲ', 'k': 'ᵏ',
-        'l': 'ˡ', 'm': 'ᵐ', 'o': 'ᵒ', 'p': 'ᵖ', 'r': 'ʳ', 's': 'ˢ',
-        't': 'ᵗ', 'u': 'ᵘ', 'v': 'ᵛ', 'w': 'ʷ', 'x': 'ˣ', 'y': 'ʸ', 'z': 'ᶻ',
-        'α': 'ᵅ', 'β': 'ᵝ', 'γ': 'ᵞ', 'δ': 'ᵟ', 'ε': 'ᵋ', 'θ': 'ᶿ', 'φ': 'ᵠ', 'χ': 'ᵡ',
-        '/': '⁄', ' ': ' '
-    }
-    def replace_sup(match):
-        val = match.group(1).strip()
-        if all(c in sup_map for c in val):
-            return "".join(sup_map[c] for c in val)
-        return f"^({val})"
-
-    s = re.sub(r'\^\{([^{}]+)\}', replace_sup, s)
-    s = re.sub(r'\^([0-9a-zA-Zα-ω])', lambda m: sup_map.get(m.group(1), f'^{m.group(1)}'), s)
-
-    # Thay thế chỉ số dưới _{1} -> ₁, _1 -> ₁
-    sub_map = {
-        '0': '₀', '1': '₁', '2': '₂', '3': '₃', '4': '₄',
-        '5': '₅', '6': '₆', '7': '₇', '8': '₈', '9': '₉',
-        '+': '₊', '-': '₋', '=': '₌', '(': '₍', ')': '₎',
-        'a': 'ₐ', 'e': 'ₑ', 'h': 'ₕ', 'i': 'ᵢ', 'j': 'ⱼ', 'k': 'ₖ',
-        'l': 'ₗ', 'm': 'ₘ', 'n': 'ₙ', 'o': 'ₒ', 'p': 'ₚ', 'r': 'ᵣ',
-        's': 'ₛ', 't': 'ₜ', 'u': 'ᵤ', 'v': 'ᵥ', 'x': 'ₓ'
-    }
-    def replace_sub(match):
-        val = match.group(1).replace(' ', '')
-        if all(c in sub_map for c in val):
-            return "".join(sub_map[c] for c in val)
-        return f"_({val})"
-
-    s = re.sub(r'_\{([^{}]+)\}', replace_sub, s)
-    s = re.sub(r'_([0-9a-zA-Z])', lambda m: sub_map.get(m.group(1), f'_{m.group(1)}'), s)
-
-    # Xóa bỏ các ký tự dấu $ bao quanh công thức (loại bỏ tất cả dấu $)
-    s = s.replace('$$', '').replace('$', '')
-
-    # Xóa các lệnh định dạng thừa trong LaTeX (\text{...}, \mathbf{...}, \mathit{...})
-    s = re.sub(r'\\(text|mathbf|mathit|mathrm|mathbb)\{([^{}]+)\}', r'\2', s)
-
-    # Làm sạch khoảng trắng thừa và dấu ngoặc thoát
-    s = re.sub(r'\\,', ' ', s)
-    s = re.sub(r'\\;', ' ', s)
-    s = re.sub(r'\\quad', '   ', s)
-    s = re.sub(r'\\([{}])', r'\1', s)
-
-    return s.strip()
 
 # Import ReportLab với cơ chế kiểm tra khả dụng an toàn
 try:
@@ -667,8 +529,7 @@ class ReportLabExamExporter:
                 for col_i, (q_num, q_obj) in enumerate(row_slice):
                     bx_base = 14 + col_i * 62
                     c.setFont(bold_font, 7.8)
-                    suffix = "*" if get_question_type(q_obj) == "MULTIPLE_RESPONSE" else ""
-                    c.drawString(bx_base * mm, yt(y_cursor + 4.5), f"Câu {q_num:02d}{suffix}:")
+                    c.drawString(bx_base * mm, yt(y_cursor + 4.5), f"Câu {q_num:02d}:")
                     for o_i, lbl in enumerate(["A", "B", "C", "D"]):
                         cx = (bx_base + 18 + o_i * 9.5) * mm
                         cy = yt(y_cursor + 3.5)
@@ -1093,12 +954,11 @@ class ReportLabExamExporter:
                 for _ in range(4):
                     q_flowables.append(Paragraph("...........................................................................................................................", style_opt))
             else:
-                prefix_box = "[ ] " if q_type == "MULTIPLE_RESPONSE" else ""
                 for opt in options:
                     opt_label = opt.get("label", "A")
                     raw_opt_text = opt.get("text", "")
                     opt_text = clean_latex_to_text(str(raw_opt_text))
-                    q_flowables.append(Paragraph(f"{prefix_box}<b>{opt_label}.</b> {opt_text}", style_opt))
+                    q_flowables.append(Paragraph(f"<b>{opt_label}.</b> {opt_text}", style_opt))
 
             correct_label, full_exp = resolve_answer_key_and_explanation(q)
 
@@ -1537,13 +1397,12 @@ class FPDFExamExporter:
                     pdf.set_x(22)
                     pdf.cell(170, 5, "................................................................................", ln=1)
             else:
-                prefix_box = "[ ] " if q_type == "MULTIPLE_RESPONSE" else ""
                 for opt in options:
                     opt_label = opt.get("label", "A")
                     opt_text = opt.get("text", "")
                     pdf.set_x(25)
                     cls._set_font_safe(pdf, font_name, "", 9.5)
-                    pdf.cell(165, 5, cls._sanitize_text(f"{prefix_box}{opt_label}. {opt_text}", font_name), ln=1)
+                    pdf.cell(165, 5, cls._sanitize_text(f"{opt_label}. {opt_text}", font_name), ln=1)
 
             correct_label, full_exp = resolve_answer_key_and_explanation(q)
 

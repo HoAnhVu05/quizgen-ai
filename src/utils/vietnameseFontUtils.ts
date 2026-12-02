@@ -108,7 +108,12 @@ export function normalizeVietnameseLegacyFont(text: string): string {
     }
   }
 
-  // 2. Chuẩn hóa dạng dựng sẵn Unicode NFC
+  // 2. Chuẩn hóa các chuỗi TCVN3 bị mất glyph thành '-' hoặc ',' (vd: "Ch-ng 3Giao thoa ,nh s,ng")
+  result = result.replace(/\bCh-ng\b/g, 'Chương').replace(/\bCH-NG\b/g, 'CHƯƠNG');
+  result = result.replace(/(?<![0-9]),nh\s+s,ng\b/gi, 'ánh sáng');
+  result = result.replace(/(Chương\s+\d+)([A-ZÀ-Ỹ])/g, '$1: $2');
+
+  // 3. Chuẩn hóa dạng dựng sẵn Unicode NFC
   try {
     result = result.normalize('NFC');
   } catch {}

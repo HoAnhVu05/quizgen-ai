@@ -234,9 +234,9 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
     setEditingQId(null);
   };
   return (
-    <div data-testid="qbank-paper-preview-view" className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+    <div data-testid="qbank-paper-preview-view" className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
       {/* Left: A4 Exam Paper Preview */}
-      <div className="lg:col-span-8 bg-white rounded-xl border border-slate-300 shadow-sm p-3.5 sm:p-6 sm:p-8 space-y-4 sm:space-y-6">
+      <div className="xl:col-span-8 bg-white rounded-xl border border-slate-300 shadow-sm p-3.5 sm:p-6 md:p-8 space-y-4 sm:space-y-6">
         {/* Code Switcher Bar (Ẩn khi in) */}
         <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-200 no-print">
           <div className="flex items-center gap-2">
@@ -1017,7 +1017,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
       </div>
 
       {/* Right: OMR Answer Sheet Preview & Quick Answer Key (Không in) */}
-      <div className="lg:col-span-4 space-y-4 no-print">
+      <div className="xl:col-span-4 space-y-4 no-print">
         <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <div>

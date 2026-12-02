@@ -206,6 +206,7 @@ export interface TextbookFile {
   chaptersCount: number;
   status: 'uploading' | 'extracting' | 'embedding' | 'ready' | 'error';
   progress: number;
+  errorMessage?: string;
   uploadedAt: string;
   chunksPreview?: string[];
   userId?: string;
