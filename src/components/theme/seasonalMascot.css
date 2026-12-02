@@ -1,0 +1,235 @@
+/* Slow, calm, multi-jointed human-paced animations for Sidebar seasonal mascots & diorama scenes */
+
+@keyframes mascotPatrolWalk {
+  0%   { transform: translate3d(-38px, 0, 0) rotate(-1.2deg); }
+  14%  { transform: translate3d(-14px, -1px, 0) rotate(1.4deg); }
+  24%  { transform: translate3d(0px, 0, 0) rotate(0deg); }
+  34%  { transform: translate3d(4px, 0, 0) rotate(-0.8deg); }
+  48%  { transform: translate3d(34px, -1px, 0) rotate(1.5deg); }
+  58%  { transform: translate3d(38px, 0, 0) rotate(0.4deg); }
+  66%  { transform: translate3d(34px, 0, 0) rotate(-0.5deg); }
+  80%  { transform: translate3d(4px, -1px, 0) rotate(-1.5deg); }
+  88%  { transform: translate3d(-8px, 0, 0) rotate(0.4deg); }
+  96%  { transform: translate3d(-36px, -1px, 0) rotate(-1.4deg); }
+  100% { transform: translate3d(-38px, 0, 0) rotate(-1.2deg); }
+}
+
+@keyframes mascotGentleFloat {
+  0%, 100% { transform: translate3d(-28px, 0px, 0) rotate(-1deg); }
+  22%      { transform: translate3d(-2px, -4px, 0) rotate(1deg); }
+  36%      { transform: translate3d(4px, -2px, 0) rotate(0deg); }
+  55%      { transform: translate3d(30px, -5px, 0) rotate(1.5deg); }
+  75%      { transform: translate3d(4px, -1px, 0) rotate(-1deg); }
+  90%      { transform: translate3d(-24px, -3px, 0) rotate(-1.2deg); }
+}
+
+@keyframes mascotStrideBob {
+  0%, 100% { transform: translate3d(0, 0px, 0); }
+  25%      { transform: translate3d(0, -2.5px, 0); }
+  50%      { transform: translate3d(0, 0.5px, 0); }
+  75%      { transform: translate3d(0, -2.5px, 0); }
+}
+
+@keyframes mascotShadowPulse {
+  0%, 100% { transform: scaleX(1) scaleY(1); opacity: 0.22; }
+  25%, 75% { transform: scaleX(0.92) scaleY(0.9); opacity: 0.16; }
+  50%      { transform: scaleX(1.03) scaleY(1); opacity: 0.25; }
+}
+
+@keyframes mascotBreathe {
+  0%, 100% { transform: scale(1, 1); }
+  50%      { transform: scale(1.018, 0.986); }
+}
+
+@keyframes mascotHeadLook {
+  0%, 100% { transform: rotate(0deg) translate3d(0, 0, 0); }
+  18%      { transform: rotate(-6deg) translate3d(-0.5px, 1px, 0); }
+  38%      { transform: rotate(1.5deg) translate3d(0, -1.5px, 0); }
+  58%      { transform: rotate(6.5deg) translate3d(0.5px, 0.8px, 0); }
+  78%      { transform: rotate(-2.5deg) translate3d(0, -1px, 0); }
+}
+
+@keyframes mascotArmWave {
+  0%, 100% { transform: rotate(0deg); }
+  22%      { transform: rotate(-17deg); }
+  38%      { transform: rotate(10deg); }
+  54%      { transform: rotate(-19deg); }
+  72%      { transform: rotate(8deg); }
+}
+
+@keyframes mascotArmFront {
+  0%, 100% { transform: rotate(0deg) translate3d(0, 0, 0); }
+  30%      { transform: rotate(14deg) translate3d(0, -2.5px, 0); }
+  65%      { transform: rotate(-11deg) translate3d(0, 1.5px, 0); }
+}
+
+@keyframes mascotLegStep {
+  0%, 100% { transform: rotate(0deg) translate3d(0, 0, 0); }
+  25%      { transform: rotate(-11deg) translate3d(0, -3px, 0); }
+  50%      { transform: rotate(0deg) translate3d(0, 0, 0); }
+  75%      { transform: rotate(11deg) translate3d(0, 0.5px, 0); }
+}
+
+@keyframes mascotTailSway {
+  0%, 100% { transform: rotate(0deg); }
+  30%      { transform: rotate(14deg); }
+  70%      { transform: rotate(-12deg); }
+}
+
+@keyframes mascotPropTilt {
+  0%, 100% { transform: rotate(0deg) translate3d(0, 0, 0); }
+  35%      { transform: rotate(4.5deg) translate3d(0, -2px, 0); }
+  70%      { transform: rotate(-4deg) translate3d(0, 1px, 0); }
+}
+
+@keyframes mascotLeafFlutter {
+  0%, 100% { transform: rotate(0deg); }
+  28%      { transform: rotate(10deg); }
+  62%      { transform: rotate(-8deg); }
+  84%      { transform: rotate(5deg); }
+}
+
+@keyframes mascotScarfSway {
+  0%, 100% { transform: rotate(0deg) skewX(0deg); }
+  40%      { transform: rotate(7deg) skewX(-2deg); }
+  75%      { transform: rotate(-5deg) skewX(1.5deg); }
+}
+
+@keyframes mascotWingLeft {
+  0%, 100% { transform: rotate(0deg); }
+  45%      { transform: rotate(-16deg); }
+  80%      { transform: rotate(6deg); }
+}
+
+@keyframes mascotWingRight {
+  0%, 100% { transform: rotate(0deg); }
+  45%      { transform: rotate(16deg); }
+  80%      { transform: rotate(-6deg); }
+}
+
+@keyframes mascotEyeBlink {
+  0%, 90%, 100% { transform: scaleY(1); }
+  94%           { transform: scaleY(0.08); }
+}
+
+@keyframes mascotSparklePulse {
+  0%, 100% { transform: scale(1) rotate(0deg); opacity: 0.92; }
+  50%      { transform: scale(1.18) rotate(12deg); opacity: 0.55; }
+}
+
+/* Diorama scenery & companion animations */
+@keyframes sceneLanternSwing {
+  0%, 100% { transform: rotate(-5deg); }
+  50%      { transform: rotate(5deg); }
+}
+
+@keyframes sceneWaveDrift {
+  0%, 100% { transform: translate3d(0px, 0px, 0); }
+  50%      { transform: translate3d(-12px, 1.5px, 0); }
+}
+
+@keyframes sceneCloudDrift {
+  0%   { transform: translate3d(-14px, 0, 0); opacity: 0.72; }
+  50%  { transform: translate3d(14px, -1.5px, 0); opacity: 0.92; }
+  100% { transform: translate3d(-14px, 0, 0); opacity: 0.72; }
+}
+
+@keyframes sceneSunSpin {
+  0%   { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes sceneCrabScuttle {
+  0%, 100% { transform: translate3d(0px, 0px, 0) rotate(0deg); }
+  25%      { transform: translate3d(-16px, -1px, 0) rotate(-3deg); }
+  50%      { transform: translate3d(-18px, 0px, 0) rotate(2deg); }
+  75%      { transform: translate3d(-2px, -1px, 0) rotate(3deg); }
+}
+
+@keyframes sceneBuddyCheer {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  30%      { transform: translate3d(0, -3px, 0) rotate(-4deg); }
+  65%      { transform: translate3d(0, -1px, 0) rotate(4deg); }
+}
+
+@keyframes sceneBirdGlide {
+  0%, 100% { transform: translate3d(-8px, 2px, 0) rotate(-4deg); }
+  50%      { transform: translate3d(14px, -5px, 0) rotate(4deg); }
+}
+
+@keyframes sceneFallSlow {
+  0%   { transform: translate3d(-3px, -6px, 0) rotate(0deg); opacity: 0; }
+  20%  { opacity: 0.85; }
+  80%  { opacity: 0.75; }
+  100% { transform: translate3d(6px, 34px, 0) rotate(35deg); opacity: 0; }
+}
+
+@keyframes sceneFireworkPop {
+  0%, 100% { transform: scale(0.55); opacity: 0.25; }
+  45%      { transform: scale(1.12); opacity: 0.95; }
+  75%      { transform: scale(1.22); opacity: 0.35; }
+}
+
+.mascot-patrol-walk   { animation: mascotPatrolWalk 22s ease-in-out infinite; will-change: transform; }
+.mascot-gentle-float  { animation: mascotGentleFloat 20s ease-in-out infinite; will-change: transform; }
+.mascot-stride-bob    { animation: mascotStrideBob 2.6s ease-in-out infinite; will-change: transform; }
+.mascot-shadow-pulse  { animation: mascotShadowPulse 2.6s ease-in-out infinite; }
+.mascot-breathe       { animation: mascotBreathe 4.6s ease-in-out infinite; }
+.mascot-head-look     { animation: mascotHeadLook 6.4s ease-in-out infinite; }
+.mascot-arm-wave      { animation: mascotArmWave 4.8s ease-in-out infinite; }
+.mascot-arm-front     { animation: mascotArmFront 3.8s ease-in-out infinite; }
+.mascot-leg-step      { animation: mascotLegStep 2.6s ease-in-out infinite; }
+.mascot-tail-sway     { animation: mascotTailSway 4.6s ease-in-out infinite; }
+.mascot-prop-tilt     { animation: mascotPropTilt 5.2s ease-in-out infinite; }
+.mascot-leaf-flutter  { animation: mascotLeafFlutter 4.4s ease-in-out infinite; }
+.mascot-scarf-sway    { animation: mascotScarfSway 4.8s ease-in-out infinite; }
+.mascot-wing-left     { animation: mascotWingLeft 3.6s ease-in-out infinite; }
+.mascot-wing-right    { animation: mascotWingRight 3.6s ease-in-out infinite; }
+.mascot-eye-blink     { animation: mascotEyeBlink 5.2s ease-in-out infinite; }
+.mascot-sparkle-pulse { animation: mascotSparklePulse 4.2s ease-in-out infinite; }
+
+.scene-lantern-swing  { animation: sceneLanternSwing 5.2s ease-in-out infinite; }
+.scene-wave-drift     { animation: sceneWaveDrift 6.5s ease-in-out infinite; }
+.scene-cloud-drift    { animation: sceneCloudDrift 14s ease-in-out infinite; }
+.scene-sun-spin       { animation: sceneSunSpin 28s linear infinite; }
+.scene-crab-scuttle   { animation: sceneCrabScuttle 11s ease-in-out infinite; }
+.scene-buddy-cheer    { animation: sceneBuddyCheer 4.2s ease-in-out infinite; }
+.scene-bird-glide     { animation: sceneBirdGlide 8.5s ease-in-out infinite; }
+.scene-fall-slow      { animation: sceneFallSlow 7.5s ease-in-out infinite; }
+.scene-firework-pop   { animation: sceneFireworkPop 4.8s ease-in-out infinite; }
+
+.scene-soft-mask {
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, black 10%, black 90%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, black 10%, black 90%, transparent 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mascot-patrol-walk,
+  .mascot-gentle-float,
+  .mascot-stride-bob,
+  .mascot-shadow-pulse,
+  .mascot-breathe,
+  .mascot-head-look,
+  .mascot-arm-wave,
+  .mascot-arm-front,
+  .mascot-leg-step,
+  .mascot-tail-sway,
+  .mascot-prop-tilt,
+  .mascot-leaf-flutter,
+  .mascot-scarf-sway,
+  .mascot-wing-left,
+  .mascot-wing-right,
+  .mascot-eye-blink,
+  .mascot-sparkle-pulse,
+  .scene-lantern-swing,
+  .scene-wave-drift,
+  .scene-cloud-drift,
+  .scene-sun-spin,
+  .scene-crab-scuttle,
+  .scene-buddy-cheer,
+  .scene-bird-glide,
+  .scene-fall-slow,
+  .scene-firework-pop {
+    animation: none !important;
+  }
+}

@@ -47,6 +47,11 @@
   }
 }
 
+/* Bảo vệ mọi overlay full-màn hình không bị utility space-y-* của container cha đẩy tụt xuống dưới */
+.fixed.inset-0 {
+  margin: 0 !important;
+}
+
 /* Portal UTH Scrollbar */
 ::-webkit-scrollbar {
   width: 8px;

@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { X, Palette, Sparkles, Check } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { X, Palette, Sparkles, Check, Loader2, Wand2 } from 'lucide-react';
 import { SYSTEM_THEMES, SystemThemeId } from '../../types/theme';
 import { useTheme } from '../../context/ThemeContext';
 
@@ -14,16 +15,25 @@ export const QuickThemeModal: React.FC<QuickThemeModalProps> = ({
   onClose,
   currentUserEmail,
 }) => {
-  const { currentTheme, activeThemeId, setTheme, showParticles, toggleParticles, isLoadingTheme } = useTheme();
+  const { currentTheme, activeThemeId, setTheme, showParticles, toggleParticles } = useTheme();
   const [activatingId, setActivatingId] = useState<string | null>(null);
 
-  if (!isOpen) return null;
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
+  if (!isOpen || typeof document === 'undefined') return null;
 
   const handleSelectTheme = async (themeId: SystemThemeId) => {
-    if (themeId === activeThemeId) return;
+    if (themeId === activeThemeId || activatingId) return;
     setActivatingId(themeId);
     try {
-      await setTheme(themeId, currentUserEmail || 'admin@uth.edu.vn');
+      await setTheme(themeId, currentUserEmail || 'quizgen.ai.team@gmail.com');
     } finally {
       setActivatingId(null);
     }
@@ -31,121 +41,210 @@ export const QuickThemeModal: React.FC<QuickThemeModalProps> = ({
 
   const themeList = Object.values(SYSTEM_THEMES);
 
-  return (
-    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150">
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-xl overflow-hidden animate-in zoom-in-95 duration-150 flex flex-col max-h-[85vh]">
-        {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/80">
-          <div className="flex items-center gap-2.5">
+  return createPortal(
+    <div
+      data-testid="admin-quick-theme-modal"
+      onClick={onClose}
+      className="fixed inset-0 z-[120] bg-slate-950/65 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 animate-in fade-in duration-150"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white rounded-3xl border border-slate-200/90 shadow-[0_24px_80px_rgba(15,23,42,0.45)] w-full max-w-3xl overflow-hidden animate-in zoom-in-95 duration-150 flex flex-col max-h-[88vh]"
+      >
+        {/* Top Modal Header with active seasonal mini-banner tint */}
+        <div
+          className="px-5 sm:px-6 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3 relative overflow-hidden"
+          style={{
+            background: `linear-gradient(120deg, ${currentTheme.colors.primary}14, ${currentTheme.colors.accent}12 55%, #ffffff)`,
+          }}
+        >
+          <div className="flex items-center gap-3 min-w-0">
             <div
-              className="w-9 h-9 rounded-xl flex items-center justify-center text-white shadow-xs"
+              className="w-10 h-10 rounded-2xl flex items-center justify-center text-white shadow-sm shrink-0"
               style={{
                 background: `linear-gradient(135deg, ${currentTheme.colors.primary}, ${currentTheme.colors.accent})`,
               }}
             >
-              <Palette className="w-4 h-4" />
+              <Palette className="w-5 h-5" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-sm font-bold text-slate-900">Giao diện Hệ thống</h3>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-50 text-[#008689] border border-teal-200">
-                  {currentTheme.name}
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-base font-extrabold text-slate-900 tracking-tight">
+                  Giao diện Hệ thống
+                </h3>
+                <span
+                  className="px-2.5 py-0.5 rounded-full text-[11px] font-bold border shadow-2xs"
+                  style={{
+                    backgroundColor: `${currentTheme.colors.primary}18`,
+                    borderColor: `${currentTheme.colors.primary}45`,
+                    color: currentTheme.colors.primary,
+                  }}
+                >
+                  {currentTheme.seasonLabel}
                 </span>
               </div>
-              <p className="text-[11px] text-slate-500">Đổi chủ đề 4 mùa và ngày lễ cho toàn bộ giao diện trường</p>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Chọn chủ đề 4 mùa &amp; đại lễ — đồng bộ toàn trường theo thời gian thực
+              </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
+              data-testid="admin-quick-theme-particles-btn"
               onClick={toggleParticles}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
                 showParticles
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100'
                   : 'bg-slate-100 border-slate-200 text-slate-500 hover:bg-slate-200'
               }`}
-              title="Bật/Tắt hiệu ứng hạt bay nhẹ"
+              title="Bật/Tắt hiệu ứng hạt chuyển động nhẹ nhàng trên màn hình"
             >
               <Sparkles className={`w-3.5 h-3.5 ${showParticles ? 'text-emerald-600' : 'text-slate-400'}`} />
-              <span className="text-[11px]">{showParticles ? 'Hạt: Bật' : 'Hạt: Tắt'}</span>
+              <span>Hiệu ứng: {showParticles ? 'Bật' : 'Tắt'}</span>
             </button>
+
             <button
               type="button"
+              data-testid="admin-quick-theme-close-btn"
               onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+              className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100/90 transition-colors cursor-pointer"
+              title="Đóng cửa sổ"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
-        {/* Theme Grid */}
-        <div className="p-4 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1">
+        {/* Visual Seasonal Cards Grid */}
+        <div className="p-4 sm:p-5 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-3.5 flex-1 bg-slate-50/70">
           {themeList.map((t) => {
             const isSelected = t.id === activeThemeId;
             const isActivating = activatingId === t.id;
+            const displayTitle = t.name.replace(/\s*\([^)]*\)\s*$/, '');
 
             return (
-              <div
+              <button
                 key={t.id}
+                type="button"
+                data-testid={`admin-quick-theme-card-${t.id}`}
                 onClick={() => handleSelectTheme(t.id)}
-                className={`p-3.5 rounded-xl border cursor-pointer transition-all flex flex-col justify-between space-y-2.5 ${
+                disabled={Boolean(activatingId)}
+                className={`group relative rounded-2xl overflow-hidden text-left transition-all duration-300 cursor-pointer min-h-[156px] flex flex-col justify-between p-4 border-2 focus:outline-none ${
                   isSelected
-                    ? 'border-[#008689] ring-2 ring-[#008689]/20 bg-teal-50/30 shadow-xs'
-                    : 'border-slate-200 hover:border-slate-300 bg-white hover:bg-slate-50/50'
+                    ? 'shadow-lg scale-[1.01]'
+                    : 'border-white/80 hover:border-slate-300 hover:shadow-md hover:-translate-y-0.5'
                 }`}
+                style={{
+                  borderColor: isSelected ? t.colors.primary : undefined,
+                  boxShadow: isSelected ? `0 12px 28px -8px ${t.colors.glowColor}` : undefined,
+                  background: `linear-gradient(135deg, ${t.colors.primary}, ${t.colors.secondary})`,
+                }}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <div
-                      className="w-5 h-5 rounded-full shrink-0 shadow-2xs border border-white"
-                      style={{
-                        background: `linear-gradient(135deg, ${t.colors.primary}, ${t.colors.accent})`,
-                      }}
-                    />
-                    <span className="font-bold text-xs text-slate-900 truncate">{t.name}</span>
-                  </div>
+                {/* Seasonal Artwork Background Image */}
+                <img
+                  src={t.cardImage}
+                  alt={displayTitle}
+                  loading="lazy"
+                  className="absolute inset-0 w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
+                />
 
-                  {isSelected ? (
-                    <span className="w-5 h-5 rounded-full bg-[#008689] text-white flex items-center justify-center shrink-0">
-                      <Check className="w-3 h-3" />
+                {/* Contrast Scrim Overlay so Vietnamese text stays ultra legible */}
+                <div
+                  className="absolute inset-0 transition-opacity duration-300"
+                  style={{
+                    background: isSelected
+                      ? 'linear-gradient(180deg, rgba(15,23,42,0.22) 0%, rgba(15,23,42,0.58) 48%, rgba(15,23,42,0.88) 100%)'
+                      : 'linear-gradient(180deg, rgba(15,23,42,0.28) 0%, rgba(15,23,42,0.62) 50%, rgba(15,23,42,0.90) 100%)',
+                  }}
+                />
+
+                {/* Selected Gloss Rim */}
+                {isSelected && (
+                  <div
+                    className="absolute inset-0 pointer-events-none rounded-2xl ring-2 ring-inset ring-white/50"
+                  />
+                )}
+
+                {/* Top Badge Row */}
+                <div className="relative z-10 flex items-center justify-between gap-2 w-full">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-white/90 backdrop-blur-md text-slate-900 shadow-xs">
+                    <span>{t.seasonLabel}</span>
+                  </span>
+
+                  {isActivating ? (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/90 text-slate-800 text-[10px] font-bold shadow-xs">
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                      <span>Đang đổi...</span>
+                    </span>
+                  ) : isSelected ? (
+                    <span
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-white text-[10px] font-extrabold shadow-sm"
+                      style={{ backgroundColor: t.colors.primary }}
+                    >
+                      <Check className="w-3 h-3 stroke-[2.5]" />
+                      <span>Đang áp dụng</span>
                     </span>
                   ) : (
-                    <span className="text-[10px] text-slate-400 font-semibold px-1.5 py-0.5 rounded bg-slate-100">
-                      {t.seasonLabel}
+                    <span className="opacity-0 group-hover:opacity-100 transition-opacity inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/25 backdrop-blur-md border border-white/40 text-white text-[10px] font-bold">
+                      <Wand2 className="w-3 h-3" />
+                      <span>Áp dụng</span>
                     </span>
                   )}
                 </div>
 
-                <p className="text-[11px] text-slate-500 leading-snug line-clamp-2">
-                  {t.tagline}
-                </p>
+                {/* Bottom Content Block */}
+                <div className="relative z-10 mt-5 space-y-1.5 w-full">
+                  <h4 className="text-sm font-extrabold text-white tracking-tight drop-shadow-xs leading-snug">
+                    {displayTitle}
+                  </h4>
+                  <p className="text-[11px] text-white/85 leading-relaxed line-clamp-2 drop-shadow-xs">
+                    {t.tagline}
+                  </p>
 
-                <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[10px]">
-                  <span className="text-slate-400">Hiệu ứng: {t.particleType !== 'none' ? t.particleType : 'Mặc định'}</span>
-                  {isSelected && (
-                    <span className="font-bold text-[#008689]">Đang áp dụng</span>
-                  )}
+                  <div className="pt-2 border-t border-white/20 flex items-center justify-between text-[10px] text-white/80">
+                    <span className="inline-flex items-center gap-1 font-medium">
+                      <Sparkles className="w-3 h-3 text-amber-300" />
+                      <span>{t.particleLabel}</span>
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <span
+                        className="w-3 h-3 rounded-full border border-white/70 shadow-2xs"
+                        style={{ backgroundColor: t.colors.primary }}
+                        title={`Màu chính: ${t.colors.primary}`}
+                      />
+                      <span
+                        className="w-3 h-3 rounded-full border border-white/70 shadow-2xs"
+                        style={{ backgroundColor: t.colors.accent }}
+                        title={`Màu nhấn: ${t.colors.accent}`}
+                      />
+                    </div>
+                  </div>
                 </div>
-              </div>
+              </button>
             );
           })}
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 border-t border-slate-100 bg-slate-50 flex items-center justify-between text-[11px] text-slate-500">
-          <span>Áp dụng đồng bộ thời gian thực cho mọi tài khoản đang truy cập</span>
+        <div className="px-5 sm:px-6 py-3.5 border-t border-slate-100 bg-white flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+          <span className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            <span>Áp dụng đồng bộ thời gian thực cho mọi tài khoản đang truy cập</span>
+          </span>
           <button
             type="button"
+            data-testid="admin-quick-theme-done-btn"
             onClick={onClose}
-            className="px-3.5 py-1.5 rounded-xl bg-slate-900 text-white font-bold text-xs hover:bg-slate-800 transition-colors cursor-pointer"
+            className="px-4 py-1.5 rounded-xl bg-slate-900 text-white font-bold text-xs hover:bg-slate-800 transition-colors cursor-pointer shadow-xs"
           >
             Đóng
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

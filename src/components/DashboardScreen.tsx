@@ -639,41 +639,21 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             : 'bg-gradient-to-r from-[#d0f2f0] via-[#ebfaf9] to-white border-[#b2e5e7]/80'
         }`}
       >
-        {/* Seasonal SVG Watermark Backdrop */}
-        {activeThemeId !== 'default' && (
-          <div className="absolute right-0 top-0 bottom-0 w-80 pointer-events-none opacity-20 select-none hidden lg:block overflow-hidden" aria-hidden="true">
-            {activeThemeId === 'spring' && (
-              <svg viewBox="0 0 300 140" fill="none" className="w-full h-full">
-                <path d="M120 40 C140 20 180 20 200 40 L220 55 L100 55 Z" fill="#B82025" />
-                <path d="M90 70 C130 45 190 45 230 70 L250 85 L70 85 Z" fill="#8F171C" />
-                <circle cx="60" cy="30" r="3" fill="#E7B947" />
-              </svg>
-            )}
-            {activeThemeId === 'summer' && (
-              <svg viewBox="0 0 300 140" fill="none" className="w-full h-full summer-wave-motion">
-                <circle cx="220" cy="45" r="32" fill="#FFD166" opacity="0.6" className="summer-sunbeam-glow" />
-                <path d="M0 110 C80 90 160 130 300 105 L300 140 L0 140 Z" fill="#26B9D5" opacity="0.4" />
-                <path d="M0 125 C90 110 180 135 300 120 L300 140 L0 140 Z" fill="#087EAD" opacity="0.3" />
-              </svg>
-            )}
-            {activeThemeId === 'autumn' && (
-              <svg viewBox="0 0 300 140" fill="none" className="w-full h-full">
-                <circle cx="220" cy="50" r="28" fill="#E9B85D" opacity="0.5" className="autumn-sun-glow" />
-                <path d="M170 30 C190 20 230 35 240 50 L220 70 Z" fill="#B85C38" opacity="0.35" />
-              </svg>
-            )}
-            {activeThemeId === 'winter' && (
-              <svg viewBox="0 0 300 140" fill="none" className="w-full h-full">
-                <path d="M160 40 L210 110 L110 110 Z" fill="#78BDE8" opacity="0.4" />
-                <path d="M210 30 L270 110 L150 110 Z" fill="#2563A6" opacity="0.3" />
-              </svg>
-            )}
-            {(activeThemeId === 'victory_30_4' || activeThemeId === 'national_day_2_9') && (
-              <svg viewBox="0 0 300 140" fill="none" className="w-full h-full">
-                <circle cx="220" cy="50" r="26" fill="#DA251D" opacity="0.4" />
-                <polygon points="220,32 225,44 238,44 227,52 231,64 220,56 209,64 213,52 202,44 215,44" fill="#FFCD00" opacity="0.8" className="star-aura-glow" />
-              </svg>
-            )}
+        {/* Minimalist Seasonal Artwork Accent Fade matching Popup Theme Cards */}
+        {activeThemeId !== 'default' && currentTheme?.cardImage && (
+          <div
+            className="absolute inset-y-0 right-0 w-72 sm:w-96 pointer-events-none select-none hidden md:block overflow-hidden"
+            aria-hidden="true"
+          >
+            <img
+              src={currentTheme.cardImage}
+              alt=""
+              className="w-full h-full object-cover object-center opacity-35"
+              style={{
+                maskImage: 'linear-gradient(to left, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.35) 55%, transparent 100%)',
+                WebkitMaskImage: 'linear-gradient(to left, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.35) 55%, transparent 100%)',
+              }}
+            />
           </div>
         )}
 

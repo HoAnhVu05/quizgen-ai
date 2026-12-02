@@ -56,7 +56,7 @@ import {
 } from '../utils/systemConfig';
 import { useTheme } from '../context/ThemeContext';
 import { ThemeLogoBadge } from './ThemeStickers';
-import { ThemeChibiMascot, ThemeSidebarHeaderCorner } from './ThemeFestiveComponents';
+import { SidebarSeasonCard } from './SidebarSeasonCard';
 
 interface SidebarProps {
   currentScreen: ScreenId;
@@ -474,30 +474,52 @@ export const Sidebar: React.FC<SidebarProps> = ({
           isMobileOpen ? 'translate-x-0 shadow-2xl pointer-events-auto' : '-translate-x-full md:translate-x-0 pointer-events-none md:pointer-events-auto'
         }`}
       >
-      {/* Gentle Ambient Cyan Wave at Lower Sidebar */}
-      <div className="absolute bottom-0 left-0 right-0 h-64 overflow-hidden pointer-events-none select-none z-0">
-        <svg className="w-full h-full opacity-60" viewBox="0 0 260 220" preserveAspectRatio="none">
-          <path d="M0,100 C70,60 140,140 260,70 L260,220 L0,220 Z" fill="#E2F7F9" />
-          <path d="M0,135 C90,90 170,170 260,115 L260,220 L0,220 Z" fill="#D3F2F6" />
-          <path d="M0,165 C100,130 180,185 260,150 L260,220 L0,220 Z" fill="#EAF9FB" />
+      {/* Minimalist Ambient Wave at Lower Sidebar (Harmonized with active theme) */}
+      <div className="absolute bottom-0 left-0 right-0 h-56 overflow-hidden pointer-events-none select-none z-0">
+        <svg className="w-full h-full" viewBox="0 0 260 220" preserveAspectRatio="none">
+          <path
+            d="M0,100 C70,60 140,140 260,70 L260,220 L0,220 Z"
+            fill={activeThemeId === 'default' ? '#E2F7F9' : currentTheme.colors.primary}
+            fillOpacity={activeThemeId === 'default' ? 0.55 : 0.06}
+          />
+          <path
+            d="M0,135 C90,90 170,170 260,115 L260,220 L0,220 Z"
+            fill={activeThemeId === 'default' ? '#D3F2F6' : currentTheme.colors.accent}
+            fillOpacity={activeThemeId === 'default' ? 0.55 : 0.08}
+          />
+          <path
+            d="M0,165 C100,130 180,185 260,150 L260,220 L0,220 Z"
+            fill={activeThemeId === 'default' ? '#EAF9FB' : currentTheme.colors.primary}
+            fillOpacity={activeThemeId === 'default' ? 0.65 : 0.04}
+          />
         </svg>
       </div>
 
       {/* Top Accent Line */}
-      <div className={`h-1 w-full relative z-10 ${isSystemAdmin ? 'bg-[#008F95]' : 'bg-[#008689]'}`} />
+      <div
+        className="h-1 w-full relative z-10 transition-all duration-300"
+        style={{
+          background:
+            activeThemeId === 'default'
+              ? isSystemAdmin
+                ? '#008F95'
+                : '#008689'
+              : `linear-gradient(90deg, ${currentTheme.colors.primary}, ${currentTheme.colors.accent})`,
+        }}
+      />
 
       {/* Brand Header */}
-      <div className="px-5 py-4 border-b border-[#E7EEF5] flex items-center space-x-3 bg-white relative z-20">
-        {/* Lồng đèn đỏ treo tinh tế góc phải */}
-        <ThemeSidebarHeaderCorner themeId={activeThemeId} />
-
+      <div className="px-5 py-4 border-b border-[#E7EEF5] flex items-center space-x-3 bg-white/95 relative z-20">
         <img
           src="/logo.jpg"
           alt="QuizGen AI Logo"
-          className="w-9 h-9 rounded-xl shadow-xs object-cover border border-[#008F95]/20 shrink-0"
+          className="w-9 h-9 rounded-xl shadow-xs object-cover border border-[#008689]/20 shrink-0"
         />
         <div className="min-w-0">
-          <h1 className="font-extrabold text-[#008F95] text-sm tracking-tight leading-tight flex items-center gap-1.5">
+          <h1
+            className="font-extrabold text-sm tracking-tight leading-tight flex items-center gap-1.5 transition-colors"
+            style={{ color: activeThemeId === 'default' ? '#008F95' : currentTheme.colors.primary }}
+          >
             <span>QuizGen AI</span>
             {isSystemAdmin && (
               <span className="text-[9px] px-1.5 py-0.5 rounded font-extrabold bg-rose-50 text-[#da1c2d] border border-rose-200 uppercase tracking-wider">
@@ -549,24 +571,34 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     onAdminTabChange(item.adminSubTab);
                   }
                 }}
+                style={
+                  isActive && activeThemeId !== 'default'
+                    ? { backgroundColor: `${currentTheme.colors.primary}15`, color: currentTheme.colors.primary }
+                    : undefined
+                }
                 className={`w-full group flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-left transition-all duration-200 relative ${
                   isActive
-                    ? 'bg-[#E4F7F7] text-[#007F85] font-bold shadow-2xs'
+                    ? activeThemeId === 'default'
+                      ? 'bg-[#E4F7F7] text-[#007F85] font-bold shadow-2xs'
+                      : 'font-bold shadow-2xs'
                     : 'text-[#526782] hover:text-[#142B45] hover:bg-[#F0FAFB] font-medium'
                 }`}
               >
                 {isActive && (
-                  <div className="absolute -left-3 top-1 bottom-1 w-1 bg-[#008689] rounded-r-md" />
+                  <div
+                    className="absolute -left-3 top-1 bottom-1 w-1 rounded-r-md"
+                    style={{ backgroundColor: activeThemeId === 'default' ? '#008689' : currentTheme.colors.primary }}
+                  />
                 )}
                 <div className="flex items-center gap-2.5 min-w-0">
                   <Icon
                     className={`w-4 h-4 shrink-0 transition-colors ${
-                      isActive ? 'text-[#007F85]' : 'text-[#91A2B8] group-hover:text-[#526782]'
+                      isActive ? (activeThemeId === 'default' ? 'text-[#007F85]' : 'text-current') : 'text-[#91A2B8] group-hover:text-[#526782]'
                     }`}
                   />
                   <span
                     className={`text-xs truncate block leading-snug ${
-                      isActive ? 'text-[#007F85] font-bold' : 'text-[#526782] group-hover:text-[#142B45] font-medium'
+                      isActive ? (activeThemeId === 'default' ? 'text-[#007F85] font-bold' : 'font-bold') : 'text-[#526782] group-hover:text-[#142B45] font-medium'
                     }`}
                   >
                     {item.label}
@@ -589,9 +621,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   key={item.id}
                   data-testid={`nav-${item.id}-btn`}
                   onClick={() => onNavigate(item.id)}
+                  style={
+                    isActive && activeThemeId !== 'default'
+                      ? { backgroundColor: `${currentTheme.colors.primary}15`, color: currentTheme.colors.primary }
+                      : undefined
+                  }
                   className={`w-full group flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-left transition-all duration-200 cursor-pointer ${
                     isActive
-                      ? 'bg-[#dff5f4] text-[#007d80] font-bold shadow-2xs'
+                      ? activeThemeId === 'default'
+                        ? 'bg-[#dff5f4] text-[#007d80] font-bold shadow-2xs'
+                        : 'font-bold shadow-2xs'
                       : isModuleClosed
                       ? 'text-slate-400 hover:text-slate-600 hover:bg-slate-50 font-medium opacity-75'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50 font-medium'
@@ -600,12 +639,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <div className="flex items-center gap-2.5 min-w-0">
                     <Icon
                       className={`w-4 h-4 shrink-0 transition-colors ${
-                        isActive ? 'text-[#008689]' : 'text-[#91A2B8] group-hover:text-[#526782]'
+                        isActive ? (activeThemeId === 'default' ? 'text-[#008689]' : 'text-current') : 'text-[#91A2B8] group-hover:text-[#526782]'
                       }`}
                     />
                     <span
                       className={`text-xs truncate block leading-snug ${
-                        isActive ? 'text-[#007d80] font-bold' : 'text-[#526782] group-hover:text-[#142B45] font-medium'
+                        isActive ? (activeThemeId === 'default' ? 'text-[#007d80] font-bold' : 'font-bold') : 'text-[#526782] group-hover:text-[#142B45] font-medium'
                       }`}
                     >
                       {item.label}
@@ -736,8 +775,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Floating Profile Card at Bottom */}
       <div className="p-3 relative z-10">
-        {/* Chibi Festive Mascot Sticker (Tương tự ảnh mẫu người dùng) */}
-        <ThemeChibiMascot themeId={activeThemeId} />
+        {/* Minimalist Seasonal Diorama Scene & Mascot matching active theme */}
+        <SidebarSeasonCard key={activeThemeId} themeId={activeThemeId} />
         <div className="p-2.5 rounded-2xl bg-white border border-slate-200/90 shadow-xs flex items-center justify-between gap-2 group hover:border-[#008689]/60 transition-all">
           <div
             onClick={() => {

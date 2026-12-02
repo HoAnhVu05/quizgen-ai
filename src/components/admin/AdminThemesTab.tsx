@@ -157,13 +157,27 @@ export const AdminThemesTab: React.FC<AdminThemesTabProps> = ({
                         : 'border-slate-200 hover:border-slate-300'
                     }`}
                   >
-                    {/* Top Decorative Preview Header */}
+                    {/* Top Decorative Preview Header with Seasonal Background Artwork */}
                     <div
-                      className="p-4 relative overflow-hidden h-28 flex flex-col justify-between border-b border-slate-100"
-                      style={{ background: `linear-gradient(135deg, ${thm.colors.primary}20, ${thm.colors.accent}20)` }}
+                      className="p-4 relative overflow-hidden h-32 flex flex-col justify-between border-b border-slate-100"
+                      style={{ background: `linear-gradient(135deg, ${thm.colors.primary}, ${thm.colors.secondary})` }}
                     >
+                      <img
+                        src={thm.cardImage}
+                        alt={thm.name}
+                        loading="lazy"
+                        className="absolute inset-0 w-full h-full object-cover object-center"
+                      />
+                      <div
+                        className="absolute inset-0"
+                        style={{
+                          background: 'linear-gradient(180deg, rgba(15,23,42,0.25) 0%, rgba(15,23,42,0.58) 55%, rgba(15,23,42,0.88) 100%)',
+                        }}
+                      />
                       <div className="flex items-center justify-between relative z-10">
-                        <span className="text-xl filter drop-shadow-xs">{thm.seasonLabel}</span>
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-white/90 text-slate-900 shadow-xs">
+                          {thm.seasonLabel}
+                        </span>
                         {isActive && (
                           <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-600 text-white shadow-xs flex items-center gap-1">
                             <Check className="w-3 h-3" />
@@ -173,11 +187,11 @@ export const AdminThemesTab: React.FC<AdminThemesTabProps> = ({
                       </div>
 
                       <div className="relative z-10">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-white/75">
                           {thm.id.toUpperCase()}
                         </span>
-                        <h5 className="font-extrabold text-slate-900 text-sm line-clamp-1">
-                          {thm.name}
+                        <h5 className="font-extrabold text-white text-sm line-clamp-1 drop-shadow-xs">
+                          {thm.name.replace(/\s*\([^)]*\)\s*$/, '')}
                         </h5>
                       </div>
                     </div>
@@ -206,7 +220,7 @@ export const AdminThemesTab: React.FC<AdminThemesTabProps> = ({
                           <div className="flex items-center justify-between">
                             <span className="text-slate-400">Hiệu ứng hạt:</span>
                             <span className="font-medium text-slate-700">
-                              {thm.particleType === 'none' ? 'Không hạt' : `Bay nhẹ (${thm.particleType})`}
+                              {thm.particleLabel}
                             </span>
                           </div>
                         </div>

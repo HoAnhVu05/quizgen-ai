@@ -27,35 +27,26 @@ export const ThemeParticleOverlay: React.FC<ThemeParticleOverlayProps> = ({
   showParticles,
   onToggleParticles
 }) => {
-  // Generate a stable pool of 10-12 particles on safe margin areas
+  // Evenly distribute particles across the entire viewport width (stratified lanes)
   const particles = useMemo<ParticleItem[]>(() => {
     if (particleType === 'none') return [];
 
     const items: ParticleItem[] = [];
-    const count = themeId === 'winter' ? 18 : 16;
+    const count = themeId === 'winter' ? 18 : 15;
+    const laneWidth = 96 / count;
 
-    // Distribute particles across screen: left flank, right flank, and ambient center
     for (let i = 0; i < count; i++) {
-      let leftPct: number;
-      if (i % 3 === 0) {
-        // Left flank
-        leftPct = Math.random() * 22 + 1;
-      } else if (i % 3 === 1) {
-        // Right flank
-        leftPct = Math.random() * 22 + 76;
-      } else {
-        // Center spread
-        leftPct = Math.random() * 54 + 23;
-      }
+      // Stratified horizontal placement prevents clustering on just one side
+      const leftPct = 2 + i * laneWidth + Math.random() * laneWidth * 0.75;
 
       items.push({
         id: i,
         left: leftPct,
-        size: Math.floor(Math.random() * 10) + 14, // 14px - 24px
-        duration: Math.random() * 5 + 9,           // 9s - 14s
-        delay: Math.random() * 7,                  // Staggered start
-        swayDuration: Math.random() * 2 + 3,       // 3s - 5s horizontal sway
-        opacity: Math.random() * 0.25 + 0.75,      // 0.75 - 1.0 vibrant
+        size: Math.floor(Math.random() * 8) + 13, // 13px - 20px balanced size
+        duration: Math.random() * 5 + 10,         // 10s - 15s calm fall
+        delay: Math.random() * 10,
+        swayDuration: Math.random() * 2 + 3.5,
+        opacity: Math.random() * 0.25 + 0.58,     // 0.58 - 0.83 gentle visibility
         rotation: Math.floor(Math.random() * 360),
         type: i % 3 === 0 ? 'type-a' : i % 3 === 1 ? 'type-b' : 'type-c'
       });
