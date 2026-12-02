@@ -63,14 +63,16 @@ def get_dashboard_charts(
         ).fetchall()
         for r in user_rows:
             u = dict(r)
+            is_deleted = (u.get("status") or "active") == "deleted"
             dept = (u.get("department") or "Khoa Công nghệ Thông tin").strip()
-            departments_set.add(dept)
-            if dept not in dept_counts:
-                dept_counts[dept] = {"department": dept, "users": 0, "documents": 0, "exams": 0}
-            dept_counts[dept]["users"] += 1
+            if not is_deleted:
+                departments_set.add(dept)
+                if dept not in dept_counts:
+                    dept_counts[dept] = {"department": dept, "users": 0, "documents": 0, "exams": 0}
+                dept_counts[dept]["users"] += 1
 
-            tier = (u.get("plan_tier") or "FREE").upper()
-            plan_counts[tier] = plan_counts.get(tier, 0) + 1
+                tier = (u.get("plan_tier") or "FREE").upper()
+                plan_counts[tier] = plan_counts.get(tier, 0) + 1
 
             users_by_id[u["id"]] = u
             users_by_id[u["email"].lower()] = u
@@ -440,6 +442,8 @@ def generate_ai_admin_insights(payload: Optional[Dict[str, Any]] = None, db: Ses
     total_users, locked_users, free_users = 0, 0, 0
     with get_auth_connection() as a_conn:
         for r in a_conn.execute("SELECT status, is_active, plan_tier FROM users").fetchall():
+            if r["status"] == "deleted":
+                continue
             total_users += 1
             if r["status"] == "locked" or not r["is_active"]:
                 locked_users += 1

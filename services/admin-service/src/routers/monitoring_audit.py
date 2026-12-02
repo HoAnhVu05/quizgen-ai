@@ -510,6 +510,8 @@ def get_user_activity_summary(user_id: Optional[str] = None):
         if user_id:
             query += " AND id = ?"
             params.append(user_id)
+        else:
+            query += " AND COALESCE(status, 'active') != 'deleted'"
         users = a_conn.execute(query, params).fetchall()
 
         # Đọc dữ liệu từ documents.db và exam.db

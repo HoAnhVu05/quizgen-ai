@@ -106,6 +106,7 @@ def serialize_user(user: UserDB) -> dict:
         "lock_reason": getattr(user, "lock_reason", None),
         "locked_until": getattr(user, "locked_until", None),
         "locked_at": getattr(user, "locked_at", None),
+        "deleted_at": getattr(user, "deleted_at", None),
         "plan_tier": getattr(user, "plan_tier", "free") or "free",
         "plan_expires_at": getattr(user, "plan_expires_at", None),
         "custom_quota_exams": getattr(user, "custom_quota_exams", None),
@@ -168,6 +169,9 @@ def startup_db():
             "lock_reason TEXT",
             "locked_until TIMESTAMP",
             "locked_at TIMESTAMP",
+            "deleted_at TIMESTAMP",
+            "deleted_by VARCHAR(100)",
+            "delete_reason TEXT",
             "plan_tier VARCHAR(20) DEFAULT 'free'",
             "plan_expires_at TIMESTAMP",
             "custom_quota_exams INTEGER",
@@ -248,8 +252,13 @@ def health():
 
 
 def check_user_lock_or_raise(user: UserDB, db: Session):
-    """Kiểm tra tài khoản có bị khóa hay không, tự động mở khóa nếu hết hạn tạm khóa, hoặc ném 403 Forbidden kèm thông điệp chi tiết"""
+    """Kiểm tra tài khoản có bị xóa mềm (Thùng rác) hay bị khóa hay không, tự động mở khóa nếu hết hạn tạm khóa, hoặc ném 403 Forbidden."""
     user_status = getattr(user, "status", None) or ("active" if getattr(user, "is_active", True) else "locked")
+    if user_status == "deleted":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Tài khoản này đã bị xóa (chuyển vào Thùng rác lưu trữ) bởi Quản trị viên. Toàn bộ dữ liệu vẫn được bảo lưu — vui lòng liên hệ Ban Quản trị UTH nếu cần khôi phục."
+        )
     if user_status == "locked" or not getattr(user, "is_active", True):
         lock_until = getattr(user, "locked_until", None)
         lock_type = getattr(user, "lock_type", "permanent")
@@ -319,6 +328,11 @@ def register_send_otp(req_data: RegisterSendOtpRequest, db: Session = Depends(ge
     normalized_email = _validate_email_syntax(req_data.email, "email đăng ký")
     existing = db.execute(select(UserDB).filter(func.lower(UserDB.email) == normalized_email)).scalar_one_or_none()
     if existing:
+        if getattr(existing, "status", None) == "deleted":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Email này thuộc tài khoản đã bị xóa tạm (đang trong Thùng rác). Vui lòng liên hệ Quản trị viên để khôi phục tài khoản và dữ liệu cũ."
+            )
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Tài khoản email này đã được đăng ký trong hệ thống."
@@ -367,6 +381,11 @@ def register(user_in: LecturerCreate, db: Session = Depends(get_db)):
     normalized_email = user_in.email.strip().lower()
     existing = db.execute(select(UserDB).filter(func.lower(UserDB.email) == normalized_email)).scalar_one_or_none()
     if existing:
+        if getattr(existing, "status", None) == "deleted":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Email này thuộc tài khoản đã bị xóa tạm (đang trong Thùng rác). Vui lòng liên hệ Quản trị viên để khôi phục tài khoản và dữ liệu cũ."
+            )
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Tài khoản email này đã được đăng ký trong hệ thống."
@@ -952,7 +971,8 @@ def login_with_google(req_data: GoogleAuthRequest, db: Session = Depends(get_db)
         db.commit()
         db.refresh(user)
     else:
-        # Nếu tài khoản đã tồn tại: Luôn tự động đồng bộ avatar mới nhất nếu có
+        check_user_lock_or_raise(user, db)
+        # Nếu tài khoản đã tồn tại và đang hoạt động: Luôn tự động đồng bộ avatar mới nhất nếu có
         needs_commit = False
         if avatar_url and (not user.avatar_url or user.avatar_url.startswith("https://lh3.googleusercontent.com") or avatar_url.startswith("data:image")):
             user.avatar_url = avatar_url
@@ -965,8 +985,7 @@ def login_with_google(req_data: GoogleAuthRequest, db: Session = Depends(get_db)
             db.commit()
             db.refresh(user)
 
-    if not user.is_active:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Tài khoản này hiện đang bị tạm khóa.")
+    check_user_lock_or_raise(user, db)
 
     access_token = create_access_token(user)
     refresh_token, refresh_exp = create_refresh_token(user)
@@ -1221,6 +1240,11 @@ def forgot_password_endpoint(req_data: ForgotPasswordRequest, db: Session = Depe
     user = db.execute(select(UserDB).filter_by(email=email)).scalar_one_or_none()
     if not user:
         raise HTTPException(status_code=404, detail=f"Tài khoản email {email} chưa được đăng ký trong hệ thống.")
+    if getattr(user, "status", None) == "deleted":
+        raise HTTPException(
+            status_code=403,
+            detail="Tài khoản này đã bị xóa tạm (trong Thùng rác). Vui lòng liên hệ Quản trị viên để khôi phục trước khi đặt lại mật khẩu."
+        )
 
     otp = f"{secrets.randbelow(900000) + 100000}"
     otp_hash = hashlib.sha256(otp.encode()).hexdigest()
@@ -1415,6 +1439,11 @@ def lookup_user_by_email(email: str = Query(...), db: Session = Depends(get_db))
     clean_email = email.strip().lower()
     user = db.execute(select(UserDB).filter_by(email=clean_email)).scalar_one_or_none()
     if user:
+        if getattr(user, "status", None) == "deleted":
+            return {
+                "exists": False,
+                "message": "Tài khoản này đã bị đưa vào Thùng rác lưu trữ."
+            }
         return {
             "exists": True,
             "user": {
@@ -1473,7 +1502,8 @@ def search_users(q: str = Query("", min_length=0), db: Session = Depends(get_db)
     # Ẩn hoàn toàn tài khoản Quản trị viên hệ thống khỏi gợi ý đồng nghiệp/kết bạn
     filtered_users = [
         u for u in users
-        if u.email.lower() != "quizgen.ai.team@gmail.com"
+        if getattr(u, "status", "active") != "deleted"
+        and u.email.lower() != "quizgen.ai.team@gmail.com"
         and (u.role or "").lower() not in ["admin", "super_admin"]
         and "admin" not in u.email.lower()
         and "ban quản trị" not in (u.full_name or "").lower()

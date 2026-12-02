@@ -64,10 +64,11 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
   onInspectUserEmailOrId,
   actorEmail,
 }) => {
-  const adminCount = overviewKpis?.adminsCount ?? usersList.filter((u) => u.role === 'admin').length;
-  const hodCount = overviewKpis?.hodCount ?? usersList.filter((u) => u.role === 'head_of_department').length;
-  const lecCount = overviewKpis?.lecturerCount ?? usersList.filter((u) => u.role === 'lecturer').length;
-  const lockedCount = overviewKpis?.lockedUsers ?? usersList.filter((u) => u.status === 'locked').length;
+  const activeDirectoryUsers = usersList.filter((u) => u.status !== 'deleted');
+  const adminCount = overviewKpis?.adminsCount ?? activeDirectoryUsers.filter((u) => u.role === 'admin').length;
+  const hodCount = overviewKpis?.hodCount ?? activeDirectoryUsers.filter((u) => u.role === 'head_of_department').length;
+  const lecCount = overviewKpis?.lecturerCount ?? activeDirectoryUsers.filter((u) => u.role === 'lecturer').length;
+  const lockedCount = overviewKpis?.lockedUsers ?? activeDirectoryUsers.filter((u) => u.status === 'locked').length;
   const totalDocs = overviewKpis?.totalDocuments ?? 0;
   const totalQuestions = overviewKpis?.totalQuestionBank ?? 0;
   const totalExams = overviewKpis?.totalApprovedExams ?? 0;
@@ -312,7 +313,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
                 <Users className="w-4 h-4 text-sky-500" />
               </div>
               <div className="text-2xl font-extrabold text-[#142B45] leading-none">
-                {usersList.length} <span className="text-xs font-semibold text-emerald-600">({chartsData?.interactionSummary?.activeSessions ?? 0} phiên)</span>
+                {activeDirectoryUsers.length} <span className="text-xs font-semibold text-emerald-600">({chartsData?.interactionSummary?.activeSessions ?? 0} phiên)</span>
               </div>
               <div className="flex items-center gap-1.5 text-[10px] text-[#64748B] truncate">
                 <span className="text-[#008F95] font-bold">{lecCount} GV</span>•
@@ -471,7 +472,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
                   className="px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Users className="w-3.5 h-3.5" />
-                  <span>Người dùng ({usersList.length})</span>
+                  <span>Người dùng ({activeDirectoryUsers.length})</span>
                 </button>
                 <button
                   type="button"

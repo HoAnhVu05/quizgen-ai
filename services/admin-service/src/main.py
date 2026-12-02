@@ -56,6 +56,7 @@ def get_real_overview(db: Session = Depends(get_db)):
     total_users = 0
     active_users = 0
     locked_users = 0
+    deleted_users = 0
     admins_count = 0
     hod_count = 0
     lecturer_count = 0
@@ -71,10 +72,14 @@ def get_real_overview(db: Session = Depends(get_db)):
             a_conn.commit()
 
             rows = a_conn.execute("SELECT id, role, is_active, status FROM users").fetchall()
-            total_users = len(rows)
             for r in rows:
                 u_role = r["role"] or "lecturer"
                 u_status = r["status"] or ("active" if r["is_active"] else "locked")
+                if u_status == "deleted":
+                    deleted_users += 1
+                    continue
+
+                total_users += 1
                 if u_role == "admin":
                     admins_count += 1
                 elif u_role == "head_of_department":
@@ -135,6 +140,7 @@ def get_real_overview(db: Session = Depends(get_db)):
             "totalUsers": total_users,
             "activeUsers": active_users,
             "lockedUsers": locked_users,
+            "deletedUsers": deleted_users,
             "adminsCount": admins_count,
             "hodCount": hod_count,
             "lecturerCount": lecturer_count,

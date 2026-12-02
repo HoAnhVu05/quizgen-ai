@@ -60,11 +60,14 @@ class UserDB(Base):
     google_id = Column(String(100), unique=True, nullable=True, index=True) # [SCRUM-84]
     avatar_url = Column(Text, nullable=True) # [SCRUM-84]
     auth_provider = Column(String(30), default="local") # local, google [SCRUM-84]
-    status = Column(String(20), default="active") # active, locked
+    status = Column(String(20), default="active") # active, locked, deleted
     lock_type = Column(String(20), nullable=True) # temporary, permanent
     lock_reason = Column(Text, nullable=True)
     locked_until = Column(DateTime, nullable=True)
     locked_at = Column(DateTime, nullable=True)
+    deleted_at = Column(DateTime, nullable=True)
+    deleted_by = Column(String(100), nullable=True)
+    delete_reason = Column(Text, nullable=True)
     plan_tier = Column(String(30), default="free")
     plan_expires_at = Column(DateTime, nullable=True)
     custom_quota_exams = Column(Integer, nullable=True)
@@ -180,6 +183,7 @@ class LecturerResponse(BaseModel):
     lock_reason: Optional[str] = None
     locked_until: Optional[datetime] = None
     locked_at: Optional[datetime] = None
+    deleted_at: Optional[datetime] = None
     profile_completed: bool = False
     plan_tier: Optional[str] = "free"
     plan_expires_at: Optional[datetime] = None

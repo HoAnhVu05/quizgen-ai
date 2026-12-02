@@ -23,6 +23,7 @@ import { formatVietnameseDateTime } from '../../utils/dateUtils';
 import { AdminGrantPlanModal, GrantPlanPayload } from './AdminGrantPlanModal';
 import { AdminResetPasswordModal, ResetPasswordPayload } from './AdminResetPasswordModal';
 import { AdminImportUsersModal } from './AdminImportUsersModal';
+import { AdminSoftDeleteModal } from './AdminSoftDeleteModal';
 import { exportUsersToExcel } from '../../utils/userExcelHelper';
 import apiClient from '../../services/apiClient';
 import { openUserProfile } from '../../utils/userProfileModalHelper';
@@ -37,7 +38,8 @@ export interface AdminUsersTabProps {
   handleOpenLockModal: (user: UserProfile) => void;
   handleUnlockUser: (user: UserProfile) => void;
   handleChangeRole: (user: UserProfile, newRole: UserRole) => void;
-  handleDeleteUser: (user: UserProfile) => void;
+  handleDeleteUser: (user: UserProfile, reason?: string) => Promise<void> | void;
+  handleRestoreUser?: (user: UserProfile) => Promise<void> | void;
   handleResetPassword?: (user: UserProfile) => void;
   handleViewUserDetails: (user: UserProfile) => void;
   onReloadUsers?: () => void;
@@ -55,6 +57,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
   handleUnlockUser,
   handleChangeRole,
   handleDeleteUser,
+  handleRestoreUser,
   handleResetPassword,
   handleViewUserDetails,
   onReloadUsers,
@@ -63,9 +66,12 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<'all' | 'admin' | 'lecturer' | 'head_of_department'>('all');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'locked'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'locked' | 'deleted'>('all');
   const [grantPlanUser, setGrantPlanUser] = useState<UserProfile | null>(null);
   const [resetPasswordUser, setResetPasswordUser] = useState<UserProfile | null>(null);
+  const [softDeleteTarget, setSoftDeleteTarget] = useState<UserProfile | null>(null);
+  const [isSoftDeleting, setIsSoftDeleting] = useState(false);
+  const [restoringUserId, setRestoringUserId] = useState<string | null>(null);
 
   // Multi-selection & Batch Operations
   const [selectedUserIds, setSelectedUserIds] = useState<Set<string>>(new Set());
@@ -164,15 +170,44 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
     }
   };
 
+  const deletedUsersCount = usersList.filter((u) => u.status === 'deleted').length;
+  const activeDirectoryCount = usersList.length - deletedUsersCount;
+
   const filteredUsers = usersList.filter((u) => {
     const matchSearch =
       (u.fullName || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
       (u.email || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
       (u.department || '').toLowerCase().includes(searchQuery.toLowerCase());
     const matchRole = roleFilter === 'all' || u.role === roleFilter;
-    const matchStatus = statusFilter === 'all' || (u.status || 'active') === statusFilter;
+    const userStatus = u.status || 'active';
+    const matchStatus =
+      statusFilter === 'deleted'
+        ? userStatus === 'deleted'
+        : statusFilter === 'all'
+        ? userStatus !== 'deleted'
+        : userStatus === statusFilter;
     return matchSearch && matchRole && matchStatus;
   });
+
+  const handleConfirmSoftDelete = async (target: UserProfile, reason: string) => {
+    setIsSoftDeleting(true);
+    try {
+      await handleDeleteUser(target, reason);
+      setSoftDeleteTarget(null);
+    } finally {
+      setIsSoftDeleting(false);
+    }
+  };
+
+  const handleTriggerRestore = async (target: UserProfile) => {
+    if (!handleRestoreUser) return;
+    setRestoringUserId(target.id || target.email);
+    try {
+      await handleRestoreUser(target);
+    } finally {
+      setRestoringUserId(null);
+    }
+  };
 
   const handleToggleSelectAll = () => {
     if (selectedUserIds.size === filteredUsers.length && filteredUsers.length > 0) {
@@ -293,7 +328,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                 <span>Quản lý Người dùng &amp; Phân quyền</span>
               </h3>
               <p className="text-xs text-slate-500 max-w-3xl leading-relaxed">
-                Quản lý danh sách tài khoản ({usersList.length}), cấp gói cước và thiết lập phân quyền vai trò (Admin, Trưởng bộ môn, Giảng viên).
+                Quản lý danh sách tài khoản ({activeDirectoryCount} đang quản lý{deletedUsersCount > 0 ? ` • ${deletedUsersCount} trong Thùng rác` : ''}), cấp gói cước và thiết lập phân quyền vai trò (Admin, Trưởng bộ môn, Giảng viên).
               </p>
             </div>
             <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
@@ -417,21 +452,57 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
               {/* Status Filter */}
               <select
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as any)}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value as any);
+                  setSelectedUserIds(new Set());
+                }}
                 className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-700 outline-none focus:border-[#008689]"
               >
                 <option value="all">Tất cả trạng thái</option>
                 <option value="active">Đang hoạt động</option>
                 <option value="locked">Bị khóa (Tạm khóa / Vĩnh viễn)</option>
+                <option value="deleted">Đã xóa — Thùng rác ({deletedUsersCount})</option>
               </select>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setStatusFilter((prev) => (prev === 'deleted' ? 'all' : 'deleted'));
+                  setSelectedUserIds(new Set());
+                }}
+                className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                  statusFilter === 'deleted'
+                    ? 'bg-amber-500 text-white border-amber-600 shadow-xs'
+                    : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200'
+                }`}
+                title="Xem danh sách tài khoản đã xóa mềm để kiểm tra hoặc khôi phục"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Thùng rác ({deletedUsersCount})</span>
+              </button>
             </div>
 
             <div className="flex items-center gap-2">
               <span className="text-xs text-slate-500">
-                Hiển thị: <strong>{filteredUsers.length}</strong> / {usersList.length} tài khoản
+                Hiển thị: <strong>{filteredUsers.length}</strong> / {statusFilter === 'deleted' ? deletedUsersCount : activeDirectoryCount} tài khoản
               </span>
             </div>
           </div>
+
+          {statusFilter === 'deleted' && (
+            <div className="flex items-center justify-between gap-3 bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 text-xs text-amber-900">
+              <div>
+                <strong>Thùng rác tài khoản (Xóa mềm — Cách 1):</strong> Toàn bộ đề thi, ngân hàng câu hỏi, giáo trình, RAG và gói cước của các tài khoản này vẫn được <strong>bảo lưu nguyên vẹn</strong>. Bấm <strong>Khôi phục</strong> để kích hoạt lại tài khoản ngay.
+              </div>
+              <button
+                type="button"
+                onClick={() => setStatusFilter('all')}
+                className="shrink-0 px-3 py-1.5 rounded-xl bg-white hover:bg-amber-100 border border-amber-300 text-amber-900 font-bold text-[11px] transition-colors cursor-pointer"
+              >
+                Quay lại danh sách chính
+              </button>
+            </div>
+          )}
 
           {/* Users Table */}
           <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
@@ -466,11 +537,12 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                   ) : (
                     filteredUsers.map((u) => {
                       const isSuperAdmin = u.email.toLowerCase() === 'quizgen.ai.team@gmail.com';
-                      const isLocked = u.status === 'locked';
+                      const isDeleted = u.status === 'deleted';
+                      const isLocked = !isDeleted && u.status === 'locked';
                       const isSelected = selectedUserIds.has(u.id || u.email);
 
                       return (
-                        <tr key={u.id || u.email} className={`transition-colors ${isSelected ? 'bg-teal-50/40' : isLocked ? 'bg-rose-50/30' : 'hover:bg-slate-50/70'}`}>
+                        <tr key={u.id || u.email} className={`transition-colors ${isSelected ? 'bg-teal-50/40' : isDeleted ? 'bg-amber-50/35' : isLocked ? 'bg-rose-50/30' : 'hover:bg-slate-50/70'}`}>
                           <td className="py-3 px-3 text-center">
                             <input
                               type="checkbox"
@@ -523,7 +595,11 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                           </td>
 
                           <td className="py-3 px-4">
-                            {isSuperAdmin ? (
+                            {isDeleted ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                                {u.roleLabel || (u.role === 'head_of_department' ? 'Trưởng bộ môn' : u.role === 'admin' ? 'Quản trị viên' : 'Giảng viên')}
+                              </span>
+                            ) : isSuperAdmin ? (
                               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-rose-50 text-[#da1c2d] border border-rose-200">
                                 Super Admin Gốc
                               </span>
@@ -562,9 +638,12 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                           {/* Gói Dịch Vụ */}
                           <td className="py-3 px-4">
                             <button
-                              onClick={() => setGrantPlanUser(u)}
-                              title="Bấm để cấp gói dịch vụ hoặc chỉnh sửa quota"
-                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer shadow-2xs hover:scale-105 ${
+                              onClick={() => !isDeleted && setGrantPlanUser(u)}
+                              disabled={isDeleted}
+                              title={isDeleted ? 'Khôi phục tài khoản để chỉnh sửa gói dịch vụ' : 'Bấm để cấp gói dịch vụ hoặc chỉnh sửa quota'}
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all shadow-2xs ${
+                                isDeleted ? 'opacity-75 cursor-not-allowed' : 'cursor-pointer hover:scale-105'
+                              } ${
                                 (u.planTier || '').toUpperCase() === 'ENTERPRISE'
                                   ? 'bg-amber-50 text-amber-900 border-amber-300'
                                   : (u.planTier || '').toUpperCase() === 'PRO_YEAR'
@@ -582,7 +661,24 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                           </td>
 
                           <td className="py-3 px-4">
-                            {isLocked ? (
+                            {isDeleted ? (
+                              <div className="space-y-0.5">
+                                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                                  <Trash2 className="w-3 h-3 text-amber-600" />
+                                  <span>Đã xóa (Thùng rác)</span>
+                                </span>
+                                {u.deleteReason && (
+                                  <p className="text-[10px] text-slate-500 max-w-xs truncate" title={u.deleteReason}>
+                                    Lý do: {u.deleteReason}
+                                  </p>
+                                )}
+                                {u.deletedAt && (
+                                  <p className="text-[10px] text-amber-700 font-mono">
+                                    Xóa lúc: {formatVietnameseDateTime(u.deletedAt)}
+                                  </p>
+                                )}
+                              </div>
+                            ) : isLocked ? (
                               <div className="space-y-0.5">
                                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-[#da1c2d] border border-rose-200">
                                   <Lock className="w-3 h-3 text-[#da1c2d]" />
@@ -620,46 +716,63 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                                 <span>Chi tiết</span>
                               </button>
 
-                              {/* Reset Pass Popup */}
-                              <button
-                                onClick={() => setResetPasswordUser(u)}
-                                title="Đặt lại mật khẩu & Quản lý phiên đăng nhập"
-                                className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer"
-                              >
-                                <RotateCcw className="w-3.5 h-3.5" />
-                              </button>
-
-                              {/* Lock / Unlock Actions */}
-                              {!isSuperAdmin && (
-                                <>
-                                  {isLocked ? (
-                                    <button
-                                      onClick={() => handleUnlockUser(u)}
-                                      title="Mở khóa tài khoản ngay lập tức"
-                                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition-colors"
-                                    >
-                                      <Unlock className="w-3.5 h-3.5 text-emerald-600" />
-                                      <span>Mở khóa</span>
-                                    </button>
-                                  ) : (
-                                    <button
-                                      onClick={() => handleOpenLockModal(u)}
-                                      title="Khóa tài khoản (Tạm khóa hoặc Vĩnh viễn)"
-                                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-rose-50 hover:bg-rose-100 text-[#da1c2d] border border-rose-200 transition-colors"
-                                    >
-                                      <Lock className="w-3.5 h-3.5 text-[#da1c2d]" />
-                                      <span>Khóa</span>
-                                    </button>
-                                  )}
-
-                                  {/* Delete user */}
+                              {/* Reset Pass / Lock / Soft Delete OR Restore from Trash */}
+                              {isDeleted ? (
+                                handleRestoreUser && (
                                   <button
-                                    onClick={() => handleDeleteUser(u)}
-                                    title="Xóa tài khoản vĩnh viễn"
-                                    className="p-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 hover:text-[#da1c2d] text-slate-500 transition-colors"
+                                    onClick={() => handleTriggerRestore(u)}
+                                    disabled={restoringUserId === (u.id || u.email)}
+                                    title="Khôi phục tài khoản cùng toàn bộ dữ liệu từ Thùng rác"
+                                    className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition-colors cursor-pointer disabled:opacity-50"
                                   >
-                                    <Trash2 className="w-3.5 h-3.5" />
+                                    <RotateCcw className="w-3.5 h-3.5 text-emerald-600" />
+                                    <span>{restoringUserId === (u.id || u.email) ? 'Đang khôi phục...' : 'Khôi phục'}</span>
                                   </button>
+                                )
+                              ) : (
+                                <>
+                                  {/* Reset Pass Popup */}
+                                  <button
+                                    onClick={() => setResetPasswordUser(u)}
+                                    title="Đặt lại mật khẩu & Quản lý phiên đăng nhập"
+                                    className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer"
+                                  >
+                                    <RotateCcw className="w-3.5 h-3.5" />
+                                  </button>
+
+                                  {/* Lock / Unlock Actions */}
+                                  {!isSuperAdmin && (
+                                    <>
+                                      {isLocked ? (
+                                        <button
+                                          onClick={() => handleUnlockUser(u)}
+                                          title="Mở khóa tài khoản ngay lập tức"
+                                          className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition-colors"
+                                        >
+                                          <Unlock className="w-3.5 h-3.5 text-emerald-600" />
+                                          <span>Mở khóa</span>
+                                        </button>
+                                      ) : (
+                                        <button
+                                          onClick={() => handleOpenLockModal(u)}
+                                          title="Khóa tài khoản (Tạm khóa hoặc Vĩnh viễn)"
+                                          className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-rose-50 hover:bg-rose-100 text-[#da1c2d] border border-rose-200 transition-colors"
+                                        >
+                                          <Lock className="w-3.5 h-3.5 text-[#da1c2d]" />
+                                          <span>Khóa</span>
+                                        </button>
+                                      )}
+
+                                      {/* Soft Delete user */}
+                                      <button
+                                        onClick={() => setSoftDeleteTarget(u)}
+                                        title="Chuyển vào Thùng rác (Xóa mềm - có thể khôi phục)"
+                                        className="p-1.5 rounded-lg bg-slate-100 hover:bg-amber-50 hover:text-amber-700 text-slate-500 transition-colors cursor-pointer"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    </>
+                                  )}
                                 </>
                               )}
                             </div>
@@ -689,6 +802,16 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
               isOpen={!!resetPasswordUser}
               onClose={() => setResetPasswordUser(null)}
               onResetPassword={handleResetPasswordSubmit}
+            />
+          )}
+
+          {softDeleteTarget && (
+            <AdminSoftDeleteModal
+              user={softDeleteTarget}
+              isOpen={!!softDeleteTarget}
+              isSubmitting={isSoftDeleting}
+              onClose={() => setSoftDeleteTarget(null)}
+              onConfirm={handleConfirmSoftDelete}
             />
           )}
 

@@ -182,7 +182,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<'all' | 'admin' | 'lecturer' | 'head_of_department'>('all');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'locked'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'locked' | 'deleted'>('all');
   
   // Real Data States (Zero Mock)
   const [usersList, setUsersList] = useState<UserProfile[]>([]);
@@ -744,26 +744,57 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
     }
   };
 
-  // ─── Xóa tài khoản người dùng ──────────────────────────────────────────────
-  const handleDeleteUser = async (target: UserProfile) => {
+  // ─── Xóa mềm tài khoản người dùng (Cách 1 - đưa vào Thùng rác, bảo lưu dữ liệu) ─
+  const handleDeleteUser = async (target: UserProfile, reason?: string) => {
     if (target.email.toLowerCase() === 'quizgen.ai.team@gmail.com') {
       onShowToast('warning', 'Không thể xóa', 'Không thể xóa tài khoản Quản trị viên tối cao.');
       return;
     }
-    if (!window.confirm(`Bạn có chắc chắn muốn xóa vĩnh viễn tài khoản ${target.email}?`)) {
-      return;
-    }
 
     try {
-      const res = await apiClient.fetch(`${API_BASE}/admin/users/${target.id}`, {
+      const params = new URLSearchParams();
+      if (reason && reason.trim()) params.set('reason', reason.trim());
+      if (currentUser?.email) params.set('actor_email', currentUser.email);
+      const qs = params.toString();
+      const res = await apiClient.fetch(`${API_BASE}/admin/users/${target.id}${qs ? `?${qs}` : ''}`, {
         method: 'DELETE',
       });
       if (res.ok) {
-        onShowToast('success', 'Đã xóa tài khoản', `Tài khoản ${target.email} đã được xóa khỏi hệ thống.`);
+        const data = await res.json().catch(() => ({}));
+        onShowToast(
+          'success',
+          'Đã chuyển vào Thùng rác',
+          data?.message || `Tài khoản ${target.email} đã được xóa mềm (dữ liệu vẫn được bảo lưu).`
+        );
         await loadAllRealData();
       } else {
         const err = await res.json().catch(() => ({}));
         onShowToast('error', 'Lỗi xóa tài khoản', err.detail || 'Không thể xóa tài khoản.');
+      }
+    } catch (err: any) {
+      onShowToast('error', 'Lỗi kết nối', err.message || 'Không thể kết nối đến Admin Service.');
+    }
+  };
+
+  // ─── Khôi phục tài khoản từ Thùng rác (Soft Delete -> Active) ──────────────
+  const handleRestoreUser = async (target: UserProfile) => {
+    try {
+      const res = await apiClient.fetch(`${API_BASE}/admin/users/${target.id}/restore`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ actor_email: currentUser?.email || 'quizgen.ai.team@gmail.com' }),
+      });
+      if (res.ok) {
+        const data = await res.json().catch(() => ({}));
+        onShowToast(
+          'success',
+          'Đã khôi phục tài khoản',
+          data?.message || `Đã khôi phục tài khoản ${target.email} cùng toàn bộ dữ liệu.`
+        );
+        await loadAllRealData();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        onShowToast('error', 'Lỗi khôi phục', err.detail || 'Không thể khôi phục tài khoản.');
       }
     } catch (err: any) {
       onShowToast('error', 'Lỗi kết nối', err.message || 'Không thể kết nối đến Admin Service.');
@@ -870,10 +901,11 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
     return l.severity === auditSeverityFilter;
   });
 
-  const adminCount = overviewKpis?.adminsCount ?? usersList.filter((u) => u.role === 'admin').length;
-  const hodCount = overviewKpis?.hodCount ?? usersList.filter((u) => u.role === 'head_of_department').length;
-  const lecCount = overviewKpis?.lecturerCount ?? usersList.filter((u) => u.role === 'lecturer').length;
-  const lockedCount = overviewKpis?.lockedUsers ?? usersList.filter((u) => u.status === 'locked').length;
+  const activeDirectoryUsers = usersList.filter((u) => u.status !== 'deleted');
+  const adminCount = overviewKpis?.adminsCount ?? activeDirectoryUsers.filter((u) => u.role === 'admin').length;
+  const hodCount = overviewKpis?.hodCount ?? activeDirectoryUsers.filter((u) => u.role === 'head_of_department').length;
+  const lecCount = overviewKpis?.lecturerCount ?? activeDirectoryUsers.filter((u) => u.role === 'lecturer').length;
+  const lockedCount = overviewKpis?.lockedUsers ?? activeDirectoryUsers.filter((u) => u.status === 'locked').length;
   const totalDocs = overviewKpis?.totalDocuments ?? 0;
   const totalQuestions = overviewKpis?.totalQuestionBank ?? 0;
   const totalExams = overviewKpis?.totalApprovedExams ?? 0;
@@ -931,6 +963,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
           handleUnlockUser={handleUnlockUser}
           handleChangeRole={handleChangeRole}
           handleDeleteUser={handleDeleteUser}
+          handleRestoreUser={handleRestoreUser}
           handleViewUserDetails={handleViewUserDetails}
           onReloadUsers={loadAllRealData}
           onSwitchToRbac={() => setActiveTab('rbac')}
@@ -1581,11 +1614,17 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                       {selectedUserDetails.user.roleLabel}
                     </span>
                     <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                      selectedUserDetails.user.status === 'locked'
+                      selectedUserDetails.user.status === 'deleted'
+                        ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                        : selectedUserDetails.user.status === 'locked'
                         ? 'bg-rose-50 text-[#da1c2d] border border-rose-200'
                         : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                     }`}>
-                      {selectedUserDetails.user.status === 'locked' ? 'Bị khóa' : 'Hoạt động'}
+                      {selectedUserDetails.user.status === 'deleted'
+                        ? 'Đã xóa (Thùng rác)'
+                        : selectedUserDetails.user.status === 'locked'
+                        ? 'Bị khóa'
+                        : 'Hoạt động'}
                     </span>
                   </div>
                   <p className="text-xs text-slate-500 font-mono mt-0.5 truncate">
