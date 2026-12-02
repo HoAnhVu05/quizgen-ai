@@ -462,50 +462,66 @@ def _get_address_map_cached() -> Dict[str, Any]:
 
 
 def get_screen_ui_manifest(screen: str, message: str = "") -> str:
-    """Trích xuất tự động danh sách địa chỉ UI thuộc màn hình hiện tại/mục tiêu cho Gemini."""
+    """Trích xuất tự động toàn bộ địa chỉ UI thuộc màn hình hiện tại/mục tiêu cho Gemini."""
     amap = _get_address_map_cached()
     zones = amap.get("zones") or {}
     elements = amap.get("elements") or {}
     if not zones or not elements:
         return ""
 
-    target_screens: List[str] = [screen or "dashboard"]
+    cur_screen = screen or "dashboard"
+    target_screens: List[str] = [cur_screen]
     for scr, pat in _SCREEN_DETECT_HINTS:
         if scr not in target_screens and pat.search(message or ""):
             target_screens.append(scr)
-    if len(target_screens) == 1 and "*" not in target_screens:
-        target_screens.append("*")
 
-    # Giới hạn tối đa 3 màn hình để prompt gọn nhẹ
-    selected_screens = set(target_screens[:3])
-    matched_zones = {
-        z_id for z_id, z_def in zones.items()
-        if (z_def.get("screen") or "") in selected_screens
-    }
+    selected_non_global = set(target_screens[:3])
+    msg_tokens = [t for t in _tokens(message or "") if len(t) >= 2]
 
-    interactive_lines: List[str] = []
-    for eid, edef in elements.items():
+    primary_entries: List[tuple] = []
+    global_entries: List[tuple] = []
+    for idx, (eid, edef) in enumerate(elements.items()):
         ezone = edef.get("zone") or ""
-        if ezone not in matched_zones:
-            continue
         etype = edef.get("type") or "button"
-        if etype == "heading":
+        if etype == "heading" or ezone.startswith("copilot.") or ezone == "lightbox.modal":
             continue
+        zdef = zones.get(ezone) or {}
+        zscreen = zdef.get("screen") or ""
         elabel = str(edef.get("label") or "").strip()
         mode_tag = f"|{edef['inputMode']}" if edef.get("inputMode") else ""
-        interactive_lines.append(f"  * {eid} [{etype}{mode_tag} @ {ezone}]: {elabel}")
+        line = f"  * {eid} [{etype}{mode_tag} @ {ezone}]: {elabel}"
 
-    if not interactive_lines:
+        haystack = _strip_accents(f"{eid} {ezone} {elabel}")
+        score = sum(1 for tok in msg_tokens if tok in haystack)
+
+        if zscreen in selected_non_global:
+            primary_entries.append((score, 0 if zscreen == cur_screen else 1, idx, line))
+        elif zscreen == "*":
+            is_core_nav = eid.startswith(("nav-", "topheader-", "sidebar-", "billing-", "pricing-", "profile-"))
+            global_entries.append((score, 0 if is_core_nav else 1, idx, line))
+
+    if len(primary_entries) > 220:
+        primary_entries.sort(key=lambda item: (-item[0], item[1], item[2]))
+    else:
+        primary_entries.sort(key=lambda item: (item[1], item[2]))
+
+    global_entries.sort(key=lambda item: (-item[0], item[1], item[2]))
+
+    selected_primary = [item[3] for item in primary_entries[:220]]
+    selected_global = [item[3] for item in global_entries[:40]]
+    combined = selected_primary + selected_global
+    if not combined:
         return ""
 
-    cap = 110
+    shown_screens = sorted(selected_non_global | ({"*"} if selected_global else set()))
     header = (
-        f"ĐỊA CHỈ UI ĐÃ ĐĂNG KÝ TỰ ĐỘNG ({', '.join(sorted(selected_screens))}) — "
+        f"ĐỊA CHỈ UI ĐÃ ĐĂNG KÝ TỰ ĐỘNG ({', '.join(shown_screens)}) — "
         "Dùng chính xác mã ID ở đầu dòng vào `targetName` khi gọi `execute_virtual_hands` (`click`/`type`/`set_value`/`select_item`):"
     )
-    body = "\n".join(interactive_lines[:cap])
-    if len(interactive_lines) > cap:
-        body += f"\n  ... (còn {len(interactive_lines) - cap} phần tử khác trên các màn hình này)"
+    body = "\n".join(combined)
+    omitted = (len(primary_entries) - len(selected_primary)) + (len(global_entries) - len(selected_global))
+    if omitted > 0:
+        body += f"\n  ... (còn {omitted} phần tử global/ít liên quan khác)"
     return f"{header}\n{body}"
 
 

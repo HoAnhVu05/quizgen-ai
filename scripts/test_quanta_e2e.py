@@ -1336,10 +1336,19 @@ class TestQuantaCopilotE2E(unittest.TestCase):
         from src.copilot_tools import get_copilot_tool_declarations
 
         with self._patched_qgroups_fixture():
-            # 1. Auto UI manifest includes registered elements without manual hardcoding
+            # 1. Auto UI manifest includes 100% registered non-heading elements of active screen (not truncated by '*')
             manifest = get_screen_ui_manifest("generate", "cấu hình đề thi")
             self.assertIn("ĐỊA CHỈ UI ĐÃ ĐĂNG KÝ TỰ ĐỘNG", manifest)
             self.assertIn("generate", manifest)
+            import json as _json
+            with open(os.path.join(ROOT_DIR, "src", "config", "quantaUIAddressMap.json"), encoding="utf-8") as _f:
+                _amap = _json.load(_f)
+            _gen_ids = [
+                k for k, v in _amap["elements"].items()
+                if _amap["zones"].get(v.get("zone", ""), {}).get("screen") == "generate" and v.get("type") != "heading"
+            ]
+            for _gid in _gen_ids:
+                self.assertIn(f"  * {_gid} ", manifest, f"Screen element {_gid} was truncated out of auto manifest!")
 
             # 2. Aggregate "toàn bộ nhóm" without targetId triggers BATCH_SPLIT_REQUIRED
             ctx = {"userEmail": "avanimechannel@gmail.com", "currentScreen": "qgroup"}
