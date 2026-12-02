@@ -5,6 +5,7 @@ import json
 import random
 import secrets
 import hashlib
+import importlib.util
 import sqlite3
 import smtplib
 import ssl
@@ -289,11 +290,69 @@ def _is_registration_allowed() -> bool:
     return True
 
 
+class RegisterSendOtpRequest(BaseModel):
+    email: str
+    full_name: Optional[str] = ""
+
+
+def _validate_email_syntax(email: str, label: str = "email") -> str:
+    clean = (email or "").strip().lower()
+    if not re.match(r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$", clean):
+        raise HTTPException(status_code=400, detail=f"Định dạng {label} không hợp lệ.")
+    if any(bad in clean for bad in ("@gamil.", "@gmial.", "@gmai.")):
+        raise HTTPException(status_code=400, detail="Bạn có thể đã nhập nhầm tên miền gmail.com. Vui lòng kiểm tra lại.")
+    return clean
+
+
+@app.post("/register/send-otp")
+@app.post("/auth/register/send-otp")
+def register_send_otp(req_data: RegisterSendOtpRequest, db: Session = Depends(get_db)):
+    """Bước 1 Đăng ký: Gửi mã OTP 6 chữ số xác nhận email trước khi tạo tài khoản."""
+    if not _is_registration_allowed():
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cổng đăng ký tự do hiện đang tạm khóa bởi Quản trị viên. Vui lòng liên hệ Ban Quản trị để được cấp tài khoản."
+        )
+    normalized_email = _validate_email_syntax(req_data.email, "email đăng ký")
+    existing = db.execute(select(UserDB).filter(func.lower(UserDB.email) == normalized_email)).scalar_one_or_none()
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Tài khoản email này đã được đăng ký trong hệ thống."
+        )
+
+    reg_key = f"reg:{normalized_email}"
+    otp = _issue_otp_token(db, reg_key)
+    email_sent, err_msg = _send_otp_email_smtp(
+        normalized_email,
+        otp,
+        purpose="register",
+        admin_email=(req_data.full_name or "").strip() or None,
+    )
+    if not email_sent:
+        print(f"[AUTH-SERVICE REGISTER] Không thể gửi SMTP ({err_msg}).")
+        raise HTTPException(
+            status_code=503,
+            detail=f"Không thể gửi email xác nhận OTP về {normalized_email}: {err_msg}"
+        )
+
+    print(f"[AUTH-SERVICE REGISTER] Đã gửi OTP xác nhận đăng ký tới {normalized_email}.")
+    return {
+        "status": "success",
+        "email_sent": True,
+        "email": normalized_email,
+        "expires_in": 300,
+        "message": f"Đã gửi mã xác nhận OTP 6 chữ số về email {normalized_email}."
+    }
+
+
 @app.post("/register", response_model=LecturerResponse)
+@app.post("/auth/register", response_model=LecturerResponse)
 def register(user_in: LecturerCreate, db: Session = Depends(get_db)):
     """
     Đăng ký tài khoản người dùng mới:
     - Kiểm tra cổng đăng ký tự do từ cấu hình Admin (allow_registration)
+    - Xác minh mã OTP 6 chữ số đã gửi về email đăng ký
     - Nếu đã điền đầy đủ thông tin (Họ tên, Trường, Khoa) -> profile_completed = True
     - Nếu là đăng ký nhanh chỉ có Email/Password -> profile_completed = False (yêu cầu điền tiếp thông tin)
     """
@@ -303,12 +362,14 @@ def register(user_in: LecturerCreate, db: Session = Depends(get_db)):
             detail="Cổng đăng ký tự do hiện đang tạm khóa bởi Quản trị viên. Vui lòng liên hệ Ban Quản trị để được cấp tài khoản."
         )
     normalized_email = user_in.email.strip().lower()
-    existing = db.execute(select(UserDB).filter_by(email=normalized_email)).scalar_one_or_none()
+    existing = db.execute(select(UserDB).filter(func.lower(UserDB.email) == normalized_email)).scalar_one_or_none()
     if existing:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Tài khoản email này đã được đăng ký trong hệ thống."
         )
+
+    _verify_otp_token(db, f"reg:{normalized_email}", (user_in.otp or "").strip())
 
     role = user_in.role or "lecturer"
     count = db.query(UserDB).count()
@@ -955,7 +1016,7 @@ def _load_smtp_config():
     smtp_host = (os.getenv("SMTP_HOST") or "smtp.gmail.com").strip()
     smtp_port = int(os.getenv("SMTP_PORT") or "587")
     smtp_user = (os.getenv("SMTP_USER") or "quizgen.ai.team@gmail.com").strip()
-    smtp_pass = (os.getenv("SMTP_PASS") or "").strip()
+    smtp_pass = (os.getenv("SMTP_PASS") or os.getenv("SMTP_PASSWORD") or "").strip()
     smtp_from = (os.getenv("SMTP_FROM_NAME") or "QuizGen AI — Cổng Khảo thí Học thuật").strip()
 
     if not smtp_pass:
@@ -973,11 +1034,91 @@ def _load_smtp_config():
                             smtp_user = line.split("=", 1)[1].strip()
                         elif line.startswith("SMTP_PASS="):
                             smtp_pass = line.split("=", 1)[1].strip()
+                        elif line.startswith("SMTP_PASSWORD=") and not smtp_pass:
+                            smtp_pass = line.split("=", 1)[1].strip()
                         elif line.startswith("SMTP_FROM_NAME="):
                             smtp_from = line.split("=", 1)[1].strip()
         except Exception:
             pass
+
+    # Kế thừa cấu hình SMTP đã thiết lập sẵn trong payment-service/src/email_sender.py nếu .env chưa ghi đè
+    if not smtp_pass:
+        try:
+            payment_sender_path = os.path.abspath(
+                os.path.join(os.path.dirname(__file__), "..", "..", "payment-service", "src", "email_sender.py")
+            )
+            if os.path.exists(payment_sender_path):
+                spec = importlib.util.spec_from_file_location("quizgen_payment_email_sender", payment_sender_path)
+                if spec and spec.loader:
+                    mod = importlib.util.module_from_spec(spec)
+                    spec.loader.exec_module(mod)
+                    smtp_host = getattr(mod, "SMTP_HOST", smtp_host) or smtp_host
+                    smtp_port = int(getattr(mod, "SMTP_PORT", smtp_port) or smtp_port)
+                    smtp_user = getattr(mod, "SMTP_USER", smtp_user) or smtp_user
+                    smtp_pass = (getattr(mod, "SMTP_PASSWORD", "") or "").strip()
+                    smtp_from = getattr(mod, "SENDER_NAME", smtp_from) or smtp_from
+        except Exception:
+            pass
+
     return smtp_host, smtp_port, smtp_user, smtp_pass, smtp_from
+
+
+def _issue_otp_token(db: Session, token_key: str) -> str:
+    otp = f"{secrets.randbelow(900000) + 100000}"
+    otp_hash = hashlib.sha256(otp.encode()).hexdigest()
+    prev_rows = db.execute(
+        select(PasswordResetTokenDB).filter(
+            PasswordResetTokenDB.email == token_key,
+            PasswordResetTokenDB.is_used == False,
+        )
+    ).scalars().all()
+    for pr in prev_rows:
+        pr.is_used = True
+    db.add(PasswordResetTokenDB(
+        id=str(uuid.uuid4()),
+        email=token_key,
+        otp_code="******",
+        otp_hash=otp_hash,
+        expires_at=datetime.utcnow() + timedelta(minutes=5),
+        is_used=False,
+        attempts_count=0,
+    ))
+    db.commit()
+    return otp
+
+
+def _verify_otp_token(db: Session, token_key: str, otp: str, max_attempts: int = 3) -> PasswordResetTokenDB:
+    clean_otp = (otp or "").strip()
+    if len(clean_otp) != 6 or not clean_otp.isdigit():
+        raise HTTPException(status_code=400, detail="Vui lòng nhập đủ 6 chữ số mã OTP.")
+
+    now = datetime.utcnow()
+    token_row = db.execute(
+        select(PasswordResetTokenDB).filter(
+            PasswordResetTokenDB.email == token_key,
+            PasswordResetTokenDB.is_used == False,
+            PasswordResetTokenDB.expires_at > now,
+        ).order_by(PasswordResetTokenDB.created_at.desc())
+    ).scalar_one_or_none()
+
+    if not token_row:
+        raise HTTPException(status_code=400, detail="Mã OTP không tồn tại hoặc đã hết hạn (5 phút). Vui lòng gửi lại mã mới.")
+
+    otp_hash = hashlib.sha256(clean_otp.encode()).hexdigest()
+    if token_row.otp_hash != otp_hash:
+        token_row.attempts_count = (token_row.attempts_count or 0) + 1
+        remaining = max(0, max_attempts - token_row.attempts_count)
+        if token_row.attempts_count >= max_attempts:
+            token_row.is_used = True
+        db.commit()
+        raise HTTPException(
+            status_code=400,
+            detail=f"Mã OTP không chính xác! Còn {remaining} lần thử." if remaining > 0 else "Bạn đã nhập sai OTP quá 3 lần. Vui lòng yêu cầu mã mới."
+        )
+
+    token_row.is_used = True
+    db.commit()
+    return token_row
 
 
 def _send_otp_email_smtp(to_email: str, otp: str, purpose: str = "reset_password", admin_email: Optional[str] = None) -> tuple[bool, Optional[str]]:
@@ -985,15 +1126,33 @@ def _send_otp_email_smtp(to_email: str, otp: str, purpose: str = "reset_password
     if not smtp_user or not smtp_pass or "your_" in smtp_pass.lower():
         return False, "Máy chủ chưa cấu hình SMTP_PASS (Gmail App Password) trong .env."
 
-    is_2fa = purpose == "admin_2fa"
-    subject = f"[QuizGen AI] Mã xác thực 2FA Admin: {otp}" if is_2fa else f"[QuizGen AI] Mã xác nhận đặt lại mật khẩu: {otp}"
-    heading = "Xác thực Quản trị viên 2 lớp (2FA)" if is_2fa else "Xác nhận đặt lại mật khẩu"
-    desc = (
-        f"Hệ thống ghi nhận yêu cầu đăng nhập Cổng Quản trị viên (<strong>{admin_email or 'Admin'}</strong>). "
-        f"Mã xác thực OTP được gửi tới email cá nhân <strong>{to_email}</strong>:"
-        if is_2fa
-        else f"Hệ thống nhận được yêu cầu đặt lại mật khẩu cho tài khoản <strong>{to_email}</strong>:"
-    )
+    templates = {
+        "admin_2fa": {
+            "subject": f"[QuizGen AI] Mã xác thực 2FA Admin: {otp}",
+            "heading": "Xác thực Quản trị viên 2 lớp (2FA)",
+            "desc": (
+                f"Hệ thống ghi nhận yêu cầu đăng nhập Cổng Quản trị viên (<strong>{admin_email or 'Admin'}</strong>). "
+                f"Mã xác thực OTP được gửi tới email cá nhân <strong>{to_email}</strong>:"
+            ),
+        },
+        "register": {
+            "subject": f"[QuizGen AI] Mã xác nhận đăng ký tài khoản: {otp}",
+            "heading": "Xác nhận Email Đăng ký Tài khoản",
+            "desc": (
+                f"Chào mừng <strong>{admin_email or to_email}</strong> đến với <strong>QuizGen AI</strong>. "
+                f"Vui lòng nhập mã OTP 6 chữ số bên dưới để hoàn tất xác minh email <strong>{to_email}</strong>:"
+            ),
+        },
+        "reset_password": {
+            "subject": f"[QuizGen AI] Mã xác nhận đặt lại mật khẩu: {otp}",
+            "heading": "Xác nhận đặt lại mật khẩu",
+            "desc": f"Hệ thống nhận được yêu cầu đặt lại mật khẩu cho tài khoản <strong>{to_email}</strong>:",
+        },
+    }
+    tpl = templates.get(purpose, templates["reset_password"])
+    subject = tpl["subject"]
+    heading = tpl["heading"]
+    desc = tpl["desc"]
 
     html_body = f"""
     <div style="font-family:Segoe UI,Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:16px;background:#ffffff;">
@@ -1142,38 +1301,14 @@ def _make_2fa_key(admin_email: str, personal_email: str) -> str:
 def admin_2fa_send_otp(req_data: Admin2FASendOtpRequest, db: Session = Depends(get_db)):
     """Bước 2A Admin 2FA: Gửi mã OTP 6 chữ số về email cá nhân của Admin đang đăng nhập."""
     admin_email = req_data.admin_email.strip().lower()
-    personal_email = req_data.personal_email.strip().lower()
-
-    if not re.match(r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$", personal_email):
-        raise HTTPException(status_code=400, detail="Định dạng email cá nhân không hợp lệ.")
-    if any(bad in personal_email for bad in ("@gamil.", "@gmial.", "@gmai.")):
-        raise HTTPException(status_code=400, detail="Bạn có thể đã nhập nhầm tên miền gmail.com. Vui lòng kiểm tra lại.")
+    personal_email = _validate_email_syntax(req_data.personal_email, "email cá nhân")
 
     user = db.execute(select(UserDB).filter(func.lower(UserDB.email) == admin_email)).scalar_one_or_none()
     if not user or (user.role or "").lower() not in ("admin", "super_admin"):
         raise HTTPException(status_code=403, detail="Tài khoản không có quyền Quản trị viên.")
 
-    otp = f"{secrets.randbelow(900000) + 100000}"
-    otp_hash = hashlib.sha256(otp.encode()).hexdigest()
     key_2fa = _make_2fa_key(admin_email, personal_email)
-
-    # Vô hiệu hóa các OTP 2FA cũ chưa dùng của cặp email này
-    prev_rows = db.execute(
-        select(PasswordResetTokenDB).filter(PasswordResetTokenDB.email == key_2fa, PasswordResetTokenDB.is_used == False)
-    ).scalars().all()
-    for pr in prev_rows:
-        pr.is_used = True
-
-    db.add(PasswordResetTokenDB(
-        id=str(uuid.uuid4()),
-        email=key_2fa,
-        otp_code="******",
-        otp_hash=otp_hash,
-        expires_at=datetime.utcnow() + timedelta(minutes=5),
-        is_used=False,
-        attempts_count=0,
-    ))
-    db.commit()
+    otp = _issue_otp_token(db, key_2fa)
 
     email_sent, err_msg = _send_otp_email_smtp(personal_email, otp, purpose="admin_2fa", admin_email=admin_email)
     if email_sent:
@@ -1186,10 +1321,10 @@ def admin_2fa_send_otp(req_data: Admin2FASendOtpRequest, db: Session = Depends(g
             "message": f"Đã gửi mã OTP 6 chữ số về email cá nhân {personal_email}."
         }
     else:
-        print(f"[AUTH-SERVICE 2FA] Không thể gửi SMTP ({err_msg}). Mã OTP 2FA cho {admin_email} -> {personal_email}: [{otp}]")
+        print(f"[AUTH-SERVICE 2FA] Không thể gửi SMTP ({err_msg}).")
         raise HTTPException(
             status_code=503,
-            detail=f"Không thể gửi email OTP về {personal_email}: {err_msg} Vui lòng kiểm tra cấu hình SMTP_USER và SMTP_PASS trong file .env."
+            detail=f"Không thể gửi email OTP về {personal_email}: {err_msg}"
         )
 
 
@@ -1199,38 +1334,7 @@ def admin_2fa_verify_otp(req_data: Admin2FAVerifyOtpRequest, db: Session = Depen
     """Bước 2B Admin 2FA: Xác minh mã OTP 6 chữ số đã gửi về email cá nhân."""
     admin_email = req_data.admin_email.strip().lower()
     personal_email = req_data.personal_email.strip().lower()
-    otp = req_data.otp.strip()
-
-    if len(otp) != 6 or not otp.isdigit():
-        raise HTTPException(status_code=400, detail="Vui lòng nhập đủ 6 chữ số mã OTP.")
-
-    key_2fa = _make_2fa_key(admin_email, personal_email)
-    now = datetime.utcnow()
-    token_row = db.execute(
-        select(PasswordResetTokenDB).filter(
-            PasswordResetTokenDB.email == key_2fa,
-            PasswordResetTokenDB.is_used == False,
-            PasswordResetTokenDB.expires_at > now,
-        ).order_by(PasswordResetTokenDB.created_at.desc())
-    ).scalar_one_or_none()
-
-    if not token_row:
-        raise HTTPException(status_code=400, detail="Mã OTP không tồn tại hoặc đã hết hạn (5 phút). Vui lòng gửi lại mã mới.")
-
-    otp_hash = hashlib.sha256(otp.encode()).hexdigest()
-    if token_row.otp_hash != otp_hash:
-        token_row.attempts_count = (token_row.attempts_count or 0) + 1
-        remaining = max(0, 3 - token_row.attempts_count)
-        if token_row.attempts_count >= 3:
-            token_row.is_used = True
-        db.commit()
-        raise HTTPException(
-            status_code=400,
-            detail=f"Mã OTP không chính xác! Còn {remaining} lần thử." if remaining > 0 else "Bạn đã nhập sai OTP quá 3 lần. Vui lòng yêu cầu mã mới."
-        )
-
-    token_row.is_used = True
-    db.commit()
+    _verify_otp_token(db, _make_2fa_key(admin_email, personal_email), req_data.otp)
     return {
         "status": "success",
         "verified": True,

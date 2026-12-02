@@ -1700,9 +1700,38 @@
     },
     "register-submit-btn": {
       "zone": "auth.register",
-      "label": "Thao tác register submit btn",
+      "label": "Gửi mã OTP xác nhận và tiếp tục đăng ký",
       "type": "button",
       "selector": "[data-testid=\"register-submit-btn\"]",
+      "file": "src/components/RegisterScreen.tsx"
+    },
+    "register-otp-input": {
+      "zone": "auth.register",
+      "label": "Ô nhập mã OTP 6 chữ số xác nhận đăng ký",
+      "type": "input",
+      "selector": "[data-testid=\"register-otp-input\"]",
+      "file": "src/components/RegisterScreen.tsx",
+      "inputMode": "replace"
+    },
+    "register-back-step-btn": {
+      "zone": "auth.register",
+      "label": "Quay lại sửa thông tin đăng ký",
+      "type": "button",
+      "selector": "[data-testid=\"register-back-step-btn\"]",
+      "file": "src/components/RegisterScreen.tsx"
+    },
+    "register-resend-otp-btn": {
+      "zone": "auth.register",
+      "label": "Gửi lại mã OTP xác nhận đăng ký",
+      "type": "button",
+      "selector": "[data-testid=\"register-resend-otp-btn\"]",
+      "file": "src/components/RegisterScreen.tsx"
+    },
+    "register-verify-submit-btn": {
+      "zone": "auth.register",
+      "label": "Xác nhận OTP và hoàn tất tạo tài khoản mới",
+      "type": "button",
+      "selector": "[data-testid=\"register-verify-submit-btn\"]",
       "file": "src/components/RegisterScreen.tsx"
     },
     "register-go-login-btn": {
