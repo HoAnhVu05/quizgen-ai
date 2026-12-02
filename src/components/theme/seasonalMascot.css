@@ -1,26 +1,26 @@
-/* Slow, calm, multi-jointed human-paced animations for Sidebar seasonal mascots */
+/* Slow, calm, multi-jointed human-paced animations for Sidebar seasonal mascots & diorama scenes */
 
 @keyframes mascotPatrolWalk {
-  0%   { transform: translate3d(-44px, 0, 0) rotate(-1.2deg); }
-  12%  { transform: translate3d(-18px, -1px, 0) rotate(1.4deg); }
-  22%  { transform: translate3d(-2px, 0, 0) rotate(0deg); }
-  32%  { transform: translate3d(2px, 0, 0) rotate(-0.8deg); }
-  46%  { transform: translate3d(38px, -1px, 0) rotate(1.6deg); }
-  54%  { transform: translate3d(44px, 0, 0) rotate(0.4deg); }
-  62%  { transform: translate3d(42px, 0, 0) rotate(-0.5deg); }
-  76%  { transform: translate3d(6px, -1px, 0) rotate(-1.6deg); }
-  84%  { transform: translate3d(-4px, 0, 0) rotate(0.4deg); }
-  95%  { transform: translate3d(-42px, -1px, 0) rotate(-1.4deg); }
-  100% { transform: translate3d(-44px, 0, 0) rotate(-1.2deg); }
+  0%   { transform: translate3d(-38px, 0, 0) rotate(-1.2deg); }
+  14%  { transform: translate3d(-14px, -1px, 0) rotate(1.4deg); }
+  24%  { transform: translate3d(0px, 0, 0) rotate(0deg); }
+  34%  { transform: translate3d(4px, 0, 0) rotate(-0.8deg); }
+  48%  { transform: translate3d(34px, -1px, 0) rotate(1.5deg); }
+  58%  { transform: translate3d(38px, 0, 0) rotate(0.4deg); }
+  66%  { transform: translate3d(34px, 0, 0) rotate(-0.5deg); }
+  80%  { transform: translate3d(4px, -1px, 0) rotate(-1.5deg); }
+  88%  { transform: translate3d(-8px, 0, 0) rotate(0.4deg); }
+  96%  { transform: translate3d(-36px, -1px, 0) rotate(-1.4deg); }
+  100% { transform: translate3d(-38px, 0, 0) rotate(-1.2deg); }
 }
 
 @keyframes mascotGentleFloat {
-  0%, 100% { transform: translate3d(-34px, 0px, 0) rotate(-1deg); }
-  22%      { transform: translate3d(-4px, -4px, 0) rotate(1deg); }
+  0%, 100% { transform: translate3d(-28px, 0px, 0) rotate(-1deg); }
+  22%      { transform: translate3d(-2px, -4px, 0) rotate(1deg); }
   36%      { transform: translate3d(4px, -2px, 0) rotate(0deg); }
-  55%      { transform: translate3d(36px, -5px, 0) rotate(1.5deg); }
-  75%      { transform: translate3d(6px, -1px, 0) rotate(-1deg); }
-  90%      { transform: translate3d(-30px, -3px, 0) rotate(-1.2deg); }
+  55%      { transform: translate3d(30px, -5px, 0) rotate(1.5deg); }
+  75%      { transform: translate3d(4px, -1px, 0) rotate(-1deg); }
+  90%      { transform: translate3d(-24px, -3px, 0) rotate(-1.2deg); }
 }
 
 @keyframes mascotStrideBob {
@@ -31,9 +31,9 @@
 }
 
 @keyframes mascotShadowPulse {
-  0%, 100% { transform: scaleX(1) scaleY(1); opacity: 0.24; }
-  25%, 75% { transform: scaleX(0.92) scaleY(0.9); opacity: 0.17; }
-  50%      { transform: scaleX(1.03) scaleY(1); opacity: 0.26; }
+  0%, 100% { transform: scaleX(1) scaleY(1); opacity: 0.22; }
+  25%, 75% { transform: scaleX(0.92) scaleY(0.9); opacity: 0.16; }
+  50%      { transform: scaleX(1.03) scaleY(1); opacity: 0.25; }
 }
 
 @keyframes mascotBreathe {
@@ -117,6 +117,59 @@
   50%      { transform: scale(1.18) rotate(12deg); opacity: 0.55; }
 }
 
+/* Diorama scenery & companion animations */
+@keyframes sceneLanternSwing {
+  0%, 100% { transform: rotate(-5deg); }
+  50%      { transform: rotate(5deg); }
+}
+
+@keyframes sceneWaveDrift {
+  0%, 100% { transform: translate3d(0px, 0px, 0); }
+  50%      { transform: translate3d(-12px, 1.5px, 0); }
+}
+
+@keyframes sceneCloudDrift {
+  0%   { transform: translate3d(-14px, 0, 0); opacity: 0.72; }
+  50%  { transform: translate3d(14px, -1.5px, 0); opacity: 0.92; }
+  100% { transform: translate3d(-14px, 0, 0); opacity: 0.72; }
+}
+
+@keyframes sceneSunSpin {
+  0%   { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes sceneCrabScuttle {
+  0%, 100% { transform: translate3d(0px, 0px, 0) rotate(0deg); }
+  25%      { transform: translate3d(-16px, -1px, 0) rotate(-3deg); }
+  50%      { transform: translate3d(-18px, 0px, 0) rotate(2deg); }
+  75%      { transform: translate3d(-2px, -1px, 0) rotate(3deg); }
+}
+
+@keyframes sceneBuddyCheer {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  30%      { transform: translate3d(0, -3px, 0) rotate(-4deg); }
+  65%      { transform: translate3d(0, -1px, 0) rotate(4deg); }
+}
+
+@keyframes sceneBirdGlide {
+  0%, 100% { transform: translate3d(-8px, 2px, 0) rotate(-4deg); }
+  50%      { transform: translate3d(14px, -5px, 0) rotate(4deg); }
+}
+
+@keyframes sceneFallSlow {
+  0%   { transform: translate3d(-3px, -6px, 0) rotate(0deg); opacity: 0; }
+  20%  { opacity: 0.85; }
+  80%  { opacity: 0.75; }
+  100% { transform: translate3d(6px, 34px, 0) rotate(35deg); opacity: 0; }
+}
+
+@keyframes sceneFireworkPop {
+  0%, 100% { transform: scale(0.55); opacity: 0.25; }
+  45%      { transform: scale(1.12); opacity: 0.95; }
+  75%      { transform: scale(1.22); opacity: 0.35; }
+}
+
 .mascot-patrol-walk   { animation: mascotPatrolWalk 22s ease-in-out infinite; will-change: transform; }
 .mascot-gentle-float  { animation: mascotGentleFloat 20s ease-in-out infinite; will-change: transform; }
 .mascot-stride-bob    { animation: mascotStrideBob 2.6s ease-in-out infinite; will-change: transform; }
@@ -135,6 +188,21 @@
 .mascot-eye-blink     { animation: mascotEyeBlink 5.2s ease-in-out infinite; }
 .mascot-sparkle-pulse { animation: mascotSparklePulse 4.2s ease-in-out infinite; }
 
+.scene-lantern-swing  { animation: sceneLanternSwing 5.2s ease-in-out infinite; }
+.scene-wave-drift     { animation: sceneWaveDrift 6.5s ease-in-out infinite; }
+.scene-cloud-drift    { animation: sceneCloudDrift 14s ease-in-out infinite; }
+.scene-sun-spin       { animation: sceneSunSpin 28s linear infinite; }
+.scene-crab-scuttle   { animation: sceneCrabScuttle 11s ease-in-out infinite; }
+.scene-buddy-cheer    { animation: sceneBuddyCheer 4.2s ease-in-out infinite; }
+.scene-bird-glide     { animation: sceneBirdGlide 8.5s ease-in-out infinite; }
+.scene-fall-slow      { animation: sceneFallSlow 7.5s ease-in-out infinite; }
+.scene-firework-pop   { animation: sceneFireworkPop 4.8s ease-in-out infinite; }
+
+.scene-soft-mask {
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, black 10%, black 90%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, black 10%, black 90%, transparent 100%);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mascot-patrol-walk,
   .mascot-gentle-float,
@@ -152,7 +220,16 @@
   .mascot-wing-left,
   .mascot-wing-right,
   .mascot-eye-blink,
-  .mascot-sparkle-pulse {
+  .mascot-sparkle-pulse,
+  .scene-lantern-swing,
+  .scene-wave-drift,
+  .scene-cloud-drift,
+  .scene-sun-spin,
+  .scene-crab-scuttle,
+  .scene-buddy-cheer,
+  .scene-bird-glide,
+  .scene-fall-slow,
+  .scene-firework-pop {
     animation: none !important;
   }
 }

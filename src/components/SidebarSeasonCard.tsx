@@ -6,6 +6,7 @@ import {
   VictoryDoveMascotSVG,
   NationalDayStarMascotSVG,
 } from './theme/HeritageAnimatedMascots';
+import { SeasonalSceneBackdrop } from './theme/SeasonalSceneBackdrops';
 import './theme/seasonalMascot.css';
 
 interface SidebarSeasonCardProps {
@@ -23,8 +24,8 @@ const SEASONAL_SVG_MAP: Partial<Record<SystemThemeId, React.FC>> = {
 };
 
 /**
- * Linh vật theo mùa Vector SVG phân khớp khép kín (100% không rách khớp)
- * chuyển động nhiều động tác chậm rãi tự nhiên ngay phía trên card thông tin Giảng viên/Admin.
+ * Khung cảnh thu nhỏ theo mùa (không đóng khung hộp chữ nhật) kết hợp linh vật SVG phân khớp
+ * cùng bạn đồng hành và đạo cụ sinh động phía trên card thông tin Giảng viên/Admin.
  */
 export const SidebarSeasonCard: React.FC<SidebarSeasonCardProps> = ({ themeId, className = '' }) => {
   if (themeId === 'default') return null;
@@ -36,12 +37,17 @@ export const SidebarSeasonCard: React.FC<SidebarSeasonCardProps> = ({ themeId, c
 
   return (
     <div
-      className={`relative h-[104px] w-full flex items-end justify-center mb-1 pointer-events-none select-none overflow-visible ${className}`}
+      className={`relative h-[116px] w-full flex items-end justify-center mb-1 pointer-events-none select-none overflow-x-clip overflow-y-visible ${className}`}
       aria-hidden="true"
     >
-      <div className={`relative flex flex-col items-center ${patrolClass}`}>
+      {/* Layer 1: Soft-edged miniature seasonal landscape & animated companion */}
+      <div className="absolute inset-0 overflow-hidden scene-soft-mask">
+        <SeasonalSceneBackdrop themeId={themeId} />
+      </div>
+
+      {/* Layer 2: Primary articulated mascot patrolling slowly across the stage */}
+      <div className={`relative z-10 flex flex-col items-center pb-0.5 ${patrolClass}`}>
         <MascotComponent />
-        {/* Subtle grounded shadow synced with walking/floating stride */}
         <div className="w-14 h-2 -mt-1 rounded-full bg-slate-900/15 blur-[3px] mascot-shadow-pulse" />
       </div>
     </div>
