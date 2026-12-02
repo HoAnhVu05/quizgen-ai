@@ -10,7 +10,7 @@ import {
   Maximize2,
   Star,
   Send,
-  ShieldCheck,
+  Clock,
 } from 'lucide-react';
 import { UserProfile } from '../../types';
 import { apiClient, API_BASE } from '../../services/apiClient';
@@ -269,552 +269,565 @@ export const AdminSupportTab: React.FC<AdminSupportTabProps> = ({
     'Để hỗ trợ chính xác hơn, kính nhờ Thầy/Cô cung cấp thêm ảnh chụp màn hình F12 Console hoặc thông tin chi tiết.',
   ];
 
+  const statusCounts = { OPEN: 0, IN_PROGRESS: 0, RESOLVED: 0, CLOSED: 0 };
+  const categoryCounts: Record<string, number> = {};
+  for (const t of adminSupportTickets) {
+    const st = String(t.status || 'OPEN').toUpperCase();
+    if (st in statusCounts) (statusCounts as any)[st] += 1;
+    else statusCounts.OPEN += 1;
+
+    const cat = t.category || 'Khác';
+    categoryCounts[cat] = (categoryCounts[cat] || 0) + 1;
+  }
+  const activeOpenCount = statusCounts.OPEN + statusCounts.IN_PROGRESS;
+  const slaPct = Number(
+    adminSupportMetrics?.sla_compliance_rate_percent ??
+      adminSupportMetrics?.sla_compliance_rate ??
+      100
+  );
+  const csatVal =
+    adminSupportMetrics?.average_csat_stars != null
+      ? `${Number(adminSupportMetrics.average_csat_stars).toFixed(1)} / 5.0`
+      : 'Chưa có';
+  const catPalette = ['#008689', '#6366f1', '#f59e0b', '#ec4899', '#10b981'];
+  const catLollipops = Object.entries(categoryCounts)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5)
+    .map(([label, value], idx) => ({
+      label,
+      value,
+      color: catPalette[idx % catPalette.length],
+    }));
+
+  const priorityDots: Record<string, string> = {
+    CRITICAL: 'bg-rose-500',
+    HIGH: 'bg-amber-500',
+    MEDIUM: 'bg-sky-500',
+    LOW: 'bg-slate-400',
+  };
+
   return (
-    <div className="space-y-6">
-      {/* Header Banner */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="space-y-1.5">
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-2xl bg-teal-50 border border-teal-200 text-[#008689] flex items-center justify-center shadow-xs">
-              <LifeBuoy className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                Hỗ trợ kỹ thuật (Helpdesk)
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-100 text-[#008689]">
-                  Trực tuyến
-                </span>
+    <div className="space-y-5">
+      {/* Modern Clean Helpdesk Header */}
+      <div className="bg-white border border-slate-200/90 rounded-2xl px-6 py-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex items-start gap-3.5">
+          <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#008689] to-teal-600 text-white flex items-center justify-center shadow-sm shrink-0">
+            <LifeBuoy className="w-5 h-5" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h3 className="text-lg font-extrabold text-slate-900 tracking-tight">
+                Hỗ trợ kỹ thuật
               </h3>
-              <p className="text-xs text-slate-500">
-                Tiếp nhận và xử lý yêu cầu hỗ trợ từ giảng viên.
-              </p>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                Trực tuyến
+              </span>
+              {activeOpenCount > 0 && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200/80">
+                  {activeOpenCount} phiếu cần xử lý
+                </span>
+              )}
             </div>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Tiếp nhận phản ánh, chẩn đoán lỗi F12 tự động và phản hồi trực tiếp với giảng viên.
+            </p>
           </div>
         </div>
-        <div className="flex items-center gap-2.5">
+
+        <div className="flex items-center gap-2.5 shrink-0">
           <button
             type="button"
             onClick={() => fetchAdminSupportData(false)}
             disabled={isLoadingSupport}
-            className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer shadow-2xs"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-all cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 text-slate-500 ${isLoadingSupport ? 'animate-spin' : ''}`} />
-            <span>Làm mới danh sách</span>
+            <span>Làm mới</span>
           </button>
         </div>
       </div>
 
-      {/* Redesigned Diverse Support Analytics (SLA Semi-Gauge + Stacked Status + Lollipop Category) */}
-      {(() => {
-        const statusCounts = { OPEN: 0, IN_PROGRESS: 0, RESOLVED: 0, CLOSED: 0 };
-        const categoryCounts: Record<string, number> = {};
-        for (const t of adminSupportTickets) {
-          const st = String(t.status || 'OPEN').toUpperCase();
-          if (st in statusCounts) (statusCounts as any)[st] += 1;
-          else statusCounts.OPEN += 1;
-
-          const cat = t.category || 'Khác';
-          categoryCounts[cat] = (categoryCounts[cat] || 0) + 1;
-        }
-        const slaPct = Number(
-          adminSupportMetrics?.sla_compliance_rate_percent ??
-            adminSupportMetrics?.sla_compliance_rate ??
-            100
-        );
-        const csatVal =
-          adminSupportMetrics?.average_csat_stars != null
-            ? `${Number(adminSupportMetrics.average_csat_stars).toFixed(1)} / 5.0`
-            : 'Chưa có';
-        const catPalette = ['#008689', '#6366f1', '#f59e0b', '#ec4899', '#10b981'];
-        const catLollipops = Object.entries(categoryCounts)
-          .sort((a, b) => b[1] - a[1])
-          .slice(0, 5)
-          .map(([label, value], idx) => ({
-            label,
-            value,
-            color: catPalette[idx % catPalette.length],
-          }));
-        return (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            <SemiGaugeCard
-              title="Hiệu Quả SLA & Hài Lòng CSAT"
-              subtitle="Cam kết phản hồi < 30 phút (support.db)"
-              percent={slaPct}
-              displayValue={`${slaPct}%`}
-              displaySub={`CSAT: ${csatVal} (${adminSupportMetrics?.total_feedbacks ?? 0} đánh giá)`}
-              color={slaPct >= 85 ? '#008689' : slaPct >= 65 ? '#f59e0b' : '#ef4444'}
-              footerStats={[
-                { label: 'Tổng phiếu', value: `${adminSupportMetrics?.total_tickets ?? adminSupportTickets.length}`, tone: 'text-slate-900' },
-                { label: 'Đang mở', value: `${statusCounts.OPEN + statusCounts.IN_PROGRESS}`, tone: 'text-amber-600' },
-              ]}
-            />
-            <StackedSegmentBarCard
-              title="Tiến Độ Xử Lý Phiếu Hỗ Trợ"
-              subtitle="Phân tầng trạng thái phiếu thực tế"
-              data={[
-                { label: 'Mới mở', value: statusCounts.OPEN, color: '#ef4444' },
-                { label: 'Đang xử lý', value: statusCounts.IN_PROGRESS, color: '#f59e0b' },
-                { label: 'Đã giải quyết', value: statusCounts.RESOLVED, color: '#10b981' },
-                { label: 'Đã đóng', value: statusCounts.CLOSED, color: '#64748b' },
-              ]}
-            />
-            <LollipopChartCard
-              title="Danh Mục Sự Cố Nổi Bật"
-              subtitle="Phân loại yêu cầu thực tế từ giảng viên"
-              data={catLollipops}
-              valueFormatter={(v) => `${v} phiếu`}
-            />
-          </div>
-        );
-      })()}
-
-      {/* Redesigned Unified Filter Pills & Search Toolbar */}
-      <div className="bg-white border border-slate-200/90 rounded-2xl p-3.5 shadow-2xs flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5 flex-wrap">
-          {[
-            { id: 'all', label: 'Tất cả' },
-            { id: 'OPEN', label: 'Mới mở' },
-            { id: 'IN_PROGRESS', label: 'Đang xử lý' },
-            { id: 'RESOLVED', label: 'Đã giải quyết' },
-            { id: 'CLOSED', label: 'Đã đóng' },
-          ].map((pill) => (
-            <button
-              key={pill.id}
-              type="button"
-              onClick={() => setAdminSupportStatusFilter(pill.id)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                adminSupportStatusFilter === pill.id
-                  ? 'bg-[#008689] text-white shadow-2xs'
-                  : 'bg-slate-100/80 text-slate-600 hover:bg-slate-200/70'
-              }`}
-            >
-              {pill.label}
-            </button>
-          ))}
-        </div>
-        <div className="flex items-center gap-2 flex-1 lg:max-w-md">
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              value={adminSupportSearch}
-              onChange={(e) => setAdminSupportSearch(e.target.value)}
-              placeholder="Tìm tiêu đề, email hoặc mã phiếu..."
-              className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-[#008689]"
-            />
-          </div>
-          <select
-            value={adminSupportPriorityFilter}
-            onChange={(e) => setAdminSupportPriorityFilter(e.target.value)}
-            className="px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 font-semibold focus:outline-none focus:bg-white focus:border-[#008689]"
-          >
-            <option value="all">Mọi ưu tiên</option>
-            <option value="CRITICAL">Khẩn cấp</option>
-            <option value="HIGH">Cao</option>
-            <option value="MEDIUM">Trung bình</option>
-            <option value="LOW">Thấp</option>
-          </select>
-        </div>
+      {/* Diverse Real-Data Support Analytics (Semi-Gauge + Stacked Bar + Lollipop) */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <SemiGaugeCard
+          title="Hiệu Quả SLA & Hài Lòng CSAT"
+          subtitle="Cam kết phản hồi < 30 phút (support.db)"
+          percent={slaPct}
+          displayValue={`${slaPct}%`}
+          displaySub={`CSAT: ${csatVal} (${adminSupportMetrics?.total_feedbacks ?? 0} đánh giá)`}
+          color={slaPct >= 85 ? '#008689' : slaPct >= 65 ? '#f59e0b' : '#ef4444'}
+          footerStats={[
+            { label: 'Tổng phiếu', value: `${adminSupportMetrics?.total_tickets ?? adminSupportTickets.length}`, tone: 'text-slate-900' },
+            { label: 'Đang mở', value: `${activeOpenCount}`, tone: activeOpenCount > 0 ? 'text-amber-600' : 'text-emerald-600' },
+          ]}
+        />
+        <StackedSegmentBarCard
+          title="Tiến Độ Xử Lý Phiếu Hỗ Trợ"
+          subtitle="Phân tầng trạng thái phiếu thực tế"
+          data={[
+            { label: 'Mới mở', value: statusCounts.OPEN, color: '#ef4444' },
+            { label: 'Đang xử lý', value: statusCounts.IN_PROGRESS, color: '#f59e0b' },
+            { label: 'Đã giải quyết', value: statusCounts.RESOLVED, color: '#10b981' },
+            { label: 'Đã đóng', value: statusCounts.CLOSED, color: '#64748b' },
+          ]}
+        />
+        <LollipopChartCard
+          title="Danh Mục Sự Cố Nổi Bật"
+          subtitle="Phân loại yêu cầu thực tế từ giảng viên"
+          data={catLollipops}
+          valueFormatter={(v) => `${v} phiếu`}
+        />
       </div>
 
-      {/* Split Workspace: Left List & Right Detail Drawer */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Left Column: Tickets Queue */}
-        <div className="lg:col-span-5 space-y-3">
-          <div className="flex items-center justify-between text-xs font-bold text-slate-600 px-1">
-            <span>Hàng đợi tiếp nhận ({filteredTickets.length})</span>
-            {isLoadingSupport && <span className="text-[11px] text-[#008689] font-normal animate-pulse">Đang đồng bộ...</span>}
-          </div>
-
-          {filteredTickets.length === 0 ? (
-            <div className="bg-white border border-slate-200/90 rounded-2xl p-8 text-center shadow-2xs space-y-3">
-              <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 mx-auto flex items-center justify-center">
-                <LifeBuoy className="w-6 h-6" />
+      {/* Unified Split-Pane Helpdesk Inbox Shell */}
+      <div className="bg-white border border-slate-200/90 rounded-2xl shadow-xs overflow-hidden grid grid-cols-1 lg:grid-cols-12 lg:h-[760px]">
+        {/* Left Pane: Inbox Queue & Filters */}
+        <div className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-slate-200/80 bg-slate-50/40 flex flex-col min-h-[420px] lg:min-h-0">
+          {/* Sticky Search & Filter Header */}
+          <div className="p-3.5 border-b border-slate-200/80 bg-white space-y-2.5 shrink-0">
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1">
+                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={adminSupportSearch}
+                  onChange={(e) => setAdminSupportSearch(e.target.value)}
+                  placeholder="Tìm mã phiếu, tiêu đề, email..."
+                  className="w-full pl-8.5 pr-7 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-[#008689] transition-all"
+                />
+                {adminSupportSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setAdminSupportSearch('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
               </div>
-              <div>
-                <div className="font-bold text-slate-800 text-xs">Không có phiếu hỗ trợ nào</div>
-                <div className="text-[11px] text-slate-400 mt-1">
-                  Hiện tại không có ticket nào phù hợp với bộ lọc tìm kiếm.
-                </div>
-              </div>
+              <select
+                value={adminSupportPriorityFilter}
+                onChange={(e) => setAdminSupportPriorityFilter(e.target.value)}
+                className="px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-700 font-semibold focus:outline-none focus:bg-white focus:border-[#008689] cursor-pointer"
+              >
+                <option value="all">Ưu tiên</option>
+                <option value="CRITICAL">Khẩn cấp</option>
+                <option value="HIGH">Cao</option>
+                <option value="MEDIUM">Trung bình</option>
+                <option value="LOW">Thấp</option>
+              </select>
             </div>
-          ) : (
-            <div className="space-y-2.5 max-h-[750px] overflow-y-auto pr-1">
-              {filteredTickets.map((t) => {
-                const isSelected = adminSelectedTicket?.id === t.id;
-                const sBadge = statusBadges[t.status] || statusBadges.OPEN;
-                const pBadge = priorityBadges[t.priority] || priorityBadges.MEDIUM;
 
+            {/* Compact Status Filter Pills */}
+            <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+              {[
+                { id: 'all', label: 'Tất cả', count: adminSupportTickets.length },
+                { id: 'OPEN', label: 'Mới mở', count: statusCounts.OPEN },
+                { id: 'IN_PROGRESS', label: 'Đang xử lý', count: statusCounts.IN_PROGRESS },
+                { id: 'RESOLVED', label: 'Đã xong', count: statusCounts.RESOLVED },
+                { id: 'CLOSED', label: 'Đã đóng', count: statusCounts.CLOSED },
+              ].map((pill) => {
+                const active = adminSupportStatusFilter === pill.id;
                 return (
-                  <div
-                    key={t.id}
-                    onClick={() => handleAdminSelectTicket(t)}
-                    className={`p-4 rounded-2xl border transition-all cursor-pointer text-left ${
-                      isSelected
-                        ? 'bg-teal-50/60 border-[#008689] shadow-sm ring-1 ring-[#008689]/40'
-                        : 'bg-white border-slate-200/90 hover:border-slate-300 shadow-2xs'
+                  <button
+                    key={pill.id}
+                    type="button"
+                    onClick={() => setAdminSupportStatusFilter(pill.id)}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                      active
+                        ? 'bg-slate-900 text-white'
+                        : 'bg-slate-100/90 text-slate-600 hover:bg-slate-200/70'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2 mb-1.5">
-                      <span className="font-mono text-[10px] font-bold text-slate-400">
-                        #{t.id.slice(0, 8)}
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${pBadge.bg}`}>
-                          {pBadge.label}
-                        </span>
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${sBadge.bg} ${sBadge.text} ${sBadge.border}`}>
-                          {sBadge.label}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="font-bold text-xs text-slate-900 line-clamp-1 mb-1">
-                      {t.subject || t.title}
-                    </div>
-                    <div className="text-[11px] text-slate-500 line-clamp-2 leading-relaxed mb-2.5">
-                      {t.description}
-                    </div>
-                    <div className="flex items-center justify-between text-[10px] text-slate-400 pt-2 border-t border-slate-100">
-                      <span className="truncate max-w-[200px] text-slate-600 font-medium">
-                        {t.user_email}
-                      </span>
-                      <span>{new Date(t.created_at || Date.now()).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</span>
-                    </div>
-                  </div>
+                    <span>{pill.label}</span>
+                    <span className={`text-[10px] font-bold ${active ? 'text-teal-300' : 'text-slate-400'}`}>
+                      {pill.count}
+                    </span>
+                  </button>
                 );
               })}
             </div>
-          )}
+          </div>
+
+          {/* Queue Count Strip */}
+          <div className="px-4 py-2 border-b border-slate-200/70 bg-slate-50/70 flex items-center justify-between text-[11px] font-semibold text-slate-500 shrink-0">
+            <span>Hàng đợi ({filteredTickets.length})</span>
+            {isLoadingSupport && <span className="text-[#008689] animate-pulse">Đang đồng bộ...</span>}
+          </div>
+
+          {/* Scrollable Inbox List */}
+          <div className="flex-1 overflow-y-auto divide-y divide-slate-200/70">
+            {filteredTickets.length === 0 ? (
+              <div className="p-10 text-center space-y-2.5">
+                <div className="w-11 h-11 rounded-2xl bg-white border border-slate-200 text-slate-400 mx-auto flex items-center justify-center">
+                  <LifeBuoy className="w-5 h-5" />
+                </div>
+                <p className="font-bold text-slate-700 text-xs">Không có phiếu hỗ trợ nào</p>
+                <p className="text-[11px] text-slate-400">
+                  Thử đổi bộ lọc trạng thái hoặc từ khóa tìm kiếm.
+                </p>
+              </div>
+            ) : (
+              filteredTickets.map((t) => {
+                const isSelected = adminSelectedTicket?.id === t.id;
+                const sBadge = statusBadges[t.status] || statusBadges.OPEN;
+                const pBadge = priorityBadges[t.priority] || priorityBadges.MEDIUM;
+                const pDot = priorityDots[t.priority] || priorityDots.MEDIUM;
+
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => handleAdminSelectTicket(t)}
+                    className={`w-full text-left px-4 py-3.5 transition-all cursor-pointer border-l-[3px] ${
+                      isSelected
+                        ? 'bg-teal-50/60 border-l-[#008689]'
+                        : 'bg-transparent border-l-transparent hover:bg-white'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className={`w-2 h-2 rounded-full shrink-0 ${pDot}`} title={pBadge.label} />
+                        <span className="font-mono text-[10px] font-bold text-slate-400">
+                          #{t.id.slice(0, 8)}
+                        </span>
+                      </div>
+                      <span className="inline-flex items-center gap-1 text-[10px] text-slate-400 shrink-0">
+                        <Clock className="w-2.5 h-2.5" />
+                        {new Date(t.created_at || Date.now()).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                    </div>
+
+                    <div className={`font-bold text-xs line-clamp-1 mb-1 ${isSelected ? 'text-[#006e70]' : 'text-slate-900'}`}>
+                      {t.subject || t.title}
+                    </div>
+                    <div className="text-[11px] text-slate-500 line-clamp-1 mb-2">
+                      {t.description}
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-[10px] text-slate-500 font-medium">
+                        {t.user_email}
+                      </span>
+                      <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold border shrink-0 ${sBadge.bg} ${sBadge.text} ${sBadge.border}`}>
+                        {sBadge.label}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </div>
         </div>
 
-        {/* Right Column: Ticket Inspection & Resolution Command Center */}
-        <div className="lg:col-span-7">
+        {/* Right Pane: Ticket Conversation & Diagnostics Workspace */}
+        <div className="lg:col-span-8 flex flex-col bg-white min-h-[520px] lg:min-h-0">
           {!adminSelectedTicket ? (
-            <div className="bg-white border border-slate-200/90 rounded-2xl p-12 text-center shadow-2xs space-y-3">
-              <div className="w-14 h-14 rounded-2xl bg-teal-50 border border-teal-100 text-[#008689] mx-auto flex items-center justify-center">
-                <MessageSquare className="w-7 h-7" />
+            <div className="flex-1 flex flex-col items-center justify-center p-10 text-center bg-slate-50/25">
+              <div className="w-14 h-14 rounded-2xl bg-teal-50 border border-teal-100 text-[#008689] flex items-center justify-center mb-3.5 shadow-2xs">
+                <MessageSquare className="w-6 h-6" />
               </div>
-              <div>
-                <div className="font-bold text-slate-800 text-sm">Chưa chọn phiếu hỗ trợ</div>
-                <div className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
-                  Vui lòng nhấp vào một phiếu bên danh sách để xem chi tiết thông số lỗi, kiểm tra ảnh chụp màn hình và gửi phản hồi cho Giảng viên.
-                </div>
-              </div>
+              <h4 className="font-bold text-slate-800 text-sm">Chọn một phiếu hỗ trợ để xử lý</h4>
+              <p className="text-xs text-slate-400 mt-1.5 max-w-sm leading-relaxed">
+                Nhấp vào bất kỳ yêu cầu nào ở danh sách bên trái để xem thông số chẩn đoán F12, ảnh chụp lỗi và nhắn tin trực tiếp với giảng viên.
+              </p>
             </div>
           ) : (
-            <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-2xs space-y-5">
-              {/* Header: Title + Status Modifier */}
-              <div className="pb-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className="font-mono text-xs font-bold text-slate-400">
-                      #{adminSelectedTicket.id}
-                    </span>
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${priorityBadges[adminSelectedTicket.priority]?.bg || 'bg-slate-100 text-slate-700'}`}>
-                      {priorityBadges[adminSelectedTicket.priority]?.label || adminSelectedTicket.priority}
-                    </span>
+            <>
+              {/* Sticky Ticket Detail Top Bar */}
+              <div className="px-5 py-3.5 border-b border-slate-200/80 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
+                <div className="flex items-start gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-slate-900 text-white font-bold text-xs flex items-center justify-center shrink-0 uppercase">
+                    {(adminSelectedTicket.user_email || 'GV').slice(0, 2)}
                   </div>
-                  <h4 className="text-base font-bold text-slate-900">
-                    {adminSelectedTicket.subject || adminSelectedTicket.title}
-                  </h4>
-                  <div className="text-xs text-slate-500 mt-0.5">
-                    Giảng viên: <span className="font-semibold text-slate-700">{adminSelectedTicket.user_email}</span> • Gói: <span className="font-bold text-[#008689] uppercase">{adminSelectedTicket.user_tier || adminSelectedTicket.user_plan_tier || 'FREE'}</span>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h4 className="text-sm font-extrabold text-slate-900 truncate">
+                        {adminSelectedTicket.subject || adminSelectedTicket.title}
+                      </h4>
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${priorityBadges[adminSelectedTicket.priority]?.bg || 'bg-slate-100 text-slate-700'}`}>
+                        {priorityBadges[adminSelectedTicket.priority]?.label || adminSelectedTicket.priority}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 text-[11px] text-slate-500 mt-0.5 flex-wrap">
+                      <span className="font-mono text-slate-400">#{adminSelectedTicket.id.slice(0, 8)}</span>
+                      <span>•</span>
+                      <span className="font-semibold text-slate-700 truncate">{adminSelectedTicket.user_email}</span>
+                      <span className="px-1.5 py-0.2 rounded bg-teal-50 text-[#008689] font-bold text-[10px] border border-teal-200/70 uppercase">
+                        {adminSelectedTicket.user_tier || adminSelectedTicket.user_plan_tier || 'FREE'}
+                      </span>
+                    </div>
                   </div>
                 </div>
 
-                {/* Status Selector */}
-                <div className="flex items-center gap-2 shrink-0">
+                {/* Status Action Controls */}
+                <div className="flex items-center gap-1.5 shrink-0">
                   <select
                     value={adminStatusUpdate}
                     onChange={(e) => setAdminStatusUpdate(e.target.value)}
-                    className="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-800 focus:outline-none focus:border-[#008689]"
+                    className="px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#008689] cursor-pointer"
                   >
-                    <option value="OPEN">Chờ xử lý (OPEN)</option>
-                    <option value="IN_PROGRESS">Đang xử lý (IN_PROGRESS)</option>
-                    <option value="RESOLVED">Đã giải quyết (RESOLVED)</option>
-                    <option value="CLOSED">Đã đóng (CLOSED)</option>
+                    <option value="OPEN">Chờ xử lý</option>
+                    <option value="IN_PROGRESS">Đang xử lý</option>
+                    <option value="RESOLVED">Đã giải quyết</option>
+                    <option value="CLOSED">Đã đóng</option>
                   </select>
                   <button
                     type="button"
                     onClick={() => handleAdminUpdateStatus(adminStatusUpdate)}
                     disabled={adminIsUpdatingStatus || adminStatusUpdate === adminSelectedTicket.status}
-                    className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-semibold transition-all cursor-pointer"
+                    className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white text-xs font-bold transition-all cursor-pointer"
                   >
-                    {adminIsUpdatingStatus ? 'Đang lưu...' : 'Lưu'}
+                    {adminIsUpdatingStatus ? 'Đang lưu...' : 'Cập nhật'}
                   </button>
                   <button
                     type="button"
                     onClick={handleAdminDeselectTicket}
-                    className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
-                    title="Đóng chi tiết phiếu (Trở về hàng đợi)"
+                    className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+                    title="Đóng chi tiết phiếu"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
               </div>
 
-              {/* Technical Error & Environment Context (F12 Diagnostic) */}
-              {adminSelectedTicket.error_context_json && (
-                <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-2">
-                  <div className="font-bold text-slate-700 flex items-center gap-1.5 text-[11px] uppercase tracking-wider">
-                    <Activity className="w-3.5 h-3.5 text-[#008689]" />
-                    <span>Thông số kỹ thuật đính kèm tự động</span>
+              {/* Scrollable Ticket Context + Conversation Body */}
+              <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4 bg-slate-50/40">
+                {/* Original Request + Diagnostics + Attachments Unified Card */}
+                <div className="bg-white border border-slate-200/80 rounded-2xl p-4 space-y-3.5 shadow-2xs">
+                  <div className="flex items-center justify-between text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                    <span>Nội dung phản ánh ban đầu</span>
+                    {adminSelectedTicket.category && (
+                      <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 normal-case font-semibold">
+                        {adminSelectedTicket.category}
+                      </span>
+                    )}
                   </div>
-                  {(() => {
+                  <p className="text-xs text-slate-800 leading-relaxed whitespace-pre-line">
+                    {adminSelectedTicket.description}
+                  </p>
+
+                  {/* Compact F12 Environment Pills */}
+                  {adminSelectedTicket.error_context_json && (() => {
                     try {
                       const errCtx = typeof adminSelectedTicket.error_context_json === 'string'
                         ? JSON.parse(adminSelectedTicket.error_context_json)
                         : adminSelectedTicket.error_context_json;
                       return (
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px] font-mono">
-                          <div className="p-2 bg-white rounded-lg border border-slate-200/80">
-                            <span className="text-slate-400 block text-[10px]">Hệ điều hành</span>
-                            <span className="font-semibold text-slate-800">{errCtx.os || 'Windows'}</span>
+                        <div className="pt-3 border-t border-slate-100 space-y-2">
+                          <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                            <Activity className="w-3 h-3 text-[#008689]" />
+                            <span>Thông số môi trường F12 tự động</span>
                           </div>
-                          <div className="p-2 bg-white rounded-lg border border-slate-200/80">
-                            <span className="text-slate-400 block text-[10px]">Trình duyệt</span>
-                            <span className="font-semibold text-slate-800">{errCtx.browser || 'Chrome/Edge'}</span>
+                          <div className="flex flex-wrap gap-1.5 text-[11px] font-mono">
+                            <span className="px-2 py-1 rounded-lg bg-slate-50 border border-slate-200/80 text-slate-700">
+                              OS: <strong>{errCtx.os || 'Windows'}</strong>
+                            </span>
+                            <span className="px-2 py-1 rounded-lg bg-slate-50 border border-slate-200/80 text-slate-700">
+                              Browser: <strong>{errCtx.browser || 'Chrome/Edge'}</strong>
+                            </span>
+                            <span className="px-2 py-1 rounded-lg bg-slate-50 border border-slate-200/80 text-slate-700">
+                              {errCtx.resolution || '1920x1080'}
+                            </span>
+                            {errCtx.last_http_status && (
+                              <span className="px-2 py-1 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 font-bold">
+                                HTTP {errCtx.last_http_status}
+                              </span>
+                            )}
+                            {errCtx.url && (
+                              <span className="px-2 py-1 rounded-lg bg-slate-50 border border-slate-200/80 text-slate-600 truncate max-w-full">
+                                {errCtx.url}
+                              </span>
+                            )}
                           </div>
-                          <div className="p-2 bg-white rounded-lg border border-slate-200/80">
-                            <span className="text-slate-400 block text-[10px]">Độ phân giải</span>
-                            <span className="font-semibold text-slate-800">{errCtx.resolution || '1920x1080'}</span>
-                          </div>
-                          {errCtx.url && (
-                            <div className="p-2 bg-white rounded-lg border border-slate-200/80 col-span-2">
-                              <span className="text-slate-400 block text-[10px]">Đường dẫn gặp sự cố</span>
-                              <span className="font-semibold text-slate-800 truncate block">{errCtx.url}</span>
-                            </div>
-                          )}
-                          {errCtx.last_http_status && (
-                            <div className="p-2 bg-rose-50 rounded-lg border border-rose-200">
-                              <span className="text-rose-600 block text-[10px]">HTTP Status</span>
-                              <span className="font-bold text-rose-700">{errCtx.last_http_status}</span>
-                            </div>
-                          )}
                         </div>
                       );
                     } catch {
                       return null;
                     }
                   })()}
-                </div>
-              )}
 
-              {/* Original Problem Description */}
-              <div className="space-y-1.5">
-                <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                  Nội dung phản ánh từ Giảng viên
-                </div>
-                <div className="p-3.5 bg-slate-50/70 border border-slate-200/80 rounded-xl text-xs text-slate-800 leading-relaxed whitespace-pre-line">
-                  {adminSelectedTicket.description}
-                </div>
-              </div>
-
-              {/* Attached Error Screenshots (Lightbox Integration) */}
-              {adminSelectedTicket.attachments && adminSelectedTicket.attachments.length > 0 && (
-                <div className="space-y-2">
-                  <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-                    <Paperclip className="w-3.5 h-3.5 text-slate-500" />
-                    <span>Ảnh chụp sự cố đính kèm ({adminSelectedTicket.attachments.length})</span>
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                    {adminSelectedTicket.attachments.map((att: any, idx: number) => {
-                      const isImg = att.file_name?.match(/\.(png|jpg|jpeg|webp|gif)$/i) || att.file_url?.match(/\.(png|jpg|jpeg|webp|gif)$/i) || att.file_url?.startsWith('data:image');
-                      return (
-                        <div
-                          key={att.id || idx}
-                          onClick={() => isImg && setAdminLightboxImage(att.file_url)}
-                          className="group relative rounded-xl overflow-hidden border border-slate-200 bg-slate-100 aspect-video flex items-center justify-center cursor-pointer hover:border-[#008689] transition-all shadow-2xs"
-                        >
-                          {isImg ? (
-                            <img
-                              src={att.file_url}
-                              alt={att.file_name || 'Screenshot'}
-                              className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                            />
-                          ) : (
-                            <div className="text-center p-2">
-                              <Paperclip className="w-5 h-5 text-slate-400 mx-auto mb-1" />
-                              <span className="text-[10px] font-mono text-slate-600 truncate block max-w-[120px]">{att.file_name}</span>
+                  {/* Attached Screenshots Strip */}
+                  {adminSelectedTicket.attachments && adminSelectedTicket.attachments.length > 0 && (
+                    <div className="pt-3 border-t border-slate-100 space-y-2">
+                      <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                        <Paperclip className="w-3 h-3 text-slate-400" />
+                        <span>Đính kèm ({adminSelectedTicket.attachments.length})</span>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {adminSelectedTicket.attachments.map((att: any, idx: number) => {
+                          const isImg = att.file_name?.match(/\.(png|jpg|jpeg|webp|gif)$/i) || att.file_url?.match(/\.(png|jpg|jpeg|webp|gif)$/i) || att.file_url?.startsWith('data:image');
+                          return (
+                            <div
+                              key={att.id || idx}
+                              onClick={() => isImg && setAdminLightboxImage(att.file_url)}
+                              className="group relative w-28 h-20 rounded-xl overflow-hidden border border-slate-200 bg-slate-100 flex items-center justify-center cursor-pointer hover:border-[#008689] transition-all"
+                            >
+                              {isImg ? (
+                                <img
+                                  src={att.file_url}
+                                  alt={att.file_name || 'Screenshot'}
+                                  className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                                />
+                              ) : (
+                                <div className="text-center p-1.5">
+                                  <Paperclip className="w-4 h-4 text-slate-400 mx-auto mb-0.5" />
+                                  <span className="text-[9px] font-mono text-slate-600 truncate block max-w-[90px]">{att.file_name}</span>
+                                </div>
+                              )}
+                              <div className="absolute inset-0 bg-slate-950/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white text-[10px] font-bold gap-1">
+                                <Maximize2 className="w-3 h-3" />
+                                <span>Xem</span>
+                              </div>
                             </div>
-                          )}
-                          <div className="absolute inset-0 bg-slate-950/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white text-[11px] font-bold gap-1">
-                            <Maximize2 className="w-3.5 h-3.5" />
-                            <span>Phóng to</span>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {/* CSAT Real Feedback from Teacher */}
-              {adminSelectedTicket.feedback ? (
-                <div className="p-4 bg-amber-50/70 border border-amber-200/90 rounded-2xl space-y-2">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <Star className="w-4 h-4 text-amber-500 fill-amber-400" />
-                      <span className="text-xs font-bold text-slate-800">Đánh giá từ Giảng viên (CSAT Thực tế)</span>
-                    </div>
-                    <span className="text-xs font-black text-amber-700 bg-amber-100/90 border border-amber-200 px-2.5 py-0.5 rounded-full">
-                      {adminSelectedTicket.feedback.rating_stars} / 5 ⭐
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    {[1, 2, 3, 4, 5].map((star) => (
-                      <Star
-                        key={star}
-                        className={`w-3.5 h-3.5 ${
-                          star <= adminSelectedTicket.feedback.rating_stars
-                            ? 'text-amber-500 fill-amber-400'
-                            : 'text-slate-300'
-                        }`}
-                      />
-                    ))}
-                    <span className="text-[11px] font-bold text-amber-800 ml-1.5">
-                      {adminSelectedTicket.feedback.rating_stars === 5
-                        ? 'Rất hài lòng (5 sao)'
-                        : adminSelectedTicket.feedback.rating_stars === 4
-                        ? 'Hài lòng (4 sao)'
-                        : adminSelectedTicket.feedback.rating_stars === 3
-                        ? 'Bình thường (3 sao)'
-                        : adminSelectedTicket.feedback.rating_stars === 2
-                        ? 'Chưa hài lòng (2 sao)'
-                        : 'Rất không hài lòng (1 sao)'}
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-700 bg-white p-3 rounded-xl border border-amber-200/60 italic leading-relaxed">
-                    "{adminSelectedTicket.feedback.feedback_text || '(Giảng viên không để lại lời bình luận)'}"
-                  </p>
-                  {adminSelectedTicket.feedback.created_at && (
-                    <div className="text-[10px] text-slate-400 text-right">
-                      Đã đánh giá: {formatVnDateTime(adminSelectedTicket.feedback.created_at)}
+                          );
+                        })}
+                      </div>
                     </div>
                   )}
                 </div>
-              ) : (
-                (adminSelectedTicket.status === 'RESOLVED' || adminSelectedTicket.status === 'CLOSED') && (
-                  <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between text-xs text-slate-500">
-                    <span className="flex items-center gap-1.5">
-                      <Star className="w-3.5 h-3.5 text-slate-400" />
-                      Giảng viên chưa gửi đánh giá CSAT cho phiếu này.
-                    </span>
-                    <span className="text-[10px] text-slate-400 font-mono">Chưa đánh giá</span>
-                  </div>
-                )
-              )}
 
-              {/* Conversation History Thread */}
-              <div className="space-y-3 pt-3 border-t border-slate-100">
-                <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center justify-between">
-                  <span>Lịch sử trao đổi &amp; giải quyết</span>
-                  <span className="text-[10px] text-slate-400 font-normal">
-                    {adminSelectedTicket.messages?.length || 0} tin nhắn
-                  </span>
-                </div>
-
-                <div className="space-y-3.5 max-h-80 overflow-y-auto pr-1 p-3 bg-slate-50/60 rounded-2xl border border-slate-200/80">
-                  {(adminSelectedTicket.messages || []).map((msg: any) => {
-                    const roleUpper = (msg.sender_role || '').toUpperCase();
-                    const isAdminSender = ['ADMIN', 'SUPER_ADMIN', 'SUPPORT_STAFF', 'STAFF'].includes(roleUpper);
-                    const text = msg.message_body || msg.content || '';
-
-                    return (
-                      <div
-                        key={msg.id}
-                        className={`flex flex-col ${isAdminSender ? 'items-end' : 'items-start'}`}
-                      >
-                        <div className="flex items-center gap-1.5 mb-1 px-1 text-[11px] text-slate-500">
-                          {!isAdminSender ? (
-                            <>
-                              <span className="font-bold text-slate-800">{msg.sender_name || 'Giảng viên'}</span>
-                              <span className="text-[10px] text-slate-400">• {formatVnDateTime(msg.created_at)}</span>
-                            </>
-                          ) : (
-                            <>
-                              <span className="text-[10px] text-slate-400">{formatVnDateTime(msg.created_at)} •</span>
-                              <span className="px-1.5 py-0.5 rounded-md bg-teal-100 text-[#008689] font-bold text-[9px]">
-                                Tôi (Kỹ thuật viên)
-                              </span>
-                            </>
-                          )}
-                        </div>
-                        <div
-                          className={`px-4 py-2.5 rounded-2xl text-xs sm:text-sm max-w-[80%] leading-relaxed shadow-2xs whitespace-pre-line ${
-                            isAdminSender
-                              ? 'bg-[#008689] text-white rounded-tr-xs'
-                              : 'bg-white text-slate-800 rounded-tl-xs border border-slate-200/90'
-                          }`}
-                        >
-                          {text}
-                        </div>
+                {/* CSAT Feedback Banner */}
+                {adminSelectedTicket.feedback ? (
+                  <div className="p-3.5 bg-amber-50/70 border border-amber-200/80 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-1.5">
+                        {[1, 2, 3, 4, 5].map((star) => (
+                          <Star
+                            key={star}
+                            className={`w-3.5 h-3.5 ${
+                              star <= adminSelectedTicket.feedback.rating_stars
+                                ? 'text-amber-500 fill-amber-400'
+                                : 'text-slate-300'
+                            }`}
+                          />
+                        ))}
+                        <span className="text-xs font-bold text-amber-900 ml-1">
+                          Đánh giá CSAT: {adminSelectedTicket.feedback.rating_stars}/5
+                        </span>
                       </div>
-                    );
-                  })}
+                      {adminSelectedTicket.feedback.feedback_text && (
+                        <p className="text-xs text-slate-700 italic">
+                          "{adminSelectedTicket.feedback.feedback_text}"
+                        </p>
+                      )}
+                    </div>
+                    {adminSelectedTicket.feedback.created_at && (
+                      <span className="text-[10px] text-amber-700/80 font-mono shrink-0">
+                        {formatVnDateTime(adminSelectedTicket.feedback.created_at)}
+                      </span>
+                    )}
+                  </div>
+                ) : (
+                  (adminSelectedTicket.status === 'RESOLVED' || adminSelectedTicket.status === 'CLOSED') && (
+                    <div className="px-3.5 py-2 bg-slate-100/80 border border-slate-200/80 rounded-xl flex items-center justify-between text-[11px] text-slate-500">
+                      <span className="flex items-center gap-1.5">
+                        <Star className="w-3.5 h-3.5 text-slate-400" />
+                        Giảng viên chưa gửi đánh giá CSAT cho phiếu này.
+                      </span>
+                    </div>
+                  )
+                )}
+
+                {/* Conversation Thread */}
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2">
+                    <span className="h-px flex-1 bg-slate-200/80" />
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                      Lịch sử trao đổi ({adminSelectedTicket.messages?.length || 0})
+                    </span>
+                    <span className="h-px flex-1 bg-slate-200/80" />
+                  </div>
+
+                  {(adminSelectedTicket.messages || []).length === 0 ? (
+                    <p className="text-center text-xs text-slate-400 py-4">
+                      Chưa có tin nhắn phản hồi nào. Hãy gửi tin nhắn đầu tiên bên dưới.
+                    </p>
+                  ) : (
+                    (adminSelectedTicket.messages || []).map((msg: any) => {
+                      const roleUpper = (msg.sender_role || '').toUpperCase();
+                      const isAdminSender = ['ADMIN', 'SUPER_ADMIN', 'SUPPORT_STAFF', 'STAFF'].includes(roleUpper);
+                      const text = msg.message_body || msg.content || '';
+
+                      return (
+                        <div
+                          key={msg.id}
+                          className={`flex flex-col ${isAdminSender ? 'items-end' : 'items-start'}`}
+                        >
+                          <div className="flex items-center gap-1.5 mb-1 px-1 text-[10px] text-slate-400">
+                            {!isAdminSender ? (
+                              <>
+                                <span className="font-bold text-slate-700">{msg.sender_name || 'Giảng viên'}</span>
+                                <span>• {formatVnDateTime(msg.created_at)}</span>
+                              </>
+                            ) : (
+                              <>
+                                <span>{formatVnDateTime(msg.created_at)} •</span>
+                                <span className="font-bold text-[#008689]">Kỹ thuật viên</span>
+                              </>
+                            )}
+                          </div>
+                          <div
+                            className={`px-4 py-2.5 rounded-2xl text-xs max-w-[82%] leading-relaxed shadow-2xs whitespace-pre-line ${
+                              isAdminSender
+                                ? 'bg-[#008689] text-white rounded-tr-xs'
+                                : 'bg-white text-slate-800 rounded-tl-xs border border-slate-200/90'
+                            }`}
+                          >
+                            {text}
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
                 </div>
               </div>
 
-              {/* Canned Quick Responses */}
-              <div className="space-y-1.5 pt-2">
-                <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                  Phản hồi nhanh (Canned templates)
-                </div>
-                <div className="flex flex-wrap gap-1.5">
+              {/* Sticky Bottom Reply Composer */}
+              <div className="p-4 border-t border-slate-200/80 bg-white space-y-2.5 shrink-0">
+                {/* Quick Canned Chips */}
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase shrink-0 mr-1">Mẫu nhanh:</span>
                   {cannedResponses.map((cr, idx) => (
                     <button
                       key={idx}
                       type="button"
                       onClick={() => setAdminReplyText(cr)}
-                      className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-teal-50 hover:text-[#008689] text-slate-600 text-[11px] transition-colors cursor-pointer text-left line-clamp-1 border border-slate-200/60"
+                      className="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-teal-50 hover:text-[#008689] text-slate-600 text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 border border-transparent hover:border-teal-200/80"
                     >
-                      "{cr.slice(0, 48)}..."
+                      {cr.slice(0, 42)}…
                     </button>
                   ))}
                 </div>
-              </div>
 
-              {/* Reply Input Form */}
-              <div className="space-y-2 pt-2">
-                <textarea
-                  value={adminReplyText}
-                  onChange={(e) => setAdminReplyText(e.target.value)}
-                  placeholder="Nhập nội dung phản hồi, hướng dẫn xử lý gửi trực tiếp đến Giảng viên..."
-                  rows={3}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-[#008689] leading-relaxed resize-none"
-                />
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] text-slate-400">
-                    Giảng viên sẽ nhận chuông thông báo âm thanh và cập nhật tức thì (3.5s).
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleAdminSendReply}
-                    disabled={adminIsSendingReply || !adminReplyText.trim()}
-                    className="px-4 py-2 rounded-xl bg-[#008689] hover:bg-[#007376] disabled:opacity-50 text-white text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-xs"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                    <span>{adminIsSendingReply ? 'Đang gửi...' : 'Gửi Phản Hồi'}</span>
-                  </button>
+                {/* Sleek Composer Box */}
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 focus-within:bg-white focus-within:border-[#008689] focus-within:ring-2 focus-within:ring-teal-500/10 transition-all overflow-hidden">
+                  <textarea
+                    value={adminReplyText}
+                    onChange={(e) => setAdminReplyText(e.target.value)}
+                    placeholder="Nhập nội dung phản hồi gửi trực tiếp đến giảng viên..."
+                    rows={2}
+                    className="w-full px-3.5 pt-3 pb-1.5 bg-transparent text-xs text-slate-800 placeholder-slate-400 focus:outline-none leading-relaxed resize-none"
+                  />
+                  <div className="px-3 pb-2.5 flex items-center justify-between gap-2">
+                    <span className="text-[10px] text-slate-400">
+                      Đồng bộ trực tiếp với giảng viên sau 3.5 giây
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleAdminSendReply}
+                      disabled={adminIsSendingReply || !adminReplyText.trim()}
+                      className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#008689] hover:bg-[#007073] disabled:opacity-40 text-white text-xs font-bold transition-all cursor-pointer shadow-2xs"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      <span>{adminIsSendingReply ? 'Đang gửi...' : 'Gửi phản hồi'}</span>
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
+            </>
           )}
-        </div>
-      </div>
-
-      {/* Diagnostic Footer */}
-      <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-slate-600">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-xl bg-teal-50 text-[#008689] flex items-center justify-center font-bold shrink-0">
-            <ShieldCheck className="w-4 h-4" />
-          </div>
-          <p>
-            <strong>Hỗ trợ kỹ thuật:</strong> Tiếp nhận phản hồi và xử lý sự cố trực tuyến với cam kết thời gian phản hồi nhanh và bảo mật thông tin.
-          </p>
-        </div>
-        <div className="text-[11px] font-mono text-slate-400 shrink-0">
-          Hệ thống hỗ trợ trực tuyến
         </div>
       </div>
 
