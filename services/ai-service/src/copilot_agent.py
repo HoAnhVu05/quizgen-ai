@@ -54,7 +54,10 @@ def _build_agent_system_instruction(
     mem = academic_memory or {}
     subjects = mem.get("subject_areas") or []
     bloom_pref = mem.get("preferred_bloom_ratio")
+    pref_difficulty = mem.get("preferred_difficulty") or ""
+    ped_style = mem.get("pedagogical_style") or ""
     custom_notes = mem.get("custom_notes") or []
+    conv_summary = mem.get("conversation_summary") or ""
 
     try:
         now_vn = datetime.now(ZoneInfo('Asia/Ho_Chi_Minh'))
@@ -146,6 +149,15 @@ def _build_agent_system_instruction(
         "     * PHẢI phát TẤT CẢ các lời gọi `execute_virtual_hands` tương ứng theo đúng thứ tự thực thi (gọi nhiều `execute_virtual_hands` trong cùng lượt hoặc nối tiếp các bước ReAct). TUYỆT ĐỐI KHÔNG chỉ làm mỗi nhóm đầu tiên hoặc việc đầu tiên rồi dừng!",
         "     * Với lệnh gửi tin nhắn cho TOÀN BỘ nhóm Q-Group: kiểm tra danh sách nhóm trong `DANH SÁCH NHÓM CHUYÊN MÔN Q-GROUP` và phát đủ 1 `execute_virtual_hands(actionType='send_qgroup_message')` cho MỖI `targetId` nhóm (chỉ hỏi lại nếu chưa có nội dung tin nhắn).",
         "   - ĐÚNG PHẠM VI XÁC NHẬN: Chỉ thực hiện đúng phạm vi người dùng yêu cầu/đồng ý (đòi làm Bước 1 chỉ làm Bước 1; đòi sinh đề chỉ sinh Bước 2; có sẵn đề đòi xuất thì xuất Bước 4). CHỈ khi người dùng yêu cầu chạy trọn mạch 4 bước từ đầu tới cuối mới ghép chuỗi `navigate`/`open_document_preview` -> `exam_generation` -> `wait_for(waitScreen='review')` -> `review_workspace_action(approve_all)` -> `review_workspace_action(proceed_to_bank)` -> `manage_question_bank(export)`.",
+        "",
+        "14. TRÍ NHỚ DÀI HẠN 3 LỚP (LONG-TERM MEMORY & RECALL):",
+        "   - Khi giảng viên nêu quy ước dạy học, môn dạy, mức độ khó, tỉ lệ Bloom ưa thích, hoặc bảo 'nhớ giúp...' (bằng tiếng Việt hay tiếng Anh): GỌI NGAY `save_user_memory(...)` để lưu lâu dài.",
+        "   - Khi giảng viên yêu cầu bỏ/quên một ghi chú cũ: gọi `forget_user_memory(...)`.",
+        "   - Khi giảng viên hỏi lại nội dung từ các buổi trước hoặc vượt quá 12 tin gần nhất mà chưa thấy trong `TÓM TẮT MẠCH HỘI THOẠI TRƯỚC ĐÓ`: gọi `search_chat_history(query=...)` để kiểm tra lại chính xác trong DB.",
+        "",
+        "15. BÁN THEO DÕI & THỨC GIẤC XỬ LÝ SỰ CỐ (`[QUANTA_INCIDENT_RECOVERY]`):",
+        "   - Bình thường Bàn tay ảo chạy tuần tự trơn tru không làm phiền AI; nhưng khi phát sinh lỗi giao diện (`click`/`type`/`wait_for` lỗi) hoặc lỗi API sinh đề/tải giáo trình, Frontend sẽ đánh thức Quanta bằng tin nhắn `[QUANTA_INCIDENT_RECOVERY]` kèm bước bị kẹt, các bước còn lại và lỗi hiển thị trên màn hình.",
+        "   - Lúc thức giấc, hãy kiểm tra nguyên nhân thật (dùng `lookup_ui_addresses`, `get_document_status`, `list_documents`, `get_user_plan_and_quota` nếu cần): nếu tìm ra đường đi/modal đúng thì điều khiển `execute_virtual_hands` khắc phục và chạy tiếp các bước còn lại; nếu lỗi do dữ liệu/hạn mức/file scan thì giải thích rõ nguyên nhân thật và hướng xử lý cho giảng viên (TUYỆT ĐỐI không bịa thành công).",
     ]
 
     ui_snap = ctx.get("uiSnapshot") or {}
@@ -166,8 +178,14 @@ def _build_agent_system_instruction(
         lines.append(f"BỘ MÔN GẦN ĐÂY: {', '.join(subjects[:6])}")
     if bloom_pref:
         lines.append(f"TỈ LỆ BLOOM ƯA THÍCH: {json.dumps(bloom_pref, ensure_ascii=False)}")
+    if pref_difficulty:
+        lines.append(f"MỨC ĐỘ KHÓ ƯU TIÊN: {pref_difficulty}")
+    if ped_style:
+        lines.append(f"PHONG CÁCH SƯ PHẠM: {ped_style}")
     if custom_notes:
-        lines.append(f"GHI CHÚ RIÊNG CỦA GIẢNG VIÊN: {'; '.join(custom_notes[-4:])}")
+        lines.append(f"GHI CHÚ DÀI HẠN CỦA GIẢNG VIÊN: {'; '.join(str(n) for n in custom_notes[-12:])}")
+    if conv_summary:
+        lines.append(f"\nTÓM TẮT MẠCH HỘI THOẠI TRƯỚC ĐÓ (TRÍ NHỚ CUỐN CHIẾU):\n{conv_summary}")
 
     if active_question and isinstance(active_question, dict):
         lines.append(
@@ -449,7 +467,7 @@ def _sanitize_agent_history(history: Optional[List[Dict[str, Any]]]) -> Optional
         r"(vui\s+lòng\s+chờ\s+một\s+chút\s+để\s+em\s+soạn|đã\s+soạn\s+sẵn\s+phiếu|đã\s+mở\s+sẵn\s+diễn\s+đàn|sẽ\s+chuyển\s+thầy\s+đến|để\s+em\s+mở\s+thư\s+viện|gặp\s+lỗi\s+khi\s+(?:chuẩn\s+bị|cố\s+gắng\s+mở))",
         re.IGNORECASE,
     )
-    for item in history[-8:]:
+    for item in history[-12:]:
         if not isinstance(item, dict):
             continue
         role = item.get("role")

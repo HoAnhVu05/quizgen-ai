@@ -8,6 +8,7 @@ if hasattr(sys.stdout, "reconfigure"):
     except Exception:
         pass
 
+import asyncio
 import json
 import re
 import sqlite3
@@ -57,6 +58,14 @@ from .copilot_media import (
     persist_chat_attachments,
 )
 from .copilot_agent import verify_and_sanitize_reply
+from .copilot_memory import (
+    ensure_ai_memory_schema,
+    get_user_memory_dict,
+    learn_from_interaction,
+    load_authoritative_recent_history,
+    reset_conversation_summary,
+    update_rolling_conversation_summary,
+)
 
 app = FastAPI(title="QuizGen AI - AI Generation Service", version="1.0.0")
 generator = QuestionGenerator()
@@ -68,6 +77,7 @@ DOCUMENT_SERVICE_URL = os.getenv("DOCUMENT_SERVICE_URL", "http://127.0.0.1:8002"
 def startup_db():
     try:
         Base.metadata.create_all(bind=engine)
+        ensure_ai_memory_schema(engine)
         db = SessionLocal()
         # Seed default Bloom presets
         existing = db.execute(select(BloomPresetDB).filter_by(id="preset-giua-ky")).scalar_one_or_none()
@@ -551,20 +561,7 @@ def _enrich_system_context(context: Dict[str, Any]) -> None:
 
 
 def _get_user_memory_dict(db: Session, effective_user_id: str) -> Dict[str, Any]:
-    mem = db.query(UserAcademicMemoryDB).filter(UserAcademicMemoryDB.user_id == effective_user_id).first()
-    if not mem:
-        return {}
-    return {
-        "userId": mem.user_id,
-        "subject_areas": mem.subject_areas or [],
-        "preferred_bloom_ratio": mem.preferred_bloom_ratio,
-        "preferred_difficulty": mem.preferred_difficulty,
-        "pedagogical_style": mem.pedagogical_style,
-        "recent_edits": mem.recent_edits or [],
-        "custom_notes": mem.custom_notes or [],
-        "interaction_count": mem.interaction_count or 0,
-        "updated_at": mem.updated_at.isoformat() if mem.updated_at else None,
-    }
+    return get_user_memory_dict(db, effective_user_id)
 
 
 def _learn_from_interaction(
@@ -574,57 +571,7 @@ def _learn_from_interaction(
     context: Dict[str, Any],
     actions: Optional[List[Dict[str, Any]]] = None,
 ) -> None:
-    try:
-        mem = db.query(UserAcademicMemoryDB).filter(UserAcademicMemoryDB.user_id == effective_user_id).first()
-        if not mem:
-            mem = UserAcademicMemoryDB(
-                user_id=effective_user_id,
-                subject_areas=[],
-                recent_edits=[],
-                custom_notes=[],
-                interaction_count=0,
-            )
-            db.add(mem)
-
-        mem.interaction_count = (mem.interaction_count or 0) + 1
-
-        doc_name = context.get("documentName") or context.get("document_name")
-        if doc_name and isinstance(doc_name, str):
-            clean_doc = re.sub(r"\.(pdf|docx?|txt)$", "", doc_name.strip(), flags=re.IGNORECASE)
-            subjects = list(mem.subject_areas or [])
-            if clean_doc and clean_doc not in subjects:
-                subjects.append(clean_doc)
-                mem.subject_areas = subjects[-10:]
-
-        clean_msg = (message or "").strip()
-        pref_triggers = [
-            "tôi dạy", "em dạy", "mình dạy", "ưu tiên", "phong cách", "luôn dùng",
-            "không dùng", "thích câu hỏi", "giải thích ngắn", "giải thích chi tiết",
-            "tập trung vào", "chú trọng", "mức độ khó"
-        ]
-        if clean_msg and len(clean_msg) <= 240 and any(t in clean_msg.lower() for t in pref_triggers):
-            notes = list(mem.custom_notes or [])
-            if clean_msg not in notes:
-                notes.append(clean_msg)
-                mem.custom_notes = notes[-15:]
-
-        for act in (actions or []):
-            atype = act.get("type")
-            adata = act.get("data") or {}
-            if atype == "exam_blueprint" and isinstance(adata.get("bloomRatio"), dict):
-                mem.preferred_bloom_ratio = adata["bloomRatio"]
-            elif atype == "patch_question" and adata.get("diffSummary"):
-                edits = list(mem.recent_edits or [])
-                summary = str(adata["diffSummary"]).strip()
-                if summary and summary not in edits:
-                    edits.append(summary)
-                    mem.recent_edits = edits[-10:]
-
-        mem.updated_at = datetime.utcnow()
-        db.commit()
-    except Exception as mem_err:
-        db.rollback()
-        print(f"[AI-SERVICE] Memory learn warning: {mem_err}")
+    learn_from_interaction(db, effective_user_id, message, context, actions)
 
 
 def _compact_attachments(attachments: Optional[List[Dict[str, Any]]]) -> Optional[List[Dict[str, Any]]]:
@@ -645,11 +592,15 @@ def _save_chat_turn(
 ) -> None:
     try:
         now = datetime.utcnow()
+        stored_msg = message or "(Đã gửi tệp đính kèm)"
+        if stored_msg.startswith("[QUANTA_INCIDENT_RECOVERY]"):
+            err_m = re.search(r"•\s*Lý do lỗi:\s*(.+)", stored_msg)
+            stored_msg = f"🛠️ [Tự động thức giấc xử lý sự cố] {err_m.group(1).strip() if err_m else 'Phát hiện sự cố hệ thống'}"
         u_msg = CopilotChatMessageDB(
             id=f"usr-{uuid4().hex[:12]}",
             user_id=effective_user_id,
             role="user",
-            content=message or "(Đã gửi tệp đính kèm)",
+            content=stored_msg,
             attachments=_compact_attachments(attachments),
             screen=context.get("currentScreen"),
             document_id=context.get("documentId") or context.get("document_id"),
@@ -701,6 +652,8 @@ async def chat_copilot_endpoint(
     effective_user_id = _resolve_chat_user_id(user_id, x_user_email, context)
     context["userId"] = effective_user_id
     _enrich_system_context(context)
+    if len(history) < 12:
+        history = load_authoritative_recent_history(db, effective_user_id, history, limit=12)
 
     academic_memory = _get_user_memory_dict(db, effective_user_id)
     result = await generator.chat_with_copilot(
@@ -718,6 +671,7 @@ async def chat_copilot_endpoint(
 
     _save_chat_turn(db, effective_user_id, message, attachments, reply_text, actions, suggestions, rag_sources, context)
     _learn_from_interaction(db, effective_user_id, message, context, actions)
+    asyncio.create_task(update_rolling_conversation_summary(effective_user_id, generator))
 
     return {
         "success": True,
@@ -754,6 +708,8 @@ async def chat_copilot_stream_endpoint(
     effective_user_id = _resolve_chat_user_id(user_id, x_user_email, context)
     context["userId"] = effective_user_id
     _enrich_system_context(context)
+    if len(history) < 12:
+        history = load_authoritative_recent_history(db, effective_user_id, history, limit=12)
     academic_memory = _get_user_memory_dict(db, effective_user_id)
 
     async def event_generator():
@@ -802,6 +758,7 @@ async def chat_copilot_stream_endpoint(
                         context,
                         actions_list,
                     )
+                asyncio.create_task(update_rolling_conversation_summary(effective_user_id, generator))
             except Exception as save_err:
                 logger.error(f"[CopilotStream] Lỗi lưu lịch sử chat: {save_err}")
 
@@ -881,6 +838,7 @@ def clear_copilot_chat_history(
         .delete()
     )
     db.commit()
+    reset_conversation_summary(db, effective_user_id)
     return {"success": True, "deleted": deleted}
 
 

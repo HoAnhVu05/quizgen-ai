@@ -9,6 +9,7 @@ import { CopilotFab } from './copilot/CopilotFab';
 import { CopilotHeader } from './copilot/CopilotHeader';
 import { CopilotMessageList } from './copilot/CopilotMessageList';
 import { CopilotInputBar } from './copilot/CopilotInputBar';
+import { buildRecoveryWakePrompt, QuantaIncidentReport } from '../services/quantaRecoveryBus';
 
 export type { ChatAttachment } from './copilot/types';
 
@@ -29,6 +30,7 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
   const [showMemoryPanel, setShowMemoryPanel] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [dismissedQuestionId, setDismissedQuestionId] = useState<string | null>(null);
+  const [pendingRecoveryPrompt, setPendingRecoveryPrompt] = useState<string | null>(null);
 
   const effectiveActiveQuestion =
     activeQuestion && activeQuestion.id !== dismissedQuestionId ? activeQuestion : null;
@@ -146,6 +148,28 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
       };
     }
   }, [isOpen, isMinimized]);
+
+  useEffect(() => {
+    const onRecoveryWake = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ incident: QuantaIncidentReport; attempt: number; autoOpenCopilot?: boolean }>).detail;
+      if (!detail?.incident) return;
+      const wakePrompt = buildRecoveryWakePrompt(detail.incident, detail.attempt || 1);
+      if (detail.autoOpenCopilot) {
+        setIsOpen(true);
+        setIsMinimized(false);
+      }
+      setPendingRecoveryPrompt(wakePrompt);
+    };
+    window.addEventListener('quanta:recovery-wake', onRecoveryWake);
+    return () => window.removeEventListener('quanta:recovery-wake', onRecoveryWake);
+  }, []);
+
+  useEffect(() => {
+    if (!pendingRecoveryPrompt || isLoading) return;
+    const prompt = pendingRecoveryPrompt;
+    setPendingRecoveryPrompt(null);
+    void handleSendMessage(processStructuredOrFallbackActions, prompt);
+  }, [pendingRecoveryPrompt, isLoading, handleSendMessage, processStructuredOrFallbackActions]);
 
   useEffect(() => {
     if (!isOpen || isMinimized) return;

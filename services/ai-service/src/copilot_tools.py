@@ -30,6 +30,9 @@ READ_TOOLS = {
     "list_forum_posts",
     "inspect_saved_exam",
     "lookup_ui_addresses",
+    "search_chat_history",
+    "save_user_memory",
+    "forget_user_memory",
     "get_platform_metrics",
     "search_web",
 }
@@ -66,6 +69,9 @@ TOOL_STATUS_LABELS: Dict[str, str] = {
     "list_forum_posts": "Đang tra cứu danh sách bài viết Diễn đàn...",
     "inspect_saved_exam": "Đang đọc chi tiết câu hỏi trong đề thi đã lưu...",
     "lookup_ui_addresses": "Đang tra cứu vị trí nút & phần tử trên bản đồ hệ thống...",
+    "search_chat_history": "Đang tra cứu lại lịch sử trò chuyện cũ trong trí nhớ...",
+    "save_user_memory": "Đang lưu ghi nhớ dài hạn vào hồ sơ giảng viên...",
+    "forget_user_memory": "Đang cập nhật lại trí nhớ theo yêu cầu...",
     "get_platform_metrics": "Quản gia đang tra cứu số liệu thống kê hệ thống...",
     "search_web": "Đang tra cứu thông tin thực tế trên Internet...",
     "execute_virtual_hands": "Quanta Bàn tay ảo đang điều khiển giao diện...",
@@ -357,6 +363,42 @@ def get_copilot_tool_declarations() -> genai.protos.Tool:
             }),
         ),
         FuncDecl(
+            name="search_chat_history",
+            description=(
+                "TRA CỨU TRÍ NHỚ LỊCH SỬ TRÒ CHUYỆN (Long-term Chat Recall): "
+                "Tìm lại các tin nhắn, bài viết, câu hỏi, tên nhóm hoặc sự kiện từ những phiên trò chuyện cũ vượt quá cửa sổ 12 tin gần nhất."
+            ),
+            parameters=_obj({
+                "query": _s("Từ khóa nội dung cần tìm lại (để trống để xem các tin cũ gần nhất)"),
+                "limit": _i("Số lượng tin nhắn khớp tối đa trả về (mặc định 8, tối đa 20)"),
+            }),
+        ),
+        FuncDecl(
+            name="save_user_memory",
+            description=(
+                "GHI NHỚ DÀI HẠN CHO GIẢNG VIÊN (Long-term Academic Memory Writer): "
+                "Chủ động gọi công cụ này ngay khi giảng viên chia sẻ thói quen ra đề, môn giảng dạy, quy ước cá nhân, "
+                "hoặc bảo 'nhớ giúp anh/thầy...'. Hỗ trợ cả tiếng Việt và tiếng Anh."
+            ),
+            parameters=_obj({
+                "note": _s("Quy ước / ghi chú dài hạn ngắn gọn, rõ nghĩa để Quanta ghi nhớ cho các phiên sau"),
+                "subject": _s("Tên môn học / chuyên ngành giảng viên đang dạy (tùy chọn)"),
+                "pedagogical_style": _s("Phong cách sư phạm / trình bày ưu tiên (tùy chọn)"),
+                "preferred_difficulty": _s("Mức độ khó mặc định ưu tiên (tùy chọn: 'Dễ', 'Trung bình', 'Khó'...)"),
+            }),
+        ),
+        FuncDecl(
+            name="forget_user_memory",
+            description=(
+                "XÓA / QUÊN GHI NHỚ CŨ (Long-term Memory Pruner): "
+                "Gọi công cụ này khi giảng viên yêu cầu quên, bỏ hoặc thay đổi một quy ước/ghi chú dài hạn đã lưu trước đó."
+            ),
+            parameters=_obj({
+                "query": _s("Từ khóa của ghi chú hoặc môn học cần xóa khỏi trí nhớ"),
+                "reset_style": _b("Đặt true nếu giảng viên muốn xóa phong cách sư phạm / Bloom mặc định"),
+            }),
+        ),
+        FuncDecl(
             name="search_web",
             description=(
                 "TRA CỨU INTERNET / THÔNG TIN BÊN NGOÀI (External Web Search): "
@@ -424,7 +466,7 @@ def get_copilot_tool_declarations() -> genai.protos.Tool:
                         "itemId": _s("ID dữ liệu bản thể (data-doc-id / data-exam-id / data-group-id / data-post-id / data-question-id) cho `select_item`"),
                         "waitScreen": _s("Mã màn hình cần đợi xuất hiện cho `wait_for` (vd: 'review' sau khi bấm Sinh đề)"),
                         "waitZone": _s("Mã zone cần đợi mở cho `wait_for` (vd: 'textbook.inspect_modal')"),
-                        "timeoutMs": _i("Thời gian chờ tối đa bằng mili-giây cho `wait_for` (mặc định 30000, tối đa 120000)"),
+                        "timeoutMs": _i("Thời gian chờ tối đa (ms) cho `wait_for`. Mặc định 0 (chạy thông minh không giới hạn thời gian miễn hệ thống/mạng vẫn đang xử lý, và tự thức dậy ngay nếu có lỗi hoặc bị treo)"),
                         "text": _s("Nội dung văn bản cần điền"),
                         "message": _s("Nội dung tin nhắn Q-Group (cho send_qgroup_message) hoặc lời nhắn làm quen (cho send_friend_request)"),
                         "targetId": _s("ID phòng Q-Group hoặc ID đối tượng (lấy từ danh sách thực tế nếu có)"),

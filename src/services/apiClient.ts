@@ -6,6 +6,8 @@
  * - Đồng bộ phiên đăng nhập đa vai trò (Lecturer, Head of Department, Admin)
  */
 
+import { classifyEndpointIncidentSource, quantaRecoveryBus } from './quantaRecoveryBus';
+
 export interface TokenPayload {
   access_token: string;
   refresh_token?: string;
@@ -317,7 +319,17 @@ class ApiClient {
     let res: Response;
     try {
       res = await fetch(input, modifiedInit);
-    } catch (networkError) {
+    } catch (networkError: any) {
+      const cleanEp = urlStr.split('?')[0];
+      const incSource = classifyEndpointIncidentSource(cleanEp);
+      if (incSource && networkError?.name !== 'AbortError') {
+        quantaRecoveryBus.reportIncident({
+          source: incSource,
+          operationLabel: `Kết nối tới ${cleanEp}`,
+          endpoint: cleanEp,
+          errorMessage: networkError?.message || 'Lỗi kết nối mạng tới máy chủ.',
+        });
+      }
       throw networkError;
     } finally {
       if (!isCopilotChatStream) {
@@ -374,6 +386,30 @@ class ApiClient {
         if (!hasSavedUser) {
           this.notifyAuthRevoked();
         }
+      }
+    }
+
+    if (res.status >= 400 && res.status !== 401 && !isAuthEndpoint) {
+      const cleanEp = urlStr.split('?')[0];
+      const incSource = classifyEndpointIncidentSource(cleanEp);
+      if (incSource) {
+        let detailMsg = `${res.status} ${res.statusText || ''}`.trim();
+        try {
+          const clonedErr = res.clone();
+          const errJson = await clonedErr.json();
+          if (errJson?.detail) {
+            detailMsg = typeof errJson.detail === 'string' ? errJson.detail : JSON.stringify(errJson.detail);
+          } else if (errJson?.message) {
+            detailMsg = String(errJson.message);
+          }
+        } catch {}
+        quantaRecoveryBus.reportIncident({
+          source: incSource,
+          operationLabel: `Tác vụ ${cleanEp}`,
+          endpoint: cleanEp,
+          httpStatus: res.status,
+          errorMessage: detailMsg,
+        });
       }
     }
 

@@ -555,11 +555,14 @@ export class QuantaTreeRunner {
     selector?: string;
     text?: string;
     timeoutMs?: number;
+    stallTimeoutMs?: number;
     onStatus?: TreeExecOptions['onStatus'];
-  }): Promise<{ ok: boolean; error?: string }> {
-    const timeoutMs = Math.min(120000, Math.max(1000, Number(opts.timeoutMs) || 30000));
+  }): Promise<{ ok: boolean; error?: string; incidentTriggered?: boolean }> {
+    const rawTimeout = Number(opts.timeoutMs);
+    // 0 = chạy thoải mái chừng nào hệ thống/DOM còn tiến triển; chỉ dừng nếu lỗi hoặc đứng hình thực sự
+    const timeoutMs = Number.isFinite(rawTimeout) && rawTimeout > 0 ? Math.max(1000, rawTimeout) : 0;
     const waitLabel = opts.text || opts.selector || opts.waitZone || opts.waitScreen || 'Trạng thái giao diện';
-    const { element, reason } = await QuantaNetworkMonitor.waitForCondition(
+    const { element, reason, incidentTriggered } = await QuantaNetworkMonitor.waitForCondition(
       () => {
         if (opts.waitScreen) {
           const snapScreen = quantaUIDispatcher.getSnapshot()?.global?.currentScreen;
@@ -584,11 +587,21 @@ export class QuantaTreeRunner {
         }
         return document.body || document.documentElement;
       },
-      { timeoutMs, label: waitLabel, onStatus: opts.onStatus }
+      {
+        timeoutMs,
+        stallTimeoutMs: opts.stallTimeoutMs ?? 90000,
+        abortOnIncident: true,
+        label: waitLabel,
+        onStatus: opts.onStatus,
+      }
     );
 
     if (!element) {
-      return { ok: false, error: reason || `Hết thời gian chờ "${waitLabel}".` };
+      return {
+        ok: false,
+        error: reason || `Hết thời gian chờ "${waitLabel}".`,
+        incidentTriggered,
+      };
     }
     return { ok: true };
   }

@@ -1416,7 +1416,101 @@ class TestQuantaCopilotE2E(unittest.TestCase):
             for prim in ("set_value", "select_item", "wait_for"):
                 self.assertIn(prim, action_desc)
             timeout_desc = vh_decl.parameters.properties["payload"].properties["timeoutMs"].description
-            self.assertIn("120000", timeout_desc)
+            self.assertIn("Mặc định 0", timeout_desc)
+
+    def test_26_long_term_memory_3_layers_and_recovery_prompt(self):
+        """Verify 3-layer Long-Term Memory tools (save/forget/search_history + rolling summary) and semi-supervised recovery prompt."""
+        import asyncio
+        import sqlite3
+        from src.copilot_tools import READ_TOOLS
+        from src.copilot_tool_executor import execute_copilot_tool
+        from src.copilot_agent import _build_agent_system_instruction, _sanitize_agent_history
+
+        self.assertIn("search_chat_history", READ_TOOLS)
+        self.assertIn("save_user_memory", READ_TOOLS)
+        self.assertIn("forget_user_memory", READ_TOOLS)
+
+        uid = "e2e-memory-v2-user"
+        ctx = {"currentScreen": "generate", "userId": uid}
+
+        # 1. Layer 3: Active save_user_memory
+        save_res = asyncio.run(
+            execute_copilot_tool(
+                "save_user_memory",
+                {
+                    "note": "Môn Giải tích luôn ưu tiên câu hỏi có ứng dụng thực tế và không dùng câu quá đánh đố",
+                    "subject": "Giải tích 2",
+                    "pedagogical_style": "Chặt chẽ, có ví dụ minh họa",
+                    "preferred_difficulty": "Trung bình - Khá",
+                },
+                ctx,
+                "nhớ giúp anh quy ước ra đề Giải tích",
+            )
+        )
+        self.assertEqual(save_res["result"]["status"], "saved")
+
+        # 2. Layer 2: search_chat_history retrieves older stored message cleanly
+        conn = sqlite3.connect("services/ai-service/data/ai.db")
+        try:
+            conn.execute("DELETE FROM copilot_messages WHERE user_id = ?", (uid,))
+            conn.execute(
+                "INSERT INTO copilot_messages (id, user_id, role, content, screen, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    "mem-msg-1",
+                    uid,
+                    "user",
+                    "Tuần trước chúng ta bàn về đề thi Giải tích 2 mã đề 204 với câu tích phân bội ba",
+                    "bank",
+                    "2026-11-20 08:30:00",
+                ),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        search_res = asyncio.run(
+            execute_copilot_tool(
+                "search_chat_history",
+                {"query": "mã đề 204 tích phân", "limit": 5},
+                ctx,
+                "tìm lại đoạn chat đề 204",
+            )
+        )
+        self.assertGreaterEqual(search_res["result"]["totalMatched"], 1)
+        self.assertIn("204", search_res["result"]["messages"][0]["content"])
+
+        # 3. Verify _build_agent_system_instruction surfaces conversation_summary, long-term notes, and recovery protocol
+        prompt = _build_agent_system_instruction(
+            ctx,
+            academic_memory={
+                "subject_areas": ["Giải tích 2"],
+                "pedagogical_style": "Chặt chẽ",
+                "preferred_difficulty": "Trung bình - Khá",
+                "custom_notes": ["Luôn ưu tiên ứng dụng thực tế"],
+                "conversation_summary": "- Đã thống nhất dùng giáo trình Giải tích 2 cho đề giữa kỳ",
+            },
+            user_message="tiếp tục",
+            history=[],
+        )
+        self.assertIn("TÓM TẮT MẠCH HỘI THOẠI TRƯỚC ĐÓ", prompt)
+        self.assertIn("Giải tích 2 cho đề giữa kỳ", prompt)
+        self.assertIn("QUANTA_INCIDENT_RECOVERY", prompt)
+        self.assertIn("save_user_memory", prompt)
+
+        # 4. Verify short-term window widened to 12 messages and Layer 3 forget removes note
+        fake_hist = [{"role": "user", "content": f"msg-{i}"} for i in range(15)]
+        self.assertEqual(len(_sanitize_agent_history(fake_hist)), 12)
+
+        forget_res = asyncio.run(
+            execute_copilot_tool(
+                "forget_user_memory",
+                {"query": "đánh đố", "reset_style": True},
+                ctx,
+                "quên ghi chú về câu đánh đố đi",
+            )
+        )
+        self.assertEqual(forget_res["result"]["status"], "updated")
+        self.assertGreaterEqual(forget_res["result"]["removedCount"], 1)
 
 
 if __name__ == "__main__":

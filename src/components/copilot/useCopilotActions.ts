@@ -355,19 +355,6 @@ export function useCopilotActions({
         if (!isLightweightImmediate) {
           isExecutingWorkflowRef.current = true;
         }
-        const waitBudgetMs = virtualHandsActs.reduce((acc, a) => {
-          const d = (a?.data as any) || {};
-          if (d.actionType === 'wait_for') {
-            return acc + Math.min(120000, Math.max(5000, Number(d.payload?.timeoutMs || d.timeoutMs) || 30000));
-          }
-          return acc + 15000;
-        }, 0);
-        const lockTimeoutMs = Math.min(240000, Math.max(20000, waitBudgetMs));
-        const lockTimer = !isLightweightImmediate
-          ? setTimeout(() => {
-              isExecutingWorkflowRef.current = false;
-            }, lockTimeoutMs)
-          : null;
         void executeVirtualHandActions({
           userText,
           replyContent,
@@ -376,7 +363,6 @@ export function useCopilotActions({
           chatHistory: messages,
           onNavigate,
         }).finally(() => {
-          if (lockTimer) clearTimeout(lockTimer);
           if (!isLightweightImmediate) isExecutingWorkflowRef.current = false;
         });
       } else {

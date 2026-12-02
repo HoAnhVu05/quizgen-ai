@@ -32,7 +32,7 @@ export const buildCopilotRequestBody = (params: {
 
   return JSON.stringify({
     message: text,
-    history: messages.slice(-8).map((m) => ({ role: m.role, content: m.content })),
+    history: messages.slice(-12).map((m) => ({ role: m.role, content: m.content })),
     context: {
       currentScreen,
       screenLabel,

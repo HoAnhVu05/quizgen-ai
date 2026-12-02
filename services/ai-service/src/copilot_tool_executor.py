@@ -32,6 +32,11 @@ try:
         validate_virtual_hands_call,
     )
     from .web_search_helper import run_external_web_search
+    from .copilot_memory import (
+        forget_user_memory_tool,
+        save_user_memory_tool,
+        search_chat_history_tool,
+    )
 except ImportError:
     from src.copilot_media import (
         CHAT_EXPORTS_DIR,
@@ -52,6 +57,11 @@ except ImportError:
         validate_virtual_hands_call,
     )
     from src.web_search_helper import run_external_web_search
+    from src.copilot_memory import (
+        forget_user_memory_tool,
+        save_user_memory_tool,
+        search_chat_history_tool,
+    )
 
 SERVICES_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
 DOCS_DB = os.path.join(SERVICES_ROOT, "document-service/data/documents.db")
@@ -553,6 +563,44 @@ async def execute_copilot_tool(
             limit = min(50, max(1, int(args.get("limit") or 30)))
             res_ui = lookup_ui_addresses(query=q, screen=scr, limit=limit)
             return {"result": res_ui, "action": None, "rag_sources": []}
+
+        if name == "search_chat_history":
+            return {
+                "result": search_chat_history_tool(
+                    user_id=effective_user_id or "guest-copilot",
+                    query=str(args.get("query") or ""),
+                    limit=int(args.get("limit") or 8),
+                ),
+                "action": None,
+                "rag_sources": [],
+            }
+
+        if name == "save_user_memory":
+            return {
+                "result": save_user_memory_tool(
+                    user_id=effective_user_id or "guest-copilot",
+                    note=args.get("note"),
+                    subject=args.get("subject"),
+                    pedagogical_style=args.get("pedagogical_style"),
+                    preferred_difficulty=args.get("preferred_difficulty"),
+                    preferred_bloom_ratio=args.get("preferred_bloom_ratio")
+                    if isinstance(args.get("preferred_bloom_ratio"), dict)
+                    else None,
+                ),
+                "action": None,
+                "rag_sources": [],
+            }
+
+        if name == "forget_user_memory":
+            return {
+                "result": forget_user_memory_tool(
+                    user_id=effective_user_id or "guest-copilot",
+                    query=args.get("query"),
+                    reset_style=bool(args.get("reset_style", False)),
+                ),
+                "action": None,
+                "rag_sources": [],
+            }
 
         if name == "inspect_saved_exam":
             exam_id = str(args.get("examId") or args.get("exam_id") or "").strip()

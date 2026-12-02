@@ -88,6 +88,8 @@ class UserAcademicMemoryDB(Base):
     pedagogical_style = Column(Text, nullable=True)
     recent_edits = Column(JSON, nullable=False, default=list)
     custom_notes = Column(JSON, nullable=False, default=list)
+    conversation_summary = Column(Text, nullable=True)
+    summarized_until_count = Column(Integer, default=0)
     interaction_count = Column(Integer, default=0)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 

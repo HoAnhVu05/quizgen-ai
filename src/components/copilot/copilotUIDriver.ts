@@ -11,6 +11,7 @@ import { QuantaLecturerWorkflows } from '../../services/quantaLecturerWorkflows'
 import { QuantaDirectExecutor } from '../../services/quantaDirectExecutor';
 import { QuantaDOMOperator } from '../../services/quantaDOMOperator';
 import { QuantaTreeRunner } from '../../services/quantaTreeRunner';
+import { quantaRecoveryBus } from '../../services/quantaRecoveryBus';
 import { BloomLevel, ScreenId } from '../../types';
 
 interface DriverExecutionParams {
@@ -68,6 +69,7 @@ interface SingleActionContext {
   isVisual: boolean;
   isMultiStep: boolean;
   onProgress?: (label: string) => void;
+  onError?: (err: string) => void;
 }
 
 async function executeSingleVirtualHandAction(
@@ -420,7 +422,10 @@ async function executeSingleVirtualHandAction(
     });
     if (res.ok && waitScreen) onScreenChange(waitScreen);
     steps[0].status = res.ok ? 'done' : 'failed';
-    if (!res.ok && res.error) steps[0].label = res.error;
+    if (!res.ok && res.error) {
+      steps[0].label = res.error;
+      ctx.onError?.(res.error);
+    }
     if (!isMultiStep) dispatchWorkflowUpdate('Bàn tay ảo: Chờ trạng thái giao diện', [...steps]);
     return res.ok;
   }
@@ -453,7 +458,10 @@ async function executeSingleVirtualHandAction(
       },
     });
     steps[0].status = res.ok ? 'done' : 'failed';
-    if (!res.ok && res.error) steps[0].label = res.error;
+    if (!res.ok && res.error) {
+      steps[0].label = res.error;
+      ctx.onError?.(res.error);
+    }
     if (!isMultiStep) dispatchWorkflowUpdate('Bàn tay ảo: Chọn mục dữ liệu', [...steps]);
     return res.ok;
   }
@@ -473,7 +481,10 @@ async function executeSingleVirtualHandAction(
         },
       });
       steps[0].status = res.ok ? 'done' : 'failed';
-      if (!res.ok && res.error) steps[0].label = res.error;
+      if (!res.ok && res.error) {
+        steps[0].label = res.error;
+        ctx.onError?.(res.error);
+      }
       if (!isMultiStep) dispatchWorkflowUpdate('Bàn tay ảo: Thiết lập giá trị', [...steps]);
       return res.ok;
     }
@@ -508,7 +519,10 @@ async function executeSingleVirtualHandAction(
             },
           });
     steps[0].status = treeRes.ok ? 'done' : 'failed';
-    if (!treeRes.ok && treeRes.error) steps[0].label = treeRes.error;
+    if (!treeRes.ok && treeRes.error) {
+      steps[0].label = treeRes.error;
+      ctx.onError?.(treeRes.error);
+    }
     if (!isMultiStep) dispatchWorkflowUpdate('Bàn tay ảo: Thao tác theo Địa chỉ', [...steps]);
     return treeRes.ok;
   }
@@ -542,6 +556,7 @@ export async function executeVirtualHandActions({
   // 0. Xử lý tuần tự toàn bộ chuỗi Structured Actions phát ra từ Backend (execute_virtual_hands 1..N)
   const virtualHandsActs = (structuredActions || []).filter((a) => a && a.type === 'virtual_hands' && a.data);
   if (virtualHandsActs.length > 0) {
+    const taskId = quantaRecoveryBus.beginTask(text);
     let activeScreen: ScreenId = currentScreen;
     const isMulti = virtualHandsActs.length > 1;
     const outerSteps: WorkflowLiveStep[] = virtualHandsActs.map((act, idx) => {
@@ -570,47 +585,81 @@ export async function executeVirtualHandActions({
     }
 
     let failedCount = 0;
-    for (let i = 0; i < virtualHandsActs.length; i++) {
-      if (isMulti) {
-        outerSteps[i].status = 'running';
-        dispatchWorkflowUpdate('Bàn tay ảo: Chuỗi hành động đa bước', [...outerSteps]);
-      }
-
-      const ok = await executeSingleVirtualHandAction(virtualHandsActs[i], {
-        text,
-        replyContent,
-        activeScreen,
-        onScreenChange: (next) => {
-          activeScreen = next;
-        },
-        chatHistory,
-        onNavigate,
-        isVisual,
-        isMultiStep: isMulti,
-        onProgress: isMulti
-          ? (msg) => {
-              outerSteps[i].label = msg;
-              dispatchWorkflowUpdate('Bàn tay ảo: Chuỗi hành động đa bước', [...outerSteps]);
-            }
-          : undefined,
-      });
-
-      if (!ok) failedCount += 1;
-      if (isMulti) {
-        outerSteps[i].status = ok ? 'done' : 'failed';
-        if (ok && i + 1 < outerSteps.length) {
-          outerSteps[i + 1].status = 'running';
+    try {
+      for (let i = 0; i < virtualHandsActs.length; i++) {
+        if (quantaRecoveryBus.isAborted()) {
+          failedCount += 1;
+          break;
         }
-        dispatchWorkflowUpdate('Bàn tay ảo: Chuỗi hành động đa bước', [...outerSteps]);
-      }
+        if (isMulti) {
+          outerSteps[i].status = 'running';
+          dispatchWorkflowUpdate('Bàn tay ảo: Chuỗi hành động đa bước', [...outerSteps]);
+        }
 
-      const actType = (virtualHandsActs[i]?.data as any)?.actionType;
-      if (!ok && actType === 'wait_for') {
-        break;
+        let stepError = '';
+        const ok = await executeSingleVirtualHandAction(virtualHandsActs[i], {
+          text,
+          replyContent,
+          activeScreen,
+          onScreenChange: (next) => {
+            activeScreen = next;
+          },
+          chatHistory,
+          onNavigate,
+          isVisual,
+          isMultiStep: isMulti,
+          onProgress: isMulti
+            ? (msg) => {
+                outerSteps[i].label = msg;
+                dispatchWorkflowUpdate('Bàn tay ảo: Chuỗi hành động đa bước', [...outerSteps]);
+              }
+            : undefined,
+          onError: (err) => {
+            stepError = err;
+          },
+        });
+
+        if (isMulti) {
+          outerSteps[i].status = ok ? 'done' : 'failed';
+          if (ok && i + 1 < outerSteps.length) {
+            outerSteps[i + 1].status = 'running';
+          }
+          dispatchWorkflowUpdate('Bàn tay ảo: Chuỗi hành động đa bước', [...outerSteps]);
+        }
+
+        if (!ok) {
+          failedCount += 1;
+          const actType = (virtualHandsActs[i]?.data as any)?.actionType;
+          const latestInc = quantaRecoveryBus.getLatestIncident();
+          const alreadyReportedApiRecently =
+            actType === 'wait_for' &&
+            latestInc &&
+            (latestInc.source === 'exam_generation' || latestInc.source === 'textbook_upload' || latestInc.source === 'api_error') &&
+            latestInc.timestamp &&
+            Date.now() - latestInc.timestamp < 2500;
+
+          if (!quantaRecoveryBus.isAborted() && !alreadyReportedApiRecently) {
+            quantaRecoveryBus.reportIncident({
+              source: actType === 'wait_for' ? 'wait_for' : 'virtual_hands',
+              operationLabel: outerSteps[i].label,
+              errorMessage:
+                stepError || `Bước "${outerSteps[i].label}" không thực hiện được trên màn hình ${activeScreen}.`,
+              screen: activeScreen,
+              failedStep: outerSteps[i].label,
+              remainingSteps: outerSteps.slice(i + 1).map((s) => s.label),
+              originalGoal: text,
+            });
+          }
+          // Bán theo dõi: dừng chuỗi tại bước lỗi thay vì bấm mù sang các bước sau
+          break;
+        }
+
+        if (i + 1 < virtualHandsActs.length) {
+          await new Promise((r) => setTimeout(r, isVisual ? 300 : 100));
+        }
       }
-      if (i + 1 < virtualHandsActs.length) {
-        await new Promise((r) => setTimeout(r, isVisual ? 300 : 100));
-      }
+    } finally {
+      quantaRecoveryBus.endTask(taskId);
     }
 
     return failedCount === 0;

@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import apiClient, { API_BASE } from '../../services/apiClient';
+import { quantaRecoveryBus } from '../../services/quantaRecoveryBus';
 import { ScreenId, UserProfile, Question } from '../../types';
 import { QuantaAction } from '../QuantaMarkdownRenderer';
 import { ChatAttachment, ChatMessage, DEFAULT_WELCOME_MESSAGE } from './types';
@@ -374,6 +375,7 @@ export function useCopilotChat({
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
     }
+    quantaRecoveryBus.requestAbort();
     isLoadingRef.current = false;
     setIsLoading(false);
     setStreamStatus('');
@@ -388,11 +390,24 @@ export function useCopilotChat({
       const attachmentsToSend = textToSend ? [] : [...pendingAttachments];
       if ((!text && attachmentsToSend.length === 0) || isLoadingRef.current || isLoading) return;
 
+      const isRecoveryWake = text.startsWith('[QUANTA_INCIDENT_RECOVERY]');
+      if (!isRecoveryWake) {
+        quantaRecoveryBus.resetRecoveryAttempts();
+      }
+
+      const displayContent = isRecoveryWake
+        ? (() => {
+            const errMatch = text.match(/• Lý do lỗi:\s*(.+)/);
+            const reason = errMatch ? errMatch[1].trim() : 'Phát hiện sự cố khi thực thi.';
+            return `🛠️ *[Bán theo dõi] Quanta vừa phát hiện sự cố và tự động thức giấc xử lý:* ${reason}`;
+          })()
+        : text || '(Đã gửi tệp đính kèm)';
+
       isLoadingRef.current = true;
       const userMsg: ChatMessage = {
         id: `usr-${Date.now()}`,
         role: 'user',
-        content: text || '(Đã gửi tệp đính kèm)',
+        content: displayContent,
         attachments: attachmentsToSend.length > 0 ? attachmentsToSend : undefined,
         timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
       };
