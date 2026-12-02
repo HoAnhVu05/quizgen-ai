@@ -907,6 +907,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
           handleViewUserDetails={handleViewUserDetails}
           onReloadUsers={loadAllRealData}
           onSwitchToRbac={() => setActiveTab('rbac')}
+          onShowToast={onShowToast}
         />
       )}
 
