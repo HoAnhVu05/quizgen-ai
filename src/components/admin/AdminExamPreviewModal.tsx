@@ -46,6 +46,7 @@ export const AdminExamPreviewModal: React.FC<AdminExamPreviewModalProps> = ({
   const [selectedVariantCode, setSelectedVariantCode] = useState<string>('');
   const [isLoadingDetails, setIsLoadingDetails] = useState(false);
   const [downloadingFormat, setDownloadingFormat] = useState<string | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isOpen || !exam) {
@@ -97,8 +98,9 @@ export const AdminExamPreviewModal: React.FC<AdminExamPreviewModalProps> = ({
       a.click();
       window.URL.revokeObjectURL(url);
       document.body.removeChild(a);
+      setDownloadError(null);
     } catch (err: any) {
-      alert(err.message || 'Lỗi khi tải file đề thi.');
+      setDownloadError(err?.message || 'Lỗi khi tải file đề thi.');
     } finally {
       setDownloadingFormat(null);
     }
@@ -137,6 +139,18 @@ export const AdminExamPreviewModal: React.FC<AdminExamPreviewModalProps> = ({
 
         {/* Modal Body: Scrollable */}
         <div className="p-6 overflow-y-auto space-y-5 flex-1">
+          {downloadError && (
+            <div className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700">
+              <span>{downloadError}</span>
+              <button
+                type="button"
+                onClick={() => setDownloadError(null)}
+                className="text-rose-500 hover:text-rose-700 font-bold"
+              >
+                Đóng
+              </button>
+            </div>
+          )}
           {/* Exam Metadata Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
             <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 space-y-1">

@@ -86,10 +86,11 @@ export const AdminImportUsersModal: React.FC<AdminImportUsersModalProps> = ({
 
   const handleSubmit = async () => {
     if (validRows.length === 0) {
-      alert('Không có dòng dữ liệu hợp lệ nào để nạp.');
+      setParseError('Không có dòng dữ liệu hợp lệ nào để nạp.');
       return;
     }
 
+    setParseError(null);
     setIsSubmitting(true);
     try {
       const payload = {
@@ -112,7 +113,7 @@ export const AdminImportUsersModal: React.FC<AdminImportUsersModalProps> = ({
       setImportResult(res);
       onSuccess();
     } catch (err: any) {
-      alert(`Lỗi nạp danh sách: ${err?.detail || err?.message || 'Không thể kết nối máy chủ.'}`);
+      setParseError(`Lỗi nạp danh sách: ${err?.detail || err?.message || 'Không thể kết nối máy chủ.'}`);
     } finally {
       setIsSubmitting(false);
     }

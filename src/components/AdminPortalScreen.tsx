@@ -225,11 +225,6 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
   const [newRole, setNewRole] = useState<'lecturer' | 'head_of_department' | 'admin'>('lecturer');
   const [newPass, setNewPass] = useState('Admin@123456');
 
-  // 2FA PIN Config State
-  const [currentPin, setCurrentPin] = useState(
-    () => localStorage.getItem('quizgen_admin_2fa_pin') || '246810'
-  );
-  const [newPinDraft, setNewPinDraft] = useState('');
 
   // 9 Microservices Health Monitor State (8000–8008) — Zero Mock: kiểm tra live từ Backend
   const [servicesStatus, setServicesStatus] = useState<MicroserviceStatus[]>([
@@ -827,37 +822,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
     }
   };
 
-  // ─── Cập nhật PIN 2FA ───────────────────────────────────────────────────────
-  const handleUpdate2FAPin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleaned = newPinDraft.replace(/\D/g, '');
-    if (cleaned.length !== 6) {
-      onShowToast('warning', 'Mã PIN không hợp lệ', 'Mã khóa bảo mật 2FA phải gồm đúng 6 chữ số.');
-      return;
-    }
-    try {
-      const res = await apiClient.fetch(`${API_BASE}/admin/security/2fa-pin`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          current_pin: currentPin,
-          new_pin: cleaned,
-        }),
-      });
-      if (res.ok) {
-        localStorage.setItem('quizgen_admin_2fa_pin', cleaned);
-        setCurrentPin(cleaned);
-        setNewPinDraft('');
-        onShowToast(
-          'success',
-          'Đã đổi Mã Bảo Mật 2FA Admin',
-          `Mã PIN xác thực cấp 2 mới (${cleaned}) đã có hiệu lực cho lần đăng nhập tiếp theo.`
-        );
-      }
-    } catch (err: any) {
-      onShowToast('error', 'Lỗi đổi PIN', err.message || 'Không thể cập nhật mã PIN.');
-    }
-  };
+  // ─── Xử lý tìm kiếm người dùng ─────────────────────────────────────────────
 
   const filteredUsers = usersList.filter((u) => {
     const matchSearch =
@@ -947,6 +912,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
         <AdminLibraryTab
           isLoading={isLoading}
           onBackToExams={() => setActiveTab('exams')}
+          onShowToast={onShowToast}
         />
       )}
 

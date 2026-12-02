@@ -17,7 +17,7 @@ import { ExamComplianceData, AdminExamItem } from './adminTypes';
 import { formatVietnameseDateTime } from '../../utils/dateUtils';
 import { AdminExamPreviewModal } from './AdminExamPreviewModal';
 import { AdminModerationPanel } from './AdminModerationPanel';
-import { DonutChartCard, HorizontalBarChartCard, VerticalBarChartCard } from './AdminMiniCharts';
+import { AreaTrendChartCard, LollipopChartCard, RadarBloomCard } from './AdminMiniCharts';
 import { apiClient } from '../../services/apiClient';
 
 const API_BASE = '/api/v1';
@@ -78,7 +78,7 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
       window.URL.revokeObjectURL(url);
       document.body.removeChild(a);
     } catch (err: any) {
-      alert(err.message || 'Lỗi khi tải file đề thi.');
+      onShowToast?.('error', 'Không thể tải đề thi', err?.message || 'Lỗi khi tải file đề thi.');
     } finally {
       setDownloadingExamId(null);
     }
@@ -144,122 +144,60 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
       ) : (
         <>
 
-      {/* KPI Cards: Bloom Distribution & Packaging */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {/* Bloom Distribution */}
-        <div className="p-5 rounded-2xl bg-white border border-slate-200 space-y-2 shadow-xs">
-          <span className="text-xs font-bold text-slate-700 block border-b border-slate-100 pb-2">
-            Phân Phối Ma Trận Bloom Thực Tế ({complianceData?.totalQuestionsAudited ?? totalQuestions} Câu hỏi)
-          </span>
-          <div className="space-y-1.5 text-xs text-slate-600 pt-1">
-            <div className="flex justify-between">
-              <span>Nhận biết (L1):</span>
-              <span className="font-bold text-sky-600">
-                {complianceData?.bloomDistribution?.remember ?? 0}%
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span>Thông hiểu (L2):</span>
-              <span className="font-bold text-emerald-600">
-                {complianceData?.bloomDistribution?.understand ?? 0}%
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span>Vận dụng (L3):</span>
-              <span className="font-bold text-amber-600">
-                {complianceData?.bloomDistribution?.apply ?? 0}%
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span>Phân tích (L4):</span>
-              <span className="font-bold text-[#da1c2d]">
-                {complianceData?.bloomDistribution?.analyze ?? 0}%
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Packaging Standards */}
-        <div className="p-5 rounded-2xl bg-white border border-slate-200 space-y-2 shadow-xs">
-          <span className="text-xs font-bold text-slate-700 block border-b border-slate-100 pb-2">
-            Định Dạng Đóng Gói Khảo Thí Chuẩn
-          </span>
-          <div className="space-y-1.5 text-xs text-slate-600 pt-1">
-            <div className="flex items-center gap-1.5">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-              <span>DOCX Đề thi &amp; Bảng đáp án hoán vị</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-              <span>PDF Phiếu trả lời trắc nghiệm OMR (50 câu)</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Gói QTI 2.1 tích hợp LMS Canvas/Moodle</span>
-            </div>
-          </div>
-        </div>
-
-        {/* UTH Examination Policy */}
-        <div className="p-5 rounded-2xl bg-white border border-slate-200 space-y-2 shadow-xs">
-          <span className="text-xs font-bold text-slate-700 block border-b border-slate-100 pb-2 flex items-center gap-1.5">
-            <GraduationCap className="w-4 h-4 text-[#008689]" />
-            <span>Chính Sách Khảo Thí UTH</span>
-          </span>
-          <p className="text-xs text-slate-500 leading-relaxed pt-1">
-            Mọi đề thi đều phải trải qua kiểm định trích dẫn RAG từ giáo trình và được Trưởng bộ môn phê duyệt trước khi được in ấn khảo thí.
-          </p>
-        </div>
-      </div>
-
-      {/* Real-Data Exam & Bloom Visual Charts */}
+      {/* Diverse Real-Data Exam & Bloom Visual Charts (Radar + Lollipop + Area Trend) */}
       {(() => {
         const exams = complianceData?.recentApprovals || [];
         const byCourse: Record<string, number> = {};
+        const byDate: Record<string, { exams: number; variants: number }> = {};
         for (const ex of exams) {
           const name = ex.courseName || 'Chưa phân môn';
           byCourse[name] = (byCourse[name] || 0) + 1;
+          const dKey = String(ex.createdAt || '').slice(0, 10);
+          if (dKey) {
+            if (!byDate[dKey]) byDate[dKey] = { exams: 0, variants: 0 };
+            byDate[dKey].exams += 1;
+            byDate[dKey].variants += ex.variantsCount || 0;
+          }
         }
         const palette = ['#008689', '#6366f1', '#f59e0b', '#10b981', '#ec4899', '#0ea5e9'];
-        const courseBars = Object.entries(byCourse)
-          .slice(0, 6)
+        const courseLollipops = Object.entries(byCourse)
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 5)
           .map(([label, value], i) => ({
-            label: label.length > 14 ? `${label.slice(0, 14)}…` : label,
+            label,
             value,
             color: palette[i % palette.length],
           }));
-        const variantBars = exams.slice(0, 5).map((ex, i) => ({
-          id: ex.examId,
-          label: ex.title || ex.courseName || ex.examId,
-          sublabel: ex.questionCount ? `(${ex.questionCount} câu)` : undefined,
-          value: ex.variantsCount || 0,
-          color: palette[i % palette.length],
-        }));
+        const trendPoints = Object.keys(byDate)
+          .sort()
+          .slice(-10)
+          .map((d) => ({
+            label: d.slice(5),
+            value: byDate[d].exams,
+            secondaryValue: byDate[d].variants,
+          }));
         return (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            <DonutChartCard
-              title="Cơ Cấu 4 Cấp Độ Bloom"
-              subtitle="Tỷ lệ câu hỏi thực tế trong ngân hàng đề"
-              centerLabel="Bloom"
-              centerValue="100%"
-              data={[
-                { label: 'Nhận biết (L1)', value: complianceData?.bloomDistribution?.remember ?? 0, color: '#008689' },
-                { label: 'Thông hiểu (L2)', value: complianceData?.bloomDistribution?.understand ?? 0, color: '#10b981' },
-                { label: 'Vận dụng (L3)', value: complianceData?.bloomDistribution?.apply ?? 0, color: '#f59e0b' },
-                { label: 'Phân tích (L4)', value: complianceData?.bloomDistribution?.analyze ?? 0, color: '#da1c2d' },
-              ]}
-              valueFormatter={(v) => `${v}%`}
+            <RadarBloomCard
+              title="Ma Trận Radar 4 Cấp Độ Bloom"
+              subtitle={`Phân phối thực tế (${complianceData?.totalQuestionsAudited ?? totalQuestions} câu hỏi)`}
+              remember={complianceData?.bloomDistribution?.remember ?? 0}
+              understand={complianceData?.bloomDistribution?.understand ?? 0}
+              apply={complianceData?.bloomDistribution?.apply ?? 0}
+              analyze={complianceData?.bloomDistribution?.analyze ?? 0}
             />
-            <VerticalBarChartCard
-              title="Số Bộ Đề Theo Môn Học"
+            <LollipopChartCard
+              title="Bộ Đề Theo Môn Học"
               subtitle="Thống kê thực tế từ exam.db"
-              data={courseBars}
+              data={courseLollipops}
+              valueFormatter={(v) => `${v} bộ đề`}
             />
-            <HorizontalBarChartCard
-              title="Số Mã Đề Hoán Vị Gần Nhất"
-              subtitle="Số lượng mã đề đã sinh trên mỗi đợt thi"
-              data={variantBars}
-              valueFormatter={(v) => `${v} mã đề`}
+            <AreaTrendChartCard
+              title="Tiến Độ Sinh Đề & Mã Đề"
+              subtitle="Số bộ đề và mã đề hoán vị theo ngày"
+              primaryLabel="Bộ đề"
+              secondaryLabel="Mã đề"
+              points={trendPoints}
             />
           </div>
         );

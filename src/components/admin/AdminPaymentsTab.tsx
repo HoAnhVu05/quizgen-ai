@@ -19,7 +19,7 @@ import { formatVietnameseDateTime } from '../../utils/dateUtils';
 import { AdminRejectOrderModal } from './AdminRejectOrderModal';
 import { AdminRevenueBreakdown } from './AdminRevenueBreakdown';
 import { AdminFinancePowerPanel } from './AdminFinancePowerPanel';
-import { DonutChartCard, VerticalBarChartCard } from './AdminMiniCharts';
+import { AreaTrendChartCard, SemiGaugeCard, StackedSegmentBarCard } from './AdminMiniCharts';
 
 export interface AdminPaymentsTabProps {
   paymentData: PaymentOverviewData | null;
@@ -78,98 +78,27 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
             </div>
           </div>
 
-          {/* 4 Financial KPI Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-2">
-              <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-                <span>Tổng Doanh Thu Hệ Thống</span>
-                <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
-                  <TrendingUp className="w-4 h-4" />
-                </div>
-              </div>
-              <div className="text-2xl font-black text-emerald-600 tracking-tight">
-                {(paymentData?.kpis?.totalRevenueVnd || 0).toLocaleString('vi-VN')} <span className="text-xs font-bold text-slate-500">VNĐ</span>
-              </div>
-              <p className="text-[11px] text-slate-400">
-                Từ {(paymentData?.kpis?.completedOrders || 0)} giao dịch chuyển khoản thành công
-              </p>
-            </div>
-
-            <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-2">
-              <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-                <span>Đơn Hàng Hoàn Thành</span>
-                <div className="w-8 h-8 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center font-bold">
-                  <CheckCircle2 className="w-4 h-4" />
-                </div>
-              </div>
-              <div className="text-2xl font-black text-slate-900 tracking-tight">
-                {paymentData?.kpis?.completedOrders || 0} <span className="text-sm font-semibold text-slate-400">/ {paymentData?.kpis?.totalOrders || 0} đơn</span>
-              </div>
-              <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
-                <div
-                  className="bg-sky-500 h-full rounded-full transition-all duration-500"
-                  style={{
-                    width: `${
-                      paymentData?.kpis?.totalOrders
-                        ? Math.round(((paymentData.kpis.completedOrders || 0) / paymentData.kpis.totalOrders) * 100)
-                        : 0
-                    }%`,
-                  }}
-                />
-              </div>
-            </div>
-
-            <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-2">
-              <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-                <span>Thuê Bao PRO Đang Hoạt Động</span>
-                <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold">
-                  <Crown className="w-4 h-4" />
-                </div>
-              </div>
-              <div className="text-2xl font-black text-amber-600 tracking-tight">
-                {paymentData?.kpis?.activeSubscribers || 0} <span className="text-xs font-bold text-slate-500">tài khoản</span>
-              </div>
-              <p className="text-[11px] text-slate-400">
-                Đã mở khóa không giới hạn dung lượng giáo trình môn học
-              </p>
-            </div>
-
-            <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-2">
-              <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-                <span>Đơn Chờ Thanh Toán</span>
-                <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center font-bold">
-                  <Clock className="w-4 h-4" />
-                </div>
-              </div>
-              <div className="text-2xl font-black text-purple-600 tracking-tight">
-                {paymentData?.kpis?.pendingOrders || 0} <span className="text-xs font-bold text-slate-500">đang đợi quét QR</span>
-              </div>
-              <p className="text-[11px] text-slate-400">
-                Thời hạn 15 phút mỗi mã VietQR
-              </p>
-            </div>
-          </div>
-
-          {/* Real-Data Payment & Subscription Analytics Charts */}
+          {/* Diverse Real-Data Payment & Subscription Analytics Charts (Gauge + Area Trend + Stacked Segment) */}
           {(() => {
             const orders = paymentData?.orders || [];
             const revByPlan: Record<string, number> = {};
-            const cntByPlan: Record<string, number> = {};
+            const byDay: Record<string, { total: number; paid: number }> = {};
             let paidCnt = 0;
-            let pendingCnt = 0;
-            let otherCnt = 0;
             for (const o of orders) {
               const code = o.plan_code || 'OTHER';
-              cntByPlan[code] = (cntByPlan[code] || 0) + 1;
+              const d = String(o.created_at || '').slice(0, 10);
+              if (d) {
+                if (!byDay[d]) byDay[d] = { total: 0, paid: 0 };
+                byDay[d].total += 1;
+              }
               if (o.status === 'COMPLETED') {
                 paidCnt += 1;
                 revByPlan[code] = (revByPlan[code] || 0) + (o.amount_vnd || 0);
-              } else if (o.status === 'PENDING') {
-                pendingCnt += 1;
-              } else {
-                otherCnt += 1;
+                if (d) byDay[d].paid += 1;
               }
             }
+            const totalOrders = paymentData?.kpis?.totalOrders || orders.length;
+            const convPct = totalOrders > 0 ? Math.round((paidCnt / totalOrders) * 100) : 0;
             const planColors: Record<string, string> = {
               PRO_MONTH: '#008689',
               PRO_YEAR: '#f59e0b',
@@ -181,34 +110,42 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
               value: v,
               color: planColors[k] || '#0ea5e9',
             }));
-            const countBars = Object.entries(cntByPlan).map(([k, v]) => ({
-              label: k,
-              value: v,
-              color: planColors[k] || '#0ea5e9',
-            }));
+            const orderTrend = Object.keys(byDay)
+              .sort()
+              .slice(-10)
+              .map((d) => ({
+                label: d.slice(5),
+                value: byDay[d].total,
+                secondaryValue: byDay[d].paid,
+              }));
             return (
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                <DonutChartCard
-                  title="Doanh Thu Thực Theo Gói"
-                  subtitle="Tổng VNĐ các đơn đã thanh toán trong payment.db"
-                  centerLabel="VNĐ"
-                  data={revSlices}
-                  valueFormatter={(v) => `${v.toLocaleString('vi-VN')}đ`}
-                />
-                <DonutChartCard
-                  title="Tỷ Lệ Trạng Thái Đơn Hàng"
-                  subtitle="Thống kê trực tiếp từ danh sách đơn VietQR"
-                  centerLabel="Đơn hàng"
-                  data={[
-                    { label: 'Đã thanh toán', value: paidCnt, color: '#10b981' },
-                    { label: 'Chờ duyệt', value: pendingCnt, color: '#f59e0b' },
-                    { label: 'Hủy / Hết hạn', value: otherCnt, color: '#94a3b8' },
+                <SemiGaugeCard
+                  title="Hiệu Suất Thanh Toán VietQR"
+                  subtitle="Tỷ lệ hoàn thành đơn & tổng doanh thu thực tế"
+                  percent={convPct}
+                  displayValue={`${(paymentData?.kpis?.totalRevenueVnd || 0).toLocaleString('vi-VN')}đ`}
+                  displaySub={`Hoàn tất ${paidCnt}/${totalOrders} đơn (${convPct}%)`}
+                  color="#10b981"
+                  footerStats={[
+                    { label: 'Thuê bao PRO', value: `${paymentData?.kpis?.activeSubscribers || 0} TK`, tone: 'text-amber-600' },
+                    { label: 'Chờ duyệt QR', value: `${paymentData?.kpis?.pendingOrders || 0} đơn`, tone: 'text-purple-600' },
                   ]}
                 />
-                <VerticalBarChartCard
-                  title="Số Lượng Đơn Theo Gói"
-                  subtitle="Tổng số đơn phát sinh theo từng gói cước"
-                  data={countBars}
+                <AreaTrendChartCard
+                  title="Xu Hướng Giao Dịch Theo Ngày"
+                  subtitle="Tổng đơn phát sinh vs đơn thanh toán thành công"
+                  primaryLabel="Tổng đơn"
+                  secondaryLabel="Đã thanh toán"
+                  color="#008689"
+                  secondaryColor="#10b981"
+                  points={orderTrend}
+                />
+                <StackedSegmentBarCard
+                  title="Cơ Cấu Doanh Thu Theo Gói"
+                  subtitle="Phân bổ tỷ trọng doanh thu thực tế (payment.db)"
+                  data={revSlices}
+                  valueFormatter={(v) => `${v.toLocaleString('vi-VN')}đ`}
                 />
               </div>
             );

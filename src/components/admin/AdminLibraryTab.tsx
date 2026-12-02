@@ -20,15 +20,18 @@ import { TextbookFile } from '../../types';
 import apiClient from '../../services/apiClient';
 import { formatVietnameseDateTime } from '../../utils/dateUtils';
 import { InspectChunksModal } from '../textbook/InspectChunksModal';
+import { DonutChartCard, LollipopChartCard } from './AdminMiniCharts';
 
 export interface AdminLibraryTabProps {
   isLoading?: boolean;
   onBackToExams?: () => void;
+  onShowToast?: (type: 'success' | 'error' | 'warning' | 'info', title: string, message: string) => void;
 }
 
 export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
   isLoading,
   onBackToExams,
+  onShowToast,
 }) => {
   const [documents, setDocuments] = useState<TextbookFile[]>([]);
   const [loading, setLoading] = useState(false);
@@ -60,6 +63,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
 
   // Edit Metadata state
   const [editingDoc, setEditingDoc] = useState<TextbookFile | null>(null);
+  const [confirmDeleteDoc, setConfirmDeleteDoc] = useState<TextbookFile | null>(null);
   const [editName, setEditName] = useState('');
   const [editAuthor, setEditAuthor] = useState('');
   const [editIsShared, setEditIsShared] = useState(false);
@@ -116,32 +120,27 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
         )
       );
       setEditingDoc(null);
+      onShowToast?.('success', 'Đã cập nhật giáo trình', `Đã lưu thay đổi cho "${editName.trim()}".`);
     } catch (err: any) {
-      alert(`Lỗi cập nhật: ${err?.message || 'Không thể lưu thông tin.'}`);
+      onShowToast?.('error', 'Lỗi cập nhật giáo trình', err?.message || 'Không thể lưu thông tin.');
     } finally {
       setIsSavingEdit(false);
     }
   };
 
   const handleDelete = async (doc: TextbookFile) => {
-    if (
-      !window.confirm(
-        `Xác nhận XÓA HOÀN TOÀN giáo trình "${doc.name}"?\nThao tác này sẽ dọn sạch tệp vật lý, dữ liệu và toàn bộ vector ChromaDB trong RAG!`
-      )
-    ) {
-      return;
-    }
-
     setDeletingId(doc.id);
     try {
       const res = await apiClient.fetch(`/api/v1/documents/${doc.id}`, { method: 'DELETE' });
       if (res.ok) {
         setDocuments((prev) => prev.filter((d) => d.id !== doc.id));
+        setConfirmDeleteDoc(null);
+        onShowToast?.('success', 'Đã xóa giáo trình', `Đã xóa "${doc.name}" cùng dữ liệu RAG liên quan.`);
       } else {
-        alert('Không thể xóa tài liệu trên máy chủ.');
+        onShowToast?.('error', 'Không thể xóa tài liệu', 'Máy chủ không thể xóa giáo trình này.');
       }
     } catch (err: any) {
-      alert(`Lỗi khi xóa tài liệu: ${err?.message || 'Lỗi kết nối'}`);
+      onShowToast?.('error', 'Lỗi khi xóa tài liệu', err?.message || 'Lỗi kết nối máy chủ.');
     } finally {
       setDeletingId(null);
     }
@@ -200,6 +199,30 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
             <span>Làm mới danh sách</span>
           </button>
         </div>
+      </div>
+
+      {/* Diverse Real-Data Library Charts (Donut Scope/Status + Lollipop Pages) */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <DonutChartCard
+          title="Phân Bổ Phạm Vi Lưu Trữ Giáo Trình"
+          subtitle="Số liệu thực tế từ documents.db"
+          centerLabel="Giáo trình"
+          data={[
+            { label: 'Kho Dùng Chung (Public)', value: totalShared, color: '#10b981' },
+            { label: 'Kho Riêng Tư (Private)', value: totalPrivate, color: '#008689' },
+          ]}
+        />
+        <LollipopChartCard
+          title="Quy Mô Trang Giáo Trình"
+          subtitle="Tổng số trang đã phân tích của từng tài liệu"
+          data={documents.slice(0, 6).map((d, i) => ({
+            id: d.id,
+            label: d.name,
+            value: d.totalPages || 0,
+            color: ['#008689', '#6366f1', '#f59e0b', '#10b981', '#ec4899', '#0ea5e9'][i % 6],
+          }))}
+          valueFormatter={(v) => `${v} trang`}
+        />
       </div>
 
       {/* KPI Cards Mini */}
@@ -379,7 +402,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
 
                         {/* Xóa hoàn toàn */}
                         <button
-                          onClick={() => handleDelete(doc)}
+                          onClick={() => setConfirmDeleteDoc(doc)}
                           disabled={deletingId === doc.id}
                           title="Xóa vĩnh viễn khỏi CSDL và RAG ChromaDB"
                           className="p-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 hover:text-[#da1c2d] text-slate-500 transition-colors disabled:opacity-50"
@@ -467,6 +490,55 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Confirm Delete Document Modal */}
+      {confirmDeleteDoc && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full overflow-hidden">
+            <div className="px-6 py-4 bg-rose-50 border-b border-rose-100 flex items-center justify-between">
+              <div className="flex items-center gap-2 text-rose-800 font-bold text-sm">
+                <Trash2 className="w-4 h-4 text-rose-600" />
+                <span>Xác nhận xóa giáo trình</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteDoc(null)}
+                disabled={deletingId === confirmDeleteDoc.id}
+                className="p-1 text-slate-400 hover:text-slate-600 rounded-lg"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-6 space-y-2 text-xs text-slate-600">
+              <p>
+                Bạn có chắc chắn muốn xóa hoàn toàn giáo trình{' '}
+                <strong className="text-slate-900">"{confirmDeleteDoc.name}"</strong>?
+              </p>
+              <p className="text-rose-600">
+                Thao tác này sẽ dọn sạch tệp vật lý, siêu dữ liệu và toàn bộ vector ChromaDB trong RAG và không thể hoàn tác.
+              </p>
+            </div>
+            <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteDoc(null)}
+                disabled={deletingId === confirmDeleteDoc.id}
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDelete(confirmDeleteDoc)}
+                disabled={deletingId === confirmDeleteDoc.id}
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-xs disabled:opacity-50"
+              >
+                {deletingId === confirmDeleteDoc.id ? 'Đang xóa...' : 'Xóa vĩnh viễn'}
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -15,7 +15,7 @@ import {
 import { UserProfile } from '../../types';
 import { apiClient, API_BASE } from '../../services/apiClient';
 import { ImageLightboxModal } from '../ImageLightboxModal';
-import { DonutChartCard, HorizontalBarChartCard, VerticalBarChartCard } from './AdminMiniCharts';
+import { LollipopChartCard, SemiGaugeCard, StackedSegmentBarCard } from './AdminMiniCharts';
 
 export interface AdminSupportTabProps {
   currentUser: UserProfile | null;
@@ -304,117 +304,29 @@ export const AdminSupportTab: React.FC<AdminSupportTabProps> = ({
         </div>
       </div>
 
-      {/* Metrics Ribbon */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
-        <div className="p-4 bg-white border border-slate-200/90 rounded-2xl shadow-2xs">
-          <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Tổng số phiếu</div>
-          <div className="text-2xl font-black text-slate-900 mt-1">
-            {adminSupportMetrics?.total_tickets ?? adminSupportTickets.length}
-          </div>
-          <div className="text-[10px] text-slate-400 mt-0.5 font-medium">Toàn hệ thống</div>
-        </div>
-        <div className="p-4 bg-white border border-amber-200/80 rounded-2xl shadow-2xs bg-amber-50/20">
-          <div className="text-[11px] font-semibold text-amber-700 uppercase tracking-wider">Chờ &amp; Đang xử lý</div>
-          <div className="text-2xl font-black text-amber-600 mt-1">
-            {adminSupportMetrics?.open_tickets ?? adminSupportTickets.filter((t) => t.status === 'OPEN' || t.status === 'IN_PROGRESS').length}
-          </div>
-          <div className="text-[10px] text-amber-600/80 mt-0.5 font-medium">Cần xử lý kịp thời</div>
-        </div>
-        <div className="p-4 bg-white border border-emerald-200/80 rounded-2xl shadow-2xs bg-emerald-50/20">
-          <div className="text-[11px] font-semibold text-emerald-700 uppercase tracking-wider">Đã giải quyết</div>
-          <div className="text-2xl font-black text-emerald-600 mt-1">
-            {adminSupportMetrics?.resolved_tickets ?? adminSupportTickets.filter((t) => t.status === 'RESOLVED' || t.status === 'CLOSED').length}
-          </div>
-          <div className="text-[10px] text-emerald-600/80 mt-0.5 font-medium">Hoàn tất hỗ trợ</div>
-        </div>
-        <div className="p-4 bg-white border border-slate-200/90 rounded-2xl shadow-2xs">
-          <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Tỷ lệ đạt SLA</div>
-          <div className="text-2xl font-black text-[#008689] mt-1">
-            {adminSupportMetrics?.sla_compliance_rate_percent != null
-              ? `${adminSupportMetrics.sla_compliance_rate_percent}%`
-              : adminSupportMetrics?.sla_compliance_rate != null
-              ? `${adminSupportMetrics.sla_compliance_rate}%`
-              : '100%'}
-          </div>
-          <div className="text-[10px] text-teal-600 mt-0.5 font-medium">Cam kết &lt; 30 phút</div>
-        </div>
-        <div className="p-4 bg-white border border-slate-200/90 rounded-2xl shadow-2xs col-span-2 sm:col-span-1">
-          <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Hài lòng CSAT</div>
-          <div className="text-2xl font-black text-amber-500 mt-1 flex items-center gap-1">
-            {adminSupportMetrics?.average_csat_stars != null ? (
-              <>
-                <span>{Number(adminSupportMetrics.average_csat_stars).toFixed(1)}</span>
-                <span className="text-sm text-slate-400">/ 5.0</span>
-              </>
-            ) : (
-              <span className="text-base text-slate-400 font-bold">Chưa có</span>
-            )}
-          </div>
-          <div className="text-[10px] text-slate-400 mt-0.5 font-medium">
-            {adminSupportMetrics?.total_feedbacks != null
-              ? `${adminSupportMetrics.total_feedbacks} lượt đánh giá thực tế`
-              : 'Đánh giá từ Giảng viên'}
-          </div>
-        </div>
-      </div>
-
-      {/* Filter Bar */}
-      <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            value={adminSupportSearch}
-            onChange={(e) => setAdminSupportSearch(e.target.value)}
-            placeholder="Tìm theo tiêu đề, email giảng viên hoặc mã phiếu..."
-            className="w-full pl-9 pr-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-[#008689]"
-          />
-        </div>
-        <div className="flex items-center gap-2">
-          <select
-            value={adminSupportStatusFilter}
-            onChange={(e) => setAdminSupportStatusFilter(e.target.value)}
-            className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 font-semibold focus:outline-none focus:bg-white focus:border-[#008689]"
-          >
-            <option value="all">Tất cả trạng thái</option>
-            <option value="OPEN">Chờ xử lý (OPEN)</option>
-            <option value="IN_PROGRESS">Đang xử lý (IN_PROGRESS)</option>
-            <option value="RESOLVED">Đã giải quyết (RESOLVED)</option>
-            <option value="CLOSED">Đã đóng (CLOSED)</option>
-          </select>
-          <select
-            value={adminSupportPriorityFilter}
-            onChange={(e) => setAdminSupportPriorityFilter(e.target.value)}
-            className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 font-semibold focus:outline-none focus:bg-white focus:border-[#008689]"
-          >
-            <option value="all">Mọi mức ưu tiên</option>
-            <option value="CRITICAL">Khẩn cấp</option>
-            <option value="HIGH">Ưu tiên cao</option>
-            <option value="MEDIUM">Trung bình</option>
-            <option value="LOW">Thấp</option>
-          </select>
-        </div>
-      </div>
-
-      {/* Real-Data Support Ticket Analytics Charts */}
+      {/* Redesigned Diverse Support Analytics (SLA Semi-Gauge + Stacked Status + Lollipop Category) */}
       {(() => {
         const statusCounts = { OPEN: 0, IN_PROGRESS: 0, RESOLVED: 0, CLOSED: 0 };
-        const priorityCounts = { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0 };
         const categoryCounts: Record<string, number> = {};
         for (const t of adminSupportTickets) {
           const st = String(t.status || 'OPEN').toUpperCase();
           if (st in statusCounts) (statusCounts as any)[st] += 1;
           else statusCounts.OPEN += 1;
 
-          const pr = String(t.priority || 'MEDIUM').toUpperCase();
-          if (pr in priorityCounts) (priorityCounts as any)[pr] += 1;
-          else priorityCounts.MEDIUM += 1;
-
           const cat = t.category || 'Khác';
           categoryCounts[cat] = (categoryCounts[cat] || 0) + 1;
         }
+        const slaPct = Number(
+          adminSupportMetrics?.sla_compliance_rate_percent ??
+            adminSupportMetrics?.sla_compliance_rate ??
+            100
+        );
+        const csatVal =
+          adminSupportMetrics?.average_csat_stars != null
+            ? `${Number(adminSupportMetrics.average_csat_stars).toFixed(1)} / 5.0`
+            : 'Chưa có';
         const catPalette = ['#008689', '#6366f1', '#f59e0b', '#ec4899', '#10b981'];
-        const catBars = Object.entries(categoryCounts)
+        const catLollipops = Object.entries(categoryCounts)
           .sort((a, b) => b[1] - a[1])
           .slice(0, 5)
           .map(([label, value], idx) => ({
@@ -424,36 +336,86 @@ export const AdminSupportTab: React.FC<AdminSupportTabProps> = ({
           }));
         return (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            <DonutChartCard
-              title="Trạng Thái Phiếu Hỗ Trợ"
-              subtitle="Số liệu thực tế từ support.db"
-              centerLabel="Tickets"
+            <SemiGaugeCard
+              title="Hiệu Quả SLA & Hài Lòng CSAT"
+              subtitle="Cam kết phản hồi < 30 phút (support.db)"
+              percent={slaPct}
+              displayValue={`${slaPct}%`}
+              displaySub={`CSAT: ${csatVal} (${adminSupportMetrics?.total_feedbacks ?? 0} đánh giá)`}
+              color={slaPct >= 85 ? '#008689' : slaPct >= 65 ? '#f59e0b' : '#ef4444'}
+              footerStats={[
+                { label: 'Tổng phiếu', value: `${adminSupportMetrics?.total_tickets ?? adminSupportTickets.length}`, tone: 'text-slate-900' },
+                { label: 'Đang mở', value: `${statusCounts.OPEN + statusCounts.IN_PROGRESS}`, tone: 'text-amber-600' },
+              ]}
+            />
+            <StackedSegmentBarCard
+              title="Tiến Độ Xử Lý Phiếu Hỗ Trợ"
+              subtitle="Phân tầng trạng thái phiếu thực tế"
               data={[
                 { label: 'Mới mở', value: statusCounts.OPEN, color: '#ef4444' },
                 { label: 'Đang xử lý', value: statusCounts.IN_PROGRESS, color: '#f59e0b' },
                 { label: 'Đã giải quyết', value: statusCounts.RESOLVED, color: '#10b981' },
-                { label: 'Đã đóng', value: statusCounts.CLOSED, color: '#94a3b8' },
+                { label: 'Đã đóng', value: statusCounts.CLOSED, color: '#64748b' },
               ]}
             />
-            <VerticalBarChartCard
-              title="Phân Bổ Mức Độ Ưu Tiên"
-              subtitle="Theo quy chuẩn SLA từng hạng gói"
-              data={[
-                { label: 'Khẩn cấp', value: priorityCounts.CRITICAL, color: '#dc2626' },
-                { label: 'Cao', value: priorityCounts.HIGH, color: '#f97316' },
-                { label: 'Trung bình', value: priorityCounts.MEDIUM, color: '#0ea5e9' },
-                { label: 'Thấp', value: priorityCounts.LOW, color: '#94a3b8' },
-              ]}
-            />
-            <HorizontalBarChartCard
-              title="Phân Loại Danh Mục Sự Cố"
-              subtitle="Nhóm yêu cầu giảng viên gửi nhiều nhất"
-              data={catBars}
+            <LollipopChartCard
+              title="Danh Mục Sự Cố Nổi Bật"
+              subtitle="Phân loại yêu cầu thực tế từ giảng viên"
+              data={catLollipops}
               valueFormatter={(v) => `${v} phiếu`}
             />
           </div>
         );
       })()}
+
+      {/* Redesigned Unified Filter Pills & Search Toolbar */}
+      <div className="bg-white border border-slate-200/90 rounded-2xl p-3.5 shadow-2xs flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {[
+            { id: 'all', label: 'Tất cả' },
+            { id: 'OPEN', label: 'Mới mở' },
+            { id: 'IN_PROGRESS', label: 'Đang xử lý' },
+            { id: 'RESOLVED', label: 'Đã giải quyết' },
+            { id: 'CLOSED', label: 'Đã đóng' },
+          ].map((pill) => (
+            <button
+              key={pill.id}
+              type="button"
+              onClick={() => setAdminSupportStatusFilter(pill.id)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                adminSupportStatusFilter === pill.id
+                  ? 'bg-[#008689] text-white shadow-2xs'
+                  : 'bg-slate-100/80 text-slate-600 hover:bg-slate-200/70'
+              }`}
+            >
+              {pill.label}
+            </button>
+          ))}
+        </div>
+        <div className="flex items-center gap-2 flex-1 lg:max-w-md">
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={adminSupportSearch}
+              onChange={(e) => setAdminSupportSearch(e.target.value)}
+              placeholder="Tìm tiêu đề, email hoặc mã phiếu..."
+              className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-[#008689]"
+            />
+          </div>
+          <select
+            value={adminSupportPriorityFilter}
+            onChange={(e) => setAdminSupportPriorityFilter(e.target.value)}
+            className="px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 font-semibold focus:outline-none focus:bg-white focus:border-[#008689]"
+          >
+            <option value="all">Mọi ưu tiên</option>
+            <option value="CRITICAL">Khẩn cấp</option>
+            <option value="HIGH">Cao</option>
+            <option value="MEDIUM">Trung bình</option>
+            <option value="LOW">Thấp</option>
+          </select>
+        </div>
+      </div>
 
       {/* Split Workspace: Left List & Right Detail Drawer */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">

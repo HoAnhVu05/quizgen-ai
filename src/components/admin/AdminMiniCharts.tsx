@@ -370,3 +370,297 @@ export const AreaTrendChartCard: React.FC<{
     </div>
   );
 };
+
+/**
+ * Biểu đồ Đồng hồ Bán Nguyệt (Semi-Circle Arc Gauge) — lý tưởng cho SLA, Tỷ lệ chuyển đổi, Sức khỏe tài khoản.
+ */
+export const SemiGaugeCard: React.FC<{
+  title: string;
+  subtitle?: string;
+  percent: number;
+  displayValue: string;
+  displaySub?: string;
+  color?: string;
+  footerStats?: { label: string; value: string; tone?: string }[];
+}> = ({
+  title,
+  subtitle,
+  percent,
+  displayValue,
+  displaySub,
+  color = '#008689',
+  footerStats = [],
+}) => {
+  const clamped = Math.max(0, Math.min(100, percent));
+  const r = 46;
+  const halfCirc = Math.PI * r;
+  const dashOffset = halfCirc * (1 - clamped / 100);
+
+  return (
+    <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-2xs flex flex-col justify-between">
+      <div className="mb-2">
+        <h4 className="text-xs font-extrabold text-slate-800 uppercase tracking-wide">{title}</h4>
+        {subtitle && <p className="text-[11px] text-slate-500 mt-0.5">{subtitle}</p>}
+      </div>
+
+      <div className="relative flex flex-col items-center justify-center my-1">
+        <svg viewBox="0 0 120 68" className="w-40 h-24 overflow-visible">
+          <path
+            d="M 14 60 A 46 46 0 0 1 106 60"
+            fill="none"
+            stroke="#f1f5f9"
+            strokeWidth="12"
+            strokeLinecap="round"
+          />
+          <path
+            d="M 14 60 A 46 46 0 0 1 106 60"
+            fill="none"
+            stroke={color}
+            strokeWidth="12"
+            strokeLinecap="round"
+            strokeDasharray={halfCirc}
+            strokeDashoffset={dashOffset}
+            className="transition-all duration-500"
+          />
+        </svg>
+        <div className="absolute bottom-1 text-center">
+          <div className="text-lg font-black text-slate-900 leading-none tabular-nums">{displayValue}</div>
+          {displaySub && <div className="text-[10px] font-semibold text-slate-500 mt-1">{displaySub}</div>}
+        </div>
+      </div>
+
+      {footerStats.length > 0 && (
+        <div className="grid grid-cols-2 gap-2 pt-2.5 mt-2 border-t border-slate-100">
+          {footerStats.map((st) => (
+            <div key={st.label} className="text-center px-2 py-1 rounded-lg bg-slate-50">
+              <div className={`text-xs font-extrabold tabular-nums ${st.tone || 'text-slate-800'}`}>{st.value}</div>
+              <div className="text-[10px] text-slate-500 truncate">{st.label}</div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+/**
+ * Biểu đồ Thanh Phân Tầng Tỷ Lệ (Proportional Stacked Segmented Bar) kèm thẻ thống kê nhỏ.
+ */
+export const StackedSegmentBarCard: React.FC<{
+  title: string;
+  subtitle?: string;
+  data: ChartSlice[];
+  emptyText?: string;
+  valueFormatter?: (v: number) => string;
+}> = ({
+  title,
+  subtitle,
+  data,
+  emptyText = 'Chưa có dữ liệu thực tế',
+  valueFormatter = fmtCompact,
+}) => {
+  const total = data.reduce((sum, d) => sum + Math.max(0, d.value), 0);
+
+  return (
+    <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-2xs flex flex-col justify-between">
+      <div className="flex items-start justify-between gap-2 mb-3">
+        <div>
+          <h4 className="text-xs font-extrabold text-slate-800 uppercase tracking-wide">{title}</h4>
+          {subtitle && <p className="text-[11px] text-slate-500 mt-0.5">{subtitle}</p>}
+        </div>
+        <span className="px-2 py-0.5 rounded-full bg-slate-100 text-[11px] font-extrabold text-slate-700 tabular-nums shrink-0">
+          {valueFormatter(total)}
+        </span>
+      </div>
+
+      {total === 0 ? (
+        <div className="py-8 text-center text-xs text-slate-400">{emptyText}</div>
+      ) : (
+        <div className="space-y-3">
+          <div className="w-full h-4 rounded-full bg-slate-100 overflow-hidden flex gap-0.5 p-0.5">
+            {data
+              .filter((d) => d.value > 0)
+              .map((item) => {
+                const pct = (item.value / total) * 100;
+                return (
+                  <div
+                    key={item.label}
+                    className="h-full first:rounded-l-full last:rounded-r-full transition-all duration-300"
+                    style={{ width: `${Math.max(4, pct)}%`, backgroundColor: item.color }}
+                    title={`${item.label}: ${valueFormatter(item.value)} (${Math.round(pct)}%)`}
+                  />
+                );
+              })}
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            {data.map((item) => {
+              const pct = total > 0 ? Math.round((Math.max(0, item.value) / total) * 100) : 0;
+              return (
+                <div
+                  key={item.label}
+                  className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-50/80 border border-slate-100 text-[11px]"
+                >
+                  <span className="flex items-center gap-1.5 min-w-0">
+                    <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ backgroundColor: item.color }} />
+                    <span className="font-semibold text-slate-700 truncate">{item.label}</span>
+                  </span>
+                  <span className="font-extrabold text-slate-800 shrink-0 tabular-nums">
+                    {valueFormatter(item.value)} <span className="text-[9px] text-slate-400">({pct}%)</span>
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+/**
+ * Biểu đồ Mạng Nhện / Radar 4 Trục (Bloom Taxonomy L1–L4).
+ */
+export const RadarBloomCard: React.FC<{
+  title: string;
+  subtitle?: string;
+  remember: number;
+  understand: number;
+  apply: number;
+  analyze: number;
+}> = ({ title, subtitle, remember, understand, apply, analyze }) => {
+  const cx = 70;
+  const cy = 62;
+  const maxR = 44;
+  const vals = [remember, understand, apply, analyze];
+  const peak = Math.max(...vals, 25);
+
+  const pt = (val: number, angleDeg: number) => {
+    const rad = (angleDeg * Math.PI) / 180;
+    const dist = (Math.max(0, val) / peak) * maxR;
+    return `${(cx + dist * Math.cos(rad)).toFixed(1)},${(cy + dist * Math.sin(rad)).toFixed(1)}`;
+  };
+
+  const polyPoints = [pt(remember, -90), pt(understand, 0), pt(apply, 90), pt(analyze, 180)].join(' ');
+
+  return (
+    <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-2xs flex flex-col justify-between">
+      <div className="mb-2">
+        <h4 className="text-xs font-extrabold text-slate-800 uppercase tracking-wide">{title}</h4>
+        {subtitle && <p className="text-[11px] text-slate-500 mt-0.5">{subtitle}</p>}
+      </div>
+
+      <div className="flex items-center gap-3">
+        <svg viewBox="0 0 140 124" className="w-32 h-28 shrink-0">
+          {[0.33, 0.66, 1].map((scale) => {
+            const r = maxR * scale;
+            return (
+              <polygon
+                key={scale}
+                points={`${cx},${cy - r} ${cx + r},${cy} ${cx},${cy + r} ${cx - r},${cy}`}
+                fill="none"
+                stroke="#e2e8f0"
+                strokeWidth="1"
+              />
+            );
+          })}
+          <line x1={cx} y1={cy - maxR} x2={cx} y2={cy + maxR} stroke="#e2e8f0" strokeWidth="1" />
+          <line x1={cx - maxR} y1={cy} x2={cx + maxR} y2={cy} stroke="#e2e8f0" strokeWidth="1" />
+          <polygon points={polyPoints} fill="#008689" fillOpacity="0.22" stroke="#008689" strokeWidth="2.2" />
+          {[
+            { v: remember, a: -90, c: '#008689' },
+            { v: understand, a: 0, c: '#10b981' },
+            { v: apply, a: 90, c: '#f59e0b' },
+            { v: analyze, a: 180, c: '#da1c2d' },
+          ].map((node, idx) => {
+            const [x, y] = pt(node.v, node.a).split(',');
+            return <circle key={idx} cx={x} cy={y} r="3.5" fill={node.c} stroke="#fff" strokeWidth="1.5" />;
+          })}
+          <text x={cx} y="11" textAnchor="middle" fontSize="8.5" fontWeight="700" fill="#008689">L1</text>
+          <text x="126" y={cy + 3} textAnchor="middle" fontSize="8.5" fontWeight="700" fill="#10b981">L2</text>
+          <text x={cx} y="120" textAnchor="middle" fontSize="8.5" fontWeight="700" fill="#f59e0b">L3</text>
+          <text x="14" y={cy + 3} textAnchor="middle" fontSize="8.5" fontWeight="700" fill="#da1c2d">L4</text>
+        </svg>
+
+        <div className="flex-1 space-y-1.5 text-[11px]">
+          {[
+            { label: 'L1 Nhận biết', value: remember, color: '#008689' },
+            { label: 'L2 Thông hiểu', value: understand, color: '#10b981' },
+            { label: 'L3 Vận dụng', value: apply, color: '#f59e0b' },
+            { label: 'L4 Phân tích', value: analyze, color: '#da1c2d' },
+          ].map((row) => (
+            <div key={row.label} className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 text-slate-600 font-medium">
+                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: row.color }} />
+                {row.label}
+              </span>
+              <span className="font-extrabold text-slate-800 tabular-nums">{row.value}%</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/**
+ * Biểu đồ Kẹo Mút (Lollipop Stem-and-Dot Chart) — phong cách hiện đại, sắc nét cho xếp hạng danh mục/môn học.
+ */
+export const LollipopChartCard: React.FC<{
+  title: string;
+  subtitle?: string;
+  data: (ChartSlice & { id?: string })[];
+  emptyText?: string;
+  valueFormatter?: (v: number) => string;
+}> = ({
+  title,
+  subtitle,
+  data,
+  emptyText = 'Chưa có dữ liệu thực tế',
+  valueFormatter = fmtCompact,
+}) => {
+  const maxVal = Math.max(...data.map((d) => d.value), 1);
+
+  return (
+    <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-2xs flex flex-col justify-between">
+      <div className="mb-3">
+        <h4 className="text-xs font-extrabold text-slate-800 uppercase tracking-wide">{title}</h4>
+        {subtitle && <p className="text-[11px] text-slate-500 mt-0.5">{subtitle}</p>}
+      </div>
+
+      {data.length === 0 ? (
+        <div className="py-8 text-center text-xs text-slate-400">{emptyText}</div>
+      ) : (
+        <div className="space-y-2.5">
+          {data.map((item) => {
+            const pct = Math.max(8, Math.min(100, Math.round((item.value / maxVal) * 100)));
+            return (
+              <div key={item.id || item.label} className="flex items-center gap-2.5 text-[11px]">
+                <span className="w-28 shrink-0 font-semibold text-slate-700 truncate" title={item.label}>
+                  {item.label}
+                </span>
+                <div className="flex-1 flex items-center relative h-3">
+                  <div className="w-full h-[2px] bg-slate-100 rounded-full" />
+                  <div
+                    className="absolute left-0 h-[3px] rounded-full transition-all duration-300"
+                    style={{ width: `${pct}%`, backgroundColor: item.color }}
+                  />
+                  <span
+                    className="absolute w-3 h-3 rounded-full border-2 border-white shadow-xs transition-all duration-300"
+                    style={{
+                      left: `calc(${pct}% - 6px)`,
+                      backgroundColor: item.color,
+                    }}
+                  />
+                </div>
+                <span className="w-16 text-right font-extrabold text-slate-800 shrink-0 tabular-nums">
+                  {valueFormatter(item.value)}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};

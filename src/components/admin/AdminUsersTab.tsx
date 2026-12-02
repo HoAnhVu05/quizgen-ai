@@ -28,7 +28,7 @@ import { exportUsersToExcel } from '../../utils/userExcelHelper';
 import apiClient from '../../services/apiClient';
 import { openUserProfile } from '../../utils/userProfileModalHelper';
 import { UserAvatar } from '../common/UserAvatar';
-import { DonutChartCard, HorizontalBarChartCard, VerticalBarChartCard } from './AdminMiniCharts';
+import { LollipopChartCard, SemiGaugeCard, StackedSegmentBarCard } from './AdminMiniCharts';
 import { AdminSystemTokenSection } from './AdminSystemTokenSection';
 
 export interface AdminUsersTabProps {
@@ -82,6 +82,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
   const [bulkGrantDuration, setBulkGrantDuration] = useState<string>('30d');
   const [bulkGrantReason, setBulkGrantReason] = useState<string>('Đặc quyền Ban Giám hiệu cấp hàng loạt');
   const [isBulkLockModalOpen, setIsBulkLockModalOpen] = useState(false);
+  const [isBulkUnlockModalOpen, setIsBulkUnlockModalOpen] = useState(false);
   const [bulkLockType, setBulkLockType] = useState<string>('temporary');
   const [bulkLockDuration, setBulkLockDuration] = useState<string>('24h');
   const [bulkLockReason, setBulkLockReason] = useState<string>('Tạm khóa hàng loạt phục vụ thanh tra kỳ thi');
@@ -106,10 +107,10 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
         localStorage.setItem('quizgen_user', JSON.stringify(updated));
       }
       setGrantPlanUser(null);
-      alert(`Đã cấp thành công gói ${payload.planTier.toUpperCase()} và đồng bộ đặc quyền sang CSDL hệ thống!`);
+      onShowToast?.('success', 'Cấp gói thành công', `Đã cấp thành công gói ${payload.planTier.toUpperCase()} và đồng bộ đặc quyền sang CSDL hệ thống!`);
       if (onReloadUsers) onReloadUsers();
     } catch (err: any) {
-      alert(`Lỗi cấp gói: ${err?.message || 'Không thể kết nối đến máy chủ.'}`);
+      onShowToast?.('error', 'Lỗi cấp gói', err?.message || 'Không thể kết nối đến máy chủ.');
     }
   };
 
@@ -149,11 +150,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
         ? `Đã cập nhật mật khẩu mới cho tài khoản Quản trị viên của bạn thành công!${payload.revokeOtherSessions ? ` Đã thu hồi ${revokedCount} phiên trên các thiết bị khác.` : ''}`
         : `Đã đặt lại mật khẩu cho tài khoản ${payload.userEmail} thành công!${payload.revokeOtherSessions ? ` Đã đăng xuất tài khoản khỏi các thiết bị khác.` : ''}`;
 
-      if (onShowToast) {
-        onShowToast('success', 'Đặt lại mật khẩu thành công', successMsg);
-      } else {
-        alert(successMsg);
-      }
+      onShowToast?.('success', 'Đặt lại mật khẩu thành công', successMsg);
 
       setResetPasswordUser(null);
       if (onReloadUsers) onReloadUsers();
@@ -162,11 +159,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
         err?.response?.data?.detail ||
         err?.message ||
         'Không thể đặt lại mật khẩu. Vui lòng thử lại.';
-      if (onShowToast) {
-        onShowToast('error', 'Lỗi đặt lại mật khẩu', errMsg);
-      } else {
-        alert(`Lỗi đặt lại mật khẩu: ${errMsg}`);
-      }
+      onShowToast?.('error', 'Lỗi đặt lại mật khẩu', errMsg);
       throw new Error(errMsg);
     }
   };
@@ -227,12 +220,12 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
         actor_email: currentUser?.email || 'quizgen.ai.team@gmail.com',
       });
 
-      alert(res?.message || `Đã cấp thành công gói ${bulkGrantPlan} cho ${selectedUserIds.size} người dùng!`);
+      onShowToast?.('success', 'Cấp gói hàng loạt thành công', res?.message || `Đã cấp thành công gói ${bulkGrantPlan} cho ${selectedUserIds.size} người dùng!`);
       setSelectedUserIds(new Set());
       setIsBulkGrantModalOpen(false);
       if (onReloadUsers) onReloadUsers();
     } catch (err: any) {
-      alert(`Lỗi cấp gói hàng loạt: ${err?.detail || err?.message || 'Không thể kết nối máy chủ.'}`);
+      onShowToast?.('error', 'Lỗi cấp gói hàng loạt', err?.detail || err?.message || 'Không thể kết nối máy chủ.');
     } finally {
       setIsProcessingBulk(false);
     }
@@ -257,12 +250,12 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
         actor_email: currentUser?.email || 'quizgen.ai.team@gmail.com',
       });
 
-      alert(res?.message || `Đã khóa thành công các tài khoản được chọn!`);
+      onShowToast?.('success', 'Khóa hàng loạt thành công', res?.message || 'Đã khóa thành công các tài khoản được chọn!');
       setSelectedUserIds(new Set());
       setIsBulkLockModalOpen(false);
       if (onReloadUsers) onReloadUsers();
     } catch (err: any) {
-      alert(`Lỗi khóa hàng loạt: ${err?.detail || err?.message || 'Không thể kết nối máy chủ.'}`);
+      onShowToast?.('error', 'Lỗi khóa hàng loạt', err?.detail || err?.message || 'Không thể kết nối máy chủ.');
     } finally {
       setIsProcessingBulk(false);
     }
@@ -270,9 +263,6 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
 
   const handleBulkUnlockSubmit = async () => {
     if (selectedUserIds.size === 0) return;
-    if (!window.confirm(`Xác nhận mở khóa đồng loạt cho ${selectedUserIds.size} người dùng được chọn?`)) {
-      return;
-    }
     setIsProcessingBulk(true);
     try {
       const res: any = await apiClient.post('/admin/users/bulk-unlock', {
@@ -280,11 +270,12 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
         actor_email: currentUser?.email || 'quizgen.ai.team@gmail.com',
       });
 
-      alert(res?.message || `Đã mở khóa thành công ${selectedUserIds.size} tài khoản!`);
+      onShowToast?.('success', 'Mở khóa hàng loạt thành công', res?.message || `Đã mở khóa thành công ${selectedUserIds.size} tài khoản!`);
       setSelectedUserIds(new Set());
+      setIsBulkUnlockModalOpen(false);
       if (onReloadUsers) onReloadUsers();
     } catch (err: any) {
-      alert(`Lỗi mở khóa hàng loạt: ${err?.detail || err?.message || 'Không thể kết nối máy chủ.'}`);
+      onShowToast?.('error', 'Lỗi mở khóa hàng loạt', err?.detail || err?.message || 'Không thể kết nối máy chủ.');
     } finally {
       setIsProcessingBulk(false);
     }
@@ -312,40 +303,48 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
 
   return (
         <div className="space-y-4">
-          {/* Users Header Banner */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="space-y-1">
-              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                <Users className="w-5 h-5 text-[#008689]" />
-                <span>Quản lý Người dùng, Phân quyền &amp; Token AI</span>
-              </h3>
-              <p className="text-xs text-slate-500 max-w-3xl leading-relaxed">
-                Quản lý danh sách tài khoản ({usersList.length}), cấp gói cước, quản lý hạn mức Token theo gói và giám sát tiêu thụ Token toàn hệ thống.
-              </p>
-            </div>
-            <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
-              <div className="inline-flex p-1 rounded-xl bg-slate-100 border border-slate-200">
-                <button
-                  type="button"
-                  onClick={() => setUsersViewMode('list')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    usersViewMode === 'list' ? 'bg-white text-[#008689] shadow-2xs' : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Danh sách ({usersList.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setUsersViewMode('tokens')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    usersViewMode === 'tokens' ? 'bg-[#008689] text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <Cpu className="w-3.5 h-3.5" />
-                  <span>Token Hệ thống</span>
-                </button>
+          {/* Redesigned Users & Token Command Header */}
+          <div className="bg-gradient-to-r from-white via-white to-teal-50/40 border border-slate-200 rounded-2xl p-5 shadow-xs space-y-4">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <div className="w-9 h-9 rounded-xl bg-teal-50 border border-teal-200/70 text-[#008689] flex items-center justify-center shrink-0">
+                    <Users className="w-4.5 h-4.5" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-extrabold text-slate-900 leading-tight">
+                      Quản lý Người dùng, Phân quyền &amp; Token AI
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Kiểm soát tài khoản, gói cước, phân quyền vai trò và hạn mức tiêu thụ Token theo gói.
+                    </p>
+                  </div>
+                </div>
               </div>
-              {onSwitchToRbac && (
+
+              <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                <div className="inline-flex p-1 rounded-xl bg-slate-100 border border-slate-200">
+                  <button
+                    type="button"
+                    onClick={() => setUsersViewMode('list')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      usersViewMode === 'list' ? 'bg-white text-[#008689] shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Danh sách ({usersList.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setUsersViewMode('tokens')}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      usersViewMode === 'tokens' ? 'bg-[#008689] text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <Cpu className="w-3.5 h-3.5" />
+                    <span>Token Hệ thống</span>
+                  </button>
+                </div>
+                {onSwitchToRbac && (
                 <button
                   type="button"
                   onClick={onSwitchToRbac}
@@ -382,6 +381,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                 <UserPlus className="w-4 h-4" />
                 <span>Thêm Tài Khoản</span>
               </button>
+              </div>
             </div>
           </div>
 
@@ -394,37 +394,51 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
             />
           ) : (
           <>
-          {/* Real-data User Distribution Charts */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            <DonutChartCard
-              title="Phân Bổ Theo Gói Cước"
-              subtitle="Số tài khoản thực tế theo từng hạng gói"
-              centerLabel="Tài khoản"
-              data={[
-                { label: 'FREE', value: userAnalytics.tierCounts.FREE, color: '#94a3b8' },
-                { label: 'PRO Tháng', value: userAnalytics.tierCounts.PRO_MONTH, color: '#008689' },
-                { label: 'PRO Năm', value: userAnalytics.tierCounts.PRO_YEAR, color: '#f59e0b' },
-                { label: 'ENTERPRISE', value: userAnalytics.tierCounts.ENTERPRISE, color: '#6366f1' },
-              ]}
-            />
-            <HorizontalBarChartCard
-              title="Cơ Cấu Vai Trò Hệ Thống"
-              subtitle="Phân quyền thực tế trong auth.db"
-              data={[
-                { label: 'Giảng viên', value: userAnalytics.roleCounts.lecturer, color: '#008689' },
-                { label: 'Trưởng bộ môn', value: userAnalytics.roleCounts.head_of_department, color: '#6366f1' },
-                { label: 'Quản trị viên (Admin)', value: userAnalytics.roleCounts.admin, color: '#dc2626' },
-              ]}
-            />
-            <VerticalBarChartCard
-              title="Trạng Thái Hoạt Động"
-              subtitle="Tài khoản đang mở vs bị khóa"
-              data={[
-                { label: 'Hoạt động', value: userAnalytics.activeCnt, color: '#10b981' },
-                { label: 'Bị khóa', value: userAnalytics.lockedCnt, color: '#ef4444' },
-              ]}
-            />
-          </div>
+          {/* Diverse Real-Data User Analytics (Stacked Segment + Semi-Gauge + Lollipop) */}
+          {(() => {
+            const totalU = usersList.length || 1;
+            const activePct = Math.round((userAnalytics.activeCnt / totalU) * 100);
+            const paidCnt =
+              userAnalytics.tierCounts.PRO_MONTH +
+              userAnalytics.tierCounts.PRO_YEAR +
+              userAnalytics.tierCounts.ENTERPRISE;
+            return (
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                <StackedSegmentBarCard
+                  title="Phân Bổ Theo Gói Cước"
+                  subtitle="Tỷ trọng tài khoản thực tế trong auth.db"
+                  data={[
+                    { label: 'FREE', value: userAnalytics.tierCounts.FREE, color: '#94a3b8' },
+                    { label: 'PRO Tháng', value: userAnalytics.tierCounts.PRO_MONTH, color: '#008689' },
+                    { label: 'PRO Năm', value: userAnalytics.tierCounts.PRO_YEAR, color: '#f59e0b' },
+                    { label: 'ENTERPRISE', value: userAnalytics.tierCounts.ENTERPRISE, color: '#6366f1' },
+                  ]}
+                />
+                <SemiGaugeCard
+                  title="Sức Khỏe Tài Khoản"
+                  subtitle="Tỷ lệ tài khoản đang hoạt động & trả phí"
+                  percent={activePct}
+                  displayValue={`${activePct}%`}
+                  displaySub={`${userAnalytics.activeCnt}/${usersList.length} đang hoạt động`}
+                  color="#10b981"
+                  footerStats={[
+                    { label: 'Gói trả phí', value: `${paidCnt} TK`, tone: 'text-[#008689]' },
+                    { label: 'Đang bị khóa', value: `${userAnalytics.lockedCnt} TK`, tone: userAnalytics.lockedCnt > 0 ? 'text-rose-600' : 'text-slate-600' },
+                  ]}
+                />
+                <LollipopChartCard
+                  title="Cơ Cấu Vai Trò Hệ Thống"
+                  subtitle="Phân quyền thực tế theo chức danh"
+                  data={[
+                    { label: 'Giảng viên', value: userAnalytics.roleCounts.lecturer, color: '#008689' },
+                    { label: 'Trưởng bộ môn', value: userAnalytics.roleCounts.head_of_department, color: '#6366f1' },
+                    { label: 'Quản trị viên', value: userAnalytics.roleCounts.admin, color: '#dc2626' },
+                  ]}
+                  valueFormatter={(v) => `${v} người`}
+                />
+              </div>
+            );
+          })()}
 
           {/* Bulk Actions Floating Bar */}
           {selectedUserIds.size > 0 && (
@@ -459,7 +473,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
 
                 <button
                   type="button"
-                  onClick={handleBulkUnlockSubmit}
+                  onClick={() => setIsBulkUnlockModalOpen(true)}
                   disabled={isProcessingBulk}
                   className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-colors shadow-xs disabled:opacity-50"
                 >
@@ -1011,6 +1025,50 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                   >
                     <Lock className="w-3.5 h-3.5" />
                     <span>{isProcessingBulk ? 'Đang thực hiện...' : `Xác Nhận Khóa (${selectedUserIds.size})`}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Bulk Unlock Confirmation Modal */}
+          {isBulkUnlockModalOpen && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full overflow-hidden">
+                <div className="px-6 py-4 bg-emerald-50 border-b border-emerald-100 flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-emerald-800 font-bold text-sm">
+                    <Unlock className="w-4 h-4 text-emerald-600" />
+                    <span>Xác nhận mở khóa hàng loạt</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsBulkUnlockModalOpen(false)}
+                    disabled={isProcessingBulk}
+                    className="p-1 text-slate-400 hover:text-slate-600 rounded-lg"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="p-6 text-xs text-slate-600 leading-relaxed">
+                  Xác nhận mở khóa đồng loạt cho <strong className="text-slate-900">{selectedUserIds.size} tài khoản</strong> đang được chọn? Toàn bộ các tài khoản bị khóa sẽ được khôi phục quyền đăng nhập ngay lập tức.
+                </div>
+                <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsBulkUnlockModalOpen(false)}
+                    disabled={isProcessingBulk}
+                    className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleBulkUnlockSubmit}
+                    disabled={isProcessingBulk}
+                    className="px-5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-all disabled:opacity-50 flex items-center gap-1.5"
+                  >
+                    <Unlock className="w-3.5 h-3.5" />
+                    <span>{isProcessingBulk ? 'Đang xử lý...' : `Mở khóa (${selectedUserIds.size})`}</span>
                   </button>
                 </div>
               </div>
