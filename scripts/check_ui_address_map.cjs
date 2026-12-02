@@ -7,8 +7,38 @@
  *   node scripts/check_ui_address_map.cjs --suggest <feature> <zone> <action>
  */
 
+const { execSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+
+function isWeakVietnameseLabel(label, elId = '') {
+  const s = String(label || '').trim();
+  if (s.length < 8) return 'Label quá ngắn (< 8 ký tự), không đủ rõ nghĩa cho Quanta.';
+  if (/^thao\s+t[áa]c\b/i.test(s)) return 'Label máy móc dạng "Thao tác ..." — hãy mô tả rõ chức năng bằng tiếng Việt tự nhiên.';
+  if (elId && s.toLowerCase() === String(elId).replace(/[-_]+/g, ' ').toLowerCase()) {
+    return 'Label chỉ lặp lại tên ID tiếng Anh — hãy giải thích chức năng bằng tiếng Việt.';
+  }
+  return null;
+}
+
+function getStagedAddedLabels() {
+  try {
+    const diff = execSync('git diff --cached -U0 -- src/config/quantaUIAddressMap.json', {
+      cwd: path.resolve(__dirname, '..'),
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    const added = [];
+    for (const line of diff.split(/\r?\n/)) {
+      if (!line.startsWith('+') || line.startsWith('+++')) continue;
+      const m = /^\+\s*"label"\s*:\s*"([^"]+)"/.exec(line);
+      if (m) added.push(m[1]);
+    }
+    return added;
+  } catch {
+    return [];
+  }
+}
 
 const ROOT = path.resolve(__dirname, '..');
 const MAP_PATH = path.join(ROOT, 'src', 'config', 'quantaUIAddressMap.json');
@@ -197,6 +227,25 @@ function main() {
   }
 
   const isStrictNonAdmin = args.includes('--strict-non-admin');
+  const checkStagedLabels = args.includes('--check-staged-labels');
+
+  // 3b. Thống kê label máy móc hiện có & chặn tuyệt đối nếu commit mới thêm/sửa label yếu
+  let legacyWeakLabels = 0;
+  for (const [elId, elDef] of Object.entries(elements)) {
+    if (isWeakVietnameseLabel(elDef.label, elId)) {
+      legacyWeakLabels++;
+    }
+  }
+  if (checkStagedLabels) {
+    const stagedLabels = getStagedAddedLabels();
+    for (const lbl of stagedLabels) {
+      const reason = isWeakVietnameseLabel(lbl);
+      if (reason) {
+        console.error(`[ERROR] Staged label không đạt chuẩn: "${lbl}" -> ${reason}`);
+        errors++;
+      }
+    }
+  }
 
   // 4. Check data-testid in TSX vs quantaUIAddressMap.json
   for (const [tid, locs] of seenInCode.entries()) {
@@ -224,6 +273,7 @@ function main() {
   console.log(`Nút <button> toàn app    : ${buttonsWithIdOrTestId} / ${totalButtons}`);
   console.log(`Nút User/Lecturer (!admin): ${nonAdmin.nonAdminTaggedBtns} / ${nonAdmin.nonAdminBtns}`);
   console.log(`Ô nhập User/Lecturer     : ${nonAdmin.nonAdminTaggedFields} / ${nonAdmin.nonAdminFields}`);
+  console.log(`Label máy móc cũ (warn)  : ${legacyWeakLabels}`);
 
   if (isStrictNonAdmin && nonAdmin.untaggedItems.length > 0) {
     console.error(`\n[ERROR] Còn ${nonAdmin.untaggedItems.length} phần tử ngoài Admin chưa có data-testid:`);

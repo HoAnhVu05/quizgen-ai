@@ -26,7 +26,7 @@ Mọi phiên làm việc AI hoặc kỹ sư khi **tạo mới hoặc chỉnh s�
 3. **Bắt buộc cập nhật "File Địa Chỉ" (`src/config/quantaUIAddressMap.json`):**
    - Ngay khi thêm nút/ô nhập mới hoặc Cửa/Modal/Menu mới (`zone`), PHẢI bổ sung ngay mục tương ứng vào `src/config/quantaUIAddressMap.json`:
      - Với `zones` (nếu là màn hình/menu/modal mới): khai báo `screen`, `parentZone`, `openTriggerId`, `openCheckSelector`, `containerSelector`.
-     - Với `elements`: khai báo `id` (trùng với `data-testid`), `zone`, `label` (mô tả chức năng rõ bằng tiếng Việt), `type` (`button` | `menu_trigger` | `modal_trigger` | `input` | `textarea` | `select` | `range` | `checkbox` | `dynamic_item` | `heading`), `selector`, `file`, và `inputMode` (`replace` | `append`) nếu là ô nhập liệu.
+     - Với `elements`: khai báo `id` (trùng với `data-testid`), `zone`, `label` (**BẮT BUỘC viết bằng tiếng Việt tự nhiên, rõ chức năng nút/ô làm gì và đúng cách người dùng hay gọi khi chat**, tối thiểu 8 ký tự — ví dụ: `"Nút xuất đề thi PDF kèm phiếu OMR"`, `"Ô chọn mức độ ưu tiên phiếu hỗ trợ"`; **TUYỆT ĐỐI CẤM** đặt `label` máy móc như `"Thao tác <tên id>"`, `"btn"`, hoặc copy nguyên tên biến tiếng Anh), `type` (`button` | `menu_trigger` | `modal_trigger` | `input` | `textarea` | `select` | `range` | `checkbox` | `dynamic_item` | `heading`), `selector`, `file`, và `inputMode` (`replace` | `append`) nếu là ô nhập liệu.
      - **Tự động nhận diện ở Quanta:** Backend tự đọc `src/config/quantaUIAddressMap.json` theo thời gian thực (`mtime` cache). Khi bạn thêm nút/ô nhập/zone đúng quy tắc này, Quanta tự nhìn thấy ID mới và tự điều khiển được bằng `click` / `type` / `set_value` / `select_item` / `wait_for` mà KHÔNG cần sửa code Quanta.
 
 4. **Kiểm chứng bắt buộc & Khóa cứng Git/Build:**
