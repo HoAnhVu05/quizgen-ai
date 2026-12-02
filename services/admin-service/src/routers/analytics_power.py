@@ -432,78 +432,30 @@ def get_dashboard_charts(
     }
 
 
+from .admin_ai_analyst import generate_executive_ai_insights, ask_admin_ai_analyst
+
+
 @router.post("/analytics/ai-insights")
-def generate_ai_admin_insights(payload: Optional[Dict[str, Any]] = None, db: Session = Depends(get_db)):
-    """Phân tích sức khỏe, hiệu suất và bất thường toàn hệ thống cho Admin (Quanta AI Analyst)."""
-    charts = get_dashboard_charts(time_range=(payload or {}).get("range", "7d"), department=(payload or {}).get("department", "all"), db=db)
-    summary = charts["interactionSummary"]
+async def generate_ai_admin_insights(payload: Optional[Dict[str, Any]] = None, db: Session = Depends(get_db)):
+    """Phân tích sức khỏe, hiệu suất và bất thường toàn hệ thống cho Admin bằng Gemini AI + Multi-DB Telemetry."""
+    charts = get_dashboard_charts(
+        time_range=(payload or {}).get("range", "7d"),
+        department=(payload or {}).get("department", "all"),
+        db=db,
+    )
+    return await generate_executive_ai_insights(charts, db)
 
-    total_users, locked_users, free_users = 0, 0, 0
-    now_iso = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
-    with get_auth_connection() as a_conn:
-        a_conn.execute(
-            "UPDATE users SET status='active', is_active=1, lock_type=NULL, lock_reason=NULL, locked_until=NULL, locked_at=NULL WHERE lock_type='temporary' AND locked_until IS NOT NULL AND locked_until <= ?",
-            (now_iso,),
-        )
-        a_conn.commit()
-        for r in a_conn.execute("SELECT status, is_active, plan_tier FROM users").fetchall():
-            total_users += 1
-            if r["status"] == "locked" or not r["is_active"]:
-                locked_users += 1
-            if (r["plan_tier"] or "FREE").upper() == "FREE":
-                free_users += 1
 
-    insights: List[Dict[str, Any]] = []
-
-    if summary["totalDocuments"] > 0 and summary["totalQuestions"] == 0:
-        insights.append({
-            "severity": "warning",
-            "title": "Giáo trình đã tải nhưng chưa sinh câu hỏi",
-            "detail": f"Hiện có {summary['totalDocuments']} giáo trình ({summary['totalChunks']} chunks) nhưng tỷ lệ chuyển đổi sang câu hỏi cần đẩy mạnh.",
-            "recommendedAction": "Kiểm tra tab Đề thi & Giáo trình hoặc gửi hướng dẫn tạo đề tới giảng viên.",
-            "targetTab": "exams",
-        })
-    elif summary["totalQuestions"] > 0:
-        q_per_doc = round(summary["totalQuestions"] / max(1, summary["totalDocuments"]), 1)
-        insights.append({
-            "severity": "success",
-            "title": "Hiệu suất chuyển đổi Giáo trình → Câu hỏi ổn định",
-            "detail": f"Trung bình {q_per_doc} câu hỏi/giáo trình; tổng {summary['totalExams']} đề thi và {summary['totalVariants']} mã đề hoán vị đã tạo.",
-            "recommendedAction": "Tiếp tục duy trì ma trận chuẩn Bloom 40-30-20-10.",
-            "targetTab": "exams",
-        })
-
-    if summary["openTickets"] > 0:
-        insights.append({
-            "severity": "critical",
-            "title": f"Có {summary['openTickets']} Ticket hỗ trợ đang chờ xử lý",
-            "detail": "Một số giảng viên đang chờ phản hồi kỹ thuật hoặc hỗ trợ thanh toán.",
-            "recommendedAction": "Mở trung tâm Hỗ trợ kỹ thuật để xử lý ngay.",
-            "targetTab": "support",
-        })
-
-    if total_users > 0 and (free_users / total_users) >= 0.6:
-        insights.append({
-            "severity": "info",
-            "title": f"{free_users}/{total_users} tài khoản đang ở gói FREE",
-            "detail": f"Tỷ lệ gói miễn phí chiếm {round(free_users * 100 / total_users)}%. Có thể tạo mã giảm giá ưu đãi nâng cấp PRO.",
-            "recommendedAction": "Chuyển sang Gói cước & Doanh thu để phát hành Voucher học thuật.",
-            "targetTab": "payments",
-        })
-
-    peak = charts["heatmap"]
-    insights.append({
-        "severity": "info",
-        "title": f"Khung giờ cao điểm: {peak['peakDay']} lúc {peak['peakHour']:02d}:00",
-        "detail": f"Ghi nhận {peak['peakActivityCount']} tác vụ tập trung tại khung giờ này. Khuyến nghị bật chế độ Giờ cao điểm Khảo thí nếu sắp thi cuối kỳ.",
-        "recommendedAction": "Kiểm tra Cài đặt vận hành hoặc Lịch sử Pipeline.",
-        "targetTab": "overview",
-    })
-
-    return {
-        "status": "success",
-        "generatedAt": datetime.utcnow().isoformat(),
-        "headline": f"Quanta AI đã rà soát {total_users} tài khoản, {summary['totalDocuments']} giáo trình, {summary['totalExams']} đề thi và {summary['totalTokens']:,} tokens AI.",
-        "insights": insights,
-        "metricsSnapshot": summary,
-    }
+@router.post("/analytics/ai-chat")
+async def chat_ai_admin_analyst(payload: Dict[str, Any], db: Session = Depends(get_db)):
+    """Hỏi-đáp tương tác với Quanta Admin AI Analyst dựa trên số liệu thực tế của toàn hệ thống."""
+    question = str((payload or {}).get("question") or "").strip()
+    if not question:
+        return {"status": "error", "answer": "Vui lòng nhập câu hỏi phân tích."}
+    charts = get_dashboard_charts(
+        time_range=(payload or {}).get("range", "7d"),
+        department=(payload or {}).get("department", "all"),
+        db=db,
+    )
+    history = (payload or {}).get("history") or []
+    return await ask_admin_ai_analyst(question, charts, history, db)

@@ -781,6 +781,8 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
             timeRange={timeRange}
             department={department}
             onJumpToTab={(tab) => setActiveTab(tab)}
+            chartsData={chartsData}
+            servicesStatus={servicesStatus}
           />
         </div>
 
