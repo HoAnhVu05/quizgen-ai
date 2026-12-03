@@ -631,7 +631,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
       {/* Right: Actions */}
       <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-auto">
         {showAdminHeader ? (
-          /* ── ADMIN HEADER ACTIONS ── */
+          /* ── ADMIN HEADER ACTIONS (COMPACT) ── */
           <>
             {/* Nút Chat Với Antigravity Agent Từ Xa */}
             <button
@@ -641,12 +641,28 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                 onNavigate?.('admin_portal');
                 onAdminTabChange?.('secret_command');
               }}
-              className="flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-full bg-zinc-900 hover:bg-zinc-800 text-zinc-100 border border-zinc-800 text-xs font-medium shadow-xs transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 cursor-pointer"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-zinc-900 hover:bg-zinc-800 text-zinc-100 border border-zinc-800 text-[11px] font-semibold shadow-2xs transition-all duration-150 cursor-pointer"
               title="Mở giao diện chat trực tiếp với Antigravity Agent"
             >
-              <Sparkles className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <span className="hidden sm:inline">Chat Agent</span>
+              <Sparkles className="w-3 h-3 text-emerald-400 shrink-0" />
+              <span className="hidden sm:inline">Agent</span>
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0 animate-pulse" />
+            </button>
+
+            {/* Nút Quản lý Token AI toàn hệ thống */}
+            <button
+              type="button"
+              data-testid="topheader-admin-tokens-btn"
+              onClick={() => {
+                onNavigate?.('admin_portal');
+                onAdminTabChange?.('tokens');
+              }}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/90 text-[11px] font-semibold shadow-2xs transition-all duration-150 cursor-pointer"
+              title="Quản lý Token AI & định mức theo gói toàn hệ thống"
+            >
+              <Cpu className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+              <span className="hidden sm:inline">Token hệ thống</span>
+              <span className="sm:hidden">Token</span>
             </button>
 
             {/* Nút Kiểm tra Sức khỏe */}
@@ -657,13 +673,12 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                 onNavigate?.('admin_portal');
                 onAdminTabChange?.('services');
               }}
-              className="flex items-center gap-2 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full bg-[#008689] hover:bg-[#007073] active:bg-[#005f62] text-white text-xs font-semibold shadow-xs transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 cursor-pointer"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-[#008689] hover:bg-[#007073] active:bg-[#005f62] text-white text-[11px] font-semibold shadow-2xs transition-all duration-150 cursor-pointer"
               title="Kiểm tra trạng thái sức khỏe các dịch vụ hệ thống"
             >
-              <Activity className="w-4 h-4 text-white shrink-0" />
-              <span className="hidden sm:inline">Kiểm tra Sức khỏe</span>
-              <span className="sm:hidden">Sức khỏe</span>
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0 ml-0.5" />
+              <Activity className="w-3.5 h-3.5 text-white shrink-0" />
+              <span className="hidden sm:inline">Sức khỏe</span>
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-300 animate-pulse shrink-0" />
             </button>
 
             {/* Nút Tùy biến Giao diện */}
@@ -674,7 +689,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                 onNavigate?.('admin_portal');
                 onAdminTabChange?.('themes');
               }}
-              className="flex items-center gap-1.5 px-3 py-1.5 sm:py-2 rounded-full bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold shadow-2xs transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 cursor-pointer"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-semibold shadow-2xs transition-all duration-150 cursor-pointer"
               title="Đổi chủ đề giao diện 4 mùa & ngày lễ"
             >
               <Palette className="w-3.5 h-3.5 text-[#008689] shrink-0" />
@@ -687,7 +702,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                 type="button"
                 data-testid="topheader-admin-portal-back-btn"
                 onClick={() => onNavigate('admin_portal')}
-                className="hidden sm:inline-block px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-800 text-white hover:bg-slate-900 transition-colors whitespace-nowrap shadow-2xs cursor-pointer"
+                className="hidden sm:inline-block px-2.5 py-1.5 rounded-full text-[11px] font-semibold bg-slate-800 text-white hover:bg-slate-900 transition-colors whitespace-nowrap shadow-2xs cursor-pointer"
                 title="Quay lại Cổng Quản trị Admin"
               >
                 Cổng Admin
@@ -695,28 +710,17 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             )}
 
             {/* Subtle vertical divider */}
-            <div className="h-5 w-px bg-slate-200 mx-1 hidden sm:block" />
+            <div className="h-4 w-px bg-slate-200 mx-0.5 hidden sm:block" />
 
             {/* Nút biểu tượng tài khoản người dùng */}
             <button
               type="button"
               data-testid="topheader-admin-profile-btn"
               onClick={onOpenProfileModal}
-              className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white border border-slate-200/90 hover:border-[#008689] hover:bg-teal-50/40 text-slate-600 hover:text-[#008689] transition-all duration-200 shadow-2xs flex items-center justify-center cursor-pointer shrink-0 hover:-translate-y-0.5 active:translate-y-0"
+              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white border border-slate-200/90 hover:border-[#008689] hover:bg-teal-50/40 text-slate-600 hover:text-[#008689] transition-all duration-150 shadow-2xs flex items-center justify-center cursor-pointer shrink-0"
               title="Hồ sơ tài khoản Quản trị viên"
             >
-              <User className="w-4 h-4 shrink-0" />
-            </button>
-
-            {/* Nút Đăng xuất */}
-            <button
-              type="button"
-              data-testid="topheader-admin-logout-btn"
-              onClick={onLogout}
-              className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white border border-slate-200/90 hover:border-rose-300 hover:bg-rose-50 text-slate-600 hover:text-rose-600 transition-all duration-200 shadow-2xs flex items-center justify-center cursor-pointer shrink-0 hover:-translate-y-0.5 active:translate-y-0"
-              title="Đăng xuất khỏi hệ thống"
-            >
-              <LogOut className="w-4 h-4 shrink-0" />
+              <User className="w-3.5 h-3.5 shrink-0" />
             </button>
           </>
         ) : (

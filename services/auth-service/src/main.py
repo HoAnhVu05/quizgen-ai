@@ -2,6 +2,7 @@ import os
 import re
 import uuid
 import json
+import asyncio
 import random
 import secrets
 import hashlib
@@ -17,7 +18,7 @@ from email.utils import formataddr, formatdate, make_msgid
 import urllib.request
 import urllib.parse
 import urllib.error
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import List, Optional, Tuple
 from fastapi import FastAPI, HTTPException, status, Depends, Header, Query
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
@@ -241,6 +242,80 @@ def startup_db():
         print(f"[AUTH-SERVICE] DB Init warning: {e}")
 
 
+def _parse_utc_datetime(raw_val) -> Optional[datetime]:
+    """Chuẩn hóa timestamp lưu trong DB về datetime UTC naive để so sánh chính xác."""
+    if raw_val is None:
+        return None
+    if isinstance(raw_val, datetime):
+        if raw_val.tzinfo is not None:
+            return raw_val.astimezone(timezone.utc).replace(tzinfo=None)
+        return raw_val
+    if isinstance(raw_val, str):
+        cleaned = raw_val.strip()
+        if not cleaned:
+            return None
+        try:
+            iso = cleaned.replace(" ", "T")
+            if iso.endswith("Z"):
+                iso = iso[:-1] + "+00:00"
+            parsed = datetime.fromisoformat(iso)
+            if parsed.tzinfo is not None:
+                return parsed.astimezone(timezone.utc).replace(tzinfo=None)
+            return parsed
+        except Exception:
+            for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M"):
+                try:
+                    return datetime.strptime(cleaned[:19], fmt)
+                except Exception:
+                    continue
+    return None
+
+
+def _auto_unlock_expired_accounts_sync() -> int:
+    """Tự động mở khóa toàn bộ tài khoản tạm khóa đã quá hạn locked_until (UTC)."""
+    unlocked_count = 0
+    try:
+        db = next(get_db())
+        try:
+            now_utc = datetime.utcnow()
+            locked_users = db.execute(
+                select(UserDB).filter(
+                    UserDB.lock_type == "temporary",
+                    UserDB.locked_until.isnot(None),
+                )
+            ).scalars().all()
+            for u in locked_users:
+                until_dt = _parse_utc_datetime(getattr(u, "locked_until", None))
+                if until_dt is not None and now_utc >= until_dt:
+                    u.is_active = True
+                    u.status = "active"
+                    u.lock_type = None
+                    u.lock_reason = None
+                    u.locked_until = None
+                    u.locked_at = None
+                    u.updated_at = now_utc
+                    unlocked_count += 1
+            if unlocked_count > 0:
+                db.commit()
+                logger.info(f"[AUTH-SERVICE] Auto-unlocked {unlocked_count} expired temporary-locked account(s).")
+        finally:
+            db.close()
+    except Exception as err:
+        logger.warning(f"[AUTH-SERVICE] Auto-unlock sweep error: {err}")
+    return unlocked_count
+
+
+async def _auto_unlock_scheduler():
+    while True:
+        _auto_unlock_expired_accounts_sync()
+        await asyncio.sleep(15)
+
+
+@app.on_event("startup")
+async def start_auto_unlock_worker():
+    asyncio.create_task(_auto_unlock_scheduler())
+
+
 @app.get("/health")
 def health():
     return {
@@ -260,19 +335,25 @@ def check_user_lock_or_raise(user: UserDB, db: Session):
             detail="Tài khoản này đã bị xóa (chuyển vào Thùng rác lưu trữ) bởi Quản trị viên. Toàn bộ dữ liệu vẫn được bảo lưu — vui lòng liên hệ Ban Quản trị UTH nếu cần khôi phục."
         )
     if user_status == "locked" or not getattr(user, "is_active", True):
-        lock_until = getattr(user, "locked_until", None)
-        lock_type = getattr(user, "lock_type", "permanent")
+        lock_until = _parse_utc_datetime(getattr(user, "locked_until", None))
+        lock_type = getattr(user, "lock_type", None) or "permanent"
         if lock_type == "temporary" and lock_until and datetime.utcnow() >= lock_until:
             user.is_active = True
             user.status = "active"
             user.lock_type = None
             user.lock_reason = None
             user.locked_until = None
+            user.locked_at = None
+            user.updated_at = datetime.utcnow()
             db.commit()
             return
         lock_desc = "tạm khóa" if lock_type == "temporary" else "khóa vĩnh viễn"
         reason_part = f" Lý do: {user.lock_reason}." if getattr(user, "lock_reason", None) else ""
-        until_part = f" Thời gian tự động mở khóa: {lock_until.strftime('%d/%m/%Y %H:%M')}." if (lock_type == "temporary" and lock_until) else ""
+        if lock_type == "temporary" and lock_until:
+            vn_time = lock_until + timedelta(hours=7)
+            until_part = f" Thời gian tự động mở khóa: {vn_time.strftime('%H:%M %d/%m/%Y')} (giờ VN)."
+        else:
+            until_part = ""
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=f"Tài khoản của bạn đã bị {lock_desc} bởi Quản trị viên.{reason_part}{until_part} Vui lòng liên hệ Ban Quản trị UTH."

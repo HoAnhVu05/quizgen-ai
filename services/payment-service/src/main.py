@@ -225,6 +225,20 @@ class OrderCreateRequest(BaseModel):
 class RejectOrderRequest(BaseModel):
     reason: Optional[str] = "Admin từ chối / Hủy đơn hàng"
 
+class PlanCreateRequest(BaseModel):
+    code: str
+    name: str
+    price_vnd: int = 0
+    duration_days: int = 30
+    max_documents: int = 10
+    max_questions_month: int = 500
+    max_exams_month: int = 50
+    allow_qti_export: bool = True
+    allow_full_bloom: bool = True
+    features: Optional[List[str]] = None
+    is_popular: bool = False
+    is_active: bool = True
+
 class PlanUpdateRequest(BaseModel):
     name: Optional[str] = None
     price_vnd: Optional[int] = None
@@ -293,6 +307,99 @@ def get_plans(include_all: bool = False):
         p["features"] = json.loads(p["features_json"]) if p.get("features_json") else []
         plans.append(p)
     return {"plans": plans}
+
+@app.post("/plans")
+def create_plan(payload: PlanCreateRequest):
+    """Tạo gói cước mới trong danh mục bảng giá (Dành cho Admin)."""
+    import re
+    clean_code = re.sub(r"[^A-Z0-9_]", "_", (payload.code or "").strip().upper()).strip("_")
+    clean_name = (payload.name or "").strip()
+    if not clean_code or len(clean_code) < 2:
+        raise HTTPException(status_code=400, detail="Mã gói không hợp lệ (tối thiểu 2 ký tự chữ/số).")
+    if not clean_name:
+        raise HTTPException(status_code=400, detail="Tên hiển thị gói cước không được để trống.")
+    if payload.price_vnd < 0 or payload.duration_days < 0:
+        raise HTTPException(status_code=400, detail="Đơn giá và chu kỳ ngày phải lớn hơn hoặc bằng 0.")
+
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT id FROM plans WHERE UPPER(code) = ?", (clean_code,))
+    if cursor.fetchone():
+        conn.close()
+        raise HTTPException(status_code=400, detail=f"Mã gói '{clean_code}' đã tồn tại trong hệ thống.")
+
+    plan_id = f"plan_{clean_code.lower()}_{uuid.uuid4().hex[:6]}"
+    features_list = [f.strip() for f in (payload.features or []) if f and f.strip()]
+    cursor.execute(
+        """
+        INSERT INTO plans (
+            id, name, code, price_vnd, duration_days,
+            max_documents, max_questions_month, max_exams_month,
+            allow_qti_export, allow_full_bloom, features_json,
+            is_popular, is_active
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            plan_id,
+            clean_name,
+            clean_code,
+            int(payload.price_vnd),
+            int(payload.duration_days),
+            int(payload.max_documents),
+            int(payload.max_questions_month),
+            int(payload.max_exams_month),
+            1 if payload.allow_qti_export else 0,
+            1 if payload.allow_full_bloom else 0,
+            json.dumps(features_list, ensure_ascii=False),
+            1 if payload.is_popular else 0,
+            1 if payload.is_active else 0,
+        ),
+    )
+    conn.commit()
+    cursor.execute("SELECT * FROM plans WHERE id = ?", (plan_id,))
+    created = dict(cursor.fetchone())
+    conn.close()
+    created["features"] = json.loads(created["features_json"]) if created.get("features_json") else []
+    return {"status": "created", "message": f"Đã tạo gói cước {clean_name} ({clean_code}) thành công!", "plan": created}
+
+@app.delete("/plans/{plan_id}")
+def delete_plan(plan_id: str, force: bool = False):
+    """Xóa gói cước khỏi danh mục bảng giá (Dành cho Admin)."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM plans WHERE id = ? OR code = ?", (plan_id, plan_id))
+    plan = cursor.fetchone()
+    if not plan:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Không tìm thấy gói cước cần xóa.")
+
+    actual_id = plan["id"]
+    plan_code = (plan["code"] or "").upper()
+    if plan_code == "FREE":
+        conn.close()
+        raise HTTPException(status_code=400, detail="Không thể xóa gói FREE mặc định của hệ thống.")
+
+    cursor.execute(
+        "SELECT COUNT(*) AS cnt FROM subscriptions WHERE (plan_id = ? OR UPPER(plan_code) = ?) AND status = 'active'",
+        (actual_id, plan_code),
+    )
+    active_subs = int(cursor.fetchone()["cnt"] or 0)
+    if active_subs > 0 and not force:
+        conn.close()
+        raise HTTPException(
+            status_code=400,
+            detail=f"Gói '{plan['name']}' đang có {active_subs} thuê bao hoạt động. Hãy tắt mở bán hoặc chuyển người dùng sang gói khác trước khi xóa.",
+        )
+
+    cursor.execute("DELETE FROM plans WHERE id = ?", (actual_id,))
+    conn.commit()
+    conn.close()
+    return {
+        "status": "deleted",
+        "plan_id": actual_id,
+        "code": plan_code,
+        "message": f"Đã xóa gói cước {plan['name']} ({plan_code}) thành công!",
+    }
 
 @app.put("/plans/{plan_id}")
 @app.post("/plans/{plan_id}")

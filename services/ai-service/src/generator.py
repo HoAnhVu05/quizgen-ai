@@ -187,6 +187,10 @@ class QuestionGenerator:
                     res = m.generate_content(**kwargs)
                     self.model = m
                     self.model_name = cand
+                    usage = getattr(res, "usage_metadata", None)
+                    if usage is not None:
+                        self.last_prompt_tokens = int(getattr(self, "last_prompt_tokens", 0) or 0) + int(getattr(usage, "prompt_token_count", 0) or 0)
+                        self.last_completion_tokens = int(getattr(self, "last_completion_tokens", 0) or 0) + int(getattr(usage, "candidates_token_count", 0) or 0)
                     return res
                 except Exception as e:
                     last_err = e
@@ -221,8 +225,15 @@ class QuestionGenerator:
                     res_stream = m.generate_content(stream=True, **kwargs)
                     self.model = m
                     self.model_name = cand
+                    last_usage = None
                     for chunk in res_stream:
+                        u = getattr(chunk, "usage_metadata", None)
+                        if u is not None:
+                            last_usage = u
                         yield chunk
+                    if last_usage is not None:
+                        self.last_prompt_tokens = int(getattr(self, "last_prompt_tokens", 0) or 0) + int(getattr(last_usage, "prompt_token_count", 0) or 0)
+                        self.last_completion_tokens = int(getattr(self, "last_completion_tokens", 0) or 0) + int(getattr(last_usage, "candidates_token_count", 0) or 0)
                     return
                 except Exception as e:
                     last_err = e

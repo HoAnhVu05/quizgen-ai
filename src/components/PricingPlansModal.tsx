@@ -23,12 +23,14 @@ import {
 } from 'lucide-react';
 import { SubscriptionPlan, UserSubscriptionInfo, OrderData, UserProfile } from '../types';
 import { apiClient, API_BASE } from '../services/apiClient';
+import { ModuleMaintenanceNotice } from './common/ModuleMaintenanceNotice';
 
 interface PricingPlansModalProps {
   isOpen: boolean;
   onClose: () => void;
   currentUser: UserProfile | null;
   subscriptionInfo: UserSubscriptionInfo | null;
+  isMaintenanceMode?: boolean;
   onSelectOrder: (order: OrderData) => void;
   onShowToast: (type: 'success' | 'info' | 'warning' | 'error', title: string, message: string) => void;
 }
@@ -38,6 +40,7 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
   onClose,
   currentUser,
   subscriptionInfo,
+  isMaintenanceMode = false,
   onSelectOrder,
   onShowToast
 }) => {
@@ -208,7 +211,24 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
 
         {/* ===== 2. Content Body ===== */}
         <div className="p-5 sm:p-7 overflow-y-auto space-y-6 flex-1 bg-[#f8fafc]">
-          
+          {isMaintenanceMode ? (
+            <div className="bg-white rounded-3xl border border-slate-200/80 shadow-2xs py-4">
+              <ModuleMaintenanceNotice
+                moduleName="Thanh toán VietQR"
+                actionSlot={
+                  <button
+                    type="button"
+                    data-testid="maintenance-payments-close-btn"
+                    onClick={onClose}
+                    className="px-5 py-2.5 rounded-xl bg-[#008689] hover:bg-[#007073] text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+                  >
+                    Đóng cửa sổ
+                  </button>
+                }
+              />
+            </div>
+          ) : (
+            <>
           {/* Current Quota Mini Status */}
           {subscriptionInfo && (
             <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/90 shadow-2xs flex flex-wrap items-center justify-between gap-3">
@@ -488,7 +508,8 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
               <span>Hỗ trợ kỹ thuật: <strong>quizgen.ai.team@gmail.com</strong></span>
             </div>
           </div>
-
+            </>
+          )}
         </div>
       </div>
     </div>

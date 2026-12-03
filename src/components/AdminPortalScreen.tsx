@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   ShieldCheck,
   Users,
@@ -53,10 +53,12 @@ import {
   Palette,
 } from 'lucide-react';
 import { UserProfile, SecurityAuditLog, ScreenId, UserRole } from '../types';
+import { formatVietnameseDateTime } from '../utils/dateUtils';
 import { apiClient, API_BASE } from '../services/apiClient';
 import { useTheme } from '../context/ThemeContext';
 import { SYSTEM_THEMES, SystemThemeId } from '../types/theme';
 import { ThemeCornerSticker, ThemeLogoBadge } from './ThemeStickers';
+import { useQuantaAction } from '../hooks/useQuantaAction';
 
 interface AdminPortalScreenProps {
   currentUser: UserProfile | null;
@@ -84,6 +86,8 @@ import {
   AdminThemesTab,
   AdminSupportTab,
   AdminUserPermissionsPanel,
+  AdminUserTokenPanel,
+  AdminSystemTokenSection,
   QuickHealthModal,
   QuickThemeModal,
   MicroserviceStatus,
@@ -118,7 +122,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
   const ROOT_ADMIN_EMAIL = 'quizgen.ai.team@gmail.com';
   const isCurrentRootAdmin = (currentUser?.email || '').toLowerCase() === ROOT_ADMIN_EMAIL;
 
-  const [internalTab, setInternalTab] = useState<'overview' | 'pipeline_monitor' | 'users' | 'library' | 'services' | 'security' | 'audit' | 'exams' | 'rbac' | 'payments' | 'themes' | 'support'>('overview');
+  const [internalTab, setInternalTab] = useState<'overview' | 'pipeline_monitor' | 'users' | 'tokens' | 'library' | 'services' | 'security' | 'audit' | 'exams' | 'rbac' | 'payments' | 'themes' | 'support'>('overview');
   const activeTab = (externalTab as any) || internalTab;
   const setActiveTab = (tab: any) => {
     setInternalTab(tab);
@@ -205,7 +209,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
   // User 360 Inspection State (Nút Con Mắt Xem Toàn Bộ Hoạt Động)
   const [selectedUserDetails, setSelectedUserDetails] = useState<any | null>(null);
   const [isLoadingUserDetails, setIsLoadingUserDetails] = useState(false);
-  const [userDetailsTab, setUserDetailsTab] = useState<'overview' | 'permissions' | 'documents' | 'questions' | 'exams' | 'logins' | 'audits' | 'subscriptions'>('overview');
+  const [userDetailsTab, setUserDetailsTab] = useState<'overview' | 'tokens' | 'permissions' | 'documents' | 'questions' | 'exams' | 'logins' | 'audits' | 'subscriptions'>('overview');
 
   // Lock Account Modal State
   const [showLockModal, setShowLockModal] = useState(false);
@@ -224,11 +228,6 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
   const [newRole, setNewRole] = useState<'lecturer' | 'head_of_department' | 'admin'>('lecturer');
   const [newPass, setNewPass] = useState('Admin@123456');
 
-  // 2FA PIN Config State
-  const [currentPin, setCurrentPin] = useState(
-    () => localStorage.getItem('quizgen_admin_2fa_pin') || '246810'
-  );
-  const [newPinDraft, setNewPinDraft] = useState('');
 
   // 9 Microservices Health Monitor State (8000–8008) — Zero Mock: kiểm tra live từ Backend
   const [servicesStatus, setServicesStatus] = useState<MicroserviceStatus[]>([
@@ -243,6 +242,10 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
     { name: 'Support Service', port: 8008, role: 'Quản trị Ticket Hỗ trợ, SLA Tracking & Cẩm nang FAQ', technology: 'FastAPI, SQLite WAL', status: 'checking', latencyMs: 0, details: 'Đang kiểm tra...' },
   ]);
   const [isCheckingServices, setIsCheckingServices] = useState(false);
+  const [servicesLastUpdated, setServicesLastUpdated] = useState<string | null>(null);
+  const isPollingServicesRef = useRef(false);
+  const servicesStatusRef = useRef(servicesStatus);
+  servicesStatusRef.current = servicesStatus;
 
   // ─── Live Pipeline & Performance Monitor State (NOC Command Center) ──────────
   const [pipelineTasks, setPipelineTasks] = useState<any[]>([]);
@@ -372,6 +375,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
         const hData = await healthRes.json();
         if (Array.isArray(hData.services) && hData.services.length > 0) {
           setServicesStatus(hData.services);
+          setServicesLastUpdated(new Date().toLocaleTimeString('vi-VN', { hour12: false }));
         }
       }
     } catch (err) {
@@ -481,45 +485,121 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
     }
   };
 
-  // Ping Microservices Live Check qua Admin Service (Port 8006)
-  const handlePingServices = async () => {
-    setIsCheckingServices(true);
-    try {
-      const res = await apiClient.fetch(`${API_BASE}/admin/services/health`);
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data.services) && data.services.length > 0) {
-          setServicesStatus(data.services);
-          setIsCheckingServices(false);
-          onShowToast('success', 'Kiểm tra hạ tầng hoàn tất', `${data.onlineCount}/${data.totalServices} Microservices (8000–8008) đang phản hồi thực tế!`);
-          return;
-        }
-      }
-    } catch {}
+  // Ping Microservices Live Check qua Admin Service (Port 8006) — hỗ trợ cả polling ngầm thời gian thực
+  const refreshServicesHealth = useCallback(async (silent = false) => {
+    if (isPollingServicesRef.current) return;
+    isPollingServicesRef.current = true;
+    if (!silent) setIsCheckingServices(true);
 
-    const updated = await Promise.all(
-      servicesStatus.map(async (svc) => {
-        const start = Date.now();
-        try {
-          const res = await fetch(`http://127.0.0.1:${svc.port}/health`, { signal: AbortSignal.timeout(3000) });
-          const latency = Date.now() - start;
-          if (res.ok) {
-            return { ...svc, status: 'healthy' as const, latencyMs: latency, details: `HTTP 200 (${latency}ms)` };
+    try {
+      try {
+        const res = await apiClient.fetch(`${API_BASE}/admin/services/health`);
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data.services) && data.services.length > 0) {
+            setServicesStatus(data.services);
+            setServicesLastUpdated(new Date().toLocaleTimeString('vi-VN', { hour12: false }));
+            if (!silent) {
+              onShowToast('success', 'Kiểm tra hạ tầng hoàn tất', `${data.onlineCount}/${data.totalServices} Microservices (8000–8008) đang phản hồi thực tế!`);
+            }
+            return;
           }
-          return { ...svc, status: 'down' as const, latencyMs: latency, details: `HTTP ${res.status}` };
-        } catch {
-          return { ...svc, status: 'down' as const, latencyMs: 0, details: `Không thể kết nối cổng ${svc.port}` };
         }
-      })
-    );
-    setServicesStatus(updated);
-    setIsCheckingServices(false);
-    const upCnt = updated.filter((s) => s.status === 'healthy').length;
-    onShowToast(upCnt === updated.length ? 'success' : 'warning', 'Kiểm tra hạ tầng hoàn tất', `${upCnt}/${updated.length} Microservices đang hoạt động!`);
+      } catch {}
+
+      if (silent) return;
+
+      const updated = await Promise.all(
+        servicesStatusRef.current.map(async (svc) => {
+          const start = performance.now();
+          try {
+            const res = await fetch(`http://127.0.0.1:${svc.port}/health`, { signal: AbortSignal.timeout(3000) });
+            const latency = Math.round((performance.now() - start) * 10) / 10;
+            if (res.ok) {
+              return { ...svc, status: 'healthy' as const, latencyMs: latency, details: `HTTP 200 (${latency}ms)` };
+            }
+            return { ...svc, status: 'down' as const, latencyMs: latency, details: `HTTP ${res.status}` };
+          } catch {
+            return { ...svc, status: 'down' as const, latencyMs: 0, details: `Không thể kết nối cổng ${svc.port}` };
+          }
+        })
+      );
+      setServicesStatus(updated);
+      setServicesLastUpdated(new Date().toLocaleTimeString('vi-VN', { hour12: false }));
+      const upCnt = updated.filter((s) => s.status === 'healthy').length;
+      onShowToast(upCnt === updated.length ? 'success' : 'warning', 'Kiểm tra hạ tầng hoàn tất', `${upCnt}/${updated.length} Microservices đang hoạt động!`);
+    } finally {
+      isPollingServicesRef.current = false;
+      if (!silent) setIsCheckingServices(false);
+    }
+  }, [onShowToast]);
+
+  const handlePingServices = async () => {
+    await refreshServicesHealth(false);
   };
 
+  // Tự động cập nhật độ trễ (...ms) theo thời gian thực khi đang xem Tổng quan, Dịch vụ hoặc Quick Health
+  useEffect(() => {
+    const shouldPoll = activeTab === 'overview' || activeTab === 'services' || showQuickHealthModal;
+    if (!shouldPoll) return;
+
+    const triggerLivePing = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      void refreshServicesHealth(true);
+    };
+
+    const interval = setInterval(triggerLivePing, 2500);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshServicesHealth(true);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [activeTab, showQuickHealthModal, refreshServicesHealth]);
+
+  // ─── Kết nối Quanta Bàn tay ảo cho toàn bộ luồng Admin ──────────────────────
+  useQuantaAction('ADMIN_SET_TAB', (payload: any) => {
+    const targetTab = String(payload?.tab || 'overview');
+    if (targetTab === 'services') {
+      setShowQuickHealthModal(true);
+      return;
+    }
+    if (targetTab === 'themes') {
+      setShowQuickThemeModal(true);
+      return;
+    }
+    if (targetTab === 'secret_command') {
+      setShowSecretAuthModal(true);
+      return;
+    }
+    setActiveTab(targetTab);
+  });
+
+  useQuantaAction('ADMIN_RELOAD_DATA', async () => {
+    await loadAllRealData();
+    window.dispatchEvent(new CustomEvent('admin:reload-charts'));
+  });
+
+  useQuantaAction('ADMIN_PING_SERVICES', async (payload: any) => {
+    if (payload?.openModal !== false) setShowQuickHealthModal(true);
+    await refreshServicesHealth(false);
+  });
+
+  useQuantaAction('ADMIN_ACTIVATE_THEME', async (payload: any) => {
+    const themeId = String(payload?.themeId || 'default') as SystemThemeId;
+    await handleActivateTheme(themeId);
+  });
+
   // ─── Xử lý Xem Chi Tiết 360° Người Dùng (Nút Con Mắt) ───────────────────
-  const handleViewUserDetails = async (target: UserProfile | string) => {
+  const handleViewUserDetails = async (
+    target: UserProfile | string,
+    initialTab: 'overview' | 'tokens' | 'permissions' | 'documents' | 'questions' | 'exams' | 'logins' | 'audits' | 'subscriptions' = 'overview'
+  ) => {
     const uid = typeof target === 'string' ? target : target.id;
     setIsLoadingUserDetails(true);
     try {
@@ -527,7 +607,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
       if (res.ok) {
         const data = await res.json();
         setSelectedUserDetails(data);
-        setUserDetailsTab('overview');
+        setUserDetailsTab(initialTab);
       } else {
         const err = await res.json().catch(() => ({}));
         onShowToast('error', 'Lỗi tải dữ liệu', err.detail || 'Không thể xem thông tin chi tiết.');
@@ -538,6 +618,12 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
       setIsLoadingUserDetails(false);
     }
   };
+
+  useQuantaAction('ADMIN_INSPECT_USER', async (payload: any) => {
+    const target = String(payload?.userIdOrEmail || '').trim();
+    if (!target) return;
+    await handleViewUserDetails(target, payload?.initialTab || 'overview');
+  });
 
   const handleRevokeSingleSession = async (userId: string, tokenId: string) => {
     try {
@@ -579,8 +665,8 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
   };
 
   // ─── Thiết lập nhanh thời gian khóa (Presets) ──────────────────────────────
-  const handleSetLockPreset = (hours: number) => {
-    const targetDate = new Date(Date.now() + hours * 60 * 60 * 1000);
+  const handleSetLockPresetMinutes = (minutes: number) => {
+    const targetDate = new Date(Date.now() + minutes * 60 * 1000);
     const tzOffset = targetDate.getTimezoneOffset() * 60000;
     const localISOTime = new Date(targetDate.getTime() - tzOffset).toISOString().slice(0, 16);
     setLockedUntil(localISOTime);
@@ -601,7 +687,13 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
         onShowToast('warning', 'Thiếu thời gian', 'Vui lòng chọn ngày giờ tự động mở khóa.');
         return;
       }
-      finalLockedUntil = lockedUntil.replace('T', ' ') + ':00';
+      const parsedLocal = new Date(lockedUntil);
+      if (isNaN(parsedLocal.getTime()) || parsedLocal.getTime() <= Date.now()) {
+        onShowToast('warning', 'Thời gian không hợp lệ', 'Thời gian tự động mở khóa phải lớn hơn thời điểm hiện tại.');
+        return;
+      }
+      // Chuẩn hóa sang UTC (YYYY-MM-DD HH:MM:SS) để khớp 100% với datetime.utcnow() ở backend
+      finalLockedUntil = parsedLocal.toISOString().replace('T', ' ').slice(0, 19);
     }
 
     setIsSubmittingLock(true);
@@ -854,37 +946,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
     }
   };
 
-  // ─── Cập nhật PIN 2FA ───────────────────────────────────────────────────────
-  const handleUpdate2FAPin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleaned = newPinDraft.replace(/\D/g, '');
-    if (cleaned.length !== 6) {
-      onShowToast('warning', 'Mã PIN không hợp lệ', 'Mã khóa bảo mật 2FA phải gồm đúng 6 chữ số.');
-      return;
-    }
-    try {
-      const res = await apiClient.fetch(`${API_BASE}/admin/security/2fa-pin`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          current_pin: currentPin,
-          new_pin: cleaned,
-        }),
-      });
-      if (res.ok) {
-        localStorage.setItem('quizgen_admin_2fa_pin', cleaned);
-        setCurrentPin(cleaned);
-        setNewPinDraft('');
-        onShowToast(
-          'success',
-          'Đã đổi Mã Bảo Mật 2FA Admin',
-          `Mã PIN xác thực cấp 2 mới (${cleaned}) đã có hiệu lực cho lần đăng nhập tiếp theo.`
-        );
-      }
-    } catch (err: any) {
-      onShowToast('error', 'Lỗi đổi PIN', err.message || 'Không thể cập nhật mã PIN.');
-    }
-  };
+  // ─── Xử lý tìm kiếm người dùng ─────────────────────────────────────────────
 
   const filteredUsers = usersList.filter((u) => {
     const matchSearch =
@@ -926,6 +988,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
         <AdminOverviewTab
           usersList={usersList}
           servicesStatus={servicesStatus}
+          servicesLastUpdated={servicesLastUpdated}
           auditLogs={auditLogs}
           overviewKpis={overviewKpis}
           isLoading={isLoading}
@@ -971,11 +1034,21 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
         />
       )}
 
+      {/* ── TAB: QUẢN LÝ TOKEN AI TOÀN HỆ THỐNG ── */}
+      {activeTab === 'tokens' && (
+        <AdminSystemTokenSection
+          actorEmail={currentUser?.email}
+          onInspectUser={(uid) => handleViewUserDetails(uid, 'tokens')}
+          onShowToast={onShowToast}
+        />
+      )}
+
       {/* ── TAB: TOÀN BỘ THƯ VIỆN GIÁO TRÌNH & RAG (ADMIN LIBRARY) ── */}
       {activeTab === 'library' && (
         <AdminLibraryTab
           isLoading={isLoading}
           onBackToExams={() => setActiveTab('exams')}
+          onShowToast={onShowToast}
         />
       )}
 
@@ -991,10 +1064,11 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
         />
       )}
 
-      {/* ── TAB 3: 7 MICROSERVICES MONITOR ── */}
+      {/* ── TAB 3: MICROSERVICES MONITOR ── */}
       {activeTab === 'services' && (
         <AdminServicesTab
           servicesStatus={servicesStatus}
+          servicesLastUpdated={servicesLastUpdated}
           isCheckingServices={isCheckingServices}
           handlePingServices={handlePingServices}
         />
@@ -1377,34 +1451,23 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                   {/* Preset quick buttons */}
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-[11px] text-slate-500 mr-1">Chọn nhanh:</span>
-                    <button
-                      type="button"
-                      onClick={() => handleSetLockPreset(1)}
-                      className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-white hover:bg-amber-100 text-slate-700 border border-slate-200 transition-colors"
-                    >
-                      +1 Giờ
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleSetLockPreset(24)}
-                      className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-white hover:bg-amber-100 text-slate-700 border border-slate-200 transition-colors"
-                    >
-                      +24 Giờ (1 Ngày)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleSetLockPreset(168)}
-                      className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-white hover:bg-amber-100 text-slate-700 border border-slate-200 transition-colors"
-                    >
-                      +7 Ngày
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleSetLockPreset(720)}
-                      className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-white hover:bg-amber-100 text-slate-700 border border-slate-200 transition-colors"
-                    >
-                      +30 Ngày
-                    </button>
+                    {[
+                      { label: '+5 Phút', mins: 5 },
+                      { label: '+15 Phút', mins: 15 },
+                      { label: '+1 Giờ', mins: 60 },
+                      { label: '+24 Giờ', mins: 24 * 60 },
+                      { label: '+7 Ngày', mins: 7 * 24 * 60 },
+                      { label: '+30 Ngày', mins: 30 * 24 * 60 },
+                    ].map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => handleSetLockPresetMinutes(preset.mins)}
+                        className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-white hover:bg-amber-100 text-slate-700 border border-slate-200 transition-colors cursor-pointer"
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
                   </div>
 
                   {/* Custom Datetime Input */}
@@ -1674,6 +1737,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                   </span>
                   {[
                     { id: 'subscriptions', label: 'Gói Cước & Thanh Toán', icon: Crown, count: selectedUserDetails.payments?.length ?? 0, highlight: true },
+                    { id: 'tokens', label: 'Quản Lý Token AI', icon: Cpu, count: null, highlight: true },
                     { id: 'overview', label: 'Hồ Sơ Học Thuật', icon: UserCheck, count: null },
                     { id: 'permissions', label: 'Quyền Riêng & Quota', icon: ShieldCheck, count: null },
                     { id: 'documents', label: 'Tài Liệu Giáo Trình', icon: FileText, count: selectedUserDetails.documents.length },
@@ -1721,6 +1785,16 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
 
               {/* Right Column: Spacious Workspace Viewport */}
               <div className="flex-1 bg-white p-6 overflow-y-auto space-y-6">
+              {/* TAB: QUẢN LÝ TOKEN AI THEO GÓI */}
+              {userDetailsTab === 'tokens' && (
+                <AdminUserTokenPanel
+                  userId={selectedUserDetails.user.id}
+                  userEmail={selectedUserDetails.user.email}
+                  actorEmail={currentUser?.email}
+                  onShowToast={onShowToast}
+                />
+              )}
+
               {/* TAB: QUYỀN RIÊNG & HẠN MỨC */}
               {userDetailsTab === 'permissions' && (
                 <AdminUserPermissionsPanel
@@ -1787,12 +1861,12 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                         </p>
                         {selectedUserDetails.user.lockedUntil && (
                           <p className="text-[11px] font-mono">
-                            <strong>Hẹn giờ tự động mở:</strong> {selectedUserDetails.user.lockedUntil}
+                            <strong>Hẹn giờ tự động mở:</strong> {formatVietnameseDateTime(selectedUserDetails.user.lockedUntil)}
                           </p>
                         )}
                         {selectedUserDetails.user.lockedAt && (
                           <p className="text-[11px] font-mono">
-                            <strong>Thời điểm khóa:</strong> {selectedUserDetails.user.lockedAt}
+                            <strong>Thời điểm khóa:</strong> {formatVietnameseDateTime(selectedUserDetails.user.lockedAt)}
                           </p>
                         )}
                       </div>

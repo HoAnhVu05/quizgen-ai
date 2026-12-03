@@ -324,6 +324,8 @@ async def generate_questions(
 
     # 3. Kích hoạt sinh câu hỏi bằng LLM Gemini hoặc Fallback ma trận chuẩn / Blueprint
     try:
+        generator.last_prompt_tokens = 0
+        generator.last_completion_tokens = 0
         questions = await generator.generate_questions_from_context(
             chunks=retrieved_chunks,
             bloom_matrix=bloom_matrix,
@@ -336,9 +338,13 @@ async def generate_questions(
             blueprint=blueprint
         )
 
-        # Cập nhật kết quả Job vào DB
+        # Cập nhật kết quả Job & token LLM thực tế vào DB
         job.status = "completed"
         job.total_generated = len(questions)
+        job.prompt_tokens = int(getattr(generator, "last_prompt_tokens", 0) or 0)
+        job.completion_tokens = int(getattr(generator, "last_completion_tokens", 0) or 0)
+        if getattr(generator, "model_name", None):
+            job.model_version = generator.model_name
         job.completed_at = datetime.utcnow()
         db.commit()
 

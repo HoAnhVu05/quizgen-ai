@@ -26,6 +26,7 @@ import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { ThemeParticleOverlay } from './components/ThemeParticleOverlay';
 import { ThemeLuckyMoneyModal } from './components/ThemeFestiveComponents';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { ModuleMaintenanceNotice } from './components/common/ModuleMaintenanceNotice';
 import { IncomingHuddleModal, IncomingHuddleData } from './components/qgroup/IncomingHuddleModal';
 import { isGroupMuted } from './utils/notificationPrefs';
 import { ringtoneManager } from './utils/huddleRingtone';
@@ -129,17 +130,31 @@ const AppContent: React.FC = () => {
 
   useEffect(() => {
     let active = true;
-    void fetchPublicSystemConfig().then((cfg) => {
-      if (active) setSystemConfig(cfg);
-    });
+    const syncConfig = () => {
+      void fetchPublicSystemConfig().then((cfg) => {
+        if (active) setSystemConfig(cfg);
+      });
+    };
+    syncConfig();
     const onCfgUpdate = (e: Event) => {
       const detail = (e as CustomEvent<SystemOperationalConfig>).detail;
       if (detail) setSystemConfig(detail);
     };
+    const onFocusOrVisible = () => {
+      if (document.visibilityState !== 'hidden') {
+        syncConfig();
+      }
+    };
     window.addEventListener(SYSTEM_CONFIG_EVENT, onCfgUpdate);
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+    const pollTimer = window.setInterval(syncConfig, 20000);
     return () => {
       active = false;
       window.removeEventListener(SYSTEM_CONFIG_EVENT, onCfgUpdate);
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+      window.clearInterval(pollTimer);
     };
   }, []);
 
@@ -1827,13 +1842,7 @@ const AppContent: React.FC = () => {
         adminTab={adminTab}
         onAdminTabChange={setAdminTab}
         onUpdateProfile={handleUpdateUserProfile}
-        onOpenPricingModal={() => {
-          if (systemConfig.feature_flags.payments_enabled === false && currentUser?.role !== 'admin') {
-            handleShowToast('warning', 'Thanh toán tạm đóng', 'Quản trị viên đã tạm đóng cổng Thanh toán VietQR toàn trường.');
-            return;
-          }
-          setIsPricingModalOpen(true);
-        }}
+        onOpenPricingModal={() => setIsPricingModalOpen(true)}
         isMobileOpen={isMobileMenuOpen}
         onCloseMobile={() => setIsMobileMenuOpen(false)}
         onOpenProfileModal={() => {
@@ -1859,13 +1868,7 @@ const AppContent: React.FC = () => {
           currentUser={currentUser}
           subscriptionInfo={subscriptionInfo}
           unreadQGroupCount={unreadQGroupCount}
-          onOpenPricingModal={() => {
-          if (systemConfig.feature_flags.payments_enabled === false && currentUser?.role !== 'admin') {
-            handleShowToast('warning', 'Thanh toán tạm đóng', 'Quản trị viên đã tạm đóng cổng Thanh toán VietQR toàn trường.');
-            return;
-          }
-          setIsPricingModalOpen(true);
-        }}
+          onOpenPricingModal={() => setIsPricingModalOpen(true)}
           onLogout={handleLogout}
           onNavigate={(screen) => {
             if (screen === 'qgroup') {
@@ -1917,15 +1920,21 @@ const AppContent: React.FC = () => {
 
             {currentScreen === 'forum' && (
               systemConfig.feature_flags.forum_enabled === false && currentUser?.role !== 'admin' ? (
-                <div className="flex-1 flex items-center justify-center p-8 bg-[#f7f9fb]">
-                  <div className="max-w-md w-full bg-white border border-rose-200 rounded-2xl p-6 text-center space-y-3 shadow-xs">
-                    <div className="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
-                      <Lock className="w-6 h-6" />
-                    </div>
-                    <h3 className="text-base font-bold text-slate-800">Phân hệ Diễn đàn đang tạm đóng</h3>
-                    <p className="text-xs text-slate-500 leading-relaxed">
-                      Quản trị viên đã tạm đóng Diễn đàn học thuật toàn trường. Vui lòng quay lại sau hoặc chuyển sang màn hình khác.
-                    </p>
+                <div className="flex-1 flex items-center justify-center p-6 sm:p-8 bg-[#f7f9fb]">
+                  <div className="max-w-lg w-full bg-white border border-slate-200/80 rounded-3xl shadow-xs">
+                    <ModuleMaintenanceNotice
+                      moduleName="Diễn đàn học thuật"
+                      actionSlot={
+                        <button
+                          type="button"
+                          data-testid="maintenance-forum-back-btn"
+                          onClick={() => setCurrentScreen('dashboard')}
+                          className="px-5 py-2.5 rounded-xl bg-[#008689] hover:bg-[#007073] text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+                        >
+                          Quay về Tổng quan
+                        </button>
+                      }
+                    />
                   </div>
                 </div>
               ) : (
@@ -1944,27 +1953,27 @@ const AppContent: React.FC = () => {
                 subscriptionInfo={subscriptionInfo}
                 currentUser={currentUser}
                 initialTab="my"
-                onOpenPricingModal={() => {
-                  if (systemConfig.feature_flags.payments_enabled === false && currentUser?.role !== 'admin') {
-                    handleShowToast('warning', 'Thanh toán tạm đóng', 'Quản trị viên đã tạm đóng cổng Thanh toán VietQR toàn trường.');
-                    return;
-                  }
-                  setIsPricingModalOpen(true);
-                }}
+                onOpenPricingModal={() => setIsPricingModalOpen(true)}
               />
             )}
 
             {currentScreen === 'qgroup' && (
               systemConfig.feature_flags.qgroup_enabled === false && currentUser?.role !== 'admin' ? (
-                <div className="flex-1 flex items-center justify-center p-8 bg-[#f7f9fb]">
-                  <div className="max-w-md w-full bg-white border border-rose-200 rounded-2xl p-6 text-center space-y-3 shadow-xs">
-                    <div className="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
-                      <Lock className="w-6 h-6" />
-                    </div>
-                    <h3 className="text-base font-bold text-slate-800">Phân hệ Nhóm Q-Group đang tạm đóng</h3>
-                    <p className="text-xs text-slate-500 leading-relaxed">
-                      Quản trị viên đã tạm đóng tính năng Nhóm cộng tác Q-Group toàn trường. Vui lòng quay lại sau.
-                    </p>
+                <div className="flex-1 flex items-center justify-center p-6 sm:p-8 bg-[#f7f9fb]">
+                  <div className="max-w-lg w-full bg-white border border-slate-200/80 rounded-3xl shadow-xs">
+                    <ModuleMaintenanceNotice
+                      moduleName="Nhóm Q-Group"
+                      actionSlot={
+                        <button
+                          type="button"
+                          data-testid="maintenance-qgroup-back-btn"
+                          onClick={() => setCurrentScreen('dashboard')}
+                          className="px-5 py-2.5 rounded-xl bg-[#008689] hover:bg-[#007073] text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+                        >
+                          Quay về Tổng quan
+                        </button>
+                      }
+                    />
                   </div>
                 </div>
               ) : (
@@ -2045,6 +2054,7 @@ const AppContent: React.FC = () => {
           onClose={() => setIsPricingModalOpen(false)}
           currentUser={currentUser}
           subscriptionInfo={subscriptionInfo}
+          isMaintenanceMode={systemConfig.feature_flags.payments_enabled === false && currentUser?.role !== 'admin'}
           onSelectOrder={(order) => setActivePaymentOrder(order)}
           onShowToast={handleShowToast}
         />
@@ -2191,12 +2201,13 @@ const AppContent: React.FC = () => {
         />
       </ErrorBoundary>
 
-      {/* QuizGen Copilot: Trợ lý Khảo thí Học thuật AI (Bong bóng chat thông minh) */}
-      {isAuthenticated && currentScreen !== 'admin_portal' && systemConfig.feature_flags.ai_copilot_enabled !== false && (
+      {/* QuizGen Copilot: Trợ lý Khảo thí Học thuật & Điều hành Admin AI (Bong bóng chat thông minh) */}
+      {isAuthenticated && (currentScreen !== 'admin_portal' || currentUser?.role === 'admin') && (
         <AIChatCopilot
           currentScreen={currentScreen}
           currentUser={currentUser}
           activeQuestion={currentScreen === 'review' ? (activeReviewQuestion || (questions.length > 0 ? questions[0] : null)) : null}
+          isMaintenanceMode={systemConfig.feature_flags.ai_copilot_enabled === false && currentUser?.role !== 'admin'}
           onNavigate={(screen) => setCurrentScreen(screen)}
           onGenerateSuccess={handleGenerateSuccess}
           onUpdateQuestion={handleUpdateQuestion}

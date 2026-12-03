@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Crown,
   Eye,
@@ -28,6 +28,7 @@ import { exportUsersToExcel } from '../../utils/userExcelHelper';
 import apiClient from '../../services/apiClient';
 import { openUserProfile } from '../../utils/userProfileModalHelper';
 import { UserAvatar } from '../common/UserAvatar';
+import { RadialRingsCard, SemiGaugeCard, VerticalBarChartCard } from './AdminMiniCharts';
 
 export interface AdminUsersTabProps {
   usersList: UserProfile[];
@@ -41,7 +42,10 @@ export interface AdminUsersTabProps {
   handleDeleteUser: (user: UserProfile, reason?: string) => Promise<void> | void;
   handleRestoreUser?: (user: UserProfile) => Promise<void> | void;
   handleResetPassword?: (user: UserProfile) => void;
-  handleViewUserDetails: (user: UserProfile) => void;
+  handleViewUserDetails: (
+    user: UserProfile | string,
+    initialTab?: 'overview' | 'tokens' | 'permissions' | 'documents' | 'questions' | 'exams' | 'logins' | 'audits' | 'subscriptions'
+  ) => void;
   onReloadUsers?: () => void;
   onSwitchToRbac?: () => void;
   onShowToast?: (type: 'success' | 'error' | 'warning' | 'info', title: string, message: string) => void;
@@ -81,6 +85,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
   const [bulkGrantDuration, setBulkGrantDuration] = useState<string>('30d');
   const [bulkGrantReason, setBulkGrantReason] = useState<string>('Đặc quyền Ban Giám hiệu cấp hàng loạt');
   const [isBulkLockModalOpen, setIsBulkLockModalOpen] = useState(false);
+  const [isBulkUnlockModalOpen, setIsBulkUnlockModalOpen] = useState(false);
   const [bulkLockType, setBulkLockType] = useState<string>('temporary');
   const [bulkLockDuration, setBulkLockDuration] = useState<string>('24h');
   const [bulkLockReason, setBulkLockReason] = useState<string>('Tạm khóa hàng loạt phục vụ thanh tra kỳ thi');
@@ -105,10 +110,10 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
         localStorage.setItem('quizgen_user', JSON.stringify(updated));
       }
       setGrantPlanUser(null);
-      alert(`Đã cấp thành công gói ${payload.planTier.toUpperCase()} và đồng bộ đặc quyền sang CSDL hệ thống!`);
+      onShowToast?.('success', 'Cấp gói thành công', `Đã cấp thành công gói ${payload.planTier.toUpperCase()} và đồng bộ đặc quyền sang CSDL hệ thống!`);
       if (onReloadUsers) onReloadUsers();
     } catch (err: any) {
-      alert(`Lỗi cấp gói: ${err?.message || 'Không thể kết nối đến máy chủ.'}`);
+      onShowToast?.('error', 'Lỗi cấp gói', err?.message || 'Không thể kết nối đến máy chủ.');
     }
   };
 
@@ -148,11 +153,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
         ? `Đã cập nhật mật khẩu mới cho tài khoản Quản trị viên của bạn thành công!${payload.revokeOtherSessions ? ` Đã thu hồi ${revokedCount} phiên trên các thiết bị khác.` : ''}`
         : `Đã đặt lại mật khẩu cho tài khoản ${payload.userEmail} thành công!${payload.revokeOtherSessions ? ` Đã đăng xuất tài khoản khỏi các thiết bị khác.` : ''}`;
 
-      if (onShowToast) {
-        onShowToast('success', 'Đặt lại mật khẩu thành công', successMsg);
-      } else {
-        alert(successMsg);
-      }
+      onShowToast?.('success', 'Đặt lại mật khẩu thành công', successMsg);
 
       setResetPasswordUser(null);
       if (onReloadUsers) onReloadUsers();
@@ -161,11 +162,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
         err?.response?.data?.detail ||
         err?.message ||
         'Không thể đặt lại mật khẩu. Vui lòng thử lại.';
-      if (onShowToast) {
-        onShowToast('error', 'Lỗi đặt lại mật khẩu', errMsg);
-      } else {
-        alert(`Lỗi đặt lại mật khẩu: ${errMsg}`);
-      }
+      onShowToast?.('error', 'Lỗi đặt lại mật khẩu', errMsg);
       throw new Error(errMsg);
     }
   };
@@ -255,12 +252,12 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
         actor_email: currentUser?.email || 'quizgen.ai.team@gmail.com',
       });
 
-      alert(res?.message || `Đã cấp thành công gói ${bulkGrantPlan} cho ${selectedUserIds.size} người dùng!`);
+      onShowToast?.('success', 'Cấp gói hàng loạt thành công', res?.message || `Đã cấp thành công gói ${bulkGrantPlan} cho ${selectedUserIds.size} người dùng!`);
       setSelectedUserIds(new Set());
       setIsBulkGrantModalOpen(false);
       if (onReloadUsers) onReloadUsers();
     } catch (err: any) {
-      alert(`Lỗi cấp gói hàng loạt: ${err?.detail || err?.message || 'Không thể kết nối máy chủ.'}`);
+      onShowToast?.('error', 'Lỗi cấp gói hàng loạt', err?.detail || err?.message || 'Không thể kết nối máy chủ.');
     } finally {
       setIsProcessingBulk(false);
     }
@@ -272,8 +269,19 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
     try {
       let lockedUntil: string | null = null;
       if (bulkLockType === 'temporary') {
-        const hours = bulkLockDuration === '1h' ? 1 : bulkLockDuration === '24h' ? 24 : bulkLockDuration === '7d' ? 168 : 72;
-        const d = new Date(Date.now() + hours * 3600 * 1000);
+        const mins =
+          bulkLockDuration === '5m'
+            ? 5
+            : bulkLockDuration === '15m'
+            ? 15
+            : bulkLockDuration === '1h'
+            ? 60
+            : bulkLockDuration === '24h'
+            ? 24 * 60
+            : bulkLockDuration === '7d'
+            ? 7 * 24 * 60
+            : 72 * 60;
+        const d = new Date(Date.now() + mins * 60 * 1000);
         lockedUntil = d.toISOString().replace('T', ' ').slice(0, 19);
       }
 
@@ -285,12 +293,12 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
         actor_email: currentUser?.email || 'quizgen.ai.team@gmail.com',
       });
 
-      alert(res?.message || `Đã khóa thành công các tài khoản được chọn!`);
+      onShowToast?.('success', 'Khóa hàng loạt thành công', res?.message || 'Đã khóa thành công các tài khoản được chọn!');
       setSelectedUserIds(new Set());
       setIsBulkLockModalOpen(false);
       if (onReloadUsers) onReloadUsers();
     } catch (err: any) {
-      alert(`Lỗi khóa hàng loạt: ${err?.detail || err?.message || 'Không thể kết nối máy chủ.'}`);
+      onShowToast?.('error', 'Lỗi khóa hàng loạt', err?.detail || err?.message || 'Không thể kết nối máy chủ.');
     } finally {
       setIsProcessingBulk(false);
     }
@@ -298,9 +306,6 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
 
   const handleBulkUnlockSubmit = async () => {
     if (selectedUserIds.size === 0) return;
-    if (!window.confirm(`Xác nhận mở khóa đồng loạt cho ${selectedUserIds.size} người dùng được chọn?`)) {
-      return;
-    }
     setIsProcessingBulk(true);
     try {
       const res: any = await apiClient.post('/admin/users/bulk-unlock', {
@@ -308,230 +313,362 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
         actor_email: currentUser?.email || 'quizgen.ai.team@gmail.com',
       });
 
-      alert(res?.message || `Đã mở khóa thành công ${selectedUserIds.size} tài khoản!`);
+      onShowToast?.('success', 'Mở khóa hàng loạt thành công', res?.message || `Đã mở khóa thành công ${selectedUserIds.size} tài khoản!`);
       setSelectedUserIds(new Set());
+      setIsBulkUnlockModalOpen(false);
       if (onReloadUsers) onReloadUsers();
     } catch (err: any) {
-      alert(`Lỗi mở khóa hàng loạt: ${err?.detail || err?.message || 'Không thể kết nối máy chủ.'}`);
+      onShowToast?.('error', 'Lỗi mở khóa hàng loạt', err?.detail || err?.message || 'Không thể kết nối máy chủ.');
     } finally {
       setIsProcessingBulk(false);
     }
   };
 
+  // Tự động làm mới danh sách khi tài khoản tạm khóa đến hạn tự động mở khóa
+  useEffect(() => {
+    if (!onReloadUsers) return;
+    let earliestRemainingMs: number | null = null;
+    const nowMs = Date.now();
+    for (const u of usersList) {
+      if (u.status === 'locked' && u.lockType === 'temporary' && u.lockedUntil) {
+        const raw = String(u.lockedUntil).trim();
+        const iso = raw.includes('T')
+          ? raw.endsWith('Z') || raw.includes('+')
+            ? raw
+            : `${raw}Z`
+          : `${raw.replace(' ', 'T')}Z`;
+        const untilMs = Date.parse(iso);
+        if (!isNaN(untilMs)) {
+          const remaining = untilMs - nowMs;
+          if (earliestRemainingMs === null || remaining < earliestRemainingMs) {
+            earliestRemainingMs = remaining;
+          }
+        }
+      }
+    }
+    if (earliestRemainingMs === null) return;
+    const delayMs = Math.max(1500, Math.min(earliestRemainingMs + 1500, 2_147_000_000));
+    const timer = window.setTimeout(() => {
+      onReloadUsers();
+    }, delayMs);
+    return () => window.clearTimeout(timer);
+  }, [usersList, onReloadUsers]);
+
+  const userAnalytics = useMemo(() => {
+    const tierCounts: Record<string, number> = { FREE: 0, PRO_MONTH: 0, PRO_YEAR: 0, ENTERPRISE: 0 };
+    const roleCounts: Record<string, number> = { admin: 0, head_of_department: 0, lecturer: 0 };
+    let activeCnt = 0;
+    let lockedCnt = 0;
+    for (const u of usersList) {
+      if ((u as any).status === 'deleted') continue;
+      const rawTier = String((u as any).planTier || (u as any).plan_tier || 'FREE').toUpperCase();
+      const normTier = rawTier === 'PRO' || rawTier === 'STANDARD' ? 'PRO_MONTH' : rawTier in tierCounts ? rawTier : 'FREE';
+      tierCounts[normTier] = (tierCounts[normTier] || 0) + 1;
+
+      const r = u.role || 'lecturer';
+      if (r in roleCounts) roleCounts[r] += 1;
+      else roleCounts.lecturer += 1;
+
+      if ((u as any).status === 'locked' || (u as any).isActive === false) lockedCnt += 1;
+      else activeCnt += 1;
+    }
+    return { tierCounts, roleCounts, activeCnt, lockedCnt };
+  }, [usersList]);
+
   return (
-        <div className="space-y-4">
-          {/* Users Header Banner */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="space-y-1">
-              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                <Users className="w-5 h-5 text-[#008689]" />
-                <span>Quản lý Người dùng &amp; Phân quyền</span>
-              </h3>
-              <p className="text-xs text-slate-500 max-w-3xl leading-relaxed">
-                Quản lý danh sách tài khoản ({activeDirectoryCount} đang quản lý{deletedUsersCount > 0 ? ` • ${deletedUsersCount} trong Thùng rác` : ''}), cấp gói cước và thiết lập phân quyền vai trò (Admin, Trưởng bộ môn, Giảng viên).
-              </p>
+        <div className="space-y-5">
+          {/* Ultra-Clean Minimal Header Bar */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-[#008689]/10 text-[#008689] flex items-center justify-center shrink-0">
+                <Users className="w-4.5 h-4.5" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-base font-extrabold text-slate-900 tracking-tight">
+                    Người dùng &amp; Phân quyền
+                  </h3>
+                  <span className="text-xs font-semibold text-slate-400">
+                    • {activeDirectoryCount} tài khoản{deletedUsersCount > 0 ? ` (${deletedUsersCount} trong Thùng rác)` : ''}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500">
+                  Quản lý danh bạ, vai trò RBAC, gói cước và quyền truy cập hệ thống
+                </p>
+              </div>
             </div>
-            <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
-              {onSwitchToRbac && (
+
+            {/* Compact Icon-First Utility Group + Primary CTA */}
+            <div className="flex items-center gap-2 shrink-0">
+              <div className="inline-flex items-center bg-white border border-slate-200/90 rounded-xl p-1 gap-0.5 shadow-2xs">
+                {onSwitchToRbac && (
+                  <button
+                    type="button"
+                    onClick={onSwitchToRbac}
+                    title="Ma trận phân quyền RBAC"
+                    className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-[#008689] hover:bg-teal-50/70 transition-colors cursor-pointer"
+                  >
+                    <Layers className="w-4 h-4" />
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={onSwitchToRbac}
-                  title="Xem ma trận phân quyền vai trò người dùng (RBAC)"
-                  className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold text-xs rounded-xl transition-all shadow-2xs cursor-pointer"
+                  onClick={() => setIsImportModalOpen(true)}
+                  title="Nạp danh sách từ file Excel"
+                  className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-[#008689] hover:bg-teal-50/70 transition-colors cursor-pointer"
                 >
-                  <Layers className="w-4 h-4 text-[#008689]" />
-                  <span>Ma trận RBAC</span>
+                  <Upload className="w-4 h-4" />
                 </button>
-              )}
+                <button
+                  type="button"
+                  onClick={handleExportExcel}
+                  title={`Xuất danh sách Excel${selectedUserIds.size > 0 ? ` (${selectedUserIds.size} đã chọn)` : ''}`}
+                  className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-emerald-600 hover:bg-emerald-50/70 transition-colors cursor-pointer relative"
+                >
+                  <Download className="w-4 h-4" />
+                  {selectedUserIds.size > 0 && (
+                    <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-emerald-600 text-white text-[9px] font-bold flex items-center justify-center">
+                      {selectedUserIds.size}
+                    </span>
+                  )}
+                </button>
+              </div>
 
               <button
-                onClick={handleExportExcel}
-                title="Xuất danh sách ra file Excel (.xlsx)"
-                className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold text-xs rounded-xl transition-all shadow-2xs cursor-pointer"
-              >
-                <Download className="w-4 h-4 text-emerald-600" />
-                <span>Xuất Excel {selectedUserIds.size > 0 ? `(${selectedUserIds.size})` : ''}</span>
-              </button>
-
-              <button
-                onClick={() => setIsImportModalOpen(true)}
-                title="Nạp danh sách giảng viên hàng loạt từ file Excel"
-                className="flex items-center gap-1.5 px-3.5 py-2 bg-teal-50 hover:bg-teal-100 text-[#008689] border border-teal-300 font-bold text-xs rounded-xl transition-all shadow-2xs cursor-pointer"
-              >
-                <Upload className="w-4 h-4 text-[#008689]" />
-                <span>Nạp Excel</span>
-              </button>
-
-              <button
+                type="button"
                 onClick={() => setShowAddUserModal(true)}
-                className="flex items-center gap-2 px-4 py-2 bg-[#da1c2d] hover:bg-[#b81725] text-white font-bold text-xs rounded-xl transition-all shadow-xs cursor-pointer"
+                title="Thêm tài khoản mới"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#008689] hover:bg-[#007073] text-white font-bold text-xs rounded-xl transition-all shadow-xs cursor-pointer"
               >
-                <UserPlus className="w-4 h-4" />
-                <span>Thêm Tài Khoản</span>
+                <UserPlus className="w-3.5 h-3.5" />
+                <span>Thêm mới</span>
               </button>
             </div>
           </div>
 
-          {/* Bulk Actions Floating Bar */}
-          {selectedUserIds.size > 0 && (
-            <div className="p-3.5 rounded-2xl bg-slate-900 text-white shadow-xl flex flex-wrap items-center justify-between gap-3 animate-in fade-in slide-in-from-bottom-2 duration-150">
-              <div className="flex items-center gap-2.5">
-                <div className="w-7 h-7 rounded-lg bg-[#008689] text-white flex items-center justify-center font-bold text-xs">
-                  {selectedUserIds.size}
-                </div>
-                <span className="text-xs font-semibold">
-                  Đang chọn <strong>{selectedUserIds.size}</strong> người dùng ({usersList.length} tổng số)
-                </span>
+          {/* Diverse Real-Data User Analytics (Stacked Segment + Semi-Gauge + Lollipop) */}
+          {(() => {
+            const totalU = usersList.length || 1;
+            const activePct = Math.round((userAnalytics.activeCnt / totalU) * 100);
+            const paidCnt =
+              userAnalytics.tierCounts.PRO_MONTH +
+              userAnalytics.tierCounts.PRO_YEAR +
+              userAnalytics.tierCounts.ENTERPRISE;
+            return (
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
+                <VerticalBarChartCard
+                  title="Phân Bổ Theo Gói Cước"
+                  subtitle="Tỷ trọng tài khoản thực tế trong auth.db"
+                  data={[
+                    { label: 'FREE', value: userAnalytics.tierCounts.FREE, color: '#94a3b8' },
+                    { label: 'PRO Tháng', value: userAnalytics.tierCounts.PRO_MONTH, color: '#008689' },
+                    { label: 'PRO Năm', value: userAnalytics.tierCounts.PRO_YEAR, color: '#f59e0b' },
+                    { label: 'Enterprise', value: userAnalytics.tierCounts.ENTERPRISE, color: '#6366f1' },
+                  ]}
+                  valueFormatter={(v) => `${v} TK`}
+                />
+                <SemiGaugeCard
+                  title="Sức Khỏe Tài Khoản"
+                  subtitle="Tỷ lệ tài khoản đang hoạt động & trả phí"
+                  percent={activePct}
+                  displayValue={`${activePct}%`}
+                  displaySub={`${userAnalytics.activeCnt}/${usersList.length} hoạt động`}
+                  color="#10b981"
+                  footerStats={[
+                    { label: 'Gói trả phí', value: `${paidCnt} TK`, tone: 'text-[#008689]' },
+                    { label: 'Đang bị khóa', value: `${userAnalytics.lockedCnt} TK`, tone: userAnalytics.lockedCnt > 0 ? 'text-rose-600' : 'text-slate-600' },
+                  ]}
+                />
+                <RadialRingsCard
+                  title="Cơ Cấu Vai Trò Hệ Thống"
+                  subtitle="Phân quyền thực tế theo chức danh"
+                  centerLabel="Tài khoản"
+                  data={[
+                    { label: 'Giảng viên', value: userAnalytics.roleCounts.lecturer, color: '#008689' },
+                    { label: 'Trưởng bộ môn', value: userAnalytics.roleCounts.head_of_department, color: '#6366f1' },
+                    { label: 'Quản trị viên', value: userAnalytics.roleCounts.admin, color: '#dc2626' },
+                  ]}
+                  valueFormatter={(v) => `${v}`}
+                />
               </div>
+            );
+          })()}
 
-              <div className="flex items-center gap-2 flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => setIsBulkGrantModalOpen(true)}
-                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs transition-colors shadow-xs"
-                >
-                  <Crown className="w-3.5 h-3.5" />
-                  <span>Cấp Gói Hàng Loạt</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setIsBulkLockModalOpen(true)}
-                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition-colors shadow-xs"
-                >
-                  <Lock className="w-3.5 h-3.5" />
-                  <span>Khóa Hàng Loạt</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleBulkUnlockSubmit}
-                  disabled={isProcessingBulk}
-                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-colors shadow-xs disabled:opacity-50"
-                >
-                  <Unlock className="w-3.5 h-3.5" />
-                  <span>Mở Khóa ({selectedUserIds.size})</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setSelectedUserIds(new Set())}
-                  className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-medium transition-colors"
-                >
-                  Hủy chọn
-                </button>
-              </div>
-            </div>
-          )}
-
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
-            <div className="flex flex-1 flex-wrap items-center gap-3">
-              <div className="relative flex-1 min-w-[240px]">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          {/* Sleek Border-Light Directory Card */}
+          <div className="bg-white border border-slate-200/80 rounded-2xl shadow-2xs overflow-hidden">
+            {/* Minimal Single-Row Filter Bar */}
+            <div className="px-4 py-3 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              {/* Left: Search Input */}
+              <div className="relative w-full lg:w-72">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Tìm theo email, họ tên, khoa môn..."
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-2 text-xs text-slate-800 placeholder-slate-400 outline-none focus:border-[#008689] focus:bg-white transition-all"
+                  placeholder="Tìm tên, email, khoa..."
+                  className="w-full bg-slate-50/80 border border-slate-200/80 rounded-xl pl-8.5 pr-7 py-1.5 text-xs text-slate-800 placeholder-slate-400 outline-none focus:border-[#008689] focus:bg-white transition-all"
                 />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                    title="Xóa từ khóa"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
 
-              {/* Role Filter */}
-              <select
-                value={roleFilter}
-                onChange={(e) => setRoleFilter(e.target.value as any)}
-                className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-700 outline-none focus:border-[#008689]"
-              >
-                <option value="all">Tất cả vai trò</option>
-                <option value="admin">Quản trị viên (Admin)</option>
-                <option value="head_of_department">Trưởng bộ môn (HOD)</option>
-                <option value="lecturer">Giảng viên (Lecturer)</option>
-              </select>
+              {/* Right: Subtle Role Filter + Status Filter */}
+              <div className="flex items-center gap-2 flex-wrap">
+                <div className="inline-flex items-center gap-0.5 bg-slate-100/80 p-0.5 rounded-xl">
+                  {[
+                    { id: 'all', label: 'Tất cả' },
+                    { id: 'lecturer', label: 'Giảng viên' },
+                    { id: 'head_of_department', label: 'Trưởng BM' },
+                    { id: 'admin', label: 'Admin' },
+                  ].map((pill) => {
+                    const active = roleFilter === pill.id;
+                    return (
+                      <button
+                        key={pill.id}
+                        type="button"
+                        onClick={() => setRoleFilter(pill.id as any)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
+                          active
+                            ? 'bg-white text-slate-900 shadow-2xs'
+                            : 'text-slate-500 hover:text-slate-800'
+                        }`}
+                      >
+                        {pill.label}
+                      </button>
+                    );
+                  })}
+                </div>
 
-              {/* Status Filter */}
-              <select
-                value={statusFilter}
-                onChange={(e) => {
-                  setStatusFilter(e.target.value as any);
-                  setSelectedUserIds(new Set());
-                }}
-                className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-700 outline-none focus:border-[#008689]"
-              >
-                <option value="all">Tất cả trạng thái</option>
-                <option value="active">Đang hoạt động</option>
-                <option value="locked">Bị khóa (Tạm khóa / Vĩnh viễn)</option>
-                <option value="deleted">Đã xóa — Thùng rác ({deletedUsersCount})</option>
-              </select>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setStatusFilter((prev) => (prev === 'deleted' ? 'all' : 'deleted'));
-                  setSelectedUserIds(new Set());
-                }}
-                className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                  statusFilter === 'deleted'
-                    ? 'bg-amber-500 text-white border-amber-600 shadow-xs'
-                    : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200'
-                }`}
-                title="Xem danh sách tài khoản đã xóa mềm để kiểm tra hoặc khôi phục"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Thùng rác ({deletedUsersCount})</span>
-              </button>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-slate-500">
-                Hiển thị: <strong>{filteredUsers.length}</strong> / {statusFilter === 'deleted' ? deletedUsersCount : activeDirectoryCount} tài khoản
-              </span>
-            </div>
-          </div>
-
-          {statusFilter === 'deleted' && (
-            <div className="flex items-center justify-between gap-3 bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 text-xs text-amber-900">
-              <div>
-                <strong>Thùng rác tài khoản (Xóa mềm — Cách 1):</strong> Toàn bộ đề thi, ngân hàng câu hỏi, giáo trình, RAG và gói cước của các tài khoản này vẫn được <strong>bảo lưu nguyên vẹn</strong>. Bấm <strong>Khôi phục</strong> để kích hoạt lại tài khoản ngay.
+                <div className="inline-flex items-center gap-0.5 bg-slate-100/80 p-0.5 rounded-xl">
+                  {[
+                    { id: 'all', label: 'Mọi TT', dot: '' },
+                    { id: 'active', label: 'Hoạt động', dot: 'bg-emerald-500' },
+                    { id: 'locked', label: 'Đã khóa', dot: 'bg-rose-500' },
+                    { id: 'deleted', label: `Thùng rác (${deletedUsersCount})`, dot: 'bg-amber-500' },
+                  ].map((st) => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => {
+                        setStatusFilter(st.id as any);
+                        setSelectedUserIds(new Set());
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
+                        statusFilter === st.id
+                          ? 'bg-white text-slate-900 shadow-2xs'
+                          : 'text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      {st.dot && <span className={`w-1.5 h-1.5 rounded-full ${st.dot}`} />}
+                      <span>{st.label}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setStatusFilter('all')}
-                className="shrink-0 px-3 py-1.5 rounded-xl bg-white hover:bg-amber-100 border border-amber-300 text-amber-900 font-bold text-[11px] transition-colors cursor-pointer"
-              >
-                Quay lại danh sách chính
-              </button>
             </div>
-          )}
 
-          {/* Users Table */}
-          <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
+            {statusFilter === 'deleted' && (
+              <div className="mx-4 mt-3 flex items-center justify-between gap-3 bg-amber-50 border border-amber-200 rounded-xl px-4 py-2.5 text-xs text-amber-900">
+                <div>
+                  <strong>Thùng rác tài khoản (Xóa mềm — Cách 1):</strong> Toàn bộ đề thi, ngân hàng câu hỏi, giáo trình, RAG và gói cước của các tài khoản này vẫn được <strong>bảo lưu nguyên vẹn</strong>. Bấm <strong>Khôi phục</strong> để kích hoạt lại tài khoản ngay.
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter('all')}
+                  className="shrink-0 px-3 py-1 rounded-lg bg-white hover:bg-amber-100 border border-amber-300 text-amber-900 font-bold text-[11px] transition-colors cursor-pointer"
+                >
+                  Quay lại
+                </button>
+              </div>
+            )}
+
+            {/* Compact Bulk Selection Dock */}
+            {selectedUserIds.size > 0 && (
+              <div className="px-4 py-2 bg-slate-900 text-white flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-md bg-[#008689] text-white font-bold text-[11px]">
+                    {selectedUserIds.size}
+                  </span>
+                  <span className="text-slate-300">đã chọn</span>
+                </div>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setIsBulkGrantModalOpen(true)}
+                    title="Cấp gói hàng loạt"
+                    className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-amber-400 hover:bg-white/10 transition-colors cursor-pointer"
+                  >
+                    <Crown className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsBulkLockModalOpen(true)}
+                    title="Khóa tài khoản hàng loạt"
+                    className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-rose-400 hover:bg-white/10 transition-colors cursor-pointer"
+                  >
+                    <Lock className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsBulkUnlockModalOpen(true)}
+                    disabled={isProcessingBulk}
+                    title="Mở khóa tài khoản hàng loạt"
+                    className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-emerald-400 hover:bg-white/10 transition-colors disabled:opacity-50 cursor-pointer"
+                  >
+                    <Unlock className="w-4 h-4" />
+                  </button>
+                  <div className="h-4 w-px bg-white/15 mx-1" />
+                  <button
+                    type="button"
+                    onClick={() => setSelectedUserIds(new Set())}
+                    title="Bỏ chọn tất cả"
+                    className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Minimalist Modern Data Table */}
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs text-slate-700">
-                <thead className="bg-slate-50 text-[11px] text-slate-500 uppercase tracking-wider font-semibold border-b border-slate-200">
+                <thead className="bg-slate-50/50 text-[10px] text-slate-400 uppercase tracking-wider font-bold border-b border-slate-100">
                   <tr>
-                    <th className="py-3 px-3 w-10 text-center">
+                    <th className="py-3 pl-4 pr-2 w-10 text-center">
                       <input
                         type="checkbox"
                         checked={filteredUsers.length > 0 && selectedUserIds.size === filteredUsers.length}
                         onChange={handleToggleSelectAll}
                         className="rounded border-slate-300 text-[#008689] focus:ring-[#008689] cursor-pointer"
-                        title="Chọn tất cả người dùng"
+                        title="Chọn tất cả"
                       />
                     </th>
-                    <th className="py-3 px-4">Người Dùng &amp; Email</th>
-                    <th className="py-3 px-4">Đơn Vị &amp; Học Hàm</th>
-                    <th className="py-3 px-4">Phân Quyền (RBAC)</th>
-                    <th className="py-3 px-4">Gói Dịch Vụ</th>
-                    <th className="py-3 px-4">Trạng Thái Truy Cập</th>
-                    <th className="py-3 px-4 text-right">Thao Tác Quản Trị</th>
+                    <th className="py-3 px-4">Thành viên</th>
+                    <th className="py-3 px-4">Đơn vị</th>
+                    <th className="py-3 px-4">Vai trò</th>
+                    <th className="py-3 px-4">Gói</th>
+                    <th className="py-3 px-4">Trạng thái</th>
+                    <th className="py-3 pl-4 pr-5 text-right w-40">Thao tác</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 font-normal">
+                <tbody className="divide-y divide-slate-100/90">
                   {filteredUsers.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-8 text-center text-slate-400">
-                        Không tìm thấy tài khoản nào phù hợp với bộ lọc.
+                      <td colSpan={7} className="py-14 text-center">
+                        <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-400 mx-auto mb-2.5 flex items-center justify-center">
+                          <Users className="w-4.5 h-4.5" />
+                        </div>
+                        <p className="text-xs font-bold text-slate-700">Không tìm thấy tài khoản phù hợp</p>
+                        <p className="text-[11px] text-slate-400 mt-0.5">Thử đổi bộ lọc hoặc từ khóa tìm kiếm.</p>
                       </td>
                     </tr>
                   ) : (
@@ -540,10 +677,28 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                       const isDeleted = u.status === 'deleted';
                       const isLocked = !isDeleted && u.status === 'locked';
                       const isSelected = selectedUserIds.has(u.id || u.email);
+                      const tierUpper = (u.planTier || 'FREE').toUpperCase();
+                      const roleDot =
+                        u.role === 'admin'
+                          ? 'bg-rose-500'
+                          : u.role === 'head_of_department'
+                          ? 'bg-indigo-500'
+                          : 'bg-[#008689]';
 
                       return (
-                        <tr key={u.id || u.email} className={`transition-colors ${isSelected ? 'bg-teal-50/40' : isDeleted ? 'bg-amber-50/35' : isLocked ? 'bg-rose-50/30' : 'hover:bg-slate-50/70'}`}>
-                          <td className="py-3 px-3 text-center">
+                        <tr
+                          key={u.id || u.email}
+                          className={`group transition-colors ${
+                            isSelected
+                              ? 'bg-teal-50/40'
+                              : isDeleted
+                              ? 'bg-amber-50/35 hover:bg-amber-50/55'
+                              : isLocked
+                              ? 'bg-rose-50/20 hover:bg-rose-50/40'
+                              : 'hover:bg-slate-50/70'
+                          }`}
+                        >
+                          <td className="py-3 pl-4 pr-2 text-center">
                             <input
                               type="checkbox"
                               checked={isSelected}
@@ -551,6 +706,8 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                               className="rounded border-slate-300 text-[#008689] focus:ring-[#008689] cursor-pointer"
                             />
                           </td>
+
+                          {/* Member */}
                           <td className="py-3 px-4">
                             <div className="flex items-center gap-3">
                               <UserAvatar
@@ -559,167 +716,168 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                                 email={u.email}
                                 size="sm"
                                 rounded="rounded-full"
-                                className="cursor-pointer hover:scale-105 transition-all shadow-2xs shrink-0"
-                                title="Bấm để xem hồ sơ cá nhân"
+                                className="cursor-pointer hover:opacity-90 transition-opacity shrink-0"
+                                title="Xem hồ sơ cá nhân"
                                 onClick={() => openUserProfile(u.email, u.fullName)}
                               />
-                              <div>
-                                <div className="font-bold text-slate-900 flex items-center gap-1.5">
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5">
                                   <button
                                     type="button"
                                     onClick={() => openUserProfile(u.email, u.fullName)}
-                                    className="hover:text-[#008689] hover:underline cursor-pointer text-left transition-colors"
+                                    className="font-semibold text-slate-900 hover:text-[#008689] cursor-pointer text-left transition-colors truncate"
                                     title="Xem hồ sơ cá nhân"
                                   >
                                     {u.fullName}
                                   </button>
                                   {isSuperAdmin && (
-                                    <span className="text-[10px] px-1.5 py-0.2 rounded bg-rose-50 text-[#da1c2d] font-semibold border border-rose-200">
-                                      Super Admin
+                                    <span className="text-[9px] px-1.5 py-0.5 rounded bg-rose-100/80 text-rose-700 font-bold uppercase tracking-wide shrink-0">
+                                      Root
                                     </span>
                                   )}
                                 </div>
-                                <div className="text-[11px] text-slate-500 font-mono">{u.email}</div>
+                                <div className="text-[11px] text-slate-400 truncate">{u.email}</div>
                               </div>
                             </div>
                           </td>
 
+                          {/* Department */}
                           <td className="py-3 px-4">
-                            <div className="font-medium text-slate-800">
-                              {u.academicTitle ? `${u.academicTitle} ` : ''}
-                              {u.department || 'Khoa Công nghệ Thông tin'}
+                            <div className="font-medium text-slate-700 truncate max-w-[200px]">
+                              {u.academicTitle ? `${u.academicTitle} · ` : ''}
+                              {u.department || 'Khoa CNTT'}
                             </div>
-                            <div className="text-[11px] text-slate-400">
-                              {u.university || 'Trường Đại học Giao thông Vận tải TP.HCM (UTH)'}
+                            <div className="text-[11px] text-slate-400 truncate max-w-[200px]">
+                              {u.university || 'ĐH GTVT TP.HCM (UTH)'}
                             </div>
                           </td>
 
+                          {/* Borderless-at-rest Role Selector */}
                           <td className="py-3 px-4">
                             {isDeleted ? (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
+                                <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
                                 {u.roleLabel || (u.role === 'head_of_department' ? 'Trưởng bộ môn' : u.role === 'admin' ? 'Quản trị viên' : 'Giảng viên')}
                               </span>
                             ) : isSuperAdmin ? (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-rose-50 text-[#da1c2d] border border-rose-200">
-                                Super Admin Gốc
+                              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-rose-700">
+                                <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                                Super Admin
                               </span>
                             ) : u.role === 'admin' && !isCurrentRootAdmin ? (
-                              <div className="flex items-center gap-1.5" title="Chỉ Quản trị viên chính gốc mới có quyền thay đổi vai trò của Admin này">
-                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-rose-50 text-[#da1c2d] border border-rose-200">
-                                  Quản trị viên (Được cấp)
-                                </span>
-                                <Lock className="w-3.5 h-3.5 text-slate-400" />
-                              </div>
-                            ) : (
-                              <select
-                                value={u.role}
-                                onChange={(e) => handleChangeRole(u, e.target.value as UserRole)}
-                                className={`text-[11px] font-bold rounded-lg px-2 py-1 outline-none border transition-colors cursor-pointer ${
-                                  u.role === 'admin'
-                                    ? 'bg-rose-50 text-[#da1c2d] border-rose-200'
-                                    : u.role === 'head_of_department'
-                                    ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
-                                    : 'bg-teal-50 text-[#008689] border-teal-200'
-                                }`}
+                              <span
+                                className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-rose-700"
+                                title="Chỉ Quản trị viên chính gốc mới có quyền đổi vai trò Admin"
                               >
-                                <option value="lecturer">Giảng viên (Lecturer)</option>
-                                <option value="head_of_department">Trưởng bộ môn (HOD)</option>
-                                {isCurrentRootAdmin ? (
-                                  <option value="admin">Quản trị viên (Admin)</option>
-                                ) : (
-                                  <option value="admin" disabled className="text-slate-400">
-                                    Quản trị viên (Chỉ Admin gốc cấp)
-                                  </option>
-                                )}
-                              </select>
+                                <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                                Quản trị viên
+                                <Lock className="w-3 h-3 text-slate-400" />
+                              </span>
+                            ) : (
+                              <div className="inline-flex items-center gap-1.5 px-2 py-1 -ml-2 rounded-lg hover:bg-slate-100 transition-colors">
+                                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${roleDot}`} />
+                                <select
+                                  value={u.role}
+                                  onChange={(e) => handleChangeRole(u, e.target.value as UserRole)}
+                                  className="bg-transparent text-[11px] font-semibold text-slate-700 outline-none cursor-pointer pr-1"
+                                >
+                                  <option value="lecturer">Giảng viên</option>
+                                  <option value="head_of_department">Trưởng bộ môn</option>
+                                  {isCurrentRootAdmin ? (
+                                    <option value="admin">Quản trị viên</option>
+                                  ) : (
+                                    <option value="admin" disabled className="text-slate-400">
+                                      Quản trị viên (Chỉ Admin gốc)
+                                    </option>
+                                  )}
+                                </select>
+                              </div>
                             )}
                           </td>
 
-                          {/* Gói Dịch Vụ */}
+                          {/* Flat Soft Plan Pill */}
                           <td className="py-3 px-4">
                             <button
+                              type="button"
                               onClick={() => !isDeleted && setGrantPlanUser(u)}
                               disabled={isDeleted}
-                              title={isDeleted ? 'Khôi phục tài khoản để chỉnh sửa gói dịch vụ' : 'Bấm để cấp gói dịch vụ hoặc chỉnh sửa quota'}
-                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all shadow-2xs ${
-                                isDeleted ? 'opacity-75 cursor-not-allowed' : 'cursor-pointer hover:scale-105'
+                              title={isDeleted ? 'Khôi phục tài khoản để chỉnh sửa gói dịch vụ' : 'Nhấn để cấp gói hoặc điều chỉnh quota'}
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors ${
+                                isDeleted ? 'opacity-65 cursor-not-allowed' : 'cursor-pointer'
                               } ${
-                                (u.planTier || '').toUpperCase() === 'ENTERPRISE'
-                                  ? 'bg-amber-50 text-amber-900 border-amber-300'
-                                  : (u.planTier || '').toUpperCase() === 'PRO_YEAR'
-                                  ? 'bg-indigo-50 text-indigo-700 border-indigo-300'
-                                  : (u.planTier || '').toUpperCase() === 'PRO_MONTH' || (u.planTier || '').toUpperCase() === 'PRO'
-                                  ? 'bg-teal-50 text-[#008689] border-teal-300'
-                                  : (u.planTier || '').toUpperCase() === 'STANDARD'
-                                  ? 'bg-sky-50 text-sky-800 border-sky-300'
-                                  : 'bg-slate-50 text-slate-600 border-slate-200'
+                                tierUpper === 'ENTERPRISE'
+                                  ? 'bg-indigo-100/70 text-indigo-700 hover:bg-indigo-100'
+                                  : tierUpper === 'PRO_YEAR'
+                                  ? 'bg-amber-100/80 text-amber-800 hover:bg-amber-100'
+                                  : tierUpper === 'PRO_MONTH' || tierUpper === 'PRO'
+                                  ? 'bg-teal-100/70 text-[#008689] hover:bg-teal-100'
+                                  : tierUpper === 'STANDARD'
+                                  ? 'bg-sky-100/70 text-sky-800 hover:bg-sky-100'
+                                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80'
                               }`}
                             >
-                              <Crown className="w-3.5 h-3.5 text-amber-500" />
-                              <span>{(u.planTier || 'FREE').toUpperCase()}</span>
+                              {tierUpper !== 'FREE' && <Crown className="w-2.5 h-2.5 text-amber-500" />}
+                              <span>{tierUpper}</span>
                             </button>
                           </td>
 
+                          {/* Minimalist Status */}
                           <td className="py-3 px-4">
                             {isDeleted ? (
-                              <div className="space-y-0.5">
-                                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
-                                  <Trash2 className="w-3 h-3 text-amber-600" />
-                                  <span>Đã xóa (Thùng rác)</span>
+                              <div title={u.deleteReason || 'Tài khoản đã chuyển vào Thùng rác'}>
+                                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-700">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                                  Đã xóa (Thùng rác)
                                 </span>
                                 {u.deleteReason && (
-                                  <p className="text-[10px] text-slate-500 max-w-xs truncate" title={u.deleteReason}>
-                                    Lý do: {u.deleteReason}
-                                  </p>
+                                  <div className="text-[10px] text-slate-500 max-w-[180px] truncate">
+                                    {u.deleteReason}
+                                  </div>
                                 )}
                                 {u.deletedAt && (
-                                  <p className="text-[10px] text-amber-700 font-mono">
-                                    Xóa lúc: {formatVietnameseDateTime(u.deletedAt)}
-                                  </p>
+                                  <div className="text-[10px] text-amber-700 font-mono">
+                                    → {formatVietnameseDateTime(u.deletedAt)}
+                                  </div>
                                 )}
                               </div>
                             ) : isLocked ? (
-                              <div className="space-y-0.5">
-                                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-[#da1c2d] border border-rose-200">
-                                  <Lock className="w-3 h-3 text-[#da1c2d]" />
-                                  <span>{u.lockType === 'temporary' ? 'Tạm khóa' : 'Khóa vĩnh viễn'}</span>
+                              <div title={u.lockReason || 'Tài khoản đang bị khóa'}>
+                                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-rose-600">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                                  {u.lockType === 'temporary' ? 'Tạm khóa' : 'Đã khóa'}
                                 </span>
-                                {u.lockReason && (
-                                  <p className="text-[10px] text-slate-500 max-w-xs truncate" title={u.lockReason}>
-                                    Lý do: {u.lockReason}
-                                  </p>
-                                )}
                                 {u.lockedUntil && (
-                                  <p className="text-[10px] text-amber-700 font-mono">
-                                    Mở khóa: {formatVietnameseDateTime(u.lockedUntil)}
-                                  </p>
+                                  <div className="text-[10px] text-slate-400 font-mono">
+                                    → {formatVietnameseDateTime(u.lockedUntil)}
+                                  </div>
                                 )}
                               </div>
                             ) : (
-                              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-700">
                                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                                 Hoạt động
                               </span>
                             )}
                           </td>
 
-                          <td className="py-3 px-4 text-right">
-                            <div className="flex items-center justify-end gap-1.5">
-                              {/* View 360 User Activity Eye Button (Nút Con Mắt) */}
+                          {/* 100% Icon-Only Uniform Action Cluster */}
+                          <td className="py-3 pl-4 pr-5 text-right">
+                            <div className="inline-flex items-center justify-end gap-0.5">
                               <button
+                                type="button"
                                 onClick={() => handleViewUserDetails(u)}
                                 disabled={isLoadingUserDetails}
-                                title="Xem toàn bộ hồ sơ, tài liệu đã tải, lịch sử tạo câu hỏi, in đề, đăng nhập"
-                                className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-teal-50 hover:bg-teal-100 text-[#008689] border border-teal-200 transition-colors shadow-2xs"
+                                title="Chi tiết 360° & quản lý Token AI"
+                                className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-[#008689] hover:bg-teal-50 transition-colors cursor-pointer disabled:opacity-40"
                               >
-                                <Eye className="w-3.5 h-3.5 text-[#008689]" />
-                                <span>Chi tiết</span>
+                                <Eye className="w-4 h-4" />
                               </button>
 
                               {/* Reset Pass / Lock / Soft Delete OR Restore from Trash */}
                               {isDeleted ? (
                                 handleRestoreUser && (
                                   <button
+                                    type="button"
                                     onClick={() => handleTriggerRestore(u)}
                                     disabled={restoringUserId === (u.id || u.email)}
                                     title="Khôi phục tài khoản cùng toàn bộ dữ liệu từ Thùng rác"
@@ -731,43 +889,42 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                                 )
                               ) : (
                                 <>
-                                  {/* Reset Pass Popup */}
                                   <button
+                                    type="button"
                                     onClick={() => setResetPasswordUser(u)}
-                                    title="Đặt lại mật khẩu & Quản lý phiên đăng nhập"
-                                    className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer"
+                                    title="Đặt lại mật khẩu & quản lý phiên"
+                                    className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
                                   >
                                     <RotateCcw className="w-3.5 h-3.5" />
                                   </button>
 
-                                  {/* Lock / Unlock Actions */}
                                   {!isSuperAdmin && (
                                     <>
                                       {isLocked ? (
                                         <button
+                                          type="button"
                                           onClick={() => handleUnlockUser(u)}
-                                          title="Mở khóa tài khoản ngay lập tức"
-                                          className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition-colors"
+                                          title="Mở khóa tài khoản"
+                                          className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-emerald-600 hover:bg-emerald-50 transition-colors cursor-pointer"
                                         >
-                                          <Unlock className="w-3.5 h-3.5 text-emerald-600" />
-                                          <span>Mở khóa</span>
+                                          <Unlock className="w-3.5 h-3.5" />
                                         </button>
                                       ) : (
                                         <button
+                                          type="button"
                                           onClick={() => handleOpenLockModal(u)}
-                                          title="Khóa tài khoản (Tạm khóa hoặc Vĩnh viễn)"
-                                          className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-rose-50 hover:bg-rose-100 text-[#da1c2d] border border-rose-200 transition-colors"
+                                          title="Khóa tài khoản"
+                                          className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-amber-600 hover:bg-amber-50 transition-colors cursor-pointer"
                                         >
-                                          <Lock className="w-3.5 h-3.5 text-[#da1c2d]" />
-                                          <span>Khóa</span>
+                                          <Lock className="w-3.5 h-3.5" />
                                         </button>
                                       )}
 
-                                      {/* Soft Delete user */}
                                       <button
+                                        type="button"
                                         onClick={() => setSoftDeleteTarget(u)}
                                         title="Chuyển vào Thùng rác (Xóa mềm - có thể khôi phục)"
-                                        className="p-1.5 rounded-lg bg-slate-100 hover:bg-amber-50 hover:text-amber-700 text-slate-500 transition-colors cursor-pointer"
+                                        className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
                                       >
                                         <Trash2 className="w-3.5 h-3.5" />
                                       </button>
@@ -993,8 +1150,10 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                   {bulkLockType === 'temporary' && (
                     <div>
                       <label className="font-bold text-slate-700 block mb-1">2. Thời Hạn Tự Động Mở Khóa:</label>
-                      <div className="grid grid-cols-3 gap-2">
+                      <div className="grid grid-cols-5 gap-1.5">
                         {[
+                          { id: '5m', label: '5 phút' },
+                          { id: '15m', label: '15 phút' },
                           { id: '1h', label: '1 giờ' },
                           { id: '24h', label: '24 giờ' },
                           { id: '7d', label: '7 ngày' },
@@ -1045,6 +1204,50 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                   >
                     <Lock className="w-3.5 h-3.5" />
                     <span>{isProcessingBulk ? 'Đang thực hiện...' : `Xác Nhận Khóa (${selectedUserIds.size})`}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Bulk Unlock Confirmation Modal */}
+          {isBulkUnlockModalOpen && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full overflow-hidden">
+                <div className="px-6 py-4 bg-emerald-50 border-b border-emerald-100 flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-emerald-800 font-bold text-sm">
+                    <Unlock className="w-4 h-4 text-emerald-600" />
+                    <span>Xác nhận mở khóa hàng loạt</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsBulkUnlockModalOpen(false)}
+                    disabled={isProcessingBulk}
+                    className="p-1 text-slate-400 hover:text-slate-600 rounded-lg"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="p-6 text-xs text-slate-600 leading-relaxed">
+                  Xác nhận mở khóa đồng loạt cho <strong className="text-slate-900">{selectedUserIds.size} tài khoản</strong> đang được chọn? Toàn bộ các tài khoản bị khóa sẽ được khôi phục quyền đăng nhập ngay lập tức.
+                </div>
+                <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsBulkUnlockModalOpen(false)}
+                    disabled={isProcessingBulk}
+                    className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleBulkUnlockSubmit}
+                    disabled={isProcessingBulk}
+                    className="px-5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-all disabled:opacity-50 flex items-center gap-1.5"
+                  >
+                    <Unlock className="w-3.5 h-3.5" />
+                    <span>{isProcessingBulk ? 'Đang xử lý...' : `Mở khóa (${selectedUserIds.size})`}</span>
                   </button>
                 </div>
               </div>
