@@ -10,8 +10,11 @@ if hasattr(sys.stdout, "reconfigure"):
 
 import asyncio
 import json
+import logging
 import re
 import sqlite3
+
+logger = logging.getLogger("ai-service")
 from uuid import uuid4
 from typing import List, Dict, Any, Optional
 from datetime import datetime, timedelta, timezone
@@ -22,7 +25,7 @@ try:
 except Exception:
     VN_TZ = timezone(timedelta(hours=7))
 
-from fastapi import FastAPI, HTTPException, Depends, Header
+from fastapi import FastAPI, HTTPException, Depends, Header, Request
 from fastapi.responses import StreamingResponse, FileResponse, Response
 from sqlalchemy.orm import Session
 from sqlalchemy import select
@@ -692,6 +695,7 @@ async def chat_copilot_endpoint(
 @app.post("/ai/chat/stream")
 async def chat_copilot_stream_endpoint(
     req: Dict[str, Any],
+    request: Request,
     user_id: Optional[str] = Depends(get_optional_user_id),
     x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
     db: Session = Depends(get_db),
@@ -720,6 +724,7 @@ async def chat_copilot_stream_endpoint(
 
     async def event_generator():
         final_event = None
+        client_disconnected = False
         yield ": ping\n\n"
         try:
             async for ev in generator.chat_with_copilot_stream(
@@ -729,44 +734,55 @@ async def chat_copilot_stream_endpoint(
                 attachments=attachments,
                 academic_memory=academic_memory,
             ):
+                if await request.is_disconnected():
+                    client_disconnected = True
+                    break
+                if ev.get("type") == "ping":
+                    yield ": ping\n\n"
+                    continue
                 if ev.get("type") == "done":
                     final_event = ev
                 yield f"data: {json.dumps(ev, ensure_ascii=False)}\n\n"
         except Exception as exc:
             logger.warning(f"[CopilotStream] Ngoại lệ luồng chat: {exc}")
-        finally:
-            reply_text = (
-                final_event.get("reply", "")
-                if final_event
-                else "Quanta đã tiếp nhận yêu cầu nhưng kết nối AI bị gián đoạn tạm thời."
-            )
-            actions_list = final_event.get("actions", []) if final_event else []
-            sugg_list = final_event.get("suggestedActions", []) if final_event else []
-            rag_list = final_event.get("ragSources", []) if final_event else []
-
-            try:
-                _save_chat_turn(
-                    db,
-                    effective_user_id,
-                    message,
-                    attachments,
-                    reply_text,
-                    actions_list,
-                    sugg_list,
-                    rag_list,
-                    context,
+            if not client_disconnected:
+                err_l = str(exc).lower()
+                err_msg = (
+                    "Dạ hệ thống AI Gemini (Free Tier) vừa chạm giới hạn lượt gọi/phút tạm thời. "
+                    "Thầy/Cô vui lòng chờ 15–30 giây rồi gửi lại nhé ạ."
+                    if any(x in err_l for x in ("429", "quota", "resource_exhausted", "rate_limit_cooldown"))
+                    else "Quanta đang gặp sự cố kết nối tạm thời với mô hình AI. Thầy/Cô vui lòng thử lại sau giây lát ạ."
                 )
-                if final_event:
-                    _learn_from_interaction(
-                        db,
-                        effective_user_id,
-                        message,
-                        context,
-                        actions_list,
-                    )
-                asyncio.create_task(update_rolling_conversation_summary(effective_user_id, generator))
-            except Exception as save_err:
-                logger.error(f"[CopilotStream] Lỗi lưu lịch sử chat: {save_err}")
+                yield f"data: {json.dumps({'type': 'error', 'message': err_msg}, ensure_ascii=False)}\n\n"
+        finally:
+            if final_event is not None and not client_disconnected:
+                reply_text = str(final_event.get("reply") or "").strip()
+                if reply_text:
+                    actions_list = final_event.get("actions", [])
+                    sugg_list = final_event.get("suggestedActions", [])
+                    rag_list = final_event.get("ragSources", [])
+                    try:
+                        _save_chat_turn(
+                            db,
+                            effective_user_id,
+                            message,
+                            attachments,
+                            reply_text,
+                            actions_list,
+                            sugg_list,
+                            rag_list,
+                            context,
+                        )
+                        _learn_from_interaction(
+                            db,
+                            effective_user_id,
+                            message,
+                            context,
+                            actions_list,
+                        )
+                        asyncio.create_task(update_rolling_conversation_summary(effective_user_id, generator))
+                    except Exception as save_err:
+                        logger.error(f"[CopilotStream] Lỗi lưu lịch sử chat: {save_err}")
 
     return StreamingResponse(
         event_generator(),

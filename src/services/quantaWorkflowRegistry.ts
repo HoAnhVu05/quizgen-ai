@@ -746,6 +746,26 @@ export class QuantaWorkflowRegistry {
           }
         }
       }
+
+      // Chốt đảm bảo modal Kho Giáo Trình đã đóng hẳn trước khi qua chọn chương / sinh đề
+      const strayLibModal = document.querySelector<HTMLElement>('[data-testid="aigen-library-modal"]');
+      if (strayLibModal && QuantaDOMOperator.isVisible(strayLibModal)) {
+        const closeBtn = strayLibModal.querySelector<HTMLElement>(
+          '[data-testid="aigen-library-close-btn"], [data-testid="aigen-library-close-x-btn"]'
+        );
+        if (closeBtn && QuantaDOMOperator.isVisible(closeBtn)) {
+          await QuantaDOMOperator.click(closeBtn, { label: 'Đóng Kho Giáo Trình' });
+        } else {
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        }
+        const deadline = Date.now() + 1500;
+        while (Date.now() < deadline) {
+          const curModal = document.querySelector<HTMLElement>('[data-testid="aigen-library-modal"]');
+          if (!curModal || !QuantaDOMOperator.isVisible(curModal)) break;
+          await new Promise((r) => setTimeout(r, 80));
+        }
+      }
       steps[currentIdx].status = 'done';
       currentIdx++;
       steps[currentIdx].status = 'running';

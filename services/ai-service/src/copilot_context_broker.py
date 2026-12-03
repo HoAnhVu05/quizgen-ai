@@ -560,11 +560,13 @@ def get_system_zone_map_summary() -> str:
         zlabel = str(zdef.get("label") or "").strip()
         meta_parts: List[str] = []
         if parent:
-            meta_parts.append(f"con của {parent}")
+            meta_parts.append(f"in:{parent}")
         if trig:
-            meta_parts.append(f"mở bằng {trig}")
-        meta = f" ({'; '.join(meta_parts)})" if meta_parts else ""
-        desc = f": {zlabel}" if zlabel else ""
+            meta_parts.append(f"via:{trig}")
+        meta = f"({','.join(meta_parts)})" if meta_parts else ""
+        if len(zlabel) > 22:
+            zlabel = zlabel[:19].rstrip() + "..."
+        desc = f":{zlabel}" if zlabel and not meta else ""
         by_screen.setdefault(scr, []).append(f"{zid}{meta}{desc}")
 
     lines = [
@@ -643,6 +645,20 @@ def lookup_ui_addresses(query: str = "", screen: str = "", limit: int = 30) -> D
     }
 
 
+_DETAILED_TIER2_UI_RE = re.compile(
+    r"(?:bấm|nhấn|click|gõ|nhập|điền|chọn\s*(?:nút|ô|tab|dropdown|slider|mục|giá\s*trị)|"
+    r"\b(?:nút|ô\s*nhập|tab|checkbox|slider|dropdown|popup|modal|combobox|menu)\b|"
+    r"đổi\s*(?:tên|avatar|ảnh|chế\s*độ|tab|màu)|tắt|bật|kéo\s*thanh|xem\s*(?:lịch\s*sử|chi\s*tiết|trang)|"
+    r"cấu\s*hình|điều\s*khiển|chỉnh\s*(?:lại|sửa|tỉ\s*lệ|bloom)|\[QUANTA_INCIDENT_RECOVERY\])",
+    re.IGNORECASE,
+)
+
+
+def _needs_detailed_tier2_manifest(message: str) -> bool:
+    """Chỉ nạp bảng địa chỉ 220+ nút TẦNG 2 khi câu lệnh liên quan thao tác UI chi tiết."""
+    return bool(_DETAILED_TIER2_UI_RE.search(message or ""))
+
+
 def build_proactive_ui_context(
     message: str,
     ctx: Dict[str, Any],
@@ -657,9 +673,14 @@ def build_proactive_ui_context(
     if zone_map:
         sections.append(zone_map)
 
-    ui_manifest = get_screen_ui_manifest(screen, message)
-    if ui_manifest:
-        sections.append(ui_manifest)
+    if _needs_detailed_tier2_manifest(message):
+        ui_manifest = get_screen_ui_manifest(screen, message)
+        if ui_manifest:
+            sections.append(ui_manifest)
+    else:
+        sections.append(
+            "TẦNG 2 — ĐỊA CHỈ UI CHI TIẾT: Đang ở chế độ tiết kiệm token; chỉ gọi `lookup_ui_addresses(query, screen)` nếu cần ID nút/ô nhập lẻ ngoài macro."
+        )
 
     need_qgroup = screen == "qgroup" or bool(_QGROUP_INTENT_RE.search(message or "")) or bool(_CONFIRM_SHORT_RE.match(message or ""))
     need_forum = screen == "forum" or bool(_FORUM_INTENT_RE.search(message or ""))

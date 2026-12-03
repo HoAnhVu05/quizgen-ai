@@ -1702,6 +1702,100 @@ class TestQuantaCopilotE2E(unittest.TestCase):
         self.assertTrue(_is_ui_exam_workflow_intent("[QUANTA_INCIDENT_RECOVERY] Lỗi Bước exam_generation: generate-exam-start-btn"))
         self.assertFalse(_is_ui_exam_workflow_intent("gợi ý vài câu hỏi trắc nghiệm ngắn ngay trong khung chat giúp anh"))
 
+    def test_29_chat_stability_cooldown_and_prompt_diet(self):
+        """Kiểm tra Prompt Diet (Tầng 2 theo nhu cầu), Casual Fast-Path, Model 429 Cooldown + retry=None, và không ghi rác DB khi stream lỗi."""
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from src.copilot_agent import (
+            _generate_step_with_fallback,
+            _is_casual_chat_intent,
+            clear_model_cooldowns,
+        )
+        from src.copilot_context_broker import build_proactive_ui_context
+
+        # 1. Casual intent detection
+        self.assertTrue(_is_casual_chat_intent("chào em"))
+        self.assertTrue(_is_casual_chat_intent("làm 1 bài thơ vui tặng sinh viên"))
+        self.assertFalse(_is_casual_chat_intent("chạy full 4 bước tạo 5 câu hỏi trắc nghiệm từ sách HH2-1.pdf"))
+        self.assertFalse(_is_casual_chat_intent("mở diễn đàn giúp anh"))
+        self.assertFalse(_is_casual_chat_intent("tìm giáo trình Giải tích"))
+        self.assertFalse(_is_casual_chat_intent("xem tin nhắn Q-Group"))
+
+        # 2. Prompt Diet: bỏ TẦNG 2 khi chat xã giao, giữ TẦNG 1, và nạp TẦNG 2 khi có thao tác UI chi tiết
+        with self._patched_qgroups_fixture():
+            casual_ctx = build_proactive_ui_context("chào em, hôm nay thế nào?", {"currentScreen": "generate"}, history=[])
+            self.assertIn("TẦNG 1 — BẢN ĐỒ ĐƯỜNG ĐI TOÀN HỆ THỐNG", casual_ctx)
+            self.assertNotIn("TẦNG 2 — ĐỊA CHỈ UI CHI TIẾT ĐÃ NẠP SẴN", casual_ctx)
+            self.assertLess(len(casual_ctx), 8000)
+
+            ui_ctx = build_proactive_ui_context("bấm nút bắt đầu sinh đề trên giao diện", {"currentScreen": "generate"}, history=[])
+            self.assertIn("TẦNG 2 — ĐỊA CHỈ UI CHI TIẾT ĐÃ NẠP SẴN", ui_ctx)
+
+        # 3. _generate_step_with_fallback truyền retry=None và ghi nhớ cooldown 429 PerDay
+        clear_model_cooldowns()
+        called_models = []
+        seen_retry_opts = []
+
+        class FakeModel:
+            def __init__(self, model_name, **kwargs):
+                self.model_name = model_name
+
+            def generate_content(self, contents=None, request_options=None):
+                called_models.append(self.model_name)
+                seen_retry_opts.append(request_options)
+                if self.model_name == "gemini-2.5-flash":
+                    raise RuntimeError("429 Quota exceeded: GenerateRequestsPerDayPerProjectPerModel-FreeTier limit: 20")
+                return SimpleNamespace(text="OK from fallback")
+
+        fake_gen = SimpleNamespace(
+            model=True,
+            model_name="gemini-2.5-flash",
+            api_keys=["fake-k1"],
+            current_key_idx=0,
+            _get_active_key=lambda: "fake-k1",
+            _rotate_key=lambda: "fake-k1",
+        )
+        try:
+            with patch("src.copilot_agent.genai.configure"), patch(
+                "src.copilot_agent.genai.GenerativeModel", side_effect=FakeModel
+            ):
+                r1 = _generate_step_with_fallback(fake_gen, "sys", [{"role": "user", "parts": ["hi"]}], None)
+                self.assertEqual(r1.text, "OK from fallback")
+                self.assertEqual(called_models, ["gemini-2.5-flash", "gemini-flash-latest"])
+                self.assertTrue(all(isinstance(opt, dict) and opt.get("retry") is None for opt in seen_retry_opts))
+
+                # Reset model_name về gemini-2.5-flash và gọi lượt 2: phải bỏ qua gemini-2.5-flash do đang cooldown!
+                fake_gen.model_name = "gemini-2.5-flash"
+                called_models.clear()
+                r2 = _generate_step_with_fallback(fake_gen, "sys", [{"role": "user", "parts": ["hi2"]}], None)
+                self.assertEqual(r2.text, "OK from fallback")
+                self.assertEqual(called_models, ["gemini-flash-latest"])
+        finally:
+            clear_model_cooldowns()
+
+        # 4. /ai/chat/stream không được lưu câu lỗi rác xuống DB khi stream chết trước sự kiện 'done'
+        uid = f"e2e-stream-err-{int(time.time() * 1000)}"
+
+        async def _broken_stream(**kwargs):
+            yield {"type": "status", "status": "thinking", "message": "Đang phân tích..."}
+            raise RuntimeError("Simulated Gemini outage mid-stream")
+
+        try:
+            with patch("src.main.generator.chat_with_copilot_stream", side_effect=_broken_stream):
+                resp = self.client.post(
+                    "/ai/chat/stream",
+                    headers={"X-User-Email": uid},
+                    json={"message": "thử stream gãy giữa chừng", "context": {"currentScreen": "dashboard"}},
+                )
+                self.assertEqual(resp.status_code, 200)
+
+            hist = self.client.get("/ai/chat/history", headers={"X-User-Email": uid})
+            self.assertEqual(hist.status_code, 200)
+            msgs = hist.json().get("messages", [])
+            self.assertEqual(msgs, [])
+        finally:
+            self.client.delete("/ai/chat/history", headers={"X-User-Email": uid})
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

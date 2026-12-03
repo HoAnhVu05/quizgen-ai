@@ -410,7 +410,7 @@ async def update_rolling_conversation_summary(user_id: str, generator: Any = Non
         mem = _get_or_create_memory(db, user_id)
         already = int(mem.summarized_until_count or 0)
         target_end = total - 10
-        if target_end - already < 6:
+        if target_end - already < 10:
             return
 
         rows = (

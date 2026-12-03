@@ -11,7 +11,8 @@ import asyncio
 from datetime import datetime
 import json
 import re
-from typing import Any, AsyncGenerator, Dict, List, Optional
+import time
+from typing import Any, AsyncGenerator, Dict, List, Optional, Tuple
 from zoneinfo import ZoneInfo
 
 import google.generativeai as genai
@@ -408,6 +409,14 @@ def verify_and_sanitize_reply(
     return clean_reply
 
 
+_MODEL_COOLDOWN_UNTIL: Dict[Tuple[str, int], float] = {}
+
+
+def clear_model_cooldowns() -> None:
+    """Xóa bộ nhớ cooldown của các model Gemini (dùng cho test hoặc khi làm mới pool)."""
+    _MODEL_COOLDOWN_UNTIL.clear()
+
+
 def _generate_step_with_fallback(
     generator: Any,
     system_instruction: str,
@@ -431,6 +440,12 @@ def _generate_step_with_fallback(
 
     for cand in unique_cands:
         for _ in range(max_keys):
+            key_idx = int(getattr(generator, "current_key_idx", 0) or 0)
+            now_mono = time.monotonic()
+            if now_mono < _MODEL_COOLDOWN_UNTIL.get((cand, key_idx), 0.0):
+                generator._rotate_key()
+                continue
+
             active_key = generator._get_active_key()
             if active_key:
                 genai.configure(api_key=active_key)
@@ -441,7 +456,7 @@ def _generate_step_with_fallback(
                     if tool_mode:
                         model_kwargs["tool_config"] = {"function_calling_config": {"mode": tool_mode}}
                 m = genai.GenerativeModel(cand, **model_kwargs)
-                res = m.generate_content(contents=contents, request_options={"timeout": 35.0})
+                res = m.generate_content(contents=contents, request_options={"timeout": 25.0, "retry": None})
                 generator.model = m
                 # Không hạ cấp vĩnh viễn primary model xuống lite cho các request tương lai
                 if "lite" not in cand.lower():
@@ -453,7 +468,16 @@ def _generate_step_with_fallback(
                 if tool_mode and "tool_config" in err_l:
                     tool_mode = None
                     continue
-                if any(x in err_l for x in ("429", "quota", "resource_exhausted", "500", "502", "503", "504", "timeout", "deadline", "unavailable")):
+                if any(x in err_l for x in ("429", "quota", "resource_exhausted")):
+                    is_daily = any(
+                        x in err_l
+                        for x in ("perday", "daily", "per_day", "limit: 20", "free_tier_requests")
+                    )
+                    cooldown_sec = 600.0 if is_daily else 45.0
+                    _MODEL_COOLDOWN_UNTIL[(cand, key_idx)] = time.monotonic() + cooldown_sec
+                    generator._rotate_key()
+                    continue
+                if any(x in err_l for x in ("500", "502", "503", "504", "timeout", "deadline", "unavailable")):
                     generator._rotate_key()
                     continue
                 if "404" in err_l or "not found" in err_l:
@@ -462,7 +486,7 @@ def _generate_step_with_fallback(
                 continue
     if last_err:
         raise last_err
-    raise RuntimeError("Không có Gemini model khả dụng.")
+    raise RuntimeError("RATE_LIMIT_COOLDOWN: Các mô hình Gemini tạm thời đang trong thời gian chờ hồi hạn mức.")
 
 
 _NAV_SCREEN_PATTERNS = [
@@ -535,6 +559,38 @@ def _is_ui_exam_workflow_intent(user_message: str) -> bool:
     if not msg or _IN_CHAT_ONLY_GEN_RE.search(msg):
         return False
     return bool(_UI_EXAM_WORKFLOW_RE.search(msg))
+
+
+_CASUAL_SOCIAL_RE = re.compile(
+    r"(?:chào|xin\s*chào|\bhi\b|\bhello\b|cảm\s*ơn|\bthank|làm\s*(?:1\s*|một\s*)?bài\s*thơ|viết\s*thơ|"
+    r"sáng\s*tác\s*thơ|kể\s*chuyện|bạn\s*là\s*ai|em\s*tên\s*gì|khỏe\s*không|ngủ\s*ngon|chúc\s*(?:mừng|ngủ|buổi)|"
+    r"buổi\s*(?:sáng|trưa|chiều|tối)|trời\s*(?:đẹp|mưa|nắng)|hôm\s*nay\s*thế\s*nào|tạm\s*biệt|\bbye\b)",
+    re.IGNORECASE,
+)
+_DOMAIN_OR_ACTION_RE = re.compile(
+    r"(?:giáo\s*trình|\bsách\b|\bchương\b|\btrang\b|câu\s*hỏi|đề\s*thi|sinh\s*đề|tạo\s*đề|làm\s*đề|"
+    r"duyệt|ngân\s*hàng|\bword\b|\bdocx\b|\bpdf\b|\bqti\b|\bzip\b|bloom|4\s*bước|\bfull\b|"
+    r"q-?group|nhóm|kết\s*bạn|nhắn\s*tin|huddle|diễn\s*đàn|forum|bài\s*(?:viết|đăng)|"
+    r"ticket|hỗ\s*trợ|support|\blỗi\b|thanh\s*toán|\bgói\b|quota|hạn\s*mức|thống\s*kê|số\s*liệu|"
+    r"avatar|hồ\s*sơ|bảng\s*giá|hiệu\s*ứng|màn\s*hình|chuyển\s*sang|\bmở\s+|\bbấm\s+|\bnhấn\s+|\bclick\b|"
+    r"tìm\s+|tra\s*cứu|\blưu\b|ghi\s*nhớ|\bquên\b|nhắc\s*lại|ngày\s*âm|âm\s*lịch|\btết\b|"
+    r"tin\s*tức|thông\s*tư|quy\s*chế|giải\s*thích\s*câu|\[QUANTA_INCIDENT_RECOVERY\])",
+    re.IGNORECASE,
+)
+
+
+def _is_casual_chat_intent(message: str, attachments: Any = None) -> bool:
+    """True nếu tin nhắn là trò chuyện xã giao / sáng tác thơ thuần túy, không cần schema 28 tool."""
+    if attachments:
+        return False
+    msg = (message or "").strip()
+    if not msg:
+        return False
+    if _DOMAIN_OR_ACTION_RE.search(msg):
+        return False
+    if _CASUAL_SOCIAL_RE.search(msg):
+        return True
+    return len(msg) <= 45 and not re.search(r"[?]|(?:sao\s+|như\s*thế\s*nào|bao\s*nhiêu)", msg, re.IGNORECASE)
 
 
 def _needs_forced_tool_retry(user_message: str, reply_text: str, collected_actions: List[Dict[str, Any]]) -> bool:
@@ -802,7 +858,8 @@ async def run_copilot_agent_stream(
     safe_history = _sanitize_agent_history(history)
     system_instruction = _build_agent_system_instruction(ctx, academic_memory, user_message=message, history=safe_history)
     contents: List[Any] = generator._build_gemini_contents(message, safe_history, attachments)
-    tools = None if is_critique_or_questioning else get_copilot_tool_declarations()
+    is_casual = _is_casual_chat_intent(message, attachments)
+    tools = None if (is_critique_or_questioning or is_casual) else get_copilot_tool_declarations()
     if tools is not None and _is_ui_exam_workflow_intent(message):
         excluded_for_ui = {"generate_questions_from_doc", "propose_exam_blueprint"}
         tools = genai.protos.Tool(
@@ -820,15 +877,29 @@ async def run_copilot_agent_stream(
     final_reply = ""
     forced_retry_done = False
 
+    async def _call_llm_with_heartbeat(active_tools: Any, mode: Optional[str] = None):
+        if mode is None:
+            task = asyncio.create_task(
+                asyncio.to_thread(_generate_step_with_fallback, generator, system_instruction, contents, active_tools)
+            )
+        else:
+            task = asyncio.create_task(
+                asyncio.to_thread(_generate_step_with_fallback, generator, system_instruction, contents, active_tools, mode)
+            )
+        while not task.done():
+            done_set, _ = await asyncio.wait({task}, timeout=4.0)
+            if not done_set:
+                yield {"type": "ping"}
+        yield {"type": "_llm_result", "response": task.result()}
+
     try:
         for _step in range(MAX_AGENT_STEPS):
-            response = await asyncio.to_thread(
-                _generate_step_with_fallback,
-                generator,
-                system_instruction,
-                contents,
-                tools,
-            )
+            response = None
+            async for ev in _call_llm_with_heartbeat(tools):
+                if ev.get("type") == "ping":
+                    yield ev
+                else:
+                    response = ev["response"]
             fn_calls = _extract_function_calls(response)
             if not fn_calls:
                 cand_text = _extract_text(response)
@@ -853,14 +924,12 @@ async def run_copilot_agent_stream(
                             ],
                         )
                     )
-                    retry_resp = await asyncio.to_thread(
-                        _generate_step_with_fallback,
-                        generator,
-                        system_instruction,
-                        contents,
-                        tools,
-                        "ANY",
-                    )
+                    retry_resp = None
+                    async for ev in _call_llm_with_heartbeat(tools, "ANY"):
+                        if ev.get("type") == "ping":
+                            yield ev
+                        else:
+                            retry_resp = ev["response"]
                     fn_calls = _extract_function_calls(retry_resp)
                     if fn_calls:
                         response = retry_resp
@@ -915,13 +984,12 @@ async def run_copilot_agent_stream(
 
         if not final_reply:
             # Nếu đã chạm MAX_AGENT_STEPS mà bước cuối vẫn là tool_call, tổng hợp câu trả lời cuối không cần tools
-            synth_resp = await asyncio.to_thread(
-                _generate_step_with_fallback,
-                generator,
-                system_instruction,
-                contents,
-                None,
-            )
+            synth_resp = None
+            async for ev in _call_llm_with_heartbeat(None):
+                if ev.get("type") == "ping":
+                    yield ev
+                else:
+                    synth_resp = ev["response"]
             final_reply = _extract_text(synth_resp)
 
         if not final_reply:
@@ -1014,10 +1082,18 @@ async def run_copilot_agent_stream(
         }
     except Exception as exc:
         print(f"[COPILOT-AGENT] Error: {exc}")
-        err_msg = (
-            f"Quanta đã tiếp nhận yêu cầu về *\"{message}\"*, nhưng kết nối AI đang gặp gián đoạn tạm thời ({exc}). "
-            "Thầy/Cô vui lòng thử lại sau giây lát ạ."
-        )
+        err_l = str(exc).lower()
+        if any(x in err_l for x in ("429", "quota", "resource_exhausted", "rate_limit_cooldown")):
+            err_msg = (
+                "Dạ hệ thống AI Gemini (Free Tier) vừa chạm giới hạn lượt gọi/phút tạm thời. "
+                "Thầy/Cô vui lòng chờ khoảng 15–30 giây rồi gửi lại, hoặc bổ sung thêm API Key dự phòng vào "
+                "`GEMINI_API_KEYS` để Quanta tự xoay key tức thì ạ."
+            )
+        else:
+            err_msg = (
+                f"Quanta đã tiếp nhận yêu cầu về *\"{message}\"*, nhưng kết nối AI đang gặp gián đoạn tạm thời ({exc}). "
+                "Thầy/Cô vui lòng thử lại sau giây lát ạ."
+            )
         yield {"type": "chunk", "text": err_msg}
         yield {
             "type": "done",

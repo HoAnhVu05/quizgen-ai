@@ -10,6 +10,7 @@ import { CopilotHeader } from './copilot/CopilotHeader';
 import { CopilotMessageList } from './copilot/CopilotMessageList';
 import { CopilotInputBar } from './copilot/CopilotInputBar';
 import { buildRecoveryWakePrompt, ProactiveHelpNudge, QuantaIncidentReport } from '../services/quantaRecoveryBus';
+import { QuantaDOMOperator } from '../services/quantaDOMOperator';
 import { ModuleMaintenanceNotice } from './common/ModuleMaintenanceNotice';
 
 export type { ChatAttachment } from './copilot/types';
@@ -34,6 +35,36 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
   const [dismissedQuestionId, setDismissedQuestionId] = useState<string | null>(null);
   const [pendingRecoveryPrompt, setPendingRecoveryPrompt] = useState<string | null>(null);
   const [proactiveNudge, setProactiveNudge] = useState<ProactiveHelpNudge | null>(null);
+  const wasAutoMinimizedRef = useRef(false);
+  const isOpenRef = useRef(isOpen);
+  const isMinimizedRef = useRef(isMinimized);
+
+  useEffect(() => {
+    isOpenRef.current = isOpen;
+  }, [isOpen]);
+
+  useEffect(() => {
+    isMinimizedRef.current = isMinimized;
+  }, [isMinimized]);
+
+  useEffect(() => {
+    const onWorkflowUpdate = (ev: Event) => {
+      const st = String((ev as CustomEvent<any>)?.detail?.status || '');
+      if (st === 'running') {
+        if (QuantaDOMOperator.isVisualMode() && isOpenRef.current && !isMinimizedRef.current) {
+          wasAutoMinimizedRef.current = true;
+          setIsMinimized(true);
+        }
+      } else if (st === 'completed' || st === 'failed' || st === 'aborted') {
+        if (wasAutoMinimizedRef.current) {
+          wasAutoMinimizedRef.current = false;
+          setIsMinimized(false);
+        }
+      }
+    };
+    window.addEventListener('quanta:workflow-update', onWorkflowUpdate);
+    return () => window.removeEventListener('quanta:workflow-update', onWorkflowUpdate);
+  }, []);
 
   const effectiveActiveQuestion =
     activeQuestion && activeQuestion.id !== dismissedQuestionId ? activeQuestion : null;
@@ -158,6 +189,7 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
       if (!detail?.incident) return;
       const wakePrompt = buildRecoveryWakePrompt(detail.incident, detail.attempt || 1);
       if (detail.autoOpenCopilot) {
+        wasAutoMinimizedRef.current = false;
         setIsOpen(true);
         setIsMinimized(false);
       }
@@ -289,7 +321,10 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
           onResetMemory={() => void handleResetAcademicMemory()}
           onToggleWide={() => setIsWide((prev) => !prev)}
           onClearHistory={() => void handleClearHistory()}
-          onToggleMinimize={() => setIsMinimized((prev) => !prev)}
+          onToggleMinimize={() => {
+            wasAutoMinimizedRef.current = false;
+            setIsMinimized((prev) => !prev);
+          }}
           onClose={() => setIsOpen(false)}
           onDismissQuestion={(id) => setDismissedQuestionId(id)}
         />
