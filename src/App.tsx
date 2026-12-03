@@ -2201,8 +2201,8 @@ const AppContent: React.FC = () => {
         />
       </ErrorBoundary>
 
-      {/* QuizGen Copilot: Trợ lý Khảo thí Học thuật AI (Bong bóng chat thông minh) */}
-      {isAuthenticated && currentScreen !== 'admin_portal' && (
+      {/* QuizGen Copilot: Trợ lý Khảo thí Học thuật & Điều hành Admin AI (Bong bóng chat thông minh) */}
+      {isAuthenticated && (currentScreen !== 'admin_portal' || currentUser?.role === 'admin') && (
         <AIChatCopilot
           currentScreen={currentScreen}
           currentUser={currentUser}

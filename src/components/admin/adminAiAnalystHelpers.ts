@@ -1,5 +1,6 @@
 import { DashboardChartsData } from './AdminExecutiveCharts';
 import { MicroserviceStatus } from './adminTypes';
+import { AdminQuantaAction } from '../../services/quantaAdminExecutor';
 
 export interface AiPillarScore {
   id: string;
@@ -53,6 +54,7 @@ export interface AiChatMessage {
   content: string;
   recommendedTab?: string | null;
   followUps?: string[];
+  actions?: AdminQuantaAction[];
   model?: string;
   latencyMs?: number;
 }

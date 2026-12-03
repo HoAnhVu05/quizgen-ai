@@ -58,6 +58,7 @@ import { apiClient, API_BASE } from '../services/apiClient';
 import { useTheme } from '../context/ThemeContext';
 import { SYSTEM_THEMES, SystemThemeId } from '../types/theme';
 import { ThemeCornerSticker, ThemeLogoBadge } from './ThemeStickers';
+import { useQuantaAction } from '../hooks/useQuantaAction';
 
 interface AdminPortalScreenProps {
   currentUser: UserProfile | null;
@@ -561,6 +562,39 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
     };
   }, [activeTab, showQuickHealthModal, refreshServicesHealth]);
 
+  // ─── Kết nối Quanta Bàn tay ảo cho toàn bộ luồng Admin ──────────────────────
+  useQuantaAction('ADMIN_SET_TAB', (payload: any) => {
+    const targetTab = String(payload?.tab || 'overview');
+    if (targetTab === 'services') {
+      setShowQuickHealthModal(true);
+      return;
+    }
+    if (targetTab === 'themes') {
+      setShowQuickThemeModal(true);
+      return;
+    }
+    if (targetTab === 'secret_command') {
+      setShowSecretAuthModal(true);
+      return;
+    }
+    setActiveTab(targetTab);
+  });
+
+  useQuantaAction('ADMIN_RELOAD_DATA', async () => {
+    await loadAllRealData();
+    window.dispatchEvent(new CustomEvent('admin:reload-charts'));
+  });
+
+  useQuantaAction('ADMIN_PING_SERVICES', async (payload: any) => {
+    if (payload?.openModal !== false) setShowQuickHealthModal(true);
+    await refreshServicesHealth(false);
+  });
+
+  useQuantaAction('ADMIN_ACTIVATE_THEME', async (payload: any) => {
+    const themeId = String(payload?.themeId || 'default') as SystemThemeId;
+    await handleActivateTheme(themeId);
+  });
+
   // ─── Xử lý Xem Chi Tiết 360° Người Dùng (Nút Con Mắt) ───────────────────
   const handleViewUserDetails = async (
     target: UserProfile | string,
@@ -584,6 +618,12 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
       setIsLoadingUserDetails(false);
     }
   };
+
+  useQuantaAction('ADMIN_INSPECT_USER', async (payload: any) => {
+    const target = String(payload?.userIdOrEmail || '').trim();
+    if (!target) return;
+    await handleViewUserDetails(target, payload?.initialTab || 'overview');
+  });
 
   const handleRevokeSingleSession = async (userId: string, tokenId: string) => {
     try {

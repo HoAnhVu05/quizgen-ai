@@ -18,7 +18,13 @@ from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from ..models import AdminAuditLogDB
-from ..shared import SERVICES_CONFIG, get_auth_connection
+from ..shared import (
+    SERVICES_CONFIG,
+    get_auth_connection,
+    get_payment_connection,
+    get_support_connection,
+)
+from .system_config import load_system_config
 
 GEMINI_MODELS = [
     "gemini-2.5-flash",
@@ -111,6 +117,7 @@ def build_full_telemetry_snapshot(
     lock_reasons: List[str] = []
 
     now_iso = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+    users_sample: List[Dict[str, Any]] = []
     with get_auth_connection() as a_conn:
         a_conn.execute(
             "UPDATE users SET status='active', is_active=1, lock_type=NULL, lock_reason=NULL, locked_until=NULL, locked_at=NULL "
@@ -118,7 +125,10 @@ def build_full_telemetry_snapshot(
             (now_iso,),
         )
         a_conn.commit()
-        for r in a_conn.execute("SELECT status, is_active, plan_tier, role, lock_type, lock_reason FROM users").fetchall():
+        for r in a_conn.execute(
+            "SELECT id, email, full_name, role, status, is_active, plan_tier, department, lock_type, lock_reason "
+            "FROM users ORDER BY updated_at DESC"
+        ).fetchall():
             total_users += 1
             role = (r["role"] or "lecturer").lower()
             roles_count[role] = roles_count.get(role, 0) + 1
@@ -133,6 +143,17 @@ def build_full_telemetry_snapshot(
                 free_users += 1
             else:
                 paid_users += 1
+            if len(users_sample) < 25:
+                users_sample.append({
+                    "id": r["id"],
+                    "email": r["email"],
+                    "fullName": r["full_name"],
+                    "role": role,
+                    "status": r["status"] or ("active" if r["is_active"] else "locked"),
+                    "lockType": r["lock_type"],
+                    "planTier": tier,
+                    "department": r["department"],
+                })
 
     # Phễu chuyển đổi học thuật
     total_docs = int(summary.get("totalDocuments") or 0)
@@ -181,11 +202,43 @@ def build_full_telemetry_snapshot(
     avg_csat = float(summary.get("avgCsatStars") or 0.0)
     feedback_cnt = int(summary.get("feedbacksCount") or 0)
 
-    # Audit logs gần nhất
+    # Audit logs gần nhất + danh sách hành động thực tế (đơn chờ, ticket mở, system_config)
     recent_audits = db.execute(
         select(AdminAuditLogDB).order_by(desc(AdminAuditLogDB.timestamp)).limit(8)
     ).scalars().all()
     high_audit_cnt = sum(1 for lg in recent_audits if (lg.severity or "").lower() in ("high", "critical"))
+
+    pending_orders_sample: List[Dict[str, Any]] = []
+    try:
+        p_conn = get_payment_connection()
+        if p_conn:
+            with p_conn:
+                for pr in p_conn.execute(
+                    "SELECT id, order_code, user_email, plan_name, amount_vnd, status, created_at "
+                    "FROM orders WHERE status='PENDING' ORDER BY created_at DESC LIMIT 10"
+                ).fetchall():
+                    pending_orders_sample.append(dict(pr))
+    except Exception:
+        pass
+
+    open_tickets_sample: List[Dict[str, Any]] = []
+    try:
+        s_conn = get_support_connection()
+        if s_conn:
+            with s_conn:
+                for sr in s_conn.execute(
+                    "SELECT id, ticket_code, user_email, subject, status, priority, category "
+                    "FROM support_tickets WHERE status IN ('OPEN','IN_PROGRESS','WAITING_USER') "
+                    "ORDER BY created_at DESC LIMIT 10"
+                ).fetchall():
+                    open_tickets_sample.append(dict(sr))
+    except Exception:
+        pass
+
+    try:
+        sys_cfg = load_system_config(db)
+    except Exception:
+        sys_cfg = {}
 
     # Tính điểm 4 trụ cột (0..100)
     infra_score = max(25, min(100, int(round(
@@ -298,6 +351,12 @@ def build_full_telemetry_snapshot(
             }
             for lg in recent_audits[:5]
         ],
+        "actionableEntities": {
+            "usersSample": users_sample,
+            "pendingOrdersSample": pending_orders_sample,
+            "openTicketsSample": open_tickets_sample,
+            "systemConfig": sys_cfg,
+        },
     }
 
 
@@ -574,7 +633,7 @@ async def ask_admin_ai_analyst(
     history: Optional[List[Dict[str, str]]],
     db: Session,
 ) -> Dict[str, Any]:
-    """Hỏi-đáp tương tác với Quanta Admin AI Analyst trên dữ liệu thật của hệ thống."""
+    """Hỏi-đáp & Điều khiển Bàn tay ảo Quanta AI trên toàn bộ luồng Admin Portal."""
     services_health = await _probe_microservices_concurrent()
     snap = build_full_telemetry_snapshot(charts, services_health, db)
     history_lines = []
@@ -584,27 +643,60 @@ async def ask_admin_ai_analyst(
         if txt:
             history_lines.append(f"{role}: {txt}")
 
-    prompt = (
-        "Bạn là **Quanta Admin AI Analyst** — cố vấn kỹ thuật, tài chính & khảo thí chuyên sâu cho Quản trị viên QuizGen AI.\n"
-        "DỮ LIỆU HỆ THỐNG THỰC TẾ HIỆN TẠI:\n"
-        f"```json\n{json.dumps(snap, ensure_ascii=False)}\n```\n\n"
-        + ("LỊCH SỬ TRAO ĐỔI GẦN ĐÂY:\n" + "\n".join(history_lines) + "\n\n" if history_lines else "")
-        + f"CÂU HỎI CỦA ADMIN: {question}\n\n"
-        "YÊU CẦU:\n"
-        "- Trả lời bằng tiếng Việt súc tích, có cấu trúc Markdown (gạch đầu dòng rõ ý, in đậm con số thật).\n"
-        "- Chỉ trích dẫn đúng số liệu trong JSON; nếu dữ liệu nào bằng 0 hoặc chưa có thì nói rõ.\n"
-        "- Đưa ra nhận định nguyên nhân + khuyến nghị hành động thiết thực.\n"
-        "TRẢ VỀ JSON OBJECT: {\"answer\": \"...nội dung markdown...\", \"recommendedTab\": \"tên tab phù hợp hoặc null\", \"followUps\": [\"2 câu hỏi gợi ý tiếp theo\"]}"
+    admin_tools_spec = (
+        "QUYỀN CAN THIỆP & BÀN TAY ẢO QUANTA ADMIN (`actions`):\n"
+        "Bạn có toàn quyền điều hướng, trỏ spotlight lên giao diện và thực thi mọi luồng trong Admin khi Admin yêu cầu hoặc đồng ý thực hiện. Danh sách action type hợp lệ:\n"
+        "1. `admin_navigate_tab`: payload={\"tab\": \"overview|pipeline_monitor|users|tokens|library|services|audit|exams|rbac|payments|themes|support|secret_command\", \"pointToSelector\": \"chuỗi CSS/text tùy chọn để trỏ\"}\n"
+        "2. `admin_point_element`: payload={\"targetTab\": \"tab cần mở trước (nếu có)\", \"selector\": \"[data-testid='...'] hoặc văn bản nút/khu vực hiển thị\", \"label\": \"Tên phần đang trỏ\", \"click\": false, \"inputValue\": \"nếu cần điền chữ\"}\n"
+        "3. `admin_inspect_user`: payload={\"userIdOrEmail\": \"id hoặc email người dùng trong usersSample\"} (Mở hồ sơ 360° người dùng)\n"
+        "4. `admin_lock_user`: payload={\"userIdOrEmail\": \"id hoặc email\", \"lockType\": \"temporary|permanent\", \"durationMinutes\": 30, \"reason\": \"Lý do\"}\n"
+        "5. `admin_unlock_user`: payload={\"userIdOrEmail\": \"id hoặc email\"}\n"
+        "6. `admin_change_user_role`: payload={\"userIdOrEmail\": \"id hoặc email\", \"role\": \"lecturer|head_of_department|admin\"}\n"
+        "7. `admin_approve_order`: payload={\"orderIdOrCode\": \"id hoặc order_code hoặc user_email trong pendingOrdersSample\"} (Duyệt đơn VietQR)\n"
+        "8. `admin_reject_order`: payload={\"orderIdOrCode\": \"...\", \"reason\": \"Lý do từ chối\"}\n"
+        "9. `admin_resolve_ticket`: payload={\"ticketIdOrCode\": \"id hoặc ticket_code trong openTicketsSample\", \"status\": \"IN_PROGRESS|RESOLVED|CLOSED\", \"replyMessage\": \"Nội dung phản hồi gửi khách nếu có\"}\n"
+        "10. `admin_update_config`: payload={\"registration_open\": bool, \"peak_hour_mode\": bool, \"default_ai_model\": \"gemini-2.5-flash|gemini-2.5-pro|gemini-1.5-pro\", \"max_upload_mb\": 25|50|100}\n"
+        "11. `admin_toggle_feature`: payload={\"feature\": \"forum_enabled|qgroup_enabled|payments_enabled|ai_copilot_enabled|qti_export_enabled\", \"enabled\": true|false}\n"
+        "12. `admin_clear_cache`: payload={}\n"
+        "13. `admin_activate_theme`: payload={\"themeId\": \"default|tet|summer|autumn|winter|victory_30_4|national_day_2_9\"}\n"
+        "14. `admin_ping_services`: payload={\"openModal\": true}\n\n"
+        "MỘT SỐ VÙNG & TESTID CHUẨN TRÊN GIAO DIỆN ĐỂ TRỎ (`selector`):\n"
+        "- Cài đặt vận hành / giờ cao điểm / model AI / cổng đăng ký / phân hệ: `Cài đặt vận hành hệ thống`, `Bật chế độ giờ cao điểm`, `Đang mở (Tự do)`, `Diễn đàn`, `Nhóm Q-Group`, `Thanh toán VietQR`, `Quanta AI Copilot`, `Xuất QTI LMS`, `Dọn dẹp bộ nhớ đệm`\n"
+        "- Trạng thái dịch vụ: `Trạng thái các dịch vụ hệ thống`, `Kiểm tra chi tiết`\n"
+        "- Thanh lọc & xuất báo cáo: `[data-testid='admin-filter-export-excel-btn']`, `[data-testid='admin-filter-refresh-btn']`\n"
+        "- Điều hướng nhanh: `Đề thi & Giáo trình`, `Người dùng`, `Gói cước & Doanh thu`\n"
     )
 
-    raw_text, used_model, llm_latency = await _call_gemini_rest(prompt, expect_json=True, temperature=0.3)
+    prompt = (
+        "Bạn là **Quanta AI Chief Admin Agent** — trợ lý điều hành toàn quyền của Admin trong QuizGen AI (vừa phân tích sâu số liệu thực tế, vừa có Bàn tay ảo trỏ và thao tác mọi luồng Admin).\n"
+        "DỮ LIỆU HỆ THỐNG THỰC TẾ HIỆN TẠI (gồm cả `actionableEntities` để lấy đúng ID/email/mã đơn/ticket):\n"
+        f"```json\n{json.dumps(snap, ensure_ascii=False)}\n```\n\n"
+        f"{admin_tools_spec}\n"
+        + ("LỊCH SỬ TRAO ĐỔI GẦN ĐÂY:\n" + "\n".join(history_lines) + "\n\n" if history_lines else "")
+        + f"YÊU CẦU / CÂU HỎI CỦA ADMIN: {question}\n\n"
+        "QUY TẮC:\n"
+        "- Nếu Admin hỏi số liệu/phân tích: trả lời súc tích bằng Markdown với con số thật 100%, gợi ý `recommendedTab` & có thể kèm 1 action `admin_point_element` hoặc `admin_navigate_tab` với `autoExecute: false` để Admin bấm xem ngay.\n"
+        "- Nếu Admin ra lệnh thao tác / điều hướng / trỏ tới / bật-tắt / khóa-mở khóa / duyệt đơn / xử lý ticket / đổi theme / dọn cache / kiểm tra dịch vụ: trả về đúng danh sách `actions` tương ứng với `autoExecute: true` để Quanta thực thi và trỏ Bàn tay ảo ngay lập tức.\n"
+        "- Nếu thiếu đối tượng cụ thể (vd không rõ email nào cần khóa) hoặc không tìm thấy trong `actionableEntities`, hỏi lại rõ và đặt `actions: []`.\n"
+        "TRẢ VỀ JSON OBJECT:\n"
+        "{\n"
+        '  "answer": "...nội dung markdown trả lời Admin...",\n'
+        '  "recommendedTab": "tên tab hoặc null",\n'
+        '  "followUps": ["2 câu hỏi/lệnh gợi ý tiếp theo"],\n'
+        '  "actions": [{"type": "...", "label": "Nhãn ngắn tiếng Việt", "payload": {...}, "autoExecute": true}]\n'
+        "}"
+    )
+
+    raw_text, used_model, llm_latency = await _call_gemini_rest(prompt, expect_json=True, temperature=0.25)
     parsed = _extract_json_block(raw_text) if raw_text else None
     if parsed and parsed.get("answer"):
+        actions = parsed.get("actions") if isinstance(parsed.get("actions"), list) else []
         return {
             "status": "success",
             "answer": str(parsed["answer"]),
             "recommendedTab": parsed.get("recommendedTab"),
             "followUps": parsed.get("followUps") if isinstance(parsed.get("followUps"), list) else [],
+            "actions": actions,
             "model": used_model or "gemini",
             "latencyMs": llm_latency,
             "isLlmGenerated": True,
@@ -624,6 +716,7 @@ async def ask_admin_ai_analyst(
         "answer": fallback_answer,
         "recommendedTab": "overview",
         "followUps": [],
+        "actions": [],
         "model": "deterministic-telemetry-v2",
         "latencyMs": llm_latency,
         "isLlmGenerated": False,

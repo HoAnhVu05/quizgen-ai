@@ -137,6 +137,14 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
     loadChartsAndConfig(timeRange, department);
   }, [timeRange, department]);
 
+  useEffect(() => {
+    const handleReloadEvent = () => {
+      void loadChartsAndConfig(timeRange, department);
+    };
+    window.addEventListener('admin:reload-charts', handleReloadEvent);
+    return () => window.removeEventListener('admin:reload-charts', handleReloadEvent);
+  }, [timeRange, department]);
+
   const showNotice = (text: string, isError = false) => {
     setActionNotice({ text, isError });
     setTimeout(() => setActionNotice(null), 4000);

@@ -5,9 +5,12 @@ import {
   ArrowRight,
   Bot,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Cpu,
   Info,
   Loader2,
+  MousePointerClick,
   RefreshCw,
   Send,
   ShieldAlert,
@@ -19,6 +22,11 @@ import apiClient, { API_BASE } from '../../services/apiClient';
 import { AdminTimeRange } from './AdminGlobalFilterBar';
 import { DashboardChartsData } from './AdminExecutiveCharts';
 import { MicroserviceStatus } from './adminTypes';
+import {
+  AdminQuantaAction,
+  executeAdminQuantaActions,
+} from '../../services/quantaAdminExecutor';
+import { quantaUIDispatcher } from '../../services/quantaUIDispatcher';
 import {
   AiAnalystPayload,
   AiChatMessage,
@@ -51,10 +59,10 @@ function renderFormattedText(text: string): React.ReactNode {
       }
       return <React.Fragment key={idx}>{seg}</React.Fragment>;
     });
-    if (!trimmed) return <div key={lineIdx} className="h-1.5" />;
+    if (!trimmed) return <div key={lineIdx} className="h-1" />;
     if (isBullet) {
       return (
-        <div key={lineIdx} className="flex items-start gap-1.5 pl-1">
+        <div key={lineIdx} className="flex items-start gap-1.5 pl-0.5">
           <span className="text-[#008689] font-bold mt-0.5">•</span>
           <span className="flex-1">{parts}</span>
         </div>
@@ -77,7 +85,8 @@ export const AdminAiAnalystModal: React.FC<AdminAiAnalystModalProps> = ({
   const [data, setData] = useState<AiAnalystPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // Interactive AI Q&A state
+  // Compact Q&A state (có thể thu gọn để xem báo cáo rộng 100%)
+  const [isChatCollapsed, setIsChatCollapsed] = useState(false);
   const [chatMessages, setChatMessages] = useState<AiChatMessage[]>([]);
   const [questionInput, setQuestionInput] = useState('');
   const [isAsking, setIsAsking] = useState(false);
@@ -112,6 +121,27 @@ export const AdminAiAnalystModal: React.FC<AdminAiAnalystModalProps> = ({
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [chatMessages, isAsking]);
 
+  const runQuantaActionsFromModal = useCallback(
+    async (actions: AdminQuantaAction[]) => {
+      if (!actions || actions.length === 0) return;
+      const needsClosingModal = actions.some((a) =>
+        ['admin_navigate_tab', 'admin_point_element', 'admin_inspect_user', 'admin_ping_services'].includes(a.type)
+      );
+      await executeAdminQuantaActions(actions, {
+        onBeforeVisualPoint: () => {
+          if (needsClosingModal) onClose();
+        },
+        onShowToast: (type, title, message) => {
+          void quantaUIDispatcher.dispatch({
+            type: 'SHOW_TOAST',
+            payload: { type, title, message },
+          });
+        },
+      });
+    },
+    [onClose]
+  );
+
   const handleAskAi = async (customQuestion?: string) => {
     const q = (customQuestion ?? questionInput).trim();
     if (!q || isAsking) return;
@@ -145,7 +175,7 @@ export const AdminAiAnalystModal: React.FC<AdminAiAnalystModalProps> = ({
             id: `a-${Date.now()}`,
             role: 'assistant',
             content:
-              'Backend `admin-service` đang chạy phiên bản cũ chưa nạp endpoint `/analytics/ai-chat`. Vui lòng khởi động lại `start_backend.py` để kích hoạt hỏi-đáp Gemini AI trực tiếp trên dữ liệu hệ thống.',
+              'Backend `admin-service` đang chạy bản cũ chưa nạp `/analytics/ai-chat`. Khởi động lại `start_backend.py` để bật hỏi-đáp & Bàn tay ảo Quanta AI trực tiếp.',
             recommendedTab: null,
           },
         ]);
@@ -154,6 +184,8 @@ export const AdminAiAnalystModal: React.FC<AdminAiAnalystModalProps> = ({
 
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = await res.json();
+      const actions: AdminQuantaAction[] = Array.isArray(json.actions) ? json.actions : [];
+
       setChatMessages((prev) => [
         ...prev,
         {
@@ -162,17 +194,23 @@ export const AdminAiAnalystModal: React.FC<AdminAiAnalystModalProps> = ({
           content: String(json.answer || 'Không có phản hồi.'),
           recommendedTab: json.recommendedTab || null,
           followUps: Array.isArray(json.followUps) ? json.followUps : [],
+          actions,
           model: json.model,
           latencyMs: json.latencyMs,
         },
       ]);
+
+      const autoActions = actions.filter((a) => a.autoExecute !== false);
+      if (autoActions.length > 0) {
+        await runQuantaActionsFromModal(autoActions);
+      }
     } catch (err: any) {
       setChatMessages((prev) => [
         ...prev,
         {
           id: `a-${Date.now()}`,
           role: 'assistant',
-          content: `Không thể kết nối AI Analyst (${err?.message || 'lỗi mạng'}). Hãy kiểm tra dịch vụ cổng 8006.`,
+          content: `Không thể kết nối AI Analyst (${err?.message || 'lỗi mạng'}).`,
         },
       ]);
     } finally {
@@ -206,15 +244,15 @@ export const AdminAiAnalystModal: React.FC<AdminAiAnalystModalProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
-        <div className="px-5 sm:px-6 py-4 border-b border-slate-200 bg-gradient-to-r from-[#E6F7F7] via-white to-sky-50 flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="px-5 sm:px-6 py-3.5 border-b border-slate-200 bg-gradient-to-r from-[#E6F7F7] via-white to-sky-50 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-gradient-to-br from-[#008689] to-teal-700 text-white shadow-sm">
+            <div className="p-2 rounded-xl bg-gradient-to-br from-[#008689] to-teal-700 text-white shadow-sm">
               <Sparkles className="w-5 h-5" />
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-base font-extrabold text-slate-900">
-                  Quanta AI — Trung tâm Phân tích Điều hành
+                <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
+                  Quanta AI — Trung tâm Phân tích &amp; Điều hành
                 </h3>
                 {data?.aiMeta && (
                   <span
@@ -232,7 +270,7 @@ export const AdminAiAnalystModal: React.FC<AdminAiAnalystModalProps> = ({
                   </span>
                 )}
               </div>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-[11px] text-slate-500 mt-0.5">
                 Phạm vi: <strong className="text-slate-700">{timeRange}</strong> • Khoa/Bộ môn:{' '}
                 <strong className="text-slate-700">{department === 'all' ? 'Toàn trường' : department}</strong>
               </p>
@@ -240,6 +278,16 @@ export const AdminAiAnalystModal: React.FC<AdminAiAnalystModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              data-testid="admin-ai-analyst-toggle-chat-btn"
+              onClick={() => setIsChatCollapsed((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 cursor-pointer"
+            >
+              <Bot className="w-3.5 h-3.5 text-[#008689]" />
+              <span>{isChatCollapsed ? 'Mở Hỏi-đáp AI' : 'Thu gọn Chat AI'}</span>
+              {isChatCollapsed ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
+            </button>
             <button
               type="button"
               data-testid="admin-ai-analyst-refresh-btn"
@@ -262,9 +310,9 @@ export const AdminAiAnalystModal: React.FC<AdminAiAnalystModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-5">
           {loading ? (
-            <div className="py-20 flex flex-col items-center justify-center gap-3 text-slate-600">
+            <div className="py-16 flex flex-col items-center justify-center gap-3 text-slate-600">
               <div className="relative">
                 <Loader2 className="w-10 h-10 animate-spin text-[#008689]" />
                 <Sparkles className="w-4 h-4 text-amber-500 absolute -top-1 -right-1 animate-pulse" />
@@ -282,16 +330,15 @@ export const AdminAiAnalystModal: React.FC<AdminAiAnalystModalProps> = ({
               <span>{error}</span>
             </div>
           ) : data ? (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-              {/* LEFT 7 COLS: Executive Score + 4 Pillars + Deep Insights + Bloom + Action Plan */}
-              <div className="lg:col-span-7 space-y-4">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+              {/* MAIN DIAGNOSTICS: 8 cols (12 cols when compact Q&A collapsed) */}
+              <div className={`${isChatCollapsed ? 'lg:col-span-12' : 'lg:col-span-8'} space-y-4`}>
                 {/* Health Score + Executive Summary Card */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-4">
+                <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3.5">
                   <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-                    {/* Circular Gauge */}
                     <div className="flex items-center gap-3 shrink-0">
-                      <div className="relative w-20 h-20 flex items-center justify-center">
-                        <svg className="w-20 h-20 -rotate-90" viewBox="0 0 80 80">
+                      <div className="relative w-18 h-18 flex items-center justify-center">
+                        <svg className="w-18 h-18 -rotate-90" viewBox="0 0 80 80">
                           <circle cx="40" cy="40" r="33" fill="none" stroke="#E2E8F0" strokeWidth="7" />
                           <circle
                             cx="40"
@@ -305,7 +352,7 @@ export const AdminAiAnalystModal: React.FC<AdminAiAnalystModalProps> = ({
                           />
                         </svg>
                         <div className="absolute inset-0 flex flex-col items-center justify-center">
-                          <span className={`text-xl font-black leading-none ${scoreColor}`}>{score}</span>
+                          <span className={`text-lg font-black leading-none ${scoreColor}`}>{score}</span>
                           <span className="text-[10px] font-bold text-slate-400">/100</span>
                         </div>
                       </div>
@@ -316,7 +363,7 @@ export const AdminAiAnalystModal: React.FC<AdminAiAnalystModalProps> = ({
                       </div>
                     </div>
 
-                    <div className="flex-1 space-y-1.5">
+                    <div className="flex-1 space-y-1">
                       <div className="hidden sm:flex items-center justify-between gap-2">
                         <span className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${riskBadge.cls}`}>
                           {riskBadge.label}
@@ -338,7 +385,7 @@ export const AdminAiAnalystModal: React.FC<AdminAiAnalystModalProps> = ({
                       const txtCls =
                         p.score >= 80 ? 'text-emerald-700' : p.score >= 60 ? 'text-amber-700' : 'text-rose-700';
                       return (
-                        <div key={p.id} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1.5">
+                        <div key={p.id} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1">
                           <div className="flex items-center justify-between gap-1">
                             <span className="text-[11px] font-bold text-slate-700 truncate">{p.name}</span>
                             <span className={`text-xs font-black tabular-nums ${txtCls}`}>{p.score}</span>
@@ -354,15 +401,13 @@ export const AdminAiAnalystModal: React.FC<AdminAiAnalystModalProps> = ({
                 </div>
 
                 {/* Deep Insights */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h4 className="text-xs font-extrabold uppercase tracking-wide text-slate-700 flex items-center gap-1.5">
-                      <Activity className="w-4 h-4 text-[#008689]" />
-                      <span>Chẩn đoán &amp; Bất thường phát hiện ({data.insights?.length || 0})</span>
-                    </h4>
-                  </div>
+                <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-2.5">
+                  <h4 className="text-xs font-extrabold uppercase tracking-wide text-slate-700 flex items-center gap-1.5">
+                    <Activity className="w-4 h-4 text-[#008689]" />
+                    <span>Chẩn đoán &amp; Bất thường phát hiện ({data.insights?.length || 0})</span>
+                  </h4>
 
-                  <div className="space-y-2.5">
+                  <div className="space-y-2">
                     {(data.insights || []).map((item, idx) => {
                       const isCrit = item.severity === 'critical';
                       const isWarn = item.severity === 'warning';
@@ -370,7 +415,7 @@ export const AdminAiAnalystModal: React.FC<AdminAiAnalystModalProps> = ({
                       return (
                         <div
                           key={idx}
-                          className={`p-3.5 rounded-xl border space-y-1.5 ${
+                          className={`p-3 rounded-xl border space-y-1 ${
                             isCrit
                               ? 'bg-rose-50/70 border-rose-200'
                               : isWarn
@@ -381,7 +426,7 @@ export const AdminAiAnalystModal: React.FC<AdminAiAnalystModalProps> = ({
                           }`}
                         >
                           <div className="flex items-start justify-between gap-2">
-                            <div className="flex items-start gap-2.5 min-w-0">
+                            <div className="flex items-start gap-2 min-w-0">
                               {isCrit ? (
                                 <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
                               ) : isWarn ? (
@@ -405,7 +450,7 @@ export const AdminAiAnalystModal: React.FC<AdminAiAnalystModalProps> = ({
                                   )}
                                   <h5 className="text-xs font-bold text-slate-900">{item.title}</h5>
                                 </div>
-                                <p className="text-xs text-slate-700 mt-1 leading-relaxed">{item.detail}</p>
+                                <p className="text-xs text-slate-700 mt-0.5 leading-relaxed">{item.detail}</p>
                                 <p className="text-[11px] font-semibold text-slate-800 mt-1">
                                   Đề xuất: <span className="font-medium text-slate-700">{item.recommendedAction}</span>
                                 </p>
@@ -435,13 +480,12 @@ export const AdminAiAnalystModal: React.FC<AdminAiAnalystModalProps> = ({
 
                 {/* Bloom Benchmark + Prioritized Action Plan */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {/* Bloom Benchmark vs Actual */}
-                  <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
+                  <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-2.5">
                     <h4 className="text-xs font-extrabold uppercase tracking-wide text-slate-700 flex items-center gap-1.5">
                       <Target className="w-4 h-4 text-[#008689]" />
                       <span>Ma trận Bloom vs Chuẩn 40-30-20-10</span>
                     </h4>
-                    <div className="space-y-2.5">
+                    <div className="space-y-2">
                       {bloomList.map((b) => {
                         const isOver = Math.abs(b.deltaPct) > 15;
                         return (
@@ -449,7 +493,7 @@ export const AdminAiAnalystModal: React.FC<AdminAiAnalystModalProps> = ({
                             <div className="flex items-center justify-between text-[11px]">
                               <span className="font-bold text-slate-700">{b.level} ({b.count})</span>
                               <span className={`font-mono font-bold ${isOver ? 'text-amber-600' : 'text-emerald-700'}`}>
-                                {b.actualPct}% <span className="text-slate-400 font-normal">/ chuẩn {b.targetPct}%</span>
+                                {b.actualPct}% <span className="text-slate-400 font-normal">/ {b.targetPct}%</span>
                               </span>
                             </div>
                             <div className="relative h-2 bg-slate-100 rounded-full overflow-hidden">
@@ -460,7 +504,6 @@ export const AdminAiAnalystModal: React.FC<AdminAiAnalystModalProps> = ({
                               <div
                                 className="absolute top-0 bottom-0 w-0.5 bg-slate-900/60"
                                 style={{ left: `${b.targetPct}%` }}
-                                title={`Mốc chuẩn ${b.targetPct}%`}
                               />
                             </div>
                           </div>
@@ -469,7 +512,6 @@ export const AdminAiAnalystModal: React.FC<AdminAiAnalystModalProps> = ({
                     </div>
                   </div>
 
-                  {/* P0-P2 Action Plan */}
                   <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-2.5">
                     <h4 className="text-xs font-extrabold uppercase tracking-wide text-slate-700">
                       Kế hoạch hành động đề xuất
@@ -516,129 +558,127 @@ export const AdminAiAnalystModal: React.FC<AdminAiAnalystModalProps> = ({
                 </div>
               </div>
 
-              {/* RIGHT 5 COLS: Interactive Gemini Q&A Panel */}
-              <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-xs flex flex-col h-[560px] lg:sticky lg:top-0 overflow-hidden">
-                <div className="px-4 py-3 border-b border-slate-100 bg-slate-50/80 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-lg bg-[#008689] text-white flex items-center justify-center">
-                      <Bot className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <h4 className="text-xs font-extrabold text-slate-900">Hỏi đáp Chuyên sâu với AI</h4>
-                      <p className="text-[10px] text-slate-500">Hỏi trực tiếp bất kỳ chỉ số hay bất thường nào</p>
+              {/* COMPACT RIGHT 4 COLS: Hỏi-đáp & Bàn tay ảo Quanta Admin */}
+              {!isChatCollapsed && (
+                <div className="lg:col-span-4 bg-white rounded-2xl border border-slate-200 shadow-xs flex flex-col h-[370px] lg:sticky lg:top-0 overflow-hidden">
+                  <div className="px-3.5 py-2.5 border-b border-slate-100 bg-slate-50/80 flex items-center justify-between">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className="w-6 h-6 rounded-lg bg-[#008689] text-white flex items-center justify-center shrink-0">
+                        <Bot className="w-3.5 h-3.5" />
+                      </div>
+                      <div className="min-w-0">
+                        <h4 className="text-xs font-extrabold text-slate-900 truncate">Quanta Admin AI</h4>
+                        <p className="text-[10px] text-slate-500 truncate">Hỏi số liệu hoặc ra lệnh trỏ &amp; xử lý</p>
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                {/* Messages / Empty prompts */}
-                <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/40">
-                  {chatMessages.length === 0 ? (
-                    <div className="space-y-3">
-                      <div className="p-3 rounded-xl bg-teal-50/70 border border-teal-100 text-xs text-slate-700 leading-relaxed">
-                        Tôi đã nạp toàn bộ telemetry từ 8 cơ sở dữ liệu và 9 dịch vụ. Chọn nhanh một câu hỏi hoặc gõ câu hỏi của bạn bên dưới:
-                      </div>
-                      <div className="space-y-1.5">
-                        {(data.suggestedQuestions || []).map((q, idx) => (
-                          <button
-                            key={idx}
-                            type="button"
-                            data-testid={`admin-ai-suggest-${idx}-btn`}
-                            onClick={() => void handleAskAi(q)}
-                            className="w-full text-left px-3 py-2 rounded-xl bg-white hover:bg-teal-50/60 border border-slate-200 hover:border-[#008689]/40 text-xs font-medium text-slate-700 transition-colors flex items-center justify-between gap-2 cursor-pointer"
-                          >
-                            <span>{q}</span>
-                            <ArrowRight className="w-3.5 h-3.5 text-[#008689] shrink-0" />
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  ) : (
-                    chatMessages.map((msg) => (
-                      <div key={msg.id} className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'}`}>
-                        <div
-                          className={`max-w-[92%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed space-y-1 ${
-                            msg.role === 'user'
-                              ? 'bg-[#008689] text-white font-medium rounded-br-sm'
-                              : 'bg-white border border-slate-200 text-slate-700 shadow-2xs rounded-bl-sm'
-                          }`}
-                        >
-                          {msg.role === 'user' ? msg.content : renderFormattedText(msg.content)}
-
-                          {msg.role === 'assistant' && msg.recommendedTab && (
-                            <div className="pt-1.5">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  onJumpToTab(msg.recommendedTab!);
-                                  onClose();
-                                }}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-[#008689] font-bold text-[11px] cursor-pointer"
-                              >
-                                <span>Mở tab {TAB_LABEL_MAP[msg.recommendedTab] || msg.recommendedTab}</span>
-                                <ArrowRight className="w-3 h-3" />
-                              </button>
-                            </div>
-                          )}
-
-                          {msg.role === 'assistant' && msg.followUps && msg.followUps.length > 0 && (
-                            <div className="pt-2 flex flex-wrap gap-1.5">
-                              {msg.followUps.map((f, fIdx) => (
-                                <button
-                                  key={fIdx}
-                                  type="button"
-                                  onClick={() => void handleAskAi(f)}
-                                  className="px-2 py-1 rounded-lg bg-slate-50 hover:bg-teal-50 border border-slate-200 text-[10px] font-semibold text-slate-600 hover:text-[#008689] cursor-pointer text-left"
-                                >
-                                  {f}
-                                </button>
-                              ))}
-                            </div>
-                          )}
+                  {/* Messages / Quick prompts */}
+                  <div className="flex-1 overflow-y-auto p-3 space-y-2 bg-slate-50/40">
+                    {chatMessages.length === 0 ? (
+                      <div className="space-y-2">
+                        <p className="text-[11px] text-slate-600 leading-relaxed bg-teal-50/70 border border-teal-100 rounded-xl p-2.5">
+                          Hỏi chỉ số hoặc ra lệnh trực tiếp (vd: <em>&ldquo;Trỏ tới cài đặt giờ cao điểm&rdquo;</em>, <em>&ldquo;Dọn cache&rdquo;</em>, <em>&ldquo;Mở tab Người dùng&rdquo;</em>).
+                        </p>
+                        <div className="space-y-1">
+                          {(data.suggestedQuestions || []).slice(0, 3).map((q, idx) => (
+                            <button
+                              key={idx}
+                              type="button"
+                              data-testid={`admin-ai-suggest-${idx}-btn`}
+                              onClick={() => void handleAskAi(q)}
+                              className="w-full text-left px-2.5 py-1.5 rounded-lg bg-white hover:bg-teal-50/60 border border-slate-200 hover:border-[#008689]/40 text-[11px] font-medium text-slate-700 transition-colors flex items-center justify-between gap-1.5 cursor-pointer"
+                            >
+                              <span className="line-clamp-2">{q}</span>
+                              <ArrowRight className="w-3 h-3 text-[#008689] shrink-0" />
+                            </button>
+                          ))}
                         </div>
-                        {msg.role === 'assistant' && msg.model && (
-                          <span className="text-[10px] text-slate-400 mt-1 px-1">
-                            {msg.model} {msg.latencyMs ? `• ${(msg.latencyMs / 1000).toFixed(1)}s` : ''}
-                          </span>
-                        )}
                       </div>
-                    ))
-                  )}
+                    ) : (
+                      chatMessages.map((msg) => (
+                        <div key={msg.id} className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'}`}>
+                          <div
+                            className={`max-w-[94%] rounded-xl px-3 py-2 text-[11px] leading-relaxed space-y-1 ${
+                              msg.role === 'user'
+                                ? 'bg-[#008689] text-white font-medium rounded-br-xs'
+                                : 'bg-white border border-slate-200 text-slate-700 shadow-2xs rounded-bl-xs'
+                            }`}
+                          >
+                            {msg.role === 'user' ? msg.content : renderFormattedText(msg.content)}
 
-                  {isAsking && (
-                    <div className="flex items-center gap-2 text-xs text-slate-500 px-2 py-1">
-                      <Loader2 className="w-3.5 h-3.5 animate-spin text-[#008689]" />
-                      <span>Quanta AI đang phân tích số liệu...</span>
-                    </div>
-                  )}
-                  <div ref={chatEndRef} />
-                </div>
+                            {msg.role === 'assistant' && msg.actions && msg.actions.length > 0 && (
+                              <div className="pt-1 flex flex-wrap gap-1">
+                                {msg.actions.map((act, aIdx) => (
+                                  <button
+                                    key={aIdx}
+                                    type="button"
+                                    onClick={() => void runQuantaActionsFromModal([act])}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-teal-50 hover:bg-teal-100 border border-teal-200 text-[#008689] font-bold text-[10px] cursor-pointer"
+                                  >
+                                    <MousePointerClick className="w-3 h-3" />
+                                    <span>{act.label || act.type}</span>
+                                  </button>
+                                ))}
+                              </div>
+                            )}
 
-                {/* Chat Input */}
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void handleAskAi();
-                  }}
-                  className="p-3 border-t border-slate-200 bg-white flex items-center gap-2"
-                >
-                  <input
-                    type="text"
-                    data-testid="admin-ai-analyst-chat-input"
-                    value={questionInput}
-                    onChange={(e) => setQuestionInput(e.target.value)}
-                    placeholder="Hỏi AI về doanh thu, khoa, Bloom, lỗi..."
-                    className="flex-1 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#008689]"
-                  />
-                  <button
-                    type="submit"
-                    data-testid="admin-ai-analyst-chat-send-btn"
-                    disabled={isAsking || !questionInput.trim()}
-                    className="p-2 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white disabled:opacity-40 cursor-pointer shrink-0"
+                            {msg.role === 'assistant' && msg.recommendedTab && (!msg.actions || msg.actions.length === 0) && (
+                              <div className="pt-1">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onJumpToTab(msg.recommendedTab!);
+                                    onClose();
+                                  }}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-teal-50 hover:bg-teal-100 text-[#008689] font-bold text-[10px] cursor-pointer"
+                                >
+                                  <span>Mở {TAB_LABEL_MAP[msg.recommendedTab] || msg.recommendedTab}</span>
+                                  <ArrowRight className="w-3 h-3" />
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      ))
+                    )}
+
+                    {isAsking && (
+                      <div className="flex items-center gap-1.5 text-[11px] text-slate-500 px-1">
+                        <Loader2 className="w-3 h-3 animate-spin text-[#008689]" />
+                        <span>Quanta AI đang xử lý...</span>
+                      </div>
+                    )}
+                    <div ref={chatEndRef} />
+                  </div>
+
+                  {/* Compact Input */}
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void handleAskAi();
+                    }}
+                    className="p-2 border-t border-slate-200 bg-white flex items-center gap-1.5"
                   >
-                    <Send className="w-4 h-4" />
-                  </button>
-                </form>
-              </div>
+                    <input
+                      type="text"
+                      data-testid="admin-ai-analyst-chat-input"
+                      value={questionInput}
+                      onChange={(e) => setQuestionInput(e.target.value)}
+                      placeholder="Hỏi AI hoặc ra lệnh (trỏ, khóa, duyệt)..."
+                      className="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-800 focus:outline-none focus:border-[#008689]"
+                    />
+                    <button
+                      type="submit"
+                      data-testid="admin-ai-analyst-chat-send-btn"
+                      disabled={isAsking || !questionInput.trim()}
+                      className="p-1.5 rounded-lg bg-[#008689] hover:bg-[#006f72] text-white disabled:opacity-40 cursor-pointer shrink-0"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                    </button>
+                  </form>
+                </div>
+              )}
             </div>
           ) : null}
         </div>
