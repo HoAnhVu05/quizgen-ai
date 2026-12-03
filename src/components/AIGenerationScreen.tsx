@@ -1603,12 +1603,14 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
     'step2_generate',
     () => ({
       selectedBook,
+      selectedBookName: selectedDocument?.name || null,
+      selectedBooksCount: selectedBooks?.length || (selectedBook ? 1 : 0),
       selectedChapters,
       bloomDistribution,
       totalQuestions,
       isGenerating,
     }),
-    [selectedBook, selectedChapters, bloomDistribution, totalQuestions, isGenerating]
+    [selectedBook, selectedDocument, selectedBooks, selectedChapters, bloomDistribution, totalQuestions, isGenerating]
   );
 
   const handleUseFallbackQuestions = () => {

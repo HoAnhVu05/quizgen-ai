@@ -1252,91 +1252,91 @@
     },
     "dashboard-hero-upload-btn": {
       "zone": "dashboard.main",
-      "label": "Thao tác dashboard hero upload btn",
+      "label": "Nút tải lên giáo trình mới từ màn hình tổng quan",
       "type": "button",
       "selector": "[data-testid=\"dashboard-hero-upload-btn\"]",
       "file": "src/components/DashboardScreen.tsx"
     },
     "dashboard-hero-generate-btn": {
       "zone": "dashboard.main",
-      "label": "Thao tác dashboard hero generate btn",
+      "label": "Nút bắt đầu tạo đề thi AI từ màn hình tổng quan",
       "type": "button",
       "selector": "[data-testid=\"dashboard-hero-generate-btn\"]",
       "file": "src/components/DashboardScreen.tsx"
     },
     "dashboard-hero-hod-review-btn": {
       "zone": "dashboard.main",
-      "label": "Thao tác dashboard hero hod review btn",
+      "label": "Nút duyệt câu hỏi dành cho Trưởng bộ môn",
       "type": "button",
       "selector": "[data-testid=\"dashboard-hero-hod-review-btn\"]",
       "file": "src/components/DashboardScreen.tsx"
     },
     "dashboard-hero-hod-bank-btn": {
       "zone": "dashboard.main",
-      "label": "Thao tác dashboard hero hod bank btn",
+      "label": "Nút mở ngân hàng đề dành cho Trưởng bộ môn",
       "type": "button",
       "selector": "[data-testid=\"dashboard-hero-hod-bank-btn\"]",
       "file": "src/components/DashboardScreen.tsx"
     },
     "dashboard-hero-admin-review-btn": {
       "zone": "dashboard.main",
-      "label": "Thao tác dashboard hero admin review btn",
+      "label": "Nút duyệt đề thi dành cho Quản trị viên",
       "type": "button",
       "selector": "[data-testid=\"dashboard-hero-admin-review-btn\"]",
       "file": "src/components/DashboardScreen.tsx"
     },
     "dashboard-hero-admin-bank-btn": {
       "zone": "dashboard.main",
-      "label": "Thao tác dashboard hero admin bank btn",
+      "label": "Nút mở ngân hàng đề dành cho Quản trị viên",
       "type": "button",
       "selector": "[data-testid=\"dashboard-hero-admin-bank-btn\"]",
       "file": "src/components/DashboardScreen.tsx"
     },
     "dashboard-library-open-btn": {
       "zone": "dashboard.main",
-      "label": "Thao tác dashboard library open btn",
+      "label": "Nút mở thư viện giáo trình từ tổng quan",
       "type": "button",
       "selector": "[data-testid=\"dashboard-library-open-btn\"]",
       "file": "src/components/DashboardScreen.tsx"
     },
     "dashboard-library-view-more-btn": {
       "zone": "dashboard.main",
-      "label": "Thao tác dashboard library view more btn",
+      "label": "Nút xem tất cả giáo trình trong thư viện",
       "type": "button",
       "selector": "[data-testid=\"dashboard-library-view-more-btn\"]",
       "file": "src/components/DashboardScreen.tsx"
     },
     "dashboard-review-shortcut-btn": {
       "zone": "dashboard.main",
-      "label": "Thao tác dashboard review shortcut btn",
+      "label": "Nút truy cập nhanh màn hình duyệt câu hỏi Bước 3",
       "type": "button",
       "selector": "[data-testid=\"dashboard-review-shortcut-btn\"]",
       "file": "src/components/DashboardScreen.tsx"
     },
     "dashboard-bank-shortcut-btn": {
       "zone": "dashboard.main",
-      "label": "Thao tác dashboard bank shortcut btn",
+      "label": "Nút truy cập nhanh Ngân hàng đề thi Bước 4",
       "type": "button",
       "selector": "[data-testid=\"dashboard-bank-shortcut-btn\"]",
       "file": "src/components/DashboardScreen.tsx"
     },
     "login-forgot-password-btn": {
       "zone": "auth.login",
-      "label": "Thao tác login forgot password btn",
+      "label": "Nút mở hộp thoại quên mật khẩu",
       "type": "button",
       "selector": "[data-testid=\"login-forgot-password-btn\"]",
       "file": "src/components/LoginScreen.tsx"
     },
     "login-toggle-password-btn": {
       "zone": "auth.login",
-      "label": "Thao tác login toggle password btn",
+      "label": "Nút ẩn hoặc hiện mật khẩu đăng nhập",
       "type": "button",
       "selector": "[data-testid=\"login-toggle-password-btn\"]",
       "file": "src/components/LoginScreen.tsx"
     },
     "login-remember-checkbox": {
       "zone": "auth.login",
-      "label": "Thao tác login remember checkbox",
+      "label": "Ô đánh dấu ghi nhớ đăng nhập",
       "type": "input",
       "selector": "[data-testid=\"login-remember-checkbox\"]",
       "file": "src/components/LoginScreen.tsx",
@@ -1344,14 +1344,14 @@
     },
     "login-submit-btn": {
       "zone": "auth.login",
-      "label": "Thao tác login submit btn",
+      "label": "Nút đăng nhập vào hệ thống",
       "type": "button",
       "selector": "[data-testid=\"login-submit-btn\"]",
       "file": "src/components/LoginScreen.tsx"
     },
     "login-google-oauth-btn": {
       "zone": "auth.login",
-      "label": "Thao tác login google oauth btn",
+      "label": "Nút đăng nhập bằng tài khoản Google",
       "type": "button",
       "selector": "[data-testid=\"login-google-oauth-btn\"]",
       "file": "src/components/LoginScreen.tsx"
@@ -1365,21 +1365,21 @@
     },
     "login-google-redirect-btn": {
       "zone": "auth.login",
-      "label": "Thao tác login google redirect btn",
+      "label": "Nút chuyển hướng xác thực Google OAuth",
       "type": "button",
       "selector": "[data-testid=\"login-google-redirect-btn\"]",
       "file": "src/components/LoginScreen.tsx"
     },
     "login-go-register-btn": {
       "zone": "auth.login",
-      "label": "Thao tác login go register btn",
+      "label": "Nút chuyển sang trang đăng ký tài khoản mới",
       "type": "button",
       "selector": "[data-testid=\"login-go-register-btn\"]",
       "file": "src/components/LoginScreen.tsx"
     },
     "login-forgot-close-btn": {
       "zone": "auth.login",
-      "label": "Đóng",
+      "label": "Nút đóng hộp thoại khôi phục mật khẩu",
       "type": "button",
       "selector": "[data-testid=\"login-forgot-close-btn\"]",
       "file": "src/components/LoginScreen.tsx"
@@ -1394,14 +1394,14 @@
     },
     "login-forgot-send-otp-btn": {
       "zone": "auth.login",
-      "label": "Thao tác login forgot send otp btn",
+      "label": "Nút gửi mã OTP khôi phục mật khẩu qua email",
       "type": "button",
       "selector": "[data-testid=\"login-forgot-send-otp-btn\"]",
       "file": "src/components/LoginScreen.tsx"
     },
     "login-forgot-resend-otp-btn": {
       "zone": "auth.login",
-      "label": "Thao tác login forgot resend otp btn",
+      "label": "Nút gửi lại mã OTP xác thực email",
       "type": "input",
       "selector": "[data-testid=\"login-forgot-resend-otp-btn\"]",
       "file": "src/components/LoginScreen.tsx",
@@ -1425,7 +1425,7 @@
     },
     "login-forgot-toggle-pass-btn": {
       "zone": "auth.login",
-      "label": "Thao tác login forgot toggle pass btn",
+      "label": "Nút ẩn hoặc hiện mật khẩu mới khi đặt lại",
       "type": "input",
       "selector": "[data-testid=\"login-forgot-toggle-pass-btn\"]",
       "file": "src/components/LoginScreen.tsx",
@@ -1441,21 +1441,21 @@
     },
     "login-forgot-back-btn": {
       "zone": "auth.login",
-      "label": "Thao tác login forgot back btn",
+      "label": "Nút quay lại bước trước trong khôi phục mật khẩu",
       "type": "button",
       "selector": "[data-testid=\"login-forgot-back-btn\"]",
       "file": "src/components/LoginScreen.tsx"
     },
     "login-forgot-confirm-btn": {
       "zone": "auth.login",
-      "label": "Thao tác login forgot confirm btn",
+      "label": "Nút xác nhận đổi mật khẩu mới",
       "type": "button",
       "selector": "[data-testid=\"login-forgot-confirm-btn\"]",
       "file": "src/components/LoginScreen.tsx"
     },
     "login-forgot-done-btn": {
       "zone": "auth.login",
-      "label": "Thao tác login forgot done btn",
+      "label": "Nút hoàn tất khôi phục mật khẩu và quay lại đăng nhập",
       "type": "button",
       "selector": "[data-testid=\"login-forgot-done-btn\"]",
       "file": "src/components/LoginScreen.tsx"
@@ -1469,7 +1469,7 @@
     },
     "login-google-copy-origin-btn": {
       "zone": "auth.login",
-      "label": "Thao tác login google copy origin btn",
+      "label": "Nút sao chép đường dẫn Origin cấu hình Google",
       "type": "button",
       "selector": "[data-testid=\"login-google-copy-origin-btn\"]",
       "file": "src/components/LoginScreen.tsx"
@@ -1484,21 +1484,21 @@
     },
     "login-google-clear-id-btn": {
       "zone": "auth.login",
-      "label": "Thao tác login google clear id btn",
+      "label": "Nút xóa nhanh ô nhập Google Client ID",
       "type": "button",
       "selector": "[data-testid=\"login-google-clear-id-btn\"]",
       "file": "src/components/LoginScreen.tsx"
     },
     "login-google-cancel-btn": {
       "zone": "auth.login",
-      "label": "Thao tác login google cancel btn",
+      "label": "Nút hủy cấu hình Google OAuth",
       "type": "button",
       "selector": "[data-testid=\"login-google-cancel-btn\"]",
       "file": "src/components/LoginScreen.tsx"
     },
     "login-google-save-btn": {
       "zone": "auth.login",
-      "label": "Thao tác login google save btn",
+      "label": "Nút lưu cấu hình Google Client ID",
       "type": "button",
       "selector": "[data-testid=\"login-google-save-btn\"]",
       "file": "src/components/LoginScreen.tsx"
@@ -1570,7 +1570,7 @@
     },
     "login-onboarding-reverse-name-btn": {
       "zone": "auth.login",
-      "label": "Thao tác login onboarding reverse name btn",
+      "label": "Nút đảo thứ tự họ và tên trong hồ sơ khởi tạo",
       "type": "input",
       "selector": "[data-testid=\"login-onboarding-reverse-name-btn\"]",
       "file": "src/components/LoginScreen.tsx",
@@ -1594,21 +1594,21 @@
     },
     "login-onboarding-skip-btn": {
       "zone": "auth.login",
-      "label": "Thao tác login onboarding skip btn",
+      "label": "Nút bỏ qua bước thiết lập hồ sơ ban đầu",
       "type": "button",
       "selector": "[data-testid=\"login-onboarding-skip-btn\"]",
       "file": "src/components/LoginScreen.tsx"
     },
     "login-onboarding-submit-btn": {
       "zone": "auth.login",
-      "label": "Thao tác login onboarding submit btn",
+      "label": "Nút lưu thông tin hồ sơ giảng viên lần đầu",
       "type": "button",
       "selector": "[data-testid=\"login-onboarding-submit-btn\"]",
       "file": "src/components/LoginScreen.tsx"
     },
     "register-academic-title-select": {
       "zone": "auth.register",
-      "label": "Thao tác register academic title select",
+      "label": "Ô chọn học hàm học vị khi đăng ký",
       "type": "select",
       "selector": "[data-testid=\"register-academic-title-select\"]",
       "file": "src/components/RegisterScreen.tsx"
@@ -1639,14 +1639,14 @@
     },
     "register-univ-dropdown-btn": {
       "zone": "auth.register",
-      "label": "Thao tác register univ dropdown btn",
+      "label": "Nút mở danh sách chọn trường đại học khi đăng ký",
       "type": "button",
       "selector": "[data-testid=\"register-univ-dropdown-btn\"]",
       "file": "src/components/RegisterScreen.tsx"
     },
     "register-custom-faculty-toggle-btn": {
       "zone": "auth.register",
-      "label": "Thao tác register custom faculty toggle btn",
+      "label": "Nút chuyển sang nhập tên khoa bộ môn thủ công",
       "type": "button",
       "selector": "[data-testid=\"register-custom-faculty-toggle-btn\"]",
       "file": "src/components/RegisterScreen.tsx"
@@ -1661,7 +1661,7 @@
     },
     "register-faculty-select": {
       "zone": "auth.register",
-      "label": "Thao tác register faculty select",
+      "label": "Ô chọn khoa hoặc bộ môn giảng dạy khi đăng ký",
       "type": "select",
       "selector": "[data-testid=\"register-faculty-select\"]",
       "file": "src/components/RegisterScreen.tsx"
@@ -1676,7 +1676,7 @@
     },
     "register-toggle-password-btn": {
       "zone": "auth.register",
-      "label": "Thao tác register toggle password btn",
+      "label": "Nút ẩn hoặc hiện mật khẩu khi đăng ký",
       "type": "input",
       "selector": "[data-testid=\"register-toggle-password-btn\"]",
       "file": "src/components/RegisterScreen.tsx",
@@ -1692,14 +1692,14 @@
     },
     "register-toggle-confirm-password-btn": {
       "zone": "auth.register",
-      "label": "Thao tác register toggle confirm password btn",
+      "label": "Nút ẩn hoặc hiện mật khẩu xác nhận khi đăng ký",
       "type": "button",
       "selector": "[data-testid=\"register-toggle-confirm-password-btn\"]",
       "file": "src/components/RegisterScreen.tsx"
     },
     "register-terms-checkbox": {
       "zone": "auth.register",
-      "label": "Thao tác register terms checkbox",
+      "label": "Ô đồng ý điều khoản sử dụng khi đăng ký",
       "type": "input",
       "selector": "[data-testid=\"register-terms-checkbox\"]",
       "file": "src/components/RegisterScreen.tsx",
@@ -1743,7 +1743,7 @@
     },
     "register-go-login-btn": {
       "zone": "auth.register",
-      "label": "Thao tác register go login btn",
+      "label": "Nút quay lại trang đăng nhập từ trang đăng ký",
       "type": "button",
       "selector": "[data-testid=\"register-go-login-btn\"]",
       "file": "src/components/RegisterScreen.tsx"
@@ -1778,7 +1778,7 @@
     },
     "topheader-spotlight-search-input": {
       "zone": "app.header",
-      "label": "Thao tác topheader spotlight search input",
+      "label": "Ô tìm kiếm nhanh toàn hệ thống trên thanh đầu trang",
       "type": "input",
       "selector": "[data-testid=\"topheader-spotlight-search-input\"]",
       "file": "src/components/TopHeader.tsx",
@@ -1849,14 +1849,14 @@
     },
     "topheader-support-btn": {
       "zone": "app.header",
-      "label": "Thao tác topheader support btn",
+      "label": "Nút mở Trung tâm Hỗ trợ từ thanh đầu trang",
       "type": "button",
       "selector": "[data-testid=\"topheader-support-btn\"]",
       "file": "src/components/TopHeader.tsx"
     },
     "topheader-pricing-hero-year-btn": {
       "zone": "app.header",
-      "label": "Thao tác topheader pricing hero year btn",
+      "label": "Nút nâng cấp gói năm nổi bật trên thanh đầu trang",
       "type": "button",
       "selector": "[data-testid=\"topheader-pricing-hero-year-btn\"]",
       "file": "src/components/TopHeader.tsx"
@@ -1870,7 +1870,7 @@
     },
     "topheader-pricing-upgrade-btn": {
       "zone": "app.header",
-      "label": "Thao tác topheader pricing upgrade btn",
+      "label": "Nút mở bảng giá nâng cấp gói cước trên thanh đầu trang",
       "type": "button",
       "selector": "[data-testid=\"topheader-pricing-upgrade-btn\"]",
       "file": "src/components/TopHeader.tsx"
@@ -1912,7 +1912,7 @@
     },
     "sidebar-profile-avatar-file-input": {
       "zone": "billing.modal",
-      "label": "Thao tác sidebar profile avatar file input",
+      "label": "Ô chọn tệp ảnh đại diện từ máy tính trong hồ sơ thanh bên",
       "type": "input",
       "selector": "[data-testid=\"sidebar-profile-avatar-file-input\"]",
       "file": "src/components/Sidebar.tsx",
@@ -1920,21 +1920,21 @@
     },
     "sidebar-profile-avatar-upload-btn": {
       "zone": "billing.modal",
-      "label": "Thao tác sidebar profile avatar upload btn",
+      "label": "Nút tải lên ảnh đại diện mới trong hồ sơ thanh bên",
       "type": "button",
       "selector": "[data-testid=\"sidebar-profile-avatar-upload-btn\"]",
       "file": "src/components/Sidebar.tsx"
     },
     "sidebar-profile-avatar-reset-btn": {
       "zone": "billing.modal",
-      "label": "Thao tác sidebar profile avatar reset btn",
+      "label": "Nút khôi phục ảnh đại diện mặc định trong hồ sơ",
       "type": "button",
       "selector": "[data-testid=\"sidebar-profile-avatar-reset-btn\"]",
       "file": "src/components/Sidebar.tsx"
     },
     "sidebar-profile-reverse-name-btn": {
       "zone": "billing.modal",
-      "label": "Thao tác sidebar profile reverse name btn",
+      "label": "Nút đảo thứ tự họ và tên trong hồ sơ thanh bên",
       "type": "input",
       "selector": "[data-testid=\"sidebar-profile-reverse-name-btn\"]",
       "file": "src/components/Sidebar.tsx",
@@ -2022,7 +2022,7 @@
     },
     "sidebar-profile-email-input": {
       "zone": "billing.modal",
-      "label": "Thao tác sidebar profile email input",
+      "label": "Ô hiển thị hoặc nhập email trong hồ sơ thanh bên",
       "type": "textarea",
       "selector": "[data-testid=\"sidebar-profile-email-input\"]",
       "file": "src/components/Sidebar.tsx",
@@ -2038,35 +2038,35 @@
     },
     "sidebar-profile-revoke-sessions-btn": {
       "zone": "billing.modal",
-      "label": "Thao tác sidebar profile revoke sessions btn",
+      "label": "Nút đăng xuất khỏi tất cả các thiết bị khác",
       "type": "button",
       "selector": "[data-testid=\"sidebar-profile-revoke-sessions-btn\"]",
       "file": "src/components/Sidebar.tsx"
     },
     "sidebar-profile-cancel-btn": {
       "zone": "billing.modal",
-      "label": "Thao tác sidebar profile cancel btn",
+      "label": "Nút hủy chỉnh sửa hồ sơ cá nhân thanh bên",
       "type": "button",
       "selector": "[data-testid=\"sidebar-profile-cancel-btn\"]",
       "file": "src/components/Sidebar.tsx"
     },
     "sidebar-profile-save-btn": {
       "zone": "billing.modal",
-      "label": "Thao tác sidebar profile save btn",
+      "label": "Nút lưu thay đổi hồ sơ cá nhân thanh bên",
       "type": "button",
       "selector": "[data-testid=\"sidebar-profile-save-btn\"]",
       "file": "src/components/Sidebar.tsx"
     },
     "billing-empty-open-pricing-btn": {
       "zone": "billing.modal",
-      "label": "Thao tác billing empty open pricing btn",
+      "label": "Nút mở bảng giá khi chưa có đơn hàng gói cước",
       "type": "button",
       "selector": "[data-testid=\"billing-empty-open-pricing-btn\"]",
       "file": "src/components/Sidebar.tsx"
     },
     "sidebar-account-footer-close-btn": {
       "zone": "billing.modal",
-      "label": "Thao tác sidebar account footer close btn",
+      "label": "Nút đóng hộp thoại thông tin tài khoản và gói cước",
       "type": "button",
       "selector": "[data-testid=\"sidebar-account-footer-close-btn\"]",
       "file": "src/components/Sidebar.tsx"
@@ -2080,28 +2080,28 @@
     },
     "profile-tab-profile-btn": {
       "zone": "profile.modal",
-      "label": "Thao tác profile tab profile btn",
+      "label": "Tab thông tin cá nhân trong hộp thoại hồ sơ",
       "type": "button",
       "selector": "[data-testid=\"profile-tab-profile-btn\"]",
       "file": "src/components/UserProfileModal.tsx"
     },
     "profile-tab-academic-btn": {
       "zone": "profile.modal",
-      "label": "Thao tác profile tab academic btn",
+      "label": "Tab thông tin học thuật trong hộp thoại hồ sơ",
       "type": "button",
       "selector": "[data-testid=\"profile-tab-academic-btn\"]",
       "file": "src/components/UserProfileModal.tsx"
     },
     "profile-tab-security-btn": {
       "zone": "profile.modal",
-      "label": "Thao tác profile tab security btn",
+      "label": "Tab bảo mật và phiên đăng nhập trong hộp thoại hồ sơ",
       "type": "button",
       "selector": "[data-testid=\"profile-tab-security-btn\"]",
       "file": "src/components/UserProfileModal.tsx"
     },
     "profile-avatar-file-input": {
       "zone": "profile.modal",
-      "label": "Thao tác profile avatar file input",
+      "label": "Ô chọn tệp ảnh đại diện từ máy tính",
       "type": "input",
       "selector": "[data-testid=\"profile-avatar-file-input\"]",
       "file": "src/components/UserProfileModal.tsx",
@@ -2156,7 +2156,7 @@
     },
     "profile-email-input": {
       "zone": "profile.modal",
-      "label": "Thao tác profile email input",
+      "label": "Ô email trong hộp thoại chỉnh sửa hồ sơ",
       "type": "input",
       "selector": "[data-testid=\"profile-email-input\"]",
       "file": "src/components/UserProfileModal.tsx",
@@ -2220,28 +2220,28 @@
     },
     "profile-revoke-sessions-btn": {
       "zone": "profile.modal",
-      "label": "Thao tác profile revoke sessions btn",
+      "label": "Nút thu hồi toàn bộ phiên đăng nhập trên thiết bị khác",
       "type": "button",
       "selector": "[data-testid=\"profile-revoke-sessions-btn\"]",
       "file": "src/components/UserProfileModal.tsx"
     },
     "profile-cancel-btn": {
       "zone": "profile.modal",
-      "label": "Thao tác profile cancel btn",
+      "label": "Nút hủy thay đổi trong hộp thoại hồ sơ",
       "type": "button",
       "selector": "[data-testid=\"profile-cancel-btn\"]",
       "file": "src/components/UserProfileModal.tsx"
     },
     "profile-save-btn": {
       "zone": "profile.modal",
-      "label": "Thao tác profile save btn",
+      "label": "Nút lưu thông tin hồ sơ cá nhân",
       "type": "button",
       "selector": "[data-testid=\"profile-save-btn\"]",
       "file": "src/components/UserProfileModal.tsx"
     },
     "public-profile-close-btn": {
       "zone": "public_profile.modal",
-      "label": "Thao tác public profile close btn",
+      "label": "Nút đóng hộp thoại xem hồ sơ công khai đồng nghiệp",
       "type": "button",
       "selector": "[data-testid=\"public-profile-close-btn\"]",
       "file": "src/components/PublicProfileModal.tsx"
@@ -2269,49 +2269,49 @@
     },
     "public-profile-chat-btn": {
       "zone": "public_profile.modal",
-      "label": "Thao tác public profile chat btn",
+      "label": "Nút nhắn tin trực tiếp từ hồ sơ công khai đồng nghiệp",
       "type": "button",
       "selector": "[data-testid=\"public-profile-chat-btn\"]",
       "file": "src/components/PublicProfileModal.tsx"
     },
     "public-profile-tab-info-btn": {
       "zone": "public_profile.modal",
-      "label": "Thao tác public profile tab info btn",
+      "label": "Tab giới thiệu trong hồ sơ công khai đồng nghiệp",
       "type": "button",
       "selector": "[data-testid=\"public-profile-tab-info-btn\"]",
       "file": "src/components/PublicProfileModal.tsx"
     },
     "public-profile-tab-textbooks-btn": {
       "zone": "public_profile.modal",
-      "label": "Thao tác public profile tab textbooks btn",
+      "label": "Tab giáo trình chia sẻ trong hồ sơ công khai đồng nghiệp",
       "type": "button",
       "selector": "[data-testid=\"public-profile-tab-textbooks-btn\"]",
       "file": "src/components/PublicProfileModal.tsx"
     },
     "public-profile-tab-posts-btn": {
       "zone": "public_profile.modal",
-      "label": "Thao tác public profile tab posts btn",
+      "label": "Tab bài viết diễn đàn trong hồ sơ công khai đồng nghiệp",
       "type": "button",
       "selector": "[data-testid=\"public-profile-tab-posts-btn\"]",
       "file": "src/components/PublicProfileModal.tsx"
     },
     "public-profile-footer-close-btn": {
       "zone": "public_profile.modal",
-      "label": "Thao tác public profile footer close btn",
+      "label": "Nút đóng ở chân hộp thoại hồ sơ công khai đồng nghiệp",
       "type": "button",
       "selector": "[data-testid=\"public-profile-footer-close-btn\"]",
       "file": "src/components/PublicProfileModal.tsx"
     },
     "support-faq-helpful-btn": {
       "zone": "support.faq_tab",
-      "label": "Thao tác support faq helpful btn",
+      "label": "Nút đánh dấu câu hỏi thường gặp hữu ích",
       "type": "button",
       "selector": "[data-testid=\"support-faq-helpful-btn\"]",
       "file": "src/components/SupportCenterScreen.tsx"
     },
     "support-ticket-back-list-btn": {
       "zone": "support.my_tickets_tab",
-      "label": "Thao tác support ticket back list btn",
+      "label": "Nút quay lại danh sách phiếu hỗ trợ của tôi",
       "type": "button",
       "selector": "[data-testid=\"support-ticket-back-list-btn\"]",
       "file": "src/components/SupportCenterScreen.tsx"
@@ -2326,14 +2326,14 @@
     },
     "support-csat-submit-btn": {
       "zone": "support.my_tickets_tab",
-      "label": "Thao tác support csat submit btn",
+      "label": "Nút gửi đánh giá mức độ hài lòng hỗ trợ kỹ thuật",
       "type": "button",
       "selector": "[data-testid=\"support-csat-submit-btn\"]",
       "file": "src/components/SupportCenterScreen.tsx"
     },
     "support-reply-file-input": {
       "zone": "support.my_tickets_tab",
-      "label": "Thao tác support reply file input",
+      "label": "Ô chọn tệp đính kèm khi phản hồi phiếu hỗ trợ",
       "type": "input",
       "selector": "[data-testid=\"support-reply-file-input\"]",
       "file": "src/components/SupportCenterScreen.tsx",
@@ -2357,7 +2357,7 @@
     },
     "support-reply-send-btn": {
       "zone": "support.my_tickets_tab",
-      "label": "Thao tác support reply send btn",
+      "label": "Nút gửi tin nhắn phản hồi trong phiếu hỗ trợ",
       "type": "button",
       "selector": "[data-testid=\"support-reply-send-btn\"]",
       "file": "src/components/SupportCenterScreen.tsx"
@@ -2371,21 +2371,21 @@
     },
     "support-tickets-new-btn": {
       "zone": "support.my_tickets_tab",
-      "label": "Thao tác support tickets new btn",
+      "label": "Nút tạo phiếu hỗ trợ mới từ danh sách phiếu",
       "type": "button",
       "selector": "[data-testid=\"support-tickets-new-btn\"]",
       "file": "src/components/SupportCenterScreen.tsx"
     },
     "support-empty-create-ticket-btn": {
       "zone": "support.my_tickets_tab",
-      "label": "Thao tác support empty create ticket btn",
+      "label": "Nút tạo phiếu hỗ trợ đầu tiên khi danh sách trống",
       "type": "button",
       "selector": "[data-testid=\"support-empty-create-ticket-btn\"]",
       "file": "src/components/SupportCenterScreen.tsx"
     },
     "support-create-file-input": {
       "zone": "support.create_ticket_tab",
-      "label": "Thao tác support create file input",
+      "label": "Ô chọn tệp ảnh đính kèm khi tạo phiếu hỗ trợ mới",
       "type": "input",
       "selector": "[data-testid=\"support-create-file-input\"]",
       "file": "src/components/SupportCenterScreen.tsx",
@@ -2393,14 +2393,14 @@
     },
     "payment-copy-account-btn": {
       "zone": "payment_qr.modal",
-      "label": "Thao tác payment copy account btn",
+      "label": "Nút sao chép số tài khoản ngân hàng thanh toán VietQR",
       "type": "button",
       "selector": "[data-testid=\"payment-copy-account-btn\"]",
       "file": "src/components/PaymentQRModal.tsx"
     },
     "payment-copy-amount-btn": {
       "zone": "payment_qr.modal",
-      "label": "Thao tác payment copy amount btn",
+      "label": "Nút sao chép số tiền chuyển khoản thanh toán VietQR",
       "type": "button",
       "selector": "[data-testid=\"payment-copy-amount-btn\"]",
       "file": "src/components/PaymentQRModal.tsx"
@@ -2414,7 +2414,7 @@
     },
     "lightbox-zoom-out-btn": {
       "zone": "lightbox.modal",
-      "label": "Thu nhỏ",
+      "label": "Nút thu nhỏ ảnh trong trình xem ảnh phóng to",
       "type": "button",
       "selector": "[data-testid=\"lightbox-zoom-out-btn\"]",
       "file": "src/components/ImageLightboxModal.tsx"
@@ -2473,7 +2473,7 @@
     },
     "markdown-ticket-file-input": {
       "zone": "copilot.panel",
-      "label": "Thao tác markdown ticket file input",
+      "label": "Ô chọn ảnh chụp lỗi đính kèm vào thẻ phiếu hỗ trợ trong chat",
       "type": "input",
       "selector": "[data-testid=\"markdown-ticket-file-input\"]",
       "file": "src/components/QuantaMarkdownRenderer.tsx",
@@ -2481,21 +2481,21 @@
     },
     "markdown-ticket-attach-btn": {
       "zone": "copilot.panel",
-      "label": "Thao tác markdown ticket attach btn",
+      "label": "Nút mở chọn tệp đính kèm trên thẻ phiếu hỗ trợ trong chat",
       "type": "button",
       "selector": "[data-testid=\"markdown-ticket-attach-btn\"]",
       "file": "src/components/QuantaMarkdownRenderer.tsx"
     },
     "markdown-ticket-submit-btn": {
       "zone": "copilot.panel",
-      "label": "Thao tác markdown ticket submit btn",
+      "label": "Nút gửi phiếu hỗ trợ từ thẻ đề xuất của Quanta",
       "type": "button",
       "selector": "[data-testid=\"markdown-ticket-submit-btn\"]",
       "file": "src/components/QuantaMarkdownRenderer.tsx"
     },
     "markdown-ticket-toggle-note-btn": {
       "zone": "copilot.panel",
-      "label": "Thao tác markdown ticket toggle note btn",
+      "label": "Nút mở khung nhập bổ sung ghi chú cho phiếu hỗ trợ đã gửi",
       "type": "button",
       "selector": "[data-testid=\"markdown-ticket-toggle-note-btn\"]",
       "file": "src/components/QuantaMarkdownRenderer.tsx"
@@ -2510,7 +2510,7 @@
     },
     "markdown-ticket-extra-file-input": {
       "zone": "copilot.panel",
-      "label": "Thao tác markdown ticket extra file input",
+      "label": "Ô chọn tệp đính kèm bổ sung cho phiếu hỗ trợ",
       "type": "input",
       "selector": "[data-testid=\"markdown-ticket-extra-file-input\"]",
       "file": "src/components/QuantaMarkdownRenderer.tsx",
@@ -2518,105 +2518,105 @@
     },
     "markdown-ticket-add-attach-btn": {
       "zone": "copilot.panel",
-      "label": "Thao tác markdown ticket add attach btn",
+      "label": "Nút thêm tệp đính kèm bổ sung vào phiếu hỗ trợ",
       "type": "button",
       "selector": "[data-testid=\"markdown-ticket-add-attach-btn\"]",
       "file": "src/components/QuantaMarkdownRenderer.tsx"
     },
     "markdown-ticket-update-btn": {
       "zone": "copilot.panel",
-      "label": "Thao tác markdown ticket update btn",
+      "label": "Nút gửi cập nhật ghi chú bổ sung cho phiếu hỗ trợ",
       "type": "button",
       "selector": "[data-testid=\"markdown-ticket-update-btn\"]",
       "file": "src/components/QuantaMarkdownRenderer.tsx"
     },
     "markdown-blueprint-start-btn": {
       "zone": "copilot.panel",
-      "label": "Thao tác markdown blueprint start btn",
+      "label": "Nút bắt đầu sinh đề ngay từ thẻ cấu trúc đề trong chat",
       "type": "button",
       "selector": "[data-testid=\"markdown-blueprint-start-btn\"]",
       "file": "src/components/QuantaMarkdownRenderer.tsx"
     },
     "markdown-blueprint-customize-btn": {
       "zone": "copilot.panel",
-      "label": "Thao tác markdown blueprint customize btn",
+      "label": "Nút tùy chỉnh thông số ma trận đề trong Bước 2",
       "type": "button",
       "selector": "[data-testid=\"markdown-blueprint-customize-btn\"]",
       "file": "src/components/QuantaMarkdownRenderer.tsx"
     },
     "markdown-blueprint-view-review-btn": {
       "zone": "copilot.panel",
-      "label": "Thao tác markdown blueprint view review btn",
+      "label": "Nút chuyển sang xem và duyệt câu hỏi vừa sinh ở Bước 3",
       "type": "button",
       "selector": "[data-testid=\"markdown-blueprint-view-review-btn\"]",
       "file": "src/components/QuantaMarkdownRenderer.tsx"
     },
     "markdown-patch-apply-btn": {
       "zone": "copilot.panel",
-      "label": "Thao tác markdown patch apply btn",
+      "label": "Nút áp dụng chỉnh sửa câu hỏi từ thẻ đề xuất của Quanta",
       "type": "button",
       "selector": "[data-testid=\"markdown-patch-apply-btn\"]",
       "file": "src/components/QuantaMarkdownRenderer.tsx"
     },
     "markdown-import-toggle-expand-btn": {
       "zone": "copilot.panel",
-      "label": "Thao tác markdown import toggle expand btn",
+      "label": "Nút mở rộng hoặc thu gọn danh sách câu hỏi trong thẻ kết quả",
       "type": "button",
       "selector": "[data-testid=\"markdown-import-toggle-expand-btn\"]",
       "file": "src/components/QuantaMarkdownRenderer.tsx"
     },
     "markdown-import-bank-btn": {
       "zone": "copilot.panel",
-      "label": "Thao tác markdown import bank btn",
+      "label": "Nút lưu bộ câu hỏi vừa tạo vào Ngân hàng đề thi Bước 4",
       "type": "button",
       "selector": "[data-testid=\"markdown-import-bank-btn\"]",
       "file": "src/components/QuantaMarkdownRenderer.tsx"
     },
     "markdown-import-review-btn": {
       "zone": "copilot.panel",
-      "label": "Thao tác markdown import review btn",
+      "label": "Nút chuyển bộ câu hỏi sang không gian duyệt Bước 3",
       "type": "button",
       "selector": "[data-testid=\"markdown-import-review-btn\"]",
       "file": "src/components/QuantaMarkdownRenderer.tsx"
     },
     "markdown-import-docx-btn": {
       "zone": "copilot.panel",
-      "label": "Thao tác markdown import docx btn",
+      "label": "Nút xuất nhanh bộ câu hỏi ra file Word DOCX",
       "type": "button",
       "selector": "[data-testid=\"markdown-import-docx-btn\"]",
       "file": "src/components/QuantaMarkdownRenderer.tsx"
     },
     "markdown-import-print-btn": {
       "zone": "copilot.panel",
-      "label": "Thao tác markdown import print btn",
+      "label": "Nút in hoặc xuất PDF bộ câu hỏi từ thẻ kết quả",
       "type": "button",
       "selector": "[data-testid=\"markdown-import-print-btn\"]",
       "file": "src/components/QuantaMarkdownRenderer.tsx"
     },
     "markdown-export-download-btn": {
       "zone": "copilot.panel",
-      "label": "Thao tác markdown export download btn",
+      "label": "Nút tải về file đề thi từ thẻ xuất file trong chat",
       "type": "button",
       "selector": "[data-testid=\"markdown-export-download-btn\"]",
       "file": "src/components/QuantaMarkdownRenderer.tsx"
     },
     "markdown-export-print-btn": {
       "zone": "copilot.panel",
-      "label": "Thao tác markdown export print btn",
+      "label": "Nút mở hộp thoại in đề thi từ thẻ xuất file trong chat",
       "type": "button",
       "selector": "[data-testid=\"markdown-export-print-btn\"]",
       "file": "src/components/QuantaMarkdownRenderer.tsx"
     },
     "markdown-quicknav-btn": {
       "zone": "copilot.panel",
-      "label": "Thao tác markdown quicknav btn",
+      "label": "Nút điều hướng nhanh theo thẻ gợi ý trong tin nhắn Quanta",
       "type": "button",
       "selector": "[data-testid=\"markdown-quicknav-btn\"]",
       "file": "src/components/QuantaMarkdownRenderer.tsx"
     },
     "markdown-codeblock-copy-btn": {
       "zone": "copilot.panel",
-      "label": "Thao tác markdown codeblock copy btn",
+      "label": "Nút sao chép đoạn mã nguồn trong tin nhắn Quanta",
       "type": "button",
       "selector": "[data-testid=\"markdown-codeblock-copy-btn\"]",
       "file": "src/components/QuantaMarkdownRenderer.tsx"
@@ -2630,21 +2630,21 @@
     },
     "theme-luckymoney-claim-btn": {
       "zone": "app.global_ui",
-      "label": "Thao tác theme luckymoney claim btn",
+      "label": "Nút mở bao lì xì nhận quà giao diện lễ hội",
       "type": "button",
       "selector": "[data-testid=\"theme-luckymoney-claim-btn\"]",
       "file": "src/components/ThemeFestiveComponents.tsx"
     },
     "error-boundary-reload-btn": {
       "zone": "app.global_ui",
-      "label": "Thao tác error boundary reload btn",
+      "label": "Nút tải lại trang khi gặp sự cố hiển thị giao diện",
       "type": "button",
       "selector": "[data-testid=\"error-boundary-reload-btn\"]",
       "file": "src/components/ErrorBoundary.tsx"
     },
     "copilot-header-visual-mode-btn": {
       "zone": "copilot.panel",
-      "label": "Thao tác copilot header visual mode btn",
+      "label": "Nút bật tắt chế độ Bàn tay ảo di chuột trực quan",
       "type": "button",
       "selector": "[data-testid=\"copilot-header-visual-mode-btn\"]",
       "file": "src/components/copilot/CopilotHeader.tsx"
@@ -2686,14 +2686,14 @@
     },
     "copilot-memory-reset-btn": {
       "zone": "copilot.panel",
-      "label": "Thao tác copilot memory reset btn",
+      "label": "Nút xóa thiết lập trí nhớ học thuật của Quanta",
       "type": "button",
       "selector": "[data-testid=\"copilot-memory-reset-btn\"]",
       "file": "src/components/copilot/CopilotHeader.tsx"
     },
     "copilot-memory-close-btn": {
       "zone": "copilot.panel",
-      "label": "Thao tác copilot memory close btn",
+      "label": "Nút đóng hộp thoại xem trí nhớ học thuật Quanta",
       "type": "button",
       "selector": "[data-testid=\"copilot-memory-close-btn\"]",
       "file": "src/components/copilot/CopilotHeader.tsx"
@@ -2707,7 +2707,7 @@
     },
     "copilot-input-file": {
       "zone": "copilot.panel",
-      "label": "Thao tác copilot input file",
+      "label": "Ô chọn tệp ảnh hoặc tài liệu đính kèm gửi cho Quanta",
       "type": "input",
       "selector": "[data-testid=\"copilot-input-file\"]",
       "file": "src/components/copilot/CopilotInputBar.tsx",
@@ -2723,7 +2723,7 @@
     },
     "copilot-input-textarea": {
       "zone": "copilot.panel",
-      "label": "Thao tác copilot input textarea",
+      "label": "Ô nhập nội dung câu hỏi hoặc yêu cầu gửi Quanta AI",
       "type": "textarea",
       "selector": "[data-testid=\"copilot-input-textarea\"]",
       "file": "src/components/copilot/CopilotInputBar.tsx",
@@ -2738,21 +2738,21 @@
     },
     "copilot-input-send-btn": {
       "zone": "copilot.panel",
-      "label": "Thao tác copilot input send btn",
+      "label": "Nút gửi tin nhắn cho trợ lý Quanta AI",
       "type": "button",
       "selector": "[data-testid=\"copilot-input-send-btn\"]",
       "file": "src/components/copilot/CopilotInputBar.tsx"
     },
     "copilot-bridge-manual-btn": {
       "zone": "copilot.panel",
-      "label": "Thao tác copilot bridge manual btn",
+      "label": "Nút chuyển sang thao tác thủ công khi dừng luồng Bàn tay ảo",
       "type": "button",
       "selector": "[data-testid=\"copilot-bridge-manual-btn\"]",
       "file": "src/components/copilot/QuantaUIBridge.tsx"
     },
     "copilot-bridge-resume-btn": {
       "zone": "copilot.panel",
-      "label": "Thao tác copilot bridge resume btn",
+      "label": "Nút tiếp tục chạy luồng Bàn tay ảo Quanta",
       "type": "button",
       "selector": "[data-testid=\"copilot-bridge-resume-btn\"]",
       "file": "src/components/copilot/QuantaUIBridge.tsx"

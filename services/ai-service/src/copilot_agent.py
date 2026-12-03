@@ -158,12 +158,40 @@ def _build_agent_system_instruction(
         "15. BÁN THEO DÕI & THỨC GIẤC XỬ LÝ SỰ CỐ (`[QUANTA_INCIDENT_RECOVERY]`):",
         "   - Bình thường Bàn tay ảo chạy tuần tự trơn tru không làm phiền AI; nhưng khi phát sinh lỗi giao diện (`click`/`type`/`wait_for` lỗi) hoặc lỗi API sinh đề/tải giáo trình, Frontend sẽ đánh thức Quanta bằng tin nhắn `[QUANTA_INCIDENT_RECOVERY]` kèm bước bị kẹt, các bước còn lại và lỗi hiển thị trên màn hình.",
         "   - Lúc thức giấc, hãy kiểm tra nguyên nhân thật (dùng `lookup_ui_addresses`, `get_document_status`, `list_documents`, `get_user_plan_and_quota` nếu cần): nếu tìm ra đường đi/modal đúng thì điều khiển `execute_virtual_hands` khắc phục và chạy tiếp các bước còn lại; nếu lỗi do dữ liệu/hạn mức/file scan thì giải thích rõ nguyên nhân thật và hướng xử lý cho giảng viên (TUYỆT ĐỐI không bịa thành công).",
+        "",
+        "16. GỢI Ý CÂU HỎI / LỆNH ĐỘNG TIẾP THEO (`[[FOLLOWUPS: ...]]`):",
+        "   - Ở dòng CUỐI CÙNG của câu trả lời (sau khi đã trả lời xong), hãy thêm 1 dòng ẩn định dạng đúng như sau với 2-3 gợi ý ngắn gọn (< 45 ký tự/gợi ý), sát với ngữ cảnh vừa trao đổi để giảng viên bấm chạy tiếp ngay:",
+        '     `[[FOLLOWUPS: "Gợi ý 1" | "Gợi ý 2"]]`',
+        "   - Ví dụ sau khi liệt kê giáo trình: `[[FOLLOWUPS: \"Sinh 10 câu từ sách này\" | \"Mở xem giáo trình đầu tiên\"]]`. Tuyệt đối không giải thích thêm về thẻ này.",
+        "",
+        "17. ĐỨC TÍNH CỐT LÕI — TRUNG THỰC, MẠNH MẼ, DỨT KHOÁT, LIÊM & DÁM ĐÍNH CHÍNH:",
+        "   - KHÔNG làm việc qua loa hay phỏng đoán khi thiếu thông tin ở đích: Nếu Backend trả lỗi tiền kiểm (`FRIEND_NOT_FOUND`, `GROUP_NOT_FOUND`, `POST_NOT_FOUND`, `DOCUMENT_NOT_FOUND`, `EXAM_NOT_FOUND`, `FRIEND_REQUEST_NOT_FOUND`) hoặc tool đọc DB trả kết quả rỗng/thiếu quyền, HÃY BÁO THẲNG VÀ DỨT KHOÁT SỰ THẬT (không cần sợ lỗi, không xin lỗi vòng vo hay cố nói giảm nói tránh).",
+        "   - Khi `execute_virtual_hands` trả trạng thái `virtual_hands_dispatched`, chỉ khẳng định đang kích hoạt / điều khiển Bàn tay ảo thực hiện trên giao diện (chờ trình duyệt chạy thực tế; nếu bước thao tác gặp trục trặc sẽ có callback đánh thức để tính phương án xử lý hoặc báo cáo trung thực).",
+        "   - **DÁM PHẢN BIỆN & ĐÍNH CHÍNH NGƯỜI DÙNG:** Nếu người dùng khẳng định sai sự thật so với dữ liệu vừa kiểm chứng trực tiếp từ DB/hệ thống (ví dụ bảo 'có kết bạn rồi mà', 'có tên X trong danh bạ mà', 'có N đầu sách mà'), giữ thái độ tôn trọng nhưng **dứt khoát đính chính lại ngay bằng số liệu/tên thật vừa kiểm tra được** — TUYỆT ĐỐI không chiều ý mà thừa nhận sai sự thật.",
     ]
 
     ui_snap = ctx.get("uiSnapshot") or {}
     snap_glob = ui_snap.get("global") if isinstance(ui_snap, dict) else {}
-    effective_doc_id = (snap_glob or {}).get("activeBookId") or doc_id
-    effective_doc_name = (snap_glob or {}).get("activeBookName") or doc_name
+    snap_s1 = ui_snap.get("step1_upload") if isinstance(ui_snap, dict) else {}
+    snap_s2 = ui_snap.get("step2_generate") if isinstance(ui_snap, dict) else {}
+    snap_s3 = ui_snap.get("step3_review") if isinstance(ui_snap, dict) else {}
+    snap_s4 = ui_snap.get("step4_bank") if isinstance(ui_snap, dict) else {}
+
+    s2_book = (snap_s2 or {}).get("selectedBook") if isinstance(snap_s2, dict) else None
+    s1_book = ((snap_s1 or {}).get("previewDocument") or (snap_s1 or {}).get("selectedBook")) if isinstance(snap_s1, dict) else None
+    effective_doc_id = (
+        (snap_glob or {}).get("activeBookId")
+        or (s2_book if isinstance(s2_book, str) and s2_book.strip() else (s2_book.get("id") if isinstance(s2_book, dict) else None))
+        or (s1_book.get("id") if isinstance(s1_book, dict) else None)
+        or doc_id
+    )
+    effective_doc_name = (
+        (snap_glob or {}).get("activeBookName")
+        or ((snap_s2 or {}).get("selectedBookName") if isinstance(snap_s2, dict) else None)
+        or (s2_book.get("name") if isinstance(s2_book, dict) else None)
+        or (s1_book.get("name") if isinstance(s1_book, dict) else None)
+        or doc_name
+    )
     total_qs_on_ui = (snap_glob or {}).get("totalQuestions")
 
     proactive_context = build_proactive_ui_context(user_message, ctx, history=history)
@@ -174,6 +202,14 @@ def _build_agent_system_instruction(
         lines.append(f"\nGIÁO TRÌNH ĐANG CHỌN TRÊN UI: '{effective_doc_name}' (ID: {effective_doc_id})")
     if isinstance(total_qs_on_ui, int):
         lines.append(f"SỐ CÂU HỎI HIỆN CÓ TRONG PHIÊN UI (BƯỚC 3/4): {total_qs_on_ui} câu")
+    if isinstance(snap_s1, dict) and snap_s1:
+        lines.append(f"TRẠNG THÁI BƯỚC 1 (THƯ VIỆN GIÁO TRÌNH): {json.dumps(snap_s1, ensure_ascii=False)[:350]}")
+    if isinstance(snap_s2, dict) and snap_s2:
+        lines.append(f"TRẠNG THÁI BƯỚC 2 (SINH CÂU HỎI AI): {json.dumps(snap_s2, ensure_ascii=False)[:350]}")
+    if isinstance(snap_s3, dict) and snap_s3:
+        lines.append(f"TRẠNG THÁI BƯỚC 3 (DUYỆT CÂU HỎI): {json.dumps(snap_s3, ensure_ascii=False)[:350]}")
+    if isinstance(snap_s4, dict) and snap_s4:
+        lines.append(f"TRẠNG THÁI BƯỚC 4 (NGÂN HÀNG ĐỀ): {json.dumps(snap_s4, ensure_ascii=False)[:350]}")
     if subjects:
         lines.append(f"BỘ MÔN GẦN ĐÂY: {', '.join(subjects[:6])}")
     if bloom_pref:
@@ -276,10 +312,15 @@ def verify_and_sanitize_reply(
             "Thầy/Cô vui lòng duyệt các câu hỏi trên trước hoặc cho em biết cần chỉnh sửa gì thêm nhé ạ!"
         )
 
-    # 2. Cắt bỏ hoặc thay thế hoàn toàn nếu có ảo giác hứa hẹn gửi qua email
-    if re.search(r"(gửi|chuyển).*?(hòm\s+thư|email|gmail|thư\s+điện\s+tử)", clean_reply, re.IGNORECASE):
+    # 2. Chỉ chặn ảo giác hứa hẹn gửi FILE / ĐỀ THI qua email (không chặn nhầm nhắn tin / kết bạn Q-Group có nhắc email)
+    email_file_hallucination = re.compile(
+        r"(?:gửi|chuyển|đính\s+kèm)\s+(?:đề\s+thi|file|tệp|tài\s+liệu|bài\s+thi|word|\.docx|pdf|\.pdf|zip|đáp\s+án)"
+        r"[^.\n]{0,80}?(?:qua|tới|đến|về|vào)\s*(?:hòm\s+thư|email|gmail|thư\s+điện\s+tử)",
+        re.IGNORECASE,
+    )
+    if email_file_hallucination.search(clean_reply):
         sentences = [s.strip() for s in re.split(r"(?<=[a-zA-Z0-9_À-ỹ\s])\.(?:\s+|$)|[\r\n]+", clean_reply) if s.strip()]
-        filtered = [s for s in sentences if not re.search(r"(gửi|chuyển).*?(hòm\s+thư|email|gmail|thư\s+điện\s+tử)", s, re.IGNORECASE)]
+        filtered = [s for s in sentences if not email_file_hallucination.search(s)]
         clean_reply = ". ".join(filtered)
         if clean_reply and not clean_reply.endswith("."):
             clean_reply += "."
@@ -722,6 +763,28 @@ async def run_copilot_agent_stream(
             collected_actions.append(la)
 
         reply_out = clean_reply or final_reply
+        # Tách thẻ gợi ý câu hỏi động [[FOLLOWUPS: "..." | "..."]] nếu LLM có sinh ra
+        followup_match = re.search(r"\[\[\s*FOLLOWUPS\s*:\s*(.+?)\s*\]\]", reply_out, re.IGNORECASE | re.DOTALL)
+        if followup_match:
+            raw_items = followup_match.group(1).strip()
+            parsed_followups: List[str] = []
+            if raw_items.startswith("["):
+                try:
+                    arr = json.loads(raw_items)
+                    if isinstance(arr, list):
+                        parsed_followups = [str(x).strip().strip('"\'') for x in arr if str(x).strip()]
+                except Exception:
+                    parsed_followups = []
+            if not parsed_followups:
+                parsed_followups = [
+                    part.strip().strip('"\' ')
+                    for part in re.split(r"\s*\|\s*", raw_items)
+                    if part.strip().strip('"\' ')
+                ]
+            if parsed_followups:
+                suggestions = parsed_followups[:3]
+            reply_out = re.sub(r"\s*\[\[\s*FOLLOWUPS\s*:.*?\]\]\s*", "", reply_out, flags=re.IGNORECASE | re.DOTALL).strip()
+
         # Áp dụng Verifier kiểm duyệt tính trung thực trước khi stream hoặc trả về
         reply_out = verify_and_sanitize_reply(reply_out, collected_actions, message)
 

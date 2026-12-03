@@ -8,7 +8,6 @@ import { QuantaWorkflowRegistry, WorkflowLiveStep } from '../../services/quantaW
 import { QuantaForumWorkflows } from '../../services/quantaForumWorkflows';
 import { QuantaSupportBillingWorkflows } from '../../services/quantaSupportBillingWorkflows';
 import { QuantaLecturerWorkflows } from '../../services/quantaLecturerWorkflows';
-import { QuantaDirectExecutor } from '../../services/quantaDirectExecutor';
 import { QuantaDOMOperator } from '../../services/quantaDOMOperator';
 import { QuantaTreeRunner } from '../../services/quantaTreeRunner';
 import { quantaRecoveryBus } from '../../services/quantaRecoveryBus';
@@ -72,6 +71,80 @@ interface SingleActionContext {
   onError?: (err: string) => void;
 }
 
+/**
+ * Tự động đóng các Popup / Global Modal đang mở chắn đường (vd: PricingPlansModal, PaymentQRModal, ProfileModal, popup cục bộ)
+ * TRỪ KHI action hiện tại chủ ý thao tác lên phần tử nằm bên trong chính modal đó hoặc đang mở modal đó.
+ */
+async function dismissBlockingModalsIfNeeded(
+  actionType: string,
+  resolvedTarget: string,
+  targetScreen?: ScreenId
+): Promise<void> {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  if (actionType === 'wait_for' || actionType === 'open_pricing' || actionType === 'open_billing' || actionType === 'open_profile') {
+    return;
+  }
+
+  // Kiểm tra xem target có nằm trong một modal/dialog đang mở hoặc thuộc zone modal không
+  if (resolvedTarget) {
+    const def = QuantaTreeRunner.getElementDef(resolvedTarget);
+    if (def && /(?:modal|dialog|popup)/i.test(def.zone || '')) {
+      return;
+    }
+    try {
+      const escaped = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(resolvedTarget) : resolvedTarget;
+      const directEl =
+        document.querySelector<HTMLElement>(`[data-testid="${escaped}"]`) ||
+        (resolvedTarget.startsWith('[') || resolvedTarget.startsWith('#') || resolvedTarget.startsWith('.')
+          ? document.querySelector<HTMLElement>(resolvedTarget)
+          : null);
+      if (directEl && QuantaDOMOperator.isVisible(directEl)) {
+        const insideModal = directEl.closest('[role="dialog"], [aria-modal="true"], .fixed.inset-0');
+        if (insideModal && !insideModal.closest('[data-quanta-copilot-panel="true"]')) {
+          return;
+        }
+      }
+    } catch {
+      // Bỏ qua selector không hợp lệ
+    }
+  }
+
+  const findBlockingOverlays = (): HTMLElement[] => {
+    const candidates = Array.from(
+      document.querySelectorAll<HTMLElement>('[role="dialog"], [aria-modal="true"], div.fixed.inset-0')
+    );
+    return candidates.filter((el) => {
+      if (!QuantaDOMOperator.isVisible(el)) return false;
+      if (el.closest('[data-quanta-copilot-panel="true"]') || el.querySelector('[data-quanta-copilot-panel="true"]')) {
+        return false;
+      }
+      const rect = el.getBoundingClientRect();
+      return rect.width >= 260 && rect.height >= 160;
+    });
+  };
+
+  const hadOverlay = findBlockingOverlays().length > 0;
+  window.dispatchEvent(new CustomEvent('quanta:close-global-modals', { detail: { targetScreen } }));
+
+  if (!hadOverlay) return;
+
+  await new Promise((r) => setTimeout(r, 90));
+  const remaining = findBlockingOverlays();
+  if (remaining.length > 0) {
+    for (const overlay of remaining) {
+      const closeBtn = overlay.querySelector<HTMLElement>(
+        '[data-testid$="-close-btn"], [data-testid*="close"], button[aria-label*="Đóng" i], button[aria-label*="Close" i]'
+      );
+      if (closeBtn && QuantaDOMOperator.isVisible(closeBtn)) {
+        closeBtn.click();
+      }
+    }
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await new Promise((r) => setTimeout(r, 110));
+  }
+}
+
 async function executeSingleVirtualHandAction(
   act: any,
   ctx: SingleActionContext
@@ -82,23 +155,23 @@ async function executeSingleVirtualHandAction(
   const targetScreen = data.targetScreen as ScreenId | undefined;
   const actionType = data.actionType;
   const payload = data.payload || {};
+  const preResolvedTarget = String(
+    data.selector || data.targetName || payload.elementId || payload.label || payload.targetName || payload.selector || ''
+  );
+
+  await dismissBlockingModalsIfNeeded(actionType, preResolvedTarget, targetScreen || activeScreen);
 
   if (actionType === 'unfriend') {
     const extractedTarget = /(?:xóa kết bạn|hủy kết bạn|xóa kêt bạn|hủy kêt bạn|xóa bạn|hủy kb|xóa kb)\s+(?:với\s+|của\s+|cho\s+|cùng\s+)?(?:con\s+|thằng\s+|anh\s+|chị\s+|bạn\s+|em\s+|ông\s+|bà\s+)?([^\s.,;!?]+(?:\s+[^\s.,;!?]+)*)/i.exec(text)?.[1];
     const targetName = cleanTargetName(data.selector || data.targetName || payload.targetName || payload.name || payload.label || payload.selector || extractedTarget || text);
     const targetId = payload.targetId || data.targetId || undefined;
-    const targetEmail = payload.targetEmail || data.targetEmail || undefined;
-
-    if (!isVisual) {
-      return await QuantaDirectExecutor.unfriend(
-        { targetId, targetName, targetEmail },
-        (steps) => dispatchWorkflowUpdate('Bàn tay ảo: Hủy kết bạn Q-Group', steps)
-      );
-    }
 
     if (targetScreen && targetScreen !== activeScreen) {
       await quantaUIDispatcher.dispatch({ type: 'NAVIGATE_SCREEN', payload: { screen: targetScreen } });
       onScreenChange(targetScreen);
+    } else if (activeScreen !== 'qgroup') {
+      await quantaUIDispatcher.dispatch({ type: 'NAVIGATE_SCREEN', payload: { screen: 'qgroup' } });
+      onScreenChange('qgroup');
     }
     return await QuantaWorkflowRegistry.executeUnfriend(
       targetName,
@@ -113,15 +186,12 @@ async function executeSingleVirtualHandAction(
     if (!payload.content && replyContent && replyContent.length > 50) {
       content = replyContent.replace(/```[\s\S]*?```/g, '').trim();
     }
-    if (!isVisual) {
-      return await QuantaDirectExecutor.postForum(
-        { title, content },
-        (steps) => dispatchWorkflowUpdate('Bàn tay ảo: Đăng bài Diễn đàn', steps)
-      );
-    }
     if (targetScreen && targetScreen !== activeScreen) {
       await quantaUIDispatcher.dispatch({ type: 'NAVIGATE_SCREEN', payload: { screen: targetScreen } });
       onScreenChange(targetScreen);
+    } else if (activeScreen !== 'forum') {
+      await quantaUIDispatcher.dispatch({ type: 'NAVIGATE_SCREEN', payload: { screen: 'forum' } });
+      onScreenChange('forum');
     }
     return await QuantaWorkflowRegistry.executeForumPost({ title, content }, (steps) =>
       dispatchWorkflowUpdate('Bàn tay ảo: Đăng bài Diễn đàn', steps)
@@ -137,12 +207,6 @@ async function executeSingleVirtualHandAction(
     const mode: 'replace' | 'append' = payload.mode === 'replace' ? 'replace' : 'append';
     const content = payload.content || payload.text || '';
 
-    if (!isVisual) {
-      return await QuantaDirectExecutor.editPost(
-        { postId, postTitle, title: payload.title, content, mode },
-        (steps) => dispatchWorkflowUpdate('Bàn tay ảo: Chỉnh sửa bài Diễn đàn', steps)
-      );
-    }
     if (activeScreen !== 'forum') {
       await quantaUIDispatcher.dispatch({ type: 'NAVIGATE_SCREEN', payload: { screen: 'forum' } });
       onScreenChange('forum');
@@ -161,12 +225,6 @@ async function executeSingleVirtualHandAction(
     }
     const commentText = payload.commentText || payload.content || payload.text || '';
 
-    if (!isVisual) {
-      return await QuantaDirectExecutor.likeAndCommentPost(
-        { postId, postTitle, doLike: true, commentText },
-        (steps) => dispatchWorkflowUpdate('Bàn tay ảo: Tương tác Diễn đàn', steps)
-      );
-    }
     if (activeScreen !== 'forum') {
       await quantaUIDispatcher.dispatch({ type: 'NAVIGATE_SCREEN', payload: { screen: 'forum' } });
       onScreenChange('forum');
@@ -187,12 +245,6 @@ async function executeSingleVirtualHandAction(
     const recipientName = cleanTargetName(payload.recipientName || payload.targetName || data.targetName || '');
     const recipientEmail = payload.recipientEmail || payload.targetEmail || undefined;
 
-    if (!isVisual) {
-      return await QuantaDirectExecutor.sharePost(
-        { postId, postTitle, recipientId, recipientName, recipientEmail, note: payload.note || payload.text },
-        (steps) => dispatchWorkflowUpdate('Bàn tay ảo: Chia sẻ bài viết', steps)
-      );
-    }
     if (activeScreen !== 'forum') {
       await quantaUIDispatcher.dispatch({ type: 'NAVIGATE_SCREEN', payload: { screen: 'forum' } });
       onScreenChange('forum');
@@ -208,12 +260,6 @@ async function executeSingleVirtualHandAction(
     let postTitle = (data.selector || data.targetName || payload.postTitle || payload.title || payload.label || payload.targetName || payload.selector || '').trim();
     if (/^(?:vừa đăng|mới đăng|bài vừa đăng|bài này|bài mới nhất|này|kia|gần nhất)$/i.test(postTitle)) {
       postTitle = '';
-    }
-    if (!isVisual) {
-      return await QuantaDirectExecutor.deletePost(
-        { postId, postTitle },
-        (steps) => dispatchWorkflowUpdate('Bàn tay ảo: Xóa bài Diễn đàn', steps)
-      );
     }
     if (targetScreen && targetScreen !== activeScreen) {
       await quantaUIDispatcher.dispatch({ type: 'NAVIGATE_SCREEN', payload: { screen: targetScreen } });
@@ -663,6 +709,10 @@ export async function executeVirtualHandActions({
     }
 
     return failedCount === 0;
+  }
+
+  if (!/(?:mở|xem)\s*(?:gói|bảng giá|nâng cấp|thanh toán|hồ sơ|profile)/i.test(lower)) {
+    await dismissBlockingModalsIfNeeded('fallback_macro', '', currentScreen);
   }
 
   // A. Kịch bản Macro 1: HỦY KẾT BẠN (Unfriend Macro)

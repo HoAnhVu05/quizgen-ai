@@ -1512,6 +1512,102 @@ class TestQuantaCopilotE2E(unittest.TestCase):
         self.assertEqual(forget_res["result"]["status"], "updated")
         self.assertGreaterEqual(forget_res["result"]["removedCount"], 1)
 
+    def test_27_preflight_target_existence_honesty_and_doc_privacy(self):
+        """Kiểm tra tiền kiểm tồn tại đích (chưa kết bạn/không có nhóm -> chặn trước), bảo mật giáo trình riêng tư, quy tắc Liêm & 4-Step snapshot."""
+        from src.copilot_agent import _build_agent_system_instruction, verify_and_sanitize_reply
+        from src.copilot_tool_executor import execute_copilot_tool, _can_access_document
+
+        with self._patched_qgroups_fixture():
+            ctx = {"userEmail": "avanimechannel@gmail.com", "userId": "usr-gg-acb96186", "currentScreen": "qgroup"}
+
+            async def _run_checks():
+                # 1. Hủy kết bạn với người CHƯA kết bạn -> chặn ngay với FRIEND_NOT_FOUND
+                res_unf = await execute_copilot_tool(
+                    "execute_virtual_hands",
+                    {
+                        "targetScreen": "qgroup",
+                        "intentSummary": "Hủy kết bạn với Người Lạ 999",
+                        "actionType": "unfriend",
+                        "targetName": "Người Lạ 999",
+                        "payload": {"targetName": "Người Lạ 999"},
+                    },
+                    ctx,
+                    "xóa kết bạn với Người Lạ 999",
+                )
+                self.assertIsNone(res_unf.get("action"))
+                self.assertEqual(res_unf["result"].get("error"), "FRIEND_NOT_FOUND")
+
+                # 2. Nhắn tin tới bạn/nhóm không tồn tại -> chặn QGROUP_TARGET_NOT_FOUND
+                res_msg = await execute_copilot_tool(
+                    "execute_virtual_hands",
+                    {
+                        "targetScreen": "qgroup",
+                        "intentSummary": "Nhắn cho Không Tồn Tại",
+                        "actionType": "send_qgroup_message",
+                        "payload": {"targetName": "Không Tồn Tại XYZ", "message": "hello"},
+                    },
+                    ctx,
+                    "nhắn cho Không Tồn Tại XYZ",
+                )
+                self.assertIsNone(res_msg.get("action"))
+                self.assertEqual(res_msg["result"].get("error"), "QGROUP_TARGET_NOT_FOUND")
+
+                # 3. Rời nhóm không tham gia -> chặn GROUP_NOT_FOUND
+                res_leave = await execute_copilot_tool(
+                    "execute_virtual_hands",
+                    {
+                        "targetScreen": "qgroup",
+                        "intentSummary": "Rời nhóm Ảo",
+                        "actionType": "leave_group",
+                        "payload": {"groupName": "Nhóm Ảo Không Có"},
+                    },
+                    ctx,
+                    "rời nhóm Ảo Không Có",
+                )
+                self.assertIsNone(res_leave.get("action"))
+                self.assertEqual(res_leave["result"].get("error"), "GROUP_NOT_FOUND")
+
+                # 4. list_documents đếm vượt trần 40 cũ & _can_access_document chặn khách đọc sách riêng tư
+                docs_res = await execute_copilot_tool("list_documents", {"include_shared": True}, ctx, "liệt kê sách")
+                self.assertGreater(docs_res["result"].get("count", 0), 40)
+
+            asyncio.run(_run_checks())
+
+        # 5. Quyền riêng tư giáo trình: guest hoặc user khác không thể truy cập sách is_shared=False của người khác
+        private_doc = {"id": "tb-priv", "user_id": "usr-other", "is_shared": 0}
+        self.assertFalse(_can_access_document(private_doc, "guest-copilot", ""))
+        self.assertFalse(_can_access_document(private_doc, "usr-gg-acb96186", "avanimechannel@gmail.com"))
+        self.assertTrue(_can_access_document(private_doc, "usr-other", ""))
+        self.assertTrue(_can_access_document({"id": "tb-pub", "user_id": "usr-other", "is_shared": 1}, "guest-copilot", ""))
+
+        # 6. Verifier không cắt oan câu nhắn tin/kết bạn có nhắc gmail/email, chỉ chặn gửi file/đề thi qua email
+        qgroup_msg_reply = verify_and_sanitize_reply(
+            "Dạ em đang gửi tin nhắn tới bạn Hieu Huynh (hieuhieu22112005@gmail.com) ạ.",
+            [],
+            "nhắn tin với Hieu Huynh đi",
+        )
+        self.assertIn("Hieu Huynh", qgroup_msg_reply)
+
+        # 7. Prompt chứa quy tắc Trung thực/Liêm/Đính chính (#17) và dữ liệu 4-Step từ uiSnapshot
+        prompt = _build_agent_system_instruction(
+            {
+                "currentScreen": "generate",
+                "uiSnapshot": {
+                    "step1_upload": {"activeTab": "my", "myBooksCount": 3},
+                    "step2_generate": {"selectedBook": "tb-079", "selectedBookName": "HH2-1.pdf", "totalQuestions": 20},
+                    "step3_review": {"totalQuestions": 20, "approvedCount": 5},
+                    "step4_bank": {"viewMode": "preview_paper", "examCodeCount": 4},
+                },
+            },
+            academic_memory={},
+            user_message="kiểm tra tiến độ",
+            history=[],
+        )
+        self.assertIn("TRUNG THỰC", prompt)
+        self.assertIn("HH2-1.pdf", prompt)
+        self.assertIn("TRẠNG THÁI BƯỚC 1", prompt)
+        self.assertIn("TRẠNG THÁI BƯỚC 4", prompt)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -180,6 +180,15 @@ def _db_query(db_path: str, sql: str, params: tuple = ()) -> List[Dict[str, Any]
         return [dict(r) for r in rows]
 
 
+def _can_access_document(doc_row: Dict[str, Any], effective_user_id: str, user_email: str) -> bool:
+    """Chỉ cho phép truy cập giáo trình nếu là chủ sở hữu hoặc giáo trình được chia sẻ công khai."""
+    if bool(doc_row.get("is_shared")):
+        return True
+    owner_keys = {k.strip().lower() for k in (effective_user_id, user_email) if k and k.strip().lower() not in ("", "guest-copilot")}
+    row_uid = str(doc_row.get("user_id") or "").strip().lower()
+    return bool(row_uid and row_uid in owner_keys)
+
+
 async def execute_copilot_tool(
     name: str,
     raw_args: Dict[str, Any],
@@ -203,20 +212,24 @@ async def execute_copilot_tool(
             rows = _db_query(
                 DOCS_DB,
                 "SELECT id, user_id, name, total_pages, chapters_count, status, progress, is_shared, author_name "
-                "FROM documents ORDER BY is_shared DESC, id DESC LIMIT 40",
+                "FROM documents ORDER BY is_shared DESC, id DESC",
             )
             filtered = []
+            own_count = 0
+            shared_count = 0
             owner_keys = {k for k in (effective_user_id.lower(), user_email) if k and k != "guest-copilot"}
             for r in rows:
                 row_uid = str(r.get("user_id") or "").strip().lower()
                 is_owner = bool(row_uid and row_uid in owner_keys)
                 is_shared = bool(r.get("is_shared"))
                 if not is_owner and not (include_shared and is_shared):
-                    # Vẫn cho phép nếu guest/demo chưa có user_id khớp
-                    if effective_user_id not in ("", "guest-copilot") and not is_shared:
-                        continue
+                    continue
                 if keyword and keyword not in str(r.get("name") or "").lower():
                     continue
+                if is_owner:
+                    own_count += 1
+                elif is_shared:
+                    shared_count += 1
                 filtered.append({
                     "id": r["id"],
                     "name": r["name"],
@@ -226,12 +239,29 @@ async def execute_copilot_tool(
                     "isShared": is_shared,
                     "authorName": r.get("author_name"),
                 })
-            return {"result": {"count": len(filtered), "documents": filtered}, "action": None, "rag_sources": []}
+            max_items = 40
+            return {
+                "result": {
+                    "count": len(filtered),
+                    "ownCount": own_count,
+                    "sharedCount": shared_count,
+                    "totalSystemDocs": len(rows),
+                    "truncated": len(filtered) > max_items,
+                    "documents": filtered[:max_items],
+                },
+                "action": None,
+                "rag_sources": [],
+            }
 
         if name == "get_document_chapters":
             doc_id = str(args.get("document_id") or context.get("documentId") or "").strip()
             if not doc_id:
                 return {"result": {"error": "Thiếu document_id", "hint": "Hãy gọi list_documents trước để lấy document_id hợp lệ."}, "action": None, "rag_sources": []}
+            doc_rows = _db_query(DOCS_DB, "SELECT id, user_id, is_shared FROM documents WHERE id = ?", (doc_id,))
+            if not doc_rows:
+                return {"result": {"error": f"Không tìm thấy tài liệu {doc_id}"}, "action": None, "rag_sources": []}
+            if not _can_access_document(doc_rows[0], effective_user_id, user_email):
+                return {"result": {"error": "Bạn không có quyền truy cập giáo trình riêng tư này."}, "action": None, "rag_sources": []}
             chapters = _db_query(
                 DOCS_DB,
                 "SELECT chapter_index, title, page_start, page_end FROM document_chapters WHERE document_id = ? ORDER BY chapter_index ASC",
@@ -247,12 +277,15 @@ async def execute_copilot_tool(
                 return {"result": {"error": "Thiếu document_id", "hint": "Gọi list_documents để tìm ID tài liệu."}, "action": None, "rag_sources": []}
             rows = _db_query(
                 DOCS_DB,
-                "SELECT id, name, status, progress, total_pages, chapters_count, error_message, is_shared FROM documents WHERE id = ?",
+                "SELECT id, user_id, name, status, progress, total_pages, chapters_count, error_message, is_shared FROM documents WHERE id = ?",
                 (doc_id,),
             )
             if not rows:
                 return {"result": {"error": f"Không tìm thấy tài liệu {doc_id}", "hint": "Gọi list_documents để kiểm tra lại ID."}, "action": None, "rag_sources": []}
-            return {"result": rows[0], "action": None, "rag_sources": []}
+            if not _can_access_document(rows[0], effective_user_id, user_email):
+                return {"result": {"error": "Bạn không có quyền kiểm tra giáo trình riêng tư này."}, "action": None, "rag_sources": []}
+            safe_doc = {k: v for k, v in rows[0].items() if k != "user_id"}
+            return {"result": safe_doc, "action": None, "rag_sources": []}
 
         if name == "read_document_pages":
             doc_id = str(args.get("document_id") or context.get("documentId") or "").strip()
@@ -262,7 +295,11 @@ async def execute_copilot_tool(
             p_end = min(p_start + 5, max(p_start, int(args.get("page_end") or (p_start + 3))))
             chap_q = str(args.get("chapter_query") or "").strip()
 
-            doc_info = _db_query(DOCS_DB, "SELECT name FROM documents WHERE id = ?", (doc_id,))
+            doc_info = _db_query(DOCS_DB, "SELECT id, user_id, name, is_shared FROM documents WHERE id = ?", (doc_id,))
+            if not doc_info:
+                return {"result": {"error": f"Không tìm thấy tài liệu {doc_id}"}, "action": None, "rag_sources": []}
+            if not _can_access_document(doc_info[0], effective_user_id, user_email):
+                return {"result": {"error": "Bạn không có quyền đọc nội dung giáo trình riêng tư này."}, "action": None, "rag_sources": []}
             doc_name = doc_info[0]["name"] if doc_info else "Giáo trình"
 
             if chap_q:
@@ -284,9 +321,21 @@ async def execute_copilot_tool(
         if name == "search_textbook_rag":
             query = str(args.get("query") or user_message).strip()
             doc_id = str(args.get("document_id") or "").strip() or None
+            if doc_id:
+                doc_rows = _db_query(DOCS_DB, "SELECT id, user_id, is_shared FROM documents WHERE id = ?", (doc_id,))
+                if not doc_rows:
+                    return {"result": {"error": f"Không tìm thấy tài liệu {doc_id}"}, "action": None, "rag_sources": []}
+                if not _can_access_document(doc_rows[0], effective_user_id, user_email):
+                    return {"result": {"error": "Bạn không có quyền tìm kiếm trong giáo trình riêng tư này."}, "action": None, "rag_sources": []}
+
+            accessible_rows = _db_query(DOCS_DB, "SELECT id, user_id, is_shared FROM documents")
+            accessible_doc_ids = {
+                str(r["id"]) for r in accessible_rows if _can_access_document(r, effective_user_id, user_email)
+            }
+
             top_k = min(12, max(1, int(args.get("top_k") or 8)))
             rag_url = os.getenv("RAG_SERVICE_URL", "http://127.0.0.1:8003").rstrip("/") + "/query-context"
-            payload: Dict[str, Any] = {"query": query, "top_k": top_k, "use_mmr": True, "expand_context": True}
+            payload: Dict[str, Any] = {"query": query, "top_k": top_k * 2, "use_mmr": True, "expand_context": True}
             if doc_id:
                 payload["document_id"] = doc_id
 
@@ -297,7 +346,11 @@ async def execute_copilot_tool(
                     resp = await client.post(rag_url, json=payload)
                     if resp.status_code == 200:
                         data = resp.json()
-                        chunks = data.get("citationCards") or data.get("chunks") or []
+                        raw_chunks = data.get("citationCards") or data.get("chunks") or []
+                        chunks = [
+                            rc for rc in raw_chunks
+                            if str(rc.get("document_id") or rc.get("documentId") or doc_id or "") in accessible_doc_ids
+                        ]
             except Exception as rag_err:
                 print(f"[COPILOT-TOOL] RAG HTTP fallback: {rag_err}")
 
@@ -305,8 +358,9 @@ async def execute_copilot_tool(
             if not chunks:
                 kw = f"%{query.split()[0].lower()}%" if query.split() else "%"
                 sql = (
-                    "SELECT c.document_id, d.name as documentName, c.page_number as pageNumber, c.chapter, c.text_snippet as textSnippet "
-                    "FROM document_chunks c LEFT JOIN documents d ON c.document_id = d.id "
+                    "SELECT c.document_id, d.name as documentName, d.user_id, d.is_shared, "
+                    "c.page_number as pageNumber, c.chapter, c.text_snippet as textSnippet "
+                    "FROM document_chunks c INNER JOIN documents d ON c.document_id = d.id "
                     "WHERE LOWER(c.text_snippet) LIKE ? "
                 )
                 params: list = [kw]
@@ -314,8 +368,9 @@ async def execute_copilot_tool(
                     sql += "AND c.document_id = ? "
                     params.append(doc_id)
                 sql += "LIMIT ?"
-                params.append(top_k)
-                chunks = _db_query(DOCS_DB, sql, tuple(params))
+                params.append(top_k * 3)
+                raw_sql_chunks = _db_query(DOCS_DB, sql, tuple(params))
+                chunks = [rc for rc in raw_sql_chunks if _can_access_document(rc, effective_user_id, user_email)]
 
             condensed = []
             for rc in chunks[:top_k]:
@@ -370,6 +425,11 @@ async def execute_copilot_tool(
             count = min(10, max(1, int(args.get("count") or 5)))
             if not doc_id:
                 return {"result": {"error": "Thiếu document_id", "hint": "Gọi list_documents để lấy document_id."}, "action": None, "rag_sources": []}
+            doc_access = _db_query(DOCS_DB, "SELECT id, user_id, name, is_shared FROM documents WHERE id = ?", (doc_id,))
+            if not doc_access:
+                return {"result": {"error": f"Không tìm thấy tài liệu {doc_id}."}, "action": None, "rag_sources": []}
+            if not _can_access_document(doc_access[0], effective_user_id, user_email):
+                return {"result": {"error": "Bạn không có quyền sinh câu hỏi từ giáo trình riêng tư này."}, "action": None, "rag_sources": []}
             if not generator:
                 return {"result": {"error": "Generator chưa sẵn sàng."}, "action": None, "rag_sources": []}
 

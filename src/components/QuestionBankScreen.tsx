@@ -10,6 +10,7 @@ import { ImageLightboxModal } from './ImageLightboxModal';
 import { cleanMathForPlainText } from '../utils/vietnameseFontUtils';
 import { getCachedSystemConfig } from '../utils/systemConfig';
 import { ModuleMaintenanceNotice } from './common/ModuleMaintenanceNotice';
+import { useQuantaStateObserver } from '../hooks/useQuantaAction';
 import {
   SavedExamItem,
   ExamStudioHeader,
@@ -153,6 +154,35 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
   }, [examCodeCount]);
 
   const [activeExamCode, setActiveExamCode] = useState<string>('101');
+
+  useQuantaStateObserver(
+    'step4_bank',
+    () => ({
+      viewMode,
+      totalQuestions: (internalLoadedQuestions ?? questions).length,
+      examTitle,
+      subjectName,
+      examDuration,
+      examStandard,
+      examCodeCount,
+      activeExamCode,
+      includeOmrSheet,
+      isExporting,
+    }),
+    [
+      viewMode,
+      internalLoadedQuestions,
+      questions.length,
+      examTitle,
+      subjectName,
+      examDuration,
+      examStandard,
+      examCodeCount,
+      activeExamCode,
+      includeOmrSheet,
+      isExporting,
+    ]
+  );
 
   useEffect(() => {
     if (!availableCodes.includes(activeExamCode)) {

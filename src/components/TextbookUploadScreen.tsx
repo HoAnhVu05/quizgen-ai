@@ -16,6 +16,7 @@ import {
 } from './textbook';
 import { DocumentPreviewModal } from './DocumentPreviewModal';
 import { downloadFileSafely } from '../utils/fileDownloadHelper';
+import { useQuantaStateObserver } from '../hooks/useQuantaAction';
 
 export type {
   QGroupMessage,
@@ -77,6 +78,31 @@ export const TextbookUploadScreen: React.FC<TextbookUploadScreenProps> = ({
     (b) =>
       b.name.toLowerCase().includes(docState.librarySearchQuery.toLowerCase()) ||
       (b.authorName && b.authorName.toLowerCase().includes(docState.librarySearchQuery.toLowerCase()))
+  );
+
+  useQuantaStateObserver(
+    'step1_upload',
+    () => ({
+      activeTab,
+      myBooksCount: docState.textbooks.length,
+      libraryBooksCount: docState.libraryTextbooks.length,
+      previewDocument: docState.previewDocumentFile
+        ? { name: docState.previewDocumentFile.name, type: docState.previewDocumentFile.type }
+        : null,
+      selectedBook: docState.selectedBookForEmail
+        ? { id: docState.selectedBookForEmail.id, name: docState.selectedBookForEmail.name }
+        : null,
+      searchQuery: activeTab === 'library' ? docState.librarySearchQuery : docState.searchQuery,
+    }),
+    [
+      activeTab,
+      docState.textbooks.length,
+      docState.libraryTextbooks.length,
+      docState.previewDocumentFile,
+      docState.selectedBookForEmail,
+      docState.librarySearchQuery,
+      docState.searchQuery,
+    ]
   );
 
   return (

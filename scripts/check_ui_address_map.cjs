@@ -281,6 +281,72 @@ function main() {
     errors += nonAdmin.untaggedItems.length;
   }
 
+  // 5. Tự động kiểm tra đồng bộ Hợp đồng Quanta <-> Frontend (4-Step & Workflows)
+  function checkQuantaContractSync() {
+    let syncErrors = 0;
+    const rootDir = path.resolve(__dirname, '..');
+    const servicesDir = path.join(rootDir, 'src', 'services');
+    const workflowFiles = fs.existsSync(servicesDir)
+      ? fs.readdirSync(servicesDir).filter((f) => /^quanta.*\.ts$/i.test(f)).map((f) => path.join(servicesDir, f))
+      : [];
+
+    const zoneCallRe = /QuantaTreeRunner\.ensureZoneOpen\(\s*['"]([^'"]+)['"]/g;
+    const addrCallRe = /QuantaTreeRunner\.(?:clickAddress|typeAddress|setAddressValue|selectDynamicItem)\(\s*['"]([^'"]+)['"]/g;
+
+    for (const wfPath of workflowFiles) {
+      const content = fs.readFileSync(wfPath, 'utf8');
+      const relWf = path.relative(rootDir, wfPath).replace(/\\/g, '/');
+
+      let zm;
+      while ((zm = zoneCallRe.exec(content)) !== null) {
+        const zId = zm[1];
+        if (!zones[zId]) {
+          console.error(`[ERROR] [QUANTA CONTRACT SYNC] ${relWf} phụ thuộc zone "${zId}" nhưng zone này đã bị xóa/đổi tên khỏi quantaUIAddressMap.json!`);
+          syncErrors++;
+        }
+      }
+
+      let am;
+      while ((am = addrCallRe.exec(content)) !== null) {
+        const elId = am[1];
+        if (!elements[elId] && !zones[elId]) {
+          console.error(`[ERROR] [QUANTA CONTRACT SYNC] ${relWf} phụ thuộc ID "${elId}" nhưng ID này không còn trong quantaUIAddressMap.json! Hãy đồng bộ lại.`);
+          syncErrors++;
+          continue;
+        }
+        const elDef = elements[elId];
+        if (elDef && elDef.file && !elDef.isDynamic) {
+          const targetTsx = path.join(rootDir, elDef.file);
+          if (fs.existsSync(targetTsx)) {
+            const tsxSrc = fs.readFileSync(targetTsx, 'utf8');
+            if (!tsxSrc.includes(elId) && !(elDef.selector && !elDef.selector.includes(elId))) {
+              warnings.push(`[QUANTA CONTRACT SYNC] "${elId}" (${relWf}) được map tới ${elDef.file}, nhưng file này hiện không thấy chuỗi "${elId}" (có thể đã bị đổi tên hoặc chuyển sang file con).`);
+            }
+          }
+        }
+      }
+    }
+
+    const requiredObservers = [
+      { file: 'src/components/TextbookUploadScreen.tsx', key: 'step1_upload' },
+      { file: 'src/components/AIGenerationScreen.tsx', key: 'step2_generate' },
+      { file: 'src/components/ReviewWorkspaceScreen.tsx', key: 'step3_review' },
+      { file: 'src/components/QuestionBankScreen.tsx', key: 'step4_bank' },
+    ];
+    for (const obs of requiredObservers) {
+      const obsPath = path.join(rootDir, obs.file);
+      if (!fs.existsSync(obsPath)) continue;
+      const obsSrc = fs.readFileSync(obsPath, 'utf8');
+      if (!obsSrc.includes(`'${obs.key}'`) && !obsSrc.includes(`"${obs.key}"`)) {
+        console.error(`[ERROR] [4-STEP SYNC] ${obs.file} bị thiếu useQuantaStateObserver('${obs.key}', ...) — Quanta sẽ mất khả năng quan sát bước này!`);
+        syncErrors++;
+      }
+    }
+    return syncErrors;
+  }
+
+  errors += checkQuantaContractSync();
+
   if (warnings.length > 0) {
     console.warn(`\nWarnings (${warnings.length}):`);
     warnings.forEach((w) => console.warn(`  - ${w}`));
