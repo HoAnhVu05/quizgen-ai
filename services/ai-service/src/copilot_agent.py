@@ -517,6 +517,26 @@ def _sanitize_agent_history(history: Optional[List[Dict[str, Any]]]) -> Optional
     return cleaned
 
 
+_UI_EXAM_WORKFLOW_RE = re.compile(
+    r"(?:chạy\s*(?:full\s*)?4\s*bước|full\s*(?:4|bốn|luồng|quy\s*trình)|toàn\s*bộ\s*quy\s*trình|"
+    r"(?:tạo|sinh|làm)\s*(?:đề|\d+\s*câu).*?(?:từ\s*sách|từ\s*giáo\s*trình|chương|xuất|bước)|"
+    r"exam_generation|bước\s*2\s*sinh\s*đề)",
+    re.IGNORECASE,
+)
+_IN_CHAT_ONLY_GEN_RE = re.compile(
+    r"(?:trong\s*(?:khung\s*)?chat|gợi\s*ý\s*(?:vài|mấy)\s*câu|cho\s*xem\s*thử\s*trong\s*chat|propose_exam_blueprint)",
+    re.IGNORECASE,
+)
+
+
+def _is_ui_exam_workflow_intent(user_message: str) -> bool:
+    """True nếu yêu cầu hướng tới chạy quy trình Exam Studio trên giao diện thay vì sinh chữ trong chat."""
+    msg = (user_message or "").strip()
+    if not msg or _IN_CHAT_ONLY_GEN_RE.search(msg):
+        return False
+    return bool(_UI_EXAM_WORKFLOW_RE.search(msg))
+
+
 def _needs_forced_tool_retry(user_message: str, reply_text: str, collected_actions: List[Dict[str, Any]]) -> bool:
     if collected_actions:
         return False
@@ -525,6 +545,8 @@ def _needs_forced_tool_retry(user_message: str, reply_text: str, collected_actio
     if _infer_explicit_nav_target(msg):
         return True
     if re.search(r"(?:tắt|bật)\s+(?:hiệu\s+ứng|hạt)", msg, re.IGNORECASE):
+        return True
+    if _is_ui_exam_workflow_intent(msg) and re.search(r"(?:\d+\s*câu|4\s*bước|full|từ\s*sách|từ\s*giáo\s*trình)", msg, re.IGNORECASE):
         return True
     if re.search(r"(?:viết|tạo|lập|gửi)\s*(?:phiếu\s*)?(?:support|hỗ\s*trợ|ticket)|(?:bị\s*lỗi|web\s*lag|chuyển\s*khoản)", msg, re.IGNORECASE) and len(msg) >= 12:
         return True
@@ -781,6 +803,16 @@ async def run_copilot_agent_stream(
     system_instruction = _build_agent_system_instruction(ctx, academic_memory, user_message=message, history=safe_history)
     contents: List[Any] = generator._build_gemini_contents(message, safe_history, attachments)
     tools = None if is_critique_or_questioning else get_copilot_tool_declarations()
+    if tools is not None and _is_ui_exam_workflow_intent(message):
+        excluded_for_ui = {"generate_questions_from_doc", "propose_exam_blueprint"}
+        tools = genai.protos.Tool(
+            function_declarations=[fd for fd in tools.function_declarations if fd.name not in excluded_for_ui]
+        )
+        system_instruction += (
+            "\n\nLỆNH THỰC THI UI TRỰC TIẾP: Người dùng đang yêu cầu chạy quy trình tạo đề trực tiếp trên Exam Studio. "
+            "HÃY GỌI NGAY `execute_virtual_hands(actionType='exam_generation', targetScreen='generate', payload={'bookName': ..., 'chapterTitle': ..., 'questionCount': ...})` "
+            "(KHÔNG gọi `generate_questions_from_doc` hay `propose_exam_blueprint`, KHÔNG tốn thời gian tự đọc/tự sinh câu hỏi trong khung chat)."
+        )
 
     collected_actions: List[Dict[str, Any]] = []
     collected_rag_sources: List[Dict[str, Any]] = []

@@ -436,9 +436,29 @@ async function executeSingleVirtualHandAction(
   }
 
   if (actionType === 'exam_generation') {
+    if (activeScreen !== 'generate' || !document.querySelector('[data-testid="generate-exam-start-btn"], [data-testid="aigen-config-choose-library-btn"], [data-testid="aigen-config-add-book-banner-btn"]')) {
+      await quantaUIDispatcher.dispatch({ type: 'NAVIGATE_SCREEN', payload: { screen: 'generate' } });
+      onNavigate?.('generate');
+      onScreenChange('generate');
+      await QuantaDOMOperator.waitForElement(
+        '[data-testid="generate-exam-start-btn"], [data-testid="aigen-config-choose-library-btn"], [data-testid="aigen-config-add-book-banner-btn"]',
+        { timeoutMs: 5000 }
+      );
+    }
+    const rawTargetName = String(data.targetName || payload.targetName || '').trim();
+    const resolvedBookName =
+      payload.bookName ||
+      (rawTargetName && !/^(?:generate-exam-start-btn|aigen-|bước\s*2)/i.test(rawTargetName) ? rawTargetName : undefined);
+    const resolvedCount = Number(payload.questionCount ?? payload.count ?? payload.numQuestions ?? 0) || undefined;
     return await QuantaWorkflowRegistry.executeExamGeneration(
-      { bookName: payload.bookName, chapterTitle: payload.chapterTitle, count: payload.questionCount },
-      (steps) => dispatchWorkflowUpdate('Bàn tay ảo: Tạo đề thi Khảo thí', steps)
+      { bookName: resolvedBookName, chapterTitle: payload.chapterTitle, count: resolvedCount },
+      (steps) => {
+        if (isMultiStep) {
+          const activeSub = steps.find((s) => s.status === 'running') || steps[steps.length - 1];
+          if (activeSub?.label) onProgress?.(activeSub.label);
+        }
+        dispatchWorkflowUpdate('Bàn tay ảo: Tạo đề thi Khảo thí', steps);
+      }
     );
   }
 
@@ -624,6 +644,9 @@ export async function executeVirtualHandActions({
         set_value: `Đặt giá trị ${target}`,
         select_item: `Chọn mục ${p.itemId || target}`,
         wait_for: `Chờ ${p.text || p.waitZone || p.waitScreen || d.selector || 'giao diện'}`,
+        exam_generation: `Cấu hình & sinh đề thi${p.bookName ? ` (${p.bookName})` : ''}`,
+        review_workspace_action: `Duyệt câu hỏi Bước 3 & chuyển Xuất đề`,
+        manage_question_bank: `Thao tác Bước 4 (${p.bankAction === 'export' ? `Xuất đề ${(p.format || 'docx').toUpperCase()}` : p.bankAction || 'Ngân hàng Đề'})`,
         send_qgroup_message: `Nhắn tin tới ${p.targetName || target || 'Q-Group'}`,
         toggle_particles: `Hiệu ứng hạt nền`,
       };

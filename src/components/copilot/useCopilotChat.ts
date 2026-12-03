@@ -430,13 +430,18 @@ export function useCopilotChat({
       abortControllerRef.current = controller;
 
       let isWatchdogTimeout = false;
-      const watchdogTimer = setTimeout(() => {
-        if (isLoadingRef.current) {
-          console.warn('[CopilotChat] Quá thời gian phản hồi (40s), tự động hủy để tránh treo UI');
-          isWatchdogTimeout = true;
-          controller.abort('timeout');
-        }
-      }, 40000);
+      let watchdogTimer: ReturnType<typeof setTimeout> | null = null;
+      const resetWatchdog = () => {
+        if (watchdogTimer) clearTimeout(watchdogTimer);
+        watchdogTimer = setTimeout(() => {
+          if (isLoadingRef.current) {
+            console.warn('[CopilotChat] Không nhận thêm tín hiệu SSE trong 90s, tự động hủy để tránh treo UI');
+            isWatchdogTimeout = true;
+            controller.abort('timeout');
+          }
+        }, 90000);
+      };
+      resetWatchdog();
 
       const botMsgId = `bot-${Date.now()}`;
 
@@ -526,6 +531,7 @@ export function useCopilotChat({
             botMsgId,
             setStreamStatus,
             setMessages,
+            onActivity: resetWatchdog,
           });
         } catch (streamErr: any) {
           if (streamErr?.name === 'AbortError') throw streamErr;
@@ -606,7 +612,7 @@ export function useCopilotChat({
         setMessages((prev) => [...prev, buildCopilotErrorMessage(text)]);
       } finally {
         clearTimeout(statusProgressTimer);
-        clearTimeout(watchdogTimer);
+        if (watchdogTimer) clearTimeout(watchdogTimer);
         abortControllerRef.current = null;
         isLoadingRef.current = false;
         setIsLoading(false);

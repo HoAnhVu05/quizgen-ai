@@ -1697,6 +1697,11 @@ class TestQuantaCopilotE2E(unittest.TestCase):
         self.assertEqual(skip_chain[3]["data"]["payload"]["selector"], '[data-testid="qbank-header-export-pdf-btn"]')
         self.assertEqual(skip_chain[4]["data"]["payload"]["format"], "pdf")
 
+        from src.copilot_agent import _is_ui_exam_workflow_intent
+        self.assertTrue(_is_ui_exam_workflow_intent("chạy full 4 bước tạo 5 câu hỏi trắc nghiệm từ sách HH2-1.pdf, chương 1, tỷ lệ Bloom mặc định, xuất file Word"))
+        self.assertTrue(_is_ui_exam_workflow_intent("[QUANTA_INCIDENT_RECOVERY] Lỗi Bước exam_generation: generate-exam-start-btn"))
+        self.assertFalse(_is_ui_exam_workflow_intent("gợi ý vài câu hỏi trắc nghiệm ngắn ngay trong khung chat giúp anh"))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

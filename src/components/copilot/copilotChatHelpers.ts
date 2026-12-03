@@ -142,6 +142,7 @@ interface StreamReplyParams {
   botMsgId: string;
   setStreamStatus: (status: string) => void;
   setMessages: React.Dispatch<React.SetStateAction<ChatMessage[]>>;
+  onActivity?: () => void;
 }
 
 export interface StreamReplyResult {
@@ -158,6 +159,7 @@ export const streamCopilotReply = async ({
   botMsgId,
   setStreamStatus,
   setMessages,
+  onActivity,
 }: StreamReplyParams): Promise<StreamReplyResult> => {
   let replyContent = '';
   let suggestions: string[] = [];
@@ -175,6 +177,7 @@ export const streamCopilotReply = async ({
   if (!streamRes.ok || !streamRes.body) {
     return { replyContent, suggestions, structuredActions, ragSources, streamedSuccessfully };
   }
+  onActivity?.();
 
   const reader = streamRes.body.getReader();
   const decoder = new TextDecoder('utf-8');
@@ -184,6 +187,7 @@ export const streamCopilotReply = async ({
   while (true) {
     const { value, done } = await reader.read();
     if (done) break;
+    onActivity?.();
     buffer += decoder.decode(value, { stream: true });
     const lines = buffer.split('\n');
     buffer = lines.pop() || '';

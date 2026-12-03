@@ -622,12 +622,22 @@ export class QuantaWorkflowRegistry {
 
     try {
       if (!isAlreadyAtStep2) {
-        await quantaUIDispatcher.dispatch({ type: 'NAVIGATE_STEP', payload: { step: 2 } });
+        await quantaUIDispatcher.dispatch({ type: 'NAVIGATE_SCREEN', payload: { screen: 'generate' } });
+        const step2Mounted = await QuantaDOMOperator.waitForElement(
+          '[data-testid="generate-exam-start-btn"], [data-testid="aigen-config-choose-library-btn"], [data-testid="aigen-config-add-book-banner-btn"]',
+          { timeoutMs: 5000 }
+        );
+        if (!step2Mounted) {
+          steps[currentIdx].label = 'Không thể mở màn hình Bước 2 (Cấu hình sinh đề).';
+          steps[currentIdx].status = 'failed';
+          onUpdate?.([...steps]);
+          return false;
+        }
         steps[currentIdx].status = 'done';
         currentIdx++;
         steps[currentIdx].status = 'running';
         onUpdate?.([...steps]);
-        await new Promise((r) => setTimeout(r, this.getStepDelay(450)));
+        await new Promise((r) => setTimeout(r, this.getStepDelay(350)));
       }
 
       if (params.bookName) {
@@ -710,23 +720,28 @@ export class QuantaWorkflowRegistry {
             onUpdate?.([...steps]);
             return false;
           }
-          await new Promise((r) => setTimeout(r, this.getStepDelay(450)));
+          await new Promise((r) => setTimeout(r, this.getStepDelay(350)));
+          const stillOpenModal = document.querySelector<HTMLElement>('[data-testid="aigen-library-modal"]');
+          if (stillOpenModal && QuantaDOMOperator.isVisible(stillOpenModal)) {
+            const closeBtn = stillOpenModal.querySelector<HTMLElement>('[data-testid="aigen-library-close-btn"], [data-testid="aigen-library-close-x-btn"]');
+            if (closeBtn && QuantaDOMOperator.isVisible(closeBtn)) {
+              await QuantaDOMOperator.click(closeBtn, { label: 'Đóng Kho Giáo Trình' });
+              await new Promise((r) => setTimeout(r, this.getStepDelay(250)));
+            }
+          }
         }
 
         // Gỡ bỏ các sách thừa không khớp bookName nếu Step 2 bị ghép nhiều sách
-        const chips = Array.from(document.querySelectorAll<HTMLElement>('[data-doc-id]')).filter(
+        const chips = Array.from(document.querySelectorAll<HTMLElement>('[data-testid^="aigen-config-remove-book-"]')).filter(
           (el) => !QuantaDOMOperator.isInsideCopilotUI(el) && QuantaDOMOperator.isVisible(el)
         );
         if (chips.length > 1) {
-          for (const chip of chips) {
-            const cText = QuantaDOMOperator.normalizeStr(chip.innerText || '');
-            const bId = chip.getAttribute('data-doc-id');
-            if (bId && !cText.includes(normWanted)) {
-              const rmBtn = document.querySelector<HTMLElement>(`[data-testid="aigen-config-remove-book-${bId}-btn"]`);
-              if (rmBtn && QuantaDOMOperator.isVisible(rmBtn)) {
-                await QuantaDOMOperator.click(rmBtn, { label: 'Gỡ sách khác' });
-                await new Promise((r) => setTimeout(r, this.getStepDelay(200)));
-              }
+          for (const rmBtn of chips) {
+            const holder = rmBtn.closest<HTMLElement>('[data-doc-id], div');
+            const cText = QuantaDOMOperator.normalizeStr(holder?.innerText || '');
+            if (holder && !cText.includes(normWanted)) {
+              await QuantaDOMOperator.click(rmBtn, { label: 'Gỡ sách khác' });
+              await new Promise((r) => setTimeout(r, this.getStepDelay(200)));
             }
           }
         }
