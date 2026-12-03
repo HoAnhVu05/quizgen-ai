@@ -1638,6 +1638,65 @@ class TestQuantaCopilotE2E(unittest.TestCase):
         self.assertIn("TRẠNG THÁI BƯỚC 1", prompt)
         self.assertIn("TRẠNG THÁI BƯỚC 4", prompt)
 
+    def test_28_full_4step_virtual_hand_chain(self):
+        from src.copilot_agent import ensure_full_4step_virtual_hand_chain
+
+        exam_gen_act = {
+            "type": "virtual_hands",
+            "data": {
+                "targetScreen": "generate",
+                "actionType": "exam_generation",
+                "intentSummary": "Sinh 5 câu từ HH2-1.pdf",
+                "payload": {"bookName": "HH2-1.pdf", "count": 5},
+            },
+        }
+
+        # 1. Yêu cầu chỉ sinh đề (không nhắc 4 bước / duyệt / xuất) -> giữ nguyên 1 action
+        single_chain = ensure_full_4step_virtual_hand_chain(
+            [exam_gen_act],
+            "tạo 5 câu hỏi trắc nghiệm từ sách HH2-1.pdf chương 1",
+        )
+        self.assertEqual(len(single_chain), 1)
+        self.assertEqual(single_chain[0]["data"]["actionType"], "exam_generation")
+
+        # 2. Yêu cầu full 4 bước + xuất file Word nhưng LLM chỉ gọi exam_generation -> tự động nối đủ 5 action
+        full_chain = ensure_full_4step_virtual_hand_chain(
+            [exam_gen_act],
+            "chạy full 4 bước tạo 5 câu hỏi trắc nghiệm từ sách HH2-1.pdf, chương 1, tỷ lệ Bloom mặc định, xuất file Word",
+        )
+        types = [a["data"]["actionType"] for a in full_chain]
+        self.assertEqual(
+            types,
+            ["exam_generation", "wait_for", "review_workspace_action", "wait_for", "manage_question_bank"],
+        )
+        self.assertEqual(full_chain[1]["data"]["payload"]["waitScreen"], "review")
+        self.assertEqual(full_chain[2]["data"]["payload"]["reviewAction"], "proceed_to_bank")
+        self.assertEqual(full_chain[3]["data"]["payload"]["waitScreen"], "bank")
+        self.assertEqual(full_chain[4]["data"]["payload"]["format"], "docx")
+
+        # 3. LLM gọi nhảy cóc [exam_generation, manage_question_bank(pdf)] -> chèn đủ wait_for/proceed ở đúng thứ tự trước export
+        skip_chain = ensure_full_4step_virtual_hand_chain(
+            [
+                exam_gen_act,
+                {
+                    "type": "virtual_hands",
+                    "data": {
+                        "targetScreen": "bank",
+                        "actionType": "manage_question_bank",
+                        "payload": {"bankAction": "export", "format": "pdf"},
+                    },
+                },
+            ],
+            "tạo đề rồi xuất pdf giúp anh",
+        )
+        skip_types = [a["data"]["actionType"] for a in skip_chain]
+        self.assertEqual(
+            skip_types,
+            ["exam_generation", "wait_for", "review_workspace_action", "wait_for", "manage_question_bank"],
+        )
+        self.assertEqual(skip_chain[3]["data"]["payload"]["selector"], '[data-testid="qbank-header-export-pdf-btn"]')
+        self.assertEqual(skip_chain[4]["data"]["payload"]["format"], "pdf")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -631,30 +631,103 @@ export class QuantaWorkflowRegistry {
       }
 
       if (params.bookName) {
-        // Kiểm tra xem trên Form Bước 2 đã hiện sẵn tên sách đó hay phải mở thư viện chọn sách
-        const bookSearchTarget = await QuantaDOMOperator.waitForElement(
-          `[data-doc-id], ${params.bookName}`,
-          { timeoutMs: 2000 }
-        );
-        const alreadyShowingBook =
-          bookSearchTarget &&
-          QuantaDOMOperator.normalizeStr(bookSearchTarget.innerText || '').includes(
-            QuantaDOMOperator.normalizeStr(params.bookName)
+        const normWanted = QuantaDOMOperator.normalizeStr(params.bookName);
+        const isCurrentBookMatching = () => {
+          const bannerTitle = document.querySelector<HTMLElement>('[data-testid="aigen-config-add-book-banner-btn"]')?.closest<HTMLElement>('div.bg-white, div.rounded-2xl')?.textContent || '';
+          const connectedChips = Array.from(document.querySelectorAll<HTMLElement>('[data-doc-id]')).filter(
+            (el) => !QuantaDOMOperator.isInsideCopilotUI(el) && QuantaDOMOperator.isVisible(el)
           );
-        if (alreadyShowingBook && bookSearchTarget) {
-          await QuantaDOMOperator.click(bookSearchTarget, { label: params.bookName });
-        } else {
-          const chooseLibBtn = await QuantaDOMOperator.waitForElement(
-            '[data-testid="aigen-config-choose-library-btn"], [data-testid="aigen-config-add-book-banner-btn"], [data-testid="aigen-config-add-more-book-btn"]',
-            { timeoutMs: 2500 }
-          );
-          if (chooseLibBtn) {
-            await QuantaDOMOperator.click(chooseLibBtn, { label: 'Chọn giáo trình' });
-            await new Promise((r) => setTimeout(r, this.getStepDelay(300)));
+          if (connectedChips.length > 0) {
+            return connectedChips.some((c) => QuantaDOMOperator.normalizeStr(c.innerText || '').includes(normWanted));
           }
-          const bookEl = await QuantaDOMOperator.waitForElement(params.bookName, { timeoutMs: 3000, preferModal: true });
-          if (bookEl) {
-            await QuantaDOMOperator.click(bookEl, { label: params.bookName });
+          return QuantaDOMOperator.normalizeStr(bannerTitle).includes(normWanted);
+        };
+
+        if (!isCurrentBookMatching()) {
+          const openModalBtn = await QuantaDOMOperator.waitForElement(
+            '[data-testid="aigen-config-choose-library-btn"], [data-testid="aigen-config-add-book-banner-btn"], [data-testid="aigen-config-add-more-book-btn"]',
+            { timeoutMs: 3000 }
+          );
+          if (!openModalBtn) {
+            steps[currentIdx].label = 'Không tìm thấy nút mở Kho Giáo Trình trên Bước 2.';
+            steps[currentIdx].status = 'failed';
+            onUpdate?.([...steps]);
+            return false;
+          }
+          await QuantaDOMOperator.click(openModalBtn, { label: 'Mở Kho Giáo Trình' });
+          await new Promise((r) => setTimeout(r, this.getStepDelay(350)));
+
+          const modalEl = await QuantaDOMOperator.waitForElement('[data-testid="aigen-library-modal"]', {
+            timeoutMs: 3000,
+            preferModal: true,
+          });
+          if (!modalEl) {
+            steps[currentIdx].label = 'Modal Kho Giáo Trình không mở ra trên Bước 2.';
+            steps[currentIdx].status = 'failed';
+            onUpdate?.([...steps]);
+            return false;
+          }
+
+          const tryPickBookInCurrentTab = async (): Promise<boolean> => {
+            const searchInp = modalEl.querySelector<HTMLInputElement>('[data-testid="aigen-library-search-input"]');
+            if (searchInp && QuantaDOMOperator.isVisible(searchInp)) {
+              await QuantaDOMOperator.humanType(searchInp, params.bookName || '', { mode: 'replace' });
+              await new Promise((r) => setTimeout(r, this.getStepDelay(250)));
+            }
+            const selectBtns = Array.from(
+              modalEl.querySelectorAll<HTMLElement>('[data-testid^="aigen-library-select-"][data-testid$="-btn"]')
+            ).filter((b) => QuantaDOMOperator.isVisible(b));
+            for (const btn of selectBtns) {
+              const card = btn.closest('div.rounded-2xl, div.border') as HTMLElement | null;
+              const cardText = QuantaDOMOperator.normalizeStr(card?.innerText || btn.getAttribute('data-testid') || '');
+              if (cardText.includes(normWanted) || QuantaDOMOperator.matchTokenSet(params.bookName || '', cardText).matched) {
+                await QuantaDOMOperator.click(btn, { label: `Chọn ${params.bookName}` });
+                return true;
+              }
+            }
+            return false;
+          };
+
+          let picked = await tryPickBookInCurrentTab();
+          if (!picked) {
+            // Thử chuyển tab giữa "Thư viện dùng chung" và "Giáo trình của tôi"
+            const sharedTab = modalEl.querySelector<HTMLElement>('[data-testid="aigen-library-tab-shared-btn"]');
+            const myTab = modalEl.querySelector<HTMLElement>('[data-testid="aigen-library-tab-my-btn"]');
+            for (const tabBtn of [sharedTab, myTab]) {
+              if (!tabBtn || !QuantaDOMOperator.isVisible(tabBtn)) continue;
+              await QuantaDOMOperator.click(tabBtn, { label: tabBtn.innerText || 'Đổi tab thư viện' });
+              await new Promise((r) => setTimeout(r, this.getStepDelay(250)));
+              picked = await tryPickBookInCurrentTab();
+              if (picked) break;
+            }
+          }
+
+          if (!picked) {
+            const closeBtn = modalEl.querySelector<HTMLElement>('[data-testid="aigen-library-close-btn"], [data-testid="aigen-library-close-x-btn"]');
+            if (closeBtn) await QuantaDOMOperator.click(closeBtn);
+            steps[currentIdx].label = `Không tìm thấy giáo trình "${params.bookName}" trong Kho dùng chung lẫn Cá nhân.`;
+            steps[currentIdx].status = 'failed';
+            onUpdate?.([...steps]);
+            return false;
+          }
+          await new Promise((r) => setTimeout(r, this.getStepDelay(450)));
+        }
+
+        // Gỡ bỏ các sách thừa không khớp bookName nếu Step 2 bị ghép nhiều sách
+        const chips = Array.from(document.querySelectorAll<HTMLElement>('[data-doc-id]')).filter(
+          (el) => !QuantaDOMOperator.isInsideCopilotUI(el) && QuantaDOMOperator.isVisible(el)
+        );
+        if (chips.length > 1) {
+          for (const chip of chips) {
+            const cText = QuantaDOMOperator.normalizeStr(chip.innerText || '');
+            const bId = chip.getAttribute('data-doc-id');
+            if (bId && !cText.includes(normWanted)) {
+              const rmBtn = document.querySelector<HTMLElement>(`[data-testid="aigen-config-remove-book-${bId}-btn"]`);
+              if (rmBtn && QuantaDOMOperator.isVisible(rmBtn)) {
+                await QuantaDOMOperator.click(rmBtn, { label: 'Gỡ sách khác' });
+                await new Promise((r) => setTimeout(r, this.getStepDelay(200)));
+              }
+            }
           }
         }
       }
@@ -662,21 +735,55 @@ export class QuantaWorkflowRegistry {
       currentIdx++;
       steps[currentIdx].status = 'running';
       onUpdate?.([...steps]);
-      await new Promise((r) => setTimeout(r, this.getStepDelay(300)));
+      await new Promise((r) => setTimeout(r, this.getStepDelay(350)));
 
       if (params.chapterTitle) {
+        await QuantaNetworkMonitor.waitForCondition(
+          () => document.querySelector<HTMLElement>('[data-testid^="aigen-config-chapter-item-"], [data-testid^="aigen-config-grouped-chapter-"]'),
+          { timeoutMs: 3000, label: 'Danh sách chương' }
+        );
+        const toggleAllBtn = document.querySelector<HTMLElement>('[data-testid="aigen-config-toggle-all-chapters-btn"]');
+        if (toggleAllBtn && QuantaDOMOperator.isVisible(toggleAllBtn) && /bỏ chọn/i.test(toggleAllBtn.innerText || '')) {
+          await QuantaDOMOperator.click(toggleAllBtn, { label: 'Bỏ chọn tất cả chương' });
+          await new Promise((r) => setTimeout(r, this.getStepDelay(200)));
+        }
         const chapSearch = document.querySelector<HTMLInputElement>('[data-testid="aigen-config-chapter-search-input"]');
         if (chapSearch && QuantaDOMOperator.isVisible(chapSearch)) {
           await QuantaDOMOperator.humanType(chapSearch, params.chapterTitle, { mode: 'replace' });
           await new Promise((r) => setTimeout(r, this.getStepDelay(200)));
         }
-        const chapEl = await QuantaDOMOperator.waitForElement(params.chapterTitle, { timeoutMs: 2500 });
-        if (chapEl) {
-          await QuantaDOMOperator.click(chapEl, { label: params.chapterTitle });
+        const chapItems = Array.from(
+          document.querySelectorAll<HTMLElement>('[data-testid^="aigen-config-chapter-item-"], [data-testid^="aigen-config-grouped-chapter-"]')
+        ).filter((el) => QuantaDOMOperator.isVisible(el));
+        const normChap = QuantaDOMOperator.normalizeStr(params.chapterTitle);
+        const matchedChap =
+          chapItems.find((c) => QuantaDOMOperator.normalizeStr(c.innerText || '').includes(normChap)) ||
+          chapItems.find((c) => QuantaDOMOperator.matchTokenSet(params.chapterTitle || '', c.innerText || '').matched);
+        if (matchedChap) {
+          await QuantaDOMOperator.click(matchedChap, { label: params.chapterTitle });
+        } else {
+          const chapEl = await QuantaDOMOperator.waitForElement(params.chapterTitle, { timeoutMs: 2000 });
+          if (chapEl) await QuantaDOMOperator.click(chapEl, { label: params.chapterTitle });
         }
       }
       if (typeof params.count === 'number' && params.count > 0) {
-        const totalInput = document.querySelector<HTMLInputElement>('[data-testid="aigen-config-single-bloom-total-input"]');
+        const bloomModeBtn = document.querySelector<HTMLElement>('[data-testid="aigen-config-mode-bloom-btn"]');
+        if (bloomModeBtn && QuantaDOMOperator.isVisible(bloomModeBtn)) {
+          const isAlreadyBloom = bloomModeBtn.className.includes('text-[#008689]');
+          if (!isAlreadyBloom) {
+            await QuantaDOMOperator.click(bloomModeBtn, { label: 'Chế độ Bloom' });
+            await new Promise((r) => setTimeout(r, this.getStepDelay(200)));
+          }
+        }
+        let totalInput = document.querySelector<HTMLInputElement>('[data-testid="aigen-config-single-bloom-total-input"]');
+        if (!totalInput || !QuantaDOMOperator.isVisible(totalInput)) {
+          const switchInputModeBtn = document.querySelector<HTMLElement>('[data-testid="aigen-config-single-bloom-mode-btn"]');
+          if (switchInputModeBtn && QuantaDOMOperator.isVisible(switchInputModeBtn)) {
+            await QuantaDOMOperator.click(switchInputModeBtn, { label: 'Chuyển chế độ nhập %' });
+            await new Promise((r) => setTimeout(r, this.getStepDelay(200)));
+          }
+          totalInput = document.querySelector<HTMLInputElement>('[data-testid="aigen-config-single-bloom-total-input"]');
+        }
         if (totalInput && QuantaDOMOperator.isVisible(totalInput) && !QuantaDOMOperator.isElementDisabled(totalInput)) {
           await QuantaDOMOperator.humanType(totalInput, String(params.count), { mode: 'replace' });
         }
@@ -696,7 +803,10 @@ export class QuantaWorkflowRegistry {
         if (clicked) {
           steps[currentIdx].status = 'done';
           currentIdx++;
-          if (steps[currentIdx]) steps[currentIdx].status = 'running';
+          if (steps[currentIdx]) {
+            steps[currentIdx].status = 'done';
+            steps[currentIdx].label = 'Đã kích hoạt AI sinh câu hỏi — sẵn sàng chuyển Bước 3';
+          }
           onUpdate?.([...steps]);
           return true;
         }

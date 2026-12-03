@@ -54,11 +54,33 @@ export const QuantaUIBridge: React.FC<QuantaUIBridgeProps> = ({
       console.warn('[QuantaUIBridge] Không thể đăng ký listener Quanta:', e);
     }
 
+    const handleWorkflowUpdate = (ev: Event) => {
+      const detail = (ev as CustomEvent<any>).detail;
+      if (!detail) return;
+      const st = String(detail.status || '');
+      if (st === 'running') {
+        setIsExecuting(true);
+        const stepPrefix =
+          detail.totalSteps && detail.currentStepIndex
+            ? `Bước ${detail.currentStepIndex}/${detail.totalSteps}: `
+            : '';
+        setCurrentLabel(`${stepPrefix}${detail.stepDescription || detail.workflowName || 'Đang thao tác giao diện...'}`);
+      } else if (st === 'completed' || st === 'failed' || st === 'aborted') {
+        setIsExecuting(false);
+      }
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('quanta:workflow-update', handleWorkflowUpdate);
+    }
+
     return () => {
       try {
         unbindExec();
         unbindIntervention();
       } catch {}
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('quanta:workflow-update', handleWorkflowUpdate);
+      }
     };
   }, []);
 

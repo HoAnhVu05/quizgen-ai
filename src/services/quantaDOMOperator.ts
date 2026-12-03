@@ -352,7 +352,7 @@ export class QuantaDOMOperator {
   /**
    * Hiển thị hiệu ứng Spotlight kính lỏng trong suốt (Liquid Glass Halo + Pill) để người dùng thấy rõ Quanta đang thao tác ở đâu
    */
-  public static async highlight(el: HTMLElement, durationMs = 280, spotlightLabel?: string): Promise<void> {
+  public static async highlight(el: HTMLElement, durationMs = 700, spotlightLabel?: string): Promise<void> {
     if (!this._isVisualMode) {
       // Chế độ chạy ngầm tốc hành: không chiếm màn hình hoặc delay
       return;
@@ -363,11 +363,11 @@ export class QuantaDOMOperator {
     const originalOutline = el.style.outline;
     const originalBorderRadius = el.style.borderRadius;
 
-    el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+    el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
     el.style.transition = 'all 0.22s cubic-bezier(0.22, 1, 0.36, 1)';
-    el.style.outline = '2px solid rgba(45, 212, 191, 0.85)';
+    el.style.outline = '2.5px solid rgba(20, 184, 166, 0.92)';
     el.style.boxShadow =
-      '0 0 0 5px rgba(20, 184, 166, 0.18), 0 8px 28px rgba(13, 148, 136, 0.28), inset 0 1px 1px rgba(255, 255, 255, 0.55)';
+      '0 0 0 6px rgba(20, 184, 166, 0.22), 0 12px 32px rgba(13, 148, 136, 0.36), inset 0 1px 1px rgba(255, 255, 255, 0.65)';
 
     let pill: HTMLDivElement | null = null;
     try {
@@ -434,7 +434,7 @@ export class QuantaDOMOperator {
         return false;
       }
       if (options.highlightFirst !== false) {
-        await this.highlight(el, 260, options.label);
+        await this.highlight(el, 680, options.label);
       }
 
       el.focus();

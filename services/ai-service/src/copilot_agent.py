@@ -533,6 +533,186 @@ def _needs_forced_tool_retry(user_message: str, reply_text: str, collected_actio
     return False
 
 
+_FULL_4STEP_INTENT_RE = re.compile(
+    r"(?:4\s*bước|full\s*(?:4|bốn|luồng|quy\s*trình)?|toàn\s*bộ\s*quy\s*trình|từ\s*đầu\s*đến\s*(?:cuối|xuất)|"
+    r"duyệt.*?(?:xuất|ngân\s*hàng)|sang\s*bước\s*4|(?:xuất|export|tải)\s*(?:file|đề)?\s*(?:word|docx|pdf|qti|zip)?)",
+    re.IGNORECASE,
+)
+_EXPORT_INTENT_RE = re.compile(
+    r"(?:xuất|export|tải\s*(?:file|đề)|word|docx|pdf|qti|zip)",
+    re.IGNORECASE,
+)
+
+
+def _detect_export_format(user_message: str, actions: List[Dict[str, Any]]) -> str:
+    """Suy ra định dạng xuất Bước 4 ưu tiên từ action sẵn có hoặc yêu cầu người dùng (tránh nhầm đuôi .pdf của tên giáo trình)."""
+    for act in actions:
+        data = act.get("data") or {}
+        if data.get("actionType") == "manage_question_bank":
+            fmt = str((data.get("payload") or {}).get("format") or "").strip().lower()
+            if fmt in ("docx", "pdf", "qti", "zip"):
+                return fmt
+    # Loại bỏ phần đuôi mở rộng tên file giáo trình như "HH2-1.pdf" trước khi dò định dạng xuất
+    msg_no_ext = re.sub(r"\.(?:pdf|docx?|pptx?|txt|md|xlsx?|zip)\b", "", (user_message or "").lower())
+    if re.search(r"\b(?:word|docx)\b", msg_no_ext):
+        return "docx"
+    if re.search(r"(?:xuất|export|tải|file|ra)\s*(?:dạng\s*|file\s*)?(?:pdf)\b|\bpdf\b", msg_no_ext):
+        return "pdf"
+    if re.search(r"\b(qti|zip|scorm|canvas|moodle)\b", msg_no_ext):
+        return "qti"
+    return "docx"
+
+
+def ensure_full_4step_virtual_hand_chain(
+    collected_actions: List[Dict[str, Any]],
+    user_message: str,
+) -> List[Dict[str, Any]]:
+    """Đảm bảo chuỗi action Bàn tay ảo đầy đủ cho quy trình 4 bước (Bước 2 -> Chờ Bước 3 -> Duyệt -> Chờ Bước 4 -> Xuất)."""
+    if not collected_actions:
+        return collected_actions
+
+    exam_gen_actions: List[Dict[str, Any]] = []
+    review_waits: List[Dict[str, Any]] = []
+    review_actions: List[Dict[str, Any]] = []
+    bank_waits: List[Dict[str, Any]] = []
+    bank_actions: List[Dict[str, Any]] = []
+    other_before: List[Dict[str, Any]] = []
+    other_after: List[Dict[str, Any]] = []
+
+    seen_exam_gen = False
+    for act in collected_actions:
+        if not isinstance(act, dict):
+            continue
+        atype = act.get("type")
+        data = act.get("data") or {}
+        vh_type = data.get("actionType") if atype == "virtual_hands" else None
+
+        if vh_type == "exam_generation":
+            seen_exam_gen = True
+            exam_gen_actions.append(act)
+        elif vh_type == "wait_for":
+            payload = data.get("payload") or {}
+            wait_screen = str(payload.get("waitScreen") or "").lower()
+            selector = str(payload.get("selector") or "").lower()
+            if wait_screen == "review" or "review-" in selector:
+                review_waits.append(act)
+            elif wait_screen == "bank" or "qbank-" in selector:
+                bank_waits.append(act)
+            elif seen_exam_gen:
+                other_after.append(act)
+            else:
+                other_before.append(act)
+        elif vh_type == "review_workspace_action":
+            review_actions.append(act)
+        elif vh_type == "manage_question_bank":
+            bank_actions.append(act)
+        else:
+            if seen_exam_gen:
+                other_after.append(act)
+            else:
+                other_before.append(act)
+
+    if not exam_gen_actions:
+        return collected_actions
+
+    wants_full_4step = bool(_FULL_4STEP_INTENT_RE.search(user_message or "")) or bool(review_actions or bank_actions)
+    if not wants_full_4step:
+        return collected_actions
+
+    wants_export = bool(_EXPORT_INTENT_RE.search(user_message or "")) or bool(bank_actions)
+    export_fmt = _detect_export_format(user_message, bank_actions)
+    export_selector = (
+        '[data-testid="qbank-header-export-pdf-btn"]'
+        if export_fmt == "pdf"
+        else '[data-testid="qbank-header-export-qti-btn"]'
+        if export_fmt in ("qti", "zip")
+        else '[data-testid="qbank-header-export-docx-btn"]'
+    )
+
+    if not review_waits:
+        review_waits = [
+            {
+                "type": "virtual_hands",
+                "data": {
+                    "targetScreen": "review",
+                    "intentSummary": "Chờ AI sinh câu hỏi xong và chuyển sang Bước 3 Duyệt đề",
+                    "actionType": "wait_for",
+                    "targetName": "Bước 3 Duyệt đề",
+                    "payload": {
+                        "waitScreen": "review",
+                        "selector": '[data-testid="review-proceed-export-btn"]',
+                        "timeoutMs": 0,
+                    },
+                },
+            }
+        ]
+
+    # Nếu LLM chỉ chọn approve_all mà quên proceed_to_bank, bổ sung proceed_to_bank để mở Bước 4
+    has_proceed = any(
+        str(((a.get("data") or {}).get("payload") or {}).get("reviewAction") or "").lower() == "proceed_to_bank"
+        for a in review_actions
+    )
+    if not has_proceed:
+        review_actions.append(
+            {
+                "type": "virtual_hands",
+                "data": {
+                    "targetScreen": "review",
+                    "intentSummary": "Duyệt toàn bộ câu hỏi và chuyển sang Bước 4 Ngân hàng Đề",
+                    "actionType": "review_workspace_action",
+                    "targetName": "Chuyển sang Bước 4 Xuất đề",
+                    "payload": {"reviewAction": "proceed_to_bank"},
+                },
+            }
+        )
+
+    if not bank_waits:
+        bank_waits = [
+            {
+                "type": "virtual_hands",
+                "data": {
+                    "targetScreen": "bank",
+                    "intentSummary": "Chờ mở Bước 4 Ngân hàng Đề & nút Xuất đề",
+                    "actionType": "wait_for",
+                    "targetName": "Bước 4 Ngân hàng Đề",
+                    "payload": {
+                        "waitScreen": "bank",
+                        "selector": export_selector,
+                        "timeoutMs": 120000,
+                    },
+                },
+            }
+        ]
+
+    if wants_export and not bank_actions:
+        fmt_label = "PDF" if export_fmt == "pdf" else "QTI/ZIP" if export_fmt in ("qti", "zip") else "Word (.docx)"
+        bank_actions = [
+            {
+                "type": "virtual_hands",
+                "data": {
+                    "targetScreen": "bank",
+                    "intentSummary": f"Xuất đề thi ra file {fmt_label} tại Bước 4",
+                    "actionType": "manage_question_bank",
+                    "targetName": f"Xuất đề {fmt_label}",
+                    "payload": {
+                        "bankAction": "export",
+                        "format": export_fmt,
+                    },
+                },
+            }
+        ]
+
+    return (
+        other_before
+        + exam_gen_actions
+        + review_waits
+        + review_actions
+        + bank_waits
+        + bank_actions
+        + other_after
+    )
+
+
 async def run_copilot_agent(
     generator: Any,
     message: str,
@@ -758,6 +938,9 @@ async def run_copilot_agent_stream(
         for la in legacy_actions:
             la["data"] = apply_safe_action_gating(la.get("type", ""), la.get("data") or {}, message)
             collected_actions.append(la)
+
+        # Tự động hoàn tất chuỗi 4 bước nếu người dùng yêu cầu full quy trình / duyệt & xuất mà LLM dừng ở Bước 2
+        collected_actions = ensure_full_4step_virtual_hand_chain(collected_actions, message)
 
         reply_out = clean_reply or final_reply
         # Tách thẻ gợi ý câu hỏi động [[FOLLOWUPS: "..." | "..."]] nếu LLM có sinh ra
