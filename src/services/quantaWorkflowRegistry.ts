@@ -346,17 +346,25 @@ export class QuantaWorkflowRegistry {
       }
 
       if (startStep <= 1) {
+        const maintBanner = document.querySelector<HTMLElement>('[data-testid="maintenance-forum-back-btn"], [data-testid^="maintenance-"]');
+        if (maintBanner && QuantaDOMOperator.isVisible(maintBanner)) {
+          steps[currentIdx].label = 'Diễn đàn Học thuật hiện đang trong chế độ Bảo trì.';
+          steps[currentIdx].status = 'failed';
+          onUpdate?.([...steps]);
+          return false;
+        }
         // 2. Bấm nút Tạo bài viết mới
         const createBtn = await QuantaDOMOperator.waitForElement(
           '[data-action="create-post"], [data-testid="create-post-btn"], button[title*="Tạo chủ đề"], Tạo thảo luận, Tạo bài viết',
           { timeoutMs: 3500 }
         );
-        if (createBtn) {
-          await QuantaDOMOperator.click(createBtn);
-        } else {
-          const fallbackBtn = document.querySelector<HTMLElement>('button[title*="Tạo chủ đề"], [data-action="create-post"]');
-          if (fallbackBtn) await QuantaDOMOperator.click(fallbackBtn);
+        if (!createBtn) {
+          steps[currentIdx].label = 'Không tìm thấy nút "Tạo bài viết mới" trên Diễn đàn (có thể đang bảo trì hoặc chưa tải xong).';
+          steps[currentIdx].status = 'failed';
+          onUpdate?.([...steps]);
+          return false;
         }
+        await QuantaDOMOperator.click(createBtn, { label: 'Tạo bài viết mới' });
         steps[currentIdx].status = 'done';
         currentIdx++;
         steps[currentIdx].status = 'running';
@@ -364,13 +372,22 @@ export class QuantaWorkflowRegistry {
         await new Promise((r) => setTimeout(r, this.getStepDelay(400)));
       }
 
-      // 3. Gõ tiêu đề (Typewriter)
+      // 3. Gõ tiêu đề (Typewriter — đã cách ly Copilot panel)
       const titleInput = await QuantaDOMOperator.waitForElement(
-        '#forum-post-title, input[placeholder*="Tiêu đề"], Tiêu đề',
-        { timeoutMs: 3500 }
+        '#forum-post-title, [data-testid="forum-post-title-input"], input[placeholder*="Tiêu đề"]',
+        { timeoutMs: 3500, preferModal: true }
       ) as HTMLInputElement | null;
-      if (titleInput) {
-        await QuantaDOMOperator.humanType(titleInput, postData.title);
+      if (!titleInput) {
+        steps[currentIdx].label = 'Không tìm thấy ô nhập tiêu đề bài viết Diễn đàn.';
+        steps[currentIdx].status = 'failed';
+        onUpdate?.([...steps]);
+        return false;
+      }
+      const typedTitle = await QuantaDOMOperator.humanType(titleInput, postData.title);
+      if (!typedTitle) {
+        steps[currentIdx].status = 'failed';
+        onUpdate?.([...steps]);
+        return false;
       }
       steps[currentIdx].status = 'done';
       currentIdx++;
@@ -379,11 +396,20 @@ export class QuantaWorkflowRegistry {
 
       // 4. Gõ nội dung (Typewriter)
       const contentInput = await QuantaDOMOperator.waitForElement(
-        '#forum-post-content, textarea[placeholder*="Nội dung"], Nội dung',
-        { timeoutMs: 3500 }
+        '#forum-post-content, [data-testid="forum-post-content-input"], textarea[placeholder*="Nội dung"]',
+        { timeoutMs: 3500, preferModal: true }
       ) as HTMLTextAreaElement | null;
-      if (contentInput) {
-        await QuantaDOMOperator.humanType(contentInput, postData.content);
+      if (!contentInput) {
+        steps[currentIdx].label = 'Không tìm thấy ô nhập nội dung bài viết Diễn đàn.';
+        steps[currentIdx].status = 'failed';
+        onUpdate?.([...steps]);
+        return false;
+      }
+      const typedContent = await QuantaDOMOperator.humanType(contentInput, postData.content);
+      if (!typedContent) {
+        steps[currentIdx].status = 'failed';
+        onUpdate?.([...steps]);
+        return false;
       }
       steps[currentIdx].status = 'done';
       currentIdx++;
@@ -605,8 +631,32 @@ export class QuantaWorkflowRegistry {
       }
 
       if (params.bookName) {
-        const bookEl = await QuantaDOMOperator.waitForElement(params.bookName, { timeoutMs: 2500 });
-        if (bookEl) await QuantaDOMOperator.click(bookEl);
+        // Kiểm tra xem trên Form Bước 2 đã hiện sẵn tên sách đó hay phải mở thư viện chọn sách
+        const bookSearchTarget = await QuantaDOMOperator.waitForElement(
+          `[data-doc-id], ${params.bookName}`,
+          { timeoutMs: 2000 }
+        );
+        const alreadyShowingBook =
+          bookSearchTarget &&
+          QuantaDOMOperator.normalizeStr(bookSearchTarget.innerText || '').includes(
+            QuantaDOMOperator.normalizeStr(params.bookName)
+          );
+        if (alreadyShowingBook && bookSearchTarget) {
+          await QuantaDOMOperator.click(bookSearchTarget, { label: params.bookName });
+        } else {
+          const chooseLibBtn = await QuantaDOMOperator.waitForElement(
+            '[data-testid="aigen-config-choose-library-btn"], [data-testid="aigen-config-add-book-banner-btn"], [data-testid="aigen-config-add-more-book-btn"]',
+            { timeoutMs: 2500 }
+          );
+          if (chooseLibBtn) {
+            await QuantaDOMOperator.click(chooseLibBtn, { label: 'Chọn giáo trình' });
+            await new Promise((r) => setTimeout(r, this.getStepDelay(300)));
+          }
+          const bookEl = await QuantaDOMOperator.waitForElement(params.bookName, { timeoutMs: 3000, preferModal: true });
+          if (bookEl) {
+            await QuantaDOMOperator.click(bookEl, { label: params.bookName });
+          }
+        }
       }
       steps[currentIdx].status = 'done';
       currentIdx++;
@@ -615,8 +665,21 @@ export class QuantaWorkflowRegistry {
       await new Promise((r) => setTimeout(r, this.getStepDelay(300)));
 
       if (params.chapterTitle) {
+        const chapSearch = document.querySelector<HTMLInputElement>('[data-testid="aigen-config-chapter-search-input"]');
+        if (chapSearch && QuantaDOMOperator.isVisible(chapSearch)) {
+          await QuantaDOMOperator.humanType(chapSearch, params.chapterTitle, { mode: 'replace' });
+          await new Promise((r) => setTimeout(r, this.getStepDelay(200)));
+        }
         const chapEl = await QuantaDOMOperator.waitForElement(params.chapterTitle, { timeoutMs: 2500 });
-        if (chapEl) await QuantaDOMOperator.click(chapEl);
+        if (chapEl) {
+          await QuantaDOMOperator.click(chapEl, { label: params.chapterTitle });
+        }
+      }
+      if (typeof params.count === 'number' && params.count > 0) {
+        const totalInput = document.querySelector<HTMLInputElement>('[data-testid="aigen-config-single-bloom-total-input"]');
+        if (totalInput && QuantaDOMOperator.isVisible(totalInput) && !QuantaDOMOperator.isElementDisabled(totalInput)) {
+          await QuantaDOMOperator.humanType(totalInput, String(params.count), { mode: 'replace' });
+        }
       }
       steps[currentIdx].status = 'done';
       currentIdx++;
@@ -628,14 +691,19 @@ export class QuantaWorkflowRegistry {
         '[data-testid="generate-exam-start-btn"], [data-action="generate-exam"], button[title*="sinh đề"], ⚡ Bắt đầu sinh đề AI, Bắt đầu sinh đề, Sinh đề AI',
         { timeoutMs: 3500 }
       );
-      if (generateBtn) {
-        await QuantaDOMOperator.click(generateBtn);
-        steps[currentIdx].status = 'done';
-        currentIdx++;
-        if (steps[currentIdx]) steps[currentIdx].status = 'running';
-        onUpdate?.([...steps]);
-        return true;
+      if (generateBtn && !QuantaDOMOperator.isElementDisabled(generateBtn)) {
+        const clicked = await QuantaDOMOperator.click(generateBtn, { label: 'Bắt đầu sinh đề AI' });
+        if (clicked) {
+          steps[currentIdx].status = 'done';
+          currentIdx++;
+          if (steps[currentIdx]) steps[currentIdx].status = 'running';
+          onUpdate?.([...steps]);
+          return true;
+        }
       }
+      steps[currentIdx].label = generateBtn
+        ? 'Nút [Bắt đầu sinh đề AI] đang bị khóa (có thể chưa chọn đủ giáo trình/chương).'
+        : 'Không tìm thấy nút [Bắt đầu sinh đề AI] trên màn hình Bước 2.';
       steps[currentIdx].status = 'failed';
       onUpdate?.([...steps]);
       return false;

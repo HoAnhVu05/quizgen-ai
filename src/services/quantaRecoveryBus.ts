@@ -28,10 +28,20 @@ export interface QuantaIncidentReport {
   timestamp?: number;
 }
 
+export interface ProactiveHelpNudge {
+  source: 'api_error' | 'ui_toast';
+  title: string;
+  detail: string;
+  endpoint?: string;
+  httpStatus?: number;
+  timestamp: number;
+}
+
 type IncidentListener = (incident: QuantaIncidentReport) => void;
 
 const MAX_AUTO_RECOVERY_PER_TASK = 2;
 const DEDUP_WINDOW_MS = 6000;
+const NUDGE_COOLDOWN_MS = 45000;
 
 export function collectVisibleErrorSignals(): string[] {
   if (typeof document === 'undefined') return [];
@@ -136,9 +146,40 @@ class QuantaRecoveryBus {
   private recoveryAttempts = 0;
   private lastDedupKey = '';
   private lastDedupAt = 0;
+  private lastNudgeKey = '';
+  private lastNudgeAt = 0;
   private latestIncident: QuantaIncidentReport | null = null;
   private listeners = new Set<IncidentListener>();
   private aborted = false;
+
+  public notifyProactiveNudge(raw: {
+    source: 'api_error' | 'ui_toast';
+    title: string;
+    detail: string;
+    endpoint?: string;
+    httpStatus?: number;
+  }): void {
+    if (this.activeTask || typeof window === 'undefined') return;
+    const cleanTitle = (raw.title || 'Sự cố thao tác').replace(/\s+/g, ' ').trim();
+    const cleanDetail = (raw.detail || '').replace(/\s+/g, ' ').trim();
+    const key = `${raw.source}:${raw.httpStatus || ''}:${raw.endpoint || ''}:${cleanTitle}:${cleanDetail.slice(0, 60)}`;
+    const now = Date.now();
+    if (key === this.lastNudgeKey && now - this.lastNudgeAt < NUDGE_COOLDOWN_MS) {
+      return;
+    }
+    this.lastNudgeKey = key;
+    this.lastNudgeAt = now;
+
+    const nudge: ProactiveHelpNudge = {
+      source: raw.source,
+      title: cleanTitle,
+      detail: cleanDetail,
+      endpoint: raw.endpoint,
+      httpStatus: raw.httpStatus,
+      timestamp: now,
+    };
+    window.dispatchEvent(new CustomEvent('quanta:proactive-help-nudge', { detail: nudge }));
+  }
 
   public beginTask(goal: string): string {
     const id = `qtask-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;

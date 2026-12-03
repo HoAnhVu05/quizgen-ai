@@ -205,7 +205,10 @@ def get_copilot_tool_declarations() -> genai.protos.Tool:
         ),
         FuncDecl(
             name="propose_exam_blueprint",
-            description="Tạo Thẻ Ma Trận Đề Thi 4 Bước (exam_blueprint) để người dùng bấm 1-chạm tự động sinh đề hoặc mở Bước 2.",
+            description=(
+                "CHỈ dùng khi người dùng muốn xem thẻ gợi ý/đề xuất ma trận tham khảo trong chat (chưa chạy Bàn tay ảo). "
+                "Nếu người dùng muốn tạo đề hoặc chạy quy trình 4 bước thật trên giao diện, BẮT BUỘC dùng `execute_virtual_hands`."
+            ),
             parameters=_obj(
                 {
                     "documentId": _s("ID giáo trình"),

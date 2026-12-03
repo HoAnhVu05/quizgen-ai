@@ -9,7 +9,7 @@ import { CopilotFab } from './copilot/CopilotFab';
 import { CopilotHeader } from './copilot/CopilotHeader';
 import { CopilotMessageList } from './copilot/CopilotMessageList';
 import { CopilotInputBar } from './copilot/CopilotInputBar';
-import { buildRecoveryWakePrompt, QuantaIncidentReport } from '../services/quantaRecoveryBus';
+import { buildRecoveryWakePrompt, ProactiveHelpNudge, QuantaIncidentReport } from '../services/quantaRecoveryBus';
 import { ModuleMaintenanceNotice } from './common/ModuleMaintenanceNotice';
 
 export type { ChatAttachment } from './copilot/types';
@@ -33,6 +33,7 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [dismissedQuestionId, setDismissedQuestionId] = useState<string | null>(null);
   const [pendingRecoveryPrompt, setPendingRecoveryPrompt] = useState<string | null>(null);
+  const [proactiveNudge, setProactiveNudge] = useState<ProactiveHelpNudge | null>(null);
 
   const effectiveActiveQuestion =
     activeQuestion && activeQuestion.id !== dismissedQuestionId ? activeQuestion : null;
@@ -167,6 +168,22 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
   }, []);
 
   useEffect(() => {
+    let hideTimer: ReturnType<typeof setTimeout> | null = null;
+    const onProactiveNudge = (ev: Event) => {
+      const detail = (ev as CustomEvent<ProactiveHelpNudge>).detail;
+      if (!detail || isOpen) return;
+      setProactiveNudge(detail);
+      if (hideTimer) clearTimeout(hideTimer);
+      hideTimer = setTimeout(() => setProactiveNudge(null), 18000);
+    };
+    window.addEventListener('quanta:proactive-help-nudge', onProactiveNudge);
+    return () => {
+      window.removeEventListener('quanta:proactive-help-nudge', onProactiveNudge);
+      if (hideTimer) clearTimeout(hideTimer);
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
     if (!pendingRecoveryPrompt || isLoading) return;
     const prompt = pendingRecoveryPrompt;
     setPendingRecoveryPrompt(null);
@@ -203,6 +220,18 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
         isOpen={isOpen}
         activeThemeId={activeThemeId}
         isMaintenanceMode={isMaintenanceMode}
+        proactiveNudge={proactiveNudge}
+        onAcceptNudge={(nudge) => {
+          setProactiveNudge(null);
+          setIsOpen(true);
+          setIsMinimized(false);
+          const prompt =
+            `Mình vừa gặp sự cố trên màn hình ${SCREEN_LABELS[currentScreen] || currentScreen}: ` +
+            `"${nudge.title}"${nudge.detail ? ` (${nudge.detail})` : ''}` +
+            `${nudge.endpoint ? ` tại API ${nudge.endpoint}` : ''}. Quanta kiểm tra giúp mình nguyên nhân và cách xử lý nhé.`;
+          setPendingRecoveryPrompt(prompt);
+        }}
+        onDismissNudge={() => setProactiveNudge(null)}
         onPointerDown={handlePointerDown}
       />
 

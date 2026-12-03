@@ -1567,11 +1567,41 @@ class TestQuantaCopilotE2E(unittest.TestCase):
                 self.assertIsNone(res_leave.get("action"))
                 self.assertEqual(res_leave["result"].get("error"), "GROUP_NOT_FOUND")
 
-                # 4. list_documents đếm vượt trần 40 cũ & _can_access_document chặn khách đọc sách riêng tư
+                # 4. send_friend_request khi đã là bạn bè -> chặn ALREADY_FRIENDS
+                res_already = await execute_copilot_tool(
+                    "execute_virtual_hands",
+                    {
+                        "targetScreen": "qgroup",
+                        "intentSummary": "Kết bạn với Hieu Huynh",
+                        "actionType": "send_friend_request",
+                        "payload": {"targetEmail": "hieuhieu22112005@gmail.com", "targetName": "Hieu Huynh"},
+                    },
+                    ctx,
+                    "kết bạn với Hieu Huynh",
+                )
+                self.assertIsNone(res_already.get("action"))
+                self.assertEqual(res_already["result"].get("error"), "ALREADY_FRIENDS")
+
+                # 5. list_documents đếm vượt trần 40 cũ & _can_access_document chặn khách đọc sách riêng tư
                 docs_res = await execute_copilot_tool("list_documents", {"include_shared": True}, ctx, "liệt kê sách")
                 self.assertGreater(docs_res["result"].get("count", 0), 40)
 
             asyncio.run(_run_checks())
+
+        # 6. Tiền kiểm bảo trì phân hệ (giả lập forum_enabled=False)
+        from unittest.mock import patch
+        from src.copilot_context_broker import validate_virtual_hands_call
+        with patch("src.copilot_context_broker._get_system_feature_flags", return_value={"forum_enabled": False}):
+            maint_err = validate_virtual_hands_call(
+                "post_forum",
+                "",
+                {"title": "Thử đăng bài", "content": "Nội dung"},
+                "đăng bài lên diễn đàn",
+                {"userEmail": "avanimechannel@gmail.com", "userRole": "lecturer"},
+                target_screen="forum",
+            )
+            self.assertIsNotNone(maint_err)
+            self.assertEqual(maint_err.get("error"), "MODULE_IN_MAINTENANCE")
 
         # 5. Quyền riêng tư giáo trình: guest hoặc user khác không thể truy cập sách is_shared=False của người khác
         private_doc = {"id": "tb-priv", "user_id": "usr-other", "is_shared": 0}

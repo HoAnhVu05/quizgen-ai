@@ -2771,6 +2771,20 @@
       "selector": "[data-testid=\"copilot-fab-open-btn\"]",
       "file": "src/components/copilot/CopilotFab.tsx"
     },
+    "copilot-nudge-dismiss-btn": {
+      "zone": "copilot.panel",
+      "label": "Nút đóng bong bóng gợi ý hỗ trợ sự cố của Quanta",
+      "type": "button",
+      "selector": "[data-testid=\"copilot-nudge-dismiss-btn\"]",
+      "file": "src/components/copilot/CopilotFab.tsx"
+    },
+    "copilot-nudge-assist-btn": {
+      "zone": "copilot.panel",
+      "label": "Nút mở Quanta hỗ trợ ngay khi gặp sự cố trên giao diện",
+      "type": "button",
+      "selector": "[data-testid=\"copilot-nudge-assist-btn\"]",
+      "file": "src/components/copilot/CopilotFab.tsx"
+    },
     "maintenance-copilot-close-btn": {
       "zone": "copilot.panel",
       "label": "Nút đóng thông báo bảo trì Quanta AI Copilot",

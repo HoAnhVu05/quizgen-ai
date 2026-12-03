@@ -392,23 +392,37 @@ class ApiClient {
     if (res.status >= 400 && res.status !== 401 && !isAuthEndpoint) {
       const cleanEp = urlStr.split('?')[0];
       const incSource = classifyEndpointIncidentSource(cleanEp);
+      let detailMsg = `${res.status} ${res.statusText || ''}`.trim();
+      try {
+        const clonedErr = res.clone();
+        const errJson = await clonedErr.json();
+        if (errJson?.detail) {
+          detailMsg = typeof errJson.detail === 'string' ? errJson.detail : JSON.stringify(errJson.detail);
+        } else if (errJson?.message) {
+          detailMsg = String(errJson.message);
+        }
+      } catch {}
+
       if (incSource) {
-        let detailMsg = `${res.status} ${res.statusText || ''}`.trim();
-        try {
-          const clonedErr = res.clone();
-          const errJson = await clonedErr.json();
-          if (errJson?.detail) {
-            detailMsg = typeof errJson.detail === 'string' ? errJson.detail : JSON.stringify(errJson.detail);
-          } else if (errJson?.message) {
-            detailMsg = String(errJson.message);
-          }
-        } catch {}
         quantaRecoveryBus.reportIncident({
           source: incSource,
           operationLabel: `Tác vụ ${cleanEp}`,
           endpoint: cleanEp,
           httpStatus: res.status,
           errorMessage: detailMsg,
+        });
+      } else if (
+        !quantaRecoveryBus.isSupervising() &&
+        !cleanEp.includes('/ai/chat') &&
+        !cleanEp.includes('/health') &&
+        !cleanEp.includes('/notifications')
+      ) {
+        quantaRecoveryBus.notifyProactiveNudge({
+          source: 'api_error',
+          title: res.status === 402 ? 'Hết hạn mức gói cước' : `Lỗi kết nối (${res.status})`,
+          detail: detailMsg,
+          endpoint: cleanEp,
+          httpStatus: res.status,
         });
       }
     }

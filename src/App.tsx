@@ -22,6 +22,7 @@ import { QuantaUIBridge } from './components/copilot/QuantaUIBridge';
 import { SupportCenterScreen } from './components/SupportCenterScreen';
 import { ScreenId, AuthScreenId, UserProfile, UserRole, Question, QuestionStatus, ToastMessage, UserSubscriptionInfo, OrderData } from './types';
 import apiClient, { API_BASE } from './services/apiClient';
+import { quantaRecoveryBus } from './services/quantaRecoveryBus';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { ThemeParticleOverlay } from './components/ThemeParticleOverlay';
 import { ThemeLuckyMoneyModal } from './components/ThemeFestiveComponents';
@@ -976,6 +977,17 @@ const AppContent: React.FC = () => {
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 5500);
+
+    if (
+      type === 'error' ||
+      (type === 'warning' && /(?:lỗi|thất bại|hạn mức|bảo trì|không thể|chưa đủ|từ chối|hết lượt)/i.test(`${title} ${message}`))
+    ) {
+      quantaRecoveryBus.notifyProactiveNudge({
+        source: 'ui_toast',
+        title,
+        detail: message,
+      });
+    }
   }, []);
 
   const handleDismissToast = useCallback((id: string) => {
@@ -2198,6 +2210,7 @@ const AppContent: React.FC = () => {
           questions={questions}
           setQuestions={setQuestions}
           onShowToast={handleShowToast}
+          featureFlags={systemConfig.feature_flags}
         />
       </ErrorBoundary>
 

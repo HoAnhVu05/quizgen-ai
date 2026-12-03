@@ -1,5 +1,6 @@
 import React from 'react';
-import { Sparkles, Wrench } from 'lucide-react';
+import { Sparkles, Wrench, X, LifeBuoy } from 'lucide-react';
+import type { ProactiveHelpNudge } from '../../services/quantaRecoveryBus';
 
 interface CopilotFabProps {
   fabElementRef: React.RefObject<HTMLDivElement>;
@@ -9,6 +10,9 @@ interface CopilotFabProps {
   isOpen: boolean;
   activeThemeId: string;
   isMaintenanceMode?: boolean;
+  proactiveNudge?: ProactiveHelpNudge | null;
+  onAcceptNudge?: (nudge: ProactiveHelpNudge) => void;
+  onDismissNudge?: () => void;
   onPointerDown: (e: React.PointerEvent) => void;
 }
 
@@ -20,6 +24,9 @@ export const CopilotFab: React.FC<CopilotFabProps> = ({
   isOpen,
   activeThemeId,
   isMaintenanceMode = false,
+  proactiveNudge = null,
+  onAcceptNudge,
+  onDismissNudge,
   onPointerDown,
 }) => {
   return (
@@ -32,7 +39,47 @@ export const CopilotFab: React.FC<CopilotFabProps> = ({
       } ${isOpen ? 'scale-0 opacity-0 pointer-events-none' : 'scale-100 opacity-100 pointer-events-auto'}`}
       title="Nhấp để mở Quanta AI — kéo ra đâu cũng được, khi buông tay sẽ tự hút về mép trái/phải"
     >
-      {!isCurrentlyDragging && (
+      {proactiveNudge && !isCurrentlyDragging && !isOpen && (
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          className={`fixed sm:absolute bottom-auto sm:top-1/2 sm:-translate-y-1/2 z-50 w-72 sm:w-80 p-3 rounded-2xl border border-white/60 bg-white/70 backdrop-blur-2xl backdrop-saturate-150 shadow-[0_14px_38px_rgba(15,23,42,0.16),inset_0_1px_0_rgba(255,255,255,0.85)] text-slate-800 animate-in fade-in zoom-in-95 duration-200 ${
+            snapSide === 'left' ? 'left-16 sm:left-full sm:ml-3' : 'right-16 sm:right-full sm:mr-3'
+          }`}
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold text-teal-800">
+              <LifeBuoy className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+              <span className="truncate">Quanta thấy có sự cố</span>
+            </div>
+            <button
+              type="button"
+              data-testid="copilot-nudge-dismiss-btn"
+              onClick={() => onDismissNudge?.()}
+              aria-label="Đóng gợi ý hỗ trợ"
+              className="p-0.5 rounded-full text-slate-400 hover:text-slate-700 hover:bg-white/60 transition-colors cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <p className="mt-1 text-[11px] font-semibold text-slate-800 line-clamp-1">{proactiveNudge.title}</p>
+          {proactiveNudge.detail && (
+            <p className="mt-0.5 text-[11px] text-slate-600 line-clamp-2 leading-snug">{proactiveNudge.detail}</p>
+          )}
+          <div className="mt-2 flex items-center justify-end gap-1.5">
+            <button
+              type="button"
+              data-testid="copilot-nudge-assist-btn"
+              onClick={() => onAcceptNudge?.(proactiveNudge)}
+              className="px-2.5 py-1 rounded-full bg-teal-600/90 hover:bg-teal-600 text-white text-[11px] font-bold shadow-xs transition-all cursor-pointer flex items-center gap-1"
+            >
+              <Sparkles className="w-3 h-3" />
+              Nhờ Quanta xử lý
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!isCurrentlyDragging && !proactiveNudge && (
         <div
           className={`hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold shadow-md pointer-events-none opacity-0 group-hover:opacity-100 transition-all duration-200 shrink-0 absolute top-1/2 -translate-y-1/2 whitespace-nowrap ${
             snapSide === 'left' ? 'left-full ml-3' : 'right-full mr-3'

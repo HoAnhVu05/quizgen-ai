@@ -1046,6 +1046,7 @@ async def execute_copilot_tool(
                 payload=payload,
                 user_message=user_message,
                 ctx=context,
+                target_screen=target_screen,
             )
             if validation_err:
                 return {"result": validation_err, "action": None, "rag_sources": []}

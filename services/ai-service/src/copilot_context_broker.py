@@ -21,6 +21,8 @@ QGROUP_INVITATIONS_PATH = os.path.join(SERVICES_ROOT, "document-service/data/qgr
 FORUM_POSTS_PATH = os.path.join(SERVICES_ROOT, "document-service/data/forum_posts.json")
 DOCS_DB_PATH = os.path.join(SERVICES_ROOT, "document-service/data/documents.db")
 EXAM_DB_PATH = os.path.join(SERVICES_ROOT, "exam-service/data/exam.db")
+ADMIN_DB_PATH = os.path.join(SERVICES_ROOT, "admin-service/data/admin.db")
+AUTH_DB_PATH = os.path.join(SERVICES_ROOT, "auth-service/data/auth.db")
 ADDRESS_MAP_PATH = os.path.abspath(os.path.join(SERVICES_ROOT, "..", "src/config/quantaUIAddressMap.json"))
 
 _QGROUP_INTENT_RE = re.compile(
@@ -712,19 +714,73 @@ def build_proactive_ui_context(
     return "\n\n".join(sections)
 
 
+def _get_system_feature_flags() -> Dict[str, Any]:
+    """Đọc trạng thái bật/tắt (bảo trì) của các phân hệ từ admin.db -> admin_configs."""
+    try:
+        rows = _broker_db_query(
+            ADMIN_DB_PATH,
+            "SELECT value FROM admin_configs WHERE key = 'system_master_config' LIMIT 1",
+        )
+        if rows and rows[0].get("value"):
+            raw = rows[0]["value"]
+            parsed = json.loads(raw) if isinstance(raw, str) else raw
+            if isinstance(parsed, dict):
+                flags = parsed.get("feature_flags")
+                return flags if isinstance(flags, dict) else {}
+    except Exception:
+        pass
+    return {}
+
+
 def validate_virtual_hands_call(
     action_type: str,
     target_name: str,
     payload: Dict[str, Any],
     user_message: str,
     ctx: Dict[str, Any],
+    target_screen: str = "",
 ) -> Optional[Dict[str, Any]]:
     """
     Chốt chặn an toàn 0-token trước khi phát lệnh Bàn tay ảo xuống trình duyệt:
+    - Chặn nếu phân hệ đích đang BẢO TRÌ (forum_enabled / qgroup_enabled / payments_enabled = False).
     - Chặn nhầm post_forum khi user yêu cầu chỉnh sửa bài cũ.
-    - Chặn hủy kết bạn bừa khi có >= 2 bạn bè trùng tên mà chưa chọn targetId/targetEmail cụ thể.
+    - Tiền kiểm tồn tại & điều kiện hợp lệ của đối tượng đích (unfriend, send_friend_request, Q-Group, Forum, Docs, Exam).
     """
     user_email = str(ctx.get("userEmail") or "").strip().lower()
+    user_role = str(ctx.get("userRole") or "").strip().lower()
+    t_screen = (target_screen or "").strip().lower()
+
+    # 0. Tiền kiểm trạng thái Bảo trì phân hệ (ưu tiên snapshot real-time từ Frontend, fallback admin.db)
+    if user_role != "admin":
+        ui_snap = ctx.get("uiSnapshot") if isinstance(ctx.get("uiSnapshot"), dict) else {}
+        snap_global = ui_snap.get("global") if isinstance(ui_snap, dict) and isinstance(ui_snap.get("global"), dict) else {}
+        flags = snap_global.get("featureFlags") if isinstance(snap_global.get("featureFlags"), dict) else _get_system_feature_flags()
+        is_forum_act = t_screen == "forum" or action_type in (
+            "post_forum", "edit_post", "delete_post", "like_comment_post", "share_post"
+        )
+        is_qgroup_act = t_screen == "qgroup" or action_type in (
+            "unfriend", "send_qgroup_message", "send_friend_request",
+            "respond_friend_request", "create_qgroup", "leave_group", "call_huddle"
+        )
+        is_payment_act = action_type in ("open_pricing",)
+        if is_forum_act and flags.get("forum_enabled") is False:
+            return {
+                "error": "MODULE_IN_MAINTENANCE",
+                "module": "forum",
+                "hint": "Phân hệ Diễn đàn Học thuật hiện đang BẢO TRÌ theo cấu hình Quản trị viên. BẮT BUỘC dừng thao tác và báo thẳng sự thật cho Thầy/Cô biết.",
+            }
+        if is_qgroup_act and flags.get("qgroup_enabled") is False:
+            return {
+                "error": "MODULE_IN_MAINTENANCE",
+                "module": "qgroup",
+                "hint": "Phân hệ Nhóm Q-Group hiện đang BẢO TRÌ theo cấu hình Quản trị viên. BẮT BUỘC dừng thao tác và báo thẳng sự thật cho Thầy/Cô biết.",
+            }
+        if is_payment_act and flags.get("payments_enabled") is False:
+            return {
+                "error": "MODULE_IN_MAINTENANCE",
+                "module": "payments",
+                "hint": "Phân hệ Thanh toán & Gói cước hiện đang BẢO TRÌ theo cấu hình Quản trị viên. Hãy báo thẳng cho Thầy/Cô biết.",
+            }
 
     if action_type == "post_forum" and _EDIT_INTENT_RE.search(user_message or ""):
         return {
@@ -903,11 +959,59 @@ def validate_virtual_hands_call(
             }
 
     if action_type == "send_friend_request":
-        if not (payload.get("targetEmail") or payload.get("targetName") or target_name):
+        req_email = str(payload.get("targetEmail") or "").strip().lower()
+        req_name = str(payload.get("targetName") or target_name or "").strip()
+        if not (req_email or req_name):
             return {
                 "error": "MISSING_FRIEND_TARGET",
                 "hint": "Thiếu email hoặc tên đồng nghiệp cần gửi lời mời kết bạn (`payload.targetEmail` hoặc `payload.targetName`).",
             }
+        if req_email and user_email and req_email == user_email:
+            return {
+                "error": "SELF_FRIEND_REQUEST",
+                "hint": "Không thể tự gửi lời mời kết bạn cho chính mình. Hãy báo thẳng cho Thầy/Cô.",
+            }
+        if user_email:
+            # 1. Kiểm tra đã là bạn bè chưa
+            q_match = req_email or req_name
+            already_friends = find_matching_friends(user_email, q_match)
+            exact_friend = next(
+                (
+                    f for f in already_friends
+                    if (req_email and f["email"].lower() == req_email)
+                    or (not req_email and _strip_accents(f["name"]) == _strip_accents(req_name))
+                ),
+                None,
+            )
+            if exact_friend:
+                return {
+                    "error": "ALREADY_FRIENDS",
+                    "friend": exact_friend,
+                    "hint": (
+                        f"Thầy/Cô ĐÃ KẾT BẠN với {exact_friend['name']} ({exact_friend['email']}) rồi (ID phòng: {exact_friend['id']}). "
+                        "Không cần gửi lời mời kết bạn nữa — hãy báo thẳng sự thật và hỏi có muốn nhắn tin luôn không."
+                    ),
+                }
+            # 2. Kiểm tra đã gửi / đang có lời mời chờ chưa
+            reqs_info = get_user_friend_and_group_requests(user_email, direction="all", include_processed=False)
+            for out_r in reqs_info.get("outgoingFriendRequests") or []:
+                if (req_email and out_r["recipientEmail"].lower() == req_email) or (
+                    req_name and _strip_accents(req_name) in _strip_accents(out_r["recipientName"])
+                ):
+                    return {
+                        "error": "FRIEND_REQUEST_ALREADY_SENT",
+                        "hint": f"Bạn đã gửi lời mời kết bạn tới {out_r['recipientName']} ({out_r['recipientEmail']}) trước đó rồi và đang chờ họ đồng ý.",
+                    }
+            for in_r in reqs_info.get("incomingFriendRequests") or []:
+                if req_email and in_r["senderEmail"].lower() == req_email:
+                    return {
+                        "error": "INCOMING_FRIEND_REQUEST_EXISTS",
+                        "requestId": in_r["id"],
+                        "hint": (
+                            f"{in_r['senderName']} ({in_r['senderEmail']}) ĐÃ gửi lời mời kết bạn cho bạn sẵn rồi (requestId={in_r['id']}). "
+                            "Hãy hỏi Thầy/Cô có muốn bấm CHẤP NHẬN ngay không (`respond_friend_request`)."
+                        ),
+                    }
 
     if action_type == "respond_friend_request":
         decision = str(payload.get("decision") or "").strip().lower()
@@ -958,7 +1062,6 @@ def validate_virtual_hands_call(
     if action_type in ("edit_post", "delete_post", "like_comment_post") and os.path.exists(FORUM_POSTS_PATH):
         all_posts = _read_json_list(FORUM_POSTS_PATH)
         p_id = str(payload.get("postId") or payload.get("targetId") or "").strip()
-        p_title = str(payload.get("postTitle") or payload.get("title") or target_name or "").strip()
         if p_id:
             found = next((p for p in all_posts if str(p.get("id") or "") == p_id), None)
             if not found:
@@ -969,20 +1072,11 @@ def validate_virtual_hands_call(
                 }
             if action_type in ("edit_post", "delete_post") and user_email:
                 author_email = str(found.get("authorEmail") or found.get("author_email") or "").strip().lower()
-                user_role = str(ctx.get("userRole") or "").strip().lower()
                 if author_email and author_email != user_email and user_role != "admin":
                     return {
                         "error": "FORUM_PERMISSION_DENIED",
                         "hint": f"Bài viết '{found.get('title') or p_id}' thuộc về tác giả khác ({author_email}), bạn không có quyền chỉnh sửa/xóa bài này. Hãy nói rõ sự thật cho Thầy/Cô.",
                     }
-        elif p_title and not re.search(r"^(?:vừa\s*đăng|mới\s*đăng|bài\s*này|bài\s*mới\s*nhất)$", p_title, re.IGNORECASE):
-            matched_posts = get_recent_forum_posts(limit=20, query=p_title)
-            if not matched_posts:
-                return {
-                    "error": "POST_NOT_FOUND",
-                    "targetQuery": p_title,
-                    "hint": f"Không tìm thấy bài viết nào trên Diễn đàn khớp '{p_title}'. Hãy gọi `list_forum_posts` để kiểm tra hoặc báo trung thực là không tìm thấy.",
-                }
 
     if action_type == "create_qgroup":
         g_name = str(payload.get("groupName") or payload.get("name") or target_name or "").strip()
@@ -1043,19 +1137,16 @@ def validate_virtual_hands_call(
                 "error": "MISSING_EXAM_TARGET",
                 "hint": "Thiếu `examId` hoặc `examTitle` khi xóa đề thi. Hãy gọi `list_saved_exams` trước để lấy đúng đề thi.",
             }
-        if b_act in ("view", "export", "delete") and (ex_id or ex_title) and os.path.exists(EXAM_DB_PATH):
+        if b_act in ("view", "export", "delete") and ex_id and os.path.exists(EXAM_DB_PATH):
             try:
-                if ex_id:
-                    ex_rows = _broker_db_query(EXAM_DB_PATH, "SELECT id, title FROM exams WHERE id = ? LIMIT 1", (ex_id,))
-                else:
-                    ex_rows = _broker_db_query(EXAM_DB_PATH, "SELECT id, title FROM exams WHERE LOWER(title) LIKE ? LIMIT 5", (f"%{ex_title.lower()}%",))
+                ex_rows = _broker_db_query(EXAM_DB_PATH, "SELECT id, title FROM exams WHERE id = ? LIMIT 1", (ex_id,))
                 if not ex_rows:
                     recent_ex = _broker_db_query(EXAM_DB_PATH, "SELECT id, title FROM exams ORDER BY created_at DESC LIMIT 5")
                     sample_ex = ", ".join(str(x.get("title") or x.get("id")) for x in recent_ex) or "chưa có đề thi nào được lưu"
                     return {
                         "error": "EXAM_NOT_FOUND",
-                        "targetQuery": ex_id or ex_title,
-                        "hint": f"Không tìm thấy đề thi nào khớp '{ex_id or ex_title}' trong Ngân hàng đề. Các đề hiện có: {sample_ex}. Hãy báo trung thực cho Thầy/Cô.",
+                        "targetQuery": ex_id,
+                        "hint": f"Không tìm thấy đề thi có ID '{ex_id}' trong Ngân hàng đề. Các đề hiện có: {sample_ex}. Hãy báo trung thực cho Thầy/Cô.",
                     }
             except Exception:
                 pass

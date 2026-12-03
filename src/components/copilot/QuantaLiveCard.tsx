@@ -142,7 +142,7 @@ export const QuantaWorkflowStepCard: React.FC<{ data: WorkflowLiveStepPayload | 
   const progressPercent = Math.min(100, Math.round((currentStepIndex / Math.max(1, totalSteps)) * 100));
 
   return (
-    <div className="my-3 rounded-2xl border border-cyan-200/80 bg-linear-to-br from-cyan-50/60 via-white to-sky-50/40 p-4 shadow-xs">
+    <div className="my-3 rounded-2xl border border-white/75 bg-white/55 p-4 shadow-[0_12px_32px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.85)] ring-1 ring-cyan-400/25 backdrop-blur-2xl backdrop-saturate-150">
       <div className="flex items-center justify-between pb-2 border-b border-cyan-100">
         <div className="flex items-center gap-2">
           <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-cyan-600 text-white shadow-xs">

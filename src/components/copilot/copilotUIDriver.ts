@@ -67,6 +67,7 @@ interface SingleActionContext {
   onNavigate?: (screen: ScreenId) => void;
   isVisual: boolean;
   isMultiStep: boolean;
+  isFirstStepInChain?: boolean;
   onProgress?: (label: string) => void;
   onError?: (err: string) => void;
 }
@@ -159,7 +160,14 @@ async function executeSingleVirtualHandAction(
     data.selector || data.targetName || payload.elementId || payload.label || payload.targetName || payload.selector || ''
   );
 
-  await dismissBlockingModalsIfNeeded(actionType, preResolvedTarget, targetScreen || activeScreen);
+  const shouldDismissModals =
+    ctx.isFirstStepInChain !== false ||
+    actionType === 'navigate' ||
+    Boolean(targetScreen && targetScreen !== activeScreen);
+
+  if (shouldDismissModals) {
+    await dismissBlockingModalsIfNeeded(actionType, preResolvedTarget, targetScreen || activeScreen);
+  }
 
   if (actionType === 'unfriend') {
     const extractedTarget = /(?:xóa kết bạn|hủy kết bạn|xóa kêt bạn|hủy kêt bạn|xóa bạn|hủy kb|xóa kb)\s+(?:với\s+|của\s+|cho\s+|cùng\s+)?(?:con\s+|thằng\s+|anh\s+|chị\s+|bạn\s+|em\s+|ông\s+|bà\s+)?([^\s.,;!?]+(?:\s+[^\s.,;!?]+)*)/i.exec(text)?.[1];
@@ -654,6 +662,7 @@ export async function executeVirtualHandActions({
           onNavigate,
           isVisual,
           isMultiStep: isMulti,
+          isFirstStepInChain: i === 0,
           onProgress: isMulti
             ? (msg) => {
                 outerSteps[i].label = msg;

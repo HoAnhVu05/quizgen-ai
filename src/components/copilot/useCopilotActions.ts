@@ -362,9 +362,36 @@ export function useCopilotActions({
           structuredActions: virtualHandsActs,
           chatHistory: messages,
           onNavigate,
-        }).finally(() => {
-          if (!isLightweightImmediate) isExecutingWorkflowRef.current = false;
-        });
+        })
+          .then((execOk) => {
+            if (execOk) {
+              const hasExamStartOnly =
+                virtualHandsActs.some((a) => (a?.data as any)?.actionType === 'exam_generation') &&
+                !virtualHandsActs.some((a) => (a?.data as any)?.actionType === 'wait_for');
+              const confirmBadge = hasExamStartOnly
+                ? `\n\n> **✓ Đã thực thi cấu hình & bấm kích hoạt Sinh đề trên giao diện Bước 2.**`
+                : `\n\n> **✓ Đã xác nhận hoàn tất trên giao diện thực tế** (${virtualHandsActs.length}/${virtualHandsActs.length} bước).`;
+              setMessages((prev) => {
+                const idx = [...prev].reverse().findIndex((m) => m.role === 'assistant');
+                if (idx < 0) return prev;
+                const realIdx = prev.length - 1 - idx;
+                const target = prev[realIdx];
+                if (
+                  !target ||
+                  target.content.includes('Đã xác nhận hoàn tất trên giao diện thực tế') ||
+                  target.content.includes('Đã thực thi cấu hình & bấm kích hoạt')
+                ) {
+                  return prev;
+                }
+                const next = [...prev];
+                next[realIdx] = { ...target, content: `${target.content}${confirmBadge}` };
+                return next;
+              });
+            }
+          })
+          .finally(() => {
+            if (!isLightweightImmediate) isExecutingWorkflowRef.current = false;
+          });
       } else {
         const navAct = actionsList.find((a) => a.type === 'navigate' && a.data?.targetScreen);
         if (navAct?.data?.targetScreen && !isExploratory) {
