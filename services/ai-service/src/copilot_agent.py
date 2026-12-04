@@ -523,11 +523,14 @@ def _generate_step_with_fallback(
         primary_model,
         "gemini-2.5-flash",
         "gemini-flash-latest",
-        "gemini-3.5-flash-lite",
         "gemini-3.8-flash",
+        "gemini-4-hydrogen",
+        "gemini-3.6-flash",
+        "gemini-3-flash-preview",
+        "gemini-3.5-flash-lite",
+        "gemini-3.1-flash-lite",
         "gemini-2.5-flash-lite",
         "gemini-flash-lite-latest",
-        "gemini-3-flash-preview",
     ]
     seen = set()
     unique_cands = [c for c in candidates if not (c in seen or seen.add(c))]
@@ -577,6 +580,7 @@ def _generate_step_with_fallback(
                         generator._rotate_key()
                         break
                     if any(x in err_l for x in ("500", "502", "503", "504", "timeout", "deadline", "unavailable")):
+                        _MODEL_COOLDOWN_UNTIL[(cand, key_idx)] = time.monotonic() + 30.0
                         generator._rotate_key()
                         break
                     if "404" in err_l or "not found" in err_l:

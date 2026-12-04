@@ -106,8 +106,12 @@ class QuestionGenerator:
             preferred_candidates = [
                 "gemini-2.5-flash",
                 "gemini-flash-latest",
-                "gemini-3.5-flash-lite",
                 "gemini-3.8-flash",
+                "gemini-4-hydrogen",
+                "gemini-3.6-flash",
+                "gemini-3-flash-preview",
+                "gemini-3.5-flash-lite",
+                "gemini-3.1-flash-lite",
                 "gemini-2.5-flash-lite",
                 "gemini-flash-lite-latest",
                 "gemini-2.5-pro"
@@ -150,11 +154,21 @@ class QuestionGenerator:
     def _resolve_candidate_models(self) -> List[str]:
         configured = self._get_configured_default_model() or self.model_name
         model_map: Dict[str, List[str]] = {
-            "gemini-2.5-flash": ["gemini-2.5-flash", "gemini-flash-latest", "gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-2.5-flash-lite"],
-            "gemini-2.5-pro": ["gemini-2.5-pro", "gemini-1.5-pro", "gemini-2.5-flash"],
-            "gemini-1.5-pro": ["gemini-2.5-pro", "gemini-1.5-pro", "gemini-2.5-flash"],
-            "claude-3-5-sonnet": ["gemini-2.5-pro", "gemini-2.5-flash"],
-            "local-ollama": ["gemini-2.5-flash-lite", "gemini-3.5-flash-lite", "gemini-2.5-flash"],
+            "gemini-2.5-flash": [
+                "gemini-2.5-flash",
+                "gemini-flash-latest",
+                "gemini-3.8-flash",
+                "gemini-4-hydrogen",
+                "gemini-3.6-flash",
+                "gemini-3-flash-preview",
+                "gemini-3.5-flash-lite",
+                "gemini-3.1-flash-lite",
+                "gemini-2.5-flash-lite",
+            ],
+            "gemini-2.5-pro": ["gemini-2.5-pro", "gemini-1.5-pro", "gemini-4-hydrogen", "gemini-2.5-flash"],
+            "gemini-1.5-pro": ["gemini-2.5-pro", "gemini-1.5-pro", "gemini-4-hydrogen", "gemini-2.5-flash"],
+            "claude-3-5-sonnet": ["gemini-4-hydrogen", "gemini-2.5-pro", "gemini-2.5-flash"],
+            "local-ollama": ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite", "gemini-2.5-flash"],
         }
         prioritized = model_map.get(configured, [configured])
         candidates = [
@@ -162,8 +176,12 @@ class QuestionGenerator:
             self.model_name,
             "gemini-2.5-flash",
             "gemini-flash-latest",
-            "gemini-3.5-flash-lite",
             "gemini-3.8-flash",
+            "gemini-4-hydrogen",
+            "gemini-3.6-flash",
+            "gemini-3-flash-preview",
+            "gemini-3.5-flash-lite",
+            "gemini-3.1-flash-lite",
             "gemini-2.5-flash-lite",
             "gemini-flash-lite-latest",
             "gemini-2.5-pro",

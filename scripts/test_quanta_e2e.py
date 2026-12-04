@@ -1994,7 +1994,14 @@ class TestQuantaCopilotE2E(unittest.TestCase):
 
             def generate_content(self, contents=None, request_options=None):
                 visited_pairs.append((self.model_name, fake_pool.current_key_idx))
-                if self.model_name in ("gemini-2.5-flash", "gemini-flash-latest"):
+                if self.model_name in (
+                    "gemini-2.5-flash",
+                    "gemini-flash-latest",
+                    "gemini-3.8-flash",
+                    "gemini-4-hydrogen",
+                    "gemini-3.6-flash",
+                    "gemini-3-flash-preview",
+                ):
                     raise RuntimeError("404 models/gemini-2.5-flash is no longer available to new users")
                 return SimpleNamespace(text="OK 3.5 lite")
 
