@@ -36,3 +36,19 @@ class AdminManagedUserDB(Base):
     password_hash = Column(String(255), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class AdminCopilotMessageDB(Base):
+    """Bảng lưu lịch sử hội thoại riêng của Quanta Admin AI trong admin.db (cô lập hoàn toàn khỏi Giảng viên)."""
+    __tablename__ = "admin_copilot_messages"
+
+    id = Column(String(64), primary_key=True, default=lambda: f"aqm-{uuid.uuid4().hex[:12]}")
+    admin_email = Column(String(255), nullable=False, index=True, default="quizgen.ai.team@gmail.com")
+    role = Column(String(20), nullable=False)  # 'user' | 'assistant'
+    content = Column(Text, nullable=False)
+    actions_json = Column(Text, nullable=True)
+    follow_ups_json = Column(Text, nullable=True)
+    recommended_tab = Column(String(64), nullable=True)
+    model = Column(String(80), nullable=True)
+    latency_ms = Column(Integer, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)

@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 
 from .database import engine, Base, SessionLocal
-from .models import AdminAuditLogDB, AdminConfigDB
+from .models import AdminAuditLogDB, AdminConfigDB, AdminCopilotMessageDB
 
 Base.metadata.create_all(bind=engine)
 

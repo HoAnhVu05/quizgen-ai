@@ -323,7 +323,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                 </thead>
                 <tbody className="divide-y divide-slate-100/90">
                   {(paymentData?.plans || []).map((p) => (
-                    <tr key={p.id} className="hover:bg-slate-50/70 transition-colors">
+                    <tr key={p.id} data-plan-code={p.code} className="hover:bg-slate-50/70 transition-colors">
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-2">
                           <span className="font-semibold text-slate-900">{p.name}</span>
@@ -477,7 +477,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                       return matchSearch && matchStatus;
                     })
                     .map((ord) => (
-                      <tr key={ord.id} className="hover:bg-slate-50/70 transition-colors">
+                      <tr key={ord.id} data-order-code={ord.order_code} data-order-id={ord.id} className="hover:bg-slate-50/70 transition-colors">
                         <td className="py-3 px-4 font-mono font-semibold text-slate-900">
                           #{ord.order_code}
                         </td>

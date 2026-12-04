@@ -7305,6 +7305,63 @@
       "selector": "[data-testid=\"admin-filter-refresh-btn\"]",
       "file": "src/components/admin/AdminGlobalFilterBar.tsx"
     },
+    "admin-quanta-fab-btn": {
+      "zone": "admin.portal",
+      "label": "Nút mở trợ lý Quanta Admin AI toàn quyền",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quanta-fab-btn\"]",
+      "file": "src/components/admin/copilot/AdminQuantaCopilot.tsx"
+    },
+    "admin-quanta-drawer": {
+      "zone": "admin.portal",
+      "label": "Cửa sổ điều khiển và hỏi đáp Quanta Admin AI",
+      "type": "container",
+      "selector": "[data-testid=\"admin-quanta-drawer\"]",
+      "file": "src/components/admin/copilot/AdminQuantaCopilot.tsx"
+    },
+    "admin-quanta-visual-toggle-btn": {
+      "zone": "admin.portal",
+      "label": "Nút bật hoặc tắt con trỏ bay Spotlight Quanta Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quanta-visual-toggle-btn\"]",
+      "file": "src/components/admin/copilot/AdminQuantaCopilot.tsx"
+    },
+    "admin-quanta-clear-btn": {
+      "zone": "admin.portal",
+      "label": "Nút xóa sạch lịch sử hội thoại Quanta Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quanta-clear-btn\"]",
+      "file": "src/components/admin/copilot/AdminQuantaCopilot.tsx"
+    },
+    "admin-quanta-resize-btn": {
+      "zone": "admin.portal",
+      "label": "Nút mở rộng hoặc thu nhỏ khung chat Quanta Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quanta-resize-btn\"]",
+      "file": "src/components/admin/copilot/AdminQuantaCopilot.tsx"
+    },
+    "admin-quanta-close-btn": {
+      "zone": "admin.portal",
+      "label": "Nút đóng cửa sổ Quanta Admin AI",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quanta-close-btn\"]",
+      "file": "src/components/admin/copilot/AdminQuantaCopilot.tsx"
+    },
+    "admin-quanta-chat-input": {
+      "zone": "admin.portal",
+      "label": "Ô nhập lệnh hoặc câu hỏi cho Quanta Admin AI",
+      "type": "textarea",
+      "selector": "[data-testid=\"admin-quanta-chat-input\"]",
+      "file": "src/components/admin/copilot/AdminQuantaCopilot.tsx",
+      "inputMode": "replace"
+    },
+    "admin-quanta-chat-send-btn": {
+      "zone": "admin.portal",
+      "label": "Nút gửi lệnh điều hành cho Quanta Admin AI",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quanta-chat-send-btn\"]",
+      "file": "src/components/admin/copilot/AdminQuantaCopilot.tsx"
+    },
     "admin-charts-metric-questions-btn": {
       "zone": "admin.portal",
       "label": "Xem biểu đồ xu hướng theo Câu hỏi",

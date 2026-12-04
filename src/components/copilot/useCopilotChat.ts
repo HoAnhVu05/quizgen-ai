@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import apiClient, { API_BASE } from '../../services/apiClient';
 import { ScreenId, UserProfile, Question } from '../../types';
-import { executeAdminQuantaActions } from '../../services/quantaAdminExecutor';
 import { QuantaAction } from '../QuantaMarkdownRenderer';
 import { ChatAttachment, ChatMessage, DEFAULT_WELCOME_MESSAGE } from './types';
 import {
@@ -426,63 +425,6 @@ export function useCopilotChat({
       const botMsgId = `bot-${Date.now()}`;
 
       try {
-        if (currentScreen === 'admin_portal' && currentUser?.role === 'admin') {
-          setStreamStatus('Quanta Admin AI đang phân tích & chuẩn bị thao tác...');
-          const adminRes = await apiClient.fetch(`${API_BASE}/admin/analytics/ai-chat`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              question: text,
-              range: '30d',
-              department: 'all',
-              history: messages.slice(-6).map((m) => ({ role: m.role, content: m.content })),
-            }),
-            signal: controller.signal,
-          });
-
-          if (adminRes.status === 404) {
-            setMessages((prev) => [
-              ...prev,
-              {
-                id: botMsgId,
-                role: 'assistant',
-                content:
-                  'Endpoint `/admin/analytics/ai-chat` chưa nạp trong `admin-service` đang chạy. Vui lòng khởi động lại `start_backend.py` để kích hoạt Bàn tay ảo Quanta Admin AI.',
-                timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-              },
-            ]);
-            return;
-          }
-
-          if (!adminRes.ok) {
-            throw new Error(`HTTP ${adminRes.status}`);
-          }
-
-          const adminData = await adminRes.json();
-          const adminActions = Array.isArray(adminData?.actions) ? adminData.actions : [];
-          const replyContent = String(adminData?.answer || 'Đã tiếp nhận yêu cầu điều hành Admin.');
-          const followUps: string[] = Array.isArray(adminData?.followUps) ? adminData.followUps : [];
-
-          setMessages((prev) => [
-            ...prev,
-            {
-              id: botMsgId,
-              role: 'assistant',
-              content: replyContent,
-              ragSources: [],
-              timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-              suggestedActions: followUps,
-            },
-          ]);
-
-          const autoExec = adminActions.filter((a: any) => a?.autoExecute !== false);
-          if (autoExec.length > 0) {
-            await executeAdminQuantaActions(autoExec, { onShowToast });
-          }
-          onAfterReply(text, replyContent, []);
-          return;
-        }
-
         const requestBody = buildCopilotRequestBody({
           text,
           messages,

@@ -59,6 +59,7 @@ import { useTheme } from '../context/ThemeContext';
 import { SYSTEM_THEMES, SystemThemeId } from '../types/theme';
 import { ThemeCornerSticker, ThemeLogoBadge } from './ThemeStickers';
 import { useQuantaAction } from '../hooks/useQuantaAction';
+import { AdminQuantaCopilot } from './admin/copilot/AdminQuantaCopilot';
 
 interface AdminPortalScreenProps {
   currentUser: UserProfile | null;
@@ -2261,6 +2262,15 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
         onClose={() => setShowQuickThemeModal(false)}
         currentUserEmail={currentUser?.email}
       />
+
+      {/* ── QUANTA ADMIN AI COPILOT & BÀN TAY ẢO TỰ TRỎ (CÔ LẬP 100% KHỎI GIẢNG VIÊN) ── */}
+      {!isSecretCommandCenterOpen && (
+        <AdminQuantaCopilot
+          currentUser={currentUser}
+          activeTab={activeTab}
+          onShowToast={onShowToast}
+        />
+      )}
     </div>
   );
 };

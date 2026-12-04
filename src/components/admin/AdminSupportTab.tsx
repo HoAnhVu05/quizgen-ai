@@ -239,6 +239,17 @@ export const AdminSupportTab: React.FC<AdminSupportTabProps> = ({
     return () => clearInterval(interval);
   }, [adminSelectedTicket?.id]);
 
+  useEffect(() => {
+    const onReload = () => {
+      void fetchAdminSupportData(true);
+      if (adminSelectedTicketIdRef.current) {
+        void fetchAdminTicketDetail(adminSelectedTicketIdRef.current);
+      }
+    };
+    window.addEventListener('admin:reload-charts', onReload);
+    return () => window.removeEventListener('admin:reload-charts', onReload);
+  }, []);
+
   const filteredTickets = adminSupportTickets.filter((t) => {
     const matchSearch =
       !adminSupportSearch.trim() ||
@@ -482,6 +493,8 @@ export const AdminSupportTab: React.FC<AdminSupportTabProps> = ({
                   <button
                     key={t.id}
                     type="button"
+                    data-ticket-id={t.id}
+                    data-ticket-code={t.ticket_code || t.id.slice(0, 8)}
                     onClick={() => handleAdminSelectTicket(t)}
                     className={`w-full text-left px-4 py-3 transition-colors cursor-pointer border-l-[3px] ${
                       isSelected

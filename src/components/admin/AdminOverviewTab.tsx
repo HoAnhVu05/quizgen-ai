@@ -719,6 +719,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
                 return (
                   <div
                     key={s.port}
+                    data-service-port={s.port}
                     className={`p-3.5 sm:p-4 rounded-2xl border transition-all duration-200 shadow-2xs hover:shadow-xs flex flex-col justify-between hover:-translate-y-0.5 ${
                       !isHealthy && !isChecking
                         ? 'bg-rose-50/40 border-rose-200 hover:border-rose-300 hover:bg-white'

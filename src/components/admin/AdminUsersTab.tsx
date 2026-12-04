@@ -632,6 +632,8 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                       return (
                         <tr
                           key={u.id || u.email}
+                          data-user-id={u.id}
+                          data-user-email={u.email.toLowerCase()}
                           className={`group transition-colors ${
                             isSelected
                               ? 'bg-teal-50/40'

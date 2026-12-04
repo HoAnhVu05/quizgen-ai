@@ -24,6 +24,7 @@ from .routers import (
     power_controls as power_router,
     system_config as system_config_router,
     token_management as token_mgmt_router,
+    admin_quanta_agent as quanta_admin_router,
 )
 
 app = FastAPI(
@@ -160,3 +161,4 @@ app.include_router(analytics_router.router)
 app.include_router(power_router.router)
 app.include_router(system_config_router.router)
 app.include_router(token_mgmt_router.router)
+app.include_router(quanta_admin_router.router)
