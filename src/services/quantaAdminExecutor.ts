@@ -377,23 +377,31 @@ async function runResolveTicketWorkflow(data: any, callbacks?: AdminExecCallback
   const replyText = String(p.replyMessage || p.reply || p.message || p.content || '').trim();
   const requestedStatus = p.status ? String(p.status).toUpperCase() : '';
   const targetStatus = requestedStatus || (!replyText ? 'RESOLVED' : tk.status === 'OPEN' ? 'IN_PROGRESS' : '');
+  const needsReopenBeforeReply = Boolean(replyText && ['CLOSED', 'CANCELLED'].includes(String(tk.status || '').toUpperCase()));
   const shortCode = `#${tk.ticket_code || String(tk.id || '').slice(0, 8)}`;
-  const title = `Bàn tay ảo Admin: ${replyText ? 'Trả lời' : 'Xử lý'} phiếu ${shortCode}`;
+  const title = `Kế hoạch A–Z: Xử lý phiếu ${shortCode}`;
 
   const steps: WorkflowLiveStep[] = visual
     ? [
         { index: 1, label: 'Mở tab Hỗ trợ Kỹ thuật (Helpdesk)', status: 'running' },
-        { index: 2, label: `Chọn phiếu ${shortCode} (${tk.user_email || ''})`, status: 'pending' },
-        ...(replyText ? [{ index: 3, label: 'Nhập nội dung phản hồi & bấm Gửi', status: 'pending' as const }] : []),
+        { index: 2, label: `Chọn & đọc hồ sơ phiếu ${shortCode} (${tk.user_email || ''})`, status: 'pending' },
+        ...(replyText ? [{ index: 3, label: 'Nhập nội dung phản hồi vai trò Admin & bấm Gửi', status: 'pending' as const }] : []),
         ...(targetStatus && targetStatus !== tk.status
-          ? [{ index: replyText ? 4 : 3, label: `Cập nhật trạng thái -> ${targetStatus}`, status: 'pending' as const }]
+          ? [{ index: replyText ? 4 : 3, label: `Đổi trạng thái phiếu -> ${targetStatus} & lưu`, status: 'pending' as const }]
           : []),
       ]
-    : [{ index: 1, label: `${replyText ? 'Gửi phản hồi' : 'Cập nhật'} phiếu ${shortCode}`, status: 'running' }];
+    : [{ index: 1, label: `${replyText ? 'Gửi phản hồi & xử lý' : 'Cập nhật'} phiếu ${shortCode}`, status: 'running' }];
 
   emitWorkflowProgress(title, steps);
 
   if (!visual) {
+    if (needsReopenBeforeReply) {
+      await apiClient.fetch(`${API_BASE}/support/tickets/${tk.id}/status`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({ status: 'IN_PROGRESS', note: `Mở lại tạm thời để Admin Quanta phản hồi` }),
+      });
+    }
     if (replyText) {
       const mRes = await apiClient.fetch(`${API_BASE}/support/tickets/${tk.id}/messages`, {
         method: 'POST',
@@ -412,7 +420,7 @@ async function runResolveTicketWorkflow(data: any, callbacks?: AdminExecCallback
         return false;
       }
     }
-    if (targetStatus && targetStatus !== tk.status) {
+    if (targetStatus && (targetStatus !== tk.status || needsReopenBeforeReply)) {
       const sRes = await apiClient.fetch(`${API_BASE}/support/tickets/${tk.id}/status`, {
         method: 'PATCH',
         headers,
@@ -432,6 +440,13 @@ async function runResolveTicketWorkflow(data: any, callbacks?: AdminExecCallback
   }
 
   // Chế độ Bàn tay ảo trực quan trên DOM Helpdesk thật
+  if (needsReopenBeforeReply) {
+    await apiClient.fetch(`${API_BASE}/support/tickets/${tk.id}/status`, {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({ status: 'IN_PROGRESS', note: `Mở lại tạm thời để Admin Quanta phản hồi` }),
+    });
+  }
   await switchAdminTabAndWait('support');
   steps[0].status = 'done';
   steps[1].status = 'running';
@@ -456,7 +471,7 @@ async function runResolveTicketWorkflow(data: any, callbacks?: AdminExecCallback
     return false;
   }
   await QuantaDOMOperator.click(ticketBtn);
-  await delay(350);
+  await delay(380);
 
   let nextIdx = 2;
   steps[1].status = 'done';
@@ -486,6 +501,11 @@ async function runResolveTicketWorkflow(data: any, callbacks?: AdminExecCallback
       return false;
     }
     await QuantaDOMOperator.click(sendBtn);
+    // Chờ AdminSupportTab hoàn tất POST /messages và xóa ô nhập + cập nhật fetchAdminTicketDetail trước khi đổi status
+    const tWaitStart = Date.now();
+    while (replyInput.value.trim() !== '' && Date.now() - tWaitStart < 3500) {
+      await delay(120);
+    }
     await delay(350);
     steps[nextIdx].status = 'done';
     nextIdx += 1;
@@ -495,7 +515,7 @@ async function runResolveTicketWorkflow(data: any, callbacks?: AdminExecCallback
     }
   }
 
-  if (targetStatus && targetStatus !== tk.status && steps[nextIdx]) {
+  if (targetStatus && (targetStatus !== tk.status || needsReopenBeforeReply) && steps[nextIdx]) {
     const statusSel = await QuantaDOMOperator.waitForElement('[data-testid="admin-support-status-select"]', {
       timeoutMs: 2500,
       preferModal: false,
@@ -505,7 +525,7 @@ async function runResolveTicketWorkflow(data: any, callbacks?: AdminExecCallback
       const nativeSetter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set;
       nativeSetter?.call(statusSel, targetStatus);
       statusSel.dispatchEvent(new Event('change', { bubbles: true }));
-      await delay(180);
+      await delay(220);
 
       const saveBtn = await QuantaDOMOperator.waitForElement('[data-testid="admin-support-save-status-btn"]', {
         timeoutMs: 2000,
@@ -513,7 +533,7 @@ async function runResolveTicketWorkflow(data: any, callbacks?: AdminExecCallback
       });
       if (saveBtn && !(saveBtn as HTMLButtonElement).disabled) {
         await QuantaDOMOperator.click(saveBtn);
-        await delay(250);
+        await delay(300);
       }
     }
     steps[nextIdx].status = 'done';

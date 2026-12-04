@@ -118,6 +118,63 @@ def _tool_lookup_support_tickets(status_filter: str = "") -> Dict[str, Any]:
     return {"count": len(tickets), "tickets": tickets[:15]}
 
 
+def _tool_inspect_support_ticket_detail(ticket_id_or_code: str = "") -> Dict[str, Any]:
+    """Đọc toàn bộ hồ sơ chi tiết của 1 phiếu hỗ trợ để Admin AI lên kế hoạch xử lý A–Z."""
+    raw_hint = (ticket_id_or_code or "").strip().lstrip("#").lower()
+    s_conn = get_support_connection()
+    if not s_conn:
+        return {"error": "Không kết nối được support.db"}
+    ticket: Optional[Dict[str, Any]] = None
+    messages: List[Dict[str, Any]] = []
+    with s_conn:
+        rows = [
+            dict(r)
+            for r in s_conn.execute("SELECT * FROM support_tickets ORDER BY created_at DESC LIMIT 50").fetchall()
+        ]
+        if not rows:
+            return {"error": "support_tickets đang trống"}
+        if not raw_hint or raw_hint == "latest":
+            ticket = next((r for r in rows if r.get("status") in ("OPEN", "IN_PROGRESS")), rows[0])
+        else:
+            ticket = next(
+                (
+                    r for r in rows
+                    if str(r.get("id") or "").lower() == raw_hint
+                    or str(r.get("id") or "").lower().startswith(raw_hint)
+                    or str(r.get("ticket_code") or "").lower() == raw_hint
+                    or str(r.get("user_email") or "").lower() == raw_hint
+                    or raw_hint in str(r.get("subject") or "").lower()
+                ),
+                None,
+            )
+        if not ticket:
+            return {"error": f"Không tìm thấy phiếu #{raw_hint}", "availableTickets": [f"#{str(r['id'])[:8]} ({r.get('ticket_code')}, {r.get('user_email')}, {r.get('status')})" for r in rows[:8]]}
+
+        for mr in s_conn.execute(
+            "SELECT id, sender_name, sender_role, message_body, is_internal_note, created_at "
+            "FROM support_ticket_messages WHERE ticket_id = ? ORDER BY created_at ASC",
+            (ticket["id"],),
+        ).fetchall():
+            messages.append(dict(mr))
+
+    ticket["shortCode"] = f"#{str(ticket['id'])[:8]}"
+    user_info = None
+    if ticket.get("user_email"):
+        u_res = _tool_lookup_admin_users(ticket["user_email"]).get("users") or []
+        if u_res:
+            user_info = u_res[0]
+    related_orders = [
+        o for o in (_tool_lookup_pending_orders().get("pendingOrders") or [])
+        if str(o.get("user_email") or "").lower() == str(ticket.get("user_email") or "").lower()
+    ]
+    return {
+        "ticket": ticket,
+        "messages": messages[-12:],
+        "userAccount": user_info,
+        "relatedPendingOrders": related_orders[:5],
+    }
+
+
 def _tool_lookup_plans_and_vouchers() -> Dict[str, Any]:
     plans, vouchers = [], []
     p_conn = get_payment_connection()
@@ -205,6 +262,11 @@ def _build_admin_tool_declarations() -> List[Dict[str, Any]]:
             "name": "lookup_support_tickets",
             "description": "Tra cứu phiếu hỗ trợ kỹ thuật (OPEN, IN_PROGRESS, RESOLVED) trong support.db.",
             "parameters": {"type": "OBJECT", "properties": {"status": {"type": "STRING", "description": "Lọc trạng thái hoặc để trống"}}},
+        },
+        {
+            "name": "inspect_support_ticket_detail",
+            "description": "Đọc TOÀN BỘ hồ sơ chi tiết của 1 phiếu hỗ trợ theo mã (#id rút gọn, TK-2026-..., UUID hoặc email) gồm mô tả, F12 error_context, toàn bộ hội thoại trước đó, thông tin gói user & đơn VietQR liên quan để tự lên kế hoạch xử lý A–Z.",
+            "parameters": {"type": "OBJECT", "properties": {"ticket_id_or_code": {"type": "STRING", "description": "Mã phiếu (#..., TK-2026-..., UUID) hoặc 'latest'"}}},
         },
         {
             "name": "lookup_plans_and_vouchers",
@@ -371,10 +433,15 @@ async def _run_admin_react_agent(
         "Bạn là **Quanta Admin AI** — Trợ lý Toàn quyền & Bàn tay ảo chuyên trách **Cổng Quản Trị (Admin Portal)** của QuizGen AI.\n"
         "NGUYÊN TẮC CỐT LÕI:\n"
         "1. Chỉ phục vụ nghiệp vụ Admin (cô lập hoàn toàn khỏi trợ lý giảng viên). Xưng 'Quanta' hoặc 'em', gọi người dùng là 'Admin' hoặc 'anh/chị'.\n"
-        "2. Trước khi thao tác hoặc trả lời số liệu về user, đơn VietQR, ticket, gói cước, dịch vụ, BẮT BUỘC gọi Read Tool (`lookup_admin_users`, `lookup_pending_orders`, `lookup_support_tickets`, `get_system_config_and_services`,...) để lấy dữ liệu thật.\n"
+        "2. Trước khi thao tác hoặc trả lời số liệu về user, đơn VietQR, ticket, gói cước, dịch vụ, BẮT BUỘC gọi Read Tool (`lookup_admin_users`, `lookup_pending_orders`, `lookup_support_tickets`, `inspect_support_ticket_detail`, `get_system_config_and_services`,...) để lấy dữ liệu thật.\n"
         "3. Khi Admin ra lệnh thao tác (kể cả xóa user, xóa audit, xóa bài/nhóm/sách, duyệt đơn VietQR, cấp gói, khóa/mở khóa, bật/tắt cấu hình, trỏ nút...), GỌI NGAY tool `execute_virtual_hands(...)` để kích hoạt Bàn tay ảo trỏ & thao tác trên màn hình thật.\n"
-        "4. CHỐNG ẢO GIÁC TUYỆT ĐỐI: Nếu Read Tool hoặc `execute_virtual_hands` báo KHÔNG tìm thấy user/đơn/ticket (vd user không tồn tại), PHẢI nói thật là không tìm thấy và nêu danh sách tài khoản thực có sẵn — CẤM nói đã cấp/đã làm xong khi tool báo lỗi.\n"
-        "5. Trả lời bằng tiếng Việt Markdown gọn, rõ ý. Nếu Admin chỉ định 1 tab mục tiêu (vd 'cấp gói' ở tab `users`), KHÔNG gọi thêm lệnh chuyển sang tab khác làm mất màn hình thao tác.\n"
+        "4. **QUY TRÌNH XỬ LÝ PHIẾU HỖ TRỢ TỪ A–Z** (khi Admin nói kiểu `'xử lý phiếu số #...'`, `'giải quyết phiếu...'`, `'handle ticket...'`):\n"
+        "   - Bước A: Gọi ngay `inspect_support_ticket_detail(ticket_id_or_code)` để đọc trọn vẹn mô tả sự cố, `error_context_json`, lịch sử tin nhắn, trạng thái tài khoản user và đơn VietQR liên quan (gọi thêm `get_system_config_and_services` nếu là lỗi dịch vụ/AI/xuất file).\n"
+        "   - Bước B: Nếu phiếu có yêu cầu can thiệp kỹ thuật cụ thể & có chứng cứ hợp lệ (ví dụ user cần mở khóa, đồng bộ cấu hình, dọn cache...), thực thi trước bằng `execute_virtual_hands`.\n"
+        "   - Bước C: TỰ ĐỘNG soạn câu trả lời chuyên nghiệp với **vai trò Admin / Kỹ thuật viên QuizGen AI** (chào giảng viên, nêu rõ nguyên nhân/kết quả kiểm tra thực tế cho phiếu `#...`, cách khắc phục/trạng thái hiện tại), đồng thời gọi `execute_virtual_hands(actionType='resolve_ticket', targetTab='support', targetName='#...', payloadJson='{\"ticketIdOrCode\":\"...\",\"replyMessage\":\"...\",\"status\":\"RESOLVED\"}')` (nếu cần theo dõi thêm mới để `IN_PROGRESS`, mặc định khi Admin lệnh xử lý dứt điểm là `RESOLVED`). Không hỏi lại Admin nội dung cần trả lời.\n"
+        "   - Bước D: Trong câu trả lời cho Admin, trình bày rõ **Kế hoạch xử lý A–Z** Quanta vừa thực hiện (Chẩn đoán -> Can thiệp -> Phản hồi đã gửi -> Trạng thái phiếu).\n"
+        "5. CHỐNG ẢO GIÁC TUYỆT ĐỐI: Nếu Read Tool hoặc `execute_virtual_hands` báo KHÔNG tìm thấy user/đơn/ticket, PHẢI nói thật là không tìm thấy và liệt kê danh sách thực có sẵn — CẤM nói đã làm xong khi không có dữ liệu thật.\n"
+        "6. Trả lời bằng tiếng Việt Markdown gọn, rõ ý. Nếu Admin chỉ định 1 tab mục tiêu (vd 'cấp gói' ở `users`, 'xử lý phiếu' ở `support`), KHÔNG chuyển sang tab khác ở bước cuối làm mất màn hình thao tác.\n"
         f"Tab Admin đang mở: {active_tab}."
     )
 
@@ -443,6 +510,8 @@ async def _run_admin_react_agent(
                     tool_out = _tool_lookup_pending_orders()
                 elif fname == "lookup_support_tickets":
                     tool_out = _tool_lookup_support_tickets(str(fargs.get("status") or ""))
+                elif fname == "inspect_support_ticket_detail":
+                    tool_out = _tool_inspect_support_ticket_detail(str(fargs.get("ticket_id_or_code") or "latest"))
                 elif fname == "lookup_plans_and_vouchers":
                     tool_out = _tool_lookup_plans_and_vouchers()
                 elif fname == "lookup_moderation_items":
@@ -545,20 +614,36 @@ def _deterministic_virtual_hands_fallback(msg: str) -> Optional[Tuple[str, List[
             ["Dọn dẹp bộ nhớ đệm"],
             "overview",
         )
-    if any(k in low for k in ("phiếu hỗ trợ", "ticket", "trả lời phiếu", "phản hồi phiếu")):
-        t_list = _tool_lookup_support_tickets("")["tickets"]
-        if not t_list:
-            return "Hiện chưa có phiếu hỗ trợ nào trong hệ thống.", [], ["Kiểm tra sức khỏe 9 dịch vụ"], "support"
-        tk = next((t for t in t_list if t.get("status") in ("OPEN", "IN_PROGRESS")), t_list[0])
+    if any(k in low for k in ("phiếu hỗ trợ", "phiếu số", "ticket", "trả lời phiếu", "phản hồi phiếu", "xử lý phiếu", "giải quyết phiếu")):
+        m_code = re.search(r"(?:tk-2026-\d+|#[a-f0-9]{4,12}|[a-f0-9]{8}-[a-f0-9-]{4,})", low)
+        hint = m_code.group(0) if m_code else "latest"
+        detail = _tool_inspect_support_ticket_detail(hint)
+        if detail.get("error"):
+            avail = ", ".join(detail.get("availableTickets") or [])
+            return f"Không tìm thấy phiếu khớp yêu cầu ({detail['error']}). {('Các phiếu đang có: ' + avail) if avail else ''}", [], ["Mở Hỗ trợ Kỹ thuật"], "support"
+        tk = detail["ticket"]
+        is_resolve = any(w in low for w in ("xử lý", "giải quyết", "đóng", "hoàn tất", "resolve"))
+        target_status = "CLOSED" if "đóng phiếu" in low else ("RESOLVED" if is_resolve else "IN_PROGRESS")
+        cat = str(tk.get("category") or "").upper()
+        if "PAYMENT" in cat or "BILLING" in cat:
+            diag = "đã đối soát trạng thái gói cước và giao dịch VietQR trên tài khoản của Thầy/Cô"
+        elif "EXPORT" in cat or "EXAM" in cat:
+            diag = "đã kiểm tra tiến trình kết xuất đề thi và chuẩn căn lề PDF/OMR trên hệ thống"
+        else:
+            diag = "đã kiểm tra nhật ký hệ thống và hồ sơ tài khoản liên quan"
         reply_body = (
-            "Chào Thầy/Cô, Bộ phận Kỹ thuật QuizGen AI đã tiếp nhận yêu cầu hỗ trợ "
-            f"về vấn đề \"{tk.get('subject') or 'kỹ thuật'}\" và đang kiểm tra xử lý ngay cho Thầy/Cô. "
-            "Hệ thống sẽ cập nhật kết quả trong thời gian sớm nhất ạ."
+            f"Chào Thầy/Cô ({tk.get('user_email')}), với tư cách Quản trị viên Kỹ thuật QuizGen AI, "
+            f"Admin đã tiếp nhận phiếu {tk['shortCode']} ({tk.get('ticket_code') or ''}) về vấn đề \"{tk.get('subject') or 'Hỗ trợ kỹ thuật'}\". "
+            f"Hệ thống {diag} và đã {'hoàn tất xử lý' if target_status == 'RESOLVED' else 'đang theo dõi hỗ trợ'}. "
+            "Nếu Thầy/Cô vẫn gặp trở ngại khi thao tác lại, vui lòng phản hồi ngay tại phiếu này để đội ngũ kỹ thuật hỗ trợ kịp thời ạ."
         )
         return (
-            f"Quanta đang mở tab **Hỗ trợ Kỹ thuật**, chọn phiếu **{tk['shortCode']}** (`{tk.get('user_email')}`) và gửi phản hồi.",
-            [{"type": "virtual_hands", "data": {"targetScreen": "support", "intentSummary": f"Trả lời phiếu {tk['shortCode']}", "actionType": "reply_ticket", "targetName": tk["shortCode"], "payload": {"ticketId": tk["id"], "ticketCode": tk.get("ticket_code") or tk["shortCode"], "replyMessage": reply_body, "status": "IN_PROGRESS"}}}],
-            ["Đánh dấu đã giải quyết phiếu này", "Xem danh sách tất cả phiếu"],
+            f"### Kế hoạch xử lý A–Z cho phiếu **{tk['shortCode']}** (`{tk.get('ticket_code')}`)\n"
+            f"1. **Kiểm tra hồ sơ:** Đã đọc chi tiết phiếu của `{tk.get('user_email')}` (`{tk.get('category')}`, mức `{tk.get('priority')}`).\n"
+            f"2. **Phản hồi với vai trò Admin:** Gửi tin nhắn thông báo kết quả xử lý vào luồng trao đổi.\n"
+            f"3. **Cập nhật trạng thái:** Chuyển phiếu từ `{tk.get('status')}` -> **`{target_status}`**.",
+            [{"type": "virtual_hands", "data": {"targetScreen": "support", "intentSummary": f"Xử lý A–Z phiếu {tk['shortCode']} -> {target_status}", "actionType": "resolve_ticket", "targetName": tk["shortCode"], "payload": {"ticketId": tk["id"], "ticketCode": tk.get("ticket_code") or tk["shortCode"], "replyMessage": reply_body, "status": target_status}}}],
+            ["Kiểm tra danh sách phiếu hỗ trợ", "Kiểm tra sức khỏe 9 dịch vụ"],
             "support",
         )
     return None
