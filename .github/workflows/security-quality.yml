@@ -1,0 +1,208 @@
+name: Security & Code Quality Scan (SonarQube + Trivy + Bandit + ZAP)
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+  pull_request:
+    branches:
+      - main
+      - develop
+  schedule:
+    - cron: "0 2 * * 1" # Weekly Monday 09:00 GMT+7 (when Azure VM is awake)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+  actions: read
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1. Trivy: Dependencies, Hardcoded Secrets & Docker/IaC Misconfigurations
+  # ---------------------------------------------------------------------------
+  trivy-fs-scan:
+    name: Trivy FS (Vuln, Secret, Misconfig)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run Trivy FS scan (Human summary)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          scanners: 'vuln,secret,misconfig'
+          format: 'table'
+          output: 'trivy-report.txt'
+          severity: 'MEDIUM,HIGH,CRITICAL'
+          ignore-unfixed: true
+          skip-dirs: 'node_modules,dist,.git'
+          exit-code: '0'
+
+      - name: Run Trivy FS scan (SARIF)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          scanners: 'vuln,secret,misconfig'
+          format: 'sarif'
+          output: 'trivy-results.sarif'
+          severity: 'MEDIUM,HIGH,CRITICAL'
+          ignore-unfixed: true
+          skip-dirs: 'node_modules,dist,.git'
+          exit-code: '0'
+
+      - name: Publish Trivy Summary
+        if: always()
+        run: |
+          echo "## Trivy Scan (MEDIUM / HIGH / CRITICAL)" >> "$GITHUB_STEP_SUMMARY"
+          echo '```text' >> "$GITHUB_STEP_SUMMARY"
+          head -n 220 trivy-report.txt >> "$GITHUB_STEP_SUMMARY" || true
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Trivy SARIF to GitHub Security
+        uses: github/codeql-action/upload-sarif@v4
+        if: always()
+        continue-on-error: true
+        with:
+          sarif_file: 'trivy-results.sarif'
+
+      - name: Upload Trivy Report Artifact
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: trivy-security-report
+          path: |
+            trivy-report.txt
+            trivy-results.sarif
+
+  # ---------------------------------------------------------------------------
+  # 2. Bandit Python SAST & npm audit
+  # ---------------------------------------------------------------------------
+  sast-and-deps:
+    name: Python SAST (Bandit) & npm audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run Bandit Python SAST
+        run: |
+          pip install -q bandit
+          bandit -r api-gateway/src shared services -ll -f txt -o bandit-report.txt || true
+          echo "## Python SAST (Bandit — Medium & High)" >> "$GITHUB_STEP_SUMMARY"
+          echo '```text' >> "$GITHUB_STEP_SUMMARY"
+          cat bandit-report.txt >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Run npm audit (Production dependencies)
+        run: |
+          echo "## Frontend npm audit (--omit=dev)" >> "$GITHUB_STEP_SUMMARY"
+          echo '```text' >> "$GITHUB_STEP_SUMMARY"
+          npm audit --omit=dev >> "$GITHUB_STEP_SUMMARY" || true
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Bandit Report Artifact
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bandit-sast-report
+          path: bandit-report.txt
+
+  # ---------------------------------------------------------------------------
+  # 3. OWASP ZAP Passive Baseline DAST Scan (runs when production is online)
+  # ---------------------------------------------------------------------------
+  owasp-zap-dast:
+    name: OWASP ZAP Live Web DAST
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check production availability
+        id: check-live
+        run: |
+          if curl -fsS --max-time 8 https://api-quizgenai.hoanhvu.id.vn/health >/dev/null 2>&1; then
+            echo "online=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "online=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Azure VM appears offline (scheduled sleep 21:00-07:00 GMT+7). Skipping live ZAP scan."
+          fi
+
+      - name: Inspect live HTTP Security Headers
+        if: steps.check-live.outputs.online == 'true'
+        run: |
+          echo "## Live HTTP Headers Check" >> "$GITHUB_STEP_SUMMARY"
+          echo '### Frontend (`quizgenai.hoanhvu.id.vn`)' >> "$GITHUB_STEP_SUMMARY"
+          echo '```text' >> "$GITHUB_STEP_SUMMARY"
+          curl -sI https://quizgenai.hoanhvu.id.vn/ >> "$GITHUB_STEP_SUMMARY" || true
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          echo '### API Gateway (`api-quizgenai.hoanhvu.id.vn/health`)' >> "$GITHUB_STEP_SUMMARY"
+          echo '```text' >> "$GITHUB_STEP_SUMMARY"
+          curl -sI https://api-quizgenai.hoanhvu.id.vn/health >> "$GITHUB_STEP_SUMMARY" || true
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: OWASP ZAP Baseline Scan (Frontend)
+        if: steps.check-live.outputs.online == 'true'
+        uses: zaproxy/action-baseline@v0.15.0
+        with:
+          target: 'https://quizgenai.hoanhvu.id.vn'
+          fail_action: false
+          allow_issue_writing: false
+          cmd_options: '-m 2 -a'
+          artifact_name: 'zap-frontend-report'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish ZAP Markdown Summary
+        if: steps.check-live.outputs.online == 'true'
+        run: |
+          if [ -f report_md.md ]; then
+            echo "## OWASP ZAP Baseline DAST Report" >> "$GITHUB_STEP_SUMMARY"
+            cat report_md.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  # ---------------------------------------------------------------------------
+  # 4. SonarQube Cloud SAST (runs automatically once SONAR_TOKEN is configured)
+  # ---------------------------------------------------------------------------
+  sonarqube-cloud:
+    name: SonarQube Cloud Analysis
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check SONAR_TOKEN secret
+        id: check-sonar
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          if [ -n "$SONAR_TOKEN" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::SONAR_TOKEN is not set yet. Link HoAnhVu05/quizgen-ai at https://sonarcloud.io (either use Automatic Analysis there, or add SONAR_TOKEN secret for CI analysis)."
+            echo "## SonarQube Cloud" >> "$GITHUB_STEP_SUMMARY"
+            echo "Chưa cấu hình \`SONAR_TOKEN\` trong GitHub Secrets. Đăng nhập https://sonarcloud.io bằng GitHub, import \`HoAnhVu05/quizgen-ai\`, sau đó bật Automatic Analysis hoặc thêm secret \`SONAR_TOKEN\` vào repo để job này tự chạy." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.check-sonar.outputs.configured == 'true'
+        with:
+          fetch-depth: 0
+
+      - name: SonarQube Cloud Scan
+        if: steps.check-sonar.outputs.configured == 'true'
+        uses: SonarSource/sonarqube-scan-action@v8.5.1
+        with:
+          args: >
+            -Dsonar.organization=${{ vars.SONAR_ORGANIZATION || 'hoanhvu05' }}
+            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY || 'HoAnhVu05_quizgen-ai' }}
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
