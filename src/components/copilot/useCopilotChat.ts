@@ -12,6 +12,18 @@ import {
   StreamReplyResult,
 } from './copilotChatHelpers';
 
+const DEFAULT_QUOTA_TIP =
+  'Thầy/Cô hãy nâng cấp lên Gói PRO Giảng Viên / Khoa & Bộ Môn để tăng hạn mức lên 2.000.000 – 15.000.000 Token AI, hoặc liên hệ Quản trị viên để được cấp thêm Token / đặt lại chu kỳ.';
+
+function formatQuotaExceededReply(q: { planName?: string; message?: string; tip?: string }): string {
+  const cleanTip = String(q.tip || DEFAULT_QUOTA_TIP).replace(/^Mẹo mở khóa ngay:\s*/i, '').trim();
+  return (
+    `### ⚠️ Đã hết hạn mức Token AI (${q.planName || 'Gói hiện tại'})\n` +
+    `${q.message || 'Tài khoản đã sử dụng hết số Token AI cho phép trong chu kỳ này.'}\n\n` +
+    `> 💡 **Mẹo mở khóa ngay:** ${cleanTip}`
+  );
+}
+
 interface UseCopilotChatParams {
   isOpen: boolean;
   isMinimized: boolean;
@@ -523,10 +535,7 @@ export function useCopilotChat({
 
         if (result.quotaExceededDetail) {
           const q = result.quotaExceededDetail;
-          result.replyContent =
-            `### ⚠️ Đã hết hạn mức Token AI (${q.planName || 'Gói hiện tại'})\n` +
-            `${q.message || 'Tài khoản đã sử dụng hết số Token AI cho phép trong chu kỳ này.'}\n\n` +
-            `> 💡 **Mẹo mở khóa ngay:** ${q.tip || 'Thầy/Cô hãy nâng cấp lên Gói PRO Giảng Viên / Khoa & Bộ Môn để tăng hạn mức lên 2.000.000 – 15.000.000 Token AI, hoặc liên hệ Quản trị viên để được cấp thêm Token / đặt lại chu kỳ.'}`;
+          result.replyContent = formatQuotaExceededReply(q);
           result.suggestions = ['💎 Nâng cấp gói PRO ngay', '📞 Liên hệ Admin cấp thêm Token'];
           setMessages((prev) => [
             ...prev.filter((m) => m.id !== botMsgId),
@@ -565,10 +574,7 @@ export function useCopilotChat({
               const errData = await res.json().catch(() => ({}));
               const q = errData?.detail && typeof errData.detail === 'object' ? errData.detail : null;
               if (q?.code === 'TOKEN_QUOTA_EXCEEDED') {
-                result.replyContent =
-                  `### ⚠️ Đã hết hạn mức Token AI (${q.planName || 'Gói hiện tại'})\n` +
-                  `${q.message}\n\n` +
-                  `> 💡 **Mẹo mở khóa ngay:** ${q.tip}`;
+                result.replyContent = formatQuotaExceededReply(q);
                 result.suggestions = ['💎 Nâng cấp gói PRO ngay', '📞 Liên hệ Admin cấp thêm Token'];
               } else {
                 result.replyContent =

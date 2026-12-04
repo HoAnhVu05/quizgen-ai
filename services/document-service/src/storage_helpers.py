@@ -170,6 +170,38 @@ def _ensure_social_helpers():
     return is_postgres_active, read_social_store, write_social_store
 
 
+def collect_group_target_emails(group: dict) -> list[str]:
+    """Collect normalized emails of everyone participating in a Q-Group or DM."""
+    if not isinstance(group, dict):
+        return []
+    raw = [group.get("ownerEmail"), group.get("directPartnerEmail"), *(group.get("members") or [])]
+    return sorted({str(m).strip().lower() for m in raw if m and str(m).strip()})
+
+
+def emit_realtime_social_event(
+    event_type: str,
+    payload: dict | None = None,
+    target_emails: list[str] | None = None,
+    actor_email: str | None = None,
+) -> None:
+    """Emit a social/Q-Group realtime event to API Gateway via Redis Pub/Sub."""
+    try:
+        import sys as _sys
+        _repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+        if _repo_root not in _sys.path:
+            _sys.path.insert(0, _repo_root)
+        from shared.realtime_events import publish_realtime_event
+
+        publish_realtime_event(
+            event_type=event_type,
+            payload=payload,
+            target_emails=target_emails,
+            actor_email=actor_email,
+        )
+    except Exception:
+        pass
+
+
 def load_server_qgroups() -> list:
     is_pg, read_social, _ = _ensure_social_helpers()
     if is_pg():
@@ -189,16 +221,31 @@ def load_server_qgroups() -> list:
         pass
     return DEFAULT_QGROUPS
 
-def save_server_qgroups(groups: list):
+def save_server_qgroups(
+    groups: list,
+    *,
+    event_type: str = "qgroup.updated",
+    event_payload: dict | None = None,
+    target_emails: list[str] | None = None,
+    actor_email: str | None = None,
+    emit_event: bool = True,
+):
     cleaned = deduplicate_qgroups(groups)
     is_pg, _, write_social = _ensure_social_helpers()
     try:
         if is_pg():
             write_social(str(QGROUPS_FILE), cleaned)
-            return
-        QGROUPS_FILE.parent.mkdir(parents=True, exist_ok=True)
-        with open(QGROUPS_FILE, "w", encoding="utf-8") as f:
-            json.dump(cleaned, f, ensure_ascii=False, indent=2)
+        else:
+            QGROUPS_FILE.parent.mkdir(parents=True, exist_ok=True)
+            with open(QGROUPS_FILE, "w", encoding="utf-8") as f:
+                json.dump(cleaned, f, ensure_ascii=False, indent=2)
+        if emit_event:
+            emit_realtime_social_event(
+                event_type=event_type,
+                payload=event_payload or {"count": len(cleaned)},
+                target_emails=target_emails,
+                actor_email=actor_email,
+            )
     except Exception as e:
         logger.error(f"Error saving qgroups to server storage: {e}")
 
@@ -223,17 +270,31 @@ def load_server_invitations() -> list:
     _CACHED_INVITATIONS = []
     return []
 
-def save_server_invitations(invitations: list):
+def save_server_invitations(
+    invitations: list,
+    *,
+    event_payload: dict | None = None,
+    target_emails: list[str] | None = None,
+    actor_email: str | None = None,
+    emit_event: bool = True,
+):
     global _CACHED_INVITATIONS
     _CACHED_INVITATIONS = invitations
     is_pg, _, write_social = _ensure_social_helpers()
     try:
         if is_pg():
             write_social(str(QGROUP_INVITATIONS_FILE), invitations)
-            return
-        QGROUP_INVITATIONS_FILE.parent.mkdir(parents=True, exist_ok=True)
-        with open(QGROUP_INVITATIONS_FILE, "w", encoding="utf-8") as f:
-            json.dump(invitations, f, ensure_ascii=False, indent=2)
+        else:
+            QGROUP_INVITATIONS_FILE.parent.mkdir(parents=True, exist_ok=True)
+            with open(QGROUP_INVITATIONS_FILE, "w", encoding="utf-8") as f:
+                json.dump(invitations, f, ensure_ascii=False, indent=2)
+        if emit_event:
+            emit_realtime_social_event(
+                event_type="invitation.updated",
+                payload=event_payload or {"count": len(invitations)},
+                target_emails=target_emails,
+                actor_email=actor_email,
+            )
     except Exception as e:
         logger.error(f"Error saving invitations: {e}")
 
@@ -279,17 +340,31 @@ def load_friend_requests() -> list:
     _CACHED_FRIEND_REQUESTS = []
     return []
 
-def save_friend_requests(requests: list):
+def save_friend_requests(
+    requests: list,
+    *,
+    event_payload: dict | None = None,
+    target_emails: list[str] | None = None,
+    actor_email: str | None = None,
+    emit_event: bool = True,
+):
     global _CACHED_FRIEND_REQUESTS
     _CACHED_FRIEND_REQUESTS = requests
     is_pg, _, write_social = _ensure_social_helpers()
     try:
         if is_pg():
             write_social(str(FRIEND_REQUESTS_FILE), requests)
-            return
-        FRIEND_REQUESTS_FILE.parent.mkdir(parents=True, exist_ok=True)
-        with open(FRIEND_REQUESTS_FILE, "w", encoding="utf-8") as f:
-            json.dump(requests, f, ensure_ascii=False, indent=2)
+        else:
+            FRIEND_REQUESTS_FILE.parent.mkdir(parents=True, exist_ok=True)
+            with open(FRIEND_REQUESTS_FILE, "w", encoding="utf-8") as f:
+                json.dump(requests, f, ensure_ascii=False, indent=2)
+        if emit_event:
+            emit_realtime_social_event(
+                event_type="friend_request.updated",
+                payload=event_payload or {"count": len(requests)},
+                target_emails=target_emails,
+                actor_email=actor_email,
+            )
     except Exception as e:
         logger.error(f"Error saving friend_requests: {e}")
 

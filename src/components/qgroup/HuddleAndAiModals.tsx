@@ -113,7 +113,11 @@ export const HuddleCallModal: React.FC<{
   const [needsAudioGesture, setNeedsAudioGesture] = useState(false);
   const [audioDevices, setAudioDevices] = useState<Array<{ deviceId: string; label: string }>>([]);
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
+  const [deviceSwitchSeq, setDeviceSwitchSeq] = useState<number>(0);
   const [inputLevel, setInputLevel] = useState<number>(0);
+
+  const selectedDeviceIdRef = useRef<string>('');
+  selectedDeviceIdRef.current = selectedDeviceId;
 
   const localStreamRef = useRef<MediaStream | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
@@ -196,17 +200,31 @@ export const HuddleCallModal: React.FC<{
 
   useEffect(() => {
     let isCancelled = false;
+    let hasRung = false;
 
     const startHuddle = async () => {
       try {
-        // 1. Xin quyền micro (Chuẩn W3C Echo Cancellation, Noise Suppression, Auto Gain Control)
+        // 1. Xin quyền micro (tự chọn thiết bị tối ưu một lần mà không làm effect khởi động lại 2 lần)
+        let activeDeviceId = selectedDeviceIdRef.current;
+        if (!activeDeviceId) {
+          try {
+            const optimal = await getOptimalAudioDeviceId();
+            if (optimal?.deviceId) {
+              activeDeviceId = optimal.deviceId;
+              if (!isCancelled) {
+                setSelectedDeviceId(activeDeviceId);
+              }
+            }
+          } catch {}
+        }
+
         const audioConstraints: MediaTrackConstraints = {
           echoCancellation: true,
           noiseSuppression: true,
           autoGainControl: true,
         };
-        if (selectedDeviceId) {
-          audioConstraints.deviceId = { exact: selectedDeviceId };
+        if (activeDeviceId) {
+          audioConstraints.deviceId = { exact: activeDeviceId };
         }
 
         let stream: MediaStream;
@@ -252,6 +270,7 @@ export const HuddleCallModal: React.FC<{
           ].filter(Boolean).map((e) => String(e).trim().toLowerCase()))
         );
 
+        hasRung = true;
         apiClient
           .fetch(`${API_BASE}/huddle/ring`, {
             method: 'POST',
@@ -437,6 +456,12 @@ export const HuddleCallModal: React.FC<{
           try {
             const data = JSON.parse(event.data);
             const msgType = data.type;
+            if (msgType === 'ping' || msgType === 'pong') {
+              if (msgType === 'ping' && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ type: 'pong' }));
+              }
+              return;
+            }
             const fromPeer = String(data.from || '').trim().toLowerCase();
             const fromName = data.fromName || 'Đồng nghiệp';
 
@@ -568,14 +593,16 @@ export const HuddleCallModal: React.FC<{
       isCancelled = true;
       ringtoneManager.stop();
 
-      // Hủy đăng ký cuộc gọi trên API Gateway
-      apiClient
-        .fetch(`${API_BASE}/huddle/dismiss`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ roomId: normalizedRoomId }),
-        })
-        .catch(() => {});
+      // Chỉ hủy đăng ký cuộc gọi trên API Gateway nếu phiên này đã thật sự ring
+      if (hasRung) {
+        apiClient
+          .fetch(`${API_BASE}/huddle/dismiss`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ roomId: normalizedRoomId, clientId: myPeerId }),
+          })
+          .catch(() => {});
+      }
 
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
       if (processorRef.current) {
@@ -596,7 +623,7 @@ export const HuddleCallModal: React.FC<{
         wsRef.current.close();
       }
     };
-  }, [normalizedRoomId, myEmail, myName, myPeerId, selectedDeviceId]);
+  }, [normalizedRoomId, myEmail, myName, myPeerId, deviceSwitchSeq]);
 
   const toggleMute = () => {
     unlockAudio();
@@ -766,6 +793,7 @@ export const HuddleCallModal: React.FC<{
                 unlockAudio();
                 const newId = e.target.value;
                 setSelectedDeviceId(newId);
+                setDeviceSwitchSeq((n) => n + 1);
                 const matched = audioDevices.find((d) => d.deviceId === newId);
                 setPreferredAudioDeviceId(newId, matched?.label);
               }}

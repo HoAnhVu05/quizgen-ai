@@ -450,17 +450,25 @@ class ApiClient {
         504: `504 Gateway Timeout — máy chủ phản hồi quá lâu tại ${cleanEp}`,
       };
       let detailMsg = statusFallbackMap[res.status] || `${res.status} ${res.statusText || ''}`.trim();
+      let detailCode = '';
       try {
         const clonedErr = res.clone();
         const errJson = await clonedErr.json();
-        if (errJson?.detail) {
-          detailMsg = typeof errJson.detail === 'string' ? errJson.detail : JSON.stringify(errJson.detail);
+        if (errJson?.detail && typeof errJson.detail === 'object') {
+          detailCode = String(errJson.detail.code || '');
+          detailMsg = String(errJson.detail.message || errJson.detail.error || detailMsg);
+        } else if (errJson?.detail) {
+          detailMsg = String(errJson.detail);
         } else if (errJson?.message) {
           detailMsg = String(errJson.message);
         }
       } catch {}
 
-      if (incSource) {
+      const isTokenQuota429 = res.status === 429 && detailCode === 'TOKEN_QUOTA_EXCEEDED';
+
+      if (isTokenQuota429) {
+        // TokenQuotaExceededModal handles quota exhaustion cleanly without triggering redundant AI calls
+      } else if (incSource) {
         quantaRecoveryBus.reportIncident({
           source: incSource,
           operationLabel: `Tác vụ ${cleanEp}`,

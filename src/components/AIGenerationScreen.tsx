@@ -1414,9 +1414,11 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
         clearTimeout(stepTimer3);
         let errorDetail = '';
         let errorTip = '';
+        let errorCode = '';
         try {
           const errorData = await res.json();
           if (errorData?.detail && typeof errorData.detail === 'object') {
+            errorCode = String(errorData.detail.code || '');
             errorDetail = errorData.detail.message || '';
             errorTip = errorData.detail.tip || '';
           } else {
@@ -1427,12 +1429,14 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
         }
 
         if (res.status === 429) {
-          throw new Error(
+          const err = new Error(
             errorTip
               ? `${errorDetail} (${errorTip})`
               : errorDetail ||
                   'Đã vượt quá hạn mức gọi AI (Rate limit hoặc hết hạn mức Token gói). Vui lòng nâng cấp gói hoặc liên hệ Quản trị viên.'
-          );
+          ) as Error & { isQuotaExceeded?: boolean };
+          err.isQuotaExceeded = errorCode === 'TOKEN_QUOTA_EXCEEDED';
+          throw err;
         } else if (res.status === 401 || res.status === 403) {
           throw new Error(
             errorDetail || 'Phiên làm việc hết hạn hoặc không có quyền truy cập AI Service. Vui lòng đăng nhập lại.'
@@ -1624,10 +1628,19 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
         msg = err.message || 'Lỗi không xác định khi gọi AI Service.';
       }
 
-      setGenerationError(msg);
+      setIsGenerating(false);
+      if (err?.isQuotaExceeded) {
+        setGenerationError(null);
+      } else {
+        setGenerationError(msg);
+      }
       onShowToast(
         isNetworkErr ? 'warning' : 'error',
-        isNetworkErr ? 'Backend AI Gateway đang ngoại tuyến' : 'Sinh câu hỏi AI thất bại',
+        isNetworkErr
+          ? 'Backend AI Gateway đang ngoại tuyến'
+          : err?.isQuotaExceeded
+          ? 'Đã hết hạn mức Token AI'
+          : 'Sinh câu hỏi AI thất bại',
         msg
       );
     }

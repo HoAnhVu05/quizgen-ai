@@ -6,6 +6,7 @@ import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallba
 import { MessageCircle } from 'lucide-react';
 import type { QGroup, QGroupMessage, ScreenId, UserProfile, UserSubscriptionInfo } from '../types';
 import apiClient, { API_BASE } from '../services/apiClient';
+import { realtimeClient, RealtimeEvent } from '../services/realtimeClient';
 import { DocumentPreviewModal } from './DocumentPreviewModal';
 import { ConfirmModal } from './qgroup/QGroupConfirmModal';
 import { ChannelDetailsModal } from './qgroup/ChannelDetailsModal';
@@ -408,29 +409,118 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
     };
   }, []);
 
-  // Polling 2s
+  // Event-driven Slack/Discord WebSocket sync + lightweight disconnected fallback
   useEffect(() => {
     void fetchQGroups();
     void invitations.fetchGroupInvitations();
     void invitations.fetchFriendRequests();
     void huddle.fetchActiveHuddles();
+
+    let lastSyncAt = Date.now();
+    let groupTimer: number | null = null;
+    let inviteTimer: number | null = null;
+    let friendTimer: number | null = null;
+
+    const scheduleGroupsSync = () => {
+      if (groupTimer !== null) window.clearTimeout(groupTimer);
+      groupTimer = window.setTimeout(() => {
+        groupTimer = null;
+        lastSyncAt = Date.now();
+        void fetchQGroups();
+      }, 150);
+    };
+
+    const scheduleInviteSync = () => {
+      if (inviteTimer !== null) window.clearTimeout(inviteTimer);
+      inviteTimer = window.setTimeout(() => {
+        inviteTimer = null;
+        void invitations.fetchGroupInvitations();
+        void fetchQGroups();
+      }, 150);
+    };
+
+    const scheduleFriendSync = () => {
+      if (friendTimer !== null) window.clearTimeout(friendTimer);
+      friendTimer = window.setTimeout(() => {
+        friendTimer = null;
+        void invitations.fetchFriendRequests();
+        void fetchQGroups();
+      }, 150);
+    };
+
     const handleSync = () => {
-      void fetchQGroups();
+      scheduleGroupsSync();
       void invitations.fetchGroupInvitations();
       void invitations.fetchFriendRequests();
     };
+
+    const handleRealtimeEvent = (evt: RealtimeEvent) => {
+      if (!evt?.type) return;
+      if (evt.type === 'connected') {
+        if (evt.payload?.rooms) {
+          huddle.applyActiveHuddleRooms(evt.payload.rooms);
+        }
+        return;
+      }
+      if (evt.type === 'huddle.updated') {
+        if (evt.payload?.rooms) {
+          huddle.applyActiveHuddleRooms(evt.payload.rooms);
+        } else {
+          void huddle.fetchActiveHuddles();
+        }
+        return;
+      }
+      if (evt.type === 'qgroup.message' || evt.type === 'qgroup.updated' || evt.type === 'qgroup.read') {
+        scheduleGroupsSync();
+      } else if (evt.type === 'invitation.updated') {
+        scheduleInviteSync();
+      } else if (evt.type === 'friend_request.updated') {
+        scheduleFriendSync();
+      }
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastSyncAt > 10000) {
+        lastSyncAt = Date.now();
+        void fetchQGroups();
+        void invitations.fetchGroupInvitations();
+        void invitations.fetchFriendRequests();
+        void huddle.fetchActiveHuddles();
+      }
+    };
+
+    realtimeClient.connect(myEmail, localStorage.getItem('quizgen_auth_token'));
+    const unsubRealtime = realtimeClient.subscribe(handleRealtimeEvent);
     window.addEventListener('quanta:qgroup-sync', handleSync);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    // Fallback poll ONLY when WebSocket is disconnected and tab is visible
     const iv = setInterval(() => {
+      if (realtimeClient.isConnected() || document.visibilityState !== 'visible') return;
+      lastSyncAt = Date.now();
       void fetchQGroups();
       void invitations.fetchGroupInvitations();
       void invitations.fetchFriendRequests();
       void huddle.fetchActiveHuddles();
-    }, 2000);
+    }, 30000);
+
     return () => {
+      unsubRealtime();
       window.removeEventListener('quanta:qgroup-sync', handleSync);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      if (groupTimer !== null) window.clearTimeout(groupTimer);
+      if (inviteTimer !== null) window.clearTimeout(inviteTimer);
+      if (friendTimer !== null) window.clearTimeout(friendTimer);
       clearInterval(iv);
     };
-  }, [fetchQGroups, invitations.fetchGroupInvitations, invitations.fetchFriendRequests, huddle.fetchActiveHuddles]);
+  }, [
+    myEmail,
+    fetchQGroups,
+    invitations.fetchGroupInvitations,
+    invitations.fetchFriendRequests,
+    huddle.applyActiveHuddleRooms,
+    huddle.fetchActiveHuddles,
+  ]);
 
   // Viewport resize listener for mobile keyboard
   useEffect(() => {

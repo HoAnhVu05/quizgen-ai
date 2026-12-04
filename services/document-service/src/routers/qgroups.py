@@ -22,6 +22,7 @@ from ..storage_helpers import (
     _format_file_size,
     _resolve_safe_attachment,
     get_system_avatar_map,
+    collect_group_target_emails,
     load_server_qgroups,
     save_server_qgroups,
     load_server_invitations,
@@ -217,7 +218,18 @@ async def add_qgroup_message(group_id: str, request: Request):
                 return {"status": "success", "message": msg, "duplicate": True}
             g["messages"].append(msg)
             g["updatedAt"] = now_ms
-            save_server_qgroups(groups)
+            save_server_qgroups(
+                groups,
+                event_type="qgroup.message",
+                event_payload={
+                    "groupId": g.get("id") or group_id,
+                    "groupName": g.get("name") or "",
+                    "isDirect": bool(g.get("isDirect")),
+                    "message": msg,
+                },
+                target_emails=collect_group_target_emails(g),
+                actor_email=msg.get("senderEmail"),
+            )
             return {"status": "success", "message": msg}
     # Nếu chưa tìm thấy nhóm cụ thể, tạo hoặc lưu vào nhóm đầu tiên phù hợp
     return {"status": "error", "message": "Không tìm thấy nhóm tương ứng"}
@@ -231,8 +243,10 @@ async def mark_qgroup_read(group_id: str, request: Request):
         return {"status": "error", "message": "userEmail is required"}
     groups = load_server_qgroups()
     changed = False
+    target_group = None
     for g in groups:
         if str(g.get("id")) == str(group_id) or str(g.get("code")) == str(group_id):
+            target_group = g
             for m in g.get("messages", []):
                 read_by = m.get("readBy", [])
                 if not isinstance(read_by, list):
@@ -243,7 +257,13 @@ async def mark_qgroup_read(group_id: str, request: Request):
                     changed = True
             break
     if changed:
-        save_server_qgroups(groups)
+        save_server_qgroups(
+            groups,
+            event_type="qgroup.read",
+            event_payload={"groupId": (target_group or {}).get("id") or group_id, "userEmail": user_email},
+            target_emails=collect_group_target_emails(target_group) if target_group else None,
+            actor_email=user_email,
+        )
     return {"status": "success", "changed": changed}
 
 @router.delete("/qgroups/{group_id}")
@@ -860,7 +880,12 @@ async def create_qgroup_invitation(request: Request):
 
     invs = [i for i in invs if not (i.get("groupId") == payload.get("groupId") and i.get("targetEmail", "").lower() == target_email.lower())]
     invs.insert(0, payload)
-    save_server_invitations(invs)
+    save_server_invitations(
+        invs,
+        event_payload={"action": "created", "invitation": payload},
+        target_emails=[payload.get("inviterEmail"), target_email],
+        actor_email=payload.get("inviterEmail"),
+    )
     return {"status": "success", "invitation": payload}
 
 @router.post("/qgroups/invitations/{inv_id}/respond")
@@ -877,7 +902,12 @@ async def respond_qgroup_invitation(inv_id: str, request: Request):
         raise HTTPException(status_code=404, detail="Invitation not found")
 
     target_inv["status"] = "accepted" if action == "accept" else "rejected"
-    save_server_invitations(invs)
+    save_server_invitations(
+        invs,
+        event_payload={"action": target_inv["status"], "invitation": target_inv},
+        target_emails=[target_inv.get("inviterEmail"), target_inv.get("targetEmail"), user_email],
+        actor_email=user_email,
+    )
 
     if action == "accept":
         groups = load_server_qgroups()

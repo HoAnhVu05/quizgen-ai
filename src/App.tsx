@@ -22,6 +22,7 @@ import { QuantaUIBridge } from './components/copilot/QuantaUIBridge';
 import { SupportCenterScreen } from './components/SupportCenterScreen';
 import { ScreenId, AuthScreenId, UserProfile, UserRole, Question, QuestionStatus, ToastMessage, UserSubscriptionInfo, OrderData } from './types';
 import apiClient, { API_BASE } from './services/apiClient';
+import { realtimeClient, RealtimeEvent } from './services/realtimeClient';
 import { quantaRecoveryBus } from './services/quantaRecoveryBus';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { ThemeParticleOverlay } from './components/ThemeParticleOverlay';
@@ -151,7 +152,11 @@ const AppContent: React.FC = () => {
     window.addEventListener(SYSTEM_CONFIG_EVENT, onCfgUpdate);
     window.addEventListener('focus', onFocusOrVisible);
     document.addEventListener('visibilitychange', onFocusOrVisible);
-    const pollTimer = window.setInterval(syncConfig, 20000);
+    const pollTimer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void syncConfig();
+      }
+    }, 60000);
     return () => {
       active = false;
       window.removeEventListener(SYSTEM_CONFIG_EVENT, onCfgUpdate);
@@ -1010,9 +1015,10 @@ const AppContent: React.FC = () => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  // ─── Global Notification Poller (Tin nhắn QGroup & Cuộc gọi Huddle toàn hệ thống) ─
+  // ─── Global Notification Hub (Slack/Discord WebSocket + Safe Fallback) ────
   useEffect(() => {
     if (!isAuthenticated || !currentUser?.email) {
+      realtimeClient.disconnect();
       setUnreadQGroupCount(0);
       setIncomingHuddleCall(null);
       return;
@@ -1020,67 +1026,56 @@ const AppContent: React.FC = () => {
 
     const myEmail = currentUser.email.toLowerCase().trim();
 
-    const pollNotifications = async () => {
-      try {
-        // 1. Quét Huddle Active (Cuộc gọi Huddle 1-1 lẫn Nhóm đến tài khoản)
-        const huddleRes = await apiClient.fetch(`${API_BASE}/huddle/active`).catch(() => null);
-        if (huddleRes && huddleRes.ok) {
-          const huddleData = await huddleRes.json().catch(() => null);
-          if (huddleData && huddleData.rooms) {
-            const now = Date.now();
-            const incoming: any = Object.values(huddleData.rooms as Record<string, any>).find((r: any) => {
-              if (r.isRinging === false) return false;
-              if ((r.callerEmail || '').toLowerCase() === myEmail) return false;
+    const evaluateHuddleRooms = (rooms: Record<string, any> | null | undefined) => {
+      if (!rooms || typeof rooms !== 'object') {
+        setIncomingHuddleCall(null);
+        return;
+      }
+      const now = Date.now();
+      const incoming: any = Object.values(rooms).find((r: any) => {
+        if (!r || r.isRinging === false) return false;
+        if ((r.callerEmail || '').toLowerCase() === myEmail) return false;
 
-              // Người dùng đã có mặt trong cuộc gọi thì không báo chuông
-              const alreadyInCall = (r.peers || []).some(
-                (p: any) => (p.email || '').toLowerCase() === myEmail
-              );
-              if (alreadyInCall) return false;
+        const alreadyInCall = (r.peers || []).some(
+          (p: any) => (p.email || '').toLowerCase() === myEmail
+        );
+        if (alreadyInCall) return false;
 
-              const dismissedUntil = dismissedCallsRef.current[r.roomId];
-              if (dismissedUntil && now < dismissedUntil) return false;
+        const dismissedUntil = dismissedCallsRef.current[r.roomId];
+        if (dismissedUntil && now < dismissedUntil) return false;
 
-              // Kiểm tra người nhận hợp lệ
-              if (r.isDirect) {
-                const partner = (r.directPartnerEmail || '').toLowerCase().trim();
-                const roomStr = (r.roomId || '').toLowerCase();
-                const normalizedMyEmail = myEmail.replace(/[^a-z0-9_]/g, '_');
-                const members = (r.members || []).map((m: string) => String(m).toLowerCase().trim());
-                if (partner && partner === myEmail) return true;
-                if (members.includes(myEmail)) return true;
-                if (roomStr.includes(myEmail) || (normalizedMyEmail && roomStr.includes(normalizedMyEmail))) return true;
-                return false;
-              } else {
-                // Cuộc gọi Nhóm: kiểm tra danh sách thành viên nhóm
-                const members = (r.members || []).map((m: string) => m.toLowerCase());
-                if (members.length > 0) {
-                  return members.includes(myEmail);
-                }
-                return true;
-              }
-            });
-
-            if (incoming) {
-              const muted = isGroupMuted(incoming.groupId || incoming.roomId, myEmail);
-              setIsIncomingHuddleMuted(muted);
-              setIncomingHuddleCall({
-                roomId: incoming.roomId,
-                callerName: incoming.callerName || 'Đồng nghiệp',
-                callerEmail: incoming.callerEmail,
-                groupName: incoming.groupName,
-                isDirect: Boolean(incoming.isDirect),
-                groupId: incoming.groupId || incoming.roomId,
-              });
-            } else {
-              setIncomingHuddleCall(null);
-            }
-          } else {
-            setIncomingHuddleCall(null);
-          }
+        if (r.isDirect) {
+          const partner = (r.directPartnerEmail || '').toLowerCase().trim();
+          const roomStr = (r.roomId || '').toLowerCase();
+          const normalizedMyEmail = myEmail.replace(/[^a-z0-9_]/g, '_');
+          const members = (r.members || []).map((m: string) => String(m).toLowerCase().trim());
+          if (partner && partner === myEmail) return true;
+          if (members.includes(myEmail)) return true;
+          if (roomStr.includes(myEmail) || (normalizedMyEmail && roomStr.includes(normalizedMyEmail))) return true;
+          return false;
         }
+        const members = (r.members || []).map((m: string) => String(m).toLowerCase());
+        return members.length > 0 ? members.includes(myEmail) : true;
+      });
 
-        // 2. Quét QGroups: Tính số lượng unread và báo tin nhắn mới khi ở trang khác
+      if (incoming) {
+        const muted = isGroupMuted(incoming.groupId || incoming.roomId, myEmail);
+        setIsIncomingHuddleMuted(muted);
+        setIncomingHuddleCall({
+          roomId: incoming.roomId,
+          callerName: incoming.callerName || 'Đồng nghiệp',
+          callerEmail: incoming.callerEmail,
+          groupName: incoming.groupName,
+          isDirect: Boolean(incoming.isDirect),
+          groupId: incoming.groupId || incoming.roomId,
+        });
+      } else {
+        setIncomingHuddleCall(null);
+      }
+    };
+
+    const pollQGroupNotifications = async () => {
+      try {
         const qgRes = await apiClient
           .fetch(`${API_BASE}/documents/qgroups?email=${encodeURIComponent(myEmail)}`, {
             headers: { 'X-Quanta-Silent': '1' },
@@ -1093,7 +1088,6 @@ const AppContent: React.FC = () => {
 
             for (const g of groups) {
               const msgs: any[] = Array.isArray(g.messages) ? g.messages : [];
-              // Tính nhóm có tin nhắn chưa đọc
               const hasUnread = msgs.some((m) => {
                 if (!m || m.isSystem) return false;
                 const sender = (m.senderEmail || '').toLowerCase().trim();
@@ -1103,8 +1097,6 @@ const AppContent: React.FC = () => {
               });
               if (hasUnread) totalUnreadGroups++;
 
-              // Kiểm tra tin nhắn mới tới: CHỈ BÁO KHI NGƯỜI DÙNG Ở NGOÀI MÀN HÌNH QGROUP
-              // (Nếu đang ở trong màn hình QGroup thì QGroupScreen chịu trách nhiệm để tránh trùng lặp)
               const prevCount = prevMsgCountsRef.current[g.id] ?? msgs.length;
               if (!isFirstQGroupCheckRef.current && msgs.length > prevCount) {
                 const last = msgs[msgs.length - 1];
@@ -1140,25 +1132,81 @@ const AppContent: React.FC = () => {
             isFirstQGroupCheckRef.current = false;
           }
         }
-      } catch (err) {
-        // Ignored in background polling
+      } catch {
+        // Ignored in background sync
       }
     };
 
+    const pollAll = async () => {
+      const huddleRes = await apiClient.fetch(`${API_BASE}/huddle/active`).catch(() => null);
+      if (huddleRes && huddleRes.ok) {
+        const huddleData = await huddleRes.json().catch(() => null);
+        evaluateHuddleRooms(huddleData?.rooms);
+      }
+      await pollQGroupNotifications();
+    };
+
     let isPollingNotifs = false;
-    const runPoll = async () => {
+    let qgroupSyncTimer: number | null = null;
+    const runFullSync = async () => {
       if (isPollingNotifs || document.visibilityState !== 'visible') return;
       isPollingNotifs = true;
       try {
-        await pollNotifications();
+        await pollAll();
       } finally {
         isPollingNotifs = false;
       }
     };
 
-    void runPoll();
-    const intervalId = setInterval(runPoll, 6000);
-    return () => clearInterval(intervalId);
+    const scheduleQGroupNotifSync = () => {
+      if (qgroupSyncTimer !== null) window.clearTimeout(qgroupSyncTimer);
+      qgroupSyncTimer = window.setTimeout(() => {
+        qgroupSyncTimer = null;
+        void pollQGroupNotifications();
+      }, 250);
+    };
+
+    const onRealtimeEvent = (evt: RealtimeEvent) => {
+      if (!evt?.type) return;
+      if (evt.type === 'connected') {
+        if (evt.payload?.rooms) {
+          evaluateHuddleRooms(evt.payload.rooms);
+        }
+        return;
+      }
+      if (evt.type === 'huddle.updated') {
+        if (evt.payload?.rooms) {
+          evaluateHuddleRooms(evt.payload.rooms);
+        } else {
+          void apiClient
+            .fetch(`${API_BASE}/huddle/active`)
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d) => evaluateHuddleRooms(d?.rooms))
+            .catch(() => {});
+        }
+        return;
+      }
+      if (evt.type === 'qgroup.message' || evt.type === 'qgroup.updated' || evt.type === 'qgroup.read') {
+        scheduleQGroupNotifSync();
+      }
+    };
+
+    realtimeClient.connect(myEmail, localStorage.getItem('quizgen_auth_token'));
+    const unsubRealtime = realtimeClient.subscribe(onRealtimeEvent);
+    void runFullSync();
+
+    // Fallback poll ONLY when WebSocket is disconnected (60s)
+    const intervalId = setInterval(() => {
+      if (!realtimeClient.isConnected()) {
+        void runFullSync();
+      }
+    }, 60000);
+
+    return () => {
+      unsubRealtime();
+      if (qgroupSyncTimer !== null) window.clearTimeout(qgroupSyncTimer);
+      clearInterval(intervalId);
+    };
   }, [isAuthenticated, currentUser?.email, currentScreen, handleShowToast]);
 
   // Thông báo nếu phiên trước đó đã hết hạn khi mở trang

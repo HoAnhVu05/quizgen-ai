@@ -53,7 +53,7 @@ export const TextbookHeader: React.FC<TextbookHeaderProps> = ({
               </span>
             ) : (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
-                Gói Miễn Phí (Tối đa 3 tài liệu, 15MB/file)
+                Gói Miễn Phí (Tối đa 3 tài liệu, 50MB/file)
               </span>
             )}
           </div>
