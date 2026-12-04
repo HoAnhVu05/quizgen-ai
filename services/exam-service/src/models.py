@@ -65,7 +65,7 @@ class QuestionDB(Base):
     bloom_level = Column(String(30), nullable=False, index=True) # Nhận biết, Thông hiểu, Vận dụng, Phân tích
     question_text = Column(Text, nullable=False)
     options = Column(JSON, nullable=False) # [{"id": "opt-a", "label": "A", "text": "..."}]
-    correct_answer_id = Column(String(20), nullable=False)
+    correct_answer_id = Column(Text, nullable=False)
     explanation = Column(Text, nullable=True)
     confidence_score = Column(Integer, default=95)
     status = Column(String(20), default="pending", index=True) # pending, approved, rejected

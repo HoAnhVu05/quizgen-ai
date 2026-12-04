@@ -83,6 +83,12 @@ ALTER TABLE documents.documents ADD COLUMN IF NOT EXISTS usage_count INTEGER DEF
 ALTER TABLE documents.document_chunks ADD COLUMN IF NOT EXISTS images_json TEXT;
 
 ALTER TABLE exams.exams ADD COLUMN IF NOT EXISTS questions_snapshot TEXT;
+ALTER TABLE exams.questions ALTER COLUMN correct_answer_id TYPE TEXT;
+ALTER TABLE exams.questions ADD COLUMN IF NOT EXISTS has_formula BOOLEAN DEFAULT FALSE;
+ALTER TABLE exams.questions ADD COLUMN IF NOT EXISTS image_url TEXT;
+ALTER TABLE exams.questions ADD COLUMN IF NOT EXISTS image_caption TEXT;
+ALTER TABLE exams.questions ADD COLUMN IF NOT EXISTS created_by VARCHAR(50);
+CREATE INDEX IF NOT EXISTS idx_exams_questions_has_formula ON exams.questions(has_formula);
 CREATE TABLE IF NOT EXISTS exams.user_workspace_syncs (
     user_id VARCHAR(100) PRIMARY KEY,
     questions_json JSONB,

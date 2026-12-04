@@ -111,26 +111,41 @@ def apply_sql_schemas(pg_conn) -> None:
     cur.close()
 
 
-def get_pg_table_columns(pg_conn, schema: str, table: str) -> Dict[str, str]:
+def get_pg_table_columns(pg_conn, schema: str, table: str) -> Dict[str, Tuple[str, bool, Optional[str]]]:
     cur = pg_conn.cursor()
     cur.execute(
         """
-        SELECT column_name, data_type
+        SELECT column_name, data_type, is_nullable, column_default
         FROM information_schema.columns
         WHERE table_schema = %s AND table_name = %s
         ORDER BY ordinal_position
         """,
         (schema, table),
     )
-    cols = {r[0]: r[1] for r in cur.fetchall()}
+    cols = {r[0]: (r[1], r[2] == "YES", r[3]) for r in cur.fetchall()}
     cur.close()
     return cols
 
 
-def coerce_value(val: Any, pg_type: str) -> Any:
-    if val is None:
-        return None
+def coerce_value(val: Any, col_meta: Tuple[str, bool, Optional[str]]) -> Any:
+    pg_type, is_nullable, col_default = col_meta
     pt = (pg_type or "").lower()
+    if val is None:
+        if is_nullable:
+            return None
+        if pt in ("json", "jsonb"):
+            if col_default and "[]" in str(col_default):
+                return "[]"
+            return "{}"
+        if pt == "boolean":
+            return False
+        if pt in ("integer", "bigint", "smallint"):
+            return 0
+        if pt in ("numeric", "double precision", "real"):
+            return 0.0
+        if "timestamp" in pt or pt == "date":
+            return datetime.utcnow()
+        return ""
     if pt == "boolean":
         if isinstance(val, bool):
             return val
@@ -144,7 +159,7 @@ def coerce_value(val: Any, pg_type: str) -> Any:
         if isinstance(val, str):
             stripped = val.strip()
             if not stripped:
-                return None
+                return "{}" if not is_nullable else None
             try:
                 json.loads(stripped)
                 return stripped
@@ -154,19 +169,20 @@ def coerce_value(val: Any, pg_type: str) -> Any:
     if "timestamp" in pt and isinstance(val, str):
         s = val.strip()
         if not s:
-            return None
+            return datetime.utcnow() if not is_nullable else None
         return s
     if pt == "date" and isinstance(val, str) and not val.strip():
         return None
     if pt in ("integer", "bigint", "smallint"):
         if isinstance(val, str) and not val.strip():
-            return None
+            return 0 if not is_nullable else None
         return int(val)
     return val
 
 
-def migrate_sqlite_tables(pg_conn) -> None:
+def migrate_sqlite_tables(pg_conn) -> Dict[Tuple[str, str], int]:
     pg_cur = pg_conn.cursor()
+    skipped_map: Dict[Tuple[str, str], int] = {}
     for schema, rel_db, ordered_tables in SERVICE_TABLE_ORDER:
         db_path = ROOT_DIR / rel_db
         if not db_path.exists() or db_path.stat().st_size == 0:
@@ -207,12 +223,28 @@ def migrate_sqlite_tables(pg_conn) -> None:
                 batch.append(row_vals)
 
             chunk_size = 1000
+            inserted_count = 0
+            skipped_fk = 0
             for start in range(0, len(batch), chunk_size):
-                execute_values(pg_cur, insert_sql, batch[start : start + chunk_size], page_size=chunk_size)
-            pg_conn.commit()
+                sub = batch[start : start + chunk_size]
+                try:
+                    execute_values(pg_cur, insert_sql, sub, page_size=chunk_size)
+                    pg_conn.commit()
+                    inserted_count += len(sub)
+                except psycopg2.errors.ForeignKeyViolation:
+                    pg_conn.rollback()
+                    single_sql = f'INSERT INTO "{schema}"."{table}" ({col_sql}) VALUES ({",".join(["%s"] * len(common_cols))}) ON CONFLICT DO NOTHING'
+                    for row_vals in sub:
+                        try:
+                            pg_cur.execute(single_sql, row_vals)
+                            pg_conn.commit()
+                            inserted_count += 1
+                        except psycopg2.errors.ForeignKeyViolation:
+                            pg_conn.rollback()
+                            skipped_fk += 1
 
             # Đồng bộ sequence SERIAL nếu có cột id integer/bigint
-            if "id" in common_cols and pg_cols.get("id") in ("integer", "bigint"):
+            if "id" in common_cols and pg_cols["id"][0] in ("integer", "bigint"):
                 try:
                     pg_cur.execute(
                         f"SELECT setval(pg_get_serial_sequence('{schema}.{table}', 'id'), COALESCE((SELECT MAX(id) FROM {schema}.{table}), 1), true)"
@@ -221,9 +253,13 @@ def migrate_sqlite_tables(pg_conn) -> None:
                 except Exception:
                     pg_conn.rollback()
 
-            print(f"  [OK] {schema}.{table}: migrated {len(batch)} rows")
+            if skipped_fk:
+                skipped_map[(schema, table)] = skipped_fk
+            extra = f" (skipped {skipped_fk} orphan FK rows)" if skipped_fk else ""
+            print(f"  [OK] {schema}.{table}: migrated {inserted_count} rows{extra}")
         sq_conn.close()
     pg_cur.close()
+    return skipped_map
 
 
 def migrate_social_json(pg_conn) -> None:
@@ -259,9 +295,10 @@ def migrate_social_json(pg_conn) -> None:
     cur.close()
 
 
-def verify_counts(pg_conn) -> bool:
+def verify_counts(pg_conn, skipped_map: Optional[Dict[Tuple[str, str], int]] = None) -> bool:
     cur = pg_conn.cursor()
     all_ok = True
+    skipped_map = skipped_map or {}
     print("\n=== VERIFY ROW COUNTS (SQLITE/JSON -> POSTGRESQL) ===")
     for schema, rel_db, ordered_tables in SERVICE_TABLE_ORDER:
         db_path = ROOT_DIR / rel_db
@@ -276,16 +313,19 @@ def verify_counts(pg_conn) -> bool:
             if table not in existing_sq:
                 continue
             sq_cnt = sq_conn.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0]
+            orphans = skipped_map.get((schema, table), 0)
+            expected_min = max(0, sq_cnt - orphans)
             try:
                 cur.execute(f'SELECT COUNT(*) FROM "{schema}"."{table}"')
                 pg_cnt = cur.fetchone()[0]
             except Exception:
                 pg_conn.rollback()
                 pg_cnt = -1
-            status = "OK" if pg_cnt >= sq_cnt and pg_cnt != -1 else "MISMATCH"
+            status = "OK" if pg_cnt >= expected_min and pg_cnt != -1 else "MISMATCH"
             if status != "OK":
                 all_ok = False
-            print(f"  [{status}] {schema}.{table:<28} sqlite={sq_cnt:<7} postgres={pg_cnt}")
+            orphan_note = f" (orphan_fk={orphans})" if orphans else ""
+            print(f"  [{status}] {schema}.{table:<28} sqlite={sq_cnt:<7} postgres={pg_cnt}{orphan_note}")
         sq_conn.close()
 
     for tbl, rel_json in SOCIAL_JSON_FILES:
@@ -330,10 +370,10 @@ def main():
             backup_sources()
         apply_sql_schemas(pg_conn)
         print("\n=== MIGRATING SQLITE TABLES ===")
-        migrate_sqlite_tables(pg_conn)
+        skipped_map = migrate_sqlite_tables(pg_conn)
         print("\n=== MIGRATING SOCIAL JSON FILES ===")
         migrate_social_json(pg_conn)
-        ok = verify_counts(pg_conn)
+        ok = verify_counts(pg_conn, skipped_map)
         if not ok:
             print("\n[ERROR] Phát hiện sai lệch số lượng bản ghi sau di trú!")
             sys.exit(1)
