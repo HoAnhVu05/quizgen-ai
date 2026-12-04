@@ -119,7 +119,13 @@ export const HuddleCallModal: React.FC<{
   const [inputLevel, setInputLevel] = useState<number>(0);
   const [rxAudioPeers, setRxAudioPeers] = useState<{ [peerId: string]: boolean }>({});
   const [transportMode, setTransportMode] = useState<'livekit' | 'mesh'>('mesh');
+  const [waterRipples, setWaterRipples] = useState<
+    Array<{ id: number; x: number; y: number; tone: 'me' | 'peer' }>
+  >([]);
 
+  const glassCardRef = useRef<HTMLDivElement | null>(null);
+  const avatarRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const rippleIdRef = useRef<number>(1);
   const selectedDeviceIdRef = useRef<string>('');
   selectedDeviceIdRef.current = selectedDeviceId;
 
@@ -189,6 +195,15 @@ export const HuddleCallModal: React.FC<{
     (session?.callerEmail && session.callerEmail.toLowerCase() !== myEmail ? session.callerName : undefined) ||
     group?.directPartnerName ||
     displayGroupName;
+
+  const isDirectCallRef = useRef(isDirectCall);
+  isDirectCallRef.current = isDirectCall;
+  const displayGroupNameRef = useRef(displayGroupName);
+  displayGroupNameRef.current = displayGroupName;
+  const groupRef = useRef(group);
+  groupRef.current = group;
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
 
   // Định danh phòng hội thoại bất biến giữa người gọi và người nhận (không bị lệch theo activeGroup cục bộ)
   const normalizedRoomId = useMemo(() => {
@@ -347,23 +362,28 @@ export const HuddleCallModal: React.FC<{
         const activeTrack = stream.getAudioTracks()[0];
         console.log('[Huddle] Đang thu âm từ microphone:', activeTrack?.label, activeTrack?.readyState);
 
-        const actualPartnerEmail = session?.directPartnerEmail
-          || (group?.isDirect
-            ? ((group.ownerEmail || '').trim().toLowerCase() === myEmail.trim().toLowerCase()
-                ? (group.directPartnerEmail || '')
-                : (group.ownerEmail || ''))
-            : (group?.directPartnerEmail || ''));
+        const currentGroup = groupRef.current;
+        const currentSession = sessionRef.current;
+        const currentIsDirect = isDirectCallRef.current;
+        const currentGroupName = displayGroupNameRef.current;
+
+        const actualPartnerEmail = currentSession?.directPartnerEmail
+          || (currentGroup?.isDirect
+            ? ((currentGroup.ownerEmail || '').trim().toLowerCase() === myEmail.trim().toLowerCase()
+                ? (currentGroup.directPartnerEmail || '')
+                : (currentGroup.ownerEmail || ''))
+            : (currentGroup?.directPartnerEmail || ''));
         const allMembers = Array.from(
           new Set([
-            ...(session?.members || []),
-            ...(group?.members || []).map((m: any) => (typeof m === 'string' ? m : m.email || '')).filter(Boolean),
-            group?.ownerEmail,
-            group?.directPartnerEmail,
+            ...(currentSession?.members || []),
+            ...(currentGroup?.members || []).map((m: any) => (typeof m === 'string' ? m : m.email || '')).filter(Boolean),
+            currentGroup?.ownerEmail,
+            currentGroup?.directPartnerEmail,
           ].filter(Boolean).map((e) => String(e).trim().toLowerCase()))
         );
 
         const triggerRingOnce = () => {
-          if (hasRung || session?.isJoiningExisting || isCancelled) return;
+          if (hasRung || isCancelled) return;
           hasRung = true;
           apiClient
             .fetch(`${API_BASE}/huddle/ring`, {
@@ -371,11 +391,11 @@ export const HuddleCallModal: React.FC<{
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
                 roomId: normalizedRoomId,
-                groupId: session?.groupId || group?.id || normalizedRoomId,
+                groupId: currentSession?.groupId || currentGroup?.id || normalizedRoomId,
                 callerName: myName,
                 callerEmail: myEmail,
-                groupName: displayGroupName,
-                isDirect: isDirectCall,
+                groupName: currentGroupName,
+                isDirect: currentIsDirect,
                 directPartnerEmail: actualPartnerEmail,
                 members: allMembers,
               }),
@@ -451,8 +471,6 @@ export const HuddleCallModal: React.FC<{
                 return;
               }
               reconnectAttempts = 0;
-              // Chỉ gửi /huddle/ring SAU KHI WS đã vào phòng -> triệt tiêu 100% race condition rooms: {}
-              triggerRingOnce();
               if (heartbeatTimer !== null) window.clearInterval(heartbeatTimer);
               heartbeatTimer = window.setInterval(() => {
                 if (ws.readyState === WebSocket.OPEN) {
@@ -471,9 +489,19 @@ export const HuddleCallModal: React.FC<{
                   ws.send(JSON.stringify({ type: 'pong' }));
                   return;
                 }
+                if (msgType === 'room_state') {
+                  const serverPeers = Array.isArray(data.peers) ? data.peers : [];
+                  // Chỉ gửi ring khi phòng trên server hiện thật sự chỉ mới có mình ta (0 peer khác) -> không bao giờ sót ring hay đè phòng
+                  if (serverPeers.length === 0) {
+                    triggerRingOnce();
+                  } else {
+                    ringtoneManager.stop();
+                  }
+                  return;
+                }
                 if (msgType === 'call_declined') {
                   setErrorMessage('Đồng nghiệp hiện đang bận hoặc đã từ chối cuộc gọi.');
-                } else if (msgType === 'peer_left' && data.callEnded && isDirectCall) {
+                } else if (msgType === 'peer_left' && data.callEnded && isDirectCallRef.current) {
                   setErrorMessage('Đối phương đã rời khỏi cuộc gọi 1-1.');
                 }
               } catch {}
@@ -686,8 +714,6 @@ export const HuddleCallModal: React.FC<{
             reconnectAttempts = 0;
             setConnectionStatus('connected');
             setErrorMessage(null);
-            // Gửi /huddle/ring SAU KHI WS đã mở xong -> tránh 100% race rooms: {}
-            triggerRingOnce();
             if (heartbeatTimer !== null) window.clearInterval(heartbeatTimer);
             heartbeatTimer = window.setInterval(() => {
               if (ws.readyState === WebSocket.OPEN) {
@@ -733,7 +759,9 @@ export const HuddleCallModal: React.FC<{
                 const peers = data.peers || [];
                 setActivePeers(peers);
                 activePeerIdsRef.current = peers.map((p: any) => String(p.peerId || '').toLowerCase());
-                if (peers.length > 0) {
+                if (peers.length === 0) {
+                  triggerRingOnce();
+                } else {
                   ringtoneManager.stop();
                 }
                 peers.forEach((p: any) => {
@@ -923,7 +951,7 @@ export const HuddleCallModal: React.FC<{
         wsRef.current.close();
       }
     };
-  }, [normalizedRoomId, myEmail, myName, myPeerId, isDirectCall, displayGroupName]);
+  }, [normalizedRoomId, myEmail, myName, myPeerId]);
 
   const toggleMute = () => {
     unlockAudio();
@@ -947,45 +975,87 @@ export const HuddleCallModal: React.FC<{
   };
 
   const localActiveSpeaking = isSpeaking && !isMuted;
-  const anyRemoteSpeaking = displayPeers.some((p) => p.isSpeaking && !p.isMuted);
-  const anyoneSpeaking = localActiveSpeaking || anyRemoteSpeaking;
-  const maxAudioIntensity = Math.max(
-    localActiveSpeaking ? Math.max(0.35, inputLevel / 100) : 0,
-    ...displayPeers.map((p) => (p.isSpeaking && !p.isMuted ? Math.max(0.4, p.audioLevel || 0.6) : 0)),
-    0
-  );
+  const speakingPeerKeys = displayPeers
+    .filter((p) => p.isSpeaking && !p.isMuted)
+    .map((p) => p.peerId)
+    .join('|');
+  const anyoneSpeaking = localActiveSpeaking || speakingPeerKeys.length > 0;
   const liveRemotePartnerName =
     isDirectCall && displayPeers.length > 0 && displayPeers[0].name
       ? displayPeers[0].name
       : displayPartnerName;
   const modalHeaderTitle = isDirectCall ? liveRemotePartnerName : `#${displayGroupName}`;
 
+  const spawnWaterRipple = (speakerKey: string, tone: 'me' | 'peer') => {
+    const cardEl = glassCardRef.current;
+    const avtEl = avatarRefs.current[speakerKey];
+    if (!cardEl || !avtEl) return;
+    const cardRect = cardEl.getBoundingClientRect();
+    const avtRect = avtEl.getBoundingClientRect();
+    const x = avtRect.left - cardRect.left + avtRect.width / 2;
+    const y = avtRect.top - cardRect.top + avtRect.height / 2;
+    const id = rippleIdRef.current++;
+    setWaterRipples((prev) => [...prev.slice(-14), { id, x, y, tone }]);
+    window.setTimeout(() => {
+      setWaterRipples((prev) => prev.filter((r) => r.id !== id));
+    }, 2450);
+  };
+
+  // Gieo sóng mặt nước xuất phát đúng từ avatar người đang nói (lan 1 chiều đến khi tan biến, không dội lại)
+  useEffect(() => {
+    if (!localActiveSpeaking) return;
+    spawnWaterRipple('me', 'me');
+    const iv = window.setInterval(() => {
+      spawnWaterRipple('me', 'me');
+    }, 520);
+    return () => window.clearInterval(iv);
+  }, [localActiveSpeaking]);
+
+  useEffect(() => {
+    if (!speakingPeerKeys) return;
+    const keys = speakingPeerKeys.split('|').filter(Boolean);
+    keys.forEach((k) => spawnWaterRipple(k, 'peer'));
+    const iv = window.setInterval(() => {
+      keys.forEach((k) => spawnWaterRipple(k, 'peer'));
+    }, 520);
+    return () => window.clearInterval(iv);
+  }, [speakingPeerKeys]);
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center backdrop-blur-md bg-slate-950/35 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center backdrop-blur-sm bg-slate-900/15 p-4"
       onClick={() => {
         unlockAudio();
         onClose();
       }}
     >
       <style>{`
-        @keyframes huddleWaveRipple {
+        @keyframes stoneWaterRipple {
           0% {
-            transform: scale(0.38);
-            opacity: 0.65;
+            width: 64px;
+            height: 64px;
+            opacity: 0.72;
+            border-width: 2.5px;
+          }
+          35% {
+            opacity: 0.42;
+            border-width: 1.75px;
           }
           100% {
-            transform: scale(2.25);
+            width: 880px;
+            height: 880px;
             opacity: 0;
+            border-width: 0.75px;
           }
         }
       `}</style>
       <div
-        className={`relative overflow-hidden rounded-[30px] max-w-md w-full bg-slate-950/45 backdrop-blur-2xl border transition-all duration-300 p-6 space-y-5 text-center animate-fade-in select-none ${
+        ref={glassCardRef}
+        className={`relative overflow-hidden rounded-[30px] max-w-md w-full bg-white/65 backdrop-blur-2xl border transition-all duration-300 p-6 space-y-5 text-center animate-fade-in select-none text-slate-900 ${
           anyoneSpeaking
-            ? 'border-teal-300/45 shadow-[0_25px_90px_-15px_rgba(20,184,166,0.45),inset_0_1px_1px_rgba(255,255,255,0.38)]'
-            : 'border-white/25 shadow-[0_25px_75px_-15px_rgba(0,0,0,0.55),inset_0_1px_1px_rgba(255,255,255,0.28)]'
-        } text-white`}
+            ? 'border-teal-300/90 shadow-[0_24px_85px_-12px_rgba(20,184,166,0.28),inset_0_1px_2px_rgba(255,255,255,0.95)]'
+            : 'border-white/85 shadow-[0_24px_75px_-12px_rgba(15,23,42,0.18),inset_0_1px_2px_rgba(255,255,255,0.95)]'
+        }`}
         onClick={(e) => {
           e.stopPropagation();
           unlockAudio();
@@ -993,47 +1063,39 @@ export const HuddleCallModal: React.FC<{
       >
         <div ref={remoteAudioContainerRef} className="hidden" aria-hidden="true" />
 
-        {/* Ambient Glass Aurora + Acoustic Ripple Waves across the whole popup when someone speaks */}
+        {/* Crystal White Sheen + Expanding Water-Drop Ripples anchored at the speaker's avatar */}
         <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[30px]">
-          <div
-            className="absolute inset-0 transition-opacity duration-300"
-            style={{
-              opacity: anyoneSpeaking ? 0.28 + maxAudioIntensity * 0.45 : 0.08,
-              background:
-                'radial-gradient(circle at 50% 42%, rgba(45, 212, 191, 0.48) 0%, rgba(16, 185, 129, 0.18) 38%, rgba(56, 189, 248, 0.08) 68%, transparent 100%)',
-            }}
-          />
-          {anyoneSpeaking && (
-            <>
-              <span
-                className="absolute left-1/2 top-[42%] -translate-x-1/2 -translate-y-1/2 w-56 h-56 rounded-full border border-teal-300/45"
-                style={{ animation: 'huddleWaveRipple 1.8s cubic-bezier(0.16, 1, 0.3, 1) infinite' }}
-              />
-              <span
-                className="absolute left-1/2 top-[42%] -translate-x-1/2 -translate-y-1/2 w-56 h-56 rounded-full border border-cyan-300/35"
-                style={{ animation: 'huddleWaveRipple 1.8s cubic-bezier(0.16, 1, 0.3, 1) infinite 0.55s' }}
-              />
-              <span
-                className="absolute left-1/2 top-[42%] -translate-x-1/2 -translate-y-1/2 w-56 h-56 rounded-full border border-emerald-300/30"
-                style={{ animation: 'huddleWaveRipple 1.8s cubic-bezier(0.16, 1, 0.3, 1) infinite 1.1s' }}
-              />
-            </>
-          )}
+          <div className="absolute inset-0 bg-gradient-to-br from-white/55 via-white/15 to-cyan-50/35" />
+          {waterRipples.map((r) => (
+            <span
+              key={r.id}
+              className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full ${
+                r.tone === 'me'
+                  ? 'border-teal-500/55 shadow-[0_0_16px_rgba(20,184,166,0.18)]'
+                  : 'border-emerald-500/55 shadow-[0_0_16px_rgba(16,185,129,0.18)]'
+              }`}
+              style={{
+                left: `${r.x}px`,
+                top: `${r.y}px`,
+                animation: 'stoneWaterRipple 2.4s cubic-bezier(0.12, 0.72, 0.25, 1) forwards',
+              }}
+            />
+          ))}
         </div>
 
         {/* Header */}
         <div className="relative z-10 space-y-1.5">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/20 backdrop-blur-md text-teal-200 font-semibold text-[11px] tracking-wide shadow-xs">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/70 border border-white/90 backdrop-blur-md text-teal-700 font-semibold text-[11px] tracking-wide shadow-xs">
             <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75" />
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
             </span>
             <span>{isDirectCall ? 'Đàm thoại 1-1' : 'Phòng thoại nhóm'}</span>
           </div>
-          <h3 className="text-lg font-bold text-white tracking-tight pt-0.5 truncate px-2">
+          <h3 className="text-lg font-bold text-slate-900 tracking-tight pt-0.5 truncate px-2">
             {modalHeaderTitle}
           </h3>
-          <p className="text-[11px] text-white/65">
+          <p className="text-[11px] text-slate-600 font-medium">
             {isDirectCall
               ? 'Kết nối giọng nói trực tiếp hai chiều'
               : 'Không gian trao đổi học thuật thời gian thực'}
@@ -1046,16 +1108,16 @@ export const HuddleCallModal: React.FC<{
             data-testid="qgroup-huddle-unlock-audio-btn"
             type="button"
             onClick={unlockAudio}
-            className="relative z-10 w-full p-2.5 rounded-2xl bg-amber-400/20 border border-amber-300/45 backdrop-blur-md text-amber-100 text-xs font-semibold animate-pulse flex items-center justify-center gap-2 cursor-pointer shadow-lg"
+            className="relative z-10 w-full p-2.5 rounded-2xl bg-amber-100/80 border border-amber-300 backdrop-blur-md text-amber-900 text-xs font-semibold animate-pulse flex items-center justify-center gap-2 cursor-pointer shadow-sm"
           >
-            <Volume2 className="w-4 h-4 text-amber-300 shrink-0" />
+            <Volume2 className="w-4 h-4 text-amber-600 shrink-0" />
             <span>Trình duyệt đang chặn loa. Bấm vào đây để MỞ ÂM THANH!</span>
           </button>
         )}
 
         {errorMessage && (
-          <div className="relative z-10 p-3 rounded-2xl bg-rose-500/20 border border-rose-300/35 backdrop-blur-md text-rose-100 text-xs flex items-center gap-2 text-left">
-            <AlertCircle className="w-4 h-4 shrink-0 text-rose-300" />
+          <div className="relative z-10 p-3 rounded-2xl bg-rose-50/85 border border-rose-200 backdrop-blur-md text-rose-700 text-xs flex items-center gap-2 text-left">
+            <AlertCircle className="w-4 h-4 shrink-0 text-rose-500" />
             <span>{errorMessage}</span>
           </div>
         )}
@@ -1065,13 +1127,12 @@ export const HuddleCallModal: React.FC<{
           <div className="max-h-60 overflow-y-auto px-2 py-3 flex flex-wrap items-center justify-center gap-6">
             {/* My Avatar */}
             <div className="flex flex-col items-center gap-2">
-              <div className="relative">
-                {localActiveSpeaking && (
-                  <>
-                    <span className="absolute -inset-2 rounded-full border border-teal-300/60 animate-ping" />
-                    <span className="absolute -inset-1 rounded-full bg-teal-400/25 blur-md" />
-                  </>
-                )}
+              <div
+                ref={(el) => {
+                  avatarRefs.current.me = el;
+                }}
+                className="relative"
+              >
                 <UserAvatar
                   avatarUrl={currentUser?.avatarUrl}
                   name={myName}
@@ -1080,33 +1141,33 @@ export const HuddleCallModal: React.FC<{
                   rounded="rounded-full"
                   className={`relative w-16 h-16 border-2 transition-all duration-200 ${
                     localActiveSpeaking
-                      ? 'border-teal-300 ring-4 ring-teal-400/35 shadow-[0_0_28px_rgba(45,212,191,0.8)] scale-105'
+                      ? 'border-teal-500 ring-4 ring-teal-400/35 shadow-[0_0_26px_rgba(20,184,166,0.5)] scale-105'
                       : isMuted
-                        ? 'border-rose-400/50 opacity-85'
-                        : 'border-white/30'
+                        ? 'border-rose-300 opacity-85'
+                        : 'border-white shadow-md'
                   }`}
                 />
                 {isMuted ? (
                   <span
-                    className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-rose-500/95 backdrop-blur-md ring-2 ring-white/30 flex items-center justify-center shadow-md"
+                    className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-rose-500 ring-2 ring-white flex items-center justify-center shadow-sm"
                     title="Bạn đang tắt micro"
                   >
                     <MicOff className="w-3 h-3 text-white" />
                   </span>
                 ) : (
                   <span
-                    className={`absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full ring-2 ring-white/30 transition-colors ${
-                      localActiveSpeaking ? 'bg-teal-300 shadow-[0_0_10px_rgba(45,212,191,0.9)]' : 'bg-emerald-400'
+                    className={`absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full ring-2 ring-white transition-colors ${
+                      localActiveSpeaking ? 'bg-teal-500 shadow-[0_0_10px_rgba(20,184,166,0.75)]' : 'bg-emerald-500'
                     }`}
                     title="Micro đang bật"
                   />
                 )}
               </div>
               <div className="flex flex-col items-center">
-                <span className="text-xs font-semibold text-white/95 max-w-[116px] truncate">
+                <span className="text-xs font-bold text-slate-900 max-w-[116px] truncate">
                   {myName}
                 </span>
-                <span className="text-[10px] text-white/55">
+                <span className="text-[10px] font-medium text-slate-500">
                   {isMuted ? 'Bạn • Tắt mic' : localActiveSpeaking ? 'Bạn • Đang nói' : 'Bạn'}
                 </span>
               </div>
@@ -1121,13 +1182,12 @@ export const HuddleCallModal: React.FC<{
 
               return (
                 <div key={p.peerId} className="flex flex-col items-center gap-2 animate-fadeIn">
-                  <div className="relative">
-                    {peerSpeaking && (
-                      <>
-                        <span className="absolute -inset-2 rounded-full border border-emerald-300/60 animate-ping" />
-                        <span className="absolute -inset-1 rounded-full bg-emerald-400/25 blur-md" />
-                      </>
-                    )}
+                  <div
+                    ref={(el) => {
+                      avatarRefs.current[p.peerId] = el;
+                    }}
+                    className="relative"
+                  >
                     <UserAvatar
                       name={p.name}
                       email={p.email}
@@ -1135,40 +1195,40 @@ export const HuddleCallModal: React.FC<{
                       rounded="rounded-full"
                       className={`relative w-16 h-16 border-2 transition-all duration-200 ${
                         peerSpeaking
-                          ? 'border-emerald-300 ring-4 ring-emerald-400/35 shadow-[0_0_28px_rgba(52,211,153,0.8)] scale-105'
+                          ? 'border-emerald-500 ring-4 ring-emerald-400/35 shadow-[0_0_26px_rgba(16,185,129,0.5)] scale-105'
                           : peerMuted
-                            ? 'border-rose-400/50 opacity-85'
+                            ? 'border-rose-300 opacity-85'
                             : isConnected
-                              ? 'border-emerald-400/55'
-                              : 'border-white/20 opacity-75'
+                              ? 'border-white shadow-md'
+                              : 'border-white/70 opacity-75'
                       }`}
                     />
                     {peerMuted ? (
                       <span
-                        className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-rose-500/95 backdrop-blur-md ring-2 ring-white/30 flex items-center justify-center shadow-md"
+                        className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-rose-500 ring-2 ring-white flex items-center justify-center shadow-sm"
                         title={`${p.name} đang tắt micro`}
                       >
                         <MicOff className="w-3 h-3 text-white" />
                       </span>
                     ) : isConnected ? (
                       <span
-                        className={`absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full ring-2 ring-white/30 ${
-                          peerSpeaking ? 'bg-emerald-300 shadow-[0_0_10px_rgba(52,211,153,0.9)]' : 'bg-emerald-400'
+                        className={`absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full ring-2 ring-white ${
+                          peerSpeaking ? 'bg-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.75)]' : 'bg-emerald-500'
                         }`}
                         title="Micro đang bật"
                       />
                     ) : (
                       <span
-                        className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-amber-400 ring-2 ring-white/30 animate-pulse"
+                        className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-amber-400 ring-2 ring-white animate-pulse"
                         title="Đang kết nối..."
                       />
                     )}
                   </div>
                   <div className="flex flex-col items-center">
-                    <span className="text-xs font-semibold text-white/95 max-w-[116px] truncate">
+                    <span className="text-xs font-bold text-slate-900 max-w-[116px] truncate">
                       {p.name}
                     </span>
-                    <span className="text-[10px] text-white/55">
+                    <span className="text-[10px] font-medium text-slate-500">
                       {peerMuted
                         ? 'Đang tắt mic'
                         : peerSpeaking
@@ -1187,27 +1247,27 @@ export const HuddleCallModal: React.FC<{
             {displayPeers.length === 0 ? (
               isDirectCall ? (
                 <div className="flex flex-col items-center gap-1">
-                  <div className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-200">
+                  <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-700">
                     <PhoneCall className="w-3.5 h-3.5 animate-bounce" />
                     <span>Đang đổ chuông tới {displayPartnerName}...</span>
                   </div>
-                  <p className="text-[11px] text-white/50">
+                  <p className="text-[11px] text-slate-500">
                     Đã gửi lời mời đàm thoại tới thiết bị đồng nghiệp
                   </p>
                 </div>
               ) : (
                 <div className="flex flex-col items-center gap-1">
-                  <span className="text-xs font-medium text-teal-200 animate-pulse">
+                  <span className="text-xs font-semibold text-teal-700 animate-pulse">
                     Đang chờ thành viên tham gia #{displayGroupName}...
                   </span>
-                  <p className="text-[11px] text-white/50">
+                  <p className="text-[11px] text-slate-500">
                     Thành viên trong nhóm có thể tham gia ngay trên thanh thông báo
                   </p>
                 </div>
               )
             ) : (
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/8 border border-white/15 backdrop-blur-md text-[11px] text-emerald-200 font-medium">
-                <Radio className="w-3 h-3 text-emerald-300" />
+              <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-white/75 border border-white/95 backdrop-blur-md text-[11px] text-emerald-700 font-semibold shadow-xs">
+                <Radio className="w-3 h-3 text-emerald-600" />
                 <span>
                   {displayPeers.length + 1} người trong phòng •{' '}
                   {transportMode === 'livekit' ? 'Âm thanh HD' : 'Kết nối trực tiếp'}
@@ -1217,10 +1277,10 @@ export const HuddleCallModal: React.FC<{
           </div>
         </div>
 
-        {/* Glass Mic Picker */}
+        {/* Crystal Glass Mic Picker */}
         {audioDevices.length > 0 && (
-          <div className="relative z-10 flex items-center gap-2 px-3.5 py-2 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 backdrop-blur-md text-xs text-white/90 max-w-xs mx-auto transition-colors">
-            <Mic className="w-3.5 h-3.5 text-teal-300 shrink-0" />
+          <div className="relative z-10 flex items-center gap-2 px-3.5 py-2 rounded-full bg-white/65 hover:bg-white/85 border border-white/90 backdrop-blur-md text-xs text-slate-800 max-w-xs mx-auto transition-colors shadow-xs">
+            <Mic className="w-3.5 h-3.5 text-teal-600 shrink-0" />
             <select
               data-testid="qgroup-huddle-mic-select"
               value={selectedDeviceId}
@@ -1228,11 +1288,11 @@ export const HuddleCallModal: React.FC<{
                 unlockAudio();
                 void handleSwitchMicrophone(e.target.value);
               }}
-              className="bg-transparent text-white/95 text-xs font-medium focus:outline-none w-full truncate cursor-pointer"
+              className="bg-transparent text-slate-800 text-xs font-medium focus:outline-none w-full truncate cursor-pointer"
               title="Chọn thiết bị Microphone đầu vào"
             >
               {audioDevices.map((d) => (
-                <option key={d.deviceId} value={d.deviceId} className="bg-slate-900 text-white">
+                <option key={d.deviceId} value={d.deviceId} className="bg-white text-slate-900">
                   {d.label}
                 </option>
               ))}
@@ -1240,7 +1300,7 @@ export const HuddleCallModal: React.FC<{
           </div>
         )}
 
-        {/* Sleek Glass Control Dock */}
+        {/* Crystal Control Dock */}
         <div className="relative z-10 flex items-center justify-center gap-3.5 pt-1">
           <button
             data-testid="qgroup-huddle-toggle-mute-btn"
@@ -1248,12 +1308,12 @@ export const HuddleCallModal: React.FC<{
             onClick={toggleMute}
             className={`w-12 h-12 rounded-full flex items-center justify-center transition-all cursor-pointer backdrop-blur-md border focus:outline-none ${
               isMuted
-                ? 'bg-rose-500/85 hover:bg-rose-500 text-white border-rose-300/50 shadow-[0_8px_24px_rgba(244,63,94,0.45)]'
-                : 'bg-white/12 hover:bg-white/20 text-white border-white/25 shadow-[0_8px_20px_rgba(0,0,0,0.25)]'
+                ? 'bg-rose-500/90 hover:bg-rose-600 text-white border-rose-300 shadow-[0_8px_24px_rgba(244,63,94,0.35)]'
+                : 'bg-white/80 hover:bg-white text-slate-800 border-white shadow-[0_6px_20px_rgba(15,23,42,0.1)]'
             }`}
             title={isMuted ? 'Bật micro' : 'Tắt micro'}
           >
-            {isMuted ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5 text-teal-200" />}
+            {isMuted ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5 text-teal-600" />}
           </button>
 
           <button
@@ -1263,7 +1323,7 @@ export const HuddleCallModal: React.FC<{
               unlockAudio();
               onClose();
             }}
-            className="h-12 px-6 rounded-full bg-rose-500/85 hover:bg-rose-500 border border-rose-300/35 backdrop-blur-md text-white font-semibold text-xs flex items-center gap-2 cursor-pointer transition-all shadow-[0_8px_24px_rgba(244,63,94,0.4)] active:scale-95 focus:outline-none"
+            className="h-12 px-6 rounded-full bg-rose-500/90 hover:bg-rose-600 border border-rose-300/60 backdrop-blur-md text-white font-semibold text-xs flex items-center gap-2 cursor-pointer transition-all shadow-[0_8px_24px_rgba(244,63,94,0.32)] active:scale-95 focus:outline-none"
           >
             <LogOut className="w-4 h-4" />
             <span>Rời Huddle</span>

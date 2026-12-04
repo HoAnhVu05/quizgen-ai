@@ -29,6 +29,8 @@ class RealtimeClient {
   private statusListeners = new Set<StatusListener>();
   private connected = false;
   private visibilityListenerAttached = false;
+  private lastActivityAt = 0;
+  private pongWatchdogTimer: number | null = null;
 
   public isConnected(): boolean {
     return this.connected && this.ws?.readyState === WebSocket.OPEN;
@@ -107,21 +109,45 @@ class RealtimeClient {
       window.clearInterval(this.heartbeatTimer);
       this.heartbeatTimer = null;
     }
+    if (this.pongWatchdogTimer !== null) {
+      window.clearTimeout(this.pongWatchdogTimer);
+      this.pongWatchdogTimer = null;
+    }
   }
 
   private ensureVisibilityListener(): void {
     if (this.visibilityListenerAttached || typeof document === 'undefined') return;
     this.visibilityListenerAttached = true;
     document.addEventListener('visibilitychange', () => {
-      if (
-        document.visibilityState === 'visible' &&
-        !this.intentionalClose &&
-        this.email &&
-        !this.isConnected() &&
-        (!this.ws || this.ws.readyState === WebSocket.CLOSED)
-      ) {
-        this.reconnectDelayMs = 1000;
+      if (document.visibilityState !== 'visible' || this.intentionalClose || !this.email) return;
+
+      if (!this.isConnected() && (!this.ws || this.ws.readyState === WebSocket.CLOSED)) {
+        this.reconnectDelayMs = 500;
         this.openSocket();
+        return;
+      }
+
+      // Mobile browsers often keep half-open WebSocket state=OPEN after screen wake; verify with 2s ping/pong watchdog
+      if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+        const sentAt = Date.now();
+        try {
+          this.ws.send(JSON.stringify({ type: 'ping' }));
+        } catch {
+          this.reconnectDelayMs = 500;
+          this.openSocket();
+          return;
+        }
+        if (this.pongWatchdogTimer !== null) window.clearTimeout(this.pongWatchdogTimer);
+        this.pongWatchdogTimer = window.setTimeout(() => {
+          this.pongWatchdogTimer = null;
+          if (this.lastActivityAt < sentAt && !this.intentionalClose && this.email) {
+            try {
+              this.ws?.close();
+            } catch {}
+            this.reconnectDelayMs = 500;
+            this.openSocket();
+          }
+        }, 2000);
       }
     });
   }
@@ -154,6 +180,11 @@ class RealtimeClient {
       };
 
       ws.onmessage = (msgEvent) => {
+        this.lastActivityAt = Date.now();
+        if (this.pongWatchdogTimer !== null) {
+          window.clearTimeout(this.pongWatchdogTimer);
+          this.pongWatchdogTimer = null;
+        }
         try {
           const parsed: RealtimeEvent = JSON.parse(msgEvent.data);
           if (!parsed || !parsed.type || parsed.type === 'ping' || parsed.type === 'pong') {

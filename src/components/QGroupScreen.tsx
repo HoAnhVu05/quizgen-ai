@@ -489,7 +489,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
       }
     };
 
-    realtimeClient.connect(myEmail, localStorage.getItem('quizgen_auth_token'));
+    realtimeClient.connect(myEmail, apiClient.getAccessToken());
     const unsubRealtime = realtimeClient.subscribe(handleRealtimeEvent);
     window.addEventListener('quanta:qgroup-sync', handleSync);
     document.addEventListener('visibilitychange', handleVisibility);

@@ -1204,19 +1204,27 @@ const AppContent: React.FC = () => {
       }
     };
 
-    realtimeClient.connect(myEmail, localStorage.getItem('quizgen_auth_token'));
+    realtimeClient.connect(myEmail, apiClient.getAccessToken());
     const unsubRealtime = realtimeClient.subscribe(onRealtimeEvent);
     void runFullSync();
 
-    // Fallback poll ONLY when WebSocket is disconnected (60s)
+    const handleVisibilityWake = () => {
+      if (document.visibilityState === 'visible') {
+        void runFullSync();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityWake);
+
+    // Fallback poll ONLY when WebSocket is disconnected (25s)
     const intervalId = setInterval(() => {
       if (!realtimeClient.isConnected()) {
         void runFullSync();
       }
-    }, 60000);
+    }, 25000);
 
     return () => {
       unsubRealtime();
+      document.removeEventListener('visibilitychange', handleVisibilityWake);
       if (qgroupSyncTimer !== null) window.clearTimeout(qgroupSyncTimer);
       clearInterval(intervalId);
     };
