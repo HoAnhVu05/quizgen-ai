@@ -321,7 +321,37 @@ def clear_admin_quanta_history(
 
 def _deterministic_admin_intent_fallback(msg: str, snap: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """Router dự phòng thông minh khi Gemini API bị gián đoạn, giúp lệnh phổ biến vẫn trỏ & chạy chuẩn."""
+    import re
     low = msg.lower()
+    if "cấp gói" in low or "nâng cấp" in low:
+        tier = "PRO_MONTH"
+        if "enterprise" in low:
+            tier = "ENTERPRISE"
+        elif "1 năm" in low or "năm" in low or "pro_year" in low:
+            tier = "PRO_YEAR"
+        elif "free" in low or "miễn phí" in low:
+            tier = "FREE"
+        m_days = re.search(r"(\d+)\s*(?:ngày|tháng|năm)", low)
+        days = 30
+        if m_days:
+            num = int(m_days.group(1))
+            unit = m_days.group(0)
+            days = num * 365 if "năm" in unit else (num * 30 if "tháng" in unit else num)
+        m_target = re.search(r"(?:cho|tài khoản|user)\s+([^\s,;]+)", low)
+        target_hint = m_target.group(1).strip() if m_target else ""
+        matched_user = None
+        if target_hint:
+            for u in snap.get("users") or []:
+                if target_hint in str(u.get("email", "")).lower() or target_hint in str(u.get("fullName", "")).lower() or target_hint == str(u.get("id", "")).lower():
+                    matched_user = u
+                    break
+        if matched_user:
+            return {
+                "answer": f"Quanta đang thực hiện cấp gói **{tier}** (**{days} ngày**) cho tài khoản **{matched_user['email']}**.",
+                "actions": [{"type": "admin_grant_plan", "label": f"Cấp gói {tier} cho {matched_user['email']}", "payload": {"userIdOrEmail": matched_user["email"], "planTier": tier, "durationDays": days}, "autoExecute": True}],
+                "followUps": ["Mở danh sách Người dùng", "Mở Gói cước & Doanh thu"],
+                "recommendedTab": "users",
+            }
     if any(k in low for k in ("dịch vụ", "9 cổng", "8000", "health", "ping")):
         return {
             "answer": "Quanta đang mở giám sát & đo độ trễ thực tế toàn bộ **9 Microservices (`8000`–`8008`)**.",

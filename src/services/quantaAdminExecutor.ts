@@ -51,9 +51,14 @@ async function resolveUser(identifier: string): Promise<any | null> {
     list.find(
       (u) =>
         String(u.id || '').toLowerCase() === clean ||
-        String(u.email || '').toLowerCase() === clean ||
+        String(u.email || '').toLowerCase() === clean
+    ) ||
+    list.find(
+      (u) =>
+        String(u.email || '').toLowerCase().includes(clean) ||
         String(u.fullName || '').toLowerCase().includes(clean)
-    ) || null
+    ) ||
+    null
   );
 }
 
@@ -482,7 +487,14 @@ export async function executeSingleAdminAction(
 
     case 'admin_grant_plan': {
       const target = await resolveUser(String(p.userIdOrEmail || ''));
-      if (!target) return { ok: false, message: 'Không tìm thấy tài khoản' };
+      if (!target) {
+        notify?.('warning', 'Không tìm thấy tài khoản', `Không tìm thấy "${p.userIdOrEmail}" để cấp gói.`);
+        return { ok: false, message: 'Không tìm thấy tài khoản' };
+      }
+      await quantaUIDispatcher.dispatch({ type: 'ADMIN_SET_TAB', payload: { tab: 'users' } });
+      await waitAndPointAdminElement(`[data-user-email="${target.email.toLowerCase()}"]`, {
+        label: `Cấp gói ${p.planTier || 'PRO'} cho ${target.email}`,
+      });
       const res = await apiClient.fetch(`${API_BASE}/admin/users/${target.id}/grant-plan`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
