@@ -11,7 +11,7 @@ class HuddleRingtoneManager {
   private lastPlayedCallKey = '';
   private lastPlayedAt = 0;
 
-  private ensureRunningAudioContext(): AudioContext | null {
+  private async ensureRunningAudioContext(): Promise<AudioContext | null> {
     try {
       if (!this.ctx || this.ctx.state === 'closed') {
         const AudioCtx =
@@ -22,9 +22,12 @@ class HuddleRingtoneManager {
       }
       if (!this.ctx) return null;
       if (this.ctx.state === 'suspended') {
-        // Thử resume không chờ, nhưng TUYỆT ĐỐI không schedule oscillator nếu chưa running!
-        this.ctx.resume().catch(() => {});
-        return null;
+        try {
+          await Promise.race([
+            this.ctx.resume(),
+            new Promise((resolve) => setTimeout(resolve, 180)),
+          ]);
+        } catch {}
       }
       return this.ctx.state === 'running' ? this.ctx : null;
     } catch {
@@ -54,7 +57,7 @@ class HuddleRingtoneManager {
    * Phát 1 tiếng chuông thông báo 'bính boong' (chime) duy nhất cho một cuộc gọi.
    * Nếu truyền callKey, sẽ không phát lặp lại cùng một cuộc gọi trong vòng 30s.
    */
-  public playSingleNotificationChime(callKey?: string): void {
+  public async playSingleNotificationChime(callKey?: string): Promise<void> {
     const nowMs = Date.now();
     if (callKey) {
       if (this.lastPlayedCallKey === callKey && nowMs - this.lastPlayedAt < 30000) {
@@ -62,7 +65,7 @@ class HuddleRingtoneManager {
       }
     }
 
-    const ctx = this.ensureRunningAudioContext();
+    const ctx = await this.ensureRunningAudioContext();
     if (!ctx) {
       // Không xếp hàng oscillator khi context đang suspended (tránh chuông ma phát muộn sau 10-60 phút)
       return;
@@ -108,10 +111,10 @@ class HuddleRingtoneManager {
     if (this.isRinging) return;
     this.isRinging = true;
 
-    const playDualTone = () => {
+    const playDualTone = async () => {
       if (!this.isRinging) return;
-      const ctx = this.ensureRunningAudioContext();
-      if (!ctx) return;
+      const ctx = await this.ensureRunningAudioContext();
+      if (!ctx || !this.isRinging) return;
 
       try {
         const now = ctx.currentTime;

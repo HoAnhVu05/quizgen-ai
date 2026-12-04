@@ -733,42 +733,50 @@ async def register_huddle_ring(request: Request):
         existing_peers = huddle_rooms.get(room_id, {})
         existing_meta = huddle_room_meta.get(room_id, {})
         now = time.time()
-        # Do not overwrite metadata if room already has active peer(s) and valid non-declined meta
-        if len(existing_peers) >= 1 and existing_meta and not existing_meta.get("declined"):
+        # Do not overwrite/re-ring an already-established active call when another peer joins via Header
+        if (
+            len(existing_peers) >= 1
+            and existing_meta
+            and not existing_meta.get("isSkeleton")
+            and not existing_meta.get("declined")
+        ):
             started_at = float(existing_meta.get("startedAt") or now)
             is_still_live = bool(existing_meta.get("hasBeenAnswered")) or (now - started_at < HUDDLE_RING_TTL_SECONDS)
-            if is_still_live:
+            if is_still_live and (len(existing_peers) >= 2 or (caller_email and caller_email != existing_meta.get("callerEmail"))):
                 if caller_email and caller_email != existing_meta.get("callerEmail"):
                     existing_meta["hasBeenAnswered"] = True
-                    asyncio.create_task(
-                        _dispatch_realtime_event(
-                            {
-                                "type": "huddle.updated",
-                                "payload": {
-                                    "roomId": room_id,
-                                    "callId": existing_meta.get("callId"),
-                                    "action": "answered",
-                                    "rooms": get_active_huddle_rooms()["rooms"],
-                                },
-                                "targets": _extract_huddle_targets(existing_meta, existing_peers),
-                                "ts": int(now * 1000),
-                            }
-                        )
+                    await _dispatch_realtime_event(
+                        {
+                            "type": "huddle.updated",
+                            "payload": {
+                                "roomId": room_id,
+                                "callId": existing_meta.get("callId"),
+                                "action": "answered",
+                                "rooms": get_active_huddle_rooms()["rooms"],
+                            },
+                            "targets": _extract_huddle_targets(existing_meta, existing_peers),
+                            "ts": int(now * 1000),
+                        }
                     )
                 return {"status": "success", "roomId": room_id, "callId": existing_meta.get("callId")}
 
-        call_id = f"{room_id}_{int(now * 1000)}"
+        call_id = (
+            existing_meta.get("callId")
+            if existing_meta.get("isSkeleton") and existing_meta.get("callId")
+            else f"{room_id}_{int(now * 1000)}"
+        )
         huddle_room_meta[room_id] = {
             "callId": call_id,
+            "isSkeleton": False,
             "callerName": str(data.get("callerName", "Đồng nghiệp")).strip(),
             "callerEmail": caller_email,
             "groupName": str(data.get("groupName", "")).strip(),
             "groupId": str(data.get("groupId", data.get("roomId", room_id))).strip(),
             "isDirect": is_direct,
             "directPartnerEmail": partner_email,
-            "members": list(dict.fromkeys([*members, *( [caller_email] if caller_email else [] ), *( [partner_email] if partner_email else [] )])),
+            "members": list(dict.fromkeys([*members, *([caller_email] if caller_email else []), *([partner_email] if partner_email else [])])),
             "startedAt": now,
-            "hasBeenAnswered": False,
+            "hasBeenAnswered": len(existing_peers) >= 2,
             "declined": False,
             "declinedBy": [],
         }
@@ -794,21 +802,19 @@ async def register_huddle_ring(request: Request):
                 "startedAt": now,
                 "isRinging": True,
             }
-        asyncio.create_task(
-            _dispatch_realtime_event(
-                {
-                    "type": "huddle.updated",
-                    "payload": {
-                        "roomId": room_id,
-                        "callId": call_id,
-                        "action": "ring",
-                        "rooms": rooms_snapshot,
-                    },
-                    "targets": ring_targets,
-                    "actor": caller_email or None,
-                    "ts": int(now * 1000),
-                }
-            )
+        await _dispatch_realtime_event(
+            {
+                "type": "huddle.updated",
+                "payload": {
+                    "roomId": room_id,
+                    "callId": call_id,
+                    "action": "ring",
+                    "rooms": rooms_snapshot,
+                },
+                "targets": ring_targets,
+                "actor": caller_email or None,
+                "ts": int(now * 1000),
+            }
         )
         return {"status": "success", "roomId": room_id, "callId": call_id}
     except Exception as e:
@@ -1139,6 +1145,7 @@ async def huddle_signaling(
         if clean_room not in huddle_room_meta:
             huddle_room_meta[clean_room] = {
                 "callId": f"{clean_room}_{int(now * 1000)}",
+                "isSkeleton": True,
                 "callerName": clean_name,
                 "callerEmail": clean_email,
                 "isDirect": clean_room.startswith("dm_"),

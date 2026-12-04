@@ -30,8 +30,8 @@ export const IncomingHuddleModal: React.FC<IncomingHuddleModalProps> = ({
 
   useEffect(() => {
     if (incomingCall && !isMuted && callDedupeKey) {
-      // Đổ đúng 1 tiếng chime cho mỗi callId (không phát lại khi poll/switch tab và không queue nếu suspended)
-      ringtoneManager.playSingleNotificationChime(callDedupeKey);
+      // Đổ chuông nhẹ nhàng mỗi 3s trong lúc popup cuộc gọi đến đang hiển thị, tắt ngay khi bấm nhận/từ chối
+      ringtoneManager.startIncomingRingtone();
     }
     return () => {
       ringtoneManager.stop();
