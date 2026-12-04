@@ -16,19 +16,6 @@ import {
   HuddlePeerMesh,
 } from './huddleAudioEngine';
 
-// Helper chèn tham số chống vọng tiếng và triệt tiêu tạp âm phòng Opus DTX vào SDP
-const setOpusDtx = (sdp?: string) => {
-  if (!sdp) return sdp;
-  return sdp.replace(/a=fmtp:(\d+) (.*)/g, (match, pt, rest) => {
-    if (rest.includes('opus') || rest.includes('minptime') || rest.includes('useinbandfec')) {
-      if (!rest.includes('usedtx=1')) {
-        return `a=fmtp:${pt} ${rest};usedtx=1;stereo=0;sprop-stereo=0`;
-      }
-    }
-    return match;
-  });
-};
-
 const initials = (name: string) =>
   String(name || 'GV')
     .trim()
@@ -329,8 +316,8 @@ export const HuddleCallModal: React.FC<{
         analyser.fftSize = 64;
         srcNode.connect(analyser);
 
-        // ScriptProcessorNode cho đường dự phòng 24kHz PCM khi chưa thiết lập xong P2P WebRTC
-        const bufferSize = 2048;
+        // ScriptProcessorNode 4096 (~85ms) cho đường dự phòng 20kHz PCM mượt mà qua WebSocket
+        const bufferSize = 4096;
         const processorNode = ctx.createScriptProcessor(bufferSize, 1, 1);
         processorRef.current = processorNode;
         (window as any).__huddleProcessor = processorNode;
@@ -413,8 +400,8 @@ export const HuddleCallModal: React.FC<{
           wsRef.current.send(
             JSON.stringify({
               type: 'voice_data',
-              data: encodeWidebandPcmBase64(input, ctx.sampleRate, 24000),
-              sampleRate: 24000,
+              data: encodeWidebandPcmBase64(input, ctx.sampleRate, 20000),
+              sampleRate: 20000,
               isSpeaking: true,
             })
           );

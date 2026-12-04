@@ -1,15 +1,52 @@
 /**
  * Huddle Audio Engine:
- * 1. Primary: True WebRTC P2P (RTCPeerConnection + 48kHz Opus + native NetEQ jitter buffer)
+ * 1. Primary: True WebRTC P2P (RTCPeerConnection + 48kHz Opus + FEC/DTX + native NetEQ jitter buffer)
  *    using /ws/huddle/{roomId} signaling (offer/answer/candidate).
- * 2. Fallback: 24kHz Wideband PCM relay over WebSocket with adaptive 90-480ms jitter buffer
- *    while P2P ICE is connecting or blocked behind strict symmetric NATs.
+ * 2. Fallback: 20kHz Wideband PCM relay over WebSocket with adaptive 60-600ms jitter buffer,
+ *    tanh soft-limiting, and DynamicsCompressorNode to prevent clipping ("xé") and choppy dropouts ("dập").
  */
 
 const ICE_SERVERS: RTCIceServer[] = [
   { urls: 'stun:stun.l.google.com:19302' },
   { urls: 'stun:stun1.l.google.com:19302' },
+  { urls: 'stun:stun2.l.google.com:19302' },
 ];
+
+const contextCompressors = new WeakMap<AudioContext, DynamicsCompressorNode>();
+
+function getOrCreateCompressor(ctx: AudioContext): AudioNode {
+  const existing = contextCompressors.get(ctx);
+  if (existing) return existing;
+  try {
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.setValueAtTime(-18, ctx.currentTime);
+    comp.knee.setValueAtTime(24, ctx.currentTime);
+    comp.ratio.setValueAtTime(3.5, ctx.currentTime);
+    comp.attack.setValueAtTime(0.005, ctx.currentTime);
+    comp.release.setValueAtTime(0.18, ctx.currentTime);
+    comp.connect(ctx.destination);
+    contextCompressors.set(ctx, comp);
+    return comp;
+  } catch {
+    return ctx.destination;
+  }
+}
+
+/** Tune Opus fmtp parameters on SDP for clean mono speech, FEC packet-loss recovery, and DTX. */
+function optimizeOpusSdp(sdp?: string): string | undefined {
+  if (!sdp) return sdp;
+  return sdp.replace(/a=fmtp:(\d+) (.*)/g, (match, pt, rest) => {
+    if (rest.includes('minptime') || rest.includes('useinbandfec') || rest.includes('opus')) {
+      let updated = rest;
+      if (!updated.includes('useinbandfec=1')) updated += ';useinbandfec=1';
+      if (!updated.includes('usedtx=1')) updated += ';usedtx=1';
+      if (!updated.includes('stereo=0')) updated += ';stereo=0;sprop-stereo=0';
+      if (!updated.includes('maxaveragebitrate=')) updated += ';maxaveragebitrate=40000';
+      return `a=fmtp:${pt} ${updated}`;
+    }
+    return match;
+  });
+}
 
 export interface HuddlePeerMesh {
   ensurePeer: (remotePeerId: string, myPeerId: string, ws: WebSocket | null) => void;
@@ -103,6 +140,11 @@ export function createHuddlePeerMesh(
         connState === 'closed'
       ) {
         connectedWebRtc.delete(peerId);
+        if (iceState === 'failed' && typeof (pc as RTCPeerConnection & { restartIce?: () => void }).restartIce === 'function') {
+          try {
+            (pc as RTCPeerConnection & { restartIce?: () => void }).restartIce?.();
+          } catch {}
+        }
       }
     };
 
@@ -126,7 +168,12 @@ export function createHuddlePeerMesh(
     if (!alreadyHad && myPeerId < peerId && ws && ws.readyState === WebSocket.OPEN) {
       entry.pc
         .createOffer({ offerToReceiveAudio: true })
-        .then((offer) => entry.pc.setLocalDescription(offer))
+        .then((offer) =>
+          entry.pc.setLocalDescription({
+            type: offer.type,
+            sdp: optimizeOpusSdp(offer.sdp),
+          })
+        )
         .then(() => {
           if (ws.readyState === WebSocket.OPEN && entry.pc.localDescription) {
             ws.send(
@@ -157,7 +204,10 @@ export function createHuddlePeerMesh(
           if (cand) await pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
         }
         const answer = await pc.createAnswer();
-        await pc.setLocalDescription(answer);
+        await pc.setLocalDescription({
+          type: answer.type,
+          sdp: optimizeOpusSdp(answer.sdp),
+        });
         if (ws && ws.readyState === WebSocket.OPEN && pc.localDescription) {
           ws.send(JSON.stringify({ type: 'answer', target: fromPeer, sdp: pc.localDescription }));
         }
@@ -199,8 +249,8 @@ export function createHuddlePeerMesh(
   };
 }
 
-/** Downsample microphone float PCM cleanly to 24kHz Int16 Base64 without harsh clipping. */
-export function encodeWidebandPcmBase64(input: Float32Array, sourceSampleRate: number, targetSampleRate = 24000): string {
+/** Downsample microphone float PCM cleanly with tanh soft-limiting to eliminate clipping ("xé"). */
+export function encodeWidebandPcmBase64(input: Float32Array, sourceSampleRate: number, targetSampleRate = 20000): string {
   const ratio = sourceSampleRate / targetSampleRate;
   const outLength = Math.max(1, Math.floor(input.length / ratio));
   const pcm16 = new Int16Array(outLength);
@@ -210,7 +260,8 @@ export function encodeWidebandPcmBase64(input: Float32Array, sourceSampleRate: n
     const idx0 = Math.floor(srcIdx);
     const idx1 = Math.min(input.length - 1, idx0 + 1);
     const frac = srcIdx - idx0;
-    const sample = Math.max(-0.98, Math.min(0.98, input[idx0] * (1 - frac) + input[idx1] * frac));
+    const raw = input[idx0] * (1 - frac) + input[idx1] * frac;
+    const sample = Math.tanh(raw * 0.85);
     pcm16[i] = sample < 0 ? sample * 0x8000 : sample * 0x7fff;
   }
 
@@ -222,7 +273,7 @@ export function encodeWidebandPcmBase64(input: Float32Array, sourceSampleRate: n
   return btoa(binary);
 }
 
-/** Decode and schedule remote PCM packet through an adaptive 90-480ms jitter buffer. */
+/** Decode and schedule remote PCM packet through a continuous adaptive jitter buffer + compressor. */
 export function playWidebandPcmPacket(
   playCtx: AudioContext,
   base64Data: string,
@@ -248,27 +299,32 @@ export function playWidebandPcmPacket(
     float32[i] = pcm16[i] / 32768.0;
   }
 
-  // Smooth micro-fade at packet edges avoids clicking without cutting speech
-  const edge = Math.min(24, Math.floor(float32.length / 6));
+  // Smooth raised-cosine edge fade prevents boundary clicks without choppy pauses
+  const edge = Math.min(32, Math.floor(float32.length / 8));
   for (let i = 0; i < edge; i++) {
-    const gain = i / edge;
+    const gain = 0.5 - 0.5 * Math.cos((Math.PI * i) / edge);
     float32[i] *= gain;
     float32[float32.length - 1 - i] *= gain;
   }
 
-  const audioBuf = playCtx.createBuffer(1, float32.length, sampleRate || 24000);
+  const audioBuf = playCtx.createBuffer(1, float32.length, sampleRate || 20000);
   audioBuf.copyToChannel(float32, 0);
 
   const now = playCtx.currentTime;
   const lastEnd = peerPlayTimes[fromPeer] || 0;
   let startAt = lastEnd;
-  if (startAt < now + 0.015 || startAt > now + 0.48) {
-    startAt = now + 0.09;
+  if (lastEnd === 0) {
+    startAt = now + 0.08;
+  } else if (startAt < now + 0.002) {
+    // Only re-anchor on actual buffer underrun rather than forcing 75ms artificial gaps
+    startAt = now + 0.06;
+  } else if (startAt > now + 0.6) {
+    startAt = now + 0.12;
   }
 
   const source = playCtx.createBufferSource();
   source.buffer = audioBuf;
-  source.connect(playCtx.destination);
+  source.connect(getOrCreateCompressor(playCtx));
   source.start(startAt);
   peerPlayTimes[fromPeer] = startAt + audioBuf.duration;
 }

@@ -160,57 +160,71 @@ export const ForumPostCard: React.FC<ForumPostCardProps> = ({
           </button>
 
           {/* Dropdown Menu */}
-          {activeMenuId === post.id && (
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="absolute right-0 top-full mt-1 w-48 bg-white rounded-xl shadow-lg border border-slate-200 py-1 z-30 text-xs"
-            >
-              <button
-                type="button"
-                data-testid="forum-post-edit-btn"
-                onClick={onStartEdit}
-                className="w-full px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
-              >
-                <Pencil className="w-3.5 h-3.5 text-slate-500" />
-                <span>Chỉnh sửa chủ đề</span>
-              </button>
+          {activeMenuId === post.id && (() => {
+            const callerEmail = (currentUser?.email || '').trim().toLowerCase();
+            const authorEmail = (post.authorEmail || '').trim().toLowerCase();
+            const canModifyPost =
+              currentUser?.role === 'admin' ||
+              (Boolean(callerEmail) && Boolean(authorEmail) && callerEmail === authorEmail);
 
-              <button
-                type="button"
-                data-testid="forum-menu-share-btn"
-                onClick={onOpenShareModal}
-                className="w-full px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+            return (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="absolute right-0 top-full mt-1 w-48 bg-white rounded-xl shadow-lg border border-slate-200 py-1 z-30 text-xs"
               >
-                <Share2 className="w-3.5 h-3.5 text-slate-500" />
-                <span>Chia sẻ vào QGroup</span>
-              </button>
+                {canModifyPost && (
+                  <button
+                    type="button"
+                    data-testid="forum-post-edit-btn"
+                    onClick={onStartEdit}
+                    className="w-full px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                  >
+                    <Pencil className="w-3.5 h-3.5 text-slate-500" />
+                    <span>Chỉnh sửa chủ đề</span>
+                  </button>
+                )}
 
-              <button
-                data-testid="forum-menu-copy-link-btn"
-                type="button"
-                onClick={() => {
-                  setActiveMenuId(null);
-                  onCopyPostLink();
-                }}
-                className="w-full px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
-              >
-                <LinkIcon className="w-3.5 h-3.5 text-slate-500" />
-                <span>Sao chép liên kết</span>
-              </button>
+                <button
+                  type="button"
+                  data-testid="forum-menu-share-btn"
+                  onClick={onOpenShareModal}
+                  className="w-full px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                >
+                  <Share2 className="w-3.5 h-3.5 text-slate-500" />
+                  <span>Chia sẻ vào QGroup</span>
+                </button>
 
-              <div className="h-px bg-slate-100 my-1" />
+                <button
+                  data-testid="forum-menu-copy-link-btn"
+                  type="button"
+                  onClick={() => {
+                    setActiveMenuId(null);
+                    onCopyPostLink();
+                  }}
+                  className="w-full px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                >
+                  <LinkIcon className="w-3.5 h-3.5 text-slate-500" />
+                  <span>Sao chép liên kết</span>
+                </button>
 
-              <button
-                type="button"
-                data-testid="post-delete-btn"
-                onClick={onDeletePost}
-                className="w-full px-3 py-1.5 text-left text-rose-600 hover:bg-rose-50 flex items-center gap-2 font-semibold cursor-pointer"
-              >
-                <Trash2 className="w-3.5 h-3.5 text-rose-600" />
-                <span>Xóa chủ đề</span>
-              </button>
-            </div>
-          )}
+                {canModifyPost && (
+                  <>
+                    <div className="h-px bg-slate-100 my-1" />
+
+                    <button
+                      type="button"
+                      data-testid="post-delete-btn"
+                      onClick={onDeletePost}
+                      className="w-full px-3 py-1.5 text-left text-rose-600 hover:bg-rose-50 flex items-center gap-2 font-semibold cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5 text-rose-600" />
+                      <span>Xóa chủ đề</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            );
+          })()}
         </div>
       </div>
 

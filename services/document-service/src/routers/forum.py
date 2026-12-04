@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db, SessionLocal
 from ..models import DocumentDB
+from ..auth import get_optional_user_info
 from ..storage_helpers import (
     STORAGE_DIR,
     QGROUP_ATTACHMENTS_DIR,
@@ -228,14 +229,39 @@ async def create_forum_post(request: Request):
     _broadcast_forum_event("post_created", {"postId": post_id, "post": new_post})
     return {"status": "success", "post": new_post}
 
+def _require_forum_owner_or_admin(user_info: Optional[Dict[str, Any]], author_email: Optional[str]) -> None:
+    """Chỉ chủ sở hữu bài viết/bình luận hoặc Admin mới được phép chỉnh sửa hoặc xóa."""
+    if not user_info or not user_info.get("id"):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Vui lòng đăng nhập để chỉnh sửa hoặc xóa nội dung.",
+        )
+    caller_role = (user_info.get("role") or "").strip().lower()
+    if caller_role == "admin":
+        return
+    caller_email = (user_info.get("email") or "").strip().lower()
+    target_email = (author_email or "").strip().lower()
+    if caller_email and target_email and caller_email == target_email:
+        return
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Bạn chỉ có thể chỉnh sửa hoặc xóa nội dung do chính mình đăng.",
+    )
+
+
 @router.put("/forum/posts/{post_id}")
 @router.put("/documents/forum/posts/{post_id}")
-async def update_forum_post(post_id: str, request: Request):
+async def update_forum_post(
+    post_id: str,
+    request: Request,
+    user_info: Optional[Dict[str, Any]] = Depends(get_optional_user_info),
+):
     payload = await request.json()
     posts = load_server_forum_posts()
     post = next((p for p in posts if p.get("id") == post_id), None)
     if not post:
         raise HTTPException(status_code=404, detail="Không tìm thấy bài viết")
+    _require_forum_owner_or_admin(user_info, post.get("authorEmail"))
     
     if "content" in payload:
         post["content"] = str(payload["content"]).strip()
@@ -255,11 +281,15 @@ async def update_forum_post(post_id: str, request: Request):
 
 @router.delete("/forum/posts/{post_id}")
 @router.delete("/documents/forum/posts/{post_id}")
-def delete_forum_post(post_id: str):
+def delete_forum_post(
+    post_id: str,
+    user_info: Optional[Dict[str, Any]] = Depends(get_optional_user_info),
+):
     posts = load_server_forum_posts()
     idx = next((i for i, p in enumerate(posts) if p.get("id") == post_id), None)
     if idx is None:
         raise HTTPException(status_code=404, detail="Không tìm thấy bài viết để xóa")
+    _require_forum_owner_or_admin(user_info, posts[idx].get("authorEmail"))
     
     deleted = posts.pop(idx)
     save_server_forum_posts(posts)
@@ -354,7 +384,12 @@ async def add_forum_comment(post_id: str, request: Request):
 
 @router.put("/forum/posts/{post_id}/comments/{comment_id}")
 @router.put("/documents/forum/posts/{post_id}/comments/{comment_id}")
-async def update_forum_comment(post_id: str, comment_id: str, request: Request):
+async def update_forum_comment(
+    post_id: str,
+    comment_id: str,
+    request: Request,
+    user_info: Optional[Dict[str, Any]] = Depends(get_optional_user_info),
+):
     payload = await request.json()
     content = str(payload.get("content", "")).strip()
     if not content:
@@ -369,6 +404,7 @@ async def update_forum_comment(post_id: str, comment_id: str, request: Request):
     comment = next((c for c in comments if c.get("id") == comment_id), None)
     if not comment:
         raise HTTPException(status_code=404, detail="Không tìm thấy bình luận")
+    _require_forum_owner_or_admin(user_info, comment.get("authorEmail"))
 
     comment["content"] = content
     comment["updatedAt"] = _utc_iso_now()
@@ -379,7 +415,11 @@ async def update_forum_comment(post_id: str, comment_id: str, request: Request):
 
 @router.delete("/forum/posts/{post_id}/comments/{comment_id}")
 @router.delete("/documents/forum/posts/{post_id}/comments/{comment_id}")
-def delete_forum_comment(post_id: str, comment_id: str):
+def delete_forum_comment(
+    post_id: str,
+    comment_id: str,
+    user_info: Optional[Dict[str, Any]] = Depends(get_optional_user_info),
+):
     posts = load_server_forum_posts()
     post = next((p for p in posts if p.get("id") == post_id), None)
     if not post:
@@ -389,6 +429,7 @@ def delete_forum_comment(post_id: str, comment_id: str):
     idx = next((i for i, c in enumerate(comments) if c.get("id") == comment_id), None)
     if idx is None:
         raise HTTPException(status_code=404, detail="Không tìm thấy bình luận")
+    _require_forum_owner_or_admin(user_info, comments[idx].get("authorEmail"))
         
     deleted = comments.pop(idx)
     post["comments"] = comments
