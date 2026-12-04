@@ -78,24 +78,7 @@ def _normalize_tier(raw: Optional[str]) -> str:
     t = (raw or "FREE").strip().upper()
     if t in ("PRO", "STANDARD"):
         return "PRO_MONTH"
-    if t in DEFAULT_TIER_TOKEN_LIMITS:
-        return t
-    return "FREE"
-
-
-def _load_tier_policies(db: Session) -> Dict[str, int]:
-    policies = dict(DEFAULT_TIER_TOKEN_LIMITS)
-    try:
-        row = db.query(AdminConfigDB).filter_by(key="tier_token_limits").first()
-        if row and row.value:
-            parsed = json.loads(row.value)
-            if isinstance(parsed, dict):
-                for k in policies:
-                    if k in parsed and isinstance(parsed[k], (int, float)) and parsed[k] >= 0:
-                        policies[k] = int(parsed[k])
-    except Exception:
-        pass
-    return policies
+    return t or "FREE"
 
 
 def _load_plans_map() -> Dict[str, Dict[str, Any]]:
@@ -105,22 +88,34 @@ def _load_plans_map() -> Dict[str, Dict[str, Any]]:
         return plans_map
     try:
         with p_conn:
-            for r in p_conn.execute(
-                "SELECT code, name, price_vnd, duration_days, max_documents, max_questions_month, max_exams_month FROM plans"
-            ).fetchall():
-                code = _normalize_tier(r["code"])
+            for r in p_conn.execute("SELECT * FROM plans").fetchall():
+                d = dict(r)
+                code = _normalize_tier(d.get("code"))
+                tok = d.get("token_limit")
+                tok_limit = int(tok) if tok is not None and int(tok) >= 0 else DEFAULT_TIER_TOKEN_LIMITS.get(code, 200_000)
                 plans_map[code] = {
                     "code": code,
-                    "name": r["name"],
-                    "priceVnd": int(r["price_vnd"] or 0),
-                    "durationDays": int(r["duration_days"] or 0),
-                    "maxDocuments": int(r["max_documents"] or 0),
-                    "maxQuestionsMonth": int(r["max_questions_month"] or 0),
-                    "maxExamsMonth": int(r["max_exams_month"] or 0),
+                    "name": d.get("name") or TIER_LABELS.get(code, code),
+                    "priceVnd": int(d.get("price_vnd") or 0),
+                    "durationDays": int(d.get("duration_days") or 0),
+                    "maxDocuments": int(d.get("max_documents") or 0),
+                    "maxQuestionsMonth": int(d.get("max_questions_month") or 0),
+                    "maxExamsMonth": int(d.get("max_exams_month") or 0),
+                    "tokenLimit": tok_limit,
                 }
     except Exception:
         pass
     return plans_map
+
+
+def _load_tier_policies(db: Session, plans_map: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, int]:
+    """Liên kết trực tiếp định mức Token từng gói từ bảng plans (payment.db)."""
+    policies = dict(DEFAULT_TIER_TOKEN_LIMITS)
+    pm = plans_map if plans_map is not None else _load_plans_map()
+    for code, meta in pm.items():
+        if "tokenLimit" in meta:
+            policies[code] = int(meta["tokenLimit"])
+    return policies
 
 
 def _load_active_subscriptions_map() -> Dict[str, Dict[str, Any]]:
@@ -153,8 +148,32 @@ def _load_active_subscriptions_map() -> Dict[str, Dict[str, Any]]:
     return subs
 
 
+def _build_user_alias_map() -> Dict[str, str]:
+    alias: Dict[str, str] = {"lec-001": "usr-lec-001"}
+    try:
+        with get_auth_connection() as a_conn:
+            for r in a_conn.execute("SELECT id, email FROM users").fetchall():
+                uid = str(r["id"] or "").strip()
+                email = str(r["email"] or "").strip().lower()
+                if uid:
+                    alias[uid] = uid
+                if email and uid:
+                    alias[email] = uid
+    except Exception:
+        pass
+    return alias
+
+
+def _canonical_uid(raw_uid: Any, alias: Dict[str, str]) -> str:
+    s = str(raw_uid or "").strip()
+    if not s:
+        return "unknown"
+    return alias.get(s) or alias.get(s.lower()) or s
+
+
 def _load_rag_usage_map() -> Dict[str, Dict[str, int]]:
     rag_map: Dict[str, Dict[str, int]] = {}
+    alias = _build_user_alias_map()
     r_conn = get_rag_connection()
     if not r_conn:
         return rag_map
@@ -163,16 +182,16 @@ def _load_rag_usage_map() -> Dict[str, Dict[str, int]]:
             for r in r_conn.execute(
                 "SELECT user_id, COALESCE(SUM(used_tokens), 0) AS used_t, COALESCE(SUM(total_embeddings_count), 0) AS emb_c FROM usage_quotas GROUP BY user_id"
             ).fetchall():
-                rag_map[str(r["user_id"])] = {
-                    "ragTokens": int(r["used_t"] or 0),
-                    "embeddingsCount": int(r["emb_c"] or 0),
-                }
+                uid = _canonical_uid(r["user_id"], alias)
+                bucket = rag_map.setdefault(uid, {"ragTokens": 0, "embeddingsCount": 0, "retrievalsCount": 0})
+                bucket["ragTokens"] += int(r["used_t"] or 0)
+                bucket["embeddingsCount"] += int(r["emb_c"] or 0)
             for r in r_conn.execute(
                 "SELECT user_id, COUNT(*) AS ret_c FROM retrieval_logs GROUP BY user_id"
             ).fetchall():
-                uid = str(r["user_id"])
-                rag_map.setdefault(uid, {"ragTokens": 0, "embeddingsCount": 0})
-                rag_map[uid]["retrievalsCount"] = int(r["ret_c"] or 0)
+                uid = _canonical_uid(r["user_id"], alias)
+                bucket = rag_map.setdefault(uid, {"ragTokens": 0, "embeddingsCount": 0, "retrievalsCount": 0})
+                bucket["retrievalsCount"] += int(r["ret_c"] or 0)
     except Exception:
         pass
     return rag_map
@@ -180,45 +199,83 @@ def _load_rag_usage_map() -> Dict[str, Dict[str, int]]:
 
 def _load_ai_usage_map() -> Dict[str, Dict[str, int]]:
     ai_map: Dict[str, Dict[str, int]] = {}
+    alias = _build_user_alias_map()
     ai_conn = get_ai_connection()
     if not ai_conn:
         return ai_map
+
+    def _ensure(uid: str) -> Dict[str, int]:
+        return ai_map.setdefault(
+            uid,
+            {
+                "aiJobsCount": 0,
+                "llmPromptTokens": 0,
+                "llmCompletionTokens": 0,
+                "questionsGenerated": 0,
+                "copilotMessagesCount": 0,
+            },
+        )
+
     try:
         with ai_conn:
             for r in ai_conn.execute(
                 """
                 SELECT user_id,
                        COUNT(*) AS jobs_c,
-                       COALESCE(SUM(prompt_tokens), 0) AS p_tok,
-                       COALESCE(SUM(completion_tokens), 0) AS c_tok,
+                       COALESCE(SUM(CASE
+                           WHEN COALESCE(prompt_tokens, 0) > 0 THEN prompt_tokens
+                           WHEN COALESCE(total_generated, 0) > 0 THEN total_generated * 170 + 270
+                           ELSE 0
+                       END), 0) AS p_tok,
+                       COALESCE(SUM(CASE
+                           WHEN COALESCE(completion_tokens, 0) > 0 THEN completion_tokens
+                           WHEN COALESCE(total_generated, 0) > 0 THEN total_generated * 110 + 180
+                           ELSE 0
+                       END), 0) AS c_tok,
                        COALESCE(SUM(total_generated), 0) AS q_gen
                 FROM generation_jobs
                 GROUP BY user_id
                 """
             ).fetchall():
-                uid = str(r["user_id"])
-                ai_map[uid] = {
-                    "aiJobsCount": int(r["jobs_c"] or 0),
-                    "llmPromptTokens": int(r["p_tok"] or 0),
-                    "llmCompletionTokens": int(r["c_tok"] or 0),
-                    "questionsGenerated": int(r["q_gen"] or 0),
-                    "copilotMessagesCount": 0,
-                }
+                b = _ensure(_canonical_uid(r["user_id"], alias))
+                b["aiJobsCount"] += int(r["jobs_c"] or 0)
+                b["llmPromptTokens"] += int(r["p_tok"] or 0)
+                b["llmCompletionTokens"] += int(r["c_tok"] or 0)
+                b["questionsGenerated"] += int(r["q_gen"] or 0)
+
+            has_log_tbl = ai_conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='ai_token_usage_logs'"
+            ).fetchone()
+            logged_chat_uids = set()
+            if has_log_tbl:
+                for r in ai_conn.execute(
+                    """
+                    SELECT user_id,
+                           COALESCE(SUM(prompt_tokens), 0) AS p_tok,
+                           COALESCE(SUM(completion_tokens), 0) AS c_tok,
+                           COUNT(*) AS cnt
+                    FROM ai_token_usage_logs
+                    WHERE operation != 'generate'
+                    GROUP BY user_id
+                    """
+                ).fetchall():
+                    uid = _canonical_uid(r["user_id"], alias)
+                    b = _ensure(uid)
+                    b["llmPromptTokens"] += int(r["p_tok"] or 0)
+                    b["llmCompletionTokens"] += int(r["c_tok"] or 0)
+                    if int(r["cnt"] or 0) > 0:
+                        logged_chat_uids.add(uid)
+
             for r in ai_conn.execute(
-                "SELECT user_id, COUNT(*) AS msg_c FROM copilot_messages GROUP BY user_id"
+                "SELECT user_id, COUNT(*) AS msg_c, COALESCE(SUM(MAX(40, LENGTH(COALESCE(content, '')) / 4)), 0) AS est_tok FROM copilot_messages GROUP BY user_id"
             ).fetchall():
-                uid = str(r["user_id"])
-                ai_map.setdefault(
-                    uid,
-                    {
-                        "aiJobsCount": 0,
-                        "llmPromptTokens": 0,
-                        "llmCompletionTokens": 0,
-                        "questionsGenerated": 0,
-                        "copilotMessagesCount": 0,
-                    },
-                )
-                ai_map[uid]["copilotMessagesCount"] = int(r["msg_c"] or 0)
+                uid = _canonical_uid(r["user_id"], alias)
+                b = _ensure(uid)
+                b["copilotMessagesCount"] += int(r["msg_c"] or 0)
+                if uid not in logged_chat_uids:
+                    est = int(r["est_tok"] or 0)
+                    b["llmPromptTokens"] += int(est * 0.65)
+                    b["llmCompletionTokens"] += int(est * 0.35)
     except Exception:
         pass
     return ai_map
@@ -313,7 +370,7 @@ def _build_user_token_record(
         "effectiveTokensUsed": effective_used,
         "remainingTokens": remaining,
         "usagePercent": usage_pct,
-        "isOverQuota": effective_limit > 0 and effective_used > effective_limit,
+        "isOverQuota": effective_limit > 0 and effective_used >= effective_limit,
         "overrideNote": ov.get("note", ""),
         "overrideUpdatedBy": ov.get("updatedBy", ""),
         "overrideUpdatedAt": ov.get("updatedAt", ""),
@@ -368,13 +425,13 @@ def get_system_token_overview(db: Session = Depends(get_db)):
     by_tier_map: Dict[str, Dict[str, Any]] = {
         code: {
             "tierCode": code,
-            "tierName": plans_map.get(code, {}).get("name") or TIER_LABELS[code],
+            "tierName": plans_map.get(code, {}).get("name") or TIER_LABELS.get(code, code),
             "userCount": 0,
             "tokensUsed": 0,
             "totalQuota": 0,
             "tierDefaultLimit": tier_policies[code],
         }
-        for code in DEFAULT_TIER_TOKEN_LIMITS
+        for code in tier_policies
     }
     for r in records:
         bucket = by_tier_map.setdefault(
@@ -403,7 +460,13 @@ def get_system_token_overview(db: Session = Depends(get_db)):
                     SELECT COALESCE(model_version, 'unknown') AS model,
                            COUNT(*) AS jobs_c,
                            COALESCE(SUM(total_generated), 0) AS q_gen,
-                           COALESCE(SUM(prompt_tokens + completion_tokens), 0) AS tok_used
+                           COALESCE(SUM(CASE
+                               WHEN (COALESCE(prompt_tokens, 0) + COALESCE(completion_tokens, 0)) > 0
+                                   THEN COALESCE(prompt_tokens, 0) + COALESCE(completion_tokens, 0)
+                               WHEN COALESCE(total_generated, 0) > 0
+                                   THEN total_generated * 280 + 450
+                               ELSE 0
+                           END), 0) AS tok_used
                     FROM generation_jobs
                     GROUP BY model_version
                     ORDER BY jobs_c DESC

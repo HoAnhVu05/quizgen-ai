@@ -520,6 +520,7 @@ def _generate_step_with_fallback(
     contents: List[Any],
     tools: Any,
     tool_mode: Optional[str] = None,
+    token_tally: Optional[Dict[str, int]] = None,
 ):
     primary_model = getattr(generator, "model_name", "gemini-2.5-flash") or "gemini-2.5-flash"
     candidates = [
@@ -596,6 +597,11 @@ def _generate_step_with_fallback(
                     # Không hạ cấp vĩnh viễn primary model xuống lite/unstable preview cho các request tương lai
                     if "lite" not in cand.lower() and cand not in _PROMOTE_BLACKLIST:
                         generator.model_name = cand
+                    if token_tally is not None:
+                        u = getattr(res, "usage_metadata", None)
+                        if u is not None:
+                            token_tally["prompt"] = token_tally.get("prompt", 0) + int(getattr(u, "prompt_token_count", 0) or 0)
+                            token_tally["completion"] = token_tally.get("completion", 0) + int(getattr(u, "candidates_token_count", 0) or 0)
                     return res
                 except Exception as exc:
                     last_err = exc
@@ -1011,6 +1017,7 @@ async def run_copilot_agent(
                 "actions": ev.get("actions", []),
                 "suggestedActions": ev.get("suggestedActions", []),
                 "ragSources": ev.get("ragSources", []),
+                "usage": ev.get("usage") or {},
             }
     return final_result
 
@@ -1082,15 +1089,16 @@ async def run_copilot_agent_stream(
     final_reply = ""
     forced_retry_done = False
     failed_tool_counts: Dict[str, int] = {}
+    token_tally: Dict[str, int] = {"prompt": 0, "completion": 0}
 
     async def _call_llm_with_heartbeat(active_tools: Any, mode: Optional[str] = None):
         if mode is None:
             task = asyncio.create_task(
-                asyncio.to_thread(_generate_step_with_fallback, generator, system_instruction, contents, active_tools)
+                asyncio.to_thread(_generate_step_with_fallback, generator, system_instruction, contents, active_tools, None, token_tally)
             )
         else:
             task = asyncio.create_task(
-                asyncio.to_thread(_generate_step_with_fallback, generator, system_instruction, contents, active_tools, mode)
+                asyncio.to_thread(_generate_step_with_fallback, generator, system_instruction, contents, active_tools, mode, token_tally)
             )
         while not task.done():
             done_set, _ = await asyncio.wait({task}, timeout=4.0)
@@ -1307,12 +1315,24 @@ async def run_copilot_agent_stream(
         for i in range(0, len(reply_out), chunk_size):
             yield {"type": "chunk", "text": reply_out[i : i + chunk_size]}
 
+        p_tok = int(token_tally.get("prompt") or 0)
+        c_tok = int(token_tally.get("completion") or 0)
+        if p_tok + c_tok == 0:
+            p_tok = max(80, len((message or "") + (system_instruction or "")[:1600]) // 4)
+            c_tok = max(25, len(reply_out or "") // 4)
+
         yield {
             "type": "done",
             "reply": reply_out,
             "actions": collected_actions,
             "suggestedActions": suggestions,
             "ragSources": collected_rag_sources[:8],
+            "usage": {
+                "promptTokens": p_tok,
+                "completionTokens": c_tok,
+                "totalTokens": p_tok + c_tok,
+                "model": getattr(generator, "model_name", "gemini-2.5-flash") or "gemini-2.5-flash",
+            },
         }
     except Exception as exc:
         print(f"[COPILOT-AGENT] Error: {exc}")

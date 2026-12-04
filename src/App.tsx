@@ -28,6 +28,7 @@ import { ThemeParticleOverlay } from './components/ThemeParticleOverlay';
 import { ThemeLuckyMoneyModal } from './components/ThemeFestiveComponents';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ModuleMaintenanceNotice } from './components/common/ModuleMaintenanceNotice';
+import { TokenQuotaExceededModal, TokenQuotaExceededInfo } from './components/common/TokenQuotaExceededModal';
 import { IncomingHuddleModal, IncomingHuddleData } from './components/qgroup/IncomingHuddleModal';
 import { isGroupMuted } from './utils/notificationPrefs';
 import { ringtoneManager } from './utils/huddleRingtone';
@@ -126,6 +127,7 @@ const AppContent: React.FC = () => {
   // ─── Payment & Subscription State ─────────────────────────────────────────
   const [subscriptionInfo, setSubscriptionInfo] = useState<UserSubscriptionInfo | null>(null);
   const [isPricingModalOpen, setIsPricingModalOpen] = useState<boolean>(false);
+  const [tokenQuotaExceededInfo, setTokenQuotaExceededInfo] = useState<TokenQuotaExceededInfo | null>(null);
   const [activePaymentOrder, setActivePaymentOrder] = useState<OrderData | null>(null);
   const [systemConfig, setSystemConfig] = useState<SystemOperationalConfig>(() => getCachedSystemConfig());
 
@@ -953,12 +955,26 @@ const AppContent: React.FC = () => {
       handleShowToast('error', 'Phiên Đăng Nhập Đã Bị Thu Hồi', msg);
     };
 
+    const handleTokenQuotaExceeded = (e: any) => {
+      const detail = e?.detail || {};
+      setTokenQuotaExceededInfo(detail);
+    };
+
+    const handleOpenPricingModal = () => {
+      setTokenQuotaExceededInfo(null);
+      setIsPricingModalOpen(true);
+    };
+
     window.addEventListener('quizgen:account-locked', handleAccountLocked);
     window.addEventListener('quizgen:auth-revoked', handleAuthRevoked);
+    window.addEventListener('quizgen:token-quota-exceeded', handleTokenQuotaExceeded);
+    window.addEventListener('quizgen:open-pricing-modal', handleOpenPricingModal);
 
     return () => {
       window.removeEventListener('quizgen:account-locked', handleAccountLocked);
       window.removeEventListener('quizgen:auth-revoked', handleAuthRevoked);
+      window.removeEventListener('quizgen:token-quota-exceeded', handleTokenQuotaExceeded);
+      window.removeEventListener('quizgen:open-pricing-modal', handleOpenPricingModal);
     };
   }, []);
 
@@ -2063,6 +2079,12 @@ const AppContent: React.FC = () => {
         </div>
 
         {/* Pricing Plans & Payment QR Modals */}
+        <TokenQuotaExceededModal
+          info={tokenQuotaExceededInfo}
+          onClose={() => setTokenQuotaExceededInfo(null)}
+          onUpgrade={() => setIsPricingModalOpen(true)}
+        />
+
         <PricingPlansModal
           isOpen={isPricingModalOpen}
           onClose={() => setIsPricingModalOpen(false)}
@@ -2216,8 +2238,8 @@ const AppContent: React.FC = () => {
         />
       </ErrorBoundary>
 
-      {/* QuizGen Copilot: Trợ lý Khảo thí Học thuật & Điều hành Admin AI (Bong bóng chat thông minh) */}
-      {isAuthenticated && (currentScreen !== 'admin_portal' || currentUser?.role === 'admin') && (
+      {/* QuizGen Copilot: Trợ lý Khảo thí Học thuật AI (Chỉ chạy bên Giảng viên, cô lập 100% khỏi Admin) */}
+      {isAuthenticated && currentScreen !== 'admin_portal' && (
         <AIChatCopilot
           currentScreen={currentScreen}
           currentUser={currentUser}

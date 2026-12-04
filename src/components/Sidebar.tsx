@@ -350,7 +350,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   };
 
   const filteredNavItems = useMemo<NavItem[]>(() => {
-    // Nếu là Quản trị viên: Hiển thị 5 phân hệ điều hành cốt lõi, không rườm rà
+    // Quản trị viên: Hiển thị các phân hệ điều hành cốt lõi (gộp Diễn đàn & Q-Group thành 1 mục bên trái)
     if (activeRole === 'admin') {
       return [
         {
@@ -376,6 +376,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
           adminSubTab: 'exams',
           label: 'Đề thi & Giáo trình',
           icon: Database,
+        },
+        {
+          id: 'admin_portal',
+          adminSubTab: 'community',
+          label: 'Diễn đàn & Q-Group',
+          icon: MessageSquare,
         },
         {
           id: 'admin_portal',

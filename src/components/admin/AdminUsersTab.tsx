@@ -503,6 +503,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
+                  data-testid="admin-users-search-input"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Tìm tên, email, khoa..."
@@ -688,6 +689,8 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                       return (
                         <tr
                           key={u.id || u.email}
+                          data-user-id={u.id}
+                          data-user-email={u.email.toLowerCase()}
                           className={`group transition-colors ${
                             isSelected
                               ? 'bg-teal-50/40'
@@ -799,6 +802,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                           <td className="py-3 px-4">
                             <button
                               type="button"
+                              data-testid="admin-user-grant-plan-btn"
                               onClick={() => !isDeleted && setGrantPlanUser(u)}
                               disabled={isDeleted}
                               title={isDeleted ? 'Khôi phục tài khoản để chỉnh sửa gói dịch vụ' : 'Nhấn để cấp gói hoặc điều chỉnh quota'}
@@ -865,6 +869,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                             <div className="inline-flex items-center justify-end gap-0.5">
                               <button
                                 type="button"
+                                data-testid="admin-user-inspect-btn"
                                 onClick={() => handleViewUserDetails(u)}
                                 disabled={isLoadingUserDetails}
                                 title="Chi tiết 360° & quản lý Token AI"
@@ -891,6 +896,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                                 <>
                                   <button
                                     type="button"
+                                    data-testid="admin-user-reset-pwd-btn"
                                     onClick={() => setResetPasswordUser(u)}
                                     title="Đặt lại mật khẩu & quản lý phiên"
                                     className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
@@ -903,6 +909,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                                       {isLocked ? (
                                         <button
                                           type="button"
+                                          data-testid="admin-user-unlock-btn"
                                           onClick={() => handleUnlockUser(u)}
                                           title="Mở khóa tài khoản"
                                           className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-emerald-600 hover:bg-emerald-50 transition-colors cursor-pointer"
@@ -912,6 +919,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                                       ) : (
                                         <button
                                           type="button"
+                                          data-testid="admin-user-lock-btn"
                                           onClick={() => handleOpenLockModal(u)}
                                           title="Khóa tài khoản"
                                           className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-amber-600 hover:bg-amber-50 transition-colors cursor-pointer"
@@ -922,6 +930,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
 
                                       <button
                                         type="button"
+                                        data-testid="admin-user-delete-btn"
                                         onClick={() => setSoftDeleteTarget(u)}
                                         title="Chuyển vào Thùng rác (Xóa mềm - có thể khôi phục)"
                                         className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"

@@ -682,7 +682,7 @@
       "label": "Trung tâm Quản trị Hệ thống (Admin Portal)",
       "containerSelector": "main",
       "openTriggerId": null,
-      "openCheckSelector": "[data-testid=\"admin-filter-ai-analyze-btn\"]"
+      "openCheckSelector": "[data-testid=\"admin-filter-refresh-btn\"]"
     }
   },
   "elements": {
@@ -7305,13 +7305,6 @@
       "selector": "[data-testid=\"admin-filter-dept-select\"]",
       "file": "src/components/admin/AdminGlobalFilterBar.tsx"
     },
-    "admin-filter-ai-analyze-btn": {
-      "zone": "admin.portal",
-      "label": "Mở Quanta AI Phân tích hệ thống",
-      "type": "modal_trigger",
-      "selector": "[data-testid=\"admin-filter-ai-analyze-btn\"]",
-      "file": "src/components/admin/AdminGlobalFilterBar.tsx"
-    },
     "admin-filter-export-excel-btn": {
       "zone": "admin.portal",
       "label": "Xuất báo cáo điều hành Admin ra Excel",
@@ -7326,41 +7319,270 @@
       "selector": "[data-testid=\"admin-filter-refresh-btn\"]",
       "file": "src/components/admin/AdminGlobalFilterBar.tsx"
     },
-    "admin-ai-analyst-close-btn": {
+    "admin-quanta-drawer": {
       "zone": "admin.portal",
-      "label": "Đóng hộp thoại Quanta AI Phân tích",
-      "type": "button",
-      "selector": "[data-testid=\"admin-ai-analyst-close-btn\"]",
-      "file": "src/components/admin/AdminAiAnalystModal.tsx"
+      "label": "Cửa sổ điều khiển và hỏi đáp Quanta Admin AI",
+      "type": "container",
+      "selector": "[data-testid=\"admin-quanta-drawer\"]",
+      "file": "src/components/admin/copilot/AdminQuantaCopilot.tsx"
     },
-    "admin-ai-analyst-toggle-chat-btn": {
+    "admin-quanta-visual-toggle-btn": {
       "zone": "admin.portal",
-      "label": "Nút thu gọn hoặc mở khung hỏi đáp Quanta Admin AI",
+      "label": "Nút bật hoặc tắt Bàn tay ảo Quanta Admin",
       "type": "button",
-      "selector": "[data-testid=\"admin-ai-analyst-toggle-chat-btn\"]",
-      "file": "src/components/admin/AdminAiAnalystModal.tsx"
+      "selector": "[data-testid=\"admin-quanta-visual-toggle-btn\"]",
+      "file": "src/components/admin/copilot/AdminQuantaCopilot.tsx"
     },
-    "admin-ai-analyst-refresh-btn": {
+    "admin-quanta-context-btn": {
       "zone": "admin.portal",
-      "label": "Nút chạy lại phân tích Quanta AI trên dữ liệu mới nhất",
+      "label": "Nút mở bảng bối cảnh và quyền quản trị của Quanta Admin",
       "type": "button",
-      "selector": "[data-testid=\"admin-ai-analyst-refresh-btn\"]",
-      "file": "src/components/admin/AdminAiAnalystModal.tsx"
+      "selector": "[data-testid=\"admin-quanta-context-btn\"]",
+      "file": "src/components/admin/copilot/AdminQuantaCopilot.tsx"
     },
-    "admin-ai-analyst-chat-input": {
+    "admin-quanta-context-close-btn": {
       "zone": "admin.portal",
-      "label": "Ô nhập câu hỏi phân tích cho Trợ lý Quanta Admin AI",
+      "label": "Nút đóng bảng bối cảnh quản trị Quanta Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quanta-context-close-btn\"]",
+      "file": "src/components/admin/copilot/AdminQuantaCopilot.tsx"
+    },
+    "admin-quanta-clear-btn": {
+      "zone": "admin.portal",
+      "label": "Nút xóa sạch lịch sử hội thoại Quanta Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quanta-clear-btn\"]",
+      "file": "src/components/admin/copilot/AdminQuantaCopilot.tsx"
+    },
+    "admin-quanta-resize-btn": {
+      "zone": "admin.portal",
+      "label": "Nút mở rộng hoặc thu gọn chiều ngang khung chat Quanta Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quanta-resize-btn\"]",
+      "file": "src/components/admin/copilot/AdminQuantaCopilot.tsx"
+    },
+    "admin-quanta-minimize-btn": {
+      "zone": "admin.portal",
+      "label": "Nút thu nhỏ hoặc mở rộng chiều cao khung chat Quanta Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quanta-minimize-btn\"]",
+      "file": "src/components/admin/copilot/AdminQuantaCopilot.tsx"
+    },
+    "admin-quanta-close-btn": {
+      "zone": "admin.portal",
+      "label": "Nút đóng cửa sổ Quanta Admin AI",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quanta-close-btn\"]",
+      "file": "src/components/admin/copilot/AdminQuantaCopilot.tsx"
+    },
+    "admin-support-search-input": {
+      "zone": "admin.portal",
+      "label": "Ô tìm kiếm phiếu hỗ trợ theo mã, tiêu đề hoặc email giảng viên",
       "type": "input",
-      "selector": "[data-testid=\"admin-ai-analyst-chat-input\"]",
-      "file": "src/components/admin/AdminAiAnalystModal.tsx",
+      "selector": "[data-testid=\"admin-support-search-input\"]",
+      "file": "src/components/admin/AdminSupportTab.tsx",
       "inputMode": "replace"
     },
-    "admin-ai-analyst-chat-send-btn": {
+    "admin-support-search-clear-btn": {
       "zone": "admin.portal",
-      "label": "Nút gửi câu hỏi phân tích cho Trợ lý Quanta Admin AI",
+      "label": "Nút xóa từ khóa tìm kiếm phiếu hỗ trợ",
       "type": "button",
-      "selector": "[data-testid=\"admin-ai-analyst-chat-send-btn\"]",
-      "file": "src/components/admin/AdminAiAnalystModal.tsx"
+      "selector": "[data-testid=\"admin-support-search-clear-btn\"]",
+      "file": "src/components/admin/AdminSupportTab.tsx"
+    },
+    "admin-support-priority-select": {
+      "zone": "admin.portal",
+      "label": "Ô lọc danh sách phiếu hỗ trợ theo mức độ ưu tiên",
+      "type": "select",
+      "selector": "[data-testid=\"admin-support-priority-select\"]",
+      "file": "src/components/admin/AdminSupportTab.tsx"
+    },
+    "admin-support-ticket-item-btn": {
+      "zone": "admin.portal",
+      "label": "Thẻ chọn phiếu hỗ trợ kỹ thuật trong hộp thư đến",
+      "type": "button",
+      "selector": "[data-testid=\"admin-support-ticket-item-btn\"]",
+      "file": "src/components/admin/AdminSupportTab.tsx"
+    },
+    "admin-support-status-select": {
+      "zone": "admin.portal",
+      "label": "Ô chọn trạng thái xử lý của phiếu hỗ trợ đang mở",
+      "type": "select",
+      "selector": "[data-testid=\"admin-support-status-select\"]",
+      "file": "src/components/admin/AdminSupportTab.tsx"
+    },
+    "admin-support-save-status-btn": {
+      "zone": "admin.portal",
+      "label": "Nút lưu trạng thái mới cho phiếu hỗ trợ",
+      "type": "button",
+      "selector": "[data-testid=\"admin-support-save-status-btn\"]",
+      "file": "src/components/admin/AdminSupportTab.tsx"
+    },
+    "admin-support-close-detail-btn": {
+      "zone": "admin.portal",
+      "label": "Nút đóng khung chi tiết phiếu hỗ trợ",
+      "type": "button",
+      "selector": "[data-testid=\"admin-support-close-detail-btn\"]",
+      "file": "src/components/admin/AdminSupportTab.tsx"
+    },
+    "admin-support-reply-input": {
+      "zone": "admin.portal",
+      "label": "Ô nhập nội dung phản hồi gửi giảng viên trong phiếu hỗ trợ",
+      "type": "textarea",
+      "selector": "[data-testid=\"admin-support-reply-input\"]",
+      "file": "src/components/admin/AdminSupportTab.tsx",
+      "inputMode": "replace"
+    },
+    "admin-support-reply-send-btn": {
+      "zone": "admin.portal",
+      "label": "Nút gửi phản hồi phiếu hỗ trợ tới giảng viên",
+      "type": "button",
+      "selector": "[data-testid=\"admin-support-reply-send-btn\"]",
+      "file": "src/components/admin/AdminSupportTab.tsx"
+    },
+    "admin-users-search-input": {
+      "zone": "admin.portal",
+      "label": "Ô tìm kiếm tài khoản theo tên, email hoặc khoa",
+      "type": "input",
+      "selector": "[data-testid=\"admin-users-search-input\"]",
+      "file": "src/components/admin/AdminUsersTab.tsx",
+      "inputMode": "replace"
+    },
+    "admin-user-grant-plan-btn": {
+      "zone": "admin.portal",
+      "label": "Nút mở hộp thoại cấp gói dịch vụ và quota cho người dùng",
+      "type": "button",
+      "selector": "[data-testid=\"admin-user-grant-plan-btn\"]",
+      "file": "src/components/admin/AdminUsersTab.tsx"
+    },
+    "admin-user-inspect-btn": {
+      "zone": "admin.portal",
+      "label": "Nút xem chi tiết hồ sơ 360 độ người dùng",
+      "type": "button",
+      "selector": "[data-testid=\"admin-user-inspect-btn\"]",
+      "file": "src/components/admin/AdminUsersTab.tsx"
+    },
+    "admin-user-reset-pwd-btn": {
+      "zone": "admin.portal",
+      "label": "Nút đặt lại mật khẩu và quản lý phiên đăng nhập",
+      "type": "button",
+      "selector": "[data-testid=\"admin-user-reset-pwd-btn\"]",
+      "file": "src/components/admin/AdminUsersTab.tsx"
+    },
+    "admin-user-lock-btn": {
+      "zone": "admin.portal",
+      "label": "Nút mở hộp thoại khóa tài khoản người dùng",
+      "type": "button",
+      "selector": "[data-testid=\"admin-user-lock-btn\"]",
+      "file": "src/components/admin/AdminUsersTab.tsx"
+    },
+    "admin-user-unlock-btn": {
+      "zone": "admin.portal",
+      "label": "Nút mở khóa tài khoản người dùng",
+      "type": "button",
+      "selector": "[data-testid=\"admin-user-unlock-btn\"]",
+      "file": "src/components/admin/AdminUsersTab.tsx"
+    },
+    "admin-user-delete-btn": {
+      "zone": "admin.portal",
+      "label": "Nút xóa vĩnh viễn tài khoản người dùng",
+      "type": "button",
+      "selector": "[data-testid=\"admin-user-delete-btn\"]",
+      "file": "src/components/admin/AdminUsersTab.tsx"
+    },
+    "admin-grant-plan-modal": {
+      "zone": "admin.portal",
+      "label": "Cửa sổ cấp và tùy biến gói dịch vụ cho giảng viên",
+      "type": "container",
+      "selector": "[data-testid=\"admin-grant-plan-modal\"]",
+      "file": "src/components/admin/AdminGrantPlanModal.tsx"
+    },
+    "admin-grant-plan-reason-input": {
+      "zone": "admin.portal",
+      "label": "Ô nhập lý do cấp gói lưu nhật ký kiểm toán",
+      "type": "input",
+      "selector": "[data-testid=\"admin-grant-plan-reason-input\"]",
+      "file": "src/components/admin/AdminGrantPlanModal.tsx",
+      "inputMode": "replace"
+    },
+    "admin-grant-plan-cancel-btn": {
+      "zone": "admin.portal",
+      "label": "Nút hủy hộp thoại cấp gói dịch vụ",
+      "type": "button",
+      "selector": "[data-testid=\"admin-grant-plan-cancel-btn\"]",
+      "file": "src/components/admin/AdminGrantPlanModal.tsx"
+    },
+    "admin-grant-plan-submit-btn": {
+      "zone": "admin.portal",
+      "label": "Nút xác nhận cấp gói dịch vụ cho tài khoản",
+      "type": "button",
+      "selector": "[data-testid=\"admin-grant-plan-submit-btn\"]",
+      "file": "src/components/admin/AdminGrantPlanModal.tsx"
+    },
+    "admin-order-approve-btn": {
+      "zone": "admin.portal",
+      "label": "Nút duyệt đơn thanh toán VietQR thủ công",
+      "type": "button",
+      "selector": "[data-testid=\"admin-order-approve-btn\"]",
+      "file": "src/components/admin/AdminPaymentsTab.tsx"
+    },
+    "admin-order-reject-btn": {
+      "zone": "admin.portal",
+      "label": "Nút mở hộp thoại từ chối đơn thanh toán VietQR",
+      "type": "button",
+      "selector": "[data-testid=\"admin-order-reject-btn\"]",
+      "file": "src/components/admin/AdminPaymentsTab.tsx"
+    },
+    "admin-lock-user-modal": {
+      "zone": "admin.portal",
+      "label": "Hộp thoại khóa tài khoản người dùng",
+      "type": "container",
+      "selector": "[data-testid=\"admin-lock-user-modal\"]",
+      "file": "src/components/AdminPortalScreen.tsx"
+    },
+    "admin-lock-type-temporary-btn": {
+      "zone": "admin.portal",
+      "label": "Nút chọn hình thức tạm khóa tài khoản có thời hạn",
+      "type": "button",
+      "selector": "[data-testid=\"admin-lock-type-temporary-btn\"]",
+      "file": "src/components/AdminPortalScreen.tsx"
+    },
+    "admin-lock-type-permanent-btn": {
+      "zone": "admin.portal",
+      "label": "Nút chọn hình thức khóa tài khoản vĩnh viễn",
+      "type": "button",
+      "selector": "[data-testid=\"admin-lock-type-permanent-btn\"]",
+      "file": "src/components/AdminPortalScreen.tsx"
+    },
+    "admin-lock-until-input": {
+      "zone": "admin.portal",
+      "label": "Ô chọn ngày giờ tự động mở khóa tài khoản",
+      "type": "input",
+      "selector": "[data-testid=\"admin-lock-until-input\"]",
+      "file": "src/components/AdminPortalScreen.tsx",
+      "inputMode": "replace"
+    },
+    "admin-lock-reason-input": {
+      "zone": "admin.portal",
+      "label": "Ô nhập lý do khóa tài khoản",
+      "type": "textarea",
+      "selector": "[data-testid=\"admin-lock-reason-input\"]",
+      "file": "src/components/AdminPortalScreen.tsx",
+      "inputMode": "replace"
+    },
+    "admin-lock-cancel-btn": {
+      "zone": "admin.portal",
+      "label": "Nút hủy khóa tài khoản",
+      "type": "button",
+      "selector": "[data-testid=\"admin-lock-cancel-btn\"]",
+      "file": "src/components/AdminPortalScreen.tsx"
+    },
+    "admin-lock-submit-btn": {
+      "zone": "admin.portal",
+      "label": "Nút xác nhận khóa tài khoản người dùng",
+      "type": "button",
+      "selector": "[data-testid=\"admin-lock-submit-btn\"]",
+      "file": "src/components/AdminPortalScreen.tsx"
     },
     "admin-charts-metric-questions-btn": {
       "zone": "admin.portal",
@@ -7837,6 +8059,501 @@
       "type": "button",
       "selector": "[data-testid=\"qbank-preview-omr-toggle-btn\"]",
       "file": "src/components/questionbank/PaperPreviewView.tsx"
+    },
+    "admin-tokens-refresh-btn": {
+      "zone": "admin.portal",
+      "label": "Nút làm mới số liệu Token hệ thống",
+      "type": "button",
+      "selector": "[data-testid=\"admin-tokens-refresh-btn\"]",
+      "file": "src/components/admin/AdminSystemTokenSection.tsx"
+    },
+    "admin-tokens-goto-plans-btn": {
+      "zone": "admin.portal",
+      "label": "Nút chuyển sang Gói cước để chỉnh định mức Token theo gói",
+      "type": "button",
+      "selector": "[data-testid=\"admin-tokens-goto-plans-btn\"]",
+      "file": "src/components/admin/AdminSystemTokenSection.tsx"
+    },
+    "admin-plan-create-token-limit-input": {
+      "zone": "admin.portal",
+      "label": "Ô nhập hạn mức Token AI khi tạo gói cước mới",
+      "type": "input",
+      "selector": "[data-testid=\"admin-plan-create-token-limit-input\"]",
+      "file": "src/components/admin/AdminPaymentsTab.tsx",
+      "inputMode": "replace"
+    },
+    "admin-plan-edit-token-limit-input": {
+      "zone": "admin.portal",
+      "label": "Ô chỉnh sửa hạn mức Token AI của gói cước",
+      "type": "input",
+      "selector": "[data-testid=\"admin-plan-edit-token-limit-input\"]",
+      "file": "src/components/AdminPortalScreen.tsx",
+      "inputMode": "replace"
+    },
+    "token-quota-exceeded-modal": {
+      "zone": "pricing.modal",
+      "label": "Hộp thoại thông báo hết Token AI và mẹo nâng cấp gói",
+      "type": "container",
+      "selector": "[data-testid=\"token-quota-exceeded-modal\"]",
+      "file": "src/components/common/TokenQuotaExceededModal.tsx"
+    },
+    "token-quota-close-btn": {
+      "zone": "pricing.modal",
+      "label": "Nút đóng hộp thoại thông báo hết Token AI",
+      "type": "button",
+      "selector": "[data-testid=\"token-quota-close-btn\"]",
+      "file": "src/components/common/TokenQuotaExceededModal.tsx"
+    },
+    "token-quota-dismiss-btn": {
+      "zone": "pricing.modal",
+      "label": "Nút để sau khi xem thông báo hết Token AI",
+      "type": "button",
+      "selector": "[data-testid=\"token-quota-dismiss-btn\"]",
+      "file": "src/components/common/TokenQuotaExceededModal.tsx"
+    },
+    "token-quota-upgrade-btn": {
+      "zone": "pricing.modal",
+      "label": "Nút nâng cấp gói ngay từ thông báo hết Token AI",
+      "type": "button",
+      "selector": "[data-testid=\"token-quota-upgrade-btn\"]",
+      "file": "src/components/common/TokenQuotaExceededModal.tsx"
+    },
+    "nav-admin-community-btn": {
+      "zone": "app.sidebar",
+      "label": "Mục thanh bên trái mở phân hệ Quản lý Diễn đàn và Q-Group",
+      "type": "button",
+      "selector": "[data-testid=\"nav-admin-community-btn\"]",
+      "file": "src/components/Sidebar.tsx"
+    },
+    "admin-community-tab-forum-btn": {
+      "zone": "admin.portal",
+      "label": "Tab con chuyển sang Quản lý Diễn đàn trong mục Diễn đàn và Q-Group",
+      "type": "button",
+      "selector": "[data-testid=\"admin-community-tab-forum-btn\"]",
+      "file": "src/components/admin/AdminCommunityTab.tsx"
+    },
+    "admin-community-tab-qgroup-btn": {
+      "zone": "admin.portal",
+      "label": "Tab con chuyển sang Quản lý Q-Group trong mục Diễn đàn và Q-Group",
+      "type": "button",
+      "selector": "[data-testid=\"admin-community-tab-qgroup-btn\"]",
+      "file": "src/components/admin/AdminCommunityTab.tsx"
+    },
+    "admin-forum-feature-toggle-btn": {
+      "zone": "admin.portal",
+      "label": "Nút bật hoặc tạm đóng phân hệ Diễn đàn toàn hệ thống",
+      "type": "button",
+      "selector": "[data-testid=\"admin-forum-feature-toggle-btn\"]",
+      "file": "src/components/admin/AdminForumTab.tsx"
+    },
+    "admin-forum-refresh-btn": {
+      "zone": "admin.portal",
+      "label": "Nút làm mới danh sách bài viết Diễn đàn Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-forum-refresh-btn\"]",
+      "file": "src/components/admin/AdminForumTab.tsx"
+    },
+    "admin-forum-new-post-btn": {
+      "zone": "admin.portal",
+      "label": "Nút mở khung đăng bài hoặc thông báo Admin lên Diễn đàn",
+      "type": "button",
+      "selector": "[data-testid=\"admin-forum-new-post-btn\"]",
+      "file": "src/components/admin/AdminForumTab.tsx"
+    },
+    "admin-forum-search-input": {
+      "zone": "admin.portal",
+      "label": "Ô tìm kiếm bài viết Diễn đàn theo nội dung, tác giả hoặc tag",
+      "type": "input",
+      "selector": "[data-testid=\"admin-forum-search-input\"]",
+      "file": "src/components/admin/AdminForumTab.tsx",
+      "inputMode": "replace"
+    },
+    "admin-forum-pin-btn": {
+      "zone": "admin.portal",
+      "label": "Nút ghim hoặc bỏ ghim bài viết trên Diễn đàn",
+      "type": "button",
+      "selector": "[data-testid=\"admin-forum-pin-btn\"]",
+      "file": "src/components/admin/AdminForumTab.tsx"
+    },
+    "admin-forum-hide-btn": {
+      "zone": "admin.portal",
+      "label": "Nút ẩn hoặc hiện lại bài viết trên Diễn đàn",
+      "type": "button",
+      "selector": "[data-testid=\"admin-forum-hide-btn\"]",
+      "file": "src/components/admin/AdminForumTab.tsx"
+    },
+    "admin-forum-lock-comments-btn": {
+      "zone": "admin.portal",
+      "label": "Nút khóa hoặc mở khóa bình luận bài viết Diễn đàn",
+      "type": "button",
+      "selector": "[data-testid=\"admin-forum-lock-comments-btn\"]",
+      "file": "src/components/admin/AdminForumTab.tsx"
+    },
+    "admin-forum-edit-btn": {
+      "zone": "admin.portal",
+      "label": "Nút chỉnh sửa nội dung bài viết Diễn đàn",
+      "type": "button",
+      "selector": "[data-testid=\"admin-forum-edit-btn\"]",
+      "file": "src/components/admin/AdminForumTab.tsx"
+    },
+    "admin-forum-delete-btn": {
+      "zone": "admin.portal",
+      "label": "Nút xóa vĩnh viễn bài viết trên Diễn đàn",
+      "type": "button",
+      "selector": "[data-testid=\"admin-forum-delete-btn\"]",
+      "file": "src/components/admin/AdminForumTab.tsx"
+    },
+    "admin-forum-comment-input": {
+      "zone": "admin.portal",
+      "label": "Ô nhập bình luận với vai trò Ban Quản Trị trên Diễn đàn",
+      "type": "input",
+      "selector": "[data-testid=\"admin-forum-comment-input\"]",
+      "file": "src/components/admin/AdminForumTab.tsx",
+      "inputMode": "replace"
+    },
+    "admin-forum-comment-send-btn": {
+      "zone": "admin.portal",
+      "label": "Nút gửi bình luận Ban Quản Trị lên bài viết Diễn đàn",
+      "type": "button",
+      "selector": "[data-testid=\"admin-forum-comment-send-btn\"]",
+      "file": "src/components/admin/AdminForumTab.tsx"
+    },
+    "admin-forum-del-comment-btn": {
+      "zone": "admin.portal",
+      "label": "Nút xóa bình luận vi phạm trên bài viết Diễn đàn",
+      "type": "button",
+      "selector": "[data-testid=\"admin-forum-del-comment-btn\"]",
+      "file": "src/components/admin/AdminForumTab.tsx"
+    },
+    "admin-qgroup-feature-toggle-btn": {
+      "zone": "admin.portal",
+      "label": "Nút bật hoặc tạm đóng phân hệ Q-Group toàn hệ thống",
+      "type": "button",
+      "selector": "[data-testid=\"admin-qgroup-feature-toggle-btn\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx"
+    },
+    "admin-qgroup-refresh-btn": {
+      "zone": "admin.portal",
+      "label": "Nút làm mới danh sách hội nhóm Q-Group",
+      "type": "button",
+      "selector": "[data-testid=\"admin-qgroup-refresh-btn\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx"
+    },
+    "admin-qgroup-new-btn": {
+      "zone": "admin.portal",
+      "label": "Nút mở hộp thoại tạo hội nhóm Q-Group mới",
+      "type": "button",
+      "selector": "[data-testid=\"admin-qgroup-new-btn\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx"
+    },
+    "admin-qgroup-search-input": {
+      "zone": "admin.portal",
+      "label": "Ô tìm kiếm hội nhóm Q-Group theo tên, mã hoặc email",
+      "type": "input",
+      "selector": "[data-testid=\"admin-qgroup-search-input\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx",
+      "inputMode": "replace"
+    },
+    "admin-qgroup-lock-btn": {
+      "zone": "admin.portal",
+      "label": "Nút khóa hoặc mở khóa nhắn tin nhóm Q-Group",
+      "type": "button",
+      "selector": "[data-testid=\"admin-qgroup-lock-btn\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx"
+    },
+    "admin-qgroup-delete-btn": {
+      "zone": "admin.portal",
+      "label": "Nút giải tán hoặc xóa vĩnh viễn nhóm Q-Group",
+      "type": "button",
+      "selector": "[data-testid=\"admin-qgroup-delete-btn\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx"
+    },
+    "admin-qgroup-msg-input": {
+      "zone": "admin.portal",
+      "label": "Ô nhập tin nhắn hoặc thông báo chính thức gửi vào nhóm Q-Group",
+      "type": "input",
+      "selector": "[data-testid=\"admin-qgroup-msg-input\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx",
+      "inputMode": "replace"
+    },
+    "admin-qgroup-msg-send-btn": {
+      "zone": "admin.portal",
+      "label": "Nút gửi tin nhắn Ban Quản Trị vào nhóm Q-Group",
+      "type": "button",
+      "selector": "[data-testid=\"admin-qgroup-msg-send-btn\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx"
+    },
+    "admin-qgroup-add-member-input": {
+      "zone": "admin.portal",
+      "label": "Ô nhập email giảng viên để thêm vào nhóm Q-Group",
+      "type": "input",
+      "selector": "[data-testid=\"admin-qgroup-add-member-input\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx",
+      "inputMode": "replace"
+    },
+    "admin-qgroup-add-member-btn": {
+      "zone": "admin.portal",
+      "label": "Nút thêm trực tiếp thành viên vào nhóm Q-Group",
+      "type": "button",
+      "selector": "[data-testid=\"admin-qgroup-add-member-btn\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx"
+    },
+    "admin-forum-confirm-del-btn": {
+      "zone": "admin.portal",
+      "label": "Nút xác nhận xóa vĩnh viễn bài viết Diễn đàn",
+      "type": "button",
+      "selector": "[data-testid=\"admin-forum-confirm-del-btn\"]",
+      "file": "src/components/admin/AdminForumTab.tsx"
+    },
+    "admin-forum-cancel-del-btn": {
+      "zone": "admin.portal",
+      "label": "Nút hủy thao tác xóa bài viết Diễn đàn",
+      "type": "button",
+      "selector": "[data-testid=\"admin-forum-cancel-del-btn\"]",
+      "file": "src/components/admin/AdminForumTab.tsx"
+    },
+    "admin-forum-edit-tag-input": {
+      "zone": "admin.portal",
+      "label": "Ô chỉnh sửa chủ đề hoặc tag bài viết Diễn đàn",
+      "type": "input",
+      "selector": "[data-testid=\"admin-forum-edit-tag-input\"]",
+      "file": "src/components/admin/AdminForumTab.tsx",
+      "inputMode": "replace"
+    },
+    "admin-forum-edit-content-input": {
+      "zone": "admin.portal",
+      "label": "Ô chỉnh sửa nội dung bài viết Diễn đàn",
+      "type": "textarea",
+      "selector": "[data-testid=\"admin-forum-edit-content-input\"]",
+      "file": "src/components/admin/AdminForumTab.tsx",
+      "inputMode": "replace"
+    },
+    "admin-forum-edit-cancel-btn": {
+      "zone": "admin.portal",
+      "label": "Nút hủy chỉnh sửa bài viết Diễn đàn",
+      "type": "button",
+      "selector": "[data-testid=\"admin-forum-edit-cancel-btn\"]",
+      "file": "src/components/admin/AdminForumTab.tsx"
+    },
+    "admin-forum-edit-save-btn": {
+      "zone": "admin.portal",
+      "label": "Nút lưu chỉnh sửa bài viết Diễn đàn",
+      "type": "button",
+      "selector": "[data-testid=\"admin-forum-edit-save-btn\"]",
+      "file": "src/components/admin/AdminForumTab.tsx"
+    },
+    "admin-forum-create-modal": {
+      "zone": "admin.portal",
+      "label": "Hộp thoại đăng bài hoặc thông báo chính thức lên Diễn đàn",
+      "type": "container",
+      "selector": "[data-testid=\"admin-forum-create-modal\"]",
+      "file": "src/components/admin/AdminForumTab.tsx"
+    },
+    "admin-forum-create-cancel-btn": {
+      "zone": "admin.portal",
+      "label": "Nút đóng hộp thoại đăng bài Diễn đàn",
+      "type": "button",
+      "selector": "[data-testid=\"admin-forum-create-cancel-btn\"]",
+      "file": "src/components/admin/AdminForumTab.tsx"
+    },
+    "admin-forum-create-tag-input": {
+      "zone": "admin.portal",
+      "label": "Ô nhập chủ đề khi đăng bài Admin lên Diễn đàn",
+      "type": "input",
+      "selector": "[data-testid=\"admin-forum-create-tag-input\"]",
+      "file": "src/components/admin/AdminForumTab.tsx",
+      "inputMode": "replace"
+    },
+    "admin-forum-create-content-input": {
+      "zone": "admin.portal",
+      "label": "Ô nhập nội dung thông báo hoặc bài viết mới từ Admin",
+      "type": "textarea",
+      "selector": "[data-testid=\"admin-forum-create-content-input\"]",
+      "file": "src/components/admin/AdminForumTab.tsx",
+      "inputMode": "replace"
+    },
+    "admin-forum-create-pin-checkbox": {
+      "zone": "admin.portal",
+      "label": "Ô chọn ghim bài viết mới lên đầu Diễn đàn",
+      "type": "checkbox",
+      "selector": "[data-testid=\"admin-forum-create-pin-checkbox\"]",
+      "file": "src/components/admin/AdminForumTab.tsx"
+    },
+    "admin-forum-create-submit-btn": {
+      "zone": "admin.portal",
+      "label": "Nút xác nhận đăng bài mới lên Diễn đàn",
+      "type": "button",
+      "selector": "[data-testid=\"admin-forum-create-submit-btn\"]",
+      "file": "src/components/admin/AdminForumTab.tsx"
+    },
+    "admin-qgroup-confirm-del-btn": {
+      "zone": "admin.portal",
+      "label": "Nút xác nhận giải tán vĩnh viễn nhóm Q-Group",
+      "type": "button",
+      "selector": "[data-testid=\"admin-qgroup-confirm-del-btn\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx"
+    },
+    "admin-qgroup-cancel-del-btn": {
+      "zone": "admin.portal",
+      "label": "Nút hủy thao tác giải tán nhóm Q-Group",
+      "type": "button",
+      "selector": "[data-testid=\"admin-qgroup-cancel-del-btn\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx"
+    },
+    "admin-qgroup-msg-pin-btn": {
+      "zone": "admin.portal",
+      "label": "Nút ghim hoặc bỏ ghim tin nhắn trong nhóm Q-Group",
+      "type": "button",
+      "selector": "[data-testid=\"admin-qgroup-msg-pin-btn\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx"
+    },
+    "admin-qgroup-msg-del-btn": {
+      "zone": "admin.portal",
+      "label": "Nút xóa tin nhắn vi phạm trong nhóm Q-Group",
+      "type": "button",
+      "selector": "[data-testid=\"admin-qgroup-msg-del-btn\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx"
+    },
+    "admin-qgroup-msg-pin-new-checkbox": {
+      "zone": "admin.portal",
+      "label": "Ô chọn ghim thông báo quản trị mới trong nhóm Q-Group",
+      "type": "checkbox",
+      "selector": "[data-testid=\"admin-qgroup-msg-pin-new-checkbox\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx"
+    },
+    "admin-qgroup-req-approve-btn": {
+      "zone": "admin.portal",
+      "label": "Nút duyệt yêu cầu tham gia nhóm Q-Group",
+      "type": "button",
+      "selector": "[data-testid=\"admin-qgroup-req-approve-btn\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx"
+    },
+    "admin-qgroup-req-reject-btn": {
+      "zone": "admin.portal",
+      "label": "Nút từ chối yêu cầu tham gia nhóm Q-Group",
+      "type": "button",
+      "selector": "[data-testid=\"admin-qgroup-req-reject-btn\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx"
+    },
+    "admin-qgroup-member-admin-btn": {
+      "zone": "admin.portal",
+      "label": "Nút cấp hoặc gỡ quyền Phó nhóm trong Q-Group",
+      "type": "button",
+      "selector": "[data-testid=\"admin-qgroup-member-admin-btn\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx"
+    },
+    "admin-qgroup-member-owner-btn": {
+      "zone": "admin.portal",
+      "label": "Nút chuyển quyền Trưởng nhóm cho thành viên Q-Group",
+      "type": "button",
+      "selector": "[data-testid=\"admin-qgroup-member-owner-btn\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx"
+    },
+    "admin-qgroup-member-remove-btn": {
+      "zone": "admin.portal",
+      "label": "Nút kích thành viên ra khỏi nhóm Q-Group",
+      "type": "button",
+      "selector": "[data-testid=\"admin-qgroup-member-remove-btn\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx"
+    },
+    "admin-qgroup-edit-name-input": {
+      "zone": "admin.portal",
+      "label": "Ô chỉnh sửa tên nhóm Q-Group",
+      "type": "input",
+      "selector": "[data-testid=\"admin-qgroup-edit-name-input\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx",
+      "inputMode": "replace"
+    },
+    "admin-qgroup-edit-dept-input": {
+      "zone": "admin.portal",
+      "label": "Ô chỉnh sửa khoa hoặc bộ môn của nhóm Q-Group",
+      "type": "input",
+      "selector": "[data-testid=\"admin-qgroup-edit-dept-input\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx",
+      "inputMode": "replace"
+    },
+    "admin-qgroup-edit-policy-select": {
+      "zone": "admin.portal",
+      "label": "Ô chọn chính sách gia nhập nhóm Q-Group",
+      "type": "select",
+      "selector": "[data-testid=\"admin-qgroup-edit-policy-select\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx"
+    },
+    "admin-qgroup-edit-owner-input": {
+      "zone": "admin.portal",
+      "label": "Ô chỉnh sửa email trưởng nhóm Q-Group",
+      "type": "input",
+      "selector": "[data-testid=\"admin-qgroup-edit-owner-input\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx",
+      "inputMode": "replace"
+    },
+    "admin-qgroup-edit-desc-input": {
+      "zone": "admin.portal",
+      "label": "Ô chỉnh sửa mô tả nhóm Q-Group",
+      "type": "textarea",
+      "selector": "[data-testid=\"admin-qgroup-edit-desc-input\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx",
+      "inputMode": "replace"
+    },
+    "admin-qgroup-edit-save-btn": {
+      "zone": "admin.portal",
+      "label": "Nút lưu cài đặt thay đổi của nhóm Q-Group",
+      "type": "button",
+      "selector": "[data-testid=\"admin-qgroup-edit-save-btn\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx"
+    },
+    "admin-qgroup-create-modal": {
+      "zone": "admin.portal",
+      "label": "Hộp thoại tạo hội nhóm Q-Group mới từ Admin",
+      "type": "container",
+      "selector": "[data-testid=\"admin-qgroup-create-modal\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx"
+    },
+    "admin-qgroup-create-cancel-btn": {
+      "zone": "admin.portal",
+      "label": "Nút đóng hộp thoại tạo nhóm Q-Group mới",
+      "type": "button",
+      "selector": "[data-testid=\"admin-qgroup-create-cancel-btn\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx"
+    },
+    "admin-qgroup-create-name-input": {
+      "zone": "admin.portal",
+      "label": "Ô nhập tên hội nhóm Q-Group mới",
+      "type": "input",
+      "selector": "[data-testid=\"admin-qgroup-create-name-input\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx",
+      "inputMode": "replace"
+    },
+    "admin-qgroup-create-dept-input": {
+      "zone": "admin.portal",
+      "label": "Ô nhập khoa hoặc bộ môn khi tạo nhóm Q-Group mới",
+      "type": "input",
+      "selector": "[data-testid=\"admin-qgroup-create-dept-input\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx",
+      "inputMode": "replace"
+    },
+    "admin-qgroup-create-desc-input": {
+      "zone": "admin.portal",
+      "label": "Ô nhập mô tả khi tạo nhóm Q-Group mới",
+      "type": "textarea",
+      "selector": "[data-testid=\"admin-qgroup-create-desc-input\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx",
+      "inputMode": "replace"
+    },
+    "admin-qgroup-create-members-input": {
+      "zone": "admin.portal",
+      "label": "Ô nhập danh sách email thành viên khi tạo nhóm Q-Group mới",
+      "type": "input",
+      "selector": "[data-testid=\"admin-qgroup-create-members-input\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx",
+      "inputMode": "replace"
+    },
+    "admin-qgroup-create-submit-btn": {
+      "zone": "admin.portal",
+      "label": "Nút xác nhận tạo nhóm Q-Group mới",
+      "type": "button",
+      "selector": "[data-testid=\"admin-qgroup-create-submit-btn\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx"
     }
   }
 }

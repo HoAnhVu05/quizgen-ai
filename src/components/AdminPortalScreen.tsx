@@ -59,6 +59,7 @@ import { useTheme } from '../context/ThemeContext';
 import { SYSTEM_THEMES, SystemThemeId } from '../types/theme';
 import { ThemeCornerSticker, ThemeLogoBadge } from './ThemeStickers';
 import { useQuantaAction } from '../hooks/useQuantaAction';
+import { AdminQuantaCopilot } from './admin/copilot/AdminQuantaCopilot';
 
 interface AdminPortalScreenProps {
   currentUser: UserProfile | null;
@@ -100,6 +101,7 @@ import {
 } from './admin';
 import { SecretCommandAuthModal } from './admin/SecretCommandAuthModal';
 import { AdminSecretCommandCenterScreen } from './admin/AdminSecretCommandCenterScreen';
+import { AdminCommunityTab } from './admin/AdminCommunityTab';
 
 export type {
   MicroserviceStatus,
@@ -122,7 +124,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
   const ROOT_ADMIN_EMAIL = 'quizgen.ai.team@gmail.com';
   const isCurrentRootAdmin = (currentUser?.email || '').toLowerCase() === ROOT_ADMIN_EMAIL;
 
-  const [internalTab, setInternalTab] = useState<'overview' | 'pipeline_monitor' | 'users' | 'tokens' | 'library' | 'services' | 'security' | 'audit' | 'exams' | 'rbac' | 'payments' | 'themes' | 'support'>('overview');
+  const [internalTab, setInternalTab] = useState<'overview' | 'pipeline_monitor' | 'users' | 'tokens' | 'library' | 'services' | 'security' | 'audit' | 'exams' | 'community' | 'forum' | 'qgroup' | 'rbac' | 'payments' | 'themes' | 'support'>('overview');
   const activeTab = (externalTab as any) || internalTab;
   const setActiveTab = (tab: any) => {
     setInternalTab(tab);
@@ -404,6 +406,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
           duration_days: editingPlan.duration_days,
           max_documents: editingPlan.max_documents,
           max_questions_month: editingPlan.max_questions_month,
+          token_limit: Math.max(0, Number(editingPlan.token_limit ?? 200000)),
           features: editingPlan.features || [],
           is_popular: editingPlan.is_popular,
           is_active: editingPlan.is_active,
@@ -1039,6 +1042,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
         <AdminSystemTokenSection
           actorEmail={currentUser?.email}
           onInspectUser={(uid) => handleViewUserDetails(uid, 'tokens')}
+          onOpenPaymentsTab={() => setActiveTab('payments')}
           onShowToast={onShowToast}
         />
       )}
@@ -1123,6 +1127,16 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
           themeLastUpdated={themeLastUpdated}
           activatingThemeId={activatingThemeId}
           handleActivateTheme={handleActivateTheme}
+        />
+      )}
+
+      {/* ── TAB: DIỄN ĐÀN & HỘI NHÓM Q-GROUP (GỘP 1 MỤC SIDEBAR, 2 TAB CON ĐẦY ĐỦ QUYỀN) ── */}
+      {(activeTab === 'community' || activeTab === 'forum' || activeTab === 'qgroup') && (
+        <AdminCommunityTab
+          initialSubTab={activeTab === 'qgroup' ? 'qgroup' : 'forum'}
+          actorEmail={currentUser?.email}
+          actorName={currentUser?.fullName}
+          onShowToast={onShowToast}
         />
       )}
 
@@ -1225,6 +1239,40 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                     onChange={(e) => setEditingPlan({ ...editingPlan, max_questions_month: parseInt(e.target.value) || 50 })}
                     className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#008689] outline-none font-semibold text-slate-900"
                   />
+                </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block font-bold text-slate-700">Hạn mức Token AI / chu kỳ (liên kết Hệ thống Token)</label>
+                  <span className="text-[11px] font-bold text-[#008689] tabular-nums">
+                    {Number(editingPlan.token_limit ?? 200000).toLocaleString('vi-VN')} tokens
+                  </span>
+                </div>
+                <input
+                  type="number"
+                  min="0"
+                  step="50000"
+                  data-testid="admin-plan-edit-token-limit-input"
+                  value={editingPlan.token_limit ?? 200000}
+                  onChange={(e) => setEditingPlan({ ...editingPlan, token_limit: Math.max(0, parseInt(e.target.value, 10) || 0) })}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#008689] outline-none font-bold text-[#008689]"
+                />
+                <div className="flex flex-wrap gap-1.5 mt-1.5">
+                  {[200_000, 500_000, 1_000_000, 2_000_000, 3_000_000, 15_000_000].map((val) => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => setEditingPlan({ ...editingPlan, token_limit: val })}
+                      className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer ${
+                        (editingPlan.token_limit ?? 200000) === val
+                          ? 'bg-[#008689] text-white border-[#008689]'
+                          : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-teal-50'
+                      }`}
+                    >
+                      {val >= 1_000_000 ? `${val / 1_000_000}M` : `${val / 1000}K`}
+                    </button>
+                  ))}
                 </div>
               </div>
 
@@ -1364,7 +1412,10 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
 
       {/* ── MODAL: KHÓA TÀI KHOẢN (POPUP LÝ DO & HẸN GIỜ) ── */}
       {showLockModal && targetUserForLock && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div
+          data-testid="admin-lock-user-modal"
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+        >
           <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-lg p-6 space-y-4 shadow-2xl">
             {/* Modal Header */}
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
@@ -1402,6 +1453,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                 <div className="grid grid-cols-2 gap-3">
                   <button
                     type="button"
+                    data-testid="admin-lock-type-temporary-btn"
                     onClick={() => setLockType('temporary')}
                     className={`p-3 rounded-xl border text-left transition-all ${
                       lockType === 'temporary'
@@ -1420,6 +1472,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
 
                   <button
                     type="button"
+                    data-testid="admin-lock-type-permanent-btn"
                     onClick={() => setLockType('permanent')}
                     className={`p-3 rounded-xl border text-left transition-all ${
                       lockType === 'permanent'
@@ -1474,6 +1527,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                   <div>
                     <input
                       type="datetime-local"
+                      data-testid="admin-lock-until-input"
                       required
                       value={lockedUntil}
                       onChange={(e) => setLockedUntil(e.target.value)}
@@ -1491,6 +1545,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                 <textarea
                   required
                   rows={3}
+                  data-testid="admin-lock-reason-input"
                   value={lockReason}
                   onChange={(e) => setLockReason(e.target.value)}
                   placeholder="Ví dụ: Vi phạm quy chế học thuật / Nghi vấn sao chép đề thi trái phép / Chờ xác minh danh tính cán bộ..."
@@ -1510,6 +1565,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
               <div className="pt-2 flex justify-end gap-2.5">
                 <button
                   type="button"
+                  data-testid="admin-lock-cancel-btn"
                   onClick={() => {
                     setShowLockModal(false);
                     setTargetUserForLock(null);
@@ -1520,6 +1576,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                 </button>
                 <button
                   type="submit"
+                  data-testid="admin-lock-submit-btn"
                   disabled={isSubmittingLock}
                   className="px-5 py-2 rounded-xl bg-[#da1c2d] hover:bg-[#b81725] text-white font-bold transition-all shadow-xs disabled:opacity-50 flex items-center gap-1.5"
                 >
@@ -2300,6 +2357,15 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
         onClose={() => setShowQuickThemeModal(false)}
         currentUserEmail={currentUser?.email}
       />
+
+      {/* ── QUANTA ADMIN AI COPILOT & BÀN TAY ẢO TỰ TRỎ (CÔ LẬP 100% KHỎI GIẢNG VIÊN) ── */}
+      {!isSecretCommandCenterOpen && (
+        <AdminQuantaCopilot
+          currentUser={currentUser}
+          activeTab={activeTab}
+          onShowToast={onShowToast}
+        />
+      )}
     </div>
   );
 };

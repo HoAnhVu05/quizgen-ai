@@ -2,7 +2,6 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import apiClient, { API_BASE } from '../../services/apiClient';
 import { quantaRecoveryBus } from '../../services/quantaRecoveryBus';
 import { ScreenId, UserProfile, Question } from '../../types';
-import { executeAdminQuantaActions } from '../../services/quantaAdminExecutor';
 import { QuantaAction } from '../QuantaMarkdownRenderer';
 import { ChatAttachment, ChatMessage, DEFAULT_WELCOME_MESSAGE } from './types';
 import {
@@ -413,6 +412,11 @@ export function useCopilotChat({
       const attachmentsToSend = textToSend ? [] : [...pendingAttachments];
       if ((!text && attachmentsToSend.length === 0) || isLoadingRef.current || isLoading) return;
 
+      if (text === '💎 Nâng cấp gói PRO ngay') {
+        window.dispatchEvent(new CustomEvent('quizgen:open-pricing-modal'));
+        return;
+      }
+
       const isRecoveryWake = text.startsWith('[QUANTA_INCIDENT_RECOVERY]');
       if (!isRecoveryWake) {
         quantaRecoveryBus.resetRecoveryAttempts();
@@ -425,7 +429,6 @@ export function useCopilotChat({
             return `🛠️ [Bán theo dõi] Quanta vừa phát hiện sự cố và tự động thức giấc xử lý: ${reason}`;
           })()
         : text || '(Đã gửi tệp đính kèm)';
-
       isLoadingRef.current = true;
       lastLocalMutationAtRef.current = Date.now();
       const userMsg: ChatMessage = {
@@ -470,63 +473,6 @@ export function useCopilotChat({
       setStreamingBotMsgId(botMsgId);
 
       try {
-        if (currentScreen === 'admin_portal' && currentUser?.role === 'admin') {
-          setStreamStatus('Quanta Admin AI đang phân tích & chuẩn bị thao tác...');
-          const adminRes = await apiClient.fetch(`${API_BASE}/admin/analytics/ai-chat`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              question: text,
-              range: '30d',
-              department: 'all',
-              history: messages.slice(-6).map((m) => ({ role: m.role, content: m.content })),
-            }),
-            signal: controller.signal,
-          });
-
-          if (adminRes.status === 404) {
-            setMessages((prev) => [
-              ...prev,
-              {
-                id: botMsgId,
-                role: 'assistant',
-                content:
-                  'Endpoint `/admin/analytics/ai-chat` chưa nạp trong `admin-service` đang chạy. Vui lòng khởi động lại `start_backend.py` để kích hoạt Bàn tay ảo Quanta Admin AI.',
-                timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-              },
-            ]);
-            return;
-          }
-
-          if (!adminRes.ok) {
-            throw new Error(`HTTP ${adminRes.status}`);
-          }
-
-          const adminData = await adminRes.json();
-          const adminActions = Array.isArray(adminData?.actions) ? adminData.actions : [];
-          const replyContent = String(adminData?.answer || 'Đã tiếp nhận yêu cầu điều hành Admin.');
-          const followUps: string[] = Array.isArray(adminData?.followUps) ? adminData.followUps : [];
-
-          setMessages((prev) => [
-            ...prev,
-            {
-              id: botMsgId,
-              role: 'assistant',
-              content: replyContent,
-              ragSources: [],
-              timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-              suggestedActions: followUps,
-            },
-          ]);
-
-          const autoExec = adminActions.filter((a: any) => a?.autoExecute !== false);
-          if (autoExec.length > 0) {
-            await executeAdminQuantaActions(autoExec, { onShowToast });
-          }
-          onAfterReply(text, replyContent, [], botMsgId);
-          return;
-        }
-
         const requestBody = buildCopilotRequestBody({
           text,
           messages,
@@ -575,7 +521,26 @@ export function useCopilotChat({
         const anyEvent = result.receivedAnyEvent || streamReceivedAnyEvent;
         const effectiveStatus = result.httpStatus ?? streamHttpStatus;
 
-        if (!result.streamedSuccessfully) {
+        if (result.quotaExceededDetail) {
+          const q = result.quotaExceededDetail;
+          result.replyContent =
+            `### ⚠️ Đã hết hạn mức Token AI (${q.planName || 'Gói hiện tại'})\n` +
+            `${q.message || 'Tài khoản đã sử dụng hết số Token AI cho phép trong chu kỳ này.'}\n\n` +
+            `> 💡 **Mẹo mở khóa ngay:** ${q.tip || 'Thầy/Cô hãy nâng cấp lên Gói PRO Giảng Viên / Khoa & Bộ Môn để tăng hạn mức lên 2.000.000 – 15.000.000 Token AI, hoặc liên hệ Quản trị viên để được cấp thêm Token / đặt lại chu kỳ.'}`;
+          result.suggestions = ['💎 Nâng cấp gói PRO ngay', '📞 Liên hệ Admin cấp thêm Token'];
+          setMessages((prev) => [
+            ...prev.filter((m) => m.id !== botMsgId),
+            {
+              id: botMsgId,
+              role: 'assistant',
+              content: result.replyContent,
+              actions: [],
+              ragSources: [],
+              timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+              suggestedActions: result.suggestions,
+            },
+          ]);
+        } else if (!result.streamedSuccessfully) {
           clearTimeout(statusProgressTimer);
           const canFallbackToSyncChat =
             !anyEvent &&
@@ -596,6 +561,20 @@ export function useCopilotChat({
               result.suggestions = data.suggestedActions || [];
               result.structuredActions = Array.isArray(data.actions) ? data.actions : [];
               result.ragSources = Array.isArray(data.ragSources) ? data.ragSources : [];
+            } else if (res.status === 429) {
+              const errData = await res.json().catch(() => ({}));
+              const q = errData?.detail && typeof errData.detail === 'object' ? errData.detail : null;
+              if (q?.code === 'TOKEN_QUOTA_EXCEEDED') {
+                result.replyContent =
+                  `### ⚠️ Đã hết hạn mức Token AI (${q.planName || 'Gói hiện tại'})\n` +
+                  `${q.message}\n\n` +
+                  `> 💡 **Mẹo mở khóa ngay:** ${q.tip}`;
+                result.suggestions = ['💎 Nâng cấp gói PRO ngay', '📞 Liên hệ Admin cấp thêm Token'];
+              } else {
+                result.replyContent =
+                  (typeof errData?.detail === 'string' ? errData.detail : '') ||
+                  'Hệ thống AI đang quá tải tạm thời. Thầy/Cô vui lòng thử lại sau giây lát.';
+              }
             } else {
               result.replyContent =
                 'Hệ thống AI đang xử lý lưu lượng cao. Thầy/Cô vui lòng gửi lại câu hỏi hoặc thử lại sau giây lát.';

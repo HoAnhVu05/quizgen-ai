@@ -54,6 +54,13 @@ from .prompts import detect_domain, DOMAIN_PROMPT_MAP
 from .quality_guard import is_valid_academic_chunk, sample_chunks_uniformly
 from .cache import cache
 from .auth import get_current_user_id, get_optional_user_id
+from .token_quota import (
+    enforce_token_quota,
+    estimate_tokens_from_text,
+    get_user_token_quota_status,
+    record_ai_token_usage,
+    resolve_canonical_user,
+)
 from .copilot_media import (
     CHAT_EXPORTS_DIR,
     CHAT_UPLOADS_DIR,
@@ -135,15 +142,30 @@ def get_presets(db: Session = Depends(get_db)):
     presets = db.query(BloomPresetDB).all()
     return presets
 
+
+@app.get("/token-quota")
+@app.get("/ai/token-quota")
+def get_my_token_quota(
+    user_id: Optional[str] = Depends(get_optional_user_id),
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+):
+    canonical_uid, _ = resolve_canonical_user(user_id, x_user_id, x_user_email)
+    return get_user_token_quota_status(canonical_uid, x_user_email)
+
+
 @app.post("/generate")
 @app.post("/generate-questions")
 async def generate_questions(
     req: GenerateRequest,
     user_id: Optional[str] = Depends(get_optional_user_id),
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
     db: Session = Depends(get_db)
 ):
-    # Dùng user_id từ JWT nếu có, hỗ trợ fallback 'lec-001' khi Frontend đang phát triển cục bộ
-    effective_user_id = user_id or "lec-001"
+    effective_user_id, _ = resolve_canonical_user(user_id, x_user_id, x_user_email)
+    # Chặn ngay lập tức nếu người dùng đã chạm/vượt hạn mức Token AI của gói
+    enforce_token_quota(effective_user_id, x_user_email)
 
     # Kiểm tra Rate Limit qua Redis (ưu tiên gấp đôi lưu lượng khi Chế độ Giờ cao điểm bật)
     sys_cfg = _read_system_operational_config()
@@ -342,10 +364,16 @@ async def generate_questions(
         )
 
         # Cập nhật kết quả Job & token LLM thực tế vào DB
+        p_tok = int(getattr(generator, "last_prompt_tokens", 0) or 0)
+        c_tok = int(getattr(generator, "last_completion_tokens", 0) or 0)
+        if p_tok + c_tok == 0 and len(questions) > 0:
+            chunks_len = sum(len((c.get("text") or c.get("text_snippet") or "")) for c in (retrieved_chunks or []))
+            p_tok = max(350, chunks_len // 4)
+            c_tok = max(120, len(json.dumps(questions, ensure_ascii=False)) // 4)
         job.status = "completed"
         job.total_generated = len(questions)
-        job.prompt_tokens = int(getattr(generator, "last_prompt_tokens", 0) or 0)
-        job.completion_tokens = int(getattr(generator, "last_completion_tokens", 0) or 0)
+        job.prompt_tokens = p_tok
+        job.completion_tokens = c_tok
         if getattr(generator, "model_name", None):
             job.model_version = generator.model_name
         job.completed_at = datetime.utcnow()
@@ -428,10 +456,13 @@ async def regenerate_question_endpoint(
     question_id: str,
     req: Optional[Dict[str, Any]] = None,
     user_id: Optional[str] = Depends(get_optional_user_id),
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
     db: Session = Depends(get_db)
 ):
     """API Màn hình 4: Tái tạo riêng lẻ 1 câu hỏi khi giảng viên yêu cầu"""
-    effective_user_id = user_id or "lec-001"
+    effective_user_id, _ = resolve_canonical_user(user_id, x_user_id, x_user_email)
+    enforce_token_quota(effective_user_id, x_user_email)
     allowed, _ = cache.check_ai_rate_limit(user_id=effective_user_id, limit=20, window_seconds=60)
     if not allowed:
         raise HTTPException(status_code=429, detail="Bạn thao tác quá nhanh. Vui lòng thử lại sau giây lát.")
@@ -450,12 +481,25 @@ async def regenerate_question_endpoint(
             "caption": current_q.get("imageCaption") or current_q.get("image_caption")
         }
 
+    generator.last_prompt_tokens = 0
+    generator.last_completion_tokens = 0
     new_q = await generator.regenerate_single_question(
         question_id=question_id,
         current_question=current_q,
         chunk_context=chunk_context,
         bloom_level=bloom_lvl,
         image_context=img_ctx
+    )
+    rp = int(getattr(generator, "last_prompt_tokens", 0) or 0) or estimate_tokens_from_text(json.dumps(current_q, ensure_ascii=False), 120)
+    rc = int(getattr(generator, "last_completion_tokens", 0) or 0) or estimate_tokens_from_text(json.dumps(new_q, ensure_ascii=False), 80)
+    record_ai_token_usage(
+        db=db,
+        user_id=effective_user_id,
+        operation="regenerate",
+        model_name=getattr(generator, "model_name", "gemini-2.5-flash") or "gemini-2.5-flash",
+        prompt_tokens=rp,
+        completion_tokens=rc,
+        reference_id=question_id,
     )
     return {
         "success": True,
@@ -526,16 +570,14 @@ def _resolve_chat_user_id(
     user_id: Optional[str],
     x_user_email: Optional[str],
     context: Optional[Dict[str, Any]] = None,
+    x_user_id: Optional[str] = None,
 ) -> str:
-    if user_id and user_id.strip():
-        return user_id.strip()
-    if x_user_email and x_user_email.strip():
-        return x_user_email.strip().lower()
     ctx = context or {}
-    if ctx.get("userEmail"):
-        return str(ctx["userEmail"]).strip().lower()
-    if ctx.get("userId"):
-        return str(ctx["userId"]).strip()
+    cand_id = (user_id or x_user_id or ctx.get("userId") or "").strip() or None
+    cand_email = (x_user_email or ctx.get("userEmail") or "").strip() or None
+    canonical_uid, user_row = resolve_canonical_user(cand_id, x_user_id, cand_email)
+    if user_row or cand_id or cand_email:
+        return canonical_uid
     return "guest-copilot"
 
 
@@ -639,6 +681,7 @@ def _save_chat_turn(
 async def chat_copilot_endpoint(
     req: Dict[str, Any],
     user_id: Optional[str] = Depends(get_optional_user_id),
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
     x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
     db: Session = Depends(get_db),
 ):
@@ -657,7 +700,8 @@ async def chat_copilot_endpoint(
 
     history = req.get("history") or []
     context = req.get("context") or {}
-    effective_user_id = _resolve_chat_user_id(user_id, x_user_email, context)
+    effective_user_id = _resolve_chat_user_id(user_id, x_user_email, context, x_user_id)
+    enforce_token_quota(effective_user_id, x_user_email or context.get("userEmail"))
     context["userId"] = effective_user_id
     _populate_verified_identity(effective_user_id, context)
     history = load_authoritative_recent_history(db, effective_user_id, history, limit=12)
@@ -675,10 +719,19 @@ async def chat_copilot_endpoint(
     actions = result.get("actions", [])
     suggestions = result.get("suggestedActions", [])
     rag_sources = result.get("ragSources", [])
+    usage = result.get("usage") or {}
 
     _save_chat_turn(db, effective_user_id, message, attachments, reply_text, actions, suggestions, rag_sources, context)
     _learn_from_interaction(db, effective_user_id, message, context, actions)
     asyncio.create_task(update_rolling_conversation_summary(effective_user_id, generator))
+    record_ai_token_usage(
+        db=db,
+        user_id=effective_user_id,
+        operation="copilot_chat",
+        model_name=str(usage.get("model") or getattr(generator, "model_name", "gemini-2.5-flash")),
+        prompt_tokens=int(usage.get("promptTokens") or estimate_tokens_from_text(message, 60)),
+        completion_tokens=int(usage.get("completionTokens") or estimate_tokens_from_text(reply_text, 25)),
+    )
 
     return {
         "success": True,
@@ -695,6 +748,7 @@ async def chat_copilot_stream_endpoint(
     req: Dict[str, Any],
     request: Request,
     user_id: Optional[str] = Depends(get_optional_user_id),
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
     x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
 ):
     """API Streaming SSE cho QuizGen Copilot: Trả lời theo từng token thời gian thực."""
@@ -712,7 +766,8 @@ async def chat_copilot_stream_endpoint(
 
     history = req.get("history") or []
     context = req.get("context") or {}
-    effective_user_id = _resolve_chat_user_id(user_id, x_user_email, context)
+    effective_user_id = _resolve_chat_user_id(user_id, x_user_email, context, x_user_id)
+    enforce_token_quota(effective_user_id, x_user_email or context.get("userEmail"))
     context["userId"] = effective_user_id
     _populate_verified_identity(effective_user_id, context)
 
@@ -762,6 +817,7 @@ async def chat_copilot_stream_endpoint(
                     actions_list = final_event.get("actions", [])
                     sugg_list = final_event.get("suggestedActions", [])
                     rag_list = final_event.get("ragSources", [])
+                    usage = final_event.get("usage") or {}
                     save_db = SessionLocal()
                     try:
                         _save_chat_turn(
@@ -781,6 +837,14 @@ async def chat_copilot_stream_endpoint(
                             message,
                             context,
                             actions_list,
+                        )
+                        record_ai_token_usage(
+                            db=save_db,
+                            user_id=effective_user_id,
+                            operation="copilot_stream",
+                            model_name=str(usage.get("model") or getattr(generator, "model_name", "gemini-2.5-flash")),
+                            prompt_tokens=int(usage.get("promptTokens") or estimate_tokens_from_text(message, 60)),
+                            completion_tokens=int(usage.get("completionTokens") or estimate_tokens_from_text(reply_text, 25)),
                         )
                         asyncio.create_task(update_rolling_conversation_summary(effective_user_id, generator))
                     except Exception as save_err:

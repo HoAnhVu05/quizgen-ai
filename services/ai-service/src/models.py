@@ -94,6 +94,21 @@ class UserAcademicMemoryDB(Base):
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
 
+class AITokenUsageLogDB(Base):
+    __tablename__ = "ai_token_usage_logs"
+    __table_args__ = {"schema": SCHEMA_NAME} if SCHEMA_NAME else ()
+
+    id = Column(String(80), primary_key=True, index=True)
+    user_id = Column(String(120), nullable=False, index=True)
+    operation = Column(String(40), nullable=False, index=True)  # generate | regenerate | copilot_chat | copilot_stream
+    model_name = Column(String(80), nullable=True)
+    prompt_tokens = Column(Integer, default=0)
+    completion_tokens = Column(Integer, default=0)
+    total_tokens = Column(Integer, default=0)
+    reference_id = Column(String(80), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+
 # ====================================================================
 # PYDANTIC SCHEMAS
 # ====================================================================

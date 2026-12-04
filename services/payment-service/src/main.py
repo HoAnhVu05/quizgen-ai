@@ -59,6 +59,7 @@ def init_db():
         max_documents INTEGER NOT NULL DEFAULT 3,
         max_questions_month INTEGER NOT NULL DEFAULT 50,
         max_exams_month INTEGER NOT NULL DEFAULT 2,
+        token_limit INTEGER NOT NULL DEFAULT 200000,
         allow_qti_export BOOLEAN DEFAULT 0,
         allow_full_bloom BOOLEAN DEFAULT 0,
         features_json TEXT,
@@ -67,6 +68,14 @@ def init_db():
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     );
     """)
+
+    # Migration an toàn cho DB hiện có: bổ sung cột token_limit liên kết trực tiếp với hệ thống Token AI
+    cursor.execute("PRAGMA table_info(plans)")
+    existing_plan_cols = {row[1] for row in cursor.fetchall()}
+    added_token_col = False
+    if "token_limit" not in existing_plan_cols:
+        cursor.execute("ALTER TABLE plans ADD COLUMN token_limit INTEGER NOT NULL DEFAULT 200000")
+        added_token_col = True
 
     # 2. Bảng gói đăng ký của người dùng
     cursor.execute("""
@@ -208,6 +217,29 @@ def init_db():
     cursor.execute("UPDATE plans SET price_vnd = 2000 WHERE code = 'PRO_MONTH'")
     cursor.execute("UPDATE plans SET price_vnd = 5000 WHERE code = 'PRO_YEAR'")
 
+    # Đồng bộ định mức token mặc định cho các gói chuẩn nếu mới migrate cột token_limit hoặc đang bằng 0
+    default_tokens = {"FREE": 200000, "PRO_MONTH": 2000000, "PRO_YEAR": 3000000, "ENTERPRISE": 15000000}
+    admin_db_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "admin-service", "data", "admin.db"))
+    if os.path.exists(admin_db_path):
+        try:
+            adm_c = sqlite3.connect(f"file:{admin_db_path}?mode=ro", uri=True, timeout=2.0)
+            adm_row = adm_c.execute("SELECT value FROM admin_configs WHERE key = 'tier_token_limits'").fetchone()
+            adm_c.close()
+            if adm_row and adm_row[0]:
+                parsed_adm = json.loads(adm_row[0])
+                if isinstance(parsed_adm, dict):
+                    for k, v in parsed_adm.items():
+                        if isinstance(v, (int, float)) and v >= 0:
+                            default_tokens[str(k).upper()] = int(v)
+        except Exception:
+            pass
+    if added_token_col:
+        for pcode, tok in default_tokens.items():
+            cursor.execute("UPDATE plans SET token_limit = ? WHERE UPPER(code) = ?", (tok, pcode))
+    else:
+        for pcode, tok in default_tokens.items():
+            cursor.execute("UPDATE plans SET token_limit = ? WHERE UPPER(code) = ? AND (token_limit IS NULL OR token_limit <= 0)", (tok, pcode))
+
     conn.commit()
     conn.close()
     print("[PAYMENT-SERVICE] Database initialized successfully (TPBank VietQR ready).")
@@ -233,6 +265,7 @@ class PlanCreateRequest(BaseModel):
     max_documents: int = 10
     max_questions_month: int = 500
     max_exams_month: int = 50
+    token_limit: int = 200000
     allow_qti_export: bool = True
     allow_full_bloom: bool = True
     features: Optional[List[str]] = None
@@ -246,6 +279,7 @@ class PlanUpdateRequest(BaseModel):
     max_documents: Optional[int] = None
     max_questions_month: Optional[int] = None
     max_exams_month: Optional[int] = None
+    token_limit: Optional[int] = None
     allow_qti_export: Optional[bool] = None
     allow_full_bloom: Optional[bool] = None
     features: Optional[List[str]] = None
@@ -330,14 +364,15 @@ def create_plan(payload: PlanCreateRequest):
 
     plan_id = f"plan_{clean_code.lower()}_{uuid.uuid4().hex[:6]}"
     features_list = [f.strip() for f in (payload.features or []) if f and f.strip()]
+    tok_limit = max(0, int(payload.token_limit if payload.token_limit is not None else 200000))
     cursor.execute(
         """
         INSERT INTO plans (
             id, name, code, price_vnd, duration_days,
-            max_documents, max_questions_month, max_exams_month,
+            max_documents, max_questions_month, max_exams_month, token_limit,
             allow_qti_export, allow_full_bloom, features_json,
             is_popular, is_active
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             plan_id,
@@ -348,6 +383,7 @@ def create_plan(payload: PlanCreateRequest):
             int(payload.max_documents),
             int(payload.max_questions_month),
             int(payload.max_exams_month),
+            tok_limit,
             1 if payload.allow_qti_export else 0,
             1 if payload.allow_full_bloom else 0,
             json.dumps(features_list, ensure_ascii=False),
@@ -435,6 +471,9 @@ def update_plan(plan_id: str, payload: PlanUpdateRequest):
     if payload.max_exams_month is not None:
         updates.append("max_exams_month = ?")
         values.append(payload.max_exams_month)
+    if payload.token_limit is not None:
+        updates.append("token_limit = ?")
+        values.append(max(0, int(payload.token_limit)))
     if payload.allow_qti_export is not None:
         updates.append("allow_qti_export = ?")
         values.append(1 if payload.allow_qti_export else 0)

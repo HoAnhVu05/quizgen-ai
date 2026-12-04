@@ -68,6 +68,7 @@ export interface PlanItem {
   max_documents: number;
   max_questions_month: number;
   max_exams_month: number;
+  token_limit?: number;
   allow_qti_export: boolean;
   allow_full_bloom: boolean;
   features: string[];

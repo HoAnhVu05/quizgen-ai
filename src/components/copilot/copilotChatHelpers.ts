@@ -170,6 +170,7 @@ export interface StreamReplyResult {
   streamedSuccessfully: boolean;
   receivedAnyEvent: boolean;
   httpStatus?: number;
+  quotaExceededDetail?: any;
 }
 
 export const streamCopilotReply = async ({
@@ -198,6 +199,25 @@ export const streamCopilotReply = async ({
 
   const httpStatus = streamRes.status;
   onHttpStatus?.(httpStatus);
+
+  if (streamRes.status === 429) {
+    try {
+      const errJson = await streamRes.json();
+      const qDetail = errJson?.detail && typeof errJson.detail === 'object' ? errJson.detail : errJson;
+      if (qDetail?.code === 'TOKEN_QUOTA_EXCEEDED') {
+        return {
+          replyContent,
+          suggestions,
+          structuredActions,
+          ragSources,
+          streamedSuccessfully: false,
+          receivedAnyEvent,
+          httpStatus,
+          quotaExceededDetail: qDetail,
+        };
+      }
+    } catch {}
+  }
   if (!streamRes.ok || !streamRes.body) {
     return { replyContent, suggestions, structuredActions, ragSources, streamedSuccessfully, receivedAnyEvent, httpStatus };
   }
