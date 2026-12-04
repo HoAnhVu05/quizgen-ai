@@ -1,13 +1,18 @@
 import os
+import sys
 import time
-import sqlite3
 import threading
 from typing import Optional, Dict, Any, List
 from pydantic import BaseModel
 from sqlalchemy import select
 
-from .database import engine, Base, SessionLocal
-from .models import AdminAuditLogDB, AdminConfigDB, AdminCopilotMessageDB
+_REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
+from shared.db_compat import open_db_connection, is_postgres_active  # noqa: E402
+from .database import engine, Base, SessionLocal, DATABASE_URL  # noqa: E402
+from .models import AdminAuditLogDB, AdminConfigDB, AdminCopilotMessageDB  # noqa: E402
 
 Base.metadata.create_all(bind=engine)
 
@@ -49,52 +54,25 @@ def clear_analytics_cache() -> int:
         return cleared
 
 def get_auth_connection():
-    os.makedirs(os.path.dirname(AUTH_DB_PATH), exist_ok=True)
-    conn = sqlite3.connect(AUTH_DB_PATH, timeout=5.0)
-    conn.row_factory = sqlite3.Row
-    return conn
+    return open_db_connection(AUTH_DB_PATH, search_path="auth,admin,public", database_url=DATABASE_URL)
 
 def get_doc_connection():
-    if os.path.exists(DOC_DB_PATH):
-        conn = sqlite3.connect(DOC_DB_PATH, timeout=5.0)
-        conn.row_factory = sqlite3.Row
-        return conn
-    return None
+    return open_db_connection(DOC_DB_PATH, search_path="documents,social,auth,public", database_url=DATABASE_URL, readonly=True)
 
 def get_exam_connection():
-    if os.path.exists(EXAM_DB_PATH):
-        conn = sqlite3.connect(EXAM_DB_PATH, timeout=5.0)
-        conn.row_factory = sqlite3.Row
-        return conn
-    return None
+    return open_db_connection(EXAM_DB_PATH, search_path="exams,public", database_url=DATABASE_URL, readonly=True)
 
 def get_payment_connection():
-    if os.path.exists(PAYMENT_DB_PATH):
-        conn = sqlite3.connect(PAYMENT_DB_PATH, timeout=5.0)
-        conn.row_factory = sqlite3.Row
-        return conn
-    return None
+    return open_db_connection(PAYMENT_DB_PATH, search_path="payments,auth,public", database_url=DATABASE_URL, readonly=True)
 
 def get_ai_connection():
-    if os.path.exists(AI_DB_PATH):
-        conn = sqlite3.connect(AI_DB_PATH, timeout=5.0)
-        conn.row_factory = sqlite3.Row
-        return conn
-    return None
+    return open_db_connection(AI_DB_PATH, search_path="ai,public", database_url=DATABASE_URL, readonly=True)
 
 def get_rag_connection():
-    if os.path.exists(RAG_DB_PATH):
-        conn = sqlite3.connect(RAG_DB_PATH, timeout=5.0)
-        conn.row_factory = sqlite3.Row
-        return conn
-    return None
+    return open_db_connection(RAG_DB_PATH, search_path="rag,public", database_url=DATABASE_URL, readonly=True)
 
 def get_support_connection():
-    if os.path.exists(SUPPORT_DB_PATH):
-        conn = sqlite3.connect(SUPPORT_DB_PATH, timeout=5.0)
-        conn.row_factory = sqlite3.Row
-        return conn
-    return None
+    return open_db_connection(SUPPORT_DB_PATH, search_path="support,public", database_url=DATABASE_URL, readonly=True)
 
 ROOT_ADMIN_EMAIL = "quizgen.ai.team@gmail.com"
 

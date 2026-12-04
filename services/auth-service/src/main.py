@@ -361,12 +361,16 @@ def check_user_lock_or_raise(user: UserDB, db: Session):
 
 def _is_registration_allowed() -> bool:
     try:
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+        if repo_root not in sys.path:
+            sys.path.insert(0, repo_root)
+        from shared.db_compat import open_db_connection
         admin_db = os.path.abspath(
             os.path.join(os.path.dirname(__file__), "..", "..", "admin-service", "data", "admin.db")
         )
-        if not os.path.exists(admin_db):
+        conn = open_db_connection(admin_db, search_path="admin,public", readonly=True, timeout=2.0)
+        if not conn:
             return True
-        conn = sqlite3.connect(f"file:{admin_db}?mode=ro", uri=True, timeout=2.0)
         try:
             row = conn.execute(
                 "SELECT value FROM admin_configs WHERE key = ?",

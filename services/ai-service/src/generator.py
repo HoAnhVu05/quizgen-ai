@@ -238,12 +238,18 @@ class QuestionGenerator:
 
     def _get_configured_default_model(self) -> Optional[str]:
         try:
+            import sys as _sys
+            _repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+            if _repo_root not in _sys.path:
+                _sys.path.insert(0, _repo_root)
+            from shared.db_compat import open_db_connection
+
             admin_db = os.path.abspath(
                 os.path.join(os.path.dirname(__file__), "..", "..", "admin-service", "data", "admin.db")
             )
-            if not os.path.exists(admin_db):
+            conn = open_db_connection(admin_db, search_path="admin,public", readonly=True, timeout=2.0)
+            if not conn:
                 return None
-            conn = sqlite3.connect(f"file:{admin_db}?mode=ro", uri=True, timeout=2.0)
             try:
                 row = conn.execute(
                     "SELECT value FROM admin_configs WHERE key = ?",

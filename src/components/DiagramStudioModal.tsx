@@ -12,6 +12,7 @@ import {
   ExternalLink,
   RefreshCw,
 } from 'lucide-react';
+import { resolveApiUrl } from '../services/apiClient';
 
 export interface DiagramStudioModalProps {
   isOpen: boolean;
@@ -148,7 +149,7 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
       const formData = new FormData();
       formData.append('file', blob, `diagram-${Date.now()}.png`);
 
-      const res = await fetch('/api/v1/documents/questions/upload-image', {
+      const res = await fetch(resolveApiUrl('/api/v1/documents/questions/upload-image'), {
         method: 'POST',
         body: formData,
       });

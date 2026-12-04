@@ -21,7 +21,7 @@ import { Question, BloomLevel, QuestionOption } from '../../types';
 import { resolveQuestionAnswerMode } from '../../utils/examPartitionUtils';
 import MathRenderer from '../MathRenderer';
 import { DiagramStudioModal } from '../DiagramStudioModal';
-import { resolveImageUrl } from '../../services/apiClient';
+import { resolveApiUrl, resolveImageUrl } from '../../services/apiClient';
 
 interface QuestionReviewCardProps {
   question: Question;
@@ -377,7 +377,7 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
                                     try {
                                       const formData = new FormData();
                                       formData.append('file', file);
-                                      const uploadRes = await fetch('/api/v1/documents/questions/upload-image', {
+                                      const uploadRes = await fetch(resolveApiUrl('/api/v1/documents/questions/upload-image'), {
                                         method: 'POST',
                                         body: formData,
                                       });
@@ -491,7 +491,7 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
                                     try {
                                       const formData = new FormData();
                                       formData.append('file', file);
-                                      const uploadRes = await fetch('/api/v1/documents/questions/upload-image', {
+                                      const uploadRes = await fetch(resolveApiUrl('/api/v1/documents/questions/upload-image'), {
                                         method: 'POST',
                                         body: formData,
                                       });

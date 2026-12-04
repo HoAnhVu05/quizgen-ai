@@ -172,12 +172,25 @@ def _normalize_questions_for_export(questions: List[Any]) -> List[Dict[str, Any]
 
 
 def _db_query(db_path: str, sql: str, params: tuple = ()) -> List[Dict[str, Any]]:
-    if not os.path.exists(db_path):
+    import sys as _sys
+    _repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+    if _repo_root not in _sys.path:
+        _sys.path.insert(0, _repo_root)
+    from shared.db_compat import open_db_connection
+
+    conn = open_db_connection(
+        db_path,
+        search_path="auth,documents,exams,ai,rag,payments,support,admin,social,public",
+        readonly=True,
+        timeout=5.0,
+    )
+    if not conn:
         return []
-    with sqlite3.connect(db_path) as conn:
-        conn.row_factory = sqlite3.Row
+    try:
         rows = conn.execute(sql, params).fetchall()
         return [dict(r) for r in rows]
+    finally:
+        conn.close()
 
 
 def _can_access_document(doc_row: Dict[str, Any], effective_user_id: str, user_email: str) -> bool:

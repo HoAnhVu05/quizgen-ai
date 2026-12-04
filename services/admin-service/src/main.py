@@ -34,9 +34,18 @@ app = FastAPI(
     version="1.0.0"
 )
 
+_CORS_ORIGINS = [
+    o.strip()
+    for o in os.getenv(
+        "CORS_ORIGINS",
+        "https://quizgenai.hoanhvu.id.vn,http://localhost:3000,http://127.0.0.1:3000",
+    ).split(",")
+    if o.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -48,7 +57,7 @@ def health():
         "status": "healthy",
         "service": "admin-service",
         "port": 8006,
-        "databaseConnected": os.path.exists(AUTH_DB_PATH),
+        "databaseConnected": is_postgres_active() or os.path.exists(AUTH_DB_PATH),
         "timestamp": datetime.utcnow().isoformat()
     }
 
@@ -69,7 +78,7 @@ def get_real_overview(db: Session = Depends(get_db)):
             # Kiểm tra và tự động mở khóa các tài khoản tạm khóa đã hết hạn
             now_iso = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
             a_conn.execute(
-                "UPDATE users SET status='active', is_active=1, lock_type=NULL, lock_reason=NULL, locked_until=NULL WHERE lock_type='temporary' AND locked_until IS NOT NULL AND locked_until <= ?",
+                "UPDATE users SET status='active', is_active=TRUE, lock_type=NULL, lock_reason=NULL, locked_until=NULL WHERE lock_type='temporary' AND locked_until IS NOT NULL AND locked_until <= ?",
                 (now_iso,)
             )
             a_conn.commit()

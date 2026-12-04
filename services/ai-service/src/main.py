@@ -105,12 +105,18 @@ def startup_db():
 
 def _read_system_operational_config() -> Dict[str, Any]:
     try:
+        import sys as _sys
+        _repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+        if _repo_root not in _sys.path:
+            _sys.path.insert(0, _repo_root)
+        from shared.db_compat import open_db_connection
+
         admin_db = os.path.abspath(
             os.path.join(os.path.dirname(__file__), "..", "..", "admin-service", "data", "admin.db")
         )
-        if not os.path.exists(admin_db):
+        conn = open_db_connection(admin_db, search_path="admin,public", readonly=True, timeout=2.0)
+        if not conn:
             return {}
-        conn = sqlite3.connect(f"file:{admin_db}?mode=ro", uri=True, timeout=2.0)
         try:
             row = conn.execute(
                 "SELECT value FROM admin_configs WHERE key = ?",
@@ -582,14 +588,21 @@ def _resolve_chat_user_id(
 
 
 def _populate_verified_identity(effective_user_id: str, context: Dict[str, Any]) -> None:
-    """Đối chiếu user_id với auth.db (read-only) để xác thực email/role thật, tránh tin cậy mù quáng vào payload client."""
+    """Đối chiếu user_id với auth DB (read-only) để xác thực email/role thật, tránh tin cậy mù quáng vào payload client."""
     try:
         if not effective_user_id or effective_user_id == "guest-copilot":
             return
+        import sys as _sys
+        _repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+        if _repo_root not in _sys.path:
+            _sys.path.insert(0, _repo_root)
+        from shared.db_compat import open_db_connection
+
         auth_db_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../auth-service/data/auth.db"))
-        if not os.path.exists(auth_db_path):
+        a_conn = open_db_connection(auth_db_path, search_path="auth,public", readonly=True, timeout=3.0)
+        if not a_conn:
             return
-        with sqlite3.connect(auth_db_path) as a_conn:
+        try:
             row = a_conn.execute(
                 "SELECT id, email, role, full_name, academic_title, university, department, faculty FROM users WHERE id = ? OR LOWER(email) = LOWER(?) LIMIT 1",
                 (effective_user_id, effective_user_id),
@@ -606,6 +619,8 @@ def _populate_verified_identity(effective_user_id: str, context: Dict[str, Any])
                     context["universityName"] = str(row[5]).strip()
                 if (row[7] or row[6]) and not context.get("facultyName"):
                     context["facultyName"] = str(row[7] or row[6]).strip()
+        finally:
+            a_conn.close()
     except Exception as e:
         logger.debug(f"[AI-SERVICE] Identity lookup warning: {e}")
 

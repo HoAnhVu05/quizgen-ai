@@ -69,11 +69,16 @@ pipeline_semaphore = threading.Semaphore(MAX_CONCURRENT_PIPELINES)
 
 def get_user_plan_tier(user_id: str) -> str:
     """Thẩm định gói cước thực tế của người dùng: PRO_MONTH, PRO_YEAR, ENTERPRISE hoặc FREE."""
-    # 1. Kiểm tra subscription đang active trong payment.db
-    if os.path.exists(PAYMENT_DB_PATH):
-        try:
-            conn = sqlite3.connect(PAYMENT_DB_PATH, timeout=3.0)
-            conn.row_factory = sqlite3.Row
+    import sys as _sys
+    _repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+    if _repo_root not in _sys.path:
+        _sys.path.insert(0, _repo_root)
+    from shared.db_compat import open_db_connection
+
+    # 1. Kiểm tra subscription đang active trong payments
+    try:
+        conn = open_db_connection(PAYMENT_DB_PATH, search_path="payments,public", readonly=True, timeout=3.0)
+        if conn:
             cursor = conn.cursor()
             cursor.execute("""
             SELECT plan_code, status, expires_at FROM subscriptions 
@@ -85,8 +90,8 @@ def get_user_plan_tier(user_id: str) -> str:
             if row:
                 exp = row["expires_at"]
                 if exp:
-                    exp_time = datetime.fromisoformat(exp.replace("Z", ""))
-                    if datetime.now() <= exp_time:
+                    exp_time = exp if isinstance(exp, datetime) else datetime.fromisoformat(str(exp).replace("Z", "").replace("+00:00", ""))
+                    if datetime.now() <= exp_time.replace(tzinfo=None):
                         code = (row["plan_code"] or "").strip().upper()
                         if code in ["PRO", "STANDARD"]:
                             return "PRO_MONTH"
@@ -96,14 +101,13 @@ def get_user_plan_tier(user_id: str) -> str:
                     if code in ["PRO", "STANDARD"]:
                         return "PRO_MONTH"
                     return code or "FREE"
-        except Exception:
-            pass
+    except Exception:
+        pass
 
-    # 2. Kiểm tra plan_tier trong auth.db
-    if os.path.exists(AUTH_DB_PATH):
-        try:
-            conn = sqlite3.connect(AUTH_DB_PATH, timeout=3.0)
-            conn.row_factory = sqlite3.Row
+    # 2. Kiểm tra plan_tier trong auth
+    try:
+        conn = open_db_connection(AUTH_DB_PATH, search_path="auth,public", readonly=True, timeout=3.0)
+        if conn:
             cursor = conn.cursor()
             cursor.execute("SELECT email, role, plan_tier, plan_expires_at FROM users WHERE id = ?", (user_id,))
             row = cursor.fetchone()
@@ -125,15 +129,15 @@ def get_user_plan_tier(user_id: str) -> str:
                 exp = row["plan_expires_at"]
                 if exp:
                     try:
-                        exp_time = datetime.fromisoformat(str(exp).replace("Z", ""))
-                        if datetime.now() > exp_time:
+                        exp_time = exp if isinstance(exp, datetime) else datetime.fromisoformat(str(exp).replace("Z", "").replace("+00:00", ""))
+                        if datetime.now() > exp_time.replace(tzinfo=None):
                             return "FREE"
                     except Exception:
                         pass
                 if raw_tier in ["PRO_MONTH", "PRO_YEAR", "ENTERPRISE"]:
                     return raw_tier
-        except Exception:
-            pass
+    except Exception:
+        pass
 
     return "FREE"
 
@@ -386,12 +390,18 @@ def process_document_pipeline(
 
 def _get_system_max_upload_mb() -> Optional[int]:
     try:
+        import sys as _sys
+        _repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+        if _repo_root not in _sys.path:
+            _sys.path.insert(0, _repo_root)
+        from shared.db_compat import open_db_connection
+
         admin_db = os.path.abspath(
             os.path.join(os.path.dirname(__file__), "..", "..", "admin-service", "data", "admin.db")
         )
-        if not os.path.exists(admin_db):
+        conn = open_db_connection(admin_db, search_path="admin,public", readonly=True, timeout=2.0)
+        if not conn:
             return None
-        conn = sqlite3.connect(f"file:{admin_db}?mode=ro", uri=True, timeout=2.0)
         try:
             row = conn.execute(
                 "SELECT value FROM admin_configs WHERE key = ?",
@@ -733,15 +743,21 @@ def list_documents(
             target_uids = [effective_user_id] if effective_user_id else []
             # Tra cứu thêm user_id từ auth.db theo email nếu có để không bị mất tài liệu
             lookup_email = clean_email or (current_user_info.get("email") if current_user_info else None)
-            if lookup_email and os.path.exists(AUTH_DB_PATH):
+            if lookup_email:
                 try:
-                    conn = sqlite3.connect(AUTH_DB_PATH, timeout=3.0)
-                    cursor = conn.cursor()
-                    cursor.execute("SELECT id FROM users WHERE LOWER(email) = LOWER(?)", (lookup_email.strip(),))
-                    row = cursor.fetchone()
-                    if row and row[0] and row[0] not in target_uids:
-                        target_uids.append(row[0])
-                    conn.close()
+                    import sys as _sys
+                    _repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+                    if _repo_root not in _sys.path:
+                        _sys.path.insert(0, _repo_root)
+                    from shared.db_compat import open_db_connection
+                    conn = open_db_connection(AUTH_DB_PATH, search_path="auth,public", readonly=True, timeout=3.0)
+                    if conn:
+                        cursor = conn.cursor()
+                        cursor.execute("SELECT id FROM users WHERE LOWER(email) = LOWER(?)", (lookup_email.strip(),))
+                        row = cursor.fetchone()
+                        if row and row[0] and row[0] not in target_uids:
+                            target_uids.append(row[0])
+                        conn.close()
                 except Exception:
                     pass
 
@@ -754,15 +770,21 @@ def list_documents(
         if not is_admin:
             target_uids = [effective_user_id] if effective_user_id else []
             lookup_email = clean_email or (current_user_info.get("email") if current_user_info else None)
-            if lookup_email and os.path.exists(AUTH_DB_PATH):
+            if lookup_email:
                 try:
-                    conn = sqlite3.connect(AUTH_DB_PATH, timeout=3.0)
-                    cursor = conn.cursor()
-                    cursor.execute("SELECT id FROM users WHERE LOWER(email) = LOWER(?)", (lookup_email.strip(),))
-                    row = cursor.fetchone()
-                    if row and row[0] and row[0] not in target_uids:
-                        target_uids.append(row[0])
-                    conn.close()
+                    import sys as _sys
+                    _repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+                    if _repo_root not in _sys.path:
+                        _sys.path.insert(0, _repo_root)
+                    from shared.db_compat import open_db_connection
+                    conn = open_db_connection(AUTH_DB_PATH, search_path="auth,public", readonly=True, timeout=3.0)
+                    if conn:
+                        cursor = conn.cursor()
+                        cursor.execute("SELECT id FROM users WHERE LOWER(email) = LOWER(?)", (lookup_email.strip(),))
+                        row = cursor.fetchone()
+                        if row and row[0] and row[0] not in target_uids:
+                            target_uids.append(row[0])
+                        conn.close()
                 except Exception:
                     pass
 

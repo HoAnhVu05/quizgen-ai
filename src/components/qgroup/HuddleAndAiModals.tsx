@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Sparkles, X, Mic, MicOff, LogOut, Radio, Volume2, Users, AlertCircle, PhoneCall } from 'lucide-react';
 import { QGroup, UserProfile } from '../../types';
-import apiClient, { API_BASE } from '../../services/apiClient';
+import apiClient, { API_BASE, resolveWsUrl } from '../../services/apiClient';
 import { ringtoneManager } from '../../utils/huddleRingtone';
 import {
   getAvailableMicrophones,
@@ -356,9 +356,8 @@ export const HuddleCallModal: React.FC<{
         };
         animFrameRef.current = requestAnimationFrame(checkVoice);
 
-        // 3. Kết nối WebSocket Relay tới API Gateway (kèm client_id định danh thiết bị độc lập)
-        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-        const wsUrl = `${protocol}//${window.location.host}/ws/huddle/${encodeURIComponent(normalizedRoomId)}?email=${encodeURIComponent(myEmail)}&name=${encodeURIComponent(myName)}&client_id=${encodeURIComponent(myPeerId)}`;
+        // 3. Kết nối WebSocket Relay tới API Gateway (hỗ trợ cả Same-Origin lẫn Subdomain VITE_API_BASE_URL)
+        const wsUrl = resolveWsUrl(`/ws/huddle/${encodeURIComponent(normalizedRoomId)}?email=${encodeURIComponent(myEmail)}&name=${encodeURIComponent(myName)}&client_id=${encodeURIComponent(myPeerId)}`);
 
         const ws = new WebSocket(wsUrl);
         wsRef.current = ws;

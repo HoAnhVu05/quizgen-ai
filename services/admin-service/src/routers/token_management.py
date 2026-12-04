@@ -17,6 +17,7 @@ from ..shared import (
     get_payment_connection,
     get_rag_connection,
 )
+from shared.db_compat import open_db_connection
 
 router = APIRouter(prefix="/tokens", tags=["Token Management"])
 
@@ -39,17 +40,15 @@ TIER_LABELS: Dict[str, str] = {
 }
 
 
-def _get_admin_sqlite() -> sqlite3.Connection:
-    os.makedirs(os.path.dirname(ADMIN_DB_PATH), exist_ok=True)
-    conn = sqlite3.connect(ADMIN_DB_PATH, timeout=5.0)
-    conn.row_factory = sqlite3.Row
+def _get_admin_sqlite():
+    conn = open_db_connection(ADMIN_DB_PATH, search_path="admin,public")
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS user_token_overrides (
             user_id TEXT PRIMARY KEY,
-            custom_limit INTEGER,
-            bonus_tokens INTEGER DEFAULT 0,
-            reset_offset_tokens INTEGER DEFAULT 0,
+            custom_limit BIGINT,
+            bonus_tokens BIGINT DEFAULT 0,
+            reset_offset_tokens BIGINT DEFAULT 0,
             note TEXT,
             updated_by TEXT,
             updated_at TEXT
@@ -63,7 +62,7 @@ def _get_admin_sqlite() -> sqlite3.Connection:
             user_id TEXT,
             user_email TEXT,
             action TEXT,
-            delta_tokens INTEGER DEFAULT 0,
+            delta_tokens BIGINT DEFAULT 0,
             note TEXT,
             actor_email TEXT,
             created_at TEXT

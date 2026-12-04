@@ -44,7 +44,7 @@ import {
 import { InteractiveExamImage } from './common/InteractiveExamImage';
 import { MultiTypeReviewEditor, PassageReviewBanner } from './review/MultiTypeReviewEditor';
 import MathRenderer from './MathRenderer';
-import apiClient, { API_BASE, resolveImageUrl } from '../services/apiClient';
+import apiClient, { API_BASE, resolveApiUrl, resolveImageUrl } from '../services/apiClient';
 import { cleanExtractedChunkPreview, normalizeVietnameseLegacyFont } from '../utils/vietnameseFontUtils';
 import { LatexFormulaToolbar } from './LatexFormulaToolbar';
 import { ImageLightboxModal } from './ImageLightboxModal';
@@ -1333,7 +1333,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                                     try {
                                       const formData = new FormData();
                                       formData.append('file', file);
-                                      const uploadRes = await fetch('/api/v1/documents/questions/upload-image', {
+                                      const uploadRes = await fetch(resolveApiUrl('/api/v1/documents/questions/upload-image'), {
                                         method: 'POST',
                                         body: formData,
                                       });
@@ -1455,7 +1455,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                                     try {
                                       const formData = new FormData();
                                       formData.append('file', file);
-                                      const uploadRes = await fetch('/api/v1/documents/questions/upload-image', {
+                                      const uploadRes = await fetch(resolveApiUrl('/api/v1/documents/questions/upload-image'), {
                                         method: 'POST',
                                         body: formData,
                                       });

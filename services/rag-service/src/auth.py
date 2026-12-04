@@ -10,8 +10,18 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
 SECRET_KEY = os.getenv("SECRET_KEY", "quizgen-super-secret-academic-key-2026")
 ALGORITHM = os.getenv("ALGORITHM", "HS256")
+ALLOW_MOCK_AUTH = os.getenv("ALLOW_MOCK_AUTH", "false").lower() == "true"
 
 security = HTTPBearer(auto_error=False)
+
+
+def _is_trusted_gateway(secret_header: Optional[str]) -> bool:
+    expected = os.getenv("INTERNAL_GATEWAY_SECRET", "").strip()
+    if not expected:
+        return True
+    if not isinstance(secret_header, str) or not secret_header.strip():
+        return False
+    return hmac.compare_digest(secret_header.strip(), expected)
 
 
 def decode_jwt_token(token: str) -> Dict[str, Any]:
@@ -22,6 +32,8 @@ def decode_jwt_token(token: str) -> Dict[str, Any]:
     - Kiểm tra thời gian hết hạn (claim 'exp')
     """
     if token.strip().startswith("mock-jwt-"):
+        if not ALLOW_MOCK_AUTH:
+            raise ValueError("Mock token bị vô hiệu hóa.")
         parts_mock = token.strip().split("-")
         role_part = parts_mock[3] if len(parts_mock) > 3 else "lecturer"
         return {"id": "usr-lec-005", "user_id": "usr-lec-005", "role": role_part, "sub": "usr-lec-005"}
@@ -66,14 +78,15 @@ def decode_jwt_token(token: str) -> Dict[str, Any]:
 def get_current_user_id(
     credentials: Optional[HTTPAuthorizationCredentials] = Security(security),
     authorization: Optional[str] = Header(None, alias="Authorization"),
-    x_user_id: Optional[str] = Header(None, alias="X-User-Id")
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    x_internal_gateway_secret: Optional[str] = Header(None, alias="X-Internal-Gateway-Secret"),
 ) -> str:
     """
     Trích xuất user_id thực tế từ JWT token hoặc header X-User-Id (được API Gateway chuyển tiếp).
     Loại bỏ hoàn toàn việc fix cứng 'lec-001'.
     """
-    # 1. Ưu tiên tiêu đề X-User-Id từ API Gateway / Service Mesh
-    if x_user_id and x_user_id.strip():
+    # 1. Ưu tiên tiêu đề X-User-Id từ API Gateway đã xác thực nội bộ
+    if x_user_id and x_user_id.strip() and _is_trusted_gateway(x_internal_gateway_secret):
         return x_user_id.strip()
 
     # 2. Lấy raw token từ Authorization header (Bearer ...)
@@ -122,10 +135,11 @@ def get_current_user_id(
 def get_optional_user_id(
     credentials: Optional[HTTPAuthorizationCredentials] = Security(security),
     authorization: Optional[str] = Header(None, alias="Authorization"),
-    x_user_id: Optional[str] = Header(None, alias="X-User-Id")
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    x_internal_gateway_secret: Optional[str] = Header(None, alias="X-Internal-Gateway-Secret"),
 ) -> Optional[str]:
     """Phiên bản tùy chọn cho các truy vấn mở rộng, không bắt buộc đăng nhập"""
     try:
-        return get_current_user_id(credentials, authorization, x_user_id)
+        return get_current_user_id(credentials, authorization, x_user_id, x_internal_gateway_secret)
     except HTTPException:
         return None

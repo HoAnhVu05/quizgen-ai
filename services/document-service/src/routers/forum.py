@@ -69,10 +69,27 @@ def _sort_posts_newest_first(posts: List[Dict[str, Any]]) -> List[Dict[str, Any]
     )
 
 
+def _get_forum_redis_client():
+    try:
+        import redis as _redis
+        redis_url = os.getenv("REDIS_URL") or f"redis://{os.getenv('REDIS_HOST', 'localhost')}:{os.getenv('REDIS_PORT', '6379')}/0"
+        c = _redis.from_url(redis_url, decode_responses=True, socket_timeout=0.5, socket_connect_timeout=0.5)
+        c.ping()
+        return c
+    except Exception:
+        return None
+
+
 def _broadcast_forum_event(event_type: str, payload: Dict[str, Any]) -> None:
+    msg = json.dumps({"type": event_type, **payload}, ensure_ascii=False)
+    r_client = _get_forum_redis_client()
+    if r_client is not None:
+        try:
+            r_client.publish("quizgen:forum:events", msg)
+        except Exception:
+            pass
     if not _FORUM_SSE_SUBSCRIBERS:
         return
-    msg = json.dumps({"type": event_type, **payload}, ensure_ascii=False)
     dead = []
     for q in list(_FORUM_SSE_SUBSCRIBERS):
         try:

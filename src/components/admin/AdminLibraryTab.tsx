@@ -17,7 +17,7 @@ import {
   ArrowLeft,
 } from 'lucide-react';
 import { TextbookFile } from '../../types';
-import apiClient from '../../services/apiClient';
+import apiClient, { resolveApiUrl } from '../../services/apiClient';
 import { formatVietnameseDateTime } from '../../utils/dateUtils';
 import { InspectChunksModal } from '../textbook/InspectChunksModal';
 import { DonutChartCard, LollipopChartCard } from './AdminMiniCharts';
@@ -131,7 +131,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
   const handleDelete = async (doc: TextbookFile) => {
     setDeletingId(doc.id);
     try {
-      const res = await apiClient.fetch(`/api/v1/documents/${doc.id}`, { method: 'DELETE' });
+      const res = await apiClient.fetch(resolveApiUrl(`/api/v1/documents/${doc.id}`), { method: 'DELETE' });
       if (res.ok) {
         setDocuments((prev) => prev.filter((d) => d.id !== doc.id));
         setConfirmDeleteDoc(null);
@@ -374,7 +374,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                         </button>
 
                         <a
-                          href={`/api/v1/documents/${doc.id}/download`}
+                          href={resolveApiUrl(`/api/v1/documents/${doc.id}/download`)}
                           download
                           title="Tải tệp gốc về máy"
                           className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 transition-colors"

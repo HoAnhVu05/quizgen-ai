@@ -1,10 +1,13 @@
 import uuid
 from datetime import datetime
-from sqlalchemy import Column, String, DateTime, Text, Boolean, Integer
-from .database import Base
+from sqlalchemy import Column, String, DateTime, Text, Boolean, Integer, BigInteger
+from .database import Base, DATABASE_URL
+
+SCHEMA_NAME = "admin" if DATABASE_URL.startswith("postgresql") else None
 
 class AdminAuditLogDB(Base):
     __tablename__ = "admin_audit_logs"
+    __table_args__ = {"schema": SCHEMA_NAME} if SCHEMA_NAME else ()
 
     id = Column(String(64), primary_key=True, default=lambda: f"audit-{int(datetime.utcnow().timestamp())}-{uuid.uuid4().hex[:6]}")
     timestamp = Column(DateTime, default=datetime.utcnow, nullable=False)
@@ -16,6 +19,7 @@ class AdminAuditLogDB(Base):
 
 class AdminConfigDB(Base):
     __tablename__ = "admin_configs"
+    __table_args__ = {"schema": SCHEMA_NAME} if SCHEMA_NAME else ()
 
     key = Column(String(100), primary_key=True)
     value = Column(Text, nullable=False)
@@ -24,6 +28,7 @@ class AdminConfigDB(Base):
 
 class AdminManagedUserDB(Base):
     __tablename__ = "admin_managed_users"
+    __table_args__ = {"schema": SCHEMA_NAME} if SCHEMA_NAME else ()
 
     id = Column(String(64), primary_key=True, default=lambda: f"usr-{uuid.uuid4().hex[:8]}")
     email = Column(String(255), unique=True, nullable=False, index=True)
@@ -39,8 +44,9 @@ class AdminManagedUserDB(Base):
 
 
 class AdminCopilotMessageDB(Base):
-    """Bảng lưu lịch sử hội thoại riêng của Quanta Admin AI trong admin.db (cô lập hoàn toàn khỏi Giảng viên)."""
+    """Bảng lưu lịch sử hội thoại riêng của Quanta Admin AI trong schema admin (cô lập hoàn toàn khỏi Giảng viên)."""
     __tablename__ = "admin_copilot_messages"
+    __table_args__ = {"schema": SCHEMA_NAME} if SCHEMA_NAME else ()
 
     id = Column(String(64), primary_key=True, default=lambda: f"aqm-{uuid.uuid4().hex[:12]}")
     admin_email = Column(String(255), nullable=False, index=True, default="quizgen.ai.team@gmail.com")

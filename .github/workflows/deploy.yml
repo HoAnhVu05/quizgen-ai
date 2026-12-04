@@ -1,0 +1,70 @@
+name: QuizGen AI CI/CD (Cloudflare FE + Azure BE)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_PREFIX: ${{ github.repository_owner }}/quizgen
+
+jobs:
+  validate:
+    name: Validate Frontend & Backend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run check:ui-map
+      - run: npx tsc --noEmit
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m py_compile api-gateway/src/*.py shared/*.py scripts/migrate_sqlite_to_postgres.py
+
+  deploy-frontend:
+    name: Build & Deploy Frontend -> Cloudflare Pages
+    needs: validate
+    runs-on: ubuntu-latest
+    if: vars.CLOUDFLARE_PAGES_PROJECT != '' && secrets.CLOUDFLARE_API_TOKEN != ''
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+        env:
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://api.quizgenai.hoanhvu.id.vn/api/v1' }}
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name=${{ vars.CLOUDFLARE_PAGES_PROJECT }} --branch=main
+
+  deploy-azure-backend:
+    name: Sync & Rolling Update Backend -> Azure VM
+    needs: validate
+    runs-on: ubuntu-latest
+    if: secrets.AZURE_VM_HOST != '' && secrets.AZURE_VM_SSH_KEY != ''
+    steps:
+      - name: Deploy on Azure VM via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.AZURE_VM_HOST }}
+          username: ${{ secrets.AZURE_VM_USER || 'azureuser' }}
+          key: ${{ secrets.AZURE_VM_SSH_KEY }}
+          script: |
+            set -e
+            cd /opt/quizgen-ai
+            git pull origin main
+            docker compose --profile tunnel up -d --build --remove-orphans
+            sleep 5
+            curl -fsS http://127.0.0.1:8000/health

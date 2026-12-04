@@ -50,21 +50,30 @@ def _tokens(s: str) -> List[str]:
 
 
 def _read_json_list(path: str) -> List[Dict[str, Any]]:
-    if not os.path.exists(path):
-        return []
-    try:
-        with open(path, "r", encoding="utf-8") as f:
-            data = json.load(f)
-            return data if isinstance(data, list) else []
-    except Exception:
-        return []
+    import sys as _sys
+    _repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+    if _repo_root not in _sys.path:
+        _sys.path.insert(0, _repo_root)
+    from shared.db_compat import read_social_store
+
+    return read_social_store(path)
 
 
 def _broker_db_query(db_path: str, sql: str, params: tuple = ()) -> List[Dict[str, Any]]:
-    if not os.path.exists(db_path):
+    import sys as _sys
+    _repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+    if _repo_root not in _sys.path:
+        _sys.path.insert(0, _repo_root)
+    from shared.db_compat import open_db_connection
+
+    conn = open_db_connection(
+        db_path,
+        search_path="auth,documents,exams,ai,rag,payments,support,admin,social,public",
+        readonly=True,
+        timeout=5.0,
+    )
+    if not conn:
         return []
-    conn = sqlite3.connect(db_path, timeout=5.0)
-    conn.row_factory = sqlite3.Row
     try:
         return [dict(r) for r in conn.execute(sql, params).fetchall()]
     finally:

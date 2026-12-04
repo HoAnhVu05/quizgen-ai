@@ -66,7 +66,7 @@ def _auto_unlock_expired_users(conn) -> None:
     """Tự động mở khóa các tài khoản tạm khóa đã hết hạn trong auth.db (so sánh chuẩn UTC)."""
     now_iso = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
     rows = conn.execute(
-        "SELECT id, locked_until FROM users WHERE lock_type='temporary' AND locked_until IS NOT NULL AND COALESCE(status, 'active') != 'deleted' AND (status='locked' OR is_active=0)"
+        "SELECT id, locked_until FROM users WHERE lock_type='temporary' AND locked_until IS NOT NULL AND COALESCE(status, 'active') != 'deleted' AND (status='locked' OR is_active=FALSE)"
     ).fetchall()
     for row in rows:
         raw_until = str(row["locked_until"] or "").strip()
@@ -76,7 +76,7 @@ def _auto_unlock_expired_users(conn) -> None:
         if norm_until <= now_iso:
             conn.execute(
                 """UPDATE users SET
-                   status='active', is_active=1, lock_type=NULL, lock_reason=NULL,
+                   status='active', is_active=TRUE, lock_type=NULL, lock_reason=NULL,
                    locked_until=NULL, locked_at=NULL, updated_at=?
                    WHERE id=?""",
                 (now_iso, row["id"]),
@@ -125,9 +125,9 @@ def list_real_users(
             if status == "deleted":
                 sql += " AND status = 'deleted'"
             elif status == "locked":
-                sql += " AND COALESCE(status, 'active') != 'deleted' AND (status = 'locked' OR is_active = 0)"
+                sql += " AND COALESCE(status, 'active') != 'deleted' AND (status = 'locked' OR is_active = FALSE)"
             else:
-                sql += " AND (status = 'active' OR status IS NULL) AND is_active = 1"
+                sql += " AND (status = 'active' OR status IS NULL) AND is_active = TRUE"
         if search:
             s = f"%{search.strip()}%"
             sql += " AND (full_name LIKE ? OR email LIKE ? OR department LIKE ?)"
@@ -269,7 +269,7 @@ def lock_user_endpoint(user_id: str, req: LockUserRequest, db: Session = Depends
         conn.execute(
             """UPDATE users SET 
                status = 'locked', 
-               is_active = 0, 
+               is_active = FALSE, 
                lock_type = ?, 
                lock_reason = ?, 
                locked_until = ?, 
@@ -280,7 +280,7 @@ def lock_user_endpoint(user_id: str, req: LockUserRequest, db: Session = Depends
         )
 
         # 2. Thu hồi toàn bộ token của tài khoản để kích hoạt đăng xuất lập tức
-        conn.execute("UPDATE user_tokens SET revoked = 1 WHERE user_id = ?", (user_id,))
+        conn.execute("UPDATE user_tokens SET revoked = TRUE WHERE user_id = ?", (user_id,))
         conn.commit()
 
         user_email = user["email"]
@@ -324,7 +324,7 @@ def unlock_user_endpoint(user_id: str, db: Session = Depends(get_db)):
         conn.execute(
             """UPDATE users SET 
                status = 'active', 
-               is_active = 1, 
+               is_active = TRUE, 
                lock_type = NULL, 
                lock_reason = NULL, 
                locked_until = NULL, 
@@ -399,12 +399,12 @@ def reset_user_password_endpoint(user_id: str, req: AdminResetPasswordRequest, d
 
             if current_rf_hash:
                 cursor = conn.execute(
-                    "UPDATE user_tokens SET revoked = 1 WHERE user_id = ? AND token_hash != ? AND revoked = 0",
+                    "UPDATE user_tokens SET revoked = TRUE WHERE user_id = ? AND token_hash != ? AND revoked = FALSE",
                     (actual_user_id, current_rf_hash)
                 )
             else:
                 cursor = conn.execute(
-                    "UPDATE user_tokens SET revoked = 1 WHERE user_id = ? AND revoked = 0",
+                    "UPDATE user_tokens SET revoked = TRUE WHERE user_id = ? AND revoked = FALSE",
                     (actual_user_id,)
                 )
             revoked_sessions_count = cursor.rowcount if cursor else 0
@@ -732,11 +732,11 @@ def bulk_lock_users_endpoint(req: BulkLockUsersRequest, db: Session = Depends(ge
             u_email = user["email"].strip().lower()
             conn.execute(
                 """UPDATE users 
-                   SET is_active = 0, status = 'locked', lock_type = ?, lock_reason = ?, locked_until = ?, locked_at = ?, updated_at = ?
+                   SET is_active = FALSE, status = 'locked', lock_type = ?, lock_reason = ?, locked_until = ?, locked_at = ?, updated_at = ?
                    WHERE id = ?""",
                 (req.lock_type, req.lock_reason, locked_until_str, now_str, now_str, uid)
             )
-            conn.execute("UPDATE user_tokens SET revoked = 1 WHERE user_id = ?", (uid,))
+            conn.execute("UPDATE user_tokens SET revoked = TRUE WHERE user_id = ?", (uid,))
             locked_emails.append(u_email)
         conn.commit()
 
@@ -773,7 +773,7 @@ def bulk_unlock_users_endpoint(req: BulkUnlockUsersRequest, db: Session = Depend
             u_email = user["email"].strip().lower()
             conn.execute(
                 """UPDATE users 
-                   SET is_active = 1, status = 'active', lock_type = NULL, lock_reason = NULL, locked_until = NULL, locked_at = NULL, updated_at = ?
+                   SET is_active = TRUE, status = 'active', lock_type = NULL, lock_reason = NULL, locked_until = NULL, locked_at = NULL, updated_at = ?
                    WHERE id = ?""",
                 (now_str, uid)
             )
@@ -969,7 +969,7 @@ def delete_user_endpoint(
         conn.execute(
             """UPDATE users SET
                status = 'deleted',
-               is_active = 0,
+               is_active = FALSE,
                deleted_at = ?,
                deleted_by = ?,
                delete_reason = ?,
@@ -977,7 +977,7 @@ def delete_user_endpoint(
                WHERE id = ?""",
             (now_str, clean_actor, clean_reason, now_str, user_id),
         )
-        conn.execute("UPDATE user_tokens SET revoked = 1 WHERE user_id = ?", (user_id,))
+        conn.execute("UPDATE user_tokens SET revoked = TRUE WHERE user_id = ?", (user_id,))
         conn.commit()
 
     db.add(AdminAuditLogDB(
@@ -1017,7 +1017,7 @@ def restore_user_endpoint(
         conn.execute(
             """UPDATE users SET
                status = 'active',
-               is_active = 1,
+               is_active = TRUE,
                deleted_at = NULL,
                deleted_by = NULL,
                delete_reason = NULL,

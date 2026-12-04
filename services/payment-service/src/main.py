@@ -22,9 +22,18 @@ app = FastAPI(
     version="1.0.0"
 )
 
+_CORS_ORIGINS = [
+    o.strip()
+    for o in os.getenv(
+        "CORS_ORIGINS",
+        "https://quizgenai.hoanhvu.id.vn,http://localhost:3000,http://127.0.0.1:3000",
+    ).split(",")
+    if o.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -39,10 +48,19 @@ PAYMENT_DB_PATH = os.path.join(DATA_DIR, "payment.db")
 AUTH_SERVICE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "auth-service", "data"))
 AUTH_DB_PATH = os.path.join(AUTH_SERVICE_DIR, "auth.db")
 
+_REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+from shared.db_compat import open_db_connection  # noqa: E402
+from .database import DATABASE_URL  # noqa: E402
+
 def get_db_connection():
-    conn = sqlite3.connect(PAYMENT_DB_PATH, timeout=5.0)
-    conn.row_factory = sqlite3.Row
-    return conn
+    return open_db_connection(
+        PAYMENT_DB_PATH,
+        search_path="payments,auth,admin,public",
+        database_url=DATABASE_URL,
+        timeout=5.0,
+    )
 
 def init_db():
     conn = get_db_connection()
@@ -220,9 +238,9 @@ def init_db():
     # Đồng bộ định mức token mặc định cho các gói chuẩn nếu mới migrate cột token_limit hoặc đang bằng 0
     default_tokens = {"FREE": 200000, "PRO_MONTH": 2000000, "PRO_YEAR": 3000000, "ENTERPRISE": 15000000}
     admin_db_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "admin-service", "data", "admin.db"))
-    if os.path.exists(admin_db_path):
-        try:
-            adm_c = sqlite3.connect(f"file:{admin_db_path}?mode=ro", uri=True, timeout=2.0)
+    try:
+        adm_c = open_db_connection(admin_db_path, search_path="admin,public", database_url=DATABASE_URL, readonly=True, timeout=2.0)
+        if adm_c:
             adm_row = adm_c.execute("SELECT value FROM admin_configs WHERE key = 'tier_token_limits'").fetchone()
             adm_c.close()
             if adm_row and adm_row[0]:
@@ -231,8 +249,8 @@ def init_db():
                     for k, v in parsed_adm.items():
                         if isinstance(v, (int, float)) and v >= 0:
                             default_tokens[str(k).upper()] = int(v)
-        except Exception:
-            pass
+    except Exception:
+        pass
     if added_token_col:
         for pcode, tok in default_tokens.items():
             cursor.execute("UPDATE plans SET token_limit = ? WHERE UPPER(code) = ?", (tok, pcode))
@@ -331,7 +349,7 @@ def get_plans(include_all: bool = False):
     if include_all:
         cursor.execute("SELECT * FROM plans ORDER BY price_vnd ASC")
     else:
-        cursor.execute("SELECT * FROM plans WHERE is_active = 1 ORDER BY price_vnd ASC")
+        cursor.execute("SELECT * FROM plans WHERE is_active = TRUE ORDER BY price_vnd ASC")
     rows = cursor.fetchall()
     conn.close()
     
@@ -661,11 +679,10 @@ def get_my_subscription(user_id: str = Query(...)):
     """, (user_id,))
     sub_row = cursor.fetchone()
 
-    # 1.1 Thẩm tra chéo với auth.db để đồng bộ trạng thái thực tế
-    if os.path.exists(AUTH_DB_PATH):
-        try:
-            auth_conn = sqlite3.connect(AUTH_DB_PATH, timeout=3.0)
-            auth_conn.row_factory = sqlite3.Row
+    # 1.1 Thẩm tra chéo với auth để đồng bộ trạng thái thực tế
+    try:
+        auth_conn = open_db_connection(AUTH_DB_PATH, search_path="auth,public", database_url=DATABASE_URL, readonly=True, timeout=3.0)
+        if auth_conn:
             auth_cur = auth_conn.cursor()
             auth_cur.execute("SELECT email, role, plan_tier, plan_expires_at FROM users WHERE id = ?", (user_id,))
             a_user = auth_cur.fetchone()
@@ -695,8 +712,8 @@ def get_my_subscription(user_id: str = Query(...)):
                         not_expired = True
                         if plan_exp:
                             try:
-                                exp_time = datetime.fromisoformat(str(plan_exp).replace("Z", ""))
-                                if datetime.now() > exp_time:
+                                exp_time = plan_exp if isinstance(plan_exp, datetime) else datetime.fromisoformat(str(plan_exp).replace("Z", "").replace("+00:00", ""))
+                                if datetime.now() > exp_time.replace(tzinfo=None):
                                     not_expired = False
                             except Exception:
                                 pass
@@ -723,8 +740,8 @@ def get_my_subscription(user_id: str = Query(...)):
                             ORDER BY s.created_at DESC LIMIT 1
                             """, (user_id,))
                             sub_row = cursor.fetchone()
-        except Exception as e:
-            print(f"[PAYMENT-SERVICE] Fallback auth.db sync warning: {e}")
+    except Exception as e:
+        print(f"[PAYMENT-SERVICE] Fallback auth sync warning: {e}")
     
     # 2. Lấy hoặc tạo user_quota
     cursor.execute("SELECT * FROM user_quotas WHERE user_id = ?", (user_id,))
@@ -802,7 +819,7 @@ def create_order(payload: OrderCreateRequest):
     conn = get_db_connection()
     cursor = conn.cursor()
     
-    cursor.execute("SELECT * FROM plans WHERE id = ? AND is_active = 1", (payload.plan_id,))
+    cursor.execute("SELECT * FROM plans WHERE id = ? AND is_active = TRUE", (payload.plan_id,))
     plan = cursor.fetchone()
     if not plan:
         conn.close()
@@ -1029,23 +1046,22 @@ def _activate_subscription(order: dict, bank_ref: str = "QR_AUTO_PAY"):
     conn.commit()
     conn.close()
 
-    # Cập nhật đồng bộ sang auth.db (nếu bảng users tồn tại)
-    if os.path.exists(AUTH_DB_PATH):
-        try:
-            auth_conn = sqlite3.connect(AUTH_DB_PATH, timeout=5.0)
-            # Kiểm tra xem có cột plan_tier chưa, nếu chưa thì thêm
+    # Cập nhật đồng bộ sang auth (users.plan_tier)
+    try:
+        auth_conn = open_db_connection(AUTH_DB_PATH, search_path="auth,public", database_url=DATABASE_URL, timeout=5.0)
+        if auth_conn:
             cursor_auth = auth_conn.cursor()
             cursor_auth.execute("PRAGMA table_info(users)")
             cols = [c[1] for c in cursor_auth.fetchall()]
             if "plan_tier" not in cols:
                 cursor_auth.execute("ALTER TABLE users ADD COLUMN plan_tier TEXT DEFAULT 'FREE'")
-            cursor_auth.execute("UPDATE users SET plan_tier = ? WHERE id = ? OR email = ?", 
+            cursor_auth.execute("UPDATE users SET plan_tier = ? WHERE id = ? OR email = ?",
                                 (order["plan_code"], order["user_id"], order["user_email"]))
             auth_conn.commit()
             auth_conn.close()
-            print(f"[PAYMENT-SERVICE] Đã cập nhật plan_tier = {order['plan_code']} cho user {order['user_email']} trong auth.db")
-        except Exception as e:
-            print(f"[PAYMENT-SERVICE - WARNING] Không thể đồng bộ sang auth.db: {str(e)}")
+            print(f"[PAYMENT-SERVICE] Đã cập nhật plan_tier = {order['plan_code']} cho user {order['user_email']}")
+    except Exception as e:
+        print(f"[PAYMENT-SERVICE - WARNING] Không thể đồng bộ sang auth DB: {str(e)}")
 
     # Gửi email hóa đơn tự động
     send_payment_success_email(
@@ -1152,11 +1168,23 @@ async def payment_webhook(request: Request):
             conn.close()
             raise HTTPException(status_code=401, detail="Chữ ký PayOS Webhook không hợp lệ.")
 
-    # B. Xử lý webhook SePay / Casso
-    webhook_secret = os.getenv("PAYMENT_WEBHOOK_SECRET", "")
-    if webhook_secret:
-        provided_secret = request.headers.get("X-Webhook-Secret") or request.headers.get("Authorization", "").replace("Apikey ", "").strip()
-        if provided_secret != webhook_secret:
+    # B. Xử lý webhook SePay / Casso (Fail-closed khi chưa cấu hình secret ở Production)
+    import hmac as _hmac
+    webhook_secret = os.getenv("PAYMENT_WEBHOOK_SECRET", "").strip()
+    allow_unverified = os.getenv("ALLOW_UNVERIFIED_WEBHOOK", "false").lower() == "true"
+    if not webhook_secret:
+        if not allow_unverified:
+            conn.close()
+            raise HTTPException(
+                status_code=503,
+                detail="PAYMENT_WEBHOOK_SECRET chưa được cấu hình. Từ chối kích hoạt webhook tự động.",
+            )
+    else:
+        provided_secret = (
+            request.headers.get("X-Webhook-Secret")
+            or request.headers.get("Authorization", "").replace("Apikey ", "").strip()
+        )
+        if not provided_secret or not _hmac.compare_digest(provided_secret, webhook_secret):
             conn.close()
             raise HTTPException(status_code=401, detail="Webhook secret không hợp lệ.")
 

@@ -45,15 +45,14 @@ class AdminQuantaChatRequest(BaseModel):
     active_tab: Optional[str] = "overview"
 
 
+from shared.db_compat import read_social_store
+
+
 def _read_json_list_safe(path: str) -> List[Dict[str, Any]]:
     try:
-        if os.path.exists(path):
-            with open(path, "r", encoding="utf-8") as f:
-                data = json.load(f)
-                return data if isinstance(data, list) else []
+        return read_social_store(path)
     except Exception:
-        pass
-    return []
+        return []
 
 
 # ─── 7 READ TOOLS (chạy tự động trong ReAct loop) ────────────────────────────

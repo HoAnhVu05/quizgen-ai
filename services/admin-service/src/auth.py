@@ -10,11 +10,24 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
 SECRET_KEY = os.getenv("SECRET_KEY", "quizgen-super-secret-academic-key-2026")
 ALGORITHM = os.getenv("ALGORITHM", "HS256")
+ALLOW_MOCK_AUTH = os.getenv("ALLOW_MOCK_AUTH", "false").lower() == "true"
 
 security = HTTPBearer(auto_error=False)
 
+
+def _is_trusted_gateway(secret_header: Optional[str]) -> bool:
+    expected = os.getenv("INTERNAL_GATEWAY_SECRET", "").strip()
+    if not expected:
+        return True
+    if not secret_header:
+        return False
+    return hmac.compare_digest(secret_header.strip(), expected)
+
+
 def decode_jwt_token(token: str) -> Dict[str, Any]:
     if token.strip().startswith("mock-jwt-"):
+        if not ALLOW_MOCK_AUTH:
+            raise ValueError("Mock token bị vô hiệu hóa ở môi trường hiện tại.")
         parts_mock = token.strip().split("-")
         role_part = "lecturer"
         for part in parts_mock:
@@ -62,13 +75,15 @@ def get_current_admin(
     authorization: Optional[str] = Header(None, alias="Authorization"),
     x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
     x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
-    x_user_email: Optional[str] = Header(None, alias="X-User-Email")
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+    x_internal_gateway_secret: Optional[str] = Header(None, alias="X-Internal-Gateway-Secret"),
 ) -> Dict[str, Any]:
     """Xác thực danh tính Quản trị viên hệ thống (Admin Role)"""
+    trusted_gw = _is_trusted_gateway(x_internal_gateway_secret)
     user_info = {
-        "id": x_user_id.strip() if x_user_id else None,
-        "role": x_user_role.strip().lower() if x_user_role else None,
-        "email": x_user_email.strip().lower() if x_user_email else None
+        "id": x_user_id.strip() if (trusted_gw and x_user_id) else None,
+        "role": x_user_role.strip().lower() if (trusted_gw and x_user_role) else None,
+        "email": x_user_email.strip().lower() if (trusted_gw and x_user_email) else None,
     }
 
     token = None
@@ -105,5 +120,20 @@ def get_current_admin(
             user_info["role"] = "admin"
         if not user_info["email"]:
             user_info["email"] = "quizgen.ai.team@gmail.com"
+        return user_info
+
+    if not user_info.get("id"):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Yêu cầu xác thực tài khoản Quản trị viên.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    is_admin_role = (user_info.get("role") or "") in ("admin", "super_admin")
+    is_admin_email = (user_info.get("email") or "") == "quizgen.ai.team@gmail.com"
+    if not (is_admin_role or is_admin_email):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Tài khoản không có quyền Quản trị viên (Admin).",
+        )
 
     return user_info

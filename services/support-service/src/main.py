@@ -61,21 +61,43 @@ app = FastAPI(
     version="1.0.0"
 )
 
+_CORS_ORIGINS = [
+    o.strip()
+    for o in os.getenv(
+        "CORS_ORIGINS",
+        "https://quizgenai.hoanhvu.id.vn,http://localhost:3000,http://127.0.0.1:3000",
+    ).split(",")
+    if o.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
+def _is_trusted_gateway_secret(secret_val: Optional[str]) -> bool:
+    expected = os.getenv("INTERNAL_GATEWAY_SECRET", "").strip()
+    if not expected:
+        return True
+    if not secret_val:
+        return False
+    import hmac
+    return hmac.compare_digest(secret_val.strip(), expected)
+
 def get_current_user_context(
     x_user_id: Optional[str] = Header(None),
     x_user_email: Optional[str] = Header(None),
     x_user_role: Optional[str] = Header("LECTURER"),
-    x_user_tier: Optional[str] = Header("FREE")
+    x_user_tier: Optional[str] = Header("FREE"),
+    x_internal_gateway_secret: Optional[str] = Header(None, alias="X-Internal-Gateway-Secret"),
 ) -> Dict[str, str]:
-    """Trích xuất thông tin người dùng từ Gateway headers"""
+    """Trích xuất thông tin người dùng từ Gateway headers đã xác thực nội bộ"""
+    trusted = _is_trusted_gateway_secret(x_internal_gateway_secret)
+    if not trusted:
+        return {"user_id": "usr-guest-001", "email": "guest@quizgen.ai", "role": "LECTURER", "tier": "FREE"}
     uid = x_user_id or "usr-guest-001"
     email = (x_user_email or "guest@quizgen.ai").strip()
     role = (x_user_role or "LECTURER").strip().upper()

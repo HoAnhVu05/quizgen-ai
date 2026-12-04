@@ -120,7 +120,7 @@ def build_full_telemetry_snapshot(
     users_sample: List[Dict[str, Any]] = []
     with get_auth_connection() as a_conn:
         a_conn.execute(
-            "UPDATE users SET status='active', is_active=1, lock_type=NULL, lock_reason=NULL, locked_until=NULL, locked_at=NULL "
+            "UPDATE users SET status='active', is_active=TRUE, lock_type=NULL, lock_reason=NULL, locked_until=NULL, locked_at=NULL "
             "WHERE lock_type='temporary' AND locked_until IS NOT NULL AND locked_until <= ?",
             (now_iso,),
         )

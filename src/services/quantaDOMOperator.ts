@@ -502,7 +502,12 @@ export class QuantaDOMOperator {
         'box-shadow:0 14px 34px rgba(15,23,42,0.28), 0 0 18px rgba(20,184,166,0.45)',
         'transition:opacity 0.18s ease, transform 0.18s ease',
       ].join(';');
-      pill.innerHTML = `<span style="display:inline-flex;width:9px;height:9px;border-radius:9999px;background:#2dd4bf;box-shadow:0 0 10px #2dd4bf;animation:quantaDotPing 0.9s ease-in-out infinite;"></span><span>Quanta · ${shortLabel.replace(/[<>&]/g, '')}</span>`;
+      const dotEl = document.createElement('span');
+      dotEl.style.cssText = 'display:inline-flex;width:9px;height:9px;border-radius:9999px;background:#2dd4bf;box-shadow:0 0 10px #2dd4bf;animation:quantaDotPing 0.9s ease-in-out infinite;';
+      const txtEl = document.createElement('span');
+      txtEl.textContent = `Quanta · ${shortLabel}`;
+      pill.appendChild(dotEl);
+      pill.appendChild(txtEl);
       document.body.appendChild(pill);
     } catch {}
 

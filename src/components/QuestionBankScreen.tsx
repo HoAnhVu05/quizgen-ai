@@ -689,8 +689,9 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
       printMount.id = 'quizgen-dedicated-print-mount';
       document.body.appendChild(printMount);
     }
-    // Sao chép toàn bộ HTML của tờ đề vào mount chuyên dụng
-    printMount.innerHTML = printElement.innerHTML;
+    // Sao chép an toàn cây DOM của tờ đề vào mount chuyên dụng (không dùng innerHTML)
+    const clonedPrintContent = printElement.cloneNode(true) as HTMLElement;
+    printMount.replaceChildren(...Array.from(clonedPrintContent.childNodes));
 
     // Gắn class in chuyên dụng cho body
     document.body.classList.add('quizgen-printing-exam');

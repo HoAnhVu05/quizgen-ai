@@ -19,6 +19,40 @@ export interface TokenPayload {
 export const API_BASE = (import.meta as any).env?.VITE_API_BASE_URL || '/api/v1';
 
 /**
+ * Chuẩn hóa URL API đầy đủ theo VITE_API_BASE_URL (hỗ trợ cả Same-Origin '/api/v1'
+ * lẫn Subdomain Cloudflare/Azure như 'https://api.quizgenai.hoanhvu.id.vn/api/v1').
+ */
+export function resolveApiUrl(path: string): string {
+  const clean = (path || '').trim();
+  if (!clean) return API_BASE.replace(/\/+$/, '');
+  if (clean.startsWith('http://') || clean.startsWith('https://')) return clean;
+
+  const rawBase = ((import.meta as any).env?.VITE_API_BASE_URL || '/api/v1').trim().replace(/\/+$/, '');
+  if (clean.startsWith('/api/v1/')) {
+    return `${rawBase}/${clean.slice(8)}`;
+  }
+  if (clean === '/api/v1') {
+    return rawBase;
+  }
+  return `${rawBase}/${clean.replace(/^\/+/, '')}`;
+}
+
+/**
+ * Chuẩn hóa URL WebSocket theo VITE_API_BASE_URL (tự chuyển http->ws, https->wss).
+ */
+export function resolveWsUrl(wsPath: string): string {
+  const cleanPath = wsPath.startsWith('/') ? wsPath : `/${wsPath}`;
+  const rawBase = ((import.meta as any).env?.VITE_API_BASE_URL || '').trim();
+  if (rawBase.startsWith('http://') || rawBase.startsWith('https://')) {
+    const parsed = new URL(rawBase);
+    const proto = parsed.protocol === 'https:' ? 'wss:' : 'ws:';
+    return `${proto}//${parsed.host}${cleanPath}`;
+  }
+  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${protocol}//${window.location.host}${cleanPath}`;
+}
+
+/**
  * Chuẩn hóa URL hình ảnh an toàn tuyệt đối, loại trừ hoàn toàn lỗi nối chuỗi kép /api/v1/api/v1
  * Hỗ trợ Data URI base64, Blob URL, HTTP/HTTPS bên ngoài và đường dẫn nội bộ (/documents/images/...)
  */

@@ -8,7 +8,9 @@
 -- ====================================================================
 
 -- 1. BẢNG DANH MỤC TRUNG TÂM TRI THỨC (FAQ CATEGORIES)
-CREATE TABLE IF NOT EXISTS support_faq_categories (
+SET search_path TO support, public;
+
+CREATE TABLE IF NOT EXISTS support.support_faq_categories (
     id VARCHAR(36) PRIMARY KEY,
     name VARCHAR(150) NOT NULL,
     slug VARCHAR(150) UNIQUE NOT NULL,
@@ -94,7 +96,7 @@ CREATE TABLE IF NOT EXISTS support_feedbacks (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
--- 7. CHỈ MỤC B-TREE TỐI ƯU HÓA TRUY VẤN
+ALTER TABLE support.support_tickets ADD COLUMN IF NOT EXISTS error_context_json TEXT;
 CREATE INDEX IF NOT EXISTS idx_support_tickets_user_id ON support_tickets(user_id);
 CREATE INDEX IF NOT EXISTS idx_support_tickets_status ON support_tickets(status);
 CREATE INDEX IF NOT EXISTS idx_support_tickets_category ON support_tickets(category);

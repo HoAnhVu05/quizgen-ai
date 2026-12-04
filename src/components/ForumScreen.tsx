@@ -10,7 +10,7 @@ import {
   MessageSquare,
 } from 'lucide-react';
 import { UserProfile, ScreenId } from '../types';
-import apiClient from '../services/apiClient';
+import apiClient, { resolveApiUrl } from '../services/apiClient';
 import { ImageLightboxModal } from './ImageLightboxModal';
 import { downloadFileSafely } from '../utils/fileDownloadHelper';
 import {
@@ -64,7 +64,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
   // Đồng bộ danh sách bài viết từ Backend Server (sắp xếp chuẩn mới nhất lên đầu, tôn trọng bản server)
   const fetchServerPosts = async () => {
     try {
-      const res = await fetch(`/api/v1/documents/forum/posts?_ts=${Date.now()}`, { cache: 'no-store' });
+      const res = await fetch(resolveApiUrl(`/api/v1/documents/forum/posts?_ts=${Date.now()}`), { cache: 'no-store' });
       if (res.ok) {
         const serverData = await res.json();
         if (Array.isArray(serverData)) {
@@ -105,7 +105,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
     // Real-time SSE stream: nhận tức thời tim, bình luận và bài đăng mới từ các trình duyệt khác
     let es: EventSource | null = null;
     try {
-      es = new EventSource('/api/v1/documents/forum/stream');
+      es = new EventSource(resolveApiUrl('/api/v1/documents/forum/stream'));
       es.onmessage = (evt) => {
         try {
           const msg = JSON.parse(evt.data);
@@ -282,7 +282,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
     savePosts([newPost, ...posts]);
     try {
       apiClient
-        .fetch('/api/v1/documents/forum/posts', {
+        .fetch(resolveApiUrl('/api/v1/documents/forum/posts'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(serializeForServer(newPost)),
@@ -298,7 +298,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
     savePosts(updated);
     try {
       apiClient
-        .fetch(`/api/v1/documents/forum/posts/${encodeURIComponent(updatedPost.id)}`, {
+        .fetch(resolveApiUrl(`/api/v1/documents/forum/posts/${encodeURIComponent(updatedPost.id)}`), {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(serializeForServer(updatedPost)),
@@ -319,7 +319,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
     savePosts(posts.filter((p) => p.id !== postId));
     setDeleteConfirmPostId(null);
     try {
-      fetch(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}`, {
+      fetch(resolveApiUrl(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}`), {
         method: 'DELETE',
       }).catch((err) => console.warn('Lỗi xóa bài trên server:', err));
     } catch {}
@@ -334,7 +334,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
   // Đảm bảo bài viết tồn tại trên Server (kể cả bài mẫu DEFAULT_POSTS) trước khi like/comment
   const ensurePostOnServer = async (post: ForumPost) => {
     try {
-      await fetch('/api/v1/documents/forum/posts', {
+      await fetch(resolveApiUrl('/api/v1/documents/forum/posts'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(serializeForServer(post)),
@@ -360,7 +360,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
 
     try {
       const payload = JSON.stringify({ userEmail: (currentUser?.email || '').toLowerCase() });
-      let res = await fetch(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}/like`, {
+      let res = await fetch(resolveApiUrl(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}/like`), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: payload,
@@ -368,7 +368,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
 
       if (res.status === 404 && targetPost) {
         await ensurePostOnServer(targetPost);
-        res = await fetch(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}/like`, {
+        res = await fetch(resolveApiUrl(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}/like`), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: payload,
@@ -428,7 +428,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
         content: draft,
       });
 
-      let res = await fetch(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}/comments`, {
+      let res = await fetch(resolveApiUrl(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}/comments`), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: payload,
@@ -436,7 +436,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
 
       if (res.status === 404 && targetPost) {
         await ensurePostOnServer(targetPost);
-        res = await fetch(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}/comments`, {
+        res = await fetch(resolveApiUrl(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}/comments`), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: payload,
@@ -491,7 +491,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
     onShowToast('success', 'Cập nhật thành công', 'Phản hồi đã được chỉnh sửa.');
 
     try {
-      await fetch(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(commentId)}`, {
+      await fetch(resolveApiUrl(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(commentId)}`), {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ content: trimmed }),
@@ -514,7 +514,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
       onShowToast('success', 'Đã xóa phản hồi', 'Phản hồi đã được gỡ bỏ.');
 
       try {
-        await fetch(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(commentId)}`, {
+        await fetch(resolveApiUrl(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(commentId)}`), {
           method: 'DELETE',
         });
       } catch (err) {

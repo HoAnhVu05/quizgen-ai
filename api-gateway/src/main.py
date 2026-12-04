@@ -24,16 +24,24 @@ def verify_and_inject_jwt(request: Request, headers: dict) -> None:
     và tự động đính kèm thông tin định danh (x-user-id, x-user-role, x-user-email)
     chuyển tiếp tới các microservices nội bộ.
     """
-    # Xóa bỏ các header định danh do client tự gửi để chống giả mạo danh tính (Header Spoofing)
+    # Xóa bỏ mọi header định danh / internal secret do client tự gửi để chống giả mạo (Header Spoofing)
     for k in list(headers.keys()):
-        if k.lower() in ("x-user-id", "x-user-email", "x-user-role", "x-user-tier"):
+        if k.lower() in (
+            "x-user-id",
+            "x-user-email",
+            "x-user-role",
+            "x-user-tier",
+            "x-internal-gateway-secret",
+        ):
             headers.pop(k, None)
+
+    if settings.INTERNAL_GATEWAY_SECRET:
+        headers["x-internal-gateway-secret"] = settings.INTERNAL_GATEWAY_SECRET
 
     auth_header = request.headers.get("authorization")
     if not auth_header:
         return
 
-    token = None
     if auth_header.lower().startswith("bearer "):
         token = auth_header[7:].strip()
     else:
@@ -43,6 +51,10 @@ def verify_and_inject_jwt(request: Request, headers: dict) -> None:
         return
 
     if token.startswith("mock-jwt-"):
+        if not settings.ALLOW_MOCK_AUTH:
+            logger.warning("[SECURITY] Rejected mock-jwt-* token because ALLOW_MOCK_AUTH is disabled.")
+            headers.pop("authorization", None)
+            return
         client_uid = request.headers.get("x-user-id") or request.headers.get("X-User-Id")
         client_email = request.headers.get("x-user-email") or request.headers.get("X-User-Email")
         client_role = request.headers.get("x-user-role") or request.headers.get("X-User-Role")
@@ -79,19 +91,112 @@ def verify_and_inject_jwt(request: Request, headers: dict) -> None:
         pass
 
 
+_ALLOWED_ORIGINS = [
+    o.strip() for o in settings.CORS_ORIGINS.split(",") if o.strip()
+] or ["https://quizgenai.hoanhvu.id.vn", "http://localhost:3000", "http://127.0.0.1:3000"]
+
+_GATEWAY_REDIS_CLIENT = None
+_LOCAL_RATE_BUCKETS: dict = {}
+
+
+def _get_gateway_redis():
+    global _GATEWAY_REDIS_CLIENT
+    if _GATEWAY_REDIS_CLIENT is not None:
+        return _GATEWAY_REDIS_CLIENT or None
+    try:
+        import redis
+        redis_url = settings.REDIS_URL or f"redis://{settings.REDIS_HOST}:{settings.REDIS_PORT}/0"
+        client = redis.from_url(redis_url, decode_responses=True, socket_timeout=0.5, socket_connect_timeout=0.5)
+        client.ping()
+        _GATEWAY_REDIS_CLIENT = client
+        return client
+    except Exception:
+        _GATEWAY_REDIS_CLIENT = False
+        return None
+
+
+def _extract_client_ip(request: Request) -> str:
+    cf_ip = request.headers.get("cf-connecting-ip")
+    if cf_ip:
+        return cf_ip.strip()
+    xff = request.headers.get("x-forwarded-for")
+    if xff:
+        return xff.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+def _check_gateway_rate_limit(client_ip: str, path: str) -> tuple[bool, int]:
+    """Rate limiter qua Redis (fallback in-memory) chống brute-force & spam API."""
+    if not settings.RATE_LIMIT_ENABLED:
+        return True, 0
+    if "/auth/login" in path or "/auth/register" in path or "/auth/forgot-password" in path or "/auth/reset-password" in path:
+        bucket, limit, window = "auth_strict", 30, 60
+    elif "/ai/" in path:
+        bucket, limit, window = "ai_burst", 90, 60
+    else:
+        bucket, limit, window = "api_general", 400, 60
+
+    slot = int(time.time() // window)
+    key = f"gw_rl:{bucket}:{client_ip}:{slot}"
+
+    r_client = _get_gateway_redis()
+    if r_client:
+        try:
+            count = int(r_client.incr(key))
+            if count == 1:
+                r_client.expire(key, window + 2)
+            return count <= limit, max(0, limit - count)
+        except Exception:
+            pass
+
+    now = time.time()
+    entry = _LOCAL_RATE_BUCKETS.get(key)
+    if not entry or entry[1] < now:
+        _LOCAL_RATE_BUCKETS[key] = [1, now + window]
+        if len(_LOCAL_RATE_BUCKETS) > 5000:
+            _LOCAL_RATE_BUCKETS.clear()
+        return True, limit - 1
+    entry[0] += 1
+    return entry[0] <= limit, max(0, limit - entry[0])
+
+
 app = FastAPI(
     title="QuizGen AI - API Gateway",
     version="1.0.0",
     description="Reverse proxy and central routing for QuizGen AI microservices ecosystem"
 )
 
+if (
+    settings.ENVIRONMENT.lower() == "production"
+    and settings.SECRET_KEY == "quizgen-super-secret-academic-key-2026"
+):
+    logger.critical("[SECURITY WARNING] API Gateway đang chạy Production với SECRET_KEY mặc định!")
+
+
+@app.middleware("http")
+async def security_and_ratelimit_middleware(request: Request, call_next):
+    path = request.url.path
+    if request.method != "OPTIONS" and not path.endswith("/health"):
+        client_ip = _extract_client_ip(request)
+        allowed, _ = _check_gateway_rate_limit(client_ip, path)
+        if not allowed:
+            return Response(
+                content=json.dumps({"detail": "Quá nhiều yêu cầu từ địa chỉ IP này. Vui lòng thử lại sau ít phút."}),
+                status_code=429,
+                media_type="application/json",
+                headers={"Retry-After": "60"},
+            )
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(self), geolocation=()")
+    return response
+
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "https://quizgenai.hoanhvu.id.vn",
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-    ],
+    allow_origins=_ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -732,36 +837,41 @@ def check_all_microservices():
     return results
 
 def get_academic_stats():
-    import sqlite3
+    import sys
     base = Path(__file__).resolve().parent.parent.parent
+    if str(base) not in sys.path:
+        sys.path.insert(0, str(base))
+    from shared.db_compat import open_db_connection
+
     doc_db = base / "services" / "document-service" / "data" / "documents.db"
     exam_db = base / "services" / "exam-service" / "data" / "exam.db"
     ai_db = base / "services" / "ai-service" / "data" / "ai.db"
     auth_db = base / "services" / "auth-service" / "data" / "auth.db"
     pay_db = base / "services" / "payment-service" / "data" / "payment.db"
-    
-    def count(db_path, table):
+
+    def count(db_path, table, schema):
         try:
-            if not db_path.exists():
+            conn = open_db_connection(str(db_path), search_path=f"{schema},public", readonly=True, timeout=2.0)
+            if not conn:
                 return 0
-            conn = sqlite3.connect(str(db_path))
-            cur = conn.cursor()
-            cnt = cur.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
-            conn.close()
-            return cnt
+            try:
+                cnt = conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+                return cnt
+            finally:
+                conn.close()
         except Exception:
             return 0
-            
+
     return {
-        "docs": count(doc_db, "documents"),
-        "chapters": count(doc_db, "document_chapters"),
-        "chunks": count(doc_db, "document_chunks"),
-        "exams": count(exam_db, "exams"),
-        "variants": count(exam_db, "exam_variants"),
-        "audits": count(exam_db, "question_audit_logs"),
-        "jobs": count(ai_db, "generation_jobs"),
-        "users": count(auth_db, "users"),
-        "orders": count(pay_db, "orders"),
+        "docs": count(doc_db, "documents", "documents"),
+        "chapters": count(doc_db, "document_chapters", "documents"),
+        "chunks": count(doc_db, "document_chunks", "documents"),
+        "exams": count(exam_db, "exams", "exams"),
+        "variants": count(exam_db, "exam_variants", "exams"),
+        "audits": count(exam_db, "question_audit_logs", "exams"),
+        "jobs": count(ai_db, "generation_jobs", "ai"),
+        "users": count(auth_db, "users", "auth"),
+        "orders": count(pay_db, "orders", "payments"),
     }
 
 async def execute_remote_agent_command(prompt: str, caller_name: str, has_image: bool = False, image_data: str = None, session_id: str = None, create_new: bool = False) -> tuple:
