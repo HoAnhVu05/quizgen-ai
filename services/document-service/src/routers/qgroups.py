@@ -207,6 +207,9 @@ async def add_qgroup_message(group_id: str, request: Request):
     now_ms = int(time.time() * 1000)
     for g in groups:
         if str(g.get("id")) == str(group_id) or str(g.get("code")) == str(group_id):
+            is_admin = str(msg.get("senderRole") or request.headers.get("x-user-role") or "").strip().upper() == "ADMIN"
+            if g.get("isLocked") and not is_admin:
+                raise HTTPException(status_code=403, detail="Nhóm này đang bị Quản trị viên tạm khóa nhắn tin.")
             if "messages" not in g or not isinstance(g["messages"], list):
                 g["messages"] = []
             # Chống trùng lặp tin nhắn nếu msg_id đã tồn tại

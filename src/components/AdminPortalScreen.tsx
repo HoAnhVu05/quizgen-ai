@@ -101,6 +101,8 @@ import {
 } from './admin';
 import { SecretCommandAuthModal } from './admin/SecretCommandAuthModal';
 import { AdminSecretCommandCenterScreen } from './admin/AdminSecretCommandCenterScreen';
+import { AdminForumTab } from './admin/AdminForumTab';
+import { AdminQGroupTab } from './admin/AdminQGroupTab';
 
 export type {
   MicroserviceStatus,
@@ -123,7 +125,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
   const ROOT_ADMIN_EMAIL = 'quizgen.ai.team@gmail.com';
   const isCurrentRootAdmin = (currentUser?.email || '').toLowerCase() === ROOT_ADMIN_EMAIL;
 
-  const [internalTab, setInternalTab] = useState<'overview' | 'pipeline_monitor' | 'users' | 'tokens' | 'library' | 'services' | 'security' | 'audit' | 'exams' | 'rbac' | 'payments' | 'themes' | 'support'>('overview');
+  const [internalTab, setInternalTab] = useState<'overview' | 'pipeline_monitor' | 'users' | 'tokens' | 'library' | 'services' | 'security' | 'audit' | 'exams' | 'forum' | 'qgroup' | 'rbac' | 'payments' | 'themes' | 'support'>('overview');
   const activeTab = (externalTab as any) || internalTab;
   const setActiveTab = (tab: any) => {
     setInternalTab(tab);
@@ -1091,6 +1093,24 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
           themeLastUpdated={themeLastUpdated}
           activatingThemeId={activatingThemeId}
           handleActivateTheme={handleActivateTheme}
+        />
+      )}
+
+      {/* ── TAB: QUẢN LÝ DIỄN ĐÀN HỌC THUẬT (TOÀN QUYỀN ADMIN) ── */}
+      {activeTab === 'forum' && (
+        <AdminForumTab
+          actorEmail={currentUser?.email}
+          actorName={currentUser?.fullName}
+          onShowToast={onShowToast}
+        />
+      )}
+
+      {/* ── TAB: QUẢN LÝ HỘI NHÓM Q-GROUP (TOÀN QUYỀN ADMIN) ── */}
+      {activeTab === 'qgroup' && (
+        <AdminQGroupTab
+          actorEmail={currentUser?.email}
+          actorName={currentUser?.fullName}
+          onShowToast={onShowToast}
         />
       )}
 

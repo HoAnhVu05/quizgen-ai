@@ -62,7 +62,11 @@ def _parse_post_timestamp(post: Dict[str, Any]) -> float:
 
 
 def _sort_posts_newest_first(posts: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    return sorted(posts, key=_parse_post_timestamp, reverse=True)
+    return sorted(
+        posts,
+        key=lambda p: (1 if p.get("isPinned") else 0, _parse_post_timestamp(p)),
+        reverse=True,
+    )
 
 
 def _broadcast_forum_event(event_type: str, payload: Dict[str, Any]) -> None:
@@ -114,9 +118,10 @@ def get_forum_posts(
     search: Optional[str] = Query(None, description="Tìm kiếm từ khóa"),
     author_email: Optional[str] = Query(None, description="Lọc theo email tác giả"),
     department: Optional[str] = Query(None, description="Lọc theo khoa"),
+    include_hidden: bool = Query(False, description="Bao gồm bài viết đã bị Admin ẩn"),
 ):
     posts = _sort_posts_newest_first(load_server_forum_posts())
-    result = posts
+    result = posts if include_hidden else [p for p in posts if not p.get("isHidden")]
     if tag and tag.lower() != "all":
         result = [p for p in result if str(p.get("tag", "")).lower() == tag.lower()]
     if author_email:
@@ -308,6 +313,9 @@ async def add_forum_comment(post_id: str, request: Request):
     post = next((p for p in posts if p.get("id") == post_id), None)
     if not post:
         raise HTTPException(status_code=404, detail="Không tìm thấy bài viết")
+    is_admin = str(request.headers.get("x-user-role") or "").strip().lower() == "admin"
+    if post.get("commentsLocked") and not is_admin:
+        raise HTTPException(status_code=403, detail="Quản trị viên đã khóa bình luận bài viết này.")
         
     comments = post.get("comments", [])
     comment_id = f"c-{int(time.time() * 1000)}"

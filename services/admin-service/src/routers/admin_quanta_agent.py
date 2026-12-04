@@ -301,7 +301,7 @@ def _build_admin_tool_declarations() -> List[Dict[str, Any]]:
                 "properties": {
                     "targetTab": {
                         "type": "STRING",
-                        "description": "overview | users | payments | exams | support | audit | rbac | tokens | services | themes | pipeline_monitor | library",
+                        "description": "overview | users | payments | exams | forum | qgroup | support | audit | rbac | tokens | services | themes | pipeline_monitor | library",
                     },
                     "intentSummary": {"type": "STRING", "description": "Mô tả ngắn thao tác hiển thị trên Thẻ Song Hành"},
                     "actionType": {

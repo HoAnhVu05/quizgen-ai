@@ -14,6 +14,8 @@ const TAB_LABELS: Record<string, string> = {
   services: 'Trạng thái Dịch vụ',
   audit: 'Nhật ký Kiểm toán',
   exams: 'Đề thi & Giáo trình',
+  forum: 'Quản lý Diễn đàn',
+  qgroup: 'Quản lý Q-Group',
   rbac: 'Ma trận RBAC',
   payments: 'Gói cước & Doanh thu',
   themes: 'Giao diện Lễ hội',

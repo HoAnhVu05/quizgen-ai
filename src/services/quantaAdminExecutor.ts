@@ -847,16 +847,23 @@ async function runSingleVirtualHand(act: any, callbacks?: AdminExecCallbacks): P
     case 'moderate_forum':
     case 'moderate_qgroup':
     case 'moderate_document': {
-      const seg = actionType === 'moderate_forum' ? 'forum' : actionType === 'moderate_qgroup' ? 'qgroups' : 'documents';
+      if (actionType === 'moderate_forum') await switchAdminTabAndWait('forum');
+      else if (actionType === 'moderate_qgroup') await switchAdminTabAndWait('qgroup');
       const id = encodeURIComponent(String(p.postIdOrTitle || p.groupIdOrName || p.docIdOrName || vh.targetName || ''));
-      const res = await apiClient.fetch(`${API_BASE}/admin/moderation/${seg}/${id}/action`, {
+      const url =
+        actionType === 'moderate_forum'
+          ? `${API_BASE}/admin/community/forum/posts/${id}/action`
+          : actionType === 'moderate_qgroup'
+            ? `${API_BASE}/admin/community/qgroups/${id}/action`
+            : `${API_BASE}/admin/moderation/documents/${id}/action`;
+      const res = await apiClient.fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: String(p.action || 'hide'), reason: String(p.reason || ''), actor_email: admin.email }),
       });
       if (!res.ok) return finishFail();
       await quantaUIDispatcher.dispatch({ type: 'ADMIN_RELOAD_DATA', payload: {} });
-      return finishOk(`Đã kiểm duyệt ${seg}`);
+      return finishOk(`Đã quản lý ${actionType === 'moderate_forum' ? 'Diễn đàn' : actionType === 'moderate_qgroup' ? 'Q-Group' : 'Giáo trình'}`);
     }
 
     case 'update_config':
