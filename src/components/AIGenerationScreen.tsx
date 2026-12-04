@@ -1336,17 +1336,25 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
 
       if (!res.ok) {
         let errorDetail = '';
+        let errorTip = '';
         try {
           const errorData = await res.json();
-          errorDetail = errorData.detail || errorData.message || '';
+          if (errorData?.detail && typeof errorData.detail === 'object') {
+            errorDetail = errorData.detail.message || '';
+            errorTip = errorData.detail.tip || '';
+          } else {
+            errorDetail = errorData.detail || errorData.message || '';
+          }
         } catch {
           errorDetail = await res.text();
         }
 
         if (res.status === 429) {
           throw new Error(
-            errorDetail ||
-              'Đã vượt quá hạn mức gọi AI (Rate limit 5 lượt/phút hoặc hết Quota Gemini). Vui lòng đợi trong giây lát hoặc liên hệ Quản trị viên.'
+            errorTip
+              ? `${errorDetail} (${errorTip})`
+              : errorDetail ||
+                  'Đã vượt quá hạn mức gọi AI (Rate limit hoặc hết hạn mức Token gói). Vui lòng nâng cấp gói hoặc liên hệ Quản trị viên.'
           );
         } else if (res.status === 401 || res.status === 403) {
           throw new Error(

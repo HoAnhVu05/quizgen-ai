@@ -116,6 +116,7 @@ export const AdminSystemTokenSection: React.FC<AdminSystemTokenSectionProps> = (
         </div>
         <button
           type="button"
+          data-testid="admin-tokens-refresh-btn"
           onClick={loadOverview}
           disabled={loading}
           className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-50 hover:bg-teal-50 text-slate-700 hover:text-[#008689] border border-slate-200 text-xs font-bold transition-colors shrink-0"
@@ -128,13 +129,18 @@ export const AdminSystemTokenSection: React.FC<AdminSystemTokenSectionProps> = (
       {/* 4 System Token KPIs */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
-          <div className="text-[11px] font-bold text-slate-400 uppercase">Tổng Token Đã Dùng</div>
+          <div className="text-[11px] font-bold text-slate-400 uppercase">Token Đang Tính (Chu Kỳ)</div>
           <div className="text-2xl font-black text-slate-900 mt-1 tabular-nums">
-            {(summary.totalSystemTokensUsed || 0).toLocaleString('vi-VN')}
+            {(summary.totalEffectiveTokensUsed ?? summary.totalSystemTokensUsed ?? 0).toLocaleString('vi-VN')}
           </div>
           <div className="text-[11px] text-slate-500 mt-1">
             RAG: {(summary.totalRagTokens || 0).toLocaleString('vi-VN')} • LLM: {(summary.totalLlmTokens || 0).toLocaleString('vi-VN')}
           </div>
+          {(summary.totalSystemTokensUsed || 0) !== (summary.totalEffectiveTokensUsed || 0) && (
+            <div className="text-[10px] text-slate-400 mt-0.5">
+              Tổng tích lũy gốc: {(summary.totalSystemTokensUsed || 0).toLocaleString('vi-VN')}
+            </div>
+          )}
         </div>
         <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
           <div className="text-[11px] font-bold text-slate-400 uppercase">Tổng Hạn Mức Cấp Phát</div>
@@ -224,6 +230,7 @@ export const AdminSystemTokenSection: React.FC<AdminSystemTokenSectionProps> = (
           </div>
           <button
             type="button"
+            data-testid="admin-tokens-save-policy-btn"
             disabled={savingPolicy}
             onClick={handleSaveTierPolicies}
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white text-xs font-bold transition-colors shrink-0"

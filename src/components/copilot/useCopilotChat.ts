@@ -388,6 +388,11 @@ export function useCopilotChat({
       const attachmentsToSend = textToSend ? [] : [...pendingAttachments];
       if ((!text && attachmentsToSend.length === 0) || isLoadingRef.current || isLoading) return;
 
+      if (text === '💎 Nâng cấp gói PRO ngay') {
+        window.dispatchEvent(new CustomEvent('quizgen:open-pricing-modal'));
+        return;
+      }
+
       isLoadingRef.current = true;
       const userMsg: ChatMessage = {
         id: `usr-${Date.now()}`,
@@ -438,7 +443,14 @@ export function useCopilotChat({
           effectiveActiveQuestion,
         });
 
-        let result = {
+        let result: {
+          replyContent: string;
+          suggestions: string[];
+          structuredActions: QuantaAction[];
+          ragSources: any[];
+          streamedSuccessfully: boolean;
+          quotaExceededDetail?: any;
+        } = {
           replyContent: '',
           suggestions: [] as string[],
           structuredActions: [] as QuantaAction[],
@@ -458,7 +470,26 @@ export function useCopilotChat({
           if (streamErr?.name === 'AbortError') throw streamErr;
         }
 
-        if (!result.streamedSuccessfully) {
+        if (result.quotaExceededDetail) {
+          const q = result.quotaExceededDetail;
+          result.replyContent =
+            `### ⚠️ Đã hết hạn mức Token AI (${q.planName || 'Gói hiện tại'})\n` +
+            `${q.message || 'Tài khoản đã sử dụng hết số Token AI cho phép trong chu kỳ này.'}\n\n` +
+            `> 💡 **Mẹo mở khóa ngay:** ${q.tip || 'Thầy/Cô hãy nâng cấp lên Gói PRO Giảng Viên / Khoa & Bộ Môn để tăng hạn mức lên 2.000.000 – 15.000.000 Token AI, hoặc liên hệ Quản trị viên để được cấp thêm Token / đặt lại chu kỳ.'}`;
+          result.suggestions = ['💎 Nâng cấp gói PRO ngay', '📞 Liên hệ Admin cấp thêm Token'];
+          setMessages((prev) => [
+            ...prev.filter((m) => m.id !== botMsgId),
+            {
+              id: botMsgId,
+              role: 'assistant',
+              content: result.replyContent,
+              actions: [],
+              ragSources: [],
+              timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+              suggestedActions: result.suggestions,
+            },
+          ]);
+        } else if (!result.streamedSuccessfully) {
           clearTimeout(statusProgressTimer);
           setStreamStatus('Đang kết nối qua kênh phản hồi trực tiếp...');
           const res = await apiClient.fetch(`${API_BASE}/ai/chat`, {
@@ -474,6 +505,20 @@ export function useCopilotChat({
             result.suggestions = data.suggestedActions || [];
             result.structuredActions = Array.isArray(data.actions) ? data.actions : [];
             result.ragSources = Array.isArray(data.ragSources) ? data.ragSources : [];
+          } else if (res.status === 429) {
+            const errData = await res.json().catch(() => ({}));
+            const q = errData?.detail && typeof errData.detail === 'object' ? errData.detail : null;
+            if (q?.code === 'TOKEN_QUOTA_EXCEEDED') {
+              result.replyContent =
+                `### ⚠️ Đã hết hạn mức Token AI (${q.planName || 'Gói hiện tại'})\n` +
+                `${q.message}\n\n` +
+                `> 💡 **Mẹo mở khóa ngay:** ${q.tip}`;
+              result.suggestions = ['💎 Nâng cấp gói PRO ngay', '📞 Liên hệ Admin cấp thêm Token'];
+            } else {
+              result.replyContent =
+                (typeof errData?.detail === 'string' ? errData.detail : '') ||
+                'Hệ thống AI đang quá tải tạm thời. Thầy/Cô vui lòng thử lại sau giây lát.';
+            }
           } else {
             result.replyContent =
               'Hệ thống AI đang xử lý lưu lượng cao. Thầy/Cô vui lòng gửi lại câu hỏi hoặc thử lại sau giây lát.';

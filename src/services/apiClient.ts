@@ -326,6 +326,19 @@ class ApiClient {
       }
     }
 
+    // Nếu vượt hạn mức Token AI của gói (HTTP 429 TOKEN_QUOTA_EXCEEDED)
+    if (res.status === 429) {
+      try {
+        const cloned = res.clone();
+        const data = await cloned.json();
+        const quotaInfo =
+          data?.detail && typeof data.detail === 'object' ? data.detail : data;
+        if (quotaInfo?.code === 'TOKEN_QUOTA_EXCEEDED' && typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('quizgen:token-quota-exceeded', { detail: quotaInfo }));
+        }
+      } catch {}
+    }
+
     // Nếu tài khoản bị khóa (HTTP 403 Forbidden)
     if (res.status === 403 && !isAuthEndpoint) {
       try {

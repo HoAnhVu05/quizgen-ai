@@ -7939,6 +7939,48 @@
       "type": "button",
       "selector": "[data-testid=\"admin-quick-theme-card-national_day_2_9\"]",
       "file": "src/components/admin/QuickThemeModal.tsx"
+    },
+    "admin-tokens-refresh-btn": {
+      "zone": "admin.portal",
+      "label": "Nút làm mới số liệu Token hệ thống",
+      "type": "button",
+      "selector": "[data-testid=\"admin-tokens-refresh-btn\"]",
+      "file": "src/components/admin/AdminSystemTokenSection.tsx"
+    },
+    "admin-tokens-save-policy-btn": {
+      "zone": "admin.portal",
+      "label": "Nút lưu định mức Token mặc định theo gói cước",
+      "type": "button",
+      "selector": "[data-testid=\"admin-tokens-save-policy-btn\"]",
+      "file": "src/components/admin/AdminSystemTokenSection.tsx"
+    },
+    "token-quota-exceeded-modal": {
+      "zone": "pricing.modal",
+      "label": "Hộp thoại thông báo hết Token AI và mẹo nâng cấp gói",
+      "type": "container",
+      "selector": "[data-testid=\"token-quota-exceeded-modal\"]",
+      "file": "src/components/common/TokenQuotaExceededModal.tsx"
+    },
+    "token-quota-close-btn": {
+      "zone": "pricing.modal",
+      "label": "Nút đóng hộp thoại thông báo hết Token AI",
+      "type": "button",
+      "selector": "[data-testid=\"token-quota-close-btn\"]",
+      "file": "src/components/common/TokenQuotaExceededModal.tsx"
+    },
+    "token-quota-dismiss-btn": {
+      "zone": "pricing.modal",
+      "label": "Nút để sau khi xem thông báo hết Token AI",
+      "type": "button",
+      "selector": "[data-testid=\"token-quota-dismiss-btn\"]",
+      "file": "src/components/common/TokenQuotaExceededModal.tsx"
+    },
+    "token-quota-upgrade-btn": {
+      "zone": "pricing.modal",
+      "label": "Nút nâng cấp gói ngay từ thông báo hết Token AI",
+      "type": "button",
+      "selector": "[data-testid=\"token-quota-upgrade-btn\"]",
+      "file": "src/components/common/TokenQuotaExceededModal.tsx"
     }
   }
 }
