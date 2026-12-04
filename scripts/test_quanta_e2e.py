@@ -1982,6 +1982,40 @@ class TestQuantaCopilotE2E(unittest.TestCase):
             except OSError:
                 pass
 
+        # 10. _generate_step_with_fallback falls back cleanly on 404 (new AQ keys restricting gemini-2.5-flash)
+        from src.copilot_agent import _generate_step_with_fallback, clear_model_cooldowns
+
+        clear_model_cooldowns()
+        visited_pairs = []
+
+        class FakeModel404:
+            def __init__(self, model_name, **kwargs):
+                self.model_name = model_name
+
+            def generate_content(self, contents=None, request_options=None):
+                visited_pairs.append((self.model_name, fake_pool.current_key_idx))
+                if self.model_name in ("gemini-2.5-flash", "gemini-flash-latest"):
+                    raise RuntimeError("404 models/gemini-2.5-flash is no longer available to new users")
+                return SimpleNamespace(text="OK 3.5 lite")
+
+        fake_pool = SimpleNamespace(
+            model=True,
+            model_name="gemini-2.5-flash",
+            api_keys=["old-k", "aq-new-k"],
+            current_key_idx=0,
+            _get_active_key=lambda: fake_pool.api_keys[fake_pool.current_key_idx],
+            _rotate_key=lambda: setattr(fake_pool, "current_key_idx", (fake_pool.current_key_idx + 1) % 2) or fake_pool.api_keys[fake_pool.current_key_idx],
+        )
+        try:
+            with patch("src.copilot_agent.genai.configure"), patch(
+                "src.copilot_agent.genai.GenerativeModel", side_effect=FakeModel404
+            ):
+                res404 = _generate_step_with_fallback(fake_pool, "sys", [{"role": "user", "parts": ["hi"]}], None)
+                self.assertEqual(res404.text, "OK 3.5 lite")
+                self.assertIn(("gemini-3.5-flash-lite", 0), visited_pairs)
+        finally:
+            clear_model_cooldowns()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

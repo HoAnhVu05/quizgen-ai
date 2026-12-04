@@ -342,7 +342,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
       apiClient
         .fetch(`${API_BASE}/documents/qgroups/${encodeURIComponent(groupId)}/read`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'X-Quanta-Silent': '1' },
           body: JSON.stringify({ userEmail: myEmail }),
         })
         .catch(() => {});

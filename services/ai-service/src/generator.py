@@ -105,8 +105,10 @@ class QuestionGenerator:
             # Ưu tiên các model khả dụng nhanh nhất trước để tránh 404 retry gây trễ
             preferred_candidates = [
                 "gemini-2.5-flash",
-                "gemini-2.5-flash-lite",
                 "gemini-flash-latest",
+                "gemini-3.5-flash-lite",
+                "gemini-3.8-flash",
+                "gemini-2.5-flash-lite",
                 "gemini-flash-lite-latest",
                 "gemini-2.5-pro"
             ]
@@ -148,19 +150,21 @@ class QuestionGenerator:
     def _resolve_candidate_models(self) -> List[str]:
         configured = self._get_configured_default_model() or self.model_name
         model_map: Dict[str, List[str]] = {
-            "gemini-2.5-flash": ["gemini-2.5-flash", "gemini-2.5-flash-lite"],
+            "gemini-2.5-flash": ["gemini-2.5-flash", "gemini-flash-latest", "gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-2.5-flash-lite"],
             "gemini-2.5-pro": ["gemini-2.5-pro", "gemini-1.5-pro", "gemini-2.5-flash"],
             "gemini-1.5-pro": ["gemini-2.5-pro", "gemini-1.5-pro", "gemini-2.5-flash"],
             "claude-3-5-sonnet": ["gemini-2.5-pro", "gemini-2.5-flash"],
-            "local-ollama": ["gemini-2.5-flash-lite", "gemini-2.5-flash"],
+            "local-ollama": ["gemini-2.5-flash-lite", "gemini-3.5-flash-lite", "gemini-2.5-flash"],
         }
         prioritized = model_map.get(configured, [configured])
         candidates = [
             *prioritized,
             self.model_name,
             "gemini-2.5-flash",
-            "gemini-2.5-flash-lite",
             "gemini-flash-latest",
+            "gemini-3.5-flash-lite",
+            "gemini-3.8-flash",
+            "gemini-2.5-flash-lite",
             "gemini-flash-lite-latest",
             "gemini-2.5-pro",
         ]
@@ -201,8 +205,9 @@ class QuestionGenerator:
                         self._rotate_key()
                         continue
                     elif "not found" in err_str or "404" in err_str:
-                        print(f"[AI-SERVICE] Model {cand} không khả dụng (404), chuyển sang model tiếp theo...")
-                        break
+                        print(f"[AI-SERVICE] Model {cand} không khả dụng (404) với key #{self.current_key_idx + 1}, thử key/model tiếp theo...")
+                        self._rotate_key()
+                        continue
                     raise e
         if last_err:
             raise last_err
@@ -245,8 +250,9 @@ class QuestionGenerator:
                         self._rotate_key()
                         continue
                     elif "not found" in err_str or "404" in err_str:
-                        print(f"[AI-SERVICE] Model {cand} không khả dụng (404), chuyển sang model tiếp theo...")
-                        break
+                        print(f"[AI-SERVICE] Model {cand} không khả dụng (404) với key #{self.current_key_idx + 1}, thử key/model tiếp theo...")
+                        self._rotate_key()
+                        continue
                     raise e
         if last_err:
             raise last_err

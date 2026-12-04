@@ -1066,7 +1066,9 @@ const AppContent: React.FC = () => {
 
         // 2. Quét QGroups: Tính số lượng unread và báo tin nhắn mới khi ở trang khác
         const qgRes = await apiClient
-          .fetch(`${API_BASE}/documents/qgroups?email=${encodeURIComponent(myEmail)}`)
+          .fetch(`${API_BASE}/documents/qgroups?email=${encodeURIComponent(myEmail)}`, {
+            headers: { 'X-Quanta-Silent': '1' },
+          })
           .catch(() => null);
         if (qgRes && qgRes.ok) {
           const groups = await qgRes.json().catch(() => null);

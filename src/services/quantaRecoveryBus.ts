@@ -107,8 +107,9 @@ export function classifyEndpointIncidentSource(endpoint: string, method: string 
     return null;
   }
   if (
-    /\/documents\/.*(upload|process|ocr|extract|parse)/.test(clean) ||
-    (m !== 'GET' && /\/documents(\/|$)/.test(clean))
+    !/\/documents\/(?:qgroups|friends|forum|support|billing|admin|notifications)\b/.test(clean) &&
+    (/\/documents\/.*(upload|process|ocr|extract|parse)/.test(clean) ||
+      (m !== 'GET' && /\/documents\/documents(\/|$)|^\/(?:api\/v1\/)?documents\/?$/.test(clean)))
   ) {
     return 'textbook_upload';
   }

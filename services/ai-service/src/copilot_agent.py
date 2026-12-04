@@ -523,6 +523,8 @@ def _generate_step_with_fallback(
         primary_model,
         "gemini-2.5-flash",
         "gemini-flash-latest",
+        "gemini-3.5-flash-lite",
+        "gemini-3.8-flash",
         "gemini-2.5-flash-lite",
         "gemini-flash-lite-latest",
         "gemini-3-flash-preview",
@@ -578,14 +580,14 @@ def _generate_step_with_fallback(
                         generator._rotate_key()
                         break
                     if "404" in err_l or "not found" in err_l:
+                        _MODEL_COOLDOWN_UNTIL[(cand, key_idx)] = time.monotonic() + 3600.0
+                        generator._rotate_key()
                         last_err = exc
                         break
                     generator._rotate_key()
                     break
             else:
                 continue
-            if last_err and ("404" in str(last_err).lower() or "not found" in str(last_err).lower()):
-                break
     if last_err:
         raise last_err
     raise RuntimeError("RATE_LIMIT_COOLDOWN: Các mô hình Gemini tạm thời đang trong thời gian chờ hồi hạn mức.")
