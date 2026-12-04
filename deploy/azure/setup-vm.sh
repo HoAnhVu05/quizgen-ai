@@ -31,7 +31,7 @@ BACKUP_DIR="/opt/quizgen-backups"
 sudo mkdir -p "$BACKUP_DIR"
 sudo chown -R "$USER":"$USER" "$BACKUP_DIR"
 CRON_CMD="30 2 * * * docker exec quizgen-postgres pg_dump -U quizgen -Fc quizgen_db > $BACKUP_DIR/quizgen_\$(date +\%Y\%m\%d).dump && find $BACKUP_DIR -name '*.dump' -mtime +7 -delete"
-(crontab -l 2>/dev/null | grep -v "quizgen-postgres"; echo "$CRON_CMD") | crontab -
+( (crontab -l 2>/dev/null || true) | grep -v "quizgen-postgres" || true; echo "$CRON_CMD" ) | crontab -
 
 echo "[5/5] Hoan tat! Chuan bi thu muc du an & file .env truoc khi chay:"
 echo "  docker compose --profile tunnel up -d --build"
