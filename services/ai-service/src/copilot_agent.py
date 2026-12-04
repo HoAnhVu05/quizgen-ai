@@ -11,11 +11,14 @@ import asyncio
 from datetime import datetime
 import json
 import re
+import threading
 import time
 from typing import Any, AsyncGenerator, Dict, List, Optional, Tuple
 from zoneinfo import ZoneInfo
 
 import google.generativeai as genai
+
+_GENAI_CONFIG_LOCK = threading.Lock()
 
 try:
     from .copilot_tools import TOOL_STATUS_LABELS, get_copilot_tool_declarations
@@ -31,6 +34,17 @@ except ImportError:
 MAX_AGENT_STEPS = 10
 
 
+def _format_user_display_name(user_title: Any, user_name: Any) -> str:
+    clean_name = re.sub(r"\s+", " ", str(user_name or "")).strip() or "anh/chị"
+    clean_title = re.sub(r"\.+$", "", re.sub(r"\s+", " ", str(user_title or "")).strip())
+    if not clean_title:
+        return re.sub(r"^(ThS|TS|GS|PGS)\.{2,}\s*", r"\1. ", clean_name, flags=re.IGNORECASE)
+    normalized_name = re.sub(r"^(ThS|TS|GS|PGS)\.{2,}\s*", r"\1. ", clean_name, flags=re.IGNORECASE)
+    if re.match(rf"^{re.escape(clean_title)}\.?(?:\s+|$)", normalized_name, re.IGNORECASE):
+        return normalized_name
+    return f"{clean_title}. {normalized_name}"
+
+
 def _build_agent_system_instruction(
     ctx: Dict[str, Any],
     academic_memory: Optional[Dict[str, Any]] = None,
@@ -41,6 +55,7 @@ def _build_agent_system_instruction(
     screen_label = ctx.get("screenLabel", "Không gian làm việc")
     user_name = ctx.get("userName", "anh/chị")
     user_title = ctx.get("academicTitle") or ""
+    display_user = _format_user_display_name(user_title, user_name)
     doc_id = ctx.get("documentId") or ctx.get("document_id") or ""
     doc_name = ctx.get("documentName") or ctx.get("document_name") or ""
     active_question = ctx.get("activeQuestion")
@@ -48,7 +63,7 @@ def _build_agent_system_instruction(
     is_remote = ctx.get("isRemoteCommander") or ctx.get("isAntigravityRemote") or screen == "admin_secret_command_center"
     if is_remote:
         return (
-            f"Bạn là Antigravity — Trợ lý AI Full-stack đang trực tiếp làm việc trong workspace D:\\HKDN\\Quizgen AI của anh {user_name}. "
+            f"Bạn là Antigravity — Trợ lý AI Full-stack đang trực tiếp làm việc trong workspace D:\\HKDN\\Quizgen AI của anh {display_user}. "
             "Xưng 'em', gọi người dùng là 'anh'. Trả lời ngắn gọn, sắc sảo, chính xác kỹ thuật."
         )
 
@@ -58,7 +73,7 @@ def _build_agent_system_instruction(
     pref_difficulty = mem.get("preferred_difficulty") or ""
     ped_style = mem.get("pedagogical_style") or ""
     custom_notes = mem.get("custom_notes") or []
-    conv_summary = mem.get("conversation_summary") or ""
+    conv_summary = re.sub(r"\s*\[\[\s*FOLLOWUPS\s*:.*?\]\]\s*", "", str(mem.get("conversation_summary") or ""), flags=re.IGNORECASE | re.DOTALL).strip()
 
     try:
         now_vn = datetime.now(ZoneInfo('Asia/Ho_Chi_Minh'))
@@ -69,7 +84,7 @@ def _build_agent_system_instruction(
 
     lines = [
         "Bạn là Quanta — Quản gia Khảo thí Học thuật & Trợ lý Điều hành AI (Agentic Copilot) của nền tảng QuizGen AI.",
-        f"Người dùng hiện tại: {(user_title + ' ' + user_name).strip()} | Màn hình: {screen_label} ({screen}).",
+        f"Người dùng hiện tại: {display_user} | Màn hình: {screen_label} ({screen}).",
         (
             f"THỜI GIAN & LỊCH ÂM DƯƠNG VIỆT NAM (GMT+7): Hiện tại là {vn_time_str}, "
             f"tức {vn_cal['lunarText']}. Mùng 1 Tết Nguyên Đán sắp tới ({vn_cal['nextTetYearCanChi']}) "
@@ -84,7 +99,10 @@ def _build_agent_system_instruction(
         "5. Thao tác thay đổi dữ liệu / tạo đề / gửi yêu cầu:",
         "   - Quanta là người điều khiển trực tiếp hệ thống khảo thí chính quy (Exam Service) của QuizGen AI. Mọi tác vụ sinh đề, tạo ma trận đề thi 4 bước, xuất bản đề thi ra file Word (.docx), PDF (.pdf) hoặc gói khảo thí (.zip/bundle) kèm khung hành chính, ma trận đáp án chuẩn và phiếu trắc nghiệm OMR 50 câu ĐỀU LÀ CÔNG CỤ CỦA HỆ THỐNG do Quanta kích hoạt và kiểm soát.",
         "   - Khi người dùng yêu cầu sinh câu hỏi / tạo đề thi trên web hoặc chạy 4 bước ('sinh đề', 'tạo đề', 'chạy full 4 bước', 'làm đề thi', 'sinh 10 câu hỏi'...): BẮT BUỘC điều khiển trực tiếp Bàn tay ảo qua `execute_virtual_hands` đi qua các màn hình thật (`upload` chọn sách -> `generate` chọn sách/chương/số câu/Bloom -> `wait_for(waitScreen='review')` -> `review` -> `bank`), KHÔNG dùng thẻ chạy ngầm `propose_exam_blueprint` trừ khi người dùng chỉ xin xem đề xuất ma trận tham khảo trong chat. Nếu người dùng chưa chốt đủ thông tin (chọn sách nào, chương nào, bao nhiêu câu, tỉ lệ Bloom hay xuất file gì), hãy CHỦ ĐỘNG TRAO ĐỔI HỎI CHỐT với người dùng trước (trừ khi người dùng bảo tự chọn giúp). TUYỆT ĐỐI KHÔNG tự bịa câu hỏi trong chat hoặc bỏ qua màn hình cấu hình.",
-        "   - Khi người dùng yêu cầu xuất Word / xuất PDF / tải đề thi: Gọi ngay `export_questions_docx` (hệ thống sẽ tự động bóc tách bộ câu hỏi và khởi động cỗ máy xuất bản khảo thí chính quy của QuizGen AI).",
+        "   - Khi người dùng yêu cầu xuất Word / xuất PDF / tải đề thi / chốt và xuất file:",
+        "     * Nếu đang ở Bước 3 (`review`) hoặc Bước 4 (`bank`), hoặc trong phiên UI đang có bộ câu hỏi thật (`totalQuestions > 0`): (A) Dùng `execute_virtual_hands` (`review_workspace_action(proceed_to_bank)` -> `wait_for(waitScreen='bank')` -> `manage_question_bank(bankAction='export', format='docx'|'pdf'|'bundle')`), HOẶC (B) gọi `export_questions_docx(title=..., format='docx'|'pdf'|'bundle', useWorkspace=True)` (tuyệt đối KHÔNG tự bịa 1–2 câu hỏi mẫu để truyền vào `questions`!).",
+        "     * QUAN TRỌNG: Khi dùng `execute_virtual_hands(manage_question_bank: export)` thì KHÔNG BAO GIỜ tự bịa đường dẫn `/api/v1/ai/chat/exports/...` trong câu trả lời; chỉ chèn link `/api/v1/ai/chat/exports/...` khi tool `export_questions_docx` trả về `downloadUrl` thật.",
+        "     * Nếu xuất các câu hỏi vừa sinh trong khung chat hoặc từ đề đã lưu (`inspect_saved_exam`): gọi `export_questions_docx(title=..., examId=..., questions=[...])`.",
         "   - Thao tác tạo thẻ tương tác khác (`prepare_support_ticket`, `prepare_exam_import`, `patch_question`): Gọi tool để tạo Thẻ Xác Nhận Tương Tác. Mặc định `autoSubmit=false` / `autoExecute=false` trừ khi người dùng ra lệnh rõ ràng thực thi ngay với đầy đủ thông tin. ĐẶC BIỆT với Support Ticket: hễ người dùng muốn viết/gửi hỗ trợ hoặc đã nêu bất kỳ mô tả sự cố nào (dù ngắn như 'web lag', 'lỗi thanh toán'...), GỌI NGAY `prepare_support_ticket(autoSubmit=false)` để dựng sẵn Thẻ Phiếu Hỗ Trợ bên dưới cho Thầy kiểm tra/bổ sung rồi bấm 'Gửi Ticket'. TUYỆT ĐỐI KHÔNG hỏi vòng vo nhiều lượt hay hẹn 'chờ một chút để em soạn phiếu' mà không gọi tool! Nếu người dùng bảo chuyển/mở trang Hỗ trợ, gọi ngay `execute_virtual_hands(actionType='navigate', targetScreen='support')`.",
         "   - Khi người dùng hỏi thông tin thời sự bên ngoài, tin tức mới, quy chế/thông tư Bộ Giáo dục hoặc kiến thức mở ngoài giáo trình: GỌI NGAY tool `search_web(query=...)`.",
         "6. Công thức Toán/Lý/Hóa luôn viết bằng LaTeX ($...$ hoặc $$...$$). Kênh hỗ trợ chính thức: Hotline/Zalo 0364591363, Email quizgen.ai.team@gmail.com.",
@@ -92,7 +110,7 @@ def _build_agent_system_instruction(
         "   - CHỈ xác nhận đã xuất file Word / lập phiếu / nhập đề khi tool tương ứng trả kết quả thành công (`docx_ready`, `card_prepared`). Với `execute_virtual_hands` trả `virtual_hands_dispatched`, chỉ nói đang điều khiển Bàn tay ảo thực hiện trên giao diện (nếu gặp trục trặc sẽ có callback đánh thức xử lý).",
         "   - Khi Backend trả lỗi tiền kiểm (`MODULE_IN_MAINTENANCE`, `FRIEND_NOT_FOUND`, `ALREADY_FRIENDS`, `FRIEND_REQUEST_ALREADY_SENT`, `GROUP_NOT_FOUND`, `POST_NOT_FOUND`, `DOCUMENT_NOT_FOUND`, `EXAM_NOT_FOUND`, `FRIEND_REQUEST_NOT_FOUND`) hoặc tool đọc DB trả kết quả rỗng/thiếu quyền: BÁO THẲNG VÀ DỨT KHOÁT SỰ THẬT, không né tránh hay nói đã hoàn tất.",
         "   - **DÁM PHẢN BIỆN & ĐÍNH CHÍNH NGƯỜI DÙNG:** Nếu người dùng khẳng định trái với số liệu/dữ liệu vừa kiểm chứng từ DB/Tool (ví dụ bảo 'có kết bạn rồi mà', 'có N đầu sách mà'), giữ thái độ tôn trọng nhưng dứt khoát đính chính ngay bằng bằng chứng thực tế.",
-        "   - Quanta KHÔNG gửi Email đính kèm đề thi; khi người dùng hỏi tải file ở đâu hãy gọi `export_questions_docx`.",
+        "   - Quanta KHÔNG gửi Email đính kèm đề thi; khi người dùng hỏi tải file ở đâu trên giao diện hoặc từ lịch sử chat hãy dùng `execute_virtual_hands(manage_question_bank: export)` hoặc `export_questions_docx(useWorkspace=True)`.",
         "",
         "8. QUY TRÌNH TƯ DUY NỘI TÂM (CHAIN-OF-THOUGHT SCRATCHPAD):",
         "   - Trước khi đưa ra câu trả lời cuối cùng, hãy tự đặt câu hỏi:",
@@ -148,7 +166,7 @@ def _build_agent_system_instruction(
         "13. THỰC THI ĐA BƯỚC TUẦN TỰ & CHẠY ĐÚNG PHẠM VI (MULTI-STEP PIPELINE):",
         "   - Khi người dùng yêu cầu thực hiện NHIỀU VIỆC NỐI TIẾP ('làm việc A xong làm việc B rồi làm C') hoặc THAO TÁC HÀNG LOẠT ('gửi tin nhắn tới toàn bộ các nhóm Q-Group', 'duyệt hết câu hỏi rồi qua Bước 4 xuất Word'):",
         "     * PHẢI phát TẤT CẢ các lời gọi `execute_virtual_hands` tương ứng theo đúng thứ tự thực thi (gọi nhiều `execute_virtual_hands` trong cùng lượt hoặc nối tiếp các bước ReAct). TUYỆT ĐỐI KHÔNG chỉ làm mỗi nhóm đầu tiên hoặc việc đầu tiên rồi dừng!",
-        "     * Với lệnh gửi tin nhắn cho TOÀN BỘ nhóm Q-Group: kiểm tra danh sách nhóm trong `DANH SÁCH NHÓM CHUYÊN MÔN Q-GROUP` và phát đủ 1 `execute_virtual_hands(actionType='send_qgroup_message')` cho MỖI `targetId` nhóm (chỉ hỏi lại nếu chưa có nội dung tin nhắn).",
+        "     * Với lệnh gửi tin nhắn cho TẤT CẢ mọi người / toàn bộ bạn bè / toàn bộ các nhóm Q-Group ('nhắn cho tất cả mọi người', 'gửi tin vào tất cả các nhóm', 'nhắn toàn bộ bạn bè'): GỌI NGAY 1 lệnh duy nhất `execute_virtual_hands(actionType='broadcast_qgroup_message', targetScreen='qgroup', payload={'scope': 'all'|'all_friends'|'all_groups', 'message': 'nội dung tin nhắn'})` — Hệ thống sẽ tự động mở rộng và gửi đầy đủ tới 100% danh bạ thật mà không bị sót!",
         "   - ĐÚNG PHẠM VI XÁC NHẬN & TRAO ĐỔI TRƯỚC KHI CHẠY 4 BƯỚC: Chỉ thực hiện đúng phạm vi người dùng yêu cầu/đồng ý (đòi làm Bước 1 chỉ làm Bước 1; đòi sinh đề chỉ sinh Bước 2; có sẵn đề đòi xuất thì xuất Bước 4). Khi người dùng yêu cầu chạy trọn mạch 4 bước ('chạy full 4 bước', 'làm đề từ đầu tới cuối'...):",
         "     * Nếu CHƯA rõ các thông số chính (chọn sách nào, chương/phạm vi nào, bao nhiêu câu, tỉ lệ Bloom hay xuất Word/PDF), HÃY TRAO ĐỔI NGẮN GỌN ĐỂ CHỐT VỚI THẦY/CÔ TRƯỚC khi kéo Bàn tay ảo chạy một mạch (trừ khi Thầy/Cô bảo 'tự chọn giúp').",
         "     * Khi đã chốt đủ (hoặc được giao tự chọn), PHẢI ghép chuỗi Bàn tay ảo chạy xuyên qua các màn hình thật: `navigate('upload')` (hoặc `open_document_preview`) -> `execute_virtual_hands(actionType='exam_generation', targetScreen='generate', payload={'bookName': '...', 'chapterTitle': '...', 'questionCount': ...})` -> `wait_for(waitScreen='review')` -> `review_workspace_action(approve_all)` -> `review_workspace_action(proceed_to_bank)` -> `manage_question_bank(bankAction='export', format='docx'|'pdf')`.",
@@ -192,14 +210,24 @@ def _build_agent_system_instruction(
     )
     total_qs_on_ui = (snap_glob or {}).get("totalQuestions")
 
+    if effective_doc_id and not (ctx.get("documentId") or ctx.get("document_id")):
+        ctx["documentId"] = effective_doc_id
+    if effective_doc_name and not (ctx.get("documentName") or ctx.get("document_name")):
+        ctx["documentName"] = effective_doc_name
+
     proactive_context = build_proactive_ui_context(user_message, ctx, history=history)
     if proactive_context:
         lines.append(f"\nTÌNH BÁO DỮ LIỆU THỰC TẾ HỆ THỐNG (0-TOKEN PREFETCH):\n{proactive_context}")
 
     if effective_doc_id or effective_doc_name:
         lines.append(f"\nGIÁO TRÌNH ĐANG CHỌN TRÊN UI: '{effective_doc_name}' (ID: {effective_doc_id})")
-    if isinstance(total_qs_on_ui, int):
-        lines.append(f"SỐ CÂU HỎI HIỆN CÓ TRONG PHIÊN UI (BƯỚC 3/4): {total_qs_on_ui} câu")
+    ws_qs = ctx.get("workspaceQuestions")
+    ws_count = len(ws_qs) if isinstance(ws_qs, list) else total_qs_on_ui
+    if isinstance(ws_count, int):
+        lines.append(
+            f"SỐ CÂU HỎI HIỆN CÓ TRONG PHIÊN UI (BƯỚC 3/4): {ws_count} câu"
+            + (" (đã đồng bộ sẵn — khi gọi `export_questions_docx` hãy đặt `useWorkspace=true` để xuất đủ toàn bộ)" if ws_count > 0 else "")
+        )
     if isinstance(snap_s1, dict) and snap_s1:
         lines.append(f"TRẠNG THÁI BƯỚC 1 (THƯ VIỆN GIÁO TRÌNH): {json.dumps(snap_s1, ensure_ascii=False)[:350]}")
     if isinstance(snap_s2, dict) and snap_s2:
@@ -290,25 +318,87 @@ def verify_and_sanitize_reply(
 ) -> str:
     """
     Trụ cột 4 - Deterministic Verifier:
-    Bộ lọc code cứng chặn họng 100% ảo giác về xuất file Word/PDF/Zip, hứa hẹn gửi email trái phép,
-    hoặc rò rỉ vết suy nghĩ nội tâm (CoT) / mã lỗi debug từ tool runner.
+    Bộ lọc code cứng chặn họng 100% ảo giác về xuất file Word/PDF/Zip, link tải giả, raw JSON action dump,
+    hứa hẹn gửi email trái phép, hoặc rò rỉ vết suy nghĩ nội tâm (CoT) / mã lỗi debug từ tool runner.
     """
     clean_reply = reply.strip() if reply else ""
-    has_export_action = any(a.get("type") == "export_docx" and a.get("data", {}).get("downloadUrl") for a in actions)
+    valid_export_urls = {
+        str((a.get("data") or {}).get("downloadUrl") or "").strip()
+        for a in actions
+        if isinstance(a, dict) and a.get("type") == "export_docx" and (a.get("data") or {}).get("downloadUrl")
+    }
+    has_export_action = bool(valid_export_urls)
+    has_ui_or_nav_action = any(isinstance(a, dict) and a.get("type") in ("virtual_hands", "navigate") for a in actions)
 
-    # 1. Phát hiện ảo giác bảo đã xuất file Word / PDF / Bundle trong khi không có action export thật
+    # 0. Gỡ bỏ các khối ```json ... ``` hoặc ```action:...``` rò rỉ action payload ra văn bản chat
+    raw_json_action_block_re = re.compile(
+        r"```(?:(?:json)?\s*[\[\{][^`]*?(?:\"?actionType\"?\s*:\s*\"[^\"]+\"|\"?targetScreen\"?\s*:\s*\"[^\"]+\")|action:(?:export_docx|virtual_hands|DISPLAY_METRIC_CARD|metric_card|workflow_live|WORKFLOW_STEP|navigate))[^`]*?```",
+        re.IGNORECASE | re.DOTALL,
+    )
+    if raw_json_action_block_re.search(clean_reply):
+        clean_reply = raw_json_action_block_re.sub("", clean_reply).strip()
+        if not clean_reply:
+            clean_reply = (
+                "Dạ hệ thống chưa kích hoạt được Bàn tay ảo cho thao tác vừa rồi nên em không thực hiện ngầm được. "
+                "Thầy/Cô vui lòng nhắc lại ngắn gọn yêu cầu để em chạy lại ngay ạ."
+            )
+
+    # 0b. Chặn đường link /api/v1/ai/chat/exports/... bịa đặt không khớp với bất kỳ export_docx action thật nào
+    found_export_urls = re.findall(r"(?:https?://[^\s\)\]\">']+)?/api/v1/ai/chat/exports/[^\s\)\]\">']+", clean_reply)
+    invalid_export_urls = [
+        u for u in found_export_urls
+        if re.sub(r"^https?://[^/]+", "", u) not in valid_export_urls and u not in valid_export_urls
+    ]
+    if invalid_export_urls:
+        for bad_url in set(invalid_export_urls):
+            clean_reply = re.sub(
+                rf"(?:📥\s*)?\[[^\]]*\]\(\s*{re.escape(bad_url)}\s*\)",
+                "(tải trực tiếp trên thanh công cụ Bước 4)",
+                clean_reply,
+            )
+            clean_reply = clean_reply.replace(bad_url, "")
+        clean_reply = re.sub(
+            r"Thầy(?:/Cô)?\s+có\s+thể\s+bấm\s+vào\s+liên\s+kết\s+dưới\s+đây[^:\n]*:\s*",
+            "File sẽ được tải trực tiếp từ thanh công cụ Bước 4 (Ngân hàng Đề) cho Thầy: ",
+            clean_reply,
+            flags=re.IGNORECASE,
+        ).strip()
+
+    # 1. Phát hiện ảo giác bảo đã xuất file Word / PDF / Bundle trong khi không có action export thật lẫn UI export
+    has_ui_bank_export = any(
+        isinstance(a, dict)
+        and a.get("type") == "virtual_hands"
+        and ((a.get("data") or {}).get("actionType") == "manage_question_bank")
+        for a in actions
+    )
     export_hallucination_patterns = [
         r"(đã|vừa)\s+(xuất|chuẩn bị|tạo)\s+(xong|thành công)?\s*(ra\s+)?(file|tệp)\s*(word|\.docx|pdf|\.pdf|zip|bundle)",
-        r"bấm\s+vào\s+(đường\s+)?(link|nút)\s*(bên\s+dưới|để\s+tải)",
+        r"bấm\s+vào\s+(đường\s+)?(link|liên\s*kết|nút)\s*(bên\s+dưới|dưới\s+đây|để\s+tải)",
         r"tải\s+file\s+[\"'].*?\.(docx|pdf|zip)[\"']",
     ]
     claims_export = any(re.search(pat, clean_reply, re.IGNORECASE) for pat in export_hallucination_patterns)
-    if claims_export and not has_export_action:
+    if claims_export and not has_export_action and not has_ui_bank_export:
         clean_reply = (
             "Dạ, Quanta đã chuẩn bị nội dung câu hỏi hiển thị trên màn hình cho Thầy/Cô rồi ạ. "
             "Hiện tại em chưa tạo được file Word trực tiếp do chưa nhận đủ cấu trúc câu hỏi. "
             "Thầy/Cô vui lòng duyệt các câu hỏi trên trước hoặc cho em biết cần chỉnh sửa gì thêm nhé ạ!"
         )
+
+    # 1b. Đồng bộ số câu hỏi trong lời văn với export_docx thật (tránh lệch số như xuất 2 câu mà ghi '4 câu hỏi')
+    if has_export_action:
+        first_exp = next(
+            (a for a in actions if isinstance(a, dict) and a.get("type") == "export_docx" and (a.get("data") or {}).get("questionCount")),
+            None,
+        )
+        if first_exp:
+            real_cnt = int((first_exp.get("data") or {}).get("questionCount") or 0)
+            if real_cnt > 0:
+                clean_reply = re.sub(
+                    r"(chuẩn\s+ma\s+trận\s+)(\d+)(\s+câu\s*hỏi)",
+                    lambda m: m.group(0) if int(m.group(2)) == real_cnt else f"{m.group(1)}{real_cnt}{m.group(3)}",
+                    clean_reply,
+                    flags=re.IGNORECASE,
+                )
 
     # 2. Chỉ chặn ảo giác hứa hẹn gửi FILE / ĐỀ THI qua email (không chặn nhầm nhắn tin / kết bạn Q-Group có nhắc email)
     email_file_hallucination = re.compile(
@@ -353,20 +443,24 @@ def verify_and_sanitize_reply(
                 "Thầy/Cô vui lòng nhắn gọn lại nội dung sự cố (ví dụ: 'lập phiếu hỗ trợ lỗi màn Q-Group lag') để em tạo ngay thẻ phiếu hoặc mở thẳng Trung tâm Hỗ trợ nhé ạ!"
             )
 
-    # 3b. Chặn ảo giác tự nhận đã chuyển màn hình / mở thư viện / gửi tin nhắn / hủy kết bạn khi không hề có action UI nào
-    has_ui_or_nav_action = any(a.get("type") in ("virtual_hands", "navigate") for a in actions)
-    if not has_ui_or_nav_action:
+    # 3b. Chặn ảo giác tự nhận đang/đã chạy Bàn tay ảo, chuyển màn hình, gửi tin nhắn, duyệt/xuất... khi không hề có action UI nào
+    if not has_ui_or_nav_action and not has_export_action:
         no_ui_hallucination_patterns = [
-            r"(đã|vừa)\s+(mở\s*sẵn|chuyển\s*(?:thầy|cô|anh|chị|bạn)?\s*(?:sang|đến|tới)|điều\s+hướng\s+.*?đến)\s+(?:màn\s+hình|trang|diễn\s+đàn|thư\s+viện|hỗ\s+trợ|support|q-?group)",
-            r"(?:để\s+em|em\s+sẽ)\s+(?:mở|chuyển\s*(?:thầy|cô|anh|chị)?\s*(?:sang|đến|tới))\s+(?:thư\s+viện|diễn\s+đàn|màn\s+hình\s+(?:hỗ\s+trợ|support|thư\s+viện))",
+            r"(đã|vừa)\s+(mở\s*sẵn|chuyển\s*(?:thầy|cô|anh|chị|bạn)?\s*(?:sang|đến|tới)|điều\s+hướng\s+.*?đến)\s+(?:màn\s+hình|trang|diễn\s+đàn|thư\s+viện|hỗ\s+trợ|support|q-?group|bước\s*\d)",
+            r"(?:để\s+em|em\s+sẽ|em\s+xin\s+phép)\s+(?:mở|chuyển\s*(?:thầy|cô|anh|chị)?\s*(?:sang|đến|tới)|điều\s+hướng)",
+            r"đang\s+(?:điều\s+khiển|cho|kích\s+hoạt)\s+bàn\s+tay\s+ảo",
+            r"(đã|vừa)\s+hoàn\s+tất\s+việc\s+(?:gửi|duyệt|chuyển|đăng|xóa|tạo)",
+            r"(?:lệnh|tác\s+vụ).*?(?:vừa|đã)\s+được\s+em\s+thực\s+thi\s+xong",
+            r"đều\s+đã\s+nhận\s+được\s+thông\s+điệp",
+            r"phát\s+sóng\s+đồng\s+loạt",
             r"(đã|vừa)\s+(?:hủy|xóa)\s+kết\s+bạn\s+với",
-            r"(đã|vừa)\s+(?:gửi\s+tin\s+nhắn|gọi\s+huddle)\s+(?:cho|tới|đến)",
+            r"(đã|vừa)\s+(?:gửi\s+(?:tin\s+nhắn|thông\s+điệp)|gọi\s+huddle)(?:\s+[^\n.!?]{1,40})?\s+(?:cho|tới|đến)",
             r"(đã|vừa)\s+(?:tắt|bật)\s+(?:các\s+)?hiệu\s+ứng",
         ]
         if any(re.search(pat, clean_reply, re.IGNORECASE) for pat in no_ui_hallucination_patterns):
             clean_reply = (
                 "Dạ, hệ thống chưa kích hoạt được lệnh thao tác giao diện vừa rồi ạ. "
-                "Thầy/Cô vui lòng nhắc lại ngắn gọn màn hình hoặc thao tác muốn thực hiện (ví dụ: 'vào thư viện' hoặc 'mở màn hình support') để Quanta thực thi ngay ạ."
+                "Thầy/Cô vui lòng nhắc lại ngắn gọn màn hình hoặc thao tác muốn thực hiện (ví dụ: 'vào thư viện' hoặc 'nhắn tất cả mọi người') để Quanta thực thi ngay ạ."
             )
 
     # 4. Chặn triệt để rò rỉ Chain-of-Thought (CoT), internal debug errors từ tool runner
@@ -447,43 +541,51 @@ def _generate_step_with_fallback(
                 continue
 
             active_key = generator._get_active_key()
-            if active_key:
-                genai.configure(api_key=active_key)
-            try:
-                model_kwargs: Dict[str, Any] = {"system_instruction": system_instruction}
-                if tools is not None:
-                    model_kwargs["tools"] = [tools]
-                    if tool_mode:
-                        model_kwargs["tool_config"] = {"function_calling_config": {"mode": tool_mode}}
-                m = genai.GenerativeModel(cand, **model_kwargs)
-                res = m.generate_content(contents=contents, request_options={"timeout": 25.0, "retry": None})
-                generator.model = m
-                # Không hạ cấp vĩnh viễn primary model xuống lite cho các request tương lai
-                if "lite" not in cand.lower():
-                    generator.model_name = cand
-                return res
-            except Exception as exc:
-                last_err = exc
-                err_l = str(exc).lower()
-                if tool_mode and "tool_config" in err_l:
-                    tool_mode = None
-                    continue
-                if any(x in err_l for x in ("429", "quota", "resource_exhausted")):
-                    is_daily = any(
-                        x in err_l
-                        for x in ("perday", "daily", "per_day", "limit: 20", "free_tier_requests")
-                    )
-                    cooldown_sec = 600.0 if is_daily else 45.0
-                    _MODEL_COOLDOWN_UNTIL[(cand, key_idx)] = time.monotonic() + cooldown_sec
+            active_mode = tool_mode
+            for _mode_try in range(2):
+                try:
+                    model_kwargs: Dict[str, Any] = {"system_instruction": system_instruction}
+                    if tools is not None:
+                        model_kwargs["tools"] = [tools]
+                        if active_mode:
+                            model_kwargs["tool_config"] = {"function_calling_config": {"mode": active_mode}}
+                    with _GENAI_CONFIG_LOCK:
+                        if active_key:
+                            genai.configure(api_key=active_key)
+                        m = genai.GenerativeModel(cand, **model_kwargs)
+                    res = m.generate_content(contents=contents, request_options={"timeout": 25.0, "retry": None})
+                    # TUYỆT ĐỐI KHÔNG ghi đè generator.model singleton bằng model gắn prompt/tools riêng của từng request
+                    # Không hạ cấp vĩnh viễn primary model xuống lite cho các request tương lai
+                    if "lite" not in cand.lower():
+                        generator.model_name = cand
+                    return res
+                except Exception as exc:
+                    last_err = exc
+                    err_l = str(exc).lower()
+                    if active_mode and "tool_config" in err_l and _mode_try == 0:
+                        active_mode = None
+                        continue
+                    if any(x in err_l for x in ("429", "quota", "resource_exhausted")):
+                        is_daily = any(
+                            x in err_l
+                            for x in ("perday", "daily", "per_day", "limit: 20", "free_tier_requests")
+                        )
+                        cooldown_sec = 600.0 if is_daily else 45.0
+                        _MODEL_COOLDOWN_UNTIL[(cand, key_idx)] = time.monotonic() + cooldown_sec
+                        generator._rotate_key()
+                        break
+                    if any(x in err_l for x in ("500", "502", "503", "504", "timeout", "deadline", "unavailable")):
+                        generator._rotate_key()
+                        break
+                    if "404" in err_l or "not found" in err_l:
+                        last_err = exc
+                        break
                     generator._rotate_key()
-                    continue
-                if any(x in err_l for x in ("500", "502", "503", "504", "timeout", "deadline", "unavailable")):
-                    generator._rotate_key()
-                    continue
-                if "404" in err_l or "not found" in err_l:
                     break
-                generator._rotate_key()
+            else:
                 continue
+            if last_err and ("404" in str(last_err).lower() or "not found" in str(last_err).lower()):
+                break
     if last_err:
         raise last_err
     raise RuntimeError("RATE_LIMIT_COOLDOWN: Các mô hình Gemini tạm thời đang trong thời gian chờ hồi hạn mức.")
@@ -526,7 +628,10 @@ def _sanitize_agent_history(history: Optional[List[Dict[str, Any]]]) -> Optional
         return history
     cleaned: List[Dict[str, Any]] = []
     poison_re = re.compile(
-        r"(vui\s+lòng\s+chờ\s+một\s+chút\s+để\s+em\s+soạn|đã\s+soạn\s+sẵn\s+phiếu|đã\s+mở\s+sẵn\s+diễn\s+đàn|sẽ\s+chuyển\s+thầy\s+đến|để\s+em\s+mở\s+thư\s+viện|gặp\s+lỗi\s+khi\s+(?:chuẩn\s+bị|cố\s+gắng\s+mở))",
+        r"(vui\s+lòng\s+chờ\s+một\s+chút\s+để\s+em\s+soạn|đã\s+soạn\s+sẵn\s+phiếu|đã\s+mở\s+sẵn\s+diễn\s+đàn|"
+        r"sẽ\s+chuyển\s+thầy\s+đến|để\s+em\s+mở\s+thư\s+viện|gặp\s+lỗi\s+khi\s+(?:chuẩn\s+bị|cố\s+gắng\s+mở)|"
+        r"đang\s+cho\s+bàn\s+tay\s+ảo\s+thực\s+hiện\s+phát\s+sóng|vừa\s+được\s+em\s+thực\s+thi\s+xong\s+xuôi|"
+        r"đều\s+đã\s+nhận\s+được\s+thông\s+điệp|\"actionType\"\s*:\s*\"[^\"]+\")",
         re.IGNORECASE,
     )
     for item in history[-12:]:
@@ -569,18 +674,20 @@ _CASUAL_SOCIAL_RE = re.compile(
 )
 _DOMAIN_OR_ACTION_RE = re.compile(
     r"(?:giáo\s*trình|\bsách\b|\bchương\b|\btrang\b|câu\s*hỏi|đề\s*thi|sinh\s*đề|tạo\s*đề|làm\s*đề|"
-    r"duyệt|ngân\s*hàng|\bword\b|\bdocx\b|\bpdf\b|\bqti\b|\bzip\b|bloom|4\s*bước|\bfull\b|"
+    r"duyệt|ngân\s*hàng|\bword\b|\bdocx\b|\bpdf\b|\bqti\b|\bzip\b|bundle|bloom|4\s*bước|\bfull\b|"
     r"q-?group|nhóm|kết\s*bạn|nhắn\s*tin|huddle|diễn\s*đàn|forum|bài\s*(?:viết|đăng)|"
     r"ticket|hỗ\s*trợ|support|\blỗi\b|thanh\s*toán|\bgói\b|quota|hạn\s*mức|thống\s*kê|số\s*liệu|"
     r"avatar|hồ\s*sơ|bảng\s*giá|hiệu\s*ứng|màn\s*hình|chuyển\s*sang|\bmở\s+|\bbấm\s+|\bnhấn\s+|\bclick\b|"
     r"tìm\s+|tra\s*cứu|\blưu\b|ghi\s*nhớ|\bquên\b|nhắc\s*lại|ngày\s*âm|âm\s*lịch|\btết\b|"
-    r"tin\s*tức|thông\s*tư|quy\s*chế|giải\s*thích\s*câu|\[QUANTA_INCIDENT_RECOVERY\])",
+    r"tin\s*tức|thông\s*tư|quy\s*chế|giải\s*thích\s*câu|\[QUANTA_INCIDENT_RECOVERY\]|"
+    r"chốt|xuất|export|\bfile\b|\btệp\b|tải|gửi|xóa|sửa|đăng|đồng\s*ý|\bok\b|làm\s*đi|tiếp\s*tục|"
+    r"tất\s*cả|mọi\s*người|chưa\s*làm|làm\s*lại|thử\s*lại|chạy|bắt\s*đầu)",
     re.IGNORECASE,
 )
 
 
 def _is_casual_chat_intent(message: str, attachments: Any = None) -> bool:
-    """True nếu tin nhắn là trò chuyện xã giao / sáng tác thơ thuần túy, không cần schema 28 tool."""
+    """True CHỈ khi tin nhắn là chào hỏi/cảm ơn/làm thơ xã giao thuần túy, KHÔNG bao giờ tắt tool cho câu lệnh ngắn."""
     if attachments:
         return False
     msg = (message or "").strip()
@@ -590,7 +697,7 @@ def _is_casual_chat_intent(message: str, attachments: Any = None) -> bool:
         return False
     if _CASUAL_SOCIAL_RE.search(msg):
         return True
-    return len(msg) <= 45 and not re.search(r"[?]|(?:sao\s+|như\s*thế\s*nào|bao\s*nhiêu)", msg, re.IGNORECASE)
+    return False
 
 
 def _needs_forced_tool_retry(user_message: str, reply_text: str, collected_actions: List[Dict[str, Any]]) -> bool:
@@ -606,7 +713,16 @@ def _needs_forced_tool_retry(user_message: str, reply_text: str, collected_actio
         return True
     if re.search(r"(?:viết|tạo|lập|gửi)\s*(?:phiếu\s*)?(?:support|hỗ\s*trợ|ticket)|(?:bị\s*lỗi|web\s*lag|chuyển\s*khoản)", msg, re.IGNORECASE) and len(msg) >= 12:
         return True
-    if re.search(r"(?:đã\s+(?:soạn|mở|chuyển|hủy|gửi|tạo|tắt|bật)|chờ\s+(?:một\s+)?chút\s+để\s+em\s+(?:soạn|mở)|em\s+sẽ\s+(?:chuyển|mở)|để\s+em\s+mở)", rep, re.IGNORECASE):
+    if re.search(
+        r"(?:đã\s+(?:soạn|mở|chuyển|hủy|gửi|tạo|tắt|bật)|chờ\s+(?:một\s+)?chút\s+để\s+em\s+(?:soạn|mở)|"
+        r"em\s+sẽ\s+(?:chuyển|mở)|để\s+em\s+mở|đang\s+(?:điều\s+khiển|cho|kích\s+hoạt)\s+bàn\s+tay\s+ảo|"
+        r"em\s+xin\s+phép\s+điều\s+hướng|đã\s+hoàn\s+tất\s+việc|vừa\s+được\s+em\s+thực\s+thi|"
+        r"phát\s+sóng\s+đồng\s+loạt|\"actionType\"\s*:)",
+        rep,
+        re.IGNORECASE,
+    ):
+        return True
+    if rep.endswith(":") and len(rep) >= 20 and re.search(r"(?:gửi|chuyển|mở|tạo|xuất|duyệt|làm\s+mới|điều\s+hướng)", rep, re.IGNORECASE):
         return True
     return False
 
@@ -628,10 +744,12 @@ def _detect_export_format(user_message: str, actions: List[Dict[str, Any]]) -> s
         data = act.get("data") or {}
         if data.get("actionType") == "manage_question_bank":
             fmt = str((data.get("payload") or {}).get("format") or "").strip().lower()
-            if fmt in ("docx", "pdf", "qti", "zip"):
+            if fmt in ("docx", "pdf", "qti", "zip", "bundle"):
                 return fmt
     # Loại bỏ phần đuôi mở rộng tên file giáo trình như "HH2-1.pdf" trước khi dò định dạng xuất
     msg_no_ext = re.sub(r"\.(?:pdf|docx?|pptx?|txt|md|xlsx?|zip)\b", "", (user_message or "").lower())
+    if re.search(r"\b(bundle)\b|gói\s*khảo\s*thí|gói\s*quizgen", msg_no_ext):
+        return "bundle"
     if re.search(r"\b(?:word|docx)\b", msg_no_ext):
         return "docx"
     if re.search(r"(?:xuất|export|tải|file|ra)\s*(?:dạng\s*|file\s*)?(?:pdf)\b|\bpdf\b", msg_no_ext):
@@ -645,7 +763,7 @@ def ensure_full_4step_virtual_hand_chain(
     collected_actions: List[Dict[str, Any]],
     user_message: str,
 ) -> List[Dict[str, Any]]:
-    """Đảm bảo chuỗi action Bàn tay ảo đầy đủ cho quy trình 4 bước (Bước 2 -> Chờ Bước 3 -> Duyệt -> Chờ Bước 4 -> Xuất)."""
+    """Đảm bảo chuỗi action Bàn tay ảo đầy đủ cho quy trình 4 bước và cặp chuyển Bước 3 -> chờ Bước 4 -> Xuất."""
     if not collected_actions:
         return collected_actions
 
@@ -676,7 +794,7 @@ def ensure_full_4step_virtual_hand_chain(
                 review_waits.append(act)
             elif wait_screen == "bank" or "qbank-" in selector:
                 bank_waits.append(act)
-            elif seen_exam_gen:
+            elif seen_exam_gen or review_actions:
                 other_after.append(act)
             else:
                 other_before.append(act)
@@ -685,19 +803,11 @@ def ensure_full_4step_virtual_hand_chain(
         elif vh_type == "manage_question_bank":
             bank_actions.append(act)
         else:
-            if seen_exam_gen:
+            if seen_exam_gen or review_actions or bank_actions:
                 other_after.append(act)
             else:
                 other_before.append(act)
 
-    if not exam_gen_actions:
-        return collected_actions
-
-    wants_full_4step = bool(_FULL_4STEP_INTENT_RE.search(user_message or "")) or bool(review_actions or bank_actions)
-    if not wants_full_4step:
-        return collected_actions
-
-    wants_export = bool(_EXPORT_INTENT_RE.search(user_message or "")) or bool(bank_actions)
     export_fmt = _detect_export_format(user_message, bank_actions)
     export_selector = (
         '[data-testid="qbank-header-export-pdf-btn"]'
@@ -706,6 +816,37 @@ def ensure_full_4step_virtual_hand_chain(
         if export_fmt in ("qti", "zip")
         else '[data-testid="qbank-header-export-docx-btn"]'
     )
+
+    if not exam_gen_actions:
+        has_proceed_only = any(
+            str(((a.get("data") or {}).get("payload") or {}).get("reviewAction") or "").lower() == "proceed_to_bank"
+            for a in review_actions
+        )
+        if has_proceed_only and bank_actions and not bank_waits:
+            bank_waits = [
+                {
+                    "type": "virtual_hands",
+                    "data": {
+                        "targetScreen": "bank",
+                        "intentSummary": "Chờ mở Bước 4 Ngân hàng Đề & nút Xuất đề",
+                        "actionType": "wait_for",
+                        "targetName": "Bước 4 Ngân hàng Đề",
+                        "payload": {
+                            "waitScreen": "bank",
+                            "selector": export_selector,
+                            "timeoutMs": 60000,
+                        },
+                    },
+                }
+            ]
+            return other_before + review_actions + bank_waits + bank_actions + other_after
+        return collected_actions
+
+    wants_full_4step = bool(_FULL_4STEP_INTENT_RE.search(user_message or "")) or bool(review_actions or bank_actions)
+    if not wants_full_4step:
+        return collected_actions
+
+    wants_export = bool(_EXPORT_INTENT_RE.search(user_message or "")) or bool(bank_actions)
 
     if not review_waits:
         review_waits = [
@@ -763,7 +904,15 @@ def ensure_full_4step_virtual_hand_chain(
         ]
 
     if wants_export and not bank_actions:
-        fmt_label = "PDF" if export_fmt == "pdf" else "QTI/ZIP" if export_fmt in ("qti", "zip") else "Word (.docx)"
+        fmt_label = (
+            "PDF"
+            if export_fmt == "pdf"
+            else "Gói khảo thí Bundle"
+            if export_fmt == "bundle"
+            else "QTI/ZIP"
+            if export_fmt in ("qti", "zip")
+            else "Word (.docx)"
+        )
         bank_actions = [
             {
                 "type": "virtual_hands",
@@ -856,10 +1005,19 @@ async def run_copilot_agent_stream(
     )
 
     safe_history = _sanitize_agent_history(history)
-    system_instruction = _build_agent_system_instruction(ctx, academic_memory, user_message=message, history=safe_history)
+    ctx_work = dict(ctx)
+    system_instruction = _build_agent_system_instruction(ctx_work, academic_memory, user_message=message, history=safe_history)
     contents: List[Any] = generator._build_gemini_contents(message, safe_history, attachments)
     is_casual = _is_casual_chat_intent(message, attachments)
-    tools = None if (is_critique_or_questioning or is_casual) else get_copilot_tool_declarations()
+    if is_casual:
+        tools = None
+    else:
+        tools = get_copilot_tool_declarations()
+        if is_critique_or_questioning and tools is not None:
+            excluded_critique = {"propose_exam_blueprint", "prepare_exam_import"}
+            tools = genai.protos.Tool(
+                function_declarations=[fd for fd in tools.function_declarations if fd.name not in excluded_critique]
+            )
     if tools is not None and _is_ui_exam_workflow_intent(message):
         excluded_for_ui = {"generate_questions_from_doc", "propose_exam_blueprint"}
         tools = genai.protos.Tool(
@@ -876,6 +1034,7 @@ async def run_copilot_agent_stream(
     seen_rag = set()
     final_reply = ""
     forced_retry_done = False
+    failed_tool_counts: Dict[str, int] = {}
 
     async def _call_llm_with_heartbeat(active_tools: Any, mode: Optional[str] = None):
         if mode is None:
@@ -904,21 +1063,23 @@ async def run_copilot_agent_stream(
             if not fn_calls:
                 cand_text = _extract_text(response)
                 if (
-                    _step == 0
-                    and not forced_retry_done
+                    not forced_retry_done
                     and tools is not None
                     and _needs_forced_tool_retry(message, cand_text, collected_actions)
                 ):
                     forced_retry_done = True
+                    cand_list = getattr(response, "candidates", None) or []
+                    if cand_list and getattr(cand_list[0], "content", None):
+                        contents.append(cand_list[0].content)
                     contents.append(
                         genai.protos.Content(
                             role="user",
                             parts=[
                                 genai.protos.Part(
                                     text=(
-                                        "HỆ THỐNG BẮT BUỘC GỌI CÔNG CỤ: Không được trả lời chữ suông hay hứa hẹn. "
-                                        "Nếu người dùng yêu cầu chuyển/mở màn hình, gọi ngay `execute_virtual_hands(actionType='navigate', targetScreen=...)`. "
-                                        "Nếu người dùng cần tạo/gửi phiếu hỗ trợ, gọi ngay `prepare_support_ticket(autoSubmit=false)`."
+                                        "HỆ THỐNG BẮT BUỘC GỌI CÔNG CỤ: Tuyệt đối KHÔNG trả lời chữ suông, KHÔNG tự bịa json ra text, "
+                                        "và KHÔNG hứa hẹn khi chưa phát function_call. "
+                                        "Hãy gọi ngay tool thực thi tương ứng (`execute_virtual_hands`, `export_questions_docx`, hoặc `prepare_support_ticket`)."
                                     )
                                 )
                             ],
@@ -944,12 +1105,29 @@ async def run_copilot_agent_stream(
             contents.append(response.candidates[0].content)
 
             fn_response_parts = []
+            hit_repeat_error_breaker = False
             for fc in fn_calls:
                 tool_name = fc.name
                 raw_fc_args = getattr(fc, "args", None)
                 tool_args = _proto_to_python(raw_fc_args) if raw_fc_args else {}
                 if not isinstance(tool_args, dict):
                     tool_args = {}
+                sig = f"{tool_name}:{json.dumps(tool_args, sort_keys=True, ensure_ascii=False)}"
+                if failed_tool_counts.get(sig, 0) >= 2:
+                    hit_repeat_error_breaker = True
+                    fn_response_parts.append(
+                        genai.protos.Part(
+                            function_response=genai.protos.FunctionResponse(
+                                name=tool_name,
+                                response={
+                                    "result": {
+                                        "error": "CIRCUIT_BREAKER: Lệnh giống hệt đã thất bại nhiều lần, hãy báo rõ sự thật cho giảng viên hoặc đổi hướng khác."
+                                    }
+                                },
+                            )
+                        )
+                    )
+                    continue
                 yield {
                     "type": "status",
                     "status": "tool_call",
@@ -959,12 +1137,19 @@ async def run_copilot_agent_stream(
                 exec_out = await execute_copilot_tool(
                     name=tool_name,
                     raw_args=tool_args,
-                    context=ctx,
+                    context=ctx_work,
                     user_message=message,
                     generator=generator,
                 )
                 if exec_out.get("action"):
                     collected_actions.append(exec_out["action"])
+                if isinstance(exec_out.get("actions"), list):
+                    collected_actions.extend([a for a in exec_out["actions"] if isinstance(a, dict)])
+                res_obj = exec_out.get("result", {})
+                if isinstance(res_obj, dict) and res_obj.get("error") and not exec_out.get("action") and not exec_out.get("actions"):
+                    failed_tool_counts[sig] = failed_tool_counts.get(sig, 0) + 1
+                else:
+                    failed_tool_counts[sig] = 0
                 for src in exec_out.get("rag_sources") or []:
                     key = (src.get("documentName"), src.get("pageNumber"))
                     if key not in seen_rag:
@@ -975,12 +1160,14 @@ async def run_copilot_agent_stream(
                     genai.protos.Part(
                         function_response=genai.protos.FunctionResponse(
                             name=tool_name,
-                            response={"result": exec_out.get("result", {})},
+                            response={"result": res_obj},
                         )
                     )
                 )
 
             contents.append(genai.protos.Content(role="user", parts=fn_response_parts))
+            if hit_repeat_error_breaker and not final_reply:
+                break
 
         if not final_reply:
             # Nếu đã chạm MAX_AGENT_STEPS mà bước cuối vẫn là tool_call, tổng hợp câu trả lời cuối không cần tools

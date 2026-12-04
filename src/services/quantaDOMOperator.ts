@@ -54,8 +54,9 @@ export class QuantaDOMOperator {
     return matchTokenSet(query, candidate);
   }
 
-  // Mặc định false: Chế độ Chạy ngầm Tốc hành (Headless/Fast mode). Khi true: Chế độ Quan sát Bàn tay ảo (Visual mode).
-  private static _isVisualMode = typeof window !== 'undefined' && localStorage.getItem('quanta_visual_mode') === 'true';
+  // Mặc định true: Chế độ Quan sát Bàn tay ảo (Visual mode) bật sẵn để hiển thị Spotlight rõ ràng (trừ khi user chủ động tắt).
+  private static _isVisualMode =
+    typeof window !== 'undefined' ? localStorage.getItem('quanta_visual_mode') !== 'false' : true;
 
   public static isVisualMode(): boolean {
     return this._isVisualMode;
@@ -254,8 +255,10 @@ export class QuantaDOMOperator {
     for (const el of inputs) {
       if (!this.isVisible(el) || this.isInsideCopilotUI(el)) continue;
       const p = normalizeStr(el.placeholder || el.name || el.id || el.getAttribute('aria-label') || '');
-      for (const term of searchTerms) {
-        if (p.includes(term) || term.includes(p)) return el;
+      if (p) {
+        for (const term of searchTerms) {
+          if (p.includes(term) || term.includes(p)) return el;
+        }
       }
 
       // Kiểm tra label liên kết
@@ -412,7 +415,24 @@ export class QuantaDOMOperator {
     const originalBorderRadius = el.style.borderRadius;
 
     el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
-    const rect = await this.waitForStableRect(el, 360);
+    let rect = await this.waitForStableRect(el, 360);
+
+    try {
+      const panelEl = document.querySelector<HTMLElement>('[data-quanta-copilot-panel="true"]');
+      if (panelEl) {
+        const pr = panelEl.getBoundingClientRect();
+        const overlaps =
+          rect.right > pr.left - 8 &&
+          rect.left < pr.right + 8 &&
+          rect.bottom > pr.top - 8 &&
+          rect.top < pr.bottom + 8;
+        if (overlaps) {
+          window.dispatchEvent(new CustomEvent('quanta:dodge-panel', { detail: { targetRect: rect } }));
+          await new Promise((r) => setTimeout(r, 120));
+          rect = el.getBoundingClientRect();
+        }
+      }
+    } catch {}
 
     el.style.transition = 'all 0.22s cubic-bezier(0.22, 1, 0.36, 1)';
     el.style.outline = '3px solid #0d9488';
@@ -509,26 +529,49 @@ export class QuantaDOMOperator {
         return false;
       }
       if (options.highlightFirst !== false) {
-        await this.highlight(el, 950, options.label);
+        if (this._isVisualMode) {
+          await this.highlight(el, 950, options.label);
+        } else {
+          el.scrollIntoView({ behavior: 'auto', block: 'center', inline: 'nearest' });
+        }
       }
 
       el.focus();
       const rect = el.getBoundingClientRect();
       const clientX = rect.left + rect.width / 2;
       const clientY = rect.top + rect.height / 2;
-      const eventInit: PointerEventInit = { bubbles: true, cancelable: true, clientX, clientY };
+      const eventInit: PointerEventInit = {
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        view: window,
+        button: 0,
+        detail: 1,
+        clientX,
+        clientY,
+      };
 
       const pointerDown = new PointerEvent('pointerdown', eventInit);
       const mouseDown = new MouseEvent('mousedown', eventInit);
       const pointerUp = new PointerEvent('pointerup', eventInit);
       const mouseUp = new MouseEvent('mouseup', eventInit);
-      const clickEv = new MouseEvent('click', eventInit);
 
       el.dispatchEvent(pointerDown);
       el.dispatchEvent(mouseDown);
       el.dispatchEvent(pointerUp);
       el.dispatchEvent(mouseUp);
-      el.dispatchEvent(clickEv);
+
+      if (el instanceof HTMLButtonElement && el.type === 'submit' && el.form && typeof el.form.requestSubmit === 'function') {
+        try {
+          el.form.requestSubmit(el);
+        } catch {
+          el.click();
+        }
+      } else if (typeof el.click === 'function') {
+        el.click();
+      } else {
+        el.dispatchEvent(new MouseEvent('click', eventInit));
+      }
 
       return true;
     } catch (err) {
@@ -569,24 +612,28 @@ export class QuantaDOMOperator {
       const prefix = existingVal + separator;
       const toType = String(text || '');
 
-      let typed = '';
-      for (let i = 0; i < toType.length; i++) {
-        typed += toType[i];
-        const nextVal = prefix + typed;
+      const setElValue = (val: string) => {
         if (valueSetter) {
-          valueSetter.call(el, nextVal);
+          valueSetter.call(el, val);
         } else {
-          el.value = nextVal;
+          el.value = val;
         }
         el.dispatchEvent(new Event('input', { bubbles: true }));
-        if (delay > 0) {
+      };
+
+      if (delay <= 0) {
+        setElValue(prefix + toType);
+      } else {
+        const stepSize = toType.length > 160 ? 10 : 1;
+        let typed = '';
+        for (let i = 0; i < toType.length; i += stepSize) {
+          typed += toType.slice(i, i + stepSize);
+          setElValue(prefix + typed);
           await new Promise((r) => setTimeout(r, delay));
         }
       }
       if (toType.length === 0 && prefix) {
-        if (valueSetter) valueSetter.call(el, prefix);
-        else el.value = prefix;
-        el.dispatchEvent(new Event('input', { bubbles: true }));
+        setElValue(prefix);
       }
       el.dispatchEvent(new Event('change', { bubbles: true }));
       return true;

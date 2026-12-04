@@ -10,6 +10,7 @@ import {
   MessageSquare,
 } from 'lucide-react';
 import { UserProfile, ScreenId } from '../types';
+import apiClient from '../services/apiClient';
 import { ImageLightboxModal } from './ImageLightboxModal';
 import { downloadFileSafely } from '../utils/fileDownloadHelper';
 import {
@@ -280,11 +281,12 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
   const handlePostCreated = (newPost: ForumPost) => {
     savePosts([newPost, ...posts]);
     try {
-      fetch('/api/v1/documents/forum/posts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(serializeForServer(newPost)),
-      })
+      apiClient
+        .fetch('/api/v1/documents/forum/posts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(serializeForServer(newPost)),
+        })
         .then(() => notifyForumTabSync())
         .catch((err) => console.warn('Lỗi lưu bài viết lên server:', err));
     } catch {}
@@ -295,11 +297,13 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
     const updated = posts.map((p) => (p.id === updatedPost.id ? updatedPost : p));
     savePosts(updated);
     try {
-      fetch(`/api/v1/documents/forum/posts/${encodeURIComponent(updatedPost.id)}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(serializeForServer(updatedPost)),
-      }).catch((err) => console.warn('Lỗi cập nhật bài lên server:', err));
+      apiClient
+        .fetch(`/api/v1/documents/forum/posts/${encodeURIComponent(updatedPost.id)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(serializeForServer(updatedPost)),
+        })
+        .catch((err) => console.warn('Lỗi cập nhật bài lên server:', err));
     } catch {}
   };
 

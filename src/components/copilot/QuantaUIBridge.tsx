@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ScreenId, Question } from '../../types';
 import { quantaUIDispatcher, QuantaIntervention } from '../../services/quantaUIDispatcher';
+import { quantaRecoveryBus } from '../../services/quantaRecoveryBus';
 import { Sparkles, Loader2, Square, Play, Hand, HelpCircle } from 'lucide-react';
 
 interface QuantaUIBridgeProps {
@@ -69,8 +70,12 @@ export const QuantaUIBridge: React.FC<QuantaUIBridgeProps> = ({
         setIsExecuting(false);
       }
     };
+    const handleAbortWorkflow = () => {
+      setIsExecuting(false);
+    };
     if (typeof window !== 'undefined') {
       window.addEventListener('quanta:workflow-update', handleWorkflowUpdate);
+      window.addEventListener('quanta:abort-workflow', handleAbortWorkflow);
     }
 
     return () => {
@@ -80,6 +85,7 @@ export const QuantaUIBridge: React.FC<QuantaUIBridgeProps> = ({
       } catch {}
       if (typeof window !== 'undefined') {
         window.removeEventListener('quanta:workflow-update', handleWorkflowUpdate);
+        window.removeEventListener('quanta:abort-workflow', handleAbortWorkflow);
       }
     };
   }, []);
@@ -138,8 +144,14 @@ export const QuantaUIBridge: React.FC<QuantaUIBridgeProps> = ({
     const unbindState = quantaUIDispatcher.registerStateGetter('global', () => ({
       currentScreen,
       totalQuestions: questions.length,
-      activeBookId: activeBook?.id || null,
-      activeBookName: activeBook?.name || null,
+      activeBookId:
+        activeBook?.id ||
+        (typeof window !== 'undefined' ? localStorage.getItem('quizgen_selected_book_id') : null) ||
+        null,
+      activeBookName:
+        activeBook?.name ||
+        (typeof window !== 'undefined' ? localStorage.getItem('quizgen_selected_book_name') : null) ||
+        null,
       featureFlags: featureFlags || null,
     }));
     return unbindState;
@@ -148,7 +160,7 @@ export const QuantaUIBridge: React.FC<QuantaUIBridgeProps> = ({
   // 1. Giao diện Hộp thoại Can thiệp Người dùng (Liquid Glass Co-Pilot Dialog)
   if (intervention) {
     return (
-      <div className="quanta-hud-banner fixed top-4 left-1/2 -translate-x-1/2 z-50 transition-all duration-300 animate-in fade-in zoom-in-95">
+      <div className="quanta-hud-banner fixed top-4 left-1/2 -translate-x-1/2 z-[99990] transition-all duration-300 animate-in fade-in zoom-in-95">
         <div className="flex flex-col gap-2.5 px-4 py-3.5 rounded-3xl bg-white/55 text-slate-800 shadow-[0_18px_48px_rgba(15,23,42,0.16),inset_0_1px_1px_rgba(255,255,255,0.9)] border border-white/75 ring-1 ring-amber-400/35 backdrop-blur-2xl backdrop-saturate-150 max-w-md">
           <div className="flex items-center gap-2 text-amber-700 text-xs font-bold">
             <HelpCircle className="w-4 h-4 text-amber-500 animate-bounce" />
@@ -197,7 +209,7 @@ export const QuantaUIBridge: React.FC<QuantaUIBridgeProps> = ({
   if (!isExecuting) return null;
 
   return (
-    <div className="quanta-hud-banner fixed top-3.5 left-1/2 -translate-x-1/2 z-50 transition-all duration-300 animate-in fade-in slide-in-from-top-2">
+    <div className="quanta-hud-banner fixed top-3.5 left-1/2 -translate-x-1/2 z-[99990] transition-all duration-300 animate-in fade-in slide-in-from-top-2">
       <div className="flex items-center gap-2.5 px-4 py-2 rounded-full bg-slate-900/90 text-white text-xs font-medium shadow-[0_14px_40px_rgba(15,23,42,0.28),0_0_0_1.5px_rgba(45,212,191,0.7)] border border-teal-400/60 backdrop-blur-2xl backdrop-saturate-150">
         <span className="flex items-center justify-center w-6 h-6 rounded-full bg-teal-500/25 text-teal-300 ring-1 ring-teal-400/60 animate-pulse">
           <Sparkles className="w-3.5 h-3.5" />
@@ -210,7 +222,9 @@ export const QuantaUIBridge: React.FC<QuantaUIBridgeProps> = ({
           type="button"
           data-testid="copilot-bridge-abort-btn"
           onClick={() => {
+            quantaRecoveryBus.requestAbort();
             quantaUIDispatcher.abort();
+            setIsExecuting(false);
             onShowToast?.('info', 'Đã dừng', 'Đã dừng chuỗi thao tác Bàn tay ảo theo yêu cầu.');
           }}
           className="ml-1 px-2.5 py-0.5 rounded-full bg-rose-500/25 hover:bg-rose-500/40 text-rose-200 border border-rose-400/60 flex items-center gap-1 text-[11px] font-semibold transition-colors cursor-pointer"

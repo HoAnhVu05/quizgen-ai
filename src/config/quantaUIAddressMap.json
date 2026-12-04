@@ -34,7 +34,7 @@
       "label": "Bước 2: Cấu hình & Sinh câu hỏi AI",
       "containerSelector": "main",
       "openTriggerId": null,
-      "openCheckSelector": "[data-testid=\"generate-exam-start-btn\"]"
+      "openCheckSelector": "[data-testid=\"generate-exam-start-btn\"], [data-testid=\"aigen-header-tab-config-btn\"]"
     },
     "forum.main": {
       "screen": "forum",
@@ -48,9 +48,9 @@
       "screen": "forum",
       "parentZone": "forum.main",
       "label": "Hộp thoại Tạo bài viết Diễn đàn",
-      "containerSelector": "[role=\"dialog\"], .fixed.inset-0",
+      "containerSelector": "[data-testid=\"forum-main-feed\"]",
       "openTriggerId": "create-post-btn",
-      "openCheckSelector": "#forum-post-title"
+      "openCheckSelector": "[data-testid=\"forum-composer-title-input\"], #forum-post-title"
     },
     "forum.post_card": {
       "screen": "forum",
@@ -226,7 +226,7 @@
       "label": "Tab Phiếu của tôi & hội thoại hỗ trợ",
       "containerSelector": "[data-testid=\"support-main-screen\"]",
       "openTriggerId": "support-tab-my-tickets-btn",
-      "openCheckSelector": "[data-testid=\"support-main-screen\"]"
+      "openCheckSelector": "[data-testid=\"support-tickets-refresh-btn\"], [data-testid=\"support-ticket-back-list-btn\"]"
     },
     "lightbox.modal": {
       "screen": "*",

@@ -171,18 +171,28 @@ const renderInlineContent = (text: string): React.ReactNode[] => {
     } else if (token.startsWith('[') && token.includes('](') && token.endsWith(')')) {
       const linkMatch = token.match(/\[([^\]]+)\]\(([^)]+)\)/);
       if (linkMatch) {
-        parts.push(
-          <a
-            key={key}
-            href={linkMatch[2]}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-teal-700 hover:text-teal-800 underline font-medium inline-flex items-center gap-0.5"
-          >
-            {linkMatch[1]}
-            <ExternalLink className="w-2.5 h-2.5" />
-          </a>
-        );
+        const rawHref = (linkMatch[2] || '').trim();
+        const isSafeHref = /^(https?:\/\/|mailto:|tel:|\/(?!\/))/i.test(rawHref);
+        if (!isSafeHref) {
+          parts.push(
+            <span key={key} className="text-slate-700 font-medium">
+              {linkMatch[1]}
+            </span>
+          );
+        } else {
+          parts.push(
+            <a
+              key={key}
+              href={rawHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-teal-700 hover:text-teal-800 underline font-medium inline-flex items-center gap-0.5"
+            >
+              {linkMatch[1]}
+              <ExternalLink className="w-2.5 h-2.5" />
+            </a>
+          );
+        }
       } else {
         parts.push(token);
       }
@@ -1184,6 +1194,36 @@ export const QuantaMarkdownRenderer: React.FC<QuantaMarkdownRendererProps> = ({
         const el = renderActionCard(act.type, act.data || {}, `structured-action-${idx}`);
         if (el) actions.push(el);
       });
+      const hasWorkflowCard = structuredActions.some(
+        (a) => a.type === 'workflow_live' || a.type === 'WORKFLOW_STEP'
+      );
+      const vhActs = structuredActions.filter((a) => a.type === 'virtual_hands');
+      if (vhActs.length > 0 && !hasWorkflowCard) {
+        const summaryLabels = vhActs
+          .slice(0, 3)
+          .map((a) => {
+            const d = a?.data || {};
+            const p = d.payload || {};
+            return String(
+              p.targetName || d.targetName || d.targetScreen || d.actionType || 'thao tác'
+            ).trim();
+          })
+          .filter(Boolean);
+        actions.push(
+          <div
+            key="structured-vh-pill"
+            className="my-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-teal-50/90 border border-teal-200/80 text-teal-800 text-[11px] font-medium"
+          >
+            <Sparkles className="w-3 h-3 text-teal-600 shrink-0" />
+            <span>
+              Bàn tay ảo đã lên lịch {vhActs.length} bước thao tác
+              {summaryLabels.length > 0
+                ? ` (${summaryLabels.join(' → ')}${vhActs.length > 3 ? '…' : ''})`
+                : ''}
+            </span>
+          </div>
+        );
+      }
     }
 
     if (!content) return { actionElements: actions, markdownText: '' };
@@ -1193,7 +1233,8 @@ export const QuantaMarkdownRenderer: React.FC<QuantaMarkdownRendererProps> = ({
       .replace(/\\\[([\s\S]*?)\\\]/g, (_, m) => `$$${m}$$`)
       .replace(/\\\(([\s\S]*?)\\\)/g, (_, m) => `$${m}$`);
 
-    const actionRegex = /```action:(support_ticket|exam_blueprint|navigate|patch_question|import_exam)\s*([\s\S]*?)```/g;
+    const actionRegex =
+      /```action:(support_ticket|exam_blueprint|navigate|patch_question|import_exam|export_docx|virtual_hands|DISPLAY_METRIC_CARD|metric_card|workflow_live|WORKFLOW_STEP)\s*([\s\S]*?)```/g;
     let cleanText = normalizedContent;
     let match: RegExpExecArray | null;
 
@@ -1210,7 +1251,10 @@ export const QuantaMarkdownRenderer: React.FC<QuantaMarkdownRendererProps> = ({
     }
 
     // Ẩn khối ```action:... đang stream dở (chưa có dấu đóng ```) để giao diện mượt
-    cleanText = cleanText.replace(/```action:(support_ticket|exam_blueprint|navigate|patch_question|import_exam)[\s\S]*$/g, '');
+    cleanText = cleanText.replace(
+      /```action:(support_ticket|exam_blueprint|navigate|patch_question|import_exam|export_docx|virtual_hands|DISPLAY_METRIC_CARD|metric_card|workflow_live|WORKFLOW_STEP)[\s\S]*$/g,
+      ''
+    );
 
     return { actionElements: actions, markdownText: cleanText.trim() };
   }, [content, structuredActions, onNavigate, onSubmitTicket, onAutoGenerateExam, onPatchQuestion, onImportExam]);
@@ -1325,6 +1369,7 @@ export const QuantaMarkdownRenderer: React.FC<QuantaMarkdownRendererProps> = ({
         } else {
           flushList(`flush-list-${i}`);
           flushBlockquote(`flush-quote-${i}`);
+          flushTable(`flush-table-${i}`);
           currentCodeBlock = {
             lang: trimmed.slice(3).trim(),
             lines: [],
@@ -1342,6 +1387,7 @@ export const QuantaMarkdownRenderer: React.FC<QuantaMarkdownRendererProps> = ({
       if (trimmed.startsWith('$$') && trimmed.endsWith('$$') && trimmed.length > 2) {
         flushList(`flush-list-${i}`);
         flushBlockquote(`flush-quote-${i}`);
+        flushTable(`flush-table-${i}`);
         const math = trimmed.slice(2, -2).trim();
         try {
           blocks.push(
@@ -1358,6 +1404,7 @@ export const QuantaMarkdownRenderer: React.FC<QuantaMarkdownRendererProps> = ({
       // Xử lý Blockquote (> ...)
       if (trimmed.startsWith('>')) {
         flushList(`flush-list-${i}`);
+        flushTable(`flush-table-${i}`);
         currentBlockquote.push(trimmed.slice(1).trim());
         continue;
       } else {

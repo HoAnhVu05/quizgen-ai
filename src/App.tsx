@@ -2220,6 +2220,7 @@ const AppContent: React.FC = () => {
           currentScreen={currentScreen}
           currentUser={currentUser}
           activeQuestion={currentScreen === 'review' ? (activeReviewQuestion || (questions.length > 0 ? questions[0] : null)) : null}
+          questions={questions}
           isMaintenanceMode={systemConfig.feature_flags.ai_copilot_enabled === false && currentUser?.role !== 'admin'}
           onNavigate={(screen) => setCurrentScreen(screen)}
           onGenerateSuccess={handleGenerateSuccess}

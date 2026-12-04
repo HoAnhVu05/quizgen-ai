@@ -30,6 +30,23 @@ except Exception:
     VN_TZ = timezone(timedelta(hours=7))
 
 _SCHEMA_ENSURED = False
+_SUMMARY_LOCKS: Dict[str, asyncio.Lock] = {}
+_FOLLOWUPS_TAG_RE = re.compile(r"\s*\[\[\s*FOLLOWUPS\s*:.*?\]\]\s*", re.IGNORECASE | re.DOTALL)
+_RECOVERY_NOISE_PREFIXES = (
+    "[QUANTA_INCIDENT_RECOVERY]",
+    "🛠️ [Tự động thức giấc xử lý sự cố]",
+    "🛠️ [Bán theo dõi]",
+    "🛠️ *[Bán theo dõi]",
+)
+
+
+def _is_recovery_noise(txt: str) -> bool:
+    s = (txt or "").strip()
+    return any(s.startswith(p) for p in _RECOVERY_NOISE_PREFIXES)
+
+
+def _clean_summary_text(txt: str) -> str:
+    return _FOLLOWUPS_TAG_RE.sub("", str(txt or "")).strip()
 
 
 def _strip_accents(value: str) -> str:
@@ -77,7 +94,7 @@ def get_user_memory_dict(db: Session, effective_user_id: str) -> Dict[str, Any]:
         "pedagogical_style": mem.pedagogical_style,
         "recent_edits": mem.recent_edits or [],
         "custom_notes": mem.custom_notes or [],
-        "conversation_summary": mem.conversation_summary or "",
+        "conversation_summary": _clean_summary_text(mem.conversation_summary or ""),
         "summarized_until_count": mem.summarized_until_count or 0,
         "interaction_count": mem.interaction_count or 0,
         "updated_at": mem.updated_at.isoformat() if mem.updated_at else None,
@@ -115,8 +132,9 @@ def learn_from_interaction(
         doc_name = context.get("documentName") or context.get("document_name")
         if doc_name and isinstance(doc_name, str):
             clean_doc = re.sub(r"\.(pdf|docx?|txt)$", "", doc_name.strip(), flags=re.IGNORECASE)
+            is_export_artifact = bool(re.match(r"^(?:QuizGen_AI_DeThi|De_Thi_|QuizGen_Bundle)", clean_doc, re.IGNORECASE))
             subjects = list(mem.subject_areas or [])
-            if clean_doc and clean_doc not in subjects:
+            if clean_doc and not is_export_artifact and clean_doc not in subjects:
                 subjects.append(clean_doc)
                 mem.subject_areas = subjects[-15:]
 
@@ -182,11 +200,36 @@ def load_authoritative_recent_history(
         )
         if rows:
             ordered = list(reversed(rows))
-            return [
-                {"role": r.role or "user", "content": r.content or ""}
-                for r in ordered
-                if (r.content or "").strip()
-            ]
+            history_out: List[Dict[str, Any]] = []
+            claim_ui_re = re.compile(
+                r"(?:đang|đã|vừa)\s+(?:điều\s+khiển\s+bàn\s+tay\s+ảo|cho\s+bàn\s+tay\s+ảo|gửi\s+tin\s+nhắn|phát\s+sóng|"
+                r"duyệt\s+toàn\s+bộ|chuyển\s+(?:sang|thầy|cô)|mở\s+màn\s+hình|xuất\s+(?:file|đề)|đăng\s+bài)",
+                re.IGNORECASE,
+            )
+            for r in ordered:
+                txt = str(r.content or "").strip()
+                if not txt:
+                    continue
+                role_val = r.role or "user"
+                if role_val == "assistant":
+                    acts = r.actions if isinstance(r.actions, list) else []
+                    if acts:
+                        act_tags: List[str] = []
+                        for a in acts[:6]:
+                            if not isinstance(a, dict):
+                                continue
+                            ad = a.get("data") if isinstance(a.get("data"), dict) else {}
+                            vh = ad.get("actionType") or a.get("type") or "action"
+                            tgt = (ad.get("payload") or {}).get("targetName") or ad.get("targetName") or ""
+                            act_tags.append(f"{vh}({tgt})" if tgt else str(vh))
+                        if len(acts) > 6:
+                            act_tags.append(f"+{len(acts) - 6} hành động")
+                        if act_tags:
+                            txt += f"\n[Hệ thống đã phát {len(acts)} hành động: {', '.join(act_tags)}]"
+                    elif claim_ui_re.search(txt):
+                        txt += "\n[Lưu ý hệ thống: Lượt trên có 0 lệnh Bàn tay ảo / action được thực thi]"
+                history_out.append({"role": role_val, "content": txt})
+            return history_out
     except Exception:
         pass
     return list(fallback_history or [])[-limit:]
@@ -212,7 +255,7 @@ def search_chat_history_tool(user_id: str, query: str = "", limit: int = 8) -> D
         matched: List[Dict[str, Any]] = []
         for r in rows:
             text_val = str(r.content or "")
-            if text_val.startswith("[QUANTA_INCIDENT_RECOVERY]"):
+            if _is_recovery_noise(text_val):
                 continue
             hay = _strip_accents(text_val)
             if q_norm:
@@ -386,80 +429,93 @@ def _fallback_condense_summary(prev_summary: str, chunk_rows: List[CopilotChatMe
     for row in chunk_rows[-10:]:
         role_lbl = "GV" if row.role == "user" else "Quanta"
         txt = re.sub(r"\s+", " ", str(row.content or "")).strip()
-        if not txt or txt.startswith("[QUANTA_INCIDENT_RECOVERY]"):
+        if not txt or _is_recovery_noise(txt):
             continue
+        txt = _clean_summary_text(txt)
         snippets.append(f"- {role_lbl}: {txt[:160]}")
     combined = "\n".join(snippets)
-    return combined[-1200:]
+    return _clean_summary_text(combined)[-1200:]
 
 
 async def update_rolling_conversation_summary(user_id: str, generator: Any = None) -> None:
     """
     Lớp 1: Tóm tắt cuốn chiếu không chặn luồng chính khi lịch sử hội thoại vượt quá 12 tin nhắn.
     """
-    db = SessionLocal()
-    try:
-        total = (
-            db.query(CopilotChatMessageDB)
-            .filter(CopilotChatMessageDB.user_id == user_id)
-            .count()
-        )
-        if total <= 12:
-            return
+    lock = _SUMMARY_LOCKS.setdefault(user_id, asyncio.Lock())
+    async with lock:
+        db = SessionLocal()
+        try:
+            total = (
+                db.query(CopilotChatMessageDB)
+                .filter(CopilotChatMessageDB.user_id == user_id)
+                .count()
+            )
+            if total <= 12:
+                return
 
-        mem = _get_or_create_memory(db, user_id)
-        already = int(mem.summarized_until_count or 0)
-        target_end = total - 10
-        if target_end - already < 10:
-            return
+            mem = _get_or_create_memory(db, user_id)
+            already = int(mem.summarized_until_count or 0)
+            target_end = total - 10
+            if target_end - already < 10:
+                return
 
-        rows = (
-            db.query(CopilotChatMessageDB)
-            .filter(CopilotChatMessageDB.user_id == user_id)
-            .order_by(CopilotChatMessageDB.created_at.asc())
-            .offset(already)
-            .limit(target_end - already)
-            .all()
-        )
-        if not rows:
-            return
+            rows = (
+                db.query(CopilotChatMessageDB)
+                .filter(CopilotChatMessageDB.user_id == user_id)
+                .order_by(CopilotChatMessageDB.created_at.asc())
+                .offset(already)
+                .limit(target_end - already)
+                .all()
+            )
+            if not rows:
+                return
 
-        prev_summary = (mem.conversation_summary or "").strip()
-        new_summary = ""
+            prev_summary = _clean_summary_text(mem.conversation_summary or "")
+            new_summary = ""
 
-        if generator and getattr(generator, "model", None):
-            transcript_lines = []
-            for r in rows:
-                txt = re.sub(r"\s+", " ", str(r.content or "")).strip()
-                if not txt or txt.startswith("[QUANTA_INCIDENT_RECOVERY]"):
-                    continue
-                who = "Giảng viên" if r.role == "user" else "Quanta"
-                transcript_lines.append(f"{who} [{r.screen or ''}]: {txt[:280]}")
-            if transcript_lines:
-                prompt = (
-                    "Hãy tóm tắt ngắn gọn (tối đa 8 gạch đầu dòng tiếng Việt, <= 1000 ký tự) "
-                    "những thông tin cốt lõi cần nhớ dài hạn từ mạch hội thoại dưới đây "
-                    "(giáo trình, đề thi, nhóm Q-Group, đồng nghiệp, quyết định đã chốt, việc đang dở).\n\n"
-                    f"TÓM TẮT CŨ:\n{prev_summary or '(Chưa có)'}\n\n"
-                    "DIỄN BIẾN MỚI CẦN GỘP:\n" + "\n".join(transcript_lines)
-                )
-                try:
-                    resp = await asyncio.to_thread(generator.model.generate_content, prompt)
-                    cand = (getattr(resp, "text", "") or "").strip()
-                    if cand:
-                        new_summary = cand[:1400]
-                except Exception:
-                    new_summary = ""
+            if generator and (getattr(generator, "api_keys", None) or getattr(generator, "model", None)):
+                transcript_lines = []
+                for r in rows:
+                    txt = _clean_summary_text(re.sub(r"\s+", " ", str(r.content or "")).strip())
+                    if not txt or _is_recovery_noise(txt):
+                        continue
+                    who = "Giảng viên" if r.role == "user" else "Quanta"
+                    transcript_lines.append(f"{who} [{r.screen or ''}]: {txt[:280]}")
+                if transcript_lines:
+                    prompt = (
+                        "Hãy tóm tắt ngắn gọn (tối đa 8 gạch đầu dòng tiếng Việt, <= 1000 ký tự, KHÔNG chèn thẻ [[FOLLOWUPS]]) "
+                        "những thông tin cốt lõi cần nhớ dài hạn từ mạch hội thoại dưới đây "
+                        "(giáo trình, đề thi, nhóm Q-Group, đồng nghiệp, quyết định đã chốt, việc đang dở).\n\n"
+                        f"TÓM TẮT CŨ:\n{prev_summary or '(Chưa có)'}\n\n"
+                        "DIỄN BIẾN MỚI CẦN GỘP:\n" + "\n".join(transcript_lines)
+                    )
+                    try:
+                        import google.generativeai as genai
 
-        if not new_summary:
-            new_summary = _fallback_condense_summary(prev_summary, rows)
+                        def _run_clean_summary():
+                            active_key = generator._get_active_key() if hasattr(generator, "_get_active_key") else None
+                            if active_key:
+                                genai.configure(api_key=active_key)
+                            cand_model = getattr(generator, "model_name", "gemini-2.5-flash") or "gemini-2.5-flash"
+                            clean_m = genai.GenerativeModel(cand_model)
+                            return clean_m.generate_content(prompt, request_options={"timeout": 20.0, "retry": None})
 
-        mem.conversation_summary = new_summary
-        mem.summarized_until_count = target_end
-        mem.updated_at = datetime.utcnow()
-        db.commit()
-    except Exception as exc:
-        db.rollback()
-        print(f"[COPILOT-MEMORY] Rolling summary warning: {exc}")
-    finally:
-        db.close()
+                        resp = await asyncio.to_thread(_run_clean_summary)
+                        cand = _clean_summary_text(getattr(resp, "text", "") or "")
+                        if cand:
+                            new_summary = cand[:1400]
+                    except Exception:
+                        new_summary = ""
+
+            if not new_summary:
+                new_summary = _fallback_condense_summary(prev_summary, rows)
+
+            mem.conversation_summary = _clean_summary_text(new_summary)[:1400]
+            mem.summarized_until_count = target_end
+            mem.updated_at = datetime.utcnow()
+            db.commit()
+        except Exception as exc:
+            db.rollback()
+            print(f"[COPILOT-MEMORY] Rolling summary warning: {exc}")
+        finally:
+            db.close()

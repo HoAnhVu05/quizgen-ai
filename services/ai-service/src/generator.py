@@ -185,7 +185,8 @@ class QuestionGenerator:
                 try:
                     m = genai.GenerativeModel(cand, system_instruction=system_instruction) if system_instruction else genai.GenerativeModel(cand)
                     res = m.generate_content(**kwargs)
-                    self.model = m
+                    if not system_instruction:
+                        self.model = m
                     self.model_name = cand
                     usage = getattr(res, "usage_metadata", None)
                     if usage is not None:
@@ -223,7 +224,8 @@ class QuestionGenerator:
                 try:
                     m = genai.GenerativeModel(cand, system_instruction=system_instruction) if system_instruction else genai.GenerativeModel(cand)
                     res_stream = m.generate_content(stream=True, **kwargs)
-                    self.model = m
+                    if not system_instruction:
+                        self.model = m
                     self.model_name = cand
                     last_usage = None
                     for chunk in res_stream:
@@ -2306,9 +2308,16 @@ NGỮ CẢNH LÀM VIỆC HIỆN TẠI:
         recent_edits = mem.get("recent_edits") or []
         interactions = mem.get("interaction_count") or 0
 
+        clean_title = re.sub(r"\.+$", "", str(user_title or "").strip())
+        clean_uname = re.sub(r"^(ThS|TS|GS|PGS)\.{2,}\s*", r"\1. ", str(user_name or "").strip(), flags=re.IGNORECASE)
+        if clean_title and not re.match(rf"^{re.escape(clean_title)}\.?(?:\s+|$)", clean_uname, re.IGNORECASE):
+            display_lecturer = f"{clean_title}. {clean_uname}".strip()
+        else:
+            display_lecturer = clean_uname
+
         system_instruction += f"""
 HỒ SƠ HỌC THUẬT GHI NHỚ ĐỘNG (DYNAMIC ACADEMIC MEMORY - {interactions} lượt tương tác):
-- Giảng viên phụ trách: {(user_title + ' ' + user_name).strip()}
+- Giảng viên phụ trách: {display_lecturer}
 - Các bộ môn / giáo trình đã làm việc gần đây: {', '.join(subjects) if subjects else 'Đang tự động cập nhật theo phiên làm việc'}
 """
         if bloom_pref:

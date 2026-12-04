@@ -189,6 +189,7 @@ def get_user_friend_and_group_requests(
             "senderName": str(r.get("senderName") or sender.split("@")[0]).strip(),
             "senderTitle": str(r.get("senderTitle") or "").strip(),
             "targetEmail": recipient,
+            "targetName": str(r.get("targetName") or r.get("recipientName") or (recipient.split("@")[0] if recipient else "")).strip(),
             "status": status,
             "requestedAt": r.get("requestedAt") or "",
         }
@@ -700,15 +701,15 @@ def build_proactive_ui_context(
         if ent["friends"]:
             fr_lines = [
                 f"  * {f['name']} (email: {f['email']}, targetId: {f['id']})"
-                for f in ent["friends"][:15]
+                for f in ent["friends"][:25]
             ]
-            sections.append("DANH SÁCH BẠN BÈ Q-GROUP ĐANG KẾT NỐI:\n" + "\n".join(fr_lines))
+            sections.append(f"DANH SÁCH BẠN BÈ Q-GROUP ĐANG KẾT NỐI (tổng {len(ent['friends'])} bạn bè):\n" + "\n".join(fr_lines))
         if ent["channels"]:
             ch_lines = [
                 f"  * {c['name']} (targetId: {c['id']}, {'Trưởng nhóm' if c['isOwner'] else 'Thành viên'})"
-                for c in ent["channels"][:10]
+                for c in ent["channels"][:20]
             ]
-            sections.append("DANH SÁCH NHÓM CHUYÊN MÔN Q-GROUP:\n" + "\n".join(ch_lines))
+            sections.append(f"DANH SÁCH NHÓM CHUYÊN MÔN Q-GROUP (tổng {len(ent['channels'])} nhóm):\n" + "\n".join(ch_lines))
         reqs = get_user_friend_and_group_requests(user_email, direction="incoming", include_processed=False)
         if reqs["incomingFriendRequests"]:
             fr_req_lines = [
@@ -965,6 +966,17 @@ def validate_virtual_hands_call(
                     ),
                 }
 
+    if action_type == "broadcast_qgroup_message":
+        msg_text = str(payload.get("message") or payload.get("text") or payload.get("content") or "").strip()
+        if not msg_text:
+            return {
+                "error": "MISSING_MESSAGE_CONTENT",
+                "hint": "Thiếu nội dung tin nhắn (`payload.message`). Hãy điền rõ nội dung tin nhắn hoặc hỏi lại Thầy.",
+            }
+        scope = str(payload.get("scope") or "all").strip().lower()
+        if scope not in ("all", "all_friends", "all_groups"):
+            payload["scope"] = "all"
+
     if action_type == "send_qgroup_message":
         msg_text = str(payload.get("message") or payload.get("text") or payload.get("content") or "").strip()
         if not msg_text:
@@ -973,10 +985,10 @@ def validate_virtual_hands_call(
                 "hint": "Thiếu nội dung tin nhắn (`payload.message` hoặc `payload.text`). Hãy điền rõ nội dung tin nhắn hoặc hỏi lại Thầy.",
             }
         raw_target_check = str(payload.get("targetName") or target_name or "").strip().lower()
-        if not payload.get("targetId") and re.search(r"(?:tất\s*cả|toàn\s*bộ|mọi\s*nhóm|các\s*nhóm)", raw_target_check):
+        if not payload.get("targetId") and not payload.get("scope") and re.search(r"(?:tất\s*cả|toàn\s*bộ|mọi\s*nhóm|các\s*nhóm|mọi\s*người)", raw_target_check):
             return {
                 "error": "BATCH_SPLIT_REQUIRED",
-                "hint": "KHÔNG gộp 'toàn bộ nhóm' vào 1 lệnh! Hãy gọi riêng TỪNG lệnh `execute_virtual_hands(actionType='send_qgroup_message')` với `targetId` và `targetName` của TỪNG nhóm trong DANH SÁCH NHÓM CHUYÊN MÔN Q-GROUP.",
+                "hint": "Để nhắn cho toàn bộ bạn bè/nhóm, hãy gọi `execute_virtual_hands(actionType='broadcast_qgroup_message', targetScreen='qgroup', payload={'scope': 'all', 'message': '...'})` hoặc tách riêng từng `targetId`!",
             }
 
     if action_type == "send_friend_request":
@@ -1016,12 +1028,14 @@ def validate_virtual_hands_call(
             # 2. Kiểm tra đã gửi / đang có lời mời chờ chưa
             reqs_info = get_user_friend_and_group_requests(user_email, direction="all", include_processed=False)
             for out_r in reqs_info.get("outgoingFriendRequests") or []:
-                if (req_email and out_r["recipientEmail"].lower() == req_email) or (
-                    req_name and _strip_accents(req_name) in _strip_accents(out_r["recipientName"])
+                out_email = str(out_r.get("targetEmail") or out_r.get("recipientEmail") or "").strip().lower()
+                out_name = str(out_r.get("targetName") or out_r.get("recipientName") or out_email).strip()
+                if (req_email and out_email == req_email) or (
+                    req_name and out_name and _strip_accents(req_name) in _strip_accents(out_name)
                 ):
                     return {
                         "error": "FRIEND_REQUEST_ALREADY_SENT",
-                        "hint": f"Bạn đã gửi lời mời kết bạn tới {out_r['recipientName']} ({out_r['recipientEmail']}) trước đó rồi và đang chờ họ đồng ý.",
+                        "hint": f"Bạn đã gửi lời mời kết bạn tới {out_name} ({out_email}) trước đó rồi và đang chờ họ đồng ý.",
                     }
             for in_r in reqs_info.get("incomingFriendRequests") or []:
                 if req_email and in_r["senderEmail"].lower() == req_email:
@@ -1146,10 +1160,10 @@ def validate_virtual_hands_call(
 
     if action_type == "manage_question_bank":
         b_act = str(payload.get("bankAction") or "view").strip().lower()
-        if b_act not in ("view", "export", "delete", "filter"):
+        if b_act not in ("view", "export", "delete", "filter", "reshuffle"):
             return {
                 "error": "INVALID_BANK_ACTION",
-                "hint": "`payload.bankAction` phải là một trong: 'view', 'export', 'delete', 'filter'.",
+                "hint": "`payload.bankAction` phải là một trong: 'view', 'export', 'delete', 'filter', 'reshuffle'.",
             }
         ex_id = str(payload.get("examId") or "").strip()
         ex_title = str(payload.get("examTitle") or target_name or "").strip()

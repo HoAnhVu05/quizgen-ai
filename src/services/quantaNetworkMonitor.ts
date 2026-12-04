@@ -6,15 +6,17 @@
  */
 
 import apiClient from './apiClient';
-import { quantaRecoveryBus } from './quantaRecoveryBus';
+import { IncidentSource, quantaRecoveryBus } from './quantaRecoveryBus';
 
 export interface SmartWaitOptions {
   /** 0 = chạy không giới hạn tổng thời gian miễn DOM/API vẫn đang tiến triển */
   timeoutMs?: number;
+  maxHardTimeoutMs?: number;
   slowThresholdMs?: number;
   /** Ngưỡng coi là treo thực sự khi không có request đang chạy và DOM không thay đổi */
   stallTimeoutMs?: number;
   abortOnIncident?: boolean;
+  abortIncidentSources?: IncidentSource[];
   label?: string;
   onStatus?: (message: string, kind: 'waiting' | 'slow' | 'offline') => void;
 }
@@ -30,9 +32,16 @@ export class QuantaNetworkMonitor {
     const rawTimeout = options.timeoutMs;
     const isUncapped = rawTimeout === 0;
     const timeoutMs = isUncapped ? 0 : (rawTimeout ?? 8000);
+    const maxHardTimeoutMs = options.maxHardTimeoutMs ?? 180000;
     const stallTimeoutMs = options.stallTimeoutMs ?? (isUncapped ? 90000 : timeoutMs);
     const slowThresholdMs = options.slowThresholdMs ?? 2000;
     const abortOnIncident = options.abortOnIncident ?? isUncapped;
+    const allowedIncidentSources: IncidentSource[] = options.abortIncidentSources ?? [
+      'textbook_upload',
+      'exam_generation',
+      'virtual_hands',
+      'wait_for',
+    ];
     const label = options.label || 'phần tử giao diện';
 
     const immediate = resolver();
@@ -76,7 +85,7 @@ export class QuantaNetworkMonitor {
       if (abortOnIncident) {
         unsubIncident = quantaRecoveryBus.subscribeIncident((inc) => {
           if (settled) return;
-          if (inc.source === 'textbook_upload' || inc.source === 'exam_generation' || inc.source === 'api_error') {
+          if (allowedIncidentSources.includes(inc.source)) {
             finish(null, `Phát hiện lỗi hệ thống khi đang chờ ${label}: ${inc.errorMessage}`, true);
           }
         });
@@ -116,12 +125,14 @@ export class QuantaNetworkMonitor {
           return;
         }
 
-        if (isUncapped && idleElapsed >= stallTimeoutMs) {
+        if (isUncapped && (idleElapsed >= stallTimeoutMs || elapsed >= maxHardTimeoutMs)) {
           finish(
             null,
-            `Quá trình xử lý "${label}" có dấu hiệu đứng hình (không có phản hồi mới sau ${Math.round(
-              stallTimeoutMs / 1000
-            )}s).`
+            elapsed >= maxHardTimeoutMs
+              ? `Tác vụ chờ "${label}" vượt quá giới hạn an toàn ${Math.round(maxHardTimeoutMs / 1000)}s.`
+              : `Quá trình xử lý "${label}" có dấu hiệu đứng hình (không có phản hồi mới sau ${Math.round(
+                  stallTimeoutMs / 1000
+                )}s).`
           );
           return;
         }
@@ -151,9 +162,22 @@ export class QuantaNetworkMonitor {
         }
       };
 
+      const isQuantaOverlayMutation = (target: Node | null): boolean => {
+        const el = target instanceof HTMLElement ? target : target?.parentElement;
+        if (!el) return false;
+        return Boolean(
+          el.closest(
+            '[data-quanta-copilot-panel="true"], .quanta-hud-banner, [data-quanta-spotlight-ring="true"], [data-quanta-spotlight-pill="true"]'
+          )
+        );
+      };
+
       observer =
         typeof MutationObserver !== 'undefined' && typeof document !== 'undefined' && document.body
-          ? new MutationObserver(() => checkNow(true))
+          ? new MutationObserver((mutations) => {
+              const hasRelevant = mutations.some((m) => !isQuantaOverlayMutation(m.target));
+              checkNow(hasRelevant);
+            })
           : undefined;
 
       if (observer && document.body) {

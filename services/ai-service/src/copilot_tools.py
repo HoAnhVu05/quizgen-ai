@@ -99,7 +99,7 @@ def _arr(item: Schema, desc: str = "") -> Schema:
 
 
 def get_copilot_tool_declarations() -> genai.protos.Tool:
-    """Trả về genai.protos.Tool chứa toàn bộ 24 công cụ (17 Read + 7 Action) cho Quanta Agentic ReAct loop."""
+    """Trả về genai.protos.Tool chứa toàn bộ 28 công cụ (22 Read + 6 Action) cho Quanta Agentic ReAct loop."""
     question_item_schema = _obj(
         {
             "question": _s("Nội dung câu hỏi trắc nghiệm (dùng LaTeX $...$ nếu có công thức)"),
@@ -258,14 +258,23 @@ def get_copilot_tool_declarations() -> genai.protos.Tool:
         ),
         FuncDecl(
             name="export_questions_docx",
-            description="Điều khiển công cụ khảo thí chính quy của hệ thống để xuất bản bộ câu hỏi ra file Word (.docx), PDF (.pdf) hoặc gói khảo thí (.zip) chuẩn định dạng thi cử kèm bảng đáp án và phiếu OMR.",
+            description=(
+                "Điều khiển công cụ khảo thí chính quy của hệ thống để xuất bản bộ câu hỏi ra file Word (.docx), PDF (.pdf) hoặc gói khảo thí (.zip/bundle). "
+                "Đặt useWorkspace=true nếu muốn xuất toàn bộ bộ câu hỏi thật đang mở trên Bước 3/4 của giảng viên (KHÔNG tự bịa 1-2 câu hỏi mẫu)."
+            ),
             parameters=_obj(
                 {
                     "title": _s("Tiêu đề đề thi"),
-                    "questions": _arr(question_item_schema, "Danh sách câu hỏi cần xuất"),
+                    "questions": _arr(question_item_schema, "Danh sách câu hỏi cần xuất (tùy chọn nếu đặt useWorkspace=true hoặc truyền examId)"),
                     "format": _s("Định dạng xuất: 'docx' (Word - mặc định), 'pdf', hoặc 'bundle'/'zip'"),
+                    "useWorkspace": _b("Đặt true để tự động lấy toàn bộ bộ câu hỏi thật đang mở ở Bước 3/4 của giảng viên"),
+                    "examId": _s("ID đề thi đã lưu trong Ngân hàng đề nếu muốn xuất trực tiếp đề đó (tùy chọn)"),
+                    "subject": _s("Tên môn học / học phần in trên đề (tùy chọn)"),
+                    "duration": _i("Thời gian làm bài tính bằng phút (tùy chọn, mặc định 60)"),
+                    "exam_code": _s("Mã đề thi (tùy chọn, mặc định '101')"),
+                    "include_explanation": _b("Có kèm lời giải chi tiết hay không"),
                 },
-                required=["title", "questions"],
+                required=["title"],
             ),
         ),
         FuncDecl(
@@ -456,7 +465,8 @@ def get_copilot_tool_declarations() -> genai.protos.Tool:
                     "intentSummary": _s("Tóm tắt hành động hiển thị cho người dùng (vd: 'Nhắn tin cho Hiệu Hồ', 'Chấp nhận lời mời kết bạn', 'Duyệt câu hỏi ở Review')"),
                     "actionType": _s(
                         "Loại hành vi: 'exam_generation', 'review_workspace_action', 'manage_question_bank', "
-                        "'open_document_preview', 'delete_document', 'send_qgroup_message', 'send_friend_request', 'respond_friend_request', "
+                        "'open_document_preview', 'delete_document', 'send_qgroup_message', 'broadcast_qgroup_message', "
+                        "'send_friend_request', 'respond_friend_request', "
                         "'create_qgroup', 'unfriend', 'leave_group', 'call_huddle', 'post_forum', 'edit_post', 'delete_post', "
                         "'like_comment_post', 'share_post', 'open_profile', 'open_pricing', 'open_billing', 'open_support_tab', 'toggle_particles', "
                         "'navigate', 'click', 'type', 'set_value', 'select_item', 'wait_for'"
@@ -469,9 +479,11 @@ def get_copilot_tool_declarations() -> genai.protos.Tool:
                         "itemId": _s("ID dữ liệu bản thể (data-doc-id / data-exam-id / data-group-id / data-post-id / data-question-id) cho `select_item`"),
                         "waitScreen": _s("Mã màn hình cần đợi xuất hiện cho `wait_for` (vd: 'review' sau khi bấm Sinh đề)"),
                         "waitZone": _s("Mã zone cần đợi mở cho `wait_for` (vd: 'textbook.inspect_modal')"),
+                        "selector": _s("CSS selector cụ thể cần đợi xuất hiện cho `wait_for` (tùy chọn)"),
                         "timeoutMs": _i("Thời gian chờ tối đa (ms) cho `wait_for`. Mặc định 0 (chạy thông minh không giới hạn thời gian miễn hệ thống/mạng vẫn đang xử lý, và tự thức dậy ngay nếu có lỗi hoặc bị treo)"),
                         "text": _s("Nội dung văn bản cần điền"),
-                        "message": _s("Nội dung tin nhắn Q-Group (cho send_qgroup_message) hoặc lời nhắn làm quen (cho send_friend_request)"),
+                        "message": _s("Nội dung tin nhắn Q-Group (cho send_qgroup_message / broadcast_qgroup_message) hoặc lời nhắn làm quen (cho send_friend_request)"),
+                        "scope": _s("Phạm vi phát sóng cho broadcast_qgroup_message: 'all' (tất cả bạn bè & nhóm), 'all_friends' (toàn bộ bạn bè), hoặc 'all_groups' (toàn bộ nhóm Q-Group)"),
                         "targetId": _s("ID phòng Q-Group hoặc ID đối tượng (lấy từ danh sách thực tế nếu có)"),
                         "targetEmail": _s("Email đối tác Q-Group hoặc người nhận lời mời kết bạn"),
                         "targetName": _s("Tên người dùng / bạn bè / nhóm nhận tin (cho unfriend, call_huddle, send_qgroup_message, send_friend_request)"),
@@ -487,7 +499,7 @@ def get_copilot_tool_declarations() -> genai.protos.Tool:
                         "documentId": _s("ID giáo trình trong thư viện (lấy từ list_documents cho open_document_preview, delete_document)"),
                         "documentName": _s("Tên giáo trình trong thư viện (cho open_document_preview, delete_document)"),
                         "pageNumber": _i("Số trang muốn mở tới khi xem trước giáo trình (cho open_document_preview)"),
-                        "bankAction": _s("Thao tác trong Ngân hàng đề cho manage_question_bank: 'view', 'export', 'delete', hoặc 'filter'"),
+                        "bankAction": _s("Thao tác trong Ngân hàng đề cho manage_question_bank: 'view', 'export', 'delete', 'filter', hoặc 'reshuffle'"),
                         "examId": _s("ID đề thi đã lưu (lấy từ list_saved_exams/inspect_saved_exam cho manage_question_bank)"),
                         "examTitle": _s("Tiêu đề đề thi mục tiêu (cho manage_question_bank)"),
                         "format": _s("Định dạng xuất khi bankAction='export': 'docx', 'pdf', hoặc 'bundle'"),
@@ -510,6 +522,8 @@ def get_copilot_tool_declarations() -> genai.protos.Tool:
                         "bookName": _s("Tên giáo trình (nếu exam_generation)"),
                         "questionCount": _i("Số lượng câu hỏi (nếu exam_generation)"),
                         "chapterTitle": _s("Tên chương / phạm vi (nếu exam_generation)"),
+                        "bloomRatio": _s("Chuỗi hoặc JSON tỉ lệ Bloom (nếu exam_generation)"),
+                        "pedagogicalPrompt": _s("Chỉ dẫn sư phạm tùy chỉnh (nếu exam_generation)"),
                     }),
                 },
                 required=["targetScreen", "intentSummary", "actionType"],

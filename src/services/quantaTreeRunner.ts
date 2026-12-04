@@ -39,6 +39,7 @@ export interface TreeExecOptions {
   targetPostId?: string;
   targetPostTitle?: string;
   targetGroupId?: string;
+  targetPartnerEmail?: string;
   targetGroupName?: string;
   currentScreen?: string;
   onStatus?: (message: string, kind: 'waiting' | 'slow' | 'offline') => void;
@@ -118,6 +119,14 @@ export class QuantaTreeRunner {
       sidebar.querySelectorAll<HTMLElement>('[data-conversation-item="true"]')
     ).filter((el) => QuantaDOMOperator.isVisible(el));
 
+    if (opts.targetPartnerEmail) {
+      const wantedEmail = opts.targetPartnerEmail.trim().toLowerCase();
+      const byEmail = items.find(
+        (el) => (el.getAttribute('data-partner-email') || '').trim().toLowerCase() === wantedEmail
+      );
+      if (byEmail) return byEmail;
+    }
+
     if (!opts.targetGroupName) return null;
     const query = opts.targetGroupName.trim();
 
@@ -153,8 +162,14 @@ export class QuantaTreeRunner {
     const leafStep = chain[chain.length - 1];
     const isLeafModal = leafStep.id.endsWith('_modal') || leafStep.id.endsWith('.modal');
     if (isLeafModal && leafStep.def.openCheckSelector) {
-      const openModalCheck = document.querySelector<HTMLElement>(leafStep.def.openCheckSelector);
-      if (openModalCheck && QuantaDOMOperator.isVisible(openModalCheck)) {
+      const { element: openModalCheck } = await QuantaNetworkMonitor.waitForCondition(
+        () => {
+          const el = document.querySelector<HTMLElement>(leafStep.def.openCheckSelector);
+          return el && QuantaDOMOperator.isVisible(el) ? el : null;
+        },
+        { timeoutMs: 250, label: leafStep.def.label }
+      );
+      if (openModalCheck) {
         const modalContainer = leafStep.def.containerSelector
           ? document.querySelector<HTMLElement>(leafStep.def.containerSelector)
           : openModalCheck;
@@ -206,31 +221,83 @@ export class QuantaTreeRunner {
 
       if (step.id === 'qgroup.chat_header') {
         const targetTitle = opts.targetGroupName || '';
+        const chatHdrEl = document.querySelector<HTMLElement>('[data-testid="qgroup-chat-header"]');
+        const headerGroupId = (chatHdrEl?.getAttribute('data-group-id') || '').trim();
+        const headerPartnerEmail = (chatHdrEl?.getAttribute('data-partner-email') || '').trim().toLowerCase();
         const headerTitleEl = document.querySelector<HTMLElement>('[data-testid="chat-header-title"], h3.text-sm');
-        const alreadyInTarget = Boolean(
-          headerTitleEl &&
-            QuantaDOMOperator.isVisible(headerTitleEl) &&
-            (!targetTitle ||
-              QuantaDOMOperator.matchTokenSet(targetTitle, headerTitleEl.innerText || '').matched)
-        );
+
+        let alreadyInTarget = false;
+        if (chatHdrEl && QuantaDOMOperator.isVisible(chatHdrEl)) {
+          if (opts.targetGroupId) {
+            alreadyInTarget = headerGroupId === opts.targetGroupId;
+          } else if (opts.targetPartnerEmail) {
+            alreadyInTarget = headerPartnerEmail === opts.targetPartnerEmail.trim().toLowerCase();
+          } else if (targetTitle && headerTitleEl && QuantaDOMOperator.isVisible(headerTitleEl)) {
+            alreadyInTarget = QuantaDOMOperator.matchTokenSet(targetTitle, headerTitleEl.innerText || '').matched;
+          } else if (!targetTitle && headerTitleEl && QuantaDOMOperator.isVisible(headerTitleEl)) {
+            alreadyInTarget = true;
+          }
+        }
+
         if (!alreadyInTarget) {
+          // Chuẩn bị sidebar Q-Group (mở lại sidebar trên mobile, về tab Tất cả, xóa tìm kiếm cũ, mở danh sách thu gọn nếu cần)
+          const mobileBack = document.querySelector<HTMLElement>('[data-testid="qgroup-header-mobile-back-btn"]');
+          const sidebarEl = document.querySelector<HTMLElement>('[data-testid="qgroup-sidebar"]');
+          if ((!sidebarEl || !QuantaDOMOperator.isVisible(sidebarEl)) && mobileBack && QuantaDOMOperator.isVisible(mobileBack)) {
+            await QuantaDOMOperator.click(mobileBack, { highlightFirst: false });
+            await new Promise((r) => setTimeout(r, 120));
+          }
+          const filterAllBtn = document.querySelector<HTMLElement>('[data-testid="qgroup-filter-all-btn"]');
+          if (filterAllBtn && QuantaDOMOperator.isVisible(filterAllBtn)) {
+            await QuantaDOMOperator.click(filterAllBtn, { highlightFirst: false });
+          }
+          const qSearchInput = document.querySelector<HTMLInputElement>('[data-testid="qgroup-search-input"]');
+          if (qSearchInput && qSearchInput.value.trim()) {
+            await QuantaDOMOperator.humanType(qSearchInput, '', { mode: 'replace', delayPerCharMs: 0 });
+          }
+
+          let immediateMatch = this.findQGroupConversationItem(opts);
+          if (!immediateMatch) {
+            for (const toggleId of ['qgroup-sidebar-toggle-channels-btn', 'qgroup-sidebar-toggle-dms-btn']) {
+              const toggleBtn = document.querySelector<HTMLElement>(`[data-testid="${toggleId}"]`);
+              const countAttr = toggleBtn?.getAttribute('aria-expanded');
+              if (toggleBtn && QuantaDOMOperator.isVisible(toggleBtn) && countAttr === 'false') {
+                await QuantaDOMOperator.click(toggleBtn, { highlightFirst: false });
+              }
+            }
+          }
+
           const { element: rowEl, reason } = await QuantaNetworkMonitor.waitForCondition(
-            () => this.findQGroupConversationItem(opts),
-            { timeoutMs: 8000, label: targetTitle || 'hội thoại Q-Group', onStatus: opts.onStatus }
+            () => immediateMatch || this.findQGroupConversationItem(opts),
+            { timeoutMs: 8000, label: targetTitle || opts.targetPartnerEmail || 'hội thoại Q-Group', onStatus: opts.onStatus }
           );
           if (!rowEl) {
-            return { ok: false, error: reason || `Không tìm thấy hội thoại "${targetTitle}" trong Q-Group.` };
+            return {
+              ok: false,
+              error: reason || `Không tìm thấy hội thoại "${targetTitle || opts.targetPartnerEmail || opts.targetGroupId}" trong Q-Group.`,
+            };
           }
-          await QuantaDOMOperator.click(rowEl);
+          const clickedGroupId = (rowEl.getAttribute('data-group-id') || opts.targetGroupId || '').trim();
+          const clickedEmail = (rowEl.getAttribute('data-partner-email') || opts.targetPartnerEmail || '').trim().toLowerCase();
+          await QuantaDOMOperator.click(rowEl, { label: targetTitle || clickedEmail || 'Mở hội thoại' });
+
           const { element: hdr, reason: hdrReason } = await QuantaNetworkMonitor.waitForCondition(
             () => {
-              const el = document.querySelector<HTMLElement>('[data-testid="chat-header-menu"]');
-              return el && QuantaDOMOperator.isVisible(el) ? el : null;
+              const hdrBox = document.querySelector<HTMLElement>('[data-testid="qgroup-chat-header"]');
+              const menuEl = document.querySelector<HTMLElement>('[data-testid="chat-header-menu"]');
+              if (!hdrBox || !QuantaDOMOperator.isVisible(hdrBox) || !menuEl || !QuantaDOMOperator.isVisible(menuEl)) {
+                return null;
+              }
+              const curId = (hdrBox.getAttribute('data-group-id') || '').trim();
+              const curEmail = (hdrBox.getAttribute('data-partner-email') || '').trim().toLowerCase();
+              if (clickedGroupId && curId && curId !== clickedGroupId) return null;
+              if (clickedEmail && curEmail && curEmail !== clickedEmail) return null;
+              return menuEl;
             },
-            { timeoutMs: 5000, label: 'thanh tiêu đề chat', onStatus: opts.onStatus }
+            { timeoutMs: 5000, label: 'thanh tiêu đề chat đúng người nhận', onStatus: opts.onStatus }
           );
           if (!hdr) {
-            return { ok: false, error: hdrReason || 'Chưa tải được thanh tiêu đề hội thoại Q-Group.' };
+            return { ok: false, error: hdrReason || 'Chưa tải được thanh tiêu đề hội thoại Q-Group mục tiêu.' };
           }
         }
         continue;
@@ -345,7 +412,13 @@ export class QuantaTreeRunner {
     }
 
     if (QuantaDOMOperator.isElementDisabled(element)) {
-      return { ok: false, error: `Nút "${def.label}" hiện đang bị khóa (disabled), chưa thể bấm.` };
+      await QuantaNetworkMonitor.waitForCondition(
+        () => (!QuantaDOMOperator.isElementDisabled(element) ? element : null),
+        { timeoutMs: 900, label: `${def.label} (mở khóa)` }
+      );
+      if (QuantaDOMOperator.isElementDisabled(element)) {
+        return { ok: false, error: `Nút "${def.label}" hiện đang bị khóa (disabled), chưa thể bấm.` };
+      }
     }
 
     const clicked = await QuantaDOMOperator.click(element, { label: def.label });

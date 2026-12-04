@@ -139,13 +139,33 @@ export const QuantaWorkflowStepCard: React.FC<{ data: WorkflowLiveStepPayload | 
     steps = []
   } = payload;
 
-  const progressPercent = Math.min(100, Math.round((currentStepIndex / Math.max(1, totalSteps)) * 100));
+  const doneCount = Array.isArray(steps) ? steps.filter((s) => s.status === 'done').length : 0;
+  const effectiveTotal = Math.max(1, Array.isArray(steps) && steps.length > 0 ? steps.length : totalSteps);
+  const progressPercent =
+    status === 'completed'
+      ? 100
+      : Array.isArray(steps) && steps.length > 0
+      ? Math.min(95, Math.round(((doneCount + (status === 'running' ? 0.25 : 0)) / effectiveTotal) * 100))
+      : Math.min(status === 'running' ? 95 : 100, Math.round((currentStepIndex / effectiveTotal) * 100));
 
   return (
-    <div className="my-3 rounded-2xl border border-white/75 bg-white/55 p-4 shadow-[0_12px_32px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.85)] ring-1 ring-cyan-400/25 backdrop-blur-2xl backdrop-saturate-150">
+    <div
+      data-quanta-workflow-card="true"
+      className="my-3 rounded-2xl border border-white/75 bg-white/55 p-4 shadow-[0_12px_32px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.85)] ring-1 ring-cyan-400/25 backdrop-blur-2xl backdrop-saturate-150"
+    >
       <div className="flex items-center justify-between pb-2 border-b border-cyan-100">
         <div className="flex items-center gap-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-cyan-600 text-white shadow-xs">
+          <div
+            className={`flex h-8 w-8 items-center justify-center rounded-xl text-white shadow-xs ${
+              status === 'completed'
+                ? 'bg-emerald-600'
+                : status === 'failed'
+                ? 'bg-rose-600'
+                : status === 'aborted'
+                ? 'bg-amber-500'
+                : 'bg-cyan-600'
+            }`}
+          >
             {status === 'running' ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : status === 'completed' ? (
@@ -163,6 +183,8 @@ export const QuantaWorkflowStepCard: React.FC<{ data: WorkflowLiveStepPayload | 
                     ? 'bg-cyan-100 text-cyan-800'
                     : status === 'completed'
                     ? 'bg-emerald-100 text-emerald-800'
+                    : status === 'failed'
+                    ? 'bg-rose-100 text-rose-800'
                     : 'bg-amber-100 text-amber-800'
                 }`}
               >
@@ -177,7 +199,19 @@ export const QuantaWorkflowStepCard: React.FC<{ data: WorkflowLiveStepPayload | 
             </p>
           </div>
         </div>
-        <div className="text-xs font-bold text-cyan-700">{progressPercent}%</div>
+        <div
+          className={`text-xs font-bold ${
+            status === 'failed'
+              ? 'text-rose-700'
+              : status === 'aborted'
+              ? 'text-amber-700'
+              : status === 'completed'
+              ? 'text-emerald-700'
+              : 'text-cyan-700'
+          }`}
+        >
+          {progressPercent}%
+        </div>
       </div>
 
       <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-cyan-100">
@@ -185,6 +219,8 @@ export const QuantaWorkflowStepCard: React.FC<{ data: WorkflowLiveStepPayload | 
           className={`h-full transition-all duration-300 rounded-full ${
             status === 'completed'
               ? 'bg-emerald-500'
+              : status === 'failed'
+              ? 'bg-rose-500'
               : status === 'aborted'
               ? 'bg-amber-500'
               : 'bg-cyan-600'
@@ -198,27 +234,32 @@ export const QuantaWorkflowStepCard: React.FC<{ data: WorkflowLiveStepPayload | 
           {steps.map((st, i) => (
             <div
               key={i}
-              className={`flex items-center justify-between text-xs px-2 py-1 rounded-lg transition-colors ${
+              className={`flex items-center justify-between gap-2 text-xs px-2 py-1 rounded-lg transition-colors ${
                 st.status === 'running'
                   ? 'bg-cyan-100/70 text-cyan-900 font-medium'
+                  : st.status === 'failed'
+                  ? 'bg-rose-50/90 text-rose-700 font-medium'
                   : st.status === 'done'
                   ? 'text-slate-600'
                   : 'text-slate-400'
               }`}
             >
-              <span className="flex items-center gap-2">
+              <span className="flex items-center gap-2 min-w-0">
                 {st.status === 'done' ? (
-                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
                 ) : st.status === 'running' ? (
-                  <Loader2 className="h-3.5 w-3.5 text-cyan-600 animate-spin" />
+                  <Loader2 className="h-3.5 w-3.5 text-cyan-600 animate-spin shrink-0" />
+                ) : st.status === 'failed' ? (
+                  <AlertCircle className="h-3.5 w-3.5 text-rose-600 shrink-0" />
                 ) : (
-                  <Clock className="h-3.5 w-3.5 text-slate-300" />
+                  <Clock className="h-3.5 w-3.5 text-slate-300 shrink-0" />
                 )}
-                {st.label}
+                <span className="truncate">{st.label}</span>
               </span>
-              <span className="text-[10px]">
+              <span className="text-[10px] shrink-0">
                 {st.status === 'done' && 'Xong'}
                 {st.status === 'running' && 'Đang làm...'}
+                {st.status === 'failed' && (status === 'aborted' ? 'Đã dừng' : 'Thất bại')}
                 {st.status === 'pending' && 'Chờ'}
               </span>
             </div>
@@ -229,9 +270,9 @@ export const QuantaWorkflowStepCard: React.FC<{ data: WorkflowLiveStepPayload | 
       <div className="mt-3 pt-2 border-t border-cyan-100/70 flex items-center justify-between text-[10px] text-slate-500">
         <span className="flex items-center gap-1 text-cyan-800 font-medium">
           <ShieldCheck className="h-3 w-3 text-cyan-600" />
-          Capture Shield W3C: Click chuột trái để dừng khẩn cấp
+          Bấm Dừng trên thanh HUD hoặc chạm màn hình để ngắt an toàn
         </span>
-        <span>Laser Radar Actuator</span>
+        <span>Quanta Virtual Hands</span>
       </div>
     </div>
   );

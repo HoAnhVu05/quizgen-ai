@@ -115,6 +115,8 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
   return (
     <div
       data-testid="qgroup-chat-header"
+      data-group-id={activeGroup.id}
+      data-partner-email={activeInfo.partnerEmail || ''}
       className="px-3 sm:px-4 py-2 sm:py-2.5 border-b border-slate-200 flex items-center justify-between gap-2 bg-white shrink-0"
     >
       <div className="flex items-center gap-2 sm:gap-3 min-w-0">

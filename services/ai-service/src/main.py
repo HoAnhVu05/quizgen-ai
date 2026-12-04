@@ -539,34 +539,33 @@ def _resolve_chat_user_id(
     return "guest-copilot"
 
 
-def _enrich_system_context(context: Dict[str, Any]) -> None:
+def _populate_verified_identity(effective_user_id: str, context: Dict[str, Any]) -> None:
+    """Đối chiếu user_id với auth.db (read-only) để xác thực email/role thật, tránh tin cậy mù quáng vào payload client."""
     try:
-        import sqlite3
+        if not effective_user_id or effective_user_id == "guest-copilot":
+            return
         auth_db_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../auth-service/data/auth.db"))
-        if os.path.exists(auth_db_path):
-            with sqlite3.connect(auth_db_path) as a_conn:
-                ac = a_conn.cursor()
-                total_users = ac.execute("SELECT COUNT(*) FROM users").fetchone()[0]
-                lecturers = ac.execute("SELECT COUNT(*) FROM users WHERE role='lecturer'").fetchone()[0]
-                admins = ac.execute("SELECT COUNT(*) FROM users WHERE role='admin'").fetchone()[0]
-                context["system_stats"] = {
-                    "total_users": total_users,
-                    "lecturers": lecturers,
-                    "admins": admins,
-                    "verified": True
-                }
-
-        docs_db_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../document-service/data/documents.db"))
-        if os.path.exists(docs_db_path):
-            with sqlite3.connect(docs_db_path) as d_conn:
-                dc = d_conn.cursor()
-                rows = dc.execute("SELECT id, name, total_pages FROM documents ORDER BY id ASC").fetchall()
-                context["system_documents"] = [
-                    {"id": r[0], "name": r[1], "totalPages": r[2]}
-                    for r in rows
-                ]
+        if not os.path.exists(auth_db_path):
+            return
+        with sqlite3.connect(auth_db_path) as a_conn:
+            row = a_conn.execute(
+                "SELECT id, email, role, full_name, academic_title, university, department, faculty FROM users WHERE id = ? OR LOWER(email) = LOWER(?) LIMIT 1",
+                (effective_user_id, effective_user_id),
+            ).fetchone()
+            if row:
+                context["verifiedUserId"] = row[0]
+                if row[1]:
+                    context["verifiedUserEmail"] = str(row[1]).strip().lower()
+                    context["userEmail"] = context["verifiedUserEmail"]
+                if row[2]:
+                    context["verifiedUserRole"] = str(row[2]).strip().lower()
+                    context["userRole"] = context["verifiedUserRole"]
+                if row[5] and not context.get("universityName"):
+                    context["universityName"] = str(row[5]).strip()
+                if (row[7] or row[6]) and not context.get("facultyName"):
+                    context["facultyName"] = str(row[7] or row[6]).strip()
     except Exception as e:
-        print(f"[AI-SERVICE] Warning loading system stats or documents: {e}")
+        logger.debug(f"[AI-SERVICE] Identity lookup warning: {e}")
 
 
 def _get_user_memory_dict(db: Session, effective_user_id: str) -> Dict[str, Any]:
@@ -660,9 +659,8 @@ async def chat_copilot_endpoint(
     context = req.get("context") or {}
     effective_user_id = _resolve_chat_user_id(user_id, x_user_email, context)
     context["userId"] = effective_user_id
-    _enrich_system_context(context)
-    if len(history) < 12:
-        history = load_authoritative_recent_history(db, effective_user_id, history, limit=12)
+    _populate_verified_identity(effective_user_id, context)
+    history = load_authoritative_recent_history(db, effective_user_id, history, limit=12)
 
     academic_memory = _get_user_memory_dict(db, effective_user_id)
     result = await generator.chat_with_copilot(
@@ -698,7 +696,6 @@ async def chat_copilot_stream_endpoint(
     request: Request,
     user_id: Optional[str] = Depends(get_optional_user_id),
     x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
-    db: Session = Depends(get_db),
 ):
     """API Streaming SSE cho QuizGen Copilot: Trả lời theo từng token thời gian thực."""
     sys_cfg = _read_system_operational_config()
@@ -717,10 +714,14 @@ async def chat_copilot_stream_endpoint(
     context = req.get("context") or {}
     effective_user_id = _resolve_chat_user_id(user_id, x_user_email, context)
     context["userId"] = effective_user_id
-    _enrich_system_context(context)
-    if len(history) < 12:
-        history = load_authoritative_recent_history(db, effective_user_id, history, limit=12)
-    academic_memory = _get_user_memory_dict(db, effective_user_id)
+    _populate_verified_identity(effective_user_id, context)
+
+    read_db = SessionLocal()
+    try:
+        history = load_authoritative_recent_history(read_db, effective_user_id, history, limit=12)
+        academic_memory = _get_user_memory_dict(read_db, effective_user_id)
+    finally:
+        read_db.close()
 
     async def event_generator():
         final_event = None
@@ -761,9 +762,10 @@ async def chat_copilot_stream_endpoint(
                     actions_list = final_event.get("actions", [])
                     sugg_list = final_event.get("suggestedActions", [])
                     rag_list = final_event.get("ragSources", [])
+                    save_db = SessionLocal()
                     try:
                         _save_chat_turn(
-                            db,
+                            save_db,
                             effective_user_id,
                             message,
                             attachments,
@@ -774,7 +776,7 @@ async def chat_copilot_stream_endpoint(
                             context,
                         )
                         _learn_from_interaction(
-                            db,
+                            save_db,
                             effective_user_id,
                             message,
                             context,
@@ -783,6 +785,8 @@ async def chat_copilot_stream_endpoint(
                         asyncio.create_task(update_rolling_conversation_summary(effective_user_id, generator))
                     except Exception as save_err:
                         logger.error(f"[CopilotStream] Lỗi lưu lịch sử chat: {save_err}")
+                    finally:
+                        save_db.close()
 
     return StreamingResponse(
         event_generator(),
@@ -933,14 +937,21 @@ def serve_copilot_chat_upload(filename: str):
 @app.get("/chat/exports/{filename}")
 @app.get("/ai/chat/exports/{filename}")
 def serve_copilot_chat_export(filename: str):
-    """Fix #5: Tải xuống file Word (.docx) do Quanta tạo."""
+    """Fix #5: Tải xuống file đề thi (.docx, .pdf, .zip) do Quanta tạo với đúng Content-Type."""
     safe_name = os.path.basename(filename)
     file_path = os.path.join(CHAT_EXPORTS_DIR, safe_name)
     if not os.path.isfile(file_path):
-        raise HTTPException(status_code=404, detail="File xuất Word không tồn tại.")
+        raise HTTPException(status_code=404, detail="File xuất đề thi không tồn tại.")
+    ext = os.path.splitext(safe_name)[1].lower()
+    if ext == ".pdf":
+        mime = "application/pdf"
+    elif ext == ".zip":
+        mime = "application/zip"
+    else:
+        mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     return FileResponse(
         file_path,
-        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        media_type=mime,
         filename=safe_name,
     )
 

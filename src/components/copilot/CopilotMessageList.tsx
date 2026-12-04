@@ -26,6 +26,7 @@ interface CopilotMessageListProps {
   messages: ChatMessage[];
   isLoading: boolean;
   streamStatus: string;
+  streamingBotMsgId?: string | null;
   copiedId: string | null;
   onScroll?: () => void;
   onMediaLoad?: () => void;
@@ -44,6 +45,7 @@ export const CopilotMessageList: React.FC<CopilotMessageListProps> = ({
   messages,
   isLoading,
   streamStatus,
+  streamingBotMsgId = null,
   copiedId,
   onScroll,
   onMediaLoad,
@@ -55,13 +57,25 @@ export const CopilotMessageList: React.FC<CopilotMessageListProps> = ({
   onPatchQuestion,
   onImportExam,
 }) => {
+  let lastAssistantIdx = -1;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (messages[i].role === 'assistant') {
+      lastAssistantIdx = i;
+      break;
+    }
+  }
+  const streamingBubbleHasContent = Boolean(
+    streamingBotMsgId &&
+      messages.some((m) => m.id === streamingBotMsgId && (m.content || '').trim().length > 0)
+  );
+
   return (
     <div
       ref={chatContainerRef}
       onScroll={onScroll}
       className="flex-1 p-3.5 overflow-y-auto space-y-3 bg-[#f8fafc] text-xs"
     >
-      {messages.map((m) => {
+      {messages.map((m, mIdx) => {
         const isUser = m.role === 'user';
         return (
           <div key={m.id} className={`flex gap-2 items-start ${isUser ? 'flex-row-reverse' : 'flex-row'}`}>
@@ -156,7 +170,7 @@ export const CopilotMessageList: React.FC<CopilotMessageListProps> = ({
                 {m.timestamp}
               </div>
 
-              {!isUser && m.suggestedActions && m.suggestedActions.length > 0 && (
+              {!isUser && mIdx === lastAssistantIdx && m.suggestedActions && m.suggestedActions.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 pt-1">
                   {m.suggestedActions.map((action, idx) => (
                     <button
@@ -177,7 +191,7 @@ export const CopilotMessageList: React.FC<CopilotMessageListProps> = ({
         );
       })}
 
-      {isLoading && (
+      {isLoading && !streamingBubbleHasContent && (
         <div className="flex gap-2 items-start">
           <div className="w-6 h-6 rounded-full bg-[#008689] flex items-center justify-center shrink-0 text-white">
             <Bot className="w-3.5 h-3.5" />

@@ -284,6 +284,10 @@ class ApiClient {
     const isAuthEndpoint = urlStr.includes('/auth/login') || urlStr.includes('/auth/refresh');
 
     const headers = new Headers(init?.headers || {});
+    const isSilentQuanta = headers.get('X-Quanta-Silent') === '1';
+    if (isSilentQuanta) {
+      headers.delete('X-Quanta-Silent');
+    }
     const token = this.getAccessToken();
 
     if (token && !headers.has('Authorization') && !isAuthEndpoint) {
@@ -311,6 +315,7 @@ class ApiClient {
       headers,
     };
 
+    const reqMethod = (modifiedInit.method || init?.method || 'GET').toUpperCase();
     const isCopilotChatStream = urlStr.includes('/ai/chat');
     if (!isCopilotChatStream) {
       this.pendingRequests += 1;
@@ -321,8 +326,8 @@ class ApiClient {
       res = await fetch(input, modifiedInit);
     } catch (networkError: any) {
       const cleanEp = urlStr.split('?')[0];
-      const incSource = classifyEndpointIncidentSource(cleanEp);
-      if (incSource && networkError?.name !== 'AbortError') {
+      const incSource = classifyEndpointIncidentSource(cleanEp, reqMethod);
+      if (!isSilentQuanta && incSource && networkError?.name !== 'AbortError') {
         quantaRecoveryBus.reportIncident({
           source: incSource,
           operationLabel: `Kết nối tới ${cleanEp}`,
@@ -389,10 +394,15 @@ class ApiClient {
       }
     }
 
-    if (res.status >= 400 && res.status !== 401 && !isAuthEndpoint) {
+    if (res.status >= 400 && res.status !== 401 && !isAuthEndpoint && !isSilentQuanta) {
       const cleanEp = urlStr.split('?')[0];
-      const incSource = classifyEndpointIncidentSource(cleanEp);
-      let detailMsg = `${res.status} ${res.statusText || ''}`.trim();
+      const incSource = classifyEndpointIncidentSource(cleanEp, reqMethod);
+      const statusFallbackMap: Record<number, string> = {
+        502: `502 Bad Gateway — dịch vụ đích tạm gián đoạn tại ${cleanEp}`,
+        503: `503 Service Unavailable — máy chủ tạm quá tải tại ${cleanEp}`,
+        504: `504 Gateway Timeout — máy chủ phản hồi quá lâu tại ${cleanEp}`,
+      };
+      let detailMsg = statusFallbackMap[res.status] || `${res.status} ${res.statusText || ''}`.trim();
       try {
         const clonedErr = res.clone();
         const errJson = await clonedErr.json();
@@ -415,7 +425,8 @@ class ApiClient {
         !quantaRecoveryBus.isSupervising() &&
         !cleanEp.includes('/ai/chat') &&
         !cleanEp.includes('/health') &&
-        !cleanEp.includes('/notifications')
+        !cleanEp.includes('/notifications') &&
+        !cleanEp.includes('/workspace/sync')
       ) {
         quantaRecoveryBus.notifyProactiveNudge({
           source: 'api_error',

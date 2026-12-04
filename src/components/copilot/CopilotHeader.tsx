@@ -125,19 +125,22 @@ export const CopilotHeader: React.FC<CopilotHeaderProps> = ({
                 ? 'Bàn tay ảo: Đang hiển thị trực quan trên màn hình (Bấm để chuyển sang chạy ngầm tốc hành)'
                 : 'Bàn tay ảo: Đang chạy ngầm tốc hành (Bấm để bật chế độ quan sát trực tiếp trên màn hình)'
             }
-            className={`p-1.5 rounded-lg transition-all ${
+            className={`flex items-center gap-1 px-2 py-1 rounded-lg transition-all ${
               isVisualMode
-                ? 'bg-emerald-400/25 text-emerald-200 ring-1 ring-emerald-300/50 shadow-[0_0_8px_rgba(52,211,153,0.4)]'
-                : 'text-white/40 hover:text-white/80 hover:bg-white/10'
+                ? 'bg-emerald-400/25 text-emerald-100 ring-1 ring-emerald-300/50 shadow-[0_0_8px_rgba(52,211,153,0.4)]'
+                : 'text-white/70 hover:text-white hover:bg-white/10 ring-1 ring-white/15'
             }`}
           >
             <RobotArmIcon
-              className={`w-3.5 h-3.5 transition-all ${
+              className={`w-3.5 h-3.5 transition-all shrink-0 ${
                 isVisualMode
                   ? 'text-emerald-200 drop-shadow-[0_0_6px_rgba(110,231,183,0.8)]'
-                  : 'text-white/40'
+                  : 'text-white/60'
               }`}
             />
+            <span className="text-[10px] font-semibold tracking-tight whitespace-nowrap">
+              {isVisualMode ? 'Trực quan' : 'Nhanh'}
+            </span>
           </button>
           <button
             type="button"

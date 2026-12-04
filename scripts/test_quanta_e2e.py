@@ -1796,6 +1796,192 @@ class TestQuantaCopilotE2E(unittest.TestCase):
         finally:
             self.client.delete("/ai/chat/history", headers={"X-User-Email": uid})
 
+    def test_30_comprehensive_quanta_hardening(self):
+        """Regression guard for Waves 1-2: casual intent, double-dot, memory noise, verifier, 4-step export, metric card, Q-Group broadcast, workspace export."""
+        from src.copilot_agent import (
+            _format_user_display_name,
+            _is_casual_chat_intent,
+            ensure_full_4step_virtual_hand_chain,
+        )
+        from src.copilot_memory import _clean_summary_text, _is_recovery_noise
+        from src.copilot_context_broker import validate_virtual_hands_call
+
+        # 1. _is_casual_chat_intent: short commands must NEVER strip tools
+        for cmd in [
+            "chốt và xuất file luôn đi",
+            "ok",
+            "Làm đi",
+            "em chưa làm mà",
+            "tất cả mọi người luônm",
+        ]:
+            self.assertFalse(_is_casual_chat_intent(cmd), f"Command wrongly classified as casual: {cmd}")
+        for greeting in ["chào quanta", "cảm ơn em"]:
+            self.assertTrue(_is_casual_chat_intent(greeting), f"Greeting wrongly excluded: {greeting}")
+
+        # 2. Honorific double-dot prevention
+        self.assertEqual(_format_user_display_name("ThS.", "Ho Anh Vu"), "ThS. Ho Anh Vu")
+        self.assertEqual(_format_user_display_name("ThS.", "ThS.. Ho Anh Vu"), "ThS. Ho Anh Vu")
+
+        # 3. Memory summary sanitization & recovery noise filter
+        cleaned = _clean_summary_text("Tóm tắt học thuật [[FOLLOWUPS: a | b | c]]")
+        self.assertEqual(cleaned, "Tóm tắt học thuật")
+        self.assertNotIn("FOLLOWUPS", cleaned)
+        self.assertTrue(_is_recovery_noise("[QUANTA_INCIDENT_RECOVERY] 502 Bad Gateway"))
+        self.assertTrue(_is_recovery_noise("🛠️ [Bán theo dõi] Quanta vừa phát hiện sự cố"))
+        self.assertFalse(_is_recovery_noise("Tạo đề thi Chương 1 gồm 10 câu"))
+
+        # 4. Deterministic verifier: raw JSON blocks, fake export links, zero-action lies
+        fake_reply = (
+            "Em đã xuất xong tại [Tải file](https://example.com/api/v1/ai/chat/exports/fake.docx)\n"
+            '```action:export_docx\n{"title": "fake"}\n```'
+        )
+        sanitized = verify_and_sanitize_reply(fake_reply, [], "chốt và xuất file luôn đi")
+        self.assertNotIn("/api/v1/ai/chat/exports/fake.docx", sanitized)
+        self.assertNotIn("```action:export_docx", sanitized)
+
+        hallucinated = verify_and_sanitize_reply(
+            "Dạ em đã gửi tin nhắn Q-Group cho tất cả mọi người thành công rồi ạ!",
+            [],
+            "nhắn tin cho mọi người trên qgroup",
+        )
+        self.assertNotIn("thành công rồi", hallucinated)
+
+        # 5. ensure_full_4step_virtual_hand_chain: proceed_to_bank -> wait_for(bank) -> export
+        chained = ensure_full_4step_virtual_hand_chain(
+            [
+                {
+                    "type": "virtual_hands",
+                    "data": {
+                        "actionType": "review_workspace_action",
+                        "targetScreen": "review",
+                        "payload": {"reviewAction": "proceed_to_bank"},
+                    },
+                },
+                {
+                    "type": "virtual_hands",
+                    "data": {
+                        "actionType": "manage_question_bank",
+                        "targetScreen": "bank",
+                        "payload": {"bankAction": "export", "format": "pdf"},
+                    },
+                },
+            ],
+            "duyệt xong sang bước 4 xuất PDF",
+        )
+        wait_acts = [
+            a for a in chained if (a.get("data") or {}).get("actionType") == "wait_for"
+        ]
+        self.assertTrue(
+            any(
+                ((a.get("data") or {}).get("payload") or {}).get("waitScreen") == "bank"
+                and "qbank-header-export-pdf-btn"
+                in str(((a.get("data") or {}).get("payload") or {}).get("selector") or "")
+                for a in wait_acts
+            )
+        )
+
+        # 6. DISPLAY_METRIC_CARD includes 'data' key
+        with patch("src.copilot_tool_executor._db_query", return_value=[]):
+            metric_res = asyncio.run(
+                execute_copilot_tool(
+                    "get_platform_metrics",
+                    {"metric_type": "system_overview"},
+                    {"userEmail": "test@example.com"},
+                    "xem thống kê hệ thống",
+                )
+            )
+        self.assertEqual((metric_res.get("action") or {}).get("type"), "DISPLAY_METRIC_CARD")
+        self.assertIn("data", metric_res.get("action") or {})
+        self.assertIsInstance((metric_res.get("action") or {}).get("data"), dict)
+
+        # 7. send_friend_request validation handles targetEmail without KeyError
+        with patch(
+            "src.copilot_context_broker.get_user_qgroup_entities",
+            return_value={
+                "friends": [],
+                "channels": [],
+                "received_requests": [],
+                "sent_requests": [],
+            },
+        ):
+            val_res = validate_virtual_hands_call(
+                "send_friend_request",
+                "Đồng Nghiệp",
+                {"targetEmail": "colleague@example.com", "targetName": "Đồng Nghiệp"},
+                "kết bạn với colleague@example.com",
+                {"userEmail": "lecturer@example.com", "featureFlags": {"qgroup_enabled": True}},
+                "qgroup",
+            )
+        self.assertTrue(val_res is None or isinstance(val_res, dict))
+
+        # 8. broadcast_qgroup_message expands into multiple send_qgroup_message actions
+        with patch(
+            "src.copilot_context_broker.validate_virtual_hands_call",
+            return_value=None,
+        ), patch(
+            "src.copilot_tool_executor.get_user_qgroup_entities",
+            return_value={
+                "friends": [
+                    {"id": "f-1", "email": "f1@example.com", "name": "GV Một"},
+                    {"id": "f-2", "email": "f2@example.com", "name": "GV Hai"},
+                ],
+                "channels": [{"id": "g-1", "name": "Nhóm CNTT"}],
+            },
+        ), patch(
+            "src.copilot_tool_executor._resolve_verified_user_profile",
+            return_value={
+                "user_id": "u-test",
+                "email": "lecturer@example.com",
+                "full_name": "Giảng Viên",
+                "academic_title": "ThS.",
+                "university": "UTH",
+                "faculty": "CNTT",
+                "owner_ids": ["u-test"],
+            },
+        ):
+            bcast_res = asyncio.run(
+                execute_copilot_tool(
+                    "execute_virtual_hands",
+                    {
+                        "actionType": "broadcast_qgroup_message",
+                        "targetScreen": "qgroup",
+                        "payload": {"scope": "all", "message": "Chào mọi người!"},
+                    },
+                    {"userEmail": "lecturer@example.com"},
+                    "nhắn tất cả mọi người Chào mọi người!",
+                )
+            )
+        bcast_actions = bcast_res.get("actions") or []
+        self.assertEqual(len(bcast_actions), 3)
+        self.assertTrue(all((a.get("data") or {}).get("actionType") == "send_qgroup_message" for a in bcast_actions))
+
+        # 9. export_questions_docx resolves context.workspaceQuestions and writes real file
+        exp_res = asyncio.run(
+            execute_copilot_tool(
+                "export_questions_docx",
+                {"title": "De Test Workspace Quanta", "useWorkspace": True},
+                {
+                    "userEmail": "lecturer@example.com",
+                    "workspaceQuestions": SAMPLE_QUESTIONS,
+                },
+                "chốt và xuất file luôn đi",
+            )
+        )
+        exp_act = exp_res.get("action") or {}
+        self.assertEqual(exp_act.get("type"), "export_docx")
+        exp_data = exp_act.get("data") or {}
+        self.assertGreaterEqual(exp_data.get("questionCount", 0), 1)
+        exp_dl_url = exp_data.get("downloadUrl") or ""
+        self.assertIn("/api/v1/ai/chat/exports/", exp_dl_url)
+        disk_name = exp_dl_url.rsplit("/", 1)[-1] or exp_data.get("fileName") or ""
+        if disk_name:
+            disk_path = os.path.join(CHAT_EXPORTS_DIR, disk_name)
+            self.assertTrue(os.path.exists(disk_path))
+            try:
+                os.remove(disk_path)
+            except OSError:
+                pass
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -7,9 +7,9 @@ export async function downloadQuestionsAsDocx(
   preGeneratedUrl?: string,
   customFileName?: string
 ): Promise<boolean> {
-  if (!questions || questions.length === 0) return false;
+  const isBinaryNonDocx = /\.(pdf|zip)$/i.test(customFileName || preGeneratedUrl || '');
 
-  // Nếu backend tool `export_questions_docx` đã tạo sẵn file trên disk
+  // Nếu backend tool `export_questions_docx` đã tạo sẵn file trên disk -> tải trực tiếp
   if (preGeneratedUrl) {
     try {
       const targetUrl = preGeneratedUrl.startsWith('http')
@@ -25,7 +25,12 @@ export async function downloadQuestionsAsDocx(
         return true;
       }
     } catch {}
+    if (isBinaryNonDocx) {
+      return false;
+    }
   }
+
+  if (!questions || questions.length === 0) return false;
 
   // Gọi trực tiếp endpoint /ai/chat/export-docx
   try {

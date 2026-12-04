@@ -34,7 +34,7 @@ export const CopilotFab: React.FC<CopilotFabProps> = ({
       ref={fabElementRef}
       onPointerDown={onPointerDown}
       style={fabStyle}
-      className={`fixed z-40 w-12 h-12 sm:w-14 sm:h-14 select-none group transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+      className={`fixed z-[255] w-12 h-12 sm:w-14 sm:h-14 select-none group transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
         isCurrentlyDragging ? 'cursor-grabbing scale-105' : 'cursor-grab'
       } ${isOpen ? 'scale-0 opacity-0 pointer-events-none' : 'scale-100 opacity-100 pointer-events-auto'}`}
       title="Nhấp để mở Quanta AI — kéo ra đâu cũng được, khi buông tay sẽ tự hút về mép trái/phải"

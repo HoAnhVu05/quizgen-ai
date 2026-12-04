@@ -93,14 +93,30 @@ export function collectVisibleErrorSignals(): string[] {
   return found;
 }
 
-export function classifyEndpointIncidentSource(endpoint: string): IncidentSource | null {
-  const clean = (endpoint || '').toLowerCase();
-  if (!clean || clean.includes('/ai/chat') || clean.includes('/auth/')) return null;
-  if (/\/documents\/.*(upload|process|ocr|extract|parse|status)|\/documents$/.test(clean)) {
+export function classifyEndpointIncidentSource(endpoint: string, method: string = 'GET'): IncidentSource | null {
+  const clean = (endpoint || '').toLowerCase().split('?')[0];
+  const m = (method || 'GET').toUpperCase();
+  if (
+    !clean ||
+    clean.includes('/ai/chat') ||
+    clean.includes('/auth/') ||
+    clean.includes('/health') ||
+    clean.includes('/notifications') ||
+    clean.includes('/workspace/sync')
+  ) {
+    return null;
+  }
+  if (
+    /\/documents\/.*(upload|process|ocr|extract|parse)/.test(clean) ||
+    (m !== 'GET' && /\/documents(\/|$)/.test(clean))
+  ) {
     return 'textbook_upload';
   }
-  if (/\/ai\/generate|\/exams\/.*(generate|export|publish)/.test(clean)) {
+  if (m !== 'GET' && /\/ai\/generate|\/exams\/.*(generate|export|publish)/.test(clean)) {
     return 'exam_generation';
+  }
+  if (m === 'GET') {
+    return null;
   }
   return 'api_error';
 }
@@ -261,7 +277,7 @@ class QuantaRecoveryBus {
     const isCriticalDomainError =
       incident.source === 'textbook_upload' || incident.source === 'exam_generation';
 
-    if (!isDirectDriverFailure && !isCriticalDomainError && !this.activeTask) {
+    if (!isDirectDriverFailure && !isCriticalDomainError && (!this.activeTask || incident.source === 'api_error')) {
       return;
     }
 
