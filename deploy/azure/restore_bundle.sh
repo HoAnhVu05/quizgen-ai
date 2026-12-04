@@ -15,7 +15,9 @@ tar -xzf "$BUNDLE_PATH" -C "$TMP_DIR"
 
 echo "[2/4] Khoi phuc PostgreSQL database..."
 if [ -f "$TMP_DIR/quizgen_prod.dump" ]; then
-  docker exec -i quizgen-postgres pg_restore -U quizgen -d quizgen_db --clean --if-exists < "$TMP_DIR/quizgen_prod.dump" || true
+  docker exec quizgen-postgres psql -U quizgen -d postgres -c "DROP DATABASE IF EXISTS quizgen_db WITH (FORCE);"
+  docker exec quizgen-postgres psql -U quizgen -d postgres -c "CREATE DATABASE quizgen_db OWNER quizgen;"
+  docker exec -i quizgen-postgres pg_restore -U quizgen -d quizgen_db --no-owner --no-acl --exit-on-error < "$TMP_DIR/quizgen_prod.dump"
   echo "  [OK] Da nap quizgen_prod.dump vao PostgreSQL."
 fi
 

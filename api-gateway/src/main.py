@@ -53,8 +53,10 @@ def verify_and_inject_jwt(request: Request, headers: dict) -> None:
     if token.startswith("mock-jwt-"):
         if not settings.ALLOW_MOCK_AUTH:
             logger.warning("[SECURITY] Rejected mock-jwt-* token because ALLOW_MOCK_AUTH is disabled.")
-            headers.pop("authorization", None)
-            return
+            raise HTTPException(
+                status_code=401,
+                detail="Mock token bị vô hiệu hóa ở môi trường Production.",
+            )
         client_uid = request.headers.get("x-user-id") or request.headers.get("X-User-Id")
         client_email = request.headers.get("x-user-email") or request.headers.get("X-User-Email")
         client_role = request.headers.get("x-user-role") or request.headers.get("X-User-Role")

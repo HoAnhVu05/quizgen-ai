@@ -8,6 +8,7 @@ from sqlalchemy import select
 
 from ..database import get_db
 from ..models import AdminAuditLogDB, AdminConfigDB
+from ..auth import get_current_admin
 from ..shared import clear_analytics_cache
 
 router = APIRouter()
@@ -120,8 +121,8 @@ def get_system_config(db: Session = Depends(get_db)):
     }
 
 
-@router.put("/system-config")
-@router.put("/admin/system-config")
+@router.put("/system-config", dependencies=[Depends(get_current_admin)])
+@router.put("/admin/system-config", dependencies=[Depends(get_current_admin)])
 def update_system_config(req: SystemConfigUpdateRequest, db: Session = Depends(get_db)):
     """Cập nhật cấu hình vận hành hệ thống vào admin.db và ghi nhật ký kiểm toán."""
     current = load_system_config(db)
@@ -197,8 +198,8 @@ def update_system_config(req: SystemConfigUpdateRequest, db: Session = Depends(g
     }
 
 
-@router.post("/system-config/clear-cache")
-@router.post("/admin/system-config/clear-cache")
+@router.post("/system-config/clear-cache", dependencies=[Depends(get_current_admin)])
+@router.post("/admin/system-config/clear-cache", dependencies=[Depends(get_current_admin)])
 def clear_system_cache(req: Optional[ClearCacheRequest] = None, db: Session = Depends(get_db)):
     """Dọn sạch bộ nhớ đệm phân tích trên admin-service và ghi log kiểm toán."""
     cleared = clear_analytics_cache()

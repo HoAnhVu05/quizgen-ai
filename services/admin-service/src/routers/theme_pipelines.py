@@ -107,8 +107,8 @@ def get_current_theme(db: Session = Depends(get_db)):
         "updatedBy": actor
     }
 
-@router.put("/theme/current")
-@router.post("/theme/current")
+@router.put("/theme/current", dependencies=[Depends(get_current_admin)])
+@router.post("/theme/current", dependencies=[Depends(get_current_admin)])
 def set_current_theme(req: UpdateThemeRequest, db: Session = Depends(get_db)):
     """Quản trị viên kích hoạt chủ đề giao diện toàn trường tức thì [THEME ENGINE]"""
     if req.theme_id not in THEME_INFO_MAP:
@@ -165,7 +165,7 @@ def set_current_theme(req: UpdateThemeRequest, db: Session = Depends(get_db)):
 
 
 # ─── TRUNG TÂM ĐIỀU HÀNH & GIÁM SÁT TIẾN TRÌNH THỜI GIAN THỰC (NOC COMMAND CENTER) ─
-@router.get("/pipelines/live")
+@router.get("/pipelines/live", dependencies=[Depends(get_current_admin)])
 async def get_live_pipelines_endpoint():
     """
     [SCRUM-99] Trung tâm Điều hành & Giám sát Tiến trình Thời gian thực (NOC Command Center):
@@ -374,7 +374,7 @@ async def get_live_pipelines_endpoint():
     }
 
 
-@router.post("/pipelines/{document_id}/retry")
+@router.post("/pipelines/{document_id}/retry", dependencies=[Depends(get_current_admin)])
 async def retry_pipeline_endpoint(document_id: str):
     """Admin kích hoạt chạy lại tác vụ bị lỗi hoặc bị gián đoạn"""
     async with httpx.AsyncClient(timeout=10.0) as client:
@@ -385,7 +385,7 @@ async def retry_pipeline_endpoint(document_id: str):
             raise HTTPException(status_code=500, detail=f"Không thể kết nối Document Service: {str(e)}")
 
 
-@router.post("/pipelines/{document_id}/cancel")
+@router.post("/pipelines/{document_id}/cancel", dependencies=[Depends(get_current_admin)])
 async def cancel_pipeline_endpoint(document_id: str):
     """Admin hủy tác vụ đang chạy để giải phóng tài nguyên CPU/RAM"""
     async with httpx.AsyncClient(timeout=10.0) as client:

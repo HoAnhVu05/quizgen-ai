@@ -7,8 +7,10 @@ from sqlalchemy import select, desc
 
 from .database import get_db
 from .models import AdminAuditLogDB
+from .auth import get_current_admin
 from .shared import (
     AUTH_DB_PATH,
+    is_postgres_active,
     get_from_analytics_cache,
     set_to_analytics_cache,
     get_auth_connection,
@@ -61,7 +63,7 @@ def health():
         "timestamp": datetime.utcnow().isoformat()
     }
 
-@app.get("/overview")
+@app.get("/overview", dependencies=[Depends(get_current_admin)])
 def get_real_overview(db: Session = Depends(get_db)):
     """Thống kê chỉ số KPI thực tế 100% từ toàn bộ các Cơ sở dữ liệu của dự án"""
     # 1. Đếm người dùng thực tế từ auth.db
@@ -163,19 +165,20 @@ def get_real_overview(db: Session = Depends(get_db)):
             "criticalAlerts": critical_logs,
             "warningAlerts": warning_logs,
             "tokenUsagePercent": token_usage_pct,
-            "systemUptime": "100%" if os.path.exists(AUTH_DB_PATH) else "0%"
+            "systemUptime": "100%" if (is_postgres_active() or os.path.exists(AUTH_DB_PATH)) else "0%"
         },
         "systemStatus": "OPERATIONAL_STABLE",
         "generatedAt": datetime.utcnow().isoformat()
     }
 
 
-app.include_router(users_router.router)
-app.include_router(mon_router.router)
+_admin_deps = [Depends(get_current_admin)]
+app.include_router(users_router.router, dependencies=_admin_deps)
+app.include_router(mon_router.router, dependencies=_admin_deps)
 app.include_router(tp_router.router)
-app.include_router(analytics_router.router)
-app.include_router(power_router.router)
+app.include_router(analytics_router.router, dependencies=_admin_deps)
+app.include_router(power_router.router, dependencies=_admin_deps)
 app.include_router(system_config_router.router)
-app.include_router(token_mgmt_router.router)
-app.include_router(quanta_admin_router.router)
-app.include_router(community_admin_router.router)
+app.include_router(token_mgmt_router.router, dependencies=_admin_deps)
+app.include_router(quanta_admin_router.router, dependencies=_admin_deps)
+app.include_router(community_admin_router.router, dependencies=_admin_deps)
