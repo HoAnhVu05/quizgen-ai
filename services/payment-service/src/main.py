@@ -177,18 +177,18 @@ def init_db():
         default_plans = [
             (
                 "plan_free", "Gói Trải Nghiệm", "FREE", 0, 0,
-                3, 50, 2, 0, 0,
+                3, 50, 2, False, False,
                 json.dumps([
                     "Tối đa 3 giáo trình lưu trữ (≤ 10MB/file)",
                     "Sinh 50 câu hỏi AI/tháng (Mức Bloom 1 & 2)",
                     "Xuất 2 đề thi Word/PDF mỗi tháng",
                     "Hỗ trợ đảo tối đa 2 mã đề thi hoán vị"
                 ], ensure_ascii=False),
-                0, 1
+                False, True
             ),
             (
                 "plan_pro_monthly", "Gói PRO Giảng Viên (Tháng)", "PRO_MONTH", 2000, 30,
-                999999, 1000, 999999, 1, 1,
+                999999, 1000, 999999, True, True,
                 json.dumps([
                     "Không giới hạn số lượng giáo trình tải lên (≤ 50MB/file)",
                     "Sinh 1.000 câu hỏi trắc nghiệm AI mỗi tháng",
@@ -197,22 +197,22 @@ def init_db():
                     "Đảo tối đa 8 mã đề và in ấn trực tiếp tờ đề A4",
                     "Ưu tiên xử lý và hỗ trợ kỹ thuật 24/7"
                 ], ensure_ascii=False),
-                1, 1
+                True, True
             ),
             (
                 "plan_pro_yearly", "Gói PRO Giảng Viên (1 Năm)", "PRO_YEAR", 5000, 365,
-                999999, 1000, 999999, 1, 1,
+                999999, 1000, 999999, True, True,
                 json.dumps([
                     "Toàn bộ quyền lợi của Gói PRO Giảng Viên",
                     "Tiết kiệm chi phí ưu đãi chỉ 5.000đ trọn gói cả năm",
                     "Thời hạn sử dụng trọn vẹn 365 ngày",
                     "Tặng kèm bộ mẫu thể thức đề thi chuẩn các trường Đại học"
                 ], ensure_ascii=False),
-                0, 1
+                False, True
             ),
             (
                 "plan_enterprise", "Gói Khoa & Bộ Môn", "ENTERPRISE", 4990000, 365,
-                999999, 999999, 999999, 1, 1,
+                999999, 999999, 999999, True, True,
                 json.dumps([
                     "Dành cho Trưởng bộ môn & Ban Chủ nhiệm Khoa",
                     "Chia sẻ ngân hàng câu hỏi dùng chung cho toàn Bộ môn",
@@ -220,7 +220,7 @@ def init_db():
                     "Phân tích ma trận độ phủ đề thi khảo thí cấp trường",
                     "Hợp đồng, hóa đơn đỏ VAT và đào tạo chuyển giao trực tiếp"
                 ], ensure_ascii=False),
-                0, 1
+                False, True
             )
         ]
         cursor.executemany("""
@@ -399,11 +399,11 @@ def create_plan(payload: PlanCreateRequest):
             int(payload.max_questions_month),
             int(payload.max_exams_month),
             tok_limit,
-            1 if payload.allow_qti_export else 0,
-            1 if payload.allow_full_bloom else 0,
+            bool(payload.allow_qti_export),
+            bool(payload.allow_full_bloom),
             json.dumps(features_list, ensure_ascii=False),
-            1 if payload.is_popular else 0,
-            1 if payload.is_active else 0,
+            bool(payload.is_popular),
+            bool(payload.is_active),
         ),
     )
     conn.commit()
@@ -491,19 +491,19 @@ def update_plan(plan_id: str, payload: PlanUpdateRequest):
         values.append(max(0, int(payload.token_limit)))
     if payload.allow_qti_export is not None:
         updates.append("allow_qti_export = ?")
-        values.append(1 if payload.allow_qti_export else 0)
+        values.append(bool(payload.allow_qti_export))
     if payload.allow_full_bloom is not None:
         updates.append("allow_full_bloom = ?")
-        values.append(1 if payload.allow_full_bloom else 0)
+        values.append(bool(payload.allow_full_bloom))
     if payload.features is not None:
         updates.append("features_json = ?")
         values.append(json.dumps(payload.features, ensure_ascii=False))
     if payload.is_popular is not None:
         updates.append("is_popular = ?")
-        values.append(1 if payload.is_popular else 0)
+        values.append(bool(payload.is_popular))
     if payload.is_active is not None:
         updates.append("is_active = ?")
-        values.append(1 if payload.is_active else 0)
+        values.append(bool(payload.is_active))
         
     if updates:
         values.append(actual_id)
