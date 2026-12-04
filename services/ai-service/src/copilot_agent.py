@@ -523,30 +523,43 @@ def _generate_step_with_fallback(
         primary_model,
         "gemini-2.5-flash",
         "gemini-flash-latest",
-        "gemini-3.8-flash",
-        "gemini-4-hydrogen",
-        "gemini-3.6-flash",
         "gemini-3-flash-preview",
         "gemini-3.5-flash-lite",
         "gemini-3.1-flash-lite",
-        "gemini-2.5-flash-lite",
         "gemini-flash-lite-latest",
+        "gemini-2.5-flash-lite",
+        "gemini-4-hydrogen",
+        "gemini-3.8-flash",
+        "gemini-3.6-flash",
     ]
+    _CONGESTED_PREVIEW_MODELS = {"gemini-flash-latest", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash"}
+    _PROMOTE_BLACKLIST = _CONGESTED_PREVIEW_MODELS | {"gemini-3-flash-preview"}
     seen = set()
     unique_cands = [c for c in candidates if not (c in seen or seen.add(c))]
     max_keys = max(1, len(getattr(generator, "api_keys", []) or [1]))
+    overall_deadline = time.monotonic() + 50.0
     last_err = None
 
     for cand in unique_cands:
+        now_cand = time.monotonic()
+        if now_cand < _MODEL_COOLDOWN_UNTIL.get((cand, -1), 0.0):
+            continue
+        if now_cand >= overall_deadline:
+            break
+
+        req_timeout = 10.0 if cand in _CONGESTED_PREVIEW_MODELS else 22.0
         for _ in range(max_keys):
-            key_idx = int(getattr(generator, "current_key_idx", 0) or 0)
             now_mono = time.monotonic()
+            if now_mono < _MODEL_COOLDOWN_UNTIL.get((cand, -1), 0.0) or now_mono >= overall_deadline:
+                break
+            key_idx = int(getattr(generator, "current_key_idx", 0) or 0)
             if now_mono < _MODEL_COOLDOWN_UNTIL.get((cand, key_idx), 0.0):
                 generator._rotate_key()
                 continue
 
             active_key = generator._get_active_key()
             active_mode = tool_mode
+            abort_model_on_server = False
             for _mode_try in range(2):
                 try:
                     model_kwargs: Dict[str, Any] = {"system_instruction": system_instruction}
@@ -558,10 +571,10 @@ def _generate_step_with_fallback(
                         if active_key:
                             genai.configure(api_key=active_key)
                         m = genai.GenerativeModel(cand, **model_kwargs)
-                    res = m.generate_content(contents=contents, request_options={"timeout": 25.0, "retry": None})
+                    res = m.generate_content(contents=contents, request_options={"timeout": req_timeout, "retry": None})
                     # TUYỆT ĐỐI KHÔNG ghi đè generator.model singleton bằng model gắn prompt/tools riêng của từng request
-                    # Không hạ cấp vĩnh viễn primary model xuống lite cho các request tương lai
-                    if "lite" not in cand.lower():
+                    # Không hạ cấp vĩnh viễn primary model xuống lite/unstable preview cho các request tương lai
+                    if "lite" not in cand.lower() and cand not in _PROMOTE_BLACKLIST:
                         generator.model_name = cand
                     return res
                 except Exception as exc:
@@ -580,8 +593,10 @@ def _generate_step_with_fallback(
                         generator._rotate_key()
                         break
                     if any(x in err_l for x in ("500", "502", "503", "504", "timeout", "deadline", "unavailable")):
-                        _MODEL_COOLDOWN_UNTIL[(cand, key_idx)] = time.monotonic() + 30.0
+                        # 503/timeout là quá tải phía server model của Google: hạ nhiệt model toàn pool 90s thay vì thử lặp 9 key
+                        _MODEL_COOLDOWN_UNTIL[(cand, -1)] = time.monotonic() + 90.0
                         generator._rotate_key()
+                        abort_model_on_server = True
                         break
                     if "404" in err_l or "not found" in err_l:
                         _MODEL_COOLDOWN_UNTIL[(cand, key_idx)] = time.monotonic() + 3600.0
@@ -592,6 +607,8 @@ def _generate_step_with_fallback(
                     break
             else:
                 continue
+            if abort_model_on_server:
+                break
     if last_err:
         raise last_err
     raise RuntimeError("RATE_LIMIT_COOLDOWN: Các mô hình Gemini tạm thời đang trong thời gian chờ hồi hạn mức.")

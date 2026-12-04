@@ -1994,15 +1994,10 @@ class TestQuantaCopilotE2E(unittest.TestCase):
 
             def generate_content(self, contents=None, request_options=None):
                 visited_pairs.append((self.model_name, fake_pool.current_key_idx))
-                if self.model_name in (
-                    "gemini-2.5-flash",
-                    "gemini-flash-latest",
-                    "gemini-3.8-flash",
-                    "gemini-4-hydrogen",
-                    "gemini-3.6-flash",
-                    "gemini-3-flash-preview",
-                ):
+                if self.model_name in ("gemini-2.5-flash", "gemini-flash-latest"):
                     raise RuntimeError("404 models/gemini-2.5-flash is no longer available to new users")
+                if self.model_name == "gemini-3-flash-preview":
+                    raise RuntimeError("503 Service Unavailable: overloaded")
                 return SimpleNamespace(text="OK 3.5 lite")
 
         fake_pool = SimpleNamespace(
@@ -2019,7 +2014,10 @@ class TestQuantaCopilotE2E(unittest.TestCase):
             ):
                 res404 = _generate_step_with_fallback(fake_pool, "sys", [{"role": "user", "parts": ["hi"]}], None)
                 self.assertEqual(res404.text, "OK 3.5 lite")
-                self.assertIn(("gemini-3.5-flash-lite", 0), visited_pairs)
+                # 503 on gemini-3-flash-preview must cool down globally across all keys (attempted once, not twice)
+                preview_attempts = [p for p in visited_pairs if p[0] == "gemini-3-flash-preview"]
+                self.assertEqual(len(preview_attempts), 1)
+                self.assertTrue(any(p[0] == "gemini-3.5-flash-lite" for p in visited_pairs))
         finally:
             clear_model_cooldowns()
 

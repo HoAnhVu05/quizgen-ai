@@ -16,9 +16,10 @@ import base64
 import io
 import re
 import asyncio
+import threading
 from datetime import datetime
 from pathlib import Path
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Tuple
 
 if hasattr(sys.stdout, "reconfigure"):
     try:
@@ -71,6 +72,11 @@ except ImportError:
     )
 
 
+_GEN_CONFIG_LOCK = threading.Lock()
+_GEN_MODEL_COOLDOWN_UNTIL: Dict[Tuple[str, int], float] = {}
+_GEN_CONGESTED_MODELS = {"gemini-flash-latest", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash"}
+
+
 class QuestionGenerator:
     def __init__(self):
         # Hỗ trợ Multi-Key Pool (GEMINI_API_KEYS=key1,key2... hoặc GEMINI_API_KEY)
@@ -106,14 +112,14 @@ class QuestionGenerator:
             preferred_candidates = [
                 "gemini-2.5-flash",
                 "gemini-flash-latest",
-                "gemini-3.8-flash",
-                "gemini-4-hydrogen",
-                "gemini-3.6-flash",
                 "gemini-3-flash-preview",
                 "gemini-3.5-flash-lite",
                 "gemini-3.1-flash-lite",
-                "gemini-2.5-flash-lite",
                 "gemini-flash-lite-latest",
+                "gemini-2.5-flash-lite",
+                "gemini-4-hydrogen",
+                "gemini-3.8-flash",
+                "gemini-3.6-flash",
                 "gemini-2.5-pro"
             ]
             for candidate in preferred_candidates:
@@ -157,17 +163,15 @@ class QuestionGenerator:
             "gemini-2.5-flash": [
                 "gemini-2.5-flash",
                 "gemini-flash-latest",
-                "gemini-3.8-flash",
-                "gemini-4-hydrogen",
-                "gemini-3.6-flash",
                 "gemini-3-flash-preview",
                 "gemini-3.5-flash-lite",
                 "gemini-3.1-flash-lite",
+                "gemini-flash-lite-latest",
                 "gemini-2.5-flash-lite",
             ],
-            "gemini-2.5-pro": ["gemini-2.5-pro", "gemini-1.5-pro", "gemini-4-hydrogen", "gemini-2.5-flash"],
-            "gemini-1.5-pro": ["gemini-2.5-pro", "gemini-1.5-pro", "gemini-4-hydrogen", "gemini-2.5-flash"],
-            "claude-3-5-sonnet": ["gemini-4-hydrogen", "gemini-2.5-pro", "gemini-2.5-flash"],
+            "gemini-2.5-pro": ["gemini-2.5-pro", "gemini-1.5-pro", "gemini-3-flash-preview", "gemini-2.5-flash"],
+            "gemini-1.5-pro": ["gemini-2.5-pro", "gemini-1.5-pro", "gemini-3-flash-preview", "gemini-2.5-flash"],
+            "claude-3-5-sonnet": ["gemini-3-flash-preview", "gemini-2.5-pro", "gemini-2.5-flash"],
             "local-ollama": ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite", "gemini-2.5-flash"],
         }
         prioritized = model_map.get(configured, [configured])
@@ -176,40 +180,73 @@ class QuestionGenerator:
             self.model_name,
             "gemini-2.5-flash",
             "gemini-flash-latest",
-            "gemini-3.8-flash",
-            "gemini-4-hydrogen",
-            "gemini-3.6-flash",
             "gemini-3-flash-preview",
             "gemini-3.5-flash-lite",
             "gemini-3.1-flash-lite",
-            "gemini-2.5-flash-lite",
             "gemini-flash-lite-latest",
+            "gemini-2.5-flash-lite",
+            "gemini-4-hydrogen",
+            "gemini-3.8-flash",
+            "gemini-3.6-flash",
             "gemini-2.5-pro",
         ]
         seen = set()
         return [c for c in candidates if c and not (c in seen or seen.add(c))]
 
+    def _record_gen_error(self, cand: str, key_idx: int, e: Exception) -> str:
+        """Ghi nhận cooldown theo (model, key) hoặc toàn model khi 503/timeout. Trả về: 'rotate' | 'skip_model' | 'raise'."""
+        err_str = str(e).lower()
+        now_m = time.monotonic()
+        if any(x in err_str for x in ("429", "quota", "resource_exhausted")):
+            is_daily = any(x in err_str for x in ("perday", "daily", "per_day", "limit: 20", "free_tier_requests"))
+            _GEN_MODEL_COOLDOWN_UNTIL[(cand, key_idx)] = now_m + (600.0 if is_daily else 45.0)
+            self._rotate_key()
+            return "rotate"
+        if "not found" in err_str or "404" in err_str:
+            _GEN_MODEL_COOLDOWN_UNTIL[(cand, key_idx)] = now_m + 3600.0
+            self._rotate_key()
+            return "rotate"
+        if any(x in err_str for x in ("500", "502", "503", "504", "timeout", "deadline", "unavailable")):
+            _GEN_MODEL_COOLDOWN_UNTIL[(cand, -1)] = now_m + 90.0
+            self._rotate_key()
+            return "skip_model"
+        return "raise"
+
     def _generate_with_fallback(self, system_instruction: Optional[str] = None, **kwargs):
-        """Tự động luân chuyển Key Pool và chuyển tiếp Model dự phòng khi gặp 429 hoặc lỗi hạn mức"""
+        """Tự động luân chuyển Key Pool và chuyển tiếp Model dự phòng khi gặp 429/404/503/timeout."""
         unique_candidates = self._resolve_candidate_models()
         last_err = None
-
-        # Thử qua từng model và từng key trong pool
         max_key_attempts = max(1, len(self.api_keys))
+        call_kwargs = dict(kwargs)
+
         for cand in unique_candidates:
+            if time.monotonic() < _GEN_MODEL_COOLDOWN_UNTIL.get((cand, -1), 0.0):
+                continue
+            per_req_kwargs = dict(call_kwargs)
+            if "request_options" not in per_req_kwargs:
+                per_req_kwargs["request_options"] = {
+                    "timeout": 15.0 if cand in _GEN_CONGESTED_MODELS else 45.0,
+                    "retry": None,
+                }
             for _ in range(max_key_attempts):
+                now_m = time.monotonic()
+                if now_m < _GEN_MODEL_COOLDOWN_UNTIL.get((cand, -1), 0.0):
+                    break
+                key_idx = int(getattr(self, "current_key_idx", 0) or 0)
+                if now_m < _GEN_MODEL_COOLDOWN_UNTIL.get((cand, key_idx), 0.0):
+                    self._rotate_key()
+                    continue
                 active_key = self._get_active_key()
-                if active_key:
-                    try:
-                        genai.configure(api_key=active_key)
-                    except Exception:
-                        pass
                 try:
-                    m = genai.GenerativeModel(cand, system_instruction=system_instruction) if system_instruction else genai.GenerativeModel(cand)
-                    res = m.generate_content(**kwargs)
+                    with _GEN_CONFIG_LOCK:
+                        if active_key:
+                            genai.configure(api_key=active_key)
+                        m = genai.GenerativeModel(cand, system_instruction=system_instruction) if system_instruction else genai.GenerativeModel(cand)
+                    res = m.generate_content(**per_req_kwargs)
                     if not system_instruction:
                         self.model = m
-                    self.model_name = cand
+                    if "lite" not in cand.lower() and cand not in _GEN_CONGESTED_MODELS and cand != "gemini-3-flash-preview":
+                        self.model_name = cand
                     usage = getattr(res, "usage_metadata", None)
                     if usage is not None:
                         self.last_prompt_tokens = int(getattr(self, "last_prompt_tokens", 0) or 0) + int(getattr(usage, "prompt_token_count", 0) or 0)
@@ -217,63 +254,76 @@ class QuestionGenerator:
                     return res
                 except Exception as e:
                     last_err = e
-                    err_str = str(e).lower()
-                    if "429" in err_str or "quota" in err_str or "resource_exhausted" in err_str:
-                        print(f"[AI-SERVICE] Quota limit 429 trên model {cand} với key #{self.current_key_idx + 1}. Đang thử key/model tiếp theo...")
-                        self._rotate_key()
+                    action = self._record_gen_error(cand, key_idx, e)
+                    if action == "rotate":
                         continue
-                    elif "not found" in err_str or "404" in err_str:
-                        print(f"[AI-SERVICE] Model {cand} không khả dụng (404) với key #{self.current_key_idx + 1}, thử key/model tiếp theo...")
-                        self._rotate_key()
-                        continue
+                    if action == "skip_model":
+                        break
                     raise e
         if last_err:
             raise last_err
+        raise RuntimeError("RATE_LIMIT_COOLDOWN: Các mô hình Gemini hiện tạm hết hạn mức hoặc quá tải.")
 
     def _generate_stream_with_fallback(self, system_instruction: Optional[str] = None, **kwargs):
         """Phiên bản streaming của _generate_with_fallback: tự động luân chuyển Key Pool & Model dự phòng."""
         unique_candidates = self._resolve_candidate_models()
         last_err = None
-
         max_key_attempts = max(1, len(self.api_keys))
+        call_kwargs = dict(kwargs)
+
         for cand in unique_candidates:
+            if time.monotonic() < _GEN_MODEL_COOLDOWN_UNTIL.get((cand, -1), 0.0):
+                continue
+            per_req_kwargs = dict(call_kwargs)
+            if "request_options" not in per_req_kwargs:
+                per_req_kwargs["request_options"] = {
+                    "timeout": 15.0 if cand in _GEN_CONGESTED_MODELS else 45.0,
+                    "retry": None,
+                }
             for _ in range(max_key_attempts):
+                now_m = time.monotonic()
+                if now_m < _GEN_MODEL_COOLDOWN_UNTIL.get((cand, -1), 0.0):
+                    break
+                key_idx = int(getattr(self, "current_key_idx", 0) or 0)
+                if now_m < _GEN_MODEL_COOLDOWN_UNTIL.get((cand, key_idx), 0.0):
+                    self._rotate_key()
+                    continue
                 active_key = self._get_active_key()
-                if active_key:
-                    try:
-                        genai.configure(api_key=active_key)
-                    except Exception:
-                        pass
+                yielded_any = False
                 try:
-                    m = genai.GenerativeModel(cand, system_instruction=system_instruction) if system_instruction else genai.GenerativeModel(cand)
-                    res_stream = m.generate_content(stream=True, **kwargs)
+                    with _GEN_CONFIG_LOCK:
+                        if active_key:
+                            genai.configure(api_key=active_key)
+                        m = genai.GenerativeModel(cand, system_instruction=system_instruction) if system_instruction else genai.GenerativeModel(cand)
+                    res_stream = m.generate_content(stream=True, **per_req_kwargs)
                     if not system_instruction:
                         self.model = m
-                    self.model_name = cand
+                    if "lite" not in cand.lower() and cand not in _GEN_CONGESTED_MODELS and cand != "gemini-3-flash-preview":
+                        self.model_name = cand
                     last_usage = None
                     for chunk in res_stream:
                         u = getattr(chunk, "usage_metadata", None)
                         if u is not None:
                             last_usage = u
+                        yielded_any = True
                         yield chunk
                     if last_usage is not None:
                         self.last_prompt_tokens = int(getattr(self, "last_prompt_tokens", 0) or 0) + int(getattr(last_usage, "prompt_token_count", 0) or 0)
                         self.last_completion_tokens = int(getattr(self, "last_completion_tokens", 0) or 0) + int(getattr(last_usage, "candidates_token_count", 0) or 0)
                     return
                 except Exception as e:
+                    if yielded_any:
+                        raise e
                     last_err = e
-                    err_str = str(e).lower()
-                    if "429" in err_str or "quota" in err_str or "resource_exhausted" in err_str:
-                        print(f"[AI-SERVICE] Stream Quota limit 429 trên model {cand} với key #{self.current_key_idx + 1}. Đang xoay key...")
-                        self._rotate_key()
+                    action = self._record_gen_error(cand, key_idx, e)
+                    if action == "rotate":
                         continue
-                    elif "not found" in err_str or "404" in err_str:
-                        print(f"[AI-SERVICE] Model {cand} không khả dụng (404) với key #{self.current_key_idx + 1}, thử key/model tiếp theo...")
-                        self._rotate_key()
-                        continue
+                    if action == "skip_model":
+                        break
                     raise e
         if last_err:
             raise last_err
+        raise RuntimeError("RATE_LIMIT_COOLDOWN: Các mô hình Gemini hiện tạm hết hạn mức hoặc quá tải.")
 
     def _prepare_image_part(self, img_data: Any) -> Optional[Image.Image]:
         """Chuyển đổi dữ liệu ảnh (file path, bytes, base64 hoặc PIL.Image) thành đối tượng PIL.Image"""
