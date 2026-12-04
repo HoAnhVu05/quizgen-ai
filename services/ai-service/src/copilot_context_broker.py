@@ -23,7 +23,18 @@ DOCS_DB_PATH = os.path.join(SERVICES_ROOT, "document-service/data/documents.db")
 EXAM_DB_PATH = os.path.join(SERVICES_ROOT, "exam-service/data/exam.db")
 ADMIN_DB_PATH = os.path.join(SERVICES_ROOT, "admin-service/data/admin.db")
 AUTH_DB_PATH = os.path.join(SERVICES_ROOT, "auth-service/data/auth.db")
-ADDRESS_MAP_PATH = os.path.abspath(os.path.join(SERVICES_ROOT, "..", "src/config/quantaUIAddressMap.json"))
+_DEFAULT_UI_MAP = os.path.abspath(os.path.join(SERVICES_ROOT, "..", "src/config/quantaUIAddressMap.json"))
+_DOCKER_UI_MAP = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "config/quantaUIAddressMap.json"))
+ADDRESS_MAP_PATH = _DEFAULT_UI_MAP if os.path.exists(_DEFAULT_UI_MAP) else _DOCKER_UI_MAP
+
+
+def _has_backing_store(path: str) -> bool:
+    import sys as _sys
+    _repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+    if _repo_root not in _sys.path:
+        _sys.path.insert(0, _repo_root)
+    from shared.db_compat import is_postgres_active
+    return is_postgres_active() or os.path.exists(path)
 
 _QGROUP_INTENT_RE = re.compile(
     r"(kết bạn|\bkb\b|bạn bè|lời mời|chấp nhận|từ chối|hủy kết|xóa bạn|tạo nhóm|rời nhóm|thoát nhóm|huddle|gọi|chia sẻ|share|qgroup|q-group|nhóm|nhắn tin|tin nhắn|trò chuyện)",
@@ -1103,7 +1114,7 @@ def validate_virtual_hands_call(
                     "hint": "Hiện tại Thầy/Cô không có lời mời kết bạn nào đang chờ xử lý. Hãy báo trung thực cho Thầy/Cô.",
                 }
 
-    if action_type in ("edit_post", "delete_post", "like_comment_post") and os.path.exists(FORUM_POSTS_PATH):
+    if action_type in ("edit_post", "delete_post", "like_comment_post") and _has_backing_store(FORUM_POSTS_PATH):
         all_posts = _read_json_list(FORUM_POSTS_PATH)
         p_id = str(payload.get("postId") or payload.get("targetId") or "").strip()
         if p_id:
@@ -1139,7 +1150,7 @@ def validate_virtual_hands_call(
                 "error": "MISSING_DOCUMENT_TARGET",
                 "hint": "Thiếu `documentId` hoặc `documentName`. Hãy gọi `list_documents` trước để lấy chính xác giáo trình.",
             }
-        if os.path.exists(DOCS_DB_PATH):
+        if _has_backing_store(DOCS_DB_PATH):
             try:
                 user_id_ctx = str(ctx.get("userId") or "").strip().lower()
                 owner_keys = {k for k in (user_id_ctx, user_email) if k and k != "guest-copilot"}
@@ -1181,7 +1192,7 @@ def validate_virtual_hands_call(
                 "error": "MISSING_EXAM_TARGET",
                 "hint": "Thiếu `examId` hoặc `examTitle` khi xóa đề thi. Hãy gọi `list_saved_exams` trước để lấy đúng đề thi.",
             }
-        if b_act in ("view", "export", "delete") and ex_id and os.path.exists(EXAM_DB_PATH):
+        if b_act in ("view", "export", "delete") and ex_id and _has_backing_store(EXAM_DB_PATH):
             try:
                 ex_rows = _broker_db_query(EXAM_DB_PATH, "SELECT id, title FROM exams WHERE id = ? LIMIT 1", (ex_id,))
                 if not ex_rows:

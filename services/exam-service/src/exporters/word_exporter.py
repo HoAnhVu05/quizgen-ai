@@ -68,7 +68,8 @@ class WordExamExporter:
                 if not raw_bytes:
                     target_url = img_source
                     if img_source.startswith("/"):
-                        target_url = f"http://127.0.0.1:8000{img_source}"
+                        gw_base = os.getenv("API_GATEWAY_URL", "http://api-gateway:8000" if os.path.exists("/.dockerenv") else "http://127.0.0.1:8000").rstrip("/")
+                        target_url = f"{gw_base}{img_source}"
                     if target_url.startswith("http://") or target_url.startswith("https://"):
                         try:
                             req = urllib.request.Request(

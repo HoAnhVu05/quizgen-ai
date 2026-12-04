@@ -232,7 +232,7 @@ def get_user_token_quota_status(
 
                 if logged_ops_count == 0:
                     row_c = ai_conn.execute(
-                        f"SELECT COALESCE(SUM(MAX(40, LENGTH(COALESCE(content, '')) / 4)), 0) AS tok FROM copilot_messages WHERE user_id IN ({ph})",
+                        f"SELECT COALESCE(SUM(CASE WHEN LENGTH(COALESCE(content, '')) / 4 > 40 THEN LENGTH(COALESCE(content, '')) / 4 ELSE 40 END), 0) AS tok FROM copilot_messages WHERE user_id IN ({ph})",
                         tuple(lookup_keys),
                     ).fetchone()
                     llm_tokens += int((row_c["tok"] if row_c else 0) or 0)

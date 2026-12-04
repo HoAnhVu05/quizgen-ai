@@ -225,6 +225,25 @@ async def shutdown_shared_proxy_client():
         await _shared_proxy_client.aclose()
 
 
+_HOP_BY_HOP_HEADERS = {
+    "connection",
+    "keep-alive",
+    "proxy-authenticate",
+    "proxy-authorization",
+    "te",
+    "trailers",
+    "transfer-encoding",
+    "upgrade",
+    "content-length",
+    "content-encoding",
+    "access-control-allow-origin",
+    "access-control-allow-credentials",
+    "access-control-allow-methods",
+    "access-control-allow-headers",
+    "access-control-expose-headers",
+}
+
+
 async def proxy_request(service_url: str, path: str, request: Request, timeout: float = 300.0) -> Response:
     client = get_shared_proxy_client()
     url = httpx.URL(f"{service_url.rstrip('/')}{path}", query=request.url.query.encode("utf-8"))
@@ -243,10 +262,15 @@ async def proxy_request(service_url: str, path: str, request: Request, timeout: 
             timeout=timeout,
         )
         res = await client.send(req)
+        filtered_headers = {
+            k: v for k, v in res.headers.items()
+            if k.lower() not in _HOP_BY_HOP_HEADERS
+        }
         return Response(
             content=res.content,
             status_code=res.status_code,
-            headers=dict(res.headers)
+            headers=filtered_headers,
+            media_type=res.headers.get("content-type"),
         )
     except httpx.RequestError as exc:
         raise HTTPException(
@@ -302,19 +326,39 @@ async def rag_proxy(request: Request, path: str = ""):
     target = f"/{path}".rstrip("/") if not path else f"/{path}"
     return await proxy_request(settings.RAG_SERVICE_URL, target or "/", request)
 
-async def proxy_sse_request(service_url: str, path: str, request: Request, timeout: float = 300.0) -> StreamingResponse:
+async def proxy_sse_request(service_url: str, path: str, request: Request, timeout: float = 300.0) -> Response:
     url = httpx.URL(path=path, query=request.url.query.encode("utf-8"))
     body = await request.body()
     headers = dict(request.headers)
     headers.pop("host", None)
     verify_and_inject_jwt(request, headers)
 
+    client = httpx.AsyncClient(base_url=service_url, timeout=timeout, follow_redirects=True)
+    try:
+        req = client.build_request(request.method, url, headers=headers, content=body)
+        res = await client.send(req, stream=True)
+    except httpx.RequestError as exc:
+        await client.aclose()
+        raise HTTPException(
+            status_code=503,
+            detail=f"Service at {service_url} is unavailable: {str(exc)}"
+        )
+
+    if res.status_code >= 400:
+        err_bytes = await res.aread()
+        media_t = res.headers.get("content-type", "application/json")
+        await res.aclose()
+        await client.aclose()
+        return Response(content=err_bytes, status_code=res.status_code, media_type=media_t)
+
     async def stream_gen():
-        async with httpx.AsyncClient(base_url=service_url, timeout=timeout, follow_redirects=True) as client:
-            async with client.stream(request.method, url, headers=headers, content=body) as res:
-                async for chunk in res.aiter_bytes():
-                    if chunk:
-                        yield chunk
+        try:
+            async for chunk in res.aiter_bytes():
+                if chunk:
+                    yield chunk
+        finally:
+            await res.aclose()
+            await client.aclose()
 
     return StreamingResponse(
         stream_gen(),

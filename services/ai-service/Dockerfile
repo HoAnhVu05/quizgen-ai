@@ -6,6 +6,7 @@ COPY services/ai-service/requirements.txt .
 RUN pip install --no-cache-dir --default-timeout=1000 --retries 5 -r requirements.txt
 
 COPY shared/ ./shared/
+COPY src/config/quantaUIAddressMap.json ./config/quantaUIAddressMap.json
 COPY services/ai-service/src/ ./src/
 
 EXPOSE 8004

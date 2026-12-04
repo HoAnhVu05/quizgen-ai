@@ -88,6 +88,29 @@ SERVICES_CONFIG = [
     {"name": "Support Service", "port": 8008, "role": "Quản trị Ticket Hỗ trợ, SLA Tracking & Cẩm nang FAQ", "technology": "FastAPI, SQLite WAL"}
 ]
 
+_SERVICE_ENV_MAP = {
+    8000: ("API_GATEWAY_URL", "http://api-gateway:8000"),
+    8001: ("AUTH_SERVICE_URL", "http://auth-service:8001"),
+    8002: ("DOCUMENT_SERVICE_URL", "http://document-service:8002"),
+    8003: ("RAG_SERVICE_URL", "http://rag-service:8003"),
+    8004: ("AI_SERVICE_URL", "http://ai-service:8004"),
+    8005: ("EXAM_SERVICE_URL", "http://exam-service:8005"),
+    8006: ("ADMIN_SERVICE_URL", "http://admin-service:8006"),
+    8007: ("PAYMENT_SERVICE_URL", "http://payment-service:8007"),
+    8008: ("SUPPORT_SERVICE_URL", "http://support-service:8008"),
+}
+
+
+def resolve_service_base_url(port: int) -> str:
+    """Trả về URL nội bộ của microservice tương thích cả Docker Compose lẫn chạy local."""
+    env_key, docker_default = _SERVICE_ENV_MAP.get(port, ("", f"http://127.0.0.1:{port}"))
+    explicit = os.getenv(env_key, "").strip().rstrip("/") if env_key else ""
+    if explicit:
+        return explicit
+    if os.path.exists("/.dockerenv"):
+        return docker_default
+    return f"http://127.0.0.1:{port}"
+
 # ─── Pydantic Schemas ────────────────────────────────────────────────────────
 class LockUserRequest(BaseModel):
     lock_type: str = "temporary"  # 'temporary' | 'permanent'
@@ -207,11 +230,12 @@ init_admin_config()
 def init_database_views():
     """Tạo hoặc đồng bộ Views phân tích dữ liệu phục vụ Admin Portal [SCRUM-94/SCRUM-96]"""
     try:
-        e_conn = get_exam_connection()
+        e_conn = open_db_connection(EXAM_DB_PATH, search_path="exams,public", database_url=DATABASE_URL)
         if e_conn:
             with e_conn:
-                e_conn.execute("""
-                    CREATE VIEW IF NOT EXISTS v_bloom_distribution_stats AS
+                view_prefix = "CREATE OR REPLACE VIEW" if is_postgres_active(DATABASE_URL) else "CREATE VIEW IF NOT EXISTS"
+                e_conn.execute(f"""
+                    {view_prefix} v_bloom_distribution_stats AS
                     SELECT 
                         document_id,
                         COUNT(id) AS total_questions,

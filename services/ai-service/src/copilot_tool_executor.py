@@ -171,6 +171,15 @@ def _normalize_questions_for_export(questions: List[Any]) -> List[Dict[str, Any]
     return normalized
 
 
+def _has_backing_store(path: str) -> bool:
+    import sys as _sys
+    _repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+    if _repo_root not in _sys.path:
+        _sys.path.insert(0, _repo_root)
+    from shared.db_compat import is_postgres_active
+    return is_postgres_active() or os.path.exists(path)
+
+
 def _db_query(db_path: str, sql: str, params: tuple = ()) -> List[Dict[str, Any]]:
     import sys as _sys
     _repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
@@ -220,7 +229,7 @@ def _resolve_verified_user_profile(effective_user_id: str, user_email: str, cont
         sx = str(x).strip()
         if sx not in seen_ids:
             seen_ids.append(sx)
-    if os.path.exists(AUTH_DB) and seen_ids:
+    if _has_backing_store(AUTH_DB) and seen_ids:
         for cand in list(seen_ids):
             if cand == "guest-copilot":
                 continue
@@ -947,7 +956,7 @@ async def execute_copilot_tool(
             ctx_ws = context.get("workspaceQuestions")
             if isinstance(ctx_ws, list) and len(ctx_ws) > 0:
                 ws_qs = ctx_ws
-            elif prof["owner_ids"] and os.path.exists(EXAM_DB):
+            elif prof["owner_ids"] and _has_backing_store(EXAM_DB):
                 try:
                     owner_lowers = [oid.lower() for oid in prof["owner_ids"] if oid != "guest-copilot"]
                     if owner_lowers:
@@ -973,7 +982,7 @@ async def execute_copilot_tool(
 
             # Nạp đề thi theo examId nếu được chỉ định
             exam_db_qs: List[Any] = []
-            if target_exam_id and os.path.exists(EXAM_DB):
+            if target_exam_id and _has_backing_store(EXAM_DB):
                 try:
                     ex_sql = "SELECT id, title, subject, faculty, university, duration_minutes, selected_question_ids, questions_snapshot FROM exams WHERE id = ?"
                     ex_params: List[Any] = [target_exam_id]
@@ -1025,7 +1034,7 @@ async def execute_copilot_tool(
                         target_uids = [effective_user_id]
                     if target_uids:
                         ai_db_path = os.path.join(SERVICES_ROOT, "ai-service/data/ai.db")
-                        if os.path.exists(ai_db_path):
+                        if _has_backing_store(ai_db_path):
                             placeholders = ",".join("?" for _ in target_uids)
                             db_qs = _db_query(
                                 ai_db_path,

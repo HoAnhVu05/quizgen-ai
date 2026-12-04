@@ -266,7 +266,7 @@ def _load_ai_usage_map() -> Dict[str, Dict[str, int]]:
                         logged_chat_uids.add(uid)
 
             for r in ai_conn.execute(
-                "SELECT user_id, COUNT(*) AS msg_c, COALESCE(SUM(MAX(40, LENGTH(COALESCE(content, '')) / 4)), 0) AS est_tok FROM copilot_messages GROUP BY user_id"
+                "SELECT user_id, COUNT(*) AS msg_c, COALESCE(SUM(CASE WHEN LENGTH(COALESCE(content, '')) / 4 > 40 THEN LENGTH(COALESCE(content, '')) / 4 ELSE 40 END), 0) AS est_tok FROM copilot_messages GROUP BY user_id"
             ).fetchall():
                 uid = _canonical_uid(r["user_id"], alias)
                 b = _ensure(uid)

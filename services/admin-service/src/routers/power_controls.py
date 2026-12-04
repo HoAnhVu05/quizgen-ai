@@ -94,10 +94,16 @@ class CreateVoucherRequest(BaseModel):
 
 
 def _ensure_auth_custom_perm_column(conn):
-    cols = [r[1] for r in conn.execute("PRAGMA table_info(users)").fetchall()]
-    if "custom_permissions_json" not in cols:
-        conn.execute("ALTER TABLE users ADD COLUMN custom_permissions_json TEXT")
-        conn.commit()
+    try:
+        cols = [r[1] for r in conn.execute("PRAGMA table_info(users)").fetchall()]
+        if "custom_permissions_json" not in cols:
+            conn.execute("ALTER TABLE users ADD COLUMN custom_permissions_json TEXT")
+            conn.commit()
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
 
 
 def _ensure_vouchers_table(conn):

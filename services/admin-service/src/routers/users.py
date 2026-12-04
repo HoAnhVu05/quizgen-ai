@@ -46,7 +46,16 @@ router = APIRouter()
 
 
 def _ensure_user_columns(conn):
-    """Đảm bảo bảng users có đủ các cột gói cước và xóa mềm (Cách 1 - Soft Delete)."""
+    """Đảm bảo bảng users có đủ các cột gói cước và xóa mềm (an toàn transaction cho cả PostgreSQL và SQLite)."""
+    try:
+        existing_cols = {str(r[1]).lower() for r in conn.execute("PRAGMA table_info(users)").fetchall()}
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        existing_cols = set()
+
     for col in [
         "plan_tier VARCHAR(30) DEFAULT 'free'",
         "plan_expires_at TIMESTAMP",
@@ -56,10 +65,17 @@ def _ensure_user_columns(conn):
         "deleted_by VARCHAR(100)",
         "delete_reason TEXT",
     ]:
+        col_name = col.split()[0].lower()
+        if existing_cols and col_name in existing_cols:
+            continue
         try:
             conn.execute(f"ALTER TABLE users ADD COLUMN {col}")
+            conn.commit()
         except Exception:
-            pass
+            try:
+                conn.rollback()
+            except Exception:
+                pass
 
 
 def _auto_unlock_expired_users(conn) -> None:
@@ -519,17 +535,8 @@ def grant_user_plan_endpoint(user_id: str, req: GrantPlanRequest, db: Session = 
 
         user_email = user["email"].strip().lower()
 
-        # Đảm bảo schema auth.db có đủ các cột
-        for col in [
-            "plan_tier VARCHAR(30) DEFAULT 'FREE'",
-            "plan_expires_at TIMESTAMP",
-            "custom_quota_exams INTEGER",
-            "custom_quota_storage_mb INTEGER"
-        ]:
-            try:
-                conn.execute(f"ALTER TABLE users ADD COLUMN {col}")
-            except Exception:
-                pass
+        # Đảm bảo schema có đủ các cột (an toàn transaction)
+        _ensure_user_columns(conn)
 
         conn.execute(
             """UPDATE users 

@@ -1391,19 +1391,27 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
         headers['Authorization'] = `Bearer ${token}`;
       }
 
-      const res = await apiClient.fetch(`${API_BASE}/ai/generate`, {
+      let res = await apiClient.fetch(`${API_BASE}/ai/generate-async`, {
         method: 'POST',
         headers,
         body: JSON.stringify(payload),
         signal: controller.signal,
       });
 
-      clearTimeout(timeoutId);
-      clearInterval(progressTimer);
-      clearTimeout(stepTimer2);
-      clearTimeout(stepTimer3);
+      if (res.status === 404 || res.status === 405) {
+        res = await apiClient.fetch(`${API_BASE}/ai/generate`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(payload),
+          signal: controller.signal,
+        });
+      }
 
       if (!res.ok) {
+        clearTimeout(timeoutId);
+        clearInterval(progressTimer);
+        clearTimeout(stepTimer2);
+        clearTimeout(stepTimer3);
         let errorDetail = '';
         let errorTip = '';
         try {
@@ -1438,10 +1446,48 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
         }
       }
 
+      let data = await res.json();
+      if (data?.jobId && data?.status === 'processing' && !Array.isArray(data?.questions)) {
+        const jobId = String(data.jobId);
+        const pollStartedAt = Date.now();
+        while (true) {
+          if (controller.signal.aborted) {
+            throw new DOMException('Aborted', 'AbortError');
+          }
+          if (Date.now() - pollStartedAt > 295000) {
+            throw new Error('Quá thời gian chờ sinh đề AI (300 giây). Vui lòng thử giảm số lượng câu mỗi đợt.');
+          }
+          await new Promise((resolve) => setTimeout(resolve, 2500));
+          const jobRes = await apiClient.fetch(`${API_BASE}/ai/jobs/${encodeURIComponent(jobId)}`, {
+            method: 'GET',
+            headers: { 'X-Quanta-Silent': '1' },
+            signal: controller.signal,
+          });
+          if (!jobRes.ok) {
+            continue;
+          }
+          const jobData = await jobRes.json();
+          if (jobData?.status === 'completed' && jobData?.result) {
+            data = jobData.result;
+            break;
+          }
+          if (jobData?.status === 'failed') {
+            const errMsg =
+              typeof jobData?.errorMessage === 'object'
+                ? jobData.errorMessage?.message || JSON.stringify(jobData.errorMessage)
+                : jobData?.errorMessage || 'Lỗi khi sinh câu hỏi AI.';
+            throw new Error(errMsg);
+          }
+        }
+      }
+
+      clearTimeout(timeoutId);
+      clearInterval(progressTimer);
+      clearTimeout(stepTimer2);
+      clearTimeout(stepTimer3);
+
       setGenerationProgress(98);
       setGenerationStep('Hoàn tất! Đang chuyển dữ liệu câu hỏi sang Không gian Kiểm duyệt...');
-
-      const data = await res.json();
       const rawQuestions: any[] = Array.isArray(data)
         ? data
         : Array.isArray(data?.questions)

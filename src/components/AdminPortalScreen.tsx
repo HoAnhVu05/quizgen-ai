@@ -512,6 +512,14 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
 
       if (silent) return;
 
+      const isLocalHost =
+        typeof window !== 'undefined' &&
+        (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+      if (!isLocalHost) {
+        onShowToast('error', 'Không kiểm tra được hạ tầng', 'Không thể lấy trạng thái Microservices từ Admin Service.');
+        return;
+      }
+
       const updated = await Promise.all(
         servicesStatusRef.current.map(async (svc) => {
           const start = performance.now();

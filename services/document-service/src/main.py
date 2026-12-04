@@ -147,21 +147,17 @@ def startup_db():
     """Tự động khởi tạo bảng cơ sở dữ liệu nếu chưa tồn tại và nâng cấp schema nếu thiếu cột"""
     try:
         Base.metadata.create_all(bind=engine)
-        with engine.connect() as conn:
-            for col, col_def in [
-                ("is_approved", "INTEGER DEFAULT 0"),
-                ("approved_by", "VARCHAR(100)"),
-                ("approved_at", "DATETIME"),
-                ("usage_count", "INTEGER DEFAULT 0"),
-            ]:
-                try:
-                    conn.execute(text(f"ALTER TABLE documents ADD COLUMN {col} {col_def}"))
-                    conn.commit()
-                except Exception:
-                    pass
+        ts_type = "TIMESTAMP" if str(engine.url).startswith("postgresql") else "DATETIME"
+        for tbl, col, col_def in [
+            ("documents", "is_approved", "INTEGER DEFAULT 0"),
+            ("documents", "approved_by", "VARCHAR(100)"),
+            ("documents", "approved_at", ts_type),
+            ("documents", "usage_count", "INTEGER DEFAULT 0"),
+            ("document_chunks", "images_json", "TEXT"),
+        ]:
             try:
-                conn.execute(text("ALTER TABLE document_chunks ADD COLUMN images_json TEXT"))
-                conn.commit()
+                with engine.begin() as conn:
+                    conn.execute(text(f"ALTER TABLE {tbl} ADD COLUMN {col} {col_def}"))
             except Exception:
                 pass
     except Exception as e:

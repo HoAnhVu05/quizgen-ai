@@ -141,7 +141,7 @@ class SystemActivityDB(Base):
     detail = Column(Text, nullable=False)
     icon_name = Column(String(50), default="FileText")
     badge_color = Column(String(100), default="text-indigo-400 bg-indigo-500/10 border-indigo-500/20")
-    meta_info = Column(JSON, nullable=True)
+    meta_info = Column("metadata" if DATABASE_URL.startswith("postgresql") else "meta_info", JSON, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
 
 

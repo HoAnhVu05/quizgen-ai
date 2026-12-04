@@ -19,6 +19,7 @@ from ..shared import (
     EXAM_DB_PATH,
     PAYMENT_DB_PATH,
     ROOT_ADMIN_EMAIL,
+    resolve_service_base_url,
     get_from_analytics_cache,
     set_to_analytics_cache,
     get_auth_connection,
@@ -379,7 +380,7 @@ async def retry_pipeline_endpoint(document_id: str):
     """Admin kích hoạt chạy lại tác vụ bị lỗi hoặc bị gián đoạn"""
     async with httpx.AsyncClient(timeout=10.0) as client:
         try:
-            res = await client.post(f"http://127.0.0.1:8002/documents/{document_id}/retry")
+            res = await client.post(f"{resolve_service_base_url(8002)}/documents/{document_id}/retry")
             return res.json()
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Không thể kết nối Document Service: {str(e)}")
@@ -390,7 +391,7 @@ async def cancel_pipeline_endpoint(document_id: str):
     """Admin hủy tác vụ đang chạy để giải phóng tài nguyên CPU/RAM"""
     async with httpx.AsyncClient(timeout=10.0) as client:
         try:
-            res = await client.post(f"http://127.0.0.1:8002/documents/{document_id}/cancel")
+            res = await client.post(f"{resolve_service_base_url(8002)}/documents/{document_id}/cancel")
             return res.json()
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Không thể kết nối Document Service: {str(e)}")

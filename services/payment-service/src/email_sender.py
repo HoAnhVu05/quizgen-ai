@@ -9,6 +9,7 @@ SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
 SMTP_USER = os.getenv("SMTP_USER", "quizgen.ai.team@gmail.com")
 SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "") or os.getenv("SMTP_PASS", "jlorxxjxdvnynzbq")
 SENDER_NAME = "QuizGen AI - Hệ Thống Khảo Thí Học Thuật"
+FRONTEND_URL = os.getenv("FRONTEND_URL", "https://quizgenai.hoanhvu.id.vn").rstrip("/")
 
 def send_payment_success_email(
     to_email: str,
@@ -103,7 +104,7 @@ def send_payment_success_email(
                     </ul>
                 </div>
 
-                <a href="http://localhost:3000" class="cta-btn">Trải Nghiệm Tính Năng Ngay</a>
+                <a href="{FRONTEND_URL}" class="cta-btn">Trải Nghiệm Tính Năng Ngay</a>
             </div>
             <div class="footer">
                 <p>Email này được gửi tự động từ hệ thống QuizGen AI. Thầy/Cô vui lòng không trả lời thư này.</p>

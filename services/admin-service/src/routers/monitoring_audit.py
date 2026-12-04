@@ -21,6 +21,7 @@ from ..shared import (
     PAYMENT_DB_PATH,
     ROOT_ADMIN_EMAIL,
     SERVICES_CONFIG,
+    resolve_service_base_url,
     get_from_analytics_cache,
     set_to_analytics_cache,
     get_auth_connection,
@@ -58,7 +59,7 @@ async def monitor_services():
                 continue
             start_t = time.perf_counter()
             try:
-                res = await client.get(f"http://127.0.0.1:{svc['port']}/health")
+                res = await client.get(f"{resolve_service_base_url(svc['port'])}/health")
                 latency_ms = round((time.perf_counter() - start_t) * 1000, 1)
                 is_ok = res.status_code == 200
                 results.append({

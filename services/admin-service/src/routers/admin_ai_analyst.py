@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from ..models import AdminAuditLogDB
 from ..shared import (
     SERVICES_CONFIG,
+    resolve_service_base_url,
     get_auth_connection,
     get_payment_connection,
     get_support_connection,
@@ -79,7 +80,7 @@ async def _probe_microservices_concurrent() -> List[Dict[str, Any]]:
                 }
             t0 = time.perf_counter()
             try:
-                res = await client.get(f"http://127.0.0.1:{svc['port']}/health")
+                res = await client.get(f"{resolve_service_base_url(svc['port'])}/health")
                 ms = round((time.perf_counter() - t0) * 1000, 1)
                 return {
                     "name": svc["name"],

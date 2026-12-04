@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS payments.plans (
     max_documents INTEGER NOT NULL DEFAULT 3,
     max_questions_month INTEGER NOT NULL DEFAULT 50,
     max_exams_month INTEGER NOT NULL DEFAULT 2,
-    token_limit BIGINT NOT NULL DEFAULT 50000,
+    token_limit BIGINT NOT NULL DEFAULT 200000,
     allow_qti_export BOOLEAN NOT NULL DEFAULT FALSE,
     allow_full_bloom BOOLEAN NOT NULL DEFAULT FALSE,
     features_json TEXT,

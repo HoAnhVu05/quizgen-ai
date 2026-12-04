@@ -1838,6 +1838,30 @@ def get_dashboard_analytics(db: Session = Depends(get_db)):
         except Exception:
             pass
 
+        used_rag_tokens, max_rag_tokens, total_chunks_count = 0, 200000, 0
+        try:
+            import sys as _sys
+            _repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+            if _repo_root not in _sys.path:
+                _sys.path.insert(0, _repo_root)
+            from shared.db_compat import is_postgres_active, open_db_connection
+            if is_postgres_active(DATABASE_URL):
+                c_rag = open_db_connection(search_path="rag,documents,public", database_url=DATABASE_URL, readonly=True, timeout=2.0)
+                if c_rag:
+                    try:
+                        r_q = c_rag.execute("SELECT COALESCE(SUM(used_tokens), 0), COALESCE(SUM(max_tokens), 0) FROM rag.usage_quotas").fetchone()
+                        if r_q:
+                            used_rag_tokens = int(r_q[0] or 0)
+                            if int(r_q[1] or 0) > 0:
+                                max_rag_tokens = int(r_q[1])
+                        r_c = c_rag.execute("SELECT COUNT(*) FROM documents.document_chunks").fetchone()
+                        if r_c:
+                            total_chunks_count = int(r_c[0] or 0)
+                    finally:
+                        c_rag.close()
+        except Exception:
+            pass
+
         return {
             "totalTextbooks": total_textbooks,
             "totalApprovedQuestions": approved_count,
@@ -1852,9 +1876,9 @@ def get_dashboard_analytics(db: Session = Depends(get_db)):
             "bloomSummary": bloom_stats["summary"],
             "pedagogicalRecommendation": bloom_stats["pedagogicalRecommendation"],
             "ragQuota": {
-                "usedTokens": 420000,
-                "maxTokens": 1000000,
-                "totalChunks": 12450
+                "usedTokens": used_rag_tokens,
+                "maxTokens": max_rag_tokens,
+                "totalChunks": total_chunks_count
             },
             "recentActivities": recent_acts
         }

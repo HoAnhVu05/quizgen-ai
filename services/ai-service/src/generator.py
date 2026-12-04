@@ -463,7 +463,7 @@ class QuestionGenerator:
                 except Exception as err:
                     print(f"[AI-SERVICE] Không thể mở ảnh từ đường dẫn {img_data}: {err}")
             
-            # 2. Tìm kiếm trong các thư mục media của document-service
+            # 2. Tìm kiếm trong các thư mục media của document-service hoặc tải qua HTTP trong Docker
             clean_name = os.path.basename(img_data.split("?")[0])
             base_dir = Path(__file__).resolve().parent.parent.parent / "document-service" / "data"
             candidate_paths = [
@@ -478,6 +478,17 @@ class QuestionGenerator:
                         return Image.open(str(cp))
                     except Exception:
                         pass
+
+            if clean_name and (img_data.startswith("/") or img_data.startswith("http")):
+                try:
+                    import urllib.request
+                    doc_svc = os.getenv("DOCUMENT_SERVICE_URL", "http://document-service:8002" if os.path.exists("/.dockerenv") else "http://127.0.0.1:8002").rstrip("/")
+                    target_u = img_data if img_data.startswith("http") else f"{doc_svc}/images/{clean_name}"
+                    req_im = urllib.request.Request(target_u, headers={"User-Agent": "QuizGenAI-Generator/1.0"})
+                    with urllib.request.urlopen(req_im, timeout=4) as resp_im:
+                        return Image.open(io.BytesIO(resp_im.read()))
+                except Exception:
+                    pass
 
             # 3. Kiểm tra nếu là base64 data URI
             if "base64," in img_data:
@@ -1891,6 +1902,9 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
                 if any(cf.exists() and cf.is_file() for cf in cands):
                     return True
                 if os.path.exists(u) and os.path.isfile(u):
+                    return True
+                # 5. Trong môi trường Docker container tách biệt, chấp nhận đường dẫn API ảnh hợp lệ từ document-service
+                if u.startswith("/api/v1/documents/images/") or u.startswith("/documents/images/") or u.startswith("/images/"):
                     return True
                 return False
 

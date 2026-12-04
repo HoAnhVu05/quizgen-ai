@@ -135,12 +135,17 @@ def _read_system_operational_config() -> Dict[str, Any]:
 @app.get("/health")
 def health():
     sys_cfg = _read_system_operational_config()
+    has_key = bool(
+        (os.getenv("GEMINI_API_KEYS") or "").strip()
+        or (os.getenv("GEMINI_API_KEY") or "").strip()
+        or any(k for k in (getattr(generator, "api_keys", None) or []) if str(k).strip())
+    )
     return {
         "status": "healthy",
         "service": "ai-service",
         "llm_engine": sys_cfg.get("default_ai_model") or getattr(generator, "model_name", "gemini-2.5-flash"),
         "peak_exam_mode": bool(sys_cfg.get("peak_exam_mode", False)),
-        "has_api_key": bool(os.getenv("GEMINI_API_KEY"))
+        "has_api_key": has_key,
     }
 
 @app.get("/presets")
@@ -160,36 +165,15 @@ def get_my_token_quota(
     return get_user_token_quota_status(canonical_uid, x_user_email)
 
 
-@app.post("/generate")
-@app.post("/generate-questions")
-async def generate_questions(
+async def _execute_generation_job(
     req: GenerateRequest,
-    user_id: Optional[str] = Depends(get_optional_user_id),
-    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
-    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
-    db: Session = Depends(get_db)
-):
-    effective_user_id, _ = resolve_canonical_user(user_id, x_user_id, x_user_email)
-    # Chặn ngay lập tức nếu người dùng đã chạm/vượt hạn mức Token AI của gói
-    enforce_token_quota(effective_user_id, x_user_email)
-
-    # Kiểm tra Rate Limit qua Redis (ưu tiên gấp đôi lưu lượng khi Chế độ Giờ cao điểm bật)
-    sys_cfg = _read_system_operational_config()
-    peak_mode = bool(sys_cfg.get("peak_exam_mode", False))
-    base_rate = int(os.getenv("AI_RATE_LIMIT_PER_MINUTE", "10"))
-    rate_limit_max = base_rate * 2 if peak_mode else base_rate
-    allowed, remaining = cache.check_ai_rate_limit(user_id=effective_user_id, limit=rate_limit_max, window_seconds=60)
-    if not allowed:
-        raise HTTPException(
-            status_code=429,
-            detail=f"Bạn đã vượt quá giới hạn {rate_limit_max} yêu cầu sinh đề / phút. Vui lòng thử lại sau giây lát.",
-            headers={
-                "X-RateLimit-Limit": str(rate_limit_max),
-                "X-RateLimit-Remaining": "0",
-                "Retry-After": "60"
-            }
-        )
-
+    effective_user_id: str,
+    job_id: str,
+    rate_limit_max: int,
+    remaining: int,
+    db: Session,
+) -> Dict[str, Any]:
+    """Lõi sinh câu hỏi dùng chung cho cả /generate (đồng bộ) và /generate-async (chống timeout Cloudflare 100s)."""
     document_ids = req.get_document_ids()
     document_id = document_ids[0] if document_ids else req.get_document_id()
     bloom_matrix = req.get_bloom_matrix()
@@ -199,8 +183,8 @@ async def generate_questions(
     if blueprint and blueprint.get("sections"):
         bp_total = sum(int(s.get("totalQuestions") or s.get("total_questions") or 0) for s in blueprint["sections"])
         is_custom_bp = bool(
-            blueprint.get("isCustom") or 
-            blueprint.get("is_custom") or 
+            blueprint.get("isCustom") or
+            blueprint.get("is_custom") or
             len(blueprint.get("sections", [])) > 1 or
             any(s.get("questionType") != "SINGLE_CHOICE" for s in blueprint.get("sections", []))
         )
@@ -209,20 +193,20 @@ async def generate_questions(
         elif total_req == 0 and bp_total > 0:
             total_req = bp_total
 
-    # 1. Tạo bản ghi Job trong PostgreSQL
-    job_id = f"job-{datetime.utcnow().strftime('%Y%m%d%H%M%S')}"
-    job = AIGenerationJobDB(
-        id=job_id,
-        user_id=effective_user_id,
-        document_id=document_id,
-        chapters=req.chapters,
-        bloom_matrix=bloom_matrix,
-        total_requested=total_req,
-        status="processing",
-        created_at=datetime.utcnow()
-    )
-    db.add(job)
-    db.commit()
+    job = db.query(AIGenerationJobDB).filter(AIGenerationJobDB.id == job_id).first()
+    if not job:
+        job = AIGenerationJobDB(
+            id=job_id,
+            user_id=effective_user_id,
+            document_id=document_id,
+            chapters=req.chapters,
+            bloom_matrix=bloom_matrix,
+            total_requested=total_req,
+            status="processing",
+            created_at=datetime.utcnow()
+        )
+        db.add(job)
+        db.commit()
 
     # 2. Lấy tên giáo trình thực tế từ CSDL
     from sqlalchemy import text
@@ -450,11 +434,118 @@ async def generate_questions(
                 "remaining": remaining
             }
         }
+    except HTTPException:
+        raise
     except Exception as e:
         job.status = "failed"
         job.error_message = str(e)
         db.commit()
         raise HTTPException(status_code=500, detail=f"Lỗi khi sinh câu hỏi AI: {str(e)}")
+
+
+def _prepare_generation_preflight(
+    req: GenerateRequest,
+    user_id: Optional[str],
+    x_user_id: Optional[str],
+    x_user_email: Optional[str],
+    db: Session,
+) -> tuple[str, str, int, int]:
+    effective_user_id, _ = resolve_canonical_user(user_id, x_user_id, x_user_email)
+    enforce_token_quota(effective_user_id, x_user_email)
+    sys_cfg = _read_system_operational_config()
+    peak_mode = bool(sys_cfg.get("peak_exam_mode", False))
+    base_rate = int(os.getenv("AI_RATE_LIMIT_PER_MINUTE", "10"))
+    rate_limit_max = base_rate * 2 if peak_mode else base_rate
+    allowed, remaining = cache.check_ai_rate_limit(user_id=effective_user_id, limit=rate_limit_max, window_seconds=60)
+    if not allowed:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Bạn đã vượt quá giới hạn {rate_limit_max} yêu cầu sinh đề / phút. Vui lòng thử lại sau giây lát.",
+            headers={
+                "X-RateLimit-Limit": str(rate_limit_max),
+                "X-RateLimit-Remaining": "0",
+                "Retry-After": "60"
+            }
+        )
+    document_ids = req.get_document_ids()
+    document_id = document_ids[0] if document_ids else req.get_document_id()
+    bloom_matrix = req.get_bloom_matrix()
+    blueprint = req.get_blueprint()
+    total_req = sum(bloom_matrix.values())
+    if blueprint and blueprint.get("sections"):
+        bp_total = sum(int(s.get("totalQuestions") or s.get("total_questions") or 0) for s in blueprint["sections"])
+        is_custom_bp = bool(
+            blueprint.get("isCustom") or
+            blueprint.get("is_custom") or
+            len(blueprint.get("sections", [])) > 1 or
+            any(s.get("questionType") != "SINGLE_CHOICE" for s in blueprint.get("sections", []))
+        )
+        if (is_custom_bp and bp_total > 0) or (total_req == 0 and bp_total > 0):
+            total_req = bp_total
+
+    job_id = f"job-{datetime.utcnow().strftime('%Y%m%d%H%M%S')}-{uuid4().hex[:6]}"
+    job = AIGenerationJobDB(
+        id=job_id,
+        user_id=effective_user_id,
+        document_id=document_id,
+        chapters=req.chapters,
+        bloom_matrix=bloom_matrix,
+        total_requested=total_req,
+        status="processing",
+        created_at=datetime.utcnow()
+    )
+    db.add(job)
+    db.commit()
+    return effective_user_id, job_id, rate_limit_max, remaining
+
+
+@app.post("/generate")
+@app.post("/generate-questions")
+async def generate_questions(
+    req: GenerateRequest,
+    user_id: Optional[str] = Depends(get_optional_user_id),
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+    db: Session = Depends(get_db)
+):
+    effective_user_id, job_id, rate_limit_max, remaining = _prepare_generation_preflight(
+        req, user_id, x_user_id, x_user_email, db
+    )
+    return await _execute_generation_job(req, effective_user_id, job_id, rate_limit_max, remaining, db)
+
+
+@app.post("/generate-async")
+async def generate_questions_async(
+    req: GenerateRequest,
+    user_id: Optional[str] = Depends(get_optional_user_id),
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+    db: Session = Depends(get_db)
+):
+    """Khởi chạy tác vụ sinh đề bất đồng bộ (trả jobId ngay <100ms để không bao giờ bị Cloudflare 100s timeout)."""
+    effective_user_id, job_id, rate_limit_max, remaining = _prepare_generation_preflight(
+        req, user_id, x_user_id, x_user_email, db
+    )
+
+    async def _bg_runner():
+        bg_db = SessionLocal()
+        try:
+            res_payload = await _execute_generation_job(req, effective_user_id, job_id, rate_limit_max, remaining, bg_db)
+            cache.set_json(f"ai:gen_job:{job_id}", {"status": "completed", "result": res_payload}, ttl=3600)
+        except HTTPException as he:
+            cache.set_json(f"ai:gen_job:{job_id}", {"status": "failed", "error": he.detail, "statusCode": he.status_code}, ttl=3600)
+        except Exception as exc:
+            cache.set_json(f"ai:gen_job:{job_id}", {"status": "failed", "error": str(exc), "statusCode": 500}, ttl=3600)
+        finally:
+            bg_db.close()
+
+    asyncio.create_task(_bg_runner())
+    return {
+        "success": True,
+        "jobId": job_id,
+        "status": "processing",
+        "rateLimit": {"limit": rate_limit_max, "remaining": remaining},
+    }
 
 @app.post("/regenerate-question/{question_id}")
 @app.post("/regenerate/{question_id}")
@@ -558,19 +649,25 @@ def get_generation_history(
 
 @app.get("/jobs/{job_id}")
 def get_job_status(job_id: str, db: Session = Depends(get_db)):
-    """Tra cứu trạng thái tiến trình Job sinh đề"""
+    """Tra cứu trạng thái tiến trình Job sinh đề (kèm kết quả nếu chạy qua /generate-async)."""
+    cached_job = cache.get_json(f"ai:gen_job:{job_id}")
     job = db.query(AIGenerationJobDB).filter(AIGenerationJobDB.id == job_id).first()
-    if not job:
+    if not job and not cached_job:
         raise HTTPException(status_code=404, detail=f"Không tìm thấy Job {job_id}")
-    return {
-        "jobId": job.id,
-        "status": job.status,
-        "documentId": job.document_id,
-        "totalRequested": job.total_requested,
-        "totalGenerated": job.total_generated,
-        "createdAt": job.created_at.isoformat() if job.created_at else None,
-        "completedAt": job.completed_at.isoformat() if job.completed_at else None
+    payload: Dict[str, Any] = {
+        "jobId": job.id if job else job_id,
+        "status": (cached_job or {}).get("status") or (job.status if job else "processing"),
+        "documentId": job.document_id if job else None,
+        "totalRequested": job.total_requested if job else 0,
+        "totalGenerated": job.total_generated if job else 0,
+        "errorMessage": (cached_job or {}).get("error") or (job.error_message if job else None),
+        "statusCode": (cached_job or {}).get("statusCode"),
+        "createdAt": job.created_at.isoformat() if (job and job.created_at) else None,
+        "completedAt": job.completed_at.isoformat() if (job and job.completed_at) else None,
     }
+    if cached_job and cached_job.get("result") is not None:
+        payload["result"] = cached_job["result"]
+    return payload
 
 def _resolve_chat_user_id(
     user_id: Optional[str],

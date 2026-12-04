@@ -39,6 +39,27 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+FRONTEND_URL = os.getenv("FRONTEND_URL", "https://quizgenai.hoanhvu.id.vn").rstrip("/")
+
+
+def _parse_dt_naive(val: Any) -> Optional[datetime]:
+    """Chuyển đổi an toàn giá trị datetime (PostgreSQL aware/naive) hoặc ISO string sang naive UTC/local."""
+    if not val:
+        return None
+    if isinstance(val, datetime):
+        return val.replace(tzinfo=None)
+    s = str(val).strip()
+    if not s:
+        return None
+    try:
+        return datetime.fromisoformat(s.replace("Z", "+00:00")).replace(tzinfo=None)
+    except Exception:
+        try:
+            return datetime.strptime(s[:19], "%Y-%m-%d %H:%M:%S")
+        except Exception:
+            return None
+
+
 # ─── CSDL PATHS & INITIALIZATION ─────────────────────────────────────────────
 BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 DATA_DIR = os.path.join(BASE_DIR, "data")
@@ -177,7 +198,7 @@ def init_db():
         default_plans = [
             (
                 "plan_free", "Gói Trải Nghiệm", "FREE", 0, 0,
-                3, 50, 2, False, False,
+                3, 50, 2, 200000, False, False,
                 json.dumps([
                     "Tối đa 3 giáo trình lưu trữ (≤ 10MB/file)",
                     "Sinh 50 câu hỏi AI/tháng (Mức Bloom 1 & 2)",
@@ -188,7 +209,7 @@ def init_db():
             ),
             (
                 "plan_pro_monthly", "Gói PRO Giảng Viên (Tháng)", "PRO_MONTH", 2000, 30,
-                999999, 1000, 999999, True, True,
+                999999, 1000, 999999, 2000000, True, True,
                 json.dumps([
                     "Không giới hạn số lượng giáo trình tải lên (≤ 50MB/file)",
                     "Sinh 1.000 câu hỏi trắc nghiệm AI mỗi tháng",
@@ -201,7 +222,7 @@ def init_db():
             ),
             (
                 "plan_pro_yearly", "Gói PRO Giảng Viên (1 Năm)", "PRO_YEAR", 5000, 365,
-                999999, 1000, 999999, True, True,
+                999999, 1000, 999999, 3000000, True, True,
                 json.dumps([
                     "Toàn bộ quyền lợi của Gói PRO Giảng Viên",
                     "Tiết kiệm chi phí ưu đãi chỉ 5.000đ trọn gói cả năm",
@@ -212,7 +233,7 @@ def init_db():
             ),
             (
                 "plan_enterprise", "Gói Khoa & Bộ Môn", "ENTERPRISE", 4990000, 365,
-                999999, 999999, 999999, True, True,
+                999999, 999999, 999999, 15000000, True, True,
                 json.dumps([
                     "Dành cho Trưởng bộ môn & Ban Chủ nhiệm Khoa",
                     "Chia sẻ ngân hàng câu hỏi dùng chung cho toàn Bộ môn",
@@ -224,16 +245,17 @@ def init_db():
             )
         ]
         cursor.executemany("""
-        INSERT INTO plans (id, name, code, price_vnd, duration_days, max_documents, max_questions_month, max_exams_month, allow_qti_export, allow_full_bloom, features_json, is_popular, is_active)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO plans (id, name, code, price_vnd, duration_days, max_documents, max_questions_month, max_exams_month, token_limit, allow_qti_export, allow_full_bloom, features_json, is_popular, is_active)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, default_plans)
 
     # Đảm bảo giá cước được cập nhật chuẩn xác: 1 tháng = 2.000đ, 1 năm = 5.000đ
     cursor.execute("UPDATE plans SET price_vnd = 2000 WHERE code = 'PRO_MONTH'")
     cursor.execute("UPDATE plans SET price_vnd = 5000 WHERE code = 'PRO_YEAR'")
 
-    # Đồng bộ định mức token mặc định cho các gói chuẩn nếu mới migrate cột token_limit hoặc đang bằng 0
+    # Đồng bộ định mức token mặc định cho các gói chuẩn nếu mới migrate cột token_limit, đang <= 0 hoặc kẹt ở mặc định cũ 50000
     default_tokens = {"FREE": 200000, "PRO_MONTH": 2000000, "PRO_YEAR": 3000000, "ENTERPRISE": 15000000}
+    has_explicit_admin_limits = False
     admin_db_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "admin-service", "data", "admin.db"))
     try:
         adm_c = open_db_connection(admin_db_path, search_path="admin,public", database_url=DATABASE_URL, readonly=True, timeout=2.0)
@@ -243,6 +265,7 @@ def init_db():
             if adm_row and adm_row[0]:
                 parsed_adm = json.loads(adm_row[0])
                 if isinstance(parsed_adm, dict):
+                    has_explicit_admin_limits = True
                     for k, v in parsed_adm.items():
                         if isinstance(v, (int, float)) and v >= 0:
                             default_tokens[str(k).upper()] = int(v)
@@ -253,7 +276,16 @@ def init_db():
             cursor.execute("UPDATE plans SET token_limit = ? WHERE UPPER(code) = ?", (tok, pcode))
     else:
         for pcode, tok in default_tokens.items():
-            cursor.execute("UPDATE plans SET token_limit = ? WHERE UPPER(code) = ? AND (token_limit IS NULL OR token_limit <= 0)", (tok, pcode))
+            if not has_explicit_admin_limits:
+                cursor.execute(
+                    "UPDATE plans SET token_limit = ? WHERE UPPER(code) = ? AND (token_limit IS NULL OR token_limit <= 0 OR token_limit = 50000)",
+                    (tok, pcode),
+                )
+            else:
+                cursor.execute(
+                    "UPDATE plans SET token_limit = ? WHERE UPPER(code) = ? AND (token_limit IS NULL OR token_limit <= 0)",
+                    (tok, pcode),
+                )
 
     conn.commit()
     conn.close()
@@ -784,8 +816,8 @@ def get_my_subscription(user_id: str = Query(...)):
     # Kiểm tra hết hạn nếu có expires_at
     is_expired = False
     if sub_data.get("expires_at"):
-        exp_time = datetime.fromisoformat(sub_data["expires_at"].replace("Z", ""))
-        if datetime.now() > exp_time:
+        exp_time = _parse_dt_naive(sub_data["expires_at"])
+        if exp_time and datetime.now() > exp_time:
             is_expired = True
 
     return {
@@ -846,8 +878,8 @@ def create_order(payload: OrderCreateRequest):
                 order_code=payos_order_code,
                 amount=amount,
                 description=transfer_content[:25],
-                cancel_url="http://localhost:3000",
-                return_url="http://localhost:3000"
+                cancel_url=FRONTEND_URL,
+                return_url=FRONTEND_URL
             )
             payos_res = payos_client.payment_requests.create(payos_req)
             if payos_res:
@@ -960,8 +992,8 @@ def get_order_status(order_id: str):
             o["status"] = "COMPLETED"
             o["paid_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         else:
-            exp = datetime.fromisoformat(o["expires_at"].replace("Z", ""))
-            if datetime.now() > exp:
+            exp = _parse_dt_naive(o.get("expires_at"))
+            if exp and datetime.now() > exp:
                 conn = get_db_connection()
                 conn.execute("UPDATE orders SET status = 'EXPIRED' WHERE id = ?", (o["id"],))
                 conn.commit()
