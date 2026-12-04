@@ -9,6 +9,7 @@ Quanta Copilot Agentic ReAct Loop (Native Function Calling):
 
 import asyncio
 from datetime import datetime
+import hashlib
 import json
 import re
 import threading
@@ -25,11 +26,13 @@ try:
     from .copilot_tool_executor import apply_safe_action_gating, execute_copilot_tool
     from .copilot_context_broker import build_proactive_ui_context
     from .vn_lunar_calendar import get_vietnam_calendar_summary
+    from .generator import get_genai_client_for_key, key_fingerprint, MAX_KEY_PROBES_PER_MODEL
 except ImportError:
     from src.copilot_tools import TOOL_STATUS_LABELS, get_copilot_tool_declarations
     from src.copilot_tool_executor import apply_safe_action_gating, execute_copilot_tool
     from src.copilot_context_broker import build_proactive_ui_context
     from src.vn_lunar_calendar import get_vietnam_calendar_summary
+    from src.generator import get_genai_client_for_key, key_fingerprint, MAX_KEY_PROBES_PER_MODEL
 
 MAX_AGENT_STEPS = 10
 
@@ -503,7 +506,7 @@ def verify_and_sanitize_reply(
     return clean_reply
 
 
-_MODEL_COOLDOWN_UNTIL: Dict[Tuple[str, int], float] = {}
+_MODEL_COOLDOWN_UNTIL: Dict[Tuple[str, str], float] = {}
 
 
 def clear_model_cooldowns() -> None:
@@ -536,28 +539,42 @@ def _generate_step_with_fallback(
     _PROMOTE_BLACKLIST = _CONGESTED_PREVIEW_MODELS | {"gemini-3-flash-preview"}
     seen = set()
     unique_cands = [c for c in candidates if not (c in seen or seen.add(c))]
-    max_keys = max(1, len(getattr(generator, "api_keys", []) or [1]))
+
+    if hasattr(generator, "acquire_key_ring"):
+        keys, start_idx = generator.acquire_key_ring()
+    else:
+        keys = list(getattr(generator, "api_keys", []) or [""])
+        start_idx = int(getattr(generator, "current_key_idx", 0) or 0) % max(1, len(keys))
+
+    max_probes = min(len(keys), MAX_KEY_PROBES_PER_MODEL)
     overall_deadline = time.monotonic() + 50.0
     last_err = None
 
     for cand in unique_cands:
         now_cand = time.monotonic()
-        if now_cand < _MODEL_COOLDOWN_UNTIL.get((cand, -1), 0.0):
+        if now_cand < _MODEL_COOLDOWN_UNTIL.get((cand, "*"), 0.0):
             continue
         if now_cand >= overall_deadline:
             break
 
         req_timeout = 10.0 if cand in _CONGESTED_PREVIEW_MODELS else 22.0
-        for _ in range(max_keys):
+        probes_made = 0
+        for offset in range(len(keys)):
             now_mono = time.monotonic()
-            if now_mono < _MODEL_COOLDOWN_UNTIL.get((cand, -1), 0.0) or now_mono >= overall_deadline:
+            if now_mono < _MODEL_COOLDOWN_UNTIL.get((cand, "*"), 0.0) or now_mono >= overall_deadline:
                 break
-            key_idx = int(getattr(generator, "current_key_idx", 0) or 0)
-            if now_mono < _MODEL_COOLDOWN_UNTIL.get((cand, key_idx), 0.0):
-                generator._rotate_key()
+            if probes_made >= max_probes:
+                break
+
+            key_slot = (start_idx + offset) % len(keys)
+            active_key = keys[key_slot]
+            fp = key_fingerprint(active_key) if active_key else f"slot-{key_slot}"
+            if now_mono < _MODEL_COOLDOWN_UNTIL.get((cand, fp), 0.0):
+                if not hasattr(generator, "acquire_key_ring") and hasattr(generator, "_rotate_key"):
+                    generator._rotate_key()
                 continue
 
-            active_key = generator._get_active_key()
+            probes_made += 1
             active_mode = tool_mode
             abort_model_on_server = False
             for _mode_try in range(2):
@@ -568,9 +585,12 @@ def _generate_step_with_fallback(
                         if active_mode:
                             model_kwargs["tool_config"] = {"function_calling_config": {"mode": active_mode}}
                     with _GENAI_CONFIG_LOCK:
-                        if active_key:
+                        key_client = get_genai_client_for_key(active_key) if active_key else None
+                        if active_key and key_client is None:
                             genai.configure(api_key=active_key)
                         m = genai.GenerativeModel(cand, **model_kwargs)
+                        if key_client is not None and hasattr(m, "_client"):
+                            m._client = key_client
                     res = m.generate_content(contents=contents, request_options={"timeout": req_timeout, "retry": None})
                     # TUYỆT ĐỐI KHÔNG ghi đè generator.model singleton bằng model gắn prompt/tools riêng của từng request
                     # Không hạ cấp vĩnh viễn primary model xuống lite/unstable preview cho các request tương lai
@@ -589,21 +609,25 @@ def _generate_step_with_fallback(
                             for x in ("perday", "daily", "per_day", "limit: 20", "free_tier_requests")
                         )
                         cooldown_sec = 600.0 if is_daily else 45.0
-                        _MODEL_COOLDOWN_UNTIL[(cand, key_idx)] = time.monotonic() + cooldown_sec
-                        generator._rotate_key()
+                        _MODEL_COOLDOWN_UNTIL[(cand, fp)] = time.monotonic() + cooldown_sec
+                        if not hasattr(generator, "acquire_key_ring") and hasattr(generator, "_rotate_key"):
+                            generator._rotate_key()
                         break
                     if any(x in err_l for x in ("500", "502", "503", "504", "timeout", "deadline", "unavailable")):
-                        # 503/timeout là quá tải phía server model của Google: hạ nhiệt model toàn pool 90s thay vì thử lặp 9 key
-                        _MODEL_COOLDOWN_UNTIL[(cand, -1)] = time.monotonic() + 90.0
-                        generator._rotate_key()
+                        # 503/timeout là quá tải phía server model của Google: hạ nhiệt model toàn pool 90s thay vì thử lặp nhiều key
+                        _MODEL_COOLDOWN_UNTIL[(cand, "*")] = time.monotonic() + 90.0
+                        if not hasattr(generator, "acquire_key_ring") and hasattr(generator, "_rotate_key"):
+                            generator._rotate_key()
                         abort_model_on_server = True
                         break
                     if "404" in err_l or "not found" in err_l:
-                        _MODEL_COOLDOWN_UNTIL[(cand, key_idx)] = time.monotonic() + 3600.0
-                        generator._rotate_key()
+                        _MODEL_COOLDOWN_UNTIL[(cand, fp)] = time.monotonic() + 3600.0
+                        if not hasattr(generator, "acquire_key_ring") and hasattr(generator, "_rotate_key"):
+                            generator._rotate_key()
                         last_err = exc
                         break
-                    generator._rotate_key()
+                    if not hasattr(generator, "acquire_key_ring") and hasattr(generator, "_rotate_key"):
+                        generator._rotate_key()
                     break
             else:
                 continue

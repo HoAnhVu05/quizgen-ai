@@ -16,6 +16,7 @@ import base64
 import io
 import re
 import asyncio
+import hashlib
 import threading
 from datetime import datetime
 from pathlib import Path
@@ -41,6 +42,7 @@ except Exception:
 
 from PIL import Image
 import google.generativeai as genai
+from google.generativeai import client as genai_client
 try:
     from dotenv import load_dotenv
     load_dotenv()
@@ -73,21 +75,121 @@ except ImportError:
 
 
 _GEN_CONFIG_LOCK = threading.Lock()
-_GEN_MODEL_COOLDOWN_UNTIL: Dict[Tuple[str, int], float] = {}
+_GEN_CLIENT_CACHE: Dict[str, Any] = {}
+_GEN_MODEL_COOLDOWN_UNTIL: Dict[Tuple[str, str], float] = {}
 _GEN_CONGESTED_MODELS = {"gemini-flash-latest", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash"}
+_ROOT_ENV_FILE = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../.env"))
+MAX_KEY_PROBES_PER_MODEL = 5
+
+
+def key_fingerprint(api_key: str) -> str:
+    """Mã định danh ngắn không nhạy cảm của 1 API key dùng cho cooldown khi pool đổi kích thước/thứ tự."""
+    k = (api_key or "").strip()
+    if not k:
+        return "none"
+    return hashlib.sha256(k.encode("utf-8")).hexdigest()[:12]
+
+
+def get_genai_client_for_key(api_key: str) -> Any:
+    """Lấy hoặc tạo client độc lập cho từng API key (đã giữ _GEN_CONFIG_LOCK bên ngoài hoặc tự khóa)."""
+    k = (api_key or "").strip()
+    if not k:
+        return None
+    cached = _GEN_CLIENT_CACHE.get(k)
+    if cached is not None:
+        return cached
+    genai.configure(api_key=k)
+    try:
+        c = genai_client.get_default_generative_client()
+    except Exception:
+        c = None
+    if c is not None:
+        _GEN_CLIENT_CACHE[k] = c
+    return c
+
+
+def parse_gemini_keys_from_env_file(env_path: str = _ROOT_ENV_FILE) -> List[str]:
+    """Đọc & khử trùng GEMINI_API_KEYS / GEMINI_API_KEY từ .env."""
+    if not env_path or not os.path.exists(env_path):
+        return []
+    try:
+        with open(env_path, "r", encoding="utf-8") as f:
+            text = f.read()
+    except Exception:
+        return []
+    raw_list: List[str] = []
+    for var_name in ("GEMINI_API_KEYS", "GEMINI_API_KEY"):
+        m = re.search(rf"^{var_name}=(.*)$", text, re.MULTILINE)
+        if m and m.group(1):
+            val = m.group(1).strip().strip('"').strip("'")
+            raw_list.extend(x.strip() for x in val.split(",") if x.strip())
+    seen = set()
+    return [k for k in raw_list if not (k in seen or seen.add(k))]
 
 
 class QuestionGenerator:
     def __init__(self):
-        # Hỗ trợ Multi-Key Pool (GEMINI_API_KEYS=key1,key2... hoặc GEMINI_API_KEY)
-        raw_keys = os.getenv("GEMINI_API_KEYS", "") or os.getenv("GEMINI_API_KEY", "")
-        self.api_keys = [k.strip() for k in raw_keys.split(",") if k.strip()]
+        self._env_path = _ROOT_ENV_FILE
+        self._keys_lock = threading.Lock()
+        self._rr_cursor = 0
+        self._last_env_check = time.monotonic()
+        self._last_env_mtime = os.path.getmtime(self._env_path) if os.path.exists(self._env_path) else 0.0
+
+        # Hỗ trợ Multi-Key Pool (GEMINI_API_KEYS=key1,key2... hoặc GEMINI_API_KEY), ưu tiên file .env mới nhất nếu có
+        file_keys = parse_gemini_keys_from_env_file(self._env_path)
+        env_raw = ",".join(
+            part for part in (os.getenv("GEMINI_API_KEYS", ""), os.getenv("GEMINI_API_KEY", "")) if part
+        )
+        env_keys = [k.strip() for k in env_raw.split(",") if k.strip()]
+        seen_init = set()
+        merged_keys = [k for k in [*file_keys, *env_keys] if not (k in seen_init or seen_init.add(k))]
+
+        self.api_keys = merged_keys
+        self._loaded_keys_snapshot = list(self.api_keys)
         self.current_key_idx = 0
         self.api_key = self.api_keys[0] if self.api_keys else ""
         self.model = None
         self.model_name = "gemini-2.5-flash"
         self.last_critic_audit: Dict[str, Any] = {}
         self._init_model()
+
+    def refresh_keys_if_changed(self, force: bool = False) -> List[str]:
+        """Tự động nạp nóng .env khi có key mới thêm/bớt mà không cần khởi động lại service."""
+        now_m = time.monotonic()
+        with self._keys_lock:
+            if self.api_keys != self._loaded_keys_snapshot:
+                return list(self.api_keys)
+            if not force and (now_m - self._last_env_check) < 2.0:
+                return list(self.api_keys)
+            self._last_env_check = now_m
+            if not self._env_path or not os.path.exists(self._env_path):
+                return list(self.api_keys)
+            try:
+                mtime = os.path.getmtime(self._env_path)
+            except OSError:
+                return list(self.api_keys)
+            if not force and mtime == self._last_env_mtime:
+                return list(self.api_keys)
+            self._last_env_mtime = mtime
+            reloaded = parse_gemini_keys_from_env_file(self._env_path)
+            if reloaded and reloaded != self.api_keys:
+                self.api_keys = reloaded
+                self._loaded_keys_snapshot = list(reloaded)
+                self.current_key_idx = self.current_key_idx % len(self.api_keys)
+                self.api_key = self.api_keys[self.current_key_idx]
+                os.environ["GEMINI_API_KEYS"] = ",".join(self.api_keys)
+                print(f"[AI-SERVICE] Đã tự động nạp nóng Pool API Key mới ({len(self.api_keys)} keys).")
+            return list(self.api_keys)
+
+    def acquire_key_ring(self) -> Tuple[List[str], int]:
+        """Chia tải Round-Robin cho từng request: mỗi request bắt đầu từ một key khác nhau để chạy song song toàn bộ pool."""
+        keys = self.refresh_keys_if_changed()
+        with self._keys_lock:
+            if not keys:
+                return ([""], 0)
+            start_idx = self._rr_cursor % len(keys)
+            self._rr_cursor = (self._rr_cursor + 1) % max(1, len(keys) * 1000)
+            return (keys, start_idx)
 
     def _get_active_key(self) -> str:
         if not self.api_keys:
@@ -99,7 +201,8 @@ class QuestionGenerator:
             self.current_key_idx = (self.current_key_idx + 1) % len(self.api_keys)
             self.api_key = self.api_keys[self.current_key_idx]
             try:
-                genai.configure(api_key=self.api_key)
+                with _GEN_CONFIG_LOCK:
+                    genai.configure(api_key=self.api_key)
                 print(f"[AI-SERVICE] Đã xoay sang API Key dự phòng #{self.current_key_idx + 1}/{len(self.api_keys)}")
             except Exception as e:
                 print(f"[AI-SERVICE] Lỗi cấu hình API Key dự phòng: {e}")
@@ -193,55 +296,67 @@ class QuestionGenerator:
         seen = set()
         return [c for c in candidates if c and not (c in seen or seen.add(c))]
 
-    def _record_gen_error(self, cand: str, key_idx: int, e: Exception) -> str:
-        """Ghi nhận cooldown theo (model, key) hoặc toàn model khi 503/timeout. Trả về: 'rotate' | 'skip_model' | 'raise'."""
+    def _record_gen_error(self, cand: str, key_fp: str, e: Exception) -> str:
+        """Ghi nhận cooldown theo (model, key_fingerprint) hoặc toàn model ('*') khi 503/timeout. Trả về: 'rotate' | 'skip_model' | 'raise'."""
         err_str = str(e).lower()
         now_m = time.monotonic()
         if any(x in err_str for x in ("429", "quota", "resource_exhausted")):
             is_daily = any(x in err_str for x in ("perday", "daily", "per_day", "limit: 20", "free_tier_requests"))
-            _GEN_MODEL_COOLDOWN_UNTIL[(cand, key_idx)] = now_m + (600.0 if is_daily else 45.0)
-            self._rotate_key()
+            _GEN_MODEL_COOLDOWN_UNTIL[(cand, key_fp)] = now_m + (600.0 if is_daily else 45.0)
             return "rotate"
         if "not found" in err_str or "404" in err_str:
-            _GEN_MODEL_COOLDOWN_UNTIL[(cand, key_idx)] = now_m + 3600.0
-            self._rotate_key()
+            _GEN_MODEL_COOLDOWN_UNTIL[(cand, key_fp)] = now_m + 3600.0
             return "rotate"
         if any(x in err_str for x in ("500", "502", "503", "504", "timeout", "deadline", "unavailable")):
-            _GEN_MODEL_COOLDOWN_UNTIL[(cand, -1)] = now_m + 90.0
-            self._rotate_key()
+            _GEN_MODEL_COOLDOWN_UNTIL[(cand, "*")] = now_m + 90.0
             return "skip_model"
         return "raise"
 
+    def _build_bound_model(self, cand: str, active_key: str, system_instruction: Optional[str] = None):
+        with _GEN_CONFIG_LOCK:
+            key_client = get_genai_client_for_key(active_key)
+            if active_key and key_client is None:
+                genai.configure(api_key=active_key)
+            m = genai.GenerativeModel(cand, system_instruction=system_instruction) if system_instruction else genai.GenerativeModel(cand)
+            if key_client is not None and hasattr(m, "_client"):
+                m._client = key_client
+            return m
+
     def _generate_with_fallback(self, system_instruction: Optional[str] = None, **kwargs):
-        """Tự động luân chuyển Key Pool và chuyển tiếp Model dự phòng khi gặp 429/404/503/timeout."""
+        """Phân bổ Round-Robin song song theo từng key (gắn client độc lập) và fallback model khi gặp 429/404/503/timeout."""
         unique_candidates = self._resolve_candidate_models()
+        keys, start_idx = self.acquire_key_ring()
         last_err = None
-        max_key_attempts = max(1, len(self.api_keys))
+        overall_deadline = time.monotonic() + 65.0
+        max_probes = min(len(keys), MAX_KEY_PROBES_PER_MODEL)
         call_kwargs = dict(kwargs)
 
         for cand in unique_candidates:
-            if time.monotonic() < _GEN_MODEL_COOLDOWN_UNTIL.get((cand, -1), 0.0):
+            now_cand = time.monotonic()
+            if now_cand < _GEN_MODEL_COOLDOWN_UNTIL.get((cand, "*"), 0.0):
                 continue
+            if now_cand >= overall_deadline:
+                break
             per_req_kwargs = dict(call_kwargs)
             if "request_options" not in per_req_kwargs:
                 per_req_kwargs["request_options"] = {
                     "timeout": 15.0 if cand in _GEN_CONGESTED_MODELS else 45.0,
                     "retry": None,
                 }
-            for _ in range(max_key_attempts):
+            probes_made = 0
+            for offset in range(len(keys)):
                 now_m = time.monotonic()
-                if now_m < _GEN_MODEL_COOLDOWN_UNTIL.get((cand, -1), 0.0):
+                if now_m < _GEN_MODEL_COOLDOWN_UNTIL.get((cand, "*"), 0.0) or now_m >= overall_deadline:
                     break
-                key_idx = int(getattr(self, "current_key_idx", 0) or 0)
-                if now_m < _GEN_MODEL_COOLDOWN_UNTIL.get((cand, key_idx), 0.0):
-                    self._rotate_key()
+                if probes_made >= max_probes:
+                    break
+                active_key = keys[(start_idx + offset) % len(keys)]
+                fp = key_fingerprint(active_key)
+                if now_m < _GEN_MODEL_COOLDOWN_UNTIL.get((cand, fp), 0.0):
                     continue
-                active_key = self._get_active_key()
+                probes_made += 1
                 try:
-                    with _GEN_CONFIG_LOCK:
-                        if active_key:
-                            genai.configure(api_key=active_key)
-                        m = genai.GenerativeModel(cand, system_instruction=system_instruction) if system_instruction else genai.GenerativeModel(cand)
+                    m = self._build_bound_model(cand, active_key, system_instruction=system_instruction)
                     res = m.generate_content(**per_req_kwargs)
                     if not system_instruction:
                         self.model = m
@@ -254,7 +369,7 @@ class QuestionGenerator:
                     return res
                 except Exception as e:
                     last_err = e
-                    action = self._record_gen_error(cand, key_idx, e)
+                    action = self._record_gen_error(cand, fp, e)
                     if action == "rotate":
                         continue
                     if action == "skip_model":
@@ -265,36 +380,41 @@ class QuestionGenerator:
         raise RuntimeError("RATE_LIMIT_COOLDOWN: Các mô hình Gemini hiện tạm hết hạn mức hoặc quá tải.")
 
     def _generate_stream_with_fallback(self, system_instruction: Optional[str] = None, **kwargs):
-        """Phiên bản streaming của _generate_with_fallback: tự động luân chuyển Key Pool & Model dự phòng."""
+        """Phiên bản streaming song song của _generate_with_fallback: tự động Round-Robin Key Pool & Model dự phòng."""
         unique_candidates = self._resolve_candidate_models()
+        keys, start_idx = self.acquire_key_ring()
         last_err = None
-        max_key_attempts = max(1, len(self.api_keys))
+        overall_deadline = time.monotonic() + 65.0
+        max_probes = min(len(keys), MAX_KEY_PROBES_PER_MODEL)
         call_kwargs = dict(kwargs)
 
         for cand in unique_candidates:
-            if time.monotonic() < _GEN_MODEL_COOLDOWN_UNTIL.get((cand, -1), 0.0):
+            now_cand = time.monotonic()
+            if now_cand < _GEN_MODEL_COOLDOWN_UNTIL.get((cand, "*"), 0.0):
                 continue
+            if now_cand >= overall_deadline:
+                break
             per_req_kwargs = dict(call_kwargs)
             if "request_options" not in per_req_kwargs:
                 per_req_kwargs["request_options"] = {
                     "timeout": 15.0 if cand in _GEN_CONGESTED_MODELS else 45.0,
                     "retry": None,
                 }
-            for _ in range(max_key_attempts):
+            probes_made = 0
+            for offset in range(len(keys)):
                 now_m = time.monotonic()
-                if now_m < _GEN_MODEL_COOLDOWN_UNTIL.get((cand, -1), 0.0):
+                if now_m < _GEN_MODEL_COOLDOWN_UNTIL.get((cand, "*"), 0.0) or now_m >= overall_deadline:
                     break
-                key_idx = int(getattr(self, "current_key_idx", 0) or 0)
-                if now_m < _GEN_MODEL_COOLDOWN_UNTIL.get((cand, key_idx), 0.0):
-                    self._rotate_key()
+                if probes_made >= max_probes:
+                    break
+                active_key = keys[(start_idx + offset) % len(keys)]
+                fp = key_fingerprint(active_key)
+                if now_m < _GEN_MODEL_COOLDOWN_UNTIL.get((cand, fp), 0.0):
                     continue
-                active_key = self._get_active_key()
+                probes_made += 1
                 yielded_any = False
                 try:
-                    with _GEN_CONFIG_LOCK:
-                        if active_key:
-                            genai.configure(api_key=active_key)
-                        m = genai.GenerativeModel(cand, system_instruction=system_instruction) if system_instruction else genai.GenerativeModel(cand)
+                    m = self._build_bound_model(cand, active_key, system_instruction=system_instruction)
                     res_stream = m.generate_content(stream=True, **per_req_kwargs)
                     if not system_instruction:
                         self.model = m
@@ -315,7 +435,7 @@ class QuestionGenerator:
                     if yielded_any:
                         raise e
                     last_err = e
-                    action = self._record_gen_error(cand, key_idx, e)
+                    action = self._record_gen_error(cand, fp, e)
                     if action == "rotate":
                         continue
                     if action == "skip_model":

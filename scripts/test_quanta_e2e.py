@@ -2021,6 +2021,63 @@ class TestQuantaCopilotE2E(unittest.TestCase):
         finally:
             clear_model_cooldowns()
 
+        # 11. Parallel Round-Robin key spread, bounded 100-key probe cap & dynamic .env hot-reload
+        import tempfile, threading
+        from src.generator import QuestionGenerator, MAX_KEY_PROBES_PER_MODEL
+
+        with tempfile.NamedTemporaryFile("w", suffix=".env", delete=False, encoding="utf-8") as tf:
+            tf.write("GEMINI_API_KEYS=k1,k2,k3\n")
+            tmp_env_path = tf.name
+        try:
+            g = QuestionGenerator.__new__(QuestionGenerator)
+            g._env_path = tmp_env_path
+            g._keys_lock = threading.Lock()
+            g._rr_cursor = 0
+            g._last_env_check = 0.0
+            g._last_env_mtime = 0.0
+            g.api_keys = ["k1", "k2", "k3"]
+            g._loaded_keys_snapshot = ["k1", "k2", "k3"]
+            g.current_key_idx = 0
+            g.api_key = "k1"
+            g.model_name = "gemini-2.5-flash"
+
+            # Hot-reload picks up new keys appended to .env
+            with open(tmp_env_path, "w", encoding="utf-8") as tf2:
+                tf2.write("GEMINI_API_KEYS=" + ",".join([f"dyn-{i}" for i in range(15)]) + "\n")
+            os.utime(tmp_env_path, (time.time() + 5, time.time() + 5))
+            keys1, s1 = g.acquire_key_ring()
+            keys2, s2 = g.acquire_key_ring()
+            keys3, s3 = g.acquire_key_ring()
+            self.assertEqual(len(keys1), 15)
+            self.assertEqual([s1, s2, s3], [0, 1, 2])
+
+            # Bounded probe cap prevents 15x/100x stalls on a 404 model
+            clear_model_cooldowns()
+            tried_25 = []
+
+            class FakeManyKeys:
+                def __init__(self, model_name, **kwargs):
+                    self.model_name = model_name
+
+                def generate_content(self, contents=None, request_options=None):
+                    if self.model_name in ("gemini-2.5-flash", "gemini-flash-latest", "gemini-3-flash-preview"):
+                        tried_25.append(self.model_name)
+                        raise RuntimeError("404 not found")
+                    return SimpleNamespace(text="OK parallel")
+
+            with patch("src.copilot_agent.genai.configure"), patch(
+                "src.copilot_agent.genai.GenerativeModel", side_effect=FakeManyKeys
+            ):
+                ok_parallel = _generate_step_with_fallback(g, "sys", [{"role": "user", "parts": ["hi"]}], None)
+                self.assertEqual(ok_parallel.text, "OK parallel")
+                self.assertEqual(tried_25.count("gemini-2.5-flash"), MAX_KEY_PROBES_PER_MODEL)
+        finally:
+            clear_model_cooldowns()
+            try:
+                os.remove(tmp_env_path)
+            except OSError:
+                pass
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
