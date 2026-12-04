@@ -17,6 +17,8 @@ export interface LiveKitPeerSnapshot {
   name: string;
   email: string;
   isSpeaking: boolean;
+  isMuted: boolean;
+  audioLevel: number;
 }
 
 export interface LiveKitHuddleController {
@@ -75,14 +77,19 @@ export async function connectLiveKitHuddle(options: {
   });
 
   const activeSpeakerIds = new Set<string>();
+  const speakerLevels = new Map<string, number>();
   const attachedElements = new Set<HTMLMediaElement>();
 
   const emitPeers = () => {
     const list: LiveKitPeerSnapshot[] = Array.from(room.remoteParticipants.values()).map((p) => {
       const info = parsePeerIdentity(p);
+      const muted = !p.isMicrophoneEnabled;
+      const speaking = !muted && activeSpeakerIds.has(info.peerId);
       return {
         ...info,
-        isSpeaking: activeSpeakerIds.has(info.peerId),
+        isSpeaking: speaking,
+        isMuted: muted,
+        audioLevel: speaking ? (speakerLevels.get(info.peerId) ?? Math.max(0.25, p.audioLevel || 0.45)) : 0,
       };
     });
     onPeersChanged(list);
@@ -90,22 +97,31 @@ export async function connectLiveKitHuddle(options: {
 
   room.on(RoomEvent.ParticipantConnected, () => emitPeers());
   room.on(RoomEvent.ParticipantDisconnected, (p: RemoteParticipant) => {
-    activeSpeakerIds.delete(String(p.identity || '').toLowerCase());
+    const id = String(p.identity || '').toLowerCase();
+    activeSpeakerIds.delete(id);
+    speakerLevels.delete(id);
     emitPeers();
   });
 
+  room.on(RoomEvent.TrackMuted, () => emitPeers());
+  room.on(RoomEvent.TrackUnmuted, () => emitPeers());
+  room.on(RoomEvent.TrackPublished, () => emitPeers());
+  room.on(RoomEvent.TrackUnpublished, () => emitPeers());
+
   room.on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
     activeSpeakerIds.clear();
+    speakerLevels.clear();
     let localSpeaking = false;
     let localLevel = 0;
     const localId = String(room.localParticipant?.identity || '').toLowerCase();
     for (const sp of speakers) {
       const id = String(sp.identity || '').toLowerCase();
       if (id === localId) {
-        localSpeaking = true;
-        localLevel = Math.min(100, Math.round((sp.audioLevel || 0.4) * 100));
+        localSpeaking = room.localParticipant?.isMicrophoneEnabled !== false;
+        localLevel = localSpeaking ? Math.min(100, Math.round(Math.max(0.2, sp.audioLevel || 0.4) * 100)) : 0;
       } else {
         activeSpeakerIds.add(id);
+        speakerLevels.set(id, Math.max(0.25, sp.audioLevel || 0.45));
       }
     }
     onLocalSpeakingChange?.(localSpeaking, localLevel);
@@ -127,6 +143,7 @@ export async function connectLiveKitHuddle(options: {
       el.play().catch(() => {
         onAudioBlockedChange(true);
       });
+      emitPeers();
     }
   );
 
@@ -136,6 +153,7 @@ export async function connectLiveKitHuddle(options: {
       attachedElements.delete(el);
       el.remove();
     });
+    emitPeers();
   });
 
   room.on(RoomEvent.AudioPlaybackStatusChanged, () => {

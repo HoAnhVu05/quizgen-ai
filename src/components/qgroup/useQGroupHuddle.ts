@@ -2,6 +2,7 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 import type { QGroup } from '../../types';
 import apiClient, { API_BASE } from '../../services/apiClient';
 import { getCanonicalHuddleRoomId, type TargetHuddleSession } from '../../utils/huddleRoomId';
+import { resolveChatDisplayInfo } from './chatUtils';
 import { primeHuddleAudioOutput } from './huddleAudioEngine';
 import { ringtoneManager } from '../../utils/huddleRingtone';
 import type { ActiveHuddleInfo } from './ActiveHuddleBanner';
@@ -92,10 +93,9 @@ export function useQGroupHuddle({
       if (grp) {
         const roomId = getCanonicalHuddleRoomId(grp);
         const existingRoom = activeHuddleRoomsRef.current[roomId];
+        const resolvedInfo = resolveChatDisplayInfo(grp, myEmail);
         const partnerEmail = grp.isDirect
-          ? ((grp.ownerEmail || '').trim().toLowerCase() === myEmail.trim().toLowerCase()
-              ? (grp.directPartnerEmail || '')
-              : (grp.ownerEmail || ''))
+          ? (resolvedInfo.partnerEmail || grp.directPartnerEmail || '')
           : (grp.directPartnerEmail || '');
         const memberEmails = Array.from(
           new Set(
@@ -111,10 +111,10 @@ export function useQGroupHuddle({
         setTargetSession({
           roomId,
           groupId: grp.id,
-          groupName: grp.name,
+          groupName: resolvedInfo.displayName || grp.name,
           isDirect: Boolean(grp.isDirect || grp.type === 'direct'),
           directPartnerEmail: partnerEmail,
-          directPartnerName: grp.directPartnerName || grp.name,
+          directPartnerName: resolvedInfo.displayName,
           members: memberEmails,
           isJoiningExisting: Boolean(existingRoom && existingRoom.count > 0),
         });
@@ -162,14 +162,20 @@ export function useQGroupHuddle({
       const canonicalRoom =
         payload?.roomId || (matched ? getCanonicalHuddleRoomId(matched) : '');
       if (canonicalRoom) {
+        const resolvedMatched = matched ? resolveChatDisplayInfo(matched, myEmail) : null;
         handleOpenHuddleWithAudioPrime({
           roomId: canonicalRoom.toLowerCase(),
           callId: payload?.callId,
           groupId: matched?.id || payload?.groupId || canonicalRoom,
-          groupName: matched?.name || payload?.groupName || payload?.callerName || 'Cuộc gọi Huddle',
+          groupName:
+            resolvedMatched?.displayName ||
+            payload?.callerName ||
+            payload?.groupName ||
+            'Cuộc gọi Huddle',
           isDirect: Boolean(payload?.isDirect ?? matched?.isDirect),
-          directPartnerEmail: matched?.directPartnerEmail || payload?.callerEmail || '',
-          directPartnerName: matched?.directPartnerName || payload?.callerName || payload?.groupName || '',
+          directPartnerEmail: resolvedMatched?.partnerEmail || payload?.callerEmail || '',
+          directPartnerName:
+            resolvedMatched?.displayName || payload?.callerName || payload?.groupName || '',
           callerEmail: payload?.callerEmail,
           callerName: payload?.callerName,
           members: payload?.members,

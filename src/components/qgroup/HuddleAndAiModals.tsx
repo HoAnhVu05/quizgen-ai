@@ -4,6 +4,7 @@ import { QGroup, UserProfile } from '../../types';
 import apiClient, { API_BASE, resolveApiUrl, resolveWsUrl } from '../../services/apiClient';
 import { ringtoneManager } from '../../utils/huddleRingtone';
 import { getCanonicalHuddleRoomId, type TargetHuddleSession } from '../../utils/huddleRoomId';
+import { resolveChatDisplayInfo } from './chatUtils';
 import {
   getAvailableMicrophones,
   getOptimalAudioDeviceId,
@@ -106,7 +107,9 @@ export const HuddleCallModal: React.FC<{
 }> = ({ group, session, currentUser, onClose }) => {
   const [isMuted, setIsMuted] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
-  const [activePeers, setActivePeers] = useState<Array<{ peerId: string; name: string; email?: string; isSpeaking?: boolean }>>([]);
+  const [activePeers, setActivePeers] = useState<
+    Array<{ peerId: string; name: string; email?: string; isSpeaking?: boolean; isMuted?: boolean; audioLevel?: number }>
+  >([]);
   const [peerStates, setPeerStates] = useState<{ [peerId: string]: 'connecting' | 'connected' | 'disconnected' }>({});
   const [connectionStatus, setConnectionStatus] = useState<'connecting' | 'connected' | 'error'>('connecting');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -168,9 +171,24 @@ export const HuddleCallModal: React.FC<{
     isMutedRef.current = isMuted;
   }, [isMuted]);
 
+  const resolvedChatInfo = useMemo(
+    () => (group ? resolveChatDisplayInfo(group, myEmail) : null),
+    [group, myEmail]
+  );
+
   const isDirectCall = Boolean(session ? session.isDirect : (group?.isDirect || group?.type === 'direct'));
-  const displayGroupName = session?.groupName || group?.name || session?.callerName || 'Cuộc gọi Huddle';
-  const displayPartnerName = session?.directPartnerName || group?.directPartnerName || displayGroupName;
+  const displayGroupName =
+    (isDirectCall ? resolvedChatInfo?.displayName : undefined) ||
+    session?.groupName ||
+    group?.name ||
+    session?.callerName ||
+    'Cuộc gọi Huddle';
+  const displayPartnerName =
+    (isDirectCall ? resolvedChatInfo?.displayName : undefined) ||
+    session?.directPartnerName ||
+    (session?.callerEmail && session.callerEmail.toLowerCase() !== myEmail ? session.callerName : undefined) ||
+    group?.directPartnerName ||
+    displayGroupName;
 
   // Định danh phòng hội thoại bất biến giữa người gọi và người nhận (không bị lệch theo activeGroup cục bộ)
   const normalizedRoomId = useMemo(() => {
@@ -797,6 +815,15 @@ export const HuddleCallModal: React.FC<{
                     p.peerId.toLowerCase() === fromPeer ? { ...p, isSpeaking: Boolean(data.isSpeaking) } : p
                   )
                 );
+              } else if (msgType === 'mute_state') {
+                const muted = Boolean(data.isMuted);
+                setActivePeers((prev) =>
+                  prev.map((p) =>
+                    p.peerId.toLowerCase() === fromPeer
+                      ? { ...p, isMuted: muted, isSpeaking: muted ? false : p.isSpeaking }
+                      : p
+                  )
+                );
               }
             } catch (err) {
               console.error('Lỗi phân tích WebSocket message:', err);
@@ -906,6 +933,11 @@ export const HuddleCallModal: React.FC<{
       void livekitCtrlRef.current.setMuted(nextMuted);
       return;
     }
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      try {
+        wsRef.current.send(JSON.stringify({ type: 'mute_state', isMuted: nextMuted }));
+      } catch {}
+    }
     if (localStreamRef.current) {
       const audioTrack = localStreamRef.current.getAudioTracks()[0];
       if (audioTrack) {
@@ -914,29 +946,98 @@ export const HuddleCallModal: React.FC<{
     }
   };
 
+  const localActiveSpeaking = isSpeaking && !isMuted;
+  const anyRemoteSpeaking = displayPeers.some((p) => p.isSpeaking && !p.isMuted);
+  const anyoneSpeaking = localActiveSpeaking || anyRemoteSpeaking;
+  const maxAudioIntensity = Math.max(
+    localActiveSpeaking ? Math.max(0.35, inputLevel / 100) : 0,
+    ...displayPeers.map((p) => (p.isSpeaking && !p.isMuted ? Math.max(0.4, p.audioLevel || 0.6) : 0)),
+    0
+  );
+  const liveRemotePartnerName =
+    isDirectCall && displayPeers.length > 0 && displayPeers[0].name
+      ? displayPeers[0].name
+      : displayPartnerName;
+  const modalHeaderTitle = isDirectCall ? liveRemotePartnerName : `#${displayGroupName}`;
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center backdrop-blur-sm bg-slate-900/60 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center backdrop-blur-md bg-slate-950/35 p-4"
       onClick={() => {
         unlockAudio();
         onClose();
       }}
     >
+      <style>{`
+        @keyframes huddleWaveRipple {
+          0% {
+            transform: scale(0.38);
+            opacity: 0.65;
+          }
+          100% {
+            transform: scale(2.25);
+            opacity: 0;
+          }
+        }
+      `}</style>
       <div
-        className="bg-slate-900 text-white rounded-2xl max-w-sm w-full border border-slate-800 shadow-2xl p-6 space-y-5 text-center animate-fade-in select-none"
+        className={`relative overflow-hidden rounded-[30px] max-w-md w-full bg-slate-950/45 backdrop-blur-2xl border transition-all duration-300 p-6 space-y-5 text-center animate-fade-in select-none ${
+          anyoneSpeaking
+            ? 'border-teal-300/45 shadow-[0_25px_90px_-15px_rgba(20,184,166,0.45),inset_0_1px_1px_rgba(255,255,255,0.38)]'
+            : 'border-white/25 shadow-[0_25px_75px_-15px_rgba(0,0,0,0.55),inset_0_1px_1px_rgba(255,255,255,0.28)]'
+        } text-white`}
         onClick={(e) => {
           e.stopPropagation();
           unlockAudio();
         }}
       >
         <div ref={remoteAudioContainerRef} className="hidden" aria-hidden="true" />
-        <div className="space-y-1">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-400 font-semibold text-xs border border-emerald-500/30">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-            Đàm thoại Huddle trực tiếp
+
+        {/* Ambient Glass Aurora + Acoustic Ripple Waves across the whole popup when someone speaks */}
+        <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[30px]">
+          <div
+            className="absolute inset-0 transition-opacity duration-300"
+            style={{
+              opacity: anyoneSpeaking ? 0.28 + maxAudioIntensity * 0.45 : 0.08,
+              background:
+                'radial-gradient(circle at 50% 42%, rgba(45, 212, 191, 0.48) 0%, rgba(16, 185, 129, 0.18) 38%, rgba(56, 189, 248, 0.08) 68%, transparent 100%)',
+            }}
+          />
+          {anyoneSpeaking && (
+            <>
+              <span
+                className="absolute left-1/2 top-[42%] -translate-x-1/2 -translate-y-1/2 w-56 h-56 rounded-full border border-teal-300/45"
+                style={{ animation: 'huddleWaveRipple 1.8s cubic-bezier(0.16, 1, 0.3, 1) infinite' }}
+              />
+              <span
+                className="absolute left-1/2 top-[42%] -translate-x-1/2 -translate-y-1/2 w-56 h-56 rounded-full border border-cyan-300/35"
+                style={{ animation: 'huddleWaveRipple 1.8s cubic-bezier(0.16, 1, 0.3, 1) infinite 0.55s' }}
+              />
+              <span
+                className="absolute left-1/2 top-[42%] -translate-x-1/2 -translate-y-1/2 w-56 h-56 rounded-full border border-emerald-300/30"
+                style={{ animation: 'huddleWaveRipple 1.8s cubic-bezier(0.16, 1, 0.3, 1) infinite 1.1s' }}
+              />
+            </>
+          )}
+        </div>
+
+        {/* Header */}
+        <div className="relative z-10 space-y-1.5">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/20 backdrop-blur-md text-teal-200 font-semibold text-[11px] tracking-wide shadow-xs">
+            <span className="relative flex h-2 w-2">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
+            </span>
+            <span>{isDirectCall ? 'Đàm thoại 1-1' : 'Phòng thoại nhóm'}</span>
           </div>
-          <h3 className="text-base font-bold text-white mt-2">#{displayGroupName}</h3>
-          <p className="text-xs text-slate-400">Đàm thoại trực tiếp thời gian thực giữa các giảng viên</p>
+          <h3 className="text-lg font-bold text-white tracking-tight pt-0.5 truncate px-2">
+            {modalHeaderTitle}
+          </h3>
+          <p className="text-[11px] text-white/65">
+            {isDirectCall
+              ? 'Kết nối giọng nói trực tiếp hai chiều'
+              : 'Không gian trao đổi học thuật thời gian thực'}
+          </p>
         </div>
 
         {/* Cảnh báo tự động phát âm thanh bị chặn */}
@@ -945,131 +1046,181 @@ export const HuddleCallModal: React.FC<{
             data-testid="qgroup-huddle-unlock-audio-btn"
             type="button"
             onClick={unlockAudio}
-            className="w-full p-2.5 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-bold animate-pulse flex items-center justify-center gap-2 cursor-pointer shadow-md"
+            className="relative z-10 w-full p-2.5 rounded-2xl bg-amber-400/20 border border-amber-300/45 backdrop-blur-md text-amber-100 text-xs font-semibold animate-pulse flex items-center justify-center gap-2 cursor-pointer shadow-lg"
           >
-            <Volume2 className="w-4 h-4 text-amber-400 shrink-0" />
+            <Volume2 className="w-4 h-4 text-amber-300 shrink-0" />
             <span>Trình duyệt đang chặn loa. Bấm vào đây để MỞ ÂM THANH!</span>
           </button>
         )}
 
         {errorMessage && (
-          <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2 text-left">
-            <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
+          <div className="relative z-10 p-3 rounded-2xl bg-rose-500/20 border border-rose-300/35 backdrop-blur-md text-rose-100 text-xs flex items-center gap-2 text-left">
+            <AlertCircle className="w-4 h-4 shrink-0 text-rose-300" />
             <span>{errorMessage}</span>
           </div>
         )}
 
-        {/* Visualizer & Avatars */}
-        <div className="py-2">
-          <div className="flex flex-wrap items-center justify-center gap-4">
+        {/* Luminous Spatial Avatars */}
+        <div className="relative z-10 py-1">
+          <div className="max-h-60 overflow-y-auto px-2 py-3 flex flex-wrap items-center justify-center gap-6">
             {/* My Avatar */}
-            <div className="flex flex-col items-center gap-1.5">
+            <div className="flex flex-col items-center gap-2">
               <div className="relative">
+                {localActiveSpeaking && (
+                  <>
+                    <span className="absolute -inset-2 rounded-full border border-teal-300/60 animate-ping" />
+                    <span className="absolute -inset-1 rounded-full bg-teal-400/25 blur-md" />
+                  </>
+                )}
                 <UserAvatar
                   avatarUrl={currentUser?.avatarUrl}
                   name={myName}
                   email={myEmail}
                   size="xl"
-                  rounded="rounded-2xl"
-                  className={`w-14 h-14 border transition-all ${
-                    isSpeaking && !isMuted
-                      ? 'border-emerald-400 ring-4 ring-emerald-500/30 shadow-lg scale-105'
-                      : 'border-slate-700'
+                  rounded="rounded-full"
+                  className={`relative w-16 h-16 border-2 transition-all duration-200 ${
+                    localActiveSpeaking
+                      ? 'border-teal-300 ring-4 ring-teal-400/35 shadow-[0_0_28px_rgba(45,212,191,0.8)] scale-105'
+                      : isMuted
+                        ? 'border-rose-400/50 opacity-85'
+                        : 'border-white/30'
                   }`}
                 />
                 {isMuted ? (
-                  <span className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-rose-600 ring-2 ring-slate-900 flex items-center justify-center text-[10px]">
+                  <span
+                    className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-rose-500/95 backdrop-blur-md ring-2 ring-white/30 flex items-center justify-center shadow-md"
+                    title="Bạn đang tắt micro"
+                  >
                     <MicOff className="w-3 h-3 text-white" />
                   </span>
                 ) : (
-                  <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 ring-2 ring-slate-900" />
+                  <span
+                    className={`absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full ring-2 ring-white/30 transition-colors ${
+                      localActiveSpeaking ? 'bg-teal-300 shadow-[0_0_10px_rgba(45,212,191,0.9)]' : 'bg-emerald-400'
+                    }`}
+                    title="Micro đang bật"
+                  />
                 )}
               </div>
-              <span className="text-[11px] font-semibold text-slate-300 max-w-[80px] truncate">
-                {myName} (Bạn)
-              </span>
+              <div className="flex flex-col items-center">
+                <span className="text-xs font-semibold text-white/95 max-w-[116px] truncate">
+                  {myName}
+                </span>
+                <span className="text-[10px] text-white/55">
+                  {isMuted ? 'Bạn • Tắt mic' : localActiveSpeaking ? 'Bạn • Đang nói' : 'Bạn'}
+                </span>
+              </div>
             </div>
 
             {/* Remote Peers Avatars */}
             {displayPeers.map((p) => {
               const pState = peerStates[p.peerId] || 'connecting';
               const isConnected = pState === 'connected';
+              const peerMuted = Boolean(p.isMuted);
+              const peerSpeaking = Boolean(p.isSpeaking) && !peerMuted;
 
               return (
-                <div key={p.peerId} className="flex flex-col items-center gap-1.5 animate-fadeIn">
+                <div key={p.peerId} className="flex flex-col items-center gap-2 animate-fadeIn">
                   <div className="relative">
+                    {peerSpeaking && (
+                      <>
+                        <span className="absolute -inset-2 rounded-full border border-emerald-300/60 animate-ping" />
+                        <span className="absolute -inset-1 rounded-full bg-emerald-400/25 blur-md" />
+                      </>
+                    )}
                     <UserAvatar
                       name={p.name}
                       email={p.email}
                       size="xl"
-                      rounded="rounded-2xl"
-                      className={`w-14 h-14 border transition-all ${
-                        p.isSpeaking
-                          ? 'border-emerald-400 ring-4 ring-emerald-500/30 shadow-lg scale-105'
-                          : isConnected
-                          ? 'border-emerald-500/60'
-                          : 'border-slate-700'
+                      rounded="rounded-full"
+                      className={`relative w-16 h-16 border-2 transition-all duration-200 ${
+                        peerSpeaking
+                          ? 'border-emerald-300 ring-4 ring-emerald-400/35 shadow-[0_0_28px_rgba(52,211,153,0.8)] scale-105'
+                          : peerMuted
+                            ? 'border-rose-400/50 opacity-85'
+                            : isConnected
+                              ? 'border-emerald-400/55'
+                              : 'border-white/20 opacity-75'
                       }`}
                     />
-                    {isConnected ? (
+                    {peerMuted ? (
                       <span
-                        className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 ring-2 ring-slate-900"
-                        title="Đã kết nối âm thanh P2P"
+                        className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-rose-500/95 backdrop-blur-md ring-2 ring-white/30 flex items-center justify-center shadow-md"
+                        title={`${p.name} đang tắt micro`}
+                      >
+                        <MicOff className="w-3 h-3 text-white" />
+                      </span>
+                    ) : isConnected ? (
+                      <span
+                        className={`absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full ring-2 ring-white/30 ${
+                          peerSpeaking ? 'bg-emerald-300 shadow-[0_0_10px_rgba(52,211,153,0.9)]' : 'bg-emerald-400'
+                        }`}
+                        title="Micro đang bật"
                       />
                     ) : (
                       <span
-                        className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-amber-500 ring-2 ring-slate-900 animate-pulse"
-                        title="Đang kết nối âm thanh..."
+                        className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-amber-400 ring-2 ring-white/30 animate-pulse"
+                        title="Đang kết nối..."
                       />
                     )}
                   </div>
-                  <span className="text-[11px] font-semibold text-slate-300 max-w-[80px] truncate">
-                    {p.name}
-                  </span>
+                  <div className="flex flex-col items-center">
+                    <span className="text-xs font-semibold text-white/95 max-w-[116px] truncate">
+                      {p.name}
+                    </span>
+                    <span className="text-[10px] text-white/55">
+                      {peerMuted
+                        ? 'Đang tắt mic'
+                        : peerSpeaking
+                          ? 'Đang nói'
+                          : isConnected
+                            ? 'Đang nghe'
+                            : 'Đang vào...'}
+                    </span>
+                  </div>
                 </div>
               );
             })}
           </div>
 
-          <div className="mt-4">
+          <div className="mt-2">
             {displayPeers.length === 0 ? (
               isDirectCall ? (
-                <div className="flex flex-col items-center gap-1.5 animate-pulse">
-                  <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
+                <div className="flex flex-col items-center gap-1">
+                  <div className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-200">
                     <PhoneCall className="w-3.5 h-3.5 animate-bounce" />
                     <span>Đang đổ chuông tới {displayPartnerName}...</span>
                   </div>
-                  <p className="text-[11px] text-slate-400">
-                    Đã phát tín hiệu mời đàm thoại trực tiếp tới thiết bị đồng nghiệp
+                  <p className="text-[11px] text-white/50">
+                    Đã gửi lời mời đàm thoại tới thiết bị đồng nghiệp
                   </p>
                 </div>
               ) : (
                 <div className="flex flex-col items-center gap-1">
-                  <span className="text-xs font-semibold text-emerald-400 animate-pulse">
-                    Đang mở phòng đàm thoại nhóm #{displayGroupName}...
+                  <span className="text-xs font-medium text-teal-200 animate-pulse">
+                    Đang chờ thành viên tham gia #{displayGroupName}...
                   </span>
-                  <p className="text-[11px] text-slate-400">
-                    Thành viên trong nhóm sẽ thấy biểu tượng đàm thoại và có thể tham gia ngay
+                  <p className="text-[11px] text-white/50">
+                    Thành viên trong nhóm có thể tham gia ngay trên thanh thông báo
                   </p>
                 </div>
               )
             ) : (
-              <p className="text-[11px] text-emerald-400 font-medium">
-                🟢 Đang đàm thoại trực tiếp ({displayPeers.length + 1} người trong phòng
-                {transportMode === 'livekit'
-                  ? ' • LiveKit SFU + TURN UDP'
-                  : Object.values(rxAudioPeers).some(Boolean)
-                    ? ' • WebRTC Opus'
-                    : ' • Âm thanh dự phòng'})
-              </p>
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/8 border border-white/15 backdrop-blur-md text-[11px] text-emerald-200 font-medium">
+                <Radio className="w-3 h-3 text-emerald-300" />
+                <span>
+                  {displayPeers.length + 1} người trong phòng •{' '}
+                  {transportMode === 'livekit' ? 'Âm thanh HD' : 'Kết nối trực tiếp'}
+                </span>
+              </div>
             )}
           </div>
         </div>
 
-        {/* Bộ chọn Micro (Đổi trực tiếp bằng replaceTrack không làm rớt cuộc gọi) */}
+        {/* Glass Mic Picker */}
         {audioDevices.length > 0 && (
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-800/80 border border-slate-700/60 text-xs text-slate-300 max-w-xs mx-auto">
-            <Mic className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+          <div className="relative z-10 flex items-center gap-2 px-3.5 py-2 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 backdrop-blur-md text-xs text-white/90 max-w-xs mx-auto transition-colors">
+            <Mic className="w-3.5 h-3.5 text-teal-300 shrink-0" />
             <select
               data-testid="qgroup-huddle-mic-select"
               value={selectedDeviceId}
@@ -1077,7 +1228,7 @@ export const HuddleCallModal: React.FC<{
                 unlockAudio();
                 void handleSwitchMicrophone(e.target.value);
               }}
-              className="bg-transparent text-slate-200 text-xs font-medium focus:outline-none w-full truncate cursor-pointer"
+              className="bg-transparent text-white/95 text-xs font-medium focus:outline-none w-full truncate cursor-pointer"
               title="Chọn thiết bị Microphone đầu vào"
             >
               {audioDevices.map((d) => (
@@ -1089,20 +1240,20 @@ export const HuddleCallModal: React.FC<{
           </div>
         )}
 
-        {/* Call Controls */}
-        <div className="flex items-center justify-center gap-3 pt-2">
+        {/* Sleek Glass Control Dock */}
+        <div className="relative z-10 flex items-center justify-center gap-3.5 pt-1">
           <button
             data-testid="qgroup-huddle-toggle-mute-btn"
             type="button"
             onClick={toggleMute}
-            className={`w-11 h-11 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
+            className={`w-12 h-12 rounded-full flex items-center justify-center transition-all cursor-pointer backdrop-blur-md border focus:outline-none ${
               isMuted
-                ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-lg'
-                : 'bg-slate-800 hover:bg-slate-700 text-white border border-slate-700'
+                ? 'bg-rose-500/85 hover:bg-rose-500 text-white border-rose-300/50 shadow-[0_8px_24px_rgba(244,63,94,0.45)]'
+                : 'bg-white/12 hover:bg-white/20 text-white border-white/25 shadow-[0_8px_20px_rgba(0,0,0,0.25)]'
             }`}
             title={isMuted ? 'Bật micro' : 'Tắt micro'}
           >
-            {isMuted ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5 text-emerald-400" />}
+            {isMuted ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5 text-teal-200" />}
           </button>
 
           <button
@@ -1112,7 +1263,7 @@ export const HuddleCallModal: React.FC<{
               unlockAudio();
               onClose();
             }}
-            className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs flex items-center gap-2 cursor-pointer transition-colors shadow-lg"
+            className="h-12 px-6 rounded-full bg-rose-500/85 hover:bg-rose-500 border border-rose-300/35 backdrop-blur-md text-white font-semibold text-xs flex items-center gap-2 cursor-pointer transition-all shadow-[0_8px_24px_rgba(244,63,94,0.4)] active:scale-95 focus:outline-none"
           >
             <LogOut className="w-4 h-4" />
             <span>Rời Huddle</span>
