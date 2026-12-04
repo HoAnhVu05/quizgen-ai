@@ -198,14 +198,14 @@ export const QuantaUIBridge: React.FC<QuantaUIBridgeProps> = ({
 
   return (
     <div className="quanta-hud-banner fixed top-3.5 left-1/2 -translate-x-1/2 z-50 transition-all duration-300 animate-in fade-in slide-in-from-top-2">
-      <div className="flex items-center gap-2.5 px-4 py-2 rounded-full bg-white/50 text-slate-800 text-xs font-medium shadow-[0_14px_40px_rgba(15,23,42,0.14),0_0_0_1px_rgba(20,184,166,0.22),inset_0_1px_1px_rgba(255,255,255,0.9)] border border-white/80 backdrop-blur-2xl backdrop-saturate-150">
-        <span className="flex items-center justify-center w-6 h-6 rounded-full bg-teal-500/15 text-teal-600 ring-1 ring-teal-400/40 animate-pulse">
+      <div className="flex items-center gap-2.5 px-4 py-2 rounded-full bg-slate-900/90 text-white text-xs font-medium shadow-[0_14px_40px_rgba(15,23,42,0.28),0_0_0_1.5px_rgba(45,212,191,0.7)] border border-teal-400/60 backdrop-blur-2xl backdrop-saturate-150">
+        <span className="flex items-center justify-center w-6 h-6 rounded-full bg-teal-500/25 text-teal-300 ring-1 ring-teal-400/60 animate-pulse">
           <Sparkles className="w-3.5 h-3.5" />
         </span>
-        <span className="text-teal-700 font-bold tracking-tight">Quanta</span>
+        <span className="text-teal-300 font-bold tracking-tight">Quanta</span>
         <span className="text-slate-400">·</span>
-        <span className="text-slate-700 font-medium max-w-[46vw] sm:max-w-xs truncate">{currentLabel || 'Đang thao tác giao diện...'}</span>
-        <Loader2 className="w-3.5 h-3.5 animate-spin text-teal-600 shrink-0" />
+        <span className="text-slate-100 font-medium max-w-[46vw] sm:max-w-xs truncate">{currentLabel || 'Đang thao tác giao diện...'}</span>
+        <Loader2 className="w-3.5 h-3.5 animate-spin text-teal-300 shrink-0" />
         <button
           type="button"
           data-testid="copilot-bridge-abort-btn"
@@ -213,7 +213,7 @@ export const QuantaUIBridge: React.FC<QuantaUIBridgeProps> = ({
             quantaUIDispatcher.abort();
             onShowToast?.('info', 'Đã dừng', 'Đã dừng chuỗi thao tác Bàn tay ảo theo yêu cầu.');
           }}
-          className="ml-1 px-2.5 py-0.5 rounded-full bg-rose-500/15 hover:bg-rose-500/25 text-rose-700 border border-rose-300/60 flex items-center gap-1 text-[11px] font-semibold transition-colors cursor-pointer"
+          className="ml-1 px-2.5 py-0.5 rounded-full bg-rose-500/25 hover:bg-rose-500/40 text-rose-200 border border-rose-400/60 flex items-center gap-1 text-[11px] font-semibold transition-colors cursor-pointer"
           title="Bấm để dừng thao tác của Quanta"
         >
           <Square className="w-2.5 h-2.5 fill-current" />

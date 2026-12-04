@@ -349,14 +349,62 @@ export class QuantaDOMOperator {
     return element;
   }
 
+  private static ensureSpotlightStyles(): void {
+    if (typeof document === 'undefined' || document.getElementById('quanta-spotlight-styles')) return;
+    const style = document.createElement('style');
+    style.id = 'quanta-spotlight-styles';
+    style.textContent = `
+      @keyframes quantaSpotlightPulse {
+        0%, 100% {
+          box-shadow: 0 0 0 4px rgba(20, 184, 166, 0.36), 0 0 24px rgba(13, 148, 136, 0.55);
+          transform: scale(1);
+        }
+        50% {
+          box-shadow: 0 0 0 9px rgba(20, 184, 166, 0.16), 0 0 36px rgba(45, 212, 191, 0.72);
+          transform: scale(1.015);
+        }
+      }
+      @keyframes quantaDotPing {
+        0%, 100% { transform: scale(1); opacity: 1; }
+        50% { transform: scale(1.45); opacity: 0.7; }
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  private static async waitForStableRect(el: HTMLElement, maxWaitMs = 360): Promise<DOMRect> {
+    let prev = el.getBoundingClientRect();
+    const start = Date.now();
+    let stableCount = 0;
+    while (Date.now() - start < maxWaitMs) {
+      await new Promise((r) => setTimeout(r, 60));
+      const cur = el.getBoundingClientRect();
+      const moved =
+        Math.abs(cur.top - prev.top) +
+        Math.abs(cur.left - prev.left) +
+        Math.abs(cur.width - prev.width) +
+        Math.abs(cur.height - prev.height);
+      prev = cur;
+      if (moved < 1.5) {
+        stableCount++;
+        if (stableCount >= 2) break;
+      } else {
+        stableCount = 0;
+      }
+    }
+    return prev;
+  }
+
   /**
-   * Hiển thị hiệu ứng Spotlight kính lỏng trong suốt (Liquid Glass Halo + Pill) để người dùng thấy rõ Quanta đang thao tác ở đâu
+   * Hiển thị hiệu ứng Spotlight kính lỏng nổi bật (Ring hào quang cố định + Pill tương phản cao) để người dùng thấy rõ Quanta đang thao tác ở đâu
    */
-  public static async highlight(el: HTMLElement, durationMs = 700, spotlightLabel?: string): Promise<void> {
+  public static async highlight(el: HTMLElement, durationMs = 900, spotlightLabel?: string): Promise<void> {
     if (!this._isVisualMode) {
       // Chế độ chạy ngầm tốc hành: không chiếm màn hình hoặc delay
       return;
     }
+
+    this.ensureSpotlightStyles();
 
     const originalTransition = el.style.transition;
     const originalBoxShadow = el.style.boxShadow;
@@ -364,14 +412,38 @@ export class QuantaDOMOperator {
     const originalBorderRadius = el.style.borderRadius;
 
     el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
-    el.style.transition = 'all 0.22s cubic-bezier(0.22, 1, 0.36, 1)';
-    el.style.outline = '2.5px solid rgba(20, 184, 166, 0.92)';
-    el.style.boxShadow =
-      '0 0 0 6px rgba(20, 184, 166, 0.22), 0 12px 32px rgba(13, 148, 136, 0.36), inset 0 1px 1px rgba(255, 255, 255, 0.65)';
+    const rect = await this.waitForStableRect(el, 360);
 
+    el.style.transition = 'all 0.22s cubic-bezier(0.22, 1, 0.36, 1)';
+    el.style.outline = '3px solid #0d9488';
+    el.style.boxShadow =
+      '0 0 0 6px rgba(20, 184, 166, 0.32), 0 14px 34px rgba(13, 148, 136, 0.42)';
+
+    let ring: HTMLDivElement | null = null;
     let pill: HTMLDivElement | null = null;
     try {
-      const rect = el.getBoundingClientRect();
+      // Xóa spotlight cũ nếu còn sót
+      document.querySelectorAll('[data-quanta-spotlight-pill="true"], [data-quanta-spotlight-ring="true"]').forEach((n) => n.remove());
+
+      const computedRadius = window.getComputedStyle(el).borderRadius || '12px';
+      const pad = 6;
+      ring = document.createElement('div');
+      ring.setAttribute('data-quanta-spotlight-ring', 'true');
+      ring.style.cssText = [
+        'position:fixed',
+        `top:${Math.max(4, rect.top - pad)}px`,
+        `left:${Math.max(4, rect.left - pad)}px`,
+        `width:${Math.max(24, rect.width + pad * 2)}px`,
+        `height:${Math.max(24, rect.height + pad * 2)}px`,
+        `border-radius:${computedRadius === '0px' ? '12px' : computedRadius}`,
+        'border:3px solid #14b8a6',
+        'background:rgba(20, 184, 166, 0.10)',
+        'z-index:99997',
+        'pointer-events:none',
+        'animation:quantaSpotlightPulse 0.85s ease-in-out infinite',
+      ].join(';');
+      document.body.appendChild(ring);
+
       const rawText = (
         spotlightLabel ||
         el.getAttribute('aria-label') ||
@@ -382,12 +454,12 @@ export class QuantaDOMOperator {
       )
         .replace(/\s+/g, ' ')
         .trim();
-      const shortLabel = rawText ? (rawText.length > 36 ? `${rawText.slice(0, 34)}…` : rawText) : 'Đang thao tác';
+      const shortLabel = rawText ? (rawText.length > 38 ? `${rawText.slice(0, 36)}…` : rawText) : 'Đang thao tác';
 
       pill = document.createElement('div');
       pill.setAttribute('data-quanta-spotlight-pill', 'true');
-      const topPos = rect.top > 48 ? rect.top - 36 : Math.min(window.innerHeight - 40, rect.bottom + 10);
-      const leftPos = Math.min(Math.max(12, rect.left), Math.max(12, window.innerWidth - 260));
+      const topPos = rect.top > 56 ? rect.top - 44 : Math.min(window.innerHeight - 48, rect.bottom + 12);
+      const leftPos = Math.min(Math.max(12, rect.left), Math.max(12, window.innerWidth - 290));
       pill.style.cssText = [
         'position:fixed',
         `top:${topPos}px`,
@@ -396,26 +468,29 @@ export class QuantaDOMOperator {
         'pointer-events:none',
         'display:inline-flex',
         'align-items:center',
-        'gap:6px',
-        'padding:5px 12px',
+        'gap:8px',
+        'padding:7px 14px',
         'border-radius:9999px',
-        'font-size:11px',
+        'font-size:12px',
         'font-weight:700',
         'letter-spacing:0.01em',
-        'color:#0f172a',
-        'background:linear-gradient(135deg, rgba(255,255,255,0.62) 0%, rgba(240,253,250,0.42) 100%)',
-        'backdrop-filter:blur(18px) saturate(180%)',
-        '-webkit-backdrop-filter:blur(18px) saturate(180%)',
-        'border:1px solid rgba(255,255,255,0.75)',
-        'box-shadow:0 10px 30px rgba(15,23,42,0.14), 0 0 0 1px rgba(20,184,166,0.28), inset 0 1px 0 rgba(255,255,255,0.85)',
+        'color:#ffffff',
+        'background:linear-gradient(135deg, rgba(15,23,42,0.92) 0%, rgba(17,94,89,0.94) 100%)',
+        'backdrop-filter:blur(16px) saturate(180%)',
+        '-webkit-backdrop-filter:blur(16px) saturate(180%)',
+        'border:1.5px solid rgba(45,212,191,0.85)',
+        'box-shadow:0 14px 34px rgba(15,23,42,0.28), 0 0 18px rgba(20,184,166,0.45)',
         'transition:opacity 0.18s ease, transform 0.18s ease',
       ].join(';');
-      pill.innerHTML = `<span style="display:inline-flex;width:7px;height:7px;border-radius:9999px;background:#14b8a6;box-shadow:0 0 8px #14b8a6;"></span><span>Quanta · ${shortLabel.replace(/[<>&]/g, '')}</span>`;
+      pill.innerHTML = `<span style="display:inline-flex;width:9px;height:9px;border-radius:9999px;background:#2dd4bf;box-shadow:0 0 10px #2dd4bf;animation:quantaDotPing 0.9s ease-in-out infinite;"></span><span>Quanta · ${shortLabel.replace(/[<>&]/g, '')}</span>`;
       document.body.appendChild(pill);
     } catch {}
 
     await new Promise((resolve) => setTimeout(resolve, durationMs));
 
+    if (ring && ring.parentNode) {
+      ring.remove();
+    }
     if (pill && pill.parentNode) {
       pill.remove();
     }
@@ -434,7 +509,7 @@ export class QuantaDOMOperator {
         return false;
       }
       if (options.highlightFirst !== false) {
-        await this.highlight(el, 680, options.label);
+        await this.highlight(el, 950, options.label);
       }
 
       el.focus();
@@ -475,7 +550,7 @@ export class QuantaDOMOperator {
         return false;
       }
       if (this._isVisualMode) {
-        await this.highlight(el, 150, 'Đang nhập liệu');
+        await this.highlight(el, 500, 'Đang nhập liệu');
       }
       el.focus();
 
@@ -526,7 +601,7 @@ export class QuantaDOMOperator {
    */
   public static async type(el: HTMLInputElement | HTMLTextAreaElement, text: string): Promise<boolean> {
     try {
-      await this.highlight(el, 200);
+      await this.highlight(el, 480, 'Đang nhập liệu');
       el.focus();
 
       // Sử dụng native prototype setter để React nhận diện sự thay đổi giá trị
