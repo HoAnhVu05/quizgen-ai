@@ -410,6 +410,7 @@ export const AdminSupportTab: React.FC<AdminSupportTabProps> = ({
                 <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input
                   type="text"
+                  data-testid="admin-support-search-input"
                   value={adminSupportSearch}
                   onChange={(e) => setAdminSupportSearch(e.target.value)}
                   placeholder="Tìm mã phiếu, tiêu đề, email..."
@@ -418,6 +419,7 @@ export const AdminSupportTab: React.FC<AdminSupportTabProps> = ({
                 {adminSupportSearch && (
                   <button
                     type="button"
+                    data-testid="admin-support-search-clear-btn"
                     onClick={() => setAdminSupportSearch('')}
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
                   >
@@ -426,6 +428,7 @@ export const AdminSupportTab: React.FC<AdminSupportTabProps> = ({
                 )}
               </div>
               <select
+                data-testid="admin-support-priority-select"
                 value={adminSupportPriorityFilter}
                 onChange={(e) => setAdminSupportPriorityFilter(e.target.value)}
                 title="Lọc theo mức độ ưu tiên"
@@ -493,6 +496,7 @@ export const AdminSupportTab: React.FC<AdminSupportTabProps> = ({
                   <button
                     key={t.id}
                     type="button"
+                    data-testid="admin-support-ticket-item-btn"
                     data-ticket-id={t.id}
                     data-ticket-code={t.ticket_code || t.id.slice(0, 8)}
                     onClick={() => handleAdminSelectTicket(t)}
@@ -579,6 +583,7 @@ export const AdminSupportTab: React.FC<AdminSupportTabProps> = ({
                 {/* Compact Status Control + Icon Buttons */}
                 <div className="flex items-center gap-1 shrink-0">
                   <select
+                    data-testid="admin-support-status-select"
                     value={adminStatusUpdate}
                     onChange={(e) => setAdminStatusUpdate(e.target.value)}
                     title="Đổi trạng thái phiếu"
@@ -591,6 +596,7 @@ export const AdminSupportTab: React.FC<AdminSupportTabProps> = ({
                   </select>
                   <button
                     type="button"
+                    data-testid="admin-support-save-status-btn"
                     onClick={() => handleAdminUpdateStatus(adminStatusUpdate)}
                     disabled={adminIsUpdatingStatus || adminStatusUpdate === adminSelectedTicket.status}
                     title="Lưu trạng thái phiếu"
@@ -600,6 +606,7 @@ export const AdminSupportTab: React.FC<AdminSupportTabProps> = ({
                   </button>
                   <button
                     type="button"
+                    data-testid="admin-support-close-detail-btn"
                     onClick={handleAdminDeselectTicket}
                     title="Đóng chi tiết phiếu"
                     className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
@@ -778,6 +785,7 @@ export const AdminSupportTab: React.FC<AdminSupportTabProps> = ({
 
                 <div className="flex items-end gap-2 rounded-xl border border-slate-200/90 bg-slate-50/70 focus-within:bg-white focus-within:border-[#008689] px-3 py-2 transition-all">
                   <textarea
+                    data-testid="admin-support-reply-input"
                     value={adminReplyText}
                     onChange={(e) => setAdminReplyText(e.target.value)}
                     placeholder="Nhập phản hồi gửi đến giảng viên..."
@@ -786,6 +794,7 @@ export const AdminSupportTab: React.FC<AdminSupportTabProps> = ({
                   />
                   <button
                     type="button"
+                    data-testid="admin-support-reply-send-btn"
                     onClick={handleAdminSendReply}
                     disabled={adminIsSendingReply || !adminReplyText.trim()}
                     title="Gửi phản hồi"

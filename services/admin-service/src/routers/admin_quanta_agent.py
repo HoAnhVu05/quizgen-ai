@@ -106,10 +106,13 @@ def _tool_lookup_support_tickets(status_filter: str = "") -> Dict[str, Any]:
     if s_conn:
         with s_conn:
             for r in s_conn.execute(
-                "SELECT id, ticket_code, user_email, subject, status, priority, category, created_at "
-                "FROM support_tickets ORDER BY created_at DESC LIMIT 25"
+                "SELECT id, ticket_code, user_email, subject, description, status, priority, category, created_at "
+                "FROM support_tickets ORDER BY created_at DESC LIMIT 30"
             ).fetchall():
                 d = dict(r)
+                d["shortCode"] = f"#{str(d.get('id') or '')[:8]}"
+                if d.get("description"):
+                    d["description"] = str(d["description"])[:320]
                 if not sf or d["status"] == sf:
                     tickets.append(d)
     return {"count": len(tickets), "tickets": tickets[:15]}
@@ -245,17 +248,18 @@ def _build_admin_tool_declarations() -> List[Dict[str, Any]]:
                             "grant_plan | lock_user | unlock_user | delete_user | create_user | reset_password | revoke_session | inspect_user | "
                             "change_user_role | update_rbac_matrix | update_user_permissions | adjust_user_tokens | update_tier_tokens | "
                             "approve_order | reject_order | create_plan | update_plan | delete_plan | create_voucher | delete_voucher | "
-                            "resolve_ticket | moderate_forum | moderate_qgroup | moderate_document | update_config | toggle_feature | "
+                            "resolve_ticket | reply_ticket | moderate_forum | moderate_qgroup | moderate_document | update_config | toggle_feature | "
                             "clear_cache | ping_services | retry_pipeline | cancel_pipeline | export_audit_logs | clear_audit_logs | "
                             "activate_theme | update_2fa_pin | navigate | click | type | export_excel"
                         ),
                     },
-                    "targetName": {"type": "STRING", "description": "Email/ID tài khoản, mã đơn, mã ticket, ID nút `[data-testid='...']` hoặc tên vùng"},
+                    "targetName": {"type": "STRING", "description": "Email/ID tài khoản, mã đơn, mã ticket (vd #abc12345), ID nút `[data-testid='...']` hoặc tên vùng"},
                     "payloadJson": {
                         "type": "STRING",
                         "description": (
                             "Chuỗi JSON tham số chi tiết, ví dụ: "
                             '{"userEmail":"...","planTier":"PRO_MONTH","durationDays":30} '
+                            'hoặc {"ticketIdOrCode":"#...","replyMessage":"Nội dung trả lời chi tiết","status":"IN_PROGRESS|RESOLVED|CLOSED"} '
                             'hoặc {"lockType":"temporary","durationMinutes":60,"reason":"..."} '
                             'hoặc {"peak_hour_mode":true} hoặc {"feature":"forum_enabled","enabled":false}'
                         ),
@@ -309,6 +313,49 @@ def _validate_and_enrich_virtual_hand(
             else:
                 enriched["planTier"] = "FREE"
             enriched["durationDays"] = int(enriched.get("durationDays") or (365 if enriched["planTier"] == "PRO_YEAR" else 30))
+
+    if action_type in {"resolve_ticket", "reply_ticket"}:
+        hint = str(
+            enriched.get("ticketId")
+            or enriched.get("ticketCode")
+            or enriched.get("ticketIdOrCode")
+            or resolved_target
+        ).strip().lstrip("#").lower()
+        t_list = _tool_lookup_support_tickets("")["tickets"]
+        if not t_list:
+            return "Hiện không có phiếu hỗ trợ nào trong support.db.", enriched, resolved_target
+        exact_tk = None
+        if not hint or hint == "latest":
+            exact_tk = next((t for t in t_list if t.get("status") in ("OPEN", "IN_PROGRESS")), t_list[0])
+        else:
+            exact_tk = next(
+                (
+                    t for t in t_list
+                    if str(t.get("id") or "").lower() == hint
+                    or str(t.get("id") or "").lower().startswith(hint)
+                    or str(t.get("ticket_code") or "").lower() == hint
+                    or str(t.get("user_email") or "").lower() == hint
+                    or hint in str(t.get("user_email") or "").lower()
+                    or hint in str(t.get("subject") or "").lower()
+                ),
+                None,
+            )
+        if not exact_tk:
+            avail = ", ".join(f"{t.get('shortCode')} ({t.get('user_email')} - {t.get('subject')})" for t in t_list[:6])
+            return (
+                f"KHÔNG tìm thấy phiếu hỗ trợ khớp '{hint}' trong support.db. "
+                f"Các phiếu đang có: {avail}. Hãy chọn đúng phiếu có thật.",
+                enriched,
+                resolved_target,
+            )
+        enriched["ticketId"] = exact_tk["id"]
+        enriched["ticketCode"] = exact_tk.get("ticket_code") or exact_tk["shortCode"]
+        enriched["ticketIdOrCode"] = exact_tk["id"]
+        enriched["ticketSubject"] = exact_tk.get("subject") or ""
+        enriched["userEmail"] = exact_tk.get("user_email") or ""
+        if action_type == "reply_ticket" and not enriched.get("replyMessage"):
+            enriched["replyMessage"] = str(enriched.get("message") or enriched.get("content") or "").strip()
+        resolved_target = exact_tk["shortCode"]
 
     return None, enriched, resolved_target
 
@@ -497,6 +544,22 @@ def _deterministic_virtual_hands_fallback(msg: str) -> Optional[Tuple[str, List[
             [{"type": "virtual_hands", "data": {"targetScreen": "overview", "intentSummary": f"{'Bật' if enable else 'Tắt'} chế độ giờ cao điểm", "actionType": "update_config", "targetName": "[data-testid='admin-overview-peak-mode-btn']", "payload": {"peak_hour_mode": enable}}}],
             ["Dọn dẹp bộ nhớ đệm"],
             "overview",
+        )
+    if any(k in low for k in ("phiếu hỗ trợ", "ticket", "trả lời phiếu", "phản hồi phiếu")):
+        t_list = _tool_lookup_support_tickets("")["tickets"]
+        if not t_list:
+            return "Hiện chưa có phiếu hỗ trợ nào trong hệ thống.", [], ["Kiểm tra sức khỏe 9 dịch vụ"], "support"
+        tk = next((t for t in t_list if t.get("status") in ("OPEN", "IN_PROGRESS")), t_list[0])
+        reply_body = (
+            "Chào Thầy/Cô, Bộ phận Kỹ thuật QuizGen AI đã tiếp nhận yêu cầu hỗ trợ "
+            f"về vấn đề \"{tk.get('subject') or 'kỹ thuật'}\" và đang kiểm tra xử lý ngay cho Thầy/Cô. "
+            "Hệ thống sẽ cập nhật kết quả trong thời gian sớm nhất ạ."
+        )
+        return (
+            f"Quanta đang mở tab **Hỗ trợ Kỹ thuật**, chọn phiếu **{tk['shortCode']}** (`{tk.get('user_email')}`) và gửi phản hồi.",
+            [{"type": "virtual_hands", "data": {"targetScreen": "support", "intentSummary": f"Trả lời phiếu {tk['shortCode']}", "actionType": "reply_ticket", "targetName": tk["shortCode"], "payload": {"ticketId": tk["id"], "ticketCode": tk.get("ticket_code") or tk["shortCode"], "replyMessage": reply_body, "status": "IN_PROGRESS"}}}],
+            ["Đánh dấu đã giải quyết phiếu này", "Xem danh sách tất cả phiếu"],
+            "support",
         )
     return None
 

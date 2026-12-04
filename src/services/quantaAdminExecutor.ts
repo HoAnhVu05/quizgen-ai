@@ -327,6 +327,202 @@ async function runLockUserWorkflow(data: any, callbacks?: AdminExecCallbacks): P
   return true;
 }
 
+async function runResolveTicketWorkflow(data: any, callbacks?: AdminExecCallbacks): Promise<boolean> {
+  const p = data.payload || {};
+  const admin = getCurrentAdminInfo();
+  const visual = QuantaDOMOperator.isVisualMode();
+  const headers = {
+    'Content-Type': 'application/json',
+    'x-user-role': 'ADMIN',
+    'x-user-email': admin.email,
+    'x-user-id': admin.id,
+  };
+
+  const tRes = await apiClient.fetch(`${API_BASE}/support/tickets`, { headers });
+  if (!tRes.ok) {
+    callbacks?.onShowToast?.('error', 'Không tải được phiếu hỗ trợ', `HTTP ${tRes.status}`);
+    return false;
+  }
+  const rawData = await tRes.json();
+  const tickets: any[] = Array.isArray(rawData) ? rawData : (rawData?.tickets || []);
+
+  const rawKey = String(p.ticketId || p.ticketCode || p.ticketIdOrCode || data.targetName || '')
+    .trim()
+    .replace(/^#/, '')
+    .toLowerCase();
+
+  const tk =
+    !rawKey || rawKey === 'latest'
+      ? tickets.find((t) => t.status === 'OPEN' || t.status === 'IN_PROGRESS') || tickets[0]
+      : tickets.find((t) => {
+          const id = String(t.id || '').toLowerCase();
+          const code = String(t.ticket_code || '').toLowerCase();
+          const email = String(t.user_email || '').toLowerCase();
+          const subj = String(t.subject || t.title || '').toLowerCase();
+          return (
+            id === rawKey ||
+            id.startsWith(rawKey) ||
+            code === rawKey ||
+            email === rawKey ||
+            email.includes(rawKey) ||
+            subj.includes(rawKey)
+          );
+        });
+
+  if (!tk) {
+    callbacks?.onShowToast?.('warning', 'Không tìm thấy phiếu hỗ trợ', `Không có phiếu nào khớp "${rawKey || 'mới nhất'}".`);
+    return false;
+  }
+
+  const replyText = String(p.replyMessage || p.reply || p.message || p.content || '').trim();
+  const requestedStatus = p.status ? String(p.status).toUpperCase() : '';
+  const targetStatus = requestedStatus || (!replyText ? 'RESOLVED' : tk.status === 'OPEN' ? 'IN_PROGRESS' : '');
+  const shortCode = `#${tk.ticket_code || String(tk.id || '').slice(0, 8)}`;
+  const title = `Bàn tay ảo Admin: ${replyText ? 'Trả lời' : 'Xử lý'} phiếu ${shortCode}`;
+
+  const steps: WorkflowLiveStep[] = visual
+    ? [
+        { index: 1, label: 'Mở tab Hỗ trợ Kỹ thuật (Helpdesk)', status: 'running' },
+        { index: 2, label: `Chọn phiếu ${shortCode} (${tk.user_email || ''})`, status: 'pending' },
+        ...(replyText ? [{ index: 3, label: 'Nhập nội dung phản hồi & bấm Gửi', status: 'pending' as const }] : []),
+        ...(targetStatus && targetStatus !== tk.status
+          ? [{ index: replyText ? 4 : 3, label: `Cập nhật trạng thái -> ${targetStatus}`, status: 'pending' as const }]
+          : []),
+      ]
+    : [{ index: 1, label: `${replyText ? 'Gửi phản hồi' : 'Cập nhật'} phiếu ${shortCode}`, status: 'running' }];
+
+  emitWorkflowProgress(title, steps);
+
+  if (!visual) {
+    if (replyText) {
+      const mRes = await apiClient.fetch(`${API_BASE}/support/tickets/${tk.id}/messages`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          sender_role: 'ADMIN',
+          sender_name: admin.fullName || 'Chuyên viên Hỗ trợ Kỹ thuật QuizGen AI',
+          content: replyText,
+          message_body: replyText,
+        }),
+      });
+      if (!mRes.ok) {
+        steps[0].status = 'failed';
+        emitWorkflowProgress(title, steps);
+        callbacks?.onShowToast?.('error', 'Gửi phản hồi thất bại', `HTTP ${mRes.status}`);
+        return false;
+      }
+    }
+    if (targetStatus && targetStatus !== tk.status) {
+      const sRes = await apiClient.fetch(`${API_BASE}/support/tickets/${tk.id}/status`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({ status: targetStatus, note: `Cập nhật bởi Quanta Admin (${admin.fullName})` }),
+      });
+      if (!sRes.ok) {
+        steps[0].status = 'failed';
+        emitWorkflowProgress(title, steps);
+        return false;
+      }
+    }
+    await quantaUIDispatcher.dispatch({ type: 'ADMIN_RELOAD_DATA', payload: {} });
+    steps[0].status = 'done';
+    emitWorkflowProgress(title, steps);
+    callbacks?.onShowToast?.('success', `Đã xử lý ${shortCode}`, replyText ? 'Đã gửi phản hồi tới giảng viên.' : `Đã chuyển sang ${targetStatus}.`);
+    return true;
+  }
+
+  // Chế độ Bàn tay ảo trực quan trên DOM Helpdesk thật
+  await switchAdminTabAndWait('support');
+  steps[0].status = 'done';
+  steps[1].status = 'running';
+  emitWorkflowProgress(title, steps);
+
+  let ticketBtn = document.querySelector<HTMLElement>(`[data-ticket-id="${tk.id}"]`);
+  if (!ticketBtn || !QuantaDOMOperator.isVisible(ticketBtn)) {
+    const searchInput = await QuantaDOMOperator.waitForElement('[data-testid="admin-support-search-input"]', {
+      timeoutMs: 2500,
+      preferModal: false,
+    });
+    if (searchInput && searchInput instanceof HTMLInputElement) {
+      await QuantaDOMOperator.humanType(searchInput, String(tk.user_email || tk.id.slice(0, 8)), { mode: 'replace' });
+      await delay(250);
+      ticketBtn = document.querySelector<HTMLElement>(`[data-ticket-id="${tk.id}"]`);
+    }
+  }
+
+  if (!ticketBtn) {
+    steps[1].status = 'failed';
+    emitWorkflowProgress(title, steps);
+    return false;
+  }
+  await QuantaDOMOperator.click(ticketBtn);
+  await delay(350);
+
+  let nextIdx = 2;
+  steps[1].status = 'done';
+  if (steps[nextIdx]) steps[nextIdx].status = 'running';
+  emitWorkflowProgress(title, steps);
+
+  if (replyText) {
+    const replyInput = await QuantaDOMOperator.waitForElement('[data-testid="admin-support-reply-input"]', {
+      timeoutMs: 3000,
+      preferModal: false,
+    });
+    if (!replyInput || !(replyInput instanceof HTMLTextAreaElement)) {
+      steps[nextIdx].status = 'failed';
+      emitWorkflowProgress(title, steps);
+      return false;
+    }
+    await QuantaDOMOperator.humanType(replyInput, replyText, { mode: 'replace' });
+    await delay(180);
+
+    const sendBtn = await QuantaDOMOperator.waitForElement('[data-testid="admin-support-reply-send-btn"]', {
+      timeoutMs: 2000,
+      preferModal: false,
+    });
+    if (!sendBtn) {
+      steps[nextIdx].status = 'failed';
+      emitWorkflowProgress(title, steps);
+      return false;
+    }
+    await QuantaDOMOperator.click(sendBtn);
+    await delay(350);
+    steps[nextIdx].status = 'done';
+    nextIdx += 1;
+    if (steps[nextIdx]) {
+      steps[nextIdx].status = 'running';
+      emitWorkflowProgress(title, steps);
+    }
+  }
+
+  if (targetStatus && targetStatus !== tk.status && steps[nextIdx]) {
+    const statusSel = await QuantaDOMOperator.waitForElement('[data-testid="admin-support-status-select"]', {
+      timeoutMs: 2500,
+      preferModal: false,
+    });
+    if (statusSel && statusSel instanceof HTMLSelectElement) {
+      await QuantaDOMOperator.highlight(statusSel, 220);
+      const nativeSetter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set;
+      nativeSetter?.call(statusSel, targetStatus);
+      statusSel.dispatchEvent(new Event('change', { bubbles: true }));
+      await delay(180);
+
+      const saveBtn = await QuantaDOMOperator.waitForElement('[data-testid="admin-support-save-status-btn"]', {
+        timeoutMs: 2000,
+        preferModal: false,
+      });
+      if (saveBtn && !(saveBtn as HTMLButtonElement).disabled) {
+        await QuantaDOMOperator.click(saveBtn);
+        await delay(250);
+      }
+    }
+    steps[nextIdx].status = 'done';
+  }
+
+  emitWorkflowProgress(title, steps);
+  return true;
+}
+
 async function runSingleVirtualHand(act: any, callbacks?: AdminExecCallbacks): Promise<boolean> {
   const vh = act?.type === 'virtual_hands' ? act.data : { targetScreen: act?.payload?.tab || 'overview', actionType: act?.type, targetName: act?.label, intentSummary: act?.label, payload: act?.payload || {} };
   if (!vh) return false;
@@ -339,6 +535,7 @@ async function runSingleVirtualHand(act: any, callbacks?: AdminExecCallbacks): P
 
   if (actionType === 'grant_plan') return await runGrantPlanWorkflow(vh, callbacks);
   if (actionType === 'lock_user') return await runLockUserWorkflow(vh, callbacks);
+  if (actionType === 'resolve_ticket' || actionType === 'reply_ticket') return await runResolveTicketWorkflow(vh, callbacks);
 
   const steps: WorkflowLiveStep[] = [
     { index: 1, label: vh.intentSummary || `Thực thi ${actionType}`, status: 'running' },
@@ -622,30 +819,9 @@ async function runSingleVirtualHand(act: any, callbacks?: AdminExecCallbacks): P
       return finishOk('Đã xóa voucher');
     }
 
-    case 'resolve_ticket': {
-      const headers = { 'Content-Type': 'application/json', 'x-user-role': 'ADMIN', 'x-user-email': admin.email, 'x-user-id': admin.id };
-      const tRes = await apiClient.fetch(`${API_BASE}/support/tickets`, { headers });
-      if (!tRes.ok) return finishFail();
-      const tickets: any[] = await tRes.json();
-      const key = String(p.ticketCode || p.ticketIdOrCode || vh.targetName || '').toLowerCase();
-      const tk = (!key || key === 'latest') ? tickets.find((t) => t.status === 'OPEN' || t.status === 'IN_PROGRESS') : tickets.find((t) => String(t.id || '').toLowerCase() === key || String(t.ticket_code || '').toLowerCase() === key);
-      if (!tk) return finishFail();
-      await switchAdminTabAndWait('support');
-      if (p.replyMessage) {
-        await apiClient.fetch(`${API_BASE}/support/tickets/${tk.id}/messages`, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({ message: String(p.replyMessage), is_internal: false }),
-        });
-      }
-      const sRes = await apiClient.fetch(`${API_BASE}/support/tickets/${tk.id}/status`, {
-        method: 'PATCH',
-        headers,
-        body: JSON.stringify({ status: String(p.status || 'RESOLVED'), note: `Cập nhật bởi Quanta Admin (${admin.fullName})` }),
-      });
-      if (!sRes.ok) return finishFail();
-      await quantaUIDispatcher.dispatch({ type: 'ADMIN_RELOAD_DATA', payload: {} });
-      return finishOk(`Đã xử lý ticket #${tk.ticket_code || tk.id.slice(0, 8)}`);
+    case 'resolve_ticket':
+    case 'reply_ticket': {
+      return await runResolveTicketWorkflow(vh, callbacks);
     }
 
     case 'moderate_forum':
