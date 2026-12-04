@@ -4,6 +4,7 @@ import json
 import sqlite3
 import uuid
 import random
+import httpx
 from typing import List, Dict, Any, Optional
 from datetime import datetime
 from fastapi import FastAPI, Response, HTTPException, Depends, Query, Request, Header, status
