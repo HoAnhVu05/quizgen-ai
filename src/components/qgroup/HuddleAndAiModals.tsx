@@ -9,6 +9,12 @@ import {
   setPreferredAudioDeviceId,
 } from '../../utils/audioDeviceManager';
 import { UserAvatar } from '../common/UserAvatar';
+import {
+  createHuddlePeerMesh,
+  encodeWidebandPcmBase64,
+  playWidebandPcmPacket,
+  HuddlePeerMesh,
+} from './huddleAudioEngine';
 
 // Helper chèn tham số chống vọng tiếng và triệt tiêu tạp âm phòng Opus DTX vào SDP
 const setOpusDtx = (sdp?: string) => {
@@ -121,6 +127,9 @@ export const HuddleCallModal: React.FC<{
 
   const localStreamRef = useRef<MediaStream | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
+  const peerMeshRef = useRef<HuddlePeerMesh | null>(null);
+  const activePeerIdsRef = useRef<string[]>([]);
+  const lastSpeakingEmitRef = useRef<number>(0);
   const audioContextRef = useRef<AudioContext | null>(null);
   const processorRef = useRef<ScriptProcessorNode | null>(null);
   const animFrameRef = useRef<number | null>(null);
@@ -181,6 +190,7 @@ export const HuddleCallModal: React.FC<{
     if (audioContextRef.current && audioContextRef.current.state === 'suspended') {
       audioContextRef.current.resume().catch(() => {});
     }
+    peerMeshRef.current?.resumeAudioElements();
     setNeedsAudioGesture(false);
   };
 
@@ -201,6 +211,8 @@ export const HuddleCallModal: React.FC<{
   useEffect(() => {
     let isCancelled = false;
     let hasRung = false;
+    let reconnectTimer: number | null = null;
+    let reconnectAttempts = 0;
 
     const startHuddle = async () => {
       try {
@@ -312,40 +324,19 @@ export const HuddleCallModal: React.FC<{
 
         const srcNode = ctx.createMediaStreamSource(stream);
 
-        // 1. Dynamics Compressor: Tự động cân bằng độ nhạy mic máy tính, nâng tiếng nói nhỏ và ghìm chặt tiếng to, chống vỡ tiếng
-        const compressor = ctx.createDynamicsCompressor();
-        compressor.threshold.value = -24; // dB
-        compressor.knee.value = 12; // dB
-        compressor.ratio.value = 4; // 4:1
-        compressor.attack.value = 0.003; // 3ms
-        compressor.release.value = 0.25; // 250ms
-        srcNode.connect(compressor);
-
-        // 2. Makeup Gain: Tăng âm lượng nhẹ nhàng (1.35x) thay vì ép cứng 2.5x gây xén ngọn (clipping)
-        const makeupGain = ctx.createGain();
-        makeupGain.gain.value = 1.35;
-        compressor.connect(makeupGain);
-
-        // 3. Anti-Aliasing Low-pass Filter: Triệt tiêu mọi tần số > 7.5kHz trước khi hạ mẫu 16kHz, loại bỏ hoàn toàn tiếng rít rè radio
-        const lowpassFilter = ctx.createBiquadFilter();
-        lowpassFilter.type = 'lowpass';
-        lowpassFilter.frequency.value = 7500;
-        lowpassFilter.Q.value = 0.707;
-        makeupGain.connect(lowpassFilter);
-
+        // Nhẹ nhàng phân tích sóng âm VU Meter trực tiếp từ mic đã bật AEC/NS/AGC
         const analyser = ctx.createAnalyser();
         analyser.fftSize = 64;
-        lowpassFilter.connect(analyser);
+        srcNode.connect(analyser);
 
-        // Tạo ScriptProcessorNode để trích xuất tín hiệu micro thời gian thực
+        // ScriptProcessorNode cho đường dự phòng 24kHz PCM khi chưa thiết lập xong P2P WebRTC
         const bufferSize = 2048;
         const processorNode = ctx.createScriptProcessor(bufferSize, 1, 1);
         processorRef.current = processorNode;
         (window as any).__huddleProcessor = processorNode;
-        lowpassFilter.connect(processorNode);
+        srcNode.connect(processorNode);
 
-        // Nối vào silent gain (gain = 0) tới destination để kích hoạt onaudioprocess theo chuẩn W3C
-        // Tuyệt đối không phát ra loa để chống loopback vọng tiếng sidetone
+        // Nối silent gain = 0 để kích hoạt onaudioprocess mà không dội tiếng ra loa
         const silentGain = ctx.createGain();
         silentGain.gain.value = 0;
         processorNode.connect(silentGain);
@@ -365,7 +356,6 @@ export const HuddleCallModal: React.FC<{
           for (let i = 0; i < dataArray.length; i++) sum += dataArray[i];
           const avg = sum / dataArray.length;
 
-          // Cường độ âm lượng % (0 - 100) cho thanh đo VU Meter trực quan
           const level = Math.min(100, Math.round((avg / 50) * 100));
           setInputLevel(level);
 
@@ -375,17 +365,25 @@ export const HuddleCallModal: React.FC<{
         };
         animFrameRef.current = requestAnimationFrame(checkVoice);
 
-        // 3. Kết nối WebSocket Relay tới API Gateway (hỗ trợ cả Same-Origin lẫn Subdomain VITE_API_BASE_URL)
-        const wsUrl = resolveWsUrl(`/ws/huddle/${encodeURIComponent(normalizedRoomId)}?email=${encodeURIComponent(myEmail)}&name=${encodeURIComponent(myName)}&client_id=${encodeURIComponent(myPeerId)}`);
+        const peerMesh = createHuddlePeerMesh(
+          () => localStreamRef.current,
+          (connectedPeerId) => {
+            setPeerStates((prev) => ({ ...prev, [connectedPeerId]: 'connected' }));
+          }
+        );
+        peerMeshRef.current = peerMesh;
 
-        const ws = new WebSocket(wsUrl);
-        wsRef.current = ws;
+        // 3. Kết nối WebSocket Signaling & Fallback Relay tới API Gateway (tự reconnect nếu rớt giữa chừng)
+        const wsUrl = resolveWsUrl(
+          `/ws/huddle/${encodeURIComponent(normalizedRoomId)}?email=${encodeURIComponent(myEmail)}&name=${encodeURIComponent(myName)}&client_id=${encodeURIComponent(myPeerId)}`
+        );
 
-        // Bộ truyền âm thanh PCM 16kHz siêu nét qua WebSocket
         processorNode.onaudioprocess = (e) => {
           if (isCancelled || isMutedRef.current || !wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
             return;
           }
+          const currentPeerIds = activePeerIdsRef.current;
+          if (currentPeerIds.length === 0) return;
 
           const input = e.inputBuffer.getChannelData(0);
           let sumSquares = 0;
@@ -393,188 +391,172 @@ export const HuddleCallModal: React.FC<{
             sumSquares += input[i] * input[i];
           }
           const rms = Math.sqrt(sumSquares / input.length);
-
-          // Ngưỡng nhận diện tiếng nói cực nhạy (0.0006) kèm Dynamics Compressor đảm bảo mic laptop thu rõ 100%
-          const isUserTalking = rms > 0.0006;
-
-          if (isUserTalking) {
-            lastSpokeTimeRef.current = Date.now();
+          const nowMs = Date.now();
+          if (rms > 0.0003) {
+            lastSpokeTimeRef.current = nowMs;
           }
+          const shouldTransmit = !isMutedRef.current && (nowMs - lastSpokeTimeRef.current < 2500 || rms > 0.00025);
 
-          // Hangover 1200ms: giữ truyền tải âm thanh liên tục không nuốt âm đuôi hay bị gián đoạn giữa các từ
-          const shouldTransmit = !isMutedRef.current && (Date.now() - lastSpokeTimeRef.current < 1200 || rms > 0.0004);
-          if (!shouldTransmit) return;
-
-          // Downsample chất lượng cao bằng Linear Interpolation kèm Anti-Aliasing & Soft-Limiter (tanh)
-          const ratio = ctx.sampleRate / 16000;
-          const outLength = Math.floor(input.length / ratio);
-          const pcm16 = new Int16Array(outLength);
-          const fadeLen = Math.min(32, Math.floor(outLength / 4));
-
-          for (let i = 0; i < outLength; i++) {
-            const srcIdx = i * ratio;
-            const idx0 = Math.floor(srcIdx);
-            const idx1 = Math.min(input.length - 1, idx0 + 1);
-            const frac = srcIdx - idx0;
-            let sample = input[idx0] * (1 - frac) + input[idx1] * frac;
-
-            // Micro crossfade 32 mẫu ở đầu và cuối mỗi khối để triệt tiêu tiếng lách tách
-            if (i < fadeLen) {
-              sample *= (i / fadeLen);
-            } else if (i >= outLength - fadeLen) {
-              sample *= ((outLength - 1 - i) / fadeLen);
+          // Nếu tất cả peer đã kết nối WebRTC Opus P2P, chỉ gửi nhẹ trạng thái đang nói (tiết kiệm băng thông)
+          if (!peerMesh.hasUnconnectedPeer(currentPeerIds)) {
+            if (nowMs - lastSpeakingEmitRef.current > 280) {
+              lastSpeakingEmitRef.current = nowMs;
+              try {
+                wsRef.current.send(JSON.stringify({ type: 'speaking', isSpeaking: shouldTransmit && rms > 0.0004 }));
+              } catch {}
             }
-
-            // Soft saturation bão hòa mềm bằng hàm tanh: âm thanh mượt mà, không bao giờ bị xén ngọn thành sóng vuông
-            const limited = Math.tanh(sample);
-            pcm16[i] = limited < 0 ? limited * 0x8000 : limited * 0x7FFF;
+            return;
           }
 
-          // Chuyển Int16 thành chuỗi Base64
-          const uint8 = new Uint8Array(pcm16.buffer);
-          let binary = '';
-          const len = uint8.byteLength;
-          for (let i = 0; i < len; i++) {
-            binary += String.fromCharCode(uint8[i]);
-          }
+          if (!shouldTransmit) return;
 
           wsRef.current.send(
             JSON.stringify({
               type: 'voice_data',
-              data: btoa(binary),
-              sampleRate: 16000,
+              data: encodeWidebandPcmBase64(input, ctx.sampleRate, 24000),
+              sampleRate: 24000,
               isSpeaking: true,
             })
           );
         };
 
-        ws.onopen = () => {
-          if (!isCancelled) setConnectionStatus('connected');
-        };
+        const connectSignalingSocket = () => {
+          if (isCancelled) return;
+          const ws = new WebSocket(wsUrl);
+          wsRef.current = ws;
 
-        ws.onmessage = async (event) => {
-          try {
-            const data = JSON.parse(event.data);
-            const msgType = data.type;
-            if (msgType === 'ping' || msgType === 'pong') {
-              if (msgType === 'ping' && ws.readyState === WebSocket.OPEN) {
-                ws.send(JSON.stringify({ type: 'pong' }));
-              }
+          ws.onopen = () => {
+            if (isCancelled) {
+              ws.close();
               return;
             }
-            const fromPeer = String(data.from || '').trim().toLowerCase();
-            const fromName = data.fromName || 'Đồng nghiệp';
+            reconnectAttempts = 0;
+            setConnectionStatus('connected');
+            setErrorMessage(null);
+          };
 
-            if (msgType === 'room_state') {
-              const peers = data.peers || [];
-              setActivePeers(peers);
-              if (peers.length > 0) {
+          ws.onmessage = async (event) => {
+            try {
+              const data = JSON.parse(event.data);
+              const msgType = data.type;
+              if (msgType === 'ping' || msgType === 'pong') {
+                if (msgType === 'ping' && ws.readyState === WebSocket.OPEN) {
+                  ws.send(JSON.stringify({ type: 'pong' }));
+                }
+                return;
+              }
+              const fromPeer = String(data.from || '').trim().toLowerCase();
+
+              if (msgType === 'offer' || msgType === 'answer' || msgType === 'candidate') {
+                await peerMesh.handleSignal(data, myPeerId, ws);
+                return;
+              }
+
+              if (msgType === 'room_state') {
+                const peers = data.peers || [];
+                setActivePeers(peers);
+                activePeerIdsRef.current = peers.map((p: any) => String(p.peerId || '').toLowerCase());
+                if (peers.length > 0) {
+                  ringtoneManager.stop();
+                }
+                peers.forEach((p: any) => {
+                  const pid = String(p.peerId || '').toLowerCase();
+                  setPeerStates((prev) => ({ ...prev, [pid]: 'connecting' }));
+                  peerMesh.ensurePeer(pid, myPeerId, ws);
+                });
+                setConnectionStatus('connected');
+              } else if (msgType === 'peer_joined') {
                 ringtoneManager.stop();
-              }
-              // Mọi peer trong phòng lập tức kết nối thông suốt (chấm xanh)
-              peers.forEach((p: any) => {
-                setPeerStates((prev) => ({ ...prev, [p.peerId]: 'connected' }));
-              });
-              if (connectionStatus !== 'connected') setConnectionStatus('connected');
-            } else if (msgType === 'peer_joined') {
-              ringtoneManager.stop();
-              setActivePeers((prev) => {
-                if (prev.some((p) => p.peerId === data.peerId)) return prev;
-                return [...prev, { peerId: data.peerId, name: data.name, email: data.email }];
-              });
-              setPeerStates((prev) => ({ ...prev, [data.peerId]: 'connected' }));
-              if (connectionStatus !== 'connected') setConnectionStatus('connected');
-            } else if (msgType === 'peer_left') {
-              const leftId = data.peerId;
-              delete peerPlayTimesRef.current[leftId];
-              setActivePeers((prev) => prev.filter((p) => p.peerId !== leftId));
-              setPeerStates((prev) => {
-                const next = { ...prev };
-                delete next[leftId];
-                return next;
-              });
-            } else if (msgType === 'voice_data' && data.data) {
-              if (fromPeer === myPeerId.toLowerCase()) return;
+                const pid = String(data.peerId || '').toLowerCase();
+                setActivePeers((prev) => {
+                  if (prev.some((p) => p.peerId.toLowerCase() === pid)) return prev;
+                  return [...prev, { peerId: pid, name: data.name, email: data.email }];
+                });
+                if (!activePeerIdsRef.current.includes(pid)) {
+                  activePeerIdsRef.current = [...activePeerIdsRef.current, pid];
+                }
+                setPeerStates((prev) => ({ ...prev, [pid]: 'connecting' }));
+                peerMesh.ensurePeer(pid, myPeerId, ws);
+                setConnectionStatus('connected');
+              } else if (msgType === 'peer_left') {
+                const leftId = String(data.peerId || '').toLowerCase();
+                peerMesh.removePeer(leftId);
+                delete peerPlayTimesRef.current[leftId];
+                activePeerIdsRef.current = activePeerIdsRef.current.filter((id) => id !== leftId);
+                setActivePeers((prev) => prev.filter((p) => p.peerId.toLowerCase() !== leftId));
+                setPeerStates((prev) => {
+                  const next = { ...prev };
+                  delete next[leftId];
+                  return next;
+                });
+              } else if (msgType === 'voice_data' && data.data) {
+                if (fromPeer === myPeerId.toLowerCase()) return;
 
-              // Đảm bảo peer này luôn có trạng thái 'connected' (chấm xanh)
-              setPeerStates((prev) => ({ ...prev, [fromPeer]: 'connected' }));
-              if (connectionStatus !== 'connected') setConnectionStatus('connected');
-
-              // Hiệu ứng vòng tròn xanh nhấp nháy khi bạn bè đang nói
-              setActivePeers((prev) =>
-                prev.map((p) => (p.peerId === fromPeer ? { ...p, isSpeaking: true } : p))
-              );
-              if (speakingTimersRef.current[fromPeer]) {
-                clearTimeout(speakingTimersRef.current[fromPeer]);
-              }
-              speakingTimersRef.current[fromPeer] = window.setTimeout(() => {
+                setPeerStates((prev) => ({ ...prev, [fromPeer]: 'connected' }));
+                setConnectionStatus('connected');
                 setActivePeers((prev) =>
-                  prev.map((p) => (p.peerId === fromPeer ? { ...p, isSpeaking: false } : p))
+                  prev.map((p) => (p.peerId.toLowerCase() === fromPeer ? { ...p, isSpeaking: true } : p))
                 );
-              }, 400);
-
-              // Giải mã PCM và phát ra Loa Ngoài (Loudspeaker) qua Web Audio Queue độc lập theo từng Peer
-              try {
-                const playCtx = audioContextRef.current;
-                if (!playCtx) return;
-                if (playCtx.state === 'suspended') {
-                  playCtx.resume().catch(() => {});
+                if (speakingTimersRef.current[fromPeer]) {
+                  clearTimeout(speakingTimersRef.current[fromPeer]);
                 }
+                speakingTimersRef.current[fromPeer] = window.setTimeout(() => {
+                  setActivePeers((prev) =>
+                    prev.map((p) => (p.peerId.toLowerCase() === fromPeer ? { ...p, isSpeaking: false } : p))
+                  );
+                }, 400);
 
-                const binStr = atob(data.data);
-                const bytes = new Uint8Array(binStr.length);
-                for (let i = 0; i < binStr.length; i++) {
-                  bytes[i] = binStr.charCodeAt(i);
+                // Nếu WebRTC Opus đã thông thì không phát trùng luồng PCM fallback
+                if (peerMesh.isPeerWebRtcConnected(fromPeer)) return;
+
+                try {
+                  const playCtx = audioContextRef.current;
+                  if (playCtx) {
+                    playWidebandPcmPacket(
+                      playCtx,
+                      data.data,
+                      data.sampleRate || 24000,
+                      fromPeer,
+                      peerPlayTimesRef.current
+                    );
+                  }
+                } catch (e) {
+                  console.warn('[AudioRelay] Phát âm thanh lỗi:', e);
                 }
-                const pcm16 = new Int16Array(bytes.buffer);
-                const float32 = new Float32Array(pcm16.length);
-                for (let i = 0; i < pcm16.length; i++) {
-                  float32[i] = pcm16[i] / 32768.0;
-                }
-
-                // Micro fade 32 mẫu ở đầu và cuối buffer nhận được để chống tiếng nổ pop/click khi ghép nối
-                const edgeSamples = Math.min(32, Math.floor(float32.length / 4));
-                for (let i = 0; i < edgeSamples; i++) {
-                  float32[i] *= (i / edgeSamples);
-                  float32[float32.length - 1 - i] *= (i / edgeSamples);
-                }
-
-                const sr = data.sampleRate || 16000;
-                const audioBuf = playCtx.createBuffer(1, float32.length, sr);
-                audioBuf.copyToChannel(float32, 0);
-
-                const now = playCtx.currentTime;
-                // Quản lý Jitter Buffer độc lập theo từng Peer (35ms): nhiều người nói cùng lúc không bị đè hay reset thời gian của nhau
-                const peerLastPlayTime = peerPlayTimesRef.current[fromPeer] || 0;
-                let targetPlayTime = peerLastPlayTime;
-                if (targetPlayTime < now || targetPlayTime > now + 0.25) {
-                  targetPlayTime = now + 0.035;
-                }
-
-                const source = playCtx.createBufferSource();
-                source.buffer = audioBuf;
-                source.connect(playCtx.destination);
-                source.start(targetPlayTime);
-                peerPlayTimesRef.current[fromPeer] = targetPlayTime + audioBuf.duration;
-              } catch (e) {
-                console.warn('[AudioRelay] Phát âm thanh lỗi:', e);
+              } else if (msgType === 'speaking') {
+                setActivePeers((prev) =>
+                  prev.map((p) =>
+                    p.peerId.toLowerCase() === fromPeer ? { ...p, isSpeaking: Boolean(data.isSpeaking) } : p
+                  )
+                );
               }
-            } else if (msgType === 'speaking') {
-              setActivePeers((prev) =>
-                prev.map((p) => (p.peerId === fromPeer ? { ...p, isSpeaking: Boolean(data.isSpeaking) } : p))
-              );
+            } catch (err) {
+              console.error('Lỗi phân tích WebSocket message:', err);
             }
-          } catch (err) {
-            console.error('Lỗi phân tích WebSocket message:', err);
-          }
+          };
+
+          ws.onerror = () => {
+            // Reconnect cleanly in onclose
+          };
+
+          ws.onclose = () => {
+            if (isCancelled) return;
+            peerMesh.closeAll();
+            if (reconnectAttempts < 4) {
+              reconnectAttempts += 1;
+              setConnectionStatus('connecting');
+              reconnectTimer = window.setTimeout(() => {
+                reconnectTimer = null;
+                connectSignalingSocket();
+              }, 1500 * reconnectAttempts);
+            } else {
+              setConnectionStatus('error');
+              setErrorMessage('Không thể kết nối đến máy chủ Huddle. Vui lòng thử lại sau.');
+            }
+          };
         };
 
-        ws.onerror = () => {
-          if (!isCancelled) {
-            setConnectionStatus('error');
-            setErrorMessage('Không thể kết nối đến máy chủ Huddle. Vui lòng thử lại sau.');
-          }
-        };
+        connectSignalingSocket();
       } catch (err: any) {
         if (!isCancelled) {
           setConnectionStatus('error');
@@ -592,6 +574,13 @@ export const HuddleCallModal: React.FC<{
     return () => {
       isCancelled = true;
       ringtoneManager.stop();
+      if (reconnectTimer !== null) {
+        window.clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      peerMeshRef.current?.closeAll();
+      peerMeshRef.current = null;
+      activePeerIdsRef.current = [];
 
       // Chỉ hủy đăng ký cuộc gọi trên API Gateway nếu phiên này đã thật sự ring
       if (hasRung) {

@@ -112,8 +112,10 @@ async def get_qgroup_attachment(filename: str, download: bool = False):
     ascii_filename = orig_name.encode("ascii", "ignore").decode("ascii").strip() or "attachment"
     headers = {
         "Content-Disposition": f"{disp_type}; filename=\"{ascii_filename}\"; filename*=UTF-8''{encoded_filename}",
+        "Accept-Ranges": "bytes",
         "X-Content-Type-Options": "nosniff",
         "Access-Control-Allow-Origin": "*",
+        "Access-Control-Expose-Headers": "Content-Range, Content-Length, Accept-Ranges",
     }
     return FileResponse(file_path, media_type=content_type, headers=headers)
 

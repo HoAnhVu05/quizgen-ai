@@ -1916,6 +1916,7 @@ const AppContent: React.FC = () => {
         pendingReviewCount={pendingCount}
         unreadQGroupCount={unreadQGroupCount}
         currentUser={currentUser}
+        subscriptionInfo={subscriptionInfo}
         onLogout={handleLogout}
         adminTab={adminTab}
         onAdminTabChange={setAdminTab}

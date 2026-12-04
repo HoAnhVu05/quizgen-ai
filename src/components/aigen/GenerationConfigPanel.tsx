@@ -269,15 +269,24 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
                       <h3 className="text-sm font-extrabold text-slate-900 truncate">
                         {selectedDocument?.name || (isLoadingDocuments ? 'Đang đồng bộ giáo trình...' : 'Đang nạp thông tin giáo trình...')}
                       </h3>
-                      <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                          myDocuments.some((d) => d.id === selectedBook)
-                            ? 'bg-amber-100 text-amber-800 border border-amber-200'
-                            : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-                        }`}
-                      >
-                        {myDocuments.some((d) => d.id === selectedBook) ? 'Cá nhân' : 'Dùng chung'}
-                      </span>
+                      {(() => {
+                        const isSharedDoc = Boolean(
+                          (selectedDocument as any)?.isShared ||
+                            (selectedDocument as any)?.is_shared === 1 ||
+                            sharedDocuments.some((d) => d.id === selectedBook)
+                        );
+                        return (
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                              isSharedDoc
+                                ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                                : 'bg-amber-100 text-amber-800 border border-amber-200'
+                            }`}
+                          >
+                            {isSharedDoc ? 'Dùng chung' : 'Cá nhân'}
+                          </span>
+                        );
+                      })()}
                     </div>
                     <p className="text-xs text-slate-500 mt-1 flex items-center gap-2 flex-wrap">
                       <span>{chaptersList.length} chương mục</span>

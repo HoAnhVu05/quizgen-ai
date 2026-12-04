@@ -1,5 +1,7 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { Play, Pause, Download, Volume2, Mic } from 'lucide-react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { Play, Pause, Download, Mic } from 'lucide-react';
+import { resolveApiUrl } from '../services/apiClient';
+import { downloadFileSafely } from '../utils/fileDownloadHelper';
 
 interface AudioMessagePlayerProps {
   attachment: {
@@ -14,7 +16,25 @@ interface AudioMessagePlayerProps {
 
 export const AudioMessagePlayer: React.FC<AudioMessagePlayerProps> = ({ attachment, onShowToast }) => {
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const blobUrlRef = useRef<string | null>(null);
+  const [resolvedAudioUrl, setResolvedAudioUrl] = useState<string>('');
   const [isPlaying, setIsPlaying] = useState(false);
+
+  const normalizedUrl = useMemo(() => {
+    const raw = (attachment.fileUrl || '').trim();
+    if (!raw) return '';
+    return raw.startsWith('blob:') || raw.startsWith('data:') ? raw : resolveApiUrl(raw);
+  }, [attachment.fileUrl]);
+
+  useEffect(() => {
+    setResolvedAudioUrl(normalizedUrl);
+    return () => {
+      if (blobUrlRef.current) {
+        URL.revokeObjectURL(blobUrlRef.current);
+        blobUrlRef.current = null;
+      }
+    };
+  }, [normalizedUrl]);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(attachment.duration || 0);
   const [playbackRate, setPlaybackRate] = useState<number>(1);
@@ -30,10 +50,10 @@ export const AudioMessagePlayer: React.FC<AudioMessagePlayerProps> = ({ attachme
       setWaveform(attachment.waveform);
       return;
     }
-    if (!attachment.fileUrl) return;
+    if (!normalizedUrl) return;
 
     let isMounted = true;
-    fetch(attachment.fileUrl)
+    fetch(normalizedUrl)
       .then((res) => {
         if (!res.ok) throw new Error('Network error');
         return res.arrayBuffer();
@@ -69,7 +89,7 @@ export const AudioMessagePlayer: React.FC<AudioMessagePlayerProps> = ({ attachme
     return () => {
       isMounted = false;
     };
-  }, [attachment.fileUrl, attachment.waveform]);
+  }, [normalizedUrl, attachment.waveform]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -101,23 +121,39 @@ export const AudioMessagePlayer: React.FC<AudioMessagePlayerProps> = ({ attachme
     };
   }, []);
 
-  const togglePlay = () => {
+  const togglePlay = async () => {
     const audio = audioRef.current;
-    if (!audio) return;
+    if (!audio || !normalizedUrl) return;
 
     if (isPlaying) {
       audio.pause();
       setIsPlaying(false);
-    } else {
-      const p = audio.play();
-      if (p !== undefined) {
-        p.then(() => {
-          setIsPlaying(true);
-        }).catch((e) => {
-          console.error('Audio playback error', e);
-          setIsPlaying(false);
-          onShowToast('error', 'Không thể phát âm thanh', 'Trình duyệt bị chặn phát âm thanh hoặc tệp chưa tải xong.');
-        });
+      return;
+    }
+
+    try {
+      await audio.play();
+      setIsPlaying(true);
+    } catch {
+      // Fallback: fetch full audio blob locally (bypasses cross-origin streaming/range quirks)
+      try {
+        const res = await fetch(normalizedUrl);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const blob = await res.blob();
+        if (blobUrlRef.current) {
+          URL.revokeObjectURL(blobUrlRef.current);
+        }
+        const localUrl = URL.createObjectURL(blob);
+        blobUrlRef.current = localUrl;
+        setResolvedAudioUrl(localUrl);
+        audio.src = localUrl;
+        audio.load();
+        await audio.play();
+        setIsPlaying(true);
+      } catch (e) {
+        console.error('Audio playback error', e);
+        setIsPlaying(false);
+        onShowToast('error', 'Không thể phát âm thanh', 'Trình duyệt bị chặn phát âm thanh hoặc tệp chưa tải xong.');
       }
     }
   };
@@ -142,16 +178,8 @@ export const AudioMessagePlayer: React.FC<AudioMessagePlayerProps> = ({ attachme
 
   const handleDownload = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!attachment.fileUrl) return;
-    const rawUrl = attachment.fileUrl;
-    const dlUrl = rawUrl + (rawUrl.includes('?') ? '&' : '?') + 'download=true';
-    const a = document.createElement('a');
-    a.href = dlUrl;
-    a.download = attachment.name || 'voice_recording.webm';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    onShowToast('info', 'Đang tải đoạn ghi âm...', attachment.name || 'Ghi âm');
+    if (!normalizedUrl) return;
+    void downloadFileSafely(attachment.name || 'voice_recording.webm', normalizedUrl, onShowToast);
   };
 
   const formatTime = (secs: number) => {
@@ -167,11 +195,12 @@ export const AudioMessagePlayer: React.FC<AudioMessagePlayerProps> = ({ attachme
       onClick={(e) => e.stopPropagation()}
       className="p-3 rounded-2xl bg-gradient-to-r from-teal-50/80 to-slate-50 border border-teal-200/80 shadow-2xs max-w-sm w-full select-none"
     >
-      {attachment.fileUrl && (
+      {resolvedAudioUrl && (
         <audio
           ref={audioRef}
-          src={attachment.fileUrl}
-          preload="auto"
+          src={resolvedAudioUrl}
+          preload="metadata"
+          crossOrigin="anonymous"
           playsInline
         />
       )}
