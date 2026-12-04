@@ -26,24 +26,41 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: python -m py_compile api-gateway/src/*.py shared/*.py scripts/migrate_sqlite_to_postgres.py
+      - run: python -m compileall -q api-gateway/src shared services scripts/migrate_sqlite_to_postgres.py
 
   deploy-frontend:
     name: Build & Deploy Frontend -> Cloudflare Pages
     needs: validate
     runs-on: ubuntu-latest
-    if: vars.CLOUDFLARE_PAGES_PROJECT != '' && secrets.CLOUDFLARE_API_TOKEN != ''
+    # Cloudflare Pages Git integration already auto-deploys main; only run Wrangler here if CLOUDFLARE_PAGES_PROJECT is explicitly set.
+    if: vars.CLOUDFLARE_PAGES_PROJECT != ''
     steps:
+      - name: Check Cloudflare API token
+        id: check-cf-secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -n "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Skipping Wrangler deploy because CLOUDFLARE_API_TOKEN is not set."
+          fi
       - uses: actions/checkout@v4
+        if: steps.check-cf-secrets.outputs.configured == 'true'
       - uses: actions/setup-node@v4
+        if: steps.check-cf-secrets.outputs.configured == 'true'
         with:
           node-version: 20
           cache: npm
       - run: npm ci
+        if: steps.check-cf-secrets.outputs.configured == 'true'
       - run: npm run build
+        if: steps.check-cf-secrets.outputs.configured == 'true'
         env:
           VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://api-quizgenai.hoanhvu.id.vn/api/v1' }}
       - uses: cloudflare/wrangler-action@v3
+        if: steps.check-cf-secrets.outputs.configured == 'true'
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -53,9 +70,21 @@ jobs:
     name: Sync & Rolling Update Backend -> Azure VM
     needs: validate
     runs-on: ubuntu-latest
-    if: secrets.AZURE_VM_HOST != '' && secrets.AZURE_VM_SSH_KEY != ''
     steps:
+      - name: Check Azure VM SSH secrets
+        id: check-azure-secrets
+        env:
+          AZURE_VM_HOST: ${{ secrets.AZURE_VM_HOST }}
+          AZURE_VM_SSH_KEY: ${{ secrets.AZURE_VM_SSH_KEY }}
+        run: |
+          if [ -n "$AZURE_VM_HOST" ] && [ -n "$AZURE_VM_SSH_KEY" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Skipping Azure VM deploy because AZURE_VM_HOST or AZURE_VM_SSH_KEY is not set."
+          fi
       - name: Deploy on Azure VM via SSH
+        if: steps.check-azure-secrets.outputs.configured == 'true'
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.AZURE_VM_HOST }}
@@ -64,7 +93,15 @@ jobs:
           script: |
             set -e
             cd /opt/quizgen-ai
-            git pull origin main
+            git pull --ff-only origin main
             docker compose --profile tunnel up -d --build --remove-orphans
-            sleep 5
-            curl -fsS http://127.0.0.1:8000/health
+            for i in $(seq 1 12); do
+              if curl -fsS http://127.0.0.1:8000/health; then
+                exit 0
+              fi
+              echo "Waiting for api-gateway health ($i/12)..."
+              sleep 5
+            done
+            echo "api-gateway health check failed after rebuild" >&2
+            docker compose ps
+            exit 1
