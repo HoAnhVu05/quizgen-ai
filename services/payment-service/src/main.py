@@ -138,15 +138,12 @@ def init_db():
     );
     """)
 
-    try:
+    cursor.execute("PRAGMA table_info(orders)")
+    existing_order_cols = {row[1] for row in cursor.fetchall()}
+    if "payos_order_code" not in existing_order_cols:
         cursor.execute("ALTER TABLE orders ADD COLUMN payos_order_code INTEGER")
-    except Exception:
-        pass
-
-    try:
+    if "cancel_reason" not in existing_order_cols:
         cursor.execute("ALTER TABLE orders ADD COLUMN cancel_reason TEXT")
-    except Exception:
-        pass
 
     # 4. Bảng hạn mức sử dụng người dùng
     cursor.execute("""
