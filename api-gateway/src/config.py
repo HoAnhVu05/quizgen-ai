@@ -9,6 +9,9 @@ class Settings(BaseSettings):
     INTERNAL_GATEWAY_SECRET: str = ""
     CORS_ORIGINS: str = "https://quizgenai.hoanhvu.id.vn,http://localhost:3000,http://127.0.0.1:3000"
     RATE_LIMIT_ENABLED: bool = True
+    LIVEKIT_URL: str = ""
+    LIVEKIT_API_KEY: str = ""
+    LIVEKIT_API_SECRET: str = ""
     REDIS_URL: str = ""
     REDIS_HOST: str = "localhost"
     REDIS_PORT: int = 6379

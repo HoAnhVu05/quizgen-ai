@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Sparkles, X, Mic, MicOff, LogOut, Radio, Volume2, Users, AlertCircle, PhoneCall } from 'lucide-react';
 import { QGroup, UserProfile } from '../../types';
-import apiClient, { API_BASE, resolveWsUrl } from '../../services/apiClient';
+import apiClient, { API_BASE, resolveApiUrl, resolveWsUrl } from '../../services/apiClient';
 import { ringtoneManager } from '../../utils/huddleRingtone';
 import { getCanonicalHuddleRoomId, type TargetHuddleSession } from '../../utils/huddleRoomId';
 import {
@@ -17,6 +17,10 @@ import {
   primeHuddleAudioOutput,
   HuddlePeerMesh,
 } from './huddleAudioEngine';
+import {
+  connectLiveKitHuddle,
+  type LiveKitHuddleController,
+} from './livekitHuddleClient';
 
 const initials = (name: string) =>
   String(name || 'GV')
@@ -111,6 +115,7 @@ export const HuddleCallModal: React.FC<{
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
   const [inputLevel, setInputLevel] = useState<number>(0);
   const [rxAudioPeers, setRxAudioPeers] = useState<{ [peerId: string]: boolean }>({});
+  const [transportMode, setTransportMode] = useState<'livekit' | 'mesh'>('mesh');
 
   const selectedDeviceIdRef = useRef<string>('');
   selectedDeviceIdRef.current = selectedDeviceId;
@@ -119,6 +124,8 @@ export const HuddleCallModal: React.FC<{
   const localStreamRef = useRef<MediaStream | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const peerMeshRef = useRef<HuddlePeerMesh | null>(null);
+  const livekitCtrlRef = useRef<LiveKitHuddleController | null>(null);
+  const isLiveKitModeRef = useRef<boolean>(false);
   const activePeerIdsRef = useRef<string[]>([]);
   const rxConfirmedByRemoteRef = useRef<Set<string>>(new Set());
   const lastSpeakingEmitRef = useRef<number>(0);
@@ -180,6 +187,11 @@ export const HuddleCallModal: React.FC<{
   const unlockAudio = () => {
     primeHuddleAudioOutput();
     ringtoneManager.primeFromUserGesture();
+    if (livekitCtrlRef.current) {
+      void livekitCtrlRef.current.startAudio().then((ok) => {
+        if (ok) setNeedsAudioGesture(false);
+      });
+    }
     if (audioContextRef.current && audioContextRef.current.state === 'suspended') {
       audioContextRef.current.resume().catch(() => {});
     }
@@ -190,11 +202,16 @@ export const HuddleCallModal: React.FC<{
     });
   };
 
-  // Đổi micro ngay trong cuộc gọi bằng replaceTrack (không sập WebSocket hay ring lại)
+  // Đổi micro ngay trong cuộc gọi không làm rớt cuộc gọi (LiveKit switchActiveDevice / WebRTC replaceTrack)
   const handleSwitchMicrophone = async (newDeviceId: string) => {
     setSelectedDeviceId(newDeviceId);
     const matched = audioDevices.find((d) => d.deviceId === newDeviceId);
     setPreferredAudioDeviceId(newDeviceId, matched?.label);
+
+    if (livekitCtrlRef.current) {
+      await livekitCtrlRef.current.switchMicrophone(newDeviceId);
+      return;
+    }
 
     const ctx = audioContextRef.current;
     if (!ctx) return;
@@ -312,23 +329,23 @@ export const HuddleCallModal: React.FC<{
         const activeTrack = stream.getAudioTracks()[0];
         console.log('[Huddle] Đang thu âm từ microphone:', activeTrack?.label, activeTrack?.readyState);
 
-        // Đăng ký cuộc gọi lên API Gateway chỉ khi người gọi chủ động khởi tạo cuộc gọi mới
-        if (!session?.isJoiningExisting) {
-          const actualPartnerEmail = session?.directPartnerEmail
-            || (group?.isDirect
-              ? ((group.ownerEmail || '').trim().toLowerCase() === myEmail.trim().toLowerCase()
-                  ? (group.directPartnerEmail || '')
-                  : (group.ownerEmail || ''))
-              : (group?.directPartnerEmail || ''));
-          const allMembers = Array.from(
-            new Set([
-              ...(session?.members || []),
-              ...(group?.members || []).map((m: any) => (typeof m === 'string' ? m : m.email || '')).filter(Boolean),
-              group?.ownerEmail,
-              group?.directPartnerEmail,
-            ].filter(Boolean).map((e) => String(e).trim().toLowerCase()))
-          );
+        const actualPartnerEmail = session?.directPartnerEmail
+          || (group?.isDirect
+            ? ((group.ownerEmail || '').trim().toLowerCase() === myEmail.trim().toLowerCase()
+                ? (group.directPartnerEmail || '')
+                : (group.ownerEmail || ''))
+            : (group?.directPartnerEmail || ''));
+        const allMembers = Array.from(
+          new Set([
+            ...(session?.members || []),
+            ...(group?.members || []).map((m: any) => (typeof m === 'string' ? m : m.email || '')).filter(Boolean),
+            group?.ownerEmail,
+            group?.directPartnerEmail,
+          ].filter(Boolean).map((e) => String(e).trim().toLowerCase()))
+        );
 
+        const triggerRingOnce = () => {
+          if (hasRung || session?.isJoiningExisting || isCancelled) return;
           hasRung = true;
           apiClient
             .fetch(`${API_BASE}/huddle/ring`, {
@@ -346,11 +363,167 @@ export const HuddleCallModal: React.FC<{
               }),
             })
             .catch(() => {});
-
           ringtoneManager.playSingleNotificationChime(`ring_${normalizedRoomId}`);
+        };
+
+        // Gửi beacon rời phòng tức thời khi người dùng đóng tab hoặc khóa điện thoại
+        const sendBeaconLeave = () => {
+          try {
+            const beaconPayload = JSON.stringify({
+              roomId: normalizedRoomId,
+              clientId: myPeerId,
+              email: myEmail,
+            });
+            navigator.sendBeacon?.(
+              resolveApiUrl('/api/v1/huddle/beacon-leave'),
+              new Blob([beaconPayload], { type: 'application/json' })
+            );
+          } catch {}
+        };
+        window.addEventListener('pagehide', sendBeaconLeave);
+        window.addEventListener('beforeunload', sendBeaconLeave);
+        (window as any).__huddleBeaconLeave = sendBeaconLeave;
+
+        // 2. Xin token LiveKit SFU + TURN UDP từ Gateway (tự fallback Mesh nếu chưa cấu hình LiveKit)
+        let tokenData: { mode?: string; url?: string; token?: string } = { mode: 'mesh' };
+        try {
+          const tokRes = await apiClient.fetch(`${API_BASE}/huddle/token`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              roomId: normalizedRoomId,
+              clientId: myPeerId,
+              email: myEmail,
+              name: myName,
+              isDirect: isDirectCall,
+              directPartnerEmail: actualPartnerEmail,
+              members: allMembers,
+            }),
+          });
+          if (tokRes.ok) {
+            tokenData = await tokRes.json();
+          }
+        } catch {}
+        if (isCancelled) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
         }
 
-        // 2. Thiết lập Web Audio Engine: Vừa làm visualizer sóng âm, vừa thu & phát âm thanh PCM độ trễ cực thấp
+        const wsUrl = resolveWsUrl(
+          `/ws/huddle/${encodeURIComponent(normalizedRoomId)}?email=${encodeURIComponent(myEmail)}&name=${encodeURIComponent(myName)}&client_id=${encodeURIComponent(myPeerId)}`
+        );
+
+        // Chế độ chuẩn Discord: LiveKit SFU + TURN UDP
+        if (tokenData.mode === 'livekit' && tokenData.url && tokenData.token) {
+          isLiveKitModeRef.current = true;
+          setTransportMode('livekit');
+          // Giải phóng probe stream trước khi LiveKit mở micro chính thức (tránh xung đột mic trên iOS/Android)
+          stream.getTracks().forEach((t) => t.stop());
+          localStreamRef.current = null;
+
+          let heartbeatTimer: number | null = null;
+          const connectPresenceSocket = () => {
+            if (isCancelled) return;
+            const ws = new WebSocket(wsUrl);
+            wsRef.current = ws;
+
+            ws.onopen = () => {
+              if (isCancelled) {
+                ws.close();
+                return;
+              }
+              reconnectAttempts = 0;
+              // Chỉ gửi /huddle/ring SAU KHI WS đã vào phòng -> triệt tiêu 100% race condition rooms: {}
+              triggerRingOnce();
+              if (heartbeatTimer !== null) window.clearInterval(heartbeatTimer);
+              heartbeatTimer = window.setInterval(() => {
+                if (ws.readyState === WebSocket.OPEN) {
+                  try {
+                    ws.send(JSON.stringify({ type: 'ping' }));
+                  } catch {}
+                }
+              }, 7000);
+            };
+
+            ws.onmessage = (event) => {
+              try {
+                const data = JSON.parse(event.data);
+                const msgType = data.type;
+                if (msgType === 'ping' && ws.readyState === WebSocket.OPEN) {
+                  ws.send(JSON.stringify({ type: 'pong' }));
+                  return;
+                }
+                if (msgType === 'call_declined') {
+                  setErrorMessage('Đồng nghiệp hiện đang bận hoặc đã từ chối cuộc gọi.');
+                } else if (msgType === 'peer_left' && data.callEnded && isDirectCall) {
+                  setErrorMessage('Đối phương đã rời khỏi cuộc gọi 1-1.');
+                }
+              } catch {}
+            };
+
+            ws.onclose = () => {
+              if (heartbeatTimer !== null) {
+                window.clearInterval(heartbeatTimer);
+                heartbeatTimer = null;
+              }
+              if (!isCancelled && reconnectAttempts < 4) {
+                reconnectAttempts += 1;
+                reconnectTimer = window.setTimeout(() => {
+                  reconnectTimer = null;
+                  connectPresenceSocket();
+                }, 1500 * reconnectAttempts);
+              }
+            };
+          };
+          connectPresenceSocket();
+
+          const lkCtrl = await connectLiveKitHuddle({
+            url: tokenData.url,
+            token: tokenData.token,
+            selectedDeviceId: activeDeviceId,
+            getAudioContainer: () => remoteAudioContainerRef.current,
+            onPeersChanged: (lkPeers) => {
+              if (isCancelled) return;
+              if (lkPeers.length > 0) {
+                ringtoneManager.stop();
+                setErrorMessage(null);
+              }
+              setActivePeers(lkPeers);
+              setPeerStates(() => {
+                const next: { [peerId: string]: 'connecting' | 'connected' | 'disconnected' } = {};
+                lkPeers.forEach((p) => {
+                  next[p.peerId] = 'connected';
+                });
+                return next;
+              });
+            },
+            onAudioBlockedChange: (blocked) => {
+              if (!isCancelled) setNeedsAudioGesture(blocked);
+            },
+            onLocalSpeakingChange: (speaking, level) => {
+              if (isCancelled) return;
+              setIsSpeaking(speaking && !isMutedRef.current);
+              setInputLevel(level);
+            },
+            onDisconnected: () => {
+              if (!isCancelled) setConnectionStatus('error');
+            },
+          });
+
+          if (isCancelled) {
+            await lkCtrl.disconnect().catch(() => {});
+            return;
+          }
+          livekitCtrlRef.current = lkCtrl;
+          setConnectionStatus('connected');
+          return;
+        }
+
+        // Chế độ dự phòng Mesh WebRTC + PCM khi Gateway chưa bật LiveKit
+        isLiveKitModeRef.current = false;
+        setTransportMode('mesh');
+
+        // 3. Thiết lập Web Audio Engine: Vừa làm visualizer sóng âm, vừa thu & phát âm thanh PCM độ trễ cực thấp
         const AudioCtxClass = window.AudioContext || (window as any).webkitAudioContext;
         if (!AudioCtxClass) {
           throw new Error('Trình duyệt không hỗ trợ Web Audio');
@@ -435,11 +608,6 @@ export const HuddleCallModal: React.FC<{
         });
         peerMeshRef.current = peerMesh;
 
-        // 3. Kết nối WebSocket Signaling & Fallback Relay tới API Gateway (kèm heartbeat 7s)
-        const wsUrl = resolveWsUrl(
-          `/ws/huddle/${encodeURIComponent(normalizedRoomId)}?email=${encodeURIComponent(myEmail)}&name=${encodeURIComponent(myName)}&client_id=${encodeURIComponent(myPeerId)}`
-        );
-
         processorNode.onaudioprocess = (e) => {
           if (isCancelled || isMutedRef.current || !wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
             return;
@@ -500,6 +668,8 @@ export const HuddleCallModal: React.FC<{
             reconnectAttempts = 0;
             setConnectionStatus('connected');
             setErrorMessage(null);
+            // Gửi /huddle/ring SAU KHI WS đã mở xong -> tránh 100% race rooms: {}
+            triggerRingOnce();
             if (heartbeatTimer !== null) window.clearInterval(heartbeatTimer);
             heartbeatTimer = window.setInterval(() => {
               if (ws.readyState === WebSocket.OPEN) {
@@ -677,10 +847,21 @@ export const HuddleCallModal: React.FC<{
     return () => {
       isCancelled = true;
       ringtoneManager.stop();
+      const beaconFn = (window as any).__huddleBeaconLeave;
+      if (beaconFn) {
+        window.removeEventListener('pagehide', beaconFn);
+        window.removeEventListener('beforeunload', beaconFn);
+        delete (window as any).__huddleBeaconLeave;
+      }
       if (reconnectTimer !== null) {
         window.clearTimeout(reconnectTimer);
         reconnectTimer = null;
       }
+      if (livekitCtrlRef.current) {
+        void livekitCtrlRef.current.disconnect().catch(() => {});
+        livekitCtrlRef.current = null;
+      }
+      isLiveKitModeRef.current = false;
       peerMeshRef.current?.closeAll();
       peerMeshRef.current = null;
       activePeerIdsRef.current = [];
@@ -719,11 +900,16 @@ export const HuddleCallModal: React.FC<{
 
   const toggleMute = () => {
     unlockAudio();
+    const nextMuted = !isMuted;
+    setIsMuted(nextMuted);
+    if (livekitCtrlRef.current) {
+      void livekitCtrlRef.current.setMuted(nextMuted);
+      return;
+    }
     if (localStreamRef.current) {
       const audioTrack = localStreamRef.current.getAudioTracks()[0];
       if (audioTrack) {
-        audioTrack.enabled = isMuted;
-        setIsMuted(!isMuted);
+        audioTrack.enabled = !nextMuted;
       }
     }
   };
@@ -870,7 +1056,11 @@ export const HuddleCallModal: React.FC<{
             ) : (
               <p className="text-[11px] text-emerald-400 font-medium">
                 🟢 Đang đàm thoại trực tiếp ({displayPeers.length + 1} người trong phòng
-                {Object.values(rxAudioPeers).some(Boolean) ? ' • WebRTC Opus' : ' • Đang truyền âm thanh'})
+                {transportMode === 'livekit'
+                  ? ' • LiveKit SFU + TURN UDP'
+                  : Object.values(rxAudioPeers).some(Boolean)
+                    ? ' • WebRTC Opus'
+                    : ' • Âm thanh dự phòng'})
               </p>
             )}
           </div>

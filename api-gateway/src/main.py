@@ -732,12 +732,31 @@ async def register_huddle_ring(request: Request):
 
         existing_peers = huddle_rooms.get(room_id, {})
         existing_meta = huddle_room_meta.get(room_id, {})
-        # If call already has >= 2 peers active, keep it active instead of re-ringing
-        if len(existing_peers) >= 2 and existing_meta:
-            existing_meta["hasBeenAnswered"] = True
-            return {"status": "success", "roomId": room_id, "callId": existing_meta.get("callId")}
-
         now = time.time()
+        # Do not overwrite metadata if room already has active peer(s) and valid non-declined meta
+        if len(existing_peers) >= 1 and existing_meta and not existing_meta.get("declined"):
+            started_at = float(existing_meta.get("startedAt") or now)
+            is_still_live = bool(existing_meta.get("hasBeenAnswered")) or (now - started_at < HUDDLE_RING_TTL_SECONDS)
+            if is_still_live:
+                if caller_email and caller_email != existing_meta.get("callerEmail"):
+                    existing_meta["hasBeenAnswered"] = True
+                    asyncio.create_task(
+                        _dispatch_realtime_event(
+                            {
+                                "type": "huddle.updated",
+                                "payload": {
+                                    "roomId": room_id,
+                                    "callId": existing_meta.get("callId"),
+                                    "action": "answered",
+                                    "rooms": get_active_huddle_rooms()["rooms"],
+                                },
+                                "targets": _extract_huddle_targets(existing_meta, existing_peers),
+                                "ts": int(now * 1000),
+                            }
+                        )
+                    )
+                return {"status": "success", "roomId": room_id, "callId": existing_meta.get("callId")}
+
         call_id = f"{room_id}_{int(now * 1000)}"
         huddle_room_meta[room_id] = {
             "callId": call_id,
@@ -754,6 +773,27 @@ async def register_huddle_ring(request: Request):
             "declinedBy": [],
         }
         ring_targets = _extract_huddle_targets(huddle_room_meta[room_id], existing_peers)
+        rooms_snapshot = get_active_huddle_rooms()["rooms"]
+        # Ensure ring event always includes the initiating room even if WS connects a few ms later
+        if room_id not in rooms_snapshot and caller_email:
+            m = huddle_room_meta[room_id]
+            rooms_snapshot[room_id] = {
+                "roomId": room_id,
+                "callId": call_id,
+                "state": "ringing",
+                "count": 1,
+                "peers": [{"peerId": caller_email, "email": caller_email, "name": m["callerName"], "joinedAt": now}],
+                "callerName": m["callerName"],
+                "callerEmail": caller_email,
+                "groupName": m["groupName"],
+                "groupId": m["groupId"],
+                "isDirect": is_direct,
+                "directPartnerEmail": partner_email,
+                "members": m["members"],
+                "declinedBy": [],
+                "startedAt": now,
+                "isRinging": True,
+            }
         asyncio.create_task(
             _dispatch_realtime_event(
                 {
@@ -762,7 +802,7 @@ async def register_huddle_ring(request: Request):
                         "roomId": room_id,
                         "callId": call_id,
                         "action": "ring",
-                        "rooms": get_active_huddle_rooms()["rooms"],
+                        "rooms": rooms_snapshot,
                     },
                     "targets": ring_targets,
                     "actor": caller_email or None,
@@ -871,6 +911,156 @@ async def leave_or_decline_huddle_room(room_id: str, request: Request):
     if "action" not in data:
         data["action"] = "decline"
     return await _handle_huddle_dismiss_payload(data, fallback_room_id=room_id)
+
+
+def _b64url_no_pad(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+
+
+def _mint_livekit_token(room_id: str, identity: str, name: str) -> str:
+    now = int(time.time())
+    header = _b64url_no_pad(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode("utf-8"))
+    payload = _b64url_no_pad(
+        json.dumps(
+            {
+                "exp": now + 14400,
+                "nbf": now - 5,
+                "iss": settings.LIVEKIT_API_KEY,
+                "sub": identity,
+                "jti": identity,
+                "name": name,
+                "video": {
+                    "room": room_id,
+                    "roomJoin": True,
+                    "canPublish": True,
+                    "canSubscribe": True,
+                    "canPublishData": True,
+                },
+            },
+            separators=(",", ":"),
+        ).encode("utf-8")
+    )
+    signing_input = f"{header}.{payload}".encode("ascii")
+    sig = hmac.new(settings.LIVEKIT_API_SECRET.encode("utf-8"), signing_input, hashlib.sha256).digest()
+    return f"{header}.{payload}.{_b64url_no_pad(sig)}"
+
+
+@app.post("/api/v1/huddle/token")
+@app.post("/huddle/token")
+async def issue_huddle_sfu_token(request: Request):
+    """Cấp LiveKit SFU + TURN UDP token cho phiên gọi Huddle (hoặc fallback Mesh nếu chưa cấu hình LiveKit)."""
+    try:
+        data = await request.json()
+    except Exception:
+        data = {}
+
+    jwt_payload = _decode_jwt_payload(request.headers.get("authorization"))
+    caller_email = (
+        str((jwt_payload or {}).get("email") or data.get("email") or "").strip().lower()
+    )
+    if not caller_email:
+        raise HTTPException(status_code=401, detail="Vui lòng đăng nhập để tham gia Huddle")
+
+    is_direct = bool(data.get("isDirect", False))
+    members = [str(m).strip().lower() for m in (data.get("members") or []) if m]
+    partner_email = str(data.get("directPartnerEmail") or "").strip().lower()
+    room_id = _canonical_huddle_room_id(
+        str(data.get("roomId") or ""),
+        is_direct=is_direct,
+        caller_email=caller_email,
+        partner_email=partner_email,
+        members=members,
+    )
+    identity = str(data.get("clientId") or caller_email).strip().lower()
+    display_name = str(data.get("name") or caller_email.split("@")[0]).strip()
+
+    lk_url = (settings.LIVEKIT_URL or "").strip()
+    lk_key = (settings.LIVEKIT_API_KEY or "").strip()
+    lk_secret = (settings.LIVEKIT_API_SECRET or "").strip()
+    if lk_url and lk_key and lk_secret:
+        token = _mint_livekit_token(room_id, identity, display_name)
+        return {
+            "status": "success",
+            "mode": "livekit",
+            "url": lk_url,
+            "token": token,
+            "roomId": room_id,
+            "identity": identity,
+        }
+
+    return {
+        "status": "success",
+        "mode": "mesh",
+        "roomId": room_id,
+        "identity": identity,
+    }
+
+
+@app.post("/api/v1/huddle/beacon-leave")
+@app.post("/huddle/beacon-leave")
+async def beacon_leave_huddle_room(request: Request):
+    """Xử lý thoát phòng tức thời khi người dùng đóng tab / khóa màn hình (navigator.sendBeacon)."""
+    try:
+        raw_body = await request.body()
+        data = json.loads(raw_body.decode("utf-8")) if raw_body else {}
+    except Exception:
+        data = {}
+
+    room_id = _canonical_huddle_room_id(str(data.get("roomId") or ""))
+    client_id = str(data.get("clientId") or "").strip().lower()
+    actor_email = str(data.get("email") or "").strip().lower()
+    if not room_id or not client_id:
+        return {"status": "ignored"}
+
+    peers = huddle_rooms.get(room_id)
+    meta = huddle_room_meta.get(room_id)
+    targets = _extract_huddle_targets(meta, peers)
+    removed_peer = False
+
+    if peers and client_id in peers:
+        removed_info = peers.pop(client_id, None)
+        removed_peer = True
+        try:
+            if removed_info and removed_info.get("ws"):
+                await removed_info["ws"].close()
+        except Exception:
+            pass
+
+    room_ended = False
+    if peers is not None and len(peers) == 0:
+        huddle_rooms.pop(room_id, None)
+        huddle_room_meta.pop(room_id, None)
+        room_ended = True
+    elif removed_peer and peers:
+        had_answered = bool((meta or {}).get("hasBeenAnswered"))
+        for rem_info in list(peers.values()):
+            try:
+                await rem_info["ws"].send_json({
+                    "type": "peer_left",
+                    "peerId": client_id,
+                    "email": actor_email,
+                    "callEnded": bool(had_answered and room_id.startswith("dm_") and len(peers) <= 1),
+                })
+            except Exception:
+                pass
+
+    if removed_peer or room_ended:
+        asyncio.create_task(
+            _dispatch_realtime_event(
+                {
+                    "type": "huddle.updated",
+                    "payload": {
+                        "roomId": room_id,
+                        "action": "ended" if room_ended else "peer_left",
+                        "rooms": get_active_huddle_rooms()["rooms"],
+                    },
+                    "targets": targets,
+                    "actor": actor_email or None,
+                    "ts": int(time.time() * 1000),
+                }
+            )
+        )
+    return {"status": "success", "ended": room_ended}
 
 
 @app.websocket("/ws/events")

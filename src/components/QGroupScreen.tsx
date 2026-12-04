@@ -769,7 +769,15 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
               onLeaveGroup={management.handleLeaveGroup}
               onShowToast={onShowToast}
             />
-            <ActiveHuddleBanner activeHuddle={activeHuddleForCurrentChat} isCurrentUserInHuddle={huddle.isHuddleOpen} onJoinHuddle={() => huddle.handleOpenHuddleWithAudioPrime(activeGroup)} />
+            <ActiveHuddleBanner
+              activeHuddle={activeHuddleForCurrentChat}
+              isCurrentUserInHuddle={Boolean(
+                huddle.isHuddleOpen &&
+                  activeHuddleForCurrentChat &&
+                  huddle.targetSession?.roomId === activeHuddleForCurrentChat.roomId
+              )}
+              onJoinHuddle={() => huddle.handleOpenHuddleWithAudioPrime(activeGroup)}
+            />
             <PinnedMessagesBar
               pinnedMessages={pinnedMessages}
               activePinnedIdx={messagesHook.activePinnedIdx}
