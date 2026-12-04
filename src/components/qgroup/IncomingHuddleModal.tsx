@@ -4,11 +4,13 @@ import { ringtoneManager } from '../../utils/huddleRingtone';
 
 export interface IncomingHuddleData {
   roomId: string;
+  callId?: string;
   callerName: string;
   callerEmail: string;
   groupName?: string;
   isDirect: boolean;
   groupId: string;
+  members?: string[];
 }
 
 interface IncomingHuddleModalProps {
@@ -24,27 +26,23 @@ export const IncomingHuddleModal: React.FC<IncomingHuddleModalProps> = ({
   onDecline,
   isMuted = false,
 }) => {
+  const callDedupeKey = incomingCall?.callId || incomingCall?.roomId || '';
+
   useEffect(() => {
-    if (incomingCall && !isMuted) {
-      // Đổ 1 tiếng bính boong êm dịu duy nhất thông báo có Huddle mới (nếu chưa tắt chuông)
-      ringtoneManager.playSingleNotificationChime();
+    if (incomingCall && !isMuted && callDedupeKey) {
+      // Đổ đúng 1 tiếng chime cho mỗi callId (không phát lại khi poll/switch tab và không queue nếu suspended)
+      ringtoneManager.playSingleNotificationChime(callDedupeKey);
     }
     return () => {
       ringtoneManager.stop();
     };
-  }, [incomingCall?.roomId, isMuted]);
+  }, [callDedupeKey, isMuted, incomingCall]);
 
   if (!incomingCall) return null;
 
   const handleAcceptWithAudioUnlock = () => {
-    // Kích hoạt âm thanh đồng bộ ngay trong cử chỉ tương tác người dùng (User Gesture)
-    try {
-      const AudioCtxClass = window.AudioContext || (window as any).webkitAudioContext;
-      if (AudioCtxClass) {
-        const dummyCtx = new AudioCtxClass();
-        dummyCtx.resume().catch(() => {});
-      }
-    } catch {}
+    ringtoneManager.stop();
+    ringtoneManager.primeFromUserGesture();
     if (incomingCall) onAccept(incomingCall);
   };
 

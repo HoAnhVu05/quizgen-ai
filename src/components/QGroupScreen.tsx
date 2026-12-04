@@ -34,6 +34,7 @@ import { saveUserAvatarSync } from '../utils/avatarHelper';
 import { useQGroupSync } from './qgroup/useQGroupSync';
 import { useQGroupInvitations } from './qgroup/useQGroupInvitations';
 import { useQGroupHuddle } from './qgroup/useQGroupHuddle';
+import { getCanonicalHuddleRoomId } from '../utils/huddleRoomId';
 import { useVoiceRecorder } from './qgroup/useVoiceRecorder';
 import { useQGroupAttachments } from './qgroup/useQGroupAttachments';
 import { useQGroupMessages } from './qgroup/useQGroupMessages';
@@ -188,7 +189,6 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
     chatContainerRef,
     chatEndRef,
     setFilterTab,
-    onShowToast,
   });
 
   // Voice recording hook
@@ -628,10 +628,8 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
 
   const activeHuddleForCurrentChat = useMemo(() => {
     if (!activeGroup) return null;
-    const key = activeGroup.isDirect
-      ? `dm_${Array.from(new Set([activeGroup.ownerEmail, activeGroup.directPartnerEmail, ...(activeGroup.members || [])].filter(Boolean).map((e) => String(e).trim().toLowerCase()))).sort().join('_')}`.replace(/[^a-zA-Z0-9_]/g, '_').toLowerCase()
-      : (activeGroup.id || activeGroup.code || '').replace(/[^a-zA-Z0-9_]/g, '_').toLowerCase();
-    return huddle.activeHuddleRooms[key] || (activeGroup.id && huddle.activeHuddleRooms[activeGroup.id.toLowerCase()]) || null;
+    const canonical = getCanonicalHuddleRoomId(activeGroup);
+    return huddle.activeHuddleRooms[canonical] || (activeGroup.id && huddle.activeHuddleRooms[activeGroup.id.toLowerCase()]) || null;
   }, [activeGroup, huddle.activeHuddleRooms]);
 
   const activeHuddleRoomIds = useMemo(() => new Set(Object.keys(huddle.activeHuddleRooms)), [huddle.activeHuddleRooms]);
@@ -756,7 +754,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
               onOpenProfile={handleOpenUserProfile}
               onOpenDetails={(g, tab) => { setDetailsGroup(g); if (tab) setChannelDetailsTab(tab); setIsChannelDetailsOpen(true); }}
               onOpenDirectAddMember={() => { lookup.setDirectAddMemberEmail(''); lookup.setLookedUpUser(null); lookup.setLookupStatus('idle'); actions.setIsDirectAddMemberOpen(true); }}
-              onOpenHuddle={huddle.handleOpenHuddleWithAudioPrime}
+              onOpenHuddle={() => huddle.handleOpenHuddleWithAudioPrime(activeGroup)}
               onToggleMute={adminActions.handleToggleMute}
               onTogglePinConversation={messagesHook.handleTogglePinConversation}
               onOpenCanvas={() => onShowToast('info', 'Bảng ghi nhớ Canvas', 'Mở không gian làm việc ghi nhớ')}
@@ -771,7 +769,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
               onLeaveGroup={management.handleLeaveGroup}
               onShowToast={onShowToast}
             />
-            <ActiveHuddleBanner activeHuddle={activeHuddleForCurrentChat} isCurrentUserInHuddle={huddle.isHuddleOpen} onJoinHuddle={huddle.handleOpenHuddleWithAudioPrime} />
+            <ActiveHuddleBanner activeHuddle={activeHuddleForCurrentChat} isCurrentUserInHuddle={huddle.isHuddleOpen} onJoinHuddle={() => huddle.handleOpenHuddleWithAudioPrime(activeGroup)} />
             <PinnedMessagesBar
               pinnedMessages={pinnedMessages}
               activePinnedIdx={messagesHook.activePinnedIdx}
@@ -929,8 +927,16 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
         onDisbandGroup={management.handleDisbandGroup}
       />
       {isSummarizeModalOpen && activeGroup && <AiSummarizeModal group={activeGroup} onClose={() => setIsSummarizeModalOpen(false)} />}
-      {huddle.isHuddleOpen && activeGroup && (
-        <HuddleCallModal group={activeGroup} currentUser={currentUser} onClose={() => { huddle.setIncomingHuddleCall(null); huddle.setIsHuddleOpen(false); }} />
+      {huddle.isHuddleOpen && (huddle.targetSession || activeGroup) && (
+        <HuddleCallModal
+          group={activeGroup}
+          session={huddle.targetSession}
+          currentUser={currentUser}
+          onClose={() => {
+            huddle.closeHuddle();
+            void huddle.fetchActiveHuddles();
+          }}
+        />
       )}
       {lookup.isAddFriendOpen && (
         <FriendModal

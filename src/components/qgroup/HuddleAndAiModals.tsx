@@ -3,6 +3,7 @@ import { Sparkles, X, Mic, MicOff, LogOut, Radio, Volume2, Users, AlertCircle, P
 import { QGroup, UserProfile } from '../../types';
 import apiClient, { API_BASE, resolveWsUrl } from '../../services/apiClient';
 import { ringtoneManager } from '../../utils/huddleRingtone';
+import { getCanonicalHuddleRoomId, type TargetHuddleSession } from '../../utils/huddleRoomId';
 import {
   getAvailableMicrophones,
   getOptimalAudioDeviceId,
@@ -13,6 +14,7 @@ import {
   createHuddlePeerMesh,
   encodeWidebandPcmBase64,
   playWidebandPcmPacket,
+  primeHuddleAudioOutput,
   HuddlePeerMesh,
 } from './huddleAudioEngine';
 
@@ -93,10 +95,11 @@ export const AiSummarizeModal: React.FC<{
 
 // ── HuddleCallModal (Real-time WebRTC Voice Call) ──────────────────────────────
 export const HuddleCallModal: React.FC<{
-  group: QGroup;
+  group?: QGroup | null;
+  session?: TargetHuddleSession | null;
   currentUser?: UserProfile | null;
   onClose: () => void;
-}> = ({ group, currentUser, onClose }) => {
+}> = ({ group, session, currentUser, onClose }) => {
   const [isMuted, setIsMuted] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [activePeers, setActivePeers] = useState<Array<{ peerId: string; name: string; email?: string; isSpeaking?: boolean }>>([]);
@@ -106,18 +109,22 @@ export const HuddleCallModal: React.FC<{
   const [needsAudioGesture, setNeedsAudioGesture] = useState(false);
   const [audioDevices, setAudioDevices] = useState<Array<{ deviceId: string; label: string }>>([]);
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
-  const [deviceSwitchSeq, setDeviceSwitchSeq] = useState<number>(0);
   const [inputLevel, setInputLevel] = useState<number>(0);
+  const [rxAudioPeers, setRxAudioPeers] = useState<{ [peerId: string]: boolean }>({});
 
   const selectedDeviceIdRef = useRef<string>('');
   selectedDeviceIdRef.current = selectedDeviceId;
 
+  const remoteAudioContainerRef = useRef<HTMLDivElement | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const peerMeshRef = useRef<HuddlePeerMesh | null>(null);
   const activePeerIdsRef = useRef<string[]>([]);
+  const rxConfirmedByRemoteRef = useRef<Set<string>>(new Set());
   const lastSpeakingEmitRef = useRef<number>(0);
   const audioContextRef = useRef<AudioContext | null>(null);
+  const srcNodeRef = useRef<MediaStreamAudioSourceNode | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
   const processorRef = useRef<ScriptProcessorNode | null>(null);
   const animFrameRef = useRef<number | null>(null);
   const isMutedRef = useRef(false);
@@ -154,36 +161,86 @@ export const HuddleCallModal: React.FC<{
     isMutedRef.current = isMuted;
   }, [isMuted]);
 
-  // Định danh phòng hội thoại duy nhất và đồng bộ giữa 2 người dùng (kể cả trong chat 1-1)
+  const isDirectCall = Boolean(session ? session.isDirect : (group?.isDirect || group?.type === 'direct'));
+  const displayGroupName = session?.groupName || group?.name || session?.callerName || 'Cuộc gọi Huddle';
+  const displayPartnerName = session?.directPartnerName || group?.directPartnerName || displayGroupName;
+
+  // Định danh phòng hội thoại bất biến giữa người gọi và người nhận (không bị lệch theo activeGroup cục bộ)
   const normalizedRoomId = useMemo(() => {
-    if (group.isDirect) {
-      const rawMembers = [
-        group.ownerEmail,
-        group.directPartnerEmail,
-        ...(group.members || []),
-      ]
-        .filter(Boolean)
-        .map((e) => String(e).trim().toLowerCase());
-      const uniqueSorted = Array.from(new Set(rawMembers)).sort();
-      if (uniqueSorted.length >= 2) {
-        return `dm_${uniqueSorted.join('_')}`.replace(/[^a-zA-Z0-9_]/g, '_');
-      }
+    if (session?.roomId) {
+      return session.roomId.trim().toLowerCase();
     }
-    return (group.id || group.code || 'huddle_room').replace(/[^a-zA-Z0-9_]/g, '_');
-  }, [group]);
+    if (group) {
+      return getCanonicalHuddleRoomId(group);
+    }
+    return 'huddle_room';
+  }, [session?.roomId, group]);
 
   // Giải phóng âm thanh bị trình duyệt chặn phát tự động (Autoplay Policy trên Mobile & PC)
   const unlockAudio = () => {
+    primeHuddleAudioOutput();
+    ringtoneManager.primeFromUserGesture();
     if (audioContextRef.current && audioContextRef.current.state === 'suspended') {
       audioContextRef.current.resume().catch(() => {});
     }
-    peerMeshRef.current?.resumeAudioElements();
-    setNeedsAudioGesture(false);
+    void peerMeshRef.current?.resumeAudioElements().then((allOk) => {
+      if (allOk && (!audioContextRef.current || audioContextRef.current.state === 'running')) {
+        setNeedsAudioGesture(false);
+      }
+    });
+  };
+
+  // Đổi micro ngay trong cuộc gọi bằng replaceTrack (không sập WebSocket hay ring lại)
+  const handleSwitchMicrophone = async (newDeviceId: string) => {
+    setSelectedDeviceId(newDeviceId);
+    const matched = audioDevices.find((d) => d.deviceId === newDeviceId);
+    setPreferredAudioDeviceId(newDeviceId, matched?.label);
+
+    const ctx = audioContextRef.current;
+    if (!ctx) return;
+
+    try {
+      const newStream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          deviceId: { exact: newDeviceId },
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+      const newTrack = newStream.getAudioTracks()[0];
+      if (!newTrack) return;
+      newTrack.enabled = !isMutedRef.current;
+
+      if (peerMeshRef.current) {
+        await peerMeshRef.current.replaceAudioTrack(newTrack, newStream);
+      }
+
+      if (srcNodeRef.current) {
+        try {
+          srcNodeRef.current.disconnect();
+        } catch {}
+      }
+      const nextSrc = ctx.createMediaStreamSource(newStream);
+      srcNodeRef.current = nextSrc;
+      if (analyserRef.current) nextSrc.connect(analyserRef.current);
+      if (processorRef.current) nextSrc.connect(processorRef.current);
+
+      const oldStream = localStreamRef.current;
+      localStreamRef.current = newStream;
+      if (oldStream) {
+        oldStream.getTracks().forEach((t) => {
+          if (t !== newTrack) t.stop();
+        });
+      }
+    } catch (err) {
+      console.warn('[Huddle] Đổi micro thất bại:', err);
+    }
   };
 
   // Lọc và khử trùng lặp người tham gia hiển thị trên giao diện (Đặc biệt cho cuộc gọi 1-1 không bao giờ bị hiện 3 người)
   const displayPeers = useMemo(() => {
-    if (group.isDirect) {
+    if (isDirectCall) {
       const map = new Map<string, (typeof activePeers)[0]>();
       activePeers.forEach((p) => {
         if (!p.peerId || p.peerId.toLowerCase() === myPeerId.toLowerCase()) return;
@@ -193,7 +250,7 @@ export const HuddleCallModal: React.FC<{
       return Array.from(map.values());
     }
     return activePeers.filter((p) => p.peerId && p.peerId.toLowerCase() !== myPeerId.toLowerCase());
-  }, [activePeers, group.isDirect, myPeerId]);
+  }, [activePeers, isDirectCall, myPeerId]);
 
   useEffect(() => {
     let isCancelled = false;
@@ -255,40 +312,43 @@ export const HuddleCallModal: React.FC<{
         const activeTrack = stream.getAudioTracks()[0];
         console.log('[Huddle] Đang thu âm từ microphone:', activeTrack?.label, activeTrack?.readyState);
 
-        // Đăng ký cuộc gọi lên API Gateway để các thiết bị khác nhận được thông báo đổ chuông (cả 1-1 lẫn Nhóm)
-        const actualPartnerEmail = group.isDirect
-          ? ((group.ownerEmail || '').trim().toLowerCase() === myEmail.trim().toLowerCase()
-              ? (group.directPartnerEmail || '')
-              : (group.ownerEmail || ''))
-          : (group.directPartnerEmail || '');
-        const allMembers = Array.from(
-          new Set([
-            ...(group.members || []).map((m: any) => (typeof m === 'string' ? m : m.email || '')).filter(Boolean),
-            group.ownerEmail,
-            group.directPartnerEmail,
-          ].filter(Boolean).map((e) => String(e).trim().toLowerCase()))
-        );
+        // Đăng ký cuộc gọi lên API Gateway chỉ khi người gọi chủ động khởi tạo cuộc gọi mới
+        if (!session?.isJoiningExisting) {
+          const actualPartnerEmail = session?.directPartnerEmail
+            || (group?.isDirect
+              ? ((group.ownerEmail || '').trim().toLowerCase() === myEmail.trim().toLowerCase()
+                  ? (group.directPartnerEmail || '')
+                  : (group.ownerEmail || ''))
+              : (group?.directPartnerEmail || ''));
+          const allMembers = Array.from(
+            new Set([
+              ...(session?.members || []),
+              ...(group?.members || []).map((m: any) => (typeof m === 'string' ? m : m.email || '')).filter(Boolean),
+              group?.ownerEmail,
+              group?.directPartnerEmail,
+            ].filter(Boolean).map((e) => String(e).trim().toLowerCase()))
+          );
 
-        hasRung = true;
-        apiClient
-          .fetch(`${API_BASE}/huddle/ring`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              roomId: normalizedRoomId,
-              groupId: group.id,
-              callerName: myName,
-              callerEmail: myEmail,
-              groupName: group.name,
-              isDirect: Boolean(group.isDirect || group.type === 'direct'),
-              directPartnerEmail: actualPartnerEmail,
-              members: allMembers,
-            }),
-          })
-          .catch(() => {});
+          hasRung = true;
+          apiClient
+            .fetch(`${API_BASE}/huddle/ring`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                roomId: normalizedRoomId,
+                groupId: session?.groupId || group?.id || normalizedRoomId,
+                callerName: myName,
+                callerEmail: myEmail,
+                groupName: displayGroupName,
+                isDirect: isDirectCall,
+                directPartnerEmail: actualPartnerEmail,
+                members: allMembers,
+              }),
+            })
+            .catch(() => {});
 
-        // Phát 1 tiếng chime êm dịu khi mở phòng Huddle thành công (không reo lặp lại vô tận)
-        ringtoneManager.playSingleNotificationChime();
+          ringtoneManager.playSingleNotificationChime(`ring_${normalizedRoomId}`);
+        }
 
         // 2. Thiết lập Web Audio Engine: Vừa làm visualizer sóng âm, vừa thu & phát âm thanh PCM độ trễ cực thấp
         const AudioCtxClass = window.AudioContext || (window as any).webkitAudioContext;
@@ -310,10 +370,12 @@ export const HuddleCallModal: React.FC<{
         window.addEventListener('keydown', resumeAudio, { passive: true });
 
         const srcNode = ctx.createMediaStreamSource(stream);
+        srcNodeRef.current = srcNode;
 
         // Nhẹ nhàng phân tích sóng âm VU Meter trực tiếp từ mic đã bật AEC/NS/AGC
         const analyser = ctx.createAnalyser();
         analyser.fftSize = 64;
+        analyserRef.current = analyser;
         srcNode.connect(analyser);
 
         // ScriptProcessorNode 4096 (~85ms) cho đường dự phòng 20kHz PCM mượt mà qua WebSocket
@@ -329,15 +391,14 @@ export const HuddleCallModal: React.FC<{
         processorNode.connect(silentGain);
         silentGain.connect(ctx.destination);
 
-        // Kiểm tra sóng âm giao diện local & tính toán cường độ âm thanh thực tế
+        // Kiểm tra sóng âm giao diện local & trạng thái Autoplay (bao gồm cả HTMLAudioElement trên mobile!)
         const dataArray = new Uint8Array(analyser.frequencyBinCount);
         const checkVoice = () => {
           if (isCancelled) return;
-          if (ctx.state === 'suspended') {
-            setNeedsAudioGesture(true);
-          } else {
-            setNeedsAudioGesture(false);
-          }
+          const isAudioBlocked =
+            ctx.state === 'suspended' || Boolean(peerMeshRef.current?.hasAnyBlockedAudio());
+          setNeedsAudioGesture(isAudioBlocked);
+
           analyser.getByteFrequencyData(dataArray);
           let sum = 0;
           for (let i = 0; i < dataArray.length; i++) sum += dataArray[i];
@@ -352,15 +413,29 @@ export const HuddleCallModal: React.FC<{
         };
         animFrameRef.current = requestAnimationFrame(checkVoice);
 
-        const peerMesh = createHuddlePeerMesh(
-          () => localStreamRef.current,
-          (connectedPeerId) => {
+        const peerMesh = createHuddlePeerMesh({
+          getLocalStream: () => localStreamRef.current,
+          getAudioContainer: () => remoteAudioContainerRef.current,
+          onPeerConnected: (connectedPeerId) => {
             setPeerStates((prev) => ({ ...prev, [connectedPeerId]: 'connected' }));
-          }
-        );
+          },
+          onPlaybackBlocked: () => {
+            setNeedsAudioGesture(true);
+          },
+          onRxFlowingChange: (peerId, flowing) => {
+            setRxAudioPeers((prev) => ({ ...prev, [peerId]: flowing }));
+            if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+              try {
+                wsRef.current.send(
+                  JSON.stringify({ type: 'webrtc_rx_ready', target: peerId, ready: flowing })
+                );
+              } catch {}
+            }
+          },
+        });
         peerMeshRef.current = peerMesh;
 
-        // 3. Kết nối WebSocket Signaling & Fallback Relay tới API Gateway (tự reconnect nếu rớt giữa chừng)
+        // 3. Kết nối WebSocket Signaling & Fallback Relay tới API Gateway (kèm heartbeat 7s)
         const wsUrl = resolveWsUrl(
           `/ws/huddle/${encodeURIComponent(normalizedRoomId)}?email=${encodeURIComponent(myEmail)}&name=${encodeURIComponent(myName)}&client_id=${encodeURIComponent(myPeerId)}`
         );
@@ -384,8 +459,12 @@ export const HuddleCallModal: React.FC<{
           }
           const shouldTransmit = !isMutedRef.current && (nowMs - lastSpokeTimeRef.current < 2500 || rms > 0.00025);
 
-          // Nếu tất cả peer đã kết nối WebRTC Opus P2P, chỉ gửi nhẹ trạng thái đang nói (tiết kiệm băng thông)
-          if (!peerMesh.hasUnconnectedPeer(currentPeerIds)) {
+          // Chỉ ngừng gửi PCM khi TẤT CẢ phía nhận xác nhận đã nghe được WebRTC (webrtc_rx_ready: true)
+          const allReceiversVerifiedWebRtc =
+            currentPeerIds.length > 0 &&
+            currentPeerIds.every((id) => rxConfirmedByRemoteRef.current.has(id));
+
+          if (allReceiversVerifiedWebRtc) {
             if (nowMs - lastSpeakingEmitRef.current > 280) {
               lastSpeakingEmitRef.current = nowMs;
               try {
@@ -407,6 +486,7 @@ export const HuddleCallModal: React.FC<{
           );
         };
 
+        let heartbeatTimer: number | null = null;
         const connectSignalingSocket = () => {
           if (isCancelled) return;
           const ws = new WebSocket(wsUrl);
@@ -420,6 +500,14 @@ export const HuddleCallModal: React.FC<{
             reconnectAttempts = 0;
             setConnectionStatus('connected');
             setErrorMessage(null);
+            if (heartbeatTimer !== null) window.clearInterval(heartbeatTimer);
+            heartbeatTimer = window.setInterval(() => {
+              if (ws.readyState === WebSocket.OPEN) {
+                try {
+                  ws.send(JSON.stringify({ type: 'ping' }));
+                } catch {}
+              }
+            }, 7000);
           };
 
           ws.onmessage = async (event) => {
@@ -436,6 +524,20 @@ export const HuddleCallModal: React.FC<{
 
               if (msgType === 'offer' || msgType === 'answer' || msgType === 'candidate') {
                 await peerMesh.handleSignal(data, myPeerId, ws);
+                return;
+              }
+
+              if (msgType === 'webrtc_rx_ready') {
+                if (data.ready) {
+                  rxConfirmedByRemoteRef.current.add(fromPeer);
+                } else {
+                  rxConfirmedByRemoteRef.current.delete(fromPeer);
+                }
+                return;
+              }
+
+              if (msgType === 'call_declined') {
+                setErrorMessage('Đồng nghiệp hiện đang bận hoặc đã từ chối cuộc gọi.');
                 return;
               }
 
@@ -468,6 +570,7 @@ export const HuddleCallModal: React.FC<{
               } else if (msgType === 'peer_left') {
                 const leftId = String(data.peerId || '').toLowerCase();
                 peerMesh.removePeer(leftId);
+                rxConfirmedByRemoteRef.current.delete(leftId);
                 delete peerPlayTimesRef.current[leftId];
                 activePeerIdsRef.current = activePeerIdsRef.current.filter((id) => id !== leftId);
                 setActivePeers((prev) => prev.filter((p) => p.peerId.toLowerCase() !== leftId));
@@ -476,6 +579,14 @@ export const HuddleCallModal: React.FC<{
                   delete next[leftId];
                   return next;
                 });
+                setRxAudioPeers((prev) => {
+                  const next = { ...prev };
+                  delete next[leftId];
+                  return next;
+                });
+                if (data.callEnded && isDirectCall) {
+                  setErrorMessage('Đối phương đã rời khỏi cuộc gọi 1-1.');
+                }
               } else if (msgType === 'voice_data' && data.data) {
                 if (fromPeer === myPeerId.toLowerCase()) return;
 
@@ -493,8 +604,8 @@ export const HuddleCallModal: React.FC<{
                   );
                 }, 400);
 
-                // Nếu WebRTC Opus đã thông thì không phát trùng luồng PCM fallback
-                if (peerMesh.isPeerWebRtcConnected(fromPeer)) return;
+                // Chỉ bỏ qua PCM fallback khi chính thẻ <audio> WebRTC của máy này thực sự đang phát & có bytes chảy về
+                if (peerMesh.isPeerRxFlowing(fromPeer)) return;
 
                 try {
                   const playCtx = audioContextRef.current;
@@ -502,7 +613,7 @@ export const HuddleCallModal: React.FC<{
                     playWidebandPcmPacket(
                       playCtx,
                       data.data,
-                      data.sampleRate || 24000,
+                      data.sampleRate || 20000,
                       fromPeer,
                       peerPlayTimesRef.current
                     );
@@ -527,8 +638,13 @@ export const HuddleCallModal: React.FC<{
           };
 
           ws.onclose = () => {
+            if (heartbeatTimer !== null) {
+              window.clearInterval(heartbeatTimer);
+              heartbeatTimer = null;
+            }
             if (isCancelled) return;
             peerMesh.closeAll();
+            rxConfirmedByRemoteRef.current.clear();
             if (reconnectAttempts < 4) {
               reconnectAttempts += 1;
               setConnectionStatus('connecting');
@@ -569,13 +685,12 @@ export const HuddleCallModal: React.FC<{
       peerMeshRef.current = null;
       activePeerIdsRef.current = [];
 
-      // Chỉ hủy đăng ký cuộc gọi trên API Gateway nếu phiên này đã thật sự ring
       if (hasRung) {
         apiClient
           .fetch(`${API_BASE}/huddle/dismiss`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ roomId: normalizedRoomId, clientId: myPeerId }),
+            body: JSON.stringify({ roomId: normalizedRoomId, clientId: myPeerId, email: myEmail, action: 'leave' }),
           })
           .catch(() => {});
       }
@@ -594,12 +709,13 @@ export const HuddleCallModal: React.FC<{
       Object.values(speakingTimersRef.current).forEach((t) => clearTimeout(t));
       speakingTimersRef.current = {};
       peerPlayTimesRef.current = {};
+      rxConfirmedByRemoteRef.current.clear();
 
       if (wsRef.current) {
         wsRef.current.close();
       }
     };
-  }, [normalizedRoomId, myEmail, myName, myPeerId, deviceSwitchSeq]);
+  }, [normalizedRoomId, myEmail, myName, myPeerId, isDirectCall, displayGroupName]);
 
   const toggleMute = () => {
     unlockAudio();
@@ -627,12 +743,13 @@ export const HuddleCallModal: React.FC<{
           unlockAudio();
         }}
       >
+        <div ref={remoteAudioContainerRef} className="hidden" aria-hidden="true" />
         <div className="space-y-1">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-400 font-semibold text-xs border border-emerald-500/30">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
             Đàm thoại Huddle trực tiếp
           </div>
-          <h3 className="text-base font-bold text-white mt-2">#{group.name}</h3>
+          <h3 className="text-base font-bold text-white mt-2">#{displayGroupName}</h3>
           <p className="text-xs text-slate-400">Đàm thoại trực tiếp thời gian thực giữa các giảng viên</p>
         </div>
 
@@ -645,7 +762,7 @@ export const HuddleCallModal: React.FC<{
             className="w-full p-2.5 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-bold animate-pulse flex items-center justify-center gap-2 cursor-pointer shadow-md"
           >
             <Volume2 className="w-4 h-4 text-amber-400 shrink-0" />
-            <span>Trình duyệt đang chờ thao tác. Bấm vào đây để BẬT MIC ngay!</span>
+            <span>Trình duyệt đang chặn loa. Bấm vào đây để MỞ ÂM THANH!</span>
           </button>
         )}
 
@@ -730,11 +847,11 @@ export const HuddleCallModal: React.FC<{
 
           <div className="mt-4">
             {displayPeers.length === 0 ? (
-              group.isDirect ? (
+              isDirectCall ? (
                 <div className="flex flex-col items-center gap-1.5 animate-pulse">
                   <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
                     <PhoneCall className="w-3.5 h-3.5 animate-bounce" />
-                    <span>Đang đổ chuông tới {group.directPartnerName || group.name}...</span>
+                    <span>Đang đổ chuông tới {displayPartnerName}...</span>
                   </div>
                   <p className="text-[11px] text-slate-400">
                     Đã phát tín hiệu mời đàm thoại trực tiếp tới thiết bị đồng nghiệp
@@ -743,7 +860,7 @@ export const HuddleCallModal: React.FC<{
               ) : (
                 <div className="flex flex-col items-center gap-1">
                   <span className="text-xs font-semibold text-emerald-400 animate-pulse">
-                    Đang mở phòng đàm thoại nhóm #{group.name}...
+                    Đang mở phòng đàm thoại nhóm #{displayGroupName}...
                   </span>
                   <p className="text-[11px] text-slate-400">
                     Thành viên trong nhóm sẽ thấy biểu tượng đàm thoại và có thể tham gia ngay
@@ -752,13 +869,14 @@ export const HuddleCallModal: React.FC<{
               )
             ) : (
               <p className="text-[11px] text-emerald-400 font-medium">
-                🟢 Đang đàm thoại trực tiếp ({displayPeers.length + 1} người trong phòng)
+                🟢 Đang đàm thoại trực tiếp ({displayPeers.length + 1} người trong phòng
+                {Object.values(rxAudioPeers).some(Boolean) ? ' • WebRTC Opus' : ' • Đang truyền âm thanh'})
               </p>
             )}
           </div>
         </div>
 
-        {/* Bộ chọn Micro (Đặc biệt hữu ích khi máy tính có nhiều driver như Realtek, Nvidia, ASIO) */}
+        {/* Bộ chọn Micro (Đổi trực tiếp bằng replaceTrack không làm rớt cuộc gọi) */}
         {audioDevices.length > 0 && (
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-800/80 border border-slate-700/60 text-xs text-slate-300 max-w-xs mx-auto">
             <Mic className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
@@ -767,11 +885,7 @@ export const HuddleCallModal: React.FC<{
               value={selectedDeviceId}
               onChange={(e) => {
                 unlockAudio();
-                const newId = e.target.value;
-                setSelectedDeviceId(newId);
-                setDeviceSwitchSeq((n) => n + 1);
-                const matched = audioDevices.find((d) => d.deviceId === newId);
-                setPreferredAudioDeviceId(newId, matched?.label);
+                void handleSwitchMicrophone(e.target.value);
               }}
               className="bg-transparent text-slate-200 text-xs font-medium focus:outline-none w-full truncate cursor-pointer"
               title="Chọn thiết bị Microphone đầu vào"

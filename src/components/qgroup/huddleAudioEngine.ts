@@ -2,7 +2,9 @@
  * Huddle Audio Engine:
  * 1. Primary: True WebRTC P2P (RTCPeerConnection + 48kHz Opus + FEC/DTX + native NetEQ jitter buffer)
  *    using /ws/huddle/{roomId} signaling (offer/answer/candidate).
- * 2. Fallback: 20kHz Wideband PCM relay over WebSocket with adaptive 60-600ms jitter buffer,
+ * 2. Verification: Only turns off WebSocket PCM fallback after the receiver confirms actual
+ *    inbound-rtp audio bytes AND unblocked <audio> playback (`webrtc_rx_ready`).
+ * 3. Fallback: 20kHz Wideband PCM relay over WebSocket with adaptive 60-600ms jitter buffer,
  *    tanh soft-limiting, and DynamicsCompressorNode to prevent clipping ("xé") and choppy dropouts ("dập").
  */
 
@@ -12,7 +14,50 @@ const ICE_SERVERS: RTCIceServer[] = [
   { urls: 'stun:stun2.l.google.com:19302' },
 ];
 
+// Tiny 1-sample silent WAV data URI used synchronously in user tap gestures to unlock mobile <audio> autoplay
+const SILENT_WAV_DATA_URI =
+  'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+
+let sharedUnlockedAudioCtx: AudioContext | null = null;
 const contextCompressors = new WeakMap<AudioContext, DynamicsCompressorNode>();
+
+export function getSharedHuddleAudioContext(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  const AudioCtxClass =
+    window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtxClass) return null;
+  if (!sharedUnlockedAudioCtx || sharedUnlockedAudioCtx.state === 'closed') {
+    sharedUnlockedAudioCtx = new AudioCtxClass();
+  }
+  return sharedUnlockedAudioCtx;
+}
+
+/**
+ * Call SYNCHRONOUSLY inside user click/tap handlers ("Bắt đầu Huddle" / "Tham gia ngay" / "Mở khóa loa")
+ * so mobile Chrome & iOS Safari unlock both Web Audio and HTMLAudioElement before any async await.
+ */
+export function primeHuddleAudioOutput(existingEl?: HTMLAudioElement | null): void {
+  try {
+    const ctx = getSharedHuddleAudioContext();
+    if (ctx && ctx.state === 'suspended') {
+      void ctx.resume().catch(() => {});
+    }
+  } catch {}
+  try {
+    const el = existingEl || document.createElement('audio');
+    el.setAttribute('playsinline', 'true');
+    (el as HTMLAudioElement & { playsInline?: boolean }).playsInline = true;
+    if (!el.srcObject && !el.src) {
+      el.src = SILENT_WAV_DATA_URI;
+      el.volume = 0.01;
+      void el.play().then(() => {
+        el.pause();
+        el.removeAttribute('src');
+        el.volume = 1;
+      }).catch(() => {});
+    }
+  } catch {}
+}
 
 function getOrCreateCompressor(ctx: AudioContext): AudioNode {
   const existing = contextCompressors.get(ctx);
@@ -52,30 +97,69 @@ export interface HuddlePeerMesh {
   ensurePeer: (remotePeerId: string, myPeerId: string, ws: WebSocket | null) => void;
   handleSignal: (data: any, myPeerId: string, ws: WebSocket | null) => Promise<void>;
   removePeer: (remotePeerId: string) => void;
+  replaceAudioTrack: (newTrack: MediaStreamTrack, newStream: MediaStream) => Promise<void>;
   isPeerWebRtcConnected: (remotePeerId: string) => boolean;
-  hasUnconnectedPeer: (peerIds: string[]) => boolean;
-  resumeAudioElements: () => void;
+  isPeerRxFlowing: (remotePeerId: string) => boolean;
+  hasAnyBlockedAudio: () => boolean;
+  resumeAudioElements: () => Promise<boolean>;
   closeAll: () => void;
 }
 
-export function createHuddlePeerMesh(
-  getLocalStream: () => MediaStream | null,
-  onPeerConnected: (peerId: string) => void
-): HuddlePeerMesh {
-  const peers = new Map<
-    string,
-    { pc: RTCPeerConnection; pendingCandidates: RTCIceCandidateInit[]; audioEl: HTMLAudioElement }
-  >();
+interface PeerEntry {
+  pc: RTCPeerConnection;
+  pendingCandidates: RTCIceCandidateInit[];
+  audioEl: HTMLAudioElement;
+  lastRxBytes: number;
+  rxConfirmed: boolean;
+  playbackBlocked: boolean;
+}
+
+export function createHuddlePeerMesh(options: {
+  getLocalStream: () => MediaStream | null;
+  getAudioContainer: () => HTMLElement | null;
+  onPeerConnected: (peerId: string) => void;
+  onPlaybackBlocked: () => void;
+  onRxFlowingChange: (peerId: string, flowing: boolean) => void;
+}): HuddlePeerMesh {
+  const { getLocalStream, getAudioContainer, onPeerConnected, onPlaybackBlocked, onRxFlowingChange } = options;
+  const peers = new Map<string, PeerEntry>();
   const connectedWebRtc = new Set<string>();
+
+  const statsTimer = window.setInterval(() => {
+    peers.forEach((entry, peerId) => {
+      if (entry.pc.iceConnectionState !== 'connected' && entry.pc.iceConnectionState !== 'completed') {
+        return;
+      }
+      void entry.pc.getStats().then((report) => {
+        let rxBytes = 0;
+        report.forEach((stat) => {
+          if (stat.type === 'inbound-rtp' && (stat.kind === 'audio' || stat.mediaType === 'audio')) {
+            rxBytes += Number(stat.bytesReceived || 0);
+          }
+        });
+        const isAdvancing = rxBytes > entry.lastRxBytes;
+        entry.lastRxBytes = rxBytes;
+        const canHear = isAdvancing && !entry.audioEl.paused && !entry.playbackBlocked;
+        if (canHear !== entry.rxConfirmed) {
+          entry.rxConfirmed = canHear;
+          onRxFlowingChange(peerId, canHear);
+        }
+      }).catch(() => {});
+    });
+  }, 1200);
 
   const removePeer = (rawPeerId: string) => {
     const peerId = rawPeerId.trim().toLowerCase();
     connectedWebRtc.delete(peerId);
     const entry = peers.get(peerId);
     if (entry) {
+      if (entry.rxConfirmed) {
+        onRxFlowingChange(peerId, false);
+      }
       try {
         entry.audioEl.pause();
         entry.audioEl.srcObject = null;
+        entry.audioEl.remove();
       } catch {}
       try {
         entry.pc.close();
@@ -84,14 +168,49 @@ export function createHuddlePeerMesh(
     }
   };
 
-  const createEntry = (peerId: string, ws: WebSocket | null) => {
+  const tryPlayEntry = async (peerId: string, entry: PeerEntry): Promise<boolean> => {
+    try {
+      entry.audioEl.muted = false;
+      entry.audioEl.volume = 1;
+      await entry.audioEl.play();
+      entry.playbackBlocked = false;
+      return true;
+    } catch {
+      entry.playbackBlocked = true;
+      onPlaybackBlocked();
+      if (entry.rxConfirmed) {
+        entry.rxConfirmed = false;
+        onRxFlowingChange(peerId, false);
+      }
+      return false;
+    }
+  };
+
+  const createEntry = (peerId: string, ws: WebSocket | null): PeerEntry => {
     const existing = peers.get(peerId);
     if (existing) return existing;
 
     const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
-    const audioEl = new Audio();
+    const audioEl = document.createElement('audio');
     audioEl.autoplay = true;
-    (audioEl as any).playsInline = true;
+    audioEl.volume = 1;
+    audioEl.setAttribute('playsinline', 'true');
+    audioEl.setAttribute('data-huddle-peer', peerId);
+    (audioEl as HTMLAudioElement & { playsInline?: boolean }).playsInline = true;
+
+    const container = getAudioContainer();
+    if (container) {
+      container.appendChild(audioEl);
+    }
+
+    const entry: PeerEntry = {
+      pc,
+      pendingCandidates: [],
+      audioEl,
+      lastRxBytes: 0,
+      rxConfirmed: false,
+      playbackBlocked: false,
+    };
 
     const localStream = getLocalStream();
     if (localStream) {
@@ -105,7 +224,7 @@ export function createHuddlePeerMesh(
     pc.ontrack = (ev) => {
       const remoteStream = ev.streams?.[0] || new MediaStream([ev.track]);
       audioEl.srcObject = remoteStream;
-      audioEl.play().catch(() => {});
+      void tryPlayEntry(peerId, entry);
     };
 
     pc.onicecandidate = (ev) => {
@@ -140,7 +259,11 @@ export function createHuddlePeerMesh(
         connState === 'closed'
       ) {
         connectedWebRtc.delete(peerId);
-        if (iceState === 'failed' && typeof (pc as RTCPeerConnection & { restartIce?: () => void }).restartIce === 'function') {
+        if (entry.rxConfirmed) {
+          entry.rxConfirmed = false;
+          onRxFlowingChange(peerId, false);
+        }
+        if (iceState === 'failed') {
           try {
             (pc as RTCPeerConnection & { restartIce?: () => void }).restartIce?.();
           } catch {}
@@ -151,7 +274,6 @@ export function createHuddlePeerMesh(
     pc.oniceconnectionstatechange = syncConnectionState;
     pc.onconnectionstatechange = syncConnectionState;
 
-    const entry = { pc, pendingCandidates: [] as RTCIceCandidateInit[], audioEl };
     peers.set(peerId, entry);
     return entry;
   };
@@ -164,7 +286,17 @@ export function createHuddlePeerMesh(
     const alreadyHad = peers.has(peerId);
     const entry = createEntry(peerId, ws);
 
-    // Deterministic initiator avoids offer glare: smaller peerId creates the offer
+    // Ensure local audio track is attached if stream finished initializing after entry creation
+    const localStream = getLocalStream();
+    if (localStream) {
+      const track = localStream.getAudioTracks()[0];
+      if (track && entry.pc.getSenders().length === 0) {
+        try {
+          entry.pc.addTrack(track, localStream);
+        } catch {}
+      }
+    }
+
     if (!alreadyHad && myPeerId < peerId && ws && ws.readyState === WebSocket.OPEN) {
       entry.pc
         .createOffer({ offerToReceiveAudio: true })
@@ -231,19 +363,49 @@ export function createHuddlePeerMesh(
     }
   };
 
+  const replaceAudioTrack = async (newTrack: MediaStreamTrack, newStream: MediaStream) => {
+    for (const { pc } of peers.values()) {
+      const audioSender = pc.getSenders().find((s) => s.track?.kind === 'audio' || !s.track);
+      if (audioSender) {
+        await audioSender.replaceTrack(newTrack).catch(() => {});
+      } else {
+        try {
+          pc.addTrack(newTrack, newStream);
+        } catch {}
+      }
+    }
+  };
+
   return {
     ensurePeer,
     handleSignal,
     removePeer,
+    replaceAudioTrack,
     isPeerWebRtcConnected: (rawPeerId: string) => connectedWebRtc.has(rawPeerId.trim().toLowerCase()),
-    hasUnconnectedPeer: (peerIds: string[]) =>
-      peerIds.some((id) => !connectedWebRtc.has(String(id || '').trim().toLowerCase())),
-    resumeAudioElements: () => {
-      peers.forEach(({ audioEl }) => {
-        audioEl.play().catch(() => {});
-      });
+    isPeerRxFlowing: (rawPeerId: string) => {
+      const entry = peers.get(rawPeerId.trim().toLowerCase());
+      return Boolean(entry?.rxConfirmed);
+    },
+    hasAnyBlockedAudio: () => {
+      for (const entry of peers.values()) {
+        if (entry.playbackBlocked || (entry.audioEl.srcObject && entry.audioEl.paused)) {
+          return true;
+        }
+      }
+      return false;
+    },
+    resumeAudioElements: async () => {
+      let allOk = true;
+      for (const [peerId, entry] of peers.entries()) {
+        if (entry.audioEl.srcObject) {
+          const ok = await tryPlayEntry(peerId, entry);
+          if (!ok) allOk = false;
+        }
+      }
+      return allOk;
     },
     closeAll: () => {
+      window.clearInterval(statsTimer);
       Array.from(peers.keys()).forEach(removePeer);
     },
   };
@@ -299,7 +461,6 @@ export function playWidebandPcmPacket(
     float32[i] = pcm16[i] / 32768.0;
   }
 
-  // Smooth raised-cosine edge fade prevents boundary clicks without choppy pauses
   const edge = Math.min(32, Math.floor(float32.length / 8));
   for (let i = 0; i < edge; i++) {
     const gain = 0.5 - 0.5 * Math.cos((Math.PI * i) / edge);
@@ -316,7 +477,6 @@ export function playWidebandPcmPacket(
   if (lastEnd === 0) {
     startAt = now + 0.08;
   } else if (startAt < now + 0.002) {
-    // Only re-anchor on actual buffer underrun rather than forcing 75ms artificial gaps
     startAt = now + 0.06;
   } else if (startAt > now + 0.6) {
     startAt = now + 0.12;

@@ -33,6 +33,8 @@ import { TokenQuotaExceededModal, TokenQuotaExceededInfo } from './components/co
 import { IncomingHuddleModal, IncomingHuddleData } from './components/qgroup/IncomingHuddleModal';
 import { isGroupMuted } from './utils/notificationPrefs';
 import { ringtoneManager } from './utils/huddleRingtone';
+import { primeHuddleAudioOutput } from './components/qgroup/huddleAudioEngine';
+import { sanitizeHuddleId } from './utils/huddleRoomId';
 import { syncGlobalAvatarsFromBackend } from './utils/avatarHelper';
 import { saveUserAvatarSync } from './utils/avatarHelper';
 import {
@@ -1033,21 +1035,25 @@ const AppContent: React.FC = () => {
       }
       const now = Date.now();
       const incoming: any = Object.values(rooms).find((r: any) => {
-        if (!r || r.isRinging === false) return false;
+        if (!r || r.isRinging === false || r.state === 'ended') return false;
         if ((r.callerEmail || '').toLowerCase() === myEmail) return false;
+
+        const declinedList = Array.isArray(r.declinedBy) ? r.declinedBy.map((e: string) => String(e).toLowerCase()) : [];
+        if (declinedList.includes(myEmail)) return false;
 
         const alreadyInCall = (r.peers || []).some(
           (p: any) => (p.email || '').toLowerCase() === myEmail
         );
         if (alreadyInCall) return false;
 
-        const dismissedUntil = dismissedCallsRef.current[r.roomId];
+        const dismissKey = r.callId || r.roomId;
+        const dismissedUntil = dismissedCallsRef.current[dismissKey] || dismissedCallsRef.current[r.roomId];
         if (dismissedUntil && now < dismissedUntil) return false;
 
         if (r.isDirect) {
           const partner = (r.directPartnerEmail || '').toLowerCase().trim();
           const roomStr = (r.roomId || '').toLowerCase();
-          const normalizedMyEmail = myEmail.replace(/[^a-z0-9_]/g, '_');
+          const normalizedMyEmail = sanitizeHuddleId(myEmail);
           const members = (r.members || []).map((m: string) => String(m).toLowerCase().trim());
           if (partner && partner === myEmail) return true;
           if (members.includes(myEmail)) return true;
@@ -1061,13 +1067,20 @@ const AppContent: React.FC = () => {
       if (incoming) {
         const muted = isGroupMuted(incoming.groupId || incoming.roomId, myEmail);
         setIsIncomingHuddleMuted(muted);
-        setIncomingHuddleCall({
-          roomId: incoming.roomId,
-          callerName: incoming.callerName || 'Đồng nghiệp',
-          callerEmail: incoming.callerEmail,
-          groupName: incoming.groupName,
-          isDirect: Boolean(incoming.isDirect),
-          groupId: incoming.groupId || incoming.roomId,
+        setIncomingHuddleCall((prev) => {
+          if (prev && prev.roomId === incoming.roomId && prev.callId === incoming.callId) {
+            return prev;
+          }
+          return {
+            roomId: incoming.roomId,
+            callId: incoming.callId,
+            callerName: incoming.callerName || 'Đồng nghiệp',
+            callerEmail: incoming.callerEmail,
+            groupName: incoming.groupName,
+            isDirect: Boolean(incoming.isDirect),
+            groupId: incoming.groupId || incoming.roomId,
+            members: Array.isArray(incoming.members) ? incoming.members : [],
+          };
         });
       } else {
         setIncomingHuddleCall(null);
@@ -1834,25 +1847,40 @@ const AppContent: React.FC = () => {
         incomingCall={incomingHuddleCall}
         isMuted={isIncomingHuddleMuted}
         onAccept={(call) => {
+          ringtoneManager.stop();
+          ringtoneManager.primeFromUserGesture();
+          primeHuddleAudioOutput();
           setIncomingHuddleCall(null);
           sessionStorage.setItem('qgroup_selected_group_id', call.groupId);
           sessionStorage.setItem('quizgen_auto_open_huddle', 'true');
+          try {
+            sessionStorage.setItem('quizgen_pending_huddle_session', JSON.stringify(call));
+          } catch {}
           setCurrentScreen('qgroup');
           setIsMobileMenuOpen(false);
           window.dispatchEvent(
             new CustomEvent('quizgen:join-huddle', {
-              detail: { groupId: call.groupId, roomId: call.roomId },
+              detail: call,
             })
           );
         }}
         onDecline={(call) => {
-          dismissedCallsRef.current[call.roomId] = Date.now() + 86400000;
+          ringtoneManager.stop();
+          const dismissKey = call.callId || call.roomId;
+          dismissedCallsRef.current[dismissKey] = Date.now() + 90000;
           setIncomingHuddleCall(null);
           apiClient
             .fetch(`${API_BASE}/huddle/dismiss`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ roomId: call.roomId }),
+              body: JSON.stringify({
+                roomId: call.roomId,
+                email: currentUser?.email || '',
+                action: 'decline',
+                isDirect: call.isDirect,
+                callerEmail: call.callerEmail,
+                members: call.members || [],
+              }),
             })
             .catch(() => {});
         }}
