@@ -33,6 +33,7 @@ const TAB_LABELS: Record<string, string> = {
   services: 'Trạng thái Dịch vụ',
   audit: 'Nhật ký Kiểm toán',
   exams: 'Đề thi & Giáo trình',
+  community: 'Diễn đàn & Q-Group',
   forum: 'Quản lý Diễn đàn',
   qgroup: 'Quản lý Q-Group',
   rbac: 'Ma trận RBAC',

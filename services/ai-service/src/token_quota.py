@@ -58,9 +58,7 @@ def _normalize_tier(raw: Optional[str]) -> str:
     t = (raw or "FREE").strip().upper()
     if t in ("PRO", "STANDARD"):
         return "PRO_MONTH"
-    if t in DEFAULT_TIER_TOKEN_LIMITS:
-        return t
-    return "FREE"
+    return t or "FREE"
 
 
 def estimate_tokens_from_text(text: str, min_if_nonempty: int = 1) -> int:
@@ -116,19 +114,28 @@ def get_user_token_quota_status(
     if canonical_uid == "usr-lec-001":
         lookup_keys.append("lec-001")
 
-    # 1. Plan tier từ subscriptions (payment.db) -> fallback users.plan_tier
+    # 1. Plan tier + token_limit trực tiếp từ bảng plans & subscriptions (payment.db) -> fallback users.plan_tier
     plan_code = _normalize_tier((user_row or {}).get("plan_tier"))
-    plan_name = TIER_LABELS.get(plan_code, TIER_LABELS["FREE"])
+    plan_name = TIER_LABELS.get(plan_code, plan_code)
+    tier_limits = dict(DEFAULT_TIER_TOKEN_LIMITS)
     p_conn = _open_ro(PAYMENT_DB_PATH)
     if p_conn:
         try:
             with p_conn:
+                for pr in p_conn.execute("SELECT * FROM plans").fetchall():
+                    pd = dict(pr)
+                    pcode = _normalize_tier(pd.get("code"))
+                    if pd.get("token_limit") is not None and int(pd["token_limit"]) >= 0:
+                        tier_limits[pcode] = int(pd["token_limit"])
+                    if pcode == plan_code and pd.get("name"):
+                        plan_name = str(pd["name"])
+
                 ph = ",".join("?" for _ in lookup_keys)
                 sub = p_conn.execute(
                     f"""
-                    SELECT s.plan_code, p.name AS plan_name
+                    SELECT s.plan_code, p.name AS plan_name, p.token_limit AS plan_token_limit
                     FROM subscriptions s
-                    LEFT JOIN plans p ON s.plan_id = p.id OR s.plan_code = p.code
+                    LEFT JOIN plans p ON s.plan_id = p.id OR UPPER(s.plan_code) = UPPER(p.code)
                     WHERE s.user_id IN ({ph}) AND s.status = 'active'
                     ORDER BY s.created_at DESC LIMIT 1
                     """,
@@ -136,14 +143,15 @@ def get_user_token_quota_status(
                 ).fetchone()
                 if sub:
                     plan_code = _normalize_tier(sub["plan_code"])
-                    plan_name = sub["plan_name"] or TIER_LABELS.get(plan_code, plan_name)
+                    plan_name = sub["plan_name"] or TIER_LABELS.get(plan_code, plan_code)
+                    if sub["plan_token_limit"] is not None and int(sub["plan_token_limit"]) >= 0:
+                        tier_limits[plan_code] = int(sub["plan_token_limit"])
         except Exception:
             pass
         finally:
             p_conn.close()
 
-    # 2. Tier default policy + user overrides từ admin.db
-    tier_limits = dict(DEFAULT_TIER_TOKEN_LIMITS)
+    # 2. User overrides từ admin.db (custom_limit, bonus_tokens, reset_offset_tokens)
     custom_limit: Optional[int] = None
     bonus_tokens = 0
     reset_offset = 0
@@ -151,16 +159,6 @@ def get_user_token_quota_status(
     if adm_conn:
         try:
             with adm_conn:
-                cfg = adm_conn.execute(
-                    "SELECT value FROM admin_configs WHERE key = 'tier_token_limits' LIMIT 1"
-                ).fetchone()
-                if cfg and cfg["value"]:
-                    parsed = json.loads(cfg["value"])
-                    if isinstance(parsed, dict):
-                        for k in tier_limits:
-                            if isinstance(parsed.get(k), (int, float)) and parsed[k] >= 0:
-                                tier_limits[k] = int(parsed[k])
-
                 ph = ",".join("?" for _ in lookup_keys)
                 ov = adm_conn.execute(
                     f"SELECT custom_limit, bonus_tokens, reset_offset_tokens FROM user_token_overrides WHERE user_id IN ({ph}) LIMIT 1",

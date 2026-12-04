@@ -101,8 +101,7 @@ import {
 } from './admin';
 import { SecretCommandAuthModal } from './admin/SecretCommandAuthModal';
 import { AdminSecretCommandCenterScreen } from './admin/AdminSecretCommandCenterScreen';
-import { AdminForumTab } from './admin/AdminForumTab';
-import { AdminQGroupTab } from './admin/AdminQGroupTab';
+import { AdminCommunityTab } from './admin/AdminCommunityTab';
 
 export type {
   MicroserviceStatus,
@@ -125,7 +124,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
   const ROOT_ADMIN_EMAIL = 'quizgen.ai.team@gmail.com';
   const isCurrentRootAdmin = (currentUser?.email || '').toLowerCase() === ROOT_ADMIN_EMAIL;
 
-  const [internalTab, setInternalTab] = useState<'overview' | 'pipeline_monitor' | 'users' | 'tokens' | 'library' | 'services' | 'security' | 'audit' | 'exams' | 'forum' | 'qgroup' | 'rbac' | 'payments' | 'themes' | 'support'>('overview');
+  const [internalTab, setInternalTab] = useState<'overview' | 'pipeline_monitor' | 'users' | 'tokens' | 'library' | 'services' | 'security' | 'audit' | 'exams' | 'community' | 'forum' | 'qgroup' | 'rbac' | 'payments' | 'themes' | 'support'>('overview');
   const activeTab = (externalTab as any) || internalTab;
   const setActiveTab = (tab: any) => {
     setInternalTab(tab);
@@ -407,6 +406,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
           duration_days: editingPlan.duration_days,
           max_documents: editingPlan.max_documents,
           max_questions_month: editingPlan.max_questions_month,
+          token_limit: Math.max(0, Number(editingPlan.token_limit ?? 200000)),
           features: editingPlan.features || [],
           is_popular: editingPlan.is_popular,
           is_active: editingPlan.is_active,
@@ -1009,6 +1009,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
         <AdminSystemTokenSection
           actorEmail={currentUser?.email}
           onInspectUser={(uid) => handleViewUserDetails(uid, 'tokens')}
+          onOpenPaymentsTab={() => setActiveTab('payments')}
           onShowToast={onShowToast}
         />
       )}
@@ -1096,18 +1097,10 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
         />
       )}
 
-      {/* ── TAB: QUẢN LÝ DIỄN ĐÀN HỌC THUẬT (TOÀN QUYỀN ADMIN) ── */}
-      {activeTab === 'forum' && (
-        <AdminForumTab
-          actorEmail={currentUser?.email}
-          actorName={currentUser?.fullName}
-          onShowToast={onShowToast}
-        />
-      )}
-
-      {/* ── TAB: QUẢN LÝ HỘI NHÓM Q-GROUP (TOÀN QUYỀN ADMIN) ── */}
-      {activeTab === 'qgroup' && (
-        <AdminQGroupTab
+      {/* ── TAB: DIỄN ĐÀN & HỘI NHÓM Q-GROUP (GỘP 1 MỤC SIDEBAR, 2 TAB CON ĐẦY ĐỦ QUYỀN) ── */}
+      {(activeTab === 'community' || activeTab === 'forum' || activeTab === 'qgroup') && (
+        <AdminCommunityTab
+          initialSubTab={activeTab === 'qgroup' ? 'qgroup' : 'forum'}
           actorEmail={currentUser?.email}
           actorName={currentUser?.fullName}
           onShowToast={onShowToast}
@@ -1213,6 +1206,40 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                     onChange={(e) => setEditingPlan({ ...editingPlan, max_questions_month: parseInt(e.target.value) || 50 })}
                     className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#008689] outline-none font-semibold text-slate-900"
                   />
+                </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block font-bold text-slate-700">Hạn mức Token AI / chu kỳ (liên kết Hệ thống Token)</label>
+                  <span className="text-[11px] font-bold text-[#008689] tabular-nums">
+                    {Number(editingPlan.token_limit ?? 200000).toLocaleString('vi-VN')} tokens
+                  </span>
+                </div>
+                <input
+                  type="number"
+                  min="0"
+                  step="50000"
+                  data-testid="admin-plan-edit-token-limit-input"
+                  value={editingPlan.token_limit ?? 200000}
+                  onChange={(e) => setEditingPlan({ ...editingPlan, token_limit: Math.max(0, parseInt(e.target.value, 10) || 0) })}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#008689] outline-none font-bold text-[#008689]"
+                />
+                <div className="flex flex-wrap gap-1.5 mt-1.5">
+                  {[200_000, 500_000, 1_000_000, 2_000_000, 3_000_000, 15_000_000].map((val) => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => setEditingPlan({ ...editingPlan, token_limit: val })}
+                      className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer ${
+                        (editingPlan.token_limit ?? 200000) === val
+                          ? 'bg-[#008689] text-white border-[#008689]'
+                          : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-teal-50'
+                      }`}
+                    >
+                      {val >= 1_000_000 ? `${val / 1_000_000}M` : `${val / 1000}K`}
+                    </button>
+                  ))}
                 </div>
               </div>
 

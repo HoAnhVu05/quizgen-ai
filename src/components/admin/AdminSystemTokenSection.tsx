@@ -2,14 +2,13 @@ import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   Cpu,
+  CreditCard,
   Eye,
   Loader2,
   RefreshCw,
-  Save,
-  Sliders,
   Sparkles,
 } from 'lucide-react';
-import { apiClient, API_BASE } from '../../services/apiClient';
+import { apiClient } from '../../services/apiClient';
 import {
   AreaTrendChartCard,
   DonutChartCard,
@@ -19,6 +18,7 @@ import {
 interface AdminSystemTokenSectionProps {
   actorEmail?: string;
   onInspectUser?: (userIdOrEmail: string) => void;
+  onOpenPaymentsTab?: () => void;
   onShowToast?: (type: 'success' | 'error' | 'warning' | 'info', title: string, message: string) => void;
 }
 
@@ -30,28 +30,18 @@ const TIER_COLORS: Record<string, string> = {
 };
 
 export const AdminSystemTokenSection: React.FC<AdminSystemTokenSectionProps> = ({
-  actorEmail = 'admin@quizgen.ai',
   onInspectUser,
+  onOpenPaymentsTab,
   onShowToast,
 }) => {
   const [data, setData] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
-  const [savingPolicy, setSavingPolicy] = useState(false);
-  const [policyDraft, setPolicyDraft] = useState<Record<string, number>>({
-    FREE: 200000,
-    PRO_MONTH: 2000000,
-    PRO_YEAR: 3000000,
-    ENTERPRISE: 15000000,
-  });
 
   const loadOverview = async () => {
     setLoading(true);
     try {
       const res = await apiClient.get('/admin/tokens/system-overview');
       setData(res);
-      if (res?.tierPolicies) {
-        setPolicyDraft(res.tierPolicies);
-      }
     } catch (err: any) {
       onShowToast?.('error', 'Lỗi tải thống kê Token hệ thống', err?.detail || err?.message || 'Không thể kết nối máy chủ.');
     } finally {
@@ -62,28 +52,6 @@ export const AdminSystemTokenSection: React.FC<AdminSystemTokenSectionProps> = (
   useEffect(() => {
     loadOverview();
   }, []);
-
-  const handleSaveTierPolicies = async () => {
-    setSavingPolicy(true);
-    try {
-      const resp = await apiClient.fetch(`${API_BASE}/admin/tokens/tier-policies`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          policies: policyDraft,
-          actor_email: actorEmail,
-        }),
-      });
-      const res = await resp.json().catch(() => ({}));
-      if (!resp.ok) throw new Error(res?.detail || 'Không thể lưu chính sách.');
-      onShowToast?.('success', 'Đã lưu định mức Token', res?.message || 'Cập nhật thành công.');
-      await loadOverview();
-    } catch (err: any) {
-      onShowToast?.('error', 'Lỗi lưu định mức', err?.detail || err?.message || 'Không thể lưu chính sách.');
-    } finally {
-      setSavingPolicy(false);
-    }
-  };
 
   if (loading && !data) {
     return (
@@ -114,16 +82,29 @@ export const AdminSystemTokenSection: React.FC<AdminSystemTokenSectionProps> = (
             <code className="font-mono text-[11px]">auth.db</code>.
           </p>
         </div>
-        <button
-          type="button"
-          data-testid="admin-tokens-refresh-btn"
-          onClick={loadOverview}
-          disabled={loading}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-50 hover:bg-teal-50 text-slate-700 hover:text-[#008689] border border-slate-200 text-xs font-bold transition-colors shrink-0"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          <span>Cập nhật số liệu</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {onOpenPaymentsTab && (
+            <button
+              type="button"
+              data-testid="admin-tokens-goto-plans-btn"
+              onClick={onOpenPaymentsTab}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-teal-50 hover:bg-teal-100 text-[#008689] border border-teal-200 text-xs font-bold transition-colors cursor-pointer"
+            >
+              <CreditCard className="w-3.5 h-3.5" />
+              <span>Chỉnh token từng gói</span>
+            </button>
+          )}
+          <button
+            type="button"
+            data-testid="admin-tokens-refresh-btn"
+            onClick={loadOverview}
+            disabled={loading}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-50 hover:bg-teal-50 text-slate-700 hover:text-[#008689] border border-slate-200 text-xs font-bold transition-colors shrink-0 cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>Cập nhật số liệu</span>
+          </button>
+        </div>
       </div>
 
       {/* 4 System Token KPIs */}
@@ -214,55 +195,6 @@ export const AdminSystemTokenSection: React.FC<AdminSystemTokenSectionProps> = (
             secondaryValue: d.retrievals || 0,
           }))}
         />
-      </div>
-
-      {/* Tier Default Token Policy Editor */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
-          <div>
-            <h4 className="text-xs font-extrabold uppercase tracking-wide text-slate-800 flex items-center gap-1.5">
-              <Sliders className="w-3.5 h-3.5 text-[#008689]" />
-              Định Mức Token Mặc Định Theo Gói Cước
-            </h4>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              Tự động áp dụng cho tài khoản theo gói đăng ký (trừ các tài khoản được đặt hạn mức riêng).
-            </p>
-          </div>
-          <button
-            type="button"
-            data-testid="admin-tokens-save-policy-btn"
-            disabled={savingPolicy}
-            onClick={handleSaveTierPolicies}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white text-xs font-bold transition-colors shrink-0"
-          >
-            <Save className="w-3.5 h-3.5" />
-            <span>{savingPolicy ? 'Đang lưu...' : 'Lưu định mức gói'}</span>
-          </button>
-        </div>
-
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          {(['FREE', 'PRO_MONTH', 'PRO_YEAR', 'ENTERPRISE'] as const).map((tier) => (
-            <div key={tier} className="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
-              <div className="text-[11px] font-extrabold text-slate-700 mb-1.5 flex items-center justify-between">
-                <span>{tier}</span>
-                <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: TIER_COLORS[tier] }} />
-              </div>
-              <input
-                type="number"
-                min={0}
-                step={50000}
-                value={policyDraft[tier] ?? 0}
-                onChange={(e) =>
-                  setPolicyDraft((prev) => ({
-                    ...prev,
-                    [tier]: Math.max(0, parseInt(e.target.value, 10) || 0),
-                  }))
-                }
-                className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-800 focus:outline-none focus:border-[#008689]"
-              />
-            </div>
-          ))}
-        </div>
       </div>
 
       {/* Per-User System Token Table */}

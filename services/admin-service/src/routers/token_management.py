@@ -78,24 +78,7 @@ def _normalize_tier(raw: Optional[str]) -> str:
     t = (raw or "FREE").strip().upper()
     if t in ("PRO", "STANDARD"):
         return "PRO_MONTH"
-    if t in DEFAULT_TIER_TOKEN_LIMITS:
-        return t
-    return "FREE"
-
-
-def _load_tier_policies(db: Session) -> Dict[str, int]:
-    policies = dict(DEFAULT_TIER_TOKEN_LIMITS)
-    try:
-        row = db.query(AdminConfigDB).filter_by(key="tier_token_limits").first()
-        if row and row.value:
-            parsed = json.loads(row.value)
-            if isinstance(parsed, dict):
-                for k in policies:
-                    if k in parsed and isinstance(parsed[k], (int, float)) and parsed[k] >= 0:
-                        policies[k] = int(parsed[k])
-    except Exception:
-        pass
-    return policies
+    return t or "FREE"
 
 
 def _load_plans_map() -> Dict[str, Dict[str, Any]]:
@@ -105,22 +88,34 @@ def _load_plans_map() -> Dict[str, Dict[str, Any]]:
         return plans_map
     try:
         with p_conn:
-            for r in p_conn.execute(
-                "SELECT code, name, price_vnd, duration_days, max_documents, max_questions_month, max_exams_month FROM plans"
-            ).fetchall():
-                code = _normalize_tier(r["code"])
+            for r in p_conn.execute("SELECT * FROM plans").fetchall():
+                d = dict(r)
+                code = _normalize_tier(d.get("code"))
+                tok = d.get("token_limit")
+                tok_limit = int(tok) if tok is not None and int(tok) >= 0 else DEFAULT_TIER_TOKEN_LIMITS.get(code, 200_000)
                 plans_map[code] = {
                     "code": code,
-                    "name": r["name"],
-                    "priceVnd": int(r["price_vnd"] or 0),
-                    "durationDays": int(r["duration_days"] or 0),
-                    "maxDocuments": int(r["max_documents"] or 0),
-                    "maxQuestionsMonth": int(r["max_questions_month"] or 0),
-                    "maxExamsMonth": int(r["max_exams_month"] or 0),
+                    "name": d.get("name") or TIER_LABELS.get(code, code),
+                    "priceVnd": int(d.get("price_vnd") or 0),
+                    "durationDays": int(d.get("duration_days") or 0),
+                    "maxDocuments": int(d.get("max_documents") or 0),
+                    "maxQuestionsMonth": int(d.get("max_questions_month") or 0),
+                    "maxExamsMonth": int(d.get("max_exams_month") or 0),
+                    "tokenLimit": tok_limit,
                 }
     except Exception:
         pass
     return plans_map
+
+
+def _load_tier_policies(db: Session, plans_map: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, int]:
+    """Liên kết trực tiếp định mức Token từng gói từ bảng plans (payment.db)."""
+    policies = dict(DEFAULT_TIER_TOKEN_LIMITS)
+    pm = plans_map if plans_map is not None else _load_plans_map()
+    for code, meta in pm.items():
+        if "tokenLimit" in meta:
+            policies[code] = int(meta["tokenLimit"])
+    return policies
 
 
 def _load_active_subscriptions_map() -> Dict[str, Dict[str, Any]]:
@@ -430,13 +425,13 @@ def get_system_token_overview(db: Session = Depends(get_db)):
     by_tier_map: Dict[str, Dict[str, Any]] = {
         code: {
             "tierCode": code,
-            "tierName": plans_map.get(code, {}).get("name") or TIER_LABELS[code],
+            "tierName": plans_map.get(code, {}).get("name") or TIER_LABELS.get(code, code),
             "userCount": 0,
             "tokensUsed": 0,
             "totalQuota": 0,
             "tierDefaultLimit": tier_policies[code],
         }
-        for code in DEFAULT_TIER_TOKEN_LIMITS
+        for code in tier_policies
     }
     for r in records:
         bucket = by_tier_map.setdefault(

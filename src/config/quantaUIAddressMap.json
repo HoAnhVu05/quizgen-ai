@@ -7947,12 +7947,28 @@
       "selector": "[data-testid=\"admin-tokens-refresh-btn\"]",
       "file": "src/components/admin/AdminSystemTokenSection.tsx"
     },
-    "admin-tokens-save-policy-btn": {
+    "admin-tokens-goto-plans-btn": {
       "zone": "admin.portal",
-      "label": "Nút lưu định mức Token mặc định theo gói cước",
+      "label": "Nút chuyển sang Gói cước để chỉnh định mức Token theo gói",
       "type": "button",
-      "selector": "[data-testid=\"admin-tokens-save-policy-btn\"]",
+      "selector": "[data-testid=\"admin-tokens-goto-plans-btn\"]",
       "file": "src/components/admin/AdminSystemTokenSection.tsx"
+    },
+    "admin-plan-create-token-limit-input": {
+      "zone": "admin.portal",
+      "label": "Ô nhập hạn mức Token AI khi tạo gói cước mới",
+      "type": "input",
+      "selector": "[data-testid=\"admin-plan-create-token-limit-input\"]",
+      "file": "src/components/admin/AdminPaymentsTab.tsx",
+      "inputMode": "replace"
+    },
+    "admin-plan-edit-token-limit-input": {
+      "zone": "admin.portal",
+      "label": "Ô chỉnh sửa hạn mức Token AI của gói cước",
+      "type": "input",
+      "selector": "[data-testid=\"admin-plan-edit-token-limit-input\"]",
+      "file": "src/components/AdminPortalScreen.tsx",
+      "inputMode": "replace"
     },
     "token-quota-exceeded-modal": {
       "zone": "pricing.modal",
@@ -7982,19 +7998,26 @@
       "selector": "[data-testid=\"token-quota-upgrade-btn\"]",
       "file": "src/components/common/TokenQuotaExceededModal.tsx"
     },
-    "nav-admin-forum-btn": {
+    "nav-admin-community-btn": {
       "zone": "app.sidebar",
-      "label": "Mục thanh bên trái mở phân hệ Quản lý Diễn đàn Admin",
+      "label": "Mục thanh bên trái mở phân hệ Quản lý Diễn đàn và Q-Group",
       "type": "button",
-      "selector": "[data-testid=\"nav-admin-forum-btn\"]",
+      "selector": "[data-testid=\"nav-admin-community-btn\"]",
       "file": "src/components/Sidebar.tsx"
     },
-    "nav-admin-qgroup-btn": {
-      "zone": "app.sidebar",
-      "label": "Mục thanh bên trái mở phân hệ Quản lý Q-Group Admin",
+    "admin-community-tab-forum-btn": {
+      "zone": "admin.portal",
+      "label": "Tab con chuyển sang Quản lý Diễn đàn trong mục Diễn đàn và Q-Group",
       "type": "button",
-      "selector": "[data-testid=\"nav-admin-qgroup-btn\"]",
-      "file": "src/components/Sidebar.tsx"
+      "selector": "[data-testid=\"admin-community-tab-forum-btn\"]",
+      "file": "src/components/admin/AdminCommunityTab.tsx"
+    },
+    "admin-community-tab-qgroup-btn": {
+      "zone": "admin.portal",
+      "label": "Tab con chuyển sang Quản lý Q-Group trong mục Diễn đàn và Q-Group",
+      "type": "button",
+      "selector": "[data-testid=\"admin-community-tab-qgroup-btn\"]",
+      "file": "src/components/admin/AdminCommunityTab.tsx"
     },
     "admin-forum-feature-toggle-btn": {
       "zone": "admin.portal",
