@@ -1,16 +1,19 @@
 # -*- coding: utf-8 -*-
 """
-[SCRUM-210] Quanta Admin Agent — Bộ não AI Toàn quyền & Bàn tay ảo cho Cổng Quản trị.
-- Cô lập 100% khỏi `ai-service` (Quanta Giảng viên), lưu lịch sử riêng trong `admin_copilot_messages` (`admin.db`).
-- Nạp đầy đủ ngữ cảnh thực thể sống trên cả 11 nhóm công việc Admin.
-- Lập kế hoạch chuỗi hành động (`actions[]`) có thứ tự, hỗ trợ tự trỏ Spotlight & thực thi thẳng mọi lệnh Admin.
+[SCRUM-210] Quanta Admin Agent — Thiết kế ReAct Tool-Use & Bàn tay ảo `execute_virtual_hands`
+giống hệt kiến trúc Quanta bên Giảng viên, nhưng cô lập 100% ở `admin-service` (`admin.db`).
+- Native Function Calling (7 Read Tools + execute_virtual_hands) qua Gemini REST API.
+- Chống ảo giác: bắt buộc tra cứu `auth.db`/`payment.db`/`support.db` trước khi phát `virtual_hands`.
 """
 
 import json
 import os
+import re
+import time
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
+import httpx
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 from sqlalchemy import delete, desc, select
@@ -19,22 +22,21 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..models import AdminAuditLogDB, AdminConfigDB, AdminCopilotMessageDB
 from ..shared import (
-    get_ai_connection,
     get_auth_connection,
     get_doc_connection,
     get_exam_connection,
     get_payment_connection,
-    get_rag_connection,
     get_support_connection,
 )
 from .admin_ai_analyst import (
-    _call_gemini_rest,
-    _extract_json_block,
+    GEMINI_MODELS,
+    _load_gemini_api_keys,
     _probe_microservices_concurrent,
 )
 from .system_config import load_system_config
 
 router = APIRouter(prefix="/quanta", tags=["Admin Quanta AI"])
+MAX_AGENT_STEPS = 6
 
 
 class AdminQuantaChatRequest(BaseModel):
@@ -54,233 +56,458 @@ def _read_json_list_safe(path: str) -> List[Dict[str, Any]]:
     return []
 
 
-async def collect_admin_action_context(db: Session) -> Dict[str, Any]:
-    """Thu thập ảnh chụp thực tế toàn bộ thực thể quản trị trên các DB & Microservices."""
-    services_health = await _probe_microservices_concurrent()
+# ─── 7 READ TOOLS (chạy tự động trong ReAct loop) ────────────────────────────
+def _tool_lookup_admin_users(keyword: str = "") -> Dict[str, Any]:
+    kw = (keyword or "").strip().lower()
+    matched = []
+    with get_auth_connection() as conn:
+        rows = conn.execute(
+            "SELECT id, email, full_name, role, status, is_active, plan_tier, department, lock_type, plan_expires_at "
+            "FROM users ORDER BY updated_at DESC"
+        ).fetchall()
+        for r in rows:
+            u = {
+                "id": r["id"],
+                "email": r["email"],
+                "fullName": r["full_name"],
+                "role": (r["role"] or "lecturer").lower(),
+                "status": r["status"] or ("active" if r["is_active"] else "locked"),
+                "lockType": r["lock_type"],
+                "planTier": (r["plan_tier"] or "FREE").upper(),
+                "planExpiresAt": r["plan_expires_at"],
+                "department": r["department"],
+            }
+            if not kw or kw in u["email"].lower() or kw in (u["fullName"] or "").lower() or kw in u["id"].lower():
+                matched.append(u)
+    return {"totalMatched": len(matched), "users": matched[:30]}
 
-    users_list: List[Dict[str, Any]] = []
-    try:
-        with get_auth_connection() as conn:
-            for r in conn.execute(
-                "SELECT id, email, full_name, role, status, is_active, plan_tier, department, lock_type "
-                "FROM users ORDER BY updated_at DESC LIMIT 45"
+
+def _tool_lookup_pending_orders() -> Dict[str, Any]:
+    pending, completed = [], []
+    p_conn = get_payment_connection()
+    if p_conn:
+        with p_conn:
+            for r in p_conn.execute(
+                "SELECT id, order_code, user_email, plan_name, amount_vnd, status, created_at "
+                "FROM orders ORDER BY created_at DESC LIMIT 30"
             ).fetchall():
-                users_list.append({
-                    "id": r["id"],
-                    "email": r["email"],
-                    "fullName": r["full_name"],
-                    "role": (r["role"] or "lecturer").lower(),
-                    "status": r["status"] or ("active" if r["is_active"] else "locked"),
-                    "lockType": r["lock_type"],
-                    "planTier": (r["plan_tier"] or "FREE").upper(),
-                    "department": r["department"],
-                })
-    except Exception:
-        pass
+                d = dict(r)
+                if d["status"] == "PENDING":
+                    pending.append(d)
+                elif d["status"] == "COMPLETED":
+                    completed.append(d)
+    return {"pendingCount": len(pending), "pendingOrders": pending[:15], "recentCompleted": completed[:8]}
 
-    plans_list: List[Dict[str, Any]] = []
-    pending_orders: List[Dict[str, Any]] = []
-    vouchers_list: List[Dict[str, Any]] = []
-    revenue_summary = {"completedOrders": 0, "totalRevenueVnd": 0, "pendingOrdersCount": 0}
-    try:
-        p_conn = get_payment_connection()
-        if p_conn:
-            with p_conn:
-                for pr in p_conn.execute(
-                    "SELECT id, code, name, price_vnd, duration_days, is_active FROM plans ORDER BY price_vnd ASC"
-                ).fetchall():
-                    plans_list.append(dict(pr))
-                for odr in p_conn.execute(
-                    "SELECT id, order_code, user_email, plan_name, amount_vnd, status, created_at "
-                    "FROM orders ORDER BY created_at DESC LIMIT 40"
-                ).fetchall():
-                    d = dict(odr)
-                    if d["status"] == "COMPLETED":
-                        revenue_summary["completedOrders"] += 1
-                        revenue_summary["totalRevenueVnd"] += int(d["amount_vnd"] or 0)
-                    elif d["status"] == "PENDING" and len(pending_orders) < 15:
-                        revenue_summary["pendingOrdersCount"] += 1
-                        pending_orders.append(d)
-                try:
-                    for vr in p_conn.execute(
-                        "SELECT id, code, discount_percent, max_uses, used_count, is_active FROM vouchers ORDER BY created_at DESC LIMIT 20"
-                    ).fetchall():
-                        vouchers_list.append(dict(vr))
-                except Exception:
-                    pass
-    except Exception:
-        pass
 
-    tickets_list: List[Dict[str, Any]] = []
-    try:
-        s_conn = get_support_connection()
-        if s_conn:
-            with s_conn:
-                for sr in s_conn.execute(
-                    "SELECT id, ticket_code, user_email, subject, status, priority, category "
-                    "FROM support_tickets ORDER BY created_at DESC LIMIT 20"
-                ).fetchall():
-                    tickets_list.append(dict(sr))
-    except Exception:
-        pass
+def _tool_lookup_support_tickets(status_filter: str = "") -> Dict[str, Any]:
+    sf = (status_filter or "").strip().upper()
+    tickets = []
+    s_conn = get_support_connection()
+    if s_conn:
+        with s_conn:
+            for r in s_conn.execute(
+                "SELECT id, ticket_code, user_email, subject, status, priority, category, created_at "
+                "FROM support_tickets ORDER BY created_at DESC LIMIT 25"
+            ).fetchall():
+                d = dict(r)
+                if not sf or d["status"] == sf:
+                    tickets.append(d)
+    return {"count": len(tickets), "tickets": tickets[:15]}
 
-    docs_list: List[Dict[str, Any]] = []
-    pipelines_list: List[Dict[str, Any]] = []
-    try:
+
+def _tool_lookup_plans_and_vouchers() -> Dict[str, Any]:
+    plans, vouchers = [], []
+    p_conn = get_payment_connection()
+    if p_conn:
+        with p_conn:
+            for r in p_conn.execute("SELECT id, code, name, price_vnd, duration_days, is_active FROM plans ORDER BY price_vnd ASC").fetchall():
+                plans.append(dict(r))
+            try:
+                for vr in p_conn.execute("SELECT id, code, discount_percent, max_uses, used_count, is_active FROM vouchers ORDER BY created_at DESC").fetchall():
+                    vouchers.append(dict(vr))
+            except Exception:
+                pass
+    return {"plans": plans, "vouchers": vouchers}
+
+
+def _tool_lookup_moderation_items(kind: str = "all") -> Dict[str, Any]:
+    doc_data = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "document-service", "data"))
+    out: Dict[str, Any] = {}
+    if kind in ("all", "forum"):
+        out["forumPosts"] = [
+            {"id": p.get("id"), "title": p.get("title"), "author": p.get("authorEmail"), "isPinned": bool(p.get("isPinned")), "isHidden": bool(p.get("isHidden"))}
+            for p in _read_json_list_safe(os.path.join(doc_data, "forum_posts.json"))[:15]
+        ]
+    if kind in ("all", "qgroups"):
+        out["qgroups"] = [
+            {"id": g.get("id"), "name": g.get("name"), "isLocked": bool(g.get("isLocked")), "members": len(g.get("members") or [])}
+            for g in _read_json_list_safe(os.path.join(doc_data, "qgroups.json"))[:15]
+        ]
+    if kind in ("all", "documents"):
+        docs = []
         d_conn = get_doc_connection()
         if d_conn:
             with d_conn:
-                for dr in d_conn.execute(
-                    "SELECT id, name, status, is_approved, total_pages FROM documents ORDER BY created_at DESC LIMIT 20"
-                ).fetchall():
-                    item = dict(dr)
-                    docs_list.append(item)
-                    if str(item.get("status") or "").lower() in ("processing", "indexing", "error", "stalled", "failed"):
-                        pipelines_list.append(item)
-    except Exception:
-        pass
+                for dr in d_conn.execute("SELECT id, name, status, is_approved, total_pages FROM documents ORDER BY created_at DESC LIMIT 15").fetchall():
+                    docs.append(dict(dr))
+        out["documents"] = docs
+    return out
 
-    doc_data_dir = os.path.abspath(
-        os.path.join(os.path.dirname(__file__), "..", "..", "..", "document-service", "data")
-    )
-    forum_posts = [
-        {"id": p.get("id"), "title": p.get("title"), "author": p.get("authorEmail"), "isPinned": bool(p.get("isPinned")), "isHidden": bool(p.get("isHidden"))}
-        for p in _read_json_list_safe(os.path.join(doc_data_dir, "forum_posts.json"))[:15]
-    ]
-    qgroups = [
-        {"id": g.get("id"), "name": g.get("name"), "isLocked": bool(g.get("isLocked")), "members": len(g.get("members") or [])}
-        for g in _read_json_list_safe(os.path.join(doc_data_dir, "qgroups.json"))[:15]
-    ]
 
-    exams_list: List[Dict[str, Any]] = []
-    try:
-        e_conn = get_exam_connection()
-        if e_conn:
-            with e_conn:
-                for er in e_conn.execute(
-                    "SELECT id, title, subject, total_questions FROM exams ORDER BY created_at DESC LIMIT 15"
-                ).fetchall():
-                    exams_list.append(dict(er))
-    except Exception:
-        pass
+def _tool_lookup_pipelines_and_exams() -> Dict[str, Any]:
+    pipelines, exams = [], []
+    d_conn = get_doc_connection()
+    if d_conn:
+        with d_conn:
+            for dr in d_conn.execute("SELECT id, name, status, total_pages FROM documents ORDER BY created_at DESC LIMIT 15").fetchall():
+                d = dict(dr)
+                if str(d.get("status") or "").lower() in ("processing", "indexing", "error", "stalled", "failed"):
+                    pipelines.append(d)
+    e_conn = get_exam_connection()
+    if e_conn:
+        with e_conn:
+            for er in e_conn.execute("SELECT id, title, subject, total_questions FROM exams ORDER BY created_at DESC LIMIT 12").fetchall():
+                exams.append(dict(er))
+    return {"pipelines": pipelines, "exams": exams}
 
-    recent_audits = [
-        {"id": lg.id, "action": lg.action, "actor": lg.actor_email, "severity": lg.severity, "detail": (lg.detail or "")[:100]}
-        for lg in db.execute(select(AdminAuditLogDB).order_by(desc(AdminAuditLogDB.timestamp)).limit(8)).scalars().all()
-    ]
 
+async def _tool_get_system_config_and_services(db: Session) -> Dict[str, Any]:
+    services = await _probe_microservices_concurrent()
     theme_row = db.execute(select(AdminConfigDB).filter_by(key="system_theme")).scalar_one_or_none()
-    sys_cfg = load_system_config(db)
-
+    audits = [
+        {"id": lg.id, "action": lg.action, "actor": lg.actor_email, "severity": lg.severity}
+        for lg in db.execute(select(AdminAuditLogDB).order_by(desc(AdminAuditLogDB.timestamp)).limit(6)).scalars().all()
+    ]
     return {
-        "systemConfig": sys_cfg,
+        "systemConfig": load_system_config(db),
         "currentTheme": theme_row.value if theme_row else "default",
-        "servicesHealth": services_health,
-        "users": users_list,
-        "revenueSummary": revenue_summary,
-        "pendingOrders": pending_orders,
-        "plans": plans_list,
-        "vouchers": vouchers_list,
-        "tickets": tickets_list,
-        "moderation": {"forumPosts": forum_posts, "qgroups": qgroups, "documents": docs_list[:15]},
-        "pipelines": pipelines_list,
-        "examsSample": exams_list,
-        "recentAudits": recent_audits,
+        "servicesHealth": services,
+        "recentAudits": audits,
     }
 
 
-ADMIN_ACTION_CATALOG = """
-DANH MỤC 11 NHÓM CÔNG VIỆC ADMIN (`actions[]` — `autoExecute: true` để tự trỏ & thực thi thẳng khi Admin ra lệnh):
+def _build_admin_tool_declarations() -> List[Dict[str, Any]]:
+    return [
+        {
+            "name": "lookup_admin_users",
+            "description": "Tra cứu danh sách tài khoản thực tế trong auth.db (lọc theo tên, email hoặc để trống để lấy toàn bộ).",
+            "parameters": {"type": "OBJECT", "properties": {"keyword": {"type": "STRING", "description": "Từ khóa tên/email cần tìm"}}},
+        },
+        {
+            "name": "lookup_pending_orders",
+            "description": "Tra cứu đơn hàng nâng cấp VietQR đang PENDING hoặc mới hoàn tất trong payment.db.",
+            "parameters": {"type": "OBJECT", "properties": {}},
+        },
+        {
+            "name": "lookup_support_tickets",
+            "description": "Tra cứu phiếu hỗ trợ kỹ thuật (OPEN, IN_PROGRESS, RESOLVED) trong support.db.",
+            "parameters": {"type": "OBJECT", "properties": {"status": {"type": "STRING", "description": "Lọc trạng thái hoặc để trống"}}},
+        },
+        {
+            "name": "lookup_plans_and_vouchers",
+            "description": "Lấy danh sách gói cước (plans) và mã giảm giá (vouchers) hiện có.",
+            "parameters": {"type": "OBJECT", "properties": {}},
+        },
+        {
+            "name": "lookup_moderation_items",
+            "description": "Lấy danh sách bài viết Diễn đàn, nhóm Q-Group và giáo trình để kiểm duyệt.",
+            "parameters": {"type": "OBJECT", "properties": {"kind": {"type": "STRING", "description": "all | forum | qgroups | documents"}}},
+        },
+        {
+            "name": "lookup_pipelines_and_exams",
+            "description": "Lấy danh sách tiến trình pipeline đang chạy/lỗi và đề thi trong exam.db.",
+            "parameters": {"type": "OBJECT", "properties": {}},
+        },
+        {
+            "name": "get_system_config_and_services",
+            "description": "Đọc cấu hình vận hành system_config, giao diện hiện tại và trạng thái/độ trễ 9 microservices (8000–8008).",
+            "parameters": {"type": "OBJECT", "properties": {}},
+        },
+        {
+            "name": "execute_virtual_hands",
+            "description": (
+                "Kích hoạt Bàn tay ảo Quanta Admin tự trỏ Spotlight & thực thi thao tác trên giao diện Admin. "
+                "Dùng cho MỌI hành động Admin: cấp gói (grant_plan), khóa/mở/xóa/tạo/reset user, đổi quyền RBAC, "
+                "điều chỉnh Token AI, duyệt/từ chối đơn VietQR, tạo/sửa/xóa gói & voucher, xử lý ticket, kiểm duyệt Diễn đàn/Q-Group/Tài liệu, "
+                "bật/tắt cấu hình/giờ cao điểm/phân hệ, dọn cache, ping 9 services, retry/cancel pipeline, xuất/xóa audit, đổi theme, điều hướng & trỏ nút."
+            ),
+            "parameters": {
+                "type": "OBJECT",
+                "properties": {
+                    "targetTab": {
+                        "type": "STRING",
+                        "description": "overview | users | payments | exams | support | audit | rbac | tokens | services | themes | pipeline_monitor | library",
+                    },
+                    "intentSummary": {"type": "STRING", "description": "Mô tả ngắn thao tác hiển thị trên Thẻ Song Hành"},
+                    "actionType": {
+                        "type": "STRING",
+                        "description": (
+                            "grant_plan | lock_user | unlock_user | delete_user | create_user | reset_password | revoke_session | inspect_user | "
+                            "change_user_role | update_rbac_matrix | update_user_permissions | adjust_user_tokens | update_tier_tokens | "
+                            "approve_order | reject_order | create_plan | update_plan | delete_plan | create_voucher | delete_voucher | "
+                            "resolve_ticket | moderate_forum | moderate_qgroup | moderate_document | update_config | toggle_feature | "
+                            "clear_cache | ping_services | retry_pipeline | cancel_pipeline | export_audit_logs | clear_audit_logs | "
+                            "activate_theme | update_2fa_pin | navigate | click | type | export_excel"
+                        ),
+                    },
+                    "targetName": {"type": "STRING", "description": "Email/ID tài khoản, mã đơn, mã ticket, ID nút `[data-testid='...']` hoặc tên vùng"},
+                    "payloadJson": {
+                        "type": "STRING",
+                        "description": (
+                            "Chuỗi JSON tham số chi tiết, ví dụ: "
+                            '{"userEmail":"...","planTier":"PRO_MONTH","durationDays":30} '
+                            'hoặc {"lockType":"temporary","durationMinutes":60,"reason":"..."} '
+                            'hoặc {"peak_hour_mode":true} hoặc {"feature":"forum_enabled","enabled":false}'
+                        ),
+                    },
+                },
+                "required": ["targetTab", "intentSummary", "actionType"],
+            },
+        },
+    ]
 
-1. ĐIỀU HƯỚNG & TRỎ SPOTLIGHT GIAO DIỆN:
-   - `admin_navigate_tab`: payload={"tab": "overview|pipeline_monitor|users|tokens|library|services|audit|exams|rbac|payments|themes|support|secret_command", "pointToSelector": "Chuỗi data-testid hoặc text cần trỏ (tùy chọn)"}
-   - `admin_point_element`: payload={"targetTab": "tab cần mở trước (nếu có)", "selector": "CSS selector / [data-testid='...'] / text hiển thị", "label": "Mô tả phần đang trỏ", "click": false, "inputValue": "giá trị gõ vào nếu cần"}
-   - `admin_export_excel`: payload={} (Xuất báo cáo điều hành Admin ra file Excel tại tab Tổng quan)
 
-2. VẬN HÀNH HỆ THỐNG & PHÂN HỆ (`overview`):
-   - `admin_update_config`: payload={"registration_open": bool, "peak_hour_mode": bool, "default_ai_model": "gemini-2.5-flash|gemini-2.5-pro|gemini-1.5-pro", "max_upload_mb": 25|50|100}
-   - `admin_toggle_feature`: payload={"feature": "forum_enabled|qgroup_enabled|payments_enabled|ai_copilot_enabled|qti_export_enabled", "enabled": true|false}
-   - `admin_clear_cache`: payload={}
+def _validate_and_enrich_virtual_hand(
+    action_type: str, target_name: str, payload: Dict[str, Any]
+) -> Tuple[Optional[str], Dict[str, Any], str]:
+    """Chống ảo giác: xác thực & điền đủ ID/email thật từ DB trước khi gửi virtual_hands ra Frontend."""
+    enriched = dict(payload or {})
+    resolved_target = (target_name or "").strip()
 
-3. QUẢN LÝ NGƯỜI DÙNG (`users`):
-   - `admin_inspect_user`: payload={"userIdOrEmail": "id hoặc email"} (Mở Hồ sơ 360° người dùng)
-   - `admin_create_user`: payload={"email": "...", "fullName": "...", "role": "lecturer|head_of_department|admin", "department": "...", "password": "..."}
-   - `admin_lock_user`: payload={"userIdOrEmail": "...", "lockType": "temporary|permanent", "durationMinutes": 60, "reason": "..."}
-   - `admin_unlock_user`: payload={"userIdOrEmail": "..."}
-   - `admin_bulk_lock_unlock`: payload={"action": "lock|unlock", "emails": ["..."], "lockType": "temporary|permanent", "durationMinutes": 60, "reason": "..."}
-   - `admin_reset_password`: payload={"userIdOrEmail": "...", "newPassword": "mật khẩu mới (hoặc bỏ trống mặc định)"}
-   - `admin_revoke_session`: payload={"userIdOrEmail": "...", "tokenId": "id phiên hoặc 'all'"}
-   - `admin_delete_user`: payload={"userIdOrEmail": "..."} (Thực thi thẳng khi Admin nêu rõ)
+    user_actions = {
+        "grant_plan", "lock_user", "unlock_user", "delete_user", "reset_password",
+        "revoke_session", "inspect_user", "change_user_role", "update_user_permissions",
+    }
+    if action_type in user_actions:
+        hint = str(enriched.get("userEmail") or enriched.get("userIdOrEmail") or resolved_target).strip()
+        if not hint:
+            return "Thiếu email hoặc tên tài khoản mục tiêu. Hãy gọi lookup_admin_users và hỏi lại Admin.", enriched, resolved_target
+        res = _tool_lookup_admin_users(hint)
+        users = res["users"]
+        if not users:
+            return (
+                f"KHÔNG tìm thấy tài khoản nào khớp '{hint}' trong auth.db. "
+                "Tuyệt đối không giả vờ đã thực thi; hãy báo đúng không tìm thấy tài khoản và liệt kê các email có sẵn từ lookup_admin_users.",
+                enriched,
+                resolved_target,
+            )
+        exact = next((u for u in users if u["email"].lower() == hint.lower() or u["id"].lower() == hint.lower()), users[0])
+        enriched["userId"] = exact["id"]
+        enriched["userEmail"] = exact["email"]
+        enriched["userIdOrEmail"] = exact["email"]
+        enriched["userFullName"] = exact["fullName"]
+        resolved_target = exact["email"]
 
-4. PHÂN QUYỀN RBAC & HẠN MỨC CÁ NHÂN (`rbac` / `users`):
-   - `admin_change_user_role`: payload={"userIdOrEmail": "...", "role": "lecturer|head_of_department|admin"}
-   - `admin_update_rbac_matrix`: payload={"role": "lecturer|head_of_department", "permissionKey": "...", "enabled": true|false}
-   - `admin_update_user_permissions`: payload={"userIdOrEmail": "...", "customPermissions": {"key": true|false}, "quotaExams": null|int, "quotaStorageMb": null|int}
+        if action_type == "grant_plan":
+            raw_tier = str(enriched.get("planTier") or "PRO_MONTH").upper()
+            if raw_tier in ("PRO", "STANDARD", "PRO_MONTH"):
+                enriched["planTier"] = "PRO_MONTH"
+            elif raw_tier in ("PRO_YEAR", "YEAR"):
+                enriched["planTier"] = "PRO_YEAR"
+            elif raw_tier == "ENTERPRISE":
+                enriched["planTier"] = "ENTERPRISE"
+            else:
+                enriched["planTier"] = "FREE"
+            enriched["durationDays"] = int(enriched.get("durationDays") or (365 if enriched["planTier"] == "PRO_YEAR" else 30))
 
-5. QUẢN TRỊ AI TOKEN (`tokens`):
-   - `admin_adjust_user_tokens`: payload={"userIdOrEmail": "...", "action": "topup|deduct|set_limit|reset_usage", "amount": 50000, "note": "..."}
-   - `admin_update_tier_tokens`: payload={"tier": "FREE|PRO_MONTH|PRO_YEAR|ENTERPRISE", "monthlyTokenLimit": 3000000}
+    return None, enriched, resolved_target
 
-6. GÓI CƯỚC, VIETQR, VOUCHER & THUẾ (`payments`):
-   - `admin_approve_order`: payload={"orderIdOrCode": "id | order_code | email | latest"} (Duyệt đơn VietQR ngay)
-   - `admin_reject_order`: payload={"orderIdOrCode": "...", "reason": "..."}
-   - `admin_grant_plan`: payload={"userIdOrEmail": "...", "planTier": "FREE|PRO_MONTH|PRO_YEAR|ENTERPRISE", "durationDays": 30}
-   - `admin_create_plan`: payload={"code": "VIP_PLUS", "name": "...", "priceVnd": 199000, "durationDays": 30, "maxDocuments": 50, "maxQuestionsMonth": 2000}
-   - `admin_update_plan`: payload={"planIdOrCode": "...", "priceVnd": ..., "name": "...", "isActive": true|false}
-   - `admin_delete_plan`: payload={"planIdOrCode": "..."}
-   - `admin_create_voucher`: payload={"code": "GIAM20", "discountPercent": 20, "maxUses": 50, "description": "..."}
-   - `admin_delete_voucher`: payload={"voucherIdOrCode": "..."}
 
-7. ĐỀ THI & KIỂM DUYỆT NỘI DUNG (`exams` / `library`):
-   - `admin_inspect_exam`: payload={"examIdOrTitle": "id hoặc tiêu đề đề thi"}
-   - `admin_moderate_forum`: payload={"postIdOrTitle": "...", "action": "pin|unpin|hide|unhide|delete", "reason": "..."}
-   - `admin_moderate_qgroup`: payload={"groupIdOrName": "...", "action": "lock|unlock|delete"}
-   - `admin_moderate_document`: payload={"docIdOrName": "...", "action": "approve|unapprove|delete"}
+async def _run_admin_react_agent(
+    clean_msg: str, active_tab: str, history_msgs: List[AdminCopilotMessageDB], db: Session
+) -> Tuple[str, List[Dict[str, Any]], List[str], Optional[str], str, float]:
+    keys = _load_gemini_api_keys()
+    if not keys:
+        return "", [], [], None, "fallback", 0.0
 
-8. HỖ TRỢ KỸ THUẬT HELPDESK (`support`):
-   - `admin_resolve_ticket`: payload={"ticketIdOrCode": "id | ticket_code | latest", "status": "OPEN|IN_PROGRESS|WAITING_USER|RESOLVED|CLOSED", "replyMessage": "..."}
+    system_text = (
+        "Bạn là **Quanta Admin AI** — Trợ lý Toàn quyền & Bàn tay ảo chuyên trách **Cổng Quản Trị (Admin Portal)** của QuizGen AI.\n"
+        "NGUYÊN TẮC CỐT LÕI:\n"
+        "1. Chỉ phục vụ nghiệp vụ Admin (cô lập hoàn toàn khỏi trợ lý giảng viên). Xưng 'Quanta' hoặc 'em', gọi người dùng là 'Admin' hoặc 'anh/chị'.\n"
+        "2. Trước khi thao tác hoặc trả lời số liệu về user, đơn VietQR, ticket, gói cước, dịch vụ, BẮT BUỘC gọi Read Tool (`lookup_admin_users`, `lookup_pending_orders`, `lookup_support_tickets`, `get_system_config_and_services`,...) để lấy dữ liệu thật.\n"
+        "3. Khi Admin ra lệnh thao tác (kể cả xóa user, xóa audit, xóa bài/nhóm/sách, duyệt đơn VietQR, cấp gói, khóa/mở khóa, bật/tắt cấu hình, trỏ nút...), GỌI NGAY tool `execute_virtual_hands(...)` để kích hoạt Bàn tay ảo trỏ & thao tác trên màn hình thật.\n"
+        "4. CHỐNG ẢO GIÁC TUYỆT ĐỐI: Nếu Read Tool hoặc `execute_virtual_hands` báo KHÔNG tìm thấy user/đơn/ticket (vd user không tồn tại), PHẢI nói thật là không tìm thấy và nêu danh sách tài khoản thực có sẵn — CẤM nói đã cấp/đã làm xong khi tool báo lỗi.\n"
+        "5. Trả lời bằng tiếng Việt Markdown gọn, rõ ý. Nếu Admin chỉ định 1 tab mục tiêu (vd 'cấp gói' ở tab `users`), KHÔNG gọi thêm lệnh chuyển sang tab khác làm mất màn hình thao tác.\n"
+        f"Tab Admin đang mở: {active_tab}."
+    )
 
-9. DỊCH VỤ MICROSERVICES & TIẾN TRÌNH PIPELINE NOC (`services` / `pipeline_monitor`):
-   - `admin_ping_services`: payload={"openModal": true}
-   - `admin_retry_pipeline`: payload={"documentId": "..."}
-   - `admin_cancel_pipeline`: payload={"documentId": "..."}
+    contents: List[Dict[str, Any]] = []
+    for hm in history_msgs[-8:]:
+        contents.append({"role": "user" if hm.role == "user" else "model", "parts": [{"text": hm.content[:800]}]})
+    contents.append({"role": "user", "parts": [{"text": clean_msg}]})
 
-10. NHẬT KÝ AN NINH & KIỂM TOÁN (`audit`):
-   - `admin_export_audit_logs`: payload={}
-   - `admin_clear_audit_logs`: payload={} (Thực thi thẳng khi Admin nêu rõ)
+    tools_payload = [{"functionDeclarations": _build_admin_tool_declarations()}]
+    collected_actions: List[Dict[str, Any]] = []
+    t0 = time.perf_counter()
+    used_model = ""
 
-11. GIAO DIỆN LỄ HỘI & BẢO MẬT 2FA (`themes` / `secret_command`):
-   - `admin_activate_theme`: payload={"themeId": "default|tet|summer|autumn|winter|victory_30_4|national_day_2_9"}
-   - `admin_update_2fa_pin`: payload={"currentPin": "...", "newPin": "..."}
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        for _step in range(MAX_AGENT_STEPS):
+            step_resp: Optional[Dict[str, Any]] = None
+            req_body = {
+                "systemInstruction": {"parts": [{"text": system_text}]},
+                "contents": contents,
+                "tools": tools_payload,
+                "generationConfig": {"temperature": 0.2, "maxOutputTokens": 1800},
+            }
 
-MỘT SỐ `data-testid` VÀ NHÃN CHUẨN ĐỂ TRỎ (`selector`):
-- Bộ lọc & xuất: `[data-testid='admin-filter-export-excel-btn']`, `[data-testid='admin-filter-refresh-btn']`, `[data-testid='admin-filter-dept-select']`
-- Vận hành (`overview`): `[data-testid='admin-overview-reg-toggle-btn']`, `[data-testid='admin-overview-ai-model-select']`, `[data-testid='admin-overview-peak-mode-btn']`, `[data-testid='admin-overview-clear-cache-btn']`, `[data-testid='admin-overview-pipeline-btn']`, `[data-testid='admin-overview-flag-forum_enabled-btn']`, `[data-testid='admin-overview-flag-qgroup_enabled-btn']`, `[data-testid='admin-overview-flag-payments_enabled-btn']`, `[data-testid='admin-overview-flag-ai_copilot_enabled-btn']`, `[data-testid='admin-overview-flag-qti_export_enabled-btn']`
-- Dòng thực thể có định danh DOM: `[data-user-email='...']`, `[data-order-code='...']`, `[data-ticket-code='...']`, `[data-plan-code='...']`, `[data-service-port='8004']`
-"""
+            for model in GEMINI_MODELS:
+                for key in keys[:3]:
+                    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
+                    try:
+                        r = await client.post(url, json=req_body)
+                        if r.status_code == 200:
+                            step_resp = r.json()
+                            used_model = model
+                            break
+                        if r.status_code in (400, 404):
+                            break
+                    except Exception:
+                        continue
+                if step_resp:
+                    break
+
+            if not step_resp:
+                return "", collected_actions, [], None, "fallback", round((time.perf_counter() - t0) * 1000, 1)
+
+            candidates = step_resp.get("candidates") or []
+            if not candidates:
+                break
+            model_content = candidates[0].get("content") or {}
+            parts = model_content.get("parts") or []
+            fn_calls = [p["functionCall"] for p in parts if isinstance(p, dict) and p.get("functionCall")]
+
+            if not fn_calls:
+                reply_txt = "".join(str(p.get("text") or "") for p in parts if isinstance(p, dict)).strip()
+                rec_tab = collected_actions[-1]["data"]["targetScreen"] if collected_actions else None
+                return reply_txt, collected_actions, [], rec_tab, used_model, round((time.perf_counter() - t0) * 1000, 1)
+
+            contents.append({"role": "model", "parts": parts})
+            fn_resp_parts: List[Dict[str, Any]] = []
+
+            for fc in fn_calls:
+                fname = fc.get("name", "")
+                fargs = fc.get("args") or {}
+                tool_out: Dict[str, Any] = {}
+
+                if fname == "lookup_admin_users":
+                    tool_out = _tool_lookup_admin_users(str(fargs.get("keyword") or ""))
+                elif fname == "lookup_pending_orders":
+                    tool_out = _tool_lookup_pending_orders()
+                elif fname == "lookup_support_tickets":
+                    tool_out = _tool_lookup_support_tickets(str(fargs.get("status") or ""))
+                elif fname == "lookup_plans_and_vouchers":
+                    tool_out = _tool_lookup_plans_and_vouchers()
+                elif fname == "lookup_moderation_items":
+                    tool_out = _tool_lookup_moderation_items(str(fargs.get("kind") or "all"))
+                elif fname == "lookup_pipelines_and_exams":
+                    tool_out = _tool_lookup_pipelines_and_exams()
+                elif fname == "get_system_config_and_services":
+                    tool_out = await _tool_get_system_config_and_services(db)
+                elif fname == "execute_virtual_hands":
+                    target_tab = str(fargs.get("targetTab") or active_tab or "overview")
+                    intent_summary = str(fargs.get("intentSummary") or "Quanta đang thao tác Admin...")
+                    action_type = str(fargs.get("actionType") or "navigate")
+                    target_name = str(fargs.get("targetName") or "")
+                    raw_pj = fargs.get("payloadJson")
+                    parsed_payload: Dict[str, Any] = {}
+                    if isinstance(raw_pj, dict):
+                        parsed_payload = raw_pj
+                    elif isinstance(raw_pj, str) and raw_pj.strip():
+                        try:
+                            parsed_payload = json.loads(raw_pj)
+                        except Exception:
+                            parsed_payload = {}
+
+                    err_msg, enriched_payload, resolved_target = _validate_and_enrich_virtual_hand(
+                        action_type, target_name, parsed_payload
+                    )
+                    if err_msg:
+                        tool_out = {"status": "error", "error": err_msg}
+                    else:
+                        act_obj = {
+                            "type": "virtual_hands",
+                            "data": {
+                                "targetScreen": target_tab,
+                                "intentSummary": intent_summary,
+                                "actionType": action_type,
+                                "targetName": resolved_target,
+                                "payload": enriched_payload,
+                            },
+                        }
+                        collected_actions.append(act_obj)
+                        tool_out = {"status": "virtual_hands_dispatched", "targetScreen": target_tab, "targetName": resolved_target, "intentSummary": intent_summary}
+                else:
+                    tool_out = {"error": f"Unknown tool {fname}"}
+
+                fn_resp_parts.append({"functionResponse": {"name": fname, "response": tool_out}})
+
+            contents.append({"role": "user", "parts": fn_resp_parts})
+
+    return "", collected_actions, [], None, used_model or "fallback", round((time.perf_counter() - t0) * 1000, 1)
+
+
+def _deterministic_virtual_hands_fallback(msg: str) -> Optional[Tuple[str, List[Dict[str, Any]], List[str], Optional[str]]]:
+    """Dự phòng phát cùng cấu trúc `virtual_hands` khi Gemini API gián đoạn."""
+    low = msg.lower()
+    if "cấp gói" in low or "nâng cấp" in low:
+        tier = "PRO_YEAR" if ("1 năm" in low or "năm" in low or "pro_year" in low) else ("ENTERPRISE" if "enterprise" in low else ("FREE" if "free" in low else "PRO_MONTH"))
+        days = 365 if tier == "PRO_YEAR" else 30
+        m_days = re.search(r"(\d+)\s*(?:ngày|tháng|năm)", low)
+        if m_days:
+            n = int(m_days.group(1))
+            u = m_days.group(0)
+            days = n * 365 if "năm" in u else (n * 30 if "tháng" in u else n)
+        m_tgt = re.search(r"(?:cho|tài khoản|user)\s+([^\s,;]+)", low)
+        hint = m_tgt.group(1).strip() if m_tgt else ""
+        users = _tool_lookup_admin_users(hint)["users"] if hint else []
+        if not users:
+            all_emails = ", ".join(x["email"] for x in _tool_lookup_admin_users("")["users"][:6])
+            return (
+                f"Không tìm thấy tài khoản nào khớp **`{hint}`** trong hệ thống. Các tài khoản hiện có: {all_emails}.",
+                [],
+                ["Mở Người dùng & Phân quyền"],
+                "users",
+            )
+        exact = users[0]
+        return (
+            f"Quanta đang mở tab **Người dùng**, trỏ vào tài khoản **{exact['email']}** và cấp gói **{tier} ({days} ngày)**.",
+            [{"type": "virtual_hands", "data": {"targetScreen": "users", "intentSummary": f"Cấp gói {tier} cho {exact['email']}", "actionType": "grant_plan", "targetName": exact["email"], "payload": {"userId": exact["id"], "userEmail": exact["email"], "planTier": tier, "durationDays": days}}}],
+            ["Mở Gói cước & Doanh thu"],
+            "users",
+        )
+    if any(k in low for k in ("dịch vụ", "9 cổng", "8000", "health", "ping")):
+        return (
+            "Quanta đang kiểm tra trực tiếp **9 Microservices (`8000`–`8008`)**.",
+            [{"type": "virtual_hands", "data": {"targetScreen": "services", "intentSummary": "Kiểm tra sức khỏe 9 Microservices", "actionType": "ping_services", "targetName": "services", "payload": {"openModal": True}}}],
+            ["Trỏ tới cài đặt giờ cao điểm", "Dọn dẹp bộ nhớ đệm Cache"],
+            "services",
+        )
+    if "cache" in low or "bộ nhớ đệm" in low or "dọn đệm" in low:
+        return (
+            "Quanta đang dọn dẹp và làm mới **Bộ nhớ đệm Cache**.",
+            [{"type": "virtual_hands", "data": {"targetScreen": "overview", "intentSummary": "Dọn dẹp bộ nhớ đệm Cache", "actionType": "clear_cache", "targetName": "[data-testid='admin-overview-clear-cache-btn']", "payload": {}}}],
+            ["Kiểm tra 9 dịch vụ"],
+            "overview",
+        )
+    if "giờ cao điểm" in low:
+        enable = "tắt" not in low and "hủy" not in low
+        return (
+            f"Quanta đang trỏ vào nút **Chế độ giờ cao điểm**.",
+            [{"type": "virtual_hands", "data": {"targetScreen": "overview", "intentSummary": f"{'Bật' if enable else 'Tắt'} chế độ giờ cao điểm", "actionType": "update_config", "targetName": "[data-testid='admin-overview-peak-mode-btn']", "payload": {"peak_hour_mode": enable}}}],
+            ["Dọn dẹp bộ nhớ đệm"],
+            "overview",
+        )
+    return None
 
 
 @router.get("/history")
-def get_admin_quanta_history(
-    admin_email: str = Query("quizgen.ai.team@gmail.com"),
-    limit: int = Query(80),
-    db: Session = Depends(get_db),
-):
-    rows = (
-        db.execute(
-            select(AdminCopilotMessageDB)
-            .filter(AdminCopilotMessageDB.admin_email == admin_email.strip().lower())
-            .order_by(desc(AdminCopilotMessageDB.created_at))
-            .limit(max(1, min(150, limit)))
-        )
-        .scalars()
-        .all()
-    )
+def get_admin_quanta_history(admin_email: str = Query("quizgen.ai.team@gmail.com"), limit: int = Query(80), db: Session = Depends(get_db)):
+    rows = db.execute(select(AdminCopilotMessageDB).filter(AdminCopilotMessageDB.admin_email == admin_email.strip().lower()).order_by(desc(AdminCopilotMessageDB.created_at)).limit(max(1, min(150, limit)))).scalars().all()
     rows.reverse()
     messages = []
     for r in rows:
-        actions = []
-        follow_ups = []
+        actions, follow_ups = [], []
         try:
             if r.actions_json:
                 actions = json.loads(r.actions_json)
@@ -292,213 +519,49 @@ def get_admin_quanta_history(
         except Exception:
             pass
         messages.append({
-            "id": r.id,
-            "role": r.role,
-            "content": r.content,
-            "actions": actions,
-            "followUps": follow_ups,
-            "recommendedTab": r.recommended_tab,
-            "model": r.model,
-            "latencyMs": r.latency_ms,
+            "id": r.id, "role": r.role, "content": r.content, "actions": actions,
+            "suggestedActions": follow_ups, "recommendedTab": r.recommended_tab,
+            "model": r.model, "latencyMs": r.latency_ms,
             "timestamp": r.created_at.strftime("%H:%M") if r.created_at else "",
         })
     return {"status": "success", "messages": messages}
 
 
 @router.delete("/history")
-def clear_admin_quanta_history(
-    admin_email: str = Query("quizgen.ai.team@gmail.com"),
-    db: Session = Depends(get_db),
-):
-    db.execute(
-        delete(AdminCopilotMessageDB).where(
-            AdminCopilotMessageDB.admin_email == admin_email.strip().lower()
-        )
-    )
+def clear_admin_quanta_history(admin_email: str = Query("quizgen.ai.team@gmail.com"), db: Session = Depends(get_db)):
+    db.execute(delete(AdminCopilotMessageDB).where(AdminCopilotMessageDB.admin_email == admin_email.strip().lower()))
     db.commit()
-    return {"status": "success", "message": "Đã xóa sạch lịch sử hội thoại Quanta Admin."}
-
-
-def _deterministic_admin_intent_fallback(msg: str, snap: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    """Router dự phòng thông minh khi Gemini API bị gián đoạn, giúp lệnh phổ biến vẫn trỏ & chạy chuẩn."""
-    import re
-    low = msg.lower()
-    if "cấp gói" in low or "nâng cấp" in low:
-        tier = "PRO_MONTH"
-        if "enterprise" in low:
-            tier = "ENTERPRISE"
-        elif "1 năm" in low or "năm" in low or "pro_year" in low:
-            tier = "PRO_YEAR"
-        elif "free" in low or "miễn phí" in low:
-            tier = "FREE"
-        m_days = re.search(r"(\d+)\s*(?:ngày|tháng|năm)", low)
-        days = 30
-        if m_days:
-            num = int(m_days.group(1))
-            unit = m_days.group(0)
-            days = num * 365 if "năm" in unit else (num * 30 if "tháng" in unit else num)
-        m_target = re.search(r"(?:cho|tài khoản|user)\s+([^\s,;]+)", low)
-        target_hint = m_target.group(1).strip() if m_target else ""
-        matched_user = None
-        if target_hint:
-            for u in snap.get("users") or []:
-                if target_hint in str(u.get("email", "")).lower() or target_hint in str(u.get("fullName", "")).lower() or target_hint == str(u.get("id", "")).lower():
-                    matched_user = u
-                    break
-        if matched_user:
-            return {
-                "answer": f"Quanta đang thực hiện cấp gói **{tier}** (**{days} ngày**) cho tài khoản **{matched_user['email']}**.",
-                "actions": [{"type": "admin_grant_plan", "label": f"Cấp gói {tier} cho {matched_user['email']}", "payload": {"userIdOrEmail": matched_user["email"], "planTier": tier, "durationDays": days}, "autoExecute": True}],
-                "followUps": ["Mở danh sách Người dùng", "Mở Gói cước & Doanh thu"],
-                "recommendedTab": "users",
-            }
-    if any(k in low for k in ("dịch vụ", "9 cổng", "8000", "health", "ping")):
-        return {
-            "answer": "Quanta đang mở giám sát & đo độ trễ thực tế toàn bộ **9 Microservices (`8000`–`8008`)**.",
-            "actions": [{"type": "admin_ping_services", "label": "Kiểm tra sức khỏe 9 dịch vụ", "payload": {"openModal": True}, "autoExecute": True}],
-            "followUps": ["Trỏ tới cài đặt giờ cao điểm", "Dọn dẹp bộ nhớ đệm Cache"],
-            "recommendedTab": "services",
-        }
-    if "cache" in low or "bộ nhớ đệm" in low or "dọn đệm" in low:
-        return {
-            "answer": "Quanta đang trỏ tới nút dọn dẹp và làm mới **Bộ nhớ đệm Cache** toàn hệ thống.",
-            "actions": [{"type": "admin_clear_cache", "label": "Dọn dẹp bộ nhớ đệm Cache", "payload": {}, "autoExecute": True}],
-            "followUps": ["Kiểm tra 9 dịch vụ", "Mở Tổng quan"],
-            "recommendedTab": "overview",
-        }
-    if "giờ cao điểm" in low:
-        is_point_only = ("trỏ" in low or "chỉ" in low or "xem" in low) and not any(v in low for v in ("bật", "tắt", "mở", "đóng"))
-        if is_point_only:
-            return {
-                "answer": "Quanta đang trỏ tới nút **Chế độ giờ cao điểm** trong phần Cài đặt vận hành.",
-                "actions": [{"type": "admin_point_element", "label": "Trỏ tới Chế độ giờ cao điểm", "payload": {"targetTab": "overview", "selector": "[data-testid='admin-overview-peak-mode-btn']", "label": "Chế độ giờ cao điểm", "click": False}, "autoExecute": True}],
-                "followUps": ["Bật chế độ giờ cao điểm", "Dọn dẹp bộ nhớ đệm"],
-                "recommendedTab": "overview",
-            }
-        enable = "tắt" not in low and "hủy" not in low
-        return {
-            "answer": f"Quanta đã **{'BẬT' if enable else 'TẮT'} Chế độ giờ cao điểm Khảo thí**.",
-            "actions": [{"type": "admin_update_config", "label": f"{'Bật' if enable else 'Tắt'} chế độ giờ cao điểm", "payload": {"peak_hour_mode": enable}, "autoExecute": True}],
-            "followUps": ["Kiểm tra 9 dịch vụ", "Mở Tiến trình nền NOC"],
-            "recommendedTab": "overview",
-        }
-    tab_rules = [
-        ("người dùng", "users", "Người dùng & Phân quyền"),
-        ("phân quyền", "rbac", "Ma trận RBAC"),
-        ("rbac", "rbac", "Ma trận RBAC"),
-        ("token", "tokens", "Quản lý Token AI"),
-        ("gói cước", "payments", "Gói cước & Doanh thu"),
-        ("doanh thu", "payments", "Gói cước & Doanh thu"),
-        ("vietqr", "payments", "Gói cước & Doanh thu"),
-        ("hỗ trợ", "support", "Hỗ trợ Kỹ thuật"),
-        ("ticket", "support", "Hỗ trợ Kỹ thuật"),
-        ("đề thi", "exams", "Đề thi & Giáo trình"),
-        ("giáo trình", "exams", "Đề thi & Giáo trình"),
-        ("kiểm toán", "audit", "Nhật ký Kiểm toán"),
-        ("audit", "audit", "Nhật ký Kiểm toán"),
-        ("tiến trình", "pipeline_monitor", "Tiến trình nền NOC"),
-        ("giao diện", "themes", "Giao diện Lễ hội"),
-        ("tổng quan", "overview", "Tổng quan Hệ thống"),
-    ]
-    for kw, tab_id, tab_name in tab_rules:
-        if kw in low:
-            return {
-                "answer": f"Quanta đang chuyển bạn tới mục **{tab_name}**.",
-                "actions": [{"type": "admin_navigate_tab", "label": f"Mở {tab_name}", "payload": {"tab": tab_id}, "autoExecute": True}],
-                "followUps": ["Kiểm tra 9 dịch vụ", "Tóm tắt đơn VietQR chờ duyệt"],
-                "recommendedTab": tab_id,
-            }
-    return None
+    return {"status": "success", "message": "Đã xóa sạch lịch sử Quanta Admin."}
 
 
 @router.post("/chat")
 async def admin_quanta_chat(req: AdminQuantaChatRequest, db: Session = Depends(get_db)):
-    """Trò chuyện & Điều khiển Bàn tay ảo Quanta AI toàn quyền trong Admin Portal."""
     clean_msg = (req.message or "").strip()
     if not clean_msg:
-        return {"status": "error", "answer": "Vui lòng nhập yêu cầu quản trị cho Quanta Admin."}
+        return {"status": "error", "reply": "Vui lòng nhập yêu cầu quản trị.", "actions": [], "suggestedActions": []}
 
     clean_email = (req.admin_email or "quizgen.ai.team@gmail.com").strip().lower()
-    recent_rows = (
-        db.execute(
-            select(AdminCopilotMessageDB)
-            .filter(AdminCopilotMessageDB.admin_email == clean_email)
-            .order_by(desc(AdminCopilotMessageDB.created_at))
-            .limit(8)
-        )
-        .scalars()
-        .all()
-    )
+    recent_rows = db.execute(select(AdminCopilotMessageDB).filter(AdminCopilotMessageDB.admin_email == clean_email).order_by(desc(AdminCopilotMessageDB.created_at)).limit(8)).scalars().all()
     recent_rows.reverse()
-    history_text = "\n".join(
-        f"{'Admin' if m.role == 'user' else 'Quanta Admin'}: {m.content[:400]}"
-        for m in recent_rows
-    )
 
-    context_snap = await collect_admin_action_context(db)
-
-    prompt = (
-        "Bạn là **Quanta Admin AI** — Trợ lý Quản trị Tối cao chuyên trách riêng cho **Cổng Quản Trị (Admin Portal)** của nền tảng QuizGen AI.\n"
-        "VAI TRÒ & RANH GIỚI TUYỆT ĐỐI:\n"
-        "- Bạn CHỈ phục vụ nghiệp vụ quản trị hệ thống Admin (Users, RBAC, Token, VietQR/Gói cước/Voucher/VAT, Kiểm duyệt Diễn đàn/Q-Group/Tài liệu, Hỗ trợ Ticket, Dịch vụ 8000–8008, Pipelines, Audit Logs, Giao diện Lễ hội, Bảo mật 2FA).\n"
-        "- KHÔNG trả lời theo kiểu trợ lý giảng viên (không nói kiểu 'soạn đề bước 1-2-3-4 cho lớp của Thầy/Cô'). Xưng 'Quanta' hoặc 'em', gọi người dùng là 'Admin' hoặc 'anh/chị'.\n"
-        "- Bạn có **toàn quyền Bàn tay ảo tự trỏ và làm việc**: Khi Admin ra lệnh (kể cả lệnh nhạy cảm đã nêu rõ như xóa tài khoản, xóa log audit, xóa bài/nhóm/giáo trình, duyệt tiền VietQR), hãy lập kế hoạch chuỗi `actions[]` với `autoExecute: true` để hệ thống trỏ con trỏ tới và thực thi thẳng.\n"
-        "- Mọi ID/email/mã đơn/mã ticket/mã gói PHẢI lấy chính xác từ JSON dữ liệu thực tế bên dưới; tuyệt đối không tự bịa.\n\n"
-        f"TAB ADMIN HIỆN TẠI: {req.active_tab or 'overview'}\n"
-        "DỮ LIỆU QUẢN TRỊ THỰC TẾ:\n"
-        f"```json\n{json.dumps(context_snap, ensure_ascii=False)}\n```\n\n"
-        f"{ADMIN_ACTION_CATALOG}\n"
-        + (f"LỊCH SỬ HỘI THOẠI ADMIN GẦN ĐÂY:\n{history_text}\n\n" if history_text else "")
-        + f"LỆNH / CÂU HỎI CỦA ADMIN: {clean_msg}\n\n"
-        "ĐỊNH DẠNG JSON BẮT BUỘC:\n"
-        "{\n"
-        '  "answer": "Nội dung trả lời tiếng Việt ngắn gọn, rõ ràng bằng Markdown, nêu đúng việc đã trỏ/đang làm hoặc số liệu thực",\n'
-        '  "recommendedTab": "tên tab liên quan hoặc null",\n'
-        '  "followUps": ["2 gợi ý lệnh/câu hỏi Admin tiếp theo"],\n'
-        '  "actions": [\n'
-        '    {"type": "...", "label": "Nhãn bước ngắn gọn hiển thị cho con trỏ & Live Card", "payload": {...}, "autoExecute": true}\n'
-        "  ]\n"
-        "}"
-    )
-
-    raw_text, used_model, llm_latency = await _call_gemini_rest(prompt, expect_json=True, temperature=0.2)
-    parsed = _extract_json_block(raw_text) if raw_text else None
-
-    if parsed and parsed.get("answer"):
-        answer = str(parsed["answer"])
-        actions = parsed.get("actions") if isinstance(parsed.get("actions"), list) else []
-        follow_ups = parsed.get("followUps") if isinstance(parsed.get("followUps"), list) else []
-        rec_tab = parsed.get("recommendedTab")
-    else:
-        fb = _deterministic_admin_intent_fallback(clean_msg, context_snap)
+    reply_txt, actions, follow_ups, rec_tab, used_model, latency_ms = await _run_admin_react_agent(clean_msg, req.active_tab or "overview", recent_rows, db)
+    if not reply_txt:
+        fb = _deterministic_virtual_hands_fallback(clean_msg)
         if fb:
-            answer = fb["answer"]
-            actions = fb["actions"]
-            follow_ups = fb["followUps"]
-            rec_tab = fb["recommendedTab"]
+            reply_txt, actions, follow_ups, rec_tab = fb
         else:
-            actions = []
-            rec_tab = None
+            users_cnt = len(_tool_lookup_admin_users("")["users"])
+            pending_cnt = _tool_lookup_pending_orders()["pendingCount"]
+            reply_txt = f"Hiện hệ thống có **{users_cnt} tài khoản** và **{pending_cnt} đơn VietQR chờ duyệt**. Admin cần em trỏ hay xử lý mục nào ạ?"
             follow_ups = ["Kiểm tra 9 dịch vụ", "Trỏ tới cài đặt giờ cao điểm"]
-            answer = (
-                "Trạng thái nhanh hệ thống hiện tại:\n"
-                f"- **Dịch vụ online:** {sum(1 for s in context_snap['servicesHealth'] if s['status'] == 'healthy')}/{len(context_snap['servicesHealth'])}\n"
-                f"- **Người dùng:** {len(context_snap['users'])} tài khoản\n"
-                f"- **Đơn VietQR chờ duyệt:** {len(context_snap['pendingOrders'])}\n"
-                f"- **Ticket đang mở:** {sum(1 for t in context_snap['tickets'] if t.get('status') in ('OPEN', 'IN_PROGRESS'))}"
-            )
 
-    # Lưu hội thoại vào admin.db (bảng admin_copilot_messages)
     u_row = AdminCopilotMessageDB(admin_email=clean_email, role="user", content=clean_msg)
     a_row = AdminCopilotMessageDB(
-        admin_email=clean_email,
-        role="assistant",
-        content=answer,
+        admin_email=clean_email, role="assistant", content=reply_txt,
         actions_json=json.dumps(actions, ensure_ascii=False),
         follow_ups_json=json.dumps(follow_ups, ensure_ascii=False),
         recommended_tab=str(rec_tab) if rec_tab else None,
-        model=used_model or "fallback",
-        latency_ms=int(round(llm_latency)),
+        model=used_model, latency_ms=int(round(latency_ms)),
     )
     db.add(u_row)
     db.add(a_row)
@@ -507,10 +570,11 @@ async def admin_quanta_chat(req: AdminQuantaChatRequest, db: Session = Depends(g
     return {
         "status": "success",
         "id": a_row.id,
-        "answer": answer,
+        "reply": reply_txt,
+        "answer": reply_txt,
         "actions": actions,
-        "followUps": follow_ups,
+        "suggestedActions": follow_ups,
         "recommendedTab": rec_tab,
-        "model": used_model or "fallback",
-        "latencyMs": round(llm_latency, 1),
+        "model": used_model,
+        "latencyMs": latency_ms,
     }

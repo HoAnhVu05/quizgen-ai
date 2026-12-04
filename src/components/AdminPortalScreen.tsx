@@ -1332,7 +1332,10 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
 
       {/* ── MODAL: KHÓA TÀI KHOẢN (POPUP LÝ DO & HẸN GIỜ) ── */}
       {showLockModal && targetUserForLock && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div
+          data-testid="admin-lock-user-modal"
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+        >
           <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-lg p-6 space-y-4 shadow-2xl">
             {/* Modal Header */}
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
@@ -1370,6 +1373,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                 <div className="grid grid-cols-2 gap-3">
                   <button
                     type="button"
+                    data-testid="admin-lock-type-temporary-btn"
                     onClick={() => setLockType('temporary')}
                     className={`p-3 rounded-xl border text-left transition-all ${
                       lockType === 'temporary'
@@ -1388,6 +1392,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
 
                   <button
                     type="button"
+                    data-testid="admin-lock-type-permanent-btn"
                     onClick={() => setLockType('permanent')}
                     className={`p-3 rounded-xl border text-left transition-all ${
                       lockType === 'permanent'
@@ -1442,6 +1447,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                   <div>
                     <input
                       type="datetime-local"
+                      data-testid="admin-lock-until-input"
                       required
                       value={lockedUntil}
                       onChange={(e) => setLockedUntil(e.target.value)}
@@ -1459,6 +1465,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                 <textarea
                   required
                   rows={3}
+                  data-testid="admin-lock-reason-input"
                   value={lockReason}
                   onChange={(e) => setLockReason(e.target.value)}
                   placeholder="Ví dụ: Vi phạm quy chế học thuật / Nghi vấn sao chép đề thi trái phép / Chờ xác minh danh tính cán bộ..."
@@ -1478,6 +1485,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
               <div className="pt-2 flex justify-end gap-2.5">
                 <button
                   type="button"
+                  data-testid="admin-lock-cancel-btn"
                   onClick={() => {
                     setShowLockModal(false);
                     setTargetUserForLock(null);
@@ -1488,6 +1496,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                 </button>
                 <button
                   type="submit"
+                  data-testid="admin-lock-submit-btn"
                   disabled={isSubmittingLock}
                   className="px-5 py-2 rounded-xl bg-[#da1c2d] hover:bg-[#b81725] text-white font-bold transition-all shadow-xs disabled:opacity-50 flex items-center gap-1.5"
                 >

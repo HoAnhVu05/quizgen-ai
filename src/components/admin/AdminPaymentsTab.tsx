@@ -544,6 +544,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                             <div className="inline-flex items-center justify-end gap-0.5">
                               <button
                                 type="button"
+                                data-testid="admin-order-approve-btn"
                                 onClick={() => handleApproveOrder(ord)}
                                 disabled={approvingOrderId === ord.id || rejectingOrderId === ord.id}
                                 className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-emerald-600 hover:bg-emerald-50 transition-colors disabled:opacity-40 cursor-pointer"
@@ -557,6 +558,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                               </button>
                               <button
                                 type="button"
+                                data-testid="admin-order-reject-btn"
                                 onClick={() => setRejectModalOrder(ord)}
                                 disabled={approvingOrderId === ord.id || rejectingOrderId === ord.id}
                                 className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors disabled:opacity-40 cursor-pointer"

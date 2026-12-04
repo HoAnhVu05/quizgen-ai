@@ -1,25 +1,21 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
-  ArrowRight,
-  Bot,
-  CheckCircle2,
-  Loader2,
+  Sparkles,
+  Columns2,
+  RotateCcw,
   Maximize2,
   Minimize2,
-  MousePointerClick,
-  Send,
-  ShieldCheck,
-  Sparkles,
-  Trash2,
   X,
-  XCircle,
+  Send,
+  Square,
 } from 'lucide-react';
+import { useTheme } from '../../../context/ThemeContext';
 import { UserProfile } from '../../../types';
-import {
-  isAdminVisualMode,
-  setAdminVisualMode,
-} from '../../../services/quantaAdminCursor';
+import { QuantaDOMOperator } from '../../../services/quantaDOMOperator';
 import { quantaUIDispatcher } from '../../../services/quantaUIDispatcher';
+import { useDraggableFab } from '../../copilot/useDraggableFab';
+import { CopilotFab } from '../../copilot/CopilotFab';
+import { CopilotMessageList } from '../../copilot/CopilotMessageList';
 import { useAdminQuantaChat } from './useAdminQuantaChat';
 
 export interface AdminQuantaCopilotProps {
@@ -29,7 +25,7 @@ export interface AdminQuantaCopilotProps {
 }
 
 const TAB_LABELS: Record<string, string> = {
-  overview: 'Tổng quan',
+  overview: 'Tổng quan Hệ thống',
   pipeline_monitor: 'Tiến trình nền NOC',
   users: 'Người dùng & Phân quyền',
   tokens: 'Quản lý Token AI',
@@ -43,324 +39,317 @@ const TAB_LABELS: Record<string, string> = {
   support: 'Hỗ trợ Kỹ thuật',
 };
 
-function renderMarkdown(text: string): React.ReactNode {
-  return text.split('\n').map((line, idx) => {
-    const trimmed = line.trim();
-    if (!trimmed) return <div key={idx} className="h-1" />;
-    const isBullet = trimmed.startsWith('- ') || trimmed.startsWith('* ');
-    const content = isBullet ? trimmed.slice(2) : line;
-    const parts = content.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((seg, sIdx) => {
-      if (seg.startsWith('**') && seg.endsWith('**')) {
-        return (
-          <strong key={sIdx} className="font-bold text-slate-900">
-            {seg.slice(2, -2)}
-          </strong>
-        );
-      }
-      if (seg.startsWith('`') && seg.endsWith('`')) {
-        return (
-          <code key={sIdx} className="px-1 py-0.5 rounded bg-slate-100 text-[#008689] font-mono text-[11px]">
-            {seg.slice(1, -1)}
-          </code>
-        );
-      }
-      return <React.Fragment key={sIdx}>{seg}</React.Fragment>;
-    });
-    if (isBullet) {
-      return (
-        <div key={idx} className="flex items-start gap-1.5 pl-0.5">
-          <span className="text-[#008689] font-bold">•</span>
-          <span className="flex-1">{parts}</span>
-        </div>
-      );
-    }
-    return <p key={idx}>{parts}</p>;
-  });
-}
+const RobotArmIcon: React.FC<{ className?: string }> = ({ className = 'w-3.5 h-3.5' }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+    aria-hidden="true"
+  >
+    <path d="M4 20h10" />
+    <path d="M6.5 20v-2.5a2.5 2.5 0 0 1 5 0V20" />
+    <path d="M9 15L5.5 9.5l5.5-5" />
+    <circle cx="5.5" cy="9.5" r="1.5" />
+    <circle cx="12.5" cy="4.5" r="1.5" />
+    <path d="M14 4.5h3" />
+    <path d="M17 4.5l2.5-2" />
+    <path d="M17 4.5l2.5 2" />
+  </svg>
+);
 
 export const AdminQuantaCopilot: React.FC<AdminQuantaCopilotProps> = ({
   currentUser,
   activeTab,
   onShowToast,
 }) => {
+  const { activeThemeId } = useTheme();
   const [isOpen, setIsOpen] = useState(false);
+  const [isMinimized, setIsMinimized] = useState(false);
   const [isWide, setIsWide] = useState(false);
-  const [visualMode, setVisualMode] = useState<boolean>(() => isAdminVisualMode());
-  const bottomRef = useRef<HTMLDivElement | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [isVisualMode, setIsVisualMode] = useState<boolean>(() => QuantaDOMOperator.isVisualMode());
+
+  // Bật mặc định chế độ quan sát Bàn tay ảo cho Admin nếu chưa từng lưu tùy chọn
+  useEffect(() => {
+    if (localStorage.getItem('quanta_visual_mode') === null) {
+      QuantaDOMOperator.setVisualMode(true);
+      setIsVisualMode(true);
+    }
+    const handleSync = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (detail && typeof detail.visualMode === 'boolean') setIsVisualMode(detail.visualMode);
+      else if (detail && typeof detail.turboMode === 'boolean') setIsVisualMode(!detail.turboMode);
+    };
+    window.addEventListener('quanta:visual-mode-changed', handleSync);
+    window.addEventListener('quanta:turbo-mode-changed', handleSync);
+    return () => {
+      window.removeEventListener('quanta:visual-mode-changed', handleSync);
+      window.removeEventListener('quanta:turbo-mode-changed', handleSync);
+    };
+  }, []);
+
+  const { fabElementRef, snapSide, isCurrentlyDragging, fabStyle, handlePointerDown } =
+    useDraggableFab({
+      onOpenChat: () => {
+        setIsOpen(true);
+        setIsMinimized(false);
+      },
+    });
 
   const {
     messages,
-    input,
-    setInput,
-    isSending,
-    sendMessage,
-    clearHistory,
-    runActionsWithLiveCard,
+    inputMessage,
+    setInputMessage,
+    isLoading,
+    streamStatus,
+    textareaRef,
+    handleSendMessage,
+    handleStopStreaming,
+    handleClearHistory,
   } = useAdminQuantaChat(currentUser, activeTab, isOpen, onShowToast);
 
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, isSending, isOpen]);
+  const chatContainerRef = useRef<HTMLDivElement>(null);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const isUserScrolledUpRef = useRef(false);
 
-  const handleToggleVisual = () => {
-    const next = !visualMode;
-    setVisualMode(next);
-    setAdminVisualMode(next);
-    onShowToast?.(
-      'info',
-      next ? 'Bàn tay ảo Admin: BẬT' : 'Bàn tay ảo Admin: TẮT',
-      next
-        ? 'Quanta sẽ trượt con trỏ, khoanh sáng và thực thi từng bước trực quan.'
-        : 'Quanta sẽ thực thi nhanh các lệnh Admin ngay lập tức.'
-    );
+  const handleChatScroll = useCallback(() => {
+    const el = chatContainerRef.current;
+    if (!el) return;
+    isUserScrolledUpRef.current = el.scrollHeight - el.scrollTop - el.clientHeight > 120;
+  }, []);
+
+  const scrollToBottom = useCallback((behavior: ScrollBehavior = 'smooth') => {
+    if (chatContainerRef.current) {
+      chatContainerRef.current.scrollTo({ top: chatContainerRef.current.scrollHeight, behavior });
+    }
+    messagesEndRef.current?.scrollIntoView({ behavior, block: 'end' });
+  }, []);
+
+  useEffect(() => {
+    if (isOpen && !isMinimized) {
+      isUserScrolledUpRef.current = false;
+      const t = setTimeout(() => scrollToBottom('auto'), 60);
+      return () => clearTimeout(t);
+    }
+  }, [isOpen, isMinimized, scrollToBottom]);
+
+  useEffect(() => {
+    if (!isOpen || isMinimized) return;
+    const last = messages[messages.length - 1];
+    if (last?.role === 'user') {
+      isUserScrolledUpRef.current = false;
+      scrollToBottom('auto');
+    } else if (!isUserScrolledUpRef.current) {
+      scrollToBottom('smooth');
+    }
+  }, [messages, isLoading, isOpen, isMinimized, scrollToBottom]);
+
+  const handleCopy = (id: string, text: string) => {
+    void navigator.clipboard?.writeText(text);
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 2000);
   };
 
-  if (!isOpen) {
-    return (
-      <button
-        type="button"
-        data-testid="admin-quanta-fab-btn"
-        onClick={() => setIsOpen(true)}
-        className="fixed bottom-5 right-5 z-40 group flex items-center gap-2.5 pl-3 pr-4 py-2.5 rounded-full bg-gradient-to-r from-slate-900 via-[#0f3d42] to-[#008689] text-white shadow-2xl border border-teal-400/50 hover:scale-105 active:scale-95 transition-all cursor-pointer"
-        title="Mở Quanta Admin AI — Toàn quyền trỏ & xử lý nghiệp vụ Admin"
-      >
-        <div className="relative w-8 h-8 rounded-full bg-teal-400/20 border border-teal-300/60 flex items-center justify-center">
-          <ShieldCheck className="w-4 h-4 text-teal-300" />
-          <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-slate-900 animate-pulse" />
-        </div>
-        <div className="text-left leading-tight">
-          <span className="text-xs font-extrabold block">Quanta Admin</span>
-          <span className="text-[10px] text-teal-200/90 font-medium block">Toàn quyền điều hành</span>
-        </div>
-      </button>
-    );
-  }
+  const screenLabel = TAB_LABELS[activeTab] || 'Cổng Quản trị Admin';
 
   return (
-    <div
-      data-testid="admin-quanta-drawer"
-      className={`fixed bottom-4 right-4 z-40 bg-white rounded-2xl border border-slate-200 shadow-2xl flex flex-col overflow-hidden transition-all duration-200 ${
-        isWide ? 'w-[min(640px,calc(100vw-2rem))] h-[min(640px,calc(100vh-2rem))]' : 'w-[min(420px,calc(100vw-2rem))] h-[min(560px,calc(100vh-2rem))]'
-      }`}
-    >
-      {/* Header riêng Admin */}
-      <div className="px-4 py-3 bg-gradient-to-r from-slate-900 via-[#0f3b40] to-[#008689] text-white flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-xl bg-white/15 border border-teal-300/40 flex items-center justify-center shrink-0">
-            <ShieldCheck className="w-4 h-4 text-teal-300" />
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <h3 className="text-xs font-extrabold truncate">Quanta Admin AI</h3>
-              <span className="px-1.5 py-0.5 rounded bg-emerald-400/20 text-emerald-200 text-[9px] font-bold border border-emerald-400/30">
-                ADMIN ROOT
-              </span>
+    <>
+      <CopilotFab
+        fabElementRef={fabElementRef}
+        fabStyle={fabStyle}
+        snapSide={snapSide}
+        isCurrentlyDragging={isCurrentlyDragging}
+        isOpen={isOpen}
+        activeThemeId={activeThemeId}
+        isMaintenanceMode={false}
+        onPointerDown={handlePointerDown}
+      />
+
+      <div
+        data-testid="admin-quanta-drawer"
+        data-quanta-copilot-panel="true"
+        className={`fixed z-50 bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] inset-x-3 bottom-3 sm:inset-x-auto sm:bottom-6 ${
+          isWide ? 'sm:w-[540px]' : 'sm:w-96'
+        } ${
+          snapSide === 'left'
+            ? 'sm:left-6 sm:right-auto origin-bottom-left'
+            : 'sm:right-6 sm:left-auto origin-bottom-right'
+        } ${
+          isMinimized ? 'h-14 sm:h-16' : 'h-[540px] max-h-[82vh] sm:max-h-[85vh]'
+        } ${
+          isOpen ? 'scale-100 opacity-100 pointer-events-auto translate-y-0' : 'scale-0 opacity-0 pointer-events-none translate-y-4'
+        }`}
+      >
+        {/* Header thiết kế y hệt Quanta Giảng viên */}
+        <div className="bg-gradient-to-r from-[#008689] via-[#007678] to-[#006062] px-4 py-3 text-white flex items-center justify-between shadow-sm select-none">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-white/15 backdrop-blur-sm flex items-center justify-center border border-white/20 shrink-0">
+              <Sparkles className="w-4 h-4 text-emerald-300" />
             </div>
-            <p className="text-[10px] text-teal-100/80 truncate">
-              Đang ở: {TAB_LABELS[activeTab] || activeTab}
-            </p>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <h3 className="text-xs font-extrabold tracking-tight truncate">Quanta</h3>
+                <span className="inline-flex items-center px-1.5 py-0.2 text-[9px] font-bold rounded-full bg-emerald-400/20 text-emerald-200 border border-emerald-400/30">
+                  Admin AI
+                </span>
+              </div>
+              <p className="text-[10px] text-white/80 truncate">
+                Đang xem: <strong className="text-white font-medium">{screenLabel}</strong>
+              </p>
+            </div>
           </div>
-        </div>
 
-        <div className="flex items-center gap-1 shrink-0">
-          <button
-            type="button"
-            data-testid="admin-quanta-visual-toggle-btn"
-            onClick={handleToggleVisual}
-            className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer flex items-center gap-1 ${
-              visualMode
-                ? 'bg-teal-400/25 border-teal-300/60 text-teal-100'
-                : 'bg-white/10 border-white/20 text-slate-300'
-            }`}
-            title="Bật/Tắt con trỏ bay Spotlight trực quan"
-          >
-            <MousePointerClick className="w-3 h-3" />
-            <span>{visualMode ? 'Tự trỏ: BẬT' : 'Nhanh'}</span>
-          </button>
-          <button
-            type="button"
-            data-testid="admin-quanta-clear-btn"
-            onClick={() => void clearHistory()}
-            className="p-1.5 rounded-lg hover:bg-white/15 text-slate-200 cursor-pointer"
-            title="Xóa lịch sử chat Admin"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            data-testid="admin-quanta-resize-btn"
-            onClick={() => setIsWide((w) => !w)}
-            className="p-1.5 rounded-lg hover:bg-white/15 text-slate-200 cursor-pointer"
-            title={isWide ? 'Thu nhỏ khung' : 'Mở rộng khung'}
-          >
-            {isWide ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
-          </button>
-          <button
-            type="button"
-            data-testid="admin-quanta-close-btn"
-            onClick={() => setIsOpen(false)}
-            className="p-1.5 rounded-lg hover:bg-white/15 text-slate-200 cursor-pointer"
-            title="Đóng Quanta Admin"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
-
-      {/* Messages */}
-      <div className="flex-1 overflow-y-auto p-3.5 space-y-3 bg-slate-50/70">
-        {messages.map((m) => (
-          <div key={m.id} className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'}`}>
-            <div
-              className={`max-w-[92%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed space-y-1.5 ${
-                m.role === 'user'
-                  ? 'bg-[#008689] text-white font-medium rounded-br-xs shadow-xs'
-                  : 'bg-white border border-slate-200 text-slate-700 rounded-bl-xs shadow-2xs'
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              data-testid="admin-quanta-visual-toggle-btn"
+              onClick={() => {
+                const next = !isVisualMode;
+                setIsVisualMode(next);
+                QuantaDOMOperator.setVisualMode(next);
+              }}
+              title={
+                isVisualMode
+                  ? 'Bàn tay ảo: Đang hiển thị trực quan trên màn hình (Bấm để chuyển sang chạy ngầm tốc hành)'
+                  : 'Bàn tay ảo: Đang chạy ngầm tốc hành (Bấm để bật chế độ quan sát trực tiếp trên màn hình)'
+              }
+              className={`p-1.5 rounded-lg transition-all cursor-pointer ${
+                isVisualMode
+                  ? 'bg-emerald-400/25 text-emerald-200 ring-1 ring-emerald-300/50 shadow-[0_0_8px_rgba(52,211,153,0.4)]'
+                  : 'text-white/40 hover:text-white/80 hover:bg-white/10'
               }`}
             >
-              {m.role === 'assistant' && (
-                <div className="flex items-center gap-1.5 text-[10px] font-bold text-[#008689] mb-0.5">
-                  <Bot className="w-3.5 h-3.5" />
-                  <span>Quanta Admin</span>
-                  {m.model && (
-                    <span className="text-slate-400 font-normal">
-                      • {m.model} {m.latencyMs ? `(${(m.latencyMs / 1000).toFixed(1)}s)` : ''}
-                    </span>
-                  )}
-                </div>
-              )}
+              <RobotArmIcon
+                className={`w-3.5 h-3.5 transition-all ${
+                  isVisualMode ? 'text-emerald-200 drop-shadow-[0_0_6px_rgba(110,231,183,0.8)]' : 'text-white/40'
+                }`}
+              />
+            </button>
+            {!isMinimized && (
+              <button
+                type="button"
+                data-testid="admin-quanta-resize-btn"
+                onClick={() => setIsWide((prev) => !prev)}
+                title={isWide ? 'Thu gọn chiều ngang' : 'Mở rộng chiều ngang'}
+                className="hidden sm:inline-flex p-1.5 rounded-lg hover:bg-white/10 text-white/80 hover:text-white transition-colors cursor-pointer"
+              >
+                <Columns2 className="w-3.5 h-3.5" />
+              </button>
+            )}
+            <button
+              type="button"
+              data-testid="admin-quanta-clear-btn"
+              onClick={() => void handleClearHistory()}
+              title="Xóa lịch sử chat Admin (Bắt đầu phiên mới)"
+              className="p-1.5 rounded-lg hover:bg-white/10 text-white/80 hover:text-white transition-colors cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              data-testid="admin-quanta-minimize-btn"
+              onClick={() => setIsMinimized((prev) => !prev)}
+              title={isMinimized ? 'Mở rộng' : 'Thu nhỏ'}
+              className="p-1.5 rounded-lg hover:bg-white/10 text-white/80 hover:text-white transition-colors cursor-pointer"
+            >
+              {isMinimized ? <Maximize2 className="w-3.5 h-3.5" /> : <Minimize2 className="w-3.5 h-3.5" />}
+            </button>
+            <button
+              type="button"
+              data-testid="admin-quanta-close-btn"
+              onClick={() => setIsOpen(false)}
+              title="Đóng cửa sổ"
+              className="p-1.5 rounded-lg hover:bg-white/10 text-white/80 hover:text-white transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
 
-              <div>{m.role === 'user' ? m.content : renderMarkdown(m.content)}</div>
+        {/* Message List dùng chung CopilotMessageList + QuantaMarkdownRenderer (hiển thị WorkflowLiveCard chuẩn Giảng viên) */}
+        {!isMinimized && (
+          <>
+            <CopilotMessageList
+              chatContainerRef={chatContainerRef}
+              messagesEndRef={messagesEndRef}
+              messages={messages}
+              isLoading={isLoading}
+              streamStatus={streamStatus}
+              copiedId={copiedId}
+              onScroll={handleChatScroll}
+              onCopy={handleCopy}
+              onSelectSuggestion={(text) => void handleSendMessage(text)}
+              onNavigate={(screen) =>
+                void quantaUIDispatcher.dispatch({ type: 'ADMIN_SET_TAB', payload: { tab: screen } })
+              }
+              onSubmitTicket={async () => false}
+              onAutoGenerateExam={async () => {}}
+              onPatchQuestion={async () => false}
+              onImportExam={async () => false}
+            />
 
-              {/* Live Workflow Step Card */}
-              {m.workflowSteps && m.workflowSteps.length > 0 && (
-                <div className="mt-2 p-2.5 rounded-xl bg-slate-900 text-white space-y-1.5 border border-teal-500/40">
-                  <div className="flex items-center justify-between text-[10px] font-bold text-teal-300">
-                    <span className="flex items-center gap-1">
-                      <Sparkles className="w-3 h-3" />
-                      <span>Quanta Bàn tay ảo đang thực thi</span>
-                    </span>
-                    <span>
-                      {m.workflowSteps.filter((s) => s.status === 'done').length}/{m.workflowSteps.length}
-                    </span>
-                  </div>
-                  <div className="space-y-1">
-                    {m.workflowSteps.map((st) => (
-                      <div key={st.index} className="flex items-center gap-1.5 text-[11px]">
-                        {st.status === 'done' ? (
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                        ) : st.status === 'failed' ? (
-                          <XCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-                        ) : st.status === 'running' ? (
-                          <Loader2 className="w-3.5 h-3.5 text-teal-300 animate-spin shrink-0" />
-                        ) : (
-                          <span className="w-3.5 h-3.5 rounded-full border border-slate-500 shrink-0" />
-                        )}
-                        <span className={st.status === 'done' ? 'text-slate-300' : 'text-white font-medium'}>
-                          {st.label}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
+            {/* Input Bar thiết kế y hệt CopilotInputBar */}
+            <div className="p-2.5 bg-white border-t border-slate-200 space-y-2">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleSendMessage();
+                }}
+                className="flex items-end gap-1.5"
+              >
+                <textarea
+                  data-testid="admin-quanta-chat-input"
+                  ref={textareaRef}
+                  rows={1}
+                  value={inputMessage}
+                  onChange={(e) => {
+                    setInputMessage(e.target.value);
+                    e.target.style.height = 'auto';
+                    e.target.style.height = `${Math.min(e.target.scrollHeight, 110)}px`;
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault();
+                      void handleSendMessage();
+                    }
+                  }}
+                  placeholder="Ra lệnh quản trị: cấp gói, khóa tài khoản, duyệt VietQR, trỏ tới mục..."
+                  disabled={isLoading}
+                  className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 placeholder-slate-400 outline-none focus:bg-white focus:border-[#008689] focus:ring-1 focus:ring-[#008689]/20 transition-all disabled:opacity-50 resize-none max-h-[110px] leading-relaxed"
+                />
 
-              {/* Action Chips (Chạy lại hoặc kích hoạt thủ công) */}
-              {m.role === 'assistant' && m.actions && m.actions.length > 0 && (
-                <div className="pt-1 flex flex-wrap gap-1">
-                  {m.actions.map((act, aIdx) => (
-                    <button
-                      key={aIdx}
-                      type="button"
-                      onClick={() => void runActionsWithLiveCard(m.id, [act])}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 border border-teal-200 text-[#008689] font-bold text-[10px] cursor-pointer"
-                    >
-                      <MousePointerClick className="w-3 h-3" />
-                      <span>{act.label || act.type}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {/* Recommended Tab quick jump */}
-              {m.role === 'assistant' && m.recommendedTab && (!m.actions || m.actions.length === 0) && (
-                <div className="pt-1">
+                {isLoading ? (
                   <button
                     type="button"
-                    onClick={() =>
-                      void quantaUIDispatcher.dispatch({
-                        type: 'ADMIN_SET_TAB',
-                        payload: { tab: m.recommendedTab },
-                      })
-                    }
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-teal-50 text-[#008689] font-bold text-[10px] cursor-pointer"
+                    data-testid="admin-quanta-stop-btn"
+                    onClick={handleStopStreaming}
+                    title="Dừng phản hồi"
+                    className="w-8 h-8 rounded-xl bg-rose-500 hover:bg-rose-600 text-white flex items-center justify-center shrink-0 transition-colors shadow-sm cursor-pointer"
                   >
-                    <span>Mở {TAB_LABELS[m.recommendedTab] || m.recommendedTab}</span>
-                    <ArrowRight className="w-3 h-3" />
+                    <Square className="w-3 h-3 fill-current" />
                   </button>
-                </div>
-              )}
-
-              {/* Follow-ups */}
-              {m.role === 'assistant' && m.followUps && m.followUps.length > 0 && (
-                <div className="pt-1.5 flex flex-wrap gap-1.5">
-                  {m.followUps.map((f, fIdx) => (
-                    <button
-                      key={fIdx}
-                      type="button"
-                      onClick={() => void sendMessage(f)}
-                      className="px-2 py-1 rounded-lg bg-slate-50 hover:bg-teal-50 border border-slate-200 text-[10px] font-semibold text-slate-600 hover:text-[#008689] cursor-pointer text-left"
-                    >
-                      {f}
-                    </button>
-                  ))}
-                </div>
-              )}
+                ) : (
+                  <button
+                    type="submit"
+                    data-testid="admin-quanta-chat-send-btn"
+                    disabled={!inputMessage.trim()}
+                    className="w-8 h-8 rounded-xl bg-[#008689] hover:bg-[#007072] disabled:bg-slate-200 text-white disabled:text-slate-400 flex items-center justify-center shrink-0 transition-colors shadow-sm cursor-pointer"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </form>
+              <div className="flex items-center justify-between text-[10px] text-slate-400 px-1">
+                <span>Enter gửi · Shift+Enter xuống dòng · Quanta Admin toàn quyền</span>
+              </div>
             </div>
-            <span className="text-[10px] text-slate-400 mt-0.5 px-1">{m.timestamp}</span>
-          </div>
-        ))}
-
-        {isSending && (
-          <div className="flex items-center gap-2 text-xs text-slate-500 px-2">
-            <Loader2 className="w-3.5 h-3.5 animate-spin text-[#008689]" />
-            <span>Quanta Admin đang xử lý &amp; lập kế hoạch thao tác...</span>
-          </div>
+          </>
         )}
-        <div ref={bottomRef} />
       </div>
-
-      {/* Input */}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void sendMessage();
-        }}
-        className="p-2.5 border-t border-slate-200 bg-white flex items-end gap-2 shrink-0"
-      >
-        <textarea
-          rows={1}
-          data-testid="admin-quanta-chat-input"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault();
-              void sendMessage();
-            }
-          }}
-          placeholder="Ra lệnh cho Quanta Admin (khóa, duyệt VietQR, trỏ tới, bật giờ cao điểm...)"
-          className="flex-1 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-[#008689] resize-none max-h-24"
-        />
-        <button
-          type="submit"
-          data-testid="admin-quanta-chat-send-btn"
-          disabled={isSending || !input.trim()}
-          className="p-2.5 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white disabled:opacity-40 cursor-pointer shrink-0"
-        >
-          <Send className="w-4 h-4" />
-        </button>
-      </form>
-    </div>
+    </>
   );
 };

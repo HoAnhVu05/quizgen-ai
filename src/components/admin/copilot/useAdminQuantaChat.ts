@@ -1,40 +1,39 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import apiClient, { API_BASE } from '../../../services/apiClient';
 import { UserProfile } from '../../../types';
-import {
-  AdminQuantaAction,
-  AdminWorkflowStep,
-  executeAdminQuantaActions,
-} from '../../../services/quantaAdminExecutor';
+import { ChatMessage } from '../../copilot/types';
+import { executeAdminVirtualHandsActions } from '../../../services/quantaAdminExecutor';
 
-export interface AdminChatMsg {
-  id: string;
-  role: 'user' | 'assistant';
-  content: string;
-  timestamp: string;
-  actions?: AdminQuantaAction[];
-  followUps?: string[];
-  recommendedTab?: string | null;
-  workflowSteps?: AdminWorkflowStep[];
-  workflowStatus?: 'running' | 'completed' | 'failed';
-  model?: string;
-  latencyMs?: number;
-}
+const TAB_LABELS: Record<string, string> = {
+  overview: 'Tổng quan Hệ thống',
+  pipeline_monitor: 'Tiến trình nền NOC',
+  users: 'Người dùng & Phân quyền',
+  tokens: 'Quản lý Token AI',
+  library: 'Thư viện Giáo trình',
+  services: 'Trạng thái Dịch vụ',
+  audit: 'Nhật ký Kiểm toán',
+  exams: 'Đề thi & Giáo trình',
+  rbac: 'Ma trận RBAC',
+  payments: 'Gói cước & Doanh thu',
+  themes: 'Giao diện Lễ hội',
+  support: 'Hỗ trợ Kỹ thuật',
+};
 
-function buildWelcomeMessage(fullName?: string): AdminChatMsg {
+function buildAdminWelcomeMessage(fullName?: string, activeTab = 'overview'): ChatMessage {
   const who = fullName ? `Admin ${fullName}` : 'Admin';
+  const tabName = TAB_LABELS[activeTab] || activeTab;
   return {
     id: 'admin-quanta-welcome',
     role: 'assistant',
     content:
-      `Chào **${who}**! Em là **Quanta Admin AI** — trợ lý toàn quyền cho **Cổng Quản Trị** (tách biệt hoàn toàn khỏi trợ lý giảng viên).\n\n` +
-      `Em có thể **tự trỏ con trỏ tới từng mục** và **thực thi trực tiếp** mọi nghiệp vụ Admin: quản lý tài khoản (khóa/mở/xóa/RBAC), duyệt đơn VietQR, tạo/xóa gói & voucher, xử lý Ticket, kiểm duyệt Diễn đàn/Q-Group/Tài liệu, dọn Cache, điều chỉnh Token và giám sát 9 dịch vụ.`,
+      `Chào **${who}**! Em là **Quanta Admin AI**, trợ lý toàn quyền tại **${tabName}**.\n\n` +
+      `Em có thể dùng **Cánh tay robot (Bàn tay ảo)** tự mở tab, trỏ nút, mở hộp thoại và thao tác trực tiếp mọi công việc Admin (cấp gói, khóa/mở/xóa tài khoản, duyệt đơn VietQR, xử lý ticket, kiểm duyệt nội dung, bật/tắt cấu hình & dọn cache).`,
     timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-    followUps: [
-      'Kiểm tra sức khỏe 9 microservices',
+    suggestedActions: [
+      'Cấp gói PRO 1 tháng cho tannv2615',
+      'Kiểm tra sức khỏe 9 dịch vụ',
       'Trỏ tới cài đặt giờ cao điểm',
       'Tóm tắt đơn VietQR chờ duyệt và ticket đang mở',
-      'Mở danh sách Người dùng & Phân quyền',
     ],
   };
 }
@@ -48,7 +47,7 @@ export function useAdminQuantaChat(
   const adminEmail = (currentUser?.email || 'quizgen.ai.team@gmail.com').trim().toLowerCase();
   const storageKey = `quizgen_admin_quanta_chat_${adminEmail}`;
 
-  const [messages, setMessages] = useState<AdminChatMsg[]>(() => {
+  const [messages, setMessages] = useState<ChatMessage[]>(() => {
     try {
       const raw = localStorage.getItem(storageKey);
       if (raw) {
@@ -56,21 +55,83 @@ export function useAdminQuantaChat(
         if (Array.isArray(parsed) && parsed.length > 0) return parsed;
       }
     } catch {}
-    return [buildWelcomeMessage(currentUser?.fullName)];
+    return [buildAdminWelcomeMessage(currentUser?.fullName, activeTab)];
   });
 
-  const [input, setInput] = useState('');
-  const [isSending, setIsSending] = useState(false);
+  const [inputMessage, setInputMessage] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [streamStatus, setStreamStatus] = useState('');
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const isSendingRef = useRef(false);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   const persistLocal = useCallback(
-    (next: AdminChatMsg[]) => {
+    (next: ChatMessage[]) => {
       try {
         localStorage.setItem(storageKey, JSON.stringify(next.slice(-80)));
       } catch {}
     },
     [storageKey]
   );
+
+  // Lắng nghe quanta:admin-workflow-update để cập nhật Thẻ Song Hành workflow_live giống hệt bên Giảng viên
+  useEffect(() => {
+    const handleAdminWorkflowUpdate = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (!detail) return;
+      setMessages((prev) => {
+        if (prev.length === 0) return prev;
+        let lastUserIdx = -1;
+        for (let i = prev.length - 1; i >= 0; i--) {
+          if (prev[i].role === 'user') {
+            lastUserIdx = i;
+            break;
+          }
+        }
+        let targetIdx = -1;
+        for (let i = prev.length - 1; i > lastUserIdx; i--) {
+          const msg = prev[i];
+          if (msg.actions?.some((a) => a.type === 'workflow_live') || msg.id.startsWith('workflow-')) {
+            targetIdx = i;
+            break;
+          }
+        }
+        if (targetIdx === -1) {
+          const lastIdx = prev.length - 1;
+          const lastMsg = prev[lastIdx];
+          if (lastIdx > lastUserIdx && lastMsg && lastMsg.role === 'assistant') {
+            targetIdx = lastIdx;
+          } else {
+            const wfMsg: ChatMessage = {
+              id: `workflow-${Date.now()}`,
+              role: 'assistant',
+              content: '',
+              timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+              actions: [{ type: 'workflow_live', data: detail }],
+            };
+            const next = [...prev, wfMsg];
+            persistLocal(next);
+            return next;
+          }
+        }
+        const next = prev.map((msg, idx) => {
+          if (idx === targetIdx) {
+            const filtered = (msg.actions || []).filter((a) => a.type !== 'workflow_live');
+            return { ...msg, actions: [...filtered, { type: 'workflow_live', data: detail }] };
+          }
+          if (idx > lastUserIdx && msg.actions?.some((a) => a.type === 'workflow_live')) {
+            return { ...msg, actions: msg.actions.filter((a) => a.type !== 'workflow_live') };
+          }
+          return msg;
+        });
+        persistLocal(next);
+        return next;
+      });
+    };
+
+    window.addEventListener('quanta:admin-workflow-update', handleAdminWorkflowUpdate);
+    return () => window.removeEventListener('quanta:admin-workflow-update', handleAdminWorkflowUpdate);
+  }, [persistLocal]);
 
   const loadHistory = useCallback(async () => {
     if (isSendingRef.current) return;
@@ -80,50 +141,41 @@ export function useAdminQuantaChat(
       );
       if (!res.ok) return;
       const data = await res.json();
-      const serverMsgs: AdminChatMsg[] = Array.isArray(data?.messages) ? data.messages : [];
+      const serverMsgs: ChatMessage[] = Array.isArray(data?.messages) ? data.messages : [];
       if (serverMsgs.length > 0) {
-        const next = [buildWelcomeMessage(currentUser?.fullName), ...serverMsgs];
+        const next = [buildAdminWelcomeMessage(currentUser?.fullName, activeTab), ...serverMsgs];
         setMessages(next);
         persistLocal(next);
       }
     } catch {}
-  }, [adminEmail, currentUser?.fullName, persistLocal]);
+  }, [adminEmail, currentUser?.fullName, activeTab, persistLocal]);
 
   useEffect(() => {
-    if (isOpen) {
-      void loadHistory();
-    }
+    if (isOpen) void loadHistory();
   }, [isOpen, loadHistory]);
 
-  const runActionsWithLiveCard = useCallback(
-    async (msgId: string, actions: AdminQuantaAction[]) => {
-      if (!actions || actions.length === 0) return;
-      await executeAdminQuantaActions(actions, {
-        onShowToast,
-        onStepUpdate: (steps, status) => {
-          setMessages((prev) => {
-            const next = prev.map((m) =>
-              m.id === msgId ? { ...m, workflowSteps: steps, workflowStatus: status } : m
-            );
-            persistLocal(next);
-            return next;
-          });
-        },
-      });
-    },
-    [onShowToast, persistLocal]
-  );
+  const handleStopStreaming = useCallback(() => {
+    abortControllerRef.current?.abort('manual_stop');
+    abortControllerRef.current = null;
+    isSendingRef.current = false;
+    setIsLoading(false);
+    setStreamStatus('');
+  }, []);
 
-  const sendMessage = useCallback(
-    async (overrideText?: string) => {
-      const text = (overrideText ?? input).trim();
+  const handleSendMessage = useCallback(
+    async (textToSend?: string) => {
+      const text = (textToSend ?? inputMessage).trim();
       if (!text || isSendingRef.current) return;
 
       isSendingRef.current = true;
-      setIsSending(true);
-      if (!overrideText) setInput('');
+      setIsLoading(true);
+      setStreamStatus('Quanta Admin đang tra cứu dữ liệu & suy nghĩ');
+      if (!textToSend) {
+        setInputMessage('');
+        if (textareaRef.current) textareaRef.current.style.height = 'auto';
+      }
 
-      const userMsg: AdminChatMsg = {
+      const userMsg: ChatMessage = {
         id: `aq-u-${Date.now()}`,
         role: 'user',
         content: text,
@@ -136,7 +188,10 @@ export function useAdminQuantaChat(
         return next;
       });
 
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
       const botMsgId = `aq-b-${Date.now()}`;
+
       try {
         const res = await apiClient.fetch(`${API_BASE}/admin/quanta/chat`, {
           method: 'POST',
@@ -146,37 +201,19 @@ export function useAdminQuantaChat(
             admin_email: adminEmail,
             active_tab: activeTab,
           }),
+          signal: controller.signal,
         });
-
-        if (res.status === 404) {
-          const notice: AdminChatMsg = {
-            id: botMsgId,
-            role: 'assistant',
-            content:
-              'Backend `admin-service` chưa nạp route `/admin/quanta/chat`. Vui lòng khởi động lại `start_backend.py` để kích hoạt Quanta Admin AI.',
-            timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-          };
-          setMessages((prev) => {
-            const next = [...prev, notice];
-            persistLocal(next);
-            return next;
-          });
-          return;
-        }
 
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
-        const actions: AdminQuantaAction[] = Array.isArray(data?.actions) ? data.actions : [];
-        const botMsg: AdminChatMsg = {
+        const actions = Array.isArray(data?.actions) ? data.actions : [];
+        const botMsg: ChatMessage = {
           id: data?.id || botMsgId,
           role: 'assistant',
-          content: String(data?.answer || 'Đã xử lý yêu cầu Admin.'),
+          content: String(data?.reply || data?.answer || 'Đã tiếp nhận yêu cầu Admin.'),
           timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
           actions,
-          followUps: Array.isArray(data?.followUps) ? data.followUps : [],
-          recommendedTab: data?.recommendedTab || null,
-          model: data?.model,
-          latencyMs: data?.latencyMs,
+          suggestedActions: Array.isArray(data?.suggestedActions) ? data.suggestedActions : [],
         };
 
         setMessages((prev) => {
@@ -185,49 +222,55 @@ export function useAdminQuantaChat(
           return next;
         });
 
-        const autoActions = actions.filter((a) => a?.autoExecute !== false);
-        if (autoActions.length > 0) {
-          await runActionsWithLiveCard(botMsg.id, autoActions);
+        if (actions.length > 0) {
+          await executeAdminVirtualHandsActions(actions, { onShowToast });
         }
       } catch (err: any) {
-        const errMsg: AdminChatMsg = {
-          id: botMsgId,
-          role: 'assistant',
-          content: `Không thể kết nối Quanta Admin AI (${err?.message || 'lỗi mạng'}).`,
-          timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-        };
-        setMessages((prev) => {
-          const next = [...prev, errMsg];
-          persistLocal(next);
-          return next;
-        });
+        if (err?.name !== 'AbortError') {
+          const errMsg: ChatMessage = {
+            id: botMsgId,
+            role: 'assistant',
+            content: `Không thể kết nối Quanta Admin (${err?.message || 'lỗi mạng'}).`,
+            timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+          };
+          setMessages((prev) => {
+            const next = [...prev, errMsg];
+            persistLocal(next);
+            return next;
+          });
+        }
       } finally {
+        abortControllerRef.current = null;
         isSendingRef.current = false;
-        setIsSending(false);
+        setIsLoading(false);
+        setStreamStatus('');
       }
     },
-    [input, adminEmail, activeTab, persistLocal, runActionsWithLiveCard]
+    [inputMessage, adminEmail, activeTab, persistLocal, onShowToast]
   );
 
-  const clearHistory = useCallback(async () => {
+  const handleClearHistory = useCallback(async () => {
     try {
       await apiClient.fetch(
         `${API_BASE}/admin/quanta/history?admin_email=${encodeURIComponent(adminEmail)}`,
         { method: 'DELETE' }
       );
     } catch {}
-    const fresh = [buildWelcomeMessage(currentUser?.fullName)];
+    const fresh = [buildAdminWelcomeMessage(currentUser?.fullName, activeTab)];
     setMessages(fresh);
     persistLocal(fresh);
-  }, [adminEmail, currentUser?.fullName, persistLocal]);
+    onShowToast?.('info', 'Đã xóa lịch sử Quanta Admin', 'Bắt đầu phiên làm việc Admin mới.');
+  }, [adminEmail, currentUser?.fullName, activeTab, persistLocal, onShowToast]);
 
   return {
     messages,
-    input,
-    setInput,
-    isSending,
-    sendMessage,
-    clearHistory,
-    runActionsWithLiveCard,
+    inputMessage,
+    setInputMessage,
+    isLoading,
+    streamStatus,
+    textareaRef,
+    handleSendMessage,
+    handleStopStreaming,
+    handleClearHistory,
   };
 }

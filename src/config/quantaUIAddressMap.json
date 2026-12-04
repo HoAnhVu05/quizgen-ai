@@ -7305,13 +7305,6 @@
       "selector": "[data-testid=\"admin-filter-refresh-btn\"]",
       "file": "src/components/admin/AdminGlobalFilterBar.tsx"
     },
-    "admin-quanta-fab-btn": {
-      "zone": "admin.portal",
-      "label": "Nút mở trợ lý Quanta Admin AI toàn quyền",
-      "type": "button",
-      "selector": "[data-testid=\"admin-quanta-fab-btn\"]",
-      "file": "src/components/admin/copilot/AdminQuantaCopilot.tsx"
-    },
     "admin-quanta-drawer": {
       "zone": "admin.portal",
       "label": "Cửa sổ điều khiển và hỏi đáp Quanta Admin AI",
@@ -7321,7 +7314,7 @@
     },
     "admin-quanta-visual-toggle-btn": {
       "zone": "admin.portal",
-      "label": "Nút bật hoặc tắt con trỏ bay Spotlight Quanta Admin",
+      "label": "Nút bật hoặc tắt Bàn tay ảo Quanta Admin",
       "type": "button",
       "selector": "[data-testid=\"admin-quanta-visual-toggle-btn\"]",
       "file": "src/components/admin/copilot/AdminQuantaCopilot.tsx"
@@ -7335,9 +7328,16 @@
     },
     "admin-quanta-resize-btn": {
       "zone": "admin.portal",
-      "label": "Nút mở rộng hoặc thu nhỏ khung chat Quanta Admin",
+      "label": "Nút mở rộng hoặc thu gọn chiều ngang khung chat Quanta Admin",
       "type": "button",
       "selector": "[data-testid=\"admin-quanta-resize-btn\"]",
+      "file": "src/components/admin/copilot/AdminQuantaCopilot.tsx"
+    },
+    "admin-quanta-minimize-btn": {
+      "zone": "admin.portal",
+      "label": "Nút thu nhỏ hoặc mở rộng chiều cao khung chat Quanta Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quanta-minimize-btn\"]",
       "file": "src/components/admin/copilot/AdminQuantaCopilot.tsx"
     },
     "admin-quanta-close-btn": {
@@ -7345,6 +7345,13 @@
       "label": "Nút đóng cửa sổ Quanta Admin AI",
       "type": "button",
       "selector": "[data-testid=\"admin-quanta-close-btn\"]",
+      "file": "src/components/admin/copilot/AdminQuantaCopilot.tsx"
+    },
+    "admin-quanta-stop-btn": {
+      "zone": "admin.portal",
+      "label": "Nút dừng phản hồi Quanta Admin AI",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quanta-stop-btn\"]",
       "file": "src/components/admin/copilot/AdminQuantaCopilot.tsx"
     },
     "admin-quanta-chat-input": {
@@ -7361,6 +7368,150 @@
       "type": "button",
       "selector": "[data-testid=\"admin-quanta-chat-send-btn\"]",
       "file": "src/components/admin/copilot/AdminQuantaCopilot.tsx"
+    },
+    "admin-users-search-input": {
+      "zone": "admin.portal",
+      "label": "Ô tìm kiếm tài khoản theo tên, email hoặc khoa",
+      "type": "input",
+      "selector": "[data-testid=\"admin-users-search-input\"]",
+      "file": "src/components/admin/AdminUsersTab.tsx",
+      "inputMode": "replace"
+    },
+    "admin-user-grant-plan-btn": {
+      "zone": "admin.portal",
+      "label": "Nút mở hộp thoại cấp gói dịch vụ và quota cho người dùng",
+      "type": "button",
+      "selector": "[data-testid=\"admin-user-grant-plan-btn\"]",
+      "file": "src/components/admin/AdminUsersTab.tsx"
+    },
+    "admin-user-inspect-btn": {
+      "zone": "admin.portal",
+      "label": "Nút xem chi tiết hồ sơ 360 độ người dùng",
+      "type": "button",
+      "selector": "[data-testid=\"admin-user-inspect-btn\"]",
+      "file": "src/components/admin/AdminUsersTab.tsx"
+    },
+    "admin-user-reset-pwd-btn": {
+      "zone": "admin.portal",
+      "label": "Nút đặt lại mật khẩu và quản lý phiên đăng nhập",
+      "type": "button",
+      "selector": "[data-testid=\"admin-user-reset-pwd-btn\"]",
+      "file": "src/components/admin/AdminUsersTab.tsx"
+    },
+    "admin-user-lock-btn": {
+      "zone": "admin.portal",
+      "label": "Nút mở hộp thoại khóa tài khoản người dùng",
+      "type": "button",
+      "selector": "[data-testid=\"admin-user-lock-btn\"]",
+      "file": "src/components/admin/AdminUsersTab.tsx"
+    },
+    "admin-user-unlock-btn": {
+      "zone": "admin.portal",
+      "label": "Nút mở khóa tài khoản người dùng",
+      "type": "button",
+      "selector": "[data-testid=\"admin-user-unlock-btn\"]",
+      "file": "src/components/admin/AdminUsersTab.tsx"
+    },
+    "admin-user-delete-btn": {
+      "zone": "admin.portal",
+      "label": "Nút xóa vĩnh viễn tài khoản người dùng",
+      "type": "button",
+      "selector": "[data-testid=\"admin-user-delete-btn\"]",
+      "file": "src/components/admin/AdminUsersTab.tsx"
+    },
+    "admin-grant-plan-modal": {
+      "zone": "admin.portal",
+      "label": "Cửa sổ cấp và tùy biến gói dịch vụ cho giảng viên",
+      "type": "container",
+      "selector": "[data-testid=\"admin-grant-plan-modal\"]",
+      "file": "src/components/admin/AdminGrantPlanModal.tsx"
+    },
+    "admin-grant-plan-reason-input": {
+      "zone": "admin.portal",
+      "label": "Ô nhập lý do cấp gói lưu nhật ký kiểm toán",
+      "type": "input",
+      "selector": "[data-testid=\"admin-grant-plan-reason-input\"]",
+      "file": "src/components/admin/AdminGrantPlanModal.tsx",
+      "inputMode": "replace"
+    },
+    "admin-grant-plan-cancel-btn": {
+      "zone": "admin.portal",
+      "label": "Nút hủy hộp thoại cấp gói dịch vụ",
+      "type": "button",
+      "selector": "[data-testid=\"admin-grant-plan-cancel-btn\"]",
+      "file": "src/components/admin/AdminGrantPlanModal.tsx"
+    },
+    "admin-grant-plan-submit-btn": {
+      "zone": "admin.portal",
+      "label": "Nút xác nhận cấp gói dịch vụ cho tài khoản",
+      "type": "button",
+      "selector": "[data-testid=\"admin-grant-plan-submit-btn\"]",
+      "file": "src/components/admin/AdminGrantPlanModal.tsx"
+    },
+    "admin-order-approve-btn": {
+      "zone": "admin.portal",
+      "label": "Nút duyệt đơn thanh toán VietQR thủ công",
+      "type": "button",
+      "selector": "[data-testid=\"admin-order-approve-btn\"]",
+      "file": "src/components/admin/AdminPaymentsTab.tsx"
+    },
+    "admin-order-reject-btn": {
+      "zone": "admin.portal",
+      "label": "Nút mở hộp thoại từ chối đơn thanh toán VietQR",
+      "type": "button",
+      "selector": "[data-testid=\"admin-order-reject-btn\"]",
+      "file": "src/components/admin/AdminPaymentsTab.tsx"
+    },
+    "admin-lock-user-modal": {
+      "zone": "admin.portal",
+      "label": "Hộp thoại khóa tài khoản người dùng",
+      "type": "container",
+      "selector": "[data-testid=\"admin-lock-user-modal\"]",
+      "file": "src/components/AdminPortalScreen.tsx"
+    },
+    "admin-lock-type-temporary-btn": {
+      "zone": "admin.portal",
+      "label": "Nút chọn hình thức tạm khóa tài khoản có thời hạn",
+      "type": "button",
+      "selector": "[data-testid=\"admin-lock-type-temporary-btn\"]",
+      "file": "src/components/AdminPortalScreen.tsx"
+    },
+    "admin-lock-type-permanent-btn": {
+      "zone": "admin.portal",
+      "label": "Nút chọn hình thức khóa tài khoản vĩnh viễn",
+      "type": "button",
+      "selector": "[data-testid=\"admin-lock-type-permanent-btn\"]",
+      "file": "src/components/AdminPortalScreen.tsx"
+    },
+    "admin-lock-until-input": {
+      "zone": "admin.portal",
+      "label": "Ô chọn ngày giờ tự động mở khóa tài khoản",
+      "type": "input",
+      "selector": "[data-testid=\"admin-lock-until-input\"]",
+      "file": "src/components/AdminPortalScreen.tsx",
+      "inputMode": "replace"
+    },
+    "admin-lock-reason-input": {
+      "zone": "admin.portal",
+      "label": "Ô nhập lý do khóa tài khoản",
+      "type": "textarea",
+      "selector": "[data-testid=\"admin-lock-reason-input\"]",
+      "file": "src/components/AdminPortalScreen.tsx",
+      "inputMode": "replace"
+    },
+    "admin-lock-cancel-btn": {
+      "zone": "admin.portal",
+      "label": "Nút hủy khóa tài khoản",
+      "type": "button",
+      "selector": "[data-testid=\"admin-lock-cancel-btn\"]",
+      "file": "src/components/AdminPortalScreen.tsx"
+    },
+    "admin-lock-submit-btn": {
+      "zone": "admin.portal",
+      "label": "Nút xác nhận khóa tài khoản người dùng",
+      "type": "button",
+      "selector": "[data-testid=\"admin-lock-submit-btn\"]",
+      "file": "src/components/AdminPortalScreen.tsx"
     },
     "admin-charts-metric-questions-btn": {
       "zone": "admin.portal",

@@ -130,7 +130,10 @@ export const AdminGrantPlanModal: React.FC<AdminGrantPlanModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
+    <div
+      data-testid="admin-grant-plan-modal"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150"
+    >
       <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-xl overflow-hidden flex flex-col max-h-[90vh]">
         {/* Header */}
         <div className="bg-gradient-to-r from-amber-50 via-teal-50 to-emerald-50 px-6 py-5 border-b border-slate-200/80 flex items-center justify-between">
@@ -181,6 +184,8 @@ export const AdminGrantPlanModal: React.FC<AdminGrantPlanModalProps> = ({
               {planOptions.map((opt) => (
                 <div
                   key={opt.id}
+                  role="button"
+                  data-testid={`admin-grant-plan-tier-${opt.id}-card`}
                   onClick={() => handleSelectPlan(opt.id)}
                   className={`p-3 rounded-2xl border cursor-pointer transition-all ${
                     selectedPlan === opt.id ? opt.activeColor : `${opt.color} hover:bg-white`
@@ -213,6 +218,7 @@ export const AdminGrantPlanModal: React.FC<AdminGrantPlanModalProps> = ({
                 <button
                   type="button"
                   key={dur.id}
+                  data-testid={`admin-grant-plan-dur-${dur.id}-btn`}
                   onClick={() => setDurationOption(dur.id)}
                   className={`py-2 px-1 text-xs font-semibold rounded-xl border transition-all text-center ${
                     durationOption === dur.id
@@ -266,6 +272,7 @@ export const AdminGrantPlanModal: React.FC<AdminGrantPlanModalProps> = ({
             </label>
             <input
               type="text"
+              data-testid="admin-grant-plan-reason-input"
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               placeholder="VD: Cấp gói cho Chủ nhiệm đề tài NCKH cấp Bộ..."
@@ -277,6 +284,7 @@ export const AdminGrantPlanModal: React.FC<AdminGrantPlanModalProps> = ({
           <div className="pt-2 flex items-center justify-end gap-3 border-t border-slate-100">
             <button
               type="button"
+              data-testid="admin-grant-plan-cancel-btn"
               onClick={onClose}
               disabled={isSubmitting}
               className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors"
@@ -285,6 +293,7 @@ export const AdminGrantPlanModal: React.FC<AdminGrantPlanModalProps> = ({
             </button>
             <button
               type="submit"
+              data-testid="admin-grant-plan-submit-btn"
               disabled={isSubmitting}
               className="px-5 py-2 rounded-xl text-xs font-bold bg-[#008689] hover:bg-[#007376] text-white shadow-md shadow-teal-700/20 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
             >
