@@ -1,13 +1,12 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Sparkles,
+  Brain,
   Columns2,
   RotateCcw,
   Maximize2,
   Minimize2,
   X,
-  Send,
-  Square,
 } from 'lucide-react';
 import { useTheme } from '../../../context/ThemeContext';
 import { UserProfile } from '../../../types';
@@ -16,6 +15,7 @@ import { quantaUIDispatcher } from '../../../services/quantaUIDispatcher';
 import { useDraggableFab } from '../../copilot/useDraggableFab';
 import { CopilotFab } from '../../copilot/CopilotFab';
 import { CopilotMessageList } from '../../copilot/CopilotMessageList';
+import { CopilotInputBar } from '../../copilot/CopilotInputBar';
 import { useAdminQuantaChat } from './useAdminQuantaChat';
 
 export interface AdminQuantaCopilotProps {
@@ -70,6 +70,8 @@ export const AdminQuantaCopilot: React.FC<AdminQuantaCopilotProps> = ({
   const [isOpen, setIsOpen] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
   const [isWide, setIsWide] = useState(false);
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
+  const [showContextPanel, setShowContextPanel] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [isVisualMode, setIsVisualMode] = useState<boolean>(() => QuantaDOMOperator.isVisualMode());
 
@@ -106,6 +108,9 @@ export const AdminQuantaCopilot: React.FC<AdminQuantaCopilotProps> = ({
     setInputMessage,
     isLoading,
     streamStatus,
+    pendingAttachments,
+    setPendingAttachments,
+    handleAddChatFiles,
     textareaRef,
     handleSendMessage,
     handleStopStreaming,
@@ -172,6 +177,30 @@ export const AdminQuantaCopilot: React.FC<AdminQuantaCopilotProps> = ({
       <div
         data-testid="admin-quanta-drawer"
         data-quanta-copilot-panel="true"
+        onDragOver={(e) => {
+          e.preventDefault();
+          if (!isDraggingFile) setIsDraggingFile(true);
+        }}
+        onDragLeave={(e) => {
+          if (e.currentTarget.contains(e.relatedTarget as Node)) return;
+          setIsDraggingFile(false);
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          setIsDraggingFile(false);
+          if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+            void handleAddChatFiles(e.dataTransfer.files);
+          }
+        }}
+        onTransitionEnd={(e) => {
+          if (e.target !== e.currentTarget) return;
+          if (isOpen && !isMinimized) {
+            if (chatContainerRef.current) {
+              chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
+            }
+            messagesEndRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
+          }
+        }}
         className={`fixed z-50 bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] inset-x-3 bottom-3 sm:inset-x-auto sm:bottom-6 ${
           isWide ? 'sm:w-[540px]' : 'sm:w-96'
         } ${
@@ -229,6 +258,17 @@ export const AdminQuantaCopilot: React.FC<AdminQuantaCopilotProps> = ({
                 }`}
               />
             </button>
+            <button
+              type="button"
+              data-testid="admin-quanta-context-btn"
+              onClick={() => setShowContextPanel((prev) => !prev)}
+              title="Bối cảnh & Quyền quản trị của Quanta Admin"
+              className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                showContextPanel ? 'bg-white/25 text-white' : 'hover:bg-white/10 text-white/80 hover:text-white'
+              }`}
+            >
+              <Brain className="w-3.5 h-3.5" />
+            </button>
             {!isMinimized && (
               <button
                 type="button"
@@ -270,6 +310,45 @@ export const AdminQuantaCopilot: React.FC<AdminQuantaCopilotProps> = ({
           </div>
         </div>
 
+        {!isMinimized && showContextPanel && (
+          <div className="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 text-[11px] text-slate-700 space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-slate-800 flex items-center gap-1.5">
+                <Brain className="w-3.5 h-3.5 text-[#008689]" />
+                Bối cảnh Quản trị Quanta ({messages.length} tin nhắn)
+              </span>
+              <button
+                type="button"
+                data-testid="admin-quanta-context-close-btn"
+                onClick={() => setShowContextPanel(false)}
+                className="p-0.5 rounded hover:bg-slate-200 text-slate-500"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </div>
+            <div className="text-[10px] text-slate-600 space-y-1">
+              <div>
+                <span className="font-semibold">Tài khoản Admin:</span>{' '}
+                {currentUser?.email || 'quizgen.ai.team@gmail.com'}
+              </div>
+              <div>
+                <span className="font-semibold">Phân hệ đang mở:</span>{' '}
+                {screenLabel}
+              </div>
+              <div>
+                <span className="font-semibold">Chế độ Bàn tay ảo:</span>{' '}
+                {isVisualMode ? 'Trực quan trên màn hình (tự di chuyển & click)' : 'Tốc hành ngầm'}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {!isMinimized && isDraggingFile && (
+          <div className="px-3 py-2 bg-teal-50 border-b border-teal-200 text-[11px] font-semibold text-teal-800 text-center">
+            Thả ảnh, PDF hoặc tệp văn bản vào đây để đính kèm cho Quanta...
+          </div>
+        )}
+
         {/* Message List dùng chung CopilotMessageList + QuantaMarkdownRenderer (hiển thị WorkflowLiveCard chuẩn Giảng viên) */}
         {!isMinimized && (
           <>
@@ -281,8 +360,14 @@ export const AdminQuantaCopilot: React.FC<AdminQuantaCopilotProps> = ({
               streamStatus={streamStatus}
               copiedId={copiedId}
               onScroll={handleChatScroll}
+              onMediaLoad={() => {
+                if (!isUserScrolledUpRef.current) scrollToBottom('auto');
+              }}
               onCopy={handleCopy}
-              onSelectSuggestion={(text) => void handleSendMessage(text)}
+              onSelectSuggestion={(text) => {
+                isUserScrolledUpRef.current = false;
+                void handleSendMessage(text);
+              }}
               onNavigate={(screen) =>
                 void quantaUIDispatcher.dispatch({ type: 'ADMIN_SET_TAB', payload: { tab: screen } })
               }
@@ -292,61 +377,20 @@ export const AdminQuantaCopilot: React.FC<AdminQuantaCopilotProps> = ({
               onImportExam={async () => false}
             />
 
-            {/* Input Bar thiết kế y hệt CopilotInputBar */}
-            <div className="p-2.5 bg-white border-t border-slate-200 space-y-2">
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void handleSendMessage();
-                }}
-                className="flex items-end gap-1.5"
-              >
-                <textarea
-                  data-testid="admin-quanta-chat-input"
-                  ref={textareaRef}
-                  rows={1}
-                  value={inputMessage}
-                  onChange={(e) => {
-                    setInputMessage(e.target.value);
-                    e.target.style.height = 'auto';
-                    e.target.style.height = `${Math.min(e.target.scrollHeight, 110)}px`;
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault();
-                      void handleSendMessage();
-                    }
-                  }}
-                  placeholder="Ra lệnh quản trị: cấp gói, khóa tài khoản, duyệt VietQR, trỏ tới mục..."
-                  disabled={isLoading}
-                  className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 placeholder-slate-400 outline-none focus:bg-white focus:border-[#008689] focus:ring-1 focus:ring-[#008689]/20 transition-all disabled:opacity-50 resize-none max-h-[110px] leading-relaxed"
-                />
-
-                {isLoading ? (
-                  <button
-                    type="button"
-                    data-testid="admin-quanta-stop-btn"
-                    onClick={handleStopStreaming}
-                    title="Dừng phản hồi"
-                    className="w-8 h-8 rounded-xl bg-rose-500 hover:bg-rose-600 text-white flex items-center justify-center shrink-0 transition-colors shadow-sm cursor-pointer"
-                  >
-                    <Square className="w-3 h-3 fill-current" />
-                  </button>
-                ) : (
-                  <button
-                    type="submit"
-                    data-testid="admin-quanta-chat-send-btn"
-                    disabled={!inputMessage.trim()}
-                    className="w-8 h-8 rounded-xl bg-[#008689] hover:bg-[#007072] disabled:bg-slate-200 text-white disabled:text-slate-400 flex items-center justify-center shrink-0 transition-colors shadow-sm cursor-pointer"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </form>
-              <div className="flex items-center justify-between text-[10px] text-slate-400 px-1">
-                <span>Enter gửi · Shift+Enter xuống dòng · Quanta Admin toàn quyền</span>
-              </div>
-            </div>
+            <CopilotInputBar
+              inputMessage={inputMessage}
+              setInputMessage={setInputMessage}
+              pendingAttachments={pendingAttachments}
+              onRemoveAttachment={(id) => setPendingAttachments((prev) => prev.filter((p) => p.id !== id))}
+              onAddFiles={(files) => void handleAddChatFiles(files)}
+              isLoading={isLoading}
+              textareaRef={textareaRef}
+              onSend={() => {
+                isUserScrolledUpRef.current = false;
+                void handleSendMessage();
+              }}
+              onStopStreaming={handleStopStreaming}
+            />
           </>
         )}
       </div>

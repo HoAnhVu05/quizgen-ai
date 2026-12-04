@@ -7319,6 +7319,20 @@
       "selector": "[data-testid=\"admin-quanta-visual-toggle-btn\"]",
       "file": "src/components/admin/copilot/AdminQuantaCopilot.tsx"
     },
+    "admin-quanta-context-btn": {
+      "zone": "admin.portal",
+      "label": "Nút mở bảng bối cảnh và quyền quản trị của Quanta Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quanta-context-btn\"]",
+      "file": "src/components/admin/copilot/AdminQuantaCopilot.tsx"
+    },
+    "admin-quanta-context-close-btn": {
+      "zone": "admin.portal",
+      "label": "Nút đóng bảng bối cảnh quản trị Quanta Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quanta-context-close-btn\"]",
+      "file": "src/components/admin/copilot/AdminQuantaCopilot.tsx"
+    },
     "admin-quanta-clear-btn": {
       "zone": "admin.portal",
       "label": "Nút xóa sạch lịch sử hội thoại Quanta Admin",
@@ -7345,28 +7359,6 @@
       "label": "Nút đóng cửa sổ Quanta Admin AI",
       "type": "button",
       "selector": "[data-testid=\"admin-quanta-close-btn\"]",
-      "file": "src/components/admin/copilot/AdminQuantaCopilot.tsx"
-    },
-    "admin-quanta-stop-btn": {
-      "zone": "admin.portal",
-      "label": "Nút dừng phản hồi Quanta Admin AI",
-      "type": "button",
-      "selector": "[data-testid=\"admin-quanta-stop-btn\"]",
-      "file": "src/components/admin/copilot/AdminQuantaCopilot.tsx"
-    },
-    "admin-quanta-chat-input": {
-      "zone": "admin.portal",
-      "label": "Ô nhập lệnh hoặc câu hỏi cho Quanta Admin AI",
-      "type": "textarea",
-      "selector": "[data-testid=\"admin-quanta-chat-input\"]",
-      "file": "src/components/admin/copilot/AdminQuantaCopilot.tsx",
-      "inputMode": "replace"
-    },
-    "admin-quanta-chat-send-btn": {
-      "zone": "admin.portal",
-      "label": "Nút gửi lệnh điều hành cho Quanta Admin AI",
-      "type": "button",
-      "selector": "[data-testid=\"admin-quanta-chat-send-btn\"]",
       "file": "src/components/admin/copilot/AdminQuantaCopilot.tsx"
     },
     "admin-users-search-input": {

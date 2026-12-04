@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import apiClient, { API_BASE } from '../../../services/apiClient';
 import { UserProfile } from '../../../types';
-import { ChatMessage } from '../../copilot/types';
+import { ChatAttachment, ChatMessage } from '../../copilot/types';
+import { readChatFiles } from '../../copilot/copilotChatHelpers';
 import { executeAdminVirtualHandsActions } from '../../../services/quantaAdminExecutor';
 
 const TAB_LABELS: Record<string, string> = {
@@ -61,9 +62,20 @@ export function useAdminQuantaChat(
   const [inputMessage, setInputMessage] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [streamStatus, setStreamStatus] = useState('');
+  const [pendingAttachments, setPendingAttachments] = useState<ChatAttachment[]>([]);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const isSendingRef = useRef(false);
   const abortControllerRef = useRef<AbortController | null>(null);
+
+  const handleAddChatFiles = useCallback(
+    async (files: FileList | File[]) => {
+      const added = await readChatFiles(files, pendingAttachments.length, onShowToast);
+      if (added.length > 0) {
+        setPendingAttachments((prev) => [...prev, ...added].slice(0, 5));
+      }
+    },
+    [pendingAttachments.length, onShowToast]
+  );
 
   const persistLocal = useCallback(
     (next: ChatMessage[]) => {
@@ -164,21 +176,30 @@ export function useAdminQuantaChat(
 
   const handleSendMessage = useCallback(
     async (textToSend?: string) => {
-      const text = (textToSend ?? inputMessage).trim();
-      if (!text || isSendingRef.current) return;
+      const rawText = (textToSend ?? inputMessage).trim();
+      const attachmentsToSend = textToSend ? [] : pendingAttachments;
+      if ((!rawText && attachmentsToSend.length === 0) || isSendingRef.current) return;
+
+      const attachmentSummary =
+        attachmentsToSend.length > 0
+          ? `\n\n[Đính kèm ${attachmentsToSend.length} tệp: ${attachmentsToSend.map((a) => a.name).join(', ')}]`
+          : '';
+      const text = (rawText || `Đã đính kèm ${attachmentsToSend.length} tệp cho Quanta Admin.`) + (rawText ? attachmentSummary : '');
 
       isSendingRef.current = true;
       setIsLoading(true);
       setStreamStatus('Quanta Admin đang tra cứu dữ liệu & suy nghĩ');
       if (!textToSend) {
         setInputMessage('');
+        setPendingAttachments([]);
         if (textareaRef.current) textareaRef.current.style.height = 'auto';
       }
 
       const userMsg: ChatMessage = {
         id: `aq-u-${Date.now()}`,
         role: 'user',
-        content: text,
+        content: rawText || `Đính kèm ${attachmentsToSend.length} tệp`,
+        attachments: attachmentsToSend.length > 0 ? attachmentsToSend : undefined,
         timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
       };
 
@@ -246,7 +267,7 @@ export function useAdminQuantaChat(
         setStreamStatus('');
       }
     },
-    [inputMessage, adminEmail, activeTab, persistLocal, onShowToast]
+    [inputMessage, pendingAttachments, adminEmail, activeTab, persistLocal, onShowToast]
   );
 
   const handleClearHistory = useCallback(async () => {
@@ -268,6 +289,9 @@ export function useAdminQuantaChat(
     setInputMessage,
     isLoading,
     streamStatus,
+    pendingAttachments,
+    setPendingAttachments,
+    handleAddChatFiles,
     textareaRef,
     handleSendMessage,
     handleStopStreaming,
