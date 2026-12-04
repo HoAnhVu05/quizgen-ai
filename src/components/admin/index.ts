@@ -20,7 +20,6 @@ export * from './QuickHealthModal';
 export * from './QuickThemeModal';
 export * from './AdminGlobalFilterBar';
 export * from './AdminExecutiveCharts';
-export * from './AdminAiAnalystModal';
 export * from './AdminUserPermissionsPanel';
 export * from './AdminModerationPanel';
 export * from './AdminFinancePowerPanel';

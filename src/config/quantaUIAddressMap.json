@@ -682,7 +682,7 @@
       "label": "Trung tâm Quản trị Hệ thống (Admin Portal)",
       "containerSelector": "main",
       "openTriggerId": null,
-      "openCheckSelector": "[data-testid=\"admin-filter-ai-analyze-btn\"]"
+      "openCheckSelector": "[data-testid=\"admin-filter-refresh-btn\"]"
     }
   },
   "elements": {
@@ -7291,13 +7291,6 @@
       "selector": "[data-testid=\"admin-filter-dept-select\"]",
       "file": "src/components/admin/AdminGlobalFilterBar.tsx"
     },
-    "admin-filter-ai-analyze-btn": {
-      "zone": "admin.portal",
-      "label": "Mở Quanta AI Phân tích hệ thống",
-      "type": "modal_trigger",
-      "selector": "[data-testid=\"admin-filter-ai-analyze-btn\"]",
-      "file": "src/components/admin/AdminGlobalFilterBar.tsx"
-    },
     "admin-filter-export-excel-btn": {
       "zone": "admin.portal",
       "label": "Xuất báo cáo điều hành Admin ra Excel",
@@ -7311,42 +7304,6 @@
       "type": "button",
       "selector": "[data-testid=\"admin-filter-refresh-btn\"]",
       "file": "src/components/admin/AdminGlobalFilterBar.tsx"
-    },
-    "admin-ai-analyst-close-btn": {
-      "zone": "admin.portal",
-      "label": "Đóng hộp thoại Quanta AI Phân tích",
-      "type": "button",
-      "selector": "[data-testid=\"admin-ai-analyst-close-btn\"]",
-      "file": "src/components/admin/AdminAiAnalystModal.tsx"
-    },
-    "admin-ai-analyst-toggle-chat-btn": {
-      "zone": "admin.portal",
-      "label": "Nút thu gọn hoặc mở khung hỏi đáp Quanta Admin AI",
-      "type": "button",
-      "selector": "[data-testid=\"admin-ai-analyst-toggle-chat-btn\"]",
-      "file": "src/components/admin/AdminAiAnalystModal.tsx"
-    },
-    "admin-ai-analyst-refresh-btn": {
-      "zone": "admin.portal",
-      "label": "Nút chạy lại phân tích Quanta AI trên dữ liệu mới nhất",
-      "type": "button",
-      "selector": "[data-testid=\"admin-ai-analyst-refresh-btn\"]",
-      "file": "src/components/admin/AdminAiAnalystModal.tsx"
-    },
-    "admin-ai-analyst-chat-input": {
-      "zone": "admin.portal",
-      "label": "Ô nhập câu hỏi phân tích cho Trợ lý Quanta Admin AI",
-      "type": "input",
-      "selector": "[data-testid=\"admin-ai-analyst-chat-input\"]",
-      "file": "src/components/admin/AdminAiAnalystModal.tsx",
-      "inputMode": "replace"
-    },
-    "admin-ai-analyst-chat-send-btn": {
-      "zone": "admin.portal",
-      "label": "Nút gửi câu hỏi phân tích cho Trợ lý Quanta Admin AI",
-      "type": "button",
-      "selector": "[data-testid=\"admin-ai-analyst-chat-send-btn\"]",
-      "file": "src/components/admin/AdminAiAnalystModal.tsx"
     },
     "admin-charts-metric-questions-btn": {
       "zone": "admin.portal",

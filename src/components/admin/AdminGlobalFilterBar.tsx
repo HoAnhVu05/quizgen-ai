@@ -2,7 +2,6 @@ import React from 'react';
 import {
   Calendar,
   Building2,
-  Sparkles,
   Download,
   RefreshCw,
 } from 'lucide-react';
@@ -15,7 +14,6 @@ export interface AdminGlobalFilterBarProps {
   department: string;
   departmentsList: string[];
   onChangeDepartment: (dept: string) => void;
-  onOpenAiAnalyst: () => void;
   onExportReport: () => void;
   onRefresh: () => void;
   isLoading?: boolean;
@@ -27,7 +25,6 @@ export const AdminGlobalFilterBar: React.FC<AdminGlobalFilterBarProps> = ({
   department,
   departmentsList,
   onChangeDepartment,
-  onOpenAiAnalyst,
   onExportReport,
   onRefresh,
   isLoading = false,
@@ -78,18 +75,8 @@ export const AdminGlobalFilterBar: React.FC<AdminGlobalFilterBarProps> = ({
         </div>
       </div>
 
-      {/* Right: AI Analysis, Export & Sync */}
+      {/* Right: Export & Sync */}
       <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          data-testid="admin-filter-ai-analyze-btn"
-          onClick={onOpenAiAnalyst}
-          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#008689] to-teal-700 hover:from-[#007375] hover:to-teal-800 text-white text-xs font-bold shadow-xs transition-all cursor-pointer"
-        >
-          <Sparkles className="w-3.5 h-3.5" />
-          <span>AI Phân tích</span>
-        </button>
-
         <button
           type="button"
           data-testid="admin-filter-export-excel-btn"

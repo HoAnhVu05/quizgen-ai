@@ -37,7 +37,6 @@ import {
 } from '../../utils/systemConfig';
 import { AdminGlobalFilterBar, AdminTimeRange } from './AdminGlobalFilterBar';
 import { AdminExecutiveCharts, DashboardChartsData } from './AdminExecutiveCharts';
-import { AdminAiAnalystModal } from './AdminAiAnalystModal';
 
 export interface AdminOverviewTabProps {
   usersList: UserProfile[];
@@ -81,7 +80,6 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
   const [department, setDepartment] = useState<string>('all');
   const [chartsData, setChartsData] = useState<DashboardChartsData | null>(null);
   const [loadingCharts, setLoadingCharts] = useState<boolean>(false);
-  const [showAiAnalyst, setShowAiAnalyst] = useState<boolean>(false);
 
   // ─── Tùy biến Hệ thống Master Controls State (Đồng bộ thật với admin.db) ─
   const [allowRegistration, setAllowRegistration] = useState<boolean>(() => {
@@ -281,14 +279,13 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
 
   return (
         <div className="space-y-5 sm:space-y-6">
-          {/* Global Control Bar (Time Range, Department, AI Phân tích, Xuất Excel) */}
+          {/* Global Control Bar (Time Range, Department, Xuất Excel) */}
           <AdminGlobalFilterBar
             timeRange={timeRange}
             onChangeTimeRange={setTimeRange}
             department={department}
             departmentsList={chartsData?.departmentsList || []}
             onChangeDepartment={setDepartment}
-            onOpenAiAnalyst={() => setShowAiAnalyst(true)}
             onExportReport={handleExportExecutiveExcel}
             onRefresh={() => {
               loadAllRealData();
@@ -781,17 +778,6 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
               </div>
             </div>
           </div>
-
-          {/* Quanta AI Admin Analyst Modal */}
-          <AdminAiAnalystModal
-            isOpen={showAiAnalyst}
-            onClose={() => setShowAiAnalyst(false)}
-            timeRange={timeRange}
-            department={department}
-            onJumpToTab={(tab) => setActiveTab(tab)}
-            chartsData={chartsData}
-            servicesStatus={servicesStatus}
-          />
         </div>
 
   );
