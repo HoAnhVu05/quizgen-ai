@@ -117,7 +117,7 @@ services:
       - DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-quizgen}:${POSTGRES_PASSWORD:-quizgen_secure_pass_2026}@postgres:5432/${POSTGRES_DB:-quizgen_db}
       - REDIS_HOST=redis
       - REDIS_URL=redis://redis:6379/0
-      - CHROMA_PERSIST_DIR=/app/data/chroma_db
+      - CHROMA_PERSIST_DIR=/app/data/chroma
     volumes:
       - rag_data:/app/data
     depends_on:
