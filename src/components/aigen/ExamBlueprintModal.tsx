@@ -66,6 +66,7 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
   const [sections, setSections] = useState<ExamSection[]>(blueprint.sections || []);
   const [examTitle, setExamTitle] = useState(blueprint.title || 'Đề thi Đa phần Chuẩn hóa');
   const [duration, setDuration] = useState(blueprint.durationMinutes || 60);
+  const [durationInput, setDurationInput] = useState<string>(String(blueprint.durationMinutes || 60));
   const [examStandard, setExamStandard] = useState<ExamStandardMode>(blueprint.examStandard || 'UNIVERSITY_ABCD');
   const [partNumberingMode, setPartNumberingMode] = useState<PartNumberingMode>(blueprint.partNumberingMode || 'restart');
   const [includeOmrDefault, setIncludeOmrDefault] = useState<boolean>(
@@ -95,7 +96,9 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
       const initialStd = blueprint.examStandard || 'UNIVERSITY_ABCD';
       setSections(initialSecs);
       setExamTitle(blueprint.title || 'Đề thi Đa phần Chuẩn hóa');
-      setDuration(blueprint.durationMinutes || 60);
+      const initialDur = blueprint.durationMinutes || 60;
+      setDuration(initialDur);
+      setDurationInput(String(initialDur));
       setExamStandard(initialStd);
       setPartNumberingMode(blueprint.partNumberingMode || 'restart');
       setIncludeOmrDefault(
@@ -268,6 +271,10 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
   };
 
   const handleSave = () => {
+    const parsedDur = Number(durationInput);
+    const finalDur = Number.isFinite(parsedDur) && parsedDur >= 1
+      ? Math.min(360, Math.round(parsedDur))
+      : Math.max(1, Math.min(360, Number(duration) || 60));
     const normalizedSecs = sections.map((sec) => ({
       ...sec,
       answerMode: resolveSectionAnswerMode(sec, examStandard),
@@ -275,7 +282,7 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
     onSaveBlueprint({
       ...blueprint,
       title: examTitle,
-      durationMinutes: duration,
+      durationMinutes: finalDur,
       totalScore: Number(totalScore.toFixed(2)),
       isCustom: true,
       examStandard,
@@ -499,10 +506,24 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
               <input
                 data-testid="aigen-blueprint-duration-input"
                 type="number"
-                min={10}
-                max={240}
-                value={duration}
-                onChange={(e) => setDuration(Math.max(10, Number(e.target.value)))}
+                min={1}
+                max={360}
+                value={durationInput}
+                onChange={(e) => {
+                  const rawVal = e.target.value;
+                  setDurationInput(rawVal);
+                  const n = Number(rawVal);
+                  if (rawVal.trim() !== '' && Number.isFinite(n) && n >= 1) {
+                    setDuration(Math.min(360, Math.round(n)));
+                  }
+                }}
+                onBlur={() => {
+                  const n = Number(durationInput);
+                  const clamped = Number.isFinite(n) && n >= 1 ? Math.min(360, Math.round(n)) : 60;
+                  setDuration(clamped);
+                  setDurationInput(String(clamped));
+                }}
+                placeholder="VD: 15, 45, 90..."
                 className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-medium focus:outline-none focus:border-[#008689]"
               />
             </div>

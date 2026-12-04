@@ -3,11 +3,11 @@ import re
 
 
 _EXPORTER_CTRL_LATEX = [
-    ("\t", "t", r"an|anh|au|ext|heta|imes|o(?![a-zA-Z])|op|riangle|ilde|wo"),
-    ("\x0c", "f", r"rac|orall|lat|rown"),
-    ("\x08", "b", r"eta|ar|inom|egin|ot|ullet|ig"),
-    ("\r", "r", r"ight|ho|angle|floor|ceil|m(?![a-zA-Z])"),
-    ("\n", "n", r"eq|otin|ot(?![a-zA-Z])|u(?![a-zA-Z])|abla|mid|i(?![a-zA-Z])"),
+    ("\t", "t", r"(?:an|anh|au|exttt|extbf|extit|extrm|extsf|ext|heta|imes|o|op|riangle|ilde|wo)(?![a-zA-Z])"),
+    ("\x0c", "f", r"(?:rac|orall|lat|rown)(?![a-zA-Z])"),
+    ("\x08", "b", r"(?:eta|ar|inom|egin|ot|ullet|ig)(?![a-zA-Z])"),
+    ("\r", "r", r"(?:ight|ho|angle|floor|ceil|m)(?![a-zA-Z])"),
+    ("\n", "n", r"(?:eq|otin|ot|u|abla|mid|i)(?![a-zA-Z])"),
 ]
 
 
@@ -23,6 +23,9 @@ def repair_latex_control_chars(text: str) -> str:
                 lambda m, lt=letter: f"\\{lt}{m.group(1)}",
                 res,
             )
+    if "\t" in res:
+        res = re.sub(r"[ \t]*\t+[ \t]*", " ", res)
+    res = re.sub(r"(^|[\s,(])\\t(any|and|he|his|hat|here|o|hat's)\b", r"\1\2", res)
     return res
 
 
@@ -342,10 +345,96 @@ def resolve_image_offset(q: Dict[str, Any]) -> float:
     return 50.0
 
 
-def resolve_answer_key_and_explanation(q: Dict[str, Any], fallback_standard: Optional[str] = None) -> Tuple[str, str]:
+_VI_DIACRITIC_RE = re.compile(
+    r"[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ"
+    r"ÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬÈÉẺẼẸÊỀẾỂỄỆÌÍỈĨỊÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢÙÚỦŨỤƯỪỨỬỮỰỲÝỶỸỴĐ]"
+)
+
+
+def is_text_vietnamese(text: str) -> bool:
+    return bool(text and _VI_DIACRITIC_RE.search(text))
+
+
+def detect_exam_language(
+    questions: List[Dict[str, Any]],
+    subject: str = "",
+    exam_title: str = "",
+    explicit_lang: Optional[str] = None,
+) -> str:
+    """Tự động nhận diện ngôn ngữ đề thi ('vi' | 'en') từ nội dung câu hỏi để đồng bộ khung đề, Đúng/Sai và đáp án."""
+    exp = str(explicit_lang or "").strip().lower()
+    if exp in ("vi", "en"):
+        return exp
+    sample_qs = (questions or [])[:15]
+    if not sample_qs:
+        return "vi" if (is_text_vietnamese(subject) or is_text_vietnamese(exam_title)) else "en"
+    vi_q_cnt = 0
+    non_empty_cnt = 0
+    for q in sample_qs:
+        parts = [str(q.get("question") or q.get("question_text") or "")]
+        for o in (q.get("options") or [])[:4]:
+            if isinstance(o, dict):
+                parts.append(str(o.get("text") or ""))
+        for s in (q.get("statements") or [])[:4]:
+            if isinstance(s, dict):
+                parts.append(str(s.get("text") or ""))
+        combined = " ".join(parts).strip()
+        if len(combined) >= 5:
+            non_empty_cnt += 1
+            if is_text_vietnamese(combined):
+                vi_q_cnt += 1
+    if non_empty_cnt == 0:
+        return "vi"
+    return "vi" if (vi_q_cnt * 2 >= non_empty_cnt) else "en"
+
+
+def format_tf_option_text_for_lang(text: str, exam_lang: str) -> str:
+    if exam_lang == "vi" or not text:
+        return text
+    s = re.sub(r"([a-dA-D])\s*-\s*Đ\b", r"\1-T", text)
+    s = re.sub(r"([a-dA-D])\s*-\s*S\b", r"\1-F", s)
+    return s
+
+
+def normalize_section_header(
+    sec_title: str,
+    has_mixed_parts: bool,
+    exam_lang: str = "vi",
+) -> str:
+    """Loại bỏ tiền tố 'PHẦN I:' lặp lại ngay dưới banner Part I và Việt hóa/Anh hóa tiêu đề section mặc định."""
+    s = (sec_title or "").strip()
+    if not s:
+        return ""
+    if has_mixed_parts:
+        s = re.sub(r"^(?:PHẦN|PART)\s+(?:[IVXLCDM]+|\d+)\s*[:\.\-–]\s*", "", s, flags=re.IGNORECASE).strip()
+    if exam_lang == "en":
+        low = s.lower()
+        if any(k in low for k in ("nhiều phương án lựa chọn", "trắc nghiệm đơn", "trắc nghiệm 4 lựa chọn", "trắc nghiệm khách quan")):
+            return "MULTIPLE CHOICE QUESTIONS" if has_mixed_parts else "PART I: MULTIPLE CHOICE QUESTIONS"
+        if "đúng / sai" in low or "đúng/sai" in low:
+            return "TRUE / FALSE EVALUATION"
+        if "trả lời ngắn" in low or "tự luận ngắn" in low or "điền khuyết" in low:
+            return "SHORT ANSWER QUESTIONS"
+        if "ghép đôi" in low or "nối cột" in low:
+            return "MATCHING QUESTIONS"
+        if "đọc hiểu" in low or "đục lỗ" in low or "bài đọc" in low:
+            return "READING PASSAGE / CLOZE QUESTIONS"
+        if "tự luận" in low:
+            return "ESSAY / CONSTRUCTED RESPONSE"
+    return s
+
+
+def resolve_answer_key_and_explanation(
+    q: Dict[str, Any],
+    fallback_standard: Optional[str] = None,
+    exam_lang: str = "vi",
+) -> Tuple[str, str]:
     q_type = get_question_type(q)
     q_mode = resolve_answer_mode(q, fallback_standard)
     base_exp = str(q.get("explanation") or "").strip()
+    is_en = exam_lang == "en"
+    t_tok = "T" if is_en else "Đ"
+    f_tok = "F" if is_en else "S"
 
     if q_mode == "MCQ_OMR":
         options = q.get("options") or []
@@ -358,38 +447,40 @@ def resolve_answer_key_and_explanation(q: Dict[str, Any], fallback_standard: Opt
         correct_opt = next((o for o in options if o.get("id") == correct_id), None)
         lbl = correct_opt.get("label") if correct_opt else q.get("correctLabel", "A")
         if q.get("statements"):
-            tf_detail = " - ".join([f"{s.get('label', '')}:{'Đ' if s.get('isCorrect') else 'S'}" for s in (q.get("statements") or [])])
+            tf_detail = " - ".join([f"{s.get('label', '')}:{t_tok if s.get('isCorrect') else f_tok}" for s in (q.get("statements") or [])])
             base_exp = f"{tf_detail}. {base_exp}".strip() if tf_detail else base_exp
         elif q_type == "MATCHING" and q.get("matchingPairs"):
             _, _, m_detail = extract_matching_display(q)
-            base_exp = f"Ghép cặp chuẩn: {m_detail}. {base_exp}".strip() if m_detail else base_exp
+            prefix_lbl = "Correct pairs:" if is_en else "Ghép cặp chuẩn:"
+            base_exp = f"{prefix_lbl} {m_detail}. {base_exp}".strip() if m_detail else base_exp
         return str(lbl or "A"), base_exp
 
     if q_type == "TRUE_FALSE_GROUP" or q.get("statements"):
         stmts = q.get("statements") or []
-        lbl = " - ".join([f"{s.get('label', '')}:{'Đ' if s.get('isCorrect') else 'S'}" for s in stmts])
-        return lbl or "Đ/S", base_exp
+        lbl = " - ".join([f"{s.get('label', '')}:{t_tok if s.get('isCorrect') else f_tok}" for s in stmts])
+        return lbl or ("T/F" if is_en else "Đ/S"), base_exp
 
     if q_type == "SHORT_ANSWER" or q_type == "GROUP_PASSAGE":
         ans = q.get("shortAnswer") if q.get("shortAnswer") is not None else (q.get("short_answer") if q.get("short_answer") is not None else q.get("sampleAnswer"))
-        return str(ans or "").strip() or "Điền tay", base_exp
+        return str(ans or "").strip() or ("Written" if is_en else "Điền tay"), base_exp
 
     if q_type == "MATCHING":
         _, _, lbl = extract_matching_display(q)
-        return lbl or "Ghép đôi", base_exp
+        return lbl or ("Matching" if is_en else "Ghép đôi"), base_exp
 
     if q_type == "ESSAY" or q_type == "MULTIPLE_RESPONSE":
         parts: List[str] = []
         sample = str(q.get("sampleAnswer") or q.get("sample_answer") or "").strip()
         if sample:
-            parts.append(f"Bài giải mẫu:\n{sample}")
+            parts.append(("Sample solution:\n" if is_en else "Bài giải mẫu:\n") + sample)
         rubric = q.get("essayRubric") or q.get("essay_rubric") or []
         if isinstance(rubric, list) and rubric:
-            rb_lines = [f"- {rb.get('step', '')} ({rb.get('score', 0)} điểm)" for rb in rubric]
-            parts.append("Thang điểm Rubric:\n" + "\n".join(rb_lines))
+            pt_lbl = "pts" if is_en else "điểm"
+            rb_lines = [f"- {rb.get('step', '')} ({rb.get('score', 0)} {pt_lbl})" for rb in rubric]
+            parts.append(("Scoring Rubric:\n" if is_en else "Thang điểm Rubric:\n") + "\n".join(rb_lines))
         if base_exp:
             parts.append(base_exp)
-        return "Tự luận", "\n".join(parts)
+        return ("Essay" if is_en else "Tự luận"), "\n".join(parts)
 
     options = q.get("options") or []
     correct_id = q.get("correct_answer_id") or q.get("correctAnswerId")

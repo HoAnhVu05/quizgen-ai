@@ -1239,6 +1239,7 @@ def unified_export(
 
     exam_standard = (req.config or {}).get("examStandard") or (req.config or {}).get("exam_standard")
     part_numbering_mode = (req.config or {}).get("partNumberingMode") or (req.config or {}).get("part_numbering_mode") or "restart"
+    exam_language = (req.config or {}).get("examLanguage") or (req.config or {}).get("exam_language")
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 
     if export_fmt in ("zip", "bundle"):
@@ -1278,6 +1279,7 @@ def unified_export(
             include_omr_sheet=include_omr,
             exam_standard=exam_standard,
             part_numbering_mode=part_numbering_mode,
+            exam_language=exam_language,
         )
         filename = f"De_Thi_{exam_code}_{timestamp}.pdf"
         return Response(
@@ -1318,6 +1320,7 @@ def unified_export(
             include_omr_sheet=include_omr,
             exam_standard=exam_standard,
             part_numbering_mode=part_numbering_mode,
+            exam_language=exam_language,
         )
         filename = f"De_Thi_{exam_code}_{timestamp}.docx"
         return Response(

@@ -35,9 +35,11 @@ import {
 } from 'lucide-react';
 import { Question, BloomLevel, ScreenId, UserProfile, QuestionStatus } from '../types';
 import {
+  formatTrueFalseOptionForLang,
   getAnswerModeMeta,
   getQuestionTypeDisplayLabel,
   isOmrScannableQuestion,
+  isQuestionVietnamese,
   partitionExamQuestions,
   resolveQuestionAnswerMode,
 } from '../utils/examPartitionUtils';
@@ -1697,7 +1699,9 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                               </div>
                             ) : (
                               <div className="flex-1 leading-relaxed">
-                                <MathRenderer content={opt.text} />
+                                <MathRenderer
+                                  content={formatTrueFalseOptionForLang(opt.text, isQuestionVietnamese(activeQuestion))}
+                                />
                               </div>
                             )}
                           </div>

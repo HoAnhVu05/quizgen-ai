@@ -2,6 +2,8 @@ import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react'
 import { Question, BloomLevel, UserProfile } from '../types';
 import { ExamStandardMode, PartNumberingMode } from '../types/examBlueprint';
 import {
+  detectExamLanguage,
+  ExamLanguage,
   partitionExamQuestions,
   resolveQuestionAnswerMode,
 } from '../utils/examPartitionUtils';
@@ -143,6 +145,16 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
     return true;
   });
   const [exportPartScope, setExportPartScope] = useState<'all' | 'omr' | 'written'>('all');
+  const [examLanguageMode, setExamLanguageMode] = useState<'auto' | ExamLanguage>(() => {
+    try {
+      const raw = localStorage.getItem(activeExamMetaKey);
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (parsed?.examLanguageMode === 'vi' || parsed?.examLanguageMode === 'en' || parsed?.examLanguageMode === 'auto') {
+        return parsed.examLanguageMode;
+      }
+    } catch {}
+    return 'auto';
+  });
   const [examCodeCount, setExamCodeCount] = useState<number>(4);
   const availableCodes = useMemo(() => {
     const count = Math.max(1, Math.min(8, examCodeCount));
@@ -486,20 +498,27 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
       return;
     }
     try {
+      const existingRaw = localStorage.getItem(activeExamMetaKey);
+      const existingParsed = existingRaw ? JSON.parse(existingRaw) : {};
       localStorage.setItem(
         activeExamMetaKey,
         JSON.stringify({
+          ...existingParsed,
           examTitle,
           subjectName,
           facultyName,
           universityName,
           examDuration,
           examCodeCount,
+          examStandard,
+          partNumberingMode,
+          includeOmrDefault: includeOmrSheet,
+          examLanguageMode,
         })
       );
       window.dispatchEvent(new CustomEvent('quizgen:exam-meta-changed'));
     } catch {}
-  }, [examTitle, subjectName, facultyName, universityName, examDuration, examCodeCount, activeExamMetaKey]);
+  }, [examTitle, subjectName, facultyName, universityName, examDuration, examCodeCount, examStandard, partNumberingMode, includeOmrSheet, examLanguageMode, activeExamMetaKey]);
 
   useEffect(() => {
     setInternalLoadedQuestions(null);
@@ -895,6 +914,9 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
             examStandard,
             partNumberingMode,
             exportPartScope,
+            examLanguage: examLanguageMode === 'auto'
+              ? detectExamLanguage(currentQuestionsToExport, currentSubject, examTitle)
+              : examLanguageMode,
             shuffleQuestions: false,
             shuffleOptions: false,
             includeAnswerKey: true,
@@ -1007,6 +1029,8 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
           onIncludeOmrSheetChange={setIncludeOmrSheet}
           exportPartScope={exportPartScope}
           onExportPartScopeChange={setExportPartScope}
+          examLanguageMode={examLanguageMode}
+          onExamLanguageModeChange={setExamLanguageMode}
         />
       )}
 

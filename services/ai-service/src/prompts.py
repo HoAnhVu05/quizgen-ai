@@ -178,10 +178,10 @@ _VI_DIACRITICS = set(
 )
 
 LANGUAGE_RULE_EN = """
-[CRITICAL LANGUAGE SYNCHRONIZATION RULE — ENGLISH TEXTBOOK]:
-- The source textbook context is written in ENGLISH.
-- You MUST write 100% of the generated "question", all 4 "options" (A, B, C, D), "explanation", and "image_caption" in natural, accurate academic ENGLISH matching the textbook's exact terminology and style.
-- DO NOT translate the questions, options, or explanations into Vietnamese!
+[CRITICAL LANGUAGE SYNCHRONIZATION RULE — ENGLISH / FOREIGN TEXTBOOK]:
+- The source textbook context is written in ENGLISH or a FOREIGN LANGUAGE (NOT Vietnamese).
+- You MUST write 100% of the generated "question", all 4 "options" (A, B, C, D), "statements", "explanation", and "image_caption" in the textbook's academic language (English for English/German/science-in-English textbooks, or target language for Chinese/Japanese/Korean textbooks).
+- NEVER write Vietnamese words (such as "ĐÚNG", "SAI", "a-Đ, b-S", "Phương án", "Nhận định") inside questions, options, or explanations! For True/False combinations use "a-T, b-F, c-T, d-F" (T/F).
 - Keep JSON keys and the "bloom_level" enum values ("Nhận biết", "Thông hiểu", "Vận dụng", "Phân tích") exact for backend parsing.
 """
 

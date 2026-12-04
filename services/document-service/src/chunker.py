@@ -1,5 +1,5 @@
 import re
-from typing import List, Dict, Any, Tuple
+from typing import List, Dict, Any, Tuple, Optional
 
 
 class EmptyChunksException(Exception):
@@ -62,20 +62,23 @@ class TextChunker:
         # Quá dài (> 115 ký tự) -> thường là cả câu văn mở đầu đoạn chứ không phải tên chương
         if len(s) > 115:
             return True
-        # Số trang hoặc chuỗi rác kiểu "06 XIJÂN LÔI" hoặc bắt đầu bằng số trang
+        # Số trang hoặc chuỗi rác kiểu "06 XIJÂN LÔI", "03500 Printed in China"
         if re.match(r"^\d+\s*[\w\W]{0,10}$", s):
             return True
         if re.match(r"^\d+\s+[A-Z0-9_\-\.]{1,10}$", s):
             return True
+        if re.match(r"^\d{3,}\s+[A-Za-z]", s):
+            return True
         # Tiểu mục sâu: 1.1, 1.2, 1.2.1, 2.3.4 (chỉ giữ chương/mục lớn)
         if re.match(r"^\d+\.\d+[\.\d]*\b", s):
             return True
-        # Từ khóa rác / bìa sách / mục lục
+        # Từ khóa rác / bìa sách / mục lục / thông tin bản quyền
         junk_kws = [
             "mục lục", "table of contents", "contents",
-            "lời nói đầu", "lời mở đầu", "lời cảm ơn", "preface", "foreword",
-            "nhà xuất bản", "ban biên soạn", "chịu trách nhiệm", "trình bày bìa",
-            "tài liệu tham khảo", "phụ lục", "references", "appendix"
+            "lời nói đầu", "lời mở đầu", "lời giới thiệu", "lời cảm ơn", "preface", "foreword",
+            "nhà xuất bản", "ban biên soạn", "hội đồng biên soạn", "chịu trách nhiệm", "trình bày bìa",
+            "tài liệu tham khảo", "phụ lục", "references", "appendix",
+            "printed in", "版权页", "基本信息页"
         ]
         s_lower = s.lower()
         if any(kw in s_lower for kw in junk_kws):
@@ -107,13 +110,21 @@ class TextChunker:
         """
         if page_num > 10 or not text:
             return False
+        head_sample = text[:240].strip()
+        head_front_pat = re.compile(
+            r"^(?:LỜI NÓI ĐẦU|LỜI MỞ ĐẦU|LỜI GIỚI THIỆU|LỜI CẢM ƠN|PREFACE|FOREWORD|HỘI ĐỒNG BIÊN SOẠN|BAN CHỈ ĐẠO|版权页|基本信息页)\b",
+            re.IGNORECASE | re.MULTILINE
+        )
+        if head_front_pat.search(head_sample) and len(text) < 4200:
+            return True
         publishing_keywords = [
-            r"NHÀ XUẤT BẢN", r"BAN BIÊN SOẠN", r"CHỊU TRÁCH NHIỆM XUẤT BẢN",
+            r"NHÀ XUẤT BẢN", r"BAN BIÊN SOẠN", r"HỘI ĐỒNG BIÊN SOẠN", r"CHỊU TRÁCH NHIỆM XUẤT BẢN",
             r"BIÊN TẬP VIÊN", r"TRÌNH BÀY BÌA", r"MÃ SỐ SÁCH", r"BẢN QUYỀN THUỘC VỀ",
-            r"LỜI NÓI ĐẦU", r"LỜI MỞ ĐẦU", r"LỜI CẢM ƠN", r"PREFACE", r"FOREWORD"
+            r"LỜI NÓI ĐẦU", r"LỜI MỞ ĐẦU", r"LỜI GIỚI THIỆU", r"LỜI CẢM ƠN", r"PREFACE", r"FOREWORD",
+            r"版权页", r"基本信息页", r"Printed in"
         ]
         pattern = re.compile(r"|".join(publishing_keywords), re.IGNORECASE)
-        if pattern.search(text) and len(text) < 1500:
+        if pattern.search(text) and len(text) < 1800:
             return True
         return False
 
@@ -310,7 +321,7 @@ class TextChunker:
         current_chapter = ""
         non_empty_pages_count = 0
 
-        for p in pages:
+        for p_idx, p in enumerate(pages):
             page_num = p.get("page_number", 1)
             raw_text = (p.get("text") or "").strip()
             if not raw_text:
@@ -349,12 +360,34 @@ class TextChunker:
                 for m in active_regex.finditer(raw_text):
                     title = re.sub(r"^#+\s*", "", m.group().strip())
                     title = re.sub(r"\s+", " ", title).strip()
-                    # Nếu title chỉ là "Chương 1" hoặc "CHƯƠNG II" đơn thuần (không có nội dung sau), lấy dòng kế tiếp làm tên chương
-                    if re.match(r"^(?:Chương|Chapter|Bài|Phần)\s+[0-9IVXLCDM]+$", title, re.IGNORECASE):
+                    # Nếu title chỉ là "Chương 1" hoặc "CHƯƠNG II" đơn thuần (không có nội dung sau),
+                    # lấy dòng kế tiếp trên cùng trang hoặc đầu trang kế tiếp nếu "Chương X" nằm cuối trang
+                    if re.match(r"^(?:Chương|Chapter|Bài|Phần|Module)\s+[0-9IVXLCDM]+$", title, re.IGNORECASE):
                         after_text = raw_text[m.end():]
                         next_lines = [l.strip() for l in after_text.split("\n") if l.strip()]
-                        if next_lines and len(next_lines[0]) < 100 and not next_lines[0].isdigit():
-                            title = f"{title}: {next_lines[0]}"
+                        if not next_lines and p_idx + 1 < len(pages):
+                            nxt_page_txt = (pages[p_idx + 1].get("text") or "").strip()
+                            next_lines = [l.strip() for l in nxt_page_txt.split("\n") if l.strip()]
+                        if next_lines and len(next_lines[0]) < 110 and not next_lines[0].isdigit():
+                            cand_line = next_lines[0]
+                            if (
+                                len(next_lines) > 1
+                                and cand_line.isupper()
+                                and next_lines[1].isupper()
+                                and len(cand_line) + len(next_lines[1]) < 110
+                                and not re.match(r"^(?:MỤC TIÊU|NỘI DUNG|I\.|1\.)", next_lines[1])
+                            ):
+                                cand_line = f"{cand_line} {next_lines[1]}"
+                            title = f"{title}: {cand_line}"
+                    elif re.match(r"^(?:Chương|Chapter|Bài|Phần|Module)\s+[0-9IVXLCDM]+\s+[A-ZÀ-ỸĐ]", title):
+                        # Chuẩn hóa "Chương 2 ĐẢNG LÃNH ĐẠO..." -> "Chương 2: ĐẢNG LÃNH ĐẠO..."
+                        title = re.sub(
+                            r"^((?:Chương|Chapter|Bài|Phần|Module)\s+[0-9IVXLCDM]+)\s+",
+                            r"\1: ",
+                            title,
+                            count=1,
+                            flags=re.IGNORECASE,
+                        )
                     try:
                         from .parser import DocumentParser
                     except ImportError:
@@ -543,6 +576,23 @@ class TextChunker:
         # Nếu tài liệu có các chương chính quy (Chương, Chapter, Phần, Bài), loại bỏ các mục fallback rác trước chương 1
         formal_chapters = [c for c in chapters_metadata if cls.FORMAL_CHAPTER_REGEX.search(c["title"])]
         if formal_chapters:
+            # Nếu có chương trùng số thứ tự xuất hiện sớm bất thường (trước Chương 1 do câu giới thiệu), loại bỏ bản giả
+            def _extract_ch_num(t_str: str) -> Optional[int]:
+                m_n = re.match(r"^(?:Chương|Chapter|Bài|Phần|Module)\s+(\d+)\b", t_str.strip(), re.IGNORECASE)
+                return int(m_n.group(1)) if m_n else None
+
+            first_ch1_page = min(
+                (c["page_start"] for c in formal_chapters if _extract_ch_num(c["title"]) == 1),
+                default=None,
+            )
+            cleaned_formal = []
+            for c in formal_chapters:
+                num = _extract_ch_num(c["title"])
+                if first_ch1_page is not None and num is not None and num > 1 and c["page_start"] < first_ch1_page:
+                    continue
+                cleaned_formal.append(c)
+            if cleaned_formal:
+                formal_chapters = cleaned_formal
             chapters_metadata = [
                 {**c, "chapter_index": i + 1} for i, c in enumerate(formal_chapters)
             ]

@@ -5179,6 +5179,14 @@
       "selector": "[data-testid=\"qbank-header-code-count-select\"]",
       "file": "src/components/questionbank/ExamStudioHeader.tsx"
     },
+    "qbank-header-duration-input": {
+      "zone": "qbank.main",
+      "label": "Ô nhập tự do số phút thời lượng làm bài kiểm tra",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"qbank-header-duration-input\"]",
+      "file": "src/components/questionbank/ExamStudioHeader.tsx"
+    },
     "qbank-header-duration-select": {
       "zone": "qbank.main",
       "label": "Ô chọn Thời lượng làm bài thi",
@@ -8058,6 +8066,13 @@
       "label": "Nút bật hoặc tắt đính kèm Phiếu tô trắc nghiệm OMR khi xuất PDF",
       "type": "button",
       "selector": "[data-testid=\"qbank-preview-omr-toggle-btn\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx"
+    },
+    "qbank-preview-lang-toggle-btn": {
+      "zone": "qbank.paper_preview",
+      "label": "Nút chuyển đổi ngôn ngữ khung đề thi giữa Tự động, Tiếng Việt và Tiếng Anh",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-preview-lang-toggle-btn\"]",
       "file": "src/components/questionbank/PaperPreviewView.tsx"
     },
     "admin-tokens-refresh-btn": {

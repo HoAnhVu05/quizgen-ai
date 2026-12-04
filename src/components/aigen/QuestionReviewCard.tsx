@@ -18,7 +18,7 @@ import {
   Hash,
 } from 'lucide-react';
 import { Question, BloomLevel, QuestionOption } from '../../types';
-import { resolveQuestionAnswerMode } from '../../utils/examPartitionUtils';
+import { formatTrueFalseOptionForLang, isQuestionVietnamese, resolveQuestionAnswerMode } from '../../utils/examPartitionUtils';
 import MathRenderer from '../MathRenderer';
 import { DiagramStudioModal } from '../DiagramStudioModal';
 import { resolveApiUrl, resolveImageUrl } from '../../services/apiClient';
@@ -651,6 +651,7 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
           </div>
           {(isEditing ? editStatements : question.statements || []).map((stmt, sIdx) => {
             const isStmtCorrect = stmt.isCorrect;
+            const isViCard = isQuestionVietnamese(question);
             return (
               <div
                 key={stmt.id || sIdx}
@@ -699,7 +700,7 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
                         : 'bg-slate-100 text-slate-400 hover:bg-slate-200'
                     } ${isEditing ? 'cursor-pointer' : 'cursor-default'}`}
                   >
-                    ĐÚNG
+                    {isViCard ? 'ĐÚNG' : 'TRUE'}
                   </button>
                   <button
                     data-testid={`aigen-card-stmt-false-${question.id}-${sIdx}-btn`}
@@ -718,7 +719,7 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
                         : 'bg-slate-100 text-slate-400 hover:bg-slate-200'
                     } ${isEditing ? 'cursor-pointer' : 'cursor-default'}`}
                   >
-                    SAI
+                    {isViCard ? 'SAI' : 'FALSE'}
                   </button>
                 </div>
               </div>
@@ -750,12 +751,13 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
           {(() => {
             const raw = isEditing ? editOptions : question.options;
             const labels = ['A', 'B', 'C', 'D'];
+            const isViCard = isQuestionVietnamese(question);
             const opts =
               Array.isArray(raw) && raw.length > 0
                 ? raw.map((o, idx) => ({
                     ...o,
                     label: o.label || labels[idx] || String(idx + 1),
-                    text: o.text || (o as any).content || '',
+                    text: formatTrueFalseOptionForLang(o.text || (o as any).content || '', isViCard),
                   }))
                 : [
                     { id: 'opt-a', label: 'A', text: 'Phương án A' },

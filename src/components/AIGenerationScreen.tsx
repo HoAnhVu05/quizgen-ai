@@ -1516,7 +1516,11 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
             subjectName: isCustomBlueprint && blueprint?.subject && blueprint.subject !== 'Môn học'
               ? blueprint.subject
               : bookName.replace(/\.[^/.]+$/, ''),
-            examDuration: isCustomBlueprint && blueprint?.durationMinutes ? blueprint.durationMinutes : 60,
+            examDuration: isCustomBlueprint && blueprint?.durationMinutes
+              ? blueprint.durationMinutes
+              : activePreset === 'quiz15p'
+              ? 15
+              : 60,
             examStandard: isCustomBlueprint ? (blueprint?.examStandard || 'UNIVERSITY_ABCD') : 'UNIVERSITY_ABCD',
             partNumberingMode: isCustomBlueprint ? (blueprint?.partNumberingMode || 'restart') : 'restart',
             includeOmrDefault: isCustomBlueprint && blueprint?.includeOmrDefault !== undefined

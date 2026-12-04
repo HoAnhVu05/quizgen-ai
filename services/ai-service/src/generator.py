@@ -557,6 +557,75 @@ class QuestionGenerator:
         raise ValueError("Không thể giải mã cấu trúc JSON câu hỏi từ phản hồi của mô hình AI.")
 
     @staticmethod
+    def _is_usable_academic_image(img_info: Dict[str, Any]) -> bool:
+        """Loại bỏ mã vạch ISBN/EAN, ảnh trang bìa/bản quyền hoặc ảnh lỗi kích thước trước khi đưa vào sinh đề."""
+        if not isinstance(img_info, dict):
+            return False
+        caption = str(img_info.get("caption") or img_info.get("title") or "").lower()
+        if any(k in caption for k in ("isbn", "barcode", "mã vạch", "qr code", "printed in", "版权")):
+            return False
+        img_ref = str(img_info.get("path") or img_info.get("image_path") or img_info.get("url") or img_info.get("image_url") or "").strip()
+        fname = os.path.basename(img_ref.split("?")[0]) if img_ref else ""
+        if fname:
+            base_d = Path(__file__).resolve().parent.parent.parent / "document-service" / "data"
+            cand_paths = [
+                Path(img_ref) if os.path.exists(img_ref) else None,
+                base_d / "extracted_images" / fname,
+                base_d / "question_attachments" / fname,
+            ]
+            for cp in cand_paths:
+                if cp and cp.exists() and cp.is_file():
+                    try:
+                        with Image.open(cp) as pil_im:
+                            rgb = pil_im.convert("RGB")
+                            w_p, h_p = rgb.size
+                            if w_p < 60 or h_p < 60 or max(w_p / max(h_p, 1), h_p / max(w_p, 1)) > 6.5:
+                                return False
+                            sample = rgb if max(w_p, h_p) <= 240 else rgb.resize((min(w_p, 240), min(h_p, 240)))
+                            sw, sh = sample.size
+                            raw = sample.tobytes()
+                            total_px = sw * sh
+                            c_sum = 0
+                            for k in range(0, len(raw), 3):
+                                c_sum += abs(raw[k] - raw[k + 1]) + abs(raw[k + 1] - raw[k + 2])
+                            c_spread = c_sum / max(1, total_px)
+                            y0, y1 = max(0, int(sh * 0.25)), min(sh, int(sh * 0.75))
+                            if y1 - y0 >= 6 and sw >= 10:
+                                flips = flip_den = vdiff = v_den = ext_cnt = m_cnt = 0
+                                prev_r = None
+                                for yy in range(y0, y1):
+                                    roff = yy * sw * 3
+                                    rg = []
+                                    pbw = None
+                                    for xx in range(sw):
+                                        pp = roff + xx * 3
+                                        gr = (raw[pp] + raw[pp + 1] + raw[pp + 2]) // 3
+                                        rg.append(gr)
+                                        if gr < 40 or gr > 215:
+                                            ext_cnt += 1
+                                        m_cnt += 1
+                                        bw = 1 if gr < 140 else 0
+                                        if pbw is not None:
+                                            if bw != pbw:
+                                                flips += 1
+                                            flip_den += 1
+                                        pbw = bw
+                                    if prev_r is not None:
+                                        for xx in range(sw):
+                                            vdiff += abs(rg[xx] - prev_r[xx])
+                                        v_den += sw
+                                    prev_r = rg
+                                h_flips = flips / max(1, flip_den)
+                                v_diff = vdiff / max(1, v_den)
+                                ext_frac = ext_cnt / max(1, m_cnt)
+                                if c_spread < 12.0 and h_flips > 0.08 and v_diff < 22.0 and ext_frac > 0.70:
+                                    return False
+                    except Exception:
+                        pass
+                    break
+        return True
+
+    @staticmethod
     def _resolve_section_answer_mode(
         q_type: str,
         explicit_mode: Optional[str],
@@ -923,12 +992,14 @@ class QuestionGenerator:
 
         all_images_meta: List[Dict[str, Any]] = []
         if images:
-            all_images_meta.extend(images)
+            for im in images:
+                if self._is_usable_academic_image(im):
+                    all_images_meta.append(im)
         for c in chunks:
             assoc = c.get("associated_images") or c.get("images") or []
             if isinstance(assoc, list):
                 for img_item in assoc:
-                    if isinstance(img_item, dict) and img_item not in all_images_meta:
+                    if isinstance(img_item, dict) and img_item not in all_images_meta and self._is_usable_academic_image(img_item):
                         all_images_meta.append(img_item)
 
         images_prompt_desc = ""
@@ -997,11 +1068,18 @@ class QuestionGenerator:
             active_sec_ptr += 1
 
             if q_type == "TRUE_FALSE_GROUP":
-                tf_mode_note = (
-                    "- HÌNH THỨC TÔ OMR (A, B, C, D): Ngoài 'statements' (a, b, c, d), BẮT BUỘC tạo thêm trường 'options' gồm ĐÚNG 4 phương án tổ hợp A, B, C, D (ví dụ A: \"a-Đ, b-S, c-Đ, d-S\", B: \"a-Đ, b-Đ, c-S, d-S\", C: \"a-S, b-Đ, c-Đ, d-S\", D: \"a-S, b-S, c-Đ, d-Đ\") sao cho CHÍNH XÁC 1 phương án khớp 100% với 4 cờ 'isCorrect' của 'statements', ghi trong 'correctAnswerId'."
-                    if answer_mode == "MCQ_OMR"
-                    else "- TUYỆT ĐỐI KHÔNG sinh phương án A, B, C, D cho phần này (thí sinh đánh dấu Đúng / Sai trực tiếp theo từng ý a, b, c, d)."
-                )
+                if target_lang != "vi":
+                    tf_mode_note = (
+                        "- MCQ_OMR FORMAT (A, B, C, D): Besides 'statements' (a, b, c, d), you MUST also include 'options' with 4 A/B/C/D combinations using T/F labels (NEVER Vietnamese Đ/S!), e.g. A: \"a-T, b-F, c-T, d-F\", B: \"a-T, b-T, c-F, d-F\", C: \"a-F, b-T, c-T, d-F\", D: \"a-F, b-F, c-T, d-T\". Vary which option (A, B, C, or D) matches the true/false flags, and set 'correctAnswerId' accordingly."
+                        if answer_mode == "MCQ_OMR"
+                        else "- DO NOT generate A/B/C/D 'options' for this section."
+                    )
+                else:
+                    tf_mode_note = (
+                        "- HÌNH THỨC TÔ OMR (A, B, C, D): Ngoài 'statements' (a, b, c, d), BẮT BUỘC tạo thêm trường 'options' gồm ĐÚNG 4 phương án tổ hợp A, B, C, D (ví dụ A: \"a-Đ, b-S, c-Đ, d-S\", B: \"a-Đ, b-Đ, c-S, d-S\", C: \"a-S, b-Đ, c-Đ, d-S\", D: \"a-S, b-S, c-Đ, d-Đ\") sao cho CHÍNH XÁC 1 phương án khớp 100% với 4 cờ 'isCorrect' của 'statements' (trộn đa dạng vị trí đáp án đúng vào A, B, C hoặc D, tránh lặp lại mãi đáp án A), ghi trong 'correctAnswerId'."
+                        if answer_mode == "MCQ_OMR"
+                        else "- TUYỆT ĐỐI KHÔNG sinh phương án A, B, C, D cho phần này (thí sinh đánh dấu Đúng / Sai trực tiếp theo từng ý a, b, c, d)."
+                    )
                 type_spec = f"""
 LOẠI CÂU HỎI: ĐÚNG / SAI 4 Ý ({'CHỌN TỔ HỢP OMR A–D' if answer_mode == 'MCQ_OMR' else 'CHUẨN BỘ GD&ĐT 2025' if answer_mode == 'OMR_2025' else 'ĐÁNH DẤU TRỰC TIẾP TRÊN GIẤY'}).
 - Bạn PHẢI sinh CHÍNH XÁC {count} câu hỏi.
@@ -1268,7 +1346,8 @@ YÊU CẦU SỐ LƯỢNG NGHIÊM NGẶT:
             textbook_name=textbook_name,
             images_meta=all_images_meta,
             expected_total=len(all_raw_blueprint_questions),
-            is_blueprint=True
+            is_blueprint=True,
+            target_lang=target_lang,
         )
         verified_bp, critic_audit = await run_ai_critic_pass(
             normalized_bp,
@@ -1360,12 +1439,14 @@ YÊU CẦU SỐ LƯỢNG NGHIÊM NGẶT:
         # 2. Tập hợp danh sách ảnh từ cả tham số images và các chunks đính kèm
         all_images_meta: List[Dict[str, Any]] = []
         if images:
-            all_images_meta.extend(images)
+            for im in images:
+                if self._is_usable_academic_image(im):
+                    all_images_meta.append(im)
         for c in chunks:
             assoc = c.get("associated_images") or c.get("images") or []
             if isinstance(assoc, list):
                 for img_item in assoc:
-                    if isinstance(img_item, dict) and img_item not in all_images_meta:
+                    if isinstance(img_item, dict) and img_item not in all_images_meta and self._is_usable_academic_image(img_item):
                         all_images_meta.append(img_item)
 
         images_prompt_desc = ""
@@ -1493,7 +1574,8 @@ LƯU Ý QUAN TRỌNG:
                         textbook_name,
                         all_images_meta,
                         expected_total=total_questions,
-                        bloom_matrix=target_matrix_clean
+                        bloom_matrix=target_matrix_clean,
+                        target_lang=target_lang,
                     )
                     verified_std, critic_audit = await run_ai_critic_pass(
                         normalized_std,
@@ -1536,7 +1618,8 @@ LƯU Ý QUAN TRỌNG:
                 textbook_name,
                 all_images_meta,
                 expected_total=total_questions,
-                bloom_matrix=target_matrix_clean
+                bloom_matrix=target_matrix_clean,
+                target_lang=target_lang,
             )
             verified_single, critic_audit = await run_ai_critic_pass(
                 normalized_single,
@@ -1698,9 +1781,16 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
         images_meta: Optional[List[Dict[str, Any]]] = None,
         expected_total: Optional[int] = None,
         bloom_matrix: Optional[Dict[str, int]] = None,
-        is_blueprint: bool = False
+        is_blueprint: bool = False,
+        target_lang: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
         """Bổ sung đầy đủ các trường tương thích kép camelCase và snake_case cho Frontend & Database"""
+        if not target_lang:
+            sample_ctx = "\n".join(
+                str(c.get("text") or c.get("textSnippet") or c.get("text_snippet") or "")[:400]
+                for c in (chunks or [])[:8]
+            )
+            target_lang = detect_textbook_language(sample_ctx, textbook_name or "")
         normalized = []
         raw_default_cid = (
             chunks[0].get("chunk_id") or chunks[0].get("chunkId") or chunks[0].get("id")
@@ -1804,25 +1894,53 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
                     return True
                 return False
 
+            # Lập chỉ mục URL -> metadata để đối soát trang và lọc mã vạch
+            images_by_url: Dict[str, Dict[str, Any]] = {}
+            usable_images_meta: List[Dict[str, Any]] = []
+            for im in (images_meta or []):
+                if not self._is_usable_academic_image(im):
+                    continue
+                usable_images_meta.append(im)
+                u_key = im.get("url") or im.get("image_url") or im.get("path")
+                if u_key:
+                    images_by_url[str(u_key)] = im
+
             if raw_has_img:
                 candidate_url = None
                 candidate_caption = img_caption
-                if _validate_image(raw_img_url):
-                    candidate_url = raw_img_url
-                elif images_meta:
-                    # Tìm hình ảnh trong images_meta chưa được gán cho câu nào trước đó
+                q_page_int = int(page_num) if str(page_num).isdigit() else None
+                if _validate_image(raw_img_url) and self._is_usable_academic_image({"url": raw_img_url, "caption": img_caption or ""}):
+                    meta_match = images_by_url.get(str(raw_img_url))
+                    img_pg = meta_match.get("page_number") or meta_match.get("page") if meta_match else None
+                    # Nếu tìm được trang ảnh gốc và câu hỏi không khớp trang lân cận (±4 trang) -> tránh gán nhầm ảnh bìa/trang 1
+                    if q_page_int is not None and img_pg is not None and abs(int(img_pg) - q_page_int) > 4:
+                        candidate_url = None
+                    else:
+                        candidate_url = raw_img_url
+                elif usable_images_meta:
+                    # CHỈ ghép ảnh cùng trang hoặc lân cận ±1 trang nếu câu hỏi thực sự đề cập tới hình vẽ/sơ đồ
+                    has_visual_cue = any(
+                        kw in f"{q_text} {img_caption or ''}".lower()
+                        for kw in ("hình ", "sơ đồ", "đồ thị", "biểu đồ", "bảng ", "figure", "diagram", "chart", "graph", "illustration", "image")
+                    )
                     unassigned_imgs = [
-                        im for im in images_meta 
+                        im for im in usable_images_meta
                         if (im.get("url") or im.get("image_url") or im.get("path")) not in assigned_image_urls
                     ]
-                    if unassigned_imgs:
-                        first_img = unassigned_imgs[0]
-                        candidate_url = first_img.get("url") or first_img.get("image_url") or first_img.get("path")
-                        candidate_caption = candidate_caption or first_img.get("caption") or first_img.get("title")
+                    if has_visual_cue and unassigned_imgs and q_page_int is not None:
+                        near_imgs = [
+                            im for im in unassigned_imgs
+                            if (im.get("page_number") or im.get("page")) is not None
+                            and abs(int(im.get("page_number") or im.get("page")) - q_page_int) <= 1
+                        ]
+                        if near_imgs:
+                            first_img = near_imgs[0]
+                            candidate_url = first_img.get("url") or first_img.get("image_url") or first_img.get("path")
+                            candidate_caption = candidate_caption or first_img.get("caption") or first_img.get("title")
                 elif img_caption or "hình " in q_text.lower() or "sơ đồ" in q_text.lower():
-                    clean_slug = re.sub(r'[^a-zA-Z0-9_-]', '_', (img_caption or f"fig_{idx+1}")[:40])
-                    candidate_url = raw_img_url if (raw_img_url and "/" in raw_img_url) else f"/api/v1/documents/images/{clean_slug}.svg"
-                    candidate_caption = candidate_caption or "Sơ đồ minh họa kiến thức"
+                    if raw_img_url and "/" in raw_img_url and _validate_image(raw_img_url):
+                        candidate_url = raw_img_url
+                        candidate_caption = candidate_caption or ("Illustration" if target_lang != "vi" else "Sơ đồ minh họa kiến thức")
 
                 # Chống trùng lặp: Nếu ảnh này đã được gán cho câu trước đó thì không gán lặp lại
                 if candidate_url:
@@ -1889,54 +2007,84 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
                 q_exam_std,
             )
 
+            # Nếu tài liệu/câu hỏi không dùng Tiếng Việt -> chuẩn hóa nhãn Đúng/Sai sang T/F thay vì Đ/S
+            q_has_vi_diacritics = any(ch in "àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬÈÉẺẼẸÊỀẾỂỄỆÌÍỈĨỊÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢÙÚỦŨỤƯỪỨỬỮỰỲÝỶỸỴĐ" for ch in str(q_text or ""))
+            eff_is_vi = (target_lang == "vi") or q_has_vi_diacritics
+            t_tok = "Đ" if eff_is_vi else "T"
+            f_tok = "S" if eff_is_vi else "F"
+
             if q_answer_mode == "MCQ_OMR":
+                if q_type == "TRUE_FALSE_GROUP" and not eff_is_vi and normalized_options:
+                    for opt in normalized_options:
+                        opt_t = str(opt.get("text") or "")
+                        opt_t = re.sub(r"([a-dA-D])\s*-\s*Đ\b", r"\1-T", opt_t)
+                        opt_t = re.sub(r"([a-dA-D])\s*-\s*S\b", r"\1-F", opt_t)
+                        opt["text"] = opt_t
+
                 if q_type == "TRUE_FALSE_GROUP" and (not normalized_options or len(normalized_options) < 4):
                     stmts = q.get("statements") or []
                     true_seq = ", ".join(
-                        f"{(s.get('label') or chr(97 + idx))}-{'Đ' if s.get('isCorrect') else 'S'}"
-                        for idx, s in enumerate(stmts[:4])
-                    ) or "a-Đ, b-S, c-Đ, d-S"
-                    alt1 = ", ".join(
-                        f"{(s.get('label') or chr(97 + idx))}-{'S' if s.get('isCorrect') else 'Đ'}"
-                        for idx, s in enumerate(stmts[:4])
-                    ) or "a-S, b-Đ, c-S, d-Đ"
-                    normalized_options = [
-                        {"id": "opt-a", "label": "A", "text": true_seq},
-                        {"id": "opt-b", "label": "B", "text": "a-Đ, b-Đ, c-S, d-S" if true_seq != "a-Đ, b-Đ, c-S, d-S" else "a-Đ, b-S, c-S, d-Đ"},
-                        {"id": "opt-c", "label": "C", "text": alt1},
-                        {"id": "opt-d", "label": "D", "text": "a-S, b-Đ, c-S, d-Đ" if true_seq != "a-S, b-Đ, c-S, d-Đ" else "a-S, b-S, c-Đ, d-S"},
+                        f"{(s.get('label') or chr(97 + s_i))}-{t_tok if s.get('isCorrect') else f_tok}"
+                        for s_i, s in enumerate(stmts[:4])
+                    ) or f"a-{t_tok}, b-{f_tok}, c-{t_tok}, d-{f_tok}"
+                    inv_seq = ", ".join(
+                        f"{(s.get('label') or chr(97 + s_i))}-{f_tok if s.get('isCorrect') else t_tok}"
+                        for s_i, s in enumerate(stmts[:4])
+                    ) or f"a-{f_tok}, b-{t_tok}, c-{f_tok}, d-{t_tok}"
+                    cand_pool = [
+                        f"a-{t_tok}, b-{t_tok}, c-{f_tok}, d-{f_tok}",
+                        inv_seq,
+                        f"a-{f_tok}, b-{t_tok}, c-{f_tok}, d-{t_tok}",
+                        f"a-{t_tok}, b-{f_tok}, c-{f_tok}, d-{t_tok}",
+                        f"a-{f_tok}, b-{f_tok}, c-{t_tok}, d-{t_tok}",
                     ]
-                    correct_id = "opt-a"
+                    distractors = []
+                    for c_seq in cand_pool:
+                        if c_seq != true_seq and c_seq not in distractors:
+                            distractors.append(c_seq)
+                        if len(distractors) == 3:
+                            break
+                    corr_slot = idx % 4
+                    slot_texts = [distractors[0], distractors[1], distractors[2]]
+                    slot_texts.insert(corr_slot, true_seq)
+                    normalized_options = [
+                        {"id": f"opt-{opt_labels[s_i].lower()}", "label": opt_labels[s_i], "text": slot_texts[s_i]}
+                        for s_i in range(4)
+                    ]
+                    correct_id = f"opt-{opt_labels[corr_slot].lower()}"
                 elif q_type == "MATCHING" and (not normalized_options or len(normalized_options) < 4):
                     m_pairs = q.get("matchingPairs") or q.get("matching_pairs") or []
                     n_p = max(1, len(m_pairs))
-                    right_letters = [chr(97 + idx) for idx in range(n_p)]
-                    correct_seq = ", ".join(f"{idx + 1}-{right_letters[idx]}" for idx in range(n_p))
-                    perm1 = ", ".join(f"{idx + 1}-{right_letters[(idx + 1) % n_p]}" for idx in range(n_p))
-                    perm2 = ", ".join(f"{idx + 1}-{right_letters[(idx + 2) % n_p]}" for idx in range(n_p))
-                    perm3 = ", ".join(f"{idx + 1}-{right_letters[(n_p - 1 - idx) % n_p]}" for idx in range(n_p))
+                    right_letters = [chr(97 + m_i) for m_i in range(n_p)]
+                    correct_seq = ", ".join(f"{m_i + 1}-{right_letters[m_i]}" for m_i in range(n_p))
+                    perm1 = ", ".join(f"{m_i + 1}-{right_letters[(m_i + 1) % n_p]}" for m_i in range(n_p))
+                    perm2 = ", ".join(f"{m_i + 1}-{right_letters[(m_i + 2) % n_p]}" for m_i in range(n_p))
+                    perm3 = ", ".join(f"{m_i + 1}-{right_letters[(n_p - 1 - m_i) % n_p]}" for m_i in range(n_p))
+                    corr_slot = idx % 4
+                    m_dists = [perm1, perm2, perm3 if perm3 != correct_seq else perm1 + (" (alt)" if not eff_is_vi else " (đảo)")]
+                    m_dists.insert(corr_slot, correct_seq)
                     normalized_options = [
-                        {"id": "opt-a", "label": "A", "text": correct_seq},
-                        {"id": "opt-b", "label": "B", "text": perm1},
-                        {"id": "opt-c", "label": "C", "text": perm2},
-                        {"id": "opt-d", "label": "D", "text": perm3 if perm3 != correct_seq else perm1 + " (đảo)"},
+                        {"id": f"opt-{opt_labels[s_i].lower()}", "label": opt_labels[s_i], "text": m_dists[s_i]}
+                        for s_i in range(4)
                     ]
-                    correct_id = "opt-a"
+                    correct_id = f"opt-{opt_labels[corr_slot].lower()}"
                 elif not normalized_options:
+                    ph_prefix = "Phương án" if eff_is_vi else "Option"
                     normalized_options = [
-                        {"id": "opt-a", "label": "A", "text": "Phương án A"},
-                        {"id": "opt-b", "label": "B", "text": "Phương án B"},
-                        {"id": "opt-c", "label": "C", "text": "Phương án C"},
-                        {"id": "opt-d", "label": "D", "text": "Phương án D"},
+                        {"id": "opt-a", "label": "A", "text": f"{ph_prefix} A"},
+                        {"id": "opt-b", "label": "B", "text": f"{ph_prefix} B"},
+                        {"id": "opt-c", "label": "C", "text": f"{ph_prefix} C"},
+                        {"id": "opt-d", "label": "D", "text": f"{ph_prefix} D"},
                     ]
                 elif len(normalized_options) < 4:
+                    ph_prefix = "Phương án" if eff_is_vi else "Option"
                     while len(normalized_options) < 4:
                         curr_idx = len(normalized_options)
                         lbl = opt_labels[curr_idx]
                         normalized_options.append({
                             "id": f"opt-{lbl.lower()}",
                             "label": lbl,
-                            "text": f"Phương án {lbl}"
+                            "text": f"{ph_prefix} {lbl}"
                         })
             else:
                 normalized_options = []

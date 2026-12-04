@@ -1,7 +1,7 @@
 import React from 'react';
 import { BookOpen, CheckSquare, FileText, GitFork, Hash, Scale } from 'lucide-react';
 import { Question } from '../../types';
-import { resolveQuestionAnswerMode } from '../../utils/examPartitionUtils';
+import { isQuestionVietnamese, resolveQuestionAnswerMode } from '../../utils/examPartitionUtils';
 import { MathRenderer } from '../MathRenderer';
 
 interface MultiTypeReviewEditorProps {
@@ -108,11 +108,12 @@ export const MultiTypeReviewEditor: React.FC<MultiTypeReviewEditorProps> = ({
 
   if (qType === 'TRUE_FALSE_GROUP' || (question.statements && question.statements.length > 0)) {
     const list = isEditing ? editStatements : question.statements || [];
+    const isViQ = isQuestionVietnamese(question);
     return (
       <div className="space-y-2.5">
         <label className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 uppercase">
           <Scale className="w-3.5 h-3.5" />
-          4 Nhận định Đúng / Sai ({ansMode === 'MCQ_OMR' ? 'Tổ hợp OMR A–D' : ansMode === 'WRITTEN' ? 'Đánh dấu trên giấy' : 'Chuẩn Bộ GD&ĐT 2025'})
+          4 Nhận định Đúng / Sai ({ansMode === 'MCQ_OMR' ? `Tổ hợp OMR A–D (${isViQ ? 'Đ/S' : 'T/F'})` : ansMode === 'WRITTEN' ? 'Đánh dấu trên giấy' : 'Chuẩn Bộ GD&ĐT 2025'})
         </label>
         {list.map((stmt, idx) => (
           <div
@@ -140,7 +141,7 @@ export const MultiTypeReviewEditor: React.FC<MultiTypeReviewEditorProps> = ({
               }`}
               title={isEditing ? 'Bấm để đổi Đúng / Sai' : undefined}
             >
-              {stmt.label || String.fromCharCode(97 + idx)}) {stmt.isCorrect ? 'ĐÚNG' : 'SAI'}
+              {stmt.label || String.fromCharCode(97 + idx)}) {stmt.isCorrect ? (isViQ ? 'ĐÚNG' : 'TRUE') : (isViQ ? 'SAI' : 'FALSE')}
             </button>
             {isEditing ? (
               <input

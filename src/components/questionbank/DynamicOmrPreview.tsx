@@ -1,6 +1,7 @@
 import React from 'react';
 import { ExamStandardMode, PartNumberingMode } from '../../types/examBlueprint';
 import {
+  ExamLanguage,
   getPartAwareQuestionNumber,
   resolveQuestionAnswerMode,
 } from '../../utils/examPartitionUtils';
@@ -12,6 +13,7 @@ interface DynamicOmrPreviewProps {
   examStandard?: ExamStandardMode;
   partNumberingMode?: PartNumberingMode;
   includeOmrSheet?: boolean;
+  examLanguage?: ExamLanguage;
 }
 
 export const DynamicOmrPreview: React.FC<DynamicOmrPreviewProps> = ({
@@ -20,7 +22,9 @@ export const DynamicOmrPreview: React.FC<DynamicOmrPreviewProps> = ({
   examStandard = 'UNIVERSITY_ABCD',
   partNumberingMode = 'restart',
   includeOmrSheet = true,
+  examLanguage = 'vi',
 }) => {
+  const isEn = examLanguage === 'en';
   if (questions.length === 0) {
     return (
       <div className="py-8 text-center text-xs text-slate-400">
@@ -96,9 +100,9 @@ export const DynamicOmrPreview: React.FC<DynamicOmrPreviewProps> = ({
                 className="p-2.5 rounded-lg bg-emerald-50/40 border border-emerald-200 text-xs space-y-1.5"
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-800">Câu {i + 1}.</span>
+                  <span className="font-bold text-slate-800">{isEn ? `Q${i + 1}.` : `Câu ${i + 1}.`}</span>
                   <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded">
-                    Đúng / Sai (Đ / S)
+                    {isEn ? 'True / False (T / F)' : 'Đúng / Sai (Đ / S)'}
                   </span>
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
@@ -112,10 +116,10 @@ export const DynamicOmrPreview: React.FC<DynamicOmrPreviewProps> = ({
                       </span>
                       <div className="flex items-center gap-1">
                         <span className="w-4 h-4 rounded-full border border-emerald-500 text-[9px] font-bold flex items-center justify-center text-emerald-700 bg-white">
-                          Đ
+                          {isEn ? 'T' : 'Đ'}
                         </span>
                         <span className="w-4 h-4 rounded-full border border-rose-400 text-[9px] font-bold flex items-center justify-center text-rose-700 bg-white">
-                          S
+                          {isEn ? 'F' : 'S'}
                         </span>
                       </div>
                     </div>

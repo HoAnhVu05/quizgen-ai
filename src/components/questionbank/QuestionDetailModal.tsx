@@ -13,7 +13,7 @@ import {
   HelpCircle,
 } from 'lucide-react';
 import { Question, BloomLevel } from '../../types';
-import { resolveQuestionAnswerMode } from '../../utils/examPartitionUtils';
+import { formatTrueFalseOptionForLang, isQuestionVietnamese, resolveQuestionAnswerMode } from '../../utils/examPartitionUtils';
 import { resolveImageUrl } from '../../services/apiClient';
 import MathRenderer from '../MathRenderer';
 
@@ -197,6 +197,7 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
             {(() => {
               const qMode = resolveQuestionAnswerMode(question);
               const qType = question.questionType || 'SINGLE_CHOICE';
+              const isViDetail = isQuestionVietnamese(question);
               if (qMode === 'MCQ_OMR') {
                 return (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -224,7 +225,7 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
                             {opt.label}
                           </div>
                           <div className="text-xs text-slate-800 leading-relaxed flex-1">
-                            <MathRenderer content={opt.text} />
+                            <MathRenderer content={formatTrueFalseOptionForLang(opt.text, isViDetail)} />
                           </div>
                         </div>
                       );
@@ -237,15 +238,18 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
             {resolveQuestionAnswerMode(question) !== 'MCQ_OMR' && (
               question.statements && question.statements.length > 0 ? (
               <div className="space-y-1.5">
-                {question.statements.map((s, idx) => (
+                {question.statements.map((s, idx) => {
+                  const isViDetail = isQuestionVietnamese(question);
+                  return (
                   <div key={s.id || idx} className={`p-2.5 rounded-xl border text-xs flex items-center justify-between gap-2 ${s.isCorrect ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-rose-50/40 border-rose-200 text-slate-700'}`}>
                     <span className="flex-1 min-w-0">
                       <strong>{s.label || String.fromCharCode(97 + idx)})</strong>{' '}
                       <MathRenderer content={s.text} inline />
                     </span>
-                    <span className="font-bold shrink-0">{s.isCorrect ? 'ĐÚNG' : 'SAI'}</span>
+                    <span className="font-bold shrink-0">{s.isCorrect ? (isViDetail ? 'ĐÚNG' : 'TRUE') : (isViDetail ? 'SAI' : 'FALSE')}</span>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             ) : question.questionType === 'SHORT_ANSWER' ? (
               <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs font-bold text-slate-900">

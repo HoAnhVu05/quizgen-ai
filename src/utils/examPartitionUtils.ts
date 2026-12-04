@@ -299,3 +299,86 @@ export function getDefaultSectionTitleAndInstruction(
     instruction: 'Chọn một phương án đúng nhất (A, B, C hoặc D) cho mỗi câu hỏi.',
   };
 }
+
+export type ExamLanguage = 'vi' | 'en';
+
+const VI_DIACRITIC_PATTERN =
+  /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬÈÉẺẼẸÊỀẾỂỄỆÌÍỈĨỊÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢÙÚỦŨỤƯỪỨỬỮỰỲÝỶỸỴĐ]/;
+
+export function isTextVietnamese(text?: string | null): boolean {
+  return Boolean(text && VI_DIACRITIC_PATTERN.test(text));
+}
+
+export function isQuestionVietnamese(q: QuestionLike): boolean {
+  const optTexts = (q?.options || []).slice(0, 4).map((o) => String(o?.text || '')).join(' ');
+  const stmtTexts = (q?.statements || []).slice(0, 4).map((s) => String(s?.text || '')).join(' ');
+  return isTextVietnamese(`${q?.question || ''} ${optTexts} ${stmtTexts}`);
+}
+
+export function detectExamLanguage(
+  questions: QuestionLike[],
+  subjectName?: string,
+  examTitle?: string
+): ExamLanguage {
+  const sample = (questions || []).slice(0, 15);
+  if (sample.length === 0) {
+    return isTextVietnamese(`${subjectName || ''} ${examTitle || ''}`) ? 'vi' : 'en';
+  }
+  let viCount = 0;
+  let validCount = 0;
+  for (const q of sample) {
+    const qStr = `${q?.question || ''} ${(q?.options || []).slice(0, 2).map((o) => o?.text || '').join(' ')}`.trim();
+    if (qStr.length >= 4) {
+      validCount += 1;
+      if (isQuestionVietnamese(q)) viCount += 1;
+    }
+  }
+  if (validCount === 0) return 'vi';
+  return viCount * 2 >= validCount ? 'vi' : 'en';
+}
+
+export function formatTrueFalseOptionForLang(text: string, isVi: boolean): string {
+  if (isVi || !text) return text;
+  return text
+    .replace(/([a-dA-D])\s*-\s*Đ\b/g, '$1-T')
+    .replace(/([a-dA-D])\s*-\s*S\b/g, '$1-F');
+}
+
+export function normalizeSectionHeaderForExam(
+  sectionTitle: string | undefined,
+  hasMixedPartsBanner: boolean,
+  examLang: ExamLanguage = 'vi'
+): string {
+  let s = (sectionTitle || '').trim();
+  if (!s) return '';
+  if (hasMixedPartsBanner) {
+    s = s.replace(/^(?:PHẦN|PART)\s+(?:[IVXLCDM]+|\d+)\s*[:.\-–]\s*/i, '').trim();
+  }
+  if (examLang === 'en') {
+    const low = s.toLowerCase();
+    if (
+      low.includes('nhiều phương án lựa chọn') ||
+      low.includes('trắc nghiệm đơn') ||
+      low.includes('trắc nghiệm 4 lựa chọn') ||
+      low.includes('trắc nghiệm khách quan')
+    ) {
+      return hasMixedPartsBanner ? 'MULTIPLE CHOICE QUESTIONS' : 'PART I: MULTIPLE CHOICE QUESTIONS';
+    }
+    if (low.includes('đúng / sai') || low.includes('đúng/sai')) {
+      return 'TRUE / FALSE EVALUATION';
+    }
+    if (low.includes('trả lời ngắn') || low.includes('tự luận ngắn') || low.includes('điền khuyết')) {
+      return 'SHORT ANSWER QUESTIONS';
+    }
+    if (low.includes('ghép đôi') || low.includes('nối cột')) {
+      return 'MATCHING QUESTIONS';
+    }
+    if (low.includes('đọc hiểu') || low.includes('đục lỗ') || low.includes('bài đọc')) {
+      return 'READING PASSAGE / CLOZE QUESTIONS';
+    }
+    if (low.includes('tự luận')) {
+      return 'ESSAY / CONSTRUCTED RESPONSE';
+    }
+  }
+  return s;
+}

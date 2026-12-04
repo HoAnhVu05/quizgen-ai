@@ -25,6 +25,9 @@ from .blueprint_helpers import (
     resolve_answer_mode,
     partition_exam_questions,
     get_part_aware_question_number,
+    detect_exam_language,
+    normalize_section_header,
+    format_tf_option_text_for_lang,
 )
 
 class WordExamExporter:
@@ -485,8 +488,11 @@ class WordExamExporter:
         include_omr_sheet: bool = True,
         exam_standard: Optional[str] = None,
         part_numbering_mode: str = "restart",
+        exam_language: Optional[str] = None,
     ) -> bytes:
         doc = Document()
+        exam_lang = detect_exam_language(questions, subject, exam_title, explicit_lang=exam_language)
+        is_en = exam_lang == "en"
 
         # Căn lề khổ giấy A4 chuẩn khảo thí 2.0 cm (0.75 in)
         for section in doc.sections:
@@ -511,12 +517,19 @@ class WordExamExporter:
         # Cột phải: Thông tin Đề thi & Mã đề
         p_right = cell_right.paragraphs[0]
         p_right.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-        r3 = p_right.add_run(f"ĐỀ THI KẾT THÚC HỌC PHẦN\nMôn thi: {subject}\n")
+        hdr_exam_lbl = "EXAMINATION PAPER" if is_en else "ĐỀ THI KẾT THÚC HỌC PHẦN"
+        subj_lbl = "Subject:" if is_en else "Môn thi:"
+        r3 = p_right.add_run(f"{hdr_exam_lbl}\n{subj_lbl} {subject}\n")
         r3.bold = True
         r3.font.size = Pt(11)
-        r4 = p_right.add_run(f"Mã đề thi: {exam_code} | Thời gian: {duration_minutes} phút\n")
+        dur_line = (
+            f"Test Code: {exam_code} | Time allowed: {duration_minutes} mins\n"
+            if is_en
+            else f"Mã đề thi: {exam_code} | Thời gian: {duration_minutes} phút\n"
+        )
+        r4 = p_right.add_run(dur_line)
         r4.font.size = Pt(10)
-        r5 = p_right.add_run("(Thí sinh không được sử dụng tài liệu)")
+        r5 = p_right.add_run("(No reference materials permitted)" if is_en else "(Thí sinh không được sử dụng tài liệu)")
         r5.italic = True
         r5.font.size = Pt(9)
 
@@ -554,9 +567,12 @@ class WordExamExporter:
                 p_part = doc.add_paragraph()
                 p_part.paragraph_format.space_before = Pt(12)
                 p_part.paragraph_format.space_after = Pt(4)
-                r_part = p_part.add_run(
-                    f"PHẦN I: TRẮC NGHIỆM KHÁCH QUAN ({'CHUẨN BỘ GD&ĐT 2025' if has_omr_2025 else 'TÔ PHIẾU OMR A–B–C–D'})"
+                part_i_txt = (
+                    f"PART I: OBJECTIVE MULTIPLE CHOICE ({'2025 STANDARD' if has_omr_2025 else 'OMR A–B–C–D'})"
+                    if is_en
+                    else f"PHẦN I: TRẮC NGHIỆM KHÁCH QUAN ({'CHUẨN BỘ GD&ĐT 2025' if has_omr_2025 else 'TÔ PHIẾU OMR A–B–C–D'})"
                 )
+                r_part = p_part.add_run(part_i_txt)
                 r_part.bold = True
                 r_part.font.size = Pt(12)
                 last_section_title = None
@@ -565,12 +581,17 @@ class WordExamExporter:
                 p_part = doc.add_paragraph()
                 p_part.paragraph_format.space_before = Pt(14)
                 p_part.paragraph_format.space_after = Pt(4)
-                r_part = p_part.add_run("PHẦN II: TỰ LUẬN & LÀM BÀI TRỰC TIẾP TRÊN GIẤY")
+                r_part = p_part.add_run(
+                    "PART II: WRITTEN & CONSTRUCTED RESPONSE"
+                    if is_en
+                    else "PHẦN II: TỰ LUẬN & LÀM BÀI TRỰC TIẾP TRÊN GIẤY"
+                )
                 r_part.bold = True
                 r_part.font.size = Pt(12)
                 last_section_title = None
 
-            sec_title = resolve_section_title(q)
+            raw_sec_title = resolve_section_title(q)
+            sec_title = normalize_section_header(raw_sec_title, has_mixed_parts, exam_lang)
             if sec_title and sec_title != last_section_title:
                 last_section_title = sec_title
                 p_sec = doc.add_paragraph()
@@ -590,7 +611,8 @@ class WordExamExporter:
                     p_pas.paragraph_format.space_before = Pt(10)
                     p_pas.paragraph_format.space_after = Pt(4)
                     p_pas.paragraph_format.left_indent = Inches(0.2)
-                    r_pas_h = p_pas.add_run(f"BÀI ĐỌC / TÌNH HUỐNG DÙNG CHUNG: {clean_latex_to_text(str(passage_data.get('title', '')))}\n")
+                    pas_prefix = "SHARED PASSAGE / CONTEXT:" if is_en else "BÀI ĐỌC / TÌNH HUỐNG DÙNG CHUNG:"
+                    r_pas_h = p_pas.add_run(f"{pas_prefix} {clean_latex_to_text(str(passage_data.get('title', '')))}\n")
                     r_pas_h.bold = True
                     r_pas_h.font.size = Pt(10.5)
                     r_pas_c = p_pas.add_run(clean_latex_to_text(passage_data.get("content", "")))
@@ -601,7 +623,7 @@ class WordExamExporter:
             p_q.paragraph_format.space_before = Pt(8)
             p_q.paragraph_format.space_after = Pt(4)
             
-            r_num = p_q.add_run(f"Câu {display_num}: ")
+            r_num = p_q.add_run(f"Question {display_num}: " if is_en else f"Câu {display_num}: ")
             r_num.bold = True
             raw_q_text = q.get("question") or q.get("question_text") or ""
             q_text = clean_latex_to_text(raw_q_text)
@@ -622,18 +644,22 @@ class WordExamExporter:
                     s_label = stmt.get("label", "")
                     s_text = clean_latex_to_text(str(stmt.get("text", "")))
                     if q_mode == "WRITTEN":
-                        p_stmt.add_run(f"{s_label}) {s_text}     [  ] Đúng   [  ] Sai")
+                        p_stmt.add_run(
+                            f"{s_label}) {s_text}     [  ] True   [  ] False"
+                            if is_en
+                            else f"{s_label}) {s_text}     [  ] Đúng   [  ] Sai"
+                        )
                     else:
-                        p_stmt.add_run(f"{s_label}) [ Đ / S ]  {s_text}")
+                        p_stmt.add_run(f"{s_label}) [ T / F ]  {s_text}" if is_en else f"{s_label}) [ Đ / S ]  {s_text}")
             if q_type == "MATCHING":
                 left_lines, right_lines, _ = extract_matching_display(q)
                 m_table = doc.add_table(rows=max(len(left_lines), len(right_lines), 1) + 1, cols=3)
                 m_table.alignment = WD_TABLE_ALIGNMENT.CENTER
                 m_table.autofit = False
                 col_widths = [Inches(2.7), Inches(0.85), Inches(2.7)]
-                m_table.rows[0].cells[0].text = "CỘT A"
+                m_table.rows[0].cells[0].text = "COLUMN A" if is_en else "CỘT A"
                 m_table.rows[0].cells[1].text = ""
-                m_table.rows[0].cells[2].text = "CỘT B"
+                m_table.rows[0].cells[2].text = "COLUMN B" if is_en else "CỘT B"
                 for r_i in range(max(len(left_lines), len(right_lines))):
                     row_c = m_table.rows[r_i + 1].cells
                     row_c[0].text = clean_latex_to_text(left_lines[r_i]) if r_i < len(left_lines) else ""
@@ -645,16 +671,25 @@ class WordExamExporter:
                 if q_mode == "WRITTEN" and left_lines:
                     p_m_ans = doc.add_paragraph()
                     p_m_ans.paragraph_format.left_indent = Inches(0.3)
-                    p_m_ans.add_run("Ghi cặp ghép: " + "  ;  ".join([f"{m_i + 1} - ____" for m_i in range(len(left_lines))]))
+                    m_prefix = "Pairs: " if is_en else "Ghi cặp ghép: "
+                    p_m_ans.add_run(m_prefix + "  ;  ".join([f"{m_i + 1} - ____" for m_i in range(len(left_lines))]))
 
             if (q_type in ("SHORT_ANSWER", "GROUP_PASSAGE")) and q_mode != "MCQ_OMR":
                 p_sa = doc.add_paragraph()
                 p_sa.paragraph_format.left_indent = Inches(0.3)
                 p_sa.paragraph_format.space_after = Pt(4)
                 if q_mode == "OMR_2025":
-                    p_sa.add_run("Điền kết quả số (tối đa 4 ký tự): [___][___][___][___]")
+                    p_sa.add_run(
+                        "Numeric answer (max 4 chars): [___][___][___][___]"
+                        if is_en
+                        else "Điền kết quả số (tối đa 4 ký tự): [___][___][___][___]"
+                    )
                 else:
-                    p_sa.add_run("Đáp án / Trả lời: ____________________________________________")
+                    p_sa.add_run(
+                        "Answer: ____________________________________________"
+                        if is_en
+                        else "Đáp án / Trả lời: ____________________________________________"
+                    )
             elif q_type == "ESSAY" or (q_type == "MULTIPLE_RESPONSE" and q_mode == "WRITTEN"):
                 for _ in range(4):
                     p_line = doc.add_paragraph()
@@ -666,14 +701,14 @@ class WordExamExporter:
                     p_opt = doc.add_paragraph()
                     p_opt.paragraph_format.left_indent = Inches(0.3)
                     p_opt.paragraph_format.space_after = Pt(2)
-                    opt_text = clean_latex_to_text(str(opt.get('text', '')))
+                    opt_text = format_tf_option_text_for_lang(clean_latex_to_text(str(opt.get('text', ''))), exam_lang)
                     p_opt.add_run(f"{opt.get('label')}. {opt_text}")
 
-            correct_label, full_exp = resolve_answer_key_and_explanation(q, exam_standard)
+            correct_label, full_exp = resolve_answer_key_and_explanation(q, exam_standard, exam_lang=exam_lang)
 
             answer_keys.append({
                 "idx": display_num,
-                "part_prefix": "TL-" if (has_mixed_parts and is_written and part_numbering_mode == "restart") else "",
+                "part_prefix": ("P2-" if is_en else "TL-") if (has_mixed_parts and is_written and part_numbering_mode == "restart") else "",
                 "label": correct_label,
                 "explanation": full_exp
             })
@@ -683,7 +718,9 @@ class WordExamExporter:
             doc.add_page_break()
             p_ans_title = doc.add_paragraph()
             p_ans_title.alignment = WD_ALIGN_PARAGRAPH.CENTER
-            r_ans = p_ans_title.add_run(f"BẢNG ĐÁP ÁN CHUẨN - MÃ ĐỀ {exam_code}")
+            r_ans = p_ans_title.add_run(
+                f"ANSWER KEY - TEST CODE {exam_code}" if is_en else f"BẢNG ĐÁP ÁN CHUẨN - MÃ ĐỀ {exam_code}"
+            )
             r_ans.bold = True
             r_ans.font.size = Pt(13)
 
@@ -692,27 +729,35 @@ class WordExamExporter:
             ans_table.alignment = WD_TABLE_ALIGNMENT.CENTER
             hdr_cells = ans_table.rows[0].cells
             for i in range(5):
-                hdr_cells[i].text = "Câu - ĐA"
+                hdr_cells[i].text = "Q - Key" if is_en else "Câu - ĐA"
 
             row_cells = None
             for i, item in enumerate(answer_keys):
                 col_idx = i % 5
                 if col_idx == 0:
                     row_cells = ans_table.add_row().cells
-                row_cells[col_idx].text = f"{item.get('part_prefix', '')}Câu {item['idx']}: {item['label']}"
+                q_word = "Q" if is_en else "Câu "
+                row_cells[col_idx].text = f"{item.get('part_prefix', '')}{q_word}{item['idx']}: {item['label']}"
 
             # Phần giải thích chi tiết nếu có yêu cầu
             if include_explanation:
                 doc.add_paragraph()
                 p_exp_header = doc.add_paragraph()
-                r_exp = p_exp_header.add_run("HƯỚNG DẪN GIẢI CHI TIẾT & CĂN CỨ HỌC THUẬT")
+                r_exp = p_exp_header.add_run(
+                    "DETAILED EXPLANATIONS & REFERENCES" if is_en else "HƯỚNG DẪN GIẢI CHI TIẾT & CĂN CỨ HỌC THUẬT"
+                )
                 r_exp.bold = True
                 r_exp.font.size = Pt(12)
 
                 for item in answer_keys:
                     if item.get("explanation"):
                         p_item_exp = doc.add_paragraph()
-                        r_item_title = p_item_exp.add_run(f"{item.get('part_prefix', '')}Câu {item['idx']} (Đáp án {item['label']}): ")
+                        item_hdr = (
+                            f"{item.get('part_prefix', '')}Question {item['idx']} (Answer {item['label']}): "
+                            if is_en
+                            else f"{item.get('part_prefix', '')}Câu {item['idx']} (Đáp án {item['label']}): "
+                        )
+                        r_item_title = p_item_exp.add_run(item_hdr)
                         r_item_title.bold = True
                         exp_text = clean_latex_to_text(str(item["explanation"]))
                         p_item_exp.add_run(exp_text)
