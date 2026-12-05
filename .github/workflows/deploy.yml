@@ -23,10 +23,13 @@ jobs:
       - run: npm ci
       - run: npm run check:ui-map
       - run: npx tsc --noEmit
+      - run: npm test
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - run: pip install -q sqlalchemy
       - run: python -m compileall -q api-gateway/src shared services scripts/migrate_sqlite_to_postgres.py
+      - run: python -m unittest discover -s tests/backend -v
 
   deploy-frontend:
     name: Build & Deploy Frontend -> Cloudflare Pages
@@ -107,7 +110,5 @@ jobs:
             done
             docker compose --profile tunnel ps || true
             docker compose --profile tunnel logs --tail=80 api-gateway || true
-            exit 1
             echo "api-gateway health check failed after rebuild" >&2
-            docker compose ps
             exit 1

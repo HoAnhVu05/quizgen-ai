@@ -1,6 +1,6 @@
 # QuizGen AI — Engineering & Quanta UI Rules (Mandatory for All Engineers & AI Agents)
 
-Mọi kỹ sư và mọi công cụ AI (Antigravity, Cursor, Codex, Claude Code, Copilot...) khi làm việc trên repository này **BẮT BUỘC** tuân thủ đầy đủ 2 bộ quy tắc sau:
+Mọi kỹ sư và mọi công cụ AI (Antigravity, Cursor, Codex, Claude Code, Copilot...) khi làm việc trên repository này **BẮT BUỘC** tuân thủ đầy đủ 3 bộ quy tắc sau:
 
 1. **Quanta UI Address Registry (`data-testid` + `quantaUIAddressMap.json`):**
    - Xem chi tiết tại [quanta-ui-address-rules.md](.agents/rules/quanta-ui-address-rules.md).
@@ -14,3 +14,9 @@ Mọi kỹ sư và mọi công cụ AI (Antigravity, Cursor, Codex, Claude Code,
    - TUYỆT ĐỐI KHÔNG dùng `git add .` hoặc `git add -A`; chỉ `git add <đúng các file phiên hiện tại sửa>`.
    - Luôn chạy `git pull --rebase --autostash origin develop` trước khi push nếu remote có commit mới, và gắn mã `[SCRUM-xx]` theo Jira.
    - Chạy kiểm chứng trước khi hoàn tất: `npm run check:ui-map`, `cmd /c "npx tsc --noEmit"`, và `python -m py_compile` cho file Python.
+
+3. **Security, Reliability, Docker Non-Root & CI/CD Compatibility:**
+   - Xem chi tiết tại [security-ci-compatibility-rules.md](.agents/rules/security-ci-compatibility-rules.md).
+   - Tuân thủ chuẩn làm sạch dữ liệu `localStorage`/URL (`safeStorageValue.ts`, `URL` + `searchParams`), `.sort((a, b) => a.localeCompare(b))`, `void` cho Promise, và KHÔNG dùng `xlsx`.
+   - Container Docker chạy `USER appuser` (`non-root`) + `HEALTHCHECK` + `requirements.lock` (`--require-hashes`); mọi dữ liệu runtime ghi trong `/app/data/`, KHÔNG dùng `datetime.utcnow()`, KHÔNG sync `open()`/`subprocess` trong `async def`.
+   - Cộng tác viên phát triển qua nhánh tách từ `develop` -> Pull Request (không cần SSH VM), chỉ merge vào `main` sau khi qua `npm test`, `python -m unittest discover -s tests/backend`, `check:ui-map` và `tsc --noEmit`.
