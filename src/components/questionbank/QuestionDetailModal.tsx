@@ -96,7 +96,7 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
               <BookOpen className="w-3 h-3 text-[#008689]" />
               <span className="truncate max-w-[150px]">{question.textbookName}</span>
             </span>
-            {question.confidenceScore && (
+            {Boolean(question.confidenceScore) && (
               <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
                 AI Độ tin cậy: {question.confidenceScore}%
               </span>

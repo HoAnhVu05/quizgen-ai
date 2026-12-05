@@ -37,7 +37,7 @@ export const AdminRejectOrderModal: React.FC<AdminRejectOrderModalProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!reason.trim()) return;
-    onConfirm(order.id, reason.trim());
+    void onConfirm(order.id, reason.trim());
   };
 
   return (

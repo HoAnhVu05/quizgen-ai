@@ -748,7 +748,7 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
     } catch {
       setGenerationHistory([]);
     }
-    loadHistoryFromApi();
+    void loadHistoryFromApi();
   }, [currentUser?.id, loadHistoryFromApi]);
 
   const [documents, setDocuments] = useState<DocumentItem[]>(() => [

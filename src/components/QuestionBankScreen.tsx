@@ -262,7 +262,7 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
     } catch {
       setSavedExams([]);
     }
-    fetchSavedExams();
+    void fetchSavedExams();
   }, [currentUser?.id, fetchSavedExams]);
 
   const savedExamIdBySignatureRef = useRef<Record<string, string>>({});

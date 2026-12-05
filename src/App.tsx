@@ -193,7 +193,7 @@ const AppContent: React.FC = () => {
 
   useEffect(() => {
     if (currentUser?.id) {
-      fetchSubscription(currentUser.id);
+      void fetchSubscription(currentUser.id);
     }
   }, [currentUser?.id, fetchSubscription]);
 
@@ -712,7 +712,7 @@ const AppContent: React.FC = () => {
           };
           setCurrentUser(profile);
           setIsAuthenticated(true);
-          fetchSubscription(profile.id);
+          void fetchSubscription(profile.id);
           const isRemembered = localStorage.getItem('quizgen_remember_me') === 'true';
           if (isRemembered) {
             localStorage.setItem('quizgen_user', JSON.stringify(profile));
@@ -854,7 +854,7 @@ const AppContent: React.FC = () => {
               currentUserRef.current = updatedUser;
               setCurrentUser(updatedUser);
               localStorage.setItem('quizgen_user', JSON.stringify(updatedUser));
-              fetchSubscription(userAfterRole.id);
+              void fetchSubscription(userAfterRole.id);
 
               const notifiedKey = `quizgen_notified_tier_${userAfterRole.id}`;
               const lastNotifiedTier = (localStorage.getItem(notifiedKey) || '').toUpperCase();
@@ -2225,7 +2225,7 @@ const AppContent: React.FC = () => {
           onClose={() => setActivePaymentOrder(null)}
           onSuccess={() => {
             if (currentUser?.id) {
-              fetchSubscription(currentUser.id);
+              void fetchSubscription(currentUser.id);
             }
           }}
           onShowToast={handleShowToast}
