@@ -23,6 +23,7 @@ import { SupportCenterScreen } from './components/SupportCenterScreen';
 import { ScreenId, AuthScreenId, UserProfile, UserRole, Question, QuestionStatus, ToastMessage, UserSubscriptionInfo, OrderData } from './types';
 import apiClient, { API_BASE } from './services/apiClient';
 import { realtimeClient, RealtimeEvent } from './services/realtimeClient';
+import { sanitizeStorageProfile } from './utils/safeStorageValue';
 import { quantaRecoveryBus } from './services/quantaRecoveryBus';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { ThemeParticleOverlay } from './components/ThemeParticleOverlay';
@@ -78,7 +79,7 @@ const getInitialAuthSession = (): { user: UserProfile | null; isAuth: boolean; w
         return { user: null, isAuth: false, wasExpired: true };
       }
       sessionStorage.setItem('quizgen_last_active', now.toString());
-      return { user: JSON.parse(sessionUserStr), isAuth: true, wasExpired: false };
+      return { user: sanitizeStorageProfile<UserProfile>(JSON.parse(sessionUserStr)), isAuth: true, wasExpired: false };
     }
 
     // 2. Nếu không có trong sessionStorage:
@@ -102,7 +103,7 @@ const getInitialAuthSession = (): { user: UserProfile | null; isAuth: boolean; w
         }
         localStorage.setItem('quizgen_last_active', now.toString());
         sessionStorage.setItem('quizgen_last_active', now.toString());
-        return { user: JSON.parse(localUserStr), isAuth: true, wasExpired: false };
+        return { user: sanitizeStorageProfile<UserProfile>(JSON.parse(localUserStr)), isAuth: true, wasExpired: false };
       }
     }
 

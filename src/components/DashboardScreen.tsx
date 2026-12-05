@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { ScreenId, UserProfile, Question } from '../types';
 import apiClient, { API_BASE } from '../services/apiClient';
+import { normalizeAllowlistedAscii } from '../utils/safeStorageValue';
 import { useTheme } from '../context/ThemeContext';
 import { ThemeKpiFlowerCorner } from './ThemeFestiveComponents';
 
@@ -367,10 +368,13 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     } catch {}
 
     // 2. Đồng bộ số liệu chính xác từ Server Microservice
-    const queryParam = `?user_id=${encodeURIComponent(uid)}`;
+    const safeUid = normalizeAllowlistedAscii(uid, 128);
+    if (!safeUid) return;
+    const summaryUrl = new URL(`${API_BASE}/dashboard/summary`, window.location.origin);
+    summaryUrl.searchParams.set('user_id', safeUid);
     apiClient
-      .fetch(`${API_BASE}/dashboard/summary${queryParam}`, {
-        headers: { 'X-User-Id': uid }
+      .fetch(summaryUrl.toString(), {
+        headers: { 'X-User-Id': safeUid }
       })
       .then(async (res) => {
         if (!res.ok) return null;

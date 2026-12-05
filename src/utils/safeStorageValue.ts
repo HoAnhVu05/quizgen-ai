@@ -57,6 +57,30 @@ export function normalizeSafeUnicodeText(value: unknown, maxLen = 1024): string 
   return out.trim();
 }
 
+export function sanitizeStorageProfile<T>(obj: unknown): T | null {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
+  const cleanObj: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    const cleanKey = normalizeAllowlistedAscii(k, 64);
+    if (!cleanKey) continue;
+    if (typeof v === 'boolean') {
+      cleanObj[cleanKey] = v;
+    } else if (typeof v === 'number' && Number.isFinite(v)) {
+      cleanObj[cleanKey] = Number(v);
+    } else if (typeof v === 'string') {
+      cleanObj[cleanKey] =
+        cleanKey === 'id' || cleanKey === 'email' || cleanKey === 'role'
+          ? normalizeAllowlistedAscii(v, 256)
+          : normalizeSafeUnicodeText(v, 65536);
+    } else if (Array.isArray(v)) {
+      cleanObj[cleanKey] = v.map((item) =>
+        typeof item === 'string' ? normalizeSafeUnicodeText(item, 512) : item
+      );
+    }
+  }
+  return cleanObj as T;
+}
+
 /**
  * Normalize a JSON-serializable object into a plain sanitized JSON string
  * for Web Storage persistence.
