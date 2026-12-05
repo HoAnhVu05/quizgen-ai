@@ -85,10 +85,13 @@ export function sanitizeStorageProfile<T>(obj: unknown): T | null {
  * Normalize a JSON-serializable object into a plain sanitized JSON string
  * for Web Storage persistence.
  */
-export function serializeSafeStorageObject(obj: Record<string, unknown>): string {
-  const cleanObj: Record<string, string | number | boolean> = {};
+export function serializeSafeStorageObject(
+  obj: Record<string, unknown>,
+  depth = 0
+): string {
+  const cleanObj: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(obj)) {
-    const cleanKey = normalizeAllowlistedAscii(k, 64);
+    const cleanKey = normalizeAllowlistedAscii(k, 160);
     if (!cleanKey) continue;
     if (typeof v === 'boolean') {
       cleanObj[cleanKey] = v;
@@ -101,7 +104,11 @@ export function serializeSafeStorageObject(obj: Record<string, unknown>): string
       for (const item of v) {
         if (typeof item === 'string') cleanArr.push(normalizeSafeUnicodeText(item, 512));
       }
-      (cleanObj as Record<string, unknown>)[cleanKey] = cleanArr;
+      cleanObj[cleanKey] = cleanArr;
+    } else if (depth < 2 && v && typeof v === 'object') {
+      cleanObj[cleanKey] = JSON.parse(
+        serializeSafeStorageObject(v as Record<string, unknown>, depth + 1)
+      );
     }
   }
   return JSON.stringify(cleanObj);

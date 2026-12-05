@@ -23,7 +23,7 @@ import { SupportCenterScreen } from './components/SupportCenterScreen';
 import { ScreenId, AuthScreenId, UserProfile, UserRole, Question, QuestionStatus, ToastMessage, UserSubscriptionInfo, OrderData } from './types';
 import apiClient, { API_BASE } from './services/apiClient';
 import { realtimeClient, RealtimeEvent } from './services/realtimeClient';
-import { sanitizeStorageProfile } from './utils/safeStorageValue';
+import { sanitizeStorageProfile, serializeSafeStorageObject } from './utils/safeStorageValue';
 import { quantaRecoveryBus } from './services/quantaRecoveryBus';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { ThemeParticleOverlay } from './components/ThemeParticleOverlay';
@@ -1695,7 +1695,9 @@ const AppContent: React.FC = () => {
       avatarUrl: nextAvatar,
     };
 
-    const serializedUser = JSON.stringify(updatedUser);
+    const serializedUser = serializeSafeStorageObject(
+      updatedUser as unknown as Record<string, unknown>
+    );
     setCurrentUser(updatedUser);
     localStorage.setItem('quizgen_user', serializedUser);
     sessionStorage.setItem('quizgen_user', serializedUser);
@@ -1719,7 +1721,10 @@ const AppContent: React.FC = () => {
             university: nextUniv,
             avatarUrl: nextAvatar,
           };
-          localStorage.setItem('quizgen_google_profiles', JSON.stringify(profiles));
+          localStorage.setItem(
+            'quizgen_google_profiles',
+            serializeSafeStorageObject(profiles as Record<string, unknown>)
+          );
         }
       } catch {}
 
