@@ -5,6 +5,7 @@
  */
 
 import { resolveWsUrl } from './apiClient';
+import { validateTrustedWsUrl } from '../utils/securitySanitizer';
 
 export interface RealtimeEvent {
   type: string;
@@ -160,7 +161,7 @@ class RealtimeClient {
     if (this.token) {
       params.set('token', this.token);
     }
-    const wsUrl = resolveWsUrl(`/ws/events?${params.toString()}`);
+    const wsUrl = validateTrustedWsUrl(resolveWsUrl(`/ws/events?${params.toString()}`));
 
     try {
       const ws = new WebSocket(wsUrl);

@@ -7,6 +7,7 @@
  */
 
 import { classifyEndpointIncidentSource, quantaRecoveryBus } from './quantaRecoveryBus';
+import { validateTrustedApiInput } from '../utils/securitySanitizer';
 
 export interface TokenPayload {
   access_token: string;
@@ -355,9 +356,10 @@ class ApiClient {
       this.pendingRequests += 1;
       this.activeEndpoints.add(urlStr.split('?')[0]);
     }
+    const safeFetchInput = validateTrustedApiInput(input);
     let res: Response;
     try {
-      res = await fetch(input, modifiedInit);
+      res = await fetch(safeFetchInput, modifiedInit);
     } catch (networkError: any) {
       const cleanEp = urlStr.split('?')[0];
       const incSource = classifyEndpointIncidentSource(cleanEp, reqMethod);
@@ -429,7 +431,7 @@ class ApiClient {
           ...init,
           headers: retryHeaders,
         };
-        return await fetch(input, retryInit);
+        return await fetch(safeFetchInput, retryInit);
       } else {
         // Chỉ thu hồi phiên nếu người dùng không còn dữ liệu tài khoản cục bộ hợp lệ
         const hasSavedUser =

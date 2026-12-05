@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Sparkles, X, Mic, MicOff, LogOut, Radio, Volume2, Users, AlertCircle, PhoneCall } from 'lucide-react';
 import { QGroup, UserProfile } from '../../types';
 import apiClient, { API_BASE, resolveApiUrl, resolveWsUrl } from '../../services/apiClient';
+import { validateTrustedWsUrl } from '../../utils/securitySanitizer';
 import { ringtoneManager } from '../../utils/huddleRingtone';
 import { getCanonicalHuddleRoomId, type TargetHuddleSession } from '../../utils/huddleRoomId';
 import { resolveChatDisplayInfo } from './chatUtils';
@@ -447,8 +448,10 @@ export const HuddleCallModal: React.FC<{
           return;
         }
 
-        const wsUrl = resolveWsUrl(
-          `/ws/huddle/${encodeURIComponent(normalizedRoomId)}?email=${encodeURIComponent(myEmail)}&name=${encodeURIComponent(myName)}&client_id=${encodeURIComponent(myPeerId)}`
+        const wsUrl = validateTrustedWsUrl(
+          resolveWsUrl(
+            `/ws/huddle/${encodeURIComponent(normalizedRoomId)}?email=${encodeURIComponent(myEmail)}&name=${encodeURIComponent(myName)}&client_id=${encodeURIComponent(myPeerId)}`
+          )
         );
 
         // Chế độ chuẩn Discord: LiveKit SFU + TURN UDP

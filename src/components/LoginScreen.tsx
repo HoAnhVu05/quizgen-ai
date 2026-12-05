@@ -29,6 +29,11 @@ import apiClient from '../services/apiClient';
 import { useTheme } from '../context/ThemeContext';
 import { ThemeLogoBadge } from './ThemeStickers';
 import { saveUserAvatarSync } from '../utils/avatarHelper';
+import {
+  sanitizeStorageText,
+  sanitizeTokenString,
+  sanitizeUserProfileForStorage,
+} from '../utils/securitySanitizer';
 
 declare global {
   interface Window {
@@ -321,8 +326,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
         const payload = {
           showModal: true,
           step: forgotStep,
-          email: forgotEmail,
-          devOtp: forgotDevOtp,
+          email: sanitizeStorageText(forgotEmail, 160),
+          devOtp: sanitizeStorageText(forgotDevOtp, 32),
           resendTimerExpiresAt: forgotResendTimer > 0 ? Date.now() + forgotResendTimer * 1000 : undefined,
           expiresAt: Date.now() + 15 * 60 * 1000,
         };
@@ -442,24 +447,27 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
 
   const saveUserSession = (user: UserProfile, token: string, remember: boolean, refreshToken?: string) => {
     const now = Date.now().toString();
+    const safeToken = sanitizeTokenString(token);
+    const safeUser = sanitizeUserProfileForStorage(user);
+    const safeUserJson = JSON.stringify(safeUser);
     sessionStorage.setItem('quizgen_last_active', now);
     const existingRefresh =
-      refreshToken ||
-      apiClient.getRefreshToken() ||
-      `mock-jwt-refresh-${user.role || 'lecturer'}-${user.id || 'usr'}-${Date.now()}`;
-    apiClient.setTokens(token, existingRefresh);
+      sanitizeTokenString(refreshToken) ||
+      sanitizeTokenString(apiClient.getRefreshToken()) ||
+      `mock-jwt-refresh-${safeUser.role || 'lecturer'}-${safeUser.id || 'usr'}-${Date.now()}`;
+    apiClient.setTokens(safeToken, existingRefresh);
 
     // Luôn lưu vào sessionStorage cho tab hiện tại
-    sessionStorage.setItem('quizgen_token', token);
-    sessionStorage.setItem('quizgen_auth_token', token);
-    sessionStorage.setItem('quizgen_user', JSON.stringify(user));
+    sessionStorage.setItem('quizgen_token', safeToken);
+    sessionStorage.setItem('quizgen_auth_token', safeToken);
+    sessionStorage.setItem('quizgen_user', safeUserJson);
     sessionStorage.setItem('quizgen_remember_me', remember ? 'true' : 'false');
 
     // CHỈ lưu vào localStorage khi người dùng chủ động tích "Ghi nhớ đăng nhập"
     if (remember) {
-      localStorage.setItem('quizgen_token', token);
-      localStorage.setItem('quizgen_auth_token', token);
-      localStorage.setItem('quizgen_user', JSON.stringify(user));
+      localStorage.setItem('quizgen_token', safeToken);
+      localStorage.setItem('quizgen_auth_token', safeToken);
+      localStorage.setItem('quizgen_user', safeUserJson);
       localStorage.setItem('quizgen_remember_me', 'true');
       localStorage.setItem('quizgen_last_active', now);
     } else {
@@ -469,8 +477,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
       localStorage.removeItem('quizgen_remember_me');
       localStorage.removeItem('quizgen_last_active');
     }
-    if (user.avatarUrl && user.email) {
-      saveUserAvatarSync(user.email, user.avatarUrl);
+    if (safeUser.avatarUrl && safeUser.email) {
+      saveUserAvatarSync(safeUser.email, safeUser.avatarUrl);
     }
   };
 

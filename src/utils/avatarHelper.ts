@@ -1,3 +1,5 @@
+import { sanitizeAvatarUri, sanitizeStorageText } from './securitySanitizer';
+
 /**
  * avatarHelper.ts - Tiện ích chuẩn hóa và đồng bộ Avatar toàn hệ thống QuizGen AI
  * Đảm bảo avatar người dùng (Google photo / tải lên cá nhân / khởi tạo theo tên)
@@ -134,18 +136,21 @@ export function getUserAvatarUrl(email?: string | null, name?: string | null): s
  * Lưu avatar vào kho đồng bộ client và thông báo toàn bộ app cập nhật tức thì
  */
 export function saveUserAvatarSync(email: string, avatarUrl: string): void {
-  if (!email) return;
+  const cleanEmail = sanitizeStorageText(email, 160).toLowerCase();
+  const safeAvatarUrl = sanitizeAvatarUri(avatarUrl);
+  if (!cleanEmail || !safeAvatarUrl) return;
   try {
-    const cleanEmail = email.trim().toLowerCase();
-    const avatarsMap = JSON.parse(localStorage.getItem('quizgen_user_avatars') || '{}');
-    avatarsMap[cleanEmail] = avatarUrl;
+    const rawMap = JSON.parse(localStorage.getItem('quizgen_user_avatars') || '{}');
+    const avatarsMap: Record<string, string> =
+      rawMap && typeof rawMap === 'object' && !Array.isArray(rawMap) ? rawMap : {};
+    avatarsMap[cleanEmail] = safeAvatarUrl;
     localStorage.setItem('quizgen_user_avatars', JSON.stringify(avatarsMap));
 
     // Phát sự kiện toàn cục để mọi component tự động re-render
     if (typeof window !== 'undefined') {
       window.dispatchEvent(
         new CustomEvent('quizgen:avatar-updated', {
-          detail: { email: cleanEmail, avatarUrl },
+          detail: { email: cleanEmail, avatarUrl: safeAvatarUrl },
         })
       );
     }

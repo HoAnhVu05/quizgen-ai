@@ -1013,7 +1013,8 @@ def login_with_google(req_data: GoogleAuthRequest, db: Session = Depends(get_db)
     # 3. Fallback an toàn: Nếu máy chủ backend không thể kết nối ra internet/Google (do tunnel/proxy/DNS),
     # nhưng client đã xác thực thành công qua trình duyệt và gửi kèm email + thông tin
     if (not email or not verified) and req_data.email and (google_access_token or id_token):
-        logger.info(f"Sử dụng thông tin xác thực từ client cho Google user: {req_data.email}")
+        safe_log_email = str(req_data.email).replace("\r", "").replace("\n", "").strip()
+        logger.info("Sử dụng thông tin xác thực từ client cho Google user: %s", safe_log_email)
         email = req_data.email.strip().lower()
         verified = True
         full_name = (req_data.full_name or email.split("@")[0]).strip()
