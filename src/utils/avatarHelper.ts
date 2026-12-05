@@ -1,4 +1,5 @@
-import { sanitizeAvatarUri, sanitizeStorageText } from './securitySanitizer';
+import { sanitizeAvatarUri } from './securitySanitizer';
+import { normalizeAllowlistedAscii, serializeSafeStorageObject } from './safeStorageValue';
 
 /**
  * avatarHelper.ts - Tiện ích chuẩn hóa và đồng bộ Avatar toàn hệ thống QuizGen AI
@@ -135,15 +136,15 @@ export function getUserAvatarUrl(email?: string | null, name?: string | null): s
  * Lưu avatar vào kho đồng bộ client và thông báo toàn bộ app cập nhật tức thì
  */
 export function saveUserAvatarSync(email: string, avatarUrl: string): void {
-  const cleanEmail = sanitizeStorageText(email, 160).toLowerCase();
+  const cleanEmail = normalizeAllowlistedAscii(email, 160).toLowerCase();
   const safeAvatarUrl = sanitizeAvatarUri(avatarUrl);
   if (!cleanEmail || !safeAvatarUrl) return;
   try {
     const rawMap = JSON.parse(localStorage.getItem('quizgen_user_avatars') || '{}');
-    const avatarsMap: Record<string, string> =
-      rawMap && typeof rawMap === 'object' && !Array.isArray(rawMap) ? rawMap : {};
+    const avatarsMap: Record<string, unknown> =
+      rawMap && typeof rawMap === 'object' && !Array.isArray(rawMap) ? { ...rawMap } : {};
     avatarsMap[cleanEmail] = safeAvatarUrl;
-    localStorage.setItem('quizgen_user_avatars', JSON.stringify(avatarsMap));
+    localStorage.setItem('quizgen_user_avatars', serializeSafeStorageObject(avatarsMap));
 
     // Phát sự kiện toàn cục để mọi component tự động re-render
     if (typeof window !== 'undefined') {

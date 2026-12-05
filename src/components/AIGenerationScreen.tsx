@@ -3,6 +3,7 @@ import { Sparkles, History } from 'lucide-react';
 import { ScreenId, Question, BloomLevel, QuestionOption, UserProfile } from '../types';
 import { findKnowledgeForChapter } from '../constants/curriculumData';
 import apiClient from '../services/apiClient';
+import { normalizeAllowlistedAscii } from '../utils/safeStorageValue';
 import { DocumentPreviewModal } from './DocumentPreviewModal';
 import { downloadFileSafely } from '../utils/fileDownloadHelper';
 import { normalizeVietnameseLegacyFont } from '../utils/vietnameseFontUtils';
@@ -598,7 +599,7 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
   }, [docsCacheKey]);
 
   const [selectedBooks, setSelectedBooks] = useState<string[]>(() => {
-    const saved = localStorage.getItem('quizgen_selected_book_id');
+    const saved = normalizeAllowlistedAscii(localStorage.getItem('quizgen_selected_book_id'), 128);
     if (!saved) return [];
     const combinedCached = [...initialCachedDocs.my, ...initialCachedDocs.shared];
     if (combinedCached.length > 0 && !combinedCached.some((d) => d.id === saved)) {
@@ -606,7 +607,9 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
         localStorage.removeItem('quizgen_selected_book_id');
         localStorage.removeItem('quizgen_selected_book_name');
       } catch {}
-      return initialCachedDocs.my[0]?.id ? [initialCachedDocs.my[0].id] : [];
+      return initialCachedDocs.my[0]?.id
+        ? [normalizeAllowlistedAscii(initialCachedDocs.my[0].id, 128)].filter(Boolean)
+        : [];
     }
     if (/^tb-\d+$/i.test(saved) && combinedCached.length === 0) {
       return [];
@@ -996,13 +999,19 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
       loading: true,
     }));
 
-    const chaptersParam =
-      selectedChapters.length > 0 ? `?chapters=${encodeURIComponent(selectedChapters.join('||'))}` : '';
-
     Promise.all(
       selectedBooks.map(async (bId) => {
         try {
-          const res = await apiClient.fetch(`${API_BASE}/documents/documents/${bId}/preflight${chaptersParam}`);
+          const safeBookId = normalizeAllowlistedAscii(bId, 128);
+          if (!safeBookId) return null;
+          const preflightUrl = new URL(
+            `${API_BASE}/documents/documents/${safeBookId}/preflight`,
+            window.location.origin
+          );
+          if (selectedChapters.length > 0) {
+            preflightUrl.searchParams.set('chapters', selectedChapters.join('||'));
+          }
+          const res = await apiClient.fetch(preflightUrl.toString());
           if (res.ok) return await res.json();
         } catch {}
         return null;
