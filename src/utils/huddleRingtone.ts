@@ -152,12 +152,14 @@ class HuddleRingtoneManager {
       }
     };
 
-    playDualTone();
-    this.ringInterval = setInterval(playDualTone, 3000);
+    void playDualTone();
+    this.ringInterval = setInterval(() => {
+      void playDualTone();
+    }, 3000);
   }
 
   public startOutgoingCallingTone(): void {
-    this.playSingleNotificationChime();
+    void this.playSingleNotificationChime();
   }
 
   public stop(): void {

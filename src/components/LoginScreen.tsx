@@ -1165,8 +1165,14 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
     const bytes = new Uint8Array(16);
     window.crypto.getRandomValues(bytes);
     const csrfState = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    const ROLE_SAFE_MAP: Record<string, string> = {
+      lecturer: 'lecturer',
+      head_of_department: 'head_of_department',
+      admin: 'admin',
+    };
+    const safeOAuthRole = ROLE_SAFE_MAP[String(selectedRole)] || 'lecturer';
     sessionStorage.setItem('quizgen_google_oauth_state', csrfState);
-    sessionStorage.setItem('quizgen_google_oauth_role', selectedRole);
+    sessionStorage.setItem('quizgen_google_oauth_role', safeOAuthRole);
 
     const authUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
     authUrl.searchParams.set('client_id', cid);
@@ -1264,14 +1270,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
       return;
     }
 
+    const safeClientId = normalizeAllowlistedAscii(cleaned, 200);
     try {
-      localStorage.setItem('quizgen_google_client_id', cleaned);
+      localStorage.setItem('quizgen_google_client_id', safeClientId);
     } catch {
       // Ignore storage error
     }
-    setCustomGoogleClientId(cleaned);
+    setCustomGoogleClientId(safeClientId);
     setShowGoogleSetupModal(false);
-    void startGoogleOAuthFlow(cleaned);
+    void startGoogleOAuthFlow(safeClientId);
   };
 
   // ─── Xác nhận Học vị & Họ tên sau khi đăng nhập bằng Google ─────────────

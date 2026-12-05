@@ -48,7 +48,7 @@ export const AdminModerationPanel: React.FC<AdminModerationPanelProps> = ({
   };
 
   useEffect(() => {
-    loadModeration();
+    void loadModeration();
   }, []);
 
   const handleAction = async (kind: 'forum' | 'qgroups' | 'documents', id: string, action: string) => {

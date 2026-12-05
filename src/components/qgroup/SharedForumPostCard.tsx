@@ -109,7 +109,7 @@ export const SharedForumPostCard: React.FC<SharedForumPostCardProps> = ({
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                downloadFileSafely(attachmentName, attachmentUrl, onShowToast);
+                void downloadFileSafely(attachmentName, attachmentUrl, onShowToast);
               }}
               className="w-7 h-7 rounded-lg bg-white border border-slate-200 hover:bg-teal-600 hover:text-white text-slate-600 flex items-center justify-center transition-colors cursor-pointer shrink-0"
               title="Tải tệp đính kèm về máy"

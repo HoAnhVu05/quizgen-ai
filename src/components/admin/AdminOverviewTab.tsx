@@ -134,7 +134,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
   };
 
   useEffect(() => {
-    loadChartsAndConfig(timeRange, department);
+    void loadChartsAndConfig(timeRange, department);
   }, [timeRange, department]);
 
   useEffect(() => {
@@ -301,7 +301,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
             onExportReport={handleExportExecutiveExcel}
             onRefresh={() => {
               loadAllRealData();
-              loadChartsAndConfig(timeRange, department);
+              void loadChartsAndConfig(timeRange, department);
             }}
             isLoading={isLoading || loadingCharts}
           />

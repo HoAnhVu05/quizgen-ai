@@ -734,7 +734,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
           onLeaveGroup={management.handleLeaveGroup}
           onTransferOwner={management.handleOpenTransferOwnership}
           onDisbandGroup={management.handleDisbandGroup}
-          onCopyCode={(code) => { navigator.clipboard.writeText(code); onShowToast('info', 'Đã sao chép mã phòng', code); setMenuGroupId(null); }}
+          onCopyCode={(code) => { void navigator.clipboard.writeText(code).catch(() => {}); onShowToast('info', 'Đã sao chép mã phòng', code); setMenuGroupId(null); }}
         />
       </div>
 

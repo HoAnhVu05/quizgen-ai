@@ -276,8 +276,8 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
 
   // Tải danh mục và bài viết FAQ từ máy chủ
   useEffect(() => {
-    fetchFAQData();
-    fetchTickets();
+    void fetchFAQData();
+    void fetchTickets();
   }, [currentUser?.email, currentUser?.id]);
 
   // Smart Polling: Khi ở tab "my_tickets" và KHÔNG mở phiếu, cập nhật danh sách mỗi 5s
@@ -1241,7 +1241,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' && !e.shiftKey) {
                         e.preventDefault();
-                        handleSendReply();
+                        void handleSendReply();
                       }
                     }}
                     placeholder="Gửi phản hồi tới kỹ sư... (Bấm Win+Shift+S rồi Ctrl+V để dán ảnh chụp lỗi)"

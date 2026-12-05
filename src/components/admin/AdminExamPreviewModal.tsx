@@ -71,7 +71,7 @@ export const AdminExamPreviewModal: React.FC<AdminExamPreviewModalProps> = ({
       }
     };
 
-    fetchDetails();
+    void fetchDetails();
   }, [isOpen, exam]);
 
   if (!isOpen || !exam) return null;

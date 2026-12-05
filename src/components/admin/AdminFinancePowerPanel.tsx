@@ -51,7 +51,7 @@ export const AdminFinancePowerPanel: React.FC<AdminFinancePowerPanelProps> = ({
   };
 
   useEffect(() => {
-    loadFinancePower(year, vatRate);
+    void loadFinancePower(year, vatRate);
   }, [year, vatRate]);
 
   const handleCreateVoucher = async (e: React.FormEvent) => {

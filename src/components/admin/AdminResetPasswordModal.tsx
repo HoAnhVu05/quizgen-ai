@@ -67,20 +67,20 @@ export const AdminResetPasswordModal: React.FC<AdminResetPasswordModalProps> = (
 
     // Tự động copy vào clipboard
     if (navigator.clipboard) {
-      navigator.clipboard.writeText(generated).then(() => {
+      void navigator.clipboard.writeText(generated).then(() => {
         setCopied(true);
         setTimeout(() => setCopied(false), 2500);
-      });
+      }).catch(() => {});
     }
   };
 
   const handleCopy = () => {
     if (!newPassword) return;
     if (navigator.clipboard) {
-      navigator.clipboard.writeText(newPassword).then(() => {
+      void navigator.clipboard.writeText(newPassword).then(() => {
         setCopied(true);
         setTimeout(() => setCopied(false), 2500);
-      });
+      }).catch(() => {});
     }
   };
 

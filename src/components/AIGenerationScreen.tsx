@@ -1038,7 +1038,7 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
         status: totalChunks === 0 ? 'empty' : totalChars < 1500 ? 'low_context' : 'ok',
         loading: false,
       });
-    });
+    }).catch(() => {});
 
     return () => {
       cancelled = true;
@@ -1947,7 +1947,7 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
           fileType={previewDocumentFile.type}
           onClose={() => setPreviewDocumentFile(null)}
           onDownload={() => {
-            downloadFileSafely(previewDocumentFile.name, previewDocumentFile.url, onShowToast);
+            void downloadFileSafely(previewDocumentFile.name, previewDocumentFile.url, onShowToast);
           }}
         />
       )}

@@ -85,7 +85,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
   };
 
   useEffect(() => {
-    fetchAllDocs();
+    void fetchAllDocs();
   }, []);
 
   const handleOpenEdit = (doc: TextbookFile) => {

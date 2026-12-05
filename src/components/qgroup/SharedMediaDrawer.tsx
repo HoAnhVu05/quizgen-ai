@@ -194,7 +194,7 @@ export const SharedMediaDrawer: React.FC<SharedMediaDrawerProps> = ({
   if (!isOpen) return null;
 
   const handleCopyLink = (url: string) => {
-    navigator.clipboard.writeText(url);
+    void navigator.clipboard.writeText(url).catch(() => {});
     setCopiedUrl(url);
     onShowToast('info', 'Đã sao chép liên kết', url);
     setTimeout(() => setCopiedUrl(null), 2000);
@@ -353,7 +353,7 @@ export const SharedMediaDrawer: React.FC<SharedMediaDrawerProps> = ({
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              downloadFileSafely(item.name, item.url, onShowToast);
+                              void downloadFileSafely(item.name, item.url, onShowToast);
                             }}
                             className="w-7 h-7 rounded-lg bg-white/90 text-slate-800 hover:bg-white flex items-center justify-center cursor-pointer shadow-md"
                             title="Tải về máy"
@@ -401,7 +401,7 @@ export const SharedMediaDrawer: React.FC<SharedMediaDrawerProps> = ({
                         data-testid={`qgroup-media-drawer-download-file-btn-${item.id}`}
                         type="button"
                         onClick={() => {
-                          downloadFileSafely(item.name, item.url, onShowToast);
+                          void downloadFileSafely(item.name, item.url, onShowToast);
                         }}
                         className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-teal-600 hover:text-white text-slate-600 flex items-center justify-center transition-colors cursor-pointer shrink-0"
                         title="Tải về"

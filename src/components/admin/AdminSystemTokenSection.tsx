@@ -50,7 +50,7 @@ export const AdminSystemTokenSection: React.FC<AdminSystemTokenSectionProps> = (
   };
 
   useEffect(() => {
-    loadOverview();
+    void loadOverview();
   }, []);
 
   if (loading && !data) {

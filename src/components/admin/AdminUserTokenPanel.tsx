@@ -59,7 +59,7 @@ export const AdminUserTokenPanel: React.FC<AdminUserTokenPanelProps> = ({
   };
 
   useEffect(() => {
-    fetchTokenDetail();
+    void fetchTokenDetail();
   }, [userId, userEmail]);
 
   const runAdjust = async (action: string, amount = 0) => {

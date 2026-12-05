@@ -365,7 +365,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
 
     let cancelled = false;
     setEvidenceLoading(true);
-    (async () => {
+    void (async () => {
       try {
         let res = await apiClient.fetch(`${API_BASE}/rag/chunks/${encodeURIComponent(cid)}`);
         if (!res.ok) {

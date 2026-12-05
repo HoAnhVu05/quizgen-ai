@@ -73,7 +73,7 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
       `\nĐáp án đúng: ${question.options.find((o) => o.id === question.correctAnswerId)?.label || 'A'}` +
       `\nGiải thích: ${question.explanation}`;
 
-    navigator.clipboard.writeText(textToCopy);
+    void navigator.clipboard.writeText(textToCopy).catch(() => {});
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };

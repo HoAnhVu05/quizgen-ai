@@ -116,7 +116,7 @@ export function useCopilotDocuments(isOpen: boolean, currentScreen: ScreenId) {
       } catch {}
     };
 
-    syncRealDocuments();
+    void syncRealDocuments();
   }, [isOpen, currentScreen]);
 
   const activeBook = useMemo(() => {

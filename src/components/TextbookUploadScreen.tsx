@@ -297,7 +297,7 @@ export const TextbookUploadScreen: React.FC<TextbookUploadScreenProps> = ({
           onClose={() => docState.setPreviewDocumentFile(null)}
           onDownload={() => {
             if (docState.previewDocumentFile) {
-              downloadFileSafely(
+              void downloadFileSafely(
                 docState.previewDocumentFile.name,
                 docState.previewDocumentFile.url,
                 onShowToast

@@ -62,7 +62,7 @@ export const MessageAttachmentList: React.FC<MessageAttachmentListProps> = ({
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      downloadFileSafely(attItem.name || 'image.png', resolvedUrl, onShowToast);
+                      void downloadFileSafely(attItem.name || 'image.png', resolvedUrl, onShowToast);
                     }}
                     className="w-6 h-6 rounded hover:bg-slate-100 text-slate-500 hover:text-slate-800 flex items-center justify-center text-xs cursor-pointer transition-colors"
                     title="Tải ảnh về máy"
@@ -118,7 +118,7 @@ export const MessageAttachmentList: React.FC<MessageAttachmentListProps> = ({
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        downloadFileSafely(attItem.name, resolvedUrl, onShowToast);
+                        void downloadFileSafely(attItem.name, resolvedUrl, onShowToast);
                       }}
                       className="w-6 h-6 rounded hover:bg-slate-200 text-slate-500 hover:text-slate-800 transition-colors shrink-0 flex items-center justify-center text-xs cursor-pointer"
                       title="Tải tệp về máy"

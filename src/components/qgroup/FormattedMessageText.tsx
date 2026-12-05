@@ -152,7 +152,7 @@ export const FormattedMessageText: React.FC<{ text: string }> = ({ text }) => {
                   data-testid={`qgroup-msg-copy-code-btn-${idx}`}
                   type="button"
                   onClick={() => {
-                    navigator.clipboard.writeText(p.content);
+                    void navigator.clipboard.writeText(p.content).catch(() => {});
                     setCopiedIdx(idx);
                     setTimeout(() => setCopiedIdx(null), 2000);
                   }}

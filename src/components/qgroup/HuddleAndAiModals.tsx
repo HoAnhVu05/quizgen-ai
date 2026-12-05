@@ -170,7 +170,7 @@ export const HuddleCallModal: React.FC<{
         console.warn('Lỗi liệt kê microphone:', e);
       }
     };
-    listDevices();
+    void listDevices();
   }, []);
 
   // Đồng bộ ref isMuted
@@ -402,7 +402,7 @@ export const HuddleCallModal: React.FC<{
               }),
             })
             .catch(() => {});
-          ringtoneManager.playSingleNotificationChime(`ring_${normalizedRoomId}`);
+          void ringtoneManager.playSingleNotificationChime(`ring_${normalizedRoomId}`);
         };
 
         // Gửi beacon rời phòng tức thời khi người dùng đóng tab hoặc khóa điện thoại

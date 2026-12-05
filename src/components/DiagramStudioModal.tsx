@@ -57,7 +57,7 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
           if (blob) {
             const reader = new FileReader();
             reader.onload = () => {
-              handleFinishImage(reader.result as string, caption || 'Sơ đồ trích xuất từ bảng vẽ');
+              void handleFinishImage(reader.result as string, caption || 'Sơ đồ trích xuất từ bảng vẽ');
             };
             reader.readAsDataURL(blob);
             break;
@@ -202,7 +202,7 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
     if (file) {
       const reader = new FileReader();
       reader.onload = () => {
-        handleFinishImage(reader.result as string, caption || file.name);
+        void handleFinishImage(reader.result as string, caption || file.name);
       };
       reader.readAsDataURL(file);
     }
@@ -218,7 +218,7 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
             const blob = await item.getType(imageType);
             const reader = new FileReader();
             reader.onload = () => {
-              handleFinishImage(
+              void handleFinishImage(
                 reader.result as string,
                 caption || 'Sơ đồ trích xuất từ bảng vẽ'
               );

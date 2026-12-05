@@ -86,7 +86,7 @@ export const QGroupChatArea: React.FC<QGroupChatAreaProps> = ({
                 data-testid="tbqgroup-chat-copy-code-btn"
                 type="button"
                 onClick={() => {
-                  navigator.clipboard.writeText(activeGroup.code);
+                  void navigator.clipboard.writeText(activeGroup.code).catch(() => {});
                   onShowToast('info', 'Đã sao chép mã nhóm', activeGroup.code);
                 }}
                 className="inline-flex items-center gap-1 bg-slate-100 hover:bg-purple-100 hover:text-purple-700 px-2 py-0.5 rounded-md font-mono text-[10px] font-bold text-slate-700 border border-slate-200 transition-colors cursor-pointer"

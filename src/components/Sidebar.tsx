@@ -811,7 +811,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               if (onOpenProfileModal) {
                 onOpenProfileModal();
               } else {
-                openProfileEditor('profile');
+                void openProfileEditor('profile');
               }
             }}
             className="flex items-center space-x-2.5 min-w-0 cursor-pointer group/prof flex-1"
@@ -843,7 +843,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   data-testid="sidebar-billing-btn"
                   onClick={() => {
                     onCloseMobile?.();
-                    openProfileEditor('billing');
+                    void openProfileEditor('billing');
                   }}
                   title="Xem gói cước & lịch sử mua"
                   className="text-slate-400 hover:text-amber-600 transition-colors p-1.5 rounded-lg hover:bg-amber-50 cursor-pointer"
@@ -858,7 +858,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     if (onOpenProfileModal) {
                       onOpenProfileModal();
                     } else {
-                      openProfileEditor('profile');
+                      void openProfileEditor('profile');
                     }
                   }}
                   title="Nhấp để chỉnh sửa hồ sơ tài khoản"

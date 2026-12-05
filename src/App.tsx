@@ -745,7 +745,7 @@ const AppContent: React.FC = () => {
       }
     };
 
-    verifySession();
+    void verifySession();
   }, [API_BASE]);
 
   // ─── Real-time Lock & Session Heartbeat (mỗi 20s khi tab đang hiển thị, tránh nghẽn auth-service) ───
@@ -1118,7 +1118,7 @@ const AppContent: React.FC = () => {
                   if (currentScreen !== 'qgroup') {
                     const isMuted = isGroupMuted(g.id, myEmail);
                     if (!isMuted) {
-                      ringtoneManager.playSingleNotificationChime();
+                      void ringtoneManager.playSingleNotificationChime();
                     }
                     const isDirectChat = Boolean(g.isDirect || g.type === 'direct');
                     const categoryTag = isDirectChat ? '[Bạn bè]' : `[Nhóm #${g.name}]`;
