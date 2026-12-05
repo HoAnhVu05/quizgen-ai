@@ -1,4 +1,9 @@
-from datetime import datetime
+from datetime import datetime, timezone
+
+
+def _utc_now():
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
 
 from sqlalchemy import Column, DateTime, Integer, Numeric, String, Text, BigInteger
 
@@ -21,7 +26,7 @@ class VectorIndexDB(Base):
     dimension = Column(Integer, nullable=False, default=384)
     distance_metric = Column(String(20), nullable=False, default="cosine")
     status = Column(String(20), nullable=False, default="indexing")
-    indexed_at = Column(DateTime, default=datetime.utcnow)
+    indexed_at = Column(DateTime, default=_utc_now)
 
 
 class RetrievalLogDB(Base):
@@ -36,7 +41,7 @@ class RetrievalLogDB(Base):
     matched_chunks_count = Column(Integer, nullable=False, default=0)
     top_relevance_score = Column(Numeric(5, 2), nullable=True)
     latency_ms = Column(Integer, nullable=False, default=0)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=_utc_now)
 
 
 class UsageQuotaDB(Base):
@@ -50,5 +55,5 @@ class UsageQuotaDB(Base):
     used_tokens = Column(BigInteger, nullable=False, default=0)
     total_embeddings_count = Column(Integer, nullable=False, default=0)
     reset_cycle = Column(String(20), default="monthly")
-    cycle_start = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow)
+    cycle_start = Column(DateTime, default=_utc_now)
+    updated_at = Column(DateTime, default=_utc_now)

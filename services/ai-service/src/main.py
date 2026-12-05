@@ -15,6 +15,14 @@ import re
 import sqlite3
 
 logger = logging.getLogger("ai-service")
+_BACKGROUND_TASKS: set[asyncio.Task] = set()
+
+
+def _spawn_background_task(coro) -> None:
+    """Spawn a tracked background asyncio task so it is not garbage-collected prematurely."""
+    task = asyncio.create_task(coro)
+    _BACKGROUND_TASKS.add(task)
+    task.add_done_callback(_BACKGROUND_TASKS.discard)
 from uuid import uuid4
 from typing import List, Dict, Any, Optional
 from datetime import datetime, timedelta, timezone
@@ -203,7 +211,7 @@ async def _execute_generation_job(
             bloom_matrix=bloom_matrix,
             total_requested=total_req,
             status="processing",
-            created_at=datetime.utcnow()
+            created_at=datetime.now(timezone.utc).replace(tzinfo=None)
         )
         db.add(job)
         db.commit()
@@ -366,7 +374,7 @@ async def _execute_generation_job(
         job.completion_tokens = c_tok
         if getattr(generator, "model_name", None):
             job.model_version = generator.model_name
-        job.completed_at = datetime.utcnow()
+        job.completed_at = datetime.now(timezone.utc).replace(tzinfo=None)
         db.commit()
 
         requested_domain = (req.get_domain() or "auto").strip().lower()
@@ -483,7 +491,7 @@ def _prepare_generation_preflight(
         if (is_custom_bp and bp_total > 0) or (total_req == 0 and bp_total > 0):
             total_req = bp_total
 
-    job_id = f"job-{datetime.utcnow().strftime('%Y%m%d%H%M%S')}-{uuid4().hex[:6]}"
+    job_id = f"job-{datetime.now(timezone.utc).replace(tzinfo=None).strftime('%Y%m%d%H%M%S')}-{uuid4().hex[:6]}"
     job = AIGenerationJobDB(
         id=job_id,
         user_id=effective_user_id,
@@ -492,7 +500,7 @@ def _prepare_generation_preflight(
         bloom_matrix=bloom_matrix,
         total_requested=total_req,
         status="processing",
-        created_at=datetime.utcnow()
+        created_at=datetime.now(timezone.utc).replace(tzinfo=None)
     )
     db.add(job)
     db.commit()
@@ -539,7 +547,7 @@ async def generate_questions_async(
         finally:
             bg_db.close()
 
-    asyncio.create_task(_bg_runner())
+    _spawn_background_task(_bg_runner())
     return {
         "success": True,
         "jobId": job_id,
@@ -753,7 +761,7 @@ def _save_chat_turn(
     context: Dict[str, Any],
 ) -> None:
     try:
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
         stored_msg = message or "(Đã gửi tệp đính kèm)"
         if stored_msg.startswith("[QUANTA_INCIDENT_RECOVERY]"):
             err_m = re.search(r"•\s*Lý do lỗi:\s*(.+)", stored_msg)
@@ -835,7 +843,7 @@ async def chat_copilot_endpoint(
 
     _save_chat_turn(db, effective_user_id, message, attachments, reply_text, actions, suggestions, rag_sources, context)
     _learn_from_interaction(db, effective_user_id, message, context, actions)
-    asyncio.create_task(update_rolling_conversation_summary(effective_user_id, generator))
+    _spawn_background_task(update_rolling_conversation_summary(effective_user_id, generator))
     record_ai_token_usage(
         db=db,
         user_id=effective_user_id,
@@ -958,7 +966,7 @@ async def chat_copilot_stream_endpoint(
                             prompt_tokens=int(usage.get("promptTokens") or estimate_tokens_from_text(message, 60)),
                             completion_tokens=int(usage.get("completionTokens") or estimate_tokens_from_text(reply_text, 25)),
                         )
-                        asyncio.create_task(update_rolling_conversation_summary(effective_user_id, generator))
+                        _spawn_background_task(update_rolling_conversation_summary(effective_user_id, generator))
                     except Exception as save_err:
                         logger.error(f"[CopilotStream] Lỗi lưu lịch sử chat: {save_err}")
                     finally:
@@ -1080,7 +1088,7 @@ def update_copilot_memory(
         mem.pedagogical_style = req["pedagogical_style"]
     if "custom_notes" in req and isinstance(req["custom_notes"], list):
         mem.custom_notes = req["custom_notes"][:20]
-    mem.updated_at = datetime.utcnow()
+    mem.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
     db.commit()
     return {"success": True, "memory": _get_user_memory_dict(db, effective_user_id)}
 

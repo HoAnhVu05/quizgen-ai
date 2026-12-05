@@ -247,9 +247,7 @@ export const LatexFormulaToolbar: React.FC<LatexFormulaToolbarProps> = ({
       {shouldShowPanel && (
         <div
           ref={panelRef}
-          className={`bg-white rounded-xl border border-slate-200 shadow-md p-3 space-y-2.5 ${
-            isPinned ? 'w-full' : 'w-full'
-          } animate-in fade-in duration-100`}
+          className="bg-white rounded-xl border border-slate-200 shadow-md p-3 space-y-2.5 w-full animate-in fade-in duration-100"
         >
           {/* Search Bar + Controls */}
           <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2">

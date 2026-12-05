@@ -4,6 +4,7 @@ import { UserProfile } from '../../../types';
 import { ChatAttachment, ChatMessage } from '../../copilot/types';
 import { readChatFiles } from '../../copilot/copilotChatHelpers';
 import { executeAdminVirtualHandsActions } from '../../../services/quantaAdminExecutor';
+import { normalizeAllowlistedAscii } from '../../../utils/safeStorageValue';
 
 const TAB_LABELS: Record<string, string> = {
   overview: 'Tổng quan Hệ thống',
@@ -150,10 +151,13 @@ export function useAdminQuantaChat(
 
   const loadHistory = useCallback(async () => {
     if (isSendingRef.current) return;
+    const cleanAdminEmail = normalizeAllowlistedAscii(adminEmail, 160);
+    if (!cleanAdminEmail) return;
     try {
-      const res = await apiClient.fetch(
-        `${API_BASE}/admin/quanta/history?admin_email=${encodeURIComponent(adminEmail)}&limit=80`
-      );
+      const historyUrl = new URL(`${API_BASE}/admin/quanta/history`, window.location.origin);
+      historyUrl.searchParams.set('admin_email', cleanAdminEmail);
+      historyUrl.searchParams.set('limit', '80');
+      const res = await apiClient.fetch(historyUrl.toString());
       if (!res.ok) return;
       const data = await res.json();
       const serverMsgs: ChatMessage[] = Array.isArray(data?.messages) ? data.messages : [];

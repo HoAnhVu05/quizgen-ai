@@ -1,7 +1,7 @@
 import json
 import os
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -558,7 +558,7 @@ def get_system_token_overview(db: Session = Depends(get_db)):
         "dailyActivity": [daily_map[k] for k in sorted(daily_map.keys())][-14:],
         "topUsers": top_users,
         "recentAdjustments": recent_adjustments,
-        "generatedAt": datetime.utcnow().isoformat(),
+        "generatedAt": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
     }
 
 
@@ -660,7 +660,7 @@ def adjust_user_tokens(
     profile = detail["tokenProfile"]
     uid = profile["userId"]
     email = profile["email"]
-    now_iso = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+    now_iso = datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
 
     action = (payload.action or "").strip().lower()
     amount = int(payload.amount or 0)
@@ -759,12 +759,12 @@ def update_tier_token_policies(payload: TierTokenPolicyRequest, db: Session = De
                 raise HTTPException(status_code=400, detail=f"Hạn mức gói {k} không hợp lệ.")
             current[k] = val
 
-    now_iso = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+    now_iso = datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
     actor = (payload.actor_email or "admin@quizgen.ai").strip()
     row = db.query(AdminConfigDB).filter_by(key="tier_token_limits").first()
     if row:
         row.value = json.dumps(current)
-        row.updated_at = datetime.utcnow()
+        row.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
     else:
         db.add(
             AdminConfigDB(

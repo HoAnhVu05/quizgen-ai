@@ -7,7 +7,7 @@ users from auth.db, RAG usage from rag.db, and LLM usage from ai.db.
 import json
 import os
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 from uuid import uuid4
 
@@ -323,7 +323,7 @@ def record_ai_token_usage(
             completion_tokens=c_tok,
             total_tokens=total,
             reference_id=reference_id,
-            created_at=datetime.utcnow(),
+            created_at=datetime.now(timezone.utc).replace(tzinfo=None),
         )
         db.add(entry)
         db.commit()

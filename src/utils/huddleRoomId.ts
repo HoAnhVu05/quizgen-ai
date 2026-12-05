@@ -48,7 +48,7 @@ export function getCanonicalHuddleRoomId(input: {
       )
     );
     if (emailSet.length >= 2) {
-      const sanitized = emailSet.map(sanitizeHuddleId).sort();
+      const sanitized = emailSet.map(sanitizeHuddleId).sort((a, b) => a.localeCompare(b));
       return `dm_${sanitized.join('_')}`;
     }
   }

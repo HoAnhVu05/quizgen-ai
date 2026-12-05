@@ -114,13 +114,13 @@ def serialize_user(user: UserDB) -> dict:
         "custom_quota_storage_mb": getattr(user, "custom_quota_storage_mb", None),
         "avatar_url": getattr(user, "avatar_url", None) or "",
         "profile_completed": has_info,
-        "created_at": user.created_at or datetime.utcnow()
+        "created_at": user.created_at or datetime.now(timezone.utc).replace(tzinfo=None)
     }
 
 
 def create_access_token(user: UserDB) -> str:
     """Tạo Access Token JWT có hạn dùng ngắn (30 phút)"""
-    expire = datetime.utcnow() + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    expire = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     to_encode = {
         "sub": user.email,
         "id": user.id,
@@ -135,7 +135,7 @@ def create_access_token(user: UserDB) -> str:
 
 def create_refresh_token(user: UserDB) -> Tuple[str, datetime]:
     """Tạo Refresh Token JWT có hạn dùng dài (7 ngày) phục vụ tái cấp token tự động"""
-    expire = datetime.utcnow() + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
+    expire = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
     to_encode = {
         "sub": user.email,
         "id": user.id,
@@ -230,7 +230,7 @@ def startup_db():
                     password_hash=hash_password(acc["password"]),
                     role=acc["role"],
                     is_active=True,
-                    created_at=datetime.utcnow()
+                    created_at=datetime.now(timezone.utc).replace(tzinfo=None)
                 )
                 db.add(user_obj)
             else:
@@ -277,7 +277,7 @@ def _auto_unlock_expired_accounts_sync() -> int:
     try:
         db = next(get_db())
         try:
-            now_utc = datetime.utcnow()
+            now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
             locked_users = db.execute(
                 select(UserDB).filter(
                     UserDB.lock_type == "temporary",
@@ -311,9 +311,14 @@ async def _auto_unlock_scheduler():
         await asyncio.sleep(15)
 
 
+_BACKGROUND_TASKS: set[asyncio.Task] = set()
+
+
 @app.on_event("startup")
 async def start_auto_unlock_worker():
-    asyncio.create_task(_auto_unlock_scheduler())
+    task = asyncio.create_task(_auto_unlock_scheduler())
+    _BACKGROUND_TASKS.add(task)
+    task.add_done_callback(_BACKGROUND_TASKS.discard)
 
 
 @app.get("/health")
@@ -337,14 +342,14 @@ def check_user_lock_or_raise(user: UserDB, db: Session):
     if user_status == "locked" or not getattr(user, "is_active", True):
         lock_until = _parse_utc_datetime(getattr(user, "locked_until", None))
         lock_type = getattr(user, "lock_type", None) or "permanent"
-        if lock_type == "temporary" and lock_until and datetime.utcnow() >= lock_until:
+        if lock_type == "temporary" and lock_until and datetime.now(timezone.utc).replace(tzinfo=None) >= lock_until:
             user.is_active = True
             user.status = "active"
             user.lock_type = None
             user.lock_reason = None
             user.locked_until = None
             user.locked_at = None
-            user.updated_at = datetime.utcnow()
+            user.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
             db.commit()
             return
         lock_desc = "tạm khóa" if lock_type == "temporary" else "khóa vĩnh viễn"
@@ -497,7 +502,7 @@ def register(user_in: LecturerCreate, db: Session = Depends(get_db)):
         password_hash=hash_password(user_in.password),
         role=role,
         is_active=True,
-        created_at=datetime.utcnow()
+        created_at=datetime.now(timezone.utc).replace(tzinfo=None)
     )
     db.add(new_user)
     db.commit()
@@ -606,7 +611,7 @@ def update_profile(
             user.role = profile_in.role.strip()
         if profile_in.avatar_url is not None:
             user.avatar_url = profile_in.avatar_url.strip()
-        user.updated_at = datetime.utcnow()
+        user.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
 
         db.commit()
         db.refresh(user)
@@ -1043,7 +1048,7 @@ def login_with_google(req_data: GoogleAuthRequest, db: Session = Depends(get_db)
             avatar_url=avatar_url or "",
             status="active",
             plan_tier="FREE",
-            created_at=datetime.utcnow()
+            created_at=datetime.now(timezone.utc).replace(tzinfo=None)
         )
         db.add(user)
         db.commit()
@@ -1059,7 +1064,7 @@ def login_with_google(req_data: GoogleAuthRequest, db: Session = Depends(get_db)
             user.full_name = full_name
             needs_commit = True
         if needs_commit:
-            user.updated_at = datetime.utcnow()
+            user.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
             db.commit()
             db.refresh(user)
 
@@ -1179,7 +1184,7 @@ def _issue_otp_token(db: Session, token_key: str) -> str:
         email=token_key,
         otp_code="******",
         otp_hash=otp_hash,
-        expires_at=datetime.utcnow() + timedelta(minutes=5),
+        expires_at=datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(minutes=5),
         is_used=False,
         attempts_count=0,
     ))
@@ -1192,7 +1197,7 @@ def _verify_otp_token(db: Session, token_key: str, otp: str, max_attempts: int =
     if len(clean_otp) != 6 or not clean_otp.isdigit():
         raise HTTPException(status_code=400, detail="Vui lòng nhập đủ 6 chữ số mã OTP.")
 
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
     token_row = db.execute(
         select(PasswordResetTokenDB).filter(
             PasswordResetTokenDB.email == token_key,
@@ -1331,7 +1336,7 @@ def forgot_password_endpoint(req_data: ForgotPasswordRequest, db: Session = Depe
         email=email,
         otp_code="******",
         otp_hash=otp_hash,
-        expires_at=datetime.utcnow() + timedelta(minutes=5),
+        expires_at=datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(minutes=5),
         is_used=False
     )
     db.add(reset_record)
@@ -1366,7 +1371,7 @@ def reset_password_endpoint(req_data: ResetPasswordRequest, db: Session = Depend
     if not user:
         raise HTTPException(status_code=404, detail="Không tìm thấy tài khoản người dùng.")
 
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
     otp_hash = hashlib.sha256(otp.encode()).hexdigest()
     query = select(PasswordResetTokenDB).filter(
         PasswordResetTokenDB.email == email,
@@ -1485,7 +1490,7 @@ def admin_reset_user_password(user_id: str, req_data: AdminDirectResetPasswordRe
         raise HTTPException(status_code=404, detail="Không tìm thấy người dùng.")
 
     user.password_hash = hash_password(req_data.new_password.strip())
-    user.updated_at = datetime.utcnow()
+    user.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
 
     revoked_count = 0
     if req_data.revoke_other_sessions:

@@ -80,7 +80,7 @@ def _ensure_user_columns(conn):
 
 def _auto_unlock_expired_users(conn) -> None:
     """Tự động mở khóa các tài khoản tạm khóa đã hết hạn trong auth.db (so sánh chuẩn UTC)."""
-    now_iso = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+    now_iso = datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
     rows = conn.execute(
         "SELECT id, locked_until FROM users WHERE lock_type='temporary' AND locked_until IS NOT NULL AND COALESCE(status, 'active') != 'deleted' AND (status='locked' OR is_active=FALSE)"
     ).fetchall()
@@ -114,7 +114,7 @@ def _normalize_locked_until_utc(raw_val: Optional[str]) -> Optional[str]:
             dt = dt.astimezone(timezone.utc).replace(tzinfo=None)
     except Exception:
         raise HTTPException(status_code=400, detail="Định dạng thời gian mở khóa không hợp lệ.")
-    if dt <= datetime.utcnow():
+    if dt <= datetime.now(timezone.utc).replace(tzinfo=None):
         raise HTTPException(status_code=400, detail="Thời gian tự động mở khóa phải lớn hơn thời điểm hiện tại.")
     return dt.strftime("%Y-%m-%d %H:%M:%S")
 
@@ -217,7 +217,7 @@ def create_real_user(req: CreateUserRequest, db: Session = Depends(get_db)):
         pwd_hash = bcrypt.hashpw(pwd_bytes, bcrypt.gensalt()).decode('utf-8')
 
         uid = f"usr-{req.role[:3]}-{int(time.time())}"
-        now_str = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+        now_str = datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
 
         conn.execute(
             """INSERT INTO users 
@@ -274,7 +274,7 @@ def lock_user_endpoint(user_id: str, req: LockUserRequest, db: Session = Depends
         if user["email"] == "quizgen.ai.team@gmail.com":
             raise HTTPException(status_code=400, detail="Không thể khóa Super Admin hệ thống.")
 
-        now_str = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+        now_str = datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
         locked_until_str = None
         if req.lock_type == "temporary":
             if not req.locked_until or not req.locked_until.strip():
@@ -336,7 +336,7 @@ def unlock_user_endpoint(user_id: str, db: Session = Depends(get_db)):
         if user["status"] == "deleted":
             raise HTTPException(status_code=400, detail="Tài khoản đang ở trong Thùng rác (đã xóa mềm). Hãy dùng chức năng Khôi phục thay vì Mở khóa.")
 
-        now_str = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+        now_str = datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
         conn.execute(
             """UPDATE users SET 
                status = 'active', 
@@ -399,7 +399,7 @@ def reset_user_password_endpoint(user_id: str, req: AdminResetPasswordRequest, d
         import bcrypt
         pwd_bytes = req.new_password.strip().encode('utf-8')[:72]
         pwd_hash = bcrypt.hashpw(pwd_bytes, bcrypt.gensalt()).decode('utf-8')
-        now_str = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+        now_str = datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
 
         conn.execute(
             "UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?",
@@ -481,7 +481,7 @@ def update_user_role_endpoint(user_id: str, req: UpdateUserRoleRequest, db: Sess
             )
 
         old_role = user["role"]
-        now_str = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+        now_str = datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
         conn.execute("UPDATE users SET role = ?, updated_at = ? WHERE id = ?", (req.role, now_str, user_id))
         conn.commit()
 
@@ -516,7 +516,7 @@ def grant_user_plan_endpoint(user_id: str, req: GrantPlanRequest, db: Session = 
     else:
         norm_tier = "FREE"
 
-    now_dt = datetime.utcnow()
+    now_dt = datetime.now(timezone.utc).replace(tzinfo=None)
     now_str = now_dt.strftime("%Y-%m-%d %H:%M:%S")
 
     expires_at_str = None
@@ -637,7 +637,7 @@ def bulk_grant_plan_endpoint(req: BulkGrantPlanRequest, db: Session = Depends(ge
     else:
         norm_tier = "FREE"
 
-    now_dt = datetime.utcnow()
+    now_dt = datetime.now(timezone.utc).replace(tzinfo=None)
     now_str = now_dt.strftime("%Y-%m-%d %H:%M:%S")
     expires_at_str = None
     if norm_tier != "FREE" and req.duration_days > 0:
@@ -723,7 +723,7 @@ def bulk_lock_users_endpoint(req: BulkLockUsersRequest, db: Session = Depends(ge
         raise HTTPException(status_code=400, detail="Danh sách người dùng không được để trống.")
     
     clean_actor = (req.actor_email or "").strip().lower() or ROOT_ADMIN_EMAIL
-    now_str = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+    now_str = datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
     locked_until_str = None
     if req.lock_type == "temporary":
         if not req.locked_until or not req.locked_until.strip():
@@ -769,7 +769,7 @@ def bulk_unlock_users_endpoint(req: BulkUnlockUsersRequest, db: Session = Depend
         raise HTTPException(status_code=400, detail="Danh sách người dùng không được để trống.")
 
     clean_actor = (req.actor_email or "").strip().lower() or ROOT_ADMIN_EMAIL
-    now_str = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+    now_str = datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
     unlocked_emails = []
 
     with get_auth_connection() as conn:
@@ -809,8 +809,8 @@ def import_users_batch_endpoint(req: ImportUsersBatchRequest, db: Session = Depe
         raise HTTPException(status_code=400, detail="Danh sách giảng viên cần nạp không được để trống.")
 
     clean_actor = (req.actor_email or "").strip().lower() or ROOT_ADMIN_EMAIL
-    now_str = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
-    now_dt = datetime.utcnow()
+    now_str = datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
+    now_dt = datetime.now(timezone.utc).replace(tzinfo=None)
 
     # Chuẩn bị mật khẩu mặc định
     import bcrypt
@@ -953,7 +953,7 @@ def delete_user_endpoint(
     """Xóa mềm tài khoản người dùng (Cách 1 - Soft Delete): đưa vào Thùng rác, thu hồi token nhưng bảo lưu toàn bộ dữ liệu để khôi phục bất cứ lúc nào."""
     clean_actor = (actor_email or "").strip().lower() or ROOT_ADMIN_EMAIL
     clean_reason = (reason or "").strip() or "Quản trị viên đưa tài khoản vào Thùng rác lưu trữ"
-    now_str = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+    now_str = datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
 
     with get_auth_connection() as conn:
         _ensure_user_columns(conn)
@@ -1012,7 +1012,7 @@ def restore_user_endpoint(
 ):
     """Khôi phục tài khoản người dùng từ Thùng rác (Soft Delete -> Active), giữ nguyên mật khẩu và dữ liệu đa dịch vụ."""
     clean_actor = ((payload or {}).get("actor_email") or "").strip().lower() or ROOT_ADMIN_EMAIL
-    now_str = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+    now_str = datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
 
     with get_auth_connection() as conn:
         _ensure_user_columns(conn)
@@ -1092,7 +1092,7 @@ def get_user_full_details(user_id: str, db: Session = Depends(get_db)):
         ).fetchall()
 
         login_history = []
-        now_dt = datetime.utcnow()
+        now_dt = datetime.now(timezone.utc).replace(tzinfo=None)
         for tr in token_rows:
             tr_dict = dict(tr)
             is_revoked = bool(tr_dict.get("revoked"))

@@ -133,7 +133,7 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
       DRAWIO_ORIGIN
     );
     setTimeout(() => {
-      setIsProcessing((prev) => (prev ? false : false));
+      setIsProcessing(false);
     }, 6000);
   };
 
@@ -185,7 +185,7 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
       window.location.origin
     );
     setTimeout(() => {
-      setIsProcessing((prev) => (prev ? false : false));
+      setIsProcessing(false);
     }, 6000);
   };
 

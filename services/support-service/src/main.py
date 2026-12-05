@@ -1,3 +1,4 @@
+import asyncio
 import os
 import re
 import uuid
@@ -370,6 +371,11 @@ def add_ticket_message(
     msg.content = msg.message_body
     return msg
 
+def _write_bytes_sync(path: str, data: bytes) -> None:
+    with open(path, "wb") as f:
+        f.write(data)
+
+
 @app.post("/tickets/{ticket_id}/attachments", response_model=List[AttachmentResponse])
 async def upload_ticket_attachments(
     ticket_id: str,
@@ -393,8 +399,7 @@ async def upload_ticket_attachments(
         target_path = os.path.join(ATTACHMENTS_DIR, unique_file_name)
 
         content = await file.read()
-        with open(target_path, "wb") as f:
-            f.write(content)
+        await asyncio.to_thread(_write_bytes_sync, target_path, content)
 
         file_size = len(content)
         mime = file.content_type or "application/octet-stream"

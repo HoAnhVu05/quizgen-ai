@@ -10,7 +10,7 @@ import asyncio
 import json
 import os
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
@@ -117,7 +117,7 @@ def build_full_telemetry_snapshot(
     roles_count: Dict[str, int] = {}
     lock_reasons: List[str] = []
 
-    now_iso = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+    now_iso = datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
     users_sample: List[Dict[str, Any]] = []
     with get_auth_connection() as a_conn:
         a_conn.execute(
@@ -608,7 +608,7 @@ async def generate_executive_ai_insights(
 
     return {
         "status": "success",
-        "generatedAt": datetime.utcnow().isoformat(),
+        "generatedAt": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
         "healthScore": snap["healthScore"],
         "riskLevel": snap["riskLevel"],
         "headline": result_body["headline"],

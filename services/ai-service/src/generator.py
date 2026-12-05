@@ -18,7 +18,7 @@ import re
 import asyncio
 import hashlib
 import threading
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Dict, Any, Optional, Tuple
 
@@ -1745,7 +1745,7 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
                     "confidenceScore": parsed.get("confidenceScore", 95),
                     "confidence_score": parsed.get("confidenceScore", 95),
                     "status": "pending",
-                    "createdAt": datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+                    "createdAt": datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
                 }
             except Exception as e:
                 print(f"[AI-SERVICE] Lỗi khi tái tạo câu hỏi đơn bằng Gemini: {e}")
@@ -1779,7 +1779,7 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
             "confidenceScore": 95,
             "confidence_score": 95,
             "status": "pending",
-            "createdAt": datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+            "createdAt": datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
         }
 
     def _normalize_questions(
@@ -2243,7 +2243,7 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
                 "criticNote": q.get("criticNote") or q.get("critic_note"),
                 "critic_note": q.get("criticNote") or q.get("critic_note"),
                 "status": "pending",
-                "createdAt": datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+                "createdAt": datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
             }
             normalized.append(item)
 

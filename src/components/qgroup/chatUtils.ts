@@ -159,10 +159,10 @@ export function deduplicateDMsAndChannels(groups: QGroup[]): QGroup[] {
       const raw = g.members || [g.ownerEmail, g.directPartnerEmail];
       const participants = Array.from(
         new Set(raw.map((m) => String(m).trim().toLowerCase()).filter(Boolean))
-      ).sort();
+      ).sort((a, b) => a.localeCompare(b));
       const p1 = (g.ownerEmail || '').trim().toLowerCase();
       const p2 = (g.directPartnerEmail || '').trim().toLowerCase();
-      const keyParts = (p1 && p2) ? [p1, p2].sort() : participants;
+      const keyParts = (p1 && p2) ? [p1, p2].sort((a, b) => a.localeCompare(b)) : participants;
       const pairKey = keyParts.join('<->');
 
       if (pairKey && dmMap.has(pairKey)) {

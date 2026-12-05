@@ -5,6 +5,7 @@ Quanta Copilot Tool Executor & Safe Action Gating:
 - Hỗ trợ cơ chế tự sửa lỗi (Self-Correction): khi tool lỗi hoặc thiếu tham số, trả về error + hint cho LLM.
 """
 
+import asyncio
 import json
 import os
 import re
@@ -64,6 +65,11 @@ except ImportError:
     )
 
 SERVICES_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
+
+
+def _write_bytes_sync(path: str, data: bytes) -> None:
+    with open(path, "wb") as f:
+        f.write(data)
 DOCS_DB = os.path.join(SERVICES_ROOT, "document-service/data/documents.db")
 EXAM_DB = os.path.join(SERVICES_ROOT, "exam-service/data/exam.db")
 AUTH_DB = os.path.join(SERVICES_ROOT, "auth-service/data/auth.db")
@@ -1140,8 +1146,7 @@ async def execute_copilot_tool(
                         disk_name = f"{uuid.uuid4().hex[:12]}_{file_name}"
                         os.makedirs(CHAT_EXPORTS_DIR, exist_ok=True)
                         file_path = os.path.join(CHAT_EXPORTS_DIR, disk_name)
-                        with open(file_path, "wb") as f:
-                            f.write(resp.content)
+                        await asyncio.to_thread(_write_bytes_sync, file_path, resp.content)
 
                         export_meta = {
                             "fileName": file_name,

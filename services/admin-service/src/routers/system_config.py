@@ -1,5 +1,5 @@
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional, Dict, Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
@@ -164,7 +164,7 @@ def update_system_config(req: SystemConfigUpdateRequest, db: Session = Depends(g
         current["feature_flags"] = next_flags
 
     actor = (req.actor_email or "quizgen.ai.team@gmail.com").strip()
-    current["updated_at"] = datetime.utcnow().isoformat() + "Z"
+    current["updated_at"] = datetime.now(timezone.utc).replace(tzinfo=None).isoformat() + "Z"
     current["updated_by"] = actor
 
     row = db.execute(select(AdminConfigDB).filter_by(key=SYSTEM_CONFIG_KEY)).scalar_one_or_none()
@@ -174,12 +174,12 @@ def update_system_config(req: SystemConfigUpdateRequest, db: Session = Depends(g
             key=SYSTEM_CONFIG_KEY,
             value=serialized,
             description="Cấu hình vận hành toàn hệ thống QuizGen AI",
-            updated_at=datetime.utcnow(),
+            updated_at=datetime.now(timezone.utc).replace(tzinfo=None),
         )
         db.add(row)
     else:
         row.value = serialized
-        row.updated_at = datetime.utcnow()
+        row.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
 
     if changed_parts:
         db.add(AdminAuditLogDB(

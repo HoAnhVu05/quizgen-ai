@@ -1,5 +1,10 @@
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
+
+
+def _utc_now():
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
 from sqlalchemy import Column, String, DateTime, Text, Boolean, Integer, BigInteger
 from .database import Base, DATABASE_URL
 
@@ -9,8 +14,8 @@ class AdminAuditLogDB(Base):
     __tablename__ = "admin_audit_logs"
     __table_args__ = {"schema": SCHEMA_NAME} if SCHEMA_NAME else ()
 
-    id = Column(String(64), primary_key=True, default=lambda: f"audit-{int(datetime.utcnow().timestamp())}-{uuid.uuid4().hex[:6]}")
-    timestamp = Column(DateTime, default=datetime.utcnow, nullable=False)
+    id = Column(String(64), primary_key=True, default=lambda: f"audit-{int(_utc_now().timestamp())}-{uuid.uuid4().hex[:6]}")
+    timestamp = Column(DateTime, default=_utc_now, nullable=False)
     actor_email = Column(String(255), nullable=False, default="admin@uth.edu.vn")
     action = Column(String(100), nullable=False)
     detail = Column(Text, nullable=False)
@@ -24,7 +29,7 @@ class AdminConfigDB(Base):
     key = Column(String(100), primary_key=True)
     value = Column(Text, nullable=False)
     description = Column(String(255), nullable=True)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    updated_at = Column(DateTime, default=_utc_now, onupdate=_utc_now)
 
 class AdminManagedUserDB(Base):
     __tablename__ = "admin_managed_users"
@@ -39,8 +44,8 @@ class AdminManagedUserDB(Base):
     role = Column(String(50), default="lecturer")  # 'admin', 'head_of_department', 'lecturer'
     status = Column(String(20), default="active")   # 'active', 'locked'
     password_hash = Column(String(255), nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime, default=_utc_now)
+    updated_at = Column(DateTime, default=_utc_now, onupdate=_utc_now)
 
 
 class AdminCopilotMessageDB(Base):
@@ -57,4 +62,4 @@ class AdminCopilotMessageDB(Base):
     recommended_tab = Column(String(64), nullable=True)
     model = Column(String(80), nullable=True)
     latency_ms = Column(Integer, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=_utc_now, nullable=False)

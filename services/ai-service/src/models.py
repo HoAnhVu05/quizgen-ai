@@ -1,5 +1,10 @@
 import json
-from datetime import datetime
+from datetime import datetime, timezone
+
+
+def _utc_now():
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
 from typing import List, Dict, Any, Optional
 from pydantic import BaseModel
 from sqlalchemy import Column, String, Integer, Text, DateTime, Boolean, JSON, ForeignKey
@@ -27,7 +32,7 @@ class AIGenerationJobDB(Base):
     prompt_tokens = Column(Integer, default=0)
     completion_tokens = Column(Integer, default=0)
     error_message = Column(Text, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    created_at = Column(DateTime, default=_utc_now, index=True)
     completed_at = Column(DateTime, nullable=True)
 
 
@@ -42,7 +47,7 @@ class AIJobQuestionDB(Base):
     )
     question_id = Column(String(50), primary_key=True)
     bloom_level = Column(String(30), nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=_utc_now)
 
 
 class BloomPresetDB(Base):
@@ -57,7 +62,7 @@ class BloomPresetDB(Base):
     van_dung_pct = Column(Integer, default=20)
     phan_tich_pct = Column(Integer, default=0)
     is_default = Column(Boolean, default=False)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=_utc_now)
 
 
 class CopilotChatMessageDB(Base):
@@ -74,7 +79,7 @@ class CopilotChatMessageDB(Base):
     rag_sources = Column(JSON, nullable=True)
     screen = Column(String(50), nullable=True)
     document_id = Column(String(80), nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    created_at = Column(DateTime, default=_utc_now, index=True)
 
 
 class UserAcademicMemoryDB(Base):
@@ -91,7 +96,7 @@ class UserAcademicMemoryDB(Base):
     conversation_summary = Column(Text, nullable=True)
     summarized_until_count = Column(Integer, default=0)
     interaction_count = Column(Integer, default=0)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    updated_at = Column(DateTime, default=_utc_now, onupdate=_utc_now)
 
 
 class AITokenUsageLogDB(Base):
@@ -106,7 +111,7 @@ class AITokenUsageLogDB(Base):
     completion_tokens = Column(Integer, default=0)
     total_tokens = Column(Integer, default=0)
     reference_id = Column(String(80), nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    created_at = Column(DateTime, default=_utc_now, index=True)
 
 
 # ====================================================================

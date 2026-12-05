@@ -1,5 +1,5 @@
 import os
-from datetime import datetime
+from datetime import datetime, timezone
 from fastapi import FastAPI, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
@@ -60,7 +60,7 @@ def health():
         "service": "admin-service",
         "port": 8006,
         "databaseConnected": is_postgres_active() or os.path.exists(AUTH_DB_PATH),
-        "timestamp": datetime.utcnow().isoformat()
+        "timestamp": datetime.now(timezone.utc).replace(tzinfo=None).isoformat()
     }
 
 @app.get("/overview", dependencies=[Depends(get_current_admin)])
@@ -78,7 +78,7 @@ def get_real_overview(db: Session = Depends(get_db)):
     try:
         with get_auth_connection() as a_conn:
             # Kiểm tra và tự động mở khóa các tài khoản tạm khóa đã hết hạn
-            now_iso = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+            now_iso = datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
             a_conn.execute(
                 "UPDATE users SET status='active', is_active=TRUE, lock_type=NULL, lock_reason=NULL, locked_until=NULL WHERE lock_type='temporary' AND locked_until IS NOT NULL AND locked_until <= ?",
                 (now_iso,)
@@ -168,7 +168,7 @@ def get_real_overview(db: Session = Depends(get_db)):
             "systemUptime": "100%" if (is_postgres_active() or os.path.exists(AUTH_DB_PATH)) else "0%"
         },
         "systemStatus": "OPERATIONAL_STABLE",
-        "generatedAt": datetime.utcnow().isoformat()
+        "generatedAt": datetime.now(timezone.utc).replace(tzinfo=None).isoformat()
     }
 
 

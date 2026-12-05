@@ -58,7 +58,7 @@ def get_dashboard_charts(
     department: str = Query("all"),
     db: Session = Depends(get_db),
 ):
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
     days_back = 7 if time_range == "7d" else (30 if time_range == "30d" else 365)
     cutoff = datetime(2020, 1, 1) if time_range in ("all", "12m") else (now - timedelta(days=days_back))
 

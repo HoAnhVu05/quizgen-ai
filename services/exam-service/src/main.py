@@ -6,7 +6,7 @@ import uuid
 import random
 import httpx
 from typing import List, Dict, Any, Optional
-from datetime import datetime
+from datetime import datetime, timezone
 from fastapi import FastAPI, Response, HTTPException, Depends, Query, Request, Header, status
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
@@ -128,7 +128,7 @@ def format_exam_response(e: ExamDB) -> dict:
         "selectedQuestionIds": q_ids,
         "questionCount": q_count,
         "format": e.format,
-        "createdAt": e.created_at.isoformat() if e.created_at else datetime.utcnow().isoformat()
+        "createdAt": e.created_at.isoformat() if e.created_at else datetime.now(timezone.utc).replace(tzinfo=None).isoformat()
     }
 
 
@@ -230,7 +230,7 @@ def record_question_audit_log(
     user_agent: Optional[str] = None
 ) -> QuestionAuditLogDB:
     """[SCRUM-58] Ghi nhận vết khảo thí và lịch sử chỉnh sửa câu hỏi của giảng viên"""
-    log_id = f"q-audit-{datetime.utcnow().strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:6]}"
+    log_id = f"q-audit-{datetime.now(timezone.utc).replace(tzinfo=None).strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:6]}"
     entry = QuestionAuditLogDB(
         id=log_id,
         question_id=question_id,
@@ -243,7 +243,7 @@ def record_question_audit_log(
         edit_reason=edit_reason,
         ip_address=ip_address,
         user_agent=user_agent,
-        performed_at=datetime.utcnow()
+        performed_at=datetime.now(timezone.utc).replace(tzinfo=None)
     )
     db.add(entry)
     return entry
@@ -423,7 +423,7 @@ def calculate_bloom_taxonomy_stats(
             "balanceLabel": balance_label
         },
         "pedagogicalRecommendation": rec,
-        "generatedAt": datetime.utcnow().strftime("%H:%M:%S %d/%m/%Y")
+        "generatedAt": datetime.now(timezone.utc).replace(tzinfo=None).strftime("%H:%M:%S %d/%m/%Y")
     }
 
 
@@ -489,7 +489,7 @@ def startup_db():
                     edit_reason="Câu hỏi chuẩn xác theo quy luật Cung - Cầu trong giáo trình",
                     ip_address="192.168.1.10",
                     user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
-                    performed_at=datetime.utcnow()
+                    performed_at=datetime.now(timezone.utc).replace(tzinfo=None)
                 ),
                 QuestionAuditLogDB(
                     id="q-audit-002",
@@ -503,7 +503,7 @@ def startup_db():
                     edit_reason="Đảm bảo tính chặt chẽ về mặt khoa học kinh tế học",
                     ip_address="192.168.1.10",
                     user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
-                    performed_at=datetime.utcnow()
+                    performed_at=datetime.now(timezone.utc).replace(tzinfo=None)
                 ),
                 QuestionAuditLogDB(
                     id="q-audit-003",
@@ -517,7 +517,7 @@ def startup_db():
                     edit_reason="Yêu cầu suy luận về tác động chéo của hàng hóa thay thế",
                     ip_address="192.168.1.25",
                     user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
-                    performed_at=datetime.utcnow()
+                    performed_at=datetime.now(timezone.utc).replace(tzinfo=None)
                 )
             ]
             db.add_all(audits)
@@ -791,7 +791,7 @@ def update_question(
         user_agent=user_agent
     )
 
-    q.updated_at = datetime.utcnow()
+    q.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
     db.commit()
     db.refresh(q)
     return format_question_response(q)
@@ -812,7 +812,7 @@ def update_status(
 
     old_status = q.status
     q.status = payload.status
-    q.updated_at = datetime.utcnow()
+    q.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
 
     # Xác định action
     if payload.status == "approved":
@@ -848,7 +848,7 @@ def update_status(
     if payload.status == "approved":
         try:
             act = SystemActivityDB(
-                id=f"act-{datetime.utcnow().strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:4]}",
+                id=f"act-{datetime.now(timezone.utc).replace(tzinfo=None).strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:4]}",
                 user_id=lecturer,
                 action_type="approve_question",
                 title="Phê duyệt câu hỏi kiểm định",
@@ -913,7 +913,7 @@ def review_question(
         user_agent=user_agent
     )
 
-    q.updated_at = datetime.utcnow()
+    q.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
     db.commit()
     db.refresh(q)
     return {
@@ -953,7 +953,7 @@ def batch_approve(
 
     updated_count = db.query(QuestionDB).filter(
         QuestionDB.id.in_(target_ids)
-    ).update({"status": "approved", "updated_at": datetime.utcnow()}, synchronize_session=False)
+    ).update({"status": "approved", "updated_at": datetime.now(timezone.utc).replace(tzinfo=None)}, synchronize_session=False)
 
     db.commit()
     return {"message": f"Đã phê duyệt thành công {updated_count} câu hỏi.", "approvedIds": target_ids}
@@ -1222,7 +1222,7 @@ def unified_export(
             detail=f"{req.subjectName or 'Đề thi'} - {len(questions)} câu - {req.examCodeCount or 1} mã đề",
             icon_name="Download",
             badge_color="text-emerald-400 bg-emerald-500/10 border-emerald-500/20",
-            created_at=datetime.utcnow()
+            created_at=datetime.now(timezone.utc).replace(tzinfo=None)
         ))
         db.commit()
     except Exception:
@@ -1381,7 +1381,7 @@ def save_exam_record(
             selected_question_ids=q_ids,
             questions_snapshot=payload.questions,
             format=export_fmt,
-            created_at=datetime.utcnow()
+            created_at=datetime.now(timezone.utc).replace(tzinfo=None)
         )
         db.add(new_exam)
 
@@ -1413,19 +1413,19 @@ def save_exam_record(
                 question_sequence=q_seq,
                 options_permutation=[{q.get("id"): [opt.get("id") for opt in q.get("options", [])]} for q in var_questions] if var_questions else [],
                 answer_keys=ans_keys,
-                created_at=datetime.utcnow()
+                created_at=datetime.now(timezone.utc).replace(tzinfo=None)
             )
             db.add(db_variant)
 
     # 3. Ghi log kiểm toán exam_audit_logs
     try:
         exam_audit = ExamAuditLogDB(
-            id=f"exam-audit-{datetime.utcnow().strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:4]}",
+            id=f"exam-audit-{datetime.now(timezone.utc).replace(tzinfo=None).strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:4]}",
             exam_id=eid,
             user_id=user_id,
             action="create",
             details={"title": payload.title, "exam_codes": payload.get_exam_codes(), "question_count": len(payload.get_question_ids())},
-            performed_at=datetime.utcnow()
+            performed_at=datetime.now(timezone.utc).replace(tzinfo=None)
         )
         db.add(exam_audit)
     except Exception:
@@ -1442,7 +1442,7 @@ def save_exam_record(
             detail=f"{subject} - {len(q_ids)} câu hỏi - {len(codes)} mã đề ({export_fmt.upper()})",
             icon_name="CheckCircle2",
             badge_color="text-emerald-400 bg-emerald-500/10 border-emerald-500/20",
-            created_at=datetime.utcnow()
+            created_at=datetime.now(timezone.utc).replace(tzinfo=None)
         ))
     except Exception:
         pass
@@ -1599,7 +1599,7 @@ def upsert_workspace_sync(
     if not target_uid:
         raise HTTPException(status_code=400, detail="Thiếu mã người dùng để đồng bộ.")
 
-    now_ms = int(datetime.utcnow().timestamp() * 1000)
+    now_ms = int(datetime.now(timezone.utc).replace(tzinfo=None).timestamp() * 1000)
     incoming_ms = int(payload.clientUpdatedAt or now_ms)
     row = db.query(UserWorkspaceSyncDB).filter(UserWorkspaceSyncDB.user_id == target_uid).first()
     if row:
@@ -1608,14 +1608,14 @@ def upsert_workspace_sync(
         if payload.examMeta is not None:
             row.exam_meta_json = payload.examMeta
         row.updated_at_ms = max(incoming_ms, int(row.updated_at_ms or 0) + 1) if payload.clientUpdatedAt is None else incoming_ms
-        row.updated_at = datetime.utcnow()
+        row.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
     else:
         row = UserWorkspaceSyncDB(
             user_id=target_uid,
             questions_json=payload.questions if payload.questions is not None else [],
             exam_meta_json=payload.examMeta,
             updated_at_ms=incoming_ms,
-            updated_at=datetime.utcnow(),
+            updated_at=datetime.now(timezone.utc).replace(tzinfo=None),
         )
         db.add(row)
     db.commit()
@@ -1762,12 +1762,12 @@ def delete_saved_exam(
 
     try:
         exam_audit = ExamAuditLogDB(
-            id=f"exam-audit-{datetime.utcnow().strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:4]}",
+            id=f"exam-audit-{datetime.now(timezone.utc).replace(tzinfo=None).strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:4]}",
             exam_id=exam_id,
             user_id=current_user["user_id"],
             action="delete",
             details={"title": exam.title, "subject": exam.subject},
-            performed_at=datetime.utcnow()
+            performed_at=datetime.now(timezone.utc).replace(tzinfo=None)
         )
         db.add(exam_audit)
     except Exception:

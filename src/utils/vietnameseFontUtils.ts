@@ -65,12 +65,21 @@ const TCVN3_PAIRS: [string, string][] = [
  * Phục hồi các lệnh LaTeX bị nuốt mất ký tự backslash thành ký tự điều khiển (\t, \f, \b, \r, \n)
  * khi đi qua JSON (ví dụ: "\tan\phi" -> "<TAB>an\phi", "\frac" -> "<FF>rac").
  */
+const FORMFEED_LATEX_RE = new RegExp(
+  `${String.fromCharCode(12)}(rac|orall|lat|rown)(?![a-zA-Z])`,
+  'g'
+);
+const BACKSPACE_LATEX_RE = new RegExp(
+  `${String.fromCharCode(8)}(eta|ar|inom|egin|ot|ullet|ig)(?![a-zA-Z])`,
+  'g'
+);
+
 export function repairLatexControlChars(text: string): string {
   if (!text) return '';
   let s = text;
   s = s.replace(/\t(an|anh|au|exttt|extbf|extit|extrm|extsf|ext|heta|imes|o|op|riangle|ilde|wo)(?![a-zA-Z])/g, '\\t$1');
-  s = s.replace(/\x0c(rac|orall|lat|rown)(?![a-zA-Z])/g, '\\f$1');
-  s = s.replace(/\x08(eta|ar|inom|egin|ot|ullet|ig)(?![a-zA-Z])/g, '\\b$1');
+  s = s.replace(FORMFEED_LATEX_RE, '\\f$1');
+  s = s.replace(BACKSPACE_LATEX_RE, '\\b$1');
   s = s.replace(/\r(ight|ho|angle|floor|ceil|m)(?![a-zA-Z])/g, '\\r$1');
   s = s.replace(/\n(eq|otin|ot|u|abla|mid|i)(?![a-zA-Z])/g, '\\n$1');
   // Làm sạch ký tự TAB còn sót và chuỗi literal "\tany" bị hỏng từ bản escape cũ

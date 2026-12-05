@@ -225,7 +225,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
               color: planColors[k] || '#0ea5e9',
             }));
             const orderTrend = Object.keys(byDay)
-              .sort()
+              .sort((a, b) => a.localeCompare(b))
               .slice(-10)
               .map((d) => ({
                 label: d.slice(5),

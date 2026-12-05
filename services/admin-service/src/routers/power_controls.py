@@ -1,7 +1,7 @@
 import json
 import os
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional, Dict, Any, List
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
@@ -159,7 +159,7 @@ def update_rbac_matrix(req: RbacMatrixUpdateRequest, db: Session = Depends(get_d
     row = db.execute(select(AdminConfigDB).filter_by(key="rbac_role_permissions")).scalar_one_or_none()
     if row:
         row.value = json.dumps(matrix, ensure_ascii=False)
-        row.updated_at = datetime.utcnow()
+        row.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
     else:
         db.add(AdminConfigDB(
             key="rbac_role_permissions",
@@ -224,7 +224,7 @@ def update_user_permissions(user_id: str, req: UserPermissionsUpdateRequest, db:
                 json.dumps(clean_custom, ensure_ascii=False),
                 req.custom_quota_exams,
                 req.custom_quota_storage_mb,
-                datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S"),
+                datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S"),
                 u["id"],
             ),
         )
@@ -393,7 +393,7 @@ def moderate_document(doc_id: str, req: ModerationActionRequest, db: Session = D
 
 @router.get("/finance/vat-report")
 def get_vat_12_months_report(
-    year: int = Query(datetime.utcnow().year),
+    year: int = Query(datetime.now(timezone.utc).replace(tzinfo=None).year),
     vat_rate: Optional[float] = Query(None),
     db: Session = Depends(get_db),
 ):
@@ -461,7 +461,7 @@ def create_voucher(req: CreateVoucherRequest, db: Session = Depends(get_db)):
     if not p_conn:
         raise HTTPException(status_code=500, detail="Không thể kết nối payment.db.")
     vid = f"vch-{uuid.uuid4().hex[:8]}"
-    now_str = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+    now_str = datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
     with p_conn:
         _ensure_vouchers_table(p_conn)
         if p_conn.execute("SELECT id FROM vouchers WHERE code = ?", (clean_code,)).fetchone():

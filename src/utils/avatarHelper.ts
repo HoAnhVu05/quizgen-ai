@@ -25,8 +25,7 @@ export function getAvatarGradient(identifier?: string | null): string {
   let hash = 0;
   const str = identifier.trim().toLowerCase();
   for (let i = 0; i < str.length; i++) {
-    hash = (hash << 5) - hash + str.charCodeAt(i);
-    hash |= 0;
+    hash = Math.trunc(Math.imul(31, hash) + str.charCodeAt(i));
   }
   const index = Math.abs(hash) % GRADIENT_PALETTES.length;
   return GRADIENT_PALETTES[index];

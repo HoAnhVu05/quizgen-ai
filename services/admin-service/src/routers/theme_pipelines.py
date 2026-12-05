@@ -4,7 +4,7 @@ import time
 import uuid
 import sqlite3
 import httpx
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional, List, Dict, Any
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
@@ -94,7 +94,7 @@ def get_current_theme(db: Session = Depends(get_db)):
     actor = actor_row.value if actor_row else "quizgen.ai.team@gmail.com"
 
     time_row = db.execute(select(AdminConfigDB).filter_by(key="system_theme_updated_at")).scalar_one_or_none()
-    updated_at = time_row.value if time_row else datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+    updated_at = time_row.value if time_row else datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
 
     info = THEME_INFO_MAP.get(theme_id, THEME_INFO_MAP["default"])
 
@@ -117,7 +117,7 @@ def set_current_theme(req: UpdateThemeRequest, db: Session = Depends(get_db)):
         raise HTTPException(status_code=400, detail=f"Mã chủ đề '{req.theme_id}' không tồn tại trong hệ thống.")
 
     clean_actor = (req.actor_email or "quizgen.ai.team@gmail.com").strip().lower()
-    now_iso = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+    now_iso = datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
 
     # 1. Cập nhật theme ID
     row = db.execute(select(AdminConfigDB).filter_by(key="system_active_theme")).scalar_one_or_none()
@@ -214,7 +214,7 @@ async def get_live_pipelines_endpoint():
             """)
             rows = cursor.fetchall()
 
-            now_dt = datetime.utcnow()
+            now_dt = datetime.now(timezone.utc).replace(tzinfo=None)
             for r in rows:
                 status_val = r["status"] or "ready"
                 prog_val = r["progress"] if r["progress"] is not None else 100
@@ -361,7 +361,7 @@ async def get_live_pipelines_endpoint():
     cpu_cores = os.cpu_count() or 4
     return {
         "status": "success",
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
         "summary": {
             "activePipelines": active_count,
             "completedToday": completed_count,

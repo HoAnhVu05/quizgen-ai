@@ -1,3 +1,4 @@
+import asyncio
 import os
 import re
 import time
@@ -53,8 +54,7 @@ async def upload_qgroup_attachment(file: UploadFile = File(...)):
             safe_base = "attachment"
         disk_name = f"{uuid.uuid4().hex[:8]}_{safe_base}"
         disk_path = QGROUP_ATTACHMENTS_DIR / disk_name
-        with open(disk_path, "wb") as f:
-            f.write(content)
+        await asyncio.to_thread(disk_path.write_bytes, content)
         
         size_bytes = len(content)
         formatted_size = f"{size_bytes / (1024 * 1024):.1f} MB" if size_bytes > 1024 * 1024 else f"{round(size_bytes / 1024)} KB"

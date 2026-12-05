@@ -186,7 +186,7 @@ def _try_parse_numeric(text: str) -> Optional[float]:
     if not HAS_SYMPY or not text:
         return None
     clean = str(text).strip()
-    clean = re.sub(r"^\$+|\$+$", "", clean).strip()
+    clean = re.sub(r"(?:^\$+)|(?:\$+$)", "", clean).strip()
     clean = re.sub(r"^[A-Da-d][\.\)]\s*", "", clean)
     clean = re.sub(r"^(?:[A-Za-z_]+\s*=\s*)", "", clean).strip()
     if not clean or len(clean) > 40:

@@ -270,6 +270,14 @@ def get_shared_proxy_client() -> httpx.AsyncClient:
 
 _EVENT_CLIENTS: dict[str, set[WebSocket]] = {}
 _REALTIME_SUBSCRIBER_TASK: Optional[asyncio.Task] = None
+_REALTIME_BACKGROUND_TASKS: set[asyncio.Task] = set()
+
+
+def _schedule_realtime_event(envelope: dict) -> None:
+    """Schedule a realtime event dispatch task and retain a strong reference until completion."""
+    task = asyncio.create_task(_dispatch_realtime_event(envelope))
+    _REALTIME_BACKGROUND_TASKS.add(task)
+    task.add_done_callback(_REALTIME_BACKGROUND_TASKS.discard)
 
 
 async def _dispatch_realtime_event(envelope: dict) -> None:
@@ -856,21 +864,19 @@ async def _handle_huddle_dismiss_payload(data: dict, fallback_room_id: str = "")
                         })
                     except Exception:
                         pass
-        asyncio.create_task(
-            _dispatch_realtime_event(
-                {
-                    "type": "huddle.updated",
-                    "payload": {
-                        "roomId": room_id,
-                        "action": "declined",
-                        "declinedBy": actor_email,
-                        "rooms": get_active_huddle_rooms()["rooms"],
-                    },
-                    "targets": targets,
-                    "actor": actor_email or None,
-                    "ts": int(time.time() * 1000),
-                }
-            )
+        _schedule_realtime_event(
+            {
+                "type": "huddle.updated",
+                "payload": {
+                    "roomId": room_id,
+                    "action": "declined",
+                    "declinedBy": actor_email,
+                    "rooms": get_active_huddle_rooms()["rooms"],
+                },
+                "targets": targets,
+                "actor": actor_email or None,
+                "ts": int(time.time() * 1000),
+            }
         )
         return {"status": "success", "action": "declined"}
 
@@ -879,20 +885,18 @@ async def _handle_huddle_dismiss_payload(data: dict, fallback_room_id: str = "")
     if meta is not None and len(other_peers) == 0:
         popped_meta = huddle_room_meta.pop(room_id, meta)
         targets = _extract_huddle_targets(popped_meta, active_peers) or targets
-        asyncio.create_task(
-            _dispatch_realtime_event(
-                {
-                    "type": "huddle.updated",
-                    "payload": {
-                        "roomId": room_id,
-                        "action": "ended",
-                        "rooms": get_active_huddle_rooms()["rooms"],
-                    },
-                    "targets": targets,
-                    "actor": actor_email or None,
-                    "ts": int(time.time() * 1000),
-                }
-            )
+        _schedule_realtime_event(
+            {
+                "type": "huddle.updated",
+                "payload": {
+                    "roomId": room_id,
+                    "action": "ended",
+                    "rooms": get_active_huddle_rooms()["rooms"],
+                },
+                "targets": targets,
+                "actor": actor_email or None,
+                "ts": int(time.time() * 1000),
+            }
         )
     return {"status": "success"}
 
@@ -1051,20 +1055,18 @@ async def beacon_leave_huddle_room(request: Request):
                 pass
 
     if removed_peer or room_ended:
-        asyncio.create_task(
-            _dispatch_realtime_event(
-                {
-                    "type": "huddle.updated",
-                    "payload": {
-                        "roomId": room_id,
-                        "action": "ended" if room_ended else "peer_left",
-                        "rooms": get_active_huddle_rooms()["rooms"],
-                    },
-                    "targets": targets,
-                    "actor": actor_email or None,
-                    "ts": int(time.time() * 1000),
-                }
-            )
+        _schedule_realtime_event(
+            {
+                "type": "huddle.updated",
+                "payload": {
+                    "roomId": room_id,
+                    "action": "ended" if room_ended else "peer_left",
+                    "rooms": get_active_huddle_rooms()["rooms"],
+                },
+                "targets": targets,
+                "actor": actor_email or None,
+                "ts": int(time.time() * 1000),
+            }
         )
     return {"status": "success", "ended": room_ended}
 
@@ -1236,19 +1238,17 @@ async def huddle_signaling(
                 pass
 
     join_targets = _extract_huddle_targets(huddle_room_meta.get(clean_room), huddle_rooms.get(clean_room))
-    asyncio.create_task(
-        _dispatch_realtime_event(
-            {
-                "type": "huddle.updated",
-                "payload": {
-                    "roomId": clean_room,
-                    "action": "answered" if was_answered else "peer_joined",
-                    "rooms": get_active_huddle_rooms()["rooms"],
-                },
-                "targets": join_targets,
-                "ts": int(time.time() * 1000),
-            }
-        )
+    _schedule_realtime_event(
+        {
+            "type": "huddle.updated",
+            "payload": {
+                "roomId": clean_room,
+                "action": "answered" if was_answered else "peer_joined",
+                "rooms": get_active_huddle_rooms()["rooms"],
+            },
+            "targets": join_targets,
+            "ts": int(time.time() * 1000),
+        }
     )
 
     missed_heartbeats = 0
@@ -1337,20 +1337,39 @@ async def huddle_signaling(
                     })
                 except Exception:
                     pass
-        asyncio.create_task(
-            _dispatch_realtime_event(
-                {
-                    "type": "huddle.updated",
-                    "payload": {
-                        "roomId": clean_room,
-                        "action": "ended" if room_ended else "peer_left",
-                        "rooms": get_active_huddle_rooms()["rooms"],
-                    },
-                    "targets": leave_targets,
-                    "ts": int(time.time() * 1000),
-                }
-            )
+        _schedule_realtime_event(
+            {
+                "type": "huddle.updated",
+                "payload": {
+                    "roomId": clean_room,
+                    "action": "ended" if room_ended else "peer_left",
+                    "rooms": get_active_huddle_rooms()["rooms"],
+                },
+                "targets": leave_targets,
+                "ts": int(time.time() * 1000),
+            }
         )
+
+
+def _append_inbox_record(record: dict) -> None:
+    with open(AGENT_INBOX_FILE, "a", encoding="utf-8") as f:
+        f.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+
+def _read_inbox_records() -> list:
+    items = []
+    if AGENT_INBOX_FILE.exists():
+        with open(AGENT_INBOX_FILE, "r", encoding="utf-8") as f:
+            for line in f:
+                stripped = line.strip()
+                if stripped:
+                    items.append(json.loads(stripped))
+    return items
+
+
+def _run_subprocess_sync(args: list, **kwargs):
+    import subprocess
+    return subprocess.run(args, **kwargs)
 
 
 # ── Agent Remote Command Bridge (Điều khiển Antigravity Agent từ xa) ──────────
@@ -1359,11 +1378,7 @@ if (_REMOTE_CANDIDATE_ROOT / "api-gateway").is_dir():
     AGENT_INBOX_FILE = _REMOTE_CANDIDATE_ROOT / "scratch" / "agent_remote_inbox.jsonl"
 else:
     AGENT_INBOX_FILE = Path(__file__).resolve().parent.parent / "data" / "agent_remote_inbox.jsonl"
-try:
-    AGENT_INBOX_FILE.parent.mkdir(parents=True, exist_ok=True)
-except OSError:
-    AGENT_INBOX_FILE = Path("/tmp/quizgen_scratch/agent_remote_inbox.jsonl")
-    AGENT_INBOX_FILE.parent.mkdir(parents=True, exist_ok=True)
+AGENT_INBOX_FILE.parent.mkdir(parents=True, exist_ok=True)
 
 # Trạng thái phiên làm việc On-Demand (Bảo mật Zero-Trust & Tiết kiệm tài nguyên)
 agent_remote_session = {
@@ -1667,8 +1682,12 @@ async def execute_remote_agent_command(prompt: str, caller_name: str, has_image:
 
     if "xác nhận tắt web 3000" in p:
         try:
-            import subprocess
-            subprocess.run(["powershell", "-Command", "$p = Get-NetTCPConnection -LocalPort 3000 -ErrorAction SilentlyContinue; if ($p) { Stop-Process -Id $p.OwningProcess -Force }"], capture_output=True, timeout=5)
+            await asyncio.to_thread(
+                _run_subprocess_sync,
+                ["powershell", "-Command", "$p = Get-NetTCPConnection -LocalPort 3000 -ErrorAction SilentlyContinue; if ($p) { Stop-Process -Id $p.OwningProcess -Force }"],
+                capture_output=True,
+                timeout=5,
+            )
             return "🛑 Đã thực thi lệnh dừng máy chủ giao diện Web (Port 3000) trên laptop theo chỉ đạo của anh!", session_id
         except Exception as e:
             return f"Lỗi khi dừng web: {e}", session_id
@@ -1683,8 +1702,14 @@ async def execute_remote_agent_command(prompt: str, caller_name: str, has_image:
 
     if any(k in p for k in ["git status", "git diff", "git log"]):
         try:
-            import subprocess
-            res = subprocess.run(["git", "status", "-s"], cwd=r"D:\HKDN\Quizgen AI", capture_output=True, text=True, timeout=5)
+            res = await asyncio.to_thread(
+                _run_subprocess_sync,
+                ["git", "status", "-s"],
+                cwd=r"D:\HKDN\Quizgen AI",
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
             output = res.stdout.strip() or "Trạng thái git sạch (Working tree clean)."
             return f"💻 [GIT STATUS WORKSPACE LAPTOP]\n{output}", session_id
         except Exception as e:
@@ -1694,7 +1719,6 @@ async def execute_remote_agent_command(prompt: str, caller_name: str, has_image:
     agentapi_path = Path.home() / ".gemini" / "antigravity" / "bin" / "agentapi.bat"
     if agentapi_path.exists():
         try:
-            import subprocess
             import base64
             
             # Xử lý lưu ảnh nếu người dùng đính kèm từ điện thoại
@@ -1709,7 +1733,7 @@ async def execute_remote_agent_command(prompt: str, caller_name: str, has_image:
                     b64_str = str(image_data)
                     if "," in b64_str:
                         b64_str = b64_str.split(",", 1)[1]
-                    img_file.write_bytes(base64.b64decode(b64_str))
+                    await asyncio.to_thread(img_file.write_bytes, base64.b64decode(b64_str))
                     saved_image_path = str(img_file).replace("\\", "/")
                     logger.info(f"[Remote Agent] Saved uploaded image to: {saved_image_path}")
                 except Exception as img_err:
@@ -1721,7 +1745,13 @@ async def execute_remote_agent_command(prompt: str, caller_name: str, has_image:
 
             if create_new or not session_id:
                 # Tạo phiên mới trên workspace với câu lệnh sạch sẽ
-                res = subprocess.run([str(agentapi_path), "new-conversation", prompt_to_send], capture_output=True, text=True, timeout=15)
+                res = await asyncio.to_thread(
+                    _run_subprocess_sync,
+                    [str(agentapi_path), "new-conversation", prompt_to_send],
+                    capture_output=True,
+                    text=True,
+                    timeout=15,
+                )
                 target_cid = session_id
                 if res.returncode == 0:
                     try:
@@ -1735,7 +1765,13 @@ async def execute_remote_agent_command(prompt: str, caller_name: str, has_image:
                 )
             else:
                 # Gửi lệnh trực tiếp vào đúng phiên anh đã chọn trong workspace (ngắn gọn, không văn mẫu)
-                res = subprocess.run([str(agentapi_path), "send-message", session_id, prompt_to_send], capture_output=True, text=True, timeout=12)
+                await asyncio.to_thread(
+                    _run_subprocess_sync,
+                    [str(agentapi_path), "send-message", session_id, prompt_to_send],
+                    capture_output=True,
+                    text=True,
+                    timeout=12,
+                )
                 return (
                     f"📡 Đã chuyển lệnh vào phiên: \"{prompt}\".",
                     session_id
@@ -1888,8 +1924,7 @@ async def cancel_agent_command(request: Request):
             "output": "⛔ Quản trị viên Hồ Anh Vũ đã yêu cầu Dừng / Hủy thực thi từ điện thoại."
         }
         try:
-            with open(AGENT_INBOX_FILE, "a", encoding="utf-8") as f:
-                f.write(json.dumps(record, ensure_ascii=False) + "\n")
+            await asyncio.to_thread(_append_inbox_record, record)
         except Exception:
             pass
             
@@ -1962,8 +1997,7 @@ async def post_agent_remote_command(request: Request):
             "output": output_reply
         }
         
-        with open(AGENT_INBOX_FILE, "a", encoding="utf-8") as f:
-            f.write(json.dumps(record, ensure_ascii=False) + "\n")
+        await asyncio.to_thread(_append_inbox_record, record)
 
         return {
             "status": "success",
@@ -1972,8 +2006,6 @@ async def post_agent_remote_command(request: Request):
             "output": output_reply,
             "timestamp": time.time()
         }
-    except Exception as e:
-        return {"status": "error", "message": str(e)}
     except Exception as e:
         return {"status": "error", "message": str(e)}
 
@@ -2141,11 +2173,7 @@ def get_agent_bridge_live_mirror(sessionId: Optional[str] = None):
     inbox = []
     if AGENT_INBOX_FILE.exists():
         try:
-            with open(AGENT_INBOX_FILE, "r", encoding="utf-8") as f:
-                for line in f:
-                    line = line.strip()
-                    if line:
-                        inbox.append(json.loads(line))
+            inbox = _read_inbox_records()
         except Exception:
             pass
             
@@ -2242,11 +2270,7 @@ async def delete_session(request: Request):
     inbox = []
     if AGENT_INBOX_FILE.exists():
         try:
-            with open(AGENT_INBOX_FILE, "r", encoding="utf-8") as f:
-                for line in f:
-                    line = line.strip()
-                    if line:
-                        inbox.append(json.loads(line))
+            inbox = await asyncio.to_thread(_read_inbox_records)
         except Exception:
             pass
             

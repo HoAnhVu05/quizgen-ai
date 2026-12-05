@@ -1,7 +1,7 @@
 import os
 import time
 import threading
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Dict, List, Optional, Any
 from uuid import uuid4
 
@@ -218,7 +218,7 @@ def index_chunks(
                 dimension=384,
                 distance_metric="cosine",
                 status="ready",
-                indexed_at=datetime.utcnow()
+                indexed_at=datetime.now(timezone.utc).replace(tzinfo=None)
             )
             db.add(index_row)
         else:
@@ -226,7 +226,7 @@ def index_chunks(
             if user_id:
                 index_row.user_id = user_id
             index_row.status = "ready"
-            index_row.indexed_at = datetime.utcnow()
+            index_row.indexed_at = datetime.now(timezone.utc).replace(tzinfo=None)
 
         # Tính toán token thực tế và cập nhật UsageQuotaDB (Zero Mock Data)
         estimated_tokens = sum(max(1, len((c.get("text") or c.get("text_snippet") or "").strip()) // 4) for c in valid_chunks)
@@ -239,13 +239,13 @@ def index_chunks(
                 max_tokens=1000000,
                 used_tokens=estimated_tokens,
                 total_embeddings_count=indexed_count,
-                updated_at=datetime.utcnow()
+                updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
             )
             db.add(quota)
         else:
             quota.used_tokens += estimated_tokens
             quota.total_embeddings_count += indexed_count
-            quota.updated_at = datetime.utcnow()
+            quota.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
 
         db.commit()
 
@@ -346,7 +346,7 @@ def query_context(
                 matched_chunks_count=len(contexts),
                 top_relevance_score=top_score,
                 latency_ms=latency_ms,
-                created_at=datetime.utcnow()
+                created_at=datetime.now(timezone.utc).replace(tzinfo=None)
             )
             db.add(log_row)
             db.commit()
@@ -444,7 +444,7 @@ def delete_document_vectors(document_id: str, db: Session = Depends(get_db)):
                 user_quota = db.query(UsageQuotaDB).filter(UsageQuotaDB.user_id == index_row.user_id).first()
                 if user_quota:
                     user_quota.total_embeddings_count = max(0, user_quota.total_embeddings_count - deleted_count)
-                    user_quota.updated_at = datetime.utcnow()
+                    user_quota.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
             db.delete(index_row)
             db.commit()
 
@@ -584,7 +584,7 @@ def get_operational_diagnostics():
     return {
         "service": "rag-service",
         "status": "healthy",
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
         "vectorStore": {
             "collectionName": COLLECTION_NAME,
             "persistDir": PERSIST_DIR,

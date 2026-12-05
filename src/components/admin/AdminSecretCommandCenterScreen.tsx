@@ -33,6 +33,7 @@ import {
   Square,
 } from 'lucide-react';
 import apiClient, { API_BASE } from '../../services/apiClient';
+import { normalizeAllowlistedAscii } from '../../utils/safeStorageValue';
 
 export interface WorkspaceSession {
   id: string;
@@ -398,12 +399,14 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
 
   // Fetch Live Mirror Feed (Cập nhật cho Tivi cuộn băng và thông số phần cứng theo đúng phiên được chọn)
   const fetchLiveMirror = async (overrideSessionId?: string) => {
-    const targetId = overrideSessionId || selectedSessionIdRef.current || selectedSessionId;
+    const rawTargetId = overrideSessionId || selectedSessionIdRef.current || selectedSessionId;
+    const safeTargetId = normalizeAllowlistedAscii(rawTargetId, 128);
     try {
-      const url = targetId
-        ? `${API_BASE}/agent-bridge/live-mirror?sessionId=${encodeURIComponent(targetId)}`
-        : `${API_BASE}/agent-bridge/live-mirror`;
-      const res = await apiClient.fetch(url);
+      const mirrorUrl = new URL(`${API_BASE}/agent-bridge/live-mirror`, window.location.origin);
+      if (safeTargetId) {
+        mirrorUrl.searchParams.set('sessionId', safeTargetId);
+      }
+      const res = await apiClient.fetch(mirrorUrl.toString());
       if (res.ok) {
         const data = await res.json();
         if (data.systemStats) {

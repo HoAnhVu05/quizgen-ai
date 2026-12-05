@@ -162,7 +162,7 @@ def learn_from_interaction(
                     edits.append(summary)
                     mem.recent_edits = edits[-12:]
 
-        mem.updated_at = datetime.utcnow()
+        mem.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
         db.commit()
     except Exception as mem_err:
         db.rollback()
@@ -176,7 +176,7 @@ def reset_conversation_summary(db: Session, effective_user_id: str) -> None:
         if mem:
             mem.conversation_summary = ""
             mem.summarized_until_count = 0
-            mem.updated_at = datetime.utcnow()
+            mem.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
             db.commit()
     except Exception as exc:
         db.rollback()
@@ -365,7 +365,7 @@ def save_user_memory_tool(
         if not saved_fields:
             return {"status": "ignored", "error": "Cần cung cấp ít nhất 1 thông tin (note, subject, pedagogical_style, preferred_difficulty hoặc preferred_bloom_ratio) để ghi nhớ."}
 
-        mem.updated_at = datetime.utcnow()
+        mem.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
         db.commit()
         return {
             "status": "saved",
@@ -408,7 +408,7 @@ def forget_user_memory_tool(user_id: str, query: Optional[str] = None, reset_sty
             mem.preferred_bloom_ratio = None
             removed += 1
 
-        mem.updated_at = datetime.utcnow()
+        mem.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
         db.commit()
         return {
             "status": "updated",
@@ -512,7 +512,7 @@ async def update_rolling_conversation_summary(user_id: str, generator: Any = Non
 
             mem.conversation_summary = _clean_summary_text(new_summary)[:1400]
             mem.summarized_until_count = target_end
-            mem.updated_at = datetime.utcnow()
+            mem.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
             db.commit()
         except Exception as exc:
             db.rollback()

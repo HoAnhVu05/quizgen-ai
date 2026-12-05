@@ -7,7 +7,7 @@ import threading
 import hashlib
 import json
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Dict, Optional, Any
 import uuid
@@ -187,7 +187,7 @@ def _update_doc_progress(
                     doc.chapters_count = chapters_count
                 if error_message is not None:
                     doc.error_message = error_message
-                doc.updated_at = datetime.utcnow()
+                doc.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
                 db.commit()
             break
         except Exception as e:
@@ -210,7 +210,7 @@ def _mark_doc_error(document_id: str, error_msg: str, stage: str = "error"):
                 doc.status = "error"
                 doc.progress = 0
                 doc.error_message = error_msg
-                doc.updated_at = datetime.utcnow()
+                doc.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
                 db.commit()
             break
         except Exception:
@@ -558,7 +558,7 @@ async def upload_document(
         chapters_count=0,
         status="extracting",
         progress=15,
-        created_at=datetime.utcnow()
+        created_at=datetime.now(timezone.utc).replace(tzinfo=None)
     )
     db.add(doc_record)
     db.commit()
@@ -656,7 +656,7 @@ def retry_document_pipeline(
             else:
                 raise HTTPException(status_code=400, detail="Tệp vật lý không còn lưu trên máy chủ.")
 
-    now_utc = datetime.utcnow()
+    now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
     doc.status = "extracting"
     doc.progress = 15
     doc.error_message = None
@@ -691,7 +691,7 @@ def cancel_document_pipeline(
         raise HTTPException(status_code=404, detail="Không tìm thấy giáo trình.")
     doc.status = "error"
     doc.error_message = "Tác vụ đã được dừng bởi Quản trị viên."
-    doc.updated_at = datetime.utcnow()
+    doc.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
     db.commit()
     cache.set_upload_progress(document_id, progress=0, status="error", stage="canceled")
     return {
@@ -913,7 +913,7 @@ def toggle_document_approve(
         )
         academic_title = current_user_info.get("academic_title") or current_user_info.get("academicTitle") or ""
         doc.approved_by = f"{academic_title} {caller_name}".strip() if academic_title else caller_name
-        doc.approved_at = datetime.utcnow()
+        doc.approved_at = datetime.now(timezone.utc).replace(tzinfo=None)
     else:
         doc.approved_by = None
         doc.approved_at = None
@@ -1368,7 +1368,7 @@ def get_operational_diagnostics(db: Session = Depends(get_db)):
     return {
         "service": "document-service",
         "status": "healthy" if rag_online else "degraded",
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
         "storage": {
             "directory": str(STORAGE_DIR),
             "totalFiles": file_count,

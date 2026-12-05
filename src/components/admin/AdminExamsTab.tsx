@@ -171,7 +171,7 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
             color: palette[i % palette.length],
           }));
         const trendPoints = Object.keys(byDate)
-          .sort()
+          .sort((a, b) => a.localeCompare(b))
           .slice(-10)
           .map((d) => ({
             label: d.slice(5),

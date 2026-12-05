@@ -662,7 +662,7 @@ def _infer_explicit_nav_target(message: str) -> Optional[str]:
         return None
     has_nav_verb = bool(
         re.search(
-            r"^\s*(?:chuyển|mở|vào|qua|sang|tới|đến|quay\s*lại|đi\s*(?:tới|đến|vào)|chỗ\s*(?:để)?)|(?:chuyển\s*(?:thầy|cô|anh|chị|em)?\s*(?:đến|tới|sang|vào)|vào\s+(?:thư\s+viện|diễn\s+đàn|support|hỗ\s+trợ|q-?group|ngân\s+hàng\s+đề))",
+            r"(?:^\s*(?:chuyển|mở|vào|qua|sang|tới|đến|quay\s*lại|đi\s*(?:tới|đến|vào)|chỗ\s*(?:để)?))|(?:chuyển\s*(?:thầy|cô|anh|chị|em)?\s*(?:đến|tới|sang|vào)|vào\s+(?:thư\s+viện|diễn\s+đàn|support|hỗ\s+trợ|q-?group|ngân\s+hàng\s+đề))",
             msg,
             re.IGNORECASE,
         )

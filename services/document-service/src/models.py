@@ -1,4 +1,9 @@
-from datetime import datetime
+from datetime import datetime, timezone
+
+
+def _utc_now():
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
 from typing import List, Optional
 from pydantic import BaseModel
 from sqlalchemy import Column, String, Integer, Text, DateTime, ForeignKey
@@ -32,8 +37,8 @@ class DocumentDB(Base):
     status = Column(String(20), default="extracting", index=True) # extracting, embedding, ready, error
     progress = Column(Integer, default=0)
     error_message = Column(Text, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, index=True)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime, default=_utc_now, index=True)
+    updated_at = Column(DateTime, default=_utc_now, onupdate=_utc_now)
 
     chapters = relationship("DocumentChapterDB", back_populates="document", cascade="all, delete-orphan")
     chunks = relationship("DocumentChunkDB", back_populates="document", cascade="all, delete-orphan")
@@ -54,7 +59,7 @@ class DocumentChapterDB(Base):
     title = Column(String(255), nullable=False)
     page_start = Column(Integer, default=1)
     page_end = Column(Integer, default=1)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=_utc_now)
 
     document = relationship("DocumentDB", back_populates="chapters")
 
@@ -75,7 +80,7 @@ class DocumentChunkDB(Base):
     char_count = Column(Integer, nullable=False, default=0)
     text_snippet = Column(Text, nullable=False)
     images_json = Column(Text, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=_utc_now)
 
     document = relationship("DocumentDB", back_populates="chunks")
 
