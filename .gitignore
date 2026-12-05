@@ -62,6 +62,8 @@ Thumbs.db
 tempCodeRunnerFile.py
 
 test_outputs/
+coverage/
+coverage-python.xml
 
 # Local cloudflare runner
 run_cloudflare.bat

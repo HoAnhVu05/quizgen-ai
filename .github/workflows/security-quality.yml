@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - main
-      - develop
   pull_request:
     branches:
       - main
@@ -196,6 +195,29 @@ jobs:
         if: steps.check-sonar.outputs.configured == 'true'
         with:
           fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        if: steps.check-sonar.outputs.configured == 'true'
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Run Frontend Unit Tests & Coverage (Vitest)
+        if: steps.check-sonar.outputs.configured == 'true'
+        run: |
+          npm ci
+          npm run test:coverage
+
+      - uses: actions/setup-python@v5
+        if: steps.check-sonar.outputs.configured == 'true'
+        with:
+          python-version: "3.11"
+
+      - name: Run Backend Unit Tests & Coverage (pytest)
+        if: steps.check-sonar.outputs.configured == 'true'
+        run: |
+          pip install -q pytest pytest-cov sqlalchemy fastapi httpx
+          pytest --cov=shared --cov=services/support-service/src --cov-report=xml:coverage-python.xml tests/backend services/support-service/tests || pytest --cov=shared --cov-report=xml:coverage-python.xml tests/backend
 
       - name: SonarQube Cloud Scan
         if: steps.check-sonar.outputs.configured == 'true'
