@@ -40,6 +40,9 @@ Mọi kỹ sư, cộng tác viên và mọi AI Agent khi thêm/sửa mã nguồn
 4. **Dual-Mode Database & Environment Parity:**
    - Mọi truy vấn cross-service phải dùng `shared/db_compat.py` (tương thích cả PostgreSQL trên VM lẫn SQLite local).
    - Khi thêm biến môi trường mới, BẮT BUỘC cập nhật `.env.example` và thông báo người quản trị VM cập nhật `/opt/quizgen-ai/.env` (và Cloudflare Pages env nếu là `VITE_*`) trước khi merge vào `main`.
+5. **Production GHCR Images, Pre-Deploy Backup & Auto-Rollback:**
+   - Khi thêm/đổi tên microservice trong `docker-compose.yml`, PHẢI cập nhật đồng bộ `docker-compose.ghcr.yml`, `deploy/azure/deploy_vm.sh` (`APP_SERVICES` / `APP_CONTAINERS`), và matrix `build-and-push-images` trong `.github/workflows/deploy.yml`.
+   - `deploy/azure/deploy_vm.sh` chạy `pg_dump` snapshot trước khi pull/recreate và tự động rollback về `last_good_image_tag` nếu `/health` lỗi; KHÔNG thay bằng `docker compose up --build` trực tiếp trên VM.
 
 ---
 
