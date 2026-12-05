@@ -1,6 +1,7 @@
 import os
+import re
 import uuid
-import random
+import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Optional, List, Dict, Any
 
@@ -136,7 +137,7 @@ def calculate_sla_deadlines(tier: str, created_at: datetime):
 
 def generate_ticket_code() -> str:
     """Sinh mã ticket dạng TK-2026-XXXXX"""
-    rand_num = random.randint(10000, 99999)
+    rand_num = secrets.randbelow(90000) + 10000
     return f"TK-2026-{rand_num}"
 
 
@@ -423,8 +424,11 @@ def get_attachment_file(file_name: str):
     """Tải hoặc xem trực tiếp ảnh chụp lỗi / tệp đính kèm học thuật"""
     import mimetypes
     safe_name = os.path.basename(file_name)
-    target_path = os.path.join(ATTACHMENTS_DIR, safe_name)
-    if not os.path.exists(target_path):
+    if not safe_name or not re.fullmatch(r"[A-Za-z0-9._-]+", safe_name):
+        raise HTTPException(status_code=400, detail="Tên tệp đính kèm không hợp lệ.")
+    base_dir = os.path.realpath(ATTACHMENTS_DIR)
+    target_path = os.path.realpath(os.path.join(base_dir, safe_name))
+    if os.path.commonpath([base_dir, target_path]) != base_dir or not os.path.isfile(target_path):
         raise HTTPException(status_code=404, detail="Tệp đính kèm không tồn tại.")
     mime_type, _ = mimetypes.guess_type(target_path)
     ext = os.path.splitext(safe_name)[1].lower()

@@ -82,10 +82,13 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
   }, [isOpen, onClose]);
 
   // ── 1. DRAW.IO POSTMESSAGE PROTOCOL ──────────────────────────────────────
+  const DRAWIO_ORIGIN = 'https://embed.diagrams.net';
+
   useEffect(() => {
     if (!isOpen) return;
 
     const handleMessage = async (evt: MessageEvent) => {
+      if (evt.origin !== DRAWIO_ORIGIN && evt.origin !== window.location.origin) return;
       if (!evt.data || typeof evt.data !== 'string') return;
       try {
         const msg = JSON.parse(evt.data);
@@ -97,7 +100,7 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
               xml: '',
               autosave: 0,
             }),
-            '*'
+            DRAWIO_ORIGIN
           );
         } else if (msg.event === 'save' || msg.event === 'export') {
           if (msg.data) {
@@ -127,7 +130,7 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
         format: 'png',
         spin: 'Đang trích xuất ảnh vector...',
       }),
-      '*'
+      DRAWIO_ORIGIN
     );
     setTimeout(() => {
       setIsProcessing((prev) => (prev ? false : false));
@@ -179,7 +182,7 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
       JSON.stringify({
         action: 'export',
       }),
-      '*'
+      window.location.origin
     );
     setTimeout(() => {
       setIsProcessing((prev) => (prev ? false : false));
