@@ -2,11 +2,19 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
-COPY services/document-service/requirements.txt .
-RUN pip install --no-cache-dir --default-timeout=1000 --retries 5 -r requirements.txt
+COPY services/document-service/requirements.lock .
+RUN pip install --no-cache-dir --default-timeout=1000 --retries 5 --require-hashes --only-binary :all: -r requirements.lock
 
 COPY shared/ ./shared/
 COPY services/document-service/src/ ./src/
+
+RUN groupadd -r -g 10001 appgroup \
+    && useradd -r -u 10001 -g appgroup -m -d /home/appuser appuser \
+    && mkdir -p /app/data /home/appuser/.cache \
+    && chown -R appuser:appgroup /app /home/appuser
+
+ENV HOME=/home/appuser
+USER appuser
 
 EXPOSE 8002
 
