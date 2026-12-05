@@ -7,7 +7,7 @@
  */
 
 import { classifyEndpointIncidentSource, quantaRecoveryBus } from './quantaRecoveryBus';
-import { sanitizeStorageText, validateTrustedApiInput } from '../utils/securitySanitizer';
+import { validateTrustedApiInput } from '../utils/securitySanitizer';
 
 export interface TokenPayload {
   access_token: string;
@@ -433,9 +433,7 @@ class ApiClient {
         };
         const baseOrigin =
           typeof window !== 'undefined' ? window.location.origin : 'https://quizgenai.hoanhvu.id.vn';
-        const parsedRetry = new URL(urlStr, baseOrigin);
-        const retryUrl = sanitizeStorageText(parsedRetry.href, 2048);
-        return await fetch(validateTrustedApiInput(retryUrl), retryInit);
+        return await fetch(safeFetchInput, retryInit);
       } else {
         // Chỉ thu hồi phiên nếu người dùng không còn dữ liệu tài khoản cục bộ hợp lệ
         const hasSavedUser =

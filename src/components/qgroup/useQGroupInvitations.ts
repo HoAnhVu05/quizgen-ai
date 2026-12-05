@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect } from 'react';
 import type { QGroup, QGroupInvitation, FriendRequest, UserProfile } from '../../types';
 import apiClient, { API_BASE } from '../../services/apiClient';
 import { removeFromBlacklist } from './qgroupHelpers';
+import { normalizeAllowlistedAscii } from '../../utils/safeStorageValue';
 
 interface UseQGroupInvitationsParams {
   myEmail: string;
@@ -38,20 +39,23 @@ export function useQGroupInvitations({
   const [isInvitationsOpen, setIsInvitationsOpen] = useState(false);
 
   const fetchGroupInvitations = useCallback(async () => {
-    if (!myEmail) return;
+    const cleanEmail = normalizeAllowlistedAscii(myEmail, 160);
+    if (!cleanEmail) return;
     try {
-      const res = await apiClient.fetch(
-        `${API_BASE}/documents/qgroups/invitations?email=${encodeURIComponent(myEmail)}&type=received`
-      );
+      const receivedUrl = new URL(`${API_BASE}/documents/qgroups/invitations`, window.location.origin);
+      receivedUrl.searchParams.set('email', cleanEmail);
+      receivedUrl.searchParams.set('type', 'received');
+      const res = await apiClient.fetch(receivedUrl.toString());
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data))
           setGroupInvitations(data.filter((i: QGroupInvitation) => i?.status === 'pending'));
       }
 
-      const resSent = await apiClient.fetch(
-        `${API_BASE}/documents/qgroups/invitations?email=${encodeURIComponent(myEmail)}&type=sent`
-      );
+      const sentUrl = new URL(`${API_BASE}/documents/qgroups/invitations`, window.location.origin);
+      sentUrl.searchParams.set('email', cleanEmail);
+      sentUrl.searchParams.set('type', 'sent');
+      const resSent = await apiClient.fetch(sentUrl.toString());
       if (resSent.ok) {
         const dataSent = await resSent.json();
         if (Array.isArray(dataSent))
@@ -61,20 +65,23 @@ export function useQGroupInvitations({
   }, [myEmail]);
 
   const fetchFriendRequests = useCallback(async () => {
-    if (!myEmail) return;
+    const cleanEmail = normalizeAllowlistedAscii(myEmail, 160);
+    if (!cleanEmail) return;
     try {
-      const resIn = await apiClient.fetch(
-        `${API_BASE}/documents/friend-requests?email=${encodeURIComponent(myEmail)}&type=received`
-      );
+      const inUrl = new URL(`${API_BASE}/documents/friend-requests`, window.location.origin);
+      inUrl.searchParams.set('email', cleanEmail);
+      inUrl.searchParams.set('type', 'received');
+      const resIn = await apiClient.fetch(inUrl.toString());
       if (resIn.ok) {
         const data = await resIn.json();
         if (Array.isArray(data))
           setFriendRequests(data.filter((r: FriendRequest) => !r?.status || r?.status === 'pending'));
       }
 
-      const resOut = await apiClient.fetch(
-        `${API_BASE}/documents/friend-requests?email=${encodeURIComponent(myEmail)}&type=sent`
-      );
+      const outUrl = new URL(`${API_BASE}/documents/friend-requests`, window.location.origin);
+      outUrl.searchParams.set('email', cleanEmail);
+      outUrl.searchParams.set('type', 'sent');
+      const resOut = await apiClient.fetch(outUrl.toString());
       if (resOut.ok) {
         const dataOut = await resOut.json();
         if (Array.isArray(dataOut))

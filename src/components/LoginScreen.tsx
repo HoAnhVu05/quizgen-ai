@@ -35,6 +35,10 @@ import {
   sanitizeTokenString,
   sanitizeUserProfileForStorage,
 } from '../utils/securitySanitizer';
+import {
+  normalizeAllowlistedAscii,
+  serializeSafeStorageObject,
+} from '../utils/safeStorageValue';
 
 declare global {
   interface Window {
@@ -324,15 +328,17 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
   useEffect(() => {
     if (showForgotModal && (forgotStep === 1 || forgotStep === 2) && forgotEmail) {
       try {
-        const payload = {
+        const payload: Record<string, unknown> = {
           showModal: true,
-          step: forgotStep,
-          email: sanitizeStorageText(forgotEmail, 160),
-          devOtp: sanitizeStorageText(forgotDevOtp, 32),
-          resendTimerExpiresAt: forgotResendTimer > 0 ? Date.now() + forgotResendTimer * 1000 : undefined,
+          step: Number(forgotStep),
+          email: normalizeAllowlistedAscii(forgotEmail, 160),
+          devOtp: normalizeAllowlistedAscii(forgotDevOtp, 32),
           expiresAt: Date.now() + 15 * 60 * 1000,
         };
-        const str = safeSerializeForStorage(payload);
+        if (forgotResendTimer > 0) {
+          payload.resendTimerExpiresAt = Date.now() + Number(forgotResendTimer) * 1000;
+        }
+        const str = serializeSafeStorageObject(payload);
         sessionStorage.setItem(FORGOT_PW_STORAGE_KEY, str);
         localStorage.setItem(FORGOT_PW_STORAGE_KEY, str);
       } catch {}
@@ -448,13 +454,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
 
   const saveUserSession = (user: UserProfile, token: string, remember: boolean, refreshToken?: string) => {
     const now = Date.now().toString();
-    const safeToken = sanitizeTokenString(token);
+    const safeToken = normalizeAllowlistedAscii(sanitizeTokenString(token), 4096);
     const safeUser = sanitizeUserProfileForStorage(user);
-    const safeUserJson = safeSerializeForStorage(safeUser);
+    const safeUserJson = serializeSafeStorageObject(
+      safeUser as unknown as Record<string, unknown>
+    );
     sessionStorage.setItem('quizgen_last_active', now);
     const existingRefresh =
-      sanitizeTokenString(refreshToken) ||
-      sanitizeTokenString(apiClient.getRefreshToken()) ||
+      normalizeAllowlistedAscii(sanitizeTokenString(refreshToken), 4096) ||
+      normalizeAllowlistedAscii(sanitizeTokenString(apiClient.getRefreshToken()), 4096) ||
       `mock-jwt-refresh-${safeUser.role || 'lecturer'}-${safeUser.id || 'usr'}-${Date.now()}`;
     apiClient.setTokens(safeToken, existingRefresh);
 

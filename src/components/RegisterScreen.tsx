@@ -28,6 +28,7 @@ import {
   sanitizeTokenString,
   sanitizeUserProfileForStorage,
 } from '../utils/securitySanitizer';
+import { normalizeAllowlistedAscii } from '../utils/safeStorageValue';
 import { useTheme } from '../context/ThemeContext';
 import { ThemeLogoBadge } from './ThemeStickers';
 import {
@@ -403,7 +404,10 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
         status: 'active',
       });
       if (data.access_token) {
-        const safeAccessToken = sanitizeTokenString(data.access_token);
+        const safeAccessToken = normalizeAllowlistedAscii(
+          sanitizeTokenString(data.access_token),
+          4096
+        );
         if (safeAccessToken) {
           localStorage.setItem('quizgen_token', safeAccessToken);
           localStorage.setItem('quizgen_auth_token', safeAccessToken);

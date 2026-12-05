@@ -1,5 +1,6 @@
 import { API_BASE } from '../services/apiClient';
 import { safeSerializeForStorage, sanitizeStorageText } from './securitySanitizer';
+import { normalizeAllowlistedAscii } from './safeStorageValue';
 
 export interface SystemFeatureFlags {
   forum_enabled: boolean;
@@ -92,11 +93,14 @@ export function broadcastSystemConfig(cfg: Partial<SystemOperationalConfig>): Sy
     qti_export_enabled: Boolean(cfg.feature_flags?.qti_export_enabled ?? current.feature_flags.qti_export_enabled),
   };
 
+  const normalizedModel =
+    normalizeAllowlistedAscii(cfg.default_ai_model || current.default_ai_model, 80) ||
+    'gemini-2.5-flash';
   const next: SystemOperationalConfig = {
     allow_registration: Boolean(
       typeof cfg.allow_registration === 'boolean' ? cfg.allow_registration : current.allow_registration
     ),
-    default_ai_model: sanitizeStorageText(cfg.default_ai_model || current.default_ai_model, 80) || 'gemini-2.5-flash',
+    default_ai_model: normalizedModel,
     max_upload_mb:
       typeof cfg.max_upload_mb === 'number' && [15, 25, 50, 100].includes(cfg.max_upload_mb)
         ? cfg.max_upload_mb
@@ -111,7 +115,7 @@ export function broadcastSystemConfig(cfg: Partial<SystemOperationalConfig>): Sy
 
   try {
     localStorage.setItem('quizgen_cfg_allow_reg', next.allow_registration ? 'true' : 'false');
-    localStorage.setItem('quizgen_cfg_ai_model', sanitizeStorageText(next.default_ai_model, 80));
+    localStorage.setItem('quizgen_cfg_ai_model', normalizedModel);
     localStorage.setItem('quizgen_cfg_max_upload_mb', String(Number(next.max_upload_mb)));
     localStorage.setItem('quizgen_cfg_peak_mode', next.peak_exam_mode ? 'true' : 'false');
     localStorage.setItem('quizgen_cfg_feature_flags', safeSerializeForStorage(safeFeatureFlags));
