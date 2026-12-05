@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "clsx": "^2.1.1",
+    "dompurify": "^3.5.1",
     "katex": "^0.19.1",
     "livekit-client": "^2.26.2",
     "lucide-react": "^1.16.0",
@@ -19,10 +20,12 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-katex": "^3.1.0",
+    "read-excel-file": "^9.3.20",
     "tailwind-merge": "^2.6.0",
-    "xlsx": "^0.18.5"
+    "write-excel-file": "^4.1.1"
   },
   "devDependencies": {
+    "@types/dompurify": "^3.0.5",
     "@types/katex": "^0.16.8",
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",

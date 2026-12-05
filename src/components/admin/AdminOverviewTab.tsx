@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import * as XLSX from 'xlsx';
+import writeXlsxFile from 'write-excel-file/browser';
+import { buildSheetDataFromRecords } from '../../utils/paymentExcelHelper';
 import {
   Activity,
   ArrowRight,
@@ -229,8 +230,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
   };
 
   const handleExportExecutiveExcel = () => {
-    const wb = XLSX.utils.book_new();
-    const seriesRows = (chartsData?.dailySeries || []).map((d) => ({
+    const seriesRows: Array<Record<string, string | number>> = (chartsData?.dailySeries || []).map((d) => ({
       'Ngày / Tháng': d.label,
       'Tài liệu': d.documents,
       'Tác vụ AI': d.aiJobs,
@@ -239,8 +239,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
       'Đề thi': d.exams,
       'Doanh thu (VNĐ)': d.revenueVnd,
     }));
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(seriesRows), 'BieuDo_TongQuan');
-    const topRows = (chartsData?.topUsers || []).map((u, idx) => ({
+    const topRows: Array<Record<string, string | number>> = (chartsData?.topUsers || []).map((u, idx) => ({
       'Hạng': idx + 1,
       'Họ tên': u.fullName,
       'Email': u.email,
@@ -251,8 +250,20 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
       'Đề thi': u.exams,
       'Token AI': u.aiTokens,
     }));
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(topRows), 'Top_GiangVien');
-    XLSX.writeFile(wb, `QuizGen_Admin_Executive_Report_${timeRange}.xlsx`);
+    void writeXlsxFile([
+      {
+        sheet: 'BieuDo_TongQuan',
+        data: seriesRows.length
+          ? buildSheetDataFromRecords(seriesRows)
+          : [[{ value: 'Không có dữ liệu', fontWeight: 'bold' as const }]],
+      },
+      {
+        sheet: 'Top_GiangVien',
+        data: topRows.length
+          ? buildSheetDataFromRecords(topRows)
+          : [[{ value: 'Không có dữ liệu', fontWeight: 'bold' as const }]],
+      },
+    ]).toFile(`QuizGen_Admin_Executive_Report_${timeRange}.xlsx`);
     showNotice('Đã xuất báo cáo điều hành Excel (.xlsx) thành công!');
   };
 

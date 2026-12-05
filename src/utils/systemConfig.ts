@@ -1,5 +1,5 @@
 import { API_BASE } from '../services/apiClient';
-import { sanitizeStorageText } from './securitySanitizer';
+import { safeSerializeForStorage, sanitizeStorageText } from './securitySanitizer';
 
 export interface SystemFeatureFlags {
   forum_enabled: boolean;
@@ -114,7 +114,7 @@ export function broadcastSystemConfig(cfg: Partial<SystemOperationalConfig>): Sy
     localStorage.setItem('quizgen_cfg_ai_model', sanitizeStorageText(next.default_ai_model, 80));
     localStorage.setItem('quizgen_cfg_max_upload_mb', String(Number(next.max_upload_mb)));
     localStorage.setItem('quizgen_cfg_peak_mode', next.peak_exam_mode ? 'true' : 'false');
-    localStorage.setItem('quizgen_cfg_feature_flags', JSON.stringify(safeFeatureFlags));
+    localStorage.setItem('quizgen_cfg_feature_flags', safeSerializeForStorage(safeFeatureFlags));
   } catch {
     // ignore storage errors
   }

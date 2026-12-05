@@ -7,8 +7,9 @@ import {
   Download,
   Loader2,
 } from 'lucide-react';
-import * as XLSX from 'xlsx';
+import writeXlsxFile from 'write-excel-file/browser';
 import apiClient, { API_BASE } from '../../services/apiClient';
+import { buildSheetDataFromRecords } from '../../utils/paymentExcelHelper';
 
 export interface AdminFinancePowerPanelProps {
   actorEmail?: string;
@@ -92,17 +93,16 @@ export const AdminFinancePowerPanel: React.FC<AdminFinancePowerPanelProps> = ({
 
   const handleExportVatExcel = () => {
     if (!vatReport?.months) return;
-    const rows = vatReport.months.map((m: any) => ({
+    const rows: Array<Record<string, string | number>> = vatReport.months.map((m: any) => ({
       Tháng: m.label,
-      'Số đơn hoàn tất': m.ordersCount,
-      'Doanh thu gộp (VNĐ)': m.grossVnd,
-      'Doanh thu trước thuế (VNĐ)': m.netVnd,
-      [`Thuế VAT ${vatRate}% (VNĐ)`]: m.vatVnd,
+      'Số đơn hoàn tất': Number(m.ordersCount || 0),
+      'Doanh thu gộp (VNĐ)': Number(m.grossVnd || 0),
+      'Doanh thu trước thuế (VNĐ)': Number(m.netVnd || 0),
+      [`Thuế VAT ${vatRate}% (VNĐ)`]: Number(m.vatVnd || 0),
     }));
-    const ws = XLSX.utils.json_to_sheet(rows);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, `BaoCao_VAT_${year}`);
-    XLSX.writeFile(wb, `QuizGen_BaoCao_VAT_12Thang_${year}.xlsx`);
+    void writeXlsxFile(buildSheetDataFromRecords(rows), {
+      sheet: `BaoCao_VAT_${year}`,
+    }).toFile(`QuizGen_BaoCao_VAT_12Thang_${year}.xlsx`);
   };
 
   const months = vatReport?.months || [];

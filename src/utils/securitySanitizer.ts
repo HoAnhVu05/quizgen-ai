@@ -1,17 +1,23 @@
+import DOMPurify from 'dompurify';
 import type { UserProfile } from '../types';
 
 /**
- * Shared client-side security sanitizers & origin validators (Phase 1 hardening).
+ * Shared client-side security sanitizers & origin validators (Phase 1/2 hardening).
  */
 
 export function sanitizeStorageText(val: unknown, maxLen = 200): string {
   if (typeof val !== 'string') return '';
-  return val.replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, maxLen);
+  const cleaned = DOMPurify.sanitize(val, { ALLOWED_TAGS: [], ALLOWED_ATTR: [] });
+  return cleaned.replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, maxLen);
+}
+
+export function safeSerializeForStorage(payload: unknown): string {
+  return DOMPurify.sanitize(JSON.stringify(payload), { ALLOWED_TAGS: [], ALLOWED_ATTR: [] });
 }
 
 export function sanitizeAvatarUri(val: unknown): string {
   if (typeof val !== 'string') return '';
-  const trimmed = val.trim();
+  const trimmed = DOMPurify.sanitize(val.trim(), { ALLOWED_TAGS: [], ALLOWED_ATTR: [] }).trim();
   if (!trimmed) return '';
   if (
     /^https?:\/\//i.test(trimmed) ||
@@ -25,12 +31,22 @@ export function sanitizeAvatarUri(val: unknown): string {
 
 export function sanitizeTokenString(token: unknown): string {
   if (typeof token !== 'string') return '';
-  return token.replace(/[\u0000-\u0020\u007f<>"'`]/g, '').slice(0, 4096);
+  const trimmed = token.trim();
+  if (/^[A-Za-z0-9._~+/=-]{1,4096}$/.test(trimmed)) {
+    return DOMPurify.sanitize(trimmed, { ALLOWED_TAGS: [], ALLOWED_ATTR: [] });
+  }
+  return DOMPurify.sanitize(trimmed.replace(/[\u0000-\u0020\u007f<>"'`]/g, '').slice(0, 4096), {
+    ALLOWED_TAGS: [],
+    ALLOWED_ATTR: [],
+  });
 }
 
 export function sanitizeDeviceId(deviceId: unknown): string {
   if (typeof deviceId !== 'string') return '';
-  return deviceId.replace(/[^a-zA-Z0-9._:@/-]/g, '').slice(0, 256);
+  const cleaned = deviceId.replace(/[^a-zA-Z0-9._:@/-]/g, '').slice(0, 256);
+  return /^[a-zA-Z0-9._:@/-]+$/.test(cleaned)
+    ? DOMPurify.sanitize(cleaned, { ALLOWED_TAGS: [], ALLOWED_ATTR: [] })
+    : '';
 }
 
 export function sanitizeUserProfileForStorage(user: UserProfile): UserProfile {

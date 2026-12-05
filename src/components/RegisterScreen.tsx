@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { UserProfile, UserRole } from '../types';
 import {
+  safeSerializeForStorage,
   sanitizeStorageText,
   sanitizeTokenString,
   sanitizeUserProfileForStorage,

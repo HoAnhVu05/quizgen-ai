@@ -30,6 +30,7 @@ import { useTheme } from '../context/ThemeContext';
 import { ThemeLogoBadge } from './ThemeStickers';
 import { saveUserAvatarSync } from '../utils/avatarHelper';
 import {
+  safeSerializeForStorage,
   sanitizeStorageText,
   sanitizeTokenString,
   sanitizeUserProfileForStorage,
@@ -331,7 +332,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
           resendTimerExpiresAt: forgotResendTimer > 0 ? Date.now() + forgotResendTimer * 1000 : undefined,
           expiresAt: Date.now() + 15 * 60 * 1000,
         };
-        const str = JSON.stringify(payload);
+        const str = safeSerializeForStorage(payload);
         sessionStorage.setItem(FORGOT_PW_STORAGE_KEY, str);
         localStorage.setItem(FORGOT_PW_STORAGE_KEY, str);
       } catch {}
@@ -449,7 +450,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
     const now = Date.now().toString();
     const safeToken = sanitizeTokenString(token);
     const safeUser = sanitizeUserProfileForStorage(user);
-    const safeUserJson = JSON.stringify(safeUser);
+    const safeUserJson = safeSerializeForStorage(safeUser);
     sessionStorage.setItem('quizgen_last_active', now);
     const existingRefresh =
       sanitizeTokenString(refreshToken) ||

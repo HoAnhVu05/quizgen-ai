@@ -20,7 +20,50 @@ import {
   Loader2,
   Move,
 } from 'lucide-react';
-import * as XLSX from 'xlsx';
+import readXlsxFile from 'read-excel-file/browser';
+
+interface ParsedSpreadsheetWorkbook {
+  SheetNames: string[];
+  Sheets: Record<string, any[][]>;
+}
+
+function parseCsvRows(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = '';
+  let inQuotes = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"' && text[i + 1] === '"') {
+        cell += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        cell += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      row.push(cell);
+      cell = '';
+    } else if (ch === '\r' || ch === '\n') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = '';
+    } else {
+      cell += ch;
+    }
+  }
+  if (cell.length > 0 || row.length > 0) {
+    row.push(cell);
+    rows.push(row);
+  }
+  return rows;
+}
 import { usePinchZoom } from '../hooks/usePinchZoom';
 import apiClient from '../services/apiClient';
 import { normalizeVietnameseLegacyFont } from '../utils/vietnameseFontUtils';
@@ -225,7 +268,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
   }, [isOpen, initialOpenLive]);
 
   // ── Excel native state ──────────────────────────────────────────────────
-  const [workbook, setWorkbook] = useState<XLSX.WorkBook | null>(null);
+  const [workbook, setWorkbook] = useState<ParsedSpreadsheetWorkbook | null>(null);
   const [activeSheetName, setActiveSheetName] = useState<string>('');
   const [isLoadingExcel, setIsLoadingExcel] = useState(false);
 
@@ -309,24 +352,43 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
     setVisibleRowsLimit(100);
     setExcelSearch('');
 
-    fetch(fileUrl)
+    apiClient
+      .fetch(fileUrl)
       .then((res) => {
         if (!res.ok) {
           throw new Error(`HTTP ${res.status}: Không thể tải tệp bảng tính.`);
         }
         return res.arrayBuffer();
       })
-      .then((ab) => {
+      .then(async (ab) => {
         if (!isMounted) return;
         try {
-          const wb = XLSX.read(ab, { type: 'array' });
-          setWorkbook(wb);
-          if (wb.SheetNames && wb.SheetNames.length > 0) {
-            setActiveSheetName(wb.SheetNames[0]);
+          if (ext === 'csv') {
+            const text = new TextDecoder('utf-8').decode(ab);
+            const rows = parseCsvRows(text);
+            setWorkbook({ SheetNames: ['CSV'], Sheets: { CSV: rows } });
+            setActiveSheetName('CSV');
+            setIsLoadingExcel(false);
+            return;
+          }
+          if (ext === 'xls') {
+            throw new Error('Định dạng .xls cũ chưa hỗ trợ xem trực tiếp vì lý do bảo mật — vui lòng bấm Tải về.');
+          }
+          const sheets = await readXlsxFile(ab);
+          if (!isMounted) return;
+          const sheetNames = sheets.map((s) => s.sheet || 'Sheet1');
+          const sheetsMap: Record<string, any[][]> = {};
+          sheets.forEach((s, idx) => {
+            const name = s.sheet || `Sheet${idx + 1}`;
+            sheetsMap[name] = s.data.map((r) => r.map((cell) => (cell instanceof Date ? cell.toLocaleDateString('vi-VN') : cell ?? '')));
+          });
+          setWorkbook({ SheetNames: sheetNames, Sheets: sheetsMap });
+          if (sheetNames.length > 0) {
+            setActiveSheetName(sheetNames[0]);
           }
           setIsLoadingExcel(false);
         } catch (parseErr: any) {
-          throw new Error('Định dạng tệp Excel không hợp lệ hoặc bị mã hóa.');
+          throw new Error(parseErr?.message || 'Định dạng tệp Excel không hợp lệ hoặc bị mã hóa.');
         }
       })
       .catch((err: any) => {
@@ -389,8 +451,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
   const rawSheetRows = useMemo(() => {
     if (!workbook || !activeSheetName) return [];
     const sheet = workbook.Sheets[activeSheetName];
-    if (!sheet) return [];
-    return XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' }) as any[][];
+    return Array.isArray(sheet) ? (sheet as any[][]) : [];
   }, [workbook, activeSheetName]);
 
   // Maximum columns across rows
