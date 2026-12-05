@@ -1,5 +1,6 @@
 import os
 import re
+import html
 import time
 import asyncio
 import threading
@@ -1045,16 +1046,18 @@ def get_extracted_image(file_name: str):
         )
     
     # 2. Nếu tệp chưa trích xuất hoặc đang chờ biên tập, trả về SVG Placeholder học thuật chuyên nghiệp
-    clean_stem = Path(unquoted).stem.replace('_', ' ').replace('-', ' ')
+    raw_stem = re.sub(r"[\x00-\x1f\x7f<>\"'&]", " ", Path(unquoted).stem.replace("_", " ").replace("-", " "))
+    clean_stem = re.sub(r"\s+", " ", raw_stem).strip()
     if len(clean_stem) > 50:
         clean_stem = clean_stem[:47] + "..."
+    safe_stem = html.escape(clean_stem, quote=True)
     
     svg_content = f"""<svg xmlns="http://www.w3.org/2000/svg" width="560" height="170" viewBox="0 0 560 170" fill="none">
   <rect width="560" height="170" rx="10" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" stroke-dasharray="6 4"/>
   <rect x="250" y="24" width="60" height="46" rx="8" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
   <circle cx="266" cy="40" r="5" fill="#64748B"/>
   <path d="M256 60l14-14 12 12 10-10 12 12" stroke="#64748B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-  <text x="280" y="104" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#1E293B">Sơ đồ minh họa đính kèm: {clean_stem}</text>
+  <text x="280" y="104" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#1E293B">Sơ đồ minh họa đính kèm: {safe_stem}</text>
   <text x="280" y="128" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" fill="#64748B">(Hình ảnh giáo trình — Bấm vào câu hỏi để vẽ trong Studio hoặc tải ảnh mới lên)</text>
 </svg>"""
     return Response(
@@ -1062,6 +1065,8 @@ def get_extracted_image(file_name: str):
         media_type="image/svg+xml",
         headers={
             "Content-Type": "image/svg+xml; charset=utf-8",
+            "Content-Security-Policy": "sandbox",
+            "X-Content-Type-Options": "nosniff",
             "Access-Control-Allow-Origin": "*",
             "Cache-Control": "no-cache"
         }
@@ -1074,8 +1079,12 @@ async def upload_question_image(file: UploadFile = File(...)):
     if not file.filename:
         raise HTTPException(status_code=400, detail="Tên file ảnh không hợp lệ")
     
-    clean_name = f"qimg_{int(time.time()*1000)}_{file.filename.replace(' ', '_')}"
-    target_path = QUESTION_ATTACHMENTS_DIR / clean_name
+    safe_basename = re.sub(r"[^a-zA-Z0-9._-]", "_", Path(file.filename).name) or "upload.png"
+    clean_name = f"qimg_{int(time.time()*1000)}_{safe_basename}"
+    base_dir = QUESTION_ATTACHMENTS_DIR.resolve()
+    target_path = (base_dir / clean_name).resolve()
+    if target_path.parent != base_dir:
+        raise HTTPException(status_code=400, detail="Đường dẫn file ảnh không hợp lệ")
     content = await file.read()
     target_path.write_bytes(content)
     

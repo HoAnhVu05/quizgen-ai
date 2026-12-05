@@ -478,12 +478,16 @@ def clear_document_cache(document_id: str):
 
 
 @app.get("/benchmark/retrieval")
-def benchmark_retrieval(query: str = "quy luật cung cầu và tính co giãn", chapters_count: int = 3):
+def benchmark_retrieval(
+    query: str = "quy luật cung cầu và tính co giãn",
+    chapters_count: int = Query(default=3, ge=1, le=20),
+):
     """
     Đo đạc và đánh giá thời gian phản hồi truy xuất vector:
     Kiểm thử truy vấn top-k đa chương đồng thời kết hợp Hybrid Search và kiểm tra SLA < 200ms
     """
-    mock_chapters = [f"Chương {i}: Chuyên đề {i}" for i in range(1, chapters_count + 1)]
+    safe_count = max(1, min(int(chapters_count), 20))
+    mock_chapters = [f"Chương {i}: Chuyên đề {i}" for i in range(1, safe_count + 1)]
     start = time.perf_counter()
     results = vector_store.query_context(
         query_text=query,

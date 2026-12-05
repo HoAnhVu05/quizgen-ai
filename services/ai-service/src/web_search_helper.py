@@ -10,7 +10,7 @@ import html
 import re
 from typing import Any, Dict, List
 import urllib.parse
-import xml.etree.ElementTree as ET
+from defusedxml import ElementTree as ET
 import httpx
 
 

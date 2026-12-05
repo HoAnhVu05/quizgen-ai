@@ -945,7 +945,7 @@ def _fetch_google_json(req_url: str, headers: Optional[dict] = None) -> Optional
         req_headers.update(headers)
     req = urllib.request.Request(req_url, headers=req_headers)
     
-    # 1. Thử xác thực SSL mặc định hoặc qua certifi
+    # 1. Luôn bật xác thực chứng chỉ SSL & hostname chuẩn (qua OS trust store hoặc certifi)
     try:
         ctx = ssl.create_default_context()
         try:
@@ -960,15 +960,7 @@ def _fetch_google_json(req_url: str, headers: Optional[dict] = None) -> Optional
         return None
     except Exception as exc:
         logger.warning(f"Google API SSL/Network error for {req_url}: {exc}")
-        is_ssl_err = isinstance(exc, ssl.SSLError) or "SSL" in str(exc).upper() or "CERTIFICATE" in str(exc).upper()
-        if not is_ssl_err:
-            return None
-        try:
-            unverified_ctx = ssl._create_unverified_context()
-            with urllib.request.urlopen(req, context=unverified_ctx, timeout=3.5) as resp:
-                return json.loads(resp.read().decode("utf-8"))
-        except Exception:
-            return None
+        return None
 
 
 @app.post("/google")

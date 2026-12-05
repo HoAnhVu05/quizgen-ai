@@ -1647,28 +1647,57 @@ const AppContent: React.FC = () => {
     handleShowToast('info', 'Đã đăng xuất', 'Bạn đã đăng xuất an toàn khỏi hệ thống QuizGen AI.');
   };
 
+  const sanitizeProfileText = (val: unknown, maxLen = 160): string =>
+    typeof val === 'string'
+      ? val.replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, maxLen)
+      : '';
+
+  const sanitizeAvatarUri = (val: unknown): string => {
+    if (typeof val !== 'string') return '';
+    const trimmed = val.trim();
+    if (!trimmed) return '';
+    if (
+      /^https?:\/\//i.test(trimmed) ||
+      trimmed.startsWith('/') ||
+      /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[a-z0-9+/=]+$/i.test(trimmed)
+    ) {
+      return trimmed;
+    }
+    return '';
+  };
+
   const handleUpdateUserProfile = async (updates: Partial<UserProfile>) => {
     if (!currentUser) return;
-    const nextDept = (updates.department || currentUser.department || '').trim();
-    const nextFaculty = (updates.faculty || currentUser.faculty || '').trim();
-    const nextUniv = (updates.university || currentUser.university || '').trim();
-    const nextAvatar = updates.avatarUrl !== undefined ? updates.avatarUrl : (currentUser.avatarUrl || '');
-    const isAvatarChanged = updates.avatarUrl !== undefined && updates.avatarUrl !== currentUser.avatarUrl;
+    const nextDept = sanitizeProfileText(updates.department !== undefined ? updates.department : currentUser.department);
+    const nextFaculty = sanitizeProfileText(updates.faculty !== undefined ? updates.faculty : currentUser.faculty);
+    const nextUniv = sanitizeProfileText(updates.university !== undefined ? updates.university : currentUser.university);
+    const nextAvatar =
+      updates.avatarUrl !== undefined
+        ? sanitizeAvatarUri(updates.avatarUrl)
+        : sanitizeAvatarUri(currentUser.avatarUrl);
+    const isAvatarChanged = updates.avatarUrl !== undefined && nextAvatar !== (currentUser.avatarUrl || '');
 
     const updatedUser: UserProfile = {
       ...currentUser,
-      ...updates,
-      fullName: (updates.fullName || currentUser.fullName || '').trim(),
-      academicTitle: (updates.academicTitle !== undefined ? updates.academicTitle : currentUser.academicTitle || '').trim(),
+      fullName: sanitizeProfileText(updates.fullName !== undefined ? updates.fullName : currentUser.fullName, 120) || currentUser.fullName,
+      academicTitle: sanitizeProfileText(updates.academicTitle !== undefined ? updates.academicTitle : currentUser.academicTitle, 60),
+      staffId: updates.staffId !== undefined ? sanitizeProfileText(updates.staffId, 60) : currentUser.staffId,
+      academicPosition: updates.academicPosition !== undefined ? sanitizeProfileText(updates.academicPosition, 120) : currentUser.academicPosition,
       department: nextDept,
       faculty: nextFaculty,
       university: nextUniv,
+      phoneNumber: updates.phoneNumber !== undefined ? sanitizeProfileText(updates.phoneNumber, 32) : currentUser.phoneNumber,
+      officeRoom: updates.officeRoom !== undefined ? sanitizeProfileText(updates.officeRoom, 80) : currentUser.officeRoom,
+      primarySubjects: updates.primarySubjects !== undefined ? sanitizeProfileText(updates.primarySubjects, 240) : currentUser.primarySubjects,
+      researchInterests: updates.researchInterests !== undefined ? sanitizeProfileText(updates.researchInterests, 300) : currentUser.researchInterests,
+      bio: updates.bio !== undefined ? sanitizeProfileText(updates.bio, 500) : currentUser.bio,
       avatarUrl: nextAvatar,
     };
 
+    const serializedUser = JSON.stringify(updatedUser);
     setCurrentUser(updatedUser);
-    localStorage.setItem('quizgen_user', JSON.stringify(updatedUser));
-    sessionStorage.setItem('quizgen_user', JSON.stringify(updatedUser));
+    localStorage.setItem('quizgen_user', serializedUser);
+    sessionStorage.setItem('quizgen_user', serializedUser);
 
     if (updatedUser.email) {
       if (nextAvatar) {
@@ -1676,16 +1705,21 @@ const AppContent: React.FC = () => {
       }
 
       try {
-        const profiles = JSON.parse(localStorage.getItem('quizgen_google_profiles') || '{}');
-        profiles[updatedUser.email.toLowerCase()] = {
-          fullName: updatedUser.fullName,
-          academicTitle: updatedUser.academicTitle || '',
-          department: nextDept,
-          faculty: nextFaculty,
-          university: nextUniv,
-          avatarUrl: nextAvatar,
-        };
-        localStorage.setItem('quizgen_google_profiles', JSON.stringify(profiles));
+        const rawProfiles = localStorage.getItem('quizgen_google_profiles') || '{}';
+        const parsedProfiles = JSON.parse(rawProfiles);
+        const profiles = parsedProfiles && typeof parsedProfiles === 'object' && !Array.isArray(parsedProfiles) ? parsedProfiles : {};
+        const emailKey = sanitizeProfileText(updatedUser.email.toLowerCase(), 160);
+        if (emailKey) {
+          profiles[emailKey] = {
+            fullName: updatedUser.fullName,
+            academicTitle: updatedUser.academicTitle || '',
+            department: nextDept,
+            faculty: nextFaculty,
+            university: nextUniv,
+            avatarUrl: nextAvatar,
+          };
+          localStorage.setItem('quizgen_google_profiles', JSON.stringify(profiles));
+        }
       } catch {}
 
       try {

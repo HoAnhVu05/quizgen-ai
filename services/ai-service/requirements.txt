@@ -13,3 +13,4 @@ python-dotenv>=1.0.0
 json-repair>=0.25.0
 sympy>=1.12
 certifi>=2024.0.0
+defusedxml>=0.7.1

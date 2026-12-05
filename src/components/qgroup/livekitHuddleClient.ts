@@ -6,11 +6,15 @@ import {
   Room,
   RoomEvent,
   Track,
-  AudioPresets,
   type RemoteParticipant,
   type RemoteTrack,
   type RemoteTrackPublication,
 } from 'livekit-client';
+import {
+  attachCompressedRemoteStream,
+  primeHuddleAudioOutput,
+  type CompressedStreamController,
+} from './huddleAudioEngine';
 
 export interface LiveKitPeerSnapshot {
   peerId: string;
@@ -70,7 +74,7 @@ export async function connectLiveKitHuddle(options: {
       autoGainControl: true,
     },
     publishDefaults: {
-      audioPreset: AudioPresets.speech,
+      audioPreset: { maxBitrate: 48_000 },
       dtx: true,
       red: true,
     },
@@ -79,6 +83,7 @@ export async function connectLiveKitHuddle(options: {
   const activeSpeakerIds = new Set<string>();
   const speakerLevels = new Map<string, number>();
   const attachedElements = new Set<HTMLMediaElement>();
+  const compressedStreams = new Map<string, CompressedStreamController>();
 
   const emitPeers = () => {
     const list: LiveKitPeerSnapshot[] = Array.from(room.remoteParticipants.values()).map((p) => {
@@ -130,25 +135,41 @@ export async function connectLiveKitHuddle(options: {
 
   room.on(
     RoomEvent.TrackSubscribed,
-    (track: RemoteTrack, _pub: RemoteTrackPublication, _participant: RemoteParticipant) => {
+    (track: RemoteTrack, pub: RemoteTrackPublication, participant: RemoteParticipant) => {
       if (track.kind !== Track.Kind.Audio) return;
+      const trackKey = pub.trackSid || `${participant.identity}_${attachedElements.size}`;
+      compressedStreams.get(trackKey)?.cleanup();
+
       const el = track.attach();
       el.setAttribute('playsinline', 'true');
-      el.volume = 1;
+      (el as HTMLAudioElement & { playsInline?: boolean }).playsInline = true;
       attachedElements.add(el);
       const container = getAudioContainer();
       if (container) {
         container.appendChild(el);
       }
-      el.play().catch(() => {
-        onAudioBlockedChange(true);
-      });
+
+      if (track.mediaStreamTrack) {
+        const remoteStream = new MediaStream([track.mediaStreamTrack]);
+        const ctrl = attachCompressedRemoteStream(remoteStream, el, () => {
+          onAudioBlockedChange(true);
+        });
+        compressedStreams.set(trackKey, ctrl);
+      } else {
+        el.volume = 1;
+        el.play().catch(() => {
+          onAudioBlockedChange(true);
+        });
+      }
       emitPeers();
     }
   );
 
-  room.on(RoomEvent.TrackUnsubscribed, (track: RemoteTrack) => {
+  room.on(RoomEvent.TrackUnsubscribed, (track: RemoteTrack, pub: RemoteTrackPublication, participant: RemoteParticipant) => {
     if (track.kind !== Track.Kind.Audio) return;
+    const trackKey = pub.trackSid || participant.identity;
+    compressedStreams.get(trackKey)?.cleanup();
+    compressedStreams.delete(trackKey);
     track.detach().forEach((el) => {
       attachedElements.delete(el);
       el.remove();
@@ -161,6 +182,8 @@ export async function connectLiveKitHuddle(options: {
   });
 
   room.on(RoomEvent.Disconnected, (reason) => {
+    compressedStreams.forEach((ctrl) => ctrl.cleanup());
+    compressedStreams.clear();
     attachedElements.forEach((el) => el.remove());
     attachedElements.clear();
     onDisconnected?.(reason ? String(reason) : undefined);
@@ -185,12 +208,11 @@ export async function connectLiveKitHuddle(options: {
   return {
     room,
     startAudio: async () => {
+      primeHuddleAudioOutput();
       try {
         await room.startAudio();
       } catch {}
-      attachedElements.forEach((el) => {
-        el.play().catch(() => {});
-      });
+      await Promise.all(Array.from(compressedStreams.values()).map((ctrl) => ctrl.syncOutputMode()));
       const ok = room.canPlaybackAudio;
       onAudioBlockedChange(!ok);
       return ok;
@@ -206,6 +228,8 @@ export async function connectLiveKitHuddle(options: {
       }
     },
     disconnect: async () => {
+      compressedStreams.forEach((ctrl) => ctrl.cleanup());
+      compressedStreams.clear();
       attachedElements.forEach((el) => el.remove());
       attachedElements.clear();
       await room.disconnect(true);

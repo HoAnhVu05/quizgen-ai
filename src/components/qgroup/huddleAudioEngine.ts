@@ -19,7 +19,7 @@ const SILENT_WAV_DATA_URI =
   'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
 
 let sharedUnlockedAudioCtx: AudioContext | null = null;
-const contextCompressors = new WeakMap<AudioContext, DynamicsCompressorNode>();
+const contextCompressors = new WeakMap<AudioContext, AudioNode>();
 
 export function getSharedHuddleAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -63,18 +63,123 @@ function getOrCreateCompressor(ctx: AudioContext): AudioNode {
   const existing = contextCompressors.get(ctx);
   if (existing) return existing;
   try {
+    // Voice mastering chain: 85Hz highpass -> +5.6dB pre-gain -> 4.5:1 compressor -> +2.6dB makeup -> brickwall limiter
+    const highpass = ctx.createBiquadFilter();
+    highpass.type = 'highpass';
+    highpass.frequency.setValueAtTime(85, ctx.currentTime);
+    highpass.Q.setValueAtTime(0.7, ctx.currentTime);
+
+    const preGain = ctx.createGain();
+    preGain.gain.setValueAtTime(1.9, ctx.currentTime);
+
     const comp = ctx.createDynamicsCompressor();
-    comp.threshold.setValueAtTime(-18, ctx.currentTime);
-    comp.knee.setValueAtTime(24, ctx.currentTime);
-    comp.ratio.setValueAtTime(3.5, ctx.currentTime);
-    comp.attack.setValueAtTime(0.005, ctx.currentTime);
-    comp.release.setValueAtTime(0.18, ctx.currentTime);
-    comp.connect(ctx.destination);
-    contextCompressors.set(ctx, comp);
-    return comp;
+    comp.threshold.setValueAtTime(-24, ctx.currentTime);
+    comp.knee.setValueAtTime(14, ctx.currentTime);
+    comp.ratio.setValueAtTime(4.5, ctx.currentTime);
+    comp.attack.setValueAtTime(0.004, ctx.currentTime);
+    comp.release.setValueAtTime(0.16, ctx.currentTime);
+
+    const makeupGain = ctx.createGain();
+    makeupGain.gain.setValueAtTime(1.35, ctx.currentTime);
+
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.setValueAtTime(-1.5, ctx.currentTime);
+    limiter.knee.setValueAtTime(2, ctx.currentTime);
+    limiter.ratio.setValueAtTime(20, ctx.currentTime);
+    limiter.attack.setValueAtTime(0.001, ctx.currentTime);
+    limiter.release.setValueAtTime(0.05, ctx.currentTime);
+
+    highpass.connect(preGain);
+    preGain.connect(comp);
+    comp.connect(makeupGain);
+    makeupGain.connect(limiter);
+    limiter.connect(ctx.destination);
+
+    contextCompressors.set(ctx, highpass);
+    return highpass;
   } catch {
     return ctx.destination;
   }
+}
+
+export interface CompressedStreamController {
+  syncOutputMode: () => Promise<boolean>;
+  cleanup: () => void;
+}
+
+/**
+ * Route remote WebRTC MediaStream through shared Huddle voice compressor + makeup gain
+ * while keeping the underlying HTMLMediaElement muted (required by Chromium to pump RTP audio).
+ * Falls back cleanly to unmuted HTMLAudioElement if Web Audio is blocked by autoplay policy.
+ */
+export function attachCompressedRemoteStream(
+  stream: MediaStream,
+  audioEl: HTMLMediaElement,
+  onPlaybackBlocked?: () => void
+): CompressedStreamController {
+  let sourceNode: MediaStreamAudioSourceNode | null = null;
+  let cleanedUp = false;
+
+  const wireWebAudio = (): boolean => {
+    if (cleanedUp) return false;
+    const ctx = getSharedHuddleAudioContext();
+    if (!ctx || ctx.state !== 'running') return false;
+    try {
+      if (!sourceNode) {
+        sourceNode = ctx.createMediaStreamSource(stream);
+        sourceNode.connect(getOrCreateCompressor(ctx));
+      }
+      audioEl.muted = true;
+      audioEl.volume = 0;
+      void audioEl.play().catch(() => {});
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const syncOutputMode = async (): Promise<boolean> => {
+    if (cleanedUp) return false;
+    const ctx = getSharedHuddleAudioContext();
+    if (ctx && ctx.state === 'suspended') {
+      try {
+        await Promise.race([
+          ctx.resume(),
+          new Promise<void>((resolve) => window.setTimeout(resolve, 160)),
+        ]);
+      } catch {}
+    }
+
+    if (wireWebAudio()) {
+      return true;
+    }
+
+    // Autoplay fallback: play directly via HTMLAudioElement when Web Audio isn't unlocked yet
+    try {
+      audioEl.muted = false;
+      audioEl.volume = 1;
+      await audioEl.play();
+      return true;
+    } catch {
+      onPlaybackBlocked?.();
+      return false;
+    }
+  };
+
+  void syncOutputMode();
+
+  return {
+    syncOutputMode,
+    cleanup: () => {
+      cleanedUp = true;
+      if (sourceNode) {
+        try {
+          sourceNode.disconnect();
+        } catch {}
+        sourceNode = null;
+      }
+    },
+  };
 }
 
 /** Tune Opus fmtp parameters on SDP for clean mono speech, FEC packet-loss recovery, and DTX. */
@@ -109,6 +214,7 @@ interface PeerEntry {
   pc: RTCPeerConnection;
   pendingCandidates: RTCIceCandidateInit[];
   audioEl: HTMLAudioElement;
+  streamCtrl: CompressedStreamController | null;
   lastRxBytes: number;
   rxConfirmed: boolean;
   playbackBlocked: boolean;
@@ -157,6 +263,8 @@ export function createHuddlePeerMesh(options: {
         onRxFlowingChange(peerId, false);
       }
       try {
+        entry.streamCtrl?.cleanup();
+        entry.streamCtrl = null;
         entry.audioEl.pause();
         entry.audioEl.srcObject = null;
         entry.audioEl.remove();
@@ -169,21 +277,20 @@ export function createHuddlePeerMesh(options: {
   };
 
   const tryPlayEntry = async (peerId: string, entry: PeerEntry): Promise<boolean> => {
-    try {
-      entry.audioEl.muted = false;
-      entry.audioEl.volume = 1;
-      await entry.audioEl.play();
+    const ok = entry.streamCtrl
+      ? await entry.streamCtrl.syncOutputMode()
+      : await entry.audioEl.play().then(() => true).catch(() => false);
+    if (ok) {
       entry.playbackBlocked = false;
       return true;
-    } catch {
-      entry.playbackBlocked = true;
-      onPlaybackBlocked();
-      if (entry.rxConfirmed) {
-        entry.rxConfirmed = false;
-        onRxFlowingChange(peerId, false);
-      }
-      return false;
     }
+    entry.playbackBlocked = true;
+    onPlaybackBlocked();
+    if (entry.rxConfirmed) {
+      entry.rxConfirmed = false;
+      onRxFlowingChange(peerId, false);
+    }
+    return false;
   };
 
   const createEntry = (peerId: string, ws: WebSocket | null): PeerEntry => {
@@ -207,6 +314,7 @@ export function createHuddlePeerMesh(options: {
       pc,
       pendingCandidates: [],
       audioEl,
+      streamCtrl: null,
       lastRxBytes: 0,
       rxConfirmed: false,
       playbackBlocked: false,
@@ -223,7 +331,12 @@ export function createHuddlePeerMesh(options: {
 
     pc.ontrack = (ev) => {
       const remoteStream = ev.streams?.[0] || new MediaStream([ev.track]);
+      entry.streamCtrl?.cleanup();
       audioEl.srcObject = remoteStream;
+      entry.streamCtrl = attachCompressedRemoteStream(remoteStream, audioEl, () => {
+        entry.playbackBlocked = true;
+        onPlaybackBlocked();
+      });
       void tryPlayEntry(peerId, entry);
     };
 
