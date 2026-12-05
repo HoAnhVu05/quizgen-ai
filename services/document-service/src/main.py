@@ -1301,7 +1301,10 @@ async def delete_document(
             headers["X-User-Id"] = current_uid
 
         async with httpx.AsyncClient(timeout=RAG_HTTP_TIMEOUT_SECONDS) as client:
-            res = await client.delete(f"{RAG_SERVICE_URL}/documents/{document_id}", headers=headers)
+            safe_doc_id = str(doc.id or "").strip()
+            if not re.fullmatch(r"[A-Za-z0-9._-]+", safe_doc_id) or ".." in safe_doc_id:
+                raise ValueError("Invalid document identifier")
+            res = await client.delete(f"{RAG_SERVICE_URL}/documents/{safe_doc_id}", headers=headers)
             if res.status_code == 200:
                 payload = res.json()
                 deleted_vectors = payload.get("deletedCount", payload.get("deleted_chunks_count", 0))

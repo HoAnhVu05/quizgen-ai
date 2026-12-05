@@ -1,4 +1,5 @@
 import os
+import re
 import time
 import uuid
 import sqlite3
@@ -375,12 +376,20 @@ async def get_live_pipelines_endpoint():
     }
 
 
+def _validate_pipeline_doc_id(document_id: str) -> str:
+    clean_id = (document_id or "").strip()
+    if not clean_id or not re.fullmatch(r"[A-Za-z0-9._-]+", clean_id) or ".." in clean_id:
+        raise HTTPException(status_code=400, detail="Mã tài liệu không hợp lệ.")
+    return clean_id
+
+
 @router.post("/pipelines/{document_id}/retry", dependencies=[Depends(get_current_admin)])
 async def retry_pipeline_endpoint(document_id: str):
     """Admin kích hoạt chạy lại tác vụ bị lỗi hoặc bị gián đoạn"""
+    safe_id = _validate_pipeline_doc_id(document_id)
     async with httpx.AsyncClient(timeout=10.0) as client:
         try:
-            res = await client.post(f"{resolve_service_base_url(8002)}/documents/{document_id}/retry")
+            res = await client.post(f"{resolve_service_base_url(8002)}/documents/{safe_id}/retry")
             return res.json()
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Không thể kết nối Document Service: {str(e)}")
@@ -389,9 +398,10 @@ async def retry_pipeline_endpoint(document_id: str):
 @router.post("/pipelines/{document_id}/cancel", dependencies=[Depends(get_current_admin)])
 async def cancel_pipeline_endpoint(document_id: str):
     """Admin hủy tác vụ đang chạy để giải phóng tài nguyên CPU/RAM"""
+    safe_id = _validate_pipeline_doc_id(document_id)
     async with httpx.AsyncClient(timeout=10.0) as client:
         try:
-            res = await client.post(f"{resolve_service_base_url(8002)}/documents/{document_id}/cancel")
+            res = await client.post(f"{resolve_service_base_url(8002)}/documents/{safe_id}/cancel")
             return res.json()
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Không thể kết nối Document Service: {str(e)}")

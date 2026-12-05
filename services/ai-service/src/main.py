@@ -1099,14 +1099,23 @@ def reset_copilot_memory(
     return {"success": True}
 
 
+def _resolve_safe_chat_file(base_dir: str, filename: str, not_found_detail: str) -> tuple[str, str]:
+    """Validate and resolve filename strictly inside base_dir to prevent path traversal."""
+    safe_name = os.path.basename(filename or "")
+    if not safe_name or not re.fullmatch(r"[A-Za-z0-9._-]+", safe_name) or ".." in safe_name:
+        raise HTTPException(status_code=400, detail="Tên tệp không hợp lệ.")
+    real_base = os.path.realpath(base_dir)
+    real_target = os.path.realpath(os.path.join(real_base, safe_name))
+    if os.path.commonpath([real_base, real_target]) != real_base or not os.path.isfile(real_target):
+        raise HTTPException(status_code=404, detail=not_found_detail)
+    return safe_name, real_target
+
+
 @app.get("/chat/uploads/{filename}")
 @app.get("/ai/chat/uploads/{filename}")
 def serve_copilot_chat_upload(filename: str):
     """Fix #3: Phục vụ ảnh/tệp đính kèm chat bền vững qua URL."""
-    safe_name = os.path.basename(filename)
-    file_path = os.path.join(CHAT_UPLOADS_DIR, safe_name)
-    if not os.path.isfile(file_path):
-        raise HTTPException(status_code=404, detail="Tệp đính kèm không tồn tại.")
+    _, file_path = _resolve_safe_chat_file(CHAT_UPLOADS_DIR, filename, "Tệp đính kèm không tồn tại.")
     return FileResponse(file_path)
 
 
@@ -1114,10 +1123,7 @@ def serve_copilot_chat_upload(filename: str):
 @app.get("/ai/chat/exports/{filename}")
 def serve_copilot_chat_export(filename: str):
     """Fix #5: Tải xuống file đề thi (.docx, .pdf, .zip) do Quanta tạo với đúng Content-Type."""
-    safe_name = os.path.basename(filename)
-    file_path = os.path.join(CHAT_EXPORTS_DIR, safe_name)
-    if not os.path.isfile(file_path):
-        raise HTTPException(status_code=404, detail="File xuất đề thi không tồn tại.")
+    safe_name, file_path = _resolve_safe_chat_file(CHAT_EXPORTS_DIR, filename, "File xuất đề thi không tồn tại.")
     ext = os.path.splitext(safe_name)[1].lower()
     if ext == ".pdf":
         mime = "application/pdf"

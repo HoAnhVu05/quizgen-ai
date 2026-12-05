@@ -232,7 +232,7 @@ const appendSecurityAuditLog = (
   try {
     const existing = JSON.parse(localStorage.getItem('quizgen_security_audit_logs') || '[]');
     existing.unshift({
-      id: `audit-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      id: `audit-${Date.now()}-${window.crypto.randomUUID().slice(0, 8)}`,
       timestamp: new Date().toLocaleString('vi-VN'),
       actorEmail,
       action,
@@ -1145,7 +1145,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
       return;
     }
 
-    const csrfState = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    const bytes = new Uint8Array(16);
+    window.crypto.getRandomValues(bytes);
+    const csrfState = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
     sessionStorage.setItem('quizgen_google_oauth_state', csrfState);
     sessionStorage.setItem('quizgen_google_oauth_role', selectedRole);
 
