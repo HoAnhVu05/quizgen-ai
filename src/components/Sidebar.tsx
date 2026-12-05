@@ -47,6 +47,7 @@ import {
 } from 'lucide-react';
 import { ScreenId, UserProfile, UserRole, UserSubscriptionInfo } from '../types';
 import { apiClient, API_BASE } from '../services/apiClient';
+import { normalizeAllowlistedAscii } from '../utils/safeStorageValue';
 import { UserAvatar } from './common/UserAvatar';
 import {
   fetchPublicSystemConfig,
@@ -306,10 +307,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const loadBillingData = async (uid: string, email?: string | null) => {
     setLoadingBilling(true);
     try {
-      const emailQuery = email ? `&email=${encodeURIComponent(email.trim())}` : '';
+      const safeUid = normalizeAllowlistedAscii(uid, 128);
+      const safeBillingEmail = normalizeAllowlistedAscii(email || '', 160);
+      const subUrl = new URL(`${API_BASE}/payment/subscription/my`, window.location.origin);
+      subUrl.searchParams.set('user_id', safeUid);
+      if (safeBillingEmail) subUrl.searchParams.set('email', safeBillingEmail);
+      const histUrl = new URL(`${API_BASE}/payment/orders/history`, window.location.origin);
+      histUrl.searchParams.set('user_id', safeUid);
+      if (safeBillingEmail) histUrl.searchParams.set('email', safeBillingEmail);
       const [subRes, ordRes] = await Promise.all([
-        apiClient.fetch(`${API_BASE}/payment/subscription/my?user_id=${encodeURIComponent(uid)}${emailQuery}`).catch(() => null),
-        apiClient.fetch(`${API_BASE}/payment/orders/history?user_id=${encodeURIComponent(uid)}${emailQuery}`).catch(() => null),
+        apiClient.fetch(subUrl.toString()).catch(() => null),
+        apiClient.fetch(histUrl.toString()).catch(() => null),
       ]);
       if (subRes && subRes.ok) {
         const subData = await subRes.json();
