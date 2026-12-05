@@ -487,7 +487,7 @@ def startup_db():
                     change_summary="Phê duyệt câu hỏi trắc nghiệm kiểm định đạt chuẩn",
                     field_changes={"status": {"old": "pending", "new": "approved"}},
                     edit_reason="Câu hỏi chuẩn xác theo quy luật Cung - Cầu trong giáo trình",
-                    ip_address="192.168.1.10",
+                    ip_address=None,
                     user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
                     performed_at=datetime.now(timezone.utc).replace(tzinfo=None)
                 ),
@@ -501,7 +501,7 @@ def startup_db():
                     change_summary="Chuẩn hóa câu hỏi: Thêm điều kiện ceteris paribus (các yếu tố khác không đổi)",
                     field_changes={"question_text": {"old": "Theo quy luật cầu, điều gì xảy ra?", "new": "Theo quy luật cầu, trong điều kiện các yếu tố khác không đổi, phát biểu nào sau đây là chính xác?"}},
                     edit_reason="Đảm bảo tính chặt chẽ về mặt khoa học kinh tế học",
-                    ip_address="192.168.1.10",
+                    ip_address=None,
                     user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
                     performed_at=datetime.now(timezone.utc).replace(tzinfo=None)
                 ),
@@ -515,7 +515,7 @@ def startup_db():
                     change_summary="Nâng mức độ Bloom lên Thông hiểu và hiệu chỉnh đáp án đúng C",
                     field_changes={"bloom_level": {"old": "Nhận biết", "new": "Thông hiểu"}, "correct_answer_id": {"old": "opt-a", "new": "opt-c"}},
                     edit_reason="Yêu cầu suy luận về tác động chéo của hàng hóa thay thế",
-                    ip_address="192.168.1.25",
+                    ip_address=None,
                     user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
                     performed_at=datetime.now(timezone.utc).replace(tzinfo=None)
                 )
