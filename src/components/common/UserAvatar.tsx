@@ -46,16 +46,17 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
   });
   const [imgFailed, setImgFailed] = useState(false);
 
-  // Cập nhật khi props thay đổi
+  // Cập nhật khi props thay đổi (chỉ reset trạng thái lỗi ảnh khi URL thực sự đổi)
   useEffect(() => {
-    if (initialAvatarUrl && initialAvatarUrl.trim()) {
-      setResolvedAvatar(initialAvatarUrl.trim());
+    const nextAvatar =
+      initialAvatarUrl && initialAvatarUrl.trim()
+        ? initialAvatarUrl.trim()
+        : getUserAvatarUrl(email, name);
+    setResolvedAvatar((prev) => {
+      if (prev === nextAvatar) return prev;
       setImgFailed(false);
-    } else {
-      const found = getUserAvatarUrl(email, name);
-      setResolvedAvatar(found);
-      setImgFailed(false);
-    }
+      return nextAvatar;
+    });
   }, [initialAvatarUrl, email, name]);
 
   // Lắng nghe sự kiện đồng bộ avatar toàn hệ thống (CustomEvent 'quizgen:avatar-updated')
@@ -67,20 +68,28 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
       const updatedUrl = customEvt.detail?.avatarUrl;
 
       if (isGlobal) {
+        if (initialAvatarUrl && initialAvatarUrl.trim()) return;
         const found = getUserAvatarUrl(email, name);
         if (found) {
-          setResolvedAvatar(found);
-          setImgFailed(false);
+          setResolvedAvatar((prev) => {
+            if (prev === found) return prev;
+            setImgFailed(false);
+            return found;
+          });
         }
       } else if (email && updatedEmail && email.trim().toLowerCase() === updatedEmail.trim().toLowerCase()) {
-        setResolvedAvatar(updatedUrl || null);
-        setImgFailed(false);
+        if (!updatedUrl) return;
+        setResolvedAvatar((prev) => {
+          if (prev === updatedUrl) return prev;
+          setImgFailed(false);
+          return updatedUrl;
+        });
       }
     };
 
     window.addEventListener('quizgen:avatar-updated', handleAvatarUpdate);
     return () => window.removeEventListener('quizgen:avatar-updated', handleAvatarUpdate);
-  }, [email, name]);
+  }, [initialAvatarUrl, email, name]);
 
   const initials = getInitials(name, email);
   const gradient = getAvatarGradient(email || name);

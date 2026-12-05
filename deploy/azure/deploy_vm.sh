@@ -36,6 +36,40 @@ if [ -n "${GHCR_TOKEN:-}" ] && [ -n "${GHCR_USER:-}" ]; then
   LOGGED_IN_GHCR=1
 fi
 
+notify_telegram() {
+  local text="$1"
+  if [ -z "${TELEGRAM_BOT_TOKEN:-}" ] || [ -z "${TELEGRAM_CHAT_ID:-}" ]; then
+    return 0
+  fi
+  curl -fsS --max-time 12 -X POST \
+    "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+    --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+    --data-urlencode "text=${text}" >/dev/null 2>&1 || true
+}
+
+upload_dump_telegram() {
+  local file_path="$1"
+  local caption="$2"
+  if [ -z "${TELEGRAM_BOT_TOKEN:-}" ] || [ -z "${TELEGRAM_CHAT_ID:-}" ] || [ ! -s "$file_path" ]; then
+    return 0
+  fi
+  local size_bytes
+  size_bytes="$(wc -c < "$file_path" | tr -d '[:space:]')"
+  if [ "${size_bytes:-0}" -le 47185920 ]; then
+    if curl -fsS --max-time 90 -F "chat_id=${TELEGRAM_CHAT_ID}" -F "caption=${caption}" -F "document=@${file_path}" \
+      "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument" >/dev/null 2>&1; then
+      echo "[backup] Uploaded off-site snapshot to Telegram."
+    else
+      echo "[backup] WARNING: Telegram off-site upload failed (local VM backup preserved)." >&2
+    fi
+  else
+    notify_telegram "[QuizGen AI] Snapshot DB (${size_bytes} bytes) vuot gioi han 45MB cua Telegram; chi luu tren Azure VM: ${file_path}"
+  fi
+}
+
+SHORT_TAG="$(printf '%.12s' "$DEPLOY_TAG")"
+DUMP_SIZE="N/A"
+
 PREV_TAG=""
 if [ -f "$STATE_FILE" ]; then
   PREV_TAG="$(tr -d '[:space:]' < "$STATE_FILE")"
@@ -59,17 +93,18 @@ if docker ps -q -f "name=^quizgen-postgres$" | grep -q .; then
     sleep 2
   done
 
-  SHORT_TAG="$(printf '%.12s' "$DEPLOY_TAG")"
   DUMP_FILE="$BACKUP_DIR/pre_deploy_${SHORT_TAG}_$(date +%Y%m%d_%H%M%S).dump"
   TMP_DUMP="${DUMP_FILE}.tmp"
   if docker exec quizgen-postgres sh -c 'pg_dump -U "${POSTGRES_USER:-quizgen}" -Fc "${POSTGRES_DB:-quizgen_db}"' > "$TMP_DUMP" && [ -s "$TMP_DUMP" ]; then
     mv "$TMP_DUMP" "$DUMP_FILE"
     DUMP_SIZE="$(du -h "$DUMP_FILE" | cut -f1)"
     echo "[backup] Pre-deploy PostgreSQL snapshot saved: $DUMP_FILE ($DUMP_SIZE)"
+    upload_dump_telegram "$DUMP_FILE" "[QuizGen AI] Pre-deploy PostgreSQL Backup | Commit: ${SHORT_TAG} | Size: ${DUMP_SIZE}"
     ls -1t "$BACKUP_DIR"/pre_deploy_*.dump 2>/dev/null | tail -n +11 | xargs -r rm -f || true
   else
     rm -f "$TMP_DUMP"
     echo "[backup] ERROR: Pre-deploy pg_dump failed or produced empty file. Aborting deploy." >&2
+    notify_telegram "[QuizGen AI] DEPLOY BI HUY (Commit ${SHORT_TAG}): Pre-deploy pg_dump that bai, he thong giu nguyen container cu."
     exit 1
   fi
 else
@@ -130,6 +165,7 @@ docker compose $COMPOSE_FILES --profile tunnel up -d --no-build --remove-orphans
 if verify_stack_health; then
   printf '%s\n' "$DEPLOY_TAG" > "$STATE_FILE"
   echo "[deploy] Success. Recorded last good image tag: $DEPLOY_TAG"
+  notify_telegram "[QuizGen AI] DEPLOY THANH CONG (Backend Azure VM) | Commit: ${SHORT_TAG} | Backup DB: ${DUMP_SIZE} | https://api-quizgenai.hoanhvu.id.vn/health"
   for img_id in $(docker images --format '{{.Repository}}:{{.Tag}}' "ghcr.io/${IMAGE_OWNER}/quizgen-*" 2>/dev/null || true); do
     img_tag="${img_id##*:}"
     if [ "$img_tag" != "$DEPLOY_TAG" ] && [ "$img_tag" != "$PREV_TAG" ] && [ "$img_tag" != "latest" ] && [ "$img_tag" != "<none>" ]; then
@@ -152,11 +188,14 @@ if [ -n "$PREV_TAG" ] && [ "$PREV_TAG" != "$DEPLOY_TAG" ]; then
   docker compose $COMPOSE_FILES --profile tunnel up -d --no-build --remove-orphans
   if verify_stack_health; then
     echo "[rollback] Rollback to ${PREV_TAG} succeeded — live backend restored." >&2
+    notify_telegram "[QuizGen AI] CANH BAO: Deploy ${SHORT_TAG} loi /health! He thong DA AUTO-ROLLBACK ve phien ban $(printf '%.12s' "$PREV_TAG") va da hoat dong binh thuong."
   else
     echo "[rollback] CRITICAL: Rollback to ${PREV_TAG} also failed health check!" >&2
+    notify_telegram "[QuizGen AI] KHAN CAP: Deploy ${SHORT_TAG} loi VA rollback ve $(printf '%.12s' "$PREV_TAG") cung that bai! Can kiem tra Azure VM ngay."
   fi
 else
   echo "[rollback] No previous GHCR tag recorded in ${STATE_FILE}; manual intervention needed." >&2
+  notify_telegram "[QuizGen AI] DEPLOY LOI (Commit ${SHORT_TAG}) va chua co last_good_image_tag de rollback tu dong. Can kiem tra Azure VM."
 fi
 
 exit 1

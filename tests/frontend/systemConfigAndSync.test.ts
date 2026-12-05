@@ -1,19 +1,36 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import { broadcastSystemConfig, getCachedSystemConfig } from '../../src/utils/systemConfig';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import apiClient from '../../src/services/apiClient';
+import {
+  broadcastSystemConfig,
+  fetchPublicSystemConfig,
+  getCachedSystemConfig,
+} from '../../src/utils/systemConfig';
 import {
   filterCleanQuestions,
   getExamMetaStorageKey,
+  pullWorkspaceFromServer,
+  pushWorkspaceToServer,
   readLocalExamMeta,
   readLocalUpdatedAt,
   writeLocalExamMeta,
   writeLocalUpdatedAt,
 } from '../../src/utils/workspaceSync';
-import { getAvatarGradient, getInitials, saveUserAvatarSync, getUserAvatarUrl } from '../../src/utils/avatarHelper';
+import {
+  getAvatarGradient,
+  getInitials,
+  getUserAvatarUrl,
+  saveUserAvatarSync,
+  syncGlobalAvatarsFromBackend,
+} from '../../src/utils/avatarHelper';
 
 describe('systemConfig, workspaceSync & avatarHelper', () => {
   beforeEach(() => {
     localStorage.clear();
     sessionStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('broadcasts and caches validated operational config values', () => {
@@ -33,8 +50,27 @@ describe('systemConfig, workspaceSync & avatarHelper', () => {
     expect(cached.peak_exam_mode).toBe(true);
   });
 
+  it('fetches public system config from backend and falls back cleanly on error', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          config: { allow_registration: false, max_upload_mb: 100 },
+        }),
+        { status: 200 }
+      )
+    );
+    const loaded = await fetchPublicSystemConfig();
+    expect(loaded.allow_registration).toBe(false);
+    expect(loaded.max_upload_mb).toBe(100);
+
+    vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new Error('offline'));
+    const fallback = await fetchPublicSystemConfig();
+    expect(fallback.max_upload_mb).toBe(100);
+  });
+
   it('reads/writes local exam metadata and workspace timestamps cleanly', () => {
     expect(getExamMetaStorageKey('u1')).toBe('quizgen_active_exam_meta_u1');
+    expect(getExamMetaStorageKey()).toBe('quizgen_active_exam_meta_guest');
     writeLocalUpdatedAt('u1', 123456);
     expect(readLocalUpdatedAt('u1')).toBe(123456);
 
@@ -47,14 +83,89 @@ describe('systemConfig, workspaceSync & avatarHelper', () => {
     ]);
     expect(cleaned).toHaveLength(1);
     expect(cleaned[0].id).toBe('q-real-99');
+    expect(filterCleanQuestions(null as any)).toEqual([]);
   });
 
-  it('computes deterministic avatar gradients, Vietnamese initials, and sync storage', () => {
+  it('pulls and pushes workspace snapshots safely via apiClient', async () => {
+    expect(await pullWorkspaceFromServer('/api/v1', '')).toBeNull();
+    expect(await pushWorkspaceToServer('/api/v1', '', [], null, 0)).toBeNull();
+
+    vi.spyOn(apiClient, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          questions: [{ id: 'q-10', textbookName: 'Real.pdf' }],
+          examMeta: { examTitle: 'Đề 1' },
+          updatedAtMs: 999,
+          source: 'postgres',
+        }),
+        { status: 200 }
+      )
+    );
+    const pulled = await pullWorkspaceFromServer('/api/v1', 'u1');
+    expect(pulled?.questions).toHaveLength(1);
+    expect(pulled?.updatedAtMs).toBe(999);
+    expect(pulled?.source).toBe('postgres');
+
+    vi.spyOn(apiClient, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ updatedAtMs: 1005 }), { status: 200 })
+    );
+    const pushedTs = await pushWorkspaceToServer('/api/v1', 'u1', [], { examTitle: 'A' }, 1000);
+    expect(pushedTs).toBe(1005);
+
+    vi.spyOn(apiClient, 'fetch').mockResolvedValueOnce(new Response(null, { status: 500 }));
+    expect(await pullWorkspaceFromServer('/api/v1', 'u1')).toBeNull();
+
+    vi.spyOn(apiClient, 'fetch').mockRejectedValueOnce(new Error('network'));
+    expect(await pushWorkspaceToServer('/api/v1', 'u1', [], null, 1000)).toBeNull();
+  });
+
+  it('computes deterministic avatar gradients, Vietnamese initials, and multi-source avatar sync', async () => {
+    expect(getAvatarGradient(null)).toBeTruthy();
     expect(getAvatarGradient('vu@uth.edu.vn')).toBe(getAvatarGradient('vu@uth.edu.vn'));
     expect(getInitials('TS. Hồ Anh Vũ')).toBe('AV');
+    expect(getInitials('Admin')).toBe('AD');
     expect(getInitials('', 'minh@uth.edu.vn')).toBe('MI');
+    expect(getInitials('', '')).toBe('QG');
 
+    const evtSpy = vi.spyOn(window, 'dispatchEvent');
     saveUserAvatarSync('vu@uth.edu.vn', 'https://example.com/avatar.png');
     expect(getUserAvatarUrl('vu@uth.edu.vn')).toBe('https://example.com/avatar.png');
+    // Duplicate save should not re-dispatch unnecessary update event
+    const callCountAfterFirst = evtSpy.mock.calls.length;
+    saveUserAvatarSync('vu@uth.edu.vn', 'https://example.com/avatar.png');
+    expect(evtSpy.mock.calls.length).toBe(callCountAfterFirst);
+
+    localStorage.setItem(
+      'quizgen_user',
+      JSON.stringify({ email: 'self@uth.edu.vn', fullName: 'Self User', avatarUrl: 'https://example.com/self.png' })
+    );
+    expect(getUserAvatarUrl('self@uth.edu.vn')).toBe('https://example.com/self.png');
+
+    localStorage.setItem(
+      'quizgen_google_profiles',
+      JSON.stringify({ 'g@uth.edu.vn': { avatarUrl: 'https://example.com/google.png' } })
+    );
+    expect(getUserAvatarUrl('g@uth.edu.vn')).toBe('https://example.com/google.png');
+
+    localStorage.setItem(
+      'quizgen_registered_users',
+      JSON.stringify([{ email: 'reg@uth.edu.vn', fullName: 'Reg User', avatarUrl: 'https://example.com/reg.png' }])
+    );
+    expect(getUserAvatarUrl('reg@uth.edu.vn')).toBe('https://example.com/reg.png');
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          avatars: {
+            'peer1@uth.edu.vn': 'https://example.com/peer1.png',
+            'bad@uth.edu.vn': 'javascript:alert(1)',
+          },
+        }),
+        { status: 200 }
+      )
+    );
+    await syncGlobalAvatarsFromBackend();
+    expect(getUserAvatarUrl('peer1@uth.edu.vn')).toBe('https://example.com/peer1.png');
+    expect(getUserAvatarUrl('bad@uth.edu.vn')).toBeNull();
   });
 });

@@ -652,6 +652,14 @@
       "openTriggerId": "qgroup-header-huddle-btn",
       "openCheckSelector": "[data-testid=\"qgroup-huddle-leave-btn\"]"
     },
+    "qgroup.huddle_mini_bar": {
+      "screen": "qgroup",
+      "parentZone": "qgroup.huddle_call_modal",
+      "label": "Thanh nổi điều khiển cuộc gọi Huddle thu nhỏ xuyên suốt mọi màn hình",
+      "containerSelector": "[data-testid=\"qgroup-huddle-mini-bar\"]",
+      "openTriggerId": "qgroup-huddle-minimize-btn",
+      "openCheckSelector": "[data-testid=\"qgroup-huddle-mini-bar\"]"
+    },
     "qgroup.incoming_huddle_modal": {
       "screen": "qgroup",
       "parentZone": "qgroup.main",
@@ -5261,6 +5269,7 @@
       "zone": "qbank.main",
       "label": "Tab Kho Câu Hỏi & Bộ Lọc",
       "type": "menu_trigger",
+      "isDynamic": true,
       "selector": "[data-testid=\"qbank-header-tab-question_list-btn\"]",
       "file": "src/components/questionbank/ExamStudioHeader.tsx"
     },
@@ -6781,6 +6790,41 @@
       "label": "Nút Rời Huddle kết thúc cuộc gọi thoại",
       "type": "button",
       "selector": "[data-testid=\"qgroup-huddle-leave-btn\"]",
+      "file": "src/components/qgroup/HuddleAndAiModals.tsx"
+    },
+    "qgroup-huddle-minimize-btn": {
+      "zone": "qgroup.huddle_call_modal",
+      "label": "Nút Thu nhỏ cửa sổ cuộc gọi Huddle xuống góc để vừa nghe gọi vừa làm việc",
+      "type": "button",
+      "selector": "[data-testid=\"qgroup-huddle-minimize-btn\"]",
+      "file": "src/components/qgroup/HuddleAndAiModals.tsx"
+    },
+    "qgroup-huddle-mini-mute-btn": {
+      "zone": "qgroup.huddle_mini_bar",
+      "label": "Nút Bật / Tắt micro trên thanh điều khiển cuộc gọi Huddle thu nhỏ",
+      "type": "button",
+      "selector": "[data-testid=\"qgroup-huddle-mini-mute-btn\"]",
+      "file": "src/components/qgroup/HuddleAndAiModals.tsx"
+    },
+    "qgroup-huddle-mini-expand-btn": {
+      "zone": "qgroup.huddle_mini_bar",
+      "label": "Nút Mở rộng lại cửa sổ đàm thoại Huddle từ thanh thu nhỏ",
+      "type": "button",
+      "selector": "[data-testid=\"qgroup-huddle-mini-expand-btn\"]",
+      "file": "src/components/qgroup/HuddleAndAiModals.tsx"
+    },
+    "qgroup-huddle-mini-leave-btn": {
+      "zone": "qgroup.huddle_mini_bar",
+      "label": "Nút Rời Huddle trên thanh thu nhỏ để ngắt cuộc gọi",
+      "type": "button",
+      "selector": "[data-testid=\"qgroup-huddle-mini-leave-btn\"]",
+      "file": "src/components/qgroup/HuddleAndAiModals.tsx"
+    },
+    "qgroup-huddle-mini-unlock-audio-btn": {
+      "zone": "qgroup.huddle_mini_bar",
+      "label": "Nút mở khóa âm thanh loa trên thanh Huddle thu nhỏ khi trình duyệt chặn",
+      "type": "button",
+      "selector": "[data-testid=\"qgroup-huddle-mini-unlock-audio-btn\"]",
       "file": "src/components/qgroup/HuddleAndAiModals.tsx"
     },
     "qgroup-incoming-huddle-decline-btn": {

@@ -51,18 +51,36 @@ describe('safeStorageValue', () => {
     expect(sanitizeStorageProfile(['invalid'])).toBeNull();
   });
 
-  it('serializes nested maps and objects cleanly to JSON', () => {
+  it('serializes nested maps, string arrays, and objects cleanly to JSON', () => {
     const jsonStr = serializeSafeStorageObject({
       'user@uth.edu.vn': {
         fullName: 'Hồ Anh Vũ',
         university: 'UTH',
       },
+      tags: ['Toán', '<script>x</script>'],
       count: 2,
       valid: true,
     });
     const parsed = JSON.parse(jsonStr);
     expect(parsed['user@uth.edu.vn'].fullName).toBe('Hồ Anh Vũ');
+    expect(parsed.tags).toEqual(['Toán', 'scriptx/script']);
     expect(parsed.count).toBe(2);
     expect(parsed.valid).toBe(true);
+  });
+
+  it('preserves base64 avatar data URIs larger than 64KB without truncating', () => {
+    const largeBase64 = `data:image/jpeg;base64,${'A'.repeat(90000)}`;
+    const jsonStr = serializeSafeStorageObject({
+      'peer@uth.edu.vn': largeBase64,
+    });
+    const parsed = JSON.parse(jsonStr);
+    expect(parsed['peer@uth.edu.vn'].length).toBe(largeBase64.length);
+
+    const profile = sanitizeStorageProfile<{ avatarUrl: string }>({
+      id: 'u1',
+      email: 'peer@uth.edu.vn',
+      avatarUrl: largeBase64,
+    });
+    expect(profile?.avatarUrl.length).toBe(largeBase64.length);
   });
 });

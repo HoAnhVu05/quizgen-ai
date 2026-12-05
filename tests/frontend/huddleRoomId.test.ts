@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getCanonicalHuddleRoomId, sanitizeHuddleId } from '../../src/utils/huddleRoomId';
+import { parsePeerIdentity } from '../../src/components/qgroup/livekitHuddleClient';
 
 describe('huddleRoomId', () => {
   it('sanitizes arbitrary identifiers into lowercase alphanumeric/underscore slugs', () => {
@@ -27,5 +28,15 @@ describe('huddleRoomId', () => {
       id: 'qg-101',
     });
     expect(groupRoom).toContain('qg_101');
+  });
+
+  it('extracts email cleanly from LiveKit peer identities even with underscores before @', () => {
+    const withSuffix = parsePeerIdentity({ identity: 'ho_anh_vu@uth.edu.vn_x9k2p1', name: 'Hồ Anh Vũ' });
+    expect(withSuffix.email).toBe('ho_anh_vu@uth.edu.vn');
+    expect(withSuffix.name).toBe('Hồ Anh Vũ');
+
+    const withoutSuffix = parsePeerIdentity({ identity: 'ho_anh_vu@uth.edu.vn' });
+    expect(withoutSuffix.email).toBe('ho_anh_vu@uth.edu.vn');
+    expect(withoutSuffix.name).toBe('ho_anh_vu');
   });
 });

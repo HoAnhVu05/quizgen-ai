@@ -33,9 +33,11 @@ export interface LiveKitHuddleController {
   disconnect: () => Promise<void>;
 }
 
-function parsePeerIdentity(participant: { identity: string; name?: string }) {
+export function parsePeerIdentity(participant: { identity: string; name?: string }) {
   const id = String(participant.identity || '').trim().toLowerCase();
-  const rawEmail = id.includes('_') && id.includes('@') ? id.slice(0, id.lastIndexOf('_')) : id;
+  const atIdx = id.indexOf('@');
+  const lastUnderscore = id.lastIndexOf('_');
+  const rawEmail = atIdx !== -1 && lastUnderscore > atIdx ? id.slice(0, lastUnderscore) : id;
   return {
     peerId: id,
     email: rawEmail,

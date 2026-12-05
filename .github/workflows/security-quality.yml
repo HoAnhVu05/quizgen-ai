@@ -77,6 +77,18 @@ jobs:
             trivy-report.txt
             trivy-results.sarif
 
+      - name: Enforce Trivy Secret & Critical CVE Gate
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          scanners: 'vuln,secret'
+          format: 'table'
+          severity: 'CRITICAL'
+          ignore-unfixed: true
+          skip-dirs: 'node_modules,dist,.git'
+          exit-code: '1'
+
   # ---------------------------------------------------------------------------
   # 2. Bandit Python SAST & npm audit
   # ---------------------------------------------------------------------------
@@ -90,7 +102,7 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Run Bandit Python SAST
+      - name: Run Bandit Python SAST (Report)
         run: |
           pip install -q bandit
           bandit -r api-gateway/src shared services -ll -f txt -o bandit-report.txt || true
@@ -99,24 +111,29 @@ jobs:
           cat bandit-report.txt >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-
-      - name: Run npm audit (Production dependencies)
-        run: |
-          echo "## Frontend npm audit (--omit=dev)" >> "$GITHUB_STEP_SUMMARY"
-          echo '```text' >> "$GITHUB_STEP_SUMMARY"
-          npm audit --omit=dev >> "$GITHUB_STEP_SUMMARY" || true
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
-
       - name: Upload Bandit Report Artifact
         uses: actions/upload-artifact@v4
         if: always()
         with:
           name: bandit-sast-report
           path: bandit-report.txt
+
+      - name: Enforce Bandit High-Severity Gate
+        run: bandit -r api-gateway/src shared services -lll -q
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Enforce npm audit Gate (Production Moderate+)
+        run: |
+          npm audit --omit=dev > npm-audit.txt || true
+          echo "## Frontend npm audit (--omit=dev)" >> "$GITHUB_STEP_SUMMARY"
+          echo '```text' >> "$GITHUB_STEP_SUMMARY"
+          cat npm-audit.txt >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          npm audit --omit=dev --audit-level=moderate
 
   # ---------------------------------------------------------------------------
   # 3. OWASP ZAP Passive Baseline DAST Scan (runs when production is online)

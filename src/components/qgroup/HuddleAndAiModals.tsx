@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Sparkles, X, Mic, MicOff, LogOut, Radio, Volume2, Users, AlertCircle, PhoneCall } from 'lucide-react';
+import { Sparkles, X, Mic, MicOff, LogOut, Radio, Volume2, Users, AlertCircle, PhoneCall, Minimize2, Maximize2, Headphones } from 'lucide-react';
 import { QGroup, UserProfile } from '../../types';
 import apiClient, { API_BASE, resolveApiUrl, resolveWsUrl } from '../../services/apiClient';
 import { validateTrustedWsUrl } from '../../utils/securitySanitizer';
 import { ringtoneManager } from '../../utils/huddleRingtone';
 import { getCanonicalHuddleRoomId, type TargetHuddleSession } from '../../utils/huddleRoomId';
+import { getUserAvatarUrl } from '../../utils/avatarHelper';
 import { resolveChatDisplayInfo } from './chatUtils';
 import {
   getAvailableMicrophones,
@@ -104,12 +105,14 @@ export const HuddleCallModal: React.FC<{
   group?: QGroup | null;
   session?: TargetHuddleSession | null;
   currentUser?: UserProfile | null;
+  isMinimized?: boolean;
+  onToggleMinimize?: (minimized: boolean) => void;
   onClose: () => void;
-}> = ({ group, session, currentUser, onClose }) => {
+}> = ({ group, session, currentUser, isMinimized = false, onToggleMinimize, onClose }) => {
   const [isMuted, setIsMuted] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [activePeers, setActivePeers] = useState<
-    Array<{ peerId: string; name: string; email?: string; isSpeaking?: boolean; isMuted?: boolean; audioLevel?: number }>
+    Array<{ peerId: string; name: string; email?: string; avatarUrl?: string; isSpeaking?: boolean; isMuted?: boolean; audioLevel?: number }>
   >([]);
   const [peerStates, setPeerStates] = useState<{ [peerId: string]: 'connecting' | 'connected' | 'disconnected' }>({});
   const [connectionStatus, setConnectionStatus] = useState<'connecting' | 'connected' | 'error'>('connecting');
@@ -126,6 +129,7 @@ export const HuddleCallModal: React.FC<{
 
   const glassCardRef = useRef<HTMLDivElement | null>(null);
   const avatarRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const knownPeerAvatarsRef = useRef<Record<string, string>>({});
   const rippleIdRef = useRef<number>(1);
   const selectedDeviceIdRef = useRef<string>('');
   selectedDeviceIdRef.current = selectedDeviceId;
@@ -1024,14 +1028,138 @@ export const HuddleCallModal: React.FC<{
     return () => window.clearInterval(iv);
   }, [speakingPeerKeys]);
 
+  const resolvePeerAvatar = (peer?: { peerId?: string; email?: string; name?: string; avatarUrl?: string } | null): string | undefined => {
+    if (!peer) return undefined;
+    const emailKey = (peer.email || '').trim().toLowerCase();
+    const idKey = (peer.peerId || '').trim().toLowerCase();
+    const cacheKey = emailKey || idKey;
+    const directFallback = isDirectCall ? (resolvedChatInfo?.avatarUrl || session?.directPartnerAvatarUrl) : undefined;
+    const candidate =
+      (peer.avatarUrl && peer.avatarUrl.trim()) ||
+      (emailKey && session?.peerAvatars?.[emailKey]) ||
+      directFallback ||
+      getUserAvatarUrl(peer.email, peer.name) ||
+      undefined;
+    if (candidate && cacheKey) {
+      knownPeerAvatarsRef.current[cacheKey] = candidate;
+      return candidate;
+    }
+    return cacheKey ? knownPeerAvatarsRef.current[cacheKey] : undefined;
+  };
+
+  const primaryPeer = displayPeers[0] || null;
+  const primaryPeerAvatar = primaryPeer ? resolvePeerAvatar(primaryPeer) : (isDirectCall ? (resolvedChatInfo?.avatarUrl || session?.directPartnerAvatarUrl) : undefined);
+
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center backdrop-blur-sm bg-slate-900/15 p-4"
-      onClick={() => {
-        unlockAudio();
-        onClose();
-      }}
-    >
+    <>
+      <div ref={remoteAudioContainerRef} className="hidden" aria-hidden="true" />
+
+      {isMinimized ? (
+        <div
+          data-testid="qgroup-huddle-mini-bar"
+          className="fixed bottom-4 left-4 sm:bottom-6 sm:left-6 z-[250] max-w-[calc(100vw-2rem)] sm:max-w-sm w-auto animate-fade-in select-none"
+        >
+          <div
+            className={`flex items-center gap-3 px-3 py-2.5 rounded-2xl bg-white/90 backdrop-blur-2xl border shadow-[0_18px_45px_-12px_rgba(15,23,42,0.28)] transition-all ${
+              anyoneSpeaking ? 'border-teal-400 ring-2 ring-teal-400/25' : 'border-slate-200/90'
+            }`}
+          >
+            <div className="relative shrink-0">
+              {primaryPeer ? (
+                <UserAvatar
+                  avatarUrl={primaryPeerAvatar}
+                  name={primaryPeer.name}
+                  email={primaryPeer.email}
+                  size="md"
+                  rounded="rounded-full"
+                  className="border-2 border-white shadow-sm"
+                />
+              ) : (
+                <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-teal-600 to-emerald-500 text-white flex items-center justify-center shadow-sm">
+                  <Headphones className="w-5 h-5" />
+                </div>
+              )}
+              <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 ring-2 ring-white">
+                <span className="animate-ping absolute inset-0 rounded-full bg-emerald-400 opacity-75" />
+              </span>
+            </div>
+
+            <div className="min-w-0 flex-1 pr-1">
+              <div className="text-xs font-bold text-slate-900 truncate max-w-[140px] sm:max-w-[170px]">
+                {modalHeaderTitle}
+              </div>
+              {needsAudioGesture ? (
+                <button
+                  data-testid="qgroup-huddle-mini-unlock-audio-btn"
+                  type="button"
+                  onClick={unlockAudio}
+                  className="text-[11px] font-semibold text-amber-700 hover:text-amber-800 underline cursor-pointer truncate block text-left"
+                >
+                  Chạm để bật loa
+                </button>
+              ) : (
+                <div className="text-[11px] font-medium text-teal-700 truncate">
+                  {anyoneSpeaking
+                    ? 'Đang đàm thoại...'
+                    : displayPeers.length > 0
+                      ? `${displayPeers.length + 1} người trong phòng`
+                      : connectionStatus === 'connected'
+                        ? 'Đang chờ tham gia...'
+                        : 'Đang kết nối...'}
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                data-testid="qgroup-huddle-mini-mute-btn"
+                type="button"
+                onClick={toggleMute}
+                className={`w-9 h-9 rounded-full flex items-center justify-center transition-all cursor-pointer border ${
+                  isMuted
+                    ? 'bg-rose-500 hover:bg-rose-600 text-white border-rose-300'
+                    : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
+                }`}
+                title={isMuted ? 'Bật micro' : 'Tắt micro'}
+              >
+                {isMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4 text-teal-600" />}
+              </button>
+
+              <button
+                data-testid="qgroup-huddle-mini-expand-btn"
+                type="button"
+                onClick={() => {
+                  unlockAudio();
+                  onToggleMinimize?.(false);
+                }}
+                className="w-9 h-9 rounded-full bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-200 flex items-center justify-center transition-all cursor-pointer"
+                title="Mở rộng cửa sổ Huddle"
+              >
+                <Maximize2 className="w-4 h-4" />
+              </button>
+
+              <button
+                data-testid="qgroup-huddle-mini-leave-btn"
+                type="button"
+                onClick={() => {
+                  unlockAudio();
+                  onClose();
+                }}
+                className="w-9 h-9 rounded-full bg-rose-500 hover:bg-rose-600 text-white border border-rose-300 flex items-center justify-center transition-all cursor-pointer shadow-xs"
+                title="Rời Huddle"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center backdrop-blur-sm bg-slate-900/15 p-4"
+          onClick={() => {
+            unlockAudio();
+          }}
+        >
       <style>{`
         @keyframes stoneWaterRipple {
           0% {
@@ -1064,7 +1192,22 @@ export const HuddleCallModal: React.FC<{
           unlockAudio();
         }}
       >
-        <div ref={remoteAudioContainerRef} className="hidden" aria-hidden="true" />
+        {onToggleMinimize && (
+          <button
+            data-testid="qgroup-huddle-minimize-btn"
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              unlockAudio();
+              onToggleMinimize(true);
+            }}
+            className="absolute top-4 right-4 z-20 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white/75 hover:bg-white border border-white/90 text-slate-700 hover:text-teal-700 text-[11px] font-semibold shadow-xs transition-all cursor-pointer"
+            title="Thu nhỏ để vừa nghe gọi vừa làm việc"
+          >
+            <Minimize2 className="w-3.5 h-3.5" />
+            <span>Thu nhỏ</span>
+          </button>
+        )}
 
         {/* Crystal White Sheen + Expanding Water-Drop Ripples anchored at the speaker's avatar */}
         <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[30px]">
@@ -1192,6 +1335,7 @@ export const HuddleCallModal: React.FC<{
                     className="relative"
                   >
                     <UserAvatar
+                      avatarUrl={resolvePeerAvatar(p)}
                       name={p.name}
                       email={p.email}
                       size="xl"
@@ -1333,6 +1477,8 @@ export const HuddleCallModal: React.FC<{
           </button>
         </div>
       </div>
-    </div>
+        </div>
+      )}
+    </>
   );
 };

@@ -68,10 +68,11 @@ export function sanitizeStorageProfile<T>(obj: unknown): T | null {
     } else if (typeof v === 'number' && Number.isFinite(v)) {
       cleanObj[cleanKey] = Number(v);
     } else if (typeof v === 'string') {
+      const strLimit = cleanKey === 'avatarUrl' && v.startsWith('data:image/') ? 524288 : 65536;
       cleanObj[cleanKey] =
         cleanKey === 'id' || cleanKey === 'email' || cleanKey === 'role'
           ? normalizeAllowlistedAscii(v, 256)
-          : normalizeSafeUnicodeText(v, 65536);
+          : normalizeSafeUnicodeText(v, strLimit);
     } else if (Array.isArray(v)) {
       cleanObj[cleanKey] = v.map((item) =>
         typeof item === 'string' ? normalizeSafeUnicodeText(item, 512) : item
@@ -98,7 +99,8 @@ export function serializeSafeStorageObject(
     } else if (typeof v === 'number' && Number.isFinite(v)) {
       cleanObj[cleanKey] = Number(v);
     } else if (typeof v === 'string') {
-      cleanObj[cleanKey] = normalizeSafeUnicodeText(v, 65536);
+      const strLimit = v.startsWith('data:image/') ? 524288 : 65536;
+      cleanObj[cleanKey] = normalizeSafeUnicodeText(v, strLimit);
     } else if (Array.isArray(v)) {
       const cleanArr: string[] = [];
       for (const item of v) {

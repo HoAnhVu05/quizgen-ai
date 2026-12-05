@@ -10,6 +10,8 @@ export interface TargetHuddleSession {
   isDirect: boolean;
   directPartnerEmail?: string;
   directPartnerName?: string;
+  directPartnerAvatarUrl?: string;
+  peerAvatars?: Record<string, string>;
   members?: string[];
   callerEmail?: string;
   callerName?: string;

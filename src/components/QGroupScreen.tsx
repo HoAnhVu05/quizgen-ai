@@ -34,7 +34,7 @@ import { saveUserAvatarSync } from '../utils/avatarHelper';
 import { useQGroupSync } from './qgroup/useQGroupSync';
 import { useQGroupInvitations } from './qgroup/useQGroupInvitations';
 import { useQGroupHuddle } from './qgroup/useQGroupHuddle';
-import { getCanonicalHuddleRoomId } from '../utils/huddleRoomId';
+import { getCanonicalHuddleRoomId, type TargetHuddleSession } from '../utils/huddleRoomId';
 import { useVoiceRecorder } from './qgroup/useVoiceRecorder';
 import { useQGroupAttachments } from './qgroup/useQGroupAttachments';
 import { useQGroupMessages } from './qgroup/useQGroupMessages';
@@ -54,6 +54,8 @@ interface QGroupScreenProps {
   currentUser?: UserProfile | null;
   subscriptionInfo?: UserSubscriptionInfo | null;
   onOpenMobileMenu?: () => void;
+  activeHuddleRoomId?: string | null;
+  onStartHuddle?: (session: TargetHuddleSession, group?: QGroup | null) => void;
 }
 
 export const QGroupScreen: React.FC<QGroupScreenProps> = ({
@@ -62,6 +64,8 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
   currentUser,
   subscriptionInfo,
   onOpenMobileMenu,
+  activeHuddleRoomId,
+  onStartHuddle,
 }) => {
   const myEmail = useMemo(() => (currentUser?.email || '').trim().toLowerCase(), [currentUser?.email]);
   const myName = currentUser?.fullName || 'Giảng viên';
@@ -189,6 +193,8 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
     chatContainerRef,
     chatEndRef,
     setFilterTab,
+    activeGlobalHuddleRoomId: activeHuddleRoomId,
+    onStartGlobalHuddle: onStartHuddle,
   });
 
   // Voice recording hook
@@ -772,9 +778,10 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
             <ActiveHuddleBanner
               activeHuddle={activeHuddleForCurrentChat}
               isCurrentUserInHuddle={Boolean(
-                huddle.isHuddleOpen &&
-                  activeHuddleForCurrentChat &&
-                  huddle.targetSession?.roomId === activeHuddleForCurrentChat.roomId
+                activeHuddleForCurrentChat &&
+                  (activeHuddleRoomId
+                    ? activeHuddleRoomId === activeHuddleForCurrentChat.roomId
+                    : huddle.isHuddleOpen && huddle.targetSession?.roomId === activeHuddleForCurrentChat.roomId)
               )}
               onJoinHuddle={() => huddle.handleOpenHuddleWithAudioPrime(activeGroup)}
             />
@@ -935,7 +942,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
         onDisbandGroup={management.handleDisbandGroup}
       />
       {isSummarizeModalOpen && activeGroup && <AiSummarizeModal group={activeGroup} onClose={() => setIsSummarizeModalOpen(false)} />}
-      {huddle.isHuddleOpen && (huddle.targetSession || activeGroup) && (
+      {!onStartHuddle && huddle.isHuddleOpen && (huddle.targetSession || activeGroup) && (
         <HuddleCallModal
           group={activeGroup}
           session={huddle.targetSession}

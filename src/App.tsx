@@ -20,7 +20,7 @@ import { PaymentQRModal } from './components/PaymentQRModal';
 import { AIChatCopilot } from './components/AIChatCopilot';
 import { QuantaUIBridge } from './components/copilot/QuantaUIBridge';
 import { SupportCenterScreen } from './components/SupportCenterScreen';
-import { ScreenId, AuthScreenId, UserProfile, UserRole, Question, QuestionStatus, ToastMessage, UserSubscriptionInfo, OrderData } from './types';
+import { ScreenId, AuthScreenId, UserProfile, UserRole, Question, QuestionStatus, ToastMessage, UserSubscriptionInfo, OrderData, QGroup } from './types';
 import apiClient, { API_BASE } from './services/apiClient';
 import { realtimeClient, RealtimeEvent } from './services/realtimeClient';
 import { sanitizeStorageProfile, serializeSafeStorageObject } from './utils/safeStorageValue';
@@ -32,12 +32,12 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { ModuleMaintenanceNotice } from './components/common/ModuleMaintenanceNotice';
 import { TokenQuotaExceededModal, TokenQuotaExceededInfo } from './components/common/TokenQuotaExceededModal';
 import { IncomingHuddleModal, IncomingHuddleData } from './components/qgroup/IncomingHuddleModal';
+import { HuddleCallModal } from './components/qgroup/HuddleAndAiModals';
 import { isGroupMuted } from './utils/notificationPrefs';
 import { ringtoneManager } from './utils/huddleRingtone';
 import { primeHuddleAudioOutput } from './components/qgroup/huddleAudioEngine';
-import { sanitizeHuddleId } from './utils/huddleRoomId';
-import { syncGlobalAvatarsFromBackend } from './utils/avatarHelper';
-import { saveUserAvatarSync } from './utils/avatarHelper';
+import { sanitizeHuddleId, getCanonicalHuddleRoomId, type TargetHuddleSession } from './utils/huddleRoomId';
+import { syncGlobalAvatarsFromBackend, saveUserAvatarSync, getUserAvatarUrl } from './utils/avatarHelper';
 import {
   fetchPublicSystemConfig,
   getCachedSystemConfig,
@@ -173,9 +173,34 @@ const AppContent: React.FC = () => {
   const [unreadQGroupCount, setUnreadQGroupCount] = useState<number>(0);
   const [incomingHuddleCall, setIncomingHuddleCall] = useState<IncomingHuddleData | null>(null);
   const [isIncomingHuddleMuted, setIsIncomingHuddleMuted] = useState<boolean>(false);
+  const [activeHuddleCall, setActiveHuddleCall] = useState<{
+    session: TargetHuddleSession;
+    group?: QGroup | null;
+  } | null>(null);
+  const [isHuddleMinimized, setIsHuddleMinimized] = useState<boolean>(false);
   const prevMsgCountsRef = useRef<Record<string, number>>({});
   const dismissedCallsRef = useRef<Record<string, number>>({});
   const isFirstQGroupCheckRef = useRef<boolean>(true);
+
+  const handleStartGlobalHuddle = useCallback(
+    (session: TargetHuddleSession, group?: QGroup | null) => {
+      setActiveHuddleCall((prev) => {
+        if (prev && prev.session.roomId === session.roomId) {
+          return prev;
+        }
+        return { session, group: group || null };
+      });
+      setIsHuddleMinimized(false);
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (!currentUser?.id && activeHuddleCall) {
+      setActiveHuddleCall(null);
+      setIsHuddleMinimized(false);
+    }
+  }, [currentUser?.id, activeHuddleCall]);
 
   const fetchSubscription = useCallback(async (userId?: string) => {
     const uid = userId || currentUser?.id;
@@ -1899,18 +1924,35 @@ const AppContent: React.FC = () => {
           ringtoneManager.primeFromUserGesture();
           primeHuddleAudioOutput();
           setIncomingHuddleCall(null);
-          sessionStorage.setItem('qgroup_selected_group_id', call.groupId);
-          sessionStorage.setItem('quizgen_auto_open_huddle', 'true');
           try {
-            sessionStorage.setItem('quizgen_pending_huddle_session', JSON.stringify(call));
+            sessionStorage.removeItem('quizgen_auto_open_huddle');
+            sessionStorage.removeItem('quizgen_pending_huddle_session');
+            sessionStorage.setItem('qgroup_selected_group_id', call.groupId);
           } catch {}
-          setCurrentScreen('qgroup');
           setIsMobileMenuOpen(false);
-          window.dispatchEvent(
-            new CustomEvent('quizgen:join-huddle', {
-              detail: call,
+          const roomId = (
+            call.roomId ||
+            getCanonicalHuddleRoomId({
+              id: call.groupId,
+              isDirect: call.isDirect,
+              callerEmail: call.callerEmail,
+              members: call.members,
             })
-          );
+          ).toLowerCase();
+          handleStartGlobalHuddle({
+            roomId,
+            callId: call.callId,
+            groupId: call.groupId || roomId,
+            groupName: call.groupName || call.callerName || 'Cuộc gọi Huddle',
+            isDirect: Boolean(call.isDirect),
+            directPartnerEmail: call.callerEmail || '',
+            directPartnerName: call.callerName || call.groupName || '',
+            directPartnerAvatarUrl: getUserAvatarUrl(call.callerEmail, call.callerName) || undefined,
+            callerEmail: call.callerEmail,
+            callerName: call.callerName,
+            members: call.members,
+            isJoiningExisting: true,
+          });
         }}
         onDecline={(call) => {
           ringtoneManager.stop();
@@ -1933,6 +1975,23 @@ const AppContent: React.FC = () => {
             .catch(() => {});
         }}
       />
+
+      {/* Persistent Global Huddle Call Modal & Floating Mini-Bar (Hoạt động xuyên suốt mọi màn hình) */}
+      {currentUser && activeHuddleCall && (
+        <HuddleCallModal
+          key={activeHuddleCall.session.roomId}
+          group={activeHuddleCall.group}
+          session={activeHuddleCall.session}
+          currentUser={currentUser}
+          isMinimized={isHuddleMinimized}
+          onToggleMinimize={setIsHuddleMinimized}
+          onClose={() => {
+            setActiveHuddleCall(null);
+            setIsHuddleMinimized(false);
+            window.dispatchEvent(new CustomEvent('quizgen:huddle-ended'));
+          }}
+        />
+      )}
 
       {/* User Profile & Academic Info Settings Modal */}
       <UserProfileModal
@@ -2138,6 +2197,8 @@ const AppContent: React.FC = () => {
                   subscriptionInfo={subscriptionInfo}
                   currentUser={currentUser}
                   onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
+                  activeHuddleRoomId={activeHuddleCall?.session.roomId || null}
+                  onStartHuddle={handleStartGlobalHuddle}
                 />
               )
             )}

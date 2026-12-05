@@ -160,13 +160,38 @@ jobs:
           IMAGE_OWNER: ${{ github.repository_owner }}
           GHCR_USER: ${{ github.actor }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         with:
           host: ${{ secrets.AZURE_VM_HOST }}
           username: ${{ secrets.AZURE_VM_USER || 'azureuser' }}
           key: ${{ secrets.AZURE_VM_SSH_KEY }}
-          envs: DEPLOY_TAG,IMAGE_OWNER,GHCR_USER,GHCR_TOKEN
+          envs: DEPLOY_TAG,IMAGE_OWNER,GHCR_USER,GHCR_TOKEN,TELEGRAM_BOT_TOKEN,TELEGRAM_CHAT_ID
           script: |
             set -e
             cd /opt/quizgen-ai
             git pull --ff-only origin main
             sed 's/\r$//' deploy/azure/deploy_vm.sh | bash -s -- "$DEPLOY_TAG" "$IMAGE_OWNER"
+
+  notify-pipeline-failure:
+    name: Notify Telegram on Pre-Deploy Failure
+    needs: [validate, build-and-push-images]
+    if: failure() && (needs.validate.result == 'failure' || needs.build-and-push-images.result == 'failure')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send Telegram failure alert
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          COMMIT_SHA: ${{ github.sha }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
+            echo "::notice::Skipping Telegram alert because TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID is not set."
+            exit 0
+          fi
+          SHORT_SHA="${COMMIT_SHA:0:7}"
+          MSG="[QuizGen AI] CI/CD FAILED truoc khi deploy VM | Commit: ${SHORT_SHA} | Trigger boi: ${ACTOR} | Validate=${{ needs.validate.result }} | Build=${{ needs.build-and-push-images.result }}"
+          curl -fsS --max-time 12 -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+            --data-urlencode "text=${MSG}" >/dev/null 2>&1 || true

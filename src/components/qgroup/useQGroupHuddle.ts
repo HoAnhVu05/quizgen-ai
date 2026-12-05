@@ -16,6 +16,25 @@ interface UseQGroupHuddleParams {
   chatContainerRef: React.RefObject<HTMLDivElement>;
   chatEndRef: React.RefObject<HTMLDivElement>;
   setFilterTab: (tab: any) => void;
+  activeGlobalHuddleRoomId?: string | null;
+  onStartGlobalHuddle?: (session: TargetHuddleSession, group?: QGroup | null) => void;
+}
+
+function collectPeerAvatarsFromGroup(grp: QGroup): Record<string, string> {
+  const map: Record<string, string> = {};
+  const gAny = grp as any;
+  if (grp.ownerEmail && gAny.ownerAvatarUrl) {
+    map[grp.ownerEmail.trim().toLowerCase()] = String(gAny.ownerAvatarUrl).trim();
+  }
+  if (grp.directPartnerEmail && gAny.directPartnerAvatarUrl) {
+    map[grp.directPartnerEmail.trim().toLowerCase()] = String(gAny.directPartnerAvatarUrl).trim();
+  }
+  (grp.messages || []).forEach((m) => {
+    if (m.senderEmail && m.senderAvatarUrl) {
+      map[m.senderEmail.trim().toLowerCase()] = String(m.senderAvatarUrl).trim();
+    }
+  });
+  return map;
 }
 
 export function useQGroupHuddle({
@@ -27,6 +46,8 @@ export function useQGroupHuddle({
   chatContainerRef,
   chatEndRef,
   setFilterTab,
+  activeGlobalHuddleRoomId,
+  onStartGlobalHuddle,
 }: UseQGroupHuddleParams) {
   const [isHuddleOpen, setIsHuddleOpen] = useState(false);
   const [targetSession, setTargetSession] = useState<TargetHuddleSession | null>(null);
@@ -82,6 +103,16 @@ export function useQGroupHuddle({
       ringtoneManager.primeFromUserGesture();
 
       if (explicitGroupOrSession && 'roomId' in explicitGroupOrSession) {
+        if (onStartGlobalHuddle) {
+          const matchedGrp = findMatchingGroup({
+            groupId: explicitGroupOrSession.groupId,
+            roomId: explicitGroupOrSession.roomId,
+            callerEmail: explicitGroupOrSession.callerEmail,
+            isDirect: explicitGroupOrSession.isDirect,
+          });
+          onStartGlobalHuddle(explicitGroupOrSession, matchedGrp || null);
+          return;
+        }
         setTargetSession(explicitGroupOrSession);
         setIsHuddleOpen(true);
         return;
@@ -108,22 +139,29 @@ export function useQGroupHuddle({
               .filter(Boolean)
           )
         );
-        setTargetSession({
+        const builtSession: TargetHuddleSession = {
           roomId,
           groupId: grp.id,
           groupName: resolvedInfo.displayName || grp.name,
           isDirect: Boolean(grp.isDirect || grp.type === 'direct'),
           directPartnerEmail: partnerEmail,
           directPartnerName: resolvedInfo.displayName,
+          directPartnerAvatarUrl: resolvedInfo.avatarUrl || '',
+          peerAvatars: collectPeerAvatarsFromGroup(grp),
           members: memberEmails,
           isJoiningExisting: Boolean(existingRoom && existingRoom.count > 0),
-        });
+        };
+        if (onStartGlobalHuddle) {
+          onStartGlobalHuddle(builtSession, grp);
+          return;
+        }
+        setTargetSession(builtSession);
       } else {
         setTargetSession(null);
       }
       setIsHuddleOpen(true);
     },
-    [myEmail]
+    [findMatchingGroup, myEmail, onStartGlobalHuddle]
   );
 
   const applyActiveHuddleRooms = useCallback((rooms: { [roomId: string]: any } | null | undefined) => {
@@ -214,8 +252,13 @@ export function useQGroupHuddle({
       openFromIncomingPayload(e?.detail || {});
     };
 
+    const handleHuddleEnded = () => {
+      void fetchActiveHuddles();
+    };
+
     window.addEventListener('quizgen:open-group', handleOpenGroup);
     window.addEventListener('quizgen:join-huddle', handleJoinHuddle);
+    window.addEventListener('quizgen:huddle-ended', handleHuddleEnded);
 
     try {
       const targetEmail = sessionStorage.getItem('quizgen_target_chat_email');
@@ -255,9 +298,11 @@ export function useQGroupHuddle({
     return () => {
       window.removeEventListener('quizgen:open-group', handleOpenGroup);
       window.removeEventListener('quizgen:join-huddle', handleJoinHuddle);
+      window.removeEventListener('quizgen:huddle-ended', handleHuddleEnded);
     };
   }, [
     findMatchingGroup,
+    fetchActiveHuddles,
     handleOpenHuddleWithAudioPrime,
     qgroups,
     chatContainerRef,
@@ -276,6 +321,7 @@ export function useQGroupHuddle({
     isHuddleOpen,
     setIsHuddleOpen,
     targetSession,
+    activeGlobalHuddleRoomId,
     closeHuddle,
     activeHuddleRooms,
     handleOpenHuddleWithAudioPrime,
