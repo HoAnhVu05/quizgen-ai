@@ -1354,8 +1354,16 @@ async def huddle_signaling(
 
 
 # ── Agent Remote Command Bridge (Điều khiển Antigravity Agent từ xa) ──────────
-AGENT_INBOX_FILE = Path(__file__).resolve().parent.parent.parent / "scratch" / "agent_remote_inbox.jsonl"
-AGENT_INBOX_FILE.parent.mkdir(parents=True, exist_ok=True)
+_REMOTE_CANDIDATE_ROOT = Path(__file__).resolve().parent.parent.parent
+if (_REMOTE_CANDIDATE_ROOT / "api-gateway").is_dir():
+    AGENT_INBOX_FILE = _REMOTE_CANDIDATE_ROOT / "scratch" / "agent_remote_inbox.jsonl"
+else:
+    AGENT_INBOX_FILE = Path(__file__).resolve().parent.parent / "data" / "agent_remote_inbox.jsonl"
+try:
+    AGENT_INBOX_FILE.parent.mkdir(parents=True, exist_ok=True)
+except OSError:
+    AGENT_INBOX_FILE = Path("/tmp/quizgen_scratch/agent_remote_inbox.jsonl")
+    AGENT_INBOX_FILE.parent.mkdir(parents=True, exist_ok=True)
 
 # Trạng thái phiên làm việc On-Demand (Bảo mật Zero-Trust & Tiết kiệm tài nguyên)
 agent_remote_session = {
@@ -2380,7 +2388,11 @@ def compute_facenet_embedding(crop_bgr):
         return None
 
 def get_face_storage_paths():
-    base_dir = Path(__file__).resolve().parent.parent.parent / "services" / "auth-service" / "data"
+    candidate_root = Path(__file__).resolve().parent.parent.parent
+    if (candidate_root / "services" / "auth-service").is_dir():
+        base_dir = candidate_root / "services" / "auth-service" / "data"
+    else:
+        base_dir = Path(__file__).resolve().parent.parent / "data"
     faces_dir = base_dir / "admin_faces"
     faces_dir.mkdir(parents=True, exist_ok=True)
     legacy_file = base_dir / "admin_face_reference.jpg"

@@ -105,6 +105,9 @@ jobs:
               echo "Waiting for api-gateway health ($i/12)..."
               sleep 5
             done
+            docker compose --profile tunnel ps || true
+            docker compose --profile tunnel logs --tail=80 api-gateway || true
+            exit 1
             echo "api-gateway health check failed after rebuild" >&2
             docker compose ps
             exit 1
