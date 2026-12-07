@@ -204,10 +204,10 @@ export const ChatMessageRow: React.FC<ChatMessageRowProps> = ({
             </div>
           </div>
         ) : (
-          msg.text &&
-          !msg.text.includes('[DIỄN ĐÀN HỌC THUẬT UTH]') && (
+          (msg.text || (msg as any).content) &&
+          !(msg.text || (msg as any).content || '').includes('[DIỄN ĐÀN HỌC THUẬT UTH]') && (
             <div className="mt-1">
-              <FormattedMessageText text={msg.text} />
+              <FormattedMessageText text={msg.text || (msg as any).content || ''} />
             </div>
           )
         )}

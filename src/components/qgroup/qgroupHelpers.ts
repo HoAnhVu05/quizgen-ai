@@ -128,14 +128,18 @@ export const flattenGroups = (arr: unknown[]): QGroup[] => {
 
 export const dedupMessages = (msgs: QGroupMessage[]): QGroupMessage[] => {
   const seen = new Set<string>();
-  return (msgs || []).filter((m) => {
+  const out: QGroupMessage[] = [];
+  for (const m of msgs || []) {
     const mid = String(m?.id || '').trim();
     if (mid) {
-      if (seen.has(mid)) return false;
+      if (seen.has(mid)) continue;
       seen.add(mid);
     }
-    return true;
-  });
+    const rawContent = typeof (m as any)?.content === 'string' ? (m as any).content : '';
+    const normalizedText = m?.text || rawContent;
+    out.push(m?.text === normalizedText ? m : { ...m, text: normalizedText });
+  }
+  return out;
 };
 
 export const getFileIcon = (fileName: string) => {

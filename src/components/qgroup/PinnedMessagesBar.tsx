@@ -44,6 +44,7 @@ export const PinnedMessagesBar: React.FC<PinnedMessagesBarProps> = ({
           <p className="text-slate-700 truncate text-[11px] group-hover:text-amber-950 transition-colors">
             <strong className="text-slate-900">{currentMsg.senderName}: </strong>
             {currentMsg.text ||
+              (currentMsg as any).content ||
               (currentMsg.attachment ? `[Tệp đính kèm: ${currentMsg.attachment.name}]` : '...')}
           </p>
         </div>
