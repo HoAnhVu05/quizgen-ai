@@ -8133,6 +8133,27 @@
       "selector": "[data-testid=\"admin-exam-preview-close-btn\"]",
       "file": "src/components/admin/AdminExamPreviewModal.tsx"
     },
+    "admin-orders-page-size-select": {
+      "zone": "admin.portal",
+      "label": "Ô chọn số dòng mỗi trang bảng Lịch sử giao dịch và Đơn hàng",
+      "type": "select",
+      "selector": "[data-testid=\"admin-orders-page-size-select\"]",
+      "file": "src/components/admin/AdminPaymentsTab.tsx"
+    },
+    "admin-orders-prev-page-btn": {
+      "zone": "admin.portal",
+      "label": "Nút chuyển về trang trước trong Lịch sử giao dịch và Đơn hàng",
+      "type": "button",
+      "selector": "[data-testid=\"admin-orders-prev-page-btn\"]",
+      "file": "src/components/admin/AdminPaymentsTab.tsx"
+    },
+    "admin-orders-next-page-btn": {
+      "zone": "admin.portal",
+      "label": "Nút chuyển sang trang tiếp theo trong Lịch sử giao dịch và Đơn hàng",
+      "type": "button",
+      "selector": "[data-testid=\"admin-orders-next-page-btn\"]",
+      "file": "src/components/admin/AdminPaymentsTab.tsx"
+    },
     "admin-quick-theme-modal": {
       "zone": "admin.portal",
       "label": "Cửa sổ chọn giao diện hệ thống theo mùa và lễ hội",

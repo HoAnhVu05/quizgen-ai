@@ -4,6 +4,8 @@ import {
   Ban,
   Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   CreditCard,
   Crown,
@@ -53,8 +55,31 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
 }) => {
   const [paymentSearch, setPaymentSearch] = useState('');
   const [paymentStatusFilter, setPaymentStatusFilter] = useState<'all' | 'COMPLETED' | 'PENDING' | 'EXPIRED' | 'CANCELLED'>('all');
+  const [ordersPage, setOrdersPage] = useState(1);
+  const [ordersPageSize, setOrdersPageSize] = useState<number>(8);
   const [rejectModalOrder, setRejectModalOrder] = useState<OrderItem | null>(null);
   const [isSubmittingReject, setIsSubmittingReject] = useState(false);
+
+  const filteredOrders = useMemo(() => {
+    const q = paymentSearch.trim().toLowerCase();
+    return (paymentData?.orders || []).filter((ord) => {
+      const matchSearch =
+        !q ||
+        ord.order_code.toLowerCase().includes(q) ||
+        ord.user_email.toLowerCase().includes(q) ||
+        (ord.user_name || '').toLowerCase().includes(q) ||
+        (ord.bank_reference || '').toLowerCase().includes(q);
+      const matchStatus = paymentStatusFilter === 'all' || ord.status === paymentStatusFilter;
+      return matchSearch && matchStatus;
+    });
+  }, [paymentData?.orders, paymentSearch, paymentStatusFilter]);
+
+  const totalOrderPages = Math.max(1, Math.ceil(filteredOrders.length / ordersPageSize));
+  const safeOrdersPage = Math.min(ordersPage, totalOrderPages);
+  const paginatedOrders = useMemo(() => {
+    const start = (safeOrdersPage - 1) * ordersPageSize;
+    return filteredOrders.slice(start, start + ordersPageSize);
+  }, [filteredOrders, safeOrdersPage, ordersPageSize]);
 
   // Create & Delete Plan state
   const [isCreatePlanOpen, setIsCreatePlanOpen] = useState(false);
@@ -406,7 +431,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                 <Activity className="w-4 h-4 text-[#008689]" />
                 <h4 className="font-bold text-slate-900 text-sm">Lịch sử giao dịch &amp; Đơn hàng</h4>
                 <span className="text-[11px] font-semibold text-slate-400">
-                  ({(paymentData?.orders || []).length})
+                  ({filteredOrders.length})
                 </span>
               </div>
 
@@ -417,13 +442,19 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                     type="text"
                     placeholder="Tìm mã đơn, email, mã GD..."
                     value={paymentSearch}
-                    onChange={(e) => setPaymentSearch(e.target.value)}
+                    onChange={(e) => {
+                      setPaymentSearch(e.target.value);
+                      setOrdersPage(1);
+                    }}
                     className="w-full pl-9 pr-7 py-1.5 bg-slate-50/80 border border-slate-200/80 rounded-xl text-xs text-slate-900 placeholder-slate-400 outline-none focus:bg-white focus:border-[#008689]"
                   />
                   {paymentSearch && (
                     <button
                       type="button"
-                      onClick={() => setPaymentSearch('')}
+                      onClick={() => {
+                        setPaymentSearch('');
+                        setOrdersPage(1);
+                      }}
                       className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
                     >
                       <X className="w-3 h-3" />
@@ -443,7 +474,10 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                     <button
                       key={st.id}
                       type="button"
-                      onClick={() => setPaymentStatusFilter(st.id as any)}
+                      onClick={() => {
+                        setPaymentStatusFilter(st.id as any);
+                        setOrdersPage(1);
+                      }}
                       className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer whitespace-nowrap ${
                         paymentStatusFilter === st.id
                           ? 'bg-white text-slate-900 shadow-2xs'
@@ -472,17 +506,14 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100/90">
-                  {(paymentData?.orders || [])
-                    .filter((ord) => {
-                      const matchSearch =
-                        ord.order_code.toLowerCase().includes(paymentSearch.toLowerCase()) ||
-                        ord.user_email.toLowerCase().includes(paymentSearch.toLowerCase()) ||
-                        (ord.user_name || '').toLowerCase().includes(paymentSearch.toLowerCase()) ||
-                        (ord.bank_reference || '').toLowerCase().includes(paymentSearch.toLowerCase());
-                      const matchStatus = paymentStatusFilter === 'all' || ord.status === paymentStatusFilter;
-                      return matchSearch && matchStatus;
-                    })
-                    .map((ord) => (
+                  {paginatedOrders.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="py-10 px-4 text-center text-xs text-slate-400">
+                        Không có đơn hàng hoặc giao dịch nào phù hợp bộ lọc.
+                      </td>
+                    </tr>
+                  ) : (
+                    paginatedOrders.map((ord) => (
                       <tr key={ord.id} data-order-code={ord.order_code} data-order-id={ord.id} className="hover:bg-slate-50/70 transition-colors">
                         <td className="py-3 px-4 font-mono font-semibold text-slate-900">
                           #{ord.order_code}
@@ -578,10 +609,94 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                           )}
                         </td>
                       </tr>
-                    ))}
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
+
+            {/* Pagination Footer */}
+            {filteredOrders.length > 0 && (
+              <div className="px-5 py-3 border-t border-slate-100 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                <div className="flex flex-wrap items-center gap-2.5 text-slate-500">
+                  <span>
+                    Hiển thị{' '}
+                    <strong className="text-slate-800">
+                      {(safeOrdersPage - 1) * ordersPageSize + 1}–{Math.min(safeOrdersPage * ordersPageSize, filteredOrders.length)}
+                    </strong>{' '}
+                    / <strong className="text-slate-800">{filteredOrders.length}</strong> đơn hàng
+                  </span>
+                  <select
+                    data-testid="admin-orders-page-size-select"
+                    value={ordersPageSize}
+                    onChange={(e) => {
+                      setOrdersPageSize(Number(e.target.value));
+                      setOrdersPage(1);
+                    }}
+                    className="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-700 outline-none focus:border-[#008689] cursor-pointer"
+                  >
+                    <option value={8}>8 dòng / trang</option>
+                    <option value={15}>15 dòng / trang</option>
+                    <option value={30}>30 dòng / trang</option>
+                    <option value={50}>50 dòng / trang</option>
+                  </select>
+                </div>
+
+                <div className="flex items-center gap-1 self-end sm:self-auto">
+                  <button
+                    type="button"
+                    data-testid="admin-orders-prev-page-btn"
+                    onClick={() => setOrdersPage((p) => Math.max(1, p - 1))}
+                    disabled={safeOrdersPage <= 1}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                    <span>Trước</span>
+                  </button>
+
+                  {Array.from({ length: totalOrderPages }, (_, i) => i + 1)
+                    .filter((p) => p === 1 || p === totalOrderPages || Math.abs(p - safeOrdersPage) <= 1)
+                    .reduce<Array<number | 'ellipsis'>>((acc, p, idx, arr) => {
+                      if (idx > 0 && p - arr[idx - 1] > 1) {
+                        acc.push('ellipsis');
+                      }
+                      acc.push(p);
+                      return acc;
+                    }, [])
+                    .map((item, idx) =>
+                      item === 'ellipsis' ? (
+                        <span key={`e-${idx}`} className="px-1.5 text-slate-400 select-none">
+                          …
+                        </span>
+                      ) : (
+                        <button
+                          key={item}
+                          type="button"
+                          onClick={() => setOrdersPage(item)}
+                          className={`min-w-[28px] h-7 px-2 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                            safeOrdersPage === item
+                              ? 'bg-[#008689] text-white shadow-2xs'
+                              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                          }`}
+                        >
+                          {item}
+                        </button>
+                      )
+                    )}
+
+                  <button
+                    type="button"
+                    data-testid="admin-orders-next-page-btn"
+                    onClick={() => setOrdersPage((p) => Math.min(totalOrderPages, p + 1))}
+                    disabled={safeOrdersPage >= totalOrderPages}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    <span>Sau</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* 12-Month VAT Report & Academic Vouchers */}
