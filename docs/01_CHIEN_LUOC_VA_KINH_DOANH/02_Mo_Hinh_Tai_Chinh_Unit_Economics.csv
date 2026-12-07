@@ -1,0 +1,14 @@
+Hang_Muc,Goi_Hoac_Kich_Ban,Don_Vi,Gia_Chay_Thu_VND,Gia_Thuong_Mai_De_Xuat_VND,Han_Muc_Token,Ty_Le_Dung_TB_Pct,Chi_Phi_AI_TB_VND_Thang,Chi_Phi_AI_Tran_VND_Thang,Bien_Loi_Nhuan_Gop_TB_VND,Bien_Loi_Nhuan_Gop_TB_Pct,Ghi_Chu
+Unit_Economics,FREE,user/thang,0,0,200000,40%,1600,4000,-1600,0%,Chi phi thu hut nguoi dung moi (CAC); hien dang dung Free Tier key rotation = 0d
+Unit_Economics,PRO_MONTH,user/thang,2000,79000,2000000,45%,18000,40000,61000,77.2%,Don gia du phong Paid Gemini 2.5 Flash: 20.000d / 1M tokens hon hop
+Unit_Economics,PRO_YEAR,user/nam,5000,590000,24000000,50%,20000,40000,350000,59.3%,De xuat chuan hoa 24M tokens/nam (2M/thang); gia quy doi ~49.167d/thang
+Unit_Economics,ENTERPRISE,khoa/nam,4990000,4990000,15000000,60%,15000,25000,4810000,96.4%,Hop dong Khoa/Bo mon; chi phi AI tinh theo tran 15M tokens/nam = 300k/nam
+Chi_Phi_Co_Dinh_Pilot,Azure_Students_VM_Credit,thang,0,0,0,100%,0,0,0,0%,Credit $100 + auto sleep dem; du chay demo <=50 user trong 3-6 thang
+Chi_Phi_Co_Dinh_Pilot,Domain_id_vn_Va_Cloudflare,thang,0,0,0,100%,0,0,0,0%,Domain .id.vn mien phi 2 nam dau; Cloudflare Tunnel 0d
+Chi_Phi_Co_Dinh_Pilot,LiveKit_SMTP_PayOS_FreeTier,thang,0,0,0,100%,0,0,0,0%,Free Tier co gioi han gio goi LiveKit & 500 email/ngay Gmail SMTP
+Chi_Phi_Co_Dinh_Prod_Vua,Azure_VM_Production_24_7,thang,0,1500000,0,100%,0,0,0,0%,May chu chay 24/7 cho 500-2.000 user active
+Chi_Phi_Co_Dinh_Prod_Vua,LiveKit_Ship_Plan,thang,0,1275000,0,100%,0,0,0,0%,Goi ~$50/thang khi vuot gioi han gio Huddle mien phi
+Chi_Phi_Co_Dinh_Prod_Vua,Transactional_Email_Va_Backup,thang,0,225000,0,100%,0,0,0,0%,Resend/SES + luu tru backup off-site; domain nam 3+ ~4.200d/thang
+Kich_Ban_Quy_Mo_1_Pilot,50_User_Free_Va_Test,thang,0,0,0,100%,0,0,0,0%,Hoa von ngay; tong chi phi tien mat = 0d
+Kich_Ban_Quy_Mo_2_Thuong_Mai_Vua,2000_User_5pct_Tra_Phi_100_PRO,thang,0,7900000,0,45%,4840000,0,3060000,38.7%,100 PRO (7.9tr) - (3tr Co dinh + 1.8tr AI PRO + 3.04tr AI 1900 Free) = +60.000d den +3tr tuy ty le dung Free
+Kich_Ban_Quy_Mo_3_Enterprise_Mix,10_Enterprise_Va_100_PRO_Thang,thang,0,12058333,0,45%,4990000,0,7068333,58.6%,Them doanh thu phan bo 10 goi Khoa (4.15tr/thang) giup lai rong duong an toan cao
