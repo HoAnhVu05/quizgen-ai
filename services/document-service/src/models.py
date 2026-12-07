@@ -28,6 +28,11 @@ class DocumentDB(Base):
     chapters_count = Column(Integer, default=0)
     file_hash = Column(String(64), nullable=True, index=True) # [SCRUM-99] Mã băm SHA-256 chống trùng lặp
     author_name = Column(String(100), nullable=True, default="Giảng viên UTH")
+    subject = Column(String(150), nullable=True, index=True)
+    major = Column(String(150), nullable=True, index=True)
+    faculty = Column(String(150), nullable=True, index=True)
+    university = Column(String(200), nullable=True, index=True)
+    academic_level = Column(String(80), nullable=True)
     is_shared = Column(Integer, default=0, index=True) # 0: Private (Riêng tư), 1: Shared (Chia sẻ)
     sharing_scope = Column(String(50), default="private", index=True) # 'private', 'department', 'public'
     is_approved = Column(Integer, default=0, index=True) # 0: Chưa thẩm định, 1: HOD đã thẩm định
@@ -99,6 +104,11 @@ class DocumentResponse(BaseModel):
     progress: int
     fileHash: Optional[str] = None
     authorName: Optional[str] = None
+    subject: Optional[str] = None
+    major: Optional[str] = None
+    faculty: Optional[str] = None
+    university: Optional[str] = None
+    academicLevel: Optional[str] = None
     isShared: Optional[bool] = False
     sharingScope: Optional[str] = "private"
     uploadedAt: str

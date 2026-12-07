@@ -37,6 +37,9 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
   const [scopeFilter, setScopeFilter] = useState<'all' | 'shared' | 'private'>('all');
+  const [majorFilter, setMajorFilter] = useState<string>('all');
+  const [universityFilter, setUniversityFilter] = useState<string>('all');
+  const [facultyFilter, setFacultyFilter] = useState<string>('all');
 
   // Preview & Chunks state
   const [previewDoc, setPreviewDoc] = useState<TextbookFile | null>(null);
@@ -66,8 +69,13 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
   const [confirmDeleteDoc, setConfirmDeleteDoc] = useState<TextbookFile | null>(null);
   const [editName, setEditName] = useState('');
   const [editAuthor, setEditAuthor] = useState('');
+  const [editSubject, setEditSubject] = useState('');
+  const [editMajor, setEditMajor] = useState('');
+  const [editFaculty, setEditFaculty] = useState('');
+  const [editUniversity, setEditUniversity] = useState('');
   const [editIsShared, setEditIsShared] = useState(false);
   const [isSavingEdit, setIsSavingEdit] = useState(false);
+  const [analyzingId, setAnalyzingId] = useState<string | null>(null);
 
   // Delete state
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -92,7 +100,41 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
     setEditingDoc(doc);
     setEditName(doc.name);
     setEditAuthor(doc.authorName || 'Giảng viên UTH');
+    setEditSubject(doc.subject || '');
+    setEditMajor(doc.major || '');
+    setEditFaculty(doc.faculty || '');
+    setEditUniversity(doc.university || '');
     setEditIsShared(Boolean(doc.isShared));
+  };
+
+  const handleAnalyzeMetadata = async (doc: TextbookFile) => {
+    setAnalyzingId(doc.id);
+    try {
+      const res = await apiClient.post<any>(`/documents/${doc.id}/analyze-metadata`, {});
+      const updated = res?.document;
+      if (updated) {
+        setDocuments((prev) =>
+          prev.map((d) =>
+            d.id === doc.id
+              ? {
+                  ...d,
+                  authorName: updated.authorName || d.authorName,
+                  subject: updated.subject || '',
+                  major: updated.major || '',
+                  faculty: updated.faculty || '',
+                  university: updated.university || '',
+                  academicLevel: updated.academicLevel || '',
+                }
+              : d
+          )
+        );
+      }
+      onShowToast?.('success', 'AI đã phân loại giáo trình', `Đã gắn nhãn Ngành/Khoa/Trường cho "${doc.name}".`);
+    } catch (err: any) {
+      onShowToast?.('error', 'Lỗi AI phân loại', err?.message || 'Không thể phân tích giáo trình.');
+    } finally {
+      setAnalyzingId(null);
+    }
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
@@ -103,6 +145,10 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
       await apiClient.patch(`/documents/${editingDoc.id}`, {
         name: editName.trim(),
         author_name: editAuthor.trim(),
+        subject: editSubject.trim(),
+        major: editMajor.trim(),
+        faculty: editFaculty.trim(),
+        university: editUniversity.trim(),
         is_shared: editIsShared,
         sharing_scope: editIsShared ? 'department' : 'private',
       });
@@ -113,6 +159,10 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                 ...d,
                 name: editName.trim(),
                 authorName: editAuthor.trim(),
+                subject: editSubject.trim(),
+                major: editMajor.trim(),
+                faculty: editFaculty.trim(),
+                university: editUniversity.trim(),
                 isShared: editIsShared,
                 sharingScope: editIsShared ? 'department' : 'private',
               }
@@ -146,11 +196,28 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
     }
   };
 
+  const distinctMajors = Array.from(
+    new Set(documents.map((d) => (d.major || '').trim()).filter(Boolean))
+  ).sort((a, b) => a.localeCompare(b));
+  const distinctFaculties = Array.from(
+    new Set(documents.map((d) => (d.faculty || '').trim()).filter(Boolean))
+  ).sort((a, b) => a.localeCompare(b));
+  const distinctUniversities = Array.from(
+    new Set(documents.map((d) => (d.university || '').trim()).filter(Boolean))
+  ).sort((a, b) => a.localeCompare(b));
+
   const filteredDocs = documents.filter((d) => {
+    const q = search.trim().toLowerCase();
     const matchSearch =
-      (d.name || '').toLowerCase().includes(search.toLowerCase()) ||
-      (d.authorName || '').toLowerCase().includes(search.toLowerCase()) ||
-      (d.userId || '').toLowerCase().includes(search.toLowerCase());
+      !q ||
+      (d.name || '').toLowerCase().includes(q) ||
+      (d.authorName || '').toLowerCase().includes(q) ||
+      (d.userId || '').toLowerCase().includes(q) ||
+      (d.subject || '').toLowerCase().includes(q) ||
+      (d.major || '').toLowerCase().includes(q) ||
+      (d.faculty || '').toLowerCase().includes(q) ||
+      (d.university || '').toLowerCase().includes(q) ||
+      (d.academicLevel || '').toLowerCase().includes(q);
 
     const matchScope =
       scopeFilter === 'all'
@@ -159,7 +226,11 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
         ? Boolean(d.isShared)
         : !Boolean(d.isShared);
 
-    return matchSearch && matchScope;
+    const matchMajor = majorFilter === 'all' || (d.major || '').trim() === majorFilter;
+    const matchFaculty = facultyFilter === 'all' || (d.faculty || '').trim() === facultyFilter;
+    const matchUniversity = universityFilter === 'all' || (d.university || '').trim() === universityFilter;
+
+    return matchSearch && matchScope && matchMajor && matchFaculty && matchUniversity;
   });
 
   const totalShared = documents.filter((d) => d.isShared).length;
@@ -238,46 +309,101 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
 
       {/* Unified Minimalist Documents Card */}
       <div className="bg-white border border-slate-200/80 rounded-2xl overflow-hidden shadow-2xs">
-        <div className="px-4 py-3 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="relative w-full sm:w-72">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              placeholder="Tìm tên giáo trình, tác giả..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full bg-slate-50/80 border border-slate-200/80 rounded-xl pl-9 pr-7 py-1.5 text-xs text-slate-800 placeholder-slate-400 outline-none focus:border-[#008689] focus:bg-white transition-colors"
-            />
-            {search && (
-              <button
-                type="button"
-                onClick={() => setSearch('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
-              >
-                <X className="w-3 h-3" />
-              </button>
-            )}
+        <div className="px-4 py-3 border-b border-slate-100 flex flex-col gap-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="relative w-full sm:w-80">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                data-testid="admin-library-search-input"
+                placeholder="Tìm tên giáo trình, tác giả, ngành, khoa, trường..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full bg-slate-50/80 border border-slate-200/80 rounded-xl pl-9 pr-7 py-1.5 text-xs text-slate-800 placeholder-slate-400 outline-none focus:border-[#008689] focus:bg-white transition-colors"
+              />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+
+            <div className="inline-flex items-center gap-0.5 bg-slate-100/80 p-0.5 rounded-xl self-start sm:self-auto">
+              {[
+                { id: 'all', label: `Tất cả (${documents.length})` },
+                { id: 'shared', label: `Dùng chung (${totalShared})` },
+                { id: 'private', label: `Riêng tư (${totalPrivate})` },
+              ].map((sc) => (
+                <button
+                  key={sc.id}
+                  type="button"
+                  onClick={() => setScopeFilter(sc.id as any)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                    scopeFilter === sc.id
+                      ? 'bg-white text-slate-900 shadow-2xs'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  {sc.label}
+                </button>
+              ))}
+            </div>
           </div>
 
-          <div className="inline-flex items-center gap-0.5 bg-slate-100/80 p-0.5 rounded-xl self-start sm:self-auto">
-            {[
-              { id: 'all', label: `Tất cả (${documents.length})` },
-              { id: 'shared', label: `Dùng chung (${totalShared})` },
-              { id: 'private', label: `Riêng tư (${totalPrivate})` },
-            ].map((sc) => (
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500">
+              <Filter className="w-3 h-3 text-[#008689]" /> Lọc AI:
+            </span>
+            <select
+              data-testid="admin-library-major-filter"
+              value={majorFilter}
+              onChange={(e) => setMajorFilter(e.target.value)}
+              className="px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200/80 text-[11px] font-semibold text-slate-700 outline-none focus:border-[#008689]"
+            >
+              <option value="all">Tất cả Ngành ({distinctMajors.length})</option>
+              {distinctMajors.map((m) => (
+                <option key={m} value={m}>{m}</option>
+              ))}
+            </select>
+            <select
+              data-testid="admin-library-faculty-filter"
+              value={facultyFilter}
+              onChange={(e) => setFacultyFilter(e.target.value)}
+              className="px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200/80 text-[11px] font-semibold text-slate-700 outline-none focus:border-[#008689]"
+            >
+              <option value="all">Tất cả Khoa ({distinctFaculties.length})</option>
+              {distinctFaculties.map((f) => (
+                <option key={f} value={f}>{f}</option>
+              ))}
+            </select>
+            <select
+              data-testid="admin-library-university-filter"
+              value={universityFilter}
+              onChange={(e) => setUniversityFilter(e.target.value)}
+              className="px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200/80 text-[11px] font-semibold text-slate-700 outline-none focus:border-[#008689]"
+            >
+              <option value="all">Tất cả Trường ({distinctUniversities.length})</option>
+              {distinctUniversities.map((u) => (
+                <option key={u} value={u}>{u}</option>
+              ))}
+            </select>
+            {(majorFilter !== 'all' || facultyFilter !== 'all' || universityFilter !== 'all') && (
               <button
-                key={sc.id}
                 type="button"
-                onClick={() => setScopeFilter(sc.id as any)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer whitespace-nowrap ${
-                  scopeFilter === sc.id
-                    ? 'bg-white text-slate-900 shadow-2xs'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
+                onClick={() => {
+                  setMajorFilter('all');
+                  setFacultyFilter('all');
+                  setUniversityFilter('all');
+                }}
+                className="px-2 py-1 rounded-lg text-[11px] font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer"
               >
-                {sc.label}
+                Xóa lọc
               </button>
-            ))}
+            )}
           </div>
         </div>
 
@@ -313,7 +439,24 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                           <div className="font-semibold text-slate-900 truncate max-w-xs" title={doc.name}>
                             {doc.name}
                           </div>
-                          <div className="text-[10px] text-slate-400 font-mono truncate">{doc.id}</div>
+                          <div className="flex flex-wrap items-center gap-1 mt-1">
+                            {doc.major && (
+                              <span className="px-1.5 py-0.5 rounded bg-teal-50 text-[#008689] border border-teal-200/80 text-[10px] font-semibold">
+                                {doc.major}
+                              </span>
+                            )}
+                            {doc.faculty && (
+                              <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200/80 text-[10px] font-semibold">
+                                {doc.faculty}
+                              </span>
+                            )}
+                            {doc.university && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200/80 text-[10px] font-semibold truncate max-w-[200px]" title={doc.university}>
+                                {doc.university}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[10px] text-slate-400 font-mono truncate mt-0.5">{doc.id}</div>
                         </div>
                       </div>
                     </td>
@@ -366,8 +509,18 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
 
                         <button
                           type="button"
+                          onClick={() => handleAnalyzeMetadata(doc)}
+                          disabled={analyzingId === doc.id}
+                          title="AI đọc giáo trình để đánh dấu Ngành, Khoa, Trường, Tác giả"
+                          className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-amber-600 hover:bg-amber-50 transition-colors disabled:opacity-40 cursor-pointer"
+                        >
+                          <Sparkles className={`w-3.5 h-3.5 ${analyzingId === doc.id ? 'animate-spin text-amber-600' : ''}`} />
+                        </button>
+
+                        <button
+                          type="button"
                           onClick={() => handleOpenEdit(doc)}
-                          title="Chỉnh sửa tên giáo trình, tác giả, chia sẻ"
+                          title="Chỉnh sửa tên giáo trình, tác giả, ngành, khoa, trường"
                           className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
@@ -438,6 +591,52 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                   onChange={(e) => setEditAuthor(e.target.value)}
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs font-medium text-slate-800 outline-none focus:border-[#008689] focus:bg-white"
                 />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">Ngành học</label>
+                  <input
+                    type="text"
+                    value={editMajor}
+                    onChange={(e) => setEditMajor(e.target.value)}
+                    placeholder="VD: Công nghệ thông tin"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs font-medium text-slate-800 outline-none focus:border-[#008689] focus:bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">Khoa / Bộ môn</label>
+                  <input
+                    type="text"
+                    value={editFaculty}
+                    onChange={(e) => setEditFaculty(e.target.value)}
+                    placeholder="VD: Khoa Công nghệ Thông tin"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs font-medium text-slate-800 outline-none focus:border-[#008689] focus:bg-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">Trường / Học viện / NXB</label>
+                  <input
+                    type="text"
+                    value={editUniversity}
+                    onChange={(e) => setEditUniversity(e.target.value)}
+                    placeholder="VD: ĐH Giao thông Vận tải TP.HCM"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs font-medium text-slate-800 outline-none focus:border-[#008689] focus:bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">Môn học / Chuyên đề</label>
+                  <input
+                    type="text"
+                    value={editSubject}
+                    onChange={(e) => setEditSubject(e.target.value)}
+                    placeholder="VD: Hệ điều hành"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs font-medium text-slate-800 outline-none focus:border-[#008689] focus:bg-white"
+                  />
+                </div>
               </div>
 
               <div className="pt-2">

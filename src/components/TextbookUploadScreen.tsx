@@ -70,14 +70,26 @@ export const TextbookUploadScreen: React.FC<TextbookUploadScreenProps> = ({
     onShowToast,
   });
 
+  const matchesBookQuery = (b: typeof docState.textbooks[number], q: string) => {
+    const clean = q.trim().toLowerCase();
+    if (!clean) return true;
+    return (
+      b.name.toLowerCase().includes(clean) ||
+      Boolean(b.authorName && b.authorName.toLowerCase().includes(clean)) ||
+      Boolean(b.subject && b.subject.toLowerCase().includes(clean)) ||
+      Boolean(b.major && b.major.toLowerCase().includes(clean)) ||
+      Boolean(b.faculty && b.faculty.toLowerCase().includes(clean)) ||
+      Boolean(b.university && b.university.toLowerCase().includes(clean)) ||
+      Boolean(b.academicLevel && b.academicLevel.toLowerCase().includes(clean))
+    );
+  };
+
   const filteredMyBooks = docState.textbooks.filter((b) =>
-    b.name.toLowerCase().includes(docState.searchQuery.toLowerCase())
+    matchesBookQuery(b, docState.searchQuery)
   );
 
-  const filteredLibraryBooks = docState.libraryTextbooks.filter(
-    (b) =>
-      b.name.toLowerCase().includes(docState.librarySearchQuery.toLowerCase()) ||
-      (b.authorName && b.authorName.toLowerCase().includes(docState.librarySearchQuery.toLowerCase()))
+  const filteredLibraryBooks = docState.libraryTextbooks.filter((b) =>
+    matchesBookQuery(b, docState.librarySearchQuery)
   );
 
   useQuantaStateObserver(

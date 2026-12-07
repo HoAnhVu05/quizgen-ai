@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Sparkles,
   UploadCloud,
@@ -72,6 +72,26 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
   const internalFileInputRef = useRef<HTMLInputElement>(null);
   const activeFileInputRef = fileInputRef || internalFileInputRef;
   const [isDragging, setIsDragging] = useState(false);
+  const [majorFilter, setMajorFilter] = useState<string>('all');
+  const [universityFilter, setUniversityFilter] = useState<string>('all');
+
+  const distinctMajors = useMemo(
+    () => Array.from(new Set(filteredMyBooks.map((b) => (b.major || '').trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b)),
+    [filteredMyBooks]
+  );
+  const distinctUniversities = useMemo(
+    () => Array.from(new Set(filteredMyBooks.map((b) => (b.university || '').trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b)),
+    [filteredMyBooks]
+  );
+  const visibleMyBooks = useMemo(
+    () =>
+      filteredMyBooks.filter((b) => {
+        if (majorFilter !== 'all' && (b.major || '').trim() !== majorFilter) return false;
+        if (universityFilter !== 'all' && (b.university || '').trim() !== universityFilter) return false;
+        return true;
+      }),
+    [filteredMyBooks, majorFilter, universityFilter]
+  );
 
   return (
     <div className="space-y-5 animate-in fade-in duration-150">
@@ -176,16 +196,40 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
             </h3>
           </div>
 
-          <div className="relative w-full sm:w-auto">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
-            <input
-              data-testid="textbook-my-search-input"
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Tìm tài liệu cá nhân..."
-              className="pl-8 pr-3.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-[#008689] text-slate-800 placeholder-slate-400 w-full sm:w-64"
-            />
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <select
+              data-testid="textbook-my-major-filter"
+              value={majorFilter}
+              onChange={(e) => setMajorFilter(e.target.value)}
+              className="px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] font-semibold text-slate-700 outline-none focus:border-[#008689]"
+            >
+              <option value="all">Ngành: Tất cả ({distinctMajors.length})</option>
+              {distinctMajors.map((m) => (
+                <option key={m} value={m}>{m}</option>
+              ))}
+            </select>
+            <select
+              data-testid="textbook-my-university-filter"
+              value={universityFilter}
+              onChange={(e) => setUniversityFilter(e.target.value)}
+              className="px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] font-semibold text-slate-700 outline-none focus:border-[#008689]"
+            >
+              <option value="all">Trường: Tất cả ({distinctUniversities.length})</option>
+              {distinctUniversities.map((u) => (
+                <option key={u} value={u}>{u}</option>
+              ))}
+            </select>
+            <div className="relative w-full sm:w-auto">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+              <input
+                data-testid="textbook-my-search-input"
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Tìm tên sách, ngành, khoa, trường..."
+                className="pl-9 pr-3.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-[#008689] text-slate-800 placeholder-slate-400 w-full sm:w-64"
+              />
+            </div>
           </div>
         </div>
 
@@ -208,14 +252,14 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
                   </td>
                 </tr>
               )}
-              {!isLoadingDocuments && filteredMyBooks.length === 0 && (
+              {!isLoadingDocuments && visibleMyBooks.length === 0 && (
                 <tr>
                   <td colSpan={5} className="py-8 px-6 text-center text-slate-400">
-                    Chưa có giáo trình nào trong tài khoản này. Hãy tải lên tệp PDF hoặc DOCX để bắt đầu.
+                    Chưa có giáo trình nào phù hợp trong tài khoản này. Hãy tải lên tệp PDF hoặc DOCX để bắt đầu.
                   </td>
                 </tr>
               )}
-              {filteredMyBooks.map((book) => (
+              {visibleMyBooks.map((book) => (
                 <tr key={book.id} data-doc-id={book.id} data-testid={`textbook-my-row-${book.id}`} className="hover:bg-slate-50/80 transition-colors">
                   <td className="py-3.5 px-5">
                     <div className="flex items-center space-x-3">
@@ -224,7 +268,27 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
                         <div className="font-semibold text-slate-900">{book.name}</div>
                         <div className="text-[10px] text-slate-400 font-mono">
                           {book.size} • Tải lên: {book.uploadedAt}
+                          {book.authorName ? ` • ${book.authorName}` : ''}
                         </div>
+                        {(book.major || book.faculty || book.university) && (
+                          <div className="flex flex-wrap items-center gap-1 mt-1">
+                            {book.major && (
+                              <span className="px-1.5 py-0.5 rounded bg-teal-50 text-[#008689] border border-teal-200 text-[10px] font-semibold">
+                                {book.major}
+                              </span>
+                            )}
+                            {book.faculty && (
+                              <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-semibold">
+                                {book.faculty}
+                              </span>
+                            )}
+                            {book.university && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">
+                                {book.university}
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </div>
                   </td>
