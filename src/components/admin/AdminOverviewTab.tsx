@@ -308,7 +308,13 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
           {/* Hero Executive KPI Strip (5-Column DOMATION-style High-Density Strip) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
             {/* Hero Gradient Card: Doanh thu & Tài chính */}
-            <div className="bg-gradient-to-br from-[#008689] via-[#007377] to-teal-900 text-white rounded-[20px] p-4 space-y-2 shadow-md relative overflow-hidden">
+            <button
+              type="button"
+              data-testid="admin-kpi-revenue-btn"
+              onClick={() => setActiveTab('payments')}
+              title="Mở Gói cước & Doanh thu VietQR"
+              className="w-full text-left bg-gradient-to-br from-[#008689] via-[#007377] to-teal-900 text-white rounded-[20px] p-4 space-y-2 shadow-md hover:shadow-lg hover:brightness-105 transition-all relative overflow-hidden cursor-pointer"
+            >
               <div className="flex items-center justify-between text-teal-100 text-[11px] font-bold">
                 <span>Doanh thu VietQR</span>
                 <CreditCard className="w-4 h-4 text-teal-200" />
@@ -322,10 +328,16 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
                   {chartsData?.interactionSummary?.pendingOrders ?? 0} chờ
                 </span>
               </div>
-            </div>
+            </button>
 
             {/* Card 2: Người dùng & Phiên */}
-            <div className="bg-white border border-[#E5EDF5] rounded-[20px] p-4 space-y-2 shadow-xs">
+            <button
+              type="button"
+              data-testid="admin-kpi-users-btn"
+              onClick={() => setActiveTab('users')}
+              title="Mở Quản lý Người dùng & Phân quyền"
+              className="w-full text-left bg-white border border-[#E5EDF5] hover:border-sky-300 rounded-[20px] p-4 space-y-2 shadow-xs hover:shadow-sm transition-all cursor-pointer"
+            >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-[#142B45]">Người dùng &amp; Phiên</span>
                 <Users className="w-4 h-4 text-sky-500" />
@@ -338,10 +350,16 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
                 <span className="text-sky-600 font-bold">{hodCount} TBM</span>•
                 <span className="text-[#EF4444] font-bold">{adminCount} Admin</span>
               </div>
-            </div>
+            </button>
 
             {/* Card 3: Ngân hàng Đề & Chunks RAG */}
-            <div className="bg-white border border-[#E5EDF5] rounded-[20px] p-4 space-y-2 shadow-xs">
+            <button
+              type="button"
+              data-testid="admin-kpi-exams-btn"
+              onClick={() => setActiveTab('exams')}
+              title="Mở Quản lý Đề thi & Giáo trình"
+              className="w-full text-left bg-white border border-[#E5EDF5] hover:border-amber-300 rounded-[20px] p-4 space-y-2 shadow-xs hover:shadow-sm transition-all cursor-pointer"
+            >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-[#142B45]">Học liệu &amp; Đề thi</span>
                 <BookOpen className="w-4 h-4 text-[#F59E0B]" />
@@ -352,10 +370,16 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
               <p className="text-[10px] text-[#64748B] truncate">
                 {totalDocs} giáo trình • {(chartsData?.interactionSummary?.totalChunks ?? 0).toLocaleString('vi-VN')} chunks RAG
               </p>
-            </div>
+            </button>
 
             {/* Card 4: AI & Dịch vụ Microservices */}
-            <div className="bg-white border border-[#E5EDF5] rounded-[20px] p-4 space-y-2 shadow-xs">
+            <button
+              type="button"
+              data-testid="admin-kpi-ai-infra-btn"
+              onClick={() => setActiveTab('pipeline_monitor')}
+              title="Mở Tiến trình nền & Hạ tầng AI"
+              className="w-full text-left bg-white border border-[#E5EDF5] hover:border-emerald-300 rounded-[20px] p-4 space-y-2 shadow-xs hover:shadow-sm transition-all cursor-pointer"
+            >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-[#142B45]">Hạ tầng &amp; Tác vụ AI</span>
                 <Server className={`w-4 h-4 ${onlineServicesCount === totalServicesCount ? 'text-[#10B981]' : 'text-amber-500'}`} />
@@ -366,10 +390,16 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
               <p className="text-[10px] text-[#64748B] truncate">
                 RAG {chartsData?.interactionSummary?.avgRagLatencyMs ?? 0}ms • {chartsData?.interactionSummary?.totalCopilotMsgs ?? 0} chat Copilot
               </p>
-            </div>
+            </button>
 
             {/* Card 5: Bảo mật & Hỗ trợ CSAT */}
-            <div className="bg-white border border-[#E5EDF5] rounded-[20px] p-4 space-y-2 shadow-xs">
+            <button
+              type="button"
+              data-testid="admin-kpi-security-btn"
+              onClick={() => setActiveTab('audit')}
+              title="Mở Nhật ký An ninh & Kiểm toán"
+              className="w-full text-left bg-white border border-[#E5EDF5] hover:border-purple-300 rounded-[20px] p-4 space-y-2 shadow-xs hover:shadow-sm transition-all cursor-pointer"
+            >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-purple-700">An ninh &amp; CSAT</span>
                 <Lock className="w-4 h-4 text-purple-500" />
@@ -385,13 +415,14 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
               <p className="text-[10px] text-[#64748B] truncate">
                 {auditLogs.length} sự kiện kiểm toán • {chartsData?.interactionSummary?.openTickets ?? 0} ticket mở
               </p>
-            </div>
+            </button>
           </div>
 
           {/* Visual Analytics Grid RIGHT AT TOP (Telemetry Matrix, Trend, Funnel, Heatmap 7x24, Depts, Top Lists, Change Log) */}
           <AdminExecutiveCharts
             chartsData={chartsData}
             onInspectUserEmailOrId={onInspectUserEmailOrId}
+            onNavigateTab={setActiveTab}
           />
 
           {/* Compact Header & Action Notice */}

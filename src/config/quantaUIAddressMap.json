@@ -7908,6 +7908,97 @@
       "selector": "[data-testid=\"admin-overview-pipeline-btn\"]",
       "file": "src/components/admin/AdminOverviewTab.tsx"
     },
+    "admin-kpi-revenue-btn": {
+      "zone": "admin.portal",
+      "label": "Thẻ KPI mở nhanh trang Gói cước và Doanh thu VietQR",
+      "type": "button",
+      "selector": "[data-testid=\"admin-kpi-revenue-btn\"]",
+      "file": "src/components/admin/AdminOverviewTab.tsx"
+    },
+    "admin-kpi-users-btn": {
+      "zone": "admin.portal",
+      "label": "Thẻ KPI mở nhanh trang Quản lý Người dùng và Phiên",
+      "type": "button",
+      "selector": "[data-testid=\"admin-kpi-users-btn\"]",
+      "file": "src/components/admin/AdminOverviewTab.tsx"
+    },
+    "admin-kpi-exams-btn": {
+      "zone": "admin.portal",
+      "label": "Thẻ KPI mở nhanh trang Quản lý Đề thi và Giáo trình",
+      "type": "button",
+      "selector": "[data-testid=\"admin-kpi-exams-btn\"]",
+      "file": "src/components/admin/AdminOverviewTab.tsx"
+    },
+    "admin-kpi-ai-infra-btn": {
+      "zone": "admin.portal",
+      "label": "Thẻ KPI mở nhanh trang Hạ tầng và Tác vụ Sinh AI",
+      "type": "button",
+      "selector": "[data-testid=\"admin-kpi-ai-infra-btn\"]",
+      "file": "src/components/admin/AdminOverviewTab.tsx"
+    },
+    "admin-kpi-security-btn": {
+      "zone": "admin.portal",
+      "label": "Thẻ KPI mở nhanh trang Nhật ký An ninh và Kiểm toán",
+      "type": "button",
+      "selector": "[data-testid=\"admin-kpi-security-btn\"]",
+      "file": "src/components/admin/AdminOverviewTab.tsx"
+    },
+    "admin-telemetry-badge-latency-btn": {
+      "zone": "admin.portal",
+      "label": "Nút chỉ số RAG Latency mở trang Tiến trình nền",
+      "type": "button",
+      "selector": "[data-testid=\"admin-telemetry-badge-latency-btn\"]",
+      "file": "src/components/admin/AdminExecutiveCharts.tsx"
+    },
+    "admin-telemetry-badge-revenue-btn": {
+      "zone": "admin.portal",
+      "label": "Nút chỉ số Doanh thu VietQR mở trang Gói cước và Thanh toán",
+      "type": "button",
+      "selector": "[data-testid=\"admin-telemetry-badge-revenue-btn\"]",
+      "file": "src/components/admin/AdminExecutiveCharts.tsx"
+    },
+    "admin-telemetry-tile-docs-btn": {
+      "zone": "admin.portal",
+      "label": "Thẻ chỉ số Giáo trình PDF DOCX mở trang Thư viện Giáo trình",
+      "type": "button",
+      "selector": "[data-testid=\"admin-telemetry-tile-docs-btn\"]",
+      "file": "src/components/admin/AdminExecutiveCharts.tsx"
+    },
+    "admin-telemetry-tile-rag-btn": {
+      "zone": "admin.portal",
+      "label": "Thẻ chỉ số Chunks Vectors RAG mở trang Thư viện Giáo trình",
+      "type": "button",
+      "selector": "[data-testid=\"admin-telemetry-tile-rag-btn\"]",
+      "file": "src/components/admin/AdminExecutiveCharts.tsx"
+    },
+    "admin-telemetry-tile-ai-btn": {
+      "zone": "admin.portal",
+      "label": "Thẻ chỉ số Tác vụ Sinh AI mở trang Quản lý Token AI",
+      "type": "button",
+      "selector": "[data-testid=\"admin-telemetry-tile-ai-btn\"]",
+      "file": "src/components/admin/AdminExecutiveCharts.tsx"
+    },
+    "admin-telemetry-tile-exams-btn": {
+      "zone": "admin.portal",
+      "label": "Thẻ chỉ số Câu hỏi Bộ đề mở trang Quản lý Đề thi",
+      "type": "button",
+      "selector": "[data-testid=\"admin-telemetry-tile-exams-btn\"]",
+      "file": "src/components/admin/AdminExecutiveCharts.tsx"
+    },
+    "admin-telemetry-tile-community-btn": {
+      "zone": "admin.portal",
+      "label": "Thẻ chỉ số Diễn đàn Q-Group mở trang Quản lý Cộng đồng",
+      "type": "button",
+      "selector": "[data-testid=\"admin-telemetry-tile-community-btn\"]",
+      "file": "src/components/admin/AdminExecutiveCharts.tsx"
+    },
+    "admin-telemetry-tile-support-btn": {
+      "zone": "admin.portal",
+      "label": "Thẻ chỉ số Phiên Hỗ trợ CSAT mở trang Hỗ trợ Kỹ thuật",
+      "type": "button",
+      "selector": "[data-testid=\"admin-telemetry-tile-support-btn\"]",
+      "file": "src/components/admin/AdminExecutiveCharts.tsx"
+    },
     "admin-quick-theme-modal": {
       "zone": "admin.portal",
       "label": "Cửa sổ chọn giao diện hệ thống theo mùa và lễ hội",
