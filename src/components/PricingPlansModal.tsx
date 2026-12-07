@@ -557,6 +557,25 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
                         Đặc quyền gói cước:
                       </div>
 
+                      <div className="flex items-start gap-2 text-xs text-slate-800 leading-snug">
+                        <div className={`mt-0.5 w-3.5 h-3.5 rounded-full flex items-center justify-center shrink-0 ${
+                          isHeroPlan
+                            ? 'bg-amber-100 text-amber-700'
+                            : isEnterprise
+                            ? 'bg-purple-100 text-purple-700'
+                            : isProMonth
+                            ? 'bg-teal-100 text-[#008689]'
+                            : 'bg-slate-100 text-slate-600'
+                        }`}>
+                          <Cpu className="w-2.5 h-2.5" />
+                        </div>
+                        <span className="font-bold text-[#008689]">
+                          {Number(p.token_limit ?? 200000) >= 999_999_999
+                            ? 'Token AI: Vô hạn (Không giới hạn)'
+                            : `${Number(p.token_limit ?? 200000).toLocaleString('vi-VN')} Token AI / chu kỳ`}
+                        </span>
+                      </div>
+
                       {p.features.map((featureText, idx) => (
                         <div key={idx} className="flex items-start gap-2 text-xs text-slate-700 leading-snug">
                           <div className={`mt-0.5 w-3.5 h-3.5 rounded-full flex items-center justify-center shrink-0 ${
@@ -709,9 +728,10 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
             if (!tq) return null;
             const used = Math.max(0, tq.effectiveUsed || 0);
             const limit = Math.max(0, tq.effectiveLimit || 0);
+            const isUnlimitedToken = limit >= 999_999_999;
             const remaining = Math.max(0, tq.remainingTokens ?? (limit - used));
-            const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 1000) / 10) : 0;
-            const barWidth = used > 0 ? Math.max(3, pct) : 0;
+            const pct = isUnlimitedToken ? 0 : limit > 0 ? Math.min(100, Math.round((used / limit) * 1000) / 10) : 0;
+            const barWidth = isUnlimitedToken ? 0 : used > 0 ? Math.max(3, pct) : 0;
 
             return (
               <div
@@ -728,11 +748,12 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
                         Lượt Token Cá Nhân ({subscriptionInfo?.plan_name || currentPlanCode})
                       </span>
                       <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 tabular-nums">
-                        Còn lại: {remaining.toLocaleString('vi-VN')} token
+                        {isUnlimitedToken ? 'Còn lại: Vô hạn token' : `Còn lại: ${remaining.toLocaleString('vi-VN')} token`}
                       </span>
                     </div>
                     <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
-                      Đã sử dụng <strong className="text-slate-800">{used.toLocaleString('vi-VN')}</strong> / {limit.toLocaleString('vi-VN')} token ({pct}%)
+                      Đã sử dụng <strong className="text-slate-800">{used.toLocaleString('vi-VN')}</strong> /{' '}
+                      {isUnlimitedToken ? 'Vô hạn token' : `${limit.toLocaleString('vi-VN')} token (${pct}%)`}
                     </div>
                   </div>
                 </div>

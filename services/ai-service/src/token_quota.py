@@ -258,10 +258,11 @@ def get_user_token_quota_status(
     tier_default_limit = int(tier_limits.get(plan_code, DEFAULT_TIER_TOKEN_LIMITS["FREE"]))
     base_limit = int(custom_limit) if custom_limit is not None else tier_default_limit
     effective_limit = max(0, base_limit + bonus_tokens)
+    is_unlimited = effective_limit >= 999_999_999
     remaining = max(0, effective_limit - effective_used)
-    usage_pct = round((effective_used / effective_limit) * 100.0, 1) if effective_limit > 0 else 0.0
+    usage_pct = 0.0 if is_unlimited else (round((effective_used / effective_limit) * 100.0, 1) if effective_limit > 0 else 0.0)
     is_admin = role in ("admin", "super_admin")
-    is_over_quota = (not is_admin) and (effective_limit > 0) and (effective_used >= effective_limit)
+    is_over_quota = (not is_admin) and (not is_unlimited) and (effective_limit > 0) and (effective_used >= effective_limit)
 
     return {
         "userId": canonical_uid,

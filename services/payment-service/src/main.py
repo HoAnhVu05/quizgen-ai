@@ -593,8 +593,8 @@ def get_payment_admin_overview():
     """, (now_str,))
     conn.commit()
 
-    # 1. Doanh thu
-    cursor.execute("SELECT COALESCE(SUM(amount_vnd), 0) FROM orders WHERE status = 'COMPLETED'")
+    # 1. Doanh thu (loại trừ các đơn Admin duyệt thủ công chưa thu tiền thật)
+    cursor.execute("SELECT COALESCE(SUM(CASE WHEN COALESCE(bank_reference, '') NOT LIKE 'ADMIN_%' THEN amount_vnd ELSE 0 END), 0) FROM orders WHERE status = 'COMPLETED'")
     total_revenue = cursor.fetchone()[0]
     
     # 2. Thống kê đơn hàng
@@ -1430,11 +1430,20 @@ def get_revenue_breakdown():
     """, (now_str,))
     conn.commit()
     
-    cursor.execute("SELECT COUNT(*), COALESCE(SUM(amount_vnd), 0) FROM orders WHERE status = 'COMPLETED'")
+    cursor.execute("""
+        SELECT
+            COUNT(*),
+            COALESCE(SUM(CASE WHEN COALESCE(bank_reference, '') NOT LIKE 'ADMIN_%' THEN amount_vnd ELSE 0 END), 0),
+            COALESCE(SUM(CASE WHEN COALESCE(bank_reference, '') NOT LIKE 'ADMIN_%' THEN 1 ELSE 0 END), 0)
+        FROM orders WHERE status = 'COMPLETED'
+    """)
     comp_row = cursor.fetchone()
     total_completed = comp_row[0] if comp_row else 0
     total_revenue = comp_row[1] if comp_row else 0
+    paid_completed = comp_row[2] if comp_row else 0
     
+    cursor.execute("SELECT COUNT(*) FROM orders")
+    _ = cursor.fetchone()
     cursor.execute("SELECT COUNT(*) FROM orders WHERE status = 'EXPIRED'")
     total_expired = cursor.fetchone()[0]
     
@@ -1444,10 +1453,11 @@ def get_revenue_breakdown():
     cursor.execute("SELECT COUNT(*) FROM orders WHERE status = 'CANCELLED'")
     total_cancelled = cursor.fetchone()[0]
     
-    aov = round(total_revenue / total_completed, 2) if total_completed > 0 else 0
+    aov = round(total_revenue / paid_completed, 2) if paid_completed > 0 else 0
     
     cursor.execute("""
-        SELECT plan_code, plan_name, COUNT(*) as order_count, COALESCE(SUM(amount_vnd), 0) as subtotal
+        SELECT plan_code, plan_name, COUNT(*) as order_count,
+               COALESCE(SUM(CASE WHEN COALESCE(bank_reference, '') NOT LIKE 'ADMIN_%' THEN amount_vnd ELSE 0 END), 0) as subtotal
         FROM orders WHERE status = 'COMPLETED'
         GROUP BY plan_code, plan_name
     """)
@@ -1457,7 +1467,8 @@ def get_revenue_breakdown():
     ]
     
     cursor.execute("""
-        SELECT DATE(paid_at) as pay_date, COUNT(*), COALESCE(SUM(amount_vnd), 0)
+        SELECT DATE(paid_at) as pay_date, COUNT(*),
+               COALESCE(SUM(CASE WHEN COALESCE(bank_reference, '') NOT LIKE 'ADMIN_%' THEN amount_vnd ELSE 0 END), 0)
         FROM orders WHERE status = 'COMPLETED' AND paid_at IS NOT NULL
         GROUP BY DATE(paid_at) ORDER BY pay_date DESC LIMIT 7
     """)

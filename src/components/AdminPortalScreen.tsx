@@ -1256,7 +1256,9 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                 <div className="flex items-center justify-between mb-1">
                   <label className="block font-bold text-slate-700">Hạn mức Token AI / chu kỳ (liên kết Hệ thống Token)</label>
                   <span className="text-[11px] font-bold text-[#008689] tabular-nums">
-                    {Number(editingPlan.token_limit ?? 200000).toLocaleString('vi-VN')} tokens
+                    {Number(editingPlan.token_limit ?? 200000) >= 999_999_999
+                      ? 'Vô hạn tokens'
+                      : `${Number(editingPlan.token_limit ?? 200000).toLocaleString('vi-VN')} tokens`}
                   </span>
                 </div>
                 <input
@@ -1269,7 +1271,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                   className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#008689] outline-none font-bold text-[#008689]"
                 />
                 <div className="flex flex-wrap gap-1.5 mt-1.5">
-                  {[200_000, 500_000, 1_000_000, 2_000_000, 3_000_000, 15_000_000].map((val) => (
+                  {[200_000, 500_000, 1_000_000, 2_000_000, 3_000_000, 15_000_000, 999_999_999].map((val) => (
                     <button
                       key={val}
                       type="button"
@@ -1280,7 +1282,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                           : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-teal-50'
                       }`}
                     >
-                      {val >= 1_000_000 ? `${val / 1_000_000}M` : `${val / 1000}K`}
+                      {val >= 999_999_999 ? 'Vô hạn' : val >= 1_000_000 ? `${val / 1_000_000}M` : `${val / 1000}K`}
                     </button>
                   ))}
                 </div>

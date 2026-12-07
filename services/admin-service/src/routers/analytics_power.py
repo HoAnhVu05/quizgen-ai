@@ -544,14 +544,16 @@ def get_dashboard_charts(
     p_conn = get_payment_connection()
     if p_conn:
         with p_conn:
-            for pr in p_conn.execute("SELECT user_id, user_email, amount_vnd, status, paid_at, created_at FROM orders").fetchall():
+            for pr in p_conn.execute("SELECT user_id, user_email, amount_vnd, status, bank_reference, paid_at, created_at FROM orders").fetchall():
                 if not (_match_user(pr["user_email"]) or _match_user(pr["user_id"])):
                     continue
                 dt = _parse_dt(pr["paid_at"] or pr["created_at"])
                 _record_heat(dt)
                 if pr["status"] == "COMPLETED":
-                    amt = int(pr["amount_vnd"] or 0)
-                    _bump_bucket(dt, "revenueVnd", amt)
+                    is_admin_manual = str(pr["bank_reference"] or "").upper().startswith("ADMIN_")
+                    amt = 0 if is_admin_manual else int(pr["amount_vnd"] or 0)
+                    if amt > 0:
+                        _bump_bucket(dt, "revenueVnd", amt)
                     if _in_range(dt):
                         total_revenue += amt
                         completed_orders += 1

@@ -336,7 +336,9 @@ def get_vat_12_months_report(
     p_conn = get_payment_connection()
     if p_conn:
         with p_conn:
-            for r in p_conn.execute("SELECT amount_vnd, paid_at, created_at FROM orders WHERE status = 'COMPLETED'").fetchall():
+            for r in p_conn.execute("SELECT amount_vnd, bank_reference, paid_at, created_at FROM orders WHERE status = 'COMPLETED'").fetchall():
+                if str(r["bank_reference"] or "").upper().startswith("ADMIN_"):
+                    continue
                 dt_str = str(r["paid_at"] or r["created_at"] or "")
                 try:
                     dt = datetime.fromisoformat(dt_str.replace("Z", "+00:00")).replace(tzinfo=None)
