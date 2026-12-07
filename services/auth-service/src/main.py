@@ -1353,6 +1353,14 @@ def forgot_password_endpoint(req_data: ForgotPasswordRequest, db: Session = Depe
         )
 
     otp = f"{secrets.randbelow(900000) + 100000}"
+    email_sent, err_msg = _send_otp_email_smtp(email, otp, purpose="reset_password")
+    if not email_sent:
+        print(f"[AUTH-SERVICE] Không thể gửi OTP reset password qua SMTP cho {email} ({err_msg}).")
+        raise HTTPException(
+            status_code=503,
+            detail=f"Không thể gửi email OTP về {email}: {err_msg}"
+        )
+
     otp_hash = hashlib.sha256(otp.encode()).hexdigest()
     reset_record = PasswordResetTokenDB(
         id=str(uuid.uuid4()),
@@ -1364,18 +1372,13 @@ def forgot_password_endpoint(req_data: ForgotPasswordRequest, db: Session = Depe
     )
     db.add(reset_record)
     db.commit()
-
-    email_sent, err_msg = _send_otp_email_smtp(email, otp, purpose="reset_password")
-    if not email_sent:
-        print(f"[AUTH-SERVICE] SMTP chưa gửi được mail cho {email} ({err_msg}). Mã OTP phiên: [{otp}]")
-    else:
-        print(f"[AUTH-SERVICE] Đã gửi OTP reset password qua email tới {email}.")
+    print(f"[AUTH-SERVICE] Đã gửi OTP reset password qua email tới {email}.")
 
     return {
         "status": "success",
-        "message": f"Mã OTP đã được gửi tới hòm thư {email}." if email_sent else f"Đã tạo mã OTP nhưng chưa gửi được email ({err_msg}).",
+        "message": f"Mã OTP đã được gửi tới hòm thư {email}.",
         "expires_in": 300,
-        "email_sent": email_sent,
+        "email_sent": True,
     }
 
 

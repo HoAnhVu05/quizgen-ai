@@ -781,15 +781,29 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
 
         if (res.ok) {
           const data = await res.json();
+          if (data.email_sent === false) {
+            setForgotError(
+              data.message || 'Máy chủ chưa gửi được email OTP. Vui lòng kiểm tra cấu hình SMTP.'
+            );
+            setForgotLoading(false);
+            setIsResendingOtp(false);
+            return;
+          }
           setForgotDevOtp(data.dev_otp || '');
           setForgotResendTimer(60);
           setForgotStep(2);
           setForgotLoading(false);
           setIsResendingOtp(false);
           return;
-        } else if (res.status === 404 || res.status === 400) {
+        } else {
           const errData = await res.json().catch(() => ({}));
-          setForgotError(errData.detail || 'Email này chưa được đăng ký trong hệ thống.');
+          setForgotError(
+            errData.detail ||
+              errData.message ||
+              (res.status === 404
+                ? 'Email này chưa được đăng ký trong hệ thống.'
+                : 'Không thể gửi mã OTP lúc này. Vui lòng kiểm tra cấu hình SMTP hoặc thử lại sau.')
+          );
           setForgotLoading(false);
           setIsResendingOtp(false);
           return;
@@ -1375,8 +1389,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
         }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setAdmin2FAError(data.detail || 'Không thể gửi mã OTP về email cá nhân.');
+      if (!res.ok || data.email_sent === false) {
+        setAdmin2FAError(data.detail || data.message || 'Không thể gửi mã OTP về email cá nhân.');
         return;
       }
       setAdmin2FAStep('otp');
