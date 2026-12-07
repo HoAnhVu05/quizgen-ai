@@ -228,7 +228,7 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
   const rangeLabel = RANGE_LABELS[chartsData.range] || chartsData.range;
 
   const bloomEntries = Object.entries(chartsData.bloomCounts || {});
-  const bloomTotal = Math.max(1, bloomEntries.reduce((acc, [, v]) => acc + v, 0));
+  const bloomTotal = bloomEntries.reduce((acc, [, v]) => acc + v, 0);
 
   const deptList = chartsData.departmentBreakdown || [];
   const maxDeptUsers = Math.max(1, ...deptList.map((d) => d.users));
@@ -1083,7 +1083,7 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
           </div>
           <div className="space-y-2">
             {bloomEntries.map(([label, cnt]) => {
-              const pct = Math.round((cnt / bloomTotal) * 100);
+              const pct = bloomTotal > 0 ? Math.round((cnt / bloomTotal) * 100) : 0;
               return (
                 <div key={label} className="space-y-1">
                   <div className="flex justify-between text-[11px]">
@@ -1091,18 +1091,31 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
                     <span className="font-mono text-slate-500">{cnt} ({pct}%)</span>
                   </div>
                   <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                    <div className="h-full bg-indigo-500 rounded-full" style={{ width: `${Math.max(6, pct)}%` }} />
+                    <div className="h-full bg-indigo-500 rounded-full" style={{ width: cnt > 0 ? `${Math.max(4, pct)}%` : '0%' }} />
                   </div>
                 </div>
               );
             })}
           </div>
-          <div className="pt-2 border-t border-slate-100 flex flex-wrap gap-1.5">
-            {Object.entries(chartsData.questionTypes || {}).map(([tName, tCnt]) => (
-              <span key={tName} className="px-2 py-1 rounded-lg bg-slate-50 border border-slate-200 text-[10px] font-semibold text-slate-700">
-                {tName}: <strong className="text-[#008689]">{tCnt}</strong>
-              </span>
-            ))}
+          <div className="pt-2 border-t border-slate-100 space-y-1.5">
+            <div className="flex items-center justify-between text-[10px] text-slate-500">
+              <span className="font-semibold">7 dạng câu hỏi chuẩn QuizGen AI</span>
+              <span className="font-mono">{Object.values(chartsData.questionTypes || {}).reduce((a, b) => a + b, 0)} câu</span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {Object.entries(chartsData.questionTypes || {}).map(([tName, tCnt]) => (
+                <span
+                  key={tName}
+                  className={`px-2 py-1 rounded-lg border text-[10px] font-semibold ${
+                    tCnt > 0
+                      ? 'bg-teal-50/70 border-teal-200 text-slate-800'
+                      : 'bg-slate-50 border-slate-200 text-slate-400'
+                  }`}
+                >
+                  {tName}: <strong className={tCnt > 0 ? 'text-[#008689]' : 'text-slate-400'}>{tCnt}</strong>
+                </span>
+              ))}
+            </div>
           </div>
         </div>
       </div>

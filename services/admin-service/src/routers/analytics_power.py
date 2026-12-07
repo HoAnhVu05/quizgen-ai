@@ -302,12 +302,85 @@ def get_dashboard_charts(
     # 3. Questions, Exams, Variants & System Activities
     total_questions, total_exams, total_variants = 0, 0, 0
     bloom_map = {"Nhận biết": 0, "Thông hiểu": 0, "Vận dụng": 0, "Phân tích": 0}
-    qtype_map = {"Trắc nghiệm 4 chọn": 0, "Đúng/Sai": 0, "Trả lời ngắn / Tự luận": 0}
+    qtype_code_to_label = {
+        "SINGLE_CHOICE": "Trắc nghiệm đơn",
+        "TRUE_FALSE_GROUP": "Đúng / Sai",
+        "GROUP_PASSAGE": "Bài đọc / Chùm",
+        "SHORT_ANSWER": "Trả lời ngắn",
+        "MULTIPLE_RESPONSE": "Nhiều ý đúng",
+        "MATCHING": "Ghép đôi",
+        "ESSAY": "Tự luận",
+    }
+    qtype_map = {lbl: 0 for lbl in qtype_code_to_label.values()}
+    snapshot_qtype_by_qid: Dict[str, str] = {}
     exam_ids_in_scope = set()
     e_conn = get_exam_connection()
     if e_conn:
         with e_conn:
-            for qr in e_conn.execute("SELECT document_id, confidence_score, bloom_level, options, created_by, created_at FROM questions").fetchall():
+            def _classify_snapshot_question(q_item: Dict[str, Any]) -> str:
+                raw_code = str(q_item.get("questionType") or q_item.get("question_type") or "").strip().upper()
+                if raw_code in qtype_code_to_label:
+                    return qtype_code_to_label[raw_code]
+                if q_item.get("statements"):
+                    return "Đúng / Sai"
+                if q_item.get("passageId") or q_item.get("passage_id") or q_item.get("passageData") or q_item.get("passage_data"):
+                    return "Bài đọc / Chùm"
+                if q_item.get("matchingPairs") or q_item.get("matching_pairs"):
+                    return "Ghép đôi"
+                if q_item.get("essayRubric") or q_item.get("essay_rubric") or q_item.get("sampleAnswer") or q_item.get("sample_answer"):
+                    return "Tự luận"
+                if q_item.get("shortAnswer") is not None or q_item.get("short_answer") is not None:
+                    return "Trả lời ngắn"
+                c_ids = q_item.get("correctAnswerIds") or q_item.get("correct_answer_ids")
+                if isinstance(c_ids, list) and len(c_ids) > 1:
+                    return "Nhiều ý đúng"
+                return "Trắc nghiệm đơn"
+
+            has_snapshot_col = (
+                e_conn.execute(
+                    "SELECT 1 FROM information_schema.columns WHERE table_name = 'exams' AND column_name = 'questions_snapshot'"
+                ).fetchone()
+                if is_postgres_active()
+                else any(
+                    r["name"] == "questions_snapshot"
+                    for r in e_conn.execute("PRAGMA table_info(exams)").fetchall()
+                )
+            )
+            exam_sql = (
+                "SELECT id, user_id, created_at, questions_snapshot FROM exams"
+                if has_snapshot_col
+                else "SELECT id, user_id, created_at FROM exams"
+            )
+            for er in e_conn.execute(exam_sql).fetchall():
+                er_d = dict(er)
+                if has_snapshot_col and er_d.get("questions_snapshot"):
+                    snap_raw = er_d.get("questions_snapshot")
+                    if isinstance(snap_raw, str):
+                        try:
+                            snap_raw = json.loads(snap_raw)
+                        except Exception:
+                            snap_raw = []
+                    if isinstance(snap_raw, list):
+                        for sq in snap_raw:
+                            if isinstance(sq, dict) and sq.get("id"):
+                                snapshot_qtype_by_qid[str(sq["id"])[:50]] = _classify_snapshot_question(sq)
+                if not _match_user(er_d.get("user_id")):
+                    continue
+                dt = _parse_dt(er_d.get("created_at"))
+                _record_heat(dt)
+                _bump_bucket(dt, "exams", 1)
+                if not _in_range(dt):
+                    continue
+                exam_ids_in_scope.add(er_d["id"])
+                total_exams += 1
+                _add_user_stat(er_d.get("user_id"), "exams", 1)
+                u_obj = users_by_id.get(er_d.get("user_id")) or users_by_id.get(str(er_d.get("user_id") or "").lower())
+                if u_obj:
+                    dept_k = (u_obj.get("department") or "Chưa phân khoa").strip() or "Chưa phân khoa"
+                    if dept_k in dept_counts:
+                        dept_counts[dept_k]["exams"] += 1
+
+            for qr in e_conn.execute("SELECT id, document_id, confidence_score, bloom_level, options, correct_answer_id, question_text, created_by, created_at FROM questions").fetchall():
                 if not _match_user(qr["created_by"]):
                     continue
                 dt = _parse_dt(qr["created_at"])
@@ -337,30 +410,43 @@ def get_dashboard_charts(
                     bloom_map["Vận dụng"] += 1
                 else:
                     bloom_map["Phân tích"] += 1
-                opts = str(qr["options"] or "")
-                if len(opts) < 10:
-                    qtype_map["Trả lời ngắn / Tự luận"] += 1
-                elif '"Đúng"' in opts and '"Sai"' in opts and opts.count('"id"') <= 2:
-                    qtype_map["Đúng/Sai"] += 1
-                else:
-                    qtype_map["Trắc nghiệm 4 chọn"] += 1
 
-            for er in e_conn.execute("SELECT id, user_id, created_at FROM exams").fetchall():
-                if not _match_user(er["user_id"]):
-                    continue
-                dt = _parse_dt(er["created_at"])
-                _record_heat(dt)
-                _bump_bucket(dt, "exams", 1)
-                if not _in_range(dt):
-                    continue
-                exam_ids_in_scope.add(er["id"])
-                total_exams += 1
-                _add_user_stat(er["user_id"], "exams", 1)
-                u_obj = users_by_id.get(er["user_id"]) or users_by_id.get(str(er["user_id"]).lower())
-                if u_obj:
-                    dept_k = (u_obj.get("department") or "Chưa phân khoa").strip() or "Chưa phân khoa"
-                    if dept_k in dept_counts:
-                        dept_counts[dept_k]["exams"] += 1
+                qid_key = str(qr["id"] or "")[:50]
+                if qid_key in snapshot_qtype_by_qid:
+                    qtype_lbl = snapshot_qtype_by_qid[qid_key]
+                else:
+                    opts_raw = qr["options"]
+                    if isinstance(opts_raw, str):
+                        try:
+                            opts_parsed = json.loads(opts_raw)
+                        except Exception:
+                            opts_parsed = []
+                    elif isinstance(opts_raw, list):
+                        opts_parsed = opts_raw
+                    else:
+                        opts_parsed = []
+                    qtxt_l = str(qr["question_text"] or "").lower()
+                    corr_raw = str(qr["correct_answer_id"] or "")
+                    if len(opts_parsed) == 0:
+                        if any(kw in qtxt_l for kw in ("tự luận", "trình bày", "phân tích", "chứng minh", "viết đoạn", "rubric", "essay")):
+                            qtype_lbl = "Tự luận"
+                        else:
+                            qtype_lbl = "Trả lời ngắn"
+                    elif len(opts_parsed) == 2:
+                        opt_texts = " ".join(str(o.get("text") or "").lower() for o in opts_parsed if isinstance(o, dict))
+                        if "đúng" in opt_texts and "sai" in opt_texts:
+                            qtype_lbl = "Đúng / Sai"
+                        else:
+                            qtype_lbl = "Trắc nghiệm đơn"
+                    elif "," in corr_raw or "|" in corr_raw:
+                        qtype_lbl = "Nhiều ý đúng"
+                    elif "nối cột" in qtxt_l or "ghép đôi" in qtxt_l:
+                        qtype_lbl = "Ghép đôi"
+                    elif "đọc đoạn" in qtxt_l or "đục lỗ" in qtxt_l or "cloze" in qtxt_l:
+                        qtype_lbl = "Bài đọc / Chùm"
+                    else:
+                        qtype_lbl = "Trắc nghiệm đơn"
+                qtype_map[qtype_lbl] = qtype_map.get(qtype_lbl, 0) + 1
 
             for act in e_conn.execute("SELECT user_id, created_at FROM system_activities").fetchall():
                 if _match_user(act["user_id"]):
