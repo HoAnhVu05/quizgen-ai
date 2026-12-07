@@ -8083,6 +8083,34 @@
       "selector": "[data-testid=\"admin-top-users-sort-sessions-btn\"]",
       "file": "src/components/admin/AdminExecutiveCharts.tsx"
     },
+    "admin-exam-preview-download-docx-btn": {
+      "zone": "admin.portal",
+      "label": "Nút tải đề thi Word trong xem trước đề thi Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-exam-preview-download-docx-btn\"]",
+      "file": "src/components/admin/AdminExamPreviewModal.tsx"
+    },
+    "admin-exam-preview-download-pdf-btn": {
+      "zone": "admin.portal",
+      "label": "Nút tải đề thi PDF và phiếu OMR trong xem trước đề thi Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-exam-preview-download-pdf-btn\"]",
+      "file": "src/components/admin/AdminExamPreviewModal.tsx"
+    },
+    "admin-exam-preview-download-zip-btn": {
+      "zone": "admin.portal",
+      "label": "Nút tải gói ZIP trọn bộ đề thi trong xem trước đề thi Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-exam-preview-download-zip-btn\"]",
+      "file": "src/components/admin/AdminExamPreviewModal.tsx"
+    },
+    "admin-exam-preview-close-btn": {
+      "zone": "admin.portal",
+      "label": "Nút đóng cửa sổ xem trước và tải đề thi Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-exam-preview-close-btn\"]",
+      "file": "src/components/admin/AdminExamPreviewModal.tsx"
+    },
     "admin-quick-theme-modal": {
       "zone": "admin.portal",
       "label": "Cửa sổ chọn giao diện hệ thống theo mùa và lễ hội",

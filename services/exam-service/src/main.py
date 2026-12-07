@@ -1678,16 +1678,20 @@ def download_saved_exam(
     if role == "lecturer" and exam.user_id != current_user["user_id"]:
         raise HTTPException(status_code=403, detail="Bạn không có quyền tải đề thi của giảng viên khác.")
 
+    snap = getattr(exam, "questions_snapshot", None)
+    if isinstance(snap, str):
+        try:
+            snap = json.loads(snap or "[]")
+        except Exception:
+            snap = []
     q_ids = exam.selected_question_ids or []
-    questions = _resolve_questions(None, q_ids, db)
+    questions = _resolve_questions(snap if isinstance(snap, list) and snap else None, q_ids, db)
     if not questions:
         raise HTTPException(status_code=400, detail="Không tìm thấy câu hỏi thuộc gói đề thi này.")
 
-    exam_standard = (req.config or {}).get("examStandard") or (req.config or {}).get("exam_standard")
-    part_numbering_mode = (req.config or {}).get("partNumberingMode") or (req.config or {}).get("part_numbering_mode") or "restart"
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    timestamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
     export_fmt = format.lower()
-    exam_code = (exam.exam_codes[0] if exam.exam_codes else "101")
+    exam_code = str(exam.exam_codes[0] if exam.exam_codes else "101")
 
     if export_fmt in ("zip", "bundle"):
         zip_bytes = ExamBundleExporter.generate_exam_bundle_zip(

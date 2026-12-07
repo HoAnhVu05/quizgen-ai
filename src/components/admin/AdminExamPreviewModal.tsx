@@ -82,7 +82,10 @@ export const AdminExamPreviewModal: React.FC<AdminExamPreviewModalProps> = ({
     setDownloadingFormat(format);
     try {
       const res = await apiClient.fetch(`${API_BASE}/exams/${exam.examId}/download?format=${format}`);
-      if (!res.ok) throw new Error('Không thể tải file từ Exam Service.');
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData?.detail || 'Không thể tải file từ Exam Service.');
+      }
       const blob = await res.blob();
       const ext = format === 'zip' ? 'zip' : format === 'pdf' ? 'pdf' : 'docx';
       const cleanSubject = (exam.courseName || 'De_Thi').replace(/[^a-zA-Z0-9_\u00C0-\u024F\u1E00-\u1EFF]/g, '_');
@@ -289,11 +292,13 @@ export const AdminExamPreviewModal: React.FC<AdminExamPreviewModalProps> = ({
           <div className="flex items-center gap-2 text-xs text-slate-500">
             <span>Tải bộ đề thi khảo thí:</span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             <button
+              type="button"
+              data-testid="admin-exam-preview-download-docx-btn"
               onClick={() => handleDownload('docx')}
               disabled={!!downloadingFormat}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs transition-colors shadow-2xs disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs transition-colors shadow-2xs disabled:opacity-50 cursor-pointer"
             >
               {downloadingFormat === 'docx' ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -304,9 +309,11 @@ export const AdminExamPreviewModal: React.FC<AdminExamPreviewModalProps> = ({
             </button>
 
             <button
+              type="button"
+              data-testid="admin-exam-preview-download-pdf-btn"
               onClick={() => handleDownload('pdf')}
               disabled={!!downloadingFormat}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition-colors shadow-2xs disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition-colors shadow-2xs disabled:opacity-50 cursor-pointer"
             >
               {downloadingFormat === 'pdf' ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -317,9 +324,11 @@ export const AdminExamPreviewModal: React.FC<AdminExamPreviewModalProps> = ({
             </button>
 
             <button
+              type="button"
+              data-testid="admin-exam-preview-download-zip-btn"
               onClick={() => handleDownload('zip')}
               disabled={!!downloadingFormat}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-colors shadow-2xs disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-colors shadow-2xs disabled:opacity-50 cursor-pointer"
             >
               {downloadingFormat === 'zip' ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -330,8 +339,10 @@ export const AdminExamPreviewModal: React.FC<AdminExamPreviewModalProps> = ({
             </button>
 
             <button
+              type="button"
+              data-testid="admin-exam-preview-close-btn"
               onClick={onClose}
-              className="px-3 py-1.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-200 transition-colors"
+              className="px-3 py-1.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-200 transition-colors cursor-pointer"
             >
               Đóng
             </button>
