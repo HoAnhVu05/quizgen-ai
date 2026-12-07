@@ -80,6 +80,13 @@ def should_prefetch_system_knowledge(message: str) -> bool:
     return bool(_SYSTEM_PREFETCH_RE.search(clean))
 
 
+def format_current_user_identity_line(ctx: Dict[str, Any], display_user: str, screen_label: str, screen: str) -> str:
+    """Dòng định danh chính chủ tại đầu System Prompt để AI không nhầm email user với bạn bè Q-Group."""
+    verified_email = str(ctx.get("verifiedUserEmail") or ctx.get("userEmail") or "").strip().lower()
+    email_part = f" | Email tài khoản đang đăng nhập: {verified_email}" if verified_email else ""
+    return f"Người dùng hiện tại: {display_user}{email_part} | Màn hình: {screen_label} ({screen})."
+
+
 def _resolve_ui_map_path() -> Optional[Path]:
     for cand in (_DEFAULT_UI_MAP, _DOCKER_UI_MAP):
         if cand.is_file():

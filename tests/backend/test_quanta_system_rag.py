@@ -19,6 +19,7 @@ from src.copilot_context_broker import (  # noqa: E402
 )
 from src.copilot_system_rag import (  # noqa: E402
     expand_ui_search_tokens,
+    format_current_user_identity_line,
     format_system_knowledge_prefetch,
     query_system_knowledge_sync,
     should_prefetch_system_knowledge,
@@ -111,6 +112,17 @@ class TestQuantaSystemRagAndClosedWorld(unittest.TestCase):
             self.assertGreater(len(res["contexts"]), 0)
             block = format_system_knowledge_prefetch("Hồ sơ có nút đổi mật khẩu không?", screen="dashboard", limit=3)
             self.assertIn("TRI THỨC HỆ THỐNG", block)
+
+    def test_identity_line_pins_verified_email(self):
+        line = format_current_user_identity_line(
+            {"verifiedUserEmail": "avanimechannel@gmail.com", "userEmail": "fallback@example.com"},
+            "ThS. Anh Vũ",
+            "Bước 1: Kho Giáo Trình",
+            "upload",
+        )
+        self.assertIn("avanimechannel@gmail.com", line)
+        self.assertIn("ThS. Anh Vũ", line)
+        self.assertNotIn("mr.av1222805@gmail.com", line)
 
 
 if __name__ == "__main__":
