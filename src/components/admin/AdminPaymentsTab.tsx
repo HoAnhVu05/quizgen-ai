@@ -231,9 +231,12 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                 byDay[d].total += 1;
               }
               if (o.status === 'COMPLETED') {
-                paidCnt += 1;
-                revByPlan[code] = (revByPlan[code] || 0) + (o.amount_vnd || 0);
-                if (d) byDay[d].paid += 1;
+                const isAdminManual = String(o.bank_reference || '').toUpperCase().startsWith('ADMIN_');
+                if (!isAdminManual) {
+                  paidCnt += 1;
+                  revByPlan[code] = (revByPlan[code] || 0) + (o.amount_vnd || 0);
+                  if (d) byDay[d].paid += 1;
+                }
               }
             }
             const totalOrders = paymentData?.kpis?.totalOrders || orders.length;
