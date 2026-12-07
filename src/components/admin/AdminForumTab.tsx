@@ -28,6 +28,73 @@ export interface AdminForumTabProps {
   onShowToast?: (type: 'success' | 'error' | 'warning' | 'info', title: string, message: string) => void;
 }
 
+interface ParsedForumPost {
+  title: string;
+  body: string;
+  plainPreview: string;
+  metaHeader: string;
+}
+
+const stripInlineMarkdown = (text: string): string =>
+  text
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+    .replace(/__([^_\n]+)__/g, '$1')
+    .replace(/\*([^*\n]+)\*/g, '$1')
+    .replace(/`([^`\n]+)`/g, '$1');
+
+const parseAdminForumPost = (post: any): ParsedForumPost => {
+  const rawContent = String(post?.content || '');
+  const metaMatch = rawContent.match(/^(<!--FORUM_META:(.*?)-->\s*\n?)/);
+  let meta: Record<string, any> = {};
+  let bodyRaw = rawContent;
+  let metaHeader = '';
+
+  if (metaMatch) {
+    metaHeader = metaMatch[1];
+    bodyRaw = rawContent.slice(metaMatch[1].length);
+    try {
+      meta = JSON.parse(metaMatch[2]) || {};
+    } catch {
+      meta = {};
+    }
+  }
+
+  const body = bodyRaw.replace(/\\r\\n/g, '\n').replace(/\\n/g, '\n').trim();
+  const title = String(meta.title || post?.title || '').trim();
+  const plainPreview = stripInlineMarkdown(body).replace(/\s+/g, ' ').trim();
+
+  return { title, body, plainPreview, metaHeader };
+};
+
+const renderInlineMarkdown = (text: string): React.ReactNode => {
+  const parts = text.split(/(\*\*[^*\n]+\*\*|\*[^*\n]+\*|`[^`\n]+`)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return (
+        <strong key={idx} className="font-bold text-slate-900">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+      return (
+        <em key={idx} className="italic">
+          {part.slice(1, -1)}
+        </em>
+      );
+    }
+    if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+      return (
+        <code key={idx} className="px-1 py-0.5 rounded bg-slate-200/70 text-slate-800 font-mono text-[11px]">
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+};
+
 export const AdminForumTab: React.FC<AdminForumTabProps> = ({
   actorEmail = 'quizgen.ai.team@gmail.com',
   actorName = 'Ban Quản Trị QuizGen AI',
@@ -90,8 +157,10 @@ export const AdminForumTab: React.FC<AdminForumTabProps> = ({
       if (filter === 'hidden' && !p.isHidden) return false;
       if (filter === 'locked' && !p.commentsLocked) return false;
       if (!q) return true;
+      const parsed = parseAdminForumPost(p);
       return (
-        String(p.content || p.title || '').toLowerCase().includes(q) ||
+        parsed.title.toLowerCase().includes(q) ||
+        parsed.body.toLowerCase().includes(q) ||
         String(p.authorName || '').toLowerCase().includes(q) ||
         String(p.authorEmail || '').toLowerCase().includes(q) ||
         String(p.tag || '').toLowerCase().includes(q)
@@ -104,10 +173,16 @@ export const AdminForumTab: React.FC<AdminForumTabProps> = ({
     [posts, selectedId]
   );
 
+  const selectedParsed = useMemo(
+    () => (selectedPost ? parseAdminForumPost(selectedPost) : null),
+    [selectedPost]
+  );
+
   useEffect(() => {
     if (selectedPost) {
+      const parsed = parseAdminForumPost(selectedPost);
       setIsEditing(false);
-      setEditContent(String(selectedPost.content || ''));
+      setEditContent(parsed.body);
       setEditTag(String(selectedPost.tag || ''));
     }
   }, [selectedPost?.id]);
@@ -196,10 +271,14 @@ export const AdminForumTab: React.FC<AdminForumTabProps> = ({
     if (!selectedPost || !editContent.trim()) return;
     setBusyKey('edit-post');
     try {
+      const parsed = parseAdminForumPost(selectedPost);
+      const nextContent = parsed.metaHeader
+        ? `${parsed.metaHeader}${editContent.trim()}`
+        : editContent.trim();
       const res = await apiClient.fetch(`${API_BASE}/admin/community/forum/posts/${encodeURIComponent(selectedPost.id)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content: editContent.trim(), tag: editTag.trim(), actor_email: actorEmail }),
+        body: JSON.stringify({ content: nextContent, tag: editTag.trim(), actor_email: actorEmail }),
       });
       if (!res.ok) throw new Error('Không thể cập nhật bài viết.');
       setIsEditing(false);
@@ -365,11 +444,21 @@ export const AdminForumTab: React.FC<AdminForumTabProps> = ({
                       isSel ? 'bg-teal-50/60 border-l-[#008689]' : 'bg-white hover:bg-slate-50 border-l-transparent'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className="text-xs font-bold text-slate-900 truncate">{p.authorName || p.authorEmail}</span>
-                      <span className="text-[10px] text-slate-400 shrink-0">{p.tag || 'Học thuật'}</span>
-                    </div>
-                    <p className="text-xs text-slate-700 line-clamp-2 leading-relaxed">{p.content || p.title}</p>
+                    {(() => {
+                      const parsed = parseAdminForumPost(p);
+                      return (
+                        <>
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <span className="text-xs font-bold text-slate-900 truncate">{p.authorName || p.authorEmail}</span>
+                            <span className="text-[10px] text-slate-400 shrink-0">{p.tag || 'Học thuật'}</span>
+                          </div>
+                          {parsed.title && (
+                            <p className="text-xs font-bold text-slate-900 line-clamp-1 mb-0.5">{parsed.title}</p>
+                          )}
+                          <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">{parsed.plainPreview || parsed.title}</p>
+                        </>
+                      );
+                    })()}
                     <div className="flex flex-wrap items-center justify-between gap-2 mt-2">
                       <div className="flex items-center gap-1 flex-wrap">
                         {p.isAnnouncement && (
@@ -526,8 +615,15 @@ export const AdminForumTab: React.FC<AdminForumTabProps> = ({
                     </div>
                   </div>
                 ) : (
-                  <div className="p-4 rounded-xl bg-slate-50/70 border border-slate-200/80 text-xs text-slate-800 whitespace-pre-line leading-relaxed">
-                    {selectedPost.content}
+                  <div className="p-4 rounded-xl bg-slate-50/70 border border-slate-200/80">
+                    {selectedParsed?.title && (
+                      <h3 className="text-sm font-bold text-slate-900 mb-2 leading-snug">
+                        {selectedParsed.title}
+                      </h3>
+                    )}
+                    <div className="text-xs text-slate-800 whitespace-pre-line leading-relaxed">
+                      {renderInlineMarkdown(selectedParsed?.body || '')}
+                    </div>
                   </div>
                 )}
 
