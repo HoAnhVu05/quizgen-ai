@@ -1719,88 +1719,112 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
           </div>
         </div>
       )}
-      {/* ── MODAL: CHI TIẾT 360° NGƯỜI DÙNG (THIẾT KẾ MỚI: 2-COLUMN ENTERPRISE WORKSPACE) ── */}
+      {/* ── MODAL: CHI TIẾT 360° NGƯỜI DÙNG (THIẾT KẾ MỚI: 2-COLUMN RESPONSIVE WORKSPACE) ── */}
       {selectedUserDetails && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-md flex items-center justify-center p-3 sm:p-5">
-          <div className="bg-white border border-slate-200/90 rounded-3xl w-full max-w-6xl h-[88vh] flex flex-col shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+        <div className="fixed inset-0 z-[60] bg-slate-900/60 backdrop-blur-md flex items-center justify-center p-2 sm:p-5">
+          <div className="bg-white border border-slate-200/90 rounded-2xl sm:rounded-3xl w-full max-w-6xl h-[92vh] sm:h-[88vh] flex flex-col shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             {/* ── Compact Executive Top Header ── */}
-            <div className="px-6 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/80 shrink-0">
-              <div className="flex items-center gap-3.5 min-w-0">
-                <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#008689] to-[#006f72] text-white flex items-center justify-center font-black text-base shadow-xs shrink-0">
-                  {selectedUserDetails.user.fullName ? selectedUserDetails.user.fullName.slice(0, 2).toUpperCase() : 'ND'}
+            <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 bg-slate-50/80 shrink-0 space-y-2.5">
+              <div className="flex items-start sm:items-center justify-between gap-2.5">
+                <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
+                  <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-gradient-to-br from-[#008689] to-[#006f72] text-white flex items-center justify-center font-black text-sm sm:text-base shadow-xs shrink-0">
+                    {selectedUserDetails.user.fullName ? selectedUserDetails.user.fullName.slice(0, 2).toUpperCase() : 'ND'}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                      <h2 className="text-sm sm:text-base font-extrabold text-slate-900 break-words">
+                        {selectedUserDetails.user.academicTitle ? `${selectedUserDetails.user.academicTitle} ` : ''}
+                        {selectedUserDetails.user.fullName}
+                      </h2>
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap ${
+                        selectedUserDetails.user.role === 'admin'
+                          ? 'bg-rose-50 text-[#da1c2d] border border-rose-200'
+                          : selectedUserDetails.user.role === 'head_of_department'
+                          ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
+                          : 'bg-teal-50 text-[#008689] border border-teal-200'
+                      }`}>
+                        {selectedUserDetails.user.roleLabel}
+                      </span>
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap ${
+                        selectedUserDetails.user.status === 'deleted'
+                          ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                          : selectedUserDetails.user.status === 'locked'
+                          ? 'bg-rose-50 text-[#da1c2d] border border-rose-200'
+                          : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                      }`}>
+                        {selectedUserDetails.user.status === 'deleted'
+                          ? 'Đã xóa (Thùng rác)'
+                          : selectedUserDetails.user.status === 'locked'
+                          ? 'Bị khóa'
+                          : 'Hoạt động'}
+                      </span>
+                    </div>
+                    <p className="text-[11px] sm:text-xs text-slate-500 font-mono mt-0.5 break-all sm:truncate">
+                      {selectedUserDetails.user.email} • ID: {selectedUserDetails.user.id}
+                      {selectedUserDetails.user.department ? ` • ${selectedUserDetails.user.department}` : ''}
+                    </p>
+                  </div>
                 </div>
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-base font-extrabold text-slate-900 truncate">
-                      {selectedUserDetails.user.academicTitle ? `${selectedUserDetails.user.academicTitle} ` : ''}
-                      {selectedUserDetails.user.fullName}
-                    </h2>
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                      selectedUserDetails.user.role === 'admin'
-                        ? 'bg-rose-50 text-[#da1c2d] border border-rose-200'
-                        : selectedUserDetails.user.role === 'head_of_department'
-                        ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
-                        : 'bg-teal-50 text-[#008689] border border-teal-200'
-                    }`}>
-                      {selectedUserDetails.user.roleLabel}
+
+                {/* Right: Sleek mini-metrics & close button (always pinned top-right) */}
+                <div className="flex items-center gap-2 shrink-0">
+                  <div className="hidden lg:flex items-center gap-1.5 text-xs">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-slate-200 text-slate-700 font-semibold shadow-2xs">
+                      <FileText className="w-3.5 h-3.5 text-[#008689]" />
+                      <span>{selectedUserDetails.stats.totalDocuments} files</span>
                     </span>
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                      selectedUserDetails.user.status === 'deleted'
-                        ? 'bg-amber-50 text-amber-800 border border-amber-200'
-                        : selectedUserDetails.user.status === 'locked'
-                        ? 'bg-rose-50 text-[#da1c2d] border border-rose-200'
-                        : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                    }`}>
-                      {selectedUserDetails.user.status === 'deleted'
-                        ? 'Đã xóa (Thùng rác)'
-                        : selectedUserDetails.user.status === 'locked'
-                        ? 'Bị khóa'
-                        : 'Hoạt động'}
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-slate-200 text-slate-700 font-semibold shadow-2xs">
+                      <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                      <span>{selectedUserDetails.stats.totalQuestions} câu hỏi</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-slate-200 text-slate-700 font-semibold shadow-2xs">
+                      <Database className="w-3.5 h-3.5 text-indigo-600" />
+                      <span>{selectedUserDetails.stats.totalExams} bộ đề</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-slate-200 text-slate-700 font-semibold shadow-2xs">
+                      <KeyRound className="w-3.5 h-3.5 text-rose-500" />
+                      <span>{selectedUserDetails.stats.totalLogins} lượt</span>
                     </span>
                   </div>
-                  <p className="text-xs text-slate-500 font-mono mt-0.5 truncate">
-                    {selectedUserDetails.user.email} • ID: {selectedUserDetails.user.id} • {selectedUserDetails.user.department}
-                  </p>
+
+                  <button
+                    type="button"
+                    onClick={() => setSelectedUserDetails(null)}
+                    className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition-colors cursor-pointer"
+                    title="Đóng cửa sổ"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
                 </div>
               </div>
 
-              {/* Right: Sleek mini-metrics & close button */}
-              <div className="flex items-center gap-2 shrink-0">
-                <div className="hidden lg:flex items-center gap-1.5 text-xs">
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-slate-200 text-slate-700 font-semibold shadow-2xs">
-                    <FileText className="w-3.5 h-3.5 text-[#008689]" />
-                    <span>{selectedUserDetails.stats.totalDocuments} files</span>
-                  </span>
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-slate-200 text-slate-700 font-semibold shadow-2xs">
-                    <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                    <span>{selectedUserDetails.stats.totalQuestions} câu hỏi</span>
-                  </span>
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-slate-200 text-slate-700 font-semibold shadow-2xs">
-                    <Database className="w-3.5 h-3.5 text-indigo-600" />
-                    <span>{selectedUserDetails.stats.totalExams} bộ đề</span>
-                  </span>
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-slate-200 text-slate-700 font-semibold shadow-2xs">
-                    <KeyRound className="w-3.5 h-3.5 text-rose-500" />
-                    <span>{selectedUserDetails.stats.totalLogins} lượt</span>
-                  </span>
-                </div>
-
-                <button
-                  onClick={() => setSelectedUserDetails(null)}
-                  className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition-colors ml-1"
-                  title="Đóng cửa sổ"
-                >
-                  <X className="w-5 h-5" />
-                </button>
+              {/* Compact mini-metrics strip on mobile/tablet */}
+              <div className="flex lg:hidden flex-wrap items-center gap-1.5 text-[11px]">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-slate-700 font-semibold">
+                  <FileText className="w-3 h-3 text-[#008689]" />
+                  <span>{selectedUserDetails.stats.totalDocuments} TL</span>
+                </span>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-slate-700 font-semibold">
+                  <Sparkles className="w-3 h-3 text-amber-500" />
+                  <span>{selectedUserDetails.stats.totalQuestions} câu</span>
+                </span>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-slate-700 font-semibold">
+                  <Database className="w-3 h-3 text-indigo-600" />
+                  <span>{selectedUserDetails.stats.totalExams} đề</span>
+                </span>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-slate-700 font-semibold">
+                  <KeyRound className="w-3 h-3 text-rose-500" />
+                  <span>{selectedUserDetails.stats.totalLogins} phiên</span>
+                </span>
               </div>
             </div>
 
-            {/* ── Main 2-Column Body: Left Navigation + Right Workspace ── */}
-            <div className="flex-1 flex overflow-hidden">
-              {/* Left Column Sidebar (Vertical Tabs) */}
-              <div className="w-64 shrink-0 bg-slate-50/70 border-r border-slate-200/80 p-3.5 flex flex-col justify-between overflow-y-auto">
-                <div className="space-y-1">
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 px-3 block mb-1.5">
+            {/* ── Main Responsive Body: Top Horizontal Strip on Mobile + Left Sidebar on Desktop ── */}
+            <div className="flex-1 flex flex-col md:flex-row min-h-0 overflow-hidden">
+              {/* Navigation Tabs: Horizontal Scroll Strip (<md) -> Vertical Sidebar (>=md) */}
+              <div className="w-full md:w-64 shrink-0 bg-slate-50/80 border-b md:border-b-0 md:border-r border-slate-200/80 px-3 py-2.5 md:p-3.5 flex md:flex-col md:justify-between overflow-x-auto md:overflow-y-auto">
+                <div className="flex md:flex-col gap-1.5 md:gap-1 md:space-y-0.5 w-max md:w-full">
+                  <span className="hidden md:block text-[10px] font-extrabold uppercase tracking-wider text-slate-400 px-3 mb-1.5">
                     Hồ sơ &amp; Hoạt động
                   </span>
                   {[
@@ -1818,20 +1842,21 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                     const isActive = userDetailsTab === t.id;
                     return (
                       <button
+                        type="button"
                         key={t.id}
                         onClick={() => setUserDetailsTab(t.id as any)}
-                        className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all text-left ${
+                        className={`shrink-0 md:w-full flex items-center justify-between gap-2 px-3 md:px-3.5 py-2 md:py-2.5 rounded-xl text-xs font-bold transition-all text-left whitespace-nowrap cursor-pointer ${
                           isActive
                             ? 'bg-[#008689] text-white shadow-xs'
-                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+                            : 'text-slate-600 bg-white md:bg-transparent border md:border-0 border-slate-200/80 hover:text-slate-900 hover:bg-slate-200/60'
                         }`}
                       >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : t.highlight ? 'text-amber-500' : 'text-slate-400'}`} />
+                        <div className="flex items-center gap-2 min-w-0">
+                          <Icon className={`w-3.5 h-3.5 md:w-4 md:h-4 shrink-0 ${isActive ? 'text-white' : t.highlight ? 'text-amber-500' : 'text-slate-400'}`} />
                           <span className="truncate">{t.label}</span>
                         </div>
                         {t.count !== null && (
-                          <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono shrink-0 ${
+                          <span className={`text-[10px] px-1.5 md:px-2 py-0.5 rounded-full font-mono shrink-0 ${
                             isActive
                               ? 'bg-white/20 text-white font-bold'
                               : t.highlight
@@ -1846,13 +1871,13 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                   })}
                 </div>
 
-                <div className="pt-3 border-t border-slate-200/60 mt-3 text-[11px] text-slate-400 font-mono px-2">
-                  <span>CSDL: auth.db • payment.db</span>
+                <div className="hidden md:block pt-3 border-t border-slate-200/60 mt-3 text-[11px] text-slate-400 font-mono px-2">
+                  <span>PostgreSQL: auth • payment</span>
                 </div>
               </div>
 
-              {/* Right Column: Spacious Workspace Viewport */}
-              <div className="flex-1 bg-white p-6 overflow-y-auto space-y-6">
+              {/* Right Column / Main Viewport */}
+              <div className="flex-1 min-w-0 min-h-0 bg-white p-4 sm:p-6 overflow-y-auto space-y-5">
               {/* TAB: QUẢN LÝ TOKEN AI THEO GÓI */}
               {userDetailsTab === 'tokens' && (
                 <AdminUserTokenPanel
@@ -1883,11 +1908,11 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                       <div>
                         <span className="text-slate-400 block text-[11px]">Họ và tên:</span>
-                        <span className="font-bold text-slate-800">{selectedUserDetails.user.fullName}</span>
+                        <span className="font-bold text-slate-800 break-words">{selectedUserDetails.user.fullName}</span>
                       </div>
                       <div>
                         <span className="text-slate-400 block text-[11px]">Email đăng nhập:</span>
-                        <span className="font-mono text-slate-800">{selectedUserDetails.user.email}</span>
+                        <span className="font-mono text-slate-800 break-all">{selectedUserDetails.user.email}</span>
                       </div>
                       <div>
                         <span className="text-slate-400 block text-[11px]">Học hàm / Học vị:</span>
@@ -2023,8 +2048,8 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                         Người dùng này chưa phát sinh giao dịch đơn hàng nào trên hệ thống.
                       </div>
                     ) : (
-                      <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
-                        <table className="w-full text-left text-xs">
+                      <div className="border border-slate-200 rounded-xl overflow-x-auto bg-white">
+                        <table className="w-full min-w-[640px] text-left text-xs">
                           <thead className="bg-slate-50 text-slate-500 font-bold border-b border-slate-200">
                             <tr>
                               <th className="py-2.5 px-3">Mã Đơn</th>
@@ -2078,8 +2103,8 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                       Giảng viên này chưa tải lên tài liệu hoặc giáo trình nào.
                     </div>
                   ) : (
-                    <div className="border border-slate-200 rounded-xl overflow-hidden">
-                      <table className="w-full text-left text-xs">
+                    <div className="border border-slate-200 rounded-xl overflow-x-auto bg-white">
+                      <table className="w-full min-w-[600px] text-left text-xs">
                         <thead className="bg-slate-50 text-[11px] text-slate-500 uppercase border-b border-slate-200 font-semibold">
                           <tr>
                             <th className="py-2.5 px-3">Tên Tài Liệu / Giáo Trình</th>
@@ -2133,8 +2158,8 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                     <div className="space-y-2.5">
                       {selectedUserDetails.questions.map((q: any, idx: number) => (
                         <div key={q.id || idx} className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 hover:border-[#008689]/40 transition-colors">
-                          <div className="flex items-center justify-between text-[11px]">
-                            <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                               <span className="font-mono font-bold text-slate-700">#{idx + 1} ({q.id})</span>
                               <span className={`px-2 py-0.2 rounded font-bold text-[10px] uppercase ${
                                 q.bloomLevel === 'Nhận biết'
@@ -2167,8 +2192,8 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                       Chưa có đề thi nào được đóng gói hoặc in bởi tài khoản này.
                     </div>
                   ) : (
-                    <div className="border border-slate-200 rounded-xl overflow-hidden">
-                      <table className="w-full text-left text-xs">
+                    <div className="border border-slate-200 rounded-xl overflow-x-auto bg-white">
+                      <table className="w-full min-w-[600px] text-left text-xs">
                         <thead className="bg-slate-50 text-[11px] text-slate-500 uppercase border-b border-slate-200 font-semibold">
                           <tr>
                             <th className="py-2.5 px-3">Mã &amp; Tên Đề Thi</th>
@@ -2216,8 +2241,8 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                       Chưa ghi nhận phiên đăng nhập nào trong CSDL auth.db.
                     </div>
                   ) : (
-                    <div className="border border-slate-200 rounded-xl overflow-hidden">
-                      <table className="w-full text-left text-xs">
+                    <div className="border border-slate-200 rounded-xl overflow-x-auto bg-white">
+                      <table className="w-full min-w-[600px] text-left text-xs">
                         <thead className="bg-slate-50 text-[11px] text-slate-500 uppercase border-b border-slate-200 font-semibold">
                           <tr>
                             <th className="py-2.5 px-3">Thời Gian Đăng Nhập</th>
@@ -2306,13 +2331,14 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
             </div>
 
             {/* Modal Footer */}
-            <div className="px-6 py-3.5 border-t border-slate-100 bg-slate-50/80 flex items-center justify-between shrink-0">
-              <span className="text-[11px] text-slate-400 font-mono">
-                Truy vấn từ CSDL microservices: auth.db • payment.db • documents.db • exam.db • admin.db
+            <div className="px-4 sm:px-6 py-3 border-t border-slate-100 bg-slate-50/80 flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2.5 shrink-0">
+              <span className="text-[10px] sm:text-[11px] text-slate-400 font-mono leading-relaxed">
+                PostgreSQL microservices: auth • payment • documents • exams • admin
               </span>
               <button
+                type="button"
                 onClick={() => setSelectedUserDetails(null)}
-                className="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition-all shadow-xs"
+                className="w-full sm:w-auto shrink-0 whitespace-nowrap px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition-all shadow-xs cursor-pointer"
               >
                 Đóng Cửa Sổ
               </button>
