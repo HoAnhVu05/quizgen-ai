@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { formatVietnameseDateTime } from '../../utils/dateUtils';
 import { UserAvatar } from '../common/UserAvatar';
+import { Y_AXIS_RATIOS, computeNiceYAxisMax, formatYAxisTick } from './chartAxisUtils';
 
 export interface DashboardChartsData {
   range: string;
@@ -102,23 +103,29 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
   const s = chartsData.interactionSummary || {};
   const series = chartsData.dailySeries || [];
   const values = series.map((d) => Number(d[trendMetric] || 0));
-  const maxVal = Math.max(1, ...values);
+  const rawMaxVal = Math.max(0, ...values);
+  const maxVal = computeNiceYAxisMax(rawMaxVal);
 
-  const w = 600;
-  const h = 150;
-  const padX = 16;
-  const padY = 14;
-  const stepX = series.length > 1 ? (w - padX * 2) / (series.length - 1) : 0;
+  const w = 560;
+  const h = 186;
+  const padLeft = 52;
+  const padRight = 14;
+  const padTop = 14;
+  const padBottom = 16;
+  const plotW = w - padLeft - padRight;
+  const plotH = h - padTop - padBottom;
+  const baselineY = h - padBottom;
+  const stepX = series.length > 1 ? plotW / (series.length - 1) : 0;
   const points = series.map((d, i) => {
-    const x = series.length > 1 ? padX + i * stepX : w / 2;
+    const x = series.length > 1 ? padLeft + i * stepX : padLeft + plotW / 2;
     const v = Number(d[trendMetric] || 0);
-    const y = h - padY - (v / maxVal) * (h - padY * 2);
+    const y = baselineY - (v / maxVal) * plotH;
     return { x, y, v, label: d.label };
   });
   const linePath = points.map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
   const areaPath =
     points.length > 0
-      ? `${linePath} L ${points[points.length - 1].x.toFixed(1)} ${h - padY} L ${points[0].x.toFixed(1)} ${h - padY} Z`
+      ? `${linePath} L ${points[points.length - 1].x.toFixed(1)} ${baselineY} L ${points[0].x.toFixed(1)} ${baselineY} Z`
       : '';
 
   const funnelMax = Math.max(1, ...(chartsData.funnel || []).map((f) => f.count));
@@ -214,19 +221,44 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
           </div>
 
           <div className="w-full">
-            <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-40 overflow-visible">
+            <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-auto max-h-48 overflow-visible" aria-label={`Biểu đồ xu hướng ${chartsData.range}`}>
               <defs>
                 <linearGradient id="adminTrendGrad" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor="#008689" stopOpacity="0.28" />
                   <stop offset="100%" stopColor="#008689" stopOpacity="0.02" />
                 </linearGradient>
               </defs>
-              {[0.25, 0.5, 0.75, 1].map((ratio) => {
-                const gy = h - padY - ratio * (h - padY * 2);
+              {Y_AXIS_RATIOS.map((ratio) => {
+                const gy = baselineY - ratio * plotH;
+                const tickVal = Math.round(ratio * maxVal);
                 return (
-                  <line key={ratio} x1={padX} y1={gy} x2={w - padX} y2={gy} stroke="#e2e8f0" strokeDasharray="3 3" strokeWidth="1" />
+                  <g key={ratio}>
+                    <line
+                      x1={padLeft}
+                      y1={gy}
+                      x2={w - padRight}
+                      y2={gy}
+                      stroke={ratio === 0 ? '#cbd5e1' : '#e2e8f0'}
+                      strokeDasharray={ratio === 0 ? undefined : '3 3'}
+                      strokeWidth="1"
+                    />
+                    <line x1={padLeft - 4} y1={gy} x2={padLeft} y2={gy} stroke="#94a3b8" strokeWidth="1" />
+                    <text
+                      x={padLeft - 8}
+                      y={gy}
+                      textAnchor="end"
+                      dominantBaseline="middle"
+                      fill="#64748b"
+                      fontSize="11"
+                      fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+                      fontWeight="600"
+                    >
+                      {formatYAxisTick(tickVal)}
+                    </text>
+                  </g>
                 );
               })}
+              <line x1={padLeft} y1={padTop} x2={padLeft} y2={baselineY} stroke="#cbd5e1" strokeWidth="1.2" />
               {areaPath && <path d={areaPath} fill="url(#adminTrendGrad)" />}
               {linePath && <path d={linePath} fill="none" stroke="#008689" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />}
               {points.map((p, i) => (
@@ -235,7 +267,7 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
                 </circle>
               ))}
             </svg>
-            <div className="flex items-center justify-between text-[10px] font-mono text-slate-400 px-2 mt-1">
+            <div className="flex items-center justify-between text-[10px] font-mono text-slate-400 pl-[9.3%] pr-[2.5%] mt-1">
               {series.filter((_, idx) => series.length <= 12 || idx % Math.ceil(series.length / 7) === 0 || idx === series.length - 1).map((d) => (
                 <span key={d.date}>{d.label}</span>
               ))}

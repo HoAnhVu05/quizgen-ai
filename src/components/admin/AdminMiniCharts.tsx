@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Y_AXIS_RATIOS, computeNiceYAxisMax, formatYAxisTick } from './chartAxisUtils';
 
 export interface ChartSlice {
   label: string;
@@ -431,19 +432,24 @@ export const AreaTrendChartCard: React.FC<{
   emptyText = 'Chưa có chuỗi thời gian thực tế',
 }) => {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
-  const w = 300;
-  const h = 132;
-  const padX = 14;
-  const padY = 16;
+  const w = 320;
+  const h = 144;
+  const padLeft = 40;
+  const padRight = 10;
+  const padTop = 14;
+  const padBottom = 14;
+  const plotW = w - padLeft - padRight;
+  const plotH = h - padTop - padBottom;
+  const baselineY = h - padBottom;
   const allVals = points.flatMap((p) => [p.value, p.secondaryValue ?? 0]);
-  const maxVal = Math.max(...allVals, 1);
+  const maxVal = computeNiceYAxisMax(Math.max(0, ...allVals));
 
   const buildSmoothPath = (vals: number[]) => {
     if (vals.length === 0) return { line: '', area: '', coords: [] as { x: number; y: number; v: number }[] };
-    const stepX = vals.length > 1 ? (w - padX * 2) / (vals.length - 1) : 0;
+    const stepX = vals.length > 1 ? plotW / (vals.length - 1) : 0;
     const coords = vals.map((v, i) => ({
-      x: vals.length > 1 ? padX + i * stepX : w / 2,
-      y: h - padY - (v / maxVal) * (h - padY * 2),
+      x: vals.length > 1 ? padLeft + i * stepX : padLeft + plotW / 2,
+      y: baselineY - (v / maxVal) * plotH,
       v,
     }));
 
@@ -459,7 +465,7 @@ export const AreaTrendChartCard: React.FC<{
       d += ` C${cpX},${p0.y.toFixed(1)} ${cpX},${p1.y.toFixed(1)} ${p1.x.toFixed(1)},${p1.y.toFixed(1)}`;
     }
 
-    const baseLine = (h - padY).toFixed(1);
+    const baseLine = baselineY.toFixed(1);
     const area = `${d} L${coords[coords.length - 1].x.toFixed(1)},${baseLine} L${coords[0].x.toFixed(1)},${baseLine} Z`;
     return { line: d, area, coords };
   };
@@ -511,19 +517,37 @@ export const AreaTrendChartCard: React.FC<{
                 <stop offset="100%" stopColor={color} stopOpacity="0.01" />
               </linearGradient>
             </defs>
-            {[0.25, 0.5, 0.75, 1].map((r) => (
-              <line
-                key={r}
-                x1={padX}
-                y1={h - padY - r * (h - padY * 2)}
-                x2={w - padX}
-                y2={h - padY - r * (h - padY * 2)}
-                stroke="#f1f5f9"
-                strokeDasharray="3 3"
-                strokeWidth="1"
-              />
-            ))}
-            <line x1={padX} y1={h - padY} x2={w - padX} y2={h - padY} stroke="#e2e8f0" strokeWidth="1" />
+            {Y_AXIS_RATIOS.map((r) => {
+              const gy = baselineY - r * plotH;
+              const tickVal = Math.round(r * maxVal);
+              return (
+                <g key={r}>
+                  <line
+                    x1={padLeft}
+                    y1={gy}
+                    x2={w - padRight}
+                    y2={gy}
+                    stroke={r === 0 ? '#e2e8f0' : '#f1f5f9'}
+                    strokeDasharray={r === 0 ? undefined : '3 3'}
+                    strokeWidth="1"
+                  />
+                  <line x1={padLeft - 3} y1={gy} x2={padLeft} y2={gy} stroke="#cbd5e1" strokeWidth="1" />
+                  <text
+                    x={padLeft - 6}
+                    y={gy}
+                    textAnchor="end"
+                    dominantBaseline="middle"
+                    fill="#64748b"
+                    fontSize="9"
+                    fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+                    fontWeight="600"
+                  >
+                    {formatYAxisTick(tickVal)}
+                  </text>
+                </g>
+              );
+            })}
+            <line x1={padLeft} y1={padTop} x2={padLeft} y2={baselineY} stroke="#e2e8f0" strokeWidth="1.2" />
             {primary.area && <path d={primary.area} fill={`url(#${gradId})`} />}
             {primary.line && (
               <path d={primary.line} fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" />
@@ -558,7 +582,7 @@ export const AreaTrendChartCard: React.FC<{
               </g>
             ))}
           </svg>
-          <div className="flex items-center justify-between text-[10px] font-medium text-slate-400 px-1 mt-1">
+          <div className="flex items-center justify-between text-[10px] font-medium text-slate-400 pl-[12.5%] pr-[3%] mt-1">
             <span>{points[0]?.label}</span>
             {points.length > 2 && <span>{points[Math.floor(points.length / 2)]?.label}</span>}
             {points.length > 1 && <span>{points[points.length - 1]?.label}</span>}
