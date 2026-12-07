@@ -16,6 +16,8 @@ import {
   Sparkles,
   MessageSquare,
   KeyRound,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { formatVietnameseDateTime } from '../../utils/dateUtils';
 import { UserAvatar } from '../common/UserAvatar';
@@ -38,11 +40,44 @@ export interface DashboardChartsData {
   }>;
   funnel: Array<{ stage: string; count: number; unit: string }>;
   heatmap: {
+    timezone?: string;
     days: string[];
     matrix: number[][];
+    totalCount?: number;
     peakDay: string;
     peakHour: number;
     peakActivityCount: number;
+    monthly?: {
+      year: number;
+      month: number;
+      daysInMonth: number;
+      firstWeekday: number;
+      days: Array<{
+        day: number;
+        date: string;
+        label: string;
+        weekday: number;
+        weekdayLabel: string;
+        count: number;
+      }>;
+      totalCount: number;
+      peakDateLabel: string;
+      peakCount: number;
+    };
+    yearly?: {
+      year: number;
+      availableYears: number[];
+      months: Array<{
+        month: number;
+        label: string;
+        daysInMonth: number;
+        total: number;
+        days: number[];
+      }>;
+      totalCount: number;
+      peakDateLabel: string;
+      peakCount: number;
+    };
   };
   topUsers: Array<{
     userId: string;
@@ -70,9 +105,19 @@ export interface DashboardChartsData {
     department: string;
     users: number;
     documents: number;
+    questions?: number;
     exams: number;
+    plans?: Record<string, number>;
   }>;
   planBreakdown?: Record<string, number>;
+  planConcentrations?: Array<{
+    tier: string;
+    total: number;
+    percent: number;
+    topDepartment: string;
+    topDepartmentCount: number;
+    byDepartment: Array<{ department: string; count: number }>;
+  }>;
   bloomCounts: Record<string, number>;
   questionTypes: Record<string, number>;
   interactionSummary: Record<string, number>;
@@ -90,15 +135,49 @@ export interface AdminExecutiveChartsProps {
   chartsData: DashboardChartsData | null;
   onInspectUserEmailOrId?: (userIdOrEmail: string) => void;
   onNavigateTab?: (tab: string) => void;
+  onChangeHeatPeriod?: (year: number, month: number) => void;
+}
+
+const PLAN_LABELS: Record<string, string> = {
+  FREE: 'FREE',
+  PRO_MONTH: 'PRO Tháng',
+  PRO_YEAR: 'PRO Năm',
+  ENTERPRISE: 'Enterprise',
+};
+
+const PLAN_COLORS: Record<string, string> = {
+  FREE: '#94a3b8',
+  PRO_MONTH: '#008689',
+  PRO_YEAR: '#f59e0b',
+  ENTERPRISE: '#6366f1',
+};
+
+const RANGE_LABELS: Record<string, string> = {
+  '7d': '7 ngày gần đây',
+  '30d': '30 ngày gần đây',
+  '12m': '12 tháng gần đây',
+  all: 'toàn thời gian',
+};
+
+function getHeatColorClass(val: number, maxVal: number): string {
+  if (val <= 0 || maxVal <= 0) return 'bg-slate-100';
+  const intensity = Math.ceil((val / maxVal) * 4);
+  if (intensity <= 1) return 'bg-teal-100';
+  if (intensity === 2) return 'bg-teal-300';
+  if (intensity === 3) return 'bg-[#008689]';
+  return 'bg-teal-900';
 }
 
 export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
   chartsData,
   onInspectUserEmailOrId,
   onNavigateTab,
+  onChangeHeatPeriod,
 }) => {
   const [trendMetric, setTrendMetric] = useState<'totalActions' | 'questions' | 'aiJobs' | 'revenueVnd'>('totalActions');
-  const [hoveredHeat, setHoveredHeat] = useState<{ day: string; hour: number; count: number } | null>(null);
+  const [heatMode, setHeatMode] = useState<'week' | 'month' | 'year'>('week');
+  const [hoveredHeatText, setHoveredHeatText] = useState<string | null>(null);
+  const [hoveredCellKey, setHoveredCellKey] = useState<string | null>(null);
 
   if (!chartsData) return null;
 
@@ -133,13 +212,54 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
   const funnelMax = Math.max(1, ...(chartsData.funnel || []).map((f) => f.count));
   const heatMatrix = chartsData.heatmap?.matrix || [];
   const heatMax = Math.max(1, ...heatMatrix.flat());
+  const weeklyTotal = chartsData.heatmap?.totalCount ?? heatMatrix.flat().reduce((a, b) => a + b, 0);
+  const monthlyHeat = chartsData.heatmap?.monthly;
+  const monthlyMax = Math.max(1, ...(monthlyHeat?.days || []).map((d) => d.count));
+  const yearlyHeat = chartsData.heatmap?.yearly;
+  const yearlyMax = Math.max(1, ...(yearlyHeat?.months || []).flatMap((m) => m.days));
+  const rangeLabel = RANGE_LABELS[chartsData.range] || chartsData.range;
+
   const bloomEntries = Object.entries(chartsData.bloomCounts || {});
   const bloomTotal = Math.max(1, bloomEntries.reduce((acc, [, v]) => acc + v, 0));
 
   const deptList = chartsData.departmentBreakdown || [];
-  const maxDeptScore = Math.max(1, ...deptList.map((d) => d.users + d.documents + d.exams));
+  const maxDeptUsers = Math.max(1, ...deptList.map((d) => d.users));
+  const maxDeptDocs = Math.max(1, ...deptList.map((d) => d.documents));
+  const maxDeptExams = Math.max(1, ...deptList.map((d) => d.exams));
   const planEntries = Object.entries(chartsData.planBreakdown || {});
   const totalPlanUsers = Math.max(1, planEntries.reduce((acc, [, v]) => acc + v, 0));
+  const planConcentrations =
+    chartsData.planConcentrations && chartsData.planConcentrations.length > 0
+      ? chartsData.planConcentrations
+      : planEntries.map(([tier, total]) => ({
+          tier,
+          total,
+          percent: Math.round((total / totalPlanUsers) * 1000) / 10,
+          topDepartment: 'Toàn hệ thống',
+          topDepartmentCount: total,
+          byDepartment: [],
+        }));
+
+  const currentHeatYear = monthlyHeat?.year || yearlyHeat?.year || new Date().getFullYear();
+  const currentHeatMonth = monthlyHeat?.month || new Date().getMonth() + 1;
+
+  const handleShiftPeriod = (delta: number) => {
+    if (!onChangeHeatPeriod) return;
+    if (heatMode === 'year') {
+      onChangeHeatPeriod(currentHeatYear + delta, currentHeatMonth);
+      return;
+    }
+    let nextMonth = currentHeatMonth + delta;
+    let nextYear = currentHeatYear;
+    if (nextMonth < 1) {
+      nextMonth = 12;
+      nextYear -= 1;
+    } else if (nextMonth > 12) {
+      nextMonth = 1;
+      nextYear += 1;
+    }
+    onChangeHeatPeriod(nextYear, nextMonth);
+  };
 
   const telemetryTiles = [
     {
@@ -386,64 +506,268 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
         </div>
       </div>
 
-      {/* Row 2: Heatmap 7x24 (2/3) + Department & Plan Breakdown (1/3) */}
+      {/* Row 2: Expandable Heatmap (Week / Month / Year, UTC+7) + Separated Dept & Plan Concentration Card */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
         <div className="lg:col-span-2 bg-white border border-[#E5EDF5] rounded-[22px] p-5 shadow-[0_4px_18px_rgba(25,70,100,0.04)] flex flex-col justify-between gap-3.5 overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div className="flex flex-wrap items-start justify-between gap-2 shrink-0">
             <div className="min-w-0 flex-1">
               <h3 className="text-sm font-bold text-[#142B45] flex items-center gap-2">
                 <Flame className="w-4 h-4 text-amber-500 shrink-0" />
-                <span className="truncate">Heatmap Tần suất Hoạt động (7 ngày × 24 giờ)</span>
+                <span className="truncate">
+                  {heatMode === 'week'
+                    ? 'Heatmap Tần suất Hoạt động (7 ngày × 24 giờ)'
+                    : heatMode === 'month'
+                    ? `Heatmap Hoạt động Tháng ${currentHeatMonth}/${currentHeatYear}`
+                    : `Heatmap Hoạt động Cả Năm ${currentHeatYear} (12 tháng × 31 ngày)`}
+                </span>
               </h3>
               <p className="text-[11px] text-slate-500 mt-0.5 h-4 leading-4 truncate">
-                {hoveredHeat
-                  ? `${hoveredHeat.day} lúc ${String(hoveredHeat.hour).padStart(2, '0')}:00 — ${hoveredHeat.count} tác vụ`
-                  : 'Di chuột vào từng ô để xem mật độ đăng nhập, sinh AI & xuất đề theo giờ'}
+                {hoveredHeatText ||
+                  `Giờ Việt Nam (UTC+7) • ${
+                    heatMode === 'week'
+                      ? `Số hoạt động thật theo khung giờ (${rangeLabel})`
+                      : 'Di chuột hoặc chạm vào từng ngày để xem số hoạt động thật'
+                  }`}
               </p>
             </div>
-            <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold shrink-0">
-              Cao điểm: {chartsData.heatmap.peakDay} • {String(chartsData.heatmap.peakHour).padStart(2, '0')}:00 ({chartsData.heatmap.peakActivityCount} tác vụ)
-            </span>
-          </div>
 
-          <div className="flex-1 flex flex-col overflow-x-auto overflow-y-hidden p-1 -m-1">
-            <div className="min-w-[540px] flex-1 flex flex-col gap-1.5">
-              <div className="grid grid-cols-[42px_repeat(24,minmax(0,1fr))] gap-1.5 text-[10px] font-mono text-slate-400 text-center shrink-0">
-                <span />
-                {Array.from({ length: 24 }, (_, hIdx) => (
-                  <span key={hIdx}>{hIdx % 3 === 0 ? `${hIdx}h` : ''}</span>
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+              <div className="inline-flex items-center bg-slate-100 p-0.5 rounded-xl">
+                {(
+                  [
+                    { id: 'week' as const, label: 'Tuần', testId: 'admin-heatmap-mode-week-btn' },
+                    { id: 'month' as const, label: 'Tháng', testId: 'admin-heatmap-mode-month-btn' },
+                    { id: 'year' as const, label: 'Năm', testId: 'admin-heatmap-mode-year-btn' },
+                  ]
+                ).map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    data-testid={m.testId}
+                    onClick={() => {
+                      setHeatMode(m.id);
+                      setHoveredHeatText(null);
+                      setHoveredCellKey(null);
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                      heatMode === m.id ? 'bg-white text-[#008689] shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
                 ))}
               </div>
-              <div className="flex-1 grid grid-rows-7 gap-1.5 min-h-[210px]">
-                {(chartsData.heatmap.days || []).map((dayLabel, dIdx) => (
-                  <div key={dayLabel} className="grid grid-cols-[42px_repeat(24,minmax(0,1fr))] gap-1.5 items-stretch">
-                    <span className="text-[11px] font-semibold text-slate-600 flex items-center">{dayLabel}</span>
-                    {(heatMatrix[dIdx] || []).map((val, hIdx) => {
-                      const intensity = val === 0 ? 0 : Math.ceil((val / heatMax) * 4);
-                      const cellColor =
-                        intensity === 0 ? 'bg-slate-100' : intensity === 1 ? 'bg-teal-100' : intensity === 2 ? 'bg-teal-300' : intensity === 3 ? 'bg-[#008689]' : 'bg-teal-900';
-                      const isHovered = hoveredHeat?.day === dayLabel && hoveredHeat?.hour === hIdx;
-                      return (
-                        <div
-                          key={hIdx}
-                          onMouseEnter={() => setHoveredHeat({ day: dayLabel, hour: hIdx, count: val })}
-                          onMouseLeave={() => setHoveredHeat(null)}
-                          title={`${dayLabel} ${String(hIdx).padStart(2, '0')}:00 — ${val} hoạt động`}
-                          className={`h-full min-h-[24px] rounded-[5px] ${cellColor} transition-colors duration-100 cursor-pointer ${
-                            isHovered ? 'ring-2 ring-inset ring-[#142B45]/45 brightness-95' : 'hover:brightness-95'
-                          }`}
-                        />
-                      );
-                    })}
-                  </div>
-                ))}
-              </div>
+
+              {heatMode !== 'week' && onChangeHeatPeriod && (
+                <div className="inline-flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-xl px-1 py-0.5">
+                  <button
+                    type="button"
+                    data-testid="admin-heatmap-prev-btn"
+                    onClick={() => handleShiftPeriod(-1)}
+                    title={heatMode === 'month' ? 'Tháng trước' : 'Năm trước'}
+                    className="p-1 rounded-lg hover:bg-white text-slate-600 cursor-pointer"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                  </button>
+                  <span className="text-[11px] font-mono font-bold text-[#142B45] px-1">
+                    {heatMode === 'month' ? `T${currentHeatMonth}/${currentHeatYear}` : String(currentHeatYear)}
+                  </span>
+                  <button
+                    type="button"
+                    data-testid="admin-heatmap-next-btn"
+                    onClick={() => handleShiftPeriod(1)}
+                    title={heatMode === 'month' ? 'Tháng sau' : 'Năm sau'}
+                    className="p-1 rounded-lg hover:bg-white text-slate-600 cursor-pointer"
+                  >
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
+              <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold shrink-0">
+                {heatMode === 'week'
+                  ? chartsData.heatmap.peakActivityCount > 0
+                    ? `Cao điểm: ${chartsData.heatmap.peakDay} • ${String(chartsData.heatmap.peakHour).padStart(2, '0')}:00 (${chartsData.heatmap.peakActivityCount} hoạt động)`
+                    : 'Chưa có hoạt động trong khoảng này'
+                  : heatMode === 'month'
+                  ? (monthlyHeat?.peakCount || 0) > 0
+                    ? `Cao điểm: ${monthlyHeat?.peakDateLabel} (${monthlyHeat?.peakCount} hoạt động)`
+                    : `Chưa có hoạt động T${currentHeatMonth}/${currentHeatYear}`
+                  : (yearlyHeat?.peakCount || 0) > 0
+                  ? `Cao điểm: ${yearlyHeat?.peakDateLabel} (${yearlyHeat?.peakCount} hoạt động)`
+                  : `Chưa có hoạt động Năm ${currentHeatYear}`}
+              </span>
             </div>
           </div>
+
+          {heatMode === 'week' && (
+            <div className="flex-1 flex flex-col overflow-x-auto overflow-y-hidden p-1 -m-1">
+              <div className="min-w-[540px] flex-1 flex flex-col gap-1.5">
+                <div className="grid grid-cols-[42px_repeat(24,minmax(0,1fr))] gap-1.5 text-[10px] font-mono text-slate-400 text-center shrink-0">
+                  <span />
+                  {Array.from({ length: 24 }, (_, hIdx) => (
+                    <span key={hIdx}>{hIdx % 3 === 0 ? `${hIdx}h` : ''}</span>
+                  ))}
+                </div>
+                <div className="flex-1 grid grid-rows-7 gap-1.5 min-h-[210px]">
+                  {(chartsData.heatmap.days || []).map((dayLabel, dIdx) => (
+                    <div key={dayLabel} className="grid grid-cols-[42px_repeat(24,minmax(0,1fr))] gap-1.5 items-stretch">
+                      <span className="text-[11px] font-semibold text-slate-600 flex items-center">{dayLabel}</span>
+                      {(heatMatrix[dIdx] || []).map((val, hIdx) => {
+                        const cellKey = `w-${dIdx}-${hIdx}`;
+                        const cellColor = getHeatColorClass(val, heatMax);
+                        const isHovered = hoveredCellKey === cellKey;
+                        const labelText = `${dayLabel} lúc ${String(hIdx).padStart(2, '0')}:00 (UTC+7) — ${val.toLocaleString('vi-VN')} hoạt động`;
+                        return (
+                          <div
+                            key={hIdx}
+                            onMouseEnter={() => {
+                              setHoveredCellKey(cellKey);
+                              setHoveredHeatText(labelText);
+                            }}
+                            onMouseLeave={() => {
+                              setHoveredCellKey(null);
+                              setHoveredHeatText(null);
+                            }}
+                            onClick={() => {
+                              setHoveredCellKey(cellKey);
+                              setHoveredHeatText(labelText);
+                            }}
+                            title={labelText}
+                            className={`h-full min-h-[24px] rounded-[5px] ${cellColor} transition-colors duration-100 cursor-pointer ${
+                              isHovered ? 'ring-2 ring-inset ring-[#142B45]/45 brightness-95' : 'hover:brightness-95'
+                            }`}
+                          />
+                        );
+                      })}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {heatMode === 'month' && (
+            <div className="flex-1 flex flex-col gap-2">
+              <div className="grid grid-cols-7 gap-1.5 text-[10px] font-bold text-slate-500 text-center">
+                {['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'CN'].map((wd) => (
+                  <span key={wd} className="py-1 bg-slate-50 rounded-lg">{wd}</span>
+                ))}
+              </div>
+              <div className="grid grid-cols-7 gap-1.5">
+                {Array.from({ length: monthlyHeat?.firstWeekday ?? 0 }, (_, idx) => (
+                  <div key={`pad-${idx}`} className="h-11 rounded-xl bg-slate-50/40 border border-dashed border-slate-100" />
+                ))}
+                {(monthlyHeat?.days || []).map((d) => {
+                  const cellKey = `m-${d.date}`;
+                  const cellColor = getHeatColorClass(d.count, monthlyMax);
+                  const isDark = d.count > 0 && Math.ceil((d.count / monthlyMax) * 4) >= 3;
+                  const isHovered = hoveredCellKey === cellKey;
+                  const labelText = `${d.weekdayLabel}, ${d.label}/${currentHeatYear} — ${d.count.toLocaleString('vi-VN')} hoạt động`;
+                  return (
+                    <div
+                      key={d.date}
+                      onMouseEnter={() => {
+                        setHoveredCellKey(cellKey);
+                        setHoveredHeatText(labelText);
+                      }}
+                      onMouseLeave={() => {
+                        setHoveredCellKey(null);
+                        setHoveredHeatText(null);
+                      }}
+                      onClick={() => {
+                        setHoveredCellKey(cellKey);
+                        setHoveredHeatText(labelText);
+                      }}
+                      title={labelText}
+                      className={`h-11 rounded-xl px-1.5 py-1 flex flex-col justify-between transition-all cursor-pointer border ${
+                        d.count > 0 ? 'border-teal-200/70' : 'border-slate-100'
+                      } ${cellColor} ${isHovered ? 'ring-2 ring-[#142B45]/50' : 'hover:brightness-95'}`}
+                    >
+                      <span className={`text-[10px] font-mono font-bold leading-none ${isDark ? 'text-white/90' : 'text-slate-600'}`}>
+                        {String(d.day).padStart(2, '0')}
+                      </span>
+                      <span className={`text-[10px] font-bold text-right leading-none ${isDark ? 'text-white' : d.count > 0 ? 'text-[#00696f]' : 'text-slate-400'}`}>
+                        {d.count > 0 ? d.count.toLocaleString('vi-VN') : '0'}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {heatMode === 'year' && (
+            <div className="flex-1 flex flex-col overflow-x-auto overflow-y-hidden p-1 -m-1">
+              <div className="min-w-[580px] flex-1 flex flex-col gap-1">
+                <div className="grid grid-cols-[54px_repeat(31,minmax(0,1fr))] gap-1 text-[9px] font-mono text-slate-400 text-center shrink-0">
+                  <span />
+                  {Array.from({ length: 31 }, (_, dIdx) => (
+                    <span key={dIdx}>{dIdx === 0 || (dIdx + 1) % 5 === 0 || dIdx === 30 ? dIdx + 1 : ''}</span>
+                  ))}
+                </div>
+                <div className="flex-1 grid grid-rows-12 gap-1 min-h-[216px]">
+                  {(yearlyHeat?.months || []).map((m) => (
+                    <div key={m.month} className="grid grid-cols-[54px_repeat(31,minmax(0,1fr))] gap-1 items-center">
+                      <span className="text-[10px] font-semibold text-slate-600 flex items-center justify-between pr-1">
+                        <span>{m.label}</span>
+                        <span className="font-mono text-[9px] text-slate-400">{m.total}</span>
+                      </span>
+                      {Array.from({ length: 31 }, (_, dIdx) => {
+                        if (dIdx >= m.daysInMonth) {
+                          return <div key={dIdx} className="h-4 rounded-[3px] bg-transparent" />;
+                        }
+                        const val = m.days[dIdx] || 0;
+                        const cellKey = `y-${m.month}-${dIdx + 1}`;
+                        const cellColor = getHeatColorClass(val, yearlyMax);
+                        const isHovered = hoveredCellKey === cellKey;
+                        const labelText = `Ngày ${String(dIdx + 1).padStart(2, '0')}/${String(m.month).padStart(2, '0')}/${currentHeatYear} — ${val.toLocaleString('vi-VN')} hoạt động`;
+                        return (
+                          <div
+                            key={dIdx}
+                            onMouseEnter={() => {
+                              setHoveredCellKey(cellKey);
+                              setHoveredHeatText(labelText);
+                            }}
+                            onMouseLeave={() => {
+                              setHoveredCellKey(null);
+                              setHoveredHeatText(null);
+                            }}
+                            onClick={() => {
+                              setHoveredCellKey(cellKey);
+                              setHoveredHeatText(labelText);
+                            }}
+                            title={labelText}
+                            className={`h-4 rounded-[3px] ${cellColor} cursor-pointer transition-colors ${
+                              isHovered ? 'ring-2 ring-inset ring-[#142B45]/50' : 'hover:brightness-95'
+                            }`}
+                          />
+                        );
+                      })}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
 
           <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 shrink-0">
             <span>
-              Tổng cộng <strong className="text-slate-800">{heatMatrix.flat().reduce((a, b) => a + b, 0).toLocaleString('vi-VN')}</strong> hoạt động ghi nhận trong tuần
+              Tổng cộng{' '}
+              <strong className="text-slate-800">
+                {(heatMode === 'week'
+                  ? weeklyTotal
+                  : heatMode === 'month'
+                  ? monthlyHeat?.totalCount ?? 0
+                  : yearlyHeat?.totalCount ?? 0
+                ).toLocaleString('vi-VN')}
+              </strong>{' '}
+              hoạt động ghi nhận{' '}
+              {heatMode === 'week'
+                ? `(${rangeLabel})`
+                : heatMode === 'month'
+                ? `trong Tháng ${currentHeatMonth}/${currentHeatYear}`
+                : `trong Năm ${currentHeatYear}`}
             </span>
             <div className="flex items-center gap-1.5">
               <span className="text-[10px] text-slate-400">Ít</span>
@@ -457,43 +781,111 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
           </div>
         </div>
 
-        {/* Department & Plan Breakdown */}
-        <div className="bg-white border border-[#E5EDF5] rounded-[22px] p-5 shadow-[0_4px_18px_rgba(25,70,100,0.04)] space-y-4">
+        {/* Separated Department Metrics + Plan Concentration by Department */}
+        <div className="bg-white border border-[#E5EDF5] rounded-[22px] p-5 shadow-[0_4px_18px_rgba(25,70,100,0.04)] flex flex-col justify-between gap-3.5">
           <div>
             <h3 className="text-sm font-bold text-[#142B45] flex items-center gap-2">
               <Building2 className="w-4 h-4 text-sky-600" />
               <span>Phân bổ Khoa / Đơn vị &amp; Gói cước</span>
             </h3>
-            <p className="text-[11px] text-slate-500">Mật độ người dùng, giáo trình và tỷ lệ nâng cấp</p>
+            <p className="text-[11px] text-slate-500">Tách riêng từng chỉ số và mức độ tập trung gói theo khoa</p>
+            <div className="flex flex-wrap items-center gap-2.5 mt-2 text-[10px] font-semibold text-slate-600">
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-sky-500" />
+                Nhân sự (TK)
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                Giáo trình (TL)
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-amber-500" />
+                Đề thi (Đề)
+              </span>
+            </div>
           </div>
 
-          <div className="space-y-2 max-h-36 overflow-y-auto pr-1">
+          <div className="space-y-2.5 max-h-52 overflow-y-auto pr-1">
             {deptList.map((d) => {
-              const pct = Math.max(12, Math.round(((d.users + d.documents + d.exams) / maxDeptScore) * 100));
+              const userPct = d.users > 0 ? Math.max(8, Math.round((d.users / maxDeptUsers) * 100)) : 0;
+              const docPct = d.documents > 0 ? Math.max(8, Math.round((d.documents / maxDeptDocs) * 100)) : 0;
+              const examPct = d.exams > 0 ? Math.max(8, Math.round((d.exams / maxDeptExams) * 100)) : 0;
+              const deptPlans = Object.entries(d.plans || {}).sort((a, b) => b[1] - a[1]);
               return (
-                <div key={d.department} className="space-y-1">
-                  <div className="flex justify-between text-[11px] gap-2">
-                    <span className="font-semibold text-slate-700 truncate">{d.department}</span>
-                    <span className="font-mono text-slate-500 shrink-0">
-                      {d.users} GV • {d.documents} TL • {d.exams} Đề
-                    </span>
+                <div key={d.department} className="p-2.5 rounded-xl bg-slate-50/70 border border-slate-100 space-y-1.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="text-[11px] font-bold text-slate-800 leading-snug">{d.department}</span>
+                    <div className="flex flex-wrap justify-end gap-1 shrink-0">
+                      {deptPlans.map(([tier, cnt]) => (
+                        <span
+                          key={tier}
+                          className="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[9px] font-bold text-slate-700"
+                          title={`${PLAN_LABELS[tier] || tier}: ${cnt} tài khoản`}
+                        >
+                          {PLAN_LABELS[tier] || tier}: {cnt}
+                        </span>
+                      ))}
+                    </div>
                   </div>
-                  <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                    <div className="h-full bg-sky-500 rounded-full" style={{ width: `${pct}%` }} />
+                  <div className="space-y-1">
+                    <div className="grid grid-cols-[54px_1fr_34px] items-center gap-1.5 text-[10px]">
+                      <span className="text-slate-500">Nhân sự</span>
+                      <div className="h-1.5 bg-slate-200/70 rounded-full overflow-hidden">
+                        <div className="h-full bg-sky-500 rounded-full" style={{ width: `${userPct}%` }} />
+                      </div>
+                      <span className="font-mono font-bold text-slate-700 text-right">{d.users}</span>
+                    </div>
+                    <div className="grid grid-cols-[54px_1fr_34px] items-center gap-1.5 text-[10px]">
+                      <span className="text-slate-500">Giáo trình</span>
+                      <div className="h-1.5 bg-slate-200/70 rounded-full overflow-hidden">
+                        <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${docPct}%` }} />
+                      </div>
+                      <span className="font-mono font-bold text-slate-700 text-right">{d.documents}</span>
+                    </div>
+                    <div className="grid grid-cols-[54px_1fr_34px] items-center gap-1.5 text-[10px]">
+                      <span className="text-slate-500">Đề thi</span>
+                      <div className="h-1.5 bg-slate-200/70 rounded-full overflow-hidden">
+                        <div className="h-full bg-amber-500 rounded-full" style={{ width: `${examPct}%` }} />
+                      </div>
+                      <span className="font-mono font-bold text-slate-700 text-right">{d.exams}</span>
+                    </div>
                   </div>
                 </div>
               );
             })}
           </div>
 
-          <div className="pt-2 border-t border-slate-100 space-y-1.5">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Phân bổ Gói dịch vụ</span>
-            <div className="flex flex-wrap gap-1.5">
-              {planEntries.map(([tier, cnt]) => (
-                <span key={tier} className="px-2 py-1 rounded-lg bg-slate-50 border border-slate-200 text-[11px] font-semibold text-slate-700">
-                  {tier}: <strong className="text-[#008689]">{cnt}</strong> ({Math.round((cnt / totalPlanUsers) * 100)}%)
-                </span>
-              ))}
+          <div className="pt-2.5 border-t border-slate-100 space-y-2">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              Gói dịch vụ tập trung theo Khoa / Đơn vị
+            </span>
+            <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+              {planConcentrations.map((pc) => {
+                const barColor = PLAN_COLORS[pc.tier] || '#008689';
+                const deptSummary = pc.byDepartment
+                  .slice(0, 3)
+                  .map((bd) => `${bd.department} (${bd.count})`)
+                  .join(' • ');
+                return (
+                  <div key={pc.tier} className="p-2 rounded-xl bg-slate-50 border border-slate-200/70 space-y-1">
+                    <div className="flex items-center justify-between text-[11px] gap-2">
+                      <span className="font-bold text-slate-800 flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: barColor }} />
+                        <span>{PLAN_LABELS[pc.tier] || pc.tier}</span>
+                      </span>
+                      <span className="font-mono font-bold text-[#008689] shrink-0">
+                        {pc.total} TK ({pc.percent}%)
+                      </span>
+                    </div>
+                    <div className="h-1.5 bg-slate-200/70 rounded-full overflow-hidden">
+                      <div className="h-full rounded-full" style={{ width: `${Math.max(4, Math.round(pc.percent))}%`, backgroundColor: barColor }} />
+                    </div>
+                    <p className="text-[10px] text-slate-500 leading-snug">
+                      {pc.byDepartment.length > 0 ? `Tập trung: ${deptSummary}` : `Đơn vị: ${pc.topDepartment}`}
+                    </p>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>

@@ -78,8 +78,13 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
   const onlineServicesCount = servicesStatus.filter((s) => s.status === 'healthy').length;
 
   // ─── Global Filter & Visual Analytics State ──────────────────────────────
+  const nowInitial = new Date();
   const [timeRange, setTimeRange] = useState<AdminTimeRange>('30d');
   const [department, setDepartment] = useState<string>('all');
+  const [heatPeriod, setHeatPeriod] = useState<{ year: number; month: number }>({
+    year: nowInitial.getFullYear(),
+    month: nowInitial.getMonth() + 1,
+  });
   const [chartsData, setChartsData] = useState<DashboardChartsData | null>(null);
   const [loadingCharts, setLoadingCharts] = useState<boolean>(false);
 
@@ -111,11 +116,18 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
     setFeatureFlags({ ...synced.feature_flags });
   };
 
-  const loadChartsAndConfig = async (rangeVal = timeRange, deptVal = department) => {
+  const loadChartsAndConfig = async (
+    rangeVal = timeRange,
+    deptVal = department,
+    hYear = heatPeriod.year,
+    hMonth = heatPeriod.month
+  ) => {
     setLoadingCharts(true);
     try {
       const [cRes, sRes] = await Promise.all([
-        apiClient.fetch(`${API_BASE}/admin/analytics/dashboard-charts?range=${rangeVal}&department=${encodeURIComponent(deptVal)}`),
+        apiClient.fetch(
+          `${API_BASE}/admin/analytics/dashboard-charts?range=${rangeVal}&department=${encodeURIComponent(deptVal)}&heat_year=${hYear}&heat_month=${hMonth}`
+        ),
         apiClient.fetch(`${API_BASE}/admin/system-config`),
       ]);
       if (cRes.ok) {
@@ -134,16 +146,16 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
   };
 
   useEffect(() => {
-    void loadChartsAndConfig(timeRange, department);
-  }, [timeRange, department]);
+    void loadChartsAndConfig(timeRange, department, heatPeriod.year, heatPeriod.month);
+  }, [timeRange, department, heatPeriod.year, heatPeriod.month]);
 
   useEffect(() => {
     const handleReloadEvent = () => {
-      void loadChartsAndConfig(timeRange, department);
+      void loadChartsAndConfig(timeRange, department, heatPeriod.year, heatPeriod.month);
     };
     window.addEventListener('admin:reload-charts', handleReloadEvent);
     return () => window.removeEventListener('admin:reload-charts', handleReloadEvent);
-  }, [timeRange, department]);
+  }, [timeRange, department, heatPeriod.year, heatPeriod.month]);
 
   const showNotice = (text: string, isError = false) => {
     setActionNotice({ text, isError });
@@ -418,11 +430,12 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
             </button>
           </div>
 
-          {/* Visual Analytics Grid RIGHT AT TOP (Telemetry Matrix, Trend, Funnel, Heatmap 7x24, Depts, Top Lists, Change Log) */}
+          {/* Visual Analytics Grid RIGHT AT TOP (Telemetry Matrix, Trend, Funnel, Heatmap Week/Month/Year, Depts, Top Lists, Change Log) */}
           <AdminExecutiveCharts
             chartsData={chartsData}
             onInspectUserEmailOrId={onInspectUserEmailOrId}
             onNavigateTab={setActiveTab}
+            onChangeHeatPeriod={(year, month) => setHeatPeriod({ year, month })}
           />
 
           {/* Compact Header & Action Notice */}

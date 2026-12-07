@@ -7999,6 +7999,41 @@
       "selector": "[data-testid=\"admin-telemetry-tile-support-btn\"]",
       "file": "src/components/admin/AdminExecutiveCharts.tsx"
     },
+    "admin-heatmap-mode-week-btn": {
+      "zone": "admin.portal",
+      "label": "Chuyển biểu đồ Heatmap sang chế độ Tuần 7 ngày x 24 giờ",
+      "type": "button",
+      "selector": "[data-testid=\"admin-heatmap-mode-week-btn\"]",
+      "file": "src/components/admin/AdminExecutiveCharts.tsx"
+    },
+    "admin-heatmap-mode-month-btn": {
+      "zone": "admin.portal",
+      "label": "Chuyển biểu đồ Heatmap sang chế độ lịch theo Tháng",
+      "type": "button",
+      "selector": "[data-testid=\"admin-heatmap-mode-month-btn\"]",
+      "file": "src/components/admin/AdminExecutiveCharts.tsx"
+    },
+    "admin-heatmap-mode-year-btn": {
+      "zone": "admin.portal",
+      "label": "Chuyển biểu đồ Heatmap sang chế độ Cả Năm 12 tháng x 31 ngày",
+      "type": "button",
+      "selector": "[data-testid=\"admin-heatmap-mode-year-btn\"]",
+      "file": "src/components/admin/AdminExecutiveCharts.tsx"
+    },
+    "admin-heatmap-prev-btn": {
+      "zone": "admin.portal",
+      "label": "Nút lùi về Tháng hoặc Năm trước trên Heatmap",
+      "type": "button",
+      "selector": "[data-testid=\"admin-heatmap-prev-btn\"]",
+      "file": "src/components/admin/AdminExecutiveCharts.tsx"
+    },
+    "admin-heatmap-next-btn": {
+      "zone": "admin.portal",
+      "label": "Nút tiến tới Tháng hoặc Năm sau trên Heatmap",
+      "type": "button",
+      "selector": "[data-testid=\"admin-heatmap-next-btn\"]",
+      "file": "src/components/admin/AdminExecutiveCharts.tsx"
+    },
     "admin-quick-theme-modal": {
       "zone": "admin.portal",
       "label": "Cửa sổ chọn giao diện hệ thống theo mùa và lễ hội",

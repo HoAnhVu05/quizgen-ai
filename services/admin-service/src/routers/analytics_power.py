@@ -1,3 +1,4 @@
+import calendar
 import json
 import os
 from datetime import datetime, timedelta, timezone
@@ -10,6 +11,7 @@ from sqlalchemy import select, desc
 from ..database import get_db
 from ..models import AdminAuditLogDB, AdminConfigDB
 from shared.db_compat import read_social_store, is_postgres_active
+from .token_management import _load_active_subscriptions_map, _normalize_tier
 from ..shared import (
     get_auth_connection,
     get_doc_connection,
@@ -21,6 +23,7 @@ from ..shared import (
 )
 
 router = APIRouter()
+VN_OFFSET = timedelta(hours=7)
 
 
 def _to_naive_utc(dt: Optional[datetime]) -> Optional[datetime]:
@@ -29,6 +32,11 @@ def _to_naive_utc(dt: Optional[datetime]) -> Optional[datetime]:
     if getattr(dt, "tzinfo", None) is not None:
         return dt.astimezone(timezone.utc).replace(tzinfo=None)
     return dt
+
+
+def _to_vn_naive(dt: Optional[datetime]) -> Optional[datetime]:
+    utc_dt = _to_naive_utc(dt)
+    return (utc_dt + VN_OFFSET) if utc_dt is not None else None
 
 
 def _parse_dt(val: Any) -> Optional[datetime]:
@@ -56,23 +64,31 @@ def _parse_dt(val: Any) -> Optional[datetime]:
 def get_dashboard_charts(
     time_range: str = Query("30d", alias="range", description="7d | 30d | 12m | all"),
     department: str = Query("all"),
+    heat_year: Optional[int] = Query(None, ge=2020, le=2100),
+    heat_month: Optional[int] = Query(None, ge=1, le=12),
     db: Session = Depends(get_db),
 ):
-    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+    now = now_utc + VN_OFFSET
     days_back = 7 if time_range == "7d" else (30 if time_range == "30d" else 365)
     cutoff = datetime(2020, 1, 1) if time_range == "all" else (now - timedelta(days=days_back))
+    target_year = heat_year if isinstance(heat_year, int) else now.year
+    target_month = heat_month if isinstance(heat_month, int) else now.month
 
     def _in_range(dt: Optional[datetime]) -> bool:
         if time_range == "all":
             return True
-        return dt is not None and dt >= cutoff
+        dt_vn = _to_vn_naive(dt)
+        return dt_vn is not None and dt_vn >= cutoff
 
-    # 1. Load users, aliases, departments, and plan breakdown
+    # 1. Load users, aliases, departments, and true active plan subscriptions
     users_by_id: Dict[str, Dict[str, Any]] = {}
     departments_set = set()
     dept_counts: Dict[str, Dict[str, Any]] = {}
     plan_counts: Dict[str, int] = {}
+    plan_dept_counts: Dict[str, Dict[str, int]] = {}
     allowed_user_keys = set()
+    active_subs_map = _load_active_subscriptions_map()
 
     with get_auth_connection() as a_conn:
         user_rows = a_conn.execute(
@@ -81,15 +97,30 @@ def get_dashboard_charts(
         for r in user_rows:
             u = dict(r)
             is_deleted = (u.get("status") or "active") == "deleted"
-            dept = (u.get("department") or "Khoa Công nghệ Thông tin").strip()
+            dept = (u.get("department") or "Chưa phân khoa").strip() or "Chưa phân khoa"
+            sub = active_subs_map.get(u["id"])
+            tier = sub["planCode"] if sub else _normalize_tier(u.get("plan_tier"))
+            u["resolvedPlanTier"] = tier
+
             if not is_deleted:
                 departments_set.add(dept)
-                if dept not in dept_counts:
-                    dept_counts[dept] = {"department": dept, "users": 0, "documents": 0, "exams": 0}
-                dept_counts[dept]["users"] += 1
+                if department == "all" or dept.lower() == department.lower():
+                    if dept not in dept_counts:
+                        dept_counts[dept] = {
+                            "department": dept,
+                            "users": 0,
+                            "documents": 0,
+                            "questions": 0,
+                            "exams": 0,
+                            "plans": {},
+                        }
+                    dept_counts[dept]["users"] += 1
+                    dept_counts[dept]["plans"][tier] = dept_counts[dept]["plans"].get(tier, 0) + 1
 
-                tier = (u.get("plan_tier") or "FREE").upper()
-                plan_counts[tier] = plan_counts.get(tier, 0) + 1
+                    plan_counts[tier] = plan_counts.get(tier, 0) + 1
+                    if tier not in plan_dept_counts:
+                        plan_dept_counts[tier] = {}
+                    plan_dept_counts[tier][dept] = plan_dept_counts[tier].get(dept, 0) + 1
 
             users_by_id[u["id"]] = u
             users_by_id[u["email"].lower()] = u
@@ -109,7 +140,7 @@ def get_dashboard_charts(
         s = str(uid_or_email).strip()
         return s in allowed_user_keys or s.lower() in allowed_user_keys
 
-    # Initialize buckets (daily for 7d/30d, monthly for 12m/all)
+    # Initialize buckets (daily for 7d/30d, monthly for 12m/all in UTC+7)
     is_monthly = time_range in ("12m", "all")
     buckets: Dict[str, Dict[str, Any]] = {}
     ordered_keys: List[str] = []
@@ -134,10 +165,10 @@ def get_dashboard_charts(
             }
 
     def _bucket_key(dt: Optional[datetime]) -> Optional[str]:
-        dt_n = _to_naive_utc(dt)
-        if not dt_n:
+        dt_vn = _to_vn_naive(dt)
+        if not dt_vn:
             return None
-        return dt_n.strftime("%Y-%m") if is_monthly else dt_n.strftime("%Y-%m-%d")
+        return dt_vn.strftime("%Y-%m") if is_monthly else dt_vn.strftime("%Y-%m-%d")
 
     def _bump_bucket(dt: Optional[datetime], field: Optional[str] = None, inc: int = 1):
         bk = _bucket_key(dt)
@@ -147,10 +178,25 @@ def get_dashboard_charts(
                 buckets[bk][field] += inc
 
     heatmap = [[0 for _ in range(24)] for _ in range(7)]
-    def _record_heat(dt: Optional[datetime], weight: int = 1):
-        dt_n = _to_naive_utc(dt)
-        if dt_n and dt_n >= cutoff:
-            heatmap[dt_n.weekday()][dt_n.hour] += weight
+    days_in_target_month = calendar.monthrange(target_year, target_month)[1]
+    monthly_days = [0 for _ in range(days_in_target_month)]
+    yearly_months_days = [
+        [0 for _ in range(calendar.monthrange(target_year, m)[1])]
+        for m in range(1, 13)
+    ]
+    available_years = {now.year, target_year}
+
+    def _record_heat(dt: Optional[datetime]):
+        dt_vn = _to_vn_naive(dt)
+        if not dt_vn:
+            return
+        available_years.add(dt_vn.year)
+        if dt_vn >= cutoff:
+            heatmap[dt_vn.weekday()][dt_vn.hour] += 1
+        if dt_vn.year == target_year:
+            yearly_months_days[dt_vn.month - 1][dt_vn.day - 1] += 1
+            if dt_vn.month == target_month:
+                monthly_days[dt_vn.day - 1] += 1
 
     user_scores: Dict[str, Dict[str, Any]] = {}
     for uid, u in users_by_id.items():
@@ -184,7 +230,7 @@ def get_dashboard_charts(
         if not _match_user(tr["user_id"]):
             continue
         dt = _parse_dt(tr["created_at"])
-        _record_heat(dt, 1)
+        _record_heat(dt)
         _bump_bucket(dt)
         if not _in_range(dt):
             continue
@@ -204,7 +250,7 @@ def get_dashboard_charts(
                 if not _match_user(dr["user_id"]):
                     continue
                 dt = _parse_dt(dr["created_at"])
-                _record_heat(dt, 2)
+                _record_heat(dt)
                 _bump_bucket(dt, "documents", 1)
                 if not _in_range(dt):
                     continue
@@ -215,7 +261,7 @@ def get_dashboard_charts(
                 _add_user_stat(dr["user_id"], "documents", 1)
                 u_obj = users_by_id.get(dr["user_id"]) or users_by_id.get(str(dr["user_id"]).lower())
                 if u_obj:
-                    dept_k = (u_obj.get("department") or "Chưa phân khoa").strip()
+                    dept_k = (u_obj.get("department") or "Chưa phân khoa").strip() or "Chưa phân khoa"
                     if dept_k in dept_counts:
                         dept_counts[dept_k]["documents"] += 1
                 top_textbooks.append({
@@ -242,12 +288,17 @@ def get_dashboard_charts(
                 if not _match_user(qr["created_by"]):
                     continue
                 dt = _parse_dt(qr["created_at"])
-                _record_heat(dt, 1)
+                _record_heat(dt)
                 _bump_bucket(dt, "questions", 1)
                 if not _in_range(dt):
                     continue
                 total_questions += 1
                 _add_user_stat(qr["created_by"], "questions", 1)
+                q_obj = users_by_id.get(qr["created_by"]) or users_by_id.get(str(qr["created_by"] or "").lower())
+                if q_obj:
+                    q_dept = (q_obj.get("department") or "Chưa phân khoa").strip() or "Chưa phân khoa"
+                    if q_dept in dept_counts:
+                        dept_counts[q_dept]["questions"] += 1
                 bl = str(qr["bloom_level"] or "")
                 if "nhận" in bl.lower() or "rem" in bl.lower():
                     bloom_map["Nhận biết"] += 1
@@ -269,7 +320,7 @@ def get_dashboard_charts(
                 if not _match_user(er["user_id"]):
                     continue
                 dt = _parse_dt(er["created_at"])
-                _record_heat(dt, 3)
+                _record_heat(dt)
                 _bump_bucket(dt, "exams", 1)
                 if not _in_range(dt):
                     continue
@@ -278,14 +329,14 @@ def get_dashboard_charts(
                 _add_user_stat(er["user_id"], "exams", 1)
                 u_obj = users_by_id.get(er["user_id"]) or users_by_id.get(str(er["user_id"]).lower())
                 if u_obj:
-                    dept_k = (u_obj.get("department") or "Chưa phân khoa").strip()
+                    dept_k = (u_obj.get("department") or "Chưa phân khoa").strip() or "Chưa phân khoa"
                     if dept_k in dept_counts:
                         dept_counts[dept_k]["exams"] += 1
 
             for act in e_conn.execute("SELECT user_id, created_at FROM system_activities").fetchall():
                 if _match_user(act["user_id"]):
                     dt = _parse_dt(act["created_at"])
-                    _record_heat(dt, 1)
+                    _record_heat(dt)
                     _bump_bucket(dt)
 
             for ev in e_conn.execute("SELECT exam_id FROM exam_variants").fetchall():
@@ -302,7 +353,7 @@ def get_dashboard_charts(
                     continue
                 toks = int(jr["prompt_tokens"] or 0) + int(jr["completion_tokens"] or 0)
                 dt = _parse_dt(jr["created_at"])
-                _record_heat(dt, 2)
+                _record_heat(dt)
                 _bump_bucket(dt, "aiJobs", 1)
                 bk = _bucket_key(dt)
                 if bk in buckets:
@@ -336,7 +387,7 @@ def get_dashboard_charts(
             for cm in ai_conn.execute("SELECT user_id, created_at FROM copilot_messages").fetchall():
                 if _match_user(cm["user_id"]):
                     dt = _parse_dt(cm["created_at"])
-                    _record_heat(dt, 1)
+                    _record_heat(dt)
                     _bump_bucket(dt)
                     if _in_range(dt):
                         total_copilot_msgs += 1
@@ -360,7 +411,7 @@ def get_dashboard_charts(
                 if not _match_user(rt["user_id"]):
                     continue
                 dt = _parse_dt(rt["created_at"])
-                _record_heat(dt, 1)
+                _record_heat(dt)
                 if _in_range(dt) and rt["latency_ms"] is not None:
                     lat_vals.append(float(rt["latency_ms"]))
             avg_rag_latency_ms = round(sum(lat_vals) / len(lat_vals), 1) if lat_vals else 0
@@ -374,6 +425,7 @@ def get_dashboard_charts(
                 if not (_match_user(pr["user_email"]) or _match_user(pr["user_id"])):
                     continue
                 dt = _parse_dt(pr["paid_at"] or pr["created_at"])
+                _record_heat(dt)
                 if pr["status"] == "COMPLETED":
                     amt = int(pr["amount_vnd"] or 0)
                     _bump_bucket(dt, "revenueVnd", amt)
@@ -393,6 +445,8 @@ def get_dashboard_charts(
                 if not (_match_user(tr["user_id"]) or _match_user(tr["user_email"])):
                     continue
                 dt = _parse_dt(tr["created_at"])
+                _record_heat(dt)
+                _bump_bucket(dt)
                 if not _in_range(dt):
                     continue
                 ticket_ids_in_scope.add(tr["id"])
@@ -424,23 +478,89 @@ def get_dashboard_charts(
     except Exception:
         pass
 
-    recent_logs = db.execute(select(AdminAuditLogDB).order_by(desc(AdminAuditLogDB.timestamp)).limit(15)).scalars().all()
-    for lg in recent_logs:
-        _record_heat(lg.timestamp, 1)
-        _bump_bucket(lg.timestamp)
+    all_audit_logs = db.execute(select(AdminAuditLogDB).order_by(desc(AdminAuditLogDB.timestamp))).scalars().all()
+    for lg in all_audit_logs:
+        if department == "all" or _match_user(lg.actor_email):
+            _record_heat(lg.timestamp)
+            _bump_bucket(lg.timestamp)
+    recent_logs = all_audit_logs[:15]
 
-    # Peak hour detection
+    # Peak hour detection (Vietnam UTC+7)
     day_names = ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "CN"]
-    peak_val, peak_day, peak_hour = -1, 0, 9
+    peak_val, peak_day, peak_hour = 0, 0, 0
+    weekly_total = 0
     for d_idx in range(7):
         for h_idx in range(24):
-            if heatmap[d_idx][h_idx] > peak_val:
-                peak_val = heatmap[d_idx][h_idx]
+            val = heatmap[d_idx][h_idx]
+            weekly_total += val
+            if val > peak_val:
+                peak_val = val
                 peak_day, peak_hour = d_idx, h_idx
 
+    first_weekday = datetime(target_year, target_month, 1).weekday()
+    monthly_total = sum(monthly_days)
+    monthly_peak_day = 1
+    monthly_peak_count = 0
+    monthly_days_list = []
+    for idx, cnt in enumerate(monthly_days):
+        day_num = idx + 1
+        wd = (first_weekday + idx) % 7
+        monthly_days_list.append({
+            "day": day_num,
+            "date": f"{target_year:04d}-{target_month:02d}-{day_num:02d}",
+            "label": f"{day_num:02d}/{target_month:02d}",
+            "weekday": wd,
+            "weekdayLabel": day_names[wd],
+            "count": cnt,
+        })
+        if cnt > monthly_peak_count:
+            monthly_peak_count = cnt
+            monthly_peak_day = day_num
+
+    yearly_months_list = []
+    yearly_total = 0
+    yearly_peak_label = f"01/01/{target_year}"
+    yearly_peak_count = 0
+    for m_idx, d_counts in enumerate(yearly_months_days):
+        m_num = m_idx + 1
+        m_tot = sum(d_counts)
+        yearly_total += m_tot
+        yearly_months_list.append({
+            "month": m_num,
+            "label": f"T{m_num}",
+            "daysInMonth": len(d_counts),
+            "total": m_tot,
+            "days": d_counts,
+        })
+        for d_idx, cnt in enumerate(d_counts):
+            if cnt > yearly_peak_count:
+                yearly_peak_count = cnt
+                yearly_peak_label = f"{d_idx + 1:02d}/{m_num:02d}/{target_year}"
+
     top_users = sorted(user_scores.values(), key=lambda x: x["score"], reverse=True)[:10]
-    dept_breakdown = sorted(dept_counts.values(), key=lambda x: (x["users"] * 10 + x["exams"] * 3 + x["documents"]), reverse=True)
+    dept_breakdown = sorted(
+        dept_counts.values(),
+        key=lambda x: (x["users"] * 10 + x["exams"] * 3 + x["documents"] + x["questions"]),
+        reverse=True,
+    )
     top_textbooks_sorted = sorted(top_textbooks, key=lambda x: (x["pages"] + x["usage"] * 50), reverse=True)[:8]
+    total_plan_users = max(1, sum(plan_counts.values()))
+    plan_concentrations = []
+    for tier, total_cnt in sorted(plan_counts.items(), key=lambda kv: kv[1], reverse=True):
+        by_dept_pairs = sorted(
+            (plan_dept_counts.get(tier) or {}).items(),
+            key=lambda kv: kv[1],
+            reverse=True,
+        )
+        top_dept_name, top_dept_cnt = by_dept_pairs[0] if by_dept_pairs else ("Chưa phân khoa", 0)
+        plan_concentrations.append({
+            "tier": tier,
+            "total": total_cnt,
+            "percent": round((total_cnt / total_plan_users) * 100, 1),
+            "topDepartment": top_dept_name,
+            "topDepartmentCount": top_dept_cnt,
+            "byDepartment": [{"department": dn, "count": dc} for dn, dc in by_dept_pairs],
+        })
 
     return {
         "status": "success",
@@ -456,16 +576,37 @@ def get_dashboard_charts(
             {"stage": "5. Mã đề hoán vị xuất", "count": total_variants, "unit": "mã đề"},
         ],
         "heatmap": {
+            "timezone": "Asia/Ho_Chi_Minh (UTC+7)",
             "days": day_names,
             "matrix": heatmap,
+            "totalCount": weekly_total,
             "peakDay": day_names[peak_day],
             "peakHour": peak_hour,
-            "peakActivityCount": max(0, peak_val),
+            "peakActivityCount": peak_val,
+            "monthly": {
+                "year": target_year,
+                "month": target_month,
+                "daysInMonth": days_in_target_month,
+                "firstWeekday": first_weekday,
+                "days": monthly_days_list,
+                "totalCount": monthly_total,
+                "peakDateLabel": f"{monthly_peak_day:02d}/{target_month:02d}/{target_year}",
+                "peakCount": monthly_peak_count,
+            },
+            "yearly": {
+                "year": target_year,
+                "availableYears": sorted(available_years),
+                "months": yearly_months_list,
+                "totalCount": yearly_total,
+                "peakDateLabel": yearly_peak_label,
+                "peakCount": yearly_peak_count,
+            },
         },
         "topUsers": top_users,
         "topTextbooks": top_textbooks_sorted,
         "departmentBreakdown": dept_breakdown,
         "planBreakdown": plan_counts,
+        "planConcentrations": plan_concentrations,
         "bloomCounts": bloom_map,
         "questionTypes": qtype_map,
         "interactionSummary": {
