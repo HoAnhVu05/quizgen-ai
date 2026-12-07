@@ -553,7 +553,7 @@ export const AdminQGroupTab: React.FC<AdminQGroupTabProps> = ({
                               )}
                               <span className="text-slate-400">• {m.timestamp || ''}</span>
                             </div>
-                            <p className="text-xs text-slate-700 mt-1 whitespace-pre-line">{m.content || '(Tệp đính kèm)'}</p>
+                            <p className="text-xs text-slate-700 mt-1 whitespace-pre-line">{m.content || m.text || '(Tệp đính kèm)'}</p>
                           </div>
                           <div className="flex items-center gap-1 shrink-0">
                             <button

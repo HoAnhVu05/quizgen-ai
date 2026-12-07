@@ -229,6 +229,11 @@ export interface TextbookFile {
   chunksPreview?: string[];
   userId?: string;
   authorName?: string;
+  subject?: string;
+  major?: string;
+  faculty?: string;
+  university?: string;
+  academicLevel?: string;
   isShared?: boolean;
   sharingScope?: 'private' | 'department' | 'public';
   isApproved?: boolean;

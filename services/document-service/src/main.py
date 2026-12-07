@@ -27,6 +27,7 @@ from .database import engine, Base, get_db, SessionLocal
 from .models import DocumentDB, DocumentChapterDB, DocumentChunkDB
 from .parser import DocumentParser
 from .chunker import TextChunker, EmptyChunksException
+from .metadata_extractor import extract_textbook_metadata_with_ai, _heuristic_extract_metadata
 from .cache import cache
 from .auth import get_current_user_id, get_optional_user_id, get_optional_user_info
 
@@ -154,6 +155,11 @@ def startup_db():
             ("documents", "approved_by", "VARCHAR(100)"),
             ("documents", "approved_at", ts_type),
             ("documents", "usage_count", "INTEGER DEFAULT 0"),
+            ("documents", "subject", "VARCHAR(150)"),
+            ("documents", "major", "VARCHAR(150)"),
+            ("documents", "faculty", "VARCHAR(150)"),
+            ("documents", "university", "VARCHAR(200)"),
+            ("documents", "academic_level", "VARCHAR(80)"),
             ("document_chunks", "images_json", "TEXT"),
         ]:
             try:
@@ -161,6 +167,35 @@ def startup_db():
                     conn.execute(text(f"ALTER TABLE {tbl} ADD COLUMN {col} {col_def}"))
             except Exception:
                 pass
+
+        # Backfill heuristic academic metadata for existing documents missing major/subject
+        db = SessionLocal()
+        try:
+            untagged = db.query(DocumentDB).filter(
+                or_(DocumentDB.major.is_(None), DocumentDB.major == "")
+            ).all()
+            for doc in untagged:
+                chunks = (
+                    db.query(DocumentChunkDB.text_snippet)
+                    .filter_by(document_id=doc.id)
+                    .order_by(DocumentChunkDB.page_number)
+                    .limit(6)
+                    .all()
+                )
+                sample = "\n".join(c[0] for c in chunks if c and c[0])
+                meta = _heuristic_extract_metadata(doc.name or "", sample)
+                doc.subject = doc.subject or meta.get("subject") or None
+                doc.major = doc.major or meta.get("major") or None
+                doc.faculty = doc.faculty or meta.get("faculty") or None
+                doc.university = doc.university or meta.get("university") or None
+                doc.academic_level = doc.academic_level or meta.get("academicLevel") or None
+            if untagged:
+                db.commit()
+        except Exception as bf_err:
+            db.rollback()
+            logger.warning(f"[DOCUMENT-SERVICE] Metadata backfill warning: {bf_err}")
+        finally:
+            db.close()
     except Exception as e:
         print(f"[DOCUMENT-SERVICE] DB Startup Warning: {e}")
 
@@ -269,6 +304,40 @@ def process_document_pipeline(
         if not pages:
             _mark_doc_error(document_id, "Tài liệu không có nội dung văn bản để bóc tách.", stage="empty_content")
             return
+
+        # Pha 1.5: AI đọc các trang đầu & đánh dấu Ngành, Khoa, Trường, Tác giả, Môn học
+        try:
+            opening_sample = "\n".join(
+                str(p.get("text", "") if isinstance(p, dict) else getattr(p, "text", str(p)))
+                for p in pages[:5]
+            )
+            _db_meta = SessionLocal()
+            try:
+                _doc_row = _db_meta.execute(select(DocumentDB).filter_by(id=document_id)).scalar_one_or_none()
+                if _doc_row:
+                    ai_meta = extract_textbook_metadata_with_ai(
+                        filename=_doc_row.name or storage_file.name,
+                        sample_text=opening_sample,
+                        current_author=_doc_row.author_name,
+                    )
+                    _doc_row.subject = ai_meta.get("subject") or _doc_row.subject
+                    _doc_row.major = ai_meta.get("major") or _doc_row.major
+                    _doc_row.faculty = ai_meta.get("faculty") or _doc_row.faculty
+                    _doc_row.university = ai_meta.get("university") or _doc_row.university
+                    _doc_row.academic_level = ai_meta.get("academicLevel") or _doc_row.academic_level
+                    if (
+                        ai_meta.get("author")
+                        and (not _doc_row.author_name or _doc_row.author_name.strip() == "Giảng viên UTH")
+                    ):
+                        _doc_row.author_name = ai_meta["author"]
+                    _db_meta.commit()
+            except Exception as meta_err:
+                _db_meta.rollback()
+                logger.warning(f"[DocumentService] AI metadata tagging skipped for {document_id}: {meta_err}")
+            finally:
+                _db_meta.close()
+        except Exception as outer_meta_err:
+            logger.warning(f"[DocumentService] Opening sample metadata warning: {outer_meta_err}")
 
         # Pha 2: Phân đoạn ngữ nghĩa
         cache.set_upload_progress(document_id, progress=50, status="extracting", stage="chunking", total_pages=len(pages))
@@ -803,6 +872,11 @@ def list_documents(
             "status": d.status,
             "progress": d.progress,
             "authorName": getattr(d, "author_name", "Giảng viên UTH") or "Giảng viên UTH",
+            "subject": getattr(d, "subject", None) or "",
+            "major": getattr(d, "major", None) or "",
+            "faculty": getattr(d, "faculty", None) or "",
+            "university": getattr(d, "university", None) or "",
+            "academicLevel": getattr(d, "academic_level", None) or "",
             "isShared": bool(getattr(d, "is_shared", 0)),
             "sharingScope": getattr(d, "sharing_scope", "private") or "private",
             "isApproved": bool(getattr(d, "is_approved", 0)),
@@ -955,6 +1029,11 @@ class UpdateDocMetaRequest(BaseModel):
     is_shared: Optional[bool] = None
     sharing_scope: Optional[str] = None
     author_name: Optional[str] = None
+    subject: Optional[str] = None
+    major: Optional[str] = None
+    faculty: Optional[str] = None
+    university: Optional[str] = None
+    academic_level: Optional[str] = None
 
 @app.patch("/documents/{document_id}")
 @app.put("/documents/{document_id}")
@@ -964,7 +1043,7 @@ def update_document_metadata(
     current_user_info: Optional[Dict[str, Any]] = Depends(get_optional_user_info),
     db: Session = Depends(get_db)
 ):
-    """Admin hoặc chủ sở hữu chỉnh sửa metadata giáo trình (Tên, Tác giả, Phạm vi chia sẻ)"""
+    """Admin hoặc chủ sở hữu chỉnh sửa metadata giáo trình (Tên, Tác giả, Ngành, Khoa, Trường, Phạm vi chia sẻ)"""
     doc = db.query(DocumentDB).filter(DocumentDB.id == document_id).first()
     if not doc:
         raise HTTPException(status_code=404, detail="Không tìm thấy tài liệu.")
@@ -977,6 +1056,16 @@ def update_document_metadata(
         doc.sharing_scope = req.sharing_scope
     if req.author_name is not None:
         doc.author_name = req.author_name.strip()
+    if req.subject is not None:
+        doc.subject = req.subject.strip()
+    if req.major is not None:
+        doc.major = req.major.strip()
+    if req.faculty is not None:
+        doc.faculty = req.faculty.strip()
+    if req.university is not None:
+        doc.university = req.university.strip()
+    if req.academic_level is not None:
+        doc.academic_level = req.academic_level.strip()
 
     db.commit()
     db.refresh(doc)
@@ -988,8 +1077,61 @@ def update_document_metadata(
             "name": doc.name,
             "isShared": bool(doc.is_shared),
             "sharingScope": doc.sharing_scope,
-            "authorName": doc.author_name
+            "authorName": doc.author_name,
+            "subject": doc.subject or "",
+            "major": doc.major or "",
+            "faculty": doc.faculty or "",
+            "university": doc.university or "",
+            "academicLevel": doc.academic_level or "",
         }
+    }
+
+
+@app.post("/documents/{document_id}/analyze-metadata")
+def analyze_document_metadata(
+    document_id: str,
+    db: Session = Depends(get_db),
+):
+    """Dùng AI đọc các trang đầu giáo trình để đánh dấu Ngành, Khoa, Trường, Tác giả, Môn học."""
+    doc = db.query(DocumentDB).filter(DocumentDB.id == document_id).first()
+    if not doc:
+        raise HTTPException(status_code=404, detail="Không tìm thấy tài liệu.")
+
+    chunks = (
+        db.query(DocumentChunkDB.text_snippet)
+        .filter_by(document_id=document_id)
+        .order_by(DocumentChunkDB.page_number)
+        .limit(8)
+        .all()
+    )
+    sample = "\n".join(c[0] for c in chunks if c and c[0])
+    ai_meta = extract_textbook_metadata_with_ai(
+        filename=doc.name or "",
+        sample_text=sample,
+        current_author=doc.author_name,
+    )
+    doc.subject = ai_meta.get("subject") or doc.subject
+    doc.major = ai_meta.get("major") or doc.major
+    doc.faculty = ai_meta.get("faculty") or doc.faculty
+    doc.university = ai_meta.get("university") or doc.university
+    doc.academic_level = ai_meta.get("academicLevel") or doc.academic_level
+    if ai_meta.get("author") and (not doc.author_name or doc.author_name.strip() == "Giảng viên UTH"):
+        doc.author_name = ai_meta["author"]
+    db.commit()
+    db.refresh(doc)
+    return {
+        "status": "success",
+        "message": "AI đã phân loại lại thông tin học thuật của giáo trình.",
+        "document": {
+            "id": doc.id,
+            "name": doc.name,
+            "authorName": doc.author_name,
+            "subject": doc.subject or "",
+            "major": doc.major or "",
+            "faculty": doc.faculty or "",
+            "university": doc.university or "",
+            "academicLevel": doc.academic_level or "",
+        },
     }
 
 
@@ -1127,6 +1269,11 @@ def get_document(document_id: str, db: Session = Depends(get_db)):
         "status": doc.status,
         "progress": doc.progress,
         "authorName": getattr(doc, "author_name", "Giảng viên UTH") or "Giảng viên UTH",
+        "subject": getattr(doc, "subject", None) or "",
+        "major": getattr(doc, "major", None) or "",
+        "faculty": getattr(doc, "faculty", None) or "",
+        "university": getattr(doc, "university", None) or "",
+        "academicLevel": getattr(doc, "academic_level", None) or "",
         "isShared": bool(getattr(doc, "is_shared", 0)),
         "sharingScope": getattr(doc, "sharing_scope", "private") or "private",
         "isApproved": bool(getattr(doc, "is_approved", 0)),

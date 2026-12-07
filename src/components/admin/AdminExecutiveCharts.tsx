@@ -609,17 +609,17 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
           </div>
 
           {heatMode === 'week' && (
-            <div className="flex-1 flex flex-col overflow-x-auto overflow-y-hidden p-1 -m-1">
-              <div className="min-w-[540px] flex-1 flex flex-col gap-1.5">
-                <div className="grid grid-cols-[42px_repeat(24,minmax(0,1fr))] gap-1.5 text-[10px] font-mono text-slate-400 text-center shrink-0">
+            <div className="flex-1 flex flex-col overflow-x-auto overflow-y-hidden py-1">
+              <div className="w-full min-w-[520px] flex-1 flex flex-col gap-2">
+                <div className="grid grid-cols-[38px_repeat(24,minmax(0,1fr))] gap-1 text-[10px] font-mono text-slate-400 text-center items-center shrink-0">
                   <span />
                   {Array.from({ length: 24 }, (_, hIdx) => (
                     <span key={hIdx}>{hIdx % 3 === 0 ? `${hIdx}h` : ''}</span>
                   ))}
                 </div>
-                <div className="flex-1 grid grid-rows-7 gap-1.5 min-h-[210px]">
+                <div className="flex-1 grid grid-rows-7 gap-1.5">
                   {(chartsData.heatmap.days || []).map((dayLabel, dIdx) => (
-                    <div key={dayLabel} className="grid grid-cols-[42px_repeat(24,minmax(0,1fr))] gap-1.5 items-stretch">
+                    <div key={dayLabel} className="grid grid-cols-[38px_repeat(24,minmax(0,1fr))] gap-1 items-stretch">
                       <span className="text-[11px] font-semibold text-slate-600 flex items-center">{dayLabel}</span>
                       {(heatMatrix[dIdx] || []).map((val, hIdx) => {
                         const cellKey = `w-${dIdx}-${hIdx}`;
@@ -642,7 +642,7 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
                               setHoveredHeatText(labelText);
                             }}
                             title={labelText}
-                            className={`h-full min-h-[24px] rounded-[5px] ${cellColor} transition-colors duration-100 cursor-pointer ${
+                            className={`w-full h-full min-h-[26px] rounded-[5px] ${cellColor} transition-colors duration-100 cursor-pointer ${
                               isHovered ? 'ring-2 ring-inset ring-[#142B45]/45 brightness-95' : 'hover:brightness-95'
                             }`}
                           />
@@ -662,9 +662,9 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
                   <span key={wd} className="py-1 bg-slate-50 rounded-lg">{wd}</span>
                 ))}
               </div>
-              <div className="grid grid-cols-7 gap-1.5">
+              <div className="flex-1 grid grid-cols-7 auto-rows-fr gap-1.5">
                 {Array.from({ length: monthlyHeat?.firstWeekday ?? 0 }, (_, idx) => (
-                  <div key={`pad-${idx}`} className="h-11 rounded-xl bg-slate-50/40 border border-dashed border-slate-100" />
+                  <div key={`pad-${idx}`} className="min-h-[44px] h-full rounded-xl bg-slate-50/40 border border-dashed border-slate-100" />
                 ))}
                 {(monthlyHeat?.days || []).map((d) => {
                   const cellKey = `m-${d.date}`;
@@ -688,7 +688,7 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
                         setHoveredHeatText(labelText);
                       }}
                       title={labelText}
-                      className={`h-11 rounded-xl px-1.5 py-1 flex flex-col justify-between transition-all cursor-pointer border ${
+                      className={`min-h-[44px] h-full rounded-xl px-1.5 py-1 flex flex-col justify-between transition-all cursor-pointer border ${
                         d.count > 0 ? 'border-teal-200/70' : 'border-slate-100'
                       } ${cellColor} ${isHovered ? 'ring-2 ring-[#142B45]/50' : 'hover:brightness-95'}`}
                     >
@@ -706,24 +706,24 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
           )}
 
           {heatMode === 'year' && (
-            <div className="flex-1 flex flex-col overflow-x-auto overflow-y-hidden p-1 -m-1">
-              <div className="min-w-[580px] flex-1 flex flex-col gap-1">
-                <div className="grid grid-cols-[54px_repeat(31,minmax(0,1fr))] gap-1 text-[9px] font-mono text-slate-400 text-center shrink-0">
+            <div className="flex-1 flex flex-col overflow-x-auto overflow-y-hidden py-1">
+              <div className="w-full min-w-[580px] flex-1 flex flex-col gap-1.5">
+                <div className="grid grid-cols-[54px_repeat(31,minmax(0,1fr))] gap-1 text-[9px] font-mono text-slate-400 text-center items-center shrink-0">
                   <span />
                   {Array.from({ length: 31 }, (_, dIdx) => (
                     <span key={dIdx}>{dIdx === 0 || (dIdx + 1) % 5 === 0 || dIdx === 30 ? dIdx + 1 : ''}</span>
                   ))}
                 </div>
-                <div className="flex-1 grid grid-rows-12 gap-1 min-h-[216px]">
+                <div className="flex-1 grid grid-rows-12 gap-1">
                   {(yearlyHeat?.months || []).map((m) => (
-                    <div key={m.month} className="grid grid-cols-[54px_repeat(31,minmax(0,1fr))] gap-1 items-center">
+                    <div key={m.month} className="grid grid-cols-[54px_repeat(31,minmax(0,1fr))] gap-1 items-stretch">
                       <span className="text-[10px] font-semibold text-slate-600 flex items-center justify-between pr-1">
                         <span>{m.label}</span>
                         <span className="font-mono text-[9px] text-slate-400">{m.total}</span>
                       </span>
                       {Array.from({ length: 31 }, (_, dIdx) => {
                         if (dIdx >= m.daysInMonth) {
-                          return <div key={dIdx} className="h-4 rounded-[3px] bg-transparent" />;
+                          return <div key={dIdx} className="w-full h-full min-h-[16px] rounded-[3px] bg-transparent" />;
                         }
                         const val = m.days[dIdx] || 0;
                         const cellKey = `y-${m.month}-${dIdx + 1}`;
@@ -746,7 +746,7 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
                               setHoveredHeatText(labelText);
                             }}
                             title={labelText}
-                            className={`h-4 rounded-[3px] ${cellColor} cursor-pointer transition-colors ${
+                            className={`w-full h-full min-h-[16px] rounded-[3px] ${cellColor} cursor-pointer transition-colors ${
                               isHovered ? 'ring-2 ring-inset ring-[#142B45]/50' : 'hover:brightness-95'
                             }`}
                           />

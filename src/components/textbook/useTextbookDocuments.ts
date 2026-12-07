@@ -36,8 +36,17 @@ const normalizeTextbook = (item: any): TextbookFile => ({
   uploadedAt: formatUploadedAt(item.uploadedAt),
   userId: item.userId,
   authorName: item.authorName || 'Giảng viên',
+  subject: item.subject || '',
+  major: item.major || '',
+  faculty: item.faculty || '',
+  university: item.university || '',
+  academicLevel: item.academicLevel || item.academic_level || '',
   isShared: Boolean(item.isShared),
   sharingScope: item.sharingScope || 'private',
+  isApproved: Boolean(item.isApproved),
+  approvedBy: item.approvedBy || undefined,
+  approvedAt: item.approvedAt || undefined,
+  usageCount: typeof item.usageCount === 'number' ? item.usageCount : undefined,
 });
 
 const parseErrorMessage = async (res: Response): Promise<string> => {

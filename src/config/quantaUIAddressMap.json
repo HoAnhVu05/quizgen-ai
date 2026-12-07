@@ -2894,6 +2894,20 @@
       "selector": "[data-testid=\"textbook-my-search-input\"]",
       "file": "src/components/textbook/MyTextbooksTab.tsx"
     },
+    "textbook-my-major-filter": {
+      "zone": "textbook.my_tab",
+      "label": "Ô lọc giáo trình cá nhân theo ngành học",
+      "type": "select",
+      "selector": "[data-testid=\"textbook-my-major-filter\"]",
+      "file": "src/components/textbook/MyTextbooksTab.tsx"
+    },
+    "textbook-my-university-filter": {
+      "zone": "textbook.my_tab",
+      "label": "Ô lọc giáo trình cá nhân theo trường học",
+      "type": "select",
+      "selector": "[data-testid=\"textbook-my-university-filter\"]",
+      "file": "src/components/textbook/MyTextbooksTab.tsx"
+    },
     "textbook-my-row-item": {
       "zone": "textbook.my_tab",
       "label": "Dòng giáo trình cá nhân (định danh theo data-doc-id)",
@@ -2914,6 +2928,34 @@
       "type": "input",
       "inputMode": "replace",
       "selector": "[data-testid=\"textbook-library-search-input\"]",
+      "file": "src/components/textbook/LibraryTextbooksTab.tsx"
+    },
+    "textbook-library-major-filter": {
+      "zone": "textbook.library_tab",
+      "label": "Ô lọc giáo trình Thư viện theo ngành đào tạo",
+      "type": "select",
+      "selector": "[data-testid=\"textbook-library-major-filter\"]",
+      "file": "src/components/textbook/LibraryTextbooksTab.tsx"
+    },
+    "textbook-library-faculty-filter": {
+      "zone": "textbook.library_tab",
+      "label": "Ô lọc giáo trình Thư viện theo khoa bộ môn",
+      "type": "select",
+      "selector": "[data-testid=\"textbook-library-faculty-filter\"]",
+      "file": "src/components/textbook/LibraryTextbooksTab.tsx"
+    },
+    "textbook-library-university-filter": {
+      "zone": "textbook.library_tab",
+      "label": "Ô lọc giáo trình Thư viện theo trường đại học",
+      "type": "select",
+      "selector": "[data-testid=\"textbook-library-university-filter\"]",
+      "file": "src/components/textbook/LibraryTextbooksTab.tsx"
+    },
+    "textbook-library-clear-filter-btn": {
+      "zone": "textbook.library_tab",
+      "label": "Nút xóa bộ lọc ngành khoa trường trong Thư viện",
+      "type": "button",
+      "selector": "[data-testid=\"textbook-library-clear-filter-btn\"]",
       "file": "src/components/textbook/LibraryTextbooksTab.tsx"
     },
     "textbook-library-card-item": {

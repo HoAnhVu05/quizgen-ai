@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   BookOpen,
   Search,
@@ -6,6 +6,7 @@ import {
   Building2,
   Eye,
   FileText,
+  Filter,
   Share2,
   Zap,
   ArrowRight,
@@ -38,6 +39,34 @@ export const LibraryTextbooksTab: React.FC<LibraryTextbooksTabProps> = ({
   onStatusChange,
   onShowToast,
 }) => {
+  const [majorFilter, setMajorFilter] = useState<string>('all');
+  const [facultyFilter, setFacultyFilter] = useState<string>('all');
+  const [universityFilter, setUniversityFilter] = useState<string>('all');
+
+  const distinctMajors = useMemo(
+    () => Array.from(new Set(filteredLibraryBooks.map((b) => (b.major || '').trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b)),
+    [filteredLibraryBooks]
+  );
+  const distinctFaculties = useMemo(
+    () => Array.from(new Set(filteredLibraryBooks.map((b) => (b.faculty || '').trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b)),
+    [filteredLibraryBooks]
+  );
+  const distinctUniversities = useMemo(
+    () => Array.from(new Set(filteredLibraryBooks.map((b) => (b.university || '').trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b)),
+    [filteredLibraryBooks]
+  );
+
+  const visibleBooks = useMemo(
+    () =>
+      filteredLibraryBooks.filter((b) => {
+        if (majorFilter !== 'all' && (b.major || '').trim() !== majorFilter) return false;
+        if (facultyFilter !== 'all' && (b.faculty || '').trim() !== facultyFilter) return false;
+        if (universityFilter !== 'all' && (b.university || '').trim() !== universityFilter) return false;
+        return true;
+      }),
+    [filteredLibraryBooks, majorFilter, facultyFilter, universityFilter]
+  );
+
   return (
     <div className="space-y-5 animate-in fade-in duration-150">
       {/* Banner Thư Viện Giáo Trình */}
@@ -56,34 +85,89 @@ export const LibraryTextbooksTab: React.FC<LibraryTextbooksTabProps> = ({
         </div>
       </div>
 
-      {/* Search Bar */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
-          <input
-            data-testid="textbook-library-search-input"
-            type="text"
-            value={librarySearchQuery}
-            onChange={(e) => setLibrarySearchQuery(e.target.value)}
-            placeholder="Tìm giáo trình theo tên môn học, giảng viên chia sẻ hoặc từ khóa..."
-            className="w-full pl-10 pr-4 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-blue-600 text-slate-800 placeholder-slate-400"
-          />
+      {/* Search & AI Classification Filter Bar */}
+      <div className="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-2xs space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+            <input
+              data-testid="textbook-library-search-input"
+              type="text"
+              value={librarySearchQuery}
+              onChange={(e) => setLibrarySearchQuery(e.target.value)}
+              placeholder="Tìm giáo trình theo tên môn học, tác giả, ngành, khoa, trường..."
+              className="w-full pl-10 pr-4 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-blue-600 text-slate-800 placeholder-slate-400"
+            />
+          </div>
+          <div className="text-xs text-slate-500 font-semibold shrink-0">
+            Có <strong className="text-blue-700">{visibleBooks.length}</strong> giáo trình trong Thư viện
+          </div>
         </div>
-        <div className="text-xs text-slate-500 font-semibold shrink-0">
-          Có <strong className="text-blue-700">{filteredLibraryBooks.length}</strong> giáo trình trong Thư viện
+
+        <div className="flex flex-wrap items-center gap-2 text-xs pt-1 border-t border-slate-100">
+          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500">
+            <Filter className="w-3 h-3 text-blue-600" /> Lọc theo ngành / khoa / trường:
+          </span>
+          <select
+            data-testid="textbook-library-major-filter"
+            value={majorFilter}
+            onChange={(e) => setMajorFilter(e.target.value)}
+            className="px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] font-semibold text-slate-700 outline-none focus:border-blue-600"
+          >
+            <option value="all">Tất cả Ngành ({distinctMajors.length})</option>
+            {distinctMajors.map((m) => (
+              <option key={m} value={m}>{m}</option>
+            ))}
+          </select>
+          <select
+            data-testid="textbook-library-faculty-filter"
+            value={facultyFilter}
+            onChange={(e) => setFacultyFilter(e.target.value)}
+            className="px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] font-semibold text-slate-700 outline-none focus:border-blue-600"
+          >
+            <option value="all">Tất cả Khoa ({distinctFaculties.length})</option>
+            {distinctFaculties.map((f) => (
+              <option key={f} value={f}>{f}</option>
+            ))}
+          </select>
+          <select
+            data-testid="textbook-library-university-filter"
+            value={universityFilter}
+            onChange={(e) => setUniversityFilter(e.target.value)}
+            className="px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] font-semibold text-slate-700 outline-none focus:border-blue-600"
+          >
+            <option value="all">Tất cả Trường ({distinctUniversities.length})</option>
+            {distinctUniversities.map((u) => (
+              <option key={u} value={u}>{u}</option>
+            ))}
+          </select>
+          {(majorFilter !== 'all' || facultyFilter !== 'all' || universityFilter !== 'all') && (
+            <button
+              type="button"
+              data-testid="textbook-library-clear-filter-btn"
+              onClick={() => {
+                setMajorFilter('all');
+                setFacultyFilter('all');
+                setUniversityFilter('all');
+              }}
+              className="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer"
+            >
+              Xóa lọc
+            </button>
+          )}
         </div>
       </div>
 
       {/* Grid Cards of Library Textbooks */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {filteredLibraryBooks.length === 0 ? (
+        {visibleBooks.length === 0 ? (
           <div className="col-span-full bg-white rounded-2xl p-10 text-center border border-slate-200 text-slate-400 space-y-2">
             <BookOpen className="w-8 h-8 text-slate-300 mx-auto" />
             <p className="text-xs font-semibold">Chưa có giáo trình nào phù hợp với tìm kiếm trong Thư viện.</p>
             <p className="text-[11px] text-slate-400">Thầy/Cô có thể vào tab "Giáo trình của tôi" để chia sẻ tài liệu lên Thư viện!</p>
           </div>
         ) : (
-          filteredLibraryBooks.map((book) => (
+          visibleBooks.map((book) => (
             <div
               key={book.id}
               data-doc-id={book.id}
@@ -109,6 +193,25 @@ export const LibraryTextbooksTab: React.FC<LibraryTextbooksTabProps> = ({
                     <Building2 className="w-3 h-3" />
                     Đóng góp bởi: {book.authorName || 'Bộ môn Chuyên ngành'}
                   </p>
+                  {(book.major || book.faculty || book.university) && (
+                    <div className="flex flex-wrap items-center gap-1 mt-2">
+                      {book.major && (
+                        <span className="px-2 py-0.5 rounded-md bg-teal-50 text-[#008689] border border-teal-200 text-[10px] font-bold">
+                          {book.major}
+                        </span>
+                      )}
+                      {book.faculty && (
+                        <span className="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-semibold">
+                          {book.faculty}
+                        </span>
+                      )}
+                      {book.university && (
+                        <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold truncate max-w-full" title={book.university}>
+                          {book.university}
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 <div className="pt-1">
