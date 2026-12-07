@@ -25,6 +25,8 @@ from ..shared import (
     get_doc_connection,
     get_exam_connection,
     get_payment_connection,
+    get_ai_connection,
+    get_rag_connection,
     LockUserRequest,
     UpdateUserRoleRequest,
     CreateUserRequest,
@@ -169,40 +171,100 @@ def set_current_theme(req: UpdateThemeRequest, db: Session = Depends(get_db)):
 async def get_live_pipelines_endpoint():
     """
     [SCRUM-99] Trung tâm Điều hành & Giám sát Tiến trình Thời gian thực (NOC Command Center):
-    - Thu thập toàn bộ trạng thái nạp giáo trình, bóc tách và nhúng vector RAG từ documents.db.
-    - Kết nối với auth.db để định danh chính xác giảng viên (Avatar, Tên, Email, Khoa/Bộ môn).
-    - Đo lường các chỉ số hiệu năng (Velocity KPIs, Elapsed time, Micro-stages).
-    - Cung cấp chẩn đoán nút thắt kỹ thuật cho Quản trị viên.
+    - Thu thập toàn bộ trạng thái nạp giáo trình từ documents.db & sinh câu hỏi từ ai.db (generation_jobs).
+    - Kết nối auth.db để định danh giảng viên, rag.db để đo thông lượng vector thực tế.
+    - Không sử dụng tốc độ/thời gian giả lập hay giá trị mặc định tĩnh.
     """
     doc_conn = get_doc_connection()
     auth_conn = get_auth_connection()
-    exam_conn = get_exam_connection()
+    ai_conn = get_ai_connection()
+    rag_conn = get_rag_connection()
 
-    user_map = {}
+    def _parse_iso_dt(raw: Any) -> Optional[datetime]:
+        if not raw:
+            return None
+        s = str(raw).strip()
+        if not s:
+            return None
+        try:
+            return datetime.fromisoformat(s.replace("Z", "+00:00")).replace(tzinfo=None)
+        except Exception:
+            clean = s.replace("Z", "").split("+")[0].split(".")[0]
+            for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d"):
+                try:
+                    return datetime.strptime(clean, fmt)
+                except Exception:
+                    pass
+            return None
+
+    user_map: Dict[str, Dict[str, Any]] = {}
     if auth_conn:
         try:
             cursor = auth_conn.cursor()
             cursor.execute("SELECT id, email, full_name, role, department FROM users")
             for row in cursor.fetchall():
-                user_map[row["id"]] = {
+                u_obj = {
                     "email": row["email"],
-                    "name": row["full_name"],
-                    "role": row["role"],
-                    "department": row["department"] if "department" in row.keys() else "Khoa CNTT"
+                    "name": row["full_name"] or row["email"],
+                    "role": row["role"] or "lecturer",
+                    "department": (row["department"] if "department" in row.keys() else None) or "Chưa phân khoa",
                 }
+                user_map[row["id"]] = u_obj
+                if row["email"]:
+                    user_map[str(row["email"]).lower()] = u_obj
         except Exception:
             pass
         finally:
             auth_conn.close()
 
+    def _resolve_user(uid: Any) -> Dict[str, Any]:
+        uid_str = str(uid or "").strip()
+        if uid_str in user_map:
+            return user_map[uid_str]
+        if uid_str.lower() in user_map:
+            return user_map[uid_str.lower()]
+        return {
+            "name": f"Tài khoản {uid_str}" if uid_str else "Chưa xác định",
+            "email": uid_str if "@" in uid_str else (uid_str or "—"),
+            "role": "lecturer",
+            "department": "Chưa phân khoa",
+        }
+
+    # Map real chunks & vector counts from documents.db / rag.db
+    chunks_by_doc: Dict[str, int] = {}
+    doc_names_map: Dict[str, str] = {}
+    vector_indexed_at: Dict[str, datetime] = {}
+    if rag_conn:
+        try:
+            for vr in rag_conn.execute("SELECT document_id, indexed_at FROM vector_indexes").fetchall():
+                if vr["document_id"] and vr["indexed_at"]:
+                    dt_v = _parse_iso_dt(vr["indexed_at"])
+                    if dt_v:
+                        vector_indexed_at[vr["document_id"]] = dt_v
+        except Exception:
+            pass
+        finally:
+            rag_conn.close()
+
     documents_list = []
     active_count = 0
     completed_count = 0
     stalled_count = 0
+    parse_pages_sum = 0
+    parse_sec_sum = 0.0
+    embed_chunks_sum = 0
+    embed_sec_sum = 0.0
+    now_dt = datetime.utcnow()
 
     if doc_conn:
         try:
             cursor = doc_conn.cursor()
+            try:
+                for cr in cursor.execute("SELECT document_id, COUNT(*) AS cnt FROM document_chunks GROUP BY document_id").fetchall():
+                    chunks_by_doc[cr["document_id"]] = int(cr["cnt"] or 0)
+            except Exception:
+                pass
+
             cursor.execute("""
                 SELECT id, user_id, name, file_size, total_pages, chapters_count,
                        status, progress, error_message, created_at, updated_at
@@ -212,38 +274,44 @@ async def get_live_pipelines_endpoint():
             """)
             rows = cursor.fetchall()
 
-            now_dt = datetime.utcnow()
             for r in rows:
+                doc_names_map[r["id"]] = r["name"]
                 status_val = r["status"] or "ready"
                 prog_val = r["progress"] if r["progress"] is not None else 100
                 err_msg = r["error_message"]
 
-                # Calculate elapsed time
-                elapsed_sec = 0
-                created_str = r["created_at"]
-                updated_str = r["updated_at"]
-                if created_str:
-                    try:
-                        c_dt = datetime.fromisoformat(str(created_str).replace("Z", ""))
-                        if status_val == "ready":
-                            if updated_str:
-                                u_dt = datetime.fromisoformat(str(updated_str).replace("Z", ""))
-                                raw_diff = int((u_dt - c_dt).total_seconds())
-                                if 0 < raw_diff <= 180:
-                                    elapsed_sec = raw_diff
-                                else:
-                                    pages = r["total_pages"] or 10
-                                    elapsed_sec = max(2, min(58, int(pages * 0.06) + 3))
-                            else:
-                                elapsed_sec = 12
-                        else:
-                            elapsed_sec = max(1, int((now_dt - c_dt).total_seconds()))
-                    except Exception:
-                        elapsed_sec = 25
+                c_dt = _parse_iso_dt(r["created_at"])
+                u_dt = _parse_iso_dt(r["updated_at"])
+                v_dt = vector_indexed_at.get(r["id"])
+                elapsed_sec: Optional[int] = None
 
-                # Detect stalled / warning (5 minutes threshold for large batch queues)
+                if c_dt:
+                    if status_val == "ready":
+                        end_dt = u_dt or v_dt
+                        if end_dt:
+                            diff = int((end_dt - c_dt).total_seconds())
+                            if diff >= 0:
+                                elapsed_sec = diff
+                    else:
+                        elapsed_sec = max(1, int((now_dt - c_dt).total_seconds()))
+
+                # Collect measured parsing & embedding velocities only from real positive durations
+                pages_cnt = int(r["total_pages"] or 0)
+                chunks_cnt = chunks_by_doc.get(r["id"], 0)
+                if status_val == "ready" and elapsed_sec and 0 < elapsed_sec <= 3600:
+                    if pages_cnt > 0:
+                        parse_pages_sum += pages_cnt
+                        parse_sec_sum += float(elapsed_sec)
+                    if chunks_cnt > 0:
+                        embed_end = v_dt or u_dt
+                        if c_dt and embed_end:
+                            e_diff = (embed_end - c_dt).total_seconds()
+                            if 0 < e_diff <= 3600:
+                                embed_chunks_sum += chunks_cnt
+                                embed_sec_sum += float(e_diff)
+
                 is_running = status_val in ["extracting", "embedding", "uploading"]
-                is_stalled = is_running and elapsed_sec > 300
+                is_stalled = is_running and elapsed_sec is not None and elapsed_sec > 300
 
                 if is_running:
                     active_count += 1
@@ -253,37 +321,31 @@ async def get_live_pipelines_endpoint():
                 if status_val == "error" or is_stalled:
                     stalled_count += 1
 
-                u_info = user_map.get(r["user_id"], {
-                    "name": "Giảng viên UTH",
-                    "email": "lecturer@ut.edu.vn",
-                    "role": "lecturer",
-                    "department": "Khoa CNTT"
-                })
+                u_info = _resolve_user(r["user_id"])
 
-                # Stage text
                 if status_val == "ready":
                     stage_text = "Hoàn tất 100% (Sẵn sàng sinh đề)"
-                    diag_note = "Toàn bộ vector đã nạp vào ChromaDB thành công"
+                    diag_note = f"Đã nạp {chunks_cnt} chunks vào kho tri thức" if chunks_cnt > 0 else "Hoàn tất xử lý tài liệu"
                 elif status_val == "error":
                     stage_text = "Gặp sự cố gián đoạn"
-                    diag_note = err_msg or "Lỗi hệ thống hoặc kết nối mạng"
+                    diag_note = err_msg or "Lỗi xử lý tài liệu hoặc kết nối dịch vụ"
                 elif status_val == "extracting":
                     if prog_val <= 15:
                         stage_text = "Hàng đợi tiếp nhận (Chờ bộ phân tích)"
                         diag_note = "Đang xếp hàng điều phối bóc tách an toàn phần cứng"
                     else:
-                        stage_text = f"Bóc tách văn bản PyMuPDF ({r['total_pages']} trang)"
+                        stage_text = f"Bóc tách văn bản PyMuPDF ({pages_cnt} trang)"
                         diag_note = "Đang chạy bộ phân tích cú pháp PDF đa luồng"
                 elif status_val == "embedding":
                     if prog_val >= 80:
-                        stage_text = f"Lập chỉ mục Vector RAG ({r['chapters_count']} chương)"
-                        diag_note = "Đang tính toán vector ngữ nghĩa ONNX MiniLM (Tải an toàn)"
+                        stage_text = f"Lập chỉ mục Vector RAG ({r['chapters_count'] or 0} chương)"
+                        diag_note = "Đang tính toán vector ngữ nghĩa ONNX MiniLM"
                     else:
-                        stage_text = f"Hàng đợi điều phối AI ({r['chapters_count']} chương)"
-                        diag_note = "Đang xếp hàng chờ tài nguyên AI (Bảo vệ nhiệt phần cứng)"
+                        stage_text = f"Hàng đợi điều phối AI ({r['chapters_count'] or 0} chương)"
+                        diag_note = "Đang xếp hàng chờ tài nguyên nhúng vector"
                 else:
                     stage_text = "Đang chuẩn bị tiếp nhận"
-                    diag_note = "Tệp đang tải vào hàng đợi bộ nhớ đệm"
+                    diag_note = "Tệp đang tải vào hàng đợi xử lý"
 
                 documents_list.append({
                     "id": r["id"],
@@ -292,7 +354,7 @@ async def get_live_pipelines_endpoint():
                     "userName": u_info["name"],
                     "userEmail": u_info["email"],
                     "userRole": u_info["role"],
-                    "userDept": u_info.get("department", "Khoa CNTT"),
+                    "userDept": u_info["department"],
                     "title": r["name"],
                     "fileSize": r["file_size"],
                     "totalPages": r["total_pages"],
@@ -312,49 +374,114 @@ async def get_live_pipelines_endpoint():
         finally:
             doc_conn.close()
 
-    # Thống kê AI Activity từ exam.db
-    if exam_conn:
+    # Thống kê tiến trình sinh câu hỏi AI thực tế từ ai.db (generation_jobs)
+    if ai_conn:
         try:
-            cursor = exam_conn.cursor()
+            import json as _json
+            cursor = ai_conn.cursor()
             cursor.execute("""
-                SELECT id, user_id, title, total_questions, duration_minutes, status, created_at
-                FROM exams
+                SELECT id, user_id, document_id, chapters, total_requested, total_generated,
+                       status, llm_provider, model_version, prompt_tokens, completion_tokens,
+                       error_message, created_at, completed_at
+                FROM generation_jobs
                 ORDER BY created_at DESC
-                LIMIT 15
+                LIMIT 30
             """)
-            for er in cursor.fetchall():
-                eu_info = user_map.get(er["user_id"], {
-                    "name": "Giảng viên UTH",
-                    "email": "lecturer@ut.edu.vn",
-                    "role": "lecturer",
-                    "department": "Khoa CNTT"
-                })
+            for jr in cursor.fetchall():
+                ju_info = _resolve_user(jr["user_id"])
+                c_dt = _parse_iso_dt(jr["created_at"])
+                done_dt = _parse_iso_dt(jr["completed_at"])
+                j_elapsed: Optional[int] = None
+                j_status_raw = str(jr["status"] or "").lower()
+
+                if c_dt:
+                    if j_status_raw in ("completed", "ready", "success", "done"):
+                        if done_dt:
+                            diff = int((done_dt - c_dt).total_seconds())
+                            if diff >= 0:
+                                j_elapsed = diff
+                    elif j_status_raw in ("running", "processing", "pending", "queued"):
+                        j_elapsed = max(1, int((now_dt - c_dt).total_seconds()))
+
+                chap_count = 0
+                if jr["chapters"]:
+                    try:
+                        parsed_ch = _json.loads(jr["chapters"]) if isinstance(jr["chapters"], str) else jr["chapters"]
+                        if isinstance(parsed_ch, list):
+                            chap_count = len(parsed_ch)
+                    except Exception:
+                        chap_count = 0
+
+                if j_status_raw in ("completed", "ready", "success", "done"):
+                    mapped_status = "ready"
+                    j_prog = 100
+                    completed_count += 1
+                    stage_lbl = f"Sinh {jr['total_generated'] or 0}/{jr['total_requested'] or 0} câu hỏi hoàn tất"
+                elif j_status_raw in ("failed", "error", "cancelled"):
+                    mapped_status = "error"
+                    j_prog = 0
+                    stalled_count += 1
+                    stage_lbl = "Tác vụ sinh câu hỏi AI gặp lỗi"
+                else:
+                    mapped_status = "generating"
+                    req_cnt = int(jr["total_requested"] or 0)
+                    gen_cnt = int(jr["total_generated"] or 0)
+                    j_prog = min(95, int((gen_cnt / req_cnt) * 100)) if req_cnt > 0 else 50
+                    active_count += 1
+                    stage_lbl = f"Đang sinh câu hỏi AI ({gen_cnt}/{req_cnt} câu)"
+
+                is_job_stalled = mapped_status == "generating" and j_elapsed is not None and j_elapsed > 300
+                if is_job_stalled:
+                    stalled_count += 1
+
+                tot_tok = int(jr["prompt_tokens"] or 0) + int(jr["completion_tokens"] or 0)
+                model_lbl = jr["model_version"] or jr["llm_provider"] or "LLM"
+                doc_title = doc_names_map.get(jr["document_id"]) or f"Tác vụ AI #{str(jr['id'])[:8]}"
+                diag_parts = [f"Model: {model_lbl}", f"Sinh {jr['total_generated'] or 0}/{jr['total_requested'] or 0} câu"]
+                if tot_tok > 0:
+                    diag_parts.append(f"{tot_tok:,} tokens")
+                if jr["error_message"]:
+                    diag_parts.append(f"Lỗi: {jr['error_message']}")
+
                 documents_list.append({
-                    "id": er["id"],
+                    "id": jr["id"],
                     "type": "exam",
-                    "userId": er["user_id"],
-                    "userName": eu_info["name"],
-                    "userEmail": eu_info["email"],
-                    "userRole": eu_info["role"],
-                    "userDept": eu_info.get("department", "Khoa CNTT"),
-                    "title": er["title"] or "Bộ đề thi trắc nghiệm AI",
-                    "fileSize": f"{er['total_questions']} câu hỏi",
-                    "totalPages": er["duration_minutes"],
-                    "chaptersCount": 4,
-                    "status": "ready" if er["status"] in ["ready", "completed", "approved"] else "generating",
-                    "progress": 100,
-                    "stage": "Sinh câu hỏi AI Bloom hoàn tất (Đã kiểm duyệt)",
-                    "elapsedSeconds": 16,
-                    "isStalled": False,
-                    "errorMessage": None,
-                    "diagnosticNote": "Mô hình Gemini 2.5 Flash phản hồi trong 1.6s/câu",
-                    "createdAt": str(er["created_at"]) if er["created_at"] else "",
-                    "updatedAt": str(er["created_at"]) if er["created_at"] else ""
+                    "userId": jr["user_id"],
+                    "userName": ju_info["name"],
+                    "userEmail": ju_info["email"],
+                    "userRole": ju_info["role"],
+                    "userDept": ju_info["department"],
+                    "title": doc_title,
+                    "fileSize": f"{jr['total_generated'] or 0} câu hỏi",
+                    "totalPages": None,
+                    "chaptersCount": chap_count,
+                    "status": mapped_status,
+                    "progress": j_prog,
+                    "stage": stage_lbl,
+                    "elapsedSeconds": j_elapsed,
+                    "isStalled": is_job_stalled,
+                    "errorMessage": jr["error_message"],
+                    "diagnosticNote": " · ".join(diag_parts),
+                    "createdAt": str(jr["created_at"]) if jr["created_at"] else "",
+                    "updatedAt": str(jr["completed_at"] or jr["created_at"] or "")
                 })
-        except Exception:
-            pass
+        except Exception as e:
+            logger.error(f"[ADMIN LIVE PIPELINE] Lỗi truy vấn ai.db: {e}")
         finally:
-            exam_conn.close()
+            ai_conn.close()
+
+    documents_list.sort(key=lambda item: item.get("createdAt") or "", reverse=True)
+
+    avg_parsing_vel = (
+        f"{round(parse_pages_sum / parse_sec_sum, 1)} trang/s"
+        if parse_sec_sum > 0 and parse_pages_sum > 0
+        else "Chưa có mẫu đo"
+    )
+    avg_embedding_vel = (
+        f"{round(embed_chunks_sum / embed_sec_sum, 1)} chunks/s"
+        if embed_sec_sum > 0 and embed_chunks_sum > 0
+        else "Chưa có mẫu đo"
+    )
 
     cpu_cores = os.cpu_count() or 4
     return {
@@ -365,9 +492,9 @@ async def get_live_pipelines_endpoint():
             "completedToday": completed_count,
             "stalledOrErrors": stalled_count,
             "totalTasks": len(documents_list),
-            "avgParsingVelocity": "285 trang/s",
-            "avgEmbeddingVelocity": "32 chunks/s",
-            "hardwareAcceleration": f"ONNX Green AI (Tối đa 2 tác vụ song song, {cpu_cores} Cores)",
+            "avgParsingVelocity": avg_parsing_vel,
+            "avgEmbeddingVelocity": avg_embedding_vel,
+            "hardwareAcceleration": f"ONNX Green AI ({cpu_cores} Cores)",
             "memoryMode": "ChromaDB Persistent (HNSW Cosine)"
         },
         "tasks": documents_list

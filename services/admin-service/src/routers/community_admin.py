@@ -20,6 +20,43 @@ def _utc_iso() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
+def _find_post_index(posts: List[Dict[str, Any]], identifier: str) -> Optional[int]:
+    key = (identifier or "").strip().lstrip("#").lower()
+    if not key:
+        return None
+    for i, p in enumerate(posts):
+        if str(p.get("id") or "").lower() == key:
+            return i
+    for i, p in enumerate(posts):
+        pid = str(p.get("id") or "").lower()
+        if pid.startswith(key) or pid.endswith(key):
+            return i
+    for i, p in enumerate(posts):
+        hay = f"{p.get('title') or ''} {p.get('content') or ''} {p.get('tag') or ''} {p.get('authorName') or ''} {p.get('authorEmail') or ''}".lower()
+        if key in hay:
+            return i
+    return None
+
+
+def _find_qgroup_index(groups: List[Dict[str, Any]], identifier: str) -> Optional[int]:
+    key = (identifier or "").strip().lstrip("#").lower()
+    if not key:
+        return None
+    for i, g in enumerate(groups):
+        if str(g.get("id") or "").lower() == key or str(g.get("code") or "").lower() == key:
+            return i
+    for i, g in enumerate(groups):
+        if str(g.get("name") or "").strip().lower() == key:
+            return i
+    for i, g in enumerate(groups):
+        gid = str(g.get("id") or "").lower()
+        gcode = str(g.get("code") or "").lower()
+        gname = str(g.get("name") or "").lower()
+        if gid.startswith(key) or gcode.startswith(key) or key in gname or gname in key:
+            return i
+    return None
+
+
 def _audit(db: Session, actor: str, action: str, detail: str, severity: str = "info") -> None:
     db.add(
         AdminAuditLogDB(
@@ -108,7 +145,8 @@ def admin_create_forum_post(req: ForumCreateReq, db: Session = Depends(get_db)):
 async def admin_update_forum_post(post_id: str, request: Request, db: Session = Depends(get_db)):
     payload = await request.json()
     posts = _read_json_list(FORUM_POSTS_PATH)
-    post = next((p for p in posts if str(p.get("id")) == post_id), None)
+    idx = _find_post_index(posts, post_id)
+    post = posts[idx] if idx is not None else None
     if not post:
         raise HTTPException(status_code=404, detail="Không tìm thấy bài viết.")
     if "content" in payload:
@@ -135,9 +173,10 @@ class ForumActionReq(BaseModel):
 @router.post("/forum/posts/{post_id}/action")
 def admin_forum_post_action(post_id: str, req: ForumActionReq, db: Session = Depends(get_db)):
     posts = _read_json_list(FORUM_POSTS_PATH)
-    idx = next((i for i, p in enumerate(posts) if str(p.get("id")) == post_id), None)
+    idx = _find_post_index(posts, post_id)
     if idx is None:
         raise HTTPException(status_code=404, detail="Không tìm thấy bài viết.")
+    real_post_id = str(posts[idx].get("id") or post_id)
     act = (req.action or "").strip().lower()
     if act == "delete":
         posts.pop(idx)
@@ -160,10 +199,10 @@ def admin_forum_post_action(post_id: str, req: ForumActionReq, db: Session = Dep
         db,
         req.actor_email or "quizgen.ai.team@gmail.com",
         f"ADMIN_FORUM_{act.upper()}",
-        f"Thao tác {act} bài viết {post_id}. {req.reason or ''}".strip(),
+        f"Thao tác {act} bài viết {real_post_id}. {req.reason or ''}".strip(),
         severity="critical" if act == "delete" else "warning",
     )
-    return {"status": "success", "message": f"Đã thực hiện '{act}' trên bài viết."}
+    return {"status": "success", "postId": real_post_id, "message": f"Đã thực hiện '{act}' trên bài viết."}
 
 
 class ForumCommentReq(BaseModel):
@@ -178,7 +217,8 @@ def admin_add_forum_comment(post_id: str, req: ForumCommentReq, db: Session = De
     if not text:
         raise HTTPException(status_code=400, detail="Nội dung bình luận không được để trống.")
     posts = _read_json_list(FORUM_POSTS_PATH)
-    post = next((p for p in posts if str(p.get("id")) == post_id), None)
+    idx = _find_post_index(posts, post_id)
+    post = posts[idx] if idx is not None else None
     if not post:
         raise HTTPException(status_code=404, detail="Không tìm thấy bài viết.")
     comments = post.setdefault("comments", [])
@@ -201,7 +241,8 @@ def admin_add_forum_comment(post_id: str, req: ForumCommentReq, db: Session = De
 @router.delete("/forum/posts/{post_id}/comments/{comment_id}")
 def admin_delete_forum_comment(post_id: str, comment_id: str, actor_email: str = "quizgen.ai.team@gmail.com", db: Session = Depends(get_db)):
     posts = _read_json_list(FORUM_POSTS_PATH)
-    post = next((p for p in posts if str(p.get("id")) == post_id), None)
+    idx = _find_post_index(posts, post_id)
+    post = posts[idx] if idx is not None else None
     if not post:
         raise HTTPException(status_code=404, detail="Không tìm thấy bài viết.")
     before = len(post.get("comments") or [])
@@ -272,7 +313,8 @@ def admin_create_qgroup(req: QGroupCreateReq, db: Session = Depends(get_db)):
 async def admin_update_qgroup(group_id: str, request: Request, db: Session = Depends(get_db)):
     payload = await request.json()
     groups = _read_json_list(QGROUPS_PATH)
-    grp = next((g for g in groups if str(g.get("id")) == group_id or str(g.get("code")) == group_id), None)
+    idx = _find_qgroup_index(groups, group_id)
+    grp = groups[idx] if idx is not None else None
     if not grp:
         raise HTTPException(status_code=404, detail="Không tìm thấy nhóm Q-Group.")
     for field in ("name", "department", "description", "joinPolicy"):
@@ -302,9 +344,10 @@ class QGroupActionReq(BaseModel):
 @router.post("/qgroups/{group_id}/action")
 def admin_qgroup_action(group_id: str, req: QGroupActionReq, db: Session = Depends(get_db)):
     groups = _read_json_list(QGROUPS_PATH)
-    idx = next((i for i, g in enumerate(groups) if str(g.get("id")) == group_id or str(g.get("code")) == group_id), None)
+    idx = _find_qgroup_index(groups, group_id)
     if idx is None:
         raise HTTPException(status_code=404, detail="Không tìm thấy nhóm Q-Group.")
+    real_group_id = str(groups[idx].get("id") or group_id)
     gname = groups[idx].get("name") or group_id
     act = (req.action or "").strip().lower()
     if act == "delete":
@@ -338,7 +381,8 @@ def admin_manage_qgroup_member(group_id: str, req: QGroupMemberReq, db: Session 
     if not target_email:
         raise HTTPException(status_code=400, detail="Vui lòng nhập email thành viên.")
     groups = _read_json_list(QGROUPS_PATH)
-    grp = next((g for g in groups if str(g.get("id")) == group_id or str(g.get("code")) == group_id), None)
+    idx = _find_qgroup_index(groups, group_id)
+    grp = groups[idx] if idx is not None else None
     if not grp:
         raise HTTPException(status_code=404, detail="Không tìm thấy nhóm Q-Group.")
 
@@ -396,7 +440,8 @@ def admin_send_qgroup_message(group_id: str, req: QGroupMessageReq, db: Session 
     if not text:
         raise HTTPException(status_code=400, detail="Nội dung tin nhắn không được để trống.")
     groups = _read_json_list(QGROUPS_PATH)
-    grp = next((g for g in groups if str(g.get("id")) == group_id or str(g.get("code")) == group_id), None)
+    idx = _find_qgroup_index(groups, group_id)
+    grp = groups[idx] if idx is not None else None
     if not grp:
         raise HTTPException(status_code=404, detail="Không tìm thấy nhóm Q-Group.")
     now_ms = int(time.time() * 1000)
@@ -425,7 +470,8 @@ class QGroupMsgActionReq(BaseModel):
 @router.post("/qgroups/{group_id}/messages/{message_id}/action")
 def admin_qgroup_message_action(group_id: str, message_id: str, req: QGroupMsgActionReq, db: Session = Depends(get_db)):
     groups = _read_json_list(QGROUPS_PATH)
-    grp = next((g for g in groups if str(g.get("id")) == group_id or str(g.get("code")) == group_id), None)
+    idx_g = _find_qgroup_index(groups, group_id)
+    grp = groups[idx_g] if idx_g is not None else None
     if not grp:
         raise HTTPException(status_code=404, detail="Không tìm thấy nhóm Q-Group.")
     msgs = grp.get("messages") or []

@@ -15,6 +15,7 @@ class TicketCreateRequest(BaseModel):
 class TicketMessageCreateRequest(BaseModel):
     message_body: Optional[str] = Field(default=None, description="Nội dung phản hồi")
     content: Optional[str] = Field(default=None, description="Bí danh của message_body")
+    message: Optional[str] = Field(default=None, description="Bí danh bổ sung của message_body")
     is_internal_note: Optional[bool] = Field(default=False, description="Đánh dấu ghi chú nội bộ giữa các kỹ sư")
 
 class TicketStatusUpdateRequest(BaseModel):

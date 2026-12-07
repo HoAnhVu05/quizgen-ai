@@ -317,7 +317,7 @@ def add_ticket_message(
     sender_role = "SUPPORT_STAFF" if is_admin else "USER"
     is_internal = payload.is_internal_note and is_admin
 
-    body_text = (payload.message_body or payload.content or "").strip()
+    body_text = (payload.message_body or payload.content or getattr(payload, "message", None) or "").strip()
     if not body_text:
         raise HTTPException(status_code=400, detail="Nội dung phản hồi không được để trống.")
 

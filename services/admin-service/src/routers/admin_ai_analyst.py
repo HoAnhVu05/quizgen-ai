@@ -36,7 +36,7 @@ BLOOM_BENCHMARK = {
     "Nhận biết": 40.0,
     "Thông hiểu": 30.0,
     "Vận dụng": 20.0,
-    "Vận dụng cao": 10.0,
+    "Phân tích": 10.0,
 }
 
 
@@ -67,15 +67,22 @@ def _load_gemini_api_keys() -> List[str]:
 
 
 async def _probe_microservices_concurrent() -> List[Dict[str, Any]]:
-    """Ping đồng thời các cổng 8000–8008 (bỏ qua self-ping 8006) để đo độ trễ thực tế."""
+    """Ping đồng thời các cổng 8000–8008 và đo độ trễ DB nội bộ thực tế cho cổng 8006."""
     async with httpx.AsyncClient(timeout=1.2) as client:
         async def _check_one(svc: Dict[str, Any]) -> Dict[str, Any]:
             if svc["port"] == 8006:
+                t_self = time.perf_counter()
+                ok = True
+                try:
+                    with get_auth_connection() as a_conn:
+                        a_conn.execute("SELECT 1").fetchone()
+                except Exception:
+                    ok = False
                 return {
                     "name": svc["name"],
                     "port": svc["port"],
-                    "status": "healthy",
-                    "latencyMs": 0.5,
+                    "status": "healthy" if ok else "degraded",
+                    "latencyMs": round((time.perf_counter() - t_self) * 1000, 1),
                 }
             t0 = time.perf_counter()
             try:

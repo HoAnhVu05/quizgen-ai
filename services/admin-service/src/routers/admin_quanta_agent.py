@@ -191,17 +191,56 @@ def _tool_lookup_plans_and_vouchers() -> Dict[str, Any]:
 
 
 def _tool_lookup_moderation_items(kind: str = "all") -> Dict[str, Any]:
-    doc_data = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "document-service", "data"))
+    from .power_controls import FORUM_POSTS_PATH, QGROUPS_PATH
+
     out: Dict[str, Any] = {}
     if kind in ("all", "forum"):
+        posts = _read_json_list_safe(FORUM_POSTS_PATH)
+        out["forumPostsCount"] = len(posts)
         out["forumPosts"] = [
-            {"id": p.get("id"), "title": p.get("title"), "author": p.get("authorEmail"), "isPinned": bool(p.get("isPinned")), "isHidden": bool(p.get("isHidden"))}
-            for p in _read_json_list_safe(os.path.join(doc_data, "forum_posts.json"))[:15]
+            {
+                "id": p.get("id"),
+                "tag": p.get("tag"),
+                "content": str(p.get("content") or p.get("title") or "")[:200],
+                "authorName": p.get("authorName"),
+                "authorEmail": p.get("authorEmail"),
+                "isPinned": bool(p.get("isPinned")),
+                "isHidden": bool(p.get("isHidden")),
+                "commentsLocked": bool(p.get("commentsLocked")),
+                "isAnnouncement": bool(p.get("isAnnouncement")),
+                "commentsCount": len(p.get("comments") or []),
+                "comments": [
+                    {"id": c.get("id"), "author": c.get("authorEmail") or c.get("authorName"), "content": str(c.get("content") or "")[:100]}
+                    for c in (p.get("comments") or [])[-5:]
+                ],
+            }
+            for p in posts[:25]
         ]
     if kind in ("all", "qgroups"):
+        groups = _read_json_list_safe(QGROUPS_PATH)
+        out["qgroupsCount"] = len(groups)
         out["qgroups"] = [
-            {"id": g.get("id"), "name": g.get("name"), "isLocked": bool(g.get("isLocked")), "members": len(g.get("members") or [])}
-            for g in _read_json_list_safe(os.path.join(doc_data, "qgroups.json"))[:15]
+            {
+                "id": g.get("id"),
+                "code": g.get("code"),
+                "name": g.get("name"),
+                "department": g.get("department"),
+                "description": str(g.get("description") or "")[:120],
+                "ownerEmail": g.get("ownerEmail"),
+                "joinPolicy": g.get("joinPolicy") or "open",
+                "isLocked": bool(g.get("isLocked")),
+                "isDirect": bool(g.get("isDirect")),
+                "members": g.get("members") or [],
+                "memberCount": len(g.get("members") or []),
+                "admins": g.get("admins") or [],
+                "pendingRequestsCount": len(g.get("pendingRequests") or []),
+                "messagesCount": len(g.get("messages") or []),
+                "recentMessages": [
+                    {"id": m.get("id"), "sender": m.get("senderEmail") or m.get("senderName"), "content": str(m.get("content") or "")[:100], "isPinned": bool(m.get("isPinned"))}
+                    for m in (g.get("messages") or [])[-5:]
+                ],
+            }
+            for g in groups[:25]
         ]
     if kind in ("all", "documents"):
         docs = []
@@ -310,20 +349,23 @@ def _build_admin_tool_declarations() -> List[Dict[str, Any]]:
                             "grant_plan | lock_user | unlock_user | delete_user | create_user | reset_password | revoke_session | inspect_user | "
                             "change_user_role | update_rbac_matrix | update_user_permissions | adjust_user_tokens | update_tier_tokens | "
                             "approve_order | reject_order | create_plan | update_plan | delete_plan | create_voucher | delete_voucher | "
-                            "resolve_ticket | reply_ticket | moderate_forum | moderate_qgroup | moderate_document | update_config | toggle_feature | "
+                            "resolve_ticket | reply_ticket | create_qgroup | moderate_qgroup | qgroup_member | qgroup_message | "
+                            "create_forum_post | moderate_forum | forum_comment | moderate_document | update_config | toggle_feature | "
                             "clear_cache | ping_services | retry_pipeline | cancel_pipeline | export_audit_logs | clear_audit_logs | "
                             "activate_theme | update_2fa_pin | navigate | click | type | export_excel"
                         ),
                     },
-                    "targetName": {"type": "STRING", "description": "Email/ID tài khoản, mã đơn, mã ticket (vd #abc12345), ID nút `[data-testid='...']` hoặc tên vùng"},
+                    "targetName": {"type": "STRING", "description": "Email/ID tài khoản, mã đơn, mã ticket (#...), tên/ID nhóm Q-Group, ID/trích đoạn bài Diễn đàn hoặc `[data-testid='...']`"},
                     "payloadJson": {
                         "type": "STRING",
                         "description": (
                             "Chuỗi JSON tham số chi tiết, ví dụ: "
                             '{"userEmail":"...","planTier":"PRO_MONTH","durationDays":30} '
-                            'hoặc {"ticketIdOrCode":"#...","replyMessage":"Nội dung trả lời chi tiết","status":"IN_PROGRESS|RESOLVED|CLOSED"} '
-                            'hoặc {"lockType":"temporary","durationMinutes":60,"reason":"..."} '
-                            'hoặc {"peak_hour_mode":true} hoặc {"feature":"forum_enabled","enabled":false}'
+                            'hoặc {"ticketIdOrCode":"#...","replyMessage":"...","status":"RESOLVED"} '
+                            'hoặc Q-Group: {"action":"create","name":"Văn Tân","department":"Khoa CNTT","description":"...","joinPolicy":"open|approval|invite_only","members":["email1"]} '
+                            '/ {"action":"update|lock|unlock|delete|add_member|remove_member|make_admin|remove_admin|transfer_owner|approve_request|reject_request|send_message|pin_message|unpin_message|delete_message","groupIdOrName":"...","email":"...","content":"...","isPinned":true,"messageId":"..."} '
+                            'hoặc Diễn đàn: {"action":"create|update|pin|unpin|hide|unhide|lock_comments|unlock_comments|delete|comment|delete_comment","postIdOrTitle":"...","content":"...","tag":"...","isPinned":true,"commentId":"..."} '
+                            'hoặc {"feature":"forum_enabled|qgroup_enabled","enabled":false}'
                         ),
                     },
                 },
@@ -419,11 +461,443 @@ def _validate_and_enrich_virtual_hand(
             enriched["replyMessage"] = str(enriched.get("message") or enriched.get("content") or "").strip()
         resolved_target = exact_tk["shortCode"]
 
+    qgroup_actions = {"create_qgroup", "moderate_qgroup", "qgroup_member", "qgroup_message"}
+    if action_type in qgroup_actions:
+        from .community_admin import _find_qgroup_index
+        from .power_controls import QGROUPS_PATH
+
+        raw_act = str(enriched.get("action") or "").strip().lower()
+        if action_type == "create_qgroup" and not raw_act:
+            raw_act = "create"
+        elif action_type == "qgroup_member" and not raw_act:
+            raw_act = "add_member"
+        elif action_type == "qgroup_message" and not raw_act:
+            raw_act = "send_message"
+
+        act_aliases = {
+            "create_group": "create", "new": "create", "add_group": "create",
+            "edit": "update", "update_group": "update", "rename": "update",
+            "lock_group": "lock", "unlock_group": "unlock", "delete_group": "delete", "remove_group": "delete",
+            "add": "add_member", "invite": "add_member", "remove": "remove_member", "kick": "remove_member",
+            "promote": "make_admin", "demote": "remove_admin", "message": "send_message", "announce": "send_message",
+            "post_message": "send_message",
+        }
+        norm_act = act_aliases.get(raw_act, raw_act or "lock")
+        if norm_act == "add" and (enriched.get("email") or enriched.get("memberEmail")):
+            norm_act = "add_member"
+        enriched["action"] = norm_act
+
+        if norm_act == "create":
+            gname = str(enriched.get("name") or enriched.get("groupName") or resolved_target or "").strip()
+            if not gname:
+                return "Thiếu tên nhóm Q-Group cần tạo. Vui lòng cung cấp tên nhóm.", enriched, resolved_target
+            enriched["name"] = gname
+            enriched["groupName"] = gname
+            resolved_target = gname
+        else:
+            groups = _read_json_list_safe(QGROUPS_PATH)
+            hint = str(enriched.get("groupId") or enriched.get("groupIdOrName") or enriched.get("groupName") or enriched.get("name") or resolved_target).strip()
+            idx = _find_qgroup_index(groups, hint)
+            if idx is None:
+                avail = ", ".join(f"{g.get('name')} ({g.get('code') or g.get('id')})" for g in groups[:8])
+                return f"KHÔNG tìm thấy nhóm Q-Group nào khớp '{hint}'. Các nhóm đang có: {avail or 'trống'}.", enriched, resolved_target
+            grp = groups[idx]
+            enriched["groupId"] = grp["id"]
+            enriched["groupIdOrName"] = grp["id"]
+            enriched["groupName"] = grp.get("name") or grp["id"]
+            enriched["groupCode"] = grp.get("code") or ""
+            resolved_target = grp.get("name") or grp["id"]
+
+            member_actions = {"add_member", "remove_member", "make_admin", "remove_admin", "transfer_owner", "approve_request", "reject_request"}
+            if norm_act in member_actions:
+                m_hint = str(enriched.get("email") or enriched.get("memberEmail") or enriched.get("userEmail") or "").strip()
+                if m_hint and "@" not in m_hint:
+                    u_matches = _tool_lookup_admin_users(m_hint)["users"]
+                    if u_matches:
+                        m_hint = u_matches[0]["email"]
+                enriched["email"] = m_hint.lower()
+
+    forum_actions = {"create_forum_post", "moderate_forum", "forum_comment"}
+    if action_type in forum_actions:
+        from .community_admin import _find_post_index
+        from .power_controls import FORUM_POSTS_PATH
+
+        raw_act = str(enriched.get("action") or "").strip().lower()
+        if action_type == "create_forum_post" and not raw_act:
+            raw_act = "create"
+        elif action_type == "forum_comment" and not raw_act:
+            raw_act = "comment"
+
+        f_aliases = {
+            "create_post": "create", "new_post": "create", "post": "create",
+            "edit": "update", "edit_post": "update", "update_post": "update",
+            "pin_post": "pin", "unpin_post": "unpin", "hide_post": "hide", "unhide_post": "unhide",
+            "lock": "lock_comments", "unlock": "unlock_comments", "delete_post": "delete", "remove": "delete",
+            "add_comment": "comment", "reply": "comment", "remove_comment": "delete_comment",
+        }
+        norm_act = f_aliases.get(raw_act, raw_act or "hide")
+        enriched["action"] = norm_act
+
+        if norm_act == "create":
+            raw_title = str(enriched.get("title") or "").strip()
+            raw_content = str(enriched.get("content") or enriched.get("message") or "").strip()
+            if raw_title and raw_content and raw_title.lower() not in raw_content.lower():
+                txt = f"{raw_title}\n{raw_content}"
+            else:
+                txt = raw_content or raw_title or str(resolved_target or "").strip()
+            if not txt:
+                return "Thiếu nội dung bài viết cần đăng lên Diễn đàn.", enriched, resolved_target
+            enriched["content"] = txt
+            resolved_target = txt[:60]
+        else:
+            posts = _read_json_list_safe(FORUM_POSTS_PATH)
+            hint = str(enriched.get("postId") or enriched.get("postIdOrTitle") or resolved_target).strip()
+            idx = _find_post_index(posts, hint)
+            if idx is None and hint in ("", "latest", "mới nhất"):
+                idx = 0 if posts else None
+            if idx is None:
+                avail = ", ".join(f"{p.get('id')} ({str(p.get('content') or '')[:35]}...)" for p in posts[:6])
+                return f"KHÔNG tìm thấy bài viết Diễn đàn khớp '{hint}'. Các bài đang có: {avail or 'trống'}.", enriched, resolved_target
+            p_obj = posts[idx]
+            enriched["postId"] = p_obj["id"]
+            enriched["postIdOrTitle"] = p_obj["id"]
+            resolved_target = str(p_obj.get("content") or p_obj["id"])[:45]
+
     return None, enriched, resolved_target
 
 
+async def _execute_support_ticket_server_side(
+    action_type: str,
+    enriched: Dict[str, Any],
+    admin_email: str = "quizgen.ai.team@gmail.com",
+) -> Tuple[Optional[str], Dict[str, Any]]:
+    """Thực thi gửi tin nhắn & cập nhật trạng thái ticket trực tiếp tới support-service trước khi AI trả lời."""
+    tid = str(enriched.get("ticketId") or "").strip()
+    if not tid:
+        return "Thiếu ticketId thực tế để gửi phản hồi.", enriched
+
+    reply_text = str(
+        enriched.get("replyMessage")
+        or enriched.get("reply")
+        or enriched.get("message")
+        or enriched.get("content")
+        or ""
+    ).strip()
+    target_status = str(enriched.get("status") or "").strip().upper()
+
+    if action_type == "reply_ticket" and not reply_text:
+        return "Thiếu nội dung replyMessage để gửi cho giảng viên.", enriched
+
+    support_url = os.getenv("SUPPORT_SERVICE_URL", "http://127.0.0.1:8008").rstrip("/")
+    headers = {
+        "Content-Type": "application/json",
+        "x-user-role": "ADMIN",
+        "x-user-email": (admin_email or "quizgen.ai.team@gmail.com").strip().lower(),
+        "x-user-id": "usr-adm-quizgen",
+    }
+
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as client:
+            t_res = await client.get(f"{support_url}/tickets/{tid}", headers=headers)
+            if t_res.status_code != 200:
+                return f"Không đọc được hồ sơ phiếu {tid} trên support-service (HTTP {t_res.status_code}).", enriched
+            tk_live = t_res.json()
+            cur_status = str(tk_live.get("status") or "OPEN").upper()
+            had_first_reply = bool(tk_live.get("first_responded_at"))
+            reopened = False
+
+            if reply_text and cur_status in ("CLOSED", "CANCELLED"):
+                ro_res = await client.patch(
+                    f"{support_url}/tickets/{tid}/status",
+                    headers=headers,
+                    json={"status": "IN_PROGRESS", "note": "Mở lại tạm thời để Admin Quanta phản hồi"},
+                )
+                if ro_res.status_code >= 400:
+                    return f"Không mở lại được phiếu đã đóng (HTTP {ro_res.status_code}: {ro_res.text[:160]}).", enriched
+                cur_status = "IN_PROGRESS"
+                reopened = True
+
+            if reply_text:
+                m_res = await client.post(
+                    f"{support_url}/tickets/{tid}/messages",
+                    headers=headers,
+                    json={
+                        "message_body": reply_text,
+                        "content": reply_text,
+                        "message": reply_text,
+                        "is_internal_note": False,
+                    },
+                )
+                if m_res.status_code >= 400:
+                    return f"Gửi tin nhắn thất bại trên support-service (HTTP {m_res.status_code}: {m_res.text[:180]}).", enriched
+                msg_data = m_res.json()
+                enriched["savedMessageId"] = msg_data.get("id")
+                if not had_first_reply:
+                    cur_status = "WAITING_USER"
+
+            if target_status and (target_status != cur_status or reopened):
+                s_res = await client.patch(
+                    f"{support_url}/tickets/{tid}/status",
+                    headers=headers,
+                    json={
+                        "status": target_status,
+                        "note": f"Cập nhật bởi Quanta Admin ({admin_email})",
+                    },
+                )
+                if s_res.status_code >= 400:
+                    return f"Cập nhật trạng thái phiếu thất bại (HTTP {s_res.status_code}: {s_res.text[:160]}).", enriched
+                cur_status = target_status
+
+            enriched["alreadyExecuted"] = True
+            enriched["finalStatus"] = cur_status
+            return None, enriched
+    except Exception as exc:
+        return f"Lỗi kết nối support-service khi xử lý phiếu: {exc}", enriched
+
+
+def _execute_community_server_side(
+    action_type: str,
+    enriched: Dict[str, Any],
+    db: Session,
+    admin_email: str = "quizgen.ai.team@gmail.com",
+) -> Tuple[Optional[str], Dict[str, Any]]:
+    """Thực thi trực tiếp mọi tác vụ Diễn đàn & Q-Group vào JSON + Audit Log trước khi AI trả lời."""
+    from fastapi import HTTPException as FastHTTPException
+    from .community_admin import (
+        ForumActionReq,
+        ForumCommentReq,
+        ForumCreateReq,
+        QGroupActionReq,
+        QGroupCreateReq,
+        QGroupMemberReq,
+        QGroupMessageReq,
+        QGroupMsgActionReq,
+        _audit,
+        _find_post_index,
+        _find_qgroup_index,
+        _utc_iso,
+        admin_add_forum_comment,
+        admin_create_forum_post,
+        admin_create_qgroup,
+        admin_delete_forum_comment,
+        admin_forum_post_action,
+        admin_manage_qgroup_member,
+        admin_qgroup_action,
+        admin_qgroup_message_action,
+        admin_send_qgroup_message,
+    )
+    from .power_controls import FORUM_POSTS_PATH, QGROUPS_PATH, _write_json_list
+
+    actor = (admin_email or "quizgen.ai.team@gmail.com").strip().lower()
+    act = str(enriched.get("action") or "").strip().lower()
+
+    try:
+        if action_type in {"create_qgroup", "moderate_qgroup", "qgroup_member", "qgroup_message"}:
+            if act == "create":
+                raw_members = enriched.get("members") or []
+                if isinstance(raw_members, str):
+                    raw_members = [s.strip() for s in re.split(r"[,;\n]", raw_members) if s.strip()]
+                res = admin_create_qgroup(
+                    QGroupCreateReq(
+                        name=str(enriched.get("name") or enriched.get("groupName") or ""),
+                        department=str(enriched.get("department") or "Ban Quản Trị Hệ Thống"),
+                        description=str(enriched.get("description") or ""),
+                        joinPolicy=str(enriched.get("joinPolicy") or "open"),
+                        ownerEmail=str(enriched.get("ownerEmail") or actor),
+                        ownerName=str(enriched.get("ownerName") or "Ban Quản Trị QuizGen AI"),
+                        members=list(raw_members),
+                        actor_email=actor,
+                    ),
+                    db=db,
+                )
+                grp = res["group"]
+                enriched["groupId"] = grp["id"]
+                enriched["groupIdOrName"] = grp["id"]
+                enriched["groupName"] = grp["name"]
+                enriched["groupCode"] = grp["code"]
+                enriched["alreadyExecuted"] = True
+                return None, enriched
+
+            gid = str(enriched.get("groupId") or enriched.get("groupIdOrName") or "").strip()
+            if act == "update":
+                groups = _read_json_list_safe(QGROUPS_PATH)
+                idx = _find_qgroup_index(groups, gid)
+                if idx is None:
+                    return f"Không tìm thấy nhóm Q-Group '{gid}'.", enriched
+                grp = groups[idx]
+                for field in ("name", "department", "description", "joinPolicy"):
+                    if enriched.get(field) is not None and str(enriched.get(field)).strip() != "":
+                        grp[field] = str(enriched[field]).strip()
+                if enriched.get("groupName") and not enriched.get("name"):
+                    grp["name"] = str(enriched["groupName"]).strip()
+                if enriched.get("ownerEmail"):
+                    new_owner = str(enriched["ownerEmail"]).strip().lower()
+                    grp["ownerEmail"] = new_owner
+                    members = [str(m).strip().lower() for m in (grp.get("members") or [])]
+                    if new_owner not in members:
+                        members.append(new_owner)
+                        grp["members"] = members
+                        grp["memberCount"] = len(members)
+                grp["updatedAt"] = int(time.time() * 1000)
+                _write_json_list(QGROUPS_PATH, groups)
+                _audit(db, actor, "ADMIN_QGROUP_UPDATE", f"Quanta cập nhật nhóm {grp.get('name')}")
+                enriched["groupName"] = grp.get("name")
+                enriched["alreadyExecuted"] = True
+                return None, enriched
+
+            if act in {"lock", "unlock", "delete"}:
+                admin_qgroup_action(gid, QGroupActionReq(action=act, actor_email=actor), db=db)
+                enriched["alreadyExecuted"] = True
+                return None, enriched
+
+            member_map = {
+                "add_member": "add", "remove_member": "remove",
+                "make_admin": "make_admin", "remove_admin": "remove_admin",
+                "transfer_owner": "transfer_owner",
+                "approve_request": "approve_request", "reject_request": "reject_request",
+            }
+            if act in member_map:
+                m_email = str(enriched.get("email") or "").strip().lower()
+                if not m_email:
+                    return "Thiếu email thành viên cần thao tác trong Q-Group.", enriched
+                admin_manage_qgroup_member(gid, QGroupMemberReq(action=member_map[act], email=m_email, actor_email=actor), db=db)
+                enriched["alreadyExecuted"] = True
+                return None, enriched
+
+            if act == "send_message":
+                txt = str(enriched.get("content") or enriched.get("message") or "").strip()
+                if not txt:
+                    return "Thiếu nội dung tin nhắn gửi vào nhóm Q-Group.", enriched
+                res = admin_send_qgroup_message(
+                    gid,
+                    QGroupMessageReq(content=txt, isPinned=bool(enriched.get("isPinned", False)), actor_email=actor),
+                    db=db,
+                )
+                enriched["savedMessageId"] = res["message"]["id"]
+                enriched["alreadyExecuted"] = True
+                return None, enriched
+
+            if act in {"pin_message", "unpin_message", "delete_message"}:
+                groups = _read_json_list_safe(QGROUPS_PATH)
+                idx = _find_qgroup_index(groups, gid)
+                if idx is None:
+                    return f"Không tìm thấy nhóm Q-Group '{gid}'.", enriched
+                msgs = groups[idx].get("messages") or []
+                if not msgs:
+                    return "Nhóm Q-Group này chưa có tin nhắn nào để thao tác.", enriched
+                msg_hint = str(enriched.get("messageId") or "").strip().lower()
+                target_msg = None
+                if not msg_hint or msg_hint in ("latest", "mới nhất"):
+                    target_msg = msgs[-1]
+                else:
+                    target_msg = next(
+                        (m for m in msgs if str(m.get("id") or "").lower() == msg_hint or msg_hint in str(m.get("content") or "").lower()),
+                        None,
+                    )
+                if not target_msg:
+                    return f"Không tìm thấy tin nhắn khớp '{msg_hint}' trong nhóm.", enriched
+                sub_act = act.replace("_message", "")
+                admin_qgroup_message_action(gid, target_msg["id"], QGroupMsgActionReq(action=sub_act, actor_email=actor), db=db)
+                enriched["messageId"] = target_msg["id"]
+                enriched["alreadyExecuted"] = True
+                return None, enriched
+
+            return f"Chưa hỗ trợ hành động Q-Group '{act}'.", enriched
+
+        if action_type in {"create_forum_post", "moderate_forum", "forum_comment"}:
+            if act == "create":
+                res = admin_create_forum_post(
+                    ForumCreateReq(
+                        content=str(enriched.get("content") or ""),
+                        tag=str(enriched.get("tag") or "Thông báo Quản trị"),
+                        privacy=str(enriched.get("privacy") or "public"),
+                        isPinned=bool(enriched.get("isPinned", True)),
+                        isAnnouncement=bool(enriched.get("isAnnouncement", True)),
+                        actor_email=actor,
+                    ),
+                    db=db,
+                )
+                post = res["post"]
+                enriched["postId"] = post["id"]
+                enriched["postIdOrTitle"] = post["id"]
+                enriched["alreadyExecuted"] = True
+                return None, enriched
+
+            pid = str(enriched.get("postId") or enriched.get("postIdOrTitle") or "").strip()
+            if act == "update":
+                posts = _read_json_list_safe(FORUM_POSTS_PATH)
+                idx = _find_post_index(posts, pid)
+                if idx is None:
+                    return f"Không tìm thấy bài viết Diễn đàn '{pid}'.", enriched
+                if enriched.get("content"):
+                    posts[idx]["content"] = str(enriched["content"]).strip()
+                if enriched.get("tag"):
+                    posts[idx]["tag"] = str(enriched["tag"]).strip()
+                if enriched.get("privacy"):
+                    posts[idx]["privacy"] = str(enriched["privacy"]).strip()
+                posts[idx]["updatedAt"] = _utc_iso()
+                _write_json_list(FORUM_POSTS_PATH, posts)
+                _audit(db, actor, "ADMIN_FORUM_EDIT_POST", f"Quanta chỉnh sửa bài {posts[idx]['id']}")
+                enriched["alreadyExecuted"] = True
+                return None, enriched
+
+            if act in {"pin", "unpin", "hide", "unhide", "lock_comments", "unlock_comments", "delete"}:
+                admin_forum_post_action(
+                    pid,
+                    ForumActionReq(action=act, actor_email=actor, reason=str(enriched.get("reason") or "")),
+                    db=db,
+                )
+                enriched["alreadyExecuted"] = True
+                return None, enriched
+
+            if act == "comment":
+                txt = str(enriched.get("content") or enriched.get("message") or "").strip()
+                if not txt:
+                    return "Thiếu nội dung bình luận cần đăng.", enriched
+                res = admin_add_forum_comment(pid, ForumCommentReq(content=txt, actor_email=actor), db=db)
+                enriched["commentId"] = res["comment"]["id"]
+                enriched["alreadyExecuted"] = True
+                return None, enriched
+
+            if act == "delete_comment":
+                posts = _read_json_list_safe(FORUM_POSTS_PATH)
+                idx = _find_post_index(posts, pid)
+                if idx is None:
+                    return f"Không tìm thấy bài viết '{pid}'.", enriched
+                comments = posts[idx].get("comments") or []
+                if not comments:
+                    return "Bài viết này chưa có bình luận nào để xóa.", enriched
+                c_hint = str(enriched.get("commentId") or "").strip().lower()
+                target_c = (
+                    comments[-1]
+                    if (not c_hint or c_hint in ("latest", "mới nhất"))
+                    else next(
+                        (c for c in comments if str(c.get("id") or "").lower() == c_hint or c_hint in str(c.get("content") or "").lower()),
+                        None,
+                    )
+                )
+                if not target_c:
+                    return f"Không tìm thấy bình luận khớp '{c_hint}'.", enriched
+                admin_delete_forum_comment(pid, target_c["id"], actor_email=actor, db=db)
+                enriched["commentId"] = target_c["id"]
+                enriched["alreadyExecuted"] = True
+                return None, enriched
+
+            return f"Chưa hỗ trợ hành động Diễn đàn '{act}'.", enriched
+    except FastHTTPException as he:
+        return str(he.detail), enriched
+    except Exception as exc:
+        return f"Lỗi thực thi Diễn đàn/Q-Group trên server: {exc}", enriched
+
+    return None, enriched
+
+
 async def _run_admin_react_agent(
-    clean_msg: str, active_tab: str, history_msgs: List[AdminCopilotMessageDB], db: Session
+    clean_msg: str,
+    active_tab: str,
+    history_msgs: List[AdminCopilotMessageDB],
+    db: Session,
+    admin_email: str = "quizgen.ai.team@gmail.com",
 ) -> Tuple[str, List[Dict[str, Any]], List[str], Optional[str], str, float]:
     keys = _load_gemini_api_keys()
     if not keys:
@@ -440,8 +914,14 @@ async def _run_admin_react_agent(
         "   - Bước B: Nếu phiếu có yêu cầu can thiệp kỹ thuật cụ thể & có chứng cứ hợp lệ (ví dụ user cần mở khóa, đồng bộ cấu hình, dọn cache...), thực thi trước bằng `execute_virtual_hands`.\n"
         "   - Bước C: TỰ ĐỘNG soạn câu trả lời chuyên nghiệp với **vai trò Admin / Kỹ thuật viên QuizGen AI** (chào giảng viên, nêu rõ nguyên nhân/kết quả kiểm tra thực tế cho phiếu `#...`, cách khắc phục/trạng thái hiện tại), đồng thời gọi `execute_virtual_hands(actionType='resolve_ticket', targetTab='support', targetName='#...', payloadJson='{\"ticketIdOrCode\":\"...\",\"replyMessage\":\"...\",\"status\":\"RESOLVED\"}')` (nếu cần theo dõi thêm mới để `IN_PROGRESS`, mặc định khi Admin lệnh xử lý dứt điểm là `RESOLVED`). Không hỏi lại Admin nội dung cần trả lời.\n"
         "   - Bước D: Trong câu trả lời cho Admin, trình bày rõ **Kế hoạch xử lý A–Z** Quanta vừa thực hiện (Chẩn đoán -> Can thiệp -> Phản hồi đã gửi -> Trạng thái phiếu).\n"
-        "5. CHỐNG ẢO GIÁC TUYỆT ĐỐI: Nếu Read Tool hoặc `execute_virtual_hands` báo KHÔNG tìm thấy user/đơn/ticket, PHẢI nói thật là không tìm thấy và liệt kê danh sách thực có sẵn — CẤM nói đã làm xong khi không có dữ liệu thật.\n"
-        "6. Trả lời bằng tiếng Việt Markdown gọn, rõ ý. Nếu Admin chỉ định 1 tab mục tiêu (vd 'cấp gói' ở `users`, 'xử lý phiếu' ở `support`), KHÔNG chuyển sang tab khác ở bước cuối làm mất màn hình thao tác.\n"
+        "5. **QUY TRÌNH QUẢN LÝ DIỄN ĐÀN & Q-GROUP (TOÀN QUYỀN ADMIN):**\n"
+        "   - Luôn gọi `lookup_moderation_items('all')` trước khi sửa/xóa/khóa/ghim/thêm thành viên/gửi tin để lấy đúng `id`, `name`, `code`, `comments`, `recentMessages` thật.\n"
+        "   - **Tạo nhóm Q-Group:** `execute_virtual_hands(actionType='create_qgroup', targetTab='qgroup', targetName='<Tên nhóm>', payloadJson='{\"action\":\"create\",\"name\":\"...\",\"department\":\"...\",\"description\":\"...\",\"joinPolicy\":\"open|approval|invite_only\",\"members\":[\"...\"]}')`.\n"
+        "   - **Sửa/Khóa/Mở/Xóa nhóm hoặc quản lý thành viên/tin nhắn Q-Group:** dùng `moderate_qgroup` với `action`: `update`, `lock`, `unlock`, `delete`, `add_member`, `remove_member`, `make_admin`, `remove_admin`, `transfer_owner`, `approve_request`, `reject_request`, `send_message`, `pin_message`, `unpin_message`, `delete_message`.\n"
+        "   - **Đăng bài/Sửa/Ghim/Ẩn/Khóa bình luận/Xóa bài/Bình luận/Xóa bình luận Diễn đàn:** dùng `create_forum_post` hoặc `moderate_forum` (`action`: `create`, `update`, `pin`, `unpin`, `hide`, `unhide`, `lock_comments`, `unlock_comments`, `delete`, `comment`, `delete_comment`).\n"
+        "   - **Đóng/Mở toàn bộ phân hệ Diễn đàn hoặc Q-Group:** dùng `toggle_feature` với `{\"feature\":\"forum_enabled\"|\"qgroup_enabled\",\"enabled\":true|false}`.\n"
+        "6. CHỐNG ẢO GIÁC TUYỆT ĐỐI: Nếu Read Tool hoặc `execute_virtual_hands` báo KHÔNG tìm thấy user/đơn/ticket/nhóm/bài viết, PHẢI nói thật là không tìm thấy và liệt kê danh sách thực có sẵn — CẤM nói đã làm xong khi không có dữ liệu thật.\n"
+        "7. Trả lời bằng tiếng Việt Markdown gọn, rõ ý. Nếu Admin chỉ định 1 tab mục tiêu (vd 'cấp gói' ở `users`, 'xử lý phiếu' ở `support`, 'tạo nhóm' ở `qgroup`), KHÔNG chuyển sang tab khác ở bước cuối làm mất màn hình thao tác.\n"
         f"Tab Admin đang mở: {active_tab}."
     )
 
@@ -538,6 +1018,17 @@ async def _run_admin_react_agent(
                     err_msg, enriched_payload, resolved_target = _validate_and_enrich_virtual_hand(
                         action_type, target_name, parsed_payload
                     )
+                    if not err_msg and action_type in ("resolve_ticket", "reply_ticket"):
+                        err_msg, enriched_payload = await _execute_support_ticket_server_side(
+                            action_type, enriched_payload, admin_email=admin_email
+                        )
+                    elif not err_msg and action_type in (
+                        "create_qgroup", "moderate_qgroup", "qgroup_member", "qgroup_message",
+                        "create_forum_post", "moderate_forum", "forum_comment",
+                    ):
+                        err_msg, enriched_payload = _execute_community_server_side(
+                            action_type, enriched_payload, db=db, admin_email=admin_email
+                        )
                     if err_msg:
                         tool_out = {"status": "error", "error": err_msg}
                     else:
@@ -552,7 +1043,17 @@ async def _run_admin_react_agent(
                             },
                         }
                         collected_actions.append(act_obj)
-                        tool_out = {"status": "virtual_hands_dispatched", "targetScreen": target_tab, "targetName": resolved_target, "intentSummary": intent_summary}
+                        tool_out = {
+                            "status": "executed_and_dispatched" if enriched_payload.get("alreadyExecuted") else "virtual_hands_dispatched",
+                            "targetScreen": target_tab,
+                            "targetName": resolved_target,
+                            "intentSummary": intent_summary,
+                            "savedMessageId": enriched_payload.get("savedMessageId"),
+                            "groupId": enriched_payload.get("groupId"),
+                            "groupCode": enriched_payload.get("groupCode"),
+                            "postId": enriched_payload.get("postId"),
+                            "finalStatus": enriched_payload.get("finalStatus"),
+                        }
                 else:
                     tool_out = {"error": f"Unknown tool {fname}"}
 
@@ -646,6 +1147,15 @@ def _deterministic_virtual_hands_fallback(msg: str) -> Optional[Tuple[str, List[
             ["Kiểm tra danh sách phiếu hỗ trợ", "Kiểm tra sức khỏe 9 dịch vụ"],
             "support",
         )
+    if any(k in low for k in ("tạo nhóm", "tạo group", "tạo 1 group", "tạo qgroup", "tạo q-group")):
+        m_name = re.search(r"(?:tên|name|là)\s+[\"']?([^\"'\n,;]+?)[\"']?$", msg.strip(), flags=re.IGNORECASE)
+        gname = m_name.group(1).strip() if m_name else "Nhóm Q-Group Mới"
+        return (
+            f"Quanta đang tạo nhóm Q-Group mới **`{gname}`** và đồng bộ lên phân hệ Cộng đồng.",
+            [{"type": "virtual_hands", "data": {"targetScreen": "qgroup", "intentSummary": f"Tạo nhóm Q-Group {gname}", "actionType": "create_qgroup", "targetName": gname, "payload": {"action": "create", "name": gname, "department": "Ban Quản Trị Hệ Thống", "joinPolicy": "open"}}}],
+            ["Mở tab Quản lý Q-Group", "Mở tab Quản lý Diễn đàn"],
+            "qgroup",
+        )
     return None
 
 
@@ -692,11 +1202,29 @@ async def admin_quanta_chat(req: AdminQuantaChatRequest, db: Session = Depends(g
     recent_rows = db.execute(select(AdminCopilotMessageDB).filter(AdminCopilotMessageDB.admin_email == clean_email).order_by(desc(AdminCopilotMessageDB.created_at)).limit(8)).scalars().all()
     recent_rows.reverse()
 
-    reply_txt, actions, follow_ups, rec_tab, used_model, latency_ms = await _run_admin_react_agent(clean_msg, req.active_tab or "overview", recent_rows, db)
+    reply_txt, actions, follow_ups, rec_tab, used_model, latency_ms = await _run_admin_react_agent(
+        clean_msg, req.active_tab or "overview", recent_rows, db, admin_email=clean_email
+    )
     if not reply_txt:
         fb = _deterministic_virtual_hands_fallback(clean_msg)
         if fb:
             reply_txt, actions, follow_ups, rec_tab = fb
+            for act in actions:
+                d = act.get("data") if isinstance(act, dict) else None
+                if not isinstance(d, dict):
+                    continue
+                atype = str(d.get("actionType") or "")
+                p_fb = d.get("payload") or {}
+                if atype in ("resolve_ticket", "reply_ticket"):
+                    exec_err, p_fb = await _execute_support_ticket_server_side(atype, p_fb, admin_email=clean_email)
+                    d["payload"] = p_fb
+                    if exec_err:
+                        reply_txt = f"Chưa thể gửi phản hồi tự động cho phiếu này: {exec_err}"
+                elif atype in ("create_qgroup", "moderate_qgroup", "qgroup_member", "qgroup_message", "create_forum_post", "moderate_forum", "forum_comment"):
+                    exec_err, p_fb = _execute_community_server_side(atype, p_fb, db=db, admin_email=clean_email)
+                    d["payload"] = p_fb
+                    if exec_err:
+                        reply_txt = f"Chưa thể thực thi thao tác Diễn đàn/Q-Group: {exec_err}"
         else:
             users_cnt = len(_tool_lookup_admin_users("")["users"])
             pending_cnt = _tool_lookup_pending_orders()["pendingCount"]

@@ -124,7 +124,7 @@ export const AdminPipelineTab: React.FC<AdminPipelineTabProps> = ({
                   </div>
                 </div>
                 <div className="text-2xl font-black text-amber-600 tracking-tight">
-                  {pipelineSummary?.avgParsingVelocity || '285 trang/s'}
+                  {pipelineSummary?.avgParsingVelocity || 'Chưa có mẫu đo'}
                 </div>
                 <div className="text-[11px] text-slate-500 mt-1 flex items-center gap-1">
                   <span>⚡ PyMuPDF C-Engine đa lõi</span>
@@ -139,7 +139,7 @@ export const AdminPipelineTab: React.FC<AdminPipelineTabProps> = ({
                   </div>
                 </div>
                 <div className="text-2xl font-black text-purple-600 tracking-tight">
-                  {pipelineSummary?.avgEmbeddingVelocity || '32 chunks/s'}
+                  {pipelineSummary?.avgEmbeddingVelocity || 'Chưa có mẫu đo'}
                 </div>
                 <div className="text-[11px] text-slate-500 mt-1 flex items-center gap-1 truncate" title={pipelineSummary?.hardwareAcceleration || 'ONNX Hardware Acceleration'}>
                   <span>{pipelineSummary?.hardwareAcceleration || 'ONNX Multi-Core'}</span>
@@ -307,11 +307,11 @@ export const AdminPipelineTab: React.FC<AdminPipelineTabProps> = ({
                                 <span className={`font-bold ${
                                   t.isStalled
                                     ? 'text-rose-600 animate-pulse'
-                                    : t.elapsedSeconds > 45
+                                    : typeof t.elapsedSeconds === 'number' && t.elapsedSeconds > 45
                                     ? 'text-amber-600'
                                     : 'text-slate-700'
                                 }`}>
-                                  {t.elapsedSeconds}s
+                                  {typeof t.elapsedSeconds === 'number' ? `${t.elapsedSeconds}s` : '—'}
                                 </span>
                               </div>
                               {t.isStalled && (
@@ -420,7 +420,9 @@ export const AdminPipelineTab: React.FC<AdminPipelineTabProps> = ({
                     </div>
                     <div>
                       <span className="text-slate-400 font-semibold">Thời gian chạy:</span>{' '}
-                      <span className="font-bold text-slate-800">{selectedTaskForLog.elapsedSeconds}s</span>
+                      <span className="font-bold text-slate-800">
+                        {typeof selectedTaskForLog.elapsedSeconds === 'number' ? `${selectedTaskForLog.elapsedSeconds}s` : 'Chưa ghi nhận'}
+                      </span>
                     </div>
                   </div>
 

@@ -1100,6 +1100,13 @@
       "selector": "[data-testid=\"pricing-close-btn\"]",
       "file": "src/components/PricingPlansModal.tsx"
     },
+    "pricing-personal-token-card": {
+      "zone": "pricing.modal",
+      "label": "Thẻ hiển thị số lượt token cá nhân còn lại và thanh tiến độ đã dùng",
+      "type": "dynamic_item",
+      "selector": "[data-testid=\"pricing-personal-token-card\"]",
+      "file": "src/components/PricingPlansModal.tsx"
+    },
     "maintenance-payments-close-btn": {
       "zone": "pricing.modal",
       "label": "Nút đóng thông báo bảo trì Thanh toán VietQR",
@@ -1854,11 +1861,11 @@
       "selector": "[data-testid=\"topheader-support-btn\"]",
       "file": "src/components/TopHeader.tsx"
     },
-    "topheader-pricing-hero-year-btn": {
+    "topheader-pricing-active-btn": {
       "zone": "app.header",
-      "label": "Thao tác topheader pricing hero year btn",
+      "label": "Nút xem hoặc thay đổi gói cước đang sử dụng",
       "type": "button",
-      "selector": "[data-testid=\"topheader-pricing-hero-year-btn\"]",
+      "selector": "[data-testid=\"topheader-pricing-active-btn\"]",
       "file": "src/components/TopHeader.tsx"
     },
     "topheader-pricing-free-btn": {
@@ -1866,13 +1873,6 @@
       "label": "Bấm để xem bảng giá và nâng cấp gói cước",
       "type": "button",
       "selector": "[data-testid=\"topheader-pricing-free-btn\"]",
-      "file": "src/components/TopHeader.tsx"
-    },
-    "topheader-pricing-upgrade-btn": {
-      "zone": "app.header",
-      "label": "Thao tác topheader pricing upgrade btn",
-      "type": "button",
-      "selector": "[data-testid=\"topheader-pricing-upgrade-btn\"]",
       "file": "src/components/TopHeader.tsx"
     },
     "topheader-logout-btn": {
@@ -7600,35 +7600,14 @@
     },
     "admin-exams-view-moderation-btn": {
       "zone": "admin.portal",
-      "label": "Chuyển sang chế độ Kiểm duyệt Nội dung",
+      "label": "Chuyển sang chế độ Duyệt giáo trình dùng chung",
       "type": "button",
       "selector": "[data-testid=\"admin-exams-view-moderation-btn\"]",
       "file": "src/components/admin/AdminExamsTab.tsx"
     },
-    "admin-mod-tab-forum-btn": {
-      "zone": "admin.portal",
-      "label": "Kiểm duyệt bài viết Diễn đàn",
-      "type": "button",
-      "selector": "[data-testid=\"admin-mod-tab-forum-btn\"]",
-      "file": "src/components/admin/AdminModerationPanel.tsx"
-    },
-    "admin-mod-tab-qgroups-btn": {
-      "zone": "admin.portal",
-      "label": "Kiểm duyệt nhóm Q-Group",
-      "type": "button",
-      "selector": "[data-testid=\"admin-mod-tab-qgroups-btn\"]",
-      "file": "src/components/admin/AdminModerationPanel.tsx"
-    },
-    "admin-mod-tab-docs-btn": {
-      "zone": "admin.portal",
-      "label": "Kiểm duyệt tài liệu giáo trình",
-      "type": "button",
-      "selector": "[data-testid=\"admin-mod-tab-docs-btn\"]",
-      "file": "src/components/admin/AdminModerationPanel.tsx"
-    },
     "admin-mod-refresh-btn": {
       "zone": "admin.portal",
-      "label": "Làm mới danh sách kiểm duyệt nội dung",
+      "label": "Làm mới danh sách kiểm duyệt giáo trình",
       "type": "button",
       "selector": "[data-testid=\"admin-mod-refresh-btn\"]",
       "file": "src/components/admin/AdminModerationPanel.tsx"

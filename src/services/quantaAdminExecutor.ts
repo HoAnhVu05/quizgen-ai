@@ -376,32 +376,56 @@ async function runResolveTicketWorkflow(data: any, callbacks?: AdminExecCallback
 
   const replyText = String(p.replyMessage || p.reply || p.message || p.content || '').trim();
   const requestedStatus = p.status ? String(p.status).toUpperCase() : '';
+  const alreadyExecuted = Boolean(p.alreadyExecuted);
+  const currentStatusUpper = String(p.finalStatus || tk.status || '').toUpperCase();
   const targetStatus = requestedStatus || (!replyText ? 'RESOLVED' : tk.status === 'OPEN' ? 'IN_PROGRESS' : '');
-  const needsReopenBeforeReply = Boolean(replyText && ['CLOSED', 'CANCELLED'].includes(String(tk.status || '').toUpperCase()));
+  const needsReopenBeforeReply = Boolean(
+    !alreadyExecuted && replyText && ['CLOSED', 'CANCELLED'].includes(String(tk.status || '').toUpperCase())
+  );
   const shortCode = `#${tk.ticket_code || String(tk.id || '').slice(0, 8)}`;
   const title = `Kế hoạch A–Z: Xử lý phiếu ${shortCode}`;
 
   const steps: WorkflowLiveStep[] = visual
     ? [
         { index: 1, label: 'Mở tab Hỗ trợ Kỹ thuật (Helpdesk)', status: 'running' },
-        { index: 2, label: `Chọn & đọc hồ sơ phiếu ${shortCode} (${tk.user_email || ''})`, status: 'pending' },
-        ...(replyText ? [{ index: 3, label: 'Nhập nội dung phản hồi vai trò Admin & bấm Gửi', status: 'pending' as const }] : []),
-        ...(targetStatus && targetStatus !== tk.status
-          ? [{ index: replyText ? 4 : 3, label: `Đổi trạng thái phiếu -> ${targetStatus} & lưu`, status: 'pending' as const }]
+        { index: 2, label: `Mở hồ sơ phiếu ${shortCode} (${tk.user_email || ''})`, status: 'pending' },
+        ...(replyText
+          ? [
+              {
+                index: 3,
+                label: alreadyExecuted
+                  ? 'Đồng bộ phản hồi Admin đã gửi lên luồng trao đổi'
+                  : 'Gửi tin nhắn phản hồi vai trò Admin vào phiếu',
+                status: 'pending' as const,
+              },
+            ]
+          : []),
+        ...(targetStatus && (alreadyExecuted || targetStatus !== tk.status || needsReopenBeforeReply)
+          ? [{ index: replyText ? 4 : 3, label: `Trạng thái phiếu: ${p.finalStatus || targetStatus}`, status: 'pending' as const }]
           : []),
       ]
     : [{ index: 1, label: `${replyText ? 'Gửi phản hồi & xử lý' : 'Cập nhật'} phiếu ${shortCode}`, status: 'running' }];
 
   emitWorkflowProgress(title, steps);
 
-  if (!visual) {
+  // Thực thi chắc chắn ở tầng API trước (tránh gõ giả 500 ký tự trên DOM gây timeout/mất tin nhắn)
+  let postMsgStatusAfterSend = String(tk.status || '').toUpperCase();
+  if (!alreadyExecuted) {
     if (needsReopenBeforeReply) {
-      await apiClient.fetch(`${API_BASE}/support/tickets/${tk.id}/status`, {
+      const rRes = await apiClient.fetch(`${API_BASE}/support/tickets/${tk.id}/status`, {
         method: 'PATCH',
         headers,
-        body: JSON.stringify({ status: 'IN_PROGRESS', note: `Mở lại tạm thời để Admin Quanta phản hồi` }),
+        body: JSON.stringify({ status: 'IN_PROGRESS', note: 'Mở lại tạm thời để Admin Quanta phản hồi' }),
       });
+      if (!rRes.ok) {
+        steps[0].status = 'failed';
+        emitWorkflowProgress(title, steps);
+        callbacks?.onShowToast?.('error', 'Không mở lại được phiếu', `HTTP ${rRes.status}`);
+        return false;
+      }
+      postMsgStatusAfterSend = 'IN_PROGRESS';
     }
+
     if (replyText) {
       const mRes = await apiClient.fetch(`${API_BASE}/support/tickets/${tk.id}/messages`, {
         method: 'POST',
@@ -411,16 +435,22 @@ async function runResolveTicketWorkflow(data: any, callbacks?: AdminExecCallback
           sender_name: admin.fullName || 'Chuyên viên Hỗ trợ Kỹ thuật QuizGen AI',
           content: replyText,
           message_body: replyText,
+          message: replyText,
         }),
       });
       if (!mRes.ok) {
+        const errBody = await mRes.json().catch(() => ({}));
         steps[0].status = 'failed';
         emitWorkflowProgress(title, steps);
-        callbacks?.onShowToast?.('error', 'Gửi phản hồi thất bại', `HTTP ${mRes.status}`);
+        callbacks?.onShowToast?.('error', 'Gửi phản hồi thất bại', String(errBody?.detail || `HTTP ${mRes.status}`));
         return false;
       }
+      if (!tk.first_responded_at) {
+        postMsgStatusAfterSend = 'WAITING_USER';
+      }
     }
-    if (targetStatus && (targetStatus !== tk.status || needsReopenBeforeReply)) {
+
+    if (targetStatus && (targetStatus !== postMsgStatusAfterSend || needsReopenBeforeReply)) {
       const sRes = await apiClient.fetch(`${API_BASE}/support/tickets/${tk.id}/status`, {
         method: 'PATCH',
         headers,
@@ -429,117 +459,74 @@ async function runResolveTicketWorkflow(data: any, callbacks?: AdminExecCallback
       if (!sRes.ok) {
         steps[0].status = 'failed';
         emitWorkflowProgress(title, steps);
+        callbacks?.onShowToast?.('error', 'Cập nhật trạng thái thất bại', `HTTP ${sRes.status}`);
         return false;
       }
     }
+  }
+
+  if (!visual) {
     await quantaUIDispatcher.dispatch({ type: 'ADMIN_RELOAD_DATA', payload: {} });
     steps[0].status = 'done';
     emitWorkflowProgress(title, steps);
-    callbacks?.onShowToast?.('success', `Đã xử lý ${shortCode}`, replyText ? 'Đã gửi phản hồi tới giảng viên.' : `Đã chuyển sang ${targetStatus}.`);
+    callbacks?.onShowToast?.(
+      'success',
+      `Đã xử lý ${shortCode}`,
+      replyText ? 'Đã gửi phản hồi thật vào luồng chat giảng viên.' : `Đã chuyển sang ${targetStatus || currentStatusUpper}.`
+    );
     return true;
   }
 
-  // Chế độ Bàn tay ảo trực quan trên DOM Helpdesk thật
-  if (needsReopenBeforeReply) {
-    await apiClient.fetch(`${API_BASE}/support/tickets/${tk.id}/status`, {
-      method: 'PATCH',
-      headers,
-      body: JSON.stringify({ status: 'IN_PROGRESS', note: `Mở lại tạm thời để Admin Quanta phản hồi` }),
-    });
-  }
+  // Chế độ Bàn tay ảo trực quan: mở tab, chọn phiếu, tải lại tin nhắn mới và spotlight luồng chat
   await switchAdminTabAndWait('support');
   steps[0].status = 'done';
   steps[1].status = 'running';
   emitWorkflowProgress(title, steps);
 
+  await quantaUIDispatcher.dispatch({ type: 'ADMIN_RELOAD_DATA', payload: {} });
+  await delay(200);
+
   let ticketBtn = document.querySelector<HTMLElement>(`[data-ticket-id="${tk.id}"]`);
   if (!ticketBtn || !QuantaDOMOperator.isVisible(ticketBtn)) {
-    const searchInput = await QuantaDOMOperator.waitForElement('[data-testid="admin-support-search-input"]', {
-      timeoutMs: 2500,
-      preferModal: false,
-    });
-    if (searchInput && searchInput instanceof HTMLInputElement) {
-      await QuantaDOMOperator.humanType(searchInput, String(tk.user_email || tk.id.slice(0, 8)), { mode: 'replace' });
-      await delay(250);
-      ticketBtn = document.querySelector<HTMLElement>(`[data-ticket-id="${tk.id}"]`);
+    const allFilterBtn = document.querySelector<HTMLElement>('[data-testid="admin-support-filter-all-btn"]');
+    if (allFilterBtn) {
+      await QuantaDOMOperator.click(allFilterBtn);
+      await delay(180);
     }
-  }
-
-  if (!ticketBtn) {
-    steps[1].status = 'failed';
-    emitWorkflowProgress(title, steps);
-    return false;
-  }
-  await QuantaDOMOperator.click(ticketBtn);
-  await delay(380);
-
-  let nextIdx = 2;
-  steps[1].status = 'done';
-  if (steps[nextIdx]) steps[nextIdx].status = 'running';
-  emitWorkflowProgress(title, steps);
-
-  if (replyText) {
-    const replyInput = await QuantaDOMOperator.waitForElement('[data-testid="admin-support-reply-input"]', {
-      timeoutMs: 3000,
-      preferModal: false,
-    });
-    if (!replyInput || !(replyInput instanceof HTMLTextAreaElement)) {
-      steps[nextIdx].status = 'failed';
-      emitWorkflowProgress(title, steps);
-      return false;
-    }
-    await QuantaDOMOperator.humanType(replyInput, replyText, { mode: 'replace' });
-    await delay(180);
-
-    const sendBtn = await QuantaDOMOperator.waitForElement('[data-testid="admin-support-reply-send-btn"]', {
-      timeoutMs: 2000,
-      preferModal: false,
-    });
-    if (!sendBtn) {
-      steps[nextIdx].status = 'failed';
-      emitWorkflowProgress(title, steps);
-      return false;
-    }
-    await QuantaDOMOperator.click(sendBtn);
-    // Chờ AdminSupportTab hoàn tất POST /messages và xóa ô nhập + cập nhật fetchAdminTicketDetail trước khi đổi status
-    const tWaitStart = Date.now();
-    while (replyInput.value.trim() !== '' && Date.now() - tWaitStart < 3500) {
-      await delay(120);
-    }
-    await delay(350);
-    steps[nextIdx].status = 'done';
-    nextIdx += 1;
-    if (steps[nextIdx]) {
-      steps[nextIdx].status = 'running';
-      emitWorkflowProgress(title, steps);
-    }
-  }
-
-  if (targetStatus && (targetStatus !== tk.status || needsReopenBeforeReply) && steps[nextIdx]) {
-    const statusSel = await QuantaDOMOperator.waitForElement('[data-testid="admin-support-status-select"]', {
-      timeoutMs: 2500,
-      preferModal: false,
-    });
-    if (statusSel && statusSel instanceof HTMLSelectElement) {
-      await QuantaDOMOperator.highlight(statusSel, 220);
-      const nativeSetter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set;
-      nativeSetter?.call(statusSel, targetStatus);
-      statusSel.dispatchEvent(new Event('change', { bubbles: true }));
-      await delay(220);
-
-      const saveBtn = await QuantaDOMOperator.waitForElement('[data-testid="admin-support-save-status-btn"]', {
-        timeoutMs: 2000,
+    ticketBtn = document.querySelector<HTMLElement>(`[data-ticket-id="${tk.id}"]`);
+    if (!ticketBtn || !QuantaDOMOperator.isVisible(ticketBtn)) {
+      const searchInput = await QuantaDOMOperator.waitForElement('[data-testid="admin-support-search-input"]', {
+        timeoutMs: 1800,
         preferModal: false,
       });
-      if (saveBtn && !(saveBtn as HTMLButtonElement).disabled) {
-        await QuantaDOMOperator.click(saveBtn);
-        await delay(300);
+      if (searchInput && searchInput instanceof HTMLInputElement) {
+        await QuantaDOMOperator.type(searchInput, String(tk.user_email || tk.id.slice(0, 8)));
+        await delay(220);
+        ticketBtn = document.querySelector<HTMLElement>(`[data-ticket-id="${tk.id}"]`);
       }
     }
-    steps[nextIdx].status = 'done';
   }
 
+  if (ticketBtn) {
+    await QuantaDOMOperator.click(ticketBtn);
+    await delay(280);
+    await quantaUIDispatcher.dispatch({ type: 'ADMIN_RELOAD_DATA', payload: {} });
+    await delay(220);
+  }
+
+  for (let i = 1; i < steps.length; i++) {
+    steps[i].status = 'done';
+  }
+  const replyInputEl = document.querySelector<HTMLElement>('[data-testid="admin-support-reply-input"]');
+  if (replyInputEl) {
+    await QuantaDOMOperator.highlight(replyInputEl, 300);
+  }
   emitWorkflowProgress(title, steps);
+  callbacks?.onShowToast?.(
+    'success',
+    `Đã xử lý ${shortCode}`,
+    replyText ? 'Tin nhắn phản hồi của Admin đã được gửi thật tới giảng viên.' : `Đã cập nhật trạng thái ${shortCode}.`
+  );
   return true;
 }
 
@@ -587,6 +574,7 @@ async function runSingleVirtualHand(act: any, callbacks?: AdminExecCallbacks): P
     }
 
     case 'click':
+    case 'type':
     case 'point_element': {
       if (targetScreen && targetScreen !== 'overview') await switchAdminTabAndWait(targetScreen);
       const sel = String(p.selector || vh.targetName || '');
@@ -763,9 +751,9 @@ async function runSingleVirtualHand(act: any, callbacks?: AdminExecCallbacks): P
 
     case 'approve_order':
     case 'reject_order': {
-      const pRes = await apiClient.fetch(`${API_BASE}/admin/payments/overview`);
+      const pRes = await apiClient.fetch(`${API_BASE}/payment/admin/overview`);
       if (!pRes.ok) return finishFail();
-      const orders: any[] = (await pRes.json())?.recent_orders || [];
+      const orders: any[] = (await pRes.json())?.orders || [];
       const key = String(p.orderCode || p.orderIdOrCode || vh.targetName || '').toLowerCase();
       const order = (!key || key === 'latest') ? orders.find((o) => o.status === 'PENDING') : orders.find((o) => String(o.order_code || '').toLowerCase() === key || String(o.id || '').toLowerCase() === key || String(o.user_email || '').toLowerCase().includes(key));
       if (!order) return finishFail();
@@ -794,7 +782,8 @@ async function runSingleVirtualHand(act: any, callbacks?: AdminExecCallbacks): P
           code: String(p.code || 'NEW_PLAN'), name: String(p.name || 'Gói Mới'),
           price_vnd: Number(p.priceVnd ?? 99000), duration_days: Number(p.durationDays ?? 30),
           max_documents: Number(p.maxDocuments ?? 30), max_questions_month: Number(p.maxQuestionsMonth ?? 1000),
-          max_exams_month: Number(p.maxExamsMonth ?? 100), allow_qti_export: true, allow_full_bloom: true,
+          max_exams_month: Number(p.maxExamsMonth ?? 100), token_limit: Number(p.tokenLimit ?? 200000),
+          allow_qti_export: true, allow_full_bloom: true,
           is_popular: false, is_active: true,
         }),
       });
@@ -844,40 +833,197 @@ async function runSingleVirtualHand(act: any, callbacks?: AdminExecCallbacks): P
       return await runResolveTicketWorkflow(vh, callbacks);
     }
 
-    case 'moderate_forum':
+    case 'create_qgroup':
     case 'moderate_qgroup':
+    case 'qgroup_member':
+    case 'qgroup_message':
+    case 'create_forum_post':
+    case 'moderate_forum':
+    case 'forum_comment':
     case 'moderate_document': {
-      if (actionType === 'moderate_forum') await switchAdminTabAndWait('forum');
-      else if (actionType === 'moderate_qgroup') await switchAdminTabAndWait('qgroup');
-      const id = encodeURIComponent(String(p.postIdOrTitle || p.groupIdOrName || p.docIdOrName || vh.targetName || ''));
-      const url =
-        actionType === 'moderate_forum'
-          ? `${API_BASE}/admin/community/forum/posts/${id}/action`
-          : actionType === 'moderate_qgroup'
-            ? `${API_BASE}/admin/community/qgroups/${id}/action`
-            : `${API_BASE}/admin/moderation/documents/${id}/action`;
-      const res = await apiClient.fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: String(p.action || 'hide'), reason: String(p.reason || ''), actor_email: admin.email }),
-      });
-      if (!res.ok) return finishFail();
+      const isQGroup = ['create_qgroup', 'moderate_qgroup', 'qgroup_member', 'qgroup_message'].includes(actionType);
+      const isForum = ['create_forum_post', 'moderate_forum', 'forum_comment'].includes(actionType);
+      if (isForum) {
+        await switchAdminTabAndWait('forum');
+        const forumSubBtn = document.querySelector<HTMLElement>('[data-testid="admin-community-tab-forum-btn"]');
+        if (forumSubBtn) await QuantaDOMOperator.click(forumSubBtn);
+      } else if (isQGroup) {
+        await switchAdminTabAndWait('qgroup');
+        const qgSubBtn = document.querySelector<HTMLElement>('[data-testid="admin-community-tab-qgroup-btn"]');
+        if (qgSubBtn) await QuantaDOMOperator.click(qgSubBtn);
+      }
+
+      const subAct = String(
+        p.action ||
+          (actionType === 'create_qgroup' || actionType === 'create_forum_post'
+            ? 'create'
+            : actionType === 'qgroup_member'
+            ? 'add_member'
+            : actionType === 'qgroup_message'
+            ? 'send_message'
+            : actionType === 'forum_comment'
+            ? 'comment'
+            : 'hide')
+      )
+        .trim()
+        .toLowerCase();
+
+      let targetGroupId = String(p.groupId || p.groupIdOrName || p.name || vh.targetName || '').trim();
+      let targetPostId = String(p.postId || p.postIdOrTitle || vh.targetName || '').trim();
+
+      if (!p.alreadyExecuted) {
+        if (isQGroup) {
+          let res: Response;
+          if (subAct === 'create' || subAct === 'create_group') {
+            res = await apiClient.fetch(`${API_BASE}/admin/community/qgroups`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                name: String(p.name || p.groupName || vh.targetName || 'Nhóm Q-Group mới'),
+                department: String(p.department || 'Ban Quản Trị Hệ Thống'),
+                description: String(p.description || ''),
+                joinPolicy: String(p.joinPolicy || 'open'),
+                members: Array.isArray(p.members) ? p.members : [],
+                ownerEmail: p.ownerEmail || admin.email,
+                actor_email: admin.email,
+              }),
+            });
+          } else if (subAct === 'update' || subAct === 'edit') {
+            res = await apiClient.fetch(`${API_BASE}/admin/community/qgroups/${encodeURIComponent(targetGroupId)}`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ ...p, actor_email: admin.email }),
+            });
+          } else if (['add_member', 'remove_member', 'make_admin', 'remove_admin', 'transfer_owner', 'approve_request', 'reject_request'].includes(subAct)) {
+            const memberAct = subAct === 'add_member' ? 'add' : subAct === 'remove_member' ? 'remove' : subAct;
+            res = await apiClient.fetch(`${API_BASE}/admin/community/qgroups/${encodeURIComponent(targetGroupId)}/members`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: memberAct, email: String(p.email || ''), actor_email: admin.email }),
+            });
+          } else if (subAct === 'send_message' || subAct === 'post_message') {
+            res = await apiClient.fetch(`${API_BASE}/admin/community/qgroups/${encodeURIComponent(targetGroupId)}/messages`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ content: String(p.content || ''), isPinned: Boolean(p.isPinned), actor_email: admin.email }),
+            });
+          } else if (['pin_message', 'unpin_message', 'delete_message'].includes(subAct)) {
+            res = await apiClient.fetch(
+              `${API_BASE}/admin/community/qgroups/${encodeURIComponent(targetGroupId)}/messages/${encodeURIComponent(String(p.messageId || ''))}/action`,
+              {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: subAct.replace('_message', ''), actor_email: admin.email }),
+              }
+            );
+          } else {
+            res = await apiClient.fetch(`${API_BASE}/admin/community/qgroups/${encodeURIComponent(targetGroupId)}/action`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: subAct, reason: String(p.reason || ''), actor_email: admin.email }),
+            });
+          }
+          if (!res.ok) {
+            const errJson = await res.json().catch(() => ({}));
+            notify?.('error', 'Lỗi thao tác Q-Group', String(errJson?.detail || `HTTP ${res.status}`));
+            return finishFail();
+          }
+          const okJson = await res.json().catch(() => ({}));
+          if (okJson?.group?.id) targetGroupId = okJson.group.id;
+        } else if (isForum) {
+          let res: Response;
+          if (subAct === 'create' || subAct === 'create_post') {
+            res = await apiClient.fetch(`${API_BASE}/admin/community/forum/posts`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                content: String(p.content || ''),
+                tag: String(p.tag || 'Thông báo Quản trị'),
+                isPinned: p.isPinned ?? true,
+                isAnnouncement: p.isAnnouncement ?? true,
+                actor_email: admin.email,
+              }),
+            });
+          } else if (subAct === 'update' || subAct === 'edit') {
+            res = await apiClient.fetch(`${API_BASE}/admin/community/forum/posts/${encodeURIComponent(targetPostId)}`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ content: p.content, tag: p.tag, privacy: p.privacy, actor_email: admin.email }),
+            });
+          } else if (subAct === 'comment' || subAct === 'add_comment') {
+            res = await apiClient.fetch(`${API_BASE}/admin/community/forum/posts/${encodeURIComponent(targetPostId)}/comments`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ content: String(p.content || ''), actor_email: admin.email }),
+            });
+          } else if (subAct === 'delete_comment') {
+            res = await apiClient.fetch(
+              `${API_BASE}/admin/community/forum/posts/${encodeURIComponent(targetPostId)}/comments/${encodeURIComponent(String(p.commentId || ''))}?actor_email=${encodeURIComponent(admin.email)}`,
+              { method: 'DELETE' }
+            );
+          } else {
+            res = await apiClient.fetch(`${API_BASE}/admin/community/forum/posts/${encodeURIComponent(targetPostId)}/action`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: subAct, reason: String(p.reason || ''), actor_email: admin.email }),
+            });
+          }
+          if (!res.ok) {
+            const errJson = await res.json().catch(() => ({}));
+            notify?.('error', 'Lỗi thao tác Diễn đàn', String(errJson?.detail || `HTTP ${res.status}`));
+            return finishFail();
+          }
+          const okJson = await res.json().catch(() => ({}));
+          if (okJson?.post?.id) targetPostId = okJson.post.id;
+        } else {
+          const docId = encodeURIComponent(String(p.docIdOrName || vh.targetName || ''));
+          const res = await apiClient.fetch(`${API_BASE}/admin/moderation/documents/${docId}/action`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: subAct, reason: String(p.reason || ''), actor_email: admin.email }),
+          });
+          if (!res.ok) return finishFail();
+        }
+      }
+
       await quantaUIDispatcher.dispatch({ type: 'ADMIN_RELOAD_DATA', payload: {} });
-      return finishOk(`Đã quản lý ${actionType === 'moderate_forum' ? 'Diễn đàn' : actionType === 'moderate_qgroup' ? 'Q-Group' : 'Giáo trình'}`);
+      await delay(250);
+
+      if (QuantaDOMOperator.isVisualMode() && subAct !== 'delete') {
+        const cardSel = isQGroup && targetGroupId
+          ? `[data-group-id="${targetGroupId}"]`
+          : isForum && targetPostId
+          ? `[data-post-id="${targetPostId}"]`
+          : '';
+        if (cardSel) {
+          const cardEl = await QuantaDOMOperator.waitForElement(cardSel, { timeoutMs: 2200, preferModal: false });
+          if (cardEl) await QuantaDOMOperator.click(cardEl);
+        }
+      }
+
+      return finishOk(vh.intentSummary || `Đã cập nhật ${isForum ? 'Diễn đàn' : isQGroup ? 'Q-Group' : 'Giáo trình'}`);
     }
 
     case 'update_config':
     case 'toggle_feature': {
-      await switchAdminTabAndWait('overview');
+      const featureKey = String(p.feature || '');
+      if (featureKey === 'forum_enabled') await switchAdminTabAndWait('forum');
+      else if (featureKey === 'qgroup_enabled') await switchAdminTabAndWait('qgroup');
+      else await switchAdminTabAndWait('overview');
+
       const hintSel = actionType === 'toggle_feature' && p.feature
-        ? `[data-testid="admin-overview-flag-${p.feature}-btn"]`
-        : typeof p.peak_hour_mode === 'boolean'
+        ? featureKey === 'forum_enabled'
+          ? '[data-testid="admin-forum-feature-toggle-btn"]'
+          : featureKey === 'qgroup_enabled'
+          ? '[data-testid="admin-qgroup-feature-toggle-btn"]'
+          : `[data-testid="admin-overview-flag-${p.feature}-btn"]`
+        : typeof (p.peak_exam_mode ?? p.peak_hour_mode) === 'boolean'
           ? '[data-testid="admin-overview-peak-mode-btn"]'
-          : typeof p.registration_open === 'boolean'
+          : typeof (p.allow_registration ?? p.registration_open) === 'boolean'
             ? '[data-testid="admin-overview-reg-toggle-btn"]'
             : '';
       if (hintSel && QuantaDOMOperator.isVisualMode()) {
-        const btn = await QuantaDOMOperator.waitForElement(hintSel, { timeoutMs: 2500 });
+        const btn = await QuantaDOMOperator.waitForElement(hintSel, { timeoutMs: 2500, preferModal: false });
         if (btn) await QuantaDOMOperator.highlight(btn, 450);
       }
       const cur = getCachedSystemConfig();
@@ -885,8 +1031,12 @@ async function runSingleVirtualHand(act: any, callbacks?: AdminExecCallbacks): P
       if (actionType === 'toggle_feature' && p.feature) {
         patch.feature_flags = { ...cur.feature_flags, [String(p.feature)]: Boolean(p.enabled) };
       } else {
-        if (typeof p.registration_open === 'boolean') patch.registration_open = p.registration_open;
-        if (typeof p.peak_hour_mode === 'boolean') patch.peak_hour_mode = p.peak_hour_mode;
+        if (typeof (p.allow_registration ?? p.registration_open) === 'boolean') {
+          patch.allow_registration = Boolean(p.allow_registration ?? p.registration_open);
+        }
+        if (typeof (p.peak_exam_mode ?? p.peak_hour_mode) === 'boolean') {
+          patch.peak_exam_mode = Boolean(p.peak_exam_mode ?? p.peak_hour_mode);
+        }
         if (p.default_ai_model) patch.default_ai_model = String(p.default_ai_model);
         if (p.max_upload_mb) patch.max_upload_mb = Number(p.max_upload_mb);
       }

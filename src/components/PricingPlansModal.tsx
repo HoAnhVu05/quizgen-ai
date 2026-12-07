@@ -48,6 +48,7 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isCreatingOrder, setIsCreatingOrder] = useState<boolean>(false);
   const [selectedPlanCode, setSelectedPlanCode] = useState<string>('PRO_YEAR');
+  const [liveTokenQuota, setLiveTokenQuota] = useState<UserSubscriptionInfo['token_quota'] | null>(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -58,12 +59,28 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
   const loadPlans = async () => {
     setIsLoading(true);
     try {
-      const res = await apiClient.fetch(`${API_BASE}/payment/plans`);
-      if (res.ok) {
-        const data = await res.json();
+      const uidQuery = currentUser?.id
+        ? `?user_id=${encodeURIComponent(currentUser.id)}&email=${encodeURIComponent(currentUser.email || '')}`
+        : '';
+      const [plansRes, quotaRes] = await Promise.allSettled([
+        apiClient.fetch(`${API_BASE}/payment/plans`),
+        apiClient.fetch(`${API_BASE}/ai/token-quota${uidQuery}`),
+      ]);
+      if (plansRes.status === 'fulfilled' && plansRes.value.ok) {
+        const data = await plansRes.value.json();
         const rawPlans: SubscriptionPlan[] = data.plans || [];
         // Hiển thị đầy đủ danh mục gói cước: Free, Pro Tháng, Pro Năm, Enterprise
         setPlans(rawPlans);
+      }
+      if (quotaRes.status === 'fulfilled' && quotaRes.value.ok) {
+        const qData = await quotaRes.value.json();
+        setLiveTokenQuota({
+          effectiveUsed: Number(qData.effectiveUsed || 0),
+          effectiveLimit: Number(qData.effectiveLimit || 0),
+          remainingTokens: Number(qData.remainingTokens || 0),
+          usagePercent: Number(qData.usagePercent || 0),
+          isOverQuota: Boolean(qData.isOverQuota),
+        });
       }
     } catch (err) {
       console.error('Lỗi tải danh mục gói cước:', err);
@@ -508,6 +525,60 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
               <span>Hỗ trợ kỹ thuật: <strong>quizgen.ai.team@gmail.com</strong></span>
             </div>
           </div>
+
+          {/* ===== 5. Personal Remaining Token Quota Bar (Bottom of Pricing/Payment Modal) ===== */}
+          {(() => {
+            const tq = liveTokenQuota || subscriptionInfo?.token_quota;
+            if (!tq) return null;
+            const used = Math.max(0, tq.effectiveUsed || 0);
+            const limit = Math.max(0, tq.effectiveLimit || 0);
+            const remaining = Math.max(0, tq.remainingTokens ?? (limit - used));
+            const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 1000) / 10) : 0;
+            const barWidth = used > 0 ? Math.max(3, pct) : 0;
+
+            return (
+              <div
+                data-testid="pricing-personal-token-card"
+                className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-50 to-rose-50 border border-amber-200/80 text-amber-600 flex items-center justify-center shrink-0">
+                    <Cpu className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-extrabold text-slate-900">
+                        Lượt Token Cá Nhân ({subscriptionInfo?.plan_name || currentPlanCode})
+                      </span>
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 tabular-nums">
+                        Còn lại: {remaining.toLocaleString('vi-VN')} token
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                      Đã sử dụng <strong className="text-slate-800">{used.toLocaleString('vi-VN')}</strong> / {limit.toLocaleString('vi-VN')} token ({pct}%)
+                    </div>
+                  </div>
+                </div>
+
+                {/* Short Horizontal Yellow-to-Red Usage Progress Chart */}
+                <div className="w-full sm:w-64 shrink-0 space-y-1.5">
+                  <div className="flex items-center justify-between text-[10px] font-bold text-slate-500 tabular-nums">
+                    <span>Đã dùng</span>
+                    <span className={pct >= 85 ? 'text-rose-600 font-extrabold' : 'text-amber-700'}>
+                      {pct}%
+                    </span>
+                  </div>
+                  <div className="h-3 w-full rounded-full bg-slate-100 border border-slate-200/80 overflow-hidden p-0.5">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-amber-400 via-orange-500 to-rose-600 transition-all duration-500"
+                      style={{ width: `${barWidth}%` }}
+                      title={`Đã dùng ${used.toLocaleString('vi-VN')} / ${limit.toLocaleString('vi-VN')} token (${pct}%)`}
+                    />
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
             </>
           )}
         </div>

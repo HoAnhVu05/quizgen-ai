@@ -78,6 +78,9 @@ export const AdminForumTab: React.FC<AdminForumTabProps> = ({
 
   useEffect(() => {
     void loadData();
+    const onReload = () => void loadData();
+    window.addEventListener('admin:reload-charts', onReload);
+    return () => window.removeEventListener('admin:reload-charts', onReload);
   }, []);
 
   const filteredPosts = useMemo(() => {
@@ -141,7 +144,7 @@ export const AdminForumTab: React.FC<AdminForumTabProps> = ({
       const res = await apiClient.fetch(`${API_BASE}/admin/system-config`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ config: nextCfg, actor_email: actorEmail }),
+        body: JSON.stringify({ feature_flags: nextCfg.feature_flags, actor_email: actorEmail }),
       });
       if (!res.ok) throw new Error('Không thể cập nhật trạng thái Diễn đàn.');
       setForumEnabled(nextVal);
@@ -310,14 +313,14 @@ export const AdminForumTab: React.FC<AdminForumTabProps> = ({
         <div className="lg:col-span-5 border-b lg:border-b-0 lg:border-r border-slate-200 flex flex-col bg-slate-50/40">
           <div className="p-3 bg-white border-b border-slate-100 space-y-2">
             <div className="relative">
-              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
               <input
                 type="text"
                 data-testid="admin-forum-search-input"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Tìm nội dung, tác giả, email, tag..."
-                className="w-full pl-8.5 pr-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:bg-white focus:border-[#008689]"
+                className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:bg-white focus:border-[#008689]"
               />
             </div>
             <div className="flex gap-1 bg-slate-100 p-0.5 rounded-xl text-[11px]">

@@ -4,6 +4,7 @@ import { UserProfile } from '../../../types';
 import { ChatAttachment, ChatMessage } from '../../copilot/types';
 import { readChatFiles } from '../../copilot/copilotChatHelpers';
 import { executeAdminVirtualHandsActions } from '../../../services/quantaAdminExecutor';
+import { quantaUIDispatcher } from '../../../services/quantaUIDispatcher';
 
 const TAB_LABELS: Record<string, string> = {
   overview: 'Tổng quan Hệ thống',
@@ -247,7 +248,49 @@ export function useAdminQuantaChat(
         });
 
         if (actions.length > 0) {
-          await executeAdminVirtualHandsActions(actions, { onShowToast });
+          const allExecutedOnServer = actions.every((a: any) => Boolean(a?.data?.payload?.alreadyExecuted));
+          const execOk = await executeAdminVirtualHandsActions(actions, { onShowToast });
+          if (!execOk && allExecutedOnServer) {
+            const lastAct = actions[actions.length - 1]?.data || {};
+            const targetScreen = String(lastAct.targetScreen || '');
+            if (targetScreen) {
+              await quantaUIDispatcher.dispatch({ type: 'ADMIN_SET_TAB', payload: { tab: targetScreen } });
+            }
+            await quantaUIDispatcher.dispatch({ type: 'ADMIN_RELOAD_DATA', payload: {} });
+            const label = String(lastAct.intentSummary || 'Đã thực thi & đồng bộ thành công trên hệ thống');
+            window.dispatchEvent(
+              new CustomEvent('quanta:admin-workflow-update', {
+                detail: {
+                  workflowName: `Bàn tay ảo Admin: ${label}`,
+                  currentStepIndex: 1,
+                  totalSteps: 1,
+                  stepDescription: 'Đã hoàn tất trên máy chủ & đồng bộ giao diện!',
+                  status: 'completed',
+                  steps: [{ index: 1, label, status: 'done' }],
+                },
+              })
+            );
+            onShowToast?.('success', 'Quanta Admin hoàn tất', label);
+          } else if (!execOk) {
+            onShowToast?.(
+              'warning',
+              'Tác vụ Bàn tay ảo chưa hoàn tất',
+              'Vui lòng kiểm tra thông báo chi tiết hoặc bấm Ctrl+Shift+R tải lại trang.'
+            );
+            setMessages((prev) => {
+              const next = [
+                ...prev,
+                {
+                  id: `aq-warn-${Date.now()}`,
+                  role: 'assistant' as const,
+                  content: '⚠️ **Lưu ý thực thi:** Tác vụ Bàn tay ảo vừa rồi chưa hoàn tất đầy đủ trên máy chủ/giao diện. Admin vui lòng kiểm tra lại kết quả hoặc thử ra lệnh lại giúp em ạ.',
+                  timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+                },
+              ];
+              persistLocal(next);
+              return next;
+            });
+          }
         }
       } catch (err: any) {
         if (err?.name !== 'AbortError') {

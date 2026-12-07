@@ -430,8 +430,8 @@ def register_send_otp(req_data: RegisterSendOtpRequest, db: Session = Depends(ge
     }
 
 
-@app.post("/register", response_model=LecturerResponse)
-@app.post("/auth/register", response_model=LecturerResponse)
+@app.post("/register")
+@app.post("/auth/register")
 def register(user_in: LecturerCreate, db: Session = Depends(get_db)):
     """
     Đăng ký tài khoản người dùng mới:
@@ -479,7 +479,30 @@ def register(user_in: LecturerCreate, db: Session = Depends(get_db)):
     db.add(new_user)
     db.commit()
     db.refresh(new_user)
-    return serialize_user(new_user)
+
+    access_token = create_access_token(new_user)
+    refresh_token, refresh_exp = create_refresh_token(new_user)
+    token_hash = hashlib.sha256(refresh_token.encode()).hexdigest()
+    db.add(UserTokenDB(
+        id=f"tok-{uuid.uuid4().hex[:12]}",
+        user_id=new_user.id,
+        token_hash=token_hash,
+        token_type="refresh",
+        device_info="web_register",
+        expires_at=refresh_exp,
+        revoked=False
+    ))
+    db.commit()
+
+    user_data = serialize_user(new_user)
+    return {
+        **user_data,
+        "access_token": access_token,
+        "refresh_token": refresh_token,
+        "token_type": "bearer",
+        "expires_in": ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        "user": user_data,
+    }
 
 
 @app.post("/login", response_model=TokenResponse)

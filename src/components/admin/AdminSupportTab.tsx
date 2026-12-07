@@ -407,14 +407,14 @@ export const AdminSupportTab: React.FC<AdminSupportTabProps> = ({
           <div className="p-3 border-b border-slate-100 bg-white space-y-2.5 shrink-0">
             <div className="flex items-center gap-1.5">
               <div className="relative flex-1">
-                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                 <input
                   type="text"
                   data-testid="admin-support-search-input"
                   value={adminSupportSearch}
                   onChange={(e) => setAdminSupportSearch(e.target.value)}
                   placeholder="Tìm mã phiếu, tiêu đề, email..."
-                  className="w-full pl-8.5 pr-7 py-1.5 rounded-xl bg-slate-50/80 border border-slate-200/80 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-[#008689] transition-all"
+                  className="w-full pl-9 pr-7 py-1.5 rounded-xl bg-slate-50/80 border border-slate-200/80 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-[#008689] transition-all"
                 />
                 {adminSupportSearch && (
                   <button
@@ -640,9 +640,15 @@ export const AdminSupportTab: React.FC<AdminSupportTabProps> = ({
                       return (
                         <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center gap-1.5 text-[10px] font-mono text-slate-600">
                           <Activity className="w-3 h-3 text-[#008689] mr-0.5" />
-                          <span className="px-2 py-0.5 rounded bg-slate-50 border border-slate-200/70">{errCtx.os || 'Windows'}</span>
-                          <span className="px-2 py-0.5 rounded bg-slate-50 border border-slate-200/70">{errCtx.browser || 'Chrome'}</span>
-                          <span className="px-2 py-0.5 rounded bg-slate-50 border border-slate-200/70">{errCtx.resolution || '1920x1080'}</span>
+                          {errCtx.os && (
+                            <span className="px-2 py-0.5 rounded bg-slate-50 border border-slate-200/70">{errCtx.os}</span>
+                          )}
+                          {errCtx.browser && (
+                            <span className="px-2 py-0.5 rounded bg-slate-50 border border-slate-200/70">{errCtx.browser}</span>
+                          )}
+                          {errCtx.resolution && (
+                            <span className="px-2 py-0.5 rounded bg-slate-50 border border-slate-200/70">{errCtx.resolution}</span>
+                          )}
                           {errCtx.last_http_status && (
                             <span className="px-2 py-0.5 rounded bg-rose-50 text-rose-700 font-bold">
                               HTTP {errCtx.last_http_status}
@@ -652,6 +658,9 @@ export const AdminSupportTab: React.FC<AdminSupportTabProps> = ({
                             <span className="px-2 py-0.5 rounded bg-slate-50 border border-slate-200/70 truncate max-w-[260px]">
                               {errCtx.url}
                             </span>
+                          )}
+                          {!errCtx.os && !errCtx.browser && !errCtx.resolution && !errCtx.last_http_status && !errCtx.url && (
+                            <span className="text-slate-400">Không ghi nhận thông số thiết bị</span>
                           )}
                         </div>
                       );

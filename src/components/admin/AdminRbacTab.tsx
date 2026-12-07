@@ -21,6 +21,7 @@ export const AdminRbacTab: React.FC<AdminRbacTabProps> = ({
 }) => {
   const [catalog, setCatalog] = useState<Array<{ key: string; label: string; category: string }>>([]);
   const [matrix, setMatrix] = useState<Record<string, Record<string, boolean>>>({});
+  const [serviceInfo, setServiceInfo] = useState<{ total: number; online: number; portRange: string } | null>(null);
   const [loadingMatrix, setLoadingMatrix] = useState(true);
   const [savingMatrix, setSavingMatrix] = useState(false);
 
@@ -29,11 +30,26 @@ export const AdminRbacTab: React.FC<AdminRbacTabProps> = ({
     const loadMatrix = async () => {
       setLoadingMatrix(true);
       try {
-        const res = await apiClient.fetch(`${API_BASE}/admin/rbac/matrix`);
-        if (res.ok && mounted) {
-          const data = await res.json();
+        const [rbacRes, healthRes] = await Promise.allSettled([
+          apiClient.fetch(`${API_BASE}/admin/rbac/matrix`),
+          apiClient.fetch(`${API_BASE}/admin/services/health`),
+        ]);
+        if (rbacRes.status === 'fulfilled' && rbacRes.value.ok && mounted) {
+          const data = await rbacRes.value.json();
           setCatalog(data.catalog || []);
           setMatrix(data.matrix || {});
+        }
+        if (healthRes.status === 'fulfilled' && healthRes.value.ok && mounted) {
+          const hData = await healthRes.value.json();
+          const svcs: Array<{ port?: number }> = Array.isArray(hData?.services) ? hData.services : [];
+          const ports = svcs.map((s) => Number(s.port || 0)).filter((p) => p > 0);
+          const minP = ports.length ? Math.min(...ports) : 8000;
+          const maxP = ports.length ? Math.max(...ports) : 8008;
+          setServiceInfo({
+            total: hData?.totalServices ?? svcs.length,
+            online: hData?.onlineCount ?? 0,
+            portRange: `${minP}–${maxP}`,
+          });
         }
       } finally {
         if (mounted) setLoadingMatrix(false);
@@ -101,7 +117,7 @@ export const AdminRbacTab: React.FC<AdminRbacTabProps> = ({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {/* Lecturer Card */}
+            {/* Lecturer Card (Live from RBAC Matrix) */}
             <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3.5 shadow-xs">
               <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
                 <div className="flex items-center gap-2">
@@ -113,34 +129,27 @@ export const AdminRbacTab: React.FC<AdminRbacTabProps> = ({
                 </span>
               </div>
               <ul className="space-y-2 text-xs text-slate-600">
-                <li className="flex items-start gap-2">
-                  <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>Nạp giáo trình, tài liệu môn học PDF/DOCX (tối đa 25MB)</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>Sinh câu hỏi tự động qua AI theo 4 mức độ tư duy Bloom</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>Biên tập, chỉnh sửa câu hỏi trong Không gian Làm việc</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>Trộn 4 mã đề hoán vị và xuất file DOCX / PDF OMR</span>
-                </li>
-                <li className="flex items-start gap-2 text-slate-400">
-                  <X className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
-                  <span>Không được duyệt đề thi chính thức toàn bộ môn</span>
-                </li>
-                <li className="flex items-start gap-2 text-slate-400">
-                  <X className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
-                  <span>Không được truy cập Trung tâm Quản trị Admin</span>
-                </li>
+                {catalog.length === 0 ? (
+                  <li className="text-slate-400">Đang đồng bộ danh mục quyền từ admin.db...</li>
+                ) : (
+                  catalog.map((perm) => {
+                    const allowed = !!matrix?.lecturer?.[perm.key];
+                    return (
+                      <li key={`lec-${perm.key}`} className={`flex items-start gap-2 ${allowed ? '' : 'text-slate-400'}`}>
+                        {allowed ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                        ) : (
+                          <X className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
+                        )}
+                        <span>{perm.label}</span>
+                      </li>
+                    );
+                  })
+                )}
               </ul>
             </div>
 
-            {/* HOD Card */}
+            {/* HOD Card (Live from RBAC Matrix) */}
             <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3.5 shadow-xs">
               <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
                 <div className="flex items-center gap-2">
@@ -152,34 +161,27 @@ export const AdminRbacTab: React.FC<AdminRbacTabProps> = ({
                 </span>
               </div>
               <ul className="space-y-2 text-xs text-slate-600">
-                <li className="flex items-start gap-2">
-                  <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>Bao gồm toàn bộ quyền hạn của Giảng viên</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>Kiểm tra tuân thủ ma trận chuẩn đầu ra Bloom bộ môn</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>Phê duyệt đề thi chính thức chuyển sang Phòng Khảo thí</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>Xem ngân hàng câu hỏi dùng chung của Bộ môn</span>
-                </li>
-                <li className="flex items-start gap-2 text-slate-400">
-                  <X className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
-                  <span>Không có quyền khóa/xóa tài khoản giảng viên</span>
-                </li>
-                <li className="flex items-start gap-2 text-slate-400">
-                  <X className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
-                  <span>Không được can thiệp cấu hình bảo mật hạ tầng</span>
-                </li>
+                {catalog.length === 0 ? (
+                  <li className="text-slate-400">Đang đồng bộ danh mục quyền từ admin.db...</li>
+                ) : (
+                  catalog.map((perm) => {
+                    const allowed = !!matrix?.head_of_department?.[perm.key];
+                    return (
+                      <li key={`hod-${perm.key}`} className={`flex items-start gap-2 ${allowed ? '' : 'text-slate-400'}`}>
+                        {allowed ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                        ) : (
+                          <X className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
+                        )}
+                        <span>{perm.label}</span>
+                      </li>
+                    );
+                  })
+                )}
               </ul>
             </div>
 
-            {/* Admin Card */}
+            {/* Admin Card (Live Telemetry + Full Permissions) */}
             <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3.5 shadow-xs">
               <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
                 <div className="flex items-center gap-2">
@@ -193,27 +195,23 @@ export const AdminRbacTab: React.FC<AdminRbacTabProps> = ({
               <ul className="space-y-2 text-xs text-slate-600">
                 <li className="flex items-start gap-2">
                   <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>Toàn quyền quản trị tài khoản, tạo mới, đặt lại mật khẩu</span>
+                  <span>Toàn quyền quản trị tài khoản, phân quyền RBAC ({catalog.length} nhóm quyền)</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>Phân quyền vai trò RBAC cho toàn bộ tài khoản</span>
+                  <span>Khóa/mở khóa tài khoản, cấp gói cước và điều chỉnh định mức Token</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>Khóa tài khoản (Tạm khóa có hẹn giờ / Khóa vĩnh viễn) tức thì</span>
+                  <span>
+                    {serviceInfo
+                      ? `Giám sát ${serviceInfo.online}/${serviceInfo.total} Microservices đang trực tuyến (Ports ${serviceInfo.portRange})`
+                      : 'Giám sát cụm Microservices theo thời gian thực'}
+                  </span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>Mở khóa tài khoản bất cứ lúc nào</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>Giám sát thời gian thực 7 Microservices (Ports 8000–8006)</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>Bảo vệ 2 lớp với Mã PIN 2FA 6 chữ số cấp hệ thống</span>
+                  <span>Kiểm duyệt Cộng đồng, Hỗ trợ kỹ thuật &amp; Bảo vệ 2FA PIN cấp hệ thống</span>
                 </li>
               </ul>
             </div>

@@ -48,7 +48,12 @@ def get_dashboard_charts(
 ):
     now = datetime.utcnow()
     days_back = 7 if time_range == "7d" else (30 if time_range == "30d" else 365)
-    cutoff = datetime(2020, 1, 1) if time_range in ("all", "12m") else (now - timedelta(days=days_back))
+    cutoff = datetime(2020, 1, 1) if time_range == "all" else (now - timedelta(days=days_back))
+
+    def _in_range(dt: Optional[datetime]) -> bool:
+        if time_range == "all":
+            return True
+        return dt is not None and dt >= cutoff
 
     # 1. Load users, aliases, departments, and plan breakdown
     users_by_id: Dict[str, Dict[str, Any]] = {}
@@ -162,17 +167,20 @@ def get_dashboard_charts(
     for tr in token_rows:
         if not _match_user(tr["user_id"]):
             continue
+        dt = _parse_dt(tr["created_at"])
+        _record_heat(dt, 1)
+        _bump_bucket(dt)
+        if not _in_range(dt):
+            continue
         total_sessions += 1
         if not tr["revoked"]:
             active_sessions += 1
         _add_user_stat(tr["user_id"], "sessions", 1)
-        dt = _parse_dt(tr["created_at"])
-        _record_heat(dt, 1)
-        _bump_bucket(dt)
 
     # 2. Documents, Chunks & Top Textbooks
     total_docs, total_pages, total_chunks = 0, 0, 0
     top_textbooks: List[Dict[str, Any]] = []
+    doc_ids_in_scope = set()
     d_conn = get_doc_connection()
     if d_conn:
         with d_conn:
@@ -180,15 +188,18 @@ def get_dashboard_charts(
                 if not _match_user(dr["user_id"]):
                     continue
                 dt = _parse_dt(dr["created_at"])
+                _record_heat(dt, 2)
+                _bump_bucket(dt, "documents", 1)
+                if not _in_range(dt):
+                    continue
+                doc_ids_in_scope.add(dr["id"])
                 total_docs += 1
                 pages = int(dr["total_pages"] or 0)
                 total_pages += pages
                 _add_user_stat(dr["user_id"], "documents", 1)
-                _record_heat(dt, 2)
-                _bump_bucket(dt, "documents", 1)
                 u_obj = users_by_id.get(dr["user_id"]) or users_by_id.get(str(dr["user_id"]).lower())
                 if u_obj:
-                    dept_k = (u_obj.get("department") or "Khoa Công nghệ Thông tin").strip()
+                    dept_k = (u_obj.get("department") or "Chưa phân khoa").strip()
                     if dept_k in dept_counts:
                         dept_counts[dept_k]["documents"] += 1
                 top_textbooks.append({
@@ -199,24 +210,28 @@ def get_dashboard_charts(
                     "usage": int(dr["usage_count"] or 0),
                     "status": dr["status"],
                 })
-            rc = d_conn.execute("SELECT COUNT(*) FROM document_chunks").fetchone()
-            total_chunks = rc[0] if rc else 0
+            for cr in d_conn.execute("SELECT document_id FROM document_chunks").fetchall():
+                if cr["document_id"] in doc_ids_in_scope:
+                    total_chunks += 1
 
     # 3. Questions, Exams, Variants & System Activities
     total_questions, total_exams, total_variants = 0, 0, 0
     bloom_map = {"Nhận biết": 0, "Thông hiểu": 0, "Vận dụng": 0, "Phân tích": 0}
     qtype_map = {"Trắc nghiệm 4 chọn": 0, "Đúng/Sai": 0, "Trả lời ngắn / Tự luận": 0}
+    exam_ids_in_scope = set()
     e_conn = get_exam_connection()
     if e_conn:
         with e_conn:
             for qr in e_conn.execute("SELECT bloom_level, options, created_by, created_at FROM questions").fetchall():
                 if not _match_user(qr["created_by"]):
                     continue
-                total_questions += 1
-                _add_user_stat(qr["created_by"], "questions", 1)
                 dt = _parse_dt(qr["created_at"])
                 _record_heat(dt, 1)
                 _bump_bucket(dt, "questions", 1)
+                if not _in_range(dt):
+                    continue
+                total_questions += 1
+                _add_user_stat(qr["created_by"], "questions", 1)
                 bl = str(qr["bloom_level"] or "")
                 if "nhận" in bl.lower() or "rem" in bl.lower():
                     bloom_map["Nhận biết"] += 1
@@ -234,17 +249,20 @@ def get_dashboard_charts(
                 else:
                     qtype_map["Trắc nghiệm 4 chọn"] += 1
 
-            for er in e_conn.execute("SELECT user_id, created_at FROM exams").fetchall():
+            for er in e_conn.execute("SELECT id, user_id, created_at FROM exams").fetchall():
                 if not _match_user(er["user_id"]):
                     continue
-                total_exams += 1
-                _add_user_stat(er["user_id"], "exams", 1)
                 dt = _parse_dt(er["created_at"])
                 _record_heat(dt, 3)
                 _bump_bucket(dt, "exams", 1)
+                if not _in_range(dt):
+                    continue
+                exam_ids_in_scope.add(er["id"])
+                total_exams += 1
+                _add_user_stat(er["user_id"], "exams", 1)
                 u_obj = users_by_id.get(er["user_id"]) or users_by_id.get(str(er["user_id"]).lower())
                 if u_obj:
-                    dept_k = (u_obj.get("department") or "Khoa Công nghệ Thông tin").strip()
+                    dept_k = (u_obj.get("department") or "Chưa phân khoa").strip()
                     if dept_k in dept_counts:
                         dept_counts[dept_k]["exams"] += 1
 
@@ -254,8 +272,9 @@ def get_dashboard_charts(
                     _record_heat(dt, 1)
                     _bump_bucket(dt)
 
-            rv = e_conn.execute("SELECT COUNT(*) FROM exam_variants").fetchone()
-            total_variants = rv[0] if rv else 0
+            for ev in e_conn.execute("SELECT exam_id FROM exam_variants").fetchall():
+                if ev["exam_id"] in exam_ids_in_scope:
+                    total_variants += 1
 
     # 4. AI Jobs, Copilot Messages & Tokens
     total_ai_jobs, total_tokens, total_copilot_msgs = 0, 0, 0
@@ -265,52 +284,79 @@ def get_dashboard_charts(
             for jr in ai_conn.execute("SELECT user_id, prompt_tokens, completion_tokens, created_at FROM generation_jobs").fetchall():
                 if not _match_user(jr["user_id"]):
                     continue
-                total_ai_jobs += 1
                 toks = int(jr["prompt_tokens"] or 0) + int(jr["completion_tokens"] or 0)
-                total_tokens += toks
-                _add_user_stat(jr["user_id"], "aiTokens", toks)
                 dt = _parse_dt(jr["created_at"])
                 _record_heat(dt, 2)
                 _bump_bucket(dt, "aiJobs", 1)
                 bk = _bucket_key(dt)
                 if bk in buckets:
                     buckets[bk]["aiTokens"] += toks
+                if not _in_range(dt):
+                    continue
+                total_ai_jobs += 1
+                total_tokens += toks
+                _add_user_stat(jr["user_id"], "aiTokens", toks)
+            has_log_tbl = ai_conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ai_token_usage_logs'").fetchone()
+            if has_log_tbl:
+                for tl in ai_conn.execute("SELECT user_id, total_tokens, created_at FROM ai_token_usage_logs").fetchall():
+                    if not _match_user(tl["user_id"]):
+                        continue
+                    dt = _parse_dt(tl["created_at"])
+                    toks = int(tl["total_tokens"] or 0)
+                    bk = _bucket_key(dt)
+                    if bk in buckets:
+                        buckets[bk]["aiTokens"] += toks
+                    if _in_range(dt):
+                        total_tokens += toks
+                        _add_user_stat(tl["user_id"], "aiTokens", toks)
             for cm in ai_conn.execute("SELECT user_id, created_at FROM copilot_messages").fetchall():
                 if _match_user(cm["user_id"]):
-                    total_copilot_msgs += 1
                     dt = _parse_dt(cm["created_at"])
                     _record_heat(dt, 1)
                     _bump_bucket(dt)
+                    if _in_range(dt):
+                        total_copilot_msgs += 1
 
     # 5. RAG Vectors, Tokens & Latency
     total_vectors, avg_rag_latency_ms, rag_tokens_used = 0, 0, 0
     r_conn = get_rag_connection()
     if r_conn:
         with r_conn:
-            rv = r_conn.execute("SELECT COALESCE(SUM(total_vectors), 0) FROM vector_indexes").fetchone()
-            total_vectors = int(rv[0] or 0) if rv else 0
-            ru = r_conn.execute("SELECT COALESCE(SUM(used_tokens), 0) FROM usage_quotas").fetchone()
-            rag_tokens_used = int(ru[0] or 0) if ru else 0
-            rl = r_conn.execute("SELECT AVG(latency_ms) FROM retrieval_logs").fetchone()
-            avg_rag_latency_ms = round(float(rl[0] or 0), 1) if rl and rl[0] else 0
-            for rt in r_conn.execute("SELECT created_at FROM retrieval_logs").fetchall():
-                _record_heat(_parse_dt(rt["created_at"]), 1)
+            for vi in r_conn.execute("SELECT document_id, user_id, total_vectors, indexed_at FROM vector_indexes").fetchall():
+                if not (_match_user(vi["user_id"]) or vi["document_id"] in doc_ids_in_scope):
+                    continue
+                dt = _parse_dt(vi["indexed_at"])
+                if time_range == "all" or _in_range(dt) or vi["document_id"] in doc_ids_in_scope:
+                    total_vectors += int(vi["total_vectors"] or 0)
+            for uq in r_conn.execute("SELECT user_id, used_tokens FROM usage_quotas").fetchall():
+                if _match_user(uq["user_id"]):
+                    rag_tokens_used += int(uq["used_tokens"] or 0)
+            lat_vals: List[float] = []
+            for rt in r_conn.execute("SELECT user_id, latency_ms, created_at FROM retrieval_logs").fetchall():
+                if not _match_user(rt["user_id"]):
+                    continue
+                dt = _parse_dt(rt["created_at"])
+                _record_heat(dt, 1)
+                if _in_range(dt) and rt["latency_ms"] is not None:
+                    lat_vals.append(float(rt["latency_ms"]))
+            avg_rag_latency_ms = round(sum(lat_vals) / len(lat_vals), 1) if lat_vals else 0
 
     # 6. Payments Revenue & Orders
     total_revenue, completed_orders, pending_orders = 0, 0, 0
     p_conn = get_payment_connection()
     if p_conn:
         with p_conn:
-            for pr in p_conn.execute("SELECT user_email, amount_vnd, status, paid_at, created_at FROM orders").fetchall():
-                if not _match_user(pr["user_email"]):
+            for pr in p_conn.execute("SELECT user_id, user_email, amount_vnd, status, paid_at, created_at FROM orders").fetchall():
+                if not (_match_user(pr["user_email"]) or _match_user(pr["user_id"])):
                     continue
+                dt = _parse_dt(pr["paid_at"] or pr["created_at"])
                 if pr["status"] == "COMPLETED":
                     amt = int(pr["amount_vnd"] or 0)
-                    total_revenue += amt
-                    completed_orders += 1
-                    dt = _parse_dt(pr["paid_at"] or pr["created_at"])
                     _bump_bucket(dt, "revenueVnd", amt)
-                elif pr["status"] == "PENDING":
+                    if _in_range(dt):
+                        total_revenue += amt
+                        completed_orders += 1
+                elif pr["status"] == "PENDING" and _in_range(dt):
                     pending_orders += 1
 
     # 7. Support Tickets & CSAT + Community (Forum/Q-Group)
@@ -318,13 +364,26 @@ def get_dashboard_charts(
     s_conn = get_support_connection()
     if s_conn:
         with s_conn:
-            r_all = s_conn.execute("SELECT COUNT(*) FROM support_tickets").fetchone()
-            r_open = s_conn.execute("SELECT COUNT(*) FROM support_tickets WHERE status IN ('OPEN','IN_PROGRESS')").fetchone()
-            r_csat = s_conn.execute("SELECT AVG(rating_stars), COUNT(*) FROM support_feedbacks").fetchone()
-            total_tickets = r_all[0] if r_all else 0
-            open_tickets = r_open[0] if r_open else 0
-            feedback_cnt = int(r_csat[1] or 0) if r_csat else 0
-            avg_csat = round(float(r_csat[0]), 2) if (r_csat and r_csat[0] is not None and feedback_cnt > 0) else 0.0
+            ticket_ids_in_scope = set()
+            for tr in s_conn.execute("SELECT id, user_id, user_email, status, created_at FROM support_tickets").fetchall():
+                if not (_match_user(tr["user_id"]) or _match_user(tr["user_email"])):
+                    continue
+                dt = _parse_dt(tr["created_at"])
+                if not _in_range(dt):
+                    continue
+                ticket_ids_in_scope.add(tr["id"])
+                total_tickets += 1
+                if tr["status"] in ("OPEN", "IN_PROGRESS"):
+                    open_tickets += 1
+            stars_vals: List[int] = []
+            for fb in s_conn.execute("SELECT ticket_id, user_id, rating_stars, created_at FROM support_feedbacks").fetchall():
+                if not (_match_user(fb["user_id"]) or fb["ticket_id"] in ticket_ids_in_scope):
+                    continue
+                dt = _parse_dt(fb["created_at"])
+                if _in_range(dt) and fb["rating_stars"] is not None:
+                    stars_vals.append(int(fb["rating_stars"]))
+            feedback_cnt = len(stars_vals)
+            avg_csat = round(sum(stars_vals) / feedback_cnt, 2) if feedback_cnt > 0 else 0.0
 
     forum_posts_cnt, qgroups_cnt, qgroup_msgs_cnt = 0, 0, 0
     base_doc_data = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "document-service", "data"))

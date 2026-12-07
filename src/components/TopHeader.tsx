@@ -690,10 +690,10 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                 onAdminTabChange?.('themes');
               }}
               className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-semibold shadow-2xs transition-all duration-150 cursor-pointer"
-              title="Đổi chủ đề giao diện 4 mùa & ngày lễ"
+              title={`Hiệu ứng & Giao diện hiện tại: ${currentTheme.name} — Nhấn để thay đổi`}
             >
               <Palette className="w-3.5 h-3.5 text-[#008689] shrink-0" />
-              <span className="hidden md:inline">{currentTheme.name.split('(')[0].trim()}</span>
+              <span className="hidden md:inline">Hiệu ứng</span>
             </button>
 
             {/* Nút quay lại Cổng Admin (nếu đang ở màn hình khác) */}
@@ -753,134 +753,94 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0" title="Trực tuyến" />
             </button>
 
-            {/* Subscription Plan Badge & Upgrade Action */}
-            <div className="flex items-center gap-1.5">
-              {subscriptionInfo?.plan_code === 'PRO_MONTH' ? (
-                <div className="flex items-center gap-1.5">
-                  <div 
-                    title={subscriptionInfo.expires_at ? `Gói PRO Giảng Viên (Hạn dùng: ${subscriptionInfo.expires_at.slice(0, 10)})` : 'Gói PRO Giảng Viên'}
-                    className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-xl text-[10px] sm:text-[11px] font-bold shadow-2xs cursor-pointer transition-colors ${
-                      activeThemeId === 'spring'
-                        ? 'bg-[#FFF8E9] text-[#8F171C] border border-[#E7B947] hover:bg-amber-100/90'
-                        : activeThemeId === 'summer'
-                        ? 'bg-[#EAFBFF] text-[#087EAD] border border-[#26B9D5] hover:bg-cyan-100/90'
-                        : activeThemeId === 'autumn'
-                        ? 'bg-[#FFF3DF] text-[#70452F] border border-[#E9B85D] hover:bg-amber-100/90'
-                        : activeThemeId === 'winter'
-                        ? 'bg-[#F3FAFF] text-[#243B64] border border-[#78BDE8] hover:bg-sky-100/90'
-                        : activeThemeId === 'victory_30_4' || activeThemeId === 'national_day_2_9'
-                        ? 'bg-[#FFF3D1] text-[#8F171C] border border-[#E7B947] hover:bg-amber-100/90'
-                        : 'bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100/80'
-                    }`}
-                    onClick={onOpenPricingModal}
-                  >
-                    <Crown className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                    <span className="hidden lg:inline">Gói PRO (Tháng)</span>
-                    <span className="lg:hidden font-extrabold">PRO</span>
-                  </div>
-                  {onOpenPricingModal && (
-                    <button
-                      type="button"
-                      data-testid="topheader-pricing-hero-year-btn"
-                      onClick={onOpenPricingModal}
-                      className={`hidden 2xl:flex items-center gap-1 px-2.5 py-1 rounded-xl font-bold text-[11px] shadow-2xs transition-all hover:scale-[1.02] cursor-pointer ${
-                        activeThemeId === 'spring'
-                          ? 'bg-gradient-to-r from-[#B82025] to-[#8F171C] text-[#FFF8E9] border border-[#E7B947]'
-                          : activeThemeId === 'summer'
-                          ? 'bg-gradient-to-r from-[#087EAD] to-[#26B9D5] text-[#FFD166] border border-[#FFD166]'
-                          : activeThemeId === 'autumn'
-                          ? 'bg-gradient-to-r from-[#B85C38] to-[#70452F] text-[#FFF3DF] border border-[#E9B85D]'
-                          : activeThemeId === 'winter'
-                          ? 'bg-gradient-to-r from-[#243B64] to-[#2563A6] text-[#F3FAFF] border border-[#78BDE8]'
-                          : activeThemeId === 'victory_30_4' || activeThemeId === 'national_day_2_9'
-                          ? 'bg-gradient-to-r from-[#DA251D] to-[#8F171C] text-[#FFF3D1] border border-[#FFCD00]'
-                          : 'bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white'
-                      }`}
-                      title="Nâng cấp lên gói 1 Năm để tiết kiệm 80%"
-                    >
-                      <Sparkles className="w-3 h-3 text-[#E7B947]" />
-                      <span>Lên gói 1 Năm</span>
-                    </button>
-                  )}
-                </div>
-              ) : subscriptionInfo?.plan_code === 'PRO_YEAR' ? (
-                <div 
-                  title={subscriptionInfo.expires_at ? `Gói PRO Giảng Viên VIP (Hạn dùng: ${subscriptionInfo.expires_at.slice(0, 10)})` : 'Gói PRO Giảng Viên 1 Năm'}
-                  className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-xl text-white text-[10px] sm:text-[11px] font-black shadow-xs cursor-pointer transition-colors ${
-                    activeThemeId === 'spring'
-                      ? 'bg-gradient-to-r from-[#B82025] to-[#8F171C] border border-[#E7B947] hover:brightness-110'
-                      : activeThemeId === 'summer'
-                      ? 'bg-gradient-to-r from-[#087EAD] to-[#26B9D5] text-white border border-[#FFD166] hover:brightness-110'
-                      : activeThemeId === 'autumn'
-                      ? 'bg-gradient-to-r from-[#B85C38] to-[#70452F] text-[#FFF3DF] border border-[#E9B85D] hover:brightness-110'
-                      : activeThemeId === 'winter'
-                      ? 'bg-gradient-to-r from-[#243B64] to-[#2563A6] text-white border border-[#78BDE8] hover:brightness-110'
-                      : activeThemeId === 'victory_30_4' || activeThemeId === 'national_day_2_9'
-                      ? 'bg-gradient-to-r from-[#DA251D] to-[#8F171C] text-[#FFCD00] border border-[#FFCD00] hover:brightness-110'
-                      : 'bg-amber-500 border border-amber-400 hover:bg-amber-600'
-                  }`}
-                  onClick={onOpenPricingModal}
-                >
-                  <Crown className="w-3.5 h-3.5 text-yellow-200 fill-yellow-200 shrink-0" />
-                  <span className="hidden lg:inline">Gói PRO (1 Năm VIP)</span>
-                  <span className="lg:hidden font-extrabold">VIP</span>
-                </div>
-              ) : subscriptionInfo?.plan_code === 'ENTERPRISE' ? (
-                <div 
-                  className="flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-xl bg-purple-50 text-purple-800 border border-purple-200 text-[10px] sm:text-[11px] font-bold shadow-2xs cursor-pointer hover:bg-purple-100/80 transition-colors"
-                  onClick={onOpenPricingModal}
-                >
-                  <Crown className="w-3.5 h-3.5 text-purple-600 shrink-0" />
-                  <span className="hidden lg:inline">Gói Bộ Môn Toàn Năng</span>
-                  <span className="lg:hidden font-extrabold">Bộ Môn</span>
-                </div>
-              ) : (
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    data-testid="topheader-pricing-free-btn"
-                    onClick={onOpenPricingModal}
-                    title="Bấm để xem bảng giá và nâng cấp gói cước"
-                    className="flex items-center gap-1 text-[10px] sm:text-[11px] font-bold px-2 py-1 rounded-xl bg-slate-100 hover:bg-amber-50 hover:text-amber-800 hover:border-amber-300 text-slate-700 border border-slate-200 transition-all cursor-pointer shadow-2xs active:scale-95"
-                  >
-                    <Crown className="w-3 h-3 text-amber-500 shrink-0" />
-                    <span className="hidden lg:inline">Gói Miễn Phí</span>
-                    <span className="lg:hidden">FREE</span>
-                  </button>
-                  {onOpenPricingModal && (
-                    <button
-                      type="button"
-                      data-testid="topheader-pricing-upgrade-btn"
-                      onClick={onOpenPricingModal}
-                      className={`hidden sm:flex items-center gap-1 px-2.5 py-1 rounded-xl font-bold text-[11px] shadow-2xs transition-all hover:scale-[1.02] cursor-pointer ${
-                        activeThemeId === 'spring'
-                          ? 'bg-gradient-to-r from-[#B82025] to-[#8F171C] text-[#FFF8E9] border border-[#E7B947]'
-                          : activeThemeId === 'summer'
-                          ? 'bg-gradient-to-r from-[#087EAD] to-[#26B9D5] text-[#FFD166] border border-[#FFD166]'
-                          : activeThemeId === 'autumn'
-                          ? 'bg-gradient-to-r from-[#B85C38] to-[#70452F] text-[#FFF3DF] border border-[#E9B85D]'
-                          : activeThemeId === 'winter'
-                          ? 'bg-gradient-to-r from-[#243B64] to-[#2563A6] text-[#F3FAFF] border border-[#78BDE8]'
-                          : activeThemeId === 'victory_30_4' || activeThemeId === 'national_day_2_9'
-                          ? 'bg-gradient-to-r from-[#DA251D] to-[#8F171C] text-[#FFF3D1] border border-[#FFCD00]'
-                          : 'bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white'
-                      }`}
-                    >
-                      <Sparkles className="w-3 h-3 text-[#E7B947]" />
-                      <span>Nâng cấp</span>
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
+            {/* Subscription Plan Badge (Compact Crown + Plan Name) */}
+            {(() => {
+              const rawCode = String(subscriptionInfo?.plan_code || 'FREE').toUpperCase();
+              const isPaidPlan = Boolean(
+                subscriptionInfo && (!subscriptionInfo.is_free && rawCode !== 'FREE')
+              );
+              const shortPlanName =
+                rawCode === 'PRO_MONTH' || rawCode === 'PRO'
+                  ? 'PRO'
+                  : rawCode === 'PRO_YEAR'
+                  ? 'PRO VIP'
+                  : rawCode === 'ENTERPRISE'
+                  ? 'Enterprise'
+                  : (subscriptionInfo?.plan_name || rawCode).replace(/^Gói\s+/i, '').trim() || rawCode;
 
-            {/* Nút Bật / Tắt hiệu ứng mùa lễ hội (Chỉ hiện trên màn hình lớn để tránh tràn Header) */}
+              const badgeClass =
+                rawCode === 'PRO_YEAR'
+                  ? activeThemeId === 'spring'
+                    ? 'bg-gradient-to-r from-[#B82025] to-[#8F171C] text-[#FFF8E9] border border-[#E7B947] hover:brightness-110'
+                    : activeThemeId === 'summer'
+                    ? 'bg-gradient-to-r from-[#087EAD] to-[#26B9D5] text-white border border-[#FFD166] hover:brightness-110'
+                    : activeThemeId === 'autumn'
+                    ? 'bg-gradient-to-r from-[#B85C38] to-[#70452F] text-[#FFF3DF] border border-[#E9B85D] hover:brightness-110'
+                    : activeThemeId === 'winter'
+                    ? 'bg-gradient-to-r from-[#243B64] to-[#2563A6] text-white border border-[#78BDE8] hover:brightness-110'
+                    : activeThemeId === 'victory_30_4' || activeThemeId === 'national_day_2_9'
+                    ? 'bg-gradient-to-r from-[#DA251D] to-[#8F171C] text-[#FFCD00] border border-[#FFCD00] hover:brightness-110'
+                    : 'bg-amber-500 text-white border border-amber-400 hover:bg-amber-600'
+                  : rawCode === 'ENTERPRISE'
+                  ? 'bg-purple-50 text-purple-800 border border-purple-200 hover:bg-purple-100/80'
+                  : activeThemeId === 'spring'
+                  ? 'bg-[#FFF8E9] text-[#8F171C] border border-[#E7B947] hover:bg-amber-100/90'
+                  : activeThemeId === 'summer'
+                  ? 'bg-[#EAFBFF] text-[#087EAD] border border-[#26B9D5] hover:bg-cyan-100/90'
+                  : activeThemeId === 'autumn'
+                  ? 'bg-[#FFF3DF] text-[#70452F] border border-[#E9B85D] hover:bg-amber-100/90'
+                  : activeThemeId === 'winter'
+                  ? 'bg-[#F3FAFF] text-[#243B64] border border-[#78BDE8] hover:bg-sky-100/90'
+                  : activeThemeId === 'victory_30_4' || activeThemeId === 'national_day_2_9'
+                  ? 'bg-[#FFF3D1] text-[#8F171C] border border-[#E7B947] hover:bg-amber-100/90'
+                  : 'bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100/80';
+
+              return (
+                <div className="flex items-center gap-1.5">
+                  {isPaidPlan ? (
+                    <button
+                      type="button"
+                      data-testid="topheader-pricing-active-btn"
+                      onClick={onOpenPricingModal}
+                      title={`${subscriptionInfo?.plan_name || shortPlanName}${
+                        subscriptionInfo?.expires_at ? ` (Hạn dùng: ${subscriptionInfo.expires_at.slice(0, 10)})` : ''
+                      } — Bấm để xem chi tiết gói & token còn lại`}
+                      className={`flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-extrabold shadow-2xs cursor-pointer transition-all ${badgeClass}`}
+                    >
+                      <Crown
+                        className={`w-3.5 h-3.5 shrink-0 ${
+                          rawCode === 'PRO_YEAR'
+                            ? 'text-yellow-200 fill-yellow-200'
+                            : rawCode === 'ENTERPRISE'
+                            ? 'text-purple-600'
+                            : 'text-amber-600'
+                        }`}
+                      />
+                      <span>{shortPlanName}</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      data-testid="topheader-pricing-free-btn"
+                      onClick={onOpenPricingModal}
+                      title="Gói Trải Nghiệm Miễn Phí — Bấm để xem bảng giá và nâng cấp gói"
+                      className="flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-amber-50 hover:text-amber-800 hover:border-amber-300 text-slate-700 border border-slate-200 transition-all cursor-pointer shadow-2xs active:scale-95"
+                    >
+                      <Crown className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                      <span>FREE</span>
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
+
+            {/* Nút Bật / Tắt hiệu ứng mùa lễ hội */}
             {activeThemeId !== 'default' && (
               <button
                 type="button"
                 data-testid="topheader-particle-toggle-btn"
                 onClick={toggleParticles}
-                className={`hidden xl:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-all shadow-2xs ${
+                className={`hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-all shadow-2xs cursor-pointer ${
                   showParticles
                     ? activeThemeId === 'spring'
                       ? 'bg-[#FFF8E9] border-[#E7B947] text-[#8F171C] hover:bg-amber-100/80'
@@ -912,12 +872,12 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                         ? 'text-[#FFCD00]'
                         : 'text-[#008689]'
                     }`} />
-                    <span className="hidden 2xl:inline">Hiệu ứng: Bật</span>
+                    <span>Bật</span>
                   </>
                 ) : (
                   <>
                     <EyeOff className="w-3.5 h-3.5 text-slate-400" />
-                    <span className="hidden 2xl:inline">Hiệu ứng: Tắt</span>
+                    <span>Tắt</span>
                   </>
                 )}
               </button>

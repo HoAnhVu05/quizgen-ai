@@ -100,7 +100,7 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
               </span>
             </div>
             <p className="text-[11px] text-slate-500">
-              Kiểm soát chất lượng đề thi, ma trận Bloom và kiểm duyệt nội dung toàn trường
+              Kiểm soát chất lượng đề thi, ma trận Bloom và duyệt giáo trình dùng chung
             </p>
           </div>
         </div>
@@ -125,7 +125,7 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
                 viewMode === 'moderation' ? 'bg-white text-rose-600 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
               }`}
             >
-              Kiểm duyệt
+              Duyệt giáo trình
             </button>
           </div>
 
@@ -219,13 +219,13 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
           </div>
 
           <div className="relative w-full sm:w-72">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               placeholder="Tìm môn, mã đề, giảng viên..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-8.5 pr-7 py-1.5 bg-slate-50/80 border border-slate-200/80 rounded-xl text-xs text-slate-900 placeholder-slate-400 outline-none focus:bg-white focus:border-[#008689]"
+              className="w-full pl-9 pr-7 py-1.5 bg-slate-50/80 border border-slate-200/80 rounded-xl text-xs text-slate-900 placeholder-slate-400 outline-none focus:bg-white focus:border-[#008689]"
             />
             {searchTerm && (
               <button
@@ -268,7 +268,7 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
 
                     <td className="py-3 px-4">
                       <div className="font-semibold text-slate-800">{ex.courseName}</div>
-                      <div className="text-[11px] text-slate-400">{ex.faculty || 'Khoa CNTT'}</div>
+                      <div className="text-[11px] text-slate-400">{ex.faculty || 'Chưa phân khoa'}</div>
                     </td>
 
                     <td className="py-3 px-4">
@@ -284,7 +284,7 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
                         </span>
                         <span className="text-slate-300">•</span>
                         <span className="font-semibold text-[#008689]">
-                          {ex.questionCount || 25} câu
+                          {ex.questionCount ?? 0} câu
                         </span>
                       </div>
                       <div className="flex items-center gap-1.5 mt-1">

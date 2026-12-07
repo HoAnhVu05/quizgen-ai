@@ -72,6 +72,13 @@ export interface UserSubscriptionInfo {
   is_free: boolean;
   starts_at?: string;
   expires_at?: string;
+  token_quota?: {
+    effectiveUsed: number;
+    effectiveLimit: number;
+    remainingTokens: number;
+    usagePercent: number;
+    isOverQuota?: boolean;
+  };
   quotas: {
     max_documents: number;
     documents_used: number;

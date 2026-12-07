@@ -222,16 +222,8 @@ def _load_ai_usage_map() -> Dict[str, Dict[str, int]]:
                 """
                 SELECT user_id,
                        COUNT(*) AS jobs_c,
-                       COALESCE(SUM(CASE
-                           WHEN COALESCE(prompt_tokens, 0) > 0 THEN prompt_tokens
-                           WHEN COALESCE(total_generated, 0) > 0 THEN total_generated * 170 + 270
-                           ELSE 0
-                       END), 0) AS p_tok,
-                       COALESCE(SUM(CASE
-                           WHEN COALESCE(completion_tokens, 0) > 0 THEN completion_tokens
-                           WHEN COALESCE(total_generated, 0) > 0 THEN total_generated * 110 + 180
-                           ELSE 0
-                       END), 0) AS c_tok,
+                       COALESCE(SUM(COALESCE(prompt_tokens, 0)), 0) AS p_tok,
+                       COALESCE(SUM(COALESCE(completion_tokens, 0)), 0) AS c_tok,
                        COALESCE(SUM(total_generated), 0) AS q_gen
                 FROM generation_jobs
                 GROUP BY user_id
@@ -246,14 +238,12 @@ def _load_ai_usage_map() -> Dict[str, Dict[str, int]]:
             has_log_tbl = ai_conn.execute(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name='ai_token_usage_logs'"
             ).fetchone()
-            logged_chat_uids = set()
             if has_log_tbl:
                 for r in ai_conn.execute(
                     """
                     SELECT user_id,
                            COALESCE(SUM(prompt_tokens), 0) AS p_tok,
-                           COALESCE(SUM(completion_tokens), 0) AS c_tok,
-                           COUNT(*) AS cnt
+                           COALESCE(SUM(completion_tokens), 0) AS c_tok
                     FROM ai_token_usage_logs
                     WHERE operation != 'generate'
                     GROUP BY user_id
@@ -263,19 +253,13 @@ def _load_ai_usage_map() -> Dict[str, Dict[str, int]]:
                     b = _ensure(uid)
                     b["llmPromptTokens"] += int(r["p_tok"] or 0)
                     b["llmCompletionTokens"] += int(r["c_tok"] or 0)
-                    if int(r["cnt"] or 0) > 0:
-                        logged_chat_uids.add(uid)
 
             for r in ai_conn.execute(
-                "SELECT user_id, COUNT(*) AS msg_c, COALESCE(SUM(MAX(40, LENGTH(COALESCE(content, '')) / 4)), 0) AS est_tok FROM copilot_messages GROUP BY user_id"
+                "SELECT user_id, COUNT(*) AS msg_c FROM copilot_messages GROUP BY user_id"
             ).fetchall():
                 uid = _canonical_uid(r["user_id"], alias)
                 b = _ensure(uid)
                 b["copilotMessagesCount"] += int(r["msg_c"] or 0)
-                if uid not in logged_chat_uids:
-                    est = int(r["est_tok"] or 0)
-                    b["llmPromptTokens"] += int(est * 0.65)
-                    b["llmCompletionTokens"] += int(est * 0.35)
     except Exception:
         pass
     return ai_map
@@ -460,13 +444,7 @@ def get_system_token_overview(db: Session = Depends(get_db)):
                     SELECT COALESCE(model_version, 'unknown') AS model,
                            COUNT(*) AS jobs_c,
                            COALESCE(SUM(total_generated), 0) AS q_gen,
-                           COALESCE(SUM(CASE
-                               WHEN (COALESCE(prompt_tokens, 0) + COALESCE(completion_tokens, 0)) > 0
-                                   THEN COALESCE(prompt_tokens, 0) + COALESCE(completion_tokens, 0)
-                               WHEN COALESCE(total_generated, 0) > 0
-                                   THEN total_generated * 280 + 450
-                               ELSE 0
-                           END), 0) AS tok_used
+                           COALESCE(SUM(COALESCE(prompt_tokens, 0) + COALESCE(completion_tokens, 0)), 0) AS tok_used
                     FROM generation_jobs
                     GROUP BY model_version
                     ORDER BY jobs_c DESC

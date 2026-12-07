@@ -21,7 +21,7 @@ try:
 except Exception:
     VN_TZ = timezone(timedelta(hours=7))
 
-from fastapi import FastAPI, HTTPException, Depends, Header
+from fastapi import FastAPI, HTTPException, Depends, Header, Query
 from fastapi.responses import StreamingResponse, FileResponse, Response
 from sqlalchemy.orm import Session
 from sqlalchemy import select
@@ -136,9 +136,15 @@ def get_my_token_quota(
     user_id: Optional[str] = Depends(get_optional_user_id),
     x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
     x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+    query_user_id: Optional[str] = Query(None, alias="user_id"),
+    query_email: Optional[str] = Query(None, alias="email"),
 ):
-    canonical_uid, _ = resolve_canonical_user(user_id, x_user_id, x_user_email)
-    return get_user_token_quota_status(canonical_uid, x_user_email)
+    raw_uid = user_id or x_user_id or query_user_id
+    raw_email = x_user_email or query_email
+    if not (raw_uid or raw_email):
+        return get_user_token_quota_status("", None)
+    canonical_uid, _ = resolve_canonical_user(raw_uid, x_user_id or query_user_id, raw_email)
+    return get_user_token_quota_status(canonical_uid, raw_email)
 
 
 @app.post("/generate")

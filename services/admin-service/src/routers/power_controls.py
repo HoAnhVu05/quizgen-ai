@@ -270,8 +270,6 @@ def _write_json_list(path: str, data: List[Dict[str, Any]]):
 
 @router.get("/moderation/overview")
 def get_moderation_overview():
-    posts = _read_json_list(FORUM_POSTS_PATH)
-    qgroups = _read_json_list(QGROUPS_PATH)
     docs: List[Dict[str, Any]] = []
     d_conn = get_doc_connection()
     if d_conn:
@@ -282,83 +280,8 @@ def get_moderation_overview():
                 docs.append(dict(dr))
     return {
         "status": "success",
-        "forumPosts": posts[:50],
-        "qgroups": [
-            {
-                "id": g.get("id"),
-                "code": g.get("code"),
-                "name": g.get("name"),
-                "department": g.get("department"),
-                "ownerEmail": g.get("ownerEmail"),
-                "ownerName": g.get("ownerName"),
-                "memberCount": len(g.get("members") or []),
-                "messageCount": len(g.get("messages") or []),
-                "isLocked": bool(g.get("isLocked", False)),
-            }
-            for g in qgroups[:50]
-        ],
         "documents": docs,
     }
-
-
-@router.post("/moderation/forum/{post_id}/action")
-def moderate_forum_post(post_id: str, req: ModerationActionRequest, db: Session = Depends(get_db)):
-    posts = _read_json_list(FORUM_POSTS_PATH)
-    idx = next((i for i, p in enumerate(posts) if str(p.get("id")) == post_id), None)
-    if idx is None:
-        raise HTTPException(status_code=404, detail="Không tìm thấy bài viết Diễn đàn.")
-
-    title = posts[idx].get("title") or post_id
-    if req.action == "delete":
-        posts.pop(idx)
-    elif req.action == "pin":
-        posts[idx]["isPinned"] = True
-    elif req.action == "unpin":
-        posts[idx]["isPinned"] = False
-    elif req.action == "hide":
-        posts[idx]["isHidden"] = True
-    elif req.action == "unhide":
-        posts[idx]["isHidden"] = False
-    else:
-        raise HTTPException(status_code=400, detail="Hành động không hợp lệ.")
-
-    _write_json_list(FORUM_POSTS_PATH, posts)
-    db.add(AdminAuditLogDB(
-        actor_email=req.actor_email or "quizgen.ai.team@gmail.com",
-        action=f"ADMIN_MODERATE_FORUM_{req.action.upper()}",
-        detail=f"Kiểm duyệt bài viết '{title}' ({req.action}). {req.reason or ''}".strip(),
-        severity="critical" if req.action == "delete" else "warning",
-    ))
-    db.commit()
-    return {"status": "success", "message": f"Đã thực hiện '{req.action}' trên bài viết."}
-
-
-@router.post("/moderation/qgroups/{group_id}/action")
-def moderate_qgroup(group_id: str, req: ModerationActionRequest, db: Session = Depends(get_db)):
-    qgroups = _read_json_list(QGROUPS_PATH)
-    idx = next((i for i, g in enumerate(qgroups) if str(g.get("id")) == group_id), None)
-    if idx is None:
-        raise HTTPException(status_code=404, detail="Không tìm thấy nhóm Q-Group.")
-
-    gname = qgroups[idx].get("name") or group_id
-    if req.action == "delete":
-        qgroups.pop(idx)
-    elif req.action == "lock":
-        qgroups[idx]["isLocked"] = True
-    elif req.action == "unlock":
-        qgroups[idx]["isLocked"] = False
-    else:
-        raise HTTPException(status_code=400, detail="Hành động không hợp lệ.")
-
-    _write_json_list(QGROUPS_PATH, qgroups)
-    db.add(AdminAuditLogDB(
-        actor_email=req.actor_email or "quizgen.ai.team@gmail.com",
-        action=f"ADMIN_MODERATE_QGROUP_{req.action.upper()}",
-        detail=f"Kiểm duyệt nhóm Q-Group '{gname}' ({req.action}).",
-        severity="critical" if req.action == "delete" else "warning",
-    ))
-    db.commit()
-    return {"status": "success", "message": f"Đã thực hiện '{req.action}' trên nhóm {gname}."}
 
 
 @router.post("/moderation/documents/{doc_id}/action")

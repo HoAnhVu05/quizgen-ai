@@ -97,7 +97,7 @@ def resolve_canonical_user(
         finally:
             conn.close()
 
-    fallback = (user_id or x_user_id or x_user_email or "lec-001").strip()
+    fallback = (user_id or x_user_id or x_user_email or "").strip()
     return fallback, None
 
 
@@ -110,9 +110,31 @@ def get_user_token_quota_status(
     role = str((user_row or {}).get("role") or "lecturer").strip().lower()
     email = str((user_row or {}).get("email") or x_user_email or "").strip().lower()
 
-    lookup_keys = [k for k in {canonical_uid, user_id_or_email, email} if k]
+    lookup_keys = [k for k in {canonical_uid, (user_id_or_email or "").strip(), email} if k]
     if canonical_uid == "usr-lec-001":
         lookup_keys.append("lec-001")
+
+    if not lookup_keys:
+        free_lim = int(DEFAULT_TIER_TOKEN_LIMITS["FREE"])
+        return {
+            "userId": "",
+            "email": "",
+            "role": "lecturer",
+            "planCode": "FREE",
+            "planName": TIER_LABELS["FREE"],
+            "tierDefaultLimit": free_lim,
+            "customLimit": None,
+            "bonusTokens": 0,
+            "resetOffsetTokens": 0,
+            "ragTokensUsed": 0,
+            "llmTokensUsed": 0,
+            "rawTotalTokensUsed": 0,
+            "effectiveUsed": 0,
+            "effectiveLimit": free_lim,
+            "remainingTokens": free_lim,
+            "usagePercent": 0.0,
+            "isOverQuota": False,
+        }
 
     # 1. Plan tier + token_limit trực tiếp từ bảng plans & subscriptions (payment.db) -> fallback users.plan_tier
     plan_code = _normalize_tier((user_row or {}).get("plan_tier"))
@@ -190,7 +212,7 @@ def get_user_token_quota_status(
         finally:
             r_conn.close()
 
-    # 4. LLM tokens thực tế từ ai.db (generation_jobs + ai_token_usage_logs + fallback legacy jobs/chats)
+    # 4. LLM tokens thực tế đã ghi nhận trong ai.db (generation_jobs + ai_token_usage_logs)
     llm_tokens = 0
     ai_conn = _open_ro(AI_DB_PATH)
     if ai_conn:
@@ -199,15 +221,7 @@ def get_user_token_quota_status(
                 ph = ",".join("?" for _ in lookup_keys)
                 row_g = ai_conn.execute(
                     f"""
-                    SELECT COALESCE(SUM(
-                        CASE
-                            WHEN (COALESCE(prompt_tokens, 0) + COALESCE(completion_tokens, 0)) > 0
-                                THEN COALESCE(prompt_tokens, 0) + COALESCE(completion_tokens, 0)
-                            WHEN COALESCE(total_generated, 0) > 0
-                                THEN total_generated * 280 + 450
-                            ELSE 0
-                        END
-                    ), 0) AS tok
+                    SELECT COALESCE(SUM(COALESCE(prompt_tokens, 0) + COALESCE(completion_tokens, 0)), 0) AS tok
                     FROM generation_jobs
                     WHERE user_id IN ({ph})
                     """,
@@ -218,25 +232,16 @@ def get_user_token_quota_status(
                 has_log_tbl = ai_conn.execute(
                     "SELECT 1 FROM sqlite_master WHERE type='table' AND name='ai_token_usage_logs'"
                 ).fetchone()
-                logged_ops_count = 0
                 if has_log_tbl:
                     row_l = ai_conn.execute(
                         f"""
-                        SELECT COALESCE(SUM(total_tokens), 0) AS tok, COUNT(*) AS cnt
+                        SELECT COALESCE(SUM(total_tokens), 0) AS tok
                         FROM ai_token_usage_logs
                         WHERE user_id IN ({ph}) AND operation != 'generate'
                         """,
                         tuple(lookup_keys),
                     ).fetchone()
                     llm_tokens += int((row_l["tok"] if row_l else 0) or 0)
-                    logged_ops_count = int((row_l["cnt"] if row_l else 0) or 0)
-
-                if logged_ops_count == 0:
-                    row_c = ai_conn.execute(
-                        f"SELECT COALESCE(SUM(MAX(40, LENGTH(COALESCE(content, '')) / 4)), 0) AS tok FROM copilot_messages WHERE user_id IN ({ph})",
-                        tuple(lookup_keys),
-                    ).fetchone()
-                    llm_tokens += int((row_c["tok"] if row_c else 0) or 0)
         except Exception:
             pass
         finally:

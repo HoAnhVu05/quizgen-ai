@@ -171,11 +171,31 @@ const AppContent: React.FC = () => {
   const fetchSubscription = useCallback(async (userId?: string) => {
     const uid = userId || currentUser?.id;
     if (!uid) return;
+    const emailParam = encodeURIComponent(currentUser?.email || '');
     try {
-      const res = await apiClient.fetch(`${API_BASE}/payment/subscription/my?user_id=${uid}`);
-      if (res.ok) {
-        const data = await res.json();
-        setSubscriptionInfo(data);
+      const [subResult, quotaResult] = await Promise.allSettled([
+        apiClient.fetch(`${API_BASE}/payment/subscription/my?user_id=${encodeURIComponent(uid)}`),
+        apiClient.fetch(`${API_BASE}/ai/token-quota?user_id=${encodeURIComponent(uid)}&email=${emailParam}`),
+      ]);
+      let nextSub: UserSubscriptionInfo | null = null;
+      if (subResult.status === 'fulfilled' && subResult.value.ok) {
+        nextSub = await subResult.value.json();
+      }
+      let tokenQuotaData: UserSubscriptionInfo['token_quota'] | undefined;
+      if (quotaResult.status === 'fulfilled' && quotaResult.value.ok) {
+        const qJson = await quotaResult.value.json();
+        tokenQuotaData = {
+          effectiveUsed: Number(qJson.effectiveUsed || 0),
+          effectiveLimit: Number(qJson.effectiveLimit || 0),
+          remainingTokens: Number(qJson.remainingTokens || 0),
+          usagePercent: Number(qJson.usagePercent || 0),
+          isOverQuota: Boolean(qJson.isOverQuota),
+        };
+      }
+      if (nextSub) {
+        setSubscriptionInfo({ ...nextSub, token_quota: tokenQuotaData });
+      } else if (tokenQuotaData) {
+        setSubscriptionInfo((prev) => (prev ? { ...prev, token_quota: tokenQuotaData } : prev));
       }
     } catch (err) {
       console.error('Lỗi tải thông tin gói cước:', err);
@@ -183,9 +203,18 @@ const AppContent: React.FC = () => {
   }, [currentUser?.id]);
 
   useEffect(() => {
-    if (currentUser?.id) {
-      fetchSubscription(currentUser.id);
-    }
+    if (!currentUser?.id) return;
+    const refreshOnEvent = () => {
+      if (document.visibilityState !== 'hidden') {
+        void fetchSubscription(currentUser.id);
+      }
+    };
+    window.addEventListener('focus', refreshOnEvent);
+    window.addEventListener('quizgen:token-quota-exceeded', refreshOnEvent);
+    return () => {
+      window.removeEventListener('focus', refreshOnEvent);
+      window.removeEventListener('quizgen:token-quota-exceeded', refreshOnEvent);
+    };
   }, [currentUser?.id, fetchSubscription]);
 
   // Đồng bộ Avatar toàn hệ thống từ backend (chỉ chạy sau khi đã đăng nhập, tránh nghẽn ở màn hình Login)
@@ -254,7 +283,10 @@ const AppContent: React.FC = () => {
       sessionStorage.setItem('quizgen_active_screen', currentScreen);
       localStorage.setItem('quizgen_active_screen', currentScreen);
     } catch {}
-  }, [currentScreen]);
+    if (currentUser?.id) {
+      void fetchSubscription(currentUser.id);
+    }
+  }, [currentScreen, currentUser?.id, fetchSubscription]);
 
   useEffect(() => {
     try {

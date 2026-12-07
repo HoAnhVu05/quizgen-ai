@@ -23,6 +23,26 @@ export const AdminRevenueBreakdown: React.FC<AdminRevenueBreakdownProps> = ({
   const cancelledOrders = data.totalCancelledOrders || 0;
   const totalAll = completedOrders + expiredOrders + pendingOrders + cancelledOrders;
   const successRate = totalAll > 0 ? Math.round((completedOrders / totalAll) * 100) : 0;
+  const cancelReasons = Array.from(
+    new Set(
+      orders
+        .filter((o) => o.status === 'CANCELLED' && o.cancel_reason)
+        .map((o) => String(o.cancel_reason).trim())
+        .filter(Boolean)
+    )
+  );
+  const cancelSummaryText =
+    cancelledOrders <= 0
+      ? 'Không có đơn bị từ chối'
+      : cancelReasons.length > 0
+      ? `Đã hủy ${cancelledOrders} đơn (${cancelReasons[0]})`
+      : `Đã hủy ${cancelledOrders} đơn hàng`;
+  const cancelSummaryTooltip =
+    cancelledOrders <= 0
+      ? 'Không có đơn bị từ chối'
+      : cancelReasons.length > 0
+      ? `Lý do: ${cancelReasons.slice(0, 3).join('; ')}`
+      : `Đã hủy ${cancelledOrders} đơn hàng`;
 
   return (
     <div className="space-y-4">
@@ -101,8 +121,8 @@ export const AdminRevenueBreakdown: React.FC<AdminRevenueBreakdownProps> = ({
             <span className="text-amber-600">{expiredOrders}</span>
             <span className="text-xs font-normal text-slate-400">hết hạn</span>
           </div>
-          <p className="text-[11px] text-slate-400">
-            {cancelledOrders > 0 ? `Đã từ chối ${cancelledOrders} đơn do sai lệch thông tin` : 'Không có đơn bị từ chối'}
+          <p className="text-[11px] text-slate-400 truncate" title={cancelSummaryTooltip}>
+            {cancelSummaryText}
           </p>
         </div>
       </div>

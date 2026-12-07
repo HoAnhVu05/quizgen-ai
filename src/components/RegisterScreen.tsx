@@ -22,6 +22,7 @@ import {
   Plus,
 } from 'lucide-react';
 import { UserProfile, UserRole } from '../types';
+import { apiClient } from '../services/apiClient';
 import { useTheme } from '../context/ThemeContext';
 import { ThemeLogoBadge } from './ThemeStickers';
 import {
@@ -391,8 +392,9 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
         newUser.id = data.id;
       }
       if (data.access_token) {
-        localStorage.setItem('quizgen_token', data.access_token);
-        localStorage.setItem('quizgen_auth_token', data.access_token);
+        apiClient.setTokens(data.access_token, data.refresh_token || null);
+      } else {
+        apiClient.clearAuth();
       }
 
       // 2. Đồng bộ metadata tài khoản đã đăng ký (không lưu mật khẩu thô)

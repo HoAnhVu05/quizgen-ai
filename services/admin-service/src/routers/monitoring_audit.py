@@ -6,7 +6,7 @@ import sqlite3
 import httpx
 from datetime import datetime, timedelta
 from typing import Optional, List, Dict, Any
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
 from sqlalchemy import select, desc, or_
 
@@ -46,14 +46,22 @@ async def monitor_services():
     async with httpx.AsyncClient(timeout=2.0) as client:
         for svc in SERVICES_CONFIG:
             if svc["port"] == 8006:
+                start_self = time.perf_counter()
+                self_ok = True
+                try:
+                    with get_auth_connection() as a_conn:
+                        a_conn.execute("SELECT 1").fetchone()
+                except Exception:
+                    self_ok = False
+                self_ms = round((time.perf_counter() - start_self) * 1000, 1)
                 results.append({
                     "name": svc["name"],
                     "port": svc["port"],
                     "role": svc["role"],
                     "technology": svc["technology"],
-                    "status": "healthy",
-                    "latencyMs": 0.5,
-                    "details": "Đang phản hồi trực tiếp (HTTP 200)"
+                    "status": "healthy" if self_ok else "degraded",
+                    "latencyMs": self_ms,
+                    "details": f"Phản hồi nội bộ & kiểm tra DB ({self_ms}ms)"
                 })
                 continue
             start_t = time.perf_counter()
@@ -240,13 +248,19 @@ def export_audit_logs(
     }
 
 @router.post("/audit/logs", status_code=status.HTTP_201_CREATED)
-def record_audit_log(req: CreateAuditLogRequest, db: Session = Depends(get_db)):
+def record_audit_log(req: CreateAuditLogRequest, request: Request, db: Session = Depends(get_db)):
+    x_forwarded = request.headers.get("x-forwarded-for") or request.headers.get("x-real-ip")
+    client_ip = (
+        x_forwarded.split(",")[0].strip()
+        if x_forwarded
+        else (request.client.host if request.client and request.client.host else "unknown")
+    )
     entry = AdminAuditLogDB(
         actor_email=req.actor_email or "quizgen.ai.team@gmail.com",
         action=req.action,
         detail=req.detail,
         severity=req.severity or "info",
-        ip_address="127.0.0.1 (Client)"
+        ip_address=client_ip,
     )
     db.add(entry)
     db.commit()
@@ -280,21 +294,33 @@ def get_exam_compliance():
     bloom_counts = {"Nhận biết": 0, "Thông hiểu": 0, "Vận dụng": 0, "Phân tích": 0}
     total_q = 0
 
-    # Lấy thông tin họ tên giảng viên từ auth.db
+    # Lấy thông tin họ tên & khoa của giảng viên từ auth.db
     user_map = {}
+    user_dept_map = {}
     try:
         a_conn = get_auth_connection()
         if a_conn:
             with a_conn:
-                for ur in a_conn.execute("SELECT id, full_name, email FROM users").fetchall():
+                for ur in a_conn.execute("SELECT id, full_name, email, department FROM users").fetchall():
                     user_map[ur["id"]] = ur["full_name"] or ur["email"]
+                    if ur["department"]:
+                        user_dept_map[ur["id"]] = ur["department"]
     except Exception as e:
         print(f"[ADMIN EXAMS] Warning user_map: {e}")
 
+    latest_exam_year_dt = None
     try:
         e_conn = get_exam_connection()
         if e_conn:
             with e_conn:
+                variant_counts_map: Dict[str, int] = {}
+                for vr in e_conn.execute("SELECT exam_id, COUNT(*) AS cnt FROM exam_variants GROUP BY exam_id").fetchall():
+                    variant_counts_map[vr["exam_id"]] = int(vr["cnt"] or 0)
+
+                question_bloom_map: Dict[str, str] = {}
+                for qbm in e_conn.execute("SELECT id, bloom_level FROM questions").fetchall():
+                    question_bloom_map[qbm["id"]] = str(qbm["bloom_level"] or "")
+
                 # 1. Danh sách đề thi thực tế đầy đủ từ exam.db (tối đa 100 đề mới nhất)
                 e_rows = e_conn.execute("""
                     SELECT id, user_id, title, subject, faculty, university, duration_minutes, exam_codes, selected_question_ids, format, created_at 
@@ -317,25 +343,41 @@ def get_exam_compliance():
                         except Exception:
                             q_ids = []
 
-                    lecturer_name = user_map.get(r["user_id"], f"Giảng viên ({r['user_id']})")
-                    variants_count = len(exam_codes_list) if exam_codes_list else 4
+                    if latest_exam_year_dt is None and r["created_at"]:
+                        try:
+                            latest_exam_year_dt = datetime.fromisoformat(str(r["created_at"]).replace("Z", "+00:00")).replace(tzinfo=None)
+                        except Exception:
+                            pass
+
+                    lecturer_name = user_map.get(r["user_id"], f"Giảng viên ({r['user_id']})" if r["user_id"] else "Chưa xác định")
+                    variants_count = variant_counts_map.get(r["id"], len(exam_codes_list))
                     export_fmt = (r["format"] or "docx").lower()
+
+                    valid_q_bloom = sum(
+                        1 for qid in q_ids if question_bloom_map.get(qid) in bloom_counts
+                    )
+                    if len(q_ids) == 0:
+                        exam_status = "draft"
+                    elif valid_q_bloom == len(q_ids) and variants_count > 0:
+                        exam_status = "compliant"
+                    else:
+                        exam_status = "review_needed"
 
                     exams_list.append({
                         "examId": r["id"],
                         "title": r["title"] or "ĐỀ KIỂM TRA HỌC PHẦN",
                         "courseName": r["subject"] or r["title"],
-                        "faculty": r["faculty"] or "Khoa Công nghệ Thông tin",
-                        "university": r["university"] or "Trường Đại học Giao thông Vận tải TP.HCM (UTH)",
+                        "faculty": r["faculty"] or user_dept_map.get(r["user_id"]) or "Chưa phân khoa",
+                        "university": r["university"] or "",
                         "userId": r["user_id"],
                         "lecturer": lecturer_name,
-                        "durationMinutes": r["duration_minutes"] or 60,
+                        "durationMinutes": r["duration_minutes"] or 0,
                         "questionCount": len(q_ids),
                         "variantsCount": variants_count,
                         "examCodes": exam_codes_list,
                         "format": export_fmt,
-                        "approvedBy": "Hội đồng Khảo thí UTH",
-                        "status": "compliant",
+                        "approvedBy": lecturer_name,
+                        "status": exam_status,
                         "createdAt": r["created_at"]
                     })
 
@@ -365,9 +407,15 @@ def get_exam_compliance():
     valid_bloom_total = sum(bloom_counts.values())
     real_compliance = round((valid_bloom_total / total_q) * 100, 1) if total_q > 0 else 0.0
 
+    ref_dt = latest_exam_year_dt or datetime.utcnow()
+    ay_start = ref_dt.year if ref_dt.month >= 8 else (ref_dt.year - 1)
+    academic_year = f"{ay_start} - {ay_start + 1}"
+    institutions = [ex["university"] for ex in exams_list if ex.get("university")]
+    primary_institution = institutions[0] if institutions else "Hệ thống Quản trị QuizGen AI"
+
     return {
-        "institution": "Trường Đại học Giao thông Vận tải TP.HCM (UTH)",
-        "academicYear": "2025 - 2026",
+        "institution": primary_institution,
+        "academicYear": academic_year,
         "complianceScore": f"{real_compliance}%",
         "totalExamsAudited": len(exams_list),
         "totalQuestionsAudited": total_q,
