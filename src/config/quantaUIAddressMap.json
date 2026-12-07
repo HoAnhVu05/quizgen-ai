@@ -1143,6 +1143,28 @@
       "selector": "[data-testid=\"pricing-select-enterprise-btn\"]",
       "file": "src/components/PricingPlansModal.tsx"
     },
+    "pricing-voucher-code-input": {
+      "zone": "pricing.modal",
+      "label": "Ô nhập mã giảm giá hoặc voucher nâng cấp gói cước",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"pricing-voucher-code-input\"]",
+      "file": "src/components/PricingPlansModal.tsx"
+    },
+    "pricing-voucher-apply-btn": {
+      "zone": "pricing.modal",
+      "label": "Nút áp dụng mã giảm giá trước khi thanh toán gói cước",
+      "type": "button",
+      "selector": "[data-testid=\"pricing-voucher-apply-btn\"]",
+      "file": "src/components/PricingPlansModal.tsx"
+    },
+    "pricing-voucher-clear-btn": {
+      "zone": "pricing.modal",
+      "label": "Nút bỏ chọn mã giảm giá đang áp dụng trên Bảng giá",
+      "type": "button",
+      "selector": "[data-testid=\"pricing-voucher-clear-btn\"]",
+      "file": "src/components/PricingPlansModal.tsx"
+    },
     "payment-qr-modal": {
       "zone": "payment_qr.modal",
       "label": "Khung Modal Mã QR thanh toán VietQR",

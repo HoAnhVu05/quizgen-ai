@@ -35,12 +35,14 @@ export const PaymentQRModal: React.FC<PaymentQRModalProps> = ({
 }) => {
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [timeLeft, setTimeLeft] = useState<number>(order?.countdown_seconds || 900);
-  const [isSuccess, setIsSuccess] = useState<boolean>(false);
+  const [isSuccess, setIsSuccess] = useState<boolean>(
+    Boolean(order && (order.status === 'COMPLETED' || order.instant_activated))
+  );
   const [isConfirmingManual, setIsConfirmingManual] = useState<boolean>(false);
 
   // Tự động làm mới trạng thái mỗi khi mở một đơn hàng / gói cước mới
   useEffect(() => {
-    setIsSuccess(false);
+    setIsSuccess(Boolean(order && (order.status === 'COMPLETED' || order.instant_activated)));
     setIsConfirmingManual(false);
     setCopiedField(null);
     if (order) {
@@ -243,13 +245,32 @@ export const PaymentQRModal: React.FC<PaymentQRModalProps> = ({
                   <span className="text-slate-500">Mã đơn hàng:</span>
                   <span className="font-mono font-bold text-slate-900">#{order.order_code}</span>
                 </div>
+                {order.voucher_code && (
+                  <div className="flex items-center justify-between pb-1.5 border-b border-slate-100">
+                    <span className="text-slate-500">Mã giảm giá:</span>
+                    <span className="font-mono font-bold text-[#008689]">
+                      {order.voucher_code} (-{order.discount_percent || 0}%)
+                    </span>
+                  </div>
+                )}
                 <div className="flex items-center justify-between pb-1.5 border-b border-slate-100">
                   <span className="text-slate-500">Số tiền:</span>
-                  <span className="font-extrabold text-emerald-600">{order.amount_vnd.toLocaleString('vi-VN')} VNĐ</span>
+                  <div className="text-right">
+                    {order.voucher_code && order.original_amount_vnd !== undefined && order.original_amount_vnd > order.amount_vnd && (
+                      <span className="text-[11px] text-slate-400 line-through mr-1.5">
+                        {order.original_amount_vnd.toLocaleString('vi-VN')}đ
+                      </span>
+                    )}
+                    <span className="font-extrabold text-emerald-600">{order.amount_vnd.toLocaleString('vi-VN')} VNĐ</span>
+                  </div>
                 </div>
                 <div className="flex items-center justify-between pb-1.5 border-b border-slate-100">
                   <span className="text-slate-500">Hình thức:</span>
-                  <span className="font-semibold text-slate-800">VietQR Napas 24/7 (TPBank)</span>
+                  <span className="font-semibold text-slate-800">
+                    {order.amount_vnd === 0 && order.voucher_code
+                      ? `Mã ưu đãi ${order.voucher_code} (Miễn phí 100%)`
+                      : 'VietQR Napas 24/7 (TPBank)'}
+                  </span>
                 </div>
                 <div className="flex items-center gap-1.5 pt-1 text-[11px] text-emerald-700 bg-emerald-50 p-2 rounded-xl border border-emerald-200">
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
@@ -378,10 +399,19 @@ export const PaymentQRModal: React.FC<PaymentQRModalProps> = ({
                   {/* Amount */}
                   <div className="flex items-center justify-between p-2 rounded-xl bg-slate-50 border border-slate-200/70">
                     <div>
-                      <span className="text-[10px] text-slate-400 uppercase font-bold block">Số tiền chính xác:</span>
-                      <span className="font-black text-[#da1c2d] text-sm">
-                        {order.amount_vnd.toLocaleString('vi-VN')} VNĐ
+                      <span className="text-[10px] text-slate-400 uppercase font-bold block">
+                        Số tiền chính xác{order.voucher_code ? ` (Mã ${order.voucher_code} -${order.discount_percent || 0}%)` : ''}:
                       </span>
+                      <div className="flex items-baseline gap-1.5">
+                        {order.voucher_code && order.original_amount_vnd !== undefined && order.original_amount_vnd > order.amount_vnd && (
+                          <span className="text-[11px] text-slate-400 line-through">
+                            {order.original_amount_vnd.toLocaleString('vi-VN')}đ
+                          </span>
+                        )}
+                        <span className="font-black text-[#da1c2d] text-sm">
+                          {order.amount_vnd.toLocaleString('vi-VN')} VNĐ
+                        </span>
+                      </div>
                     </div>
                     <button
                       type="button"

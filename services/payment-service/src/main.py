@@ -5,7 +5,7 @@ import uuid
 import random
 import sqlite3
 import json
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional, List, Dict, Any
 from fastapi import FastAPI, HTTPException, Query, Request, status, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
@@ -165,6 +165,26 @@ def init_db():
         cursor.execute("ALTER TABLE orders ADD COLUMN payos_order_code INTEGER")
     if "cancel_reason" not in existing_order_cols:
         cursor.execute("ALTER TABLE orders ADD COLUMN cancel_reason TEXT")
+    if "voucher_code" not in existing_order_cols:
+        cursor.execute("ALTER TABLE orders ADD COLUMN voucher_code TEXT")
+    if "discount_percent" not in existing_order_cols:
+        cursor.execute("ALTER TABLE orders ADD COLUMN discount_percent INTEGER DEFAULT 0")
+    if "original_amount_vnd" not in existing_order_cols:
+        cursor.execute("ALTER TABLE orders ADD COLUMN original_amount_vnd INTEGER")
+
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS vouchers (
+        id TEXT PRIMARY KEY,
+        code TEXT UNIQUE NOT NULL,
+        discount_percent INTEGER NOT NULL,
+        max_uses INTEGER DEFAULT 50,
+        used_count INTEGER DEFAULT 0,
+        expires_at TEXT,
+        is_active INTEGER DEFAULT 1,
+        description TEXT,
+        created_at TEXT
+    );
+    """)
 
     # 4. Bảng hạn mức sử dụng người dùng
     cursor.execute("""
@@ -300,6 +320,12 @@ class OrderCreateRequest(BaseModel):
     user_email: str
     user_name: str
     payment_method: Optional[str] = "VIETQR"
+    voucher_code: Optional[str] = None
+
+
+class VoucherValidateRequest(BaseModel):
+    code: str
+    plan_id: Optional[str] = None
 
 class RejectOrderRequest(BaseModel):
     reason: Optional[str] = "Admin từ chối / Hủy đơn hàng"
@@ -842,34 +868,149 @@ def get_my_subscription(user_id: str = Query(...)):
         }
     }
 
+def _validate_and_compute_voucher(conn, raw_code: str, base_amount: int) -> Dict[str, Any]:
+    clean_code = (raw_code or "").strip().upper()
+    if not clean_code:
+        raise HTTPException(status_code=400, detail="Vui lòng nhập mã giảm giá.")
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM vouchers WHERE UPPER(code) = ?", (clean_code,))
+    v_row = cursor.fetchone()
+    if not v_row:
+        raise HTTPException(status_code=404, detail=f"Mã giảm giá '{clean_code}' không tồn tại hoặc chưa được Admin phát hành.")
+    v = dict(v_row)
+    if int(v.get("is_active") if v.get("is_active") is not None else 1) != 1:
+        raise HTTPException(status_code=400, detail=f"Mã giảm giá '{clean_code}' đã ngừng áp dụng.")
+    exp_raw = str(v.get("expires_at") or "").strip()
+    if exp_raw:
+        exp_dt = _parse_dt_naive(exp_raw)
+        if exp_dt is not None:
+            if len(exp_raw) == 10:
+                exp_dt = exp_dt.replace(hour=23, minute=59, second=59)
+            now_utc_naive = datetime.now(timezone.utc).replace(tzinfo=None)
+            if now_utc_naive > exp_dt:
+                raise HTTPException(status_code=400, detail=f"Mã giảm giá '{clean_code}' đã hết hạn sử dụng.")
+    max_uses = int(v.get("max_uses") or 0)
+    used_count = int(v.get("used_count") or 0)
+    if max_uses > 0 and used_count >= max_uses:
+        raise HTTPException(status_code=400, detail=f"Mã giảm giá '{clean_code}' đã hết lượt sử dụng ({used_count}/{max_uses}).")
+
+    pct = max(0, min(100, int(v.get("discount_percent") or 0)))
+    discount_amt = (int(base_amount) * pct) // 100
+    final_amt = max(0, int(base_amount) - discount_amt)
+    return {
+        "code": v.get("code") or clean_code,
+        "discount_percent": pct,
+        "description": v.get("description") or "",
+        "remaining_uses": max(0, max_uses - used_count) if max_uses > 0 else 999999,
+        "original_amount_vnd": int(base_amount),
+        "discount_amount_vnd": discount_amt,
+        "final_amount_vnd": final_amt,
+    }
+
+
+@app.post("/vouchers/validate")
+def validate_voucher_endpoint(payload: VoucherValidateRequest):
+    """Kiểm tra mã giảm giá (voucher) do Admin phát hành và tính trước số tiền sau giảm."""
+    conn = get_db_connection()
+    try:
+        base_amount = 0
+        if payload.plan_id:
+            cursor = conn.cursor()
+            cursor.execute("SELECT price_vnd FROM plans WHERE id = ? AND is_active = TRUE", (payload.plan_id,))
+            p_row = cursor.fetchone()
+            if p_row:
+                base_amount = int(p_row["price_vnd"] or 0)
+        info = _validate_and_compute_voucher(conn, payload.code, base_amount)
+        return {"status": "success", "valid": True, **info}
+    finally:
+        conn.close()
+
+
 @app.post("/orders/create")
 def create_order(payload: OrderCreateRequest):
-    """Khởi tạo đơn hàng nâng cấp và sinh mã VietQR PRO qua PayOS (MB Bank 06020501360812)."""
+    """Khởi tạo đơn hàng nâng cấp (hỗ trợ mã giảm giá Admin) và sinh mã VietQR PRO qua PayOS."""
     conn = get_db_connection()
     cursor = conn.cursor()
-    
+
     cursor.execute("SELECT * FROM plans WHERE id = ? AND is_active = TRUE", (payload.plan_id,))
     plan = cursor.fetchone()
     if not plan:
         conn.close()
         raise HTTPException(status_code=404, detail="Gói cước không tồn tại hoặc đã ngừng cung cấp.")
-    
+
+    original_amount = int(plan["price_vnd"] or 0)
+    amount = original_amount
+    applied_voucher: Optional[str] = None
+    discount_percent = 0
+
+    if payload.voucher_code and payload.voucher_code.strip():
+        try:
+            v_info = _validate_and_compute_voucher(conn, payload.voucher_code, original_amount)
+        except Exception:
+            conn.close()
+            raise
+        amount = int(v_info["final_amount_vnd"])
+        applied_voucher = str(v_info["code"])
+        discount_percent = int(v_info["discount_percent"])
+
     order_id = f"ord_{uuid.uuid4().hex[:12]}"
-    
+
     # Sinh mã đơn hàng số nguyên ngẫu nhiên cho PayOS (6 chữ số cuối timestamp + 2 số ngẫu nhiên)
     unique_seed = int(time.time() * 10) % 900000000 + 100000000
     payos_order_code = unique_seed
     order_code = f"QZ{str(unique_seed)[-6:]}"
     transfer_content = f"QUIZGEN {order_code}"
-    
-    amount = plan["price_vnd"]
-    expires_at = (datetime.now() + timedelta(minutes=15)).strftime("%Y-%m-%d %H:%M:%S")
-    
+
+    expires_at = (datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(minutes=15)).strftime("%Y-%m-%d %H:%M:%S")
+
     bank_name = BANK_NAME
     bank_account = BANK_ACCOUNT_NO
     bank_account_name = BANK_ACCOUNT_NAME
+
+    if amount <= 0:
+        qr_url = ""
+        cursor.execute("""
+        INSERT INTO orders (
+            id, order_code, user_id, user_email, user_name, plan_id, plan_code, plan_name,
+            amount_vnd, original_amount_vnd, discount_percent, voucher_code,
+            payment_method, status, qr_url, transfer_content,
+            bank_name, bank_account, bank_account_name, expires_at, payos_order_code
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            order_id, order_code, payload.user_id, payload.user_email, payload.user_name,
+            plan["id"], plan["code"], plan["name"], 0, original_amount, discount_percent, applied_voucher,
+            payload.payment_method, qr_url, transfer_content, bank_name, bank_account, bank_account_name, expires_at, payos_order_code
+        ))
+        conn.commit()
+        cursor.execute("SELECT * FROM orders WHERE id = ?", (order_id,))
+        saved_order = dict(cursor.fetchone())
+        conn.close()
+        _activate_subscription(saved_order, bank_ref=f"VOUCHER_{applied_voucher}_100PCT")
+        return {
+            "order_id": order_id,
+            "order_code": order_code,
+            "plan_id": plan["id"],
+            "plan_name": plan["name"],
+            "plan_code": plan["code"],
+            "amount_vnd": 0,
+            "original_amount_vnd": original_amount,
+            "discount_percent": discount_percent,
+            "voucher_code": applied_voucher,
+            "status": "COMPLETED",
+            "instant_activated": True,
+            "transfer_content": transfer_content,
+            "bank_info": {
+                "bank_name": bank_name,
+                "account_no": bank_account,
+                "account_name": bank_account_name
+            },
+            "qr_url": qr_url,
+            "countdown_seconds": 900,
+            "expires_at": expires_at
+        }
+
     qr_url = f"https://img.vietqr.io/image/{BANK_ID}-{BANK_ACCOUNT_NO}-compact2.png?amount={amount}&addInfo=QUIZGEN%20{order_code}&accountName={BANK_ACCOUNT_NAME.replace(' ', '%20')}"
-    
+
     # Tích hợp PayOS VietQR PRO
     if payos_client:
         try:
@@ -891,21 +1032,22 @@ def create_order(payload: OrderCreateRequest):
                 print(f"[PAYOS] Đã sinh mã VietQR PRO PayOS #{payos_order_code} cho {bank_account_name} ({bank_account})")
         except Exception as err:
             print(f"[PAYOS WARNING] Lỗi tạo link PayOS: {err}. Chuyển sang VietQR chuẩn.")
-    
+
     cursor.execute("""
     INSERT INTO orders (
         id, order_code, user_id, user_email, user_name, plan_id, plan_code, plan_name,
-        amount_vnd, payment_method, status, qr_url, transfer_content,
+        amount_vnd, original_amount_vnd, discount_percent, voucher_code,
+        payment_method, status, qr_url, transfer_content,
         bank_name, bank_account, bank_account_name, expires_at, payos_order_code
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?, ?, ?, ?, ?, ?)
     """, (
         order_id, order_code, payload.user_id, payload.user_email, payload.user_name,
-        plan["id"], plan["code"], plan["name"], amount, payload.payment_method,
-        qr_url, transfer_content, bank_name, bank_account, bank_account_name, expires_at, payos_order_code
+        plan["id"], plan["code"], plan["name"], amount, original_amount, discount_percent, applied_voucher,
+        payload.payment_method, qr_url, transfer_content, bank_name, bank_account, bank_account_name, expires_at, payos_order_code
     ))
     conn.commit()
     conn.close()
-    
+
     return {
         "order_id": order_id,
         "order_code": order_code,
@@ -913,6 +1055,11 @@ def create_order(payload: OrderCreateRequest):
         "plan_name": plan["name"],
         "plan_code": plan["code"],
         "amount_vnd": amount,
+        "original_amount_vnd": original_amount,
+        "discount_percent": discount_percent,
+        "voucher_code": applied_voucher,
+        "status": "PENDING",
+        "instant_activated": False,
         "transfer_content": transfer_content,
         "bank_info": {
             "bank_name": bank_name,
@@ -1040,12 +1187,20 @@ def _activate_subscription(order: dict, bank_ref: str = "QR_AUTO_PAY"):
     conn = get_db_connection()
     cursor = conn.cursor()
     
-    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    now_str = datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
     cursor.execute("""
     UPDATE orders 
     SET status = 'COMPLETED', paid_at = ?, bank_reference = ?
-    WHERE id = ?
+    WHERE id = ? AND status != 'COMPLETED'
     """, (now_str, bank_ref, order["id"]))
+    was_newly_completed = (cursor.rowcount or 0) > 0
+    v_code = str(order.get("voucher_code") or "").strip().upper()
+    if was_newly_completed and v_code:
+        cursor.execute("""
+        UPDATE vouchers
+        SET used_count = COALESCE(used_count, 0) + 1
+        WHERE UPPER(code) = ?
+        """, (v_code,))
     
     # Lấy thông tin plan để tính ngày hết hạn
     cursor.execute("SELECT * FROM plans WHERE id = ?", (order["plan_id"],))

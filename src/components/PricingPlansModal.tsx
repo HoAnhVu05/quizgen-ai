@@ -19,7 +19,8 @@ import {
   Download,
   BookOpen,
   Headphones,
-  Building2
+  Building2,
+  Ticket
 } from 'lucide-react';
 import { SubscriptionPlan, UserSubscriptionInfo, OrderData, UserProfile } from '../types';
 import { apiClient, API_BASE } from '../services/apiClient';
@@ -50,9 +51,19 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
   const [isCreatingOrder, setIsCreatingOrder] = useState<boolean>(false);
   const [selectedPlanCode, setSelectedPlanCode] = useState<string>('PRO_YEAR');
   const [liveTokenQuota, setLiveTokenQuota] = useState<UserSubscriptionInfo['token_quota'] | null>(null);
+  const [voucherInput, setVoucherInput] = useState<string>('');
+  const [appliedVoucher, setAppliedVoucher] = useState<{
+    code: string;
+    discount_percent: number;
+    description?: string;
+    remaining_uses?: number;
+  } | null>(null);
+  const [voucherError, setVoucherError] = useState<string | null>(null);
+  const [isValidatingVoucher, setIsValidatingVoucher] = useState<boolean>(false);
 
   useEffect(() => {
     if (isOpen) {
+      setVoucherError(null);
       void loadPlans();
     }
   }, [isOpen]);
@@ -103,6 +114,56 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
   const currentLevel = PLAN_TIER_LEVEL[currentPlanCode] ?? 0;
   const isUserPro = currentPlanCode === 'PRO_MONTH' || currentPlanCode === 'PRO_YEAR' || currentPlanCode === 'ENTERPRISE';
 
+  const handleApplyVoucher = async () => {
+    const cleanCode = voucherInput.trim().toUpperCase();
+    setVoucherError(null);
+    if (!cleanCode) {
+      setVoucherError('Vui lòng nhập mã giảm giá trước khi áp dụng.');
+      return;
+    }
+    setIsValidatingVoucher(true);
+    try {
+      const targetPlan = plans.find((pl) => pl.code === selectedPlanCode) || plans.find((pl) => pl.price_vnd > 0);
+      const res = await apiClient.fetch(`${API_BASE}/payment/vouchers/validate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          code: cleanCode,
+          plan_id: targetPlan?.id,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setAppliedVoucher(null);
+        setVoucherError(data.detail || 'Mã giảm giá không hợp lệ hoặc đã hết hạn.');
+        return;
+      }
+      setVoucherInput(data.code || cleanCode);
+      setAppliedVoucher({
+        code: data.code || cleanCode,
+        discount_percent: Number(data.discount_percent || 0),
+        description: data.description || '',
+        remaining_uses: Number(data.remaining_uses ?? 0),
+      });
+      onShowToast(
+        'success',
+        'Áp dụng mã giảm giá thành công',
+        `Mã ${data.code || cleanCode} giảm ${data.discount_percent || 0}% đã được áp dụng cho các gói nâng cấp.`
+      );
+    } catch (err: any) {
+      setAppliedVoucher(null);
+      setVoucherError(err?.message || 'Không thể kiểm tra mã giảm giá.');
+    } finally {
+      setIsValidatingVoucher(false);
+    }
+  };
+
+  const handleClearVoucher = () => {
+    setVoucherInput('');
+    setAppliedVoucher(null);
+    setVoucherError(null);
+  };
+
   const handleBuyPlan = async (plan: SubscriptionPlan) => {
     if (!currentUser) {
       onShowToast('error', 'Chưa đăng nhập', 'Vui lòng đăng nhập để nâng cấp gói cước.');
@@ -120,8 +181,11 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
       return;
     }
 
+    setSelectedPlanCode(plan.code);
     setIsCreatingOrder(true);
+    setVoucherError(null);
     try {
+      const pendingVoucherCode = (appliedVoucher?.code || voucherInput.trim().toUpperCase()) || undefined;
       const res = await apiClient.fetch(`${API_BASE}/payment/orders/create`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -130,16 +194,29 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
           user_id: currentUser.id,
           user_email: currentUser.email,
           user_name: currentUser.fullName,
-          payment_method: 'VIETQR'
+          payment_method: 'VIETQR',
+          voucher_code: pendingVoucherCode,
         })
       });
 
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
+        if (pendingVoucherCode) {
+          setVoucherError(err.detail || 'Mã giảm giá không hợp lệ.');
+        }
         throw new Error(err.detail || 'Không thể tạo đơn hàng thanh toán.');
       }
 
       const orderData: OrderData = await res.json();
+      if (orderData.status === 'COMPLETED' || orderData.instant_activated) {
+        onShowToast(
+          'success',
+          'Kích hoạt gói thành công!',
+          `Đã nâng cấp ${orderData.plan_name} với mã ${orderData.voucher_code || pendingVoucherCode}.`
+        );
+      }
+      setAppliedVoucher(null);
+      setVoucherInput('');
       onClose();
       onSelectOrder(orderData);
     } catch (err: any) {
@@ -287,6 +364,82 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
             </div>
           )}
 
+          {/* Promo / Voucher Code Input Bar */}
+          <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/90 shadow-2xs space-y-2.5">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-teal-50 border border-teal-200 text-[#008689] flex items-center justify-center shrink-0">
+                  <Ticket className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="text-xs font-extrabold text-slate-900">
+                    Mã giảm giá / Voucher từ Quản trị viên
+                  </div>
+                  <div className="text-[11px] text-slate-500">
+                    Nhập mã ưu đãi (ví dụ: UTH2026) để tự động trừ phần trăm trên mã QR thanh toán.
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full md:w-auto">
+                <input
+                  type="text"
+                  data-testid="pricing-voucher-code-input"
+                  value={voucherInput}
+                  onChange={(e) => {
+                    setVoucherInput(e.target.value.toUpperCase());
+                    setVoucherError(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      void handleApplyVoucher();
+                    }
+                  }}
+                  placeholder="NHẬP MÃ GIẢM GIÁ..."
+                  className="flex-1 md:w-52 px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:border-[#008689] text-xs font-mono font-bold uppercase text-slate-900 placeholder:normal-case placeholder:font-normal placeholder:text-slate-400 outline-none"
+                />
+                <button
+                  type="button"
+                  data-testid="pricing-voucher-apply-btn"
+                  onClick={() => void handleApplyVoucher()}
+                  disabled={isValidatingVoucher || isCreatingOrder}
+                  className="px-4 py-2 rounded-xl bg-[#008689] hover:bg-[#006e71] text-white text-xs font-bold shadow-2xs transition-colors disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                >
+                  {isValidatingVoucher ? 'Đang kiểm tra...' : 'Áp dụng'}
+                </button>
+                {(appliedVoucher || voucherInput.trim().length > 0) && (
+                  <button
+                    type="button"
+                    data-testid="pricing-voucher-clear-btn"
+                    onClick={handleClearVoucher}
+                    className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    Bỏ mã
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {appliedVoucher && (
+              <div className="flex flex-wrap items-center gap-2 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>
+                  Đang áp dụng mã <strong className="font-mono">{appliedVoucher.code}</strong>: giảm{' '}
+                  <strong>{appliedVoucher.discount_percent}%</strong> cho các gói trả phí
+                  {appliedVoucher.description ? ` (${appliedVoucher.description})` : ''}.
+                </span>
+              </div>
+            )}
+
+            {voucherError && (
+              <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-xs text-[#da1c2d]">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{voucherError}</span>
+              </div>
+            )}
+          </div>
+
           {/* Pricing Tier Cards Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
             {plans.map((p) => {
@@ -298,6 +451,11 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
               const isEnterprise = p.code === 'ENTERPRISE';
               const isFree = p.code === 'FREE';
               const isDisabled = isCurrent || isLowerTier || isFree || isCreatingOrder;
+              const discountPct = appliedVoucher && p.price_vnd > 0 ? appliedVoucher.discount_percent : 0;
+              const finalPrice =
+                discountPct > 0
+                  ? Math.max(0, Math.floor((p.price_vnd * (100 - discountPct)) / 100))
+                  : p.price_vnd;
 
               return (
                 <div
@@ -365,19 +523,31 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
                       </p>
 
                       {/* Pricing Tag */}
-                      <div className="mt-3 pt-3 border-t border-slate-100 flex items-baseline gap-1.5 flex-wrap">
-                        <span className={`text-2xl sm:text-3xl font-black tracking-tight ${
-                          isHeroPlan ? 'text-amber-600' : isEnterprise ? 'text-purple-600' : isProMonth ? 'text-[#008689]' : 'text-slate-900'
-                        }`}>
-                          {p.price_vnd === 0 ? '0đ' : `${p.price_vnd.toLocaleString('vi-VN')}đ`}
-                        </span>
-                        {p.duration_days > 0 ? (
-                          <span className="text-[11px] text-slate-500 font-semibold">
-                            / {p.duration_days === 365 ? (isEnterprise ? 'năm trọn gói' : 'năm (~416đ/tháng)') : 'tháng'}
-                          </span>
-                        ) : (
-                          <span className="text-[11px] text-slate-400 font-medium">/ vĩnh viễn</span>
+                      <div className="mt-3 pt-3 border-t border-slate-100 space-y-1">
+                        {discountPct > 0 && (
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs text-slate-400 line-through">
+                              {p.price_vnd.toLocaleString('vi-VN')}đ
+                            </span>
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-extrabold">
+                              -{discountPct}%
+                            </span>
+                          </div>
                         )}
+                        <div className="flex items-baseline gap-1.5 flex-wrap">
+                          <span className={`text-2xl sm:text-3xl font-black tracking-tight ${
+                            isHeroPlan ? 'text-amber-600' : isEnterprise ? 'text-purple-600' : isProMonth ? 'text-[#008689]' : 'text-slate-900'
+                          }`}>
+                            {finalPrice === 0 ? '0đ' : `${finalPrice.toLocaleString('vi-VN')}đ`}
+                          </span>
+                          {p.duration_days > 0 ? (
+                            <span className="text-[11px] text-slate-500 font-semibold">
+                              / {p.duration_days === 365 ? (isEnterprise ? 'năm trọn gói' : 'năm (~416đ/tháng)') : 'tháng'}
+                            </span>
+                          ) : (
+                            <span className="text-[11px] text-slate-400 font-medium">/ vĩnh viễn</span>
+                          )}
+                        </div>
                       </div>
                     </div>
 
@@ -439,18 +609,22 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
                       ) : isHeroPlan ? (
                         <>
                           <Crown className="w-3.5 h-3.5 text-amber-200" />
-                          <span>Nâng Cấp Năm (5.000đ)</span>
+                          <span>Nâng Cấp Năm ({finalPrice.toLocaleString('vi-VN')}đ)</span>
                           <ArrowRight className="w-3 h-3" />
                         </>
                       ) : isEnterprise ? (
                         <>
                           <Building2 className="w-3.5 h-3.5 text-purple-200" />
-                          <span>Đăng Ký Gói Bộ Môn</span>
+                          <span>
+                            {discountPct > 0
+                              ? `Đăng Ký Bộ Môn (${finalPrice.toLocaleString('vi-VN')}đ)`
+                              : 'Đăng Ký Gói Bộ Môn'}
+                          </span>
                           <ArrowRight className="w-3 h-3" />
                         </>
                       ) : (
                         <>
-                          <span>Nâng Cấp Tháng (2.000đ)</span>
+                          <span>Nâng Cấp Tháng ({finalPrice.toLocaleString('vi-VN')}đ)</span>
                           <ArrowRight className="w-3 h-3" />
                         </>
                       )}

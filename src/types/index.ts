@@ -101,6 +101,11 @@ export interface OrderData {
   plan_name: string;
   plan_code: string;
   amount_vnd: number;
+  original_amount_vnd?: number;
+  discount_percent?: number;
+  voucher_code?: string | null;
+  status?: string;
+  instant_activated?: boolean;
   transfer_content: string;
   bank_info: {
     bank_name: string;
