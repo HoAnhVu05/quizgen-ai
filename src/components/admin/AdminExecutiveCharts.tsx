@@ -84,11 +84,13 @@ export interface DashboardChartsData {
     email: string;
     fullName: string;
     department: string;
+    role?: string;
     planTier: string;
     avatarUrl?: string | null;
     documents: number;
     questions: number;
     exams: number;
+    aiJobs?: number;
     aiTokens: number;
     sessions?: number;
     score: number;
@@ -181,6 +183,7 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
   const [trendMetric, setTrendMetric] = useState<'totalActions' | 'questions' | 'aiJobs' | 'revenueVnd'>('totalActions');
   const [heatMode, setHeatMode] = useState<'week' | 'month' | 'year'>('week');
   const [bookSortBy, setBookSortBy] = useState<'usage' | 'questions' | 'pages'>('usage');
+  const [userSortBy, setUserSortBy] = useState<'score' | 'exams' | 'documents' | 'sessions'>('score');
   const [hoveredHeatText, setHoveredHeatText] = useState<string | null>(null);
   const [hoveredCellKey, setHoveredCellKey] = useState<string | null>(null);
 
@@ -972,43 +975,101 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
         </div>
 
         <div className="bg-white border border-[#E5EDF5] rounded-[22px] p-5 shadow-[0_4px_18px_rgba(25,70,100,0.04)] space-y-3">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-[#142B45] flex items-center gap-2">
-              <Trophy className="w-4 h-4 text-amber-500" />
-              <span>Top Giảng viên Hoạt động</span>
-            </h3>
-            <span className="text-[10px] text-slate-400">360°</span>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-[#142B45] flex items-center gap-2">
+                <Trophy className="w-4 h-4 text-amber-500" />
+                <span>Top Giảng viên Hoạt động</span>
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                {userSortBy === 'score'
+                  ? 'Điểm tổng hợp = 5×TL + 4×Đề + 1×Câu + 1×Phiên (không đo giờ online)'
+                  : userSortBy === 'exams'
+                  ? 'Xếp hạng theo số đề thi & câu hỏi đã tạo nhiều nhất'
+                  : userSortBy === 'documents'
+                  ? 'Xếp hạng theo số giáo trình đã nạp nhiều nhất'
+                  : 'Xếp hạng theo số phiên đăng nhập (hệ thống không đo giờ online)'}
+              </p>
+            </div>
+            <div className="flex items-center gap-0.5 bg-slate-100 p-0.5 rounded-xl shrink-0">
+              {(
+                [
+                  { id: 'score' as const, label: 'Tổng hợp', testId: 'admin-top-users-sort-score-btn' },
+                  { id: 'exams' as const, label: 'Sinh đề', testId: 'admin-top-users-sort-exams-btn' },
+                  { id: 'documents' as const, label: 'Nạp TL', testId: 'admin-top-users-sort-docs-btn' },
+                  { id: 'sessions' as const, label: 'Phiên ĐN', testId: 'admin-top-users-sort-sessions-btn' },
+                ]
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  data-testid={opt.testId}
+                  onClick={() => setUserSortBy(opt.id)}
+                  className={`px-2 py-0.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
+                    userSortBy === opt.id ? 'bg-white text-[#008689] shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
           </div>
           <div className="divide-y divide-slate-100 max-h-60 overflow-y-auto pr-1">
-            {(chartsData.topUsers || []).map((u, idx) => (
-              <div key={u.userId} className="py-2 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className={`w-5 h-5 rounded-full text-[10px] font-extrabold flex items-center justify-center shrink-0 ${
-                    idx === 0 ? 'bg-amber-100 text-amber-800' : idx === 1 ? 'bg-slate-200 text-slate-700' : 'bg-slate-100 text-slate-500'
-                  }`}>
-                    {idx + 1}
-                  </span>
-                  <UserAvatar avatarUrl={u.avatarUrl} name={u.fullName} email={u.email} size="xs" />
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-slate-800 truncate">{u.fullName}</p>
-                    <p className="text-[10px] text-slate-400 truncate">
-                      {u.documents} TL • {u.questions} câu • {u.exams} đề • {u.sessions ?? 0} phiên
-                    </p>
+            {(chartsData.topUsers || []).length === 0 ? (
+              <p className="text-xs text-slate-400 py-6 text-center">Chưa có dữ liệu giảng viên.</p>
+            ) : (
+              [...(chartsData.topUsers || [])]
+                .sort((a, b) => {
+                  if (userSortBy === 'exams') {
+                    return b.exams - a.exams || b.questions - a.questions || b.score - a.score;
+                  }
+                  if (userSortBy === 'documents') {
+                    return b.documents - a.documents || b.exams - a.exams || b.score - a.score;
+                  }
+                  if (userSortBy === 'sessions') {
+                    return (b.sessions ?? 0) - (a.sessions ?? 0) || b.score - a.score;
+                  }
+                  return b.score - a.score || b.exams - a.exams || b.documents - a.documents || b.questions - a.questions;
+                })
+                .slice(0, 10)
+                .map((u, idx) => (
+                  <div key={u.userId} className="py-2 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className={`w-5 h-5 rounded-full text-[10px] font-extrabold flex items-center justify-center shrink-0 ${
+                        idx === 0 ? 'bg-amber-100 text-amber-800' : idx === 1 ? 'bg-slate-200 text-slate-700' : 'bg-slate-100 text-slate-500'
+                      }`}>
+                        {idx + 1}
+                      </span>
+                      <UserAvatar avatarUrl={u.avatarUrl} name={u.fullName} email={u.email} size="xs" />
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-800 truncate">{u.fullName}</p>
+                        <p className="text-[10px] text-slate-500 truncate">
+                          <strong className="text-[#008689]">{u.score}đ</strong>
+                          {' • '}
+                          <span>{u.documents} TL</span>
+                          {' • '}
+                          <span>{u.exams} đề</span>
+                          {' • '}
+                          <span>{u.questions} câu</span>
+                          {' • '}
+                          <span>{u.sessions ?? 0} phiên</span>
+                        </p>
+                      </div>
+                    </div>
+                    {onInspectUserEmailOrId && (
+                      <button
+                        type="button"
+                        data-testid={`admin-top-user-inspect-${idx}-btn`}
+                        onClick={() => onInspectUserEmailOrId(u.userId || u.email)}
+                        className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-[#008689] border border-teal-200 text-[10px] font-bold cursor-pointer"
+                      >
+                        <Eye className="w-3 h-3" />
+                        <span>Chi tiết</span>
+                      </button>
+                    )}
                   </div>
-                </div>
-                {onInspectUserEmailOrId && (
-                  <button
-                    type="button"
-                    data-testid={`admin-top-user-inspect-${idx}-btn`}
-                    onClick={() => onInspectUserEmailOrId(u.userId || u.email)}
-                    className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-[#008689] border border-teal-200 text-[10px] font-bold cursor-pointer"
-                  >
-                    <Eye className="w-3 h-3" />
-                    <span>Chi tiết</span>
-                  </button>
-                )}
-              </div>
-            ))}
+                ))
+            )}
           </div>
         </div>
 

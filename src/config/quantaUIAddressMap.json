@@ -8055,6 +8055,34 @@
       "selector": "[data-testid=\"admin-top-books-sort-pages-btn\"]",
       "file": "src/components/admin/AdminExecutiveCharts.tsx"
     },
+    "admin-top-users-sort-score-btn": {
+      "zone": "admin.portal",
+      "label": "Sắp xếp Top Giảng viên theo điểm hoạt động tổng hợp",
+      "type": "button",
+      "selector": "[data-testid=\"admin-top-users-sort-score-btn\"]",
+      "file": "src/components/admin/AdminExecutiveCharts.tsx"
+    },
+    "admin-top-users-sort-exams-btn": {
+      "zone": "admin.portal",
+      "label": "Sắp xếp Top Giảng viên theo số đề thi và câu hỏi đã tạo",
+      "type": "button",
+      "selector": "[data-testid=\"admin-top-users-sort-exams-btn\"]",
+      "file": "src/components/admin/AdminExecutiveCharts.tsx"
+    },
+    "admin-top-users-sort-docs-btn": {
+      "zone": "admin.portal",
+      "label": "Sắp xếp Top Giảng viên theo số giáo trình đã nạp",
+      "type": "button",
+      "selector": "[data-testid=\"admin-top-users-sort-docs-btn\"]",
+      "file": "src/components/admin/AdminExecutiveCharts.tsx"
+    },
+    "admin-top-users-sort-sessions-btn": {
+      "zone": "admin.portal",
+      "label": "Sắp xếp Top Giảng viên theo số phiên đăng nhập",
+      "type": "button",
+      "selector": "[data-testid=\"admin-top-users-sort-sessions-btn\"]",
+      "file": "src/components/admin/AdminExecutiveCharts.tsx"
+    },
     "admin-quick-theme-modal": {
       "zone": "admin.portal",
       "label": "Cửa sổ chọn giao diện hệ thống theo mùa và lễ hội",

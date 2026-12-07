@@ -200,16 +200,32 @@ def get_dashboard_charts(
 
     user_scores: Dict[str, Dict[str, Any]] = {}
     for uid, u in users_by_id.items():
-        if uid == u["id"] and _match_user(u["id"]):
+        role_l = (u.get("role") or "lecturer").lower()
+        is_deleted = (u.get("status") or "active") == "deleted"
+        if uid == u["id"] and not is_deleted and role_l not in ("admin", "superadmin") and _match_user(u["id"]):
             user_scores[u["id"]] = {
                 "userId": u["id"],
                 "email": u["email"],
                 "fullName": u["full_name"] or u["email"],
                 "department": u["department"] or "Khác",
-                "planTier": (u.get("plan_tier") or "FREE").upper(),
+                "role": role_l,
+                "planTier": u.get("resolvedPlanTier") or _normalize_tier(u.get("plan_tier")),
                 "avatarUrl": u.get("avatar_url"),
-                "documents": 0, "questions": 0, "exams": 0, "aiTokens": 0, "sessions": 0, "score": 0,
+                "documents": 0,
+                "questions": 0,
+                "exams": 0,
+                "aiJobs": 0,
+                "aiTokens": 0,
+                "sessions": 0,
+                "score": 0,
             }
+
+    _score_weights = {
+        "documents": 5,
+        "exams": 4,
+        "questions": 1,
+        "sessions": 1,
+    }
 
     def _add_user_stat(uid_raw: Optional[str], field: str, inc: int = 1):
         if not uid_raw:
@@ -222,7 +238,9 @@ def get_dashboard_charts(
         if key not in user_scores:
             return
         user_scores[key][field] += inc
-        user_scores[key]["score"] += (inc if field != "aiTokens" else max(1, inc // 1000))
+        weight = _score_weights.get(field, 0)
+        if weight:
+            user_scores[key]["score"] += inc * weight
 
     # Login sessions from auth.db
     active_sessions, total_sessions = 0, 0
@@ -376,6 +394,7 @@ def get_dashboard_charts(
                 if j_did:
                     doc_ai_jobs_map[j_did] = doc_ai_jobs_map.get(j_did, 0) + 1
                 total_tokens += toks
+                _add_user_stat(jr["user_id"], "aiJobs", 1)
                 _add_user_stat(jr["user_id"], "aiTokens", toks)
             has_log_tbl = (
                 ai_conn.execute(
@@ -555,7 +574,11 @@ def get_dashboard_charts(
                 yearly_peak_count = cnt
                 yearly_peak_label = f"{d_idx + 1:02d}/{m_num:02d}/{target_year}"
 
-    top_users = sorted(user_scores.values(), key=lambda x: x["score"], reverse=True)[:10]
+    top_users = sorted(
+        user_scores.values(),
+        key=lambda x: (x["score"], x["exams"], x["documents"], x["questions"], x["sessions"]),
+        reverse=True,
+    )[:20]
     dept_breakdown = sorted(
         dept_counts.values(),
         key=lambda x: (x["users"] * 10 + x["exams"] * 3 + x["documents"] + x["questions"]),
