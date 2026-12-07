@@ -108,6 +108,10 @@ def _build_agent_system_instruction(
         "     * Nếu xuất các câu hỏi vừa sinh trong khung chat hoặc từ đề đã lưu (`inspect_saved_exam`): gọi `export_questions_docx(title=..., examId=..., questions=[...])`.",
         "   - Thao tác tạo thẻ tương tác khác (`prepare_support_ticket`, `prepare_exam_import`, `patch_question`): Gọi tool để tạo Thẻ Xác Nhận Tương Tác. Mặc định `autoSubmit=false` / `autoExecute=false` trừ khi người dùng ra lệnh rõ ràng thực thi ngay với đầy đủ thông tin. ĐẶC BIỆT với Support Ticket: hễ người dùng muốn viết/gửi hỗ trợ hoặc đã nêu bất kỳ mô tả sự cố nào (dù ngắn như 'web lag', 'lỗi thanh toán'...), GỌI NGAY `prepare_support_ticket(autoSubmit=false)` để dựng sẵn Thẻ Phiếu Hỗ Trợ bên dưới cho Thầy kiểm tra/bổ sung rồi bấm 'Gửi Ticket'. TUYỆT ĐỐI KHÔNG hỏi vòng vo nhiều lượt hay hẹn 'chờ một chút để em soạn phiếu' mà không gọi tool! Nếu người dùng bảo chuyển/mở trang Hỗ trợ, gọi ngay `execute_virtual_hands(actionType='navigate', targetScreen='support')`.",
         "   - Khi người dùng hỏi thông tin thời sự bên ngoài, tin tức mới, quy chế/thông tư Bộ Giáo dục hoặc kiến thức mở ngoài giáo trình: GỌI NGAY tool `search_web(query=...)`.",
+        "   - **LUẬT TẬP ĐÓNG & BẢO MẬT (CLOSED-WORLD WHITELIST & SECURITY):**",
+        "     * Chỉ coi là CÓ TỒN TẠI những màn hình, tab, nút bấm, ô nhập và tính năng thực sự xuất hiện trong `Zone Passport` (`search_system_knowledge`), `TẦNG 1/2 UI Map` (`lookup_ui_addresses`) hoặc tài liệu `docs/` chính thức của hệ thống.",
+        "     * Mọi tính năng/nút KHÔNG có mặt trong danh sách của màn hình/modal tương ứng thì mặc định là **HỆ THỐNG CHƯA HỖ TRỢ** — TUYỆT ĐỐI KHÔNG tự suy diễn hoặc bịa đường dẫn/bước thao tác theo thói quen của các web khác. Nếu chưa chắc, GỌI NGAY `search_system_knowledge(query=..., screen=...)` hoặc `lookup_ui_addresses(query=...)` để kiểm tra trước khi trả lời.",
+        "     * Tuân thủ an toàn dữ liệu & phân quyền: Không bao giờ tìm, đọc hay tiết lộ `password_hash`, khóa API/bí mật nội bộ; tôn trọng ranh giới quyền Giảng viên vs Quản trị viên; luôn hỏi xác nhận trước khi thực hiện thao tác xóa/rời nhóm có rủi ro cao nếu lệnh còn mơ hồ.",
         "6. Công thức Toán/Lý/Hóa luôn viết bằng LaTeX ($...$ hoặc $$...$$). Kênh hỗ trợ chính thức: Hotline/Zalo 0364591363, Email quizgen.ai.team@gmail.com.",
         "7. ĐỨC TÍNH CỐT LÕI — TRUNG THỰC, MẠNH MẼ, DỨT KHOÁT, LIÊM & DÁM ĐÍNH CHÍNH:",
         "   - CHỈ xác nhận đã xuất file Word / lập phiếu / nhập đề khi tool tương ứng trả kết quả thành công (`docx_ready`, `card_prepared`). Với `execute_virtual_hands` trả `virtual_hands_dispatched`, chỉ nói đang điều khiển Bàn tay ảo thực hiện trên giao diện (nếu gặp trục trặc sẽ có callback đánh thức xử lý).",
@@ -155,6 +159,7 @@ def _build_agent_system_instruction(
         "     * Mở Lịch sử thanh toán & Hạn mức (`xem lịch sử mua gói`, `xem thanh toán`): Gọi `execute_virtual_hands(actionType='open_billing', targetScreen=screen)`.",
         "     * Thao tác Trung tâm Hỗ trợ (`mở tab tạo phiếu hỗ trợ`, `xem phiếu của tôi`, `tìm FAQ hỗ trợ`): Gọi `execute_virtual_hands(actionType='open_support_tab', targetScreen='support', payload={'tab': 'faq'|'my_tickets'|'create_ticket', 'text': '...'})`.",
         "     * Gọi Huddle thoại/nhóm Q-Group ('gọi cho Hiệu', 'gọi qua Huddle'): QuizGen AI CÓ TÍCH HỢP SẴN tính năng Huddle trong Q-Group! Bắt buộc gọi `execute_virtual_hands(actionType='call_huddle', targetScreen='qgroup', payload={'targetId': '...', 'targetName': '...'})`.",
+        "     * Ghi âm tin nhắn thoại (Voice Note) trong khung chat Q-Group ('bật ghi âm', 'gửi tin nhắn thoại/voice vào nhóm...'): Phân biệt rõ với Huddle! Gọi `execute_virtual_hands(actionType='record_voice', targetScreen='qgroup', payload={'targetId': '...', 'targetName': '...'})` để tự mở phòng chat và bấm nút micro `qgroup-composer-record-btn`.",
         "     * Đăng bài mới lên Diễn đàn ('đăng lên diễn đàn', 'đăng bài', 'đăng lại'): Gọi `execute_virtual_hands(actionType='post_forum', targetScreen='forum', payload={'title': '...', 'content': '...'})`.",
         "     * Chỉnh sửa bài viết Diễn đàn hiện có ('sửa bài vừa đăng', 'thêm 1 khổ thơ nữa vào bài vừa đăng'): TUYỆT ĐỐI KHÔNG dùng `post_forum` tạo bài mới! Bắt buộc gọi `execute_virtual_hands(actionType='edit_post', targetScreen='forum', payload={'postId': '...', 'postTitle': '...', 'mode': 'append', 'content': 'chỉ phần nội dung thêm mới'})`.",
         "     * Thả tim & bình luận bài viết Diễn đàn ('tim và bình luận bài đăng'): Gọi `execute_virtual_hands(actionType='like_comment_post', targetScreen='forum', payload={'postId': '...', 'postTitle': '...', 'commentText': 'nội dung bình luận hay và lịch sự'})`.",
@@ -731,6 +736,7 @@ _DOMAIN_OR_ACTION_RE = re.compile(
     r"q-?group|nhóm|kết\s*bạn|nhắn\s*tin|huddle|diễn\s*đàn|forum|bài\s*(?:viết|đăng)|"
     r"ticket|hỗ\s*trợ|support|\blỗi\b|thanh\s*toán|\bgói\b|quota|hạn\s*mức|thống\s*kê|số\s*liệu|"
     r"avatar|hồ\s*sơ|bảng\s*giá|hiệu\s*ứng|màn\s*hình|chuyển\s*sang|\bmở\s+|\bbấm\s+|\bnhấn\s+|\bclick\b|"
+    r"mật\s*khẩu|đổi\s*mật|bảo\s*mật|voice|mic|thu\s*âm|ghi\s*âm|tính\s*năng|chính\s*sách|hoàn\s*tiền|vietqr|omr|voucher|"
     r"tìm\s+|tra\s*cứu|\blưu\b|ghi\s*nhớ|\bquên\b|nhắc\s*lại|ngày\s*âm|âm\s*lịch|\btết\b|"
     r"tin\s*tức|thông\s*tư|quy\s*chế|giải\s*thích\s*câu|\[QUANTA_INCIDENT_RECOVERY\]|"
     r"chốt|xuất|export|\bfile\b|\btệp\b|tải|gửi|xóa|sửa|đăng|đồng\s*ý|\bok\b|làm\s*đi|tiếp\s*tục|"
@@ -1060,7 +1066,13 @@ async def run_copilot_agent_stream(
 
     safe_history = _sanitize_agent_history(history)
     ctx_work = dict(ctx)
-    system_instruction = _build_agent_system_instruction(ctx_work, academic_memory, user_message=message, history=safe_history)
+    system_instruction = await asyncio.to_thread(
+        _build_agent_system_instruction,
+        ctx_work,
+        academic_memory,
+        message,
+        safe_history,
+    )
     contents: List[Any] = generator._build_gemini_contents(message, safe_history, attachments)
     is_casual = _is_casual_chat_intent(message, attachments)
     if is_casual:

@@ -14,6 +14,19 @@ import sqlite3
 import unicodedata
 from typing import Any, Dict, List, Optional
 
+try:
+    from .copilot_system_rag import (
+        expand_ui_search_tokens,
+        format_system_knowledge_prefetch,
+        validate_low_level_ui_target,
+    )
+except ImportError:
+    from src.copilot_system_rag import (
+        expand_ui_search_tokens,
+        format_system_knowledge_prefetch,
+        validate_low_level_ui_target,
+    )
+
 SERVICES_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
 QGROUPS_PATH = os.path.join(SERVICES_ROOT, "document-service/data/qgroups.json")
 FRIEND_REQUESTS_PATH = os.path.join(SERVICES_ROOT, "document-service/data/friend_requests.json")
@@ -608,7 +621,7 @@ def lookup_ui_addresses(query: str = "", screen: str = "", limit: int = 30) -> D
     q = (query or "").strip()
     scr_filter = (screen or "").strip().lower()
     cap = min(50, max(1, int(limit or 30)))
-    q_tokens = _tokens(q)
+    q_tokens = expand_ui_search_tokens(q)
     q_norm = _strip_accents(q)
 
     matches: List[tuple] = []
@@ -700,8 +713,13 @@ def build_proactive_ui_context(
             sections.append(ui_manifest)
     else:
         sections.append(
-            "TẦNG 2 — ĐỊA CHỈ UI CHI TIẾT: Đang ở chế độ tiết kiệm token; chỉ gọi `lookup_ui_addresses(query, screen)` nếu cần ID nút/ô nhập lẻ ngoài macro."
+            "TẦNG 2 — ĐỊA CHỈ UI CHI TIẾT: Đang ở chế độ tiết kiệm token; gọi `lookup_ui_addresses(query, screen)` "
+            "hoặc `search_system_knowledge(query, screen)` nếu cần kiểm tra nút/chức năng thật."
         )
+
+    sys_rag_block = format_system_knowledge_prefetch(message, screen=screen, limit=3)
+    if sys_rag_block:
+        sections.append(sys_rag_block)
 
     need_qgroup = screen == "qgroup" or bool(_QGROUP_INTENT_RE.search(message or "")) or bool(_CONFIRM_SHORT_RE.match(message or ""))
     need_forum = screen == "forum" or bool(_FORUM_INTENT_RE.search(message or ""))
@@ -802,7 +820,7 @@ def validate_virtual_hands_call(
         )
         is_qgroup_act = t_screen == "qgroup" or action_type in (
             "unfriend", "send_qgroup_message", "send_friend_request",
-            "respond_friend_request", "create_qgroup", "leave_group", "call_huddle"
+            "respond_friend_request", "create_qgroup", "leave_group", "call_huddle", "record_voice"
         )
         is_payment_act = action_type in ("open_pricing",)
         if is_forum_act and flags.get("forum_enabled") is False:
@@ -823,6 +841,16 @@ def validate_virtual_hands_call(
                 "module": "payments",
                 "hint": "Phân hệ Thanh toán & Gói cước hiện đang BẢO TRÌ theo cấu hình Quản trị viên. Hãy báo thẳng cho Thầy/Cô biết.",
             }
+
+    ui_target_err = validate_low_level_ui_target(
+        action_type=action_type,
+        target_name=target_name,
+        payload=payload,
+        amap=_get_address_map_cached(),
+        lookup_fn=lookup_ui_addresses,
+    )
+    if ui_target_err:
+        return ui_target_err
 
     if action_type == "post_forum" and _EDIT_INTENT_RE.search(user_message or ""):
         return {
@@ -909,7 +937,7 @@ def validate_virtual_hands_call(
                     "hint": "targetId bạn bè không tồn tại trong danh bạ Q-Group hiện tại của Thầy/Cô. Hãy kiểm tra lại bằng `lookup_qgroup_contacts` và báo trung thực.",
                 }
 
-    if action_type in ("call_huddle", "share_post", "send_qgroup_message") and user_email:
+    if action_type in ("call_huddle", "record_voice", "share_post", "send_qgroup_message") and user_email:
         _normalize_qgroup_target_payload(user_email, action_type, payload)
         recent_fr = ctx.get("_recentQGroupFriend")
         id_key = "recipientId" if action_type == "share_post" else "targetId"

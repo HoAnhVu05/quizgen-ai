@@ -249,10 +249,13 @@ export class QuantaWorkflowRegistry {
     }
   }
 
-  /**
-   * KỊCH BẢN 2: GỌI ĐIỆN / HUDDLE Q-GROUP (Dùng Cây Địa Chỉ & data-testid="qgroup-header-huddle-btn")
-   */
-  public static async executeHuddleCall(
+  private static async executeQGroupRoomButtonAction(
+    config: {
+      zoneId: 'qgroup.chat_header' | 'qgroup.composer';
+      buttonId: string;
+      buttonLabel: string;
+      errPrefix: string;
+    },
     targetName: string,
     onUpdate?: WorkflowStepCallback,
     targetGroupId?: string
@@ -272,10 +275,10 @@ export class QuantaWorkflowRegistry {
     );
 
     const steps: WorkflowLiveStep[] = isAlreadyInChat
-      ? [{ id: '1', label: 'Bấm nút Bắt đầu đàm thoại Huddle', status: 'running' }]
+      ? [{ id: '1', label: config.buttonLabel, status: 'running' }]
       : [
           { id: '1', label: `Mở cuộc trò chuyện với "${cleanTarget}"`, status: 'running' },
-          { id: '2', label: 'Bấm nút Bắt đầu đàm thoại Huddle', status: 'pending' },
+          { id: '2', label: config.buttonLabel, status: 'pending' },
         ];
     onUpdate?.([...steps]);
 
@@ -289,9 +292,9 @@ export class QuantaWorkflowRegistry {
     });
 
     try {
-      let huddleIdx = 0;
+      let btnIdx = 0;
       if (!isAlreadyInChat) {
-        const ready = await QuantaTreeRunner.ensureZoneOpen('qgroup.chat_header', makeOpts(0));
+        const ready = await QuantaTreeRunner.ensureZoneOpen(config.zoneId, makeOpts(0));
         if (!ready.ok) {
           steps[0].label = ready.error || steps[0].label;
           steps[0].status = 'failed';
@@ -299,30 +302,72 @@ export class QuantaWorkflowRegistry {
           return false;
         }
         steps[0].status = 'done';
-        huddleIdx = 1;
+        btnIdx = 1;
         steps[1].status = 'running';
         onUpdate?.([...steps]);
       }
 
-      const huddleRes = await QuantaTreeRunner.clickAddress('qgroup-header-huddle-btn', makeOpts(huddleIdx));
-      if (!huddleRes.ok) {
-        steps[huddleIdx].label = huddleRes.error || steps[huddleIdx].label;
-        steps[huddleIdx].status = 'failed';
+      const btnRes = await QuantaTreeRunner.clickAddress(config.buttonId, makeOpts(btnIdx));
+      if (!btnRes.ok) {
+        steps[btnIdx].label = btnRes.error || steps[btnIdx].label;
+        steps[btnIdx].status = 'failed';
         onUpdate?.([...steps]);
         return false;
       }
-      steps[huddleIdx].status = 'done';
+      steps[btnIdx].status = 'done';
       onUpdate?.([...steps]);
       return true;
     } catch (err: any) {
-      console.error('[QuantaWorkflowRegistry] Lỗi Huddle:', err);
+      console.error(`[QuantaWorkflowRegistry] Lỗi ${config.errPrefix}:`, err);
       const runningIdx = steps.findIndex((s) => s.status === 'running');
       const idx = runningIdx >= 0 ? runningIdx : Math.max(0, steps.length - 1);
-      steps[idx].label = err?.message || 'Lỗi không xác định khi gọi Huddle.';
+      steps[idx].label = err?.message || `Lỗi không xác định khi ${config.errPrefix}.`;
       steps[idx].status = 'failed';
       onUpdate?.([...steps]);
       return false;
     }
+  }
+
+  /**
+   * KỊCH BẢN 2: GỌI ĐIỆN / HUDDLE Q-GROUP (Dùng Cây Địa Chỉ & data-testid="qgroup-header-huddle-btn")
+   */
+  public static async executeHuddleCall(
+    targetName: string,
+    onUpdate?: WorkflowStepCallback,
+    targetGroupId?: string
+  ): Promise<boolean> {
+    return this.executeQGroupRoomButtonAction(
+      {
+        zoneId: 'qgroup.chat_header',
+        buttonId: 'qgroup-header-huddle-btn',
+        buttonLabel: 'Bấm nút Bắt đầu đàm thoại Huddle',
+        errPrefix: 'gọi Huddle',
+      },
+      targetName,
+      onUpdate,
+      targetGroupId
+    );
+  }
+
+  /**
+   * KỊCH BẢN 2B: BẬT GHI ÂM TIN NHẮN THOẠI (VOICE NOTE) TRONG Q-GROUP
+   */
+  public static async executeRecordVoice(
+    targetName: string,
+    onUpdate?: WorkflowStepCallback,
+    targetGroupId?: string
+  ): Promise<boolean> {
+    return this.executeQGroupRoomButtonAction(
+      {
+        zoneId: 'qgroup.composer',
+        buttonId: 'qgroup-composer-record-btn',
+        buttonLabel: 'Bấm nút Micro ghi âm tin nhắn thoại',
+        errPrefix: 'bật ghi âm tin nhắn thoại',
+      },
+      targetName,
+      onUpdate,
+      targetGroupId
+    );
   }
 
   /**

@@ -308,27 +308,62 @@ export class QuantaForumWorkflows {
     ];
     onUpdate?.([...steps]);
 
-    const step1 = await QuantaTreeRunner.clickAddress('sidebar-profile-btn', {
-      onStatus: (msg) => {
-        steps[0].label = msg;
+    const uploadSelectors =
+      '[data-testid="profile-avatar-upload-btn"], [data-testid="sidebar-profile-avatar-upload-btn"], [data-testid="sidebar-profile-avatar-cam-btn"]';
+
+    const existingUpload = Array.from(document.querySelectorAll<HTMLElement>(uploadSelectors)).find((el) =>
+      QuantaDOMOperator.isVisible(el)
+    );
+
+    if (!existingUpload) {
+      // Nếu Sidebar đang đóng trên màn mobile/tablet, tự mở Mobile Menu trước rồi mới tìm sidebar-profile-btn
+      const sidebarBtn = document.querySelector<HTMLElement>('[data-testid="sidebar-profile-btn"]');
+      if (!sidebarBtn || !QuantaDOMOperator.isVisible(sidebarBtn)) {
+        const mobileMenuBtn = document.querySelector<HTMLElement>('[data-testid="topheader-mobile-menu-btn"]');
+        if (mobileMenuBtn && QuantaDOMOperator.isVisible(mobileMenuBtn)) {
+          await QuantaDOMOperator.click(mobileMenuBtn, { label: 'Mở menu điều hướng' });
+          await QuantaNetworkMonitor.waitForCondition(
+            () => {
+              const b = document.querySelector<HTMLElement>('[data-testid="sidebar-profile-btn"]');
+              return b && QuantaDOMOperator.isVisible(b) ? b : null;
+            },
+            { timeoutMs: 1800, label: 'nút Hồ sơ trên Sidebar' }
+          );
+        }
+      }
+
+      let triggerId = 'sidebar-profile-btn';
+      const visibleSidebarBtn = document.querySelector<HTMLElement>('[data-testid="sidebar-profile-btn"]');
+      if (!visibleSidebarBtn || !QuantaDOMOperator.isVisible(visibleSidebarBtn)) {
+        const adminProfBtn = document.querySelector<HTMLElement>('[data-testid="topheader-admin-profile-btn"]');
+        if (adminProfBtn && QuantaDOMOperator.isVisible(adminProfBtn)) {
+          triggerId = 'topheader-admin-profile-btn';
+        }
+      }
+
+      const step1 = await QuantaTreeRunner.clickAddress(triggerId, {
+        onStatus: (msg) => {
+          steps[0].label = msg;
+          onUpdate?.([...steps]);
+        },
+      });
+      if (!step1.ok) {
+        steps[0].label = step1.error || steps[0].label;
+        steps[0].status = 'failed';
         onUpdate?.([...steps]);
-      },
-    });
-    if (!step1.ok) {
-      steps[0].label = step1.error || steps[0].label;
-      steps[0].status = 'failed';
-      onUpdate?.([...steps]);
-      return false;
+        return false;
+      }
     }
+
     steps[0].status = 'done';
     steps[1].status = 'running';
     onUpdate?.([...steps]);
 
     const { element: uploadBtn, reason } = await QuantaNetworkMonitor.waitForCondition(
-      () => {
-        const el = document.querySelector<HTMLElement>('[data-testid="profile-avatar-upload-btn"]');
-        return el && QuantaDOMOperator.isVisible(el) ? el : null;
-      },
+      () =>
+        Array.from(document.querySelectorAll<HTMLElement>(uploadSelectors)).find((el) =>
+          QuantaDOMOperator.isVisible(el)
+        ) || null,
       { timeoutMs: 4000, label: 'nút Tải ảnh đại diện' }
     );
     if (!uploadBtn) {

@@ -7,6 +7,7 @@ RUN pip install --no-cache-dir --default-timeout=1000 --retries 5 --require-hash
 
 COPY shared/ ./shared/
 COPY src/config/quantaUIAddressMap.json ./config/quantaUIAddressMap.json
+COPY docs/ ./docs/
 COPY services/ai-service/src/ ./src/
 
 RUN groupadd -r -g 10001 appgroup \

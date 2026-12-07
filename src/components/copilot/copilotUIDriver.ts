@@ -333,19 +333,30 @@ async function executeSingleVirtualHandAction(
     );
   }
 
-  if (actionType === 'call_huddle') {
-    const extractedTarget = /(?:gọi cho|gọi điện cho|huddle với|gọi huddle cho|huddle cho)\s+(?:con\s+|thằng\s+|anh\s+|chị\s+|bạn\s+)?([^\s.,;!?]+(?:\s+[^\s.,;!?]+)*)/i.exec(text)?.[1];
-    const targetName = cleanTargetName(data.selector || data.targetName || payload.targetName || payload.name || payload.label || payload.selector || extractedTarget || text);
+  if (actionType === 'call_huddle' || actionType === 'record_voice') {
+    const isVoice = actionType === 'record_voice';
+    const extractedTarget = (
+      isVoice
+        ? /(?:ghi\s*âm|thu\s*âm|tin\s*nhắn\s*thoại|voice(?:\s*note)?)\s+(?:vào\s+|cho\s+|trong\s+|ở\s+)?(?:nhóm\s+|group\s+|bạn\s+)?([^\s.,;!?]+(?:\s+[^\s.,;!?]+)*)/i.exec(text)?.[1]
+        : /(?:gọi cho|gọi điện cho|huddle với|gọi huddle cho|huddle cho)\s+(?:con\s+|thằng\s+|anh\s+|chị\s+|bạn\s+)?([^\s.,;!?]+(?:\s+[^\s.,;!?]+)*)/i.exec(text)?.[1]
+    );
+    const targetName = cleanTargetName(data.selector || data.targetName || payload.targetName || payload.groupName || payload.name || payload.label || payload.selector || extractedTarget || text);
     const targetId = payload.targetId || data.targetId || undefined;
     if (targetScreen && targetScreen !== activeScreen) {
       await quantaUIDispatcher.dispatch({ type: 'NAVIGATE_SCREEN', payload: { screen: targetScreen } });
       onScreenChange(targetScreen);
     }
-    const ok = await QuantaWorkflowRegistry.executeHuddleCall(
-      targetName,
-      makeStepReporter('Bàn tay ảo: Gọi Huddle Q-Group', isMultiStep, ctx),
-      targetId
-    );
+    const ok = isVoice
+      ? await QuantaWorkflowRegistry.executeRecordVoice(
+          targetName,
+          makeStepReporter('Bàn tay ảo: Ghi âm tin nhắn thoại Q-Group', isMultiStep, ctx),
+          targetId
+        )
+      : await QuantaWorkflowRegistry.executeHuddleCall(
+          targetName,
+          makeStepReporter('Bàn tay ảo: Gọi Huddle Q-Group', isMultiStep, ctx),
+          targetId
+        );
     if (ok) onScreenChange('qgroup');
     return ok;
   }

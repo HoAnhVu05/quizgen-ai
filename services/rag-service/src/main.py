@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from .database import Base, engine, get_db
 from .models import RetrievalLogDB, VectorIndexDB, UsageQuotaDB
 from .vector_store import RAGVectorStore
+from .system_knowledge import SystemKnowledgeStore
 from .cache import cache
 from .auth import get_current_user_id, get_optional_user_id
 
@@ -37,6 +38,7 @@ DEFAULT_TOP_K = int(os.getenv("RAG_DEFAULT_TOP_K", "5"))
 MAX_TOP_K = int(os.getenv("RAG_MAX_TOP_K", "20"))
 
 vector_store = RAGVectorStore(persist_dir=PERSIST_DIR, collection_name=COLLECTION_NAME)
+system_knowledge_store = SystemKnowledgeStore(rag_store=vector_store)
 
 # [SCRUM-99] Bộ điều phối hàng đợi chống nghẽn CPU & bảo vệ nhiệt (Green AI Concurrency Limiter)
 # Giới hạn tối đa 2 tác vụ lập chỉ mục vector tính toán song song để máy chủ hoạt động êm ái, mát mẻ
@@ -46,11 +48,19 @@ indexing_semaphore = threading.Semaphore(MAX_CONCURRENT_INDEXING)
 
 @app.on_event("startup")
 def startup_db():
-    """Tự động khởi tạo schema và bảng cơ sở dữ liệu cho rag-service"""
+    """Tự động khởi tạo schema và bảng cơ sở dữ liệu cho rag-service + đồng bộ tri thức toàn hệ thống."""
     try:
         Base.metadata.create_all(bind=engine)
     except Exception as e:
         print(f"[RAG-SERVICE] DB Startup Warning: {e}")
+
+    def _bg_sync_system_knowledge():
+        try:
+            system_knowledge_store.sync_from_sources(force=False)
+        except Exception as sync_err:
+            print(f"[RAG-SERVICE] System Knowledge auto-sync warning: {sync_err}")
+
+    threading.Thread(target=_bg_sync_system_knowledge, daemon=True).start()
 
 
 class IndexChunksRequest(BaseModel):
@@ -600,8 +610,66 @@ def get_operational_diagnostics():
             "hybridSearchActive": True
         },
         "recentPerformance": metrics,
+        "systemKnowledge": system_knowledge_store.get_stats(),
         "redisCache": {
             "connected": cache.is_connected,
             "mode": "redis" if cache.is_connected else "in-memory-fallback"
         }
+    }
+
+
+class SyncSystemKnowledgeRequest(BaseModel):
+    force: bool = True
+
+
+class QuerySystemKnowledgeRequest(BaseModel):
+    query: str
+    top_k: int = Field(default=5, ge=1, le=15)
+    topK: Optional[int] = None
+    screen: Optional[str] = None
+    doc_type: Optional[str] = None
+
+    @field_validator("query")
+    @classmethod
+    def validate_sys_query(cls, value: str) -> str:
+        clean = (value or "").strip()
+        if not clean:
+            raise ValueError("query không được để trống")
+        return clean
+
+
+@app.get("/system-knowledge/stats")
+def get_system_knowledge_stats():
+    """Thống kê collection tri thức toàn hệ thống (`system_knowledge_chunks`)."""
+    return {"status": "success", **system_knowledge_store.get_stats()}
+
+
+@app.post("/system-knowledge/sync")
+def sync_system_knowledge(req: Optional[SyncSystemKnowledgeRequest] = None):
+    """Đồng bộ lại toàn bộ Zone Passports + `docs/` vào collection `system_knowledge_chunks`."""
+    force = req.force if req is not None else True
+    result = system_knowledge_store.sync_from_sources(force=force)
+    return result
+
+
+@app.post("/system-knowledge/query")
+def query_system_knowledge(req: QuerySystemKnowledgeRequest):
+    """Truy vấn tri thức toàn hệ thống (Closed-World Zone Passports + Product/SOP Docs)."""
+    start_t = time.perf_counter()
+    k = min(15, max(1, req.topK or req.top_k or 5))
+    contexts = system_knowledge_store.query_knowledge(
+        query_text=req.query,
+        top_k=k,
+        screen=req.screen,
+        doc_type=req.doc_type,
+    )
+    latency_ms = round((time.perf_counter() - start_t) * 1000, 2)
+    return {
+        "status": "success",
+        "query": req.query,
+        "collection": system_knowledge_store.collection_name,
+        "totalRetrieved": len(contexts),
+        "total_retrieved": len(contexts),
+        "latencyMs": latency_ms,
+        "contexts": contexts,
     }

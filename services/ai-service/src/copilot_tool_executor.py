@@ -33,6 +33,7 @@ try:
         validate_virtual_hands_call,
     )
     from .web_search_helper import run_external_web_search
+    from .copilot_system_rag import async_query_system_knowledge
     from .copilot_memory import (
         forget_user_memory_tool,
         save_user_memory_tool,
@@ -58,6 +59,7 @@ except ImportError:
         validate_virtual_hands_call,
     )
     from src.web_search_helper import run_external_web_search
+    from src.copilot_system_rag import async_query_system_knowledge
     from src.copilot_memory import (
         forget_user_memory_tool,
         save_user_memory_tool,
@@ -860,6 +862,14 @@ async def execute_copilot_tool(
             if not detailed_questions and answer_keys_preview:
                 inspect_res["note"] = "Đề thi lưu danh sách mã câu hỏi và đáp án/giải thích trong exam_variants; nội dung câu hỏi chi tiết không lưu riêng trong bảng questions."
             return {"result": inspect_res, "action": None, "rag_sources": []}
+
+        if name == "search_system_knowledge":
+            q = str(args.get("query") or user_message or "").strip()
+            scr = str(args.get("screen") or "").strip() or None
+            dtype = str(args.get("doc_type") or "").strip() or None
+            top_k = min(10, max(1, int(args.get("top_k") or 4)))
+            sys_out = await async_query_system_knowledge(query=q, top_k=top_k, screen=scr, doc_type=dtype)
+            return {"result": sys_out, "action": None, "rag_sources": []}
 
         if name == "search_web":
             q = str(args.get("query") or user_message or "").strip()

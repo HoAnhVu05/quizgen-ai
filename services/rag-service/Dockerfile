@@ -6,6 +6,9 @@ COPY services/rag-service/requirements.lock .
 RUN pip install --no-cache-dir --default-timeout=1000 --retries 5 --require-hashes --only-binary :all: -r requirements.lock
 
 COPY shared/ ./shared/
+COPY src/config/quantaUIAddressMap.json ./config/quantaUIAddressMap.json
+COPY docs/ ./docs/
+COPY README.md ./README.md
 COPY services/rag-service/src/ ./src/
 
 RUN groupadd -r -g 10001 appgroup \

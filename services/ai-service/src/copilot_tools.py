@@ -34,6 +34,7 @@ READ_TOOLS = {
     "save_user_memory",
     "forget_user_memory",
     "get_platform_metrics",
+    "search_system_knowledge",
     "search_web",
 }
 
@@ -73,6 +74,7 @@ TOOL_STATUS_LABELS: Dict[str, str] = {
     "save_user_memory": "Đang lưu ghi nhớ dài hạn vào hồ sơ giảng viên...",
     "forget_user_memory": "Đang cập nhật lại trí nhớ theo yêu cầu...",
     "get_platform_metrics": "Quản gia đang tra cứu số liệu thống kê hệ thống...",
+    "search_system_knowledge": "Đang tra cứu tri thức hệ thống & Zone Passport...",
     "search_web": "Đang tra cứu thông tin thực tế trên Internet...",
     "execute_virtual_hands": "Quanta Bàn tay ảo đang điều khiển giao diện...",
 }
@@ -411,6 +413,24 @@ def get_copilot_tool_declarations() -> genai.protos.Tool:
             }),
         ),
         FuncDecl(
+            name="search_system_knowledge",
+            description=(
+                "TRA CỨU TRI THỨC TOÀN HỆ THỐNG (Closed-World System Knowledge RAG): "
+                "Tra cứu bộ Zone Passports (danh sách đầy đủ 100% nút/ô/tab thực sự đã cài đặt trên từng màn hình/modal) "
+                "và tài liệu chính thức của QuizGen AI (User Manual, Admin Guide, PRD Gói cước, SOP CSKH/VietQR, Chính sách Bảo mật/Hoàn tiền). "
+                "BẮT BUỘC dùng khi cần xác minh một tính năng/nút có tồn tại trên giao diện hay không, hoặc hướng dẫn sử dụng/chính sách."
+            ),
+            parameters=_obj(
+                {
+                    "query": _s("Từ khóa hoặc câu hỏi về tính năng, nút bấm, màn hình, quy trình hay chính sách QuizGen AI"),
+                    "screen": _s("Tùy chọn: tên màn hình mục tiêu ('dashboard', 'upload', 'generate', 'review', 'bank', 'qgroup', 'forum', 'support', 'billing', 'admin')"),
+                    "doc_type": _s("Tùy chọn: lọc 'zone_passport' (kiểm tra nút/chức năng thật trong modal/zone) hoặc 'product_doc' (tài liệu hướng dẫn/chính sách)"),
+                    "top_k": _i("Số lượng kết quả trả về (mặc định 4, tối đa 10)"),
+                },
+                required=["query"],
+            ),
+        ),
+        FuncDecl(
             name="search_web",
             description=(
                 "TRA CỨU INTERNET / THÔNG TIN BÊN NGOÀI (External Web Search): "
@@ -450,7 +470,7 @@ def get_copilot_tool_declarations() -> genai.protos.Tool:
                 "mở xem trước hoặc xóa giáo trình trong Thư viện (open_document_preview, delete_document), "
                 "nhắn tin tới bạn bè/nhóm Q-Group (send_qgroup_message), gửi hoặc chấp nhận/từ chối lời mời kết bạn (send_friend_request, respond_friend_request), "
                 "tạo nhóm học thuật Q-Group mới (create_qgroup), hủy kết bạn (unfriend), rời khỏi nhóm (leave_group), "
-                "gọi Huddle Q-Group (call_huddle), đăng bài diễn đàn (post_forum), chỉnh sửa bài diễn đàn (edit_post), "
+                "gọi Huddle Q-Group (call_huddle), bật ghi âm tin nhắn thoại Q-Group (record_voice), đăng bài diễn đàn (post_forum), chỉnh sửa bài diễn đàn (edit_post), "
                 "xóa bài viết diễn đàn (delete_post), thả tim & bình luận bài viết (like_comment_post), "
                 "chia sẻ bài viết vào Q-Group (share_post), mở hồ sơ đổi ảnh đại diện (open_profile), "
                 "mở bảng giá gói cước (open_pricing), mở lịch sử thanh toán (open_billing), "
@@ -467,7 +487,7 @@ def get_copilot_tool_declarations() -> genai.protos.Tool:
                         "Loại hành vi: 'exam_generation', 'review_workspace_action', 'manage_question_bank', "
                         "'open_document_preview', 'delete_document', 'send_qgroup_message', 'broadcast_qgroup_message', "
                         "'send_friend_request', 'respond_friend_request', "
-                        "'create_qgroup', 'unfriend', 'leave_group', 'call_huddle', 'post_forum', 'edit_post', 'delete_post', "
+                        "'create_qgroup', 'unfriend', 'leave_group', 'call_huddle', 'record_voice', 'post_forum', 'edit_post', 'delete_post', "
                         "'like_comment_post', 'share_post', 'open_profile', 'open_pricing', 'open_billing', 'open_support_tab', 'toggle_particles', "
                         "'navigate', 'click', 'type', 'set_value', 'select_item', 'wait_for'"
                     ),
