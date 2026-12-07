@@ -41,8 +41,8 @@ _SUBJECT_MAJOR_RULES = [
         "Khoa Lý luận Chính trị",
     ),
     (
-        ["kinh tế", "quản trị kinh doanh", "marketing", "tài chính", "kế toán", "ngân hàng", "thương mại"],
-        "Kinh tế & Quản trị",
+        ["kinh tế", "kinhte", "kinh te", "quản trị kinh doanh", "quantri", "marketing", "tài chính", "taichinh", "tai chinh", "kế toán", "ketoan", "ke toan", "ngân hàng", "thương mại"],
+        "Kinh tế & Kế toán - Tài chính",
         "Khoa Kinh tế - Quản trị",
     ),
     (
@@ -87,12 +87,19 @@ def _heuristic_extract_metadata(filename: str, sample_text: str) -> Dict[str, st
         university = "Trường ĐH Giao thông Vận tải TP.HCM (UTH)"
 
     faculty = ""
-    fac_match = re.search(r"(Khoa\s+[^\n,;|()]{3,65})", combined, re.IGNORECASE)
+    fac_match = re.search(
+        r"(?:^|\n)\s*(Khoa\s+(?!học\b)[A-ZÀ-ỸĐ][^\n,;|().]{2,55})",
+        combined,
+    )
     if fac_match:
         faculty = _clean_val(fac_match.group(1), 140)
 
     major = ""
-    maj_match = re.search(r"Ngành\s*(?:đào\s*tạo)?\s*[:：]?\s*([^\n,;|()]{3,65})", combined, re.IGNORECASE)
+    maj_match = re.search(
+        r"(?:^|\n)\s*Ngành\s*(?:đào\s*tạo)?\s*[:：]?\s*([^\n,;|().]{3,55})",
+        combined,
+        re.IGNORECASE,
+    )
     if maj_match:
         major = _clean_val(maj_match.group(1), 140)
 
