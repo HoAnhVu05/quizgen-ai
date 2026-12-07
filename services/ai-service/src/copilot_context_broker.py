@@ -10,6 +10,7 @@ Quanta Proactive Context Broker (0-Token Middleware):
 import json
 import os
 import re
+import sqlite3
 import unicodedata
 from typing import Any, Dict, List, Optional
 
@@ -18,7 +19,22 @@ QGROUPS_PATH = os.path.join(SERVICES_ROOT, "document-service/data/qgroups.json")
 FRIEND_REQUESTS_PATH = os.path.join(SERVICES_ROOT, "document-service/data/friend_requests.json")
 QGROUP_INVITATIONS_PATH = os.path.join(SERVICES_ROOT, "document-service/data/qgroup_invitations.json")
 FORUM_POSTS_PATH = os.path.join(SERVICES_ROOT, "document-service/data/forum_posts.json")
-ADDRESS_MAP_PATH = os.path.abspath(os.path.join(SERVICES_ROOT, "..", "src/config/quantaUIAddressMap.json"))
+DOCS_DB_PATH = os.path.join(SERVICES_ROOT, "document-service/data/documents.db")
+EXAM_DB_PATH = os.path.join(SERVICES_ROOT, "exam-service/data/exam.db")
+ADMIN_DB_PATH = os.path.join(SERVICES_ROOT, "admin-service/data/admin.db")
+AUTH_DB_PATH = os.path.join(SERVICES_ROOT, "auth-service/data/auth.db")
+_DEFAULT_UI_MAP = os.path.abspath(os.path.join(SERVICES_ROOT, "..", "src/config/quantaUIAddressMap.json"))
+_DOCKER_UI_MAP = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "config/quantaUIAddressMap.json"))
+ADDRESS_MAP_PATH = _DEFAULT_UI_MAP if os.path.exists(_DEFAULT_UI_MAP) else _DOCKER_UI_MAP
+
+
+def _has_backing_store(path: str) -> bool:
+    import sys as _sys
+    _repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+    if _repo_root not in _sys.path:
+        _sys.path.insert(0, _repo_root)
+    from shared.db_compat import is_postgres_active
+    return is_postgres_active() or os.path.exists(path)
 
 _QGROUP_INTENT_RE = re.compile(
     r"(kết bạn|\bkb\b|bạn bè|lời mời|chấp nhận|từ chối|hủy kết|xóa bạn|tạo nhóm|rời nhóm|thoát nhóm|huddle|gọi|chia sẻ|share|qgroup|q-group|nhóm|nhắn tin|tin nhắn|trò chuyện)",
@@ -45,14 +61,34 @@ def _tokens(s: str) -> List[str]:
 
 
 def _read_json_list(path: str) -> List[Dict[str, Any]]:
-    if not os.path.exists(path):
+    import sys as _sys
+    _repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+    if _repo_root not in _sys.path:
+        _sys.path.insert(0, _repo_root)
+    from shared.db_compat import read_social_store
+
+    return read_social_store(path)
+
+
+def _broker_db_query(db_path: str, sql: str, params: tuple = ()) -> List[Dict[str, Any]]:
+    import sys as _sys
+    _repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+    if _repo_root not in _sys.path:
+        _sys.path.insert(0, _repo_root)
+    from shared.db_compat import open_db_connection
+
+    conn = open_db_connection(
+        db_path,
+        search_path="auth,documents,exams,ai,rag,payments,support,admin,social,public",
+        readonly=True,
+        timeout=5.0,
+    )
+    if not conn:
         return []
     try:
-        with open(path, "r", encoding="utf-8") as f:
-            data = json.load(f)
-            return data if isinstance(data, list) else []
-    except Exception:
-        return []
+        return [dict(r) for r in conn.execute(sql, params).fetchall()]
+    finally:
+        conn.close()
 
 
 def get_user_qgroup_entities(user_email: str) -> Dict[str, List[Dict[str, Any]]]:
@@ -173,6 +209,7 @@ def get_user_friend_and_group_requests(
             "senderName": str(r.get("senderName") or sender.split("@")[0]).strip(),
             "senderTitle": str(r.get("senderTitle") or "").strip(),
             "targetEmail": recipient,
+            "targetName": str(r.get("targetName") or r.get("recipientName") or (recipient.split("@")[0] if recipient else "")).strip(),
             "status": status,
             "requestedAt": r.get("requestedAt") or "",
         }
@@ -515,14 +552,132 @@ def get_screen_ui_manifest(screen: str, message: str = "") -> str:
 
     shown_screens = sorted(selected_non_global | ({"*"} if selected_global else set()))
     header = (
-        f"ĐỊA CHỈ UI ĐÃ ĐĂNG KÝ TỰ ĐỘNG ({', '.join(shown_screens)}) — "
+        f"TẦNG 2 — ĐỊA CHỈ UI CHI TIẾT ĐÃ NẠP SẴN ({', '.join(shown_screens)}) — "
         "Dùng chính xác mã ID ở đầu dòng vào `targetName` khi gọi `execute_virtual_hands` (`click`/`type`/`set_value`/`select_item`):"
     )
     body = "\n".join(combined)
     omitted = (len(primary_entries) - len(selected_primary)) + (len(global_entries) - len(selected_global))
     if omitted > 0:
-        body += f"\n  ... (còn {omitted} phần tử global/ít liên quan khác)"
+        body += f"\n  ... (còn {omitted} phần tử global/ít liên quan khác — gọi `lookup_ui_addresses` nếu cần tìm)"
     return f"{header}\n{body}"
+
+
+def get_system_zone_map_summary() -> str:
+    """Tầng 1 Bản đồ hệ thống: Sơ đồ cây toàn bộ screens -> zones -> openTriggerId (siêu gọn ~1.5k tokens)."""
+    amap = _get_address_map_cached()
+    zones = amap.get("zones") or {}
+    if not zones:
+        return ""
+
+    by_screen: Dict[str, List[str]] = {}
+    total_zones = 0
+    for zid, zdef in zones.items():
+        if zid.startswith("copilot.") or zid == "lightbox.modal":
+            continue
+        total_zones += 1
+        scr = str(zdef.get("screen") or "*")
+        parent = zdef.get("parentZone") or ""
+        trig = zdef.get("openTriggerId") or ""
+        zlabel = str(zdef.get("label") or "").strip()
+        meta_parts: List[str] = []
+        if parent:
+            meta_parts.append(f"in:{parent}")
+        if trig:
+            meta_parts.append(f"via:{trig}")
+        meta = f"({','.join(meta_parts)})" if meta_parts else ""
+        if len(zlabel) > 22:
+            zlabel = zlabel[:19].rstrip() + "..."
+        desc = f":{zlabel}" if zlabel and not meta else ""
+        by_screen.setdefault(scr, []).append(f"{zid}{meta}{desc}")
+
+    lines = [
+        f"TẦNG 1 — BẢN ĐỒ ĐƯỜNG ĐI TOÀN HỆ THỐNG ({len(by_screen)} màn hình, {total_zones} zones — nếu thao tác tới zone/màn hình chưa có nút ở Tầng 2, gọi `lookup_ui_addresses(query, screen)`):"
+    ]
+    preferred_order = ["dashboard", "upload", "generate", "review", "bank", "qgroup", "forum", "support", "*", "login", "register"]
+    ordered_screens = [s for s in preferred_order if s in by_screen] + [s for s in sorted(by_screen) if s not in preferred_order]
+    for scr in ordered_screens:
+        lines.append(f"  [{scr}] " + " | ".join(by_screen[scr]))
+    return "\n".join(lines)
+
+
+def lookup_ui_addresses(query: str = "", screen: str = "", limit: int = 30) -> Dict[str, Any]:
+    """Tầng 2 Kính lúp: Tra cứu toàn bộ các phần tử trong quantaUIAddressMap.json theo từ khóa & màn hình."""
+    amap = _get_address_map_cached()
+    zones = amap.get("zones") or {}
+    elements = amap.get("elements") or {}
+    q = (query or "").strip()
+    scr_filter = (screen or "").strip().lower()
+    cap = min(50, max(1, int(limit or 30)))
+    q_tokens = _tokens(q)
+    q_norm = _strip_accents(q)
+
+    matches: List[tuple] = []
+    for idx, (eid, edef) in enumerate(elements.items()):
+        ezone = str(edef.get("zone") or "")
+        etype = str(edef.get("type") or "button")
+        if etype == "heading" or ezone.startswith("copilot.") or ezone == "lightbox.modal":
+            continue
+        zdef = zones.get(ezone) or {}
+        zscreen = str(zdef.get("screen") or "")
+        if scr_filter and zscreen.lower() != scr_filter:
+            continue
+
+        elabel = str(edef.get("label") or "").strip()
+        hay_id = _strip_accents(eid)
+        hay_zone = _strip_accents(ezone)
+        hay_label = _strip_accents(elabel)
+        hay_all = f"{hay_id} {hay_zone} {_strip_accents(zscreen)} {hay_label}"
+
+        if q_tokens:
+            hit_count = sum(1 for t in q_tokens if t in hay_all)
+            if hit_count == 0:
+                continue
+            score = hit_count * 10
+            if q_norm and (q_norm in hay_label or q_norm in hay_id):
+                score += 15
+            if hit_count == len(q_tokens):
+                score += 10
+        else:
+            score = 1
+
+        matches.append((
+            -score,
+            idx,
+            {
+                "id": eid,
+                "screen": zscreen,
+                "zone": ezone,
+                "parentZone": zdef.get("parentZone"),
+                "openTriggerId": zdef.get("openTriggerId"),
+                "type": etype,
+                "inputMode": edef.get("inputMode"),
+                "label": elabel,
+            },
+        ))
+
+    matches.sort(key=lambda x: (x[0], x[1]))
+    results = [item[2] for item in matches[:cap]]
+    return {
+        "query": q,
+        "screen": scr_filter or None,
+        "totalMatches": len(matches),
+        "returnedCount": len(results),
+        "elements": results,
+    }
+
+
+_DETAILED_TIER2_UI_RE = re.compile(
+    r"(?:bấm|nhấn|click|gõ|nhập|điền|chọn\s*(?:nút|ô|tab|dropdown|slider|mục|giá\s*trị)|"
+    r"\b(?:nút|ô\s*nhập|tab|checkbox|slider|dropdown|popup|modal|combobox|menu)\b|"
+    r"đổi\s*(?:tên|avatar|ảnh|chế\s*độ|tab|màu)|tắt|bật|kéo\s*thanh|xem\s*(?:lịch\s*sử|chi\s*tiết|trang)|"
+    r"cấu\s*hình|điều\s*khiển|chỉnh\s*(?:lại|sửa|tỉ\s*lệ|bloom)|\[QUANTA_INCIDENT_RECOVERY\])",
+    re.IGNORECASE,
+)
+
+
+def _needs_detailed_tier2_manifest(message: str) -> bool:
+    """Chỉ nạp bảng địa chỉ 220+ nút TẦNG 2 khi câu lệnh liên quan thao tác UI chi tiết."""
+    return bool(_DETAILED_TIER2_UI_RE.search(message or ""))
 
 
 def build_proactive_ui_context(
@@ -535,9 +690,18 @@ def build_proactive_ui_context(
     user_email = str(ctx.get("userEmail") or "").strip().lower()
     sections: List[str] = []
 
-    ui_manifest = get_screen_ui_manifest(screen, message)
-    if ui_manifest:
-        sections.append(ui_manifest)
+    zone_map = get_system_zone_map_summary()
+    if zone_map:
+        sections.append(zone_map)
+
+    if _needs_detailed_tier2_manifest(message):
+        ui_manifest = get_screen_ui_manifest(screen, message)
+        if ui_manifest:
+            sections.append(ui_manifest)
+    else:
+        sections.append(
+            "TẦNG 2 — ĐỊA CHỈ UI CHI TIẾT: Đang ở chế độ tiết kiệm token; chỉ gọi `lookup_ui_addresses(query, screen)` nếu cần ID nút/ô nhập lẻ ngoài macro."
+        )
 
     need_qgroup = screen == "qgroup" or bool(_QGROUP_INTENT_RE.search(message or "")) or bool(_CONFIRM_SHORT_RE.match(message or ""))
     need_forum = screen == "forum" or bool(_FORUM_INTENT_RE.search(message or ""))
@@ -557,15 +721,15 @@ def build_proactive_ui_context(
         if ent["friends"]:
             fr_lines = [
                 f"  * {f['name']} (email: {f['email']}, targetId: {f['id']})"
-                for f in ent["friends"][:15]
+                for f in ent["friends"][:25]
             ]
-            sections.append("DANH SÁCH BẠN BÈ Q-GROUP ĐANG KẾT NỐI:\n" + "\n".join(fr_lines))
+            sections.append(f"DANH SÁCH BẠN BÈ Q-GROUP ĐANG KẾT NỐI (tổng {len(ent['friends'])} bạn bè):\n" + "\n".join(fr_lines))
         if ent["channels"]:
             ch_lines = [
                 f"  * {c['name']} (targetId: {c['id']}, {'Trưởng nhóm' if c['isOwner'] else 'Thành viên'})"
-                for c in ent["channels"][:10]
+                for c in ent["channels"][:20]
             ]
-            sections.append("DANH SÁCH NHÓM CHUYÊN MÔN Q-GROUP:\n" + "\n".join(ch_lines))
+            sections.append(f"DANH SÁCH NHÓM CHUYÊN MÔN Q-GROUP (tổng {len(ent['channels'])} nhóm):\n" + "\n".join(ch_lines))
         reqs = get_user_friend_and_group_requests(user_email, direction="incoming", include_processed=False)
         if reqs["incomingFriendRequests"]:
             fr_req_lines = [
@@ -592,19 +756,73 @@ def build_proactive_ui_context(
     return "\n\n".join(sections)
 
 
+def _get_system_feature_flags() -> Dict[str, Any]:
+    """Đọc trạng thái bật/tắt (bảo trì) của các phân hệ từ admin.db -> admin_configs."""
+    try:
+        rows = _broker_db_query(
+            ADMIN_DB_PATH,
+            "SELECT value FROM admin_configs WHERE key = 'system_master_config' LIMIT 1",
+        )
+        if rows and rows[0].get("value"):
+            raw = rows[0]["value"]
+            parsed = json.loads(raw) if isinstance(raw, str) else raw
+            if isinstance(parsed, dict):
+                flags = parsed.get("feature_flags")
+                return flags if isinstance(flags, dict) else {}
+    except Exception:
+        pass
+    return {}
+
+
 def validate_virtual_hands_call(
     action_type: str,
     target_name: str,
     payload: Dict[str, Any],
     user_message: str,
     ctx: Dict[str, Any],
+    target_screen: str = "",
 ) -> Optional[Dict[str, Any]]:
     """
     Chốt chặn an toàn 0-token trước khi phát lệnh Bàn tay ảo xuống trình duyệt:
+    - Chặn nếu phân hệ đích đang BẢO TRÌ (forum_enabled / qgroup_enabled / payments_enabled = False).
     - Chặn nhầm post_forum khi user yêu cầu chỉnh sửa bài cũ.
-    - Chặn hủy kết bạn bừa khi có >= 2 bạn bè trùng tên mà chưa chọn targetId/targetEmail cụ thể.
+    - Tiền kiểm tồn tại & điều kiện hợp lệ của đối tượng đích (unfriend, send_friend_request, Q-Group, Forum, Docs, Exam).
     """
     user_email = str(ctx.get("userEmail") or "").strip().lower()
+    user_role = str(ctx.get("userRole") or "").strip().lower()
+    t_screen = (target_screen or "").strip().lower()
+
+    # 0. Tiền kiểm trạng thái Bảo trì phân hệ (ưu tiên snapshot real-time từ Frontend, fallback admin.db)
+    if user_role != "admin":
+        ui_snap = ctx.get("uiSnapshot") if isinstance(ctx.get("uiSnapshot"), dict) else {}
+        snap_global = ui_snap.get("global") if isinstance(ui_snap, dict) and isinstance(ui_snap.get("global"), dict) else {}
+        flags = snap_global.get("featureFlags") if isinstance(snap_global.get("featureFlags"), dict) else _get_system_feature_flags()
+        is_forum_act = t_screen == "forum" or action_type in (
+            "post_forum", "edit_post", "delete_post", "like_comment_post", "share_post"
+        )
+        is_qgroup_act = t_screen == "qgroup" or action_type in (
+            "unfriend", "send_qgroup_message", "send_friend_request",
+            "respond_friend_request", "create_qgroup", "leave_group", "call_huddle"
+        )
+        is_payment_act = action_type in ("open_pricing",)
+        if is_forum_act and flags.get("forum_enabled") is False:
+            return {
+                "error": "MODULE_IN_MAINTENANCE",
+                "module": "forum",
+                "hint": "Phân hệ Diễn đàn Học thuật hiện đang BẢO TRÌ theo cấu hình Quản trị viên. BẮT BUỘC dừng thao tác và báo thẳng sự thật cho Thầy/Cô biết.",
+            }
+        if is_qgroup_act and flags.get("qgroup_enabled") is False:
+            return {
+                "error": "MODULE_IN_MAINTENANCE",
+                "module": "qgroup",
+                "hint": "Phân hệ Nhóm Q-Group hiện đang BẢO TRÌ theo cấu hình Quản trị viên. BẮT BUỘC dừng thao tác và báo thẳng sự thật cho Thầy/Cô biết.",
+            }
+        if is_payment_act and flags.get("payments_enabled") is False:
+            return {
+                "error": "MODULE_IN_MAINTENANCE",
+                "module": "payments",
+                "hint": "Phân hệ Thanh toán & Gói cước hiện đang BẢO TRÌ theo cấu hình Quản trị viên. Hãy báo thẳng cho Thầy/Cô biết.",
+            }
 
     if action_type == "post_forum" and _EDIT_INTENT_RE.search(user_message or ""):
         return {
@@ -664,6 +882,32 @@ def validate_virtual_hands_call(
                 payload["targetId"] = matches[0]["id"]
                 payload["targetEmail"] = matches[0]["email"]
                 payload["targetName"] = matches[0]["name"]
+            else:
+                all_friends = get_user_qgroup_entities(user_email).get("friends") or []
+                sample_names = ", ".join(f"{f['name']} ({f['email']})" for f in all_friends[:6]) or "danh bạ đang trống"
+                return {
+                    "error": "FRIEND_NOT_FOUND",
+                    "targetQuery": query,
+                    "friendsCount": len(all_friends),
+                    "hint": (
+                        f"KHÔNG TÌM THẤY bạn bè nào khớp '{query}' trong danh bạ Q-Group của Thầy/Cô "
+                        f"(tức là CHƯA KẾT BẠN với người này!). Danh sách bạn hiện có ({len(all_friends)}): {sample_names}. "
+                        "BẮT BUỘC báo trung thực với Thầy/Cô là chưa kết bạn với người này nên không thể hủy kết bạn; TUYỆT ĐỐI KHÔNG nói đã hủy thành công."
+                    ),
+                }
+        elif not payload.get("targetId") and not payload.get("targetEmail"):
+            return {
+                "error": "MISSING_FRIEND_TARGET",
+                "hint": "Chưa xác định được tên hoặc email người cần hủy kết bạn. Hãy hỏi rõ Thầy/Cô.",
+            }
+        elif payload.get("targetId"):
+            all_friends = get_user_qgroup_entities(user_email).get("friends") or []
+            if not any(f["id"] == payload["targetId"] for f in all_friends):
+                return {
+                    "error": "FRIEND_NOT_FOUND",
+                    "targetId": payload["targetId"],
+                    "hint": "targetId bạn bè không tồn tại trong danh bạ Q-Group hiện tại của Thầy/Cô. Hãy kiểm tra lại bằng `lookup_qgroup_contacts` và báo trung thực.",
+                }
 
     if action_type in ("call_huddle", "share_post", "send_qgroup_message") and user_email:
         _normalize_qgroup_target_payload(user_email, action_type, payload)
@@ -673,6 +917,15 @@ def validate_virtual_hands_call(
         name_key = "recipientName" if action_type == "share_post" else "targetName"
         q_name = str(payload.get(name_key) or target_name or _extract_person_keyword(user_message) or "").strip()
         has_id = bool(payload.get(id_key) or payload.get(email_key))
+        if has_id and payload.get(id_key):
+            ent = get_user_qgroup_entities(user_email)
+            valid_ids = {f["id"] for f in (ent.get("friends") or [])} | {c["id"] for c in (ent.get("channels") or [])}
+            if payload[id_key] not in valid_ids:
+                return {
+                    "error": "QGROUP_TARGET_NOT_FOUND",
+                    "targetId": payload[id_key],
+                    "hint": "Đối tượng đích (bạn bè hoặc nhóm Q-Group) không tồn tại trong tài khoản của Thầy/Cô. Hãy báo trung thực và dùng `lookup_qgroup_contacts` kiểm tra lại.",
+                }
         if not has_id and q_name:
             matches = find_matching_friends(user_email, q_name)
             if len(matches) >= 2:
@@ -695,19 +948,54 @@ def validate_virtual_hands_call(
                 payload[id_key] = matches[0]["id"]
                 payload[email_key] = matches[0]["email"]
                 payload[name_key] = matches[0]["name"]
-            elif action_type == "send_qgroup_message":
+            elif action_type in ("send_qgroup_message", "call_huddle"):
                 ch_matches = find_matching_channels(user_email, q_name)
                 if len(ch_matches) >= 2:
                     cand_desc = "; ".join(f"{c['name']} (targetId={c['id']})" for c in ch_matches)
                     return {
                         "error": "AMBIGUOUS_GROUP_TARGET",
                         "matches": ch_matches,
-                        "hint": f"Đang có {len(ch_matches)} nhóm khớp '{q_name}': {cand_desc}. Hãy hỏi lại Thầy muốn nhắn vào nhóm nào.",
+                        "hint": f"Đang có {len(ch_matches)} nhóm khớp '{q_name}': {cand_desc}. Hãy hỏi lại Thầy muốn chọn nhóm nào.",
                     }
                 if len(ch_matches) == 1:
                     payload["targetId"] = ch_matches[0]["id"]
                     payload["groupName"] = ch_matches[0]["name"]
                     payload["targetName"] = ch_matches[0]["name"]
+                elif not re.search(r"(?:tất\s*cả|toàn\s*bộ|mọi\s*nhóm|các\s*nhóm)", q_name.lower()):
+                    ent = get_user_qgroup_entities(user_email)
+                    friends_sample = ", ".join(f["name"] for f in (ent.get("friends") or [])[:5]) or "chưa có bạn"
+                    channels_sample = ", ".join(c["name"] for c in (ent.get("channels") or [])[:5]) or "chưa có nhóm"
+                    return {
+                        "error": "QGROUP_TARGET_NOT_FOUND",
+                        "targetQuery": q_name,
+                        "hint": (
+                            f"Không tìm thấy bạn bè hoặc nhóm Q-Group nào khớp '{q_name}'. "
+                            f"Hiện có bạn bè: [{friends_sample}]; nhóm: [{channels_sample}]. "
+                            "Hãy báo trung thực là chưa kết bạn / chưa có nhóm này, gợi ý mở rộng tìm kiếm hoặc kết bạn mới nếu cần."
+                        ),
+                    }
+            elif action_type == "share_post":
+                ent = get_user_qgroup_entities(user_email)
+                friends_sample = ", ".join(f["name"] for f in (ent.get("friends") or [])[:5]) or "danh bạ đang trống"
+                return {
+                    "error": "FRIEND_NOT_FOUND",
+                    "targetQuery": q_name,
+                    "hint": (
+                        f"Không tìm thấy đồng nghiệp '{q_name}' trong danh bạ Q-Group để chia sẻ bài viết. "
+                        f"Danh sách bạn hiện có: {friends_sample}. Hãy báo trung thực cho Thầy/Cô."
+                    ),
+                }
+
+    if action_type == "broadcast_qgroup_message":
+        msg_text = str(payload.get("message") or payload.get("text") or payload.get("content") or "").strip()
+        if not msg_text:
+            return {
+                "error": "MISSING_MESSAGE_CONTENT",
+                "hint": "Thiếu nội dung tin nhắn (`payload.message`). Hãy điền rõ nội dung tin nhắn hoặc hỏi lại Thầy.",
+            }
+        scope = str(payload.get("scope") or "all").strip().lower()
+        if scope not in ("all", "all_friends", "all_groups"):
+            payload["scope"] = "all"
 
     if action_type == "send_qgroup_message":
         msg_text = str(payload.get("message") or payload.get("text") or payload.get("content") or "").strip()
@@ -717,18 +1005,68 @@ def validate_virtual_hands_call(
                 "hint": "Thiếu nội dung tin nhắn (`payload.message` hoặc `payload.text`). Hãy điền rõ nội dung tin nhắn hoặc hỏi lại Thầy.",
             }
         raw_target_check = str(payload.get("targetName") or target_name or "").strip().lower()
-        if not payload.get("targetId") and re.search(r"(?:tất\s*cả|toàn\s*bộ|mọi\s*nhóm|các\s*nhóm)", raw_target_check):
+        if not payload.get("targetId") and not payload.get("scope") and re.search(r"(?:tất\s*cả|toàn\s*bộ|mọi\s*nhóm|các\s*nhóm|mọi\s*người)", raw_target_check):
             return {
                 "error": "BATCH_SPLIT_REQUIRED",
-                "hint": "KHÔNG gộp 'toàn bộ nhóm' vào 1 lệnh! Hãy gọi riêng TỪNG lệnh `execute_virtual_hands(actionType='send_qgroup_message')` với `targetId` và `targetName` của TỪNG nhóm trong DANH SÁCH NHÓM CHUYÊN MÔN Q-GROUP.",
+                "hint": "Để nhắn cho toàn bộ bạn bè/nhóm, hãy gọi `execute_virtual_hands(actionType='broadcast_qgroup_message', targetScreen='qgroup', payload={'scope': 'all', 'message': '...'})` hoặc tách riêng từng `targetId`!",
             }
 
     if action_type == "send_friend_request":
-        if not (payload.get("targetEmail") or payload.get("targetName") or target_name):
+        req_email = str(payload.get("targetEmail") or "").strip().lower()
+        req_name = str(payload.get("targetName") or target_name or "").strip()
+        if not (req_email or req_name):
             return {
                 "error": "MISSING_FRIEND_TARGET",
                 "hint": "Thiếu email hoặc tên đồng nghiệp cần gửi lời mời kết bạn (`payload.targetEmail` hoặc `payload.targetName`).",
             }
+        if req_email and user_email and req_email == user_email:
+            return {
+                "error": "SELF_FRIEND_REQUEST",
+                "hint": "Không thể tự gửi lời mời kết bạn cho chính mình. Hãy báo thẳng cho Thầy/Cô.",
+            }
+        if user_email:
+            # 1. Kiểm tra đã là bạn bè chưa
+            q_match = req_email or req_name
+            already_friends = find_matching_friends(user_email, q_match)
+            exact_friend = next(
+                (
+                    f for f in already_friends
+                    if (req_email and f["email"].lower() == req_email)
+                    or (not req_email and _strip_accents(f["name"]) == _strip_accents(req_name))
+                ),
+                None,
+            )
+            if exact_friend:
+                return {
+                    "error": "ALREADY_FRIENDS",
+                    "friend": exact_friend,
+                    "hint": (
+                        f"Thầy/Cô ĐÃ KẾT BẠN với {exact_friend['name']} ({exact_friend['email']}) rồi (ID phòng: {exact_friend['id']}). "
+                        "Không cần gửi lời mời kết bạn nữa — hãy báo thẳng sự thật và hỏi có muốn nhắn tin luôn không."
+                    ),
+                }
+            # 2. Kiểm tra đã gửi / đang có lời mời chờ chưa
+            reqs_info = get_user_friend_and_group_requests(user_email, direction="all", include_processed=False)
+            for out_r in reqs_info.get("outgoingFriendRequests") or []:
+                out_email = str(out_r.get("targetEmail") or out_r.get("recipientEmail") or "").strip().lower()
+                out_name = str(out_r.get("targetName") or out_r.get("recipientName") or out_email).strip()
+                if (req_email and out_email == req_email) or (
+                    req_name and out_name and _strip_accents(req_name) in _strip_accents(out_name)
+                ):
+                    return {
+                        "error": "FRIEND_REQUEST_ALREADY_SENT",
+                        "hint": f"Bạn đã gửi lời mời kết bạn tới {out_name} ({out_email}) trước đó rồi và đang chờ họ đồng ý.",
+                    }
+            for in_r in reqs_info.get("incomingFriendRequests") or []:
+                if req_email and in_r["senderEmail"].lower() == req_email:
+                    return {
+                        "error": "INCOMING_FRIEND_REQUEST_EXISTS",
+                        "requestId": in_r["id"],
+                        "hint": (
+                            f"{in_r['senderName']} ({in_r['senderEmail']}) ĐÃ gửi lời mời kết bạn cho bạn sẵn rồi (requestId={in_r['id']}). "
+                            "Hãy hỏi Thầy/Cô có muốn bấm CHẤP NHẬN ngay không (`respond_friend_request`)."
+                        ),
+                    }
 
     if action_type == "respond_friend_request":
         decision = str(payload.get("decision") or "").strip().lower()
@@ -760,6 +1098,40 @@ def validate_virtual_hands_call(
                     payload["requestId"] = req_matches[0]["id"]
                     payload["senderEmail"] = req_matches[0]["senderEmail"]
                     payload["senderName"] = req_matches[0]["senderName"]
+                else:
+                    pending_list = ", ".join(f"{r['senderName']} ({r['senderEmail']})" for r in reqs[:5]) or "không có lời mời nào"
+                    return {
+                        "error": "FRIEND_REQUEST_NOT_FOUND",
+                        "targetQuery": q_sender,
+                        "hint": (
+                            f"Không có lời mời kết bạn đang chờ nào từ '{q_sender}'. "
+                            f"Danh sách lời mời đến hiện tại: {pending_list}. Hãy báo trung thực cho Thầy/Cô."
+                        ),
+                    }
+            elif not reqs:
+                return {
+                    "error": "FRIEND_REQUEST_NOT_FOUND",
+                    "hint": "Hiện tại Thầy/Cô không có lời mời kết bạn nào đang chờ xử lý. Hãy báo trung thực cho Thầy/Cô.",
+                }
+
+    if action_type in ("edit_post", "delete_post", "like_comment_post") and _has_backing_store(FORUM_POSTS_PATH):
+        all_posts = _read_json_list(FORUM_POSTS_PATH)
+        p_id = str(payload.get("postId") or payload.get("targetId") or "").strip()
+        if p_id:
+            found = next((p for p in all_posts if str(p.get("id") or "") == p_id), None)
+            if not found:
+                return {
+                    "error": "POST_NOT_FOUND",
+                    "postId": p_id,
+                    "hint": f"Không tìm thấy bài viết Diễn đàn có ID '{p_id}'. Hãy gọi `list_forum_posts` để kiểm tra lại và báo trung thực.",
+                }
+            if action_type in ("edit_post", "delete_post") and user_email:
+                author_email = str(found.get("authorEmail") or found.get("author_email") or "").strip().lower()
+                if author_email and author_email != user_email and user_role != "admin":
+                    return {
+                        "error": "FORUM_PERMISSION_DENIED",
+                        "hint": f"Bài viết '{found.get('title') or p_id}' thuộc về tác giả khác ({author_email}), bạn không có quyền chỉnh sửa/xóa bài này. Hãy nói rõ sự thật cho Thầy/Cô.",
+                    }
 
     if action_type == "create_qgroup":
         g_name = str(payload.get("groupName") or payload.get("name") or target_name or "").strip()
@@ -771,24 +1143,68 @@ def validate_virtual_hands_call(
         payload["groupName"] = g_name
 
     if action_type in ("open_document_preview", "delete_document"):
-        if not (payload.get("documentId") or payload.get("documentName") or target_name):
+        d_id = str(payload.get("documentId") or "").strip()
+        d_name = str(payload.get("documentName") or target_name or "").strip()
+        if not (d_id or d_name):
             return {
                 "error": "MISSING_DOCUMENT_TARGET",
                 "hint": "Thiếu `documentId` hoặc `documentName`. Hãy gọi `list_documents` trước để lấy chính xác giáo trình.",
             }
+        if _has_backing_store(DOCS_DB_PATH):
+            try:
+                user_id_ctx = str(ctx.get("userId") or "").strip().lower()
+                owner_keys = {k for k in (user_id_ctx, user_email) if k and k != "guest-copilot"}
+                if d_id:
+                    doc_rows = _broker_db_query(DOCS_DB_PATH, "SELECT id, user_id, name, is_shared FROM documents WHERE id = ?", (d_id,))
+                else:
+                    doc_rows = _broker_db_query(DOCS_DB_PATH, "SELECT id, user_id, name, is_shared FROM documents WHERE LOWER(name) LIKE ? LIMIT 10", (f"%{d_name.lower()}%",))
+                accessible = [
+                    r for r in doc_rows
+                    if bool(r.get("is_shared")) or (str(r.get("user_id") or "").strip().lower() in owner_keys)
+                ]
+                if not accessible:
+                    return {
+                        "error": "DOCUMENT_NOT_FOUND",
+                        "targetQuery": d_id or d_name,
+                        "hint": f"Không tìm thấy giáo trình khả dụng nào khớp '{d_id or d_name}' (hoặc là tài liệu riêng tư của giảng viên khác). Hãy gọi `list_documents` kiểm tra và báo trung thực.",
+                    }
+                if action_type == "delete_document":
+                    own_only = [r for r in accessible if str(r.get("user_id") or "").strip().lower() in owner_keys]
+                    if not own_only:
+                        return {
+                            "error": "DOCUMENT_PERMISSION_DENIED",
+                            "hint": f"Giáo trình '{accessible[0].get('name')}' là tài liệu chia sẻ của giảng viên khác, bạn không thể xóa. Hãy nói thẳng cho Thầy/Cô biết.",
+                        }
+            except Exception:
+                pass
 
     if action_type == "manage_question_bank":
         b_act = str(payload.get("bankAction") or "view").strip().lower()
-        if b_act not in ("view", "export", "delete", "filter"):
+        if b_act not in ("view", "export", "delete", "filter", "reshuffle"):
             return {
                 "error": "INVALID_BANK_ACTION",
-                "hint": "`payload.bankAction` phải là một trong: 'view', 'export', 'delete', 'filter'.",
+                "hint": "`payload.bankAction` phải là một trong: 'view', 'export', 'delete', 'filter', 'reshuffle'.",
             }
-        if b_act == "delete" and not (payload.get("examId") or payload.get("examTitle") or target_name):
+        ex_id = str(payload.get("examId") or "").strip()
+        ex_title = str(payload.get("examTitle") or target_name or "").strip()
+        if b_act == "delete" and not (ex_id or ex_title):
             return {
                 "error": "MISSING_EXAM_TARGET",
                 "hint": "Thiếu `examId` hoặc `examTitle` khi xóa đề thi. Hãy gọi `list_saved_exams` trước để lấy đúng đề thi.",
             }
+        if b_act in ("view", "export", "delete") and ex_id and _has_backing_store(EXAM_DB_PATH):
+            try:
+                ex_rows = _broker_db_query(EXAM_DB_PATH, "SELECT id, title FROM exams WHERE id = ? LIMIT 1", (ex_id,))
+                if not ex_rows:
+                    recent_ex = _broker_db_query(EXAM_DB_PATH, "SELECT id, title FROM exams ORDER BY created_at DESC LIMIT 5")
+                    sample_ex = ", ".join(str(x.get("title") or x.get("id")) for x in recent_ex) or "chưa có đề thi nào được lưu"
+                    return {
+                        "error": "EXAM_NOT_FOUND",
+                        "targetQuery": ex_id,
+                        "hint": f"Không tìm thấy đề thi có ID '{ex_id}' trong Ngân hàng đề. Các đề hiện có: {sample_ex}. Hãy báo trung thực cho Thầy/Cô.",
+                    }
+            except Exception:
+                pass
 
     if action_type == "review_workspace_action":
         r_act = str(payload.get("reviewAction") or "").strip().lower()
@@ -800,7 +1216,15 @@ def validate_virtual_hands_call(
 
     if action_type == "leave_group" and user_email:
         g_name = str(payload.get("groupName") or target_name or "").strip()
-        if not payload.get("targetId") and g_name:
+        if payload.get("targetId"):
+            ch_all = get_user_qgroup_entities(user_email).get("channels") or []
+            if not any(c["id"] == payload["targetId"] for c in ch_all):
+                return {
+                    "error": "GROUP_NOT_FOUND",
+                    "targetId": payload["targetId"],
+                    "hint": "Bạn hiện không tham gia nhóm Q-Group có ID này nên không thể rời nhóm. Hãy báo trung thực cho Thầy/Cô.",
+                }
+        elif g_name:
             ch_matches = find_matching_channels(user_email, g_name)
             if len(ch_matches) >= 2:
                 cand_desc = "; ".join(f"{c['name']} (targetId={c['id']})" for c in ch_matches)
@@ -812,5 +1236,13 @@ def validate_virtual_hands_call(
             if len(ch_matches) == 1:
                 payload["targetId"] = ch_matches[0]["id"]
                 payload["groupName"] = ch_matches[0]["name"]
+            else:
+                ch_all = get_user_qgroup_entities(user_email).get("channels") or []
+                ch_names = ", ".join(c["name"] for c in ch_all[:6]) or "chưa tham gia nhóm nào"
+                return {
+                    "error": "GROUP_NOT_FOUND",
+                    "targetQuery": g_name,
+                    "hint": f"Thầy/Cô không tham gia nhóm Q-Group nào tên '{g_name}'. Các nhóm hiện có: {ch_names}. Hãy báo trung thực cho Thầy/Cô.",
+                }
 
     return None

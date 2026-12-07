@@ -115,6 +115,8 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
   return (
     <div
       data-testid="qgroup-chat-header"
+      data-group-id={activeGroup.id}
+      data-partner-email={activeInfo.partnerEmail || ''}
       className="px-3 sm:px-4 py-2 sm:py-2.5 border-b border-slate-200 flex items-center justify-between gap-2 bg-white shrink-0"
     >
       <div className="flex items-center gap-2 sm:gap-3 min-w-0">
@@ -195,7 +197,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
                 data-testid="qgroup-header-copy-code-btn"
                 type="button"
                 onClick={() => {
-                  navigator.clipboard.writeText(activeGroup.code);
+                  void navigator.clipboard.writeText(activeGroup.code).catch(() => {});
                   onShowToast('info', 'Đã sao chép mã phòng', activeGroup.code);
                 }}
                 className="hidden sm:inline-flex px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-[11px] font-mono text-slate-600 items-center gap-1 transition-colors"
@@ -376,7 +378,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
                     type="button"
                     onClick={() => {
                       setIsHeaderMenuOpen(false);
-                      navigator.clipboard.writeText(activeGroup.code);
+                      void navigator.clipboard.writeText(activeGroup.code).catch(() => {});
                       onShowToast('info', 'Đã sao chép mã phòng', activeGroup.code);
                     }}
                     className="w-full px-3.5 py-2 text-left hover:bg-slate-50 flex items-center justify-between text-slate-700 font-medium cursor-pointer"

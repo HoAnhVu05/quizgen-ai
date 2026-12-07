@@ -1,6 +1,6 @@
 import json
 import os
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional, Dict, Any, List
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
@@ -9,6 +9,7 @@ from sqlalchemy import select, desc
 
 from ..database import get_db
 from ..models import AdminAuditLogDB, AdminConfigDB
+from shared.db_compat import read_social_store
 from ..shared import (
     get_auth_connection,
     get_doc_connection,
@@ -22,22 +23,33 @@ from ..shared import (
 router = APIRouter()
 
 
+def _to_naive_utc(dt: Optional[datetime]) -> Optional[datetime]:
+    if dt is None:
+        return None
+    if getattr(dt, "tzinfo", None) is not None:
+        return dt.astimezone(timezone.utc).replace(tzinfo=None)
+    return dt
+
+
 def _parse_dt(val: Any) -> Optional[datetime]:
     if not val:
         return None
+    if isinstance(val, datetime):
+        return _to_naive_utc(val)
     s = str(val).strip()
     if not s:
         return None
+    try:
+        return _to_naive_utc(datetime.fromisoformat(s.replace("Z", "+00:00")))
+    except Exception:
+        pass
     s_clean = s.replace("Z", "").split("+")[0].split(".")[0]
     for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d"):
         try:
             return datetime.strptime(s_clean, fmt)
         except Exception:
             pass
-    try:
-        return datetime.fromisoformat(s.replace("Z", "+00:00")).replace(tzinfo=None)
-    except Exception:
-        return None
+    return None
 
 
 @router.get("/analytics/dashboard-charts")
@@ -46,7 +58,7 @@ def get_dashboard_charts(
     department: str = Query("all"),
     db: Session = Depends(get_db),
 ):
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
     days_back = 7 if time_range == "7d" else (30 if time_range == "30d" else 365)
     cutoff = datetime(2020, 1, 1) if time_range == "all" else (now - timedelta(days=days_back))
 
@@ -68,14 +80,16 @@ def get_dashboard_charts(
         ).fetchall()
         for r in user_rows:
             u = dict(r)
+            is_deleted = (u.get("status") or "active") == "deleted"
             dept = (u.get("department") or "Khoa Công nghệ Thông tin").strip()
-            departments_set.add(dept)
-            if dept not in dept_counts:
-                dept_counts[dept] = {"department": dept, "users": 0, "documents": 0, "exams": 0}
-            dept_counts[dept]["users"] += 1
+            if not is_deleted:
+                departments_set.add(dept)
+                if dept not in dept_counts:
+                    dept_counts[dept] = {"department": dept, "users": 0, "documents": 0, "exams": 0}
+                dept_counts[dept]["users"] += 1
 
-            tier = (u.get("plan_tier") or "FREE").upper()
-            plan_counts[tier] = plan_counts.get(tier, 0) + 1
+                tier = (u.get("plan_tier") or "FREE").upper()
+                plan_counts[tier] = plan_counts.get(tier, 0) + 1
 
             users_by_id[u["id"]] = u
             users_by_id[u["email"].lower()] = u
@@ -120,9 +134,10 @@ def get_dashboard_charts(
             }
 
     def _bucket_key(dt: Optional[datetime]) -> Optional[str]:
-        if not dt:
+        dt_n = _to_naive_utc(dt)
+        if not dt_n:
             return None
-        return dt.strftime("%Y-%m") if is_monthly else dt.strftime("%Y-%m-%d")
+        return dt_n.strftime("%Y-%m") if is_monthly else dt_n.strftime("%Y-%m-%d")
 
     def _bump_bucket(dt: Optional[datetime], field: Optional[str] = None, inc: int = 1):
         bk = _bucket_key(dt)
@@ -133,8 +148,9 @@ def get_dashboard_charts(
 
     heatmap = [[0 for _ in range(24)] for _ in range(7)]
     def _record_heat(dt: Optional[datetime], weight: int = 1):
-        if dt and dt >= cutoff:
-            heatmap[dt.weekday()][dt.hour] += weight
+        dt_n = _to_naive_utc(dt)
+        if dt_n and dt_n >= cutoff:
+            heatmap[dt_n.weekday()][dt_n.hour] += weight
 
     user_scores: Dict[str, Dict[str, Any]] = {}
     for uid, u in users_by_id.items():
@@ -388,21 +404,15 @@ def get_dashboard_charts(
     forum_posts_cnt, qgroups_cnt, qgroup_msgs_cnt = 0, 0, 0
     base_doc_data = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "document-service", "data"))
     try:
-        fp = os.path.join(base_doc_data, "forum_posts.json")
-        if os.path.exists(fp):
-            with open(fp, "r", encoding="utf-8") as f:
-                arr = json.load(f)
-                forum_posts_cnt = len(arr) if isinstance(arr, list) else 0
+        arr = read_social_store(os.path.join(base_doc_data, "forum_posts.json"))
+        forum_posts_cnt = len(arr) if isinstance(arr, list) else 0
     except Exception:
         pass
     try:
-        qg = os.path.join(base_doc_data, "qgroups.json")
-        if os.path.exists(qg):
-            with open(qg, "r", encoding="utf-8") as f:
-                arr = json.load(f)
-                if isinstance(arr, list):
-                    qgroups_cnt = len(arr)
-                    qgroup_msgs_cnt = sum(len(g.get("messages") or []) for g in arr)
+        arr = read_social_store(os.path.join(base_doc_data, "qgroups.json"))
+        if isinstance(arr, list):
+            qgroups_cnt = len(arr)
+            qgroup_msgs_cnt = sum(len(g.get("messages") or []) for g in arr)
     except Exception:
         pass
 
@@ -503,7 +513,6 @@ async def generate_ai_admin_insights(payload: Optional[Dict[str, Any]] = None, d
         db=db,
     )
     return await generate_executive_ai_insights(charts, db)
-
 
 @router.post("/analytics/ai-chat")
 async def chat_ai_admin_analyst(payload: Dict[str, Any], db: Session = Depends(get_db)):

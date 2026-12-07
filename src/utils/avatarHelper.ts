@@ -1,8 +1,13 @@
+import { sanitizeAvatarUri } from './securitySanitizer';
+import { normalizeAllowlistedAscii, serializeSafeStorageObject } from './safeStorageValue';
+
 /**
  * avatarHelper.ts - Tiện ích chuẩn hóa và đồng bộ Avatar toàn hệ thống QuizGen AI
  * Đảm bảo avatar người dùng (Google photo / tải lên cá nhân / khởi tạo theo tên)
  * xuất hiện đồng nhất 100% ở mọi màn hình: Trang cá nhân, Diễn đàn, QGroup, Sidebar...
  */
+
+const MEMORY_AVATAR_CACHE = new Map<string, string>();
 
 const GRADIENT_PALETTES = [
   'from-[#008689] to-[#00a896]', // Teal UTH
@@ -23,8 +28,7 @@ export function getAvatarGradient(identifier?: string | null): string {
   let hash = 0;
   const str = identifier.trim().toLowerCase();
   for (let i = 0; i < str.length; i++) {
-    hash = (hash << 5) - hash + str.charCodeAt(i);
-    hash |= 0;
+    hash = Math.trunc(Math.imul(31, hash) + str.charCodeAt(i));
   }
   const index = Math.abs(hash) % GRADIENT_PALETTES.length;
   return GRADIENT_PALETTES[index];
@@ -89,6 +93,12 @@ export function getUserAvatarUrl(email?: string | null, name?: string | null): s
       }
     }
 
+    // 1b. Kiểm tra bộ nhớ đệm phiên hiện tại (không bị mất khi localStorage đầy)
+    if (cleanEmail) {
+      const memCached = MEMORY_AVATAR_CACHE.get(cleanEmail);
+      if (memCached) return memCached;
+    }
+
     // 2. Tra cứu từ kho lưu trữ avatar tập trung quizgen_user_avatars
     if (cleanEmail) {
       const avatarsMap = JSON.parse(localStorage.getItem('quizgen_user_avatars') || '{}');
@@ -134,18 +144,31 @@ export function getUserAvatarUrl(email?: string | null, name?: string | null): s
  * Lưu avatar vào kho đồng bộ client và thông báo toàn bộ app cập nhật tức thì
  */
 export function saveUserAvatarSync(email: string, avatarUrl: string): void {
-  if (!email) return;
+  const cleanEmail = normalizeAllowlistedAscii(email, 160).toLowerCase();
+  const safeAvatarUrl = sanitizeAvatarUri(avatarUrl);
+  if (!cleanEmail || !safeAvatarUrl) return;
+  const prevCached = MEMORY_AVATAR_CACHE.get(cleanEmail);
+  MEMORY_AVATAR_CACHE.set(cleanEmail, safeAvatarUrl);
   try {
-    const cleanEmail = email.trim().toLowerCase();
-    const avatarsMap = JSON.parse(localStorage.getItem('quizgen_user_avatars') || '{}');
-    avatarsMap[cleanEmail] = avatarUrl;
-    localStorage.setItem('quizgen_user_avatars', JSON.stringify(avatarsMap));
+    const rawMap = JSON.parse(localStorage.getItem('quizgen_user_avatars') || '{}');
+    const avatarsMap: Record<string, unknown> =
+      rawMap && typeof rawMap === 'object' && !Array.isArray(rawMap) ? { ...rawMap } : {};
+    const prevStored = typeof avatarsMap[cleanEmail] === 'string' ? String(avatarsMap[cleanEmail]) : '';
+    if (prevStored === safeAvatarUrl && prevCached === safeAvatarUrl) {
+      return;
+    }
+    avatarsMap[cleanEmail] = safeAvatarUrl;
+    try {
+      localStorage.setItem('quizgen_user_avatars', serializeSafeStorageObject(avatarsMap));
+    } catch {
+      // Fallback: bỏ qua nếu localStorage đầy dung lượng, vẫn giữ trong MEMORY_AVATAR_CACHE
+    }
 
-    // Phát sự kiện toàn cục để mọi component tự động re-render
-    if (typeof window !== 'undefined') {
+    // Chỉ phát sự kiện toàn cục khi URL avatar thực sự thay đổi
+    if (typeof window !== 'undefined' && prevStored !== safeAvatarUrl) {
       window.dispatchEvent(
         new CustomEvent('quizgen:avatar-updated', {
-          detail: { email: cleanEmail, avatarUrl },
+          detail: { email: cleanEmail, avatarUrl: safeAvatarUrl },
         })
       );
     }
@@ -172,14 +195,23 @@ export async function syncGlobalAvatarsFromBackend(): Promise<void> {
       let changed = false;
 
       for (const [email, avt] of Object.entries(data.avatars)) {
-        if (typeof avt === 'string' && avt.trim() && existing[email.toLowerCase()] !== avt) {
-          existing[email.toLowerCase()] = avt.trim();
-          changed = true;
+        const cleanEmail = email.toLowerCase();
+        const safeAvt = sanitizeAvatarUri(avt);
+        if (safeAvt) {
+          MEMORY_AVATAR_CACHE.set(cleanEmail, safeAvt);
+          if (existing[cleanEmail] !== safeAvt) {
+            existing[cleanEmail] = safeAvt;
+            changed = true;
+          }
         }
       }
 
       if (changed) {
-        localStorage.setItem('quizgen_user_avatars', JSON.stringify(existing));
+        try {
+          localStorage.setItem('quizgen_user_avatars', serializeSafeStorageObject(existing));
+        } catch {
+          // Bỏ qua nếu localStorage vượt giới hạn dung lượng
+        }
         if (typeof window !== 'undefined') {
           window.dispatchEvent(
             new CustomEvent('quizgen:avatar-updated', {

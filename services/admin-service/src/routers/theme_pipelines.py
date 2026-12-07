@@ -1,9 +1,10 @@
 import os
+import re
 import time
 import uuid
 import sqlite3
 import httpx
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional, List, Dict, Any
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
@@ -19,6 +20,7 @@ from ..shared import (
     EXAM_DB_PATH,
     PAYMENT_DB_PATH,
     ROOT_ADMIN_EMAIL,
+    resolve_service_base_url,
     get_from_analytics_cache,
     set_to_analytics_cache,
     get_auth_connection,
@@ -94,7 +96,7 @@ def get_current_theme(db: Session = Depends(get_db)):
     actor = actor_row.value if actor_row else "quizgen.ai.team@gmail.com"
 
     time_row = db.execute(select(AdminConfigDB).filter_by(key="system_theme_updated_at")).scalar_one_or_none()
-    updated_at = time_row.value if time_row else datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+    updated_at = time_row.value if time_row else datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
 
     info = THEME_INFO_MAP.get(theme_id, THEME_INFO_MAP["default"])
 
@@ -109,15 +111,15 @@ def get_current_theme(db: Session = Depends(get_db)):
         "updatedBy": actor
     }
 
-@router.put("/theme/current")
-@router.post("/theme/current")
+@router.put("/theme/current", dependencies=[Depends(get_current_admin)])
+@router.post("/theme/current", dependencies=[Depends(get_current_admin)])
 def set_current_theme(req: UpdateThemeRequest, db: Session = Depends(get_db)):
     """Quản trị viên kích hoạt chủ đề giao diện toàn trường tức thì [THEME ENGINE]"""
     if req.theme_id not in THEME_INFO_MAP:
         raise HTTPException(status_code=400, detail=f"Mã chủ đề '{req.theme_id}' không tồn tại trong hệ thống.")
 
     clean_actor = (req.actor_email or "quizgen.ai.team@gmail.com").strip().lower()
-    now_iso = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+    now_iso = datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
 
     # 1. Cập nhật theme ID
     row = db.execute(select(AdminConfigDB).filter_by(key="system_active_theme")).scalar_one_or_none()
@@ -167,7 +169,7 @@ def set_current_theme(req: UpdateThemeRequest, db: Session = Depends(get_db)):
 
 
 # ─── TRUNG TÂM ĐIỀU HÀNH & GIÁM SÁT TIẾN TRÌNH THỜI GIAN THỰC (NOC COMMAND CENTER) ─
-@router.get("/pipelines/live")
+@router.get("/pipelines/live", dependencies=[Depends(get_current_admin)])
 async def get_live_pipelines_endpoint():
     """
     [SCRUM-99] Trung tâm Điều hành & Giám sát Tiến trình Thời gian thực (NOC Command Center):
@@ -254,7 +256,7 @@ async def get_live_pipelines_endpoint():
     parse_sec_sum = 0.0
     embed_chunks_sum = 0
     embed_sec_sum = 0.0
-    now_dt = datetime.utcnow()
+    now_dt = datetime.now(timezone.utc).replace(tzinfo=None)
 
     if doc_conn:
         try:
@@ -486,7 +488,7 @@ async def get_live_pipelines_endpoint():
     cpu_cores = os.cpu_count() or 4
     return {
         "status": "success",
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
         "summary": {
             "activePipelines": active_count,
             "completedToday": completed_count,
@@ -501,23 +503,32 @@ async def get_live_pipelines_endpoint():
     }
 
 
-@router.post("/pipelines/{document_id}/retry")
+def _validate_pipeline_doc_id(document_id: str) -> str:
+    clean_id = (document_id or "").strip()
+    if not clean_id or not re.fullmatch(r"[A-Za-z0-9._-]+", clean_id) or ".." in clean_id:
+        raise HTTPException(status_code=400, detail="Mã tài liệu không hợp lệ.")
+    return clean_id
+
+
+@router.post("/pipelines/{document_id}/retry", dependencies=[Depends(get_current_admin)])
 async def retry_pipeline_endpoint(document_id: str):
     """Admin kích hoạt chạy lại tác vụ bị lỗi hoặc bị gián đoạn"""
+    safe_id = _validate_pipeline_doc_id(document_id)
     async with httpx.AsyncClient(timeout=10.0) as client:
         try:
-            res = await client.post(f"http://127.0.0.1:8002/documents/{document_id}/retry")
+            res = await client.post(f"{resolve_service_base_url(8002)}/documents/{safe_id}/retry")
             return res.json()
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Không thể kết nối Document Service: {str(e)}")
 
 
-@router.post("/pipelines/{document_id}/cancel")
+@router.post("/pipelines/{document_id}/cancel", dependencies=[Depends(get_current_admin)])
 async def cancel_pipeline_endpoint(document_id: str):
     """Admin hủy tác vụ đang chạy để giải phóng tài nguyên CPU/RAM"""
+    safe_id = _validate_pipeline_doc_id(document_id)
     async with httpx.AsyncClient(timeout=10.0) as client:
         try:
-            res = await client.post(f"http://127.0.0.1:8002/documents/{document_id}/cancel")
+            res = await client.post(f"{resolve_service_base_url(8002)}/documents/{safe_id}/cancel")
             return res.json()
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Không thể kết nối Document Service: {str(e)}")

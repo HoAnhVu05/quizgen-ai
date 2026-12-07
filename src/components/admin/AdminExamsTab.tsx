@@ -16,9 +16,7 @@ import { formatVietnameseDateTime } from '../../utils/dateUtils';
 import { AdminExamPreviewModal } from './AdminExamPreviewModal';
 import { AdminModerationPanel } from './AdminModerationPanel';
 import { AreaTrendChartCard, LollipopChartCard, RadarBloomCard } from './AdminMiniCharts';
-import { apiClient } from '../../services/apiClient';
-
-const API_BASE = '/api/v1';
+import { apiClient, API_BASE } from '../../services/apiClient';
 
 export interface AdminExamsTabProps {
   complianceData: ExamComplianceData | null;
@@ -173,7 +171,7 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
             color: palette[i % palette.length],
           }));
         const trendPoints = Object.keys(byDate)
-          .sort()
+          .sort((a, b) => a.localeCompare(b))
           .slice(-10)
           .map((d) => ({
             label: d.slice(5),

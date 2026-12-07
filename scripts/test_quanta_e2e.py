@@ -1330,15 +1330,25 @@ class TestQuantaCopilotE2E(unittest.TestCase):
             self.assertEqual(msg_payload["targetId"], recent["id"])
 
     def test_25_auto_manifest_batch_split_and_multistep_tools(self):
-        """Verify schema-driven Address Map manifest, batch-split guard, uiSnapshot & multi-step schema."""
-        from src.copilot_context_broker import get_screen_ui_manifest, validate_virtual_hands_call
+        """Verify 2-tier system UI map, lookup_ui_addresses tool, batch-split guard, uiSnapshot & 120s wait_for."""
+        from src.copilot_context_broker import (
+            get_screen_ui_manifest,
+            get_system_zone_map_summary,
+            validate_virtual_hands_call,
+        )
         from src.copilot_agent import MAX_AGENT_STEPS, _build_agent_system_instruction
-        from src.copilot_tools import get_copilot_tool_declarations
+        from src.copilot_tools import READ_TOOLS, get_copilot_tool_declarations
 
         with self._patched_qgroups_fixture():
-            # 1. Auto UI manifest includes 100% registered non-heading elements of active screen (not truncated by '*')
+            # 1a. Tier 1: System-wide zone tree covers all lecturer screens compactly
+            tier1 = get_system_zone_map_summary()
+            self.assertIn("TẦNG 1 — BẢN ĐỒ ĐƯỜNG ĐI TOÀN HỆ THỐNG", tier1)
+            for scr in ("dashboard", "upload", "generate", "review", "bank", "qgroup", "forum", "support"):
+                self.assertIn(f"[{scr}]", tier1)
+
+            # 1b. Tier 2: Auto UI manifest includes 100% registered non-heading elements of active screen
             manifest = get_screen_ui_manifest("generate", "cấu hình đề thi")
-            self.assertIn("ĐỊA CHỈ UI ĐÃ ĐĂNG KÝ TỰ ĐỘNG", manifest)
+            self.assertIn("TẦNG 2 — ĐỊA CHỈ UI CHI TIẾT ĐÃ NẠP SẴN", manifest)
             self.assertIn("generate", manifest)
             import json as _json
             with open(os.path.join(ROOT_DIR, "src", "config", "quantaUIAddressMap.json"), encoding="utf-8") as _f:
@@ -1349,6 +1359,21 @@ class TestQuantaCopilotE2E(unittest.TestCase):
             ]
             for _gid in _gen_ids:
                 self.assertIn(f"  * {_gid} ", manifest, f"Screen element {_gid} was truncated out of auto manifest!")
+
+            # 1c. Tier 2 Magnifier: lookup_ui_addresses finds distant screen elements by semantic query
+            self.assertIn("lookup_ui_addresses", READ_TOOLS)
+            res_lookup = asyncio.run(
+                execute_copilot_tool(
+                    "lookup_ui_addresses",
+                    {"query": "tên trường in trên đề"},
+                    {"currentScreen": "dashboard"},
+                    "tìm ô tên trường",
+                )
+            )
+            found_ids = [el["id"] for el in res_lookup["result"].get("elements", [])]
+            self.assertIn("qbank-header-university-input", found_ids)
+            top_el = next(el for el in res_lookup["result"]["elements"] if el["id"] == "qbank-header-university-input")
+            self.assertEqual(top_el["screen"], "bank")
 
             # 2. Aggregate "toàn bộ nhóm" without targetId triggers BATCH_SPLIT_REQUIRED
             ctx = {"userEmail": "avanimechannel@gmail.com", "currentScreen": "qgroup"}
@@ -1362,7 +1387,7 @@ class TestQuantaCopilotE2E(unittest.TestCase):
             self.assertIsNotNone(err_batch)
             self.assertEqual(err_batch["error"], "BATCH_SPLIT_REQUIRED")
 
-            # 3. _build_agent_system_instruction consumes live uiSnapshot
+            # 3. _build_agent_system_instruction includes Tier 1 map and consumes live uiSnapshot
             sys_prompt = _build_agent_system_instruction(
                 {
                     "currentScreen": "review",
@@ -1377,18 +1402,681 @@ class TestQuantaCopilotE2E(unittest.TestCase):
                 user_message="xuất đề ngay",
                 history=[],
             )
+            self.assertIn("TẦNG 1 — BẢN ĐỒ ĐƯỜNG ĐI TOÀN HỆ THỐNG", sys_prompt)
             self.assertIn("tb-999", sys_prompt)
             self.assertIn("Giáo trình Giải tích", sys_prompt)
             self.assertIn("15 câu", sys_prompt)
             self.assertGreaterEqual(MAX_AGENT_STEPS, 10)
 
-            # 4. execute_virtual_hands schema advertises set_value, select_item, wait_for
+            # 4. execute_virtual_hands schema advertises set_value, select_item, wait_for (up to 120000ms)
             decls = get_copilot_tool_declarations()
             vh_decl = next((f for f in decls.function_declarations if f.name == "execute_virtual_hands"), None)
             self.assertIsNotNone(vh_decl)
             action_desc = vh_decl.parameters.properties["actionType"].description
             for prim in ("set_value", "select_item", "wait_for"):
                 self.assertIn(prim, action_desc)
+            timeout_desc = vh_decl.parameters.properties["payload"].properties["timeoutMs"].description
+            self.assertIn("Mặc định 0", timeout_desc)
+
+    def test_26_long_term_memory_3_layers_and_recovery_prompt(self):
+        """Verify 3-layer Long-Term Memory tools (save/forget/search_history + rolling summary) and semi-supervised recovery prompt."""
+        import asyncio
+        import sqlite3
+        from src.copilot_tools import READ_TOOLS
+        from src.copilot_tool_executor import execute_copilot_tool
+        from src.copilot_agent import _build_agent_system_instruction, _sanitize_agent_history
+
+        self.assertIn("search_chat_history", READ_TOOLS)
+        self.assertIn("save_user_memory", READ_TOOLS)
+        self.assertIn("forget_user_memory", READ_TOOLS)
+
+        uid = "e2e-memory-v2-user"
+        ctx = {"currentScreen": "generate", "userId": uid}
+
+        # 1. Layer 3: Active save_user_memory
+        save_res = asyncio.run(
+            execute_copilot_tool(
+                "save_user_memory",
+                {
+                    "note": "Môn Giải tích luôn ưu tiên câu hỏi có ứng dụng thực tế và không dùng câu quá đánh đố",
+                    "subject": "Giải tích 2",
+                    "pedagogical_style": "Chặt chẽ, có ví dụ minh họa",
+                    "preferred_difficulty": "Trung bình - Khá",
+                },
+                ctx,
+                "nhớ giúp anh quy ước ra đề Giải tích",
+            )
+        )
+        self.assertEqual(save_res["result"]["status"], "saved")
+
+        # 2. Layer 2: search_chat_history retrieves older stored message cleanly
+        conn = sqlite3.connect("services/ai-service/data/ai.db")
+        try:
+            conn.execute("DELETE FROM copilot_messages WHERE user_id = ?", (uid,))
+            conn.execute(
+                "INSERT INTO copilot_messages (id, user_id, role, content, screen, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    "mem-msg-1",
+                    uid,
+                    "user",
+                    "Tuần trước chúng ta bàn về đề thi Giải tích 2 mã đề 204 với câu tích phân bội ba",
+                    "bank",
+                    "2026-11-20 08:30:00",
+                ),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        search_res = asyncio.run(
+            execute_copilot_tool(
+                "search_chat_history",
+                {"query": "mã đề 204 tích phân", "limit": 5},
+                ctx,
+                "tìm lại đoạn chat đề 204",
+            )
+        )
+        self.assertGreaterEqual(search_res["result"]["totalMatched"], 1)
+        self.assertIn("204", search_res["result"]["messages"][0]["content"])
+
+        # 3. Verify _build_agent_system_instruction surfaces conversation_summary, long-term notes, and recovery protocol
+        prompt = _build_agent_system_instruction(
+            ctx,
+            academic_memory={
+                "subject_areas": ["Giải tích 2"],
+                "pedagogical_style": "Chặt chẽ",
+                "preferred_difficulty": "Trung bình - Khá",
+                "custom_notes": ["Luôn ưu tiên ứng dụng thực tế"],
+                "conversation_summary": "- Đã thống nhất dùng giáo trình Giải tích 2 cho đề giữa kỳ",
+            },
+            user_message="tiếp tục",
+            history=[],
+        )
+        self.assertIn("TÓM TẮT MẠCH HỘI THOẠI TRƯỚC ĐÓ", prompt)
+        self.assertIn("Giải tích 2 cho đề giữa kỳ", prompt)
+        self.assertIn("QUANTA_INCIDENT_RECOVERY", prompt)
+        self.assertIn("save_user_memory", prompt)
+
+        # 4. Verify short-term window widened to 12 messages and Layer 3 forget removes note
+        fake_hist = [{"role": "user", "content": f"msg-{i}"} for i in range(15)]
+        self.assertEqual(len(_sanitize_agent_history(fake_hist)), 12)
+
+        forget_res = asyncio.run(
+            execute_copilot_tool(
+                "forget_user_memory",
+                {"query": "đánh đố", "reset_style": True},
+                ctx,
+                "quên ghi chú về câu đánh đố đi",
+            )
+        )
+        self.assertEqual(forget_res["result"]["status"], "updated")
+        self.assertGreaterEqual(forget_res["result"]["removedCount"], 1)
+
+    def test_27_preflight_target_existence_honesty_and_doc_privacy(self):
+        """Kiểm tra tiền kiểm tồn tại đích (chưa kết bạn/không có nhóm -> chặn trước), bảo mật giáo trình riêng tư, quy tắc Liêm & 4-Step snapshot."""
+        from src.copilot_agent import _build_agent_system_instruction, verify_and_sanitize_reply
+        from src.copilot_tool_executor import execute_copilot_tool, _can_access_document
+
+        with self._patched_qgroups_fixture():
+            ctx = {"userEmail": "avanimechannel@gmail.com", "userId": "usr-gg-acb96186", "currentScreen": "qgroup"}
+
+            async def _run_checks():
+                # 1. Hủy kết bạn với người CHƯA kết bạn -> chặn ngay với FRIEND_NOT_FOUND
+                res_unf = await execute_copilot_tool(
+                    "execute_virtual_hands",
+                    {
+                        "targetScreen": "qgroup",
+                        "intentSummary": "Hủy kết bạn với Người Lạ 999",
+                        "actionType": "unfriend",
+                        "targetName": "Người Lạ 999",
+                        "payload": {"targetName": "Người Lạ 999"},
+                    },
+                    ctx,
+                    "xóa kết bạn với Người Lạ 999",
+                )
+                self.assertIsNone(res_unf.get("action"))
+                self.assertEqual(res_unf["result"].get("error"), "FRIEND_NOT_FOUND")
+
+                # 2. Nhắn tin tới bạn/nhóm không tồn tại -> chặn QGROUP_TARGET_NOT_FOUND
+                res_msg = await execute_copilot_tool(
+                    "execute_virtual_hands",
+                    {
+                        "targetScreen": "qgroup",
+                        "intentSummary": "Nhắn cho Không Tồn Tại",
+                        "actionType": "send_qgroup_message",
+                        "payload": {"targetName": "Không Tồn Tại XYZ", "message": "hello"},
+                    },
+                    ctx,
+                    "nhắn cho Không Tồn Tại XYZ",
+                )
+                self.assertIsNone(res_msg.get("action"))
+                self.assertEqual(res_msg["result"].get("error"), "QGROUP_TARGET_NOT_FOUND")
+
+                # 3. Rời nhóm không tham gia -> chặn GROUP_NOT_FOUND
+                res_leave = await execute_copilot_tool(
+                    "execute_virtual_hands",
+                    {
+                        "targetScreen": "qgroup",
+                        "intentSummary": "Rời nhóm Ảo",
+                        "actionType": "leave_group",
+                        "payload": {"groupName": "Nhóm Ảo Không Có"},
+                    },
+                    ctx,
+                    "rời nhóm Ảo Không Có",
+                )
+                self.assertIsNone(res_leave.get("action"))
+                self.assertEqual(res_leave["result"].get("error"), "GROUP_NOT_FOUND")
+
+                # 4. send_friend_request khi đã là bạn bè -> chặn ALREADY_FRIENDS
+                res_already = await execute_copilot_tool(
+                    "execute_virtual_hands",
+                    {
+                        "targetScreen": "qgroup",
+                        "intentSummary": "Kết bạn với Hieu Huynh",
+                        "actionType": "send_friend_request",
+                        "payload": {"targetEmail": "hieuhieu22112005@gmail.com", "targetName": "Hieu Huynh"},
+                    },
+                    ctx,
+                    "kết bạn với Hieu Huynh",
+                )
+                self.assertIsNone(res_already.get("action"))
+                self.assertEqual(res_already["result"].get("error"), "ALREADY_FRIENDS")
+
+                # 5. list_documents đếm vượt trần 40 cũ & _can_access_document chặn khách đọc sách riêng tư
+                docs_res = await execute_copilot_tool("list_documents", {"include_shared": True}, ctx, "liệt kê sách")
+                self.assertGreater(docs_res["result"].get("count", 0), 40)
+
+            asyncio.run(_run_checks())
+
+        # 6. Tiền kiểm bảo trì phân hệ (giả lập forum_enabled=False)
+        from unittest.mock import patch
+        from src.copilot_context_broker import validate_virtual_hands_call
+        with patch("src.copilot_context_broker._get_system_feature_flags", return_value={"forum_enabled": False}):
+            maint_err = validate_virtual_hands_call(
+                "post_forum",
+                "",
+                {"title": "Thử đăng bài", "content": "Nội dung"},
+                "đăng bài lên diễn đàn",
+                {"userEmail": "avanimechannel@gmail.com", "userRole": "lecturer"},
+                target_screen="forum",
+            )
+            self.assertIsNotNone(maint_err)
+            self.assertEqual(maint_err.get("error"), "MODULE_IN_MAINTENANCE")
+
+        # 5. Quyền riêng tư giáo trình: guest hoặc user khác không thể truy cập sách is_shared=False của người khác
+        private_doc = {"id": "tb-priv", "user_id": "usr-other", "is_shared": 0}
+        self.assertFalse(_can_access_document(private_doc, "guest-copilot", ""))
+        self.assertFalse(_can_access_document(private_doc, "usr-gg-acb96186", "avanimechannel@gmail.com"))
+        self.assertTrue(_can_access_document(private_doc, "usr-other", ""))
+        self.assertTrue(_can_access_document({"id": "tb-pub", "user_id": "usr-other", "is_shared": 1}, "guest-copilot", ""))
+
+        # 6. Verifier không cắt oan câu nhắn tin/kết bạn có nhắc gmail/email, chỉ chặn gửi file/đề thi qua email
+        qgroup_msg_reply = verify_and_sanitize_reply(
+            "Dạ em đang gửi tin nhắn tới bạn Hieu Huynh (hieuhieu22112005@gmail.com) ạ.",
+            [],
+            "nhắn tin với Hieu Huynh đi",
+        )
+        self.assertIn("Hieu Huynh", qgroup_msg_reply)
+
+        # 7. Prompt chứa quy tắc Trung thực/Liêm/Đính chính (#17) và dữ liệu 4-Step từ uiSnapshot
+        prompt = _build_agent_system_instruction(
+            {
+                "currentScreen": "generate",
+                "uiSnapshot": {
+                    "step1_upload": {"activeTab": "my", "myBooksCount": 3},
+                    "step2_generate": {"selectedBook": "tb-079", "selectedBookName": "HH2-1.pdf", "totalQuestions": 20},
+                    "step3_review": {"totalQuestions": 20, "approvedCount": 5},
+                    "step4_bank": {"viewMode": "preview_paper", "examCodeCount": 4},
+                },
+            },
+            academic_memory={},
+            user_message="kiểm tra tiến độ",
+            history=[],
+        )
+        self.assertIn("TRUNG THỰC", prompt)
+        self.assertIn("HH2-1.pdf", prompt)
+        self.assertIn("TRẠNG THÁI BƯỚC 1", prompt)
+        self.assertIn("TRẠNG THÁI BƯỚC 4", prompt)
+
+    def test_28_full_4step_virtual_hand_chain(self):
+        from src.copilot_agent import ensure_full_4step_virtual_hand_chain
+
+        exam_gen_act = {
+            "type": "virtual_hands",
+            "data": {
+                "targetScreen": "generate",
+                "actionType": "exam_generation",
+                "intentSummary": "Sinh 5 câu từ HH2-1.pdf",
+                "payload": {"bookName": "HH2-1.pdf", "count": 5},
+            },
+        }
+
+        # 1. Yêu cầu chỉ sinh đề (không nhắc 4 bước / duyệt / xuất) -> giữ nguyên 1 action
+        single_chain = ensure_full_4step_virtual_hand_chain(
+            [exam_gen_act],
+            "tạo 5 câu hỏi trắc nghiệm từ sách HH2-1.pdf chương 1",
+        )
+        self.assertEqual(len(single_chain), 1)
+        self.assertEqual(single_chain[0]["data"]["actionType"], "exam_generation")
+
+        # 2. Yêu cầu full 4 bước + xuất file Word nhưng LLM chỉ gọi exam_generation -> tự động nối đủ 5 action
+        full_chain = ensure_full_4step_virtual_hand_chain(
+            [exam_gen_act],
+            "chạy full 4 bước tạo 5 câu hỏi trắc nghiệm từ sách HH2-1.pdf, chương 1, tỷ lệ Bloom mặc định, xuất file Word",
+        )
+        types = [a["data"]["actionType"] for a in full_chain]
+        self.assertEqual(
+            types,
+            ["exam_generation", "wait_for", "review_workspace_action", "wait_for", "manage_question_bank"],
+        )
+        self.assertEqual(full_chain[1]["data"]["payload"]["waitScreen"], "review")
+        self.assertEqual(full_chain[2]["data"]["payload"]["reviewAction"], "proceed_to_bank")
+        self.assertEqual(full_chain[3]["data"]["payload"]["waitScreen"], "bank")
+        self.assertEqual(full_chain[4]["data"]["payload"]["format"], "docx")
+
+        # 3. LLM gọi nhảy cóc [exam_generation, manage_question_bank(pdf)] -> chèn đủ wait_for/proceed ở đúng thứ tự trước export
+        skip_chain = ensure_full_4step_virtual_hand_chain(
+            [
+                exam_gen_act,
+                {
+                    "type": "virtual_hands",
+                    "data": {
+                        "targetScreen": "bank",
+                        "actionType": "manage_question_bank",
+                        "payload": {"bankAction": "export", "format": "pdf"},
+                    },
+                },
+            ],
+            "tạo đề rồi xuất pdf giúp anh",
+        )
+        skip_types = [a["data"]["actionType"] for a in skip_chain]
+        self.assertEqual(
+            skip_types,
+            ["exam_generation", "wait_for", "review_workspace_action", "wait_for", "manage_question_bank"],
+        )
+        self.assertEqual(skip_chain[3]["data"]["payload"]["selector"], '[data-testid="qbank-header-export-pdf-btn"]')
+        self.assertEqual(skip_chain[4]["data"]["payload"]["format"], "pdf")
+
+        from src.copilot_agent import _is_ui_exam_workflow_intent
+        self.assertTrue(_is_ui_exam_workflow_intent("chạy full 4 bước tạo 5 câu hỏi trắc nghiệm từ sách HH2-1.pdf, chương 1, tỷ lệ Bloom mặc định, xuất file Word"))
+        self.assertTrue(_is_ui_exam_workflow_intent("[QUANTA_INCIDENT_RECOVERY] Lỗi Bước exam_generation: generate-exam-start-btn"))
+        self.assertFalse(_is_ui_exam_workflow_intent("gợi ý vài câu hỏi trắc nghiệm ngắn ngay trong khung chat giúp anh"))
+
+    def test_29_chat_stability_cooldown_and_prompt_diet(self):
+        """Kiểm tra Prompt Diet (Tầng 2 theo nhu cầu), Casual Fast-Path, Model 429 Cooldown + retry=None, và không ghi rác DB khi stream lỗi."""
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from src.copilot_agent import (
+            _generate_step_with_fallback,
+            _is_casual_chat_intent,
+            clear_model_cooldowns,
+        )
+        from src.copilot_context_broker import build_proactive_ui_context
+
+        # 1. Casual intent detection
+        self.assertTrue(_is_casual_chat_intent("chào em"))
+        self.assertTrue(_is_casual_chat_intent("làm 1 bài thơ vui tặng sinh viên"))
+        self.assertFalse(_is_casual_chat_intent("chạy full 4 bước tạo 5 câu hỏi trắc nghiệm từ sách HH2-1.pdf"))
+        self.assertFalse(_is_casual_chat_intent("mở diễn đàn giúp anh"))
+        self.assertFalse(_is_casual_chat_intent("tìm giáo trình Giải tích"))
+        self.assertFalse(_is_casual_chat_intent("xem tin nhắn Q-Group"))
+
+        # 2. Prompt Diet: bỏ TẦNG 2 khi chat xã giao, giữ TẦNG 1, và nạp TẦNG 2 khi có thao tác UI chi tiết
+        with self._patched_qgroups_fixture():
+            casual_ctx = build_proactive_ui_context("chào em, hôm nay thế nào?", {"currentScreen": "generate"}, history=[])
+            self.assertIn("TẦNG 1 — BẢN ĐỒ ĐƯỜNG ĐI TOÀN HỆ THỐNG", casual_ctx)
+            self.assertNotIn("TẦNG 2 — ĐỊA CHỈ UI CHI TIẾT ĐÃ NẠP SẴN", casual_ctx)
+            self.assertLess(len(casual_ctx), 8000)
+
+            ui_ctx = build_proactive_ui_context("bấm nút bắt đầu sinh đề trên giao diện", {"currentScreen": "generate"}, history=[])
+            self.assertIn("TẦNG 2 — ĐỊA CHỈ UI CHI TIẾT ĐÃ NẠP SẴN", ui_ctx)
+
+        # 3. _generate_step_with_fallback truyền retry=None và ghi nhớ cooldown 429 PerDay
+        clear_model_cooldowns()
+        called_models = []
+        seen_retry_opts = []
+
+        class FakeModel:
+            def __init__(self, model_name, **kwargs):
+                self.model_name = model_name
+
+            def generate_content(self, contents=None, request_options=None):
+                called_models.append(self.model_name)
+                seen_retry_opts.append(request_options)
+                if self.model_name == "gemini-2.5-flash":
+                    raise RuntimeError("429 Quota exceeded: GenerateRequestsPerDayPerProjectPerModel-FreeTier limit: 20")
+                return SimpleNamespace(text="OK from fallback")
+
+        fake_gen = SimpleNamespace(
+            model=True,
+            model_name="gemini-2.5-flash",
+            api_keys=["fake-k1"],
+            current_key_idx=0,
+            _get_active_key=lambda: "fake-k1",
+            _rotate_key=lambda: "fake-k1",
+        )
+        try:
+            with patch("src.copilot_agent.genai.configure"), patch(
+                "src.copilot_agent.genai.GenerativeModel", side_effect=FakeModel
+            ):
+                r1 = _generate_step_with_fallback(fake_gen, "sys", [{"role": "user", "parts": ["hi"]}], None)
+                self.assertEqual(r1.text, "OK from fallback")
+                self.assertEqual(called_models, ["gemini-2.5-flash", "gemini-flash-latest"])
+                self.assertTrue(all(isinstance(opt, dict) and opt.get("retry") is None for opt in seen_retry_opts))
+
+                # Reset model_name về gemini-2.5-flash và gọi lượt 2: phải bỏ qua gemini-2.5-flash do đang cooldown!
+                fake_gen.model_name = "gemini-2.5-flash"
+                called_models.clear()
+                r2 = _generate_step_with_fallback(fake_gen, "sys", [{"role": "user", "parts": ["hi2"]}], None)
+                self.assertEqual(r2.text, "OK from fallback")
+                self.assertEqual(called_models, ["gemini-flash-latest"])
+        finally:
+            clear_model_cooldowns()
+
+        # 4. /ai/chat/stream không được lưu câu lỗi rác xuống DB khi stream chết trước sự kiện 'done'
+        uid = f"e2e-stream-err-{int(time.time() * 1000)}"
+
+        async def _broken_stream(**kwargs):
+            yield {"type": "status", "status": "thinking", "message": "Đang phân tích..."}
+            raise RuntimeError("Simulated Gemini outage mid-stream")
+
+        try:
+            with patch("src.main.generator.chat_with_copilot_stream", side_effect=_broken_stream):
+                resp = self.client.post(
+                    "/ai/chat/stream",
+                    headers={"X-User-Email": uid},
+                    json={"message": "thử stream gãy giữa chừng", "context": {"currentScreen": "dashboard"}},
+                )
+                self.assertEqual(resp.status_code, 200)
+
+            hist = self.client.get("/ai/chat/history", headers={"X-User-Email": uid})
+            self.assertEqual(hist.status_code, 200)
+            msgs = hist.json().get("messages", [])
+            self.assertEqual(msgs, [])
+        finally:
+            self.client.delete("/ai/chat/history", headers={"X-User-Email": uid})
+
+    def test_30_comprehensive_quanta_hardening(self):
+        """Regression guard for Waves 1-2: casual intent, double-dot, memory noise, verifier, 4-step export, metric card, Q-Group broadcast, workspace export."""
+        from src.copilot_agent import (
+            _format_user_display_name,
+            _is_casual_chat_intent,
+            ensure_full_4step_virtual_hand_chain,
+        )
+        from src.copilot_memory import _clean_summary_text, _is_recovery_noise
+        from src.copilot_context_broker import validate_virtual_hands_call
+
+        # 1. _is_casual_chat_intent: short commands must NEVER strip tools
+        for cmd in [
+            "chốt và xuất file luôn đi",
+            "ok",
+            "Làm đi",
+            "em chưa làm mà",
+            "tất cả mọi người luônm",
+        ]:
+            self.assertFalse(_is_casual_chat_intent(cmd), f"Command wrongly classified as casual: {cmd}")
+        for greeting in ["chào quanta", "cảm ơn em"]:
+            self.assertTrue(_is_casual_chat_intent(greeting), f"Greeting wrongly excluded: {greeting}")
+
+        # 2. Honorific double-dot prevention
+        self.assertEqual(_format_user_display_name("ThS.", "Ho Anh Vu"), "ThS. Ho Anh Vu")
+        self.assertEqual(_format_user_display_name("ThS.", "ThS.. Ho Anh Vu"), "ThS. Ho Anh Vu")
+
+        # 3. Memory summary sanitization & recovery noise filter
+        cleaned = _clean_summary_text("Tóm tắt học thuật [[FOLLOWUPS: a | b | c]]")
+        self.assertEqual(cleaned, "Tóm tắt học thuật")
+        self.assertNotIn("FOLLOWUPS", cleaned)
+        self.assertTrue(_is_recovery_noise("[QUANTA_INCIDENT_RECOVERY] 502 Bad Gateway"))
+        self.assertTrue(_is_recovery_noise("🛠️ [Bán theo dõi] Quanta vừa phát hiện sự cố"))
+        self.assertFalse(_is_recovery_noise("Tạo đề thi Chương 1 gồm 10 câu"))
+
+        # 4. Deterministic verifier: raw JSON blocks, fake export links, zero-action lies
+        fake_reply = (
+            "Em đã xuất xong tại [Tải file](https://example.com/api/v1/ai/chat/exports/fake.docx)\n"
+            '```action:export_docx\n{"title": "fake"}\n```'
+        )
+        sanitized = verify_and_sanitize_reply(fake_reply, [], "chốt và xuất file luôn đi")
+        self.assertNotIn("/api/v1/ai/chat/exports/fake.docx", sanitized)
+        self.assertNotIn("```action:export_docx", sanitized)
+
+        hallucinated = verify_and_sanitize_reply(
+            "Dạ em đã gửi tin nhắn Q-Group cho tất cả mọi người thành công rồi ạ!",
+            [],
+            "nhắn tin cho mọi người trên qgroup",
+        )
+        self.assertNotIn("thành công rồi", hallucinated)
+
+        # 5. ensure_full_4step_virtual_hand_chain: proceed_to_bank -> wait_for(bank) -> export
+        chained = ensure_full_4step_virtual_hand_chain(
+            [
+                {
+                    "type": "virtual_hands",
+                    "data": {
+                        "actionType": "review_workspace_action",
+                        "targetScreen": "review",
+                        "payload": {"reviewAction": "proceed_to_bank"},
+                    },
+                },
+                {
+                    "type": "virtual_hands",
+                    "data": {
+                        "actionType": "manage_question_bank",
+                        "targetScreen": "bank",
+                        "payload": {"bankAction": "export", "format": "pdf"},
+                    },
+                },
+            ],
+            "duyệt xong sang bước 4 xuất PDF",
+        )
+        wait_acts = [
+            a for a in chained if (a.get("data") or {}).get("actionType") == "wait_for"
+        ]
+        self.assertTrue(
+            any(
+                ((a.get("data") or {}).get("payload") or {}).get("waitScreen") == "bank"
+                and "qbank-header-export-pdf-btn"
+                in str(((a.get("data") or {}).get("payload") or {}).get("selector") or "")
+                for a in wait_acts
+            )
+        )
+
+        # 6. DISPLAY_METRIC_CARD includes 'data' key
+        with patch("src.copilot_tool_executor._db_query", return_value=[]):
+            metric_res = asyncio.run(
+                execute_copilot_tool(
+                    "get_platform_metrics",
+                    {"metric_type": "system_overview"},
+                    {"userEmail": "test@example.com"},
+                    "xem thống kê hệ thống",
+                )
+            )
+        self.assertEqual((metric_res.get("action") or {}).get("type"), "DISPLAY_METRIC_CARD")
+        self.assertIn("data", metric_res.get("action") or {})
+        self.assertIsInstance((metric_res.get("action") or {}).get("data"), dict)
+
+        # 7. send_friend_request validation handles targetEmail without KeyError
+        with patch(
+            "src.copilot_context_broker.get_user_qgroup_entities",
+            return_value={
+                "friends": [],
+                "channels": [],
+                "received_requests": [],
+                "sent_requests": [],
+            },
+        ):
+            val_res = validate_virtual_hands_call(
+                "send_friend_request",
+                "Đồng Nghiệp",
+                {"targetEmail": "colleague@example.com", "targetName": "Đồng Nghiệp"},
+                "kết bạn với colleague@example.com",
+                {"userEmail": "lecturer@example.com", "featureFlags": {"qgroup_enabled": True}},
+                "qgroup",
+            )
+        self.assertTrue(val_res is None or isinstance(val_res, dict))
+
+        # 8. broadcast_qgroup_message expands into multiple send_qgroup_message actions
+        with patch(
+            "src.copilot_context_broker.validate_virtual_hands_call",
+            return_value=None,
+        ), patch(
+            "src.copilot_tool_executor.get_user_qgroup_entities",
+            return_value={
+                "friends": [
+                    {"id": "f-1", "email": "f1@example.com", "name": "GV Một"},
+                    {"id": "f-2", "email": "f2@example.com", "name": "GV Hai"},
+                ],
+                "channels": [{"id": "g-1", "name": "Nhóm CNTT"}],
+            },
+        ), patch(
+            "src.copilot_tool_executor._resolve_verified_user_profile",
+            return_value={
+                "user_id": "u-test",
+                "email": "lecturer@example.com",
+                "full_name": "Giảng Viên",
+                "academic_title": "ThS.",
+                "university": "UTH",
+                "faculty": "CNTT",
+                "owner_ids": ["u-test"],
+            },
+        ):
+            bcast_res = asyncio.run(
+                execute_copilot_tool(
+                    "execute_virtual_hands",
+                    {
+                        "actionType": "broadcast_qgroup_message",
+                        "targetScreen": "qgroup",
+                        "payload": {"scope": "all", "message": "Chào mọi người!"},
+                    },
+                    {"userEmail": "lecturer@example.com"},
+                    "nhắn tất cả mọi người Chào mọi người!",
+                )
+            )
+        bcast_actions = bcast_res.get("actions") or []
+        self.assertEqual(len(bcast_actions), 3)
+        self.assertTrue(all((a.get("data") or {}).get("actionType") == "send_qgroup_message" for a in bcast_actions))
+
+        # 9. export_questions_docx resolves context.workspaceQuestions and writes real file
+        exp_res = asyncio.run(
+            execute_copilot_tool(
+                "export_questions_docx",
+                {"title": "De Test Workspace Quanta", "useWorkspace": True},
+                {
+                    "userEmail": "lecturer@example.com",
+                    "workspaceQuestions": SAMPLE_QUESTIONS,
+                },
+                "chốt và xuất file luôn đi",
+            )
+        )
+        exp_act = exp_res.get("action") or {}
+        self.assertEqual(exp_act.get("type"), "export_docx")
+        exp_data = exp_act.get("data") or {}
+        self.assertGreaterEqual(exp_data.get("questionCount", 0), 1)
+        exp_dl_url = exp_data.get("downloadUrl") or ""
+        self.assertIn("/api/v1/ai/chat/exports/", exp_dl_url)
+        disk_name = exp_dl_url.rsplit("/", 1)[-1] or exp_data.get("fileName") or ""
+        if disk_name:
+            disk_path = os.path.join(CHAT_EXPORTS_DIR, disk_name)
+            self.assertTrue(os.path.exists(disk_path))
+            try:
+                os.remove(disk_path)
+            except OSError:
+                pass
+
+        # 10. _generate_step_with_fallback falls back cleanly on 404 (new AQ keys restricting gemini-2.5-flash)
+        from src.copilot_agent import _generate_step_with_fallback, clear_model_cooldowns
+
+        clear_model_cooldowns()
+        visited_pairs = []
+
+        class FakeModel404:
+            def __init__(self, model_name, **kwargs):
+                self.model_name = model_name
+
+            def generate_content(self, contents=None, request_options=None):
+                visited_pairs.append((self.model_name, fake_pool.current_key_idx))
+                if self.model_name in ("gemini-2.5-flash", "gemini-flash-latest"):
+                    raise RuntimeError("404 models/gemini-2.5-flash is no longer available to new users")
+                if self.model_name == "gemini-3-flash-preview":
+                    raise RuntimeError("503 Service Unavailable: overloaded")
+                return SimpleNamespace(text="OK 3.5 lite")
+
+        fake_pool = SimpleNamespace(
+            model=True,
+            model_name="gemini-2.5-flash",
+            api_keys=["old-k", "aq-new-k"],
+            current_key_idx=0,
+            _get_active_key=lambda: fake_pool.api_keys[fake_pool.current_key_idx],
+            _rotate_key=lambda: setattr(fake_pool, "current_key_idx", (fake_pool.current_key_idx + 1) % 2) or fake_pool.api_keys[fake_pool.current_key_idx],
+        )
+        try:
+            with patch("src.copilot_agent.genai.configure"), patch(
+                "src.copilot_agent.genai.GenerativeModel", side_effect=FakeModel404
+            ):
+                res404 = _generate_step_with_fallback(fake_pool, "sys", [{"role": "user", "parts": ["hi"]}], None)
+                self.assertEqual(res404.text, "OK 3.5 lite")
+                # 503 on gemini-3-flash-preview must cool down globally across all keys (attempted once, not twice)
+                preview_attempts = [p for p in visited_pairs if p[0] == "gemini-3-flash-preview"]
+                self.assertEqual(len(preview_attempts), 1)
+                self.assertTrue(any(p[0] == "gemini-3.5-flash-lite" for p in visited_pairs))
+        finally:
+            clear_model_cooldowns()
+
+        # 11. Parallel Round-Robin key spread, bounded 100-key probe cap & dynamic .env hot-reload
+        import tempfile, threading
+        from src.generator import QuestionGenerator, MAX_KEY_PROBES_PER_MODEL
+
+        with tempfile.NamedTemporaryFile("w", suffix=".env", delete=False, encoding="utf-8") as tf:
+            tf.write("GEMINI_API_KEYS=k1,k2,k3\n")
+            tmp_env_path = tf.name
+        try:
+            g = QuestionGenerator.__new__(QuestionGenerator)
+            g._env_path = tmp_env_path
+            g._keys_lock = threading.Lock()
+            g._rr_cursor = 0
+            g._last_env_check = 0.0
+            g._last_env_mtime = 0.0
+            g.api_keys = ["k1", "k2", "k3"]
+            g._loaded_keys_snapshot = ["k1", "k2", "k3"]
+            g.current_key_idx = 0
+            g.api_key = "k1"
+            g.model_name = "gemini-2.5-flash"
+
+            # Hot-reload picks up new keys appended to .env
+            with open(tmp_env_path, "w", encoding="utf-8") as tf2:
+                tf2.write("GEMINI_API_KEYS=" + ",".join([f"dyn-{i}" for i in range(15)]) + "\n")
+            os.utime(tmp_env_path, (time.time() + 5, time.time() + 5))
+            keys1, s1 = g.acquire_key_ring()
+            keys2, s2 = g.acquire_key_ring()
+            keys3, s3 = g.acquire_key_ring()
+            self.assertEqual(len(keys1), 15)
+            self.assertEqual([s1, s2, s3], [0, 1, 2])
+
+            # Bounded probe cap prevents 15x/100x stalls on a 404 model
+            clear_model_cooldowns()
+            tried_25 = []
+
+            class FakeManyKeys:
+                def __init__(self, model_name, **kwargs):
+                    self.model_name = model_name
+
+                def generate_content(self, contents=None, request_options=None):
+                    if self.model_name in ("gemini-2.5-flash", "gemini-flash-latest", "gemini-3-flash-preview"):
+                        tried_25.append(self.model_name)
+                        raise RuntimeError("404 not found")
+                    return SimpleNamespace(text="OK parallel")
+
+            with patch("src.copilot_agent.genai.configure"), patch(
+                "src.copilot_agent.genai.GenerativeModel", side_effect=FakeManyKeys
+            ):
+                ok_parallel = _generate_step_with_fallback(g, "sys", [{"role": "user", "parts": ["hi"]}], None)
+                self.assertEqual(ok_parallel.text, "OK parallel")
+                self.assertEqual(tried_25.count("gemini-2.5-flash"), MAX_KEY_PROBES_PER_MODEL)
+        finally:
+            clear_model_cooldowns()
+            try:
+                os.remove(tmp_env_path)
+            except OSError:
+                pass
 
 
 if __name__ == "__main__":

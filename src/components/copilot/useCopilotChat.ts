@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import apiClient, { API_BASE } from '../../services/apiClient';
+import { quantaRecoveryBus } from '../../services/quantaRecoveryBus';
 import { ScreenId, UserProfile, Question } from '../../types';
 import { QuantaAction } from '../QuantaMarkdownRenderer';
 import { ChatAttachment, ChatMessage, DEFAULT_WELCOME_MESSAGE } from './types';
@@ -8,7 +9,20 @@ import {
   buildCopilotRequestBody,
   streamCopilotReply,
   buildCopilotErrorMessage,
+  StreamReplyResult,
 } from './copilotChatHelpers';
+
+const DEFAULT_QUOTA_TIP =
+  'Thầy/Cô hãy nâng cấp lên Gói PRO Giảng Viên / Khoa & Bộ Môn để tăng hạn mức lên 2.000.000 – 15.000.000 Token AI, hoặc liên hệ Quản trị viên để được cấp thêm Token / đặt lại chu kỳ.';
+
+function formatQuotaExceededReply(q: { planName?: string; message?: string; tip?: string }): string {
+  const cleanTip = String(q.tip || DEFAULT_QUOTA_TIP).replace(/^Mẹo mở khóa ngay:\s*/i, '').trim();
+  return (
+    `### ⚠️ Đã hết hạn mức Token AI (${q.planName || 'Gói hiện tại'})\n` +
+    `${q.message || 'Tài khoản đã sử dụng hết số Token AI cho phép trong chu kỳ này.'}\n\n` +
+    `> 💡 **Mẹo mở khóa ngay:** ${cleanTip}`
+  );
+}
 
 interface UseCopilotChatParams {
   isOpen: boolean;
@@ -21,6 +35,7 @@ interface UseCopilotChatParams {
   activeBook: any;
   uploadedBooks: any[];
   effectiveActiveQuestion: Question | null;
+  questions?: Question[];
   onShowToast?: (type: 'success' | 'error' | 'warning' | 'info', title: string, message: string) => void;
 }
 
@@ -35,16 +50,22 @@ export function useCopilotChat({
   activeBook,
   uploadedBooks,
   effectiveActiveQuestion,
+  questions = [],
   onShowToast,
 }: UseCopilotChatParams) {
   const [inputMessage, setInputMessage] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [streamStatus, setStreamStatus] = useState<string>('');
+  const [streamingBotMsgId, setStreamingBotMsgId] = useState<string | null>(null);
   const [pendingAttachments, setPendingAttachments] = useState<ChatAttachment[]>([]);
   const [academicMemory, setAcademicMemory] = useState<any>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const isLoadingRef = useRef(false);
+  const lastLocalMutationAtRef = useRef<number>(0);
+  const hasHydratedRef = useRef(false);
+  const pendingResetMemoryAtRef = useRef<number>(0);
+  const pendingClearHistoryAtRef = useRef<number>(0);
   const welcomeContextRef = useRef({
     userHonorific,
     screenLabel,
@@ -71,11 +92,9 @@ export function useCopilotChat({
     try {
       const email = currentUser?.email?.toLowerCase().trim();
       const specificKey = email ? `quizgen_copilot_chat_${email}` : null;
-      const saved =
-        (specificKey ? localStorage.getItem(specificKey) : null) ||
-        localStorage.getItem('quizgen_copilot_chat') ||
-        (specificKey ? sessionStorage.getItem(specificKey) : null) ||
-        sessionStorage.getItem('quizgen_copilot_chat');
+      const saved = specificKey
+        ? localStorage.getItem(specificKey) || sessionStorage.getItem(specificKey)
+        : localStorage.getItem('quizgen_copilot_chat') || sessionStorage.getItem('quizgen_copilot_chat');
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) return parsed;
@@ -86,24 +105,39 @@ export function useCopilotChat({
 
   const fetchServerHistory = useCallback(async (isCancelled?: () => boolean) => {
     if (isLoadingRef.current) return;
+    const fetchStartedAt = Date.now();
     try {
       const res = await apiClient.fetch(`${API_BASE}/ai/chat/history?limit=100`, { method: 'GET' });
-      if (isLoadingRef.current || (isCancelled && isCancelled())) return;
+      if (isLoadingRef.current || lastLocalMutationAtRef.current > fetchStartedAt || (isCancelled && isCancelled())) return;
       if (res.ok) {
         const data = await res.json();
-        if (isLoadingRef.current || (isCancelled && isCancelled())) return;
+        if (isLoadingRef.current || lastLocalMutationAtRef.current > fetchStartedAt || (isCancelled && isCancelled())) return;
+        hasHydratedRef.current = true;
         const serverMsgs: ChatMessage[] = Array.isArray(data?.messages) ? data.messages : [];
         if (serverMsgs.length > 0) {
+          const badgePattern =
+            /\n\n>\s*\*\*✓\s*(?:Đã xác nhận hoàn tất trên giao diện thực tế|Đã thực thi cấu hình & bấm kích hoạt)[^\n]*/;
+          const stripConfirmBadge = (s: string) =>
+            (s || '').replace(new RegExp(badgePattern.source, 'g'), '').trim();
+
           setMessages((prev) => {
-            if (isLoadingRef.current) return prev;
-            // Bảo tồn các thẻ Thao Tác Song Hành (workflow_live) trên tin nhắn cục bộ
+            if (isLoadingRef.current || lastLocalMutationAtRef.current > fetchStartedAt) return prev;
+            // Bảo tồn các thẻ Thao Tác Song Hành (workflow_live) và dấu xác nhận cục bộ trên tin nhắn
             const matchedLocalIds = new Set<string>();
             const mergedServerMsgs = serverMsgs.map((sMsg) => {
+              const sClean = stripConfirmBadge(sMsg.content || '');
               const localMatch = prev.find(
-                (p) => p.id === sMsg.id || (p.role === sMsg.role && p.content === sMsg.content && p.content !== '')
+                (p) =>
+                  p.id === sMsg.id ||
+                  (p.role === sMsg.role && stripConfirmBadge(p.content || '') === sClean && sClean !== '')
               );
               if (localMatch) {
                 matchedLocalIds.add(localMatch.id);
+                let nextMsg = sMsg;
+                const badgeMatch = (localMatch.content || '').match(badgePattern);
+                if (badgeMatch && !(sMsg.content || '').includes(badgeMatch[0].trim())) {
+                  nextMsg = { ...nextMsg, content: `${sMsg.content}${badgeMatch[0]}` };
+                }
                 if (localMatch.actions && localMatch.actions.some((a) => a.type === 'workflow_live')) {
                   const activeLiveActions = localMatch.actions.filter(
                     (a) =>
@@ -112,13 +146,14 @@ export function useCopilotChat({
                       a.data?.status !== 'failed' &&
                       a.data?.status !== 'aborted'
                   );
-                  const sActions = sMsg.actions || [];
+                  const sActions = nextMsg.actions || [];
                   const mergedActions = [
                     ...sActions.filter((a) => a.type !== 'workflow_live'),
                     ...activeLiveActions,
                   ];
-                  return { ...sMsg, actions: mergedActions };
+                  return { ...nextMsg, actions: mergedActions };
                 }
+                return nextMsg;
               }
               return sMsg;
             });
@@ -177,11 +212,12 @@ export function useCopilotChat({
 
   useEffect(() => {
     let cancelled = false;
+    hasHydratedRef.current = false;
     const syncHistoryFromBackend = async () => {
       if (currentUser?.email) {
         try {
           const specificKey = `quizgen_copilot_chat_${currentUser.email.toLowerCase().trim()}`;
-          const saved = localStorage.getItem(specificKey) || localStorage.getItem('quizgen_copilot_chat');
+          const saved = localStorage.getItem(specificKey);
           if (saved) {
             const parsed = JSON.parse(saved);
             if (Array.isArray(parsed) && parsed.length > 1 && !cancelled) setMessages(parsed);
@@ -198,30 +234,13 @@ export function useCopilotChat({
   }, [currentUser?.email, fetchServerHistory]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || hasHydratedRef.current) return;
     let cancelled = false;
-
     void fetchServerHistory(() => cancelled);
-
-    const handleFocus = () => {
-      if (!cancelled) void fetchServerHistory(() => cancelled);
-    };
-    window.addEventListener('focus', handleFocus);
-
-    const intervalId = !isMinimized
-      ? setInterval(() => {
-          if (!cancelled && document.visibilityState === 'visible') {
-            void fetchServerHistory(() => cancelled);
-          }
-        }, 8000)
-      : null;
-
     return () => {
       cancelled = true;
-      window.removeEventListener('focus', handleFocus);
-      if (intervalId) clearInterval(intervalId);
     };
-  }, [isOpen, isMinimized, fetchServerHistory]);
+  }, [isOpen, fetchServerHistory]);
 
   useEffect(() => {
     if (!messages || messages.length === 0) return;
@@ -242,8 +261,6 @@ export function useCopilotChat({
         localStorage.setItem(userChatKey, payload);
         sessionStorage.setItem(userChatKey, payload);
       }
-      localStorage.setItem('quizgen_copilot_chat', payload);
-      sessionStorage.setItem('quizgen_copilot_chat', payload);
     } catch (e) {
       console.warn('Lỗi lưu lịch sử chat Quanta:', e);
     }
@@ -255,6 +272,7 @@ export function useCopilotChat({
       const customEvent = e as CustomEvent;
       const detail = customEvent.detail;
       if (!detail) return;
+      lastLocalMutationAtRef.current = Date.now();
       setMessages((prev) => {
         if (prev.length === 0) return prev;
 
@@ -351,7 +369,17 @@ export function useCopilotChat({
   }, []);
 
   const handleResetAcademicMemory = useCallback(async () => {
-    if (!window.confirm('Đặt lại toàn bộ trí nhớ học thuật đã học của Quanta về mặc định?')) return;
+    const now = Date.now();
+    if (now - pendingResetMemoryAtRef.current > 4000) {
+      pendingResetMemoryAtRef.current = now;
+      onShowToast?.(
+        'warning',
+        'Xác nhận đặt lại trí nhớ',
+        'Bấm nút Đặt lại trí nhớ thêm 1 lần nữa trong 4 giây để xác nhận.'
+      );
+      return;
+    }
+    pendingResetMemoryAtRef.current = 0;
     try {
       const res = await apiClient.fetch(`${API_BASE}/ai/chat/memory`, { method: 'DELETE' });
       if (res.ok) {
@@ -370,18 +398,26 @@ export function useCopilotChat({
   );
 
   const handleStopStreaming = useCallback(() => {
+    lastLocalMutationAtRef.current = Date.now();
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
     }
+    quantaRecoveryBus.requestAbort();
     isLoadingRef.current = false;
     setIsLoading(false);
     setStreamStatus('');
+    setStreamingBotMsgId(null);
   }, []);
 
   const handleSendMessage = useCallback(
     async (
-      onAfterReply: (userText: string, replyContent: string, structuredActions?: QuantaAction[]) => void,
+      onAfterReply: (
+        userText: string,
+        replyContent: string,
+        structuredActions?: QuantaAction[],
+        botMsgId?: string
+      ) => void,
       textToSend?: string
     ) => {
       const text = (textToSend || inputMessage).trim();
@@ -393,11 +429,24 @@ export function useCopilotChat({
         return;
       }
 
+      const isRecoveryWake = text.startsWith('[QUANTA_INCIDENT_RECOVERY]');
+      if (!isRecoveryWake) {
+        quantaRecoveryBus.resetRecoveryAttempts();
+      }
+
+      const displayContent = isRecoveryWake
+        ? (() => {
+            const errMatch = text.match(/• Lý do lỗi:\s*(.+)/);
+            const reason = errMatch ? errMatch[1].trim() : 'Phát hiện sự cố khi thực thi.';
+            return `🛠️ [Bán theo dõi] Quanta vừa phát hiện sự cố và tự động thức giấc xử lý: ${reason}`;
+          })()
+        : text || '(Đã gửi tệp đính kèm)';
       isLoadingRef.current = true;
+      lastLocalMutationAtRef.current = Date.now();
       const userMsg: ChatMessage = {
         id: `usr-${Date.now()}`,
         role: 'user',
-        content: text || '(Đã gửi tệp đính kèm)',
+        content: displayContent,
         attachments: attachmentsToSend.length > 0 ? attachmentsToSend : undefined,
         timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
       };
@@ -419,15 +468,21 @@ export function useCopilotChat({
       abortControllerRef.current = controller;
 
       let isWatchdogTimeout = false;
-      const watchdogTimer = setTimeout(() => {
-        if (isLoadingRef.current) {
-          console.warn('[CopilotChat] Quá thời gian phản hồi (40s), tự động hủy để tránh treo UI');
-          isWatchdogTimeout = true;
-          controller.abort('timeout');
-        }
-      }, 40000);
+      let watchdogTimer: ReturnType<typeof setTimeout> | null = null;
+      const resetWatchdog = () => {
+        if (watchdogTimer) clearTimeout(watchdogTimer);
+        watchdogTimer = setTimeout(() => {
+          if (isLoadingRef.current) {
+            console.warn('[CopilotChat] Không nhận thêm tín hiệu SSE trong 90s, tự động hủy để tránh treo UI');
+            isWatchdogTimeout = true;
+            controller.abort('timeout');
+          }
+        }, 90000);
+      };
+      resetWatchdog();
 
       const botMsgId = `bot-${Date.now()}`;
+      setStreamingBotMsgId(botMsgId);
 
       try {
         const requestBody = buildCopilotRequestBody({
@@ -441,21 +496,19 @@ export function useCopilotChat({
           activeBook,
           uploadedBooks,
           effectiveActiveQuestion,
+          questions,
         });
 
-        let result: {
-          replyContent: string;
-          suggestions: string[];
-          structuredActions: QuantaAction[];
-          ragSources: any[];
-          streamedSuccessfully: boolean;
-          quotaExceededDetail?: any;
-        } = {
+        let streamReceivedAnyEvent = false;
+        let streamHttpStatus: number | undefined;
+        let result: StreamReplyResult = {
           replyContent: '',
           suggestions: [] as string[],
           structuredActions: [] as QuantaAction[],
           ragSources: [] as any[],
           streamedSuccessfully: false,
+          receivedAnyEvent: false,
+          httpStatus: undefined,
         };
 
         try {
@@ -465,17 +518,24 @@ export function useCopilotChat({
             botMsgId,
             setStreamStatus,
             setMessages,
+            onActivity: resetWatchdog,
+            onEventReceived: () => {
+              streamReceivedAnyEvent = true;
+            },
+            onHttpStatus: (st) => {
+              streamHttpStatus = st;
+            },
           });
         } catch (streamErr: any) {
           if (streamErr?.name === 'AbortError') throw streamErr;
         }
 
+        const anyEvent = result.receivedAnyEvent || streamReceivedAnyEvent;
+        const effectiveStatus = result.httpStatus ?? streamHttpStatus;
+
         if (result.quotaExceededDetail) {
           const q = result.quotaExceededDetail;
-          result.replyContent =
-            `### ⚠️ Đã hết hạn mức Token AI (${q.planName || 'Gói hiện tại'})\n` +
-            `${q.message || 'Tài khoản đã sử dụng hết số Token AI cho phép trong chu kỳ này.'}\n\n` +
-            `> 💡 **Mẹo mở khóa ngay:** ${q.tip || 'Thầy/Cô hãy nâng cấp lên Gói PRO Giảng Viên / Khoa & Bộ Môn để tăng hạn mức lên 2.000.000 – 15.000.000 Token AI, hoặc liên hệ Quản trị viên để được cấp thêm Token / đặt lại chu kỳ.'}`;
+          result.replyContent = formatQuotaExceededReply(q);
           result.suggestions = ['💎 Nâng cấp gói PRO ngay', '📞 Liên hệ Admin cấp thêm Token'];
           setMessages((prev) => [
             ...prev.filter((m) => m.id !== botMsgId),
@@ -491,37 +551,53 @@ export function useCopilotChat({
           ]);
         } else if (!result.streamedSuccessfully) {
           clearTimeout(statusProgressTimer);
-          setStreamStatus('Đang kết nối qua kênh phản hồi trực tiếp...');
-          const res = await apiClient.fetch(`${API_BASE}/ai/chat`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: requestBody,
-            signal: controller.signal,
-          });
+          const canFallbackToSyncChat =
+            !anyEvent &&
+            (!effectiveStatus || effectiveStatus === 404 || effectiveStatus === 405);
 
-          if (res.ok) {
-            const data = await res.json();
-            result.replyContent = data.reply || 'Đã ghi nhận yêu cầu của Thầy/Cô.';
-            result.suggestions = data.suggestedActions || [];
-            result.structuredActions = Array.isArray(data.actions) ? data.actions : [];
-            result.ragSources = Array.isArray(data.ragSources) ? data.ragSources : [];
-          } else if (res.status === 429) {
-            const errData = await res.json().catch(() => ({}));
-            const q = errData?.detail && typeof errData.detail === 'object' ? errData.detail : null;
-            if (q?.code === 'TOKEN_QUOTA_EXCEEDED') {
-              result.replyContent =
-                `### ⚠️ Đã hết hạn mức Token AI (${q.planName || 'Gói hiện tại'})\n` +
-                `${q.message}\n\n` +
-                `> 💡 **Mẹo mở khóa ngay:** ${q.tip}`;
-              result.suggestions = ['💎 Nâng cấp gói PRO ngay', '📞 Liên hệ Admin cấp thêm Token'];
+          if (canFallbackToSyncChat) {
+            setStreamStatus('Đang kết nối qua kênh phản hồi trực tiếp...');
+            const res = await apiClient.fetch(`${API_BASE}/ai/chat`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: requestBody,
+              signal: controller.signal,
+            });
+
+            if (res.ok) {
+              const data = await res.json();
+              result.replyContent = data.reply || 'Đã ghi nhận yêu cầu của Thầy/Cô.';
+              result.suggestions = data.suggestedActions || [];
+              result.structuredActions = Array.isArray(data.actions) ? data.actions : [];
+              result.ragSources = Array.isArray(data.ragSources) ? data.ragSources : [];
+            } else if (res.status === 429) {
+              const errData = await res.json().catch(() => ({}));
+              const q = errData?.detail && typeof errData.detail === 'object' ? errData.detail : null;
+              if (q?.code === 'TOKEN_QUOTA_EXCEEDED') {
+                result.replyContent = formatQuotaExceededReply(q);
+                result.suggestions = ['💎 Nâng cấp gói PRO ngay', '📞 Liên hệ Admin cấp thêm Token'];
+              } else {
+                result.replyContent =
+                  (typeof errData?.detail === 'string' ? errData.detail : '') ||
+                  'Hệ thống AI đang quá tải tạm thời. Thầy/Cô vui lòng thử lại sau giây lát.';
+              }
             } else {
               result.replyContent =
-                (typeof errData?.detail === 'string' ? errData.detail : '') ||
-                'Hệ thống AI đang quá tải tạm thời. Thầy/Cô vui lòng thử lại sau giây lát.';
+                'Hệ thống AI đang xử lý lưu lượng cao. Thầy/Cô vui lòng gửi lại câu hỏi hoặc thử lại sau giây lát.';
             }
+          } else if (effectiveStatus === 403) {
+            result.replyContent = '⚠️ *Phân hệ Quanta AI Copilot hiện đang tạm đóng hoặc bảo trì bởi Quản trị viên.*';
+          } else if (effectiveStatus === 429) {
+            result.replyContent =
+              '⚠️ *Hệ thống AI đang chạm giới hạn tốc độ tạm thời. Thầy/Cô vui lòng chờ 15–30 giây rồi thử lại nhé ạ.*';
+          } else if (anyEvent) {
+            const partial = (result.replyContent || '').trim();
+            result.replyContent = partial
+              ? `${partial}\n\n⚠️ *Kết nối luồng phản hồi bị gián đoạn giữa chừng. Thầy/Cô vui lòng gửi lại nếu cần hoàn tất.*`
+              : '⚠️ *Kết nối luồng phản hồi tới Quanta bị ngắt giữa chừng. Thầy/Cô vui lòng thử gửi lại câu hỏi nhé ạ.*';
           } else {
             result.replyContent =
-              'Hệ thống AI đang xử lý lưu lượng cao. Thầy/Cô vui lòng gửi lại câu hỏi hoặc thử lại sau giây lát.';
+              '⚠️ *Máy chủ AI đang bận hoặc tạm gián đoạn kết nối. Thầy/Cô vui lòng thử lại sau giây lát ạ.*';
           }
 
           if (
@@ -531,6 +607,7 @@ export function useCopilotChat({
             result.suggestions = ['📞 Zalo Hotline: 0364591363', '📧 quizgen.ai.team@gmail.com', '💳 Hướng dẫn đối soát'];
           }
 
+          lastLocalMutationAtRef.current = Date.now();
           setMessages((prev) => [
             ...prev.filter((m) => m.id !== botMsgId),
             {
@@ -545,8 +622,10 @@ export function useCopilotChat({
           ]);
         }
 
-        onAfterReply(text, result.replyContent, result.structuredActions);
+        lastLocalMutationAtRef.current = Date.now();
+        onAfterReply(text, result.replyContent, result.structuredActions, botMsgId);
       } catch (err: any) {
+        lastLocalMutationAtRef.current = Date.now();
         if (err?.name === 'AbortError' || controller.signal.aborted) {
           const isTimeout = isWatchdogTimeout || controller.signal.reason === 'timeout';
           const cancelMsgContent = isTimeout
@@ -578,11 +657,12 @@ export function useCopilotChat({
         setMessages((prev) => [...prev, buildCopilotErrorMessage(text)]);
       } finally {
         clearTimeout(statusProgressTimer);
-        clearTimeout(watchdogTimer);
+        if (watchdogTimer) clearTimeout(watchdogTimer);
         abortControllerRef.current = null;
         isLoadingRef.current = false;
         setIsLoading(false);
         setStreamStatus('');
+        setStreamingBotMsgId(null);
       }
     },
     [
@@ -597,15 +677,24 @@ export function useCopilotChat({
       activeBook,
       uploadedBooks,
       effectiveActiveQuestion,
+      questions,
     ]
   );
 
   const handleClearHistory = useCallback(async () => {
-    if (
-      !window.confirm('Thầy/Cô có chắc chắn muốn làm mới và xóa toàn bộ lịch sử trò chuyện hiện tại với Quanta không?')
-    ) {
+    const now = Date.now();
+    if (now - pendingClearHistoryAtRef.current > 4000) {
+      pendingClearHistoryAtRef.current = now;
+      onShowToast?.(
+        'warning',
+        'Xác nhận xóa lịch sử trò chuyện',
+        'Bấm nút Làm mới đoạn chat thêm 1 lần nữa trong 4 giây để xóa toàn bộ.'
+      );
       return;
     }
+    pendingClearHistoryAtRef.current = 0;
+    lastLocalMutationAtRef.current = Date.now();
+    hasHydratedRef.current = true;
     const welcome = DEFAULT_WELCOME_MESSAGE(userHonorific, screenLabel, activeBook?.name);
     setMessages([welcome]);
     try {
@@ -619,7 +708,7 @@ export function useCopilotChat({
     try {
       await apiClient.fetch(`${API_BASE}/ai/chat/history`, { method: 'DELETE' });
     } catch {}
-  }, [userHonorific, screenLabel, activeBook?.name, userChatKey]);
+  }, [userHonorific, screenLabel, activeBook?.name, userChatKey, onShowToast]);
 
   return {
     messages,
@@ -628,6 +717,7 @@ export function useCopilotChat({
     setInputMessage,
     isLoading,
     streamStatus,
+    streamingBotMsgId,
     pendingAttachments,
     setPendingAttachments,
     academicMemory,

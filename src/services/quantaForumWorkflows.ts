@@ -58,20 +58,28 @@ export class QuantaForumWorkflows {
     onUpdate?.([...steps]);
 
     if (params.title) {
-      await QuantaTreeRunner.typeAddress('forum-edit-title-input', params.title, {
+      const titleRes = await QuantaTreeRunner.typeAddress('forum-edit-title-input', params.title, {
         ...makeOpts(2),
         mode: 'replace',
       });
+      if (!titleRes.ok) {
+        steps[2].label = titleRes.error || steps[2].label;
+        steps[2].status = 'failed';
+        onUpdate?.([...steps]);
+        return false;
+      }
     }
-    const step3 = await QuantaTreeRunner.typeAddress('forum-edit-content-input', params.content, {
-      ...makeOpts(2),
-      mode,
-    });
-    if (!step3.ok) {
-      steps[2].label = step3.error || steps[2].label;
-      steps[2].status = 'failed';
-      onUpdate?.([...steps]);
-      return false;
+    if (params.content && params.content.trim()) {
+      const step3 = await QuantaTreeRunner.typeAddress('forum-edit-content-input', params.content, {
+        ...makeOpts(2),
+        mode,
+      });
+      if (!step3.ok) {
+        steps[2].label = step3.error || steps[2].label;
+        steps[2].status = 'failed';
+        onUpdate?.([...steps]);
+        return false;
+      }
     }
     steps[2].status = 'done';
     steps[3].status = 'running';
@@ -116,12 +124,17 @@ export class QuantaForumWorkflows {
     });
 
     if (params.doLike !== false) {
-      const likeRes = await QuantaTreeRunner.clickAddress('forum-post-like-btn', makeOpts(0));
-      if (!likeRes.ok) {
-        steps[0].label = likeRes.error || steps[0].label;
-        steps[0].status = 'failed';
-        onUpdate?.([...steps]);
-        return false;
+      const postCard = QuantaTreeRunner.findForumPostCard(makeOpts(0));
+      const existingLikeBtn = postCard?.querySelector<HTMLElement>('[data-testid="forum-post-like-btn"]');
+      const alreadyLiked = Boolean(existingLikeBtn && existingLikeBtn.className.includes('text-blue-600'));
+      if (!alreadyLiked) {
+        const likeRes = await QuantaTreeRunner.clickAddress('forum-post-like-btn', makeOpts(0));
+        if (!likeRes.ok) {
+          steps[0].label = likeRes.error || steps[0].label;
+          steps[0].status = 'failed';
+          onUpdate?.([...steps]);
+          return false;
+        }
       }
     }
     steps[0].status = 'done';
@@ -202,7 +215,24 @@ export class QuantaForumWorkflows {
     steps[1].status = 'running';
     onUpdate?.([...steps]);
 
-    // Chờ modal share xuất hiện và tìm đúng người nhận theo ID hoặc tên
+    // Chờ modal share xuất hiện và lọc tìm đúng người nhận theo ID, email hoặc tên
+    await QuantaNetworkMonitor.waitForCondition(
+      () => {
+        const m = document.querySelector<HTMLElement>('[data-testid="forum-share-modal"]');
+        return m && QuantaDOMOperator.isVisible(m) ? m : null;
+      },
+      { timeoutMs: 4000, label: 'hộp thoại Chia sẻ vào Q-Group', onStatus: makeOpts(1).onStatus }
+    );
+    const searchQuery = (params.recipientName || params.recipientEmail || '').trim();
+    if (searchQuery && !params.recipientId) {
+      const searchInput = document.querySelector<HTMLInputElement>('[data-testid="forum-share-search-input"]');
+      if (searchInput && QuantaDOMOperator.isVisible(searchInput)) {
+        await QuantaDOMOperator.humanType(searchInput, searchQuery, { mode: 'replace' });
+        await new Promise((r) => setTimeout(r, 150));
+      }
+    }
+
+    const hasSpecificTarget = Boolean(params.recipientId || params.recipientEmail || params.recipientName);
     const { element: recipientEl, reason } = await QuantaNetworkMonitor.waitForCondition(
       () => {
         const modal = document.querySelector<HTMLElement>('[data-testid="forum-share-modal"]');
@@ -234,7 +264,7 @@ export class QuantaForumWorkflows {
           }
           if (best) return best;
         }
-        return rows[0] || null;
+        return hasSpecificTarget ? null : (rows[0] || null);
       },
       { timeoutMs: 5000, label: recipientLabel, onStatus: makeOpts(1).onStatus }
     );

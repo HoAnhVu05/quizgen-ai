@@ -51,12 +51,14 @@ export const AdminResetPasswordModal: React.FC<AdminResetPasswordModalProps> = (
     (currentUser.id === user.id ||
       currentUser.email?.toLowerCase() === user.email?.toLowerCase());
 
-  // Sinh mật khẩu ngẫu nhiên an toàn nhưng dễ đọc cho giảng viên
+  // Sinh mật khẩu ngẫu nhiên an toàn bằng Web Crypto CSPRNG
   const generateRandomPassword = () => {
     const chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789!@#$%';
+    const randomInts = new Uint32Array(4);
+    window.crypto.getRandomValues(randomInts);
     let randomSuffix = '';
-    for (let i = 0; i < 4; i++) {
-      randomSuffix += chars.charAt(Math.floor(Math.random() * chars.length));
+    for (let i = 0; i < randomInts.length; i++) {
+      randomSuffix += chars.charAt(randomInts[i] % chars.length);
     }
     const generated = `UTH@2026#${randomSuffix}`;
     setNewPassword(generated);
@@ -65,20 +67,20 @@ export const AdminResetPasswordModal: React.FC<AdminResetPasswordModalProps> = (
 
     // Tự động copy vào clipboard
     if (navigator.clipboard) {
-      navigator.clipboard.writeText(generated).then(() => {
+      void navigator.clipboard.writeText(generated).then(() => {
         setCopied(true);
         setTimeout(() => setCopied(false), 2500);
-      });
+      }).catch(() => {});
     }
   };
 
   const handleCopy = () => {
     if (!newPassword) return;
     if (navigator.clipboard) {
-      navigator.clipboard.writeText(newPassword).then(() => {
+      void navigator.clipboard.writeText(newPassword).then(() => {
         setCopied(true);
         setTimeout(() => setCopied(false), 2500);
-      });
+      }).catch(() => {});
     }
   };
 

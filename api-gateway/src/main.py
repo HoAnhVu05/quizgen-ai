@@ -24,16 +24,24 @@ def verify_and_inject_jwt(request: Request, headers: dict) -> None:
     và tự động đính kèm thông tin định danh (x-user-id, x-user-role, x-user-email)
     chuyển tiếp tới các microservices nội bộ.
     """
-    # Xóa bỏ các header định danh do client tự gửi để chống giả mạo danh tính (Header Spoofing)
+    # Xóa bỏ mọi header định danh / internal secret do client tự gửi để chống giả mạo (Header Spoofing)
     for k in list(headers.keys()):
-        if k.lower() in ("x-user-id", "x-user-email", "x-user-role", "x-user-tier"):
+        if k.lower() in (
+            "x-user-id",
+            "x-user-email",
+            "x-user-role",
+            "x-user-tier",
+            "x-internal-gateway-secret",
+        ):
             headers.pop(k, None)
+
+    if settings.INTERNAL_GATEWAY_SECRET:
+        headers["x-internal-gateway-secret"] = settings.INTERNAL_GATEWAY_SECRET
 
     auth_header = request.headers.get("authorization")
     if not auth_header:
         return
 
-    token = None
     if auth_header.lower().startswith("bearer "):
         token = auth_header[7:].strip()
     else:
@@ -43,6 +51,12 @@ def verify_and_inject_jwt(request: Request, headers: dict) -> None:
         return
 
     if token.startswith("mock-jwt-"):
+        if not settings.ALLOW_MOCK_AUTH:
+            logger.warning("[SECURITY] Rejected mock-jwt-* token because ALLOW_MOCK_AUTH is disabled.")
+            raise HTTPException(
+                status_code=401,
+                detail="Mock token bị vô hiệu hóa ở môi trường Production.",
+            )
         client_uid = request.headers.get("x-user-id") or request.headers.get("X-User-Id")
         client_email = request.headers.get("x-user-email") or request.headers.get("X-User-Email")
         client_role = request.headers.get("x-user-role") or request.headers.get("X-User-Role")
@@ -79,19 +93,162 @@ def verify_and_inject_jwt(request: Request, headers: dict) -> None:
         pass
 
 
+_ALLOWED_ORIGINS = [
+    o.strip() for o in settings.CORS_ORIGINS.split(",") if o.strip()
+] or ["https://quizgenai.hoanhvu.id.vn", "http://localhost:3000", "http://127.0.0.1:3000"]
+
+_GATEWAY_REDIS_CLIENT = None
+_LOCAL_RATE_BUCKETS: dict = {}
+
+
+def _get_gateway_redis():
+    global _GATEWAY_REDIS_CLIENT
+    if _GATEWAY_REDIS_CLIENT is not None:
+        return _GATEWAY_REDIS_CLIENT or None
+    try:
+        import redis
+        redis_url = settings.REDIS_URL or f"redis://{settings.REDIS_HOST}:{settings.REDIS_PORT}/0"
+        client = redis.from_url(redis_url, decode_responses=True, socket_timeout=0.5, socket_connect_timeout=0.5)
+        client.ping()
+        _GATEWAY_REDIS_CLIENT = client
+        return client
+    except Exception:
+        _GATEWAY_REDIS_CLIENT = False
+        return None
+
+
+def _extract_client_ip(request: Request) -> str:
+    cf_ip = request.headers.get("cf-connecting-ip")
+    if cf_ip:
+        return cf_ip.strip()
+    xff = request.headers.get("x-forwarded-for")
+    if xff:
+        return xff.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+def _decode_jwt_payload(token: Optional[str]) -> Optional[dict]:
+    if not token:
+        return None
+    raw = token[7:].strip() if token.lower().startswith("bearer ") else token.strip()
+    if not raw or raw.startswith("mock-jwt-"):
+        return None
+    try:
+        parts = raw.split(".")
+        if len(parts) != 3:
+            return None
+        header_b64, payload_b64, sig_b64 = parts
+        msg = f"{header_b64}.{payload_b64}".encode("utf-8")
+        expected_sig = hmac.new(settings.SECRET_KEY.encode("utf-8"), msg, hashlib.sha256).digest()
+        sig_pad = "=" * (-len(sig_b64) % 4)
+        actual_sig = base64.urlsafe_b64decode(sig_b64 + sig_pad)
+        if not hmac.compare_digest(expected_sig, actual_sig):
+            return None
+        payload_pad = "=" * (-len(payload_b64) % 4)
+        payload = json.loads(base64.urlsafe_b64decode(payload_b64 + payload_pad).decode("utf-8"))
+        exp = payload.get("exp")
+        if exp is not None and time.time() > exp:
+            return None
+        return payload
+    except Exception:
+        return None
+
+
+def _extract_rate_limit_identity(request: Request, path: str) -> str:
+    if "/auth/login" in path or "/auth/register" in path or "/auth/forgot-password" in path or "/auth/reset-password" in path:
+        return f"ip:{_extract_client_ip(request)}"
+    payload = _decode_jwt_payload(request.headers.get("authorization"))
+    if payload:
+        uid = payload.get("email") or payload.get("id") or payload.get("user_id") or payload.get("sub")
+        if uid:
+            return f"user:{str(uid).strip().lower()}"
+    return f"ip:{_extract_client_ip(request)}"
+
+
+def _check_gateway_rate_limit(identity: str, path: str) -> tuple[bool, int]:
+    """Rate limiter qua Redis (fallback in-memory) chống brute-force & spam API."""
+    if not settings.RATE_LIMIT_ENABLED:
+        return True, 0
+    if "/auth/login" in path or "/auth/register" in path or "/auth/forgot-password" in path or "/auth/reset-password" in path:
+        bucket, limit, window = "auth_strict", 40, 60
+    elif "/ai/" in path:
+        bucket, limit, window = "ai_burst", 120, 60
+    else:
+        bucket, limit, window = "api_general", 1200, 60
+
+    slot = int(time.time() // window)
+    key = f"gw_rl:{bucket}:{identity}:{slot}"
+
+    r_client = _get_gateway_redis()
+    if r_client:
+        try:
+            count = int(r_client.incr(key))
+            if count == 1:
+                r_client.expire(key, window + 2)
+            return count <= limit, max(0, limit - count)
+        except Exception:
+            pass
+
+    now = time.time()
+    entry = _LOCAL_RATE_BUCKETS.get(key)
+    if not entry or entry[1] < now:
+        _LOCAL_RATE_BUCKETS[key] = [1, now + window]
+        if len(_LOCAL_RATE_BUCKETS) > 5000:
+            _LOCAL_RATE_BUCKETS.clear()
+        return True, limit - 1
+    entry[0] += 1
+    return entry[0] <= limit, max(0, limit - entry[0])
+
+
 app = FastAPI(
     title="QuizGen AI - API Gateway",
     version="1.0.0",
     description="Reverse proxy and central routing for QuizGen AI microservices ecosystem"
 )
 
+if (
+    settings.ENVIRONMENT.lower() == "production"
+    and settings.SECRET_KEY == "quizgen-super-secret-academic-key-2026"
+):
+    logger.critical("[SECURITY WARNING] API Gateway đang chạy Production với SECRET_KEY mặc định!")
+
+
+@app.middleware("http")
+async def security_and_ratelimit_middleware(request: Request, call_next):
+    path = request.url.path
+    if (
+        request.method != "OPTIONS"
+        and not path.endswith("/health")
+        and not path.startswith("/ws/")
+        and not path.startswith("/api/v1/ws/")
+        and not path.startswith("/internal/")
+        and not path.endswith("/huddle/active")
+    ):
+        identity = _extract_rate_limit_identity(request, path)
+        allowed, _ = _check_gateway_rate_limit(identity, path)
+        if not allowed:
+            origin = request.headers.get("origin", "")
+            rl_headers = {"Retry-After": "60"}
+            if origin in _ALLOWED_ORIGINS:
+                rl_headers["Access-Control-Allow-Origin"] = origin
+                rl_headers["Access-Control-Allow-Credentials"] = "true"
+            return Response(
+                content=json.dumps({"detail": "Quá nhiều yêu cầu trong thời gian ngắn. Vui lòng thử lại sau ít giây."}),
+                status_code=429,
+                media_type="application/json",
+                headers=rl_headers,
+            )
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(self), geolocation=()")
+    return response
+
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "https://quizgenai.hoanhvu.id.vn",
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-    ],
+    allow_origins=_ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -111,11 +268,142 @@ def get_shared_proxy_client() -> httpx.AsyncClient:
     return _shared_proxy_client
 
 
+_EVENT_CLIENTS: dict[str, set[WebSocket]] = {}
+_REALTIME_SUBSCRIBER_TASK: Optional[asyncio.Task] = None
+_REALTIME_BACKGROUND_TASKS: set[asyncio.Task] = set()
+
+
+def _schedule_realtime_event(envelope: dict) -> None:
+    """Schedule a realtime event dispatch task and retain a strong reference until completion."""
+    task = asyncio.create_task(_dispatch_realtime_event(envelope))
+    _REALTIME_BACKGROUND_TASKS.add(task)
+    task.add_done_callback(_REALTIME_BACKGROUND_TASKS.discard)
+
+
+async def _dispatch_realtime_event(envelope: dict) -> None:
+    """Fan out realtime events over persistent /ws/events connections (Slack/Discord style)."""
+    if not isinstance(envelope, dict):
+        return
+    targets = envelope.get("targets")
+    raw_msg = json.dumps(envelope, ensure_ascii=False)
+
+    if targets and isinstance(targets, list):
+        target_keys = {str(t).strip().lower() for t in targets if t}
+        candidate_emails = [k for k in target_keys if k in _EVENT_CLIENTS]
+    else:
+        candidate_emails = list(_EVENT_CLIENTS.keys())
+
+    for email_key in candidate_emails:
+        sockets = list(_EVENT_CLIENTS.get(email_key, ()))
+        for ws in sockets:
+            try:
+                await ws.send_text(raw_msg)
+            except Exception:
+                bucket = _EVENT_CLIENTS.get(email_key)
+                if bucket and ws in bucket:
+                    bucket.discard(ws)
+                    if not bucket:
+                        _EVENT_CLIENTS.pop(email_key, None)
+
+
+async def _realtime_redis_subscriber() -> None:
+    """Subscribe to Redis Pub/Sub realtime channel and forward events to WebSocket clients."""
+    try:
+        import redis.asyncio as aioredis
+    except Exception as exc:
+        logger.warning(f"[REALTIME] redis.asyncio unavailable: {exc}")
+        return
+
+    redis_url = settings.REDIS_URL or f"redis://{settings.REDIS_HOST}:{settings.REDIS_PORT}/0"
+    backoff = 1.0
+    while True:
+        client = None
+        pubsub = None
+        try:
+            client = aioredis.from_url(redis_url, decode_responses=True)
+            pubsub = client.pubsub()
+            await pubsub.subscribe("quizgen:realtime:events")
+            logger.info("[REALTIME] Subscribed to Redis Pub/Sub channel quizgen:realtime:events")
+            backoff = 1.0
+            async for message in pubsub.listen():
+                if not message or message.get("type") != "message":
+                    continue
+                data_str = message.get("data")
+                if not data_str:
+                    continue
+                try:
+                    envelope = json.loads(data_str)
+                    await _dispatch_realtime_event(envelope)
+                except Exception as exc:
+                    logger.debug(f"[REALTIME] Invalid event payload: {exc}")
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            logger.debug(f"[REALTIME] Redis Pub/Sub reconnecting in {backoff}s: {exc}")
+            await asyncio.sleep(backoff)
+            backoff = min(backoff * 2.0, 15.0)
+        finally:
+            try:
+                if pubsub is not None:
+                    await pubsub.aclose()
+            except Exception:
+                pass
+            try:
+                if client is not None:
+                    await client.aclose()
+            except Exception:
+                pass
+
+
+@app.on_event("startup")
+async def startup_realtime_hub():
+    global _REALTIME_SUBSCRIBER_TASK
+    if _REALTIME_SUBSCRIBER_TASK is None or _REALTIME_SUBSCRIBER_TASK.done():
+        _REALTIME_SUBSCRIBER_TASK = asyncio.create_task(_realtime_redis_subscriber())
+
+
 @app.on_event("shutdown")
 async def shutdown_shared_proxy_client():
-    global _shared_proxy_client
+    global _shared_proxy_client, _REALTIME_SUBSCRIBER_TASK
+    if _REALTIME_SUBSCRIBER_TASK is not None and not _REALTIME_SUBSCRIBER_TASK.done():
+        _REALTIME_SUBSCRIBER_TASK.cancel()
+        try:
+            await _REALTIME_SUBSCRIBER_TASK
+        except BaseException:
+            pass
     if _shared_proxy_client is not None and not _shared_proxy_client.is_closed:
         await _shared_proxy_client.aclose()
+
+
+@app.post("/internal/realtime/emit")
+async def internal_realtime_emit(request: Request):
+    """Local dev HTTP fallback when Redis Pub/Sub is unavailable."""
+    if settings.INTERNAL_GATEWAY_SECRET:
+        provided = request.headers.get("x-internal-gateway-secret", "")
+        if not hmac.compare_digest(provided, settings.INTERNAL_GATEWAY_SECRET):
+            raise HTTPException(status_code=403, detail="Forbidden")
+    envelope = await request.json()
+    await _dispatch_realtime_event(envelope)
+    return {"status": "ok"}
+
+
+_HOP_BY_HOP_HEADERS = {
+    "connection",
+    "keep-alive",
+    "proxy-authenticate",
+    "proxy-authorization",
+    "te",
+    "trailers",
+    "transfer-encoding",
+    "upgrade",
+    "content-length",
+    "content-encoding",
+    "access-control-allow-origin",
+    "access-control-allow-credentials",
+    "access-control-allow-methods",
+    "access-control-allow-headers",
+    "access-control-expose-headers",
+}
 
 
 async def proxy_request(service_url: str, path: str, request: Request, timeout: float = 300.0) -> Response:
@@ -136,10 +424,15 @@ async def proxy_request(service_url: str, path: str, request: Request, timeout: 
             timeout=timeout,
         )
         res = await client.send(req)
+        filtered_headers = {
+            k: v for k, v in res.headers.items()
+            if k.lower() not in _HOP_BY_HOP_HEADERS
+        }
         return Response(
             content=res.content,
             status_code=res.status_code,
-            headers=dict(res.headers)
+            headers=filtered_headers,
+            media_type=res.headers.get("content-type"),
         )
     except httpx.RequestError as exc:
         raise HTTPException(
@@ -195,19 +488,39 @@ async def rag_proxy(request: Request, path: str = ""):
     target = f"/{path}".rstrip("/") if not path else f"/{path}"
     return await proxy_request(settings.RAG_SERVICE_URL, target or "/", request)
 
-async def proxy_sse_request(service_url: str, path: str, request: Request, timeout: float = 300.0) -> StreamingResponse:
+async def proxy_sse_request(service_url: str, path: str, request: Request, timeout: float = 300.0) -> Response:
     url = httpx.URL(path=path, query=request.url.query.encode("utf-8"))
     body = await request.body()
     headers = dict(request.headers)
     headers.pop("host", None)
     verify_and_inject_jwt(request, headers)
 
+    client = httpx.AsyncClient(base_url=service_url, timeout=timeout, follow_redirects=True)
+    try:
+        req = client.build_request(request.method, url, headers=headers, content=body)
+        res = await client.send(req, stream=True)
+    except httpx.RequestError as exc:
+        await client.aclose()
+        raise HTTPException(
+            status_code=503,
+            detail=f"Service at {service_url} is unavailable: {str(exc)}"
+        )
+
+    if res.status_code >= 400:
+        err_bytes = await res.aread()
+        media_t = res.headers.get("content-type", "application/json")
+        await res.aclose()
+        await client.aclose()
+        return Response(content=err_bytes, status_code=res.status_code, media_type=media_t)
+
     async def stream_gen():
-        async with httpx.AsyncClient(base_url=service_url, timeout=timeout, follow_redirects=True) as client:
-            async with client.stream(request.method, url, headers=headers, content=body) as res:
-                async for chunk in res.aiter_bytes():
-                    if chunk:
-                        yield chunk
+        try:
+            async for chunk in res.aiter_bytes():
+                if chunk:
+                    yield chunk
+        finally:
+            await res.aclose()
+            await client.aclose()
 
     return StreamingResponse(
         stream_gen(),
@@ -288,83 +601,531 @@ async def theme_proxy(request: Request, path: str = ""):
     target = f"/theme/{path}" if path else "/theme/current"
     return await proxy_request(settings.ADMIN_SERVICE_URL, target, request)
 
-# ── WebRTC Signaling & Active State for Huddle Audio Call ─────────────────────
-# room_id -> { peer_id: { "ws": WebSocket, "name": str, "joined_at": float } }
+# ── WebRTC Signaling & Active State Machine for Huddle Audio Call ────────────────
+# room_id -> { peer_id: { "ws": WebSocket, "name": str, "email": str, "joined_at": float, "last_seen": float } }
 huddle_rooms: dict = {}
 huddle_room_meta: dict = {}
+HUDDLE_RING_TTL_SECONDS = 45.0
+HUDDLE_PEER_STALE_SECONDS = 32.0
+
+
+def _sanitize_huddle_id(raw_id: str) -> str:
+    return re.sub(r"[^a-z0-9_]", "_", str(raw_id or "").strip().lower())
+
+
+def _canonical_huddle_room_id(
+    raw_room_id: str,
+    is_direct: bool = False,
+    caller_email: str = "",
+    partner_email: str = "",
+    members: Optional[list] = None,
+) -> str:
+    if is_direct:
+        emails = {
+            str(e).strip().lower()
+            for e in [caller_email, partner_email, *(members or [])]
+            if e and "@" in str(e)
+        }
+        if len(emails) >= 2:
+            sanitized = sorted(_sanitize_huddle_id(e) for e in emails)
+            return f"dm_{'_'.join(sanitized)}"
+    clean = _sanitize_huddle_id(raw_room_id)
+    return clean or "huddle_room"
+
+
+def _extract_huddle_targets(meta: Optional[dict], peers: Optional[dict] = None) -> Optional[list[str]]:
+    targets = set()
+    if meta:
+        for m in meta.get("members") or []:
+            val = str(m).strip().lower()
+            if val:
+                targets.add(val)
+        for key in ("callerEmail", "directPartnerEmail"):
+            val = str(meta.get(key) or "").strip().lower()
+            if val:
+                targets.add(val)
+    if peers:
+        for info in peers.values():
+            val = str(info.get("email") or "").strip().lower()
+            if val:
+                targets.add(val)
+    return list(targets) if targets else None
+
+
+def _prune_stale_huddle_state(now: Optional[float] = None) -> None:
+    now = now or time.time()
+    for room_id, peers in list(huddle_rooms.items()):
+        for s_id, info in list(peers.items()):
+            ws_obj = info.get("ws")
+            ws_state = getattr(ws_obj, "client_state", None)
+            last_seen = float(info.get("last_seen") or info.get("joined_at") or now)
+            is_dead = (
+                (ws_state is not None and ws_state != WebSocketState.CONNECTED)
+                or (now - last_seen > HUDDLE_PEER_STALE_SECONDS)
+            )
+            if is_dead:
+                peers.pop(s_id, None)
+        if not peers:
+            huddle_rooms.pop(room_id, None)
+            huddle_room_meta.pop(room_id, None)
+
 
 @app.get("/api/v1/huddle/active")
 @app.get("/huddle/active")
 def get_active_huddle_rooms():
     active = {}
     now = time.time()
+    _prune_stale_huddle_state(now)
     for room_id, peers in list(huddle_rooms.items()):
-        if peers:
-            peer_list = [
-                {
-                    "peerId": s_id,
-                    "email": info.get("email", s_id),
-                    "name": info["name"],
-                    "joinedAt": info.get("joined_at", now),
-                }
-                for s_id, info in peers.items()
-            ]
-            meta = huddle_room_meta.get(room_id, {})
-            started_at = meta.get("startedAt", now)
-            has_been_answered = bool(meta.get("hasBeenAnswered"))
-            # Cuộc gọi (cả 1-1 lẫn Nhóm) đổ chuông nếu mới bắt đầu (< 60s), chưa bị dismiss, và người gọi đang ở trong phòng
-            is_ringing = (not has_been_answered) and (now - started_at < 60) and (len(peers) >= 1)
-            active[room_id] = {
-                "roomId": room_id,
-                "count": len(peers),
-                "peers": peer_list,
-                "callerName": meta.get("callerName") or (peer_list[0]["name"] if peer_list else "Đồng nghiệp"),
-                "callerEmail": meta.get("callerEmail") or (peer_list[0].get("email", "") if peer_list else ""),
-                "groupName": meta.get("groupName") or "",
-                "groupId": meta.get("groupId") or room_id,
-                "isDirect": meta.get("isDirect", room_id.startswith("dm_")),
-                "directPartnerEmail": meta.get("directPartnerEmail", ""),
-                "members": meta.get("members", []),
-                "startedAt": started_at,
-                "isRinging": is_ringing,
+        if not peers:
+            continue
+        peer_list = [
+            {
+                "peerId": s_id,
+                "email": info.get("email", s_id),
+                "name": info["name"],
+                "joinedAt": info.get("joined_at", now),
             }
+            for s_id, info in peers.items()
+        ]
+        meta = huddle_room_meta.get(room_id, {})
+        started_at = float(meta.get("startedAt") or now)
+        has_been_answered = bool(meta.get("hasBeenAnswered")) or len(peers) >= 2
+        is_declined = bool(meta.get("declined"))
+        is_ringing = (
+            (not has_been_answered)
+            and (not is_declined)
+            and (now - started_at < HUDDLE_RING_TTL_SECONDS)
+            and (len(peers) >= 1)
+        )
+        state = "active" if has_been_answered else ("ringing" if is_ringing else "waiting")
+        active[room_id] = {
+            "roomId": room_id,
+            "callId": meta.get("callId") or f"{room_id}_{int(started_at)}",
+            "state": state,
+            "count": len(peers),
+            "peers": peer_list,
+            "callerName": meta.get("callerName") or (peer_list[0]["name"] if peer_list else "Đồng nghiệp"),
+            "callerEmail": meta.get("callerEmail") or (peer_list[0].get("email", "") if peer_list else ""),
+            "groupName": meta.get("groupName") or "",
+            "groupId": meta.get("groupId") or room_id,
+            "isDirect": meta.get("isDirect", room_id.startswith("dm_")),
+            "directPartnerEmail": meta.get("directPartnerEmail", ""),
+            "members": meta.get("members", []),
+            "declinedBy": list(meta.get("declinedBy") or []),
+            "startedAt": started_at,
+            "isRinging": is_ringing,
+        }
     return {"status": "success", "rooms": active}
+
 
 @app.post("/api/v1/huddle/ring")
 @app.post("/huddle/ring")
 async def register_huddle_ring(request: Request):
     try:
         data = await request.json()
-        room_id = str(data.get("roomId", "")).strip().lower()
+        caller_email = str(data.get("callerEmail", "")).strip().lower()
+        partner_email = str(data.get("directPartnerEmail", "")).strip().lower()
+        members = [str(m).strip().lower() for m in data.get("members", []) if m]
+        is_direct = bool(data.get("isDirect", str(data.get("roomId", "")).startswith("dm_")))
+        room_id = _canonical_huddle_room_id(
+            data.get("roomId", ""),
+            is_direct=is_direct,
+            caller_email=caller_email,
+            partner_email=partner_email,
+            members=members,
+        )
         if not room_id:
             raise HTTPException(status_code=400, detail="Missing roomId")
-        
+
+        existing_peers = huddle_rooms.get(room_id, {})
+        existing_meta = huddle_room_meta.get(room_id, {})
+        now = time.time()
+        # Do not overwrite/re-ring an already-established active call when another peer joins via Header
+        if (
+            len(existing_peers) >= 1
+            and existing_meta
+            and not existing_meta.get("isSkeleton")
+            and not existing_meta.get("declined")
+        ):
+            started_at = float(existing_meta.get("startedAt") or now)
+            is_still_live = bool(existing_meta.get("hasBeenAnswered")) or (now - started_at < HUDDLE_RING_TTL_SECONDS)
+            if is_still_live and (len(existing_peers) >= 2 or (caller_email and caller_email != existing_meta.get("callerEmail"))):
+                if caller_email and caller_email != existing_meta.get("callerEmail"):
+                    existing_meta["hasBeenAnswered"] = True
+                    await _dispatch_realtime_event(
+                        {
+                            "type": "huddle.updated",
+                            "payload": {
+                                "roomId": room_id,
+                                "callId": existing_meta.get("callId"),
+                                "action": "answered",
+                                "rooms": get_active_huddle_rooms()["rooms"],
+                            },
+                            "targets": _extract_huddle_targets(existing_meta, existing_peers),
+                            "ts": int(now * 1000),
+                        }
+                    )
+                return {"status": "success", "roomId": room_id, "callId": existing_meta.get("callId")}
+
+        call_id = (
+            existing_meta.get("callId")
+            if existing_meta.get("isSkeleton") and existing_meta.get("callId")
+            else f"{room_id}_{int(now * 1000)}"
+        )
         huddle_room_meta[room_id] = {
+            "callId": call_id,
+            "isSkeleton": False,
             "callerName": str(data.get("callerName", "Đồng nghiệp")).strip(),
-            "callerEmail": str(data.get("callerEmail", "")).strip().lower(),
+            "callerEmail": caller_email,
             "groupName": str(data.get("groupName", "")).strip(),
-            "groupId": str(data.get("groupId", data.get("roomId", ""))).strip(),
-            "isDirect": bool(data.get("isDirect", room_id.startswith("dm_"))),
-            "directPartnerEmail": str(data.get("directPartnerEmail", "")).strip().lower(),
-            "members": [str(m).strip().lower() for m in data.get("members", [])],
-            "startedAt": time.time(),
-            "hasBeenAnswered": False,
+            "groupId": str(data.get("groupId", data.get("roomId", room_id))).strip(),
+            "isDirect": is_direct,
+            "directPartnerEmail": partner_email,
+            "members": list(dict.fromkeys([*members, *([caller_email] if caller_email else []), *([partner_email] if partner_email else [])])),
+            "startedAt": now,
+            "hasBeenAnswered": len(existing_peers) >= 2,
+            "declined": False,
+            "declinedBy": [],
         }
-        return {"status": "success", "roomId": room_id}
+        ring_targets = _extract_huddle_targets(huddle_room_meta[room_id], existing_peers)
+        rooms_snapshot = get_active_huddle_rooms()["rooms"]
+        # Ensure ring event always includes the initiating room even if WS connects a few ms later
+        if room_id not in rooms_snapshot and caller_email:
+            m = huddle_room_meta[room_id]
+            rooms_snapshot[room_id] = {
+                "roomId": room_id,
+                "callId": call_id,
+                "state": "ringing",
+                "count": 1,
+                "peers": [{"peerId": caller_email, "email": caller_email, "name": m["callerName"], "joinedAt": now}],
+                "callerName": m["callerName"],
+                "callerEmail": caller_email,
+                "groupName": m["groupName"],
+                "groupId": m["groupId"],
+                "isDirect": is_direct,
+                "directPartnerEmail": partner_email,
+                "members": m["members"],
+                "declinedBy": [],
+                "startedAt": now,
+                "isRinging": True,
+            }
+        await _dispatch_realtime_event(
+            {
+                "type": "huddle.updated",
+                "payload": {
+                    "roomId": room_id,
+                    "callId": call_id,
+                    "action": "ring",
+                    "rooms": rooms_snapshot,
+                },
+                "targets": ring_targets,
+                "actor": caller_email or None,
+                "ts": int(now * 1000),
+            }
+        )
+        return {"status": "success", "roomId": room_id, "callId": call_id}
     except Exception as e:
         return {"status": "error", "message": str(e)}
+
+
+async def _handle_huddle_dismiss_payload(data: dict, fallback_room_id: str = "") -> dict:
+    is_direct = bool(data.get("isDirect", False))
+    room_id = _canonical_huddle_room_id(
+        data.get("roomId") or fallback_room_id,
+        is_direct=is_direct,
+        caller_email=str(data.get("callerEmail", "")),
+        partner_email=str(data.get("directPartnerEmail", "")),
+        members=data.get("members"),
+    )
+    client_id = str(data.get("clientId") or "").strip().lower()
+    actor_email = str(data.get("email") or "").strip().lower()
+    action = str(data.get("action") or "dismiss").strip().lower()
+
+    meta = huddle_room_meta.get(room_id)
+    active_peers = huddle_rooms.get(room_id, {})
+    targets = _extract_huddle_targets(meta, active_peers)
+
+    if action == "decline":
+        if meta is not None:
+            declined_list = list(meta.get("declinedBy") or [])
+            if actor_email and actor_email not in declined_list:
+                declined_list.append(actor_email)
+            meta["declinedBy"] = declined_list
+            if meta.get("isDirect") and not meta.get("hasBeenAnswered") and len(active_peers) <= 1:
+                meta["declined"] = True
+                # Notify caller immediately via signaling WS if waiting in room
+                for s_id, info in list(active_peers.items()):
+                    try:
+                        await info["ws"].send_json({
+                            "type": "call_declined",
+                            "roomId": room_id,
+                            "fromEmail": actor_email,
+                        })
+                    except Exception:
+                        pass
+        _schedule_realtime_event(
+            {
+                "type": "huddle.updated",
+                "payload": {
+                    "roomId": room_id,
+                    "action": "declined",
+                    "declinedBy": actor_email,
+                    "rooms": get_active_huddle_rooms()["rooms"],
+                },
+                "targets": targets,
+                "actor": actor_email or None,
+                "ts": int(time.time() * 1000),
+            }
+        )
+        return {"status": "success", "action": "declined"}
+
+    # Cancel / Leave cleanup: only clear room meta if no other active peer remains
+    other_peers = [p for p in active_peers if not client_id or p != client_id]
+    if meta is not None and len(other_peers) == 0:
+        popped_meta = huddle_room_meta.pop(room_id, meta)
+        targets = _extract_huddle_targets(popped_meta, active_peers) or targets
+        _schedule_realtime_event(
+            {
+                "type": "huddle.updated",
+                "payload": {
+                    "roomId": room_id,
+                    "action": "ended",
+                    "rooms": get_active_huddle_rooms()["rooms"],
+                },
+                "targets": targets,
+                "actor": actor_email or None,
+                "ts": int(time.time() * 1000),
+            }
+        )
+    return {"status": "success"}
+
 
 @app.post("/api/v1/huddle/dismiss")
 @app.post("/huddle/dismiss")
 async def dismiss_huddle_ring(request: Request):
     try:
         data = await request.json()
-        room_id = str(data.get("roomId", "")).strip().lower()
-        if room_id in huddle_room_meta:
-            del huddle_room_meta[room_id]
-        return {"status": "success"}
+        return await _handle_huddle_dismiss_payload(data)
     except Exception as e:
         return {"status": "error", "message": str(e)}
+
+
+@app.post("/api/v1/huddle/{room_id}/leave")
+@app.post("/huddle/{room_id}/leave")
+async def leave_or_decline_huddle_room(room_id: str, request: Request):
+    try:
+        data = await request.json()
+    except Exception:
+        data = {}
+    if "action" not in data:
+        data["action"] = "decline"
+    return await _handle_huddle_dismiss_payload(data, fallback_room_id=room_id)
+
+
+def _b64url_no_pad(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+
+
+def _mint_livekit_token(room_id: str, identity: str, name: str) -> str:
+    now = int(time.time())
+    header = _b64url_no_pad(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode("utf-8"))
+    payload = _b64url_no_pad(
+        json.dumps(
+            {
+                "exp": now + 14400,
+                "nbf": now - 5,
+                "iss": settings.LIVEKIT_API_KEY,
+                "sub": identity,
+                "jti": identity,
+                "name": name,
+                "video": {
+                    "room": room_id,
+                    "roomJoin": True,
+                    "canPublish": True,
+                    "canSubscribe": True,
+                    "canPublishData": True,
+                },
+            },
+            separators=(",", ":"),
+        ).encode("utf-8")
+    )
+    signing_input = f"{header}.{payload}".encode("ascii")
+    sig = hmac.new(settings.LIVEKIT_API_SECRET.encode("utf-8"), signing_input, hashlib.sha256).digest()
+    return f"{header}.{payload}.{_b64url_no_pad(sig)}"
+
+
+@app.post("/api/v1/huddle/token")
+@app.post("/huddle/token")
+async def issue_huddle_sfu_token(request: Request):
+    """Cấp LiveKit SFU + TURN UDP token cho phiên gọi Huddle (hoặc fallback Mesh nếu chưa cấu hình LiveKit)."""
+    try:
+        data = await request.json()
+    except Exception:
+        data = {}
+
+    jwt_payload = _decode_jwt_payload(request.headers.get("authorization"))
+    caller_email = (
+        str((jwt_payload or {}).get("email") or data.get("email") or "").strip().lower()
+    )
+    if not caller_email:
+        raise HTTPException(status_code=401, detail="Vui lòng đăng nhập để tham gia Huddle")
+
+    is_direct = bool(data.get("isDirect", False))
+    members = [str(m).strip().lower() for m in (data.get("members") or []) if m]
+    partner_email = str(data.get("directPartnerEmail") or "").strip().lower()
+    room_id = _canonical_huddle_room_id(
+        str(data.get("roomId") or ""),
+        is_direct=is_direct,
+        caller_email=caller_email,
+        partner_email=partner_email,
+        members=members,
+    )
+    identity = str(data.get("clientId") or caller_email).strip().lower()
+    display_name = str(data.get("name") or caller_email.split("@")[0]).strip()
+
+    lk_url = (settings.LIVEKIT_URL or "").strip()
+    lk_key = (settings.LIVEKIT_API_KEY or "").strip()
+    lk_secret = (settings.LIVEKIT_API_SECRET or "").strip()
+    if lk_url and lk_key and lk_secret:
+        token = _mint_livekit_token(room_id, identity, display_name)
+        return {
+            "status": "success",
+            "mode": "livekit",
+            "url": lk_url,
+            "token": token,
+            "roomId": room_id,
+            "identity": identity,
+        }
+
+    return {
+        "status": "success",
+        "mode": "mesh",
+        "roomId": room_id,
+        "identity": identity,
+    }
+
+
+@app.post("/api/v1/huddle/beacon-leave")
+@app.post("/huddle/beacon-leave")
+async def beacon_leave_huddle_room(request: Request):
+    """Xử lý thoát phòng tức thời khi người dùng đóng tab / khóa màn hình (navigator.sendBeacon)."""
+    try:
+        raw_body = await request.body()
+        data = json.loads(raw_body.decode("utf-8")) if raw_body else {}
+    except Exception:
+        data = {}
+
+    room_id = _canonical_huddle_room_id(str(data.get("roomId") or ""))
+    client_id = str(data.get("clientId") or "").strip().lower()
+    actor_email = str(data.get("email") or "").strip().lower()
+    if not room_id or not client_id:
+        return {"status": "ignored"}
+
+    peers = huddle_rooms.get(room_id)
+    meta = huddle_room_meta.get(room_id)
+    targets = _extract_huddle_targets(meta, peers)
+    removed_peer = False
+
+    if peers and client_id in peers:
+        removed_info = peers.pop(client_id, None)
+        removed_peer = True
+        try:
+            if removed_info and removed_info.get("ws"):
+                await removed_info["ws"].close()
+        except Exception:
+            pass
+
+    room_ended = False
+    if peers is not None and len(peers) == 0:
+        huddle_rooms.pop(room_id, None)
+        huddle_room_meta.pop(room_id, None)
+        room_ended = True
+    elif removed_peer and peers:
+        had_answered = bool((meta or {}).get("hasBeenAnswered"))
+        for rem_info in list(peers.values()):
+            try:
+                await rem_info["ws"].send_json({
+                    "type": "peer_left",
+                    "peerId": client_id,
+                    "email": actor_email,
+                    "callEnded": bool(had_answered and room_id.startswith("dm_") and len(peers) <= 1),
+                })
+            except Exception:
+                pass
+
+    if removed_peer or room_ended:
+        _schedule_realtime_event(
+            {
+                "type": "huddle.updated",
+                "payload": {
+                    "roomId": room_id,
+                    "action": "ended" if room_ended else "peer_left",
+                    "rooms": get_active_huddle_rooms()["rooms"],
+                },
+                "targets": targets,
+                "actor": actor_email or None,
+                "ts": int(time.time() * 1000),
+            }
+        )
+    return {"status": "success", "ended": room_ended}
+
+
+@app.websocket("/ws/events")
+@app.websocket("/api/v1/ws/events")
+async def realtime_events_socket(
+    websocket: WebSocket,
+    email: Optional[str] = Query(None),
+    token: Optional[str] = Query(None),
+):
+    """Persistent Slack/Discord-style event socket per logged-in user."""
+    jwt_payload = _decode_jwt_payload(token)
+    resolved_email = ""
+    if jwt_payload and jwt_payload.get("email"):
+        resolved_email = str(jwt_payload["email"]).strip().lower()
+    elif email and (settings.ALLOW_MOCK_AUTH or not token):
+        resolved_email = str(email).strip().lower()
+
+    if not resolved_email:
+        await websocket.close(code=4401)
+        return
+
+    await websocket.accept()
+    _EVENT_CLIENTS.setdefault(resolved_email, set()).add(websocket)
+    try:
+        await websocket.send_text(
+            json.dumps(
+                {
+                    "type": "connected",
+                    "email": resolved_email,
+                    "rooms": get_active_huddle_rooms()["rooms"],
+                    "ts": int(time.time() * 1000),
+                },
+                ensure_ascii=False,
+            )
+        )
+        while True:
+            try:
+                raw_in = await asyncio.wait_for(websocket.receive_text(), timeout=25.0)
+                if raw_in:
+                    try:
+                        parsed = json.loads(raw_in)
+                        if isinstance(parsed, dict) and parsed.get("type") == "ping":
+                            await websocket.send_text(json.dumps({"type": "pong", "ts": int(time.time() * 1000)}))
+                    except Exception:
+                        pass
+            except asyncio.TimeoutError:
+                await websocket.send_text(json.dumps({"type": "ping", "ts": int(time.time() * 1000)}))
+    except WebSocketDisconnect:
+        pass
+    except Exception:
+        pass
+    finally:
+        bucket = _EVENT_CLIENTS.get(resolved_email)
+        if bucket and websocket in bucket:
+            bucket.discard(websocket)
+            if not bucket:
+                _EVENT_CLIENTS.pop(resolved_email, None)
 
 @app.websocket("/ws/huddle/{room_id}")
 async def huddle_signaling(
@@ -375,59 +1136,84 @@ async def huddle_signaling(
     client_id: str = Query(None)
 ):
     await websocket.accept()
-    clean_room = str(room_id).strip().lower()
+    clean_room = _canonical_huddle_room_id(room_id)
     clean_email = str(email).strip().lower()
     clean_name = str(name).strip()
-    session_id = str(client_id).strip().lower() if client_id else f"{clean_email}_{int(time.time()*1000)%1000000}"
+    now = time.time()
+    session_id = str(client_id).strip().lower() if client_id else f"{clean_email}_{int(now*1000)%1000000}"
 
     if clean_room not in huddle_rooms:
         huddle_rooms[clean_room] = {}
         if clean_room not in huddle_room_meta:
             huddle_room_meta[clean_room] = {
+                "callId": f"{clean_room}_{int(now * 1000)}",
+                "isSkeleton": True,
                 "callerName": clean_name,
                 "callerEmail": clean_email,
                 "isDirect": clean_room.startswith("dm_"),
-                "startedAt": time.time(),
+                "members": [clean_email],
+                "startedAt": now,
+                "hasBeenAnswered": False,
+                "declined": False,
+                "declinedBy": [],
             }
-    
-    # 1. Quét dọn các kết nối ma (ghost sessions do rớt mạng, chuyển WiFi/4G hoặc tải lại trang)
+
+    # 1. Quét dọn các kết nối ma (ghost sessions do rớt mạng, đổi WiFi/4G hoặc tải lại trang)
     stale_sessions = []
     for s_id, info in list(huddle_rooms[clean_room].items()):
         if s_id == session_id:
+            stale_sessions.append(s_id)
             continue
-        # Trong cuộc gọi 1-1: Nếu cùng tài khoản này kết nối lại, session cũ lập tức coi như đã đóng
         if clean_room.startswith("dm_") and info.get("email") == clean_email:
             stale_sessions.append(s_id)
             continue
-        # Kiểm tra trạng thái kết nối websocket thực tế
         try:
             ws_state = getattr(info["ws"], "client_state", None)
-            if ws_state and ws_state != WebSocketState.CONNECTED:
+            last_seen = float(info.get("last_seen") or info.get("joined_at") or now)
+            if (ws_state and ws_state != WebSocketState.CONNECTED) or (now - last_seen > HUDDLE_PEER_STALE_SECONDS):
                 stale_sessions.append(s_id)
         except Exception:
             stale_sessions.append(s_id)
 
     for dead_id in stale_sessions:
         if clean_room in huddle_rooms and dead_id in huddle_rooms[clean_room]:
+            dead_email = huddle_rooms[clean_room][dead_id].get("email", "")
             try:
                 await huddle_rooms[clean_room][dead_id]["ws"].close()
             except Exception:
                 pass
             del huddle_rooms[clean_room][dead_id]
+            if dead_id != session_id:
+                for rem_id, rem_info in list(huddle_rooms[clean_room].items()):
+                    try:
+                        await rem_info["ws"].send_json({
+                            "type": "peer_left",
+                            "peerId": dead_id,
+                            "email": dead_email,
+                        })
+                    except Exception:
+                        pass
 
-    # Lưu peer connection theo session_id duy nhất
     huddle_rooms[clean_room][session_id] = {
         "ws": websocket,
         "name": clean_name,
         "email": clean_email,
-        "joined_at": time.time()
+        "joined_at": now,
+        "last_seen": now,
     }
-    
-    # Nếu phòng có từ 2 người trở lên, đánh dấu đã có người bắt máy
-    if len(huddle_rooms[clean_room]) >= 2 and clean_room in huddle_room_meta:
-        huddle_room_meta[clean_room]["hasBeenAnswered"] = True
-    
-    # Gửi danh sách peer hiện có trong phòng cho thiết bị mới vào
+
+    was_answered = False
+    meta = huddle_room_meta.get(clean_room)
+    if meta is not None:
+        meta_members = list(meta.get("members") or [])
+        if clean_email and clean_email not in meta_members:
+            meta_members.append(clean_email)
+            meta["members"] = meta_members
+        if len(huddle_rooms[clean_room]) >= 2:
+            meta["hasBeenAnswered"] = True
+            meta["declined"] = False
+            was_answered = True
+
     existing_peers = [
         {"peerId": s_id, "email": info["email"], "name": info["name"]}
         for s_id, info in huddle_rooms[clean_room].items()
@@ -435,10 +1221,10 @@ async def huddle_signaling(
     ]
     await websocket.send_json({
         "type": "room_state",
-        "peers": existing_peers
+        "roomId": clean_room,
+        "peers": existing_peers,
     })
-    
-    # Thông báo cho các thành viên khác rằng có người mới tham gia
+
     for s_id, info in list(huddle_rooms[clean_room].items()):
         if s_id != session_id:
             try:
@@ -446,39 +1232,69 @@ async def huddle_signaling(
                     "type": "peer_joined",
                     "peerId": session_id,
                     "email": clean_email,
-                    "name": clean_name
+                    "name": clean_name,
                 })
             except Exception:
                 pass
-                
+
+    join_targets = _extract_huddle_targets(huddle_room_meta.get(clean_room), huddle_rooms.get(clean_room))
+    _schedule_realtime_event(
+        {
+            "type": "huddle.updated",
+            "payload": {
+                "roomId": clean_room,
+                "action": "answered" if was_answered else "peer_joined",
+                "rooms": get_active_huddle_rooms()["rooms"],
+            },
+            "targets": join_targets,
+            "ts": int(time.time() * 1000),
+        }
+    )
+
+    missed_heartbeats = 0
     try:
         while True:
-            data = await websocket.receive_json()
+            try:
+                data = await asyncio.wait_for(websocket.receive_json(), timeout=15.0)
+                missed_heartbeats = 0
+                if clean_room in huddle_rooms and session_id in huddle_rooms[clean_room]:
+                    huddle_rooms[clean_room][session_id]["last_seen"] = time.time()
+            except asyncio.TimeoutError:
+                missed_heartbeats += 1
+                if missed_heartbeats >= 2:
+                    break
+                try:
+                    await websocket.send_json({"type": "ping", "ts": int(time.time() * 1000)})
+                except Exception:
+                    break
+                continue
+
             msg_type = data.get("type")
+            if msg_type in ("ping", "pong"):
+                if msg_type == "ping":
+                    await websocket.send_json({"type": "pong", "ts": int(time.time() * 1000)})
+                continue
             target_peer = str(data.get("target") or "").strip().lower()
-            
+
             data["from"] = session_id
             data["fromEmail"] = clean_email
             data["fromName"] = clean_name
-            
+
             if target_peer and target_peer in huddle_rooms.get(clean_room, {}):
-                # P2P Signal forwarding (offer, answer, candidate)
                 target_ws = huddle_rooms[clean_room][target_peer]["ws"]
                 try:
                     await target_ws.send_json(data)
                 except Exception:
                     pass
             elif msg_type in ("speaking", "mute_state", "broadcast", "audio_chunk", "audio_relay", "voice_data", "huddle_ring", "huddle_reject"):
-                # Broadcast âm thanh và tín hiệu đàm thoại tới tất cả các thành viên trong phòng
                 dead_peers = []
-                for s_id, info in list(huddle_rooms[clean_room].items()):
+                for s_id, info in list(huddle_rooms.get(clean_room, {}).items()):
                     if s_id != session_id:
                         try:
                             await info["ws"].send_json(data)
                         except Exception:
                             dead_peers.append(s_id)
-                
-                # Triệt tiêu ngay lập tức các kết nối bị rớt mạng / đổi wifi và báo cho các máy khác
+
                 for dead_id in dead_peers:
                     if clean_room in huddle_rooms and dead_id in huddle_rooms[clean_room]:
                         dead_email = huddle_rooms[clean_room][dead_id].get("email", "")
@@ -488,7 +1304,7 @@ async def huddle_signaling(
                                 await rem_info["ws"].send_json({
                                     "type": "peer_left",
                                     "peerId": dead_id,
-                                    "email": dead_email
+                                    "email": dead_email,
                                 })
                             except Exception:
                                 pass
@@ -497,28 +1313,71 @@ async def huddle_signaling(
     except Exception:
         pass
     finally:
+        snapshot_meta = huddle_room_meta.get(clean_room)
+        snapshot_peers = dict(huddle_rooms.get(clean_room, {}))
+        leave_targets = _extract_huddle_targets(snapshot_meta, snapshot_peers)
+        room_ended = False
+        had_answered = bool((snapshot_meta or {}).get("hasBeenAnswered"))
+
         if clean_room in huddle_rooms and session_id in huddle_rooms[clean_room]:
             del huddle_rooms[clean_room][session_id]
             if len(huddle_rooms[clean_room]) == 0:
                 del huddle_rooms[clean_room]
-                if clean_room in huddle_room_meta:
-                    del huddle_room_meta[clean_room]
-                
-        # Báo cho các client khác rằng peer này đã rời cuộc gọi
+                huddle_room_meta.pop(clean_room, None)
+                room_ended = True
+
         if clean_room in huddle_rooms:
             for s_id, info in list(huddle_rooms[clean_room].items()):
                 try:
                     await info["ws"].send_json({
                         "type": "peer_left",
                         "peerId": session_id,
-                        "email": clean_email
+                        "email": clean_email,
+                        "callEnded": bool(had_answered and clean_room.startswith("dm_") and len(huddle_rooms[clean_room]) <= 1),
                     })
                 except Exception:
                     pass
+        _schedule_realtime_event(
+            {
+                "type": "huddle.updated",
+                "payload": {
+                    "roomId": clean_room,
+                    "action": "ended" if room_ended else "peer_left",
+                    "rooms": get_active_huddle_rooms()["rooms"],
+                },
+                "targets": leave_targets,
+                "ts": int(time.time() * 1000),
+            }
+        )
+
+
+def _append_inbox_record(record: dict) -> None:
+    with open(AGENT_INBOX_FILE, "a", encoding="utf-8") as f:
+        f.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+
+def _read_inbox_records() -> list:
+    items = []
+    if AGENT_INBOX_FILE.exists():
+        with open(AGENT_INBOX_FILE, "r", encoding="utf-8") as f:
+            for line in f:
+                stripped = line.strip()
+                if stripped:
+                    items.append(json.loads(stripped))
+    return items
+
+
+def _run_subprocess_sync(args: list, **kwargs):
+    import subprocess
+    return subprocess.run(args, **kwargs)
 
 
 # ── Agent Remote Command Bridge (Điều khiển Antigravity Agent từ xa) ──────────
-AGENT_INBOX_FILE = Path(__file__).resolve().parent.parent.parent / "scratch" / "agent_remote_inbox.jsonl"
+_REMOTE_CANDIDATE_ROOT = Path(__file__).resolve().parent.parent.parent
+if (_REMOTE_CANDIDATE_ROOT / "api-gateway").is_dir():
+    AGENT_INBOX_FILE = _REMOTE_CANDIDATE_ROOT / "scratch" / "agent_remote_inbox.jsonl"
+else:
+    AGENT_INBOX_FILE = Path(__file__).resolve().parent.parent / "data" / "agent_remote_inbox.jsonl"
 AGENT_INBOX_FILE.parent.mkdir(parents=True, exist_ok=True)
 
 # Trạng thái phiên làm việc On-Demand (Bảo mật Zero-Trust & Tiết kiệm tài nguyên)
@@ -732,36 +1591,41 @@ def check_all_microservices():
     return results
 
 def get_academic_stats():
-    import sqlite3
+    import sys
     base = Path(__file__).resolve().parent.parent.parent
+    if str(base) not in sys.path:
+        sys.path.insert(0, str(base))
+    from shared.db_compat import open_db_connection
+
     doc_db = base / "services" / "document-service" / "data" / "documents.db"
     exam_db = base / "services" / "exam-service" / "data" / "exam.db"
     ai_db = base / "services" / "ai-service" / "data" / "ai.db"
     auth_db = base / "services" / "auth-service" / "data" / "auth.db"
     pay_db = base / "services" / "payment-service" / "data" / "payment.db"
-    
-    def count(db_path, table):
+
+    def count(db_path, table, schema):
         try:
-            if not db_path.exists():
+            conn = open_db_connection(str(db_path), search_path=f"{schema},public", readonly=True, timeout=2.0)
+            if not conn:
                 return 0
-            conn = sqlite3.connect(str(db_path))
-            cur = conn.cursor()
-            cnt = cur.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
-            conn.close()
-            return cnt
+            try:
+                cnt = conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+                return cnt
+            finally:
+                conn.close()
         except Exception:
             return 0
-            
+
     return {
-        "docs": count(doc_db, "documents"),
-        "chapters": count(doc_db, "document_chapters"),
-        "chunks": count(doc_db, "document_chunks"),
-        "exams": count(exam_db, "exams"),
-        "variants": count(exam_db, "exam_variants"),
-        "audits": count(exam_db, "question_audit_logs"),
-        "jobs": count(ai_db, "generation_jobs"),
-        "users": count(auth_db, "users"),
-        "orders": count(pay_db, "orders"),
+        "docs": count(doc_db, "documents", "documents"),
+        "chapters": count(doc_db, "document_chapters", "documents"),
+        "chunks": count(doc_db, "document_chunks", "documents"),
+        "exams": count(exam_db, "exams", "exams"),
+        "variants": count(exam_db, "exam_variants", "exams"),
+        "audits": count(exam_db, "question_audit_logs", "exams"),
+        "jobs": count(ai_db, "generation_jobs", "ai"),
+        "users": count(auth_db, "users", "auth"),
+        "orders": count(pay_db, "orders", "payments"),
     }
 
 async def execute_remote_agent_command(prompt: str, caller_name: str, has_image: bool = False, image_data: str = None, session_id: str = None, create_new: bool = False) -> tuple:
@@ -818,8 +1682,12 @@ async def execute_remote_agent_command(prompt: str, caller_name: str, has_image:
 
     if "xác nhận tắt web 3000" in p:
         try:
-            import subprocess
-            subprocess.run(["powershell", "-Command", "$p = Get-NetTCPConnection -LocalPort 3000 -ErrorAction SilentlyContinue; if ($p) { Stop-Process -Id $p.OwningProcess -Force }"], capture_output=True, timeout=5)
+            await asyncio.to_thread(
+                _run_subprocess_sync,
+                ["powershell", "-Command", "$p = Get-NetTCPConnection -LocalPort 3000 -ErrorAction SilentlyContinue; if ($p) { Stop-Process -Id $p.OwningProcess -Force }"],
+                capture_output=True,
+                timeout=5,
+            )
             return "🛑 Đã thực thi lệnh dừng máy chủ giao diện Web (Port 3000) trên laptop theo chỉ đạo của anh!", session_id
         except Exception as e:
             return f"Lỗi khi dừng web: {e}", session_id
@@ -834,8 +1702,14 @@ async def execute_remote_agent_command(prompt: str, caller_name: str, has_image:
 
     if any(k in p for k in ["git status", "git diff", "git log"]):
         try:
-            import subprocess
-            res = subprocess.run(["git", "status", "-s"], cwd=r"D:\HKDN\Quizgen AI", capture_output=True, text=True, timeout=5)
+            res = await asyncio.to_thread(
+                _run_subprocess_sync,
+                ["git", "status", "-s"],
+                cwd=r"D:\HKDN\Quizgen AI",
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
             output = res.stdout.strip() or "Trạng thái git sạch (Working tree clean)."
             return f"💻 [GIT STATUS WORKSPACE LAPTOP]\n{output}", session_id
         except Exception as e:
@@ -845,7 +1719,6 @@ async def execute_remote_agent_command(prompt: str, caller_name: str, has_image:
     agentapi_path = Path.home() / ".gemini" / "antigravity" / "bin" / "agentapi.bat"
     if agentapi_path.exists():
         try:
-            import subprocess
             import base64
             
             # Xử lý lưu ảnh nếu người dùng đính kèm từ điện thoại
@@ -860,7 +1733,7 @@ async def execute_remote_agent_command(prompt: str, caller_name: str, has_image:
                     b64_str = str(image_data)
                     if "," in b64_str:
                         b64_str = b64_str.split(",", 1)[1]
-                    img_file.write_bytes(base64.b64decode(b64_str))
+                    await asyncio.to_thread(img_file.write_bytes, base64.b64decode(b64_str))
                     saved_image_path = str(img_file).replace("\\", "/")
                     logger.info(f"[Remote Agent] Saved uploaded image to: {saved_image_path}")
                 except Exception as img_err:
@@ -872,7 +1745,13 @@ async def execute_remote_agent_command(prompt: str, caller_name: str, has_image:
 
             if create_new or not session_id:
                 # Tạo phiên mới trên workspace với câu lệnh sạch sẽ
-                res = subprocess.run([str(agentapi_path), "new-conversation", prompt_to_send], capture_output=True, text=True, timeout=15)
+                res = await asyncio.to_thread(
+                    _run_subprocess_sync,
+                    [str(agentapi_path), "new-conversation", prompt_to_send],
+                    capture_output=True,
+                    text=True,
+                    timeout=15,
+                )
                 target_cid = session_id
                 if res.returncode == 0:
                     try:
@@ -886,7 +1765,13 @@ async def execute_remote_agent_command(prompt: str, caller_name: str, has_image:
                 )
             else:
                 # Gửi lệnh trực tiếp vào đúng phiên anh đã chọn trong workspace (ngắn gọn, không văn mẫu)
-                res = subprocess.run([str(agentapi_path), "send-message", session_id, prompt_to_send], capture_output=True, text=True, timeout=12)
+                await asyncio.to_thread(
+                    _run_subprocess_sync,
+                    [str(agentapi_path), "send-message", session_id, prompt_to_send],
+                    capture_output=True,
+                    text=True,
+                    timeout=12,
+                )
                 return (
                     f"📡 Đã chuyển lệnh vào phiên: \"{prompt}\".",
                     session_id
@@ -1039,8 +1924,7 @@ async def cancel_agent_command(request: Request):
             "output": "⛔ Quản trị viên Hồ Anh Vũ đã yêu cầu Dừng / Hủy thực thi từ điện thoại."
         }
         try:
-            with open(AGENT_INBOX_FILE, "a", encoding="utf-8") as f:
-                f.write(json.dumps(record, ensure_ascii=False) + "\n")
+            await asyncio.to_thread(_append_inbox_record, record)
         except Exception:
             pass
             
@@ -1113,8 +1997,7 @@ async def post_agent_remote_command(request: Request):
             "output": output_reply
         }
         
-        with open(AGENT_INBOX_FILE, "a", encoding="utf-8") as f:
-            f.write(json.dumps(record, ensure_ascii=False) + "\n")
+        await asyncio.to_thread(_append_inbox_record, record)
 
         return {
             "status": "success",
@@ -1123,8 +2006,6 @@ async def post_agent_remote_command(request: Request):
             "output": output_reply,
             "timestamp": time.time()
         }
-    except Exception as e:
-        return {"status": "error", "message": str(e)}
     except Exception as e:
         return {"status": "error", "message": str(e)}
 
@@ -1292,11 +2173,7 @@ def get_agent_bridge_live_mirror(sessionId: Optional[str] = None):
     inbox = []
     if AGENT_INBOX_FILE.exists():
         try:
-            with open(AGENT_INBOX_FILE, "r", encoding="utf-8") as f:
-                for line in f:
-                    line = line.strip()
-                    if line:
-                        inbox.append(json.loads(line))
+            inbox = _read_inbox_records()
         except Exception:
             pass
             
@@ -1393,11 +2270,7 @@ async def delete_session(request: Request):
     inbox = []
     if AGENT_INBOX_FILE.exists():
         try:
-            with open(AGENT_INBOX_FILE, "r", encoding="utf-8") as f:
-                for line in f:
-                    line = line.strip()
-                    if line:
-                        inbox.append(json.loads(line))
+            inbox = await asyncio.to_thread(_read_inbox_records)
         except Exception:
             pass
             
@@ -1539,7 +2412,11 @@ def compute_facenet_embedding(crop_bgr):
         return None
 
 def get_face_storage_paths():
-    base_dir = Path(__file__).resolve().parent.parent.parent / "services" / "auth-service" / "data"
+    candidate_root = Path(__file__).resolve().parent.parent.parent
+    if (candidate_root / "services" / "auth-service").is_dir():
+        base_dir = candidate_root / "services" / "auth-service" / "data"
+    else:
+        base_dir = Path(__file__).resolve().parent.parent / "data"
     faces_dir = base_dir / "admin_faces"
     faces_dir.mkdir(parents=True, exist_ok=True)
     legacy_file = base_dir / "admin_face_reference.jpg"

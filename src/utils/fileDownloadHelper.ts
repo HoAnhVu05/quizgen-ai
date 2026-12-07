@@ -1,4 +1,4 @@
-import apiClient, { API_BASE } from '../services/apiClient';
+import apiClient, { resolveApiUrl } from '../services/apiClient';
 
 /**
  * Tải file an toàn, sạch sẽ, không mở tab about:blank và không bị lỗi lặp prefix API_BASE.
@@ -13,17 +13,9 @@ export async function downloadFileSafely(
     return false;
   }
 
-  // 1. Chuẩn hóa đường dẫn: Tránh lặp /api/v1/api/v1
-  let cleanUrl = fileUrl.trim();
-  if (cleanUrl.startsWith('http://') || cleanUrl.startsWith('https://') || cleanUrl.startsWith('blob:')) {
-    // URL tuyệt đối hoặc blob
-  } else if (cleanUrl.startsWith('/api/v1')) {
-    // Đã có sẵn /api/v1, giữ nguyên
-  } else if (cleanUrl.startsWith('/')) {
-    cleanUrl = `${API_BASE}${cleanUrl}`;
-  } else {
-    cleanUrl = `${API_BASE}/${cleanUrl}`;
-  }
+  // 1. Chuẩn hóa đường dẫn đầy đủ theo API_BASE (hỗ trợ cả Same-Origin lẫn Subdomain Production)
+  const trimmed = fileUrl.trim();
+  const cleanUrl = trimmed.startsWith('blob:') || trimmed.startsWith('data:') ? trimmed : resolveApiUrl(trimmed);
 
   // Gắn cờ download=true nếu chưa có
   const separator = cleanUrl.includes('?') ? '&' : '?';

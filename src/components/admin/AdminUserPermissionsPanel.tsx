@@ -41,7 +41,7 @@ export const AdminUserPermissionsPanel: React.FC<AdminUserPermissionsPanelProps>
         if (mounted) setLoading(false);
       }
     };
-    load();
+    void load();
     return () => {
       mounted = false;
     };

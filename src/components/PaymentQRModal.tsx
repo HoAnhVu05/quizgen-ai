@@ -92,7 +92,7 @@ export const PaymentQRModal: React.FC<PaymentQRModalProps> = ({
   if (!order) return null;
 
   const copyToClipboard = (text: string, fieldName: string) => {
-    navigator.clipboard.writeText(text);
+    void navigator.clipboard.writeText(text).catch(() => {});
     setCopiedField(fieldName);
     onShowToast('info', 'Đã sao chép', `Đã sao chép ${fieldName} vào bộ nhớ tạm.`);
     setTimeout(() => setCopiedField(null), 2000);

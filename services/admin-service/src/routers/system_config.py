@@ -1,5 +1,5 @@
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional, Dict, Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
@@ -8,6 +8,7 @@ from sqlalchemy import select
 
 from ..database import get_db
 from ..models import AdminAuditLogDB, AdminConfigDB
+from ..auth import get_current_admin
 from ..shared import clear_analytics_cache
 
 router = APIRouter()
@@ -120,8 +121,8 @@ def get_system_config(db: Session = Depends(get_db)):
     }
 
 
-@router.put("/system-config")
-@router.put("/admin/system-config")
+@router.put("/system-config", dependencies=[Depends(get_current_admin)])
+@router.put("/admin/system-config", dependencies=[Depends(get_current_admin)])
 def update_system_config(req: SystemConfigUpdateRequest, db: Session = Depends(get_db)):
     """Cập nhật cấu hình vận hành hệ thống vào admin.db và ghi nhật ký kiểm toán."""
     current = load_system_config(db)
@@ -163,7 +164,7 @@ def update_system_config(req: SystemConfigUpdateRequest, db: Session = Depends(g
         current["feature_flags"] = next_flags
 
     actor = (req.actor_email or "quizgen.ai.team@gmail.com").strip()
-    current["updated_at"] = datetime.utcnow().isoformat() + "Z"
+    current["updated_at"] = datetime.now(timezone.utc).replace(tzinfo=None).isoformat() + "Z"
     current["updated_by"] = actor
 
     row = db.execute(select(AdminConfigDB).filter_by(key=SYSTEM_CONFIG_KEY)).scalar_one_or_none()
@@ -173,12 +174,12 @@ def update_system_config(req: SystemConfigUpdateRequest, db: Session = Depends(g
             key=SYSTEM_CONFIG_KEY,
             value=serialized,
             description="Cấu hình vận hành toàn hệ thống QuizGen AI",
-            updated_at=datetime.utcnow(),
+            updated_at=datetime.now(timezone.utc).replace(tzinfo=None),
         )
         db.add(row)
     else:
         row.value = serialized
-        row.updated_at = datetime.utcnow()
+        row.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
 
     if changed_parts:
         db.add(AdminAuditLogDB(
@@ -197,8 +198,8 @@ def update_system_config(req: SystemConfigUpdateRequest, db: Session = Depends(g
     }
 
 
-@router.post("/system-config/clear-cache")
-@router.post("/admin/system-config/clear-cache")
+@router.post("/system-config/clear-cache", dependencies=[Depends(get_current_admin)])
+@router.post("/admin/system-config/clear-cache", dependencies=[Depends(get_current_admin)])
 def clear_system_cache(req: Optional[ClearCacheRequest] = None, db: Session = Depends(get_db)):
     """Dọn sạch bộ nhớ đệm phân tích trên admin-service và ghi log kiểm toán."""
     cleared = clear_analytics_cache()

@@ -141,10 +141,14 @@ export const extractFallbackImportQuestions = (
   return foundQs;
 };
 
-export const saveQuestionsToStorage = (questions: Question[]) => {
+export const saveQuestionsToStorage = (questions: Question[], userId?: string) => {
   try {
-    localStorage.setItem('quizgen_questions', JSON.stringify(questions));
-    localStorage.setItem('quizgen_pending_review_questions', JSON.stringify(questions));
+    const qKey = userId ? `quizgen_questions_${userId}` : 'quizgen_questions';
+    const pendingKey = userId
+      ? `quizgen_pending_review_questions_${userId}`
+      : 'quizgen_pending_review_questions';
+    localStorage.setItem(qKey, JSON.stringify(questions));
+    localStorage.setItem(pendingKey, JSON.stringify(questions));
   } catch {}
 };
 
@@ -215,7 +219,8 @@ export const saveImportedExamRecord = (
   currentUser: UserProfile | null
 ) => {
   try {
-    const savedExamsRaw = localStorage.getItem('quizgen_saved_exams');
+    const savedExamsKey = currentUser?.id ? `quizgen_saved_exams_${currentUser.id}` : 'quizgen_saved_exams';
+    const savedExamsRaw = localStorage.getItem(savedExamsKey);
     const savedExamsList = savedExamsRaw ? JSON.parse(savedExamsRaw) : [];
     const examRecord = {
       id: `exam-${Date.now()}`,
@@ -231,6 +236,6 @@ export const saveImportedExamRecord = (
       createdAt: new Date().toLocaleString('vi-VN'),
       format: 'docx',
     };
-    localStorage.setItem('quizgen_saved_exams', JSON.stringify([examRecord, ...savedExamsList].slice(0, 50)));
+    localStorage.setItem(savedExamsKey, JSON.stringify([examRecord, ...savedExamsList].slice(0, 50)));
   } catch {}
 };

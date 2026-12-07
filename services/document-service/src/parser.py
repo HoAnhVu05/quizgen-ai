@@ -138,6 +138,103 @@ class DocumentParser:
         return cleaned_pages
 
     @staticmethod
+    def _is_non_diagram_image(img_bytes: bytes, width: int, height: int, page_idx: int, total_pages: int, page_text: str) -> bool:
+        """
+        Loại bỏ các ảnh không phải sơ đồ/hình minh họa học thuật:
+        - Mã vạch 1D (ISBN/EAN barcode ở trang bìa/cuối sách)
+        - Ảnh quá nhỏ, dải trang trí hoặc logo bìa trên trang chứa ISBN/bản quyền
+        """
+        if not img_bytes or width < 80 or height < 80 or len(img_bytes) < 1200:
+            return True
+        low_txt = (page_text or "").lower()
+        has_isbn_context = any(k in low_txt for k in ("isbn", "978-", "issn", "printed in", "nhà xuất bản", "copyright page", "版权页"))
+        try:
+            from PIL import Image
+            pil_img = Image.open(io.BytesIO(img_bytes)).convert("RGB")
+            w_p, h_p = pil_img.size
+            if w_p < 60 or h_p < 60:
+                return True
+            if max(w_p / max(h_p, 1), h_p / max(w_p, 1)) > 6.5:
+                return True
+
+            # Downsample nhẹ nếu ảnh quá lớn để phân tích cực nhanh
+            sample = pil_img if max(w_p, h_p) <= 260 else pil_img.resize((min(w_p, 260), min(h_p, 260)))
+            sw, sh = sample.size
+            raw = sample.tobytes()
+
+            total_px = sw * sh
+            color_sum = 0
+            for idx in range(0, len(raw), 3):
+                r, g, b = raw[idx], raw[idx + 1], raw[idx + 2]
+                color_sum += abs(r - g) + abs(g - b)
+            color_spread = color_sum / max(1, total_px)
+
+            # Phân tích dải giữa (25%..75% chiều cao) tìm đặc trưng mã vạch sọc dọc đơn sắc
+            y0 = max(0, int(sh * 0.25))
+            y1 = min(sh, int(sh * 0.75))
+            if y1 - y0 >= 6 and sw >= 10:
+                flips = 0
+                flip_denom = 0
+                vdiff_sum = 0
+                vdiff_denom = 0
+                extreme_cnt = 0
+                mid_cnt = 0
+                prev_row_gray = None
+                for y in range(y0, y1):
+                    row_off = y * sw * 3
+                    row_gray = []
+                    prev_bw = None
+                    for x in range(sw):
+                        p = row_off + x * 3
+                        gray = (raw[p] + raw[p + 1] + raw[p + 2]) // 3
+                        row_gray.append(gray)
+                        if gray < 40 or gray > 215:
+                            extreme_cnt += 1
+                        mid_cnt += 1
+                        bw = 1 if gray < 140 else 0
+                        if prev_bw is not None:
+                            if bw != prev_bw:
+                                flips += 1
+                            flip_denom += 1
+                        prev_bw = bw
+                    if prev_row_gray is not None:
+                        for x in range(sw):
+                            vdiff_sum += abs(row_gray[x] - prev_row_gray[x])
+                        vdiff_denom += sw
+                    prev_row_gray = row_gray
+
+                horiz_flips = flips / max(1, flip_denom)
+                vert_diff = vdiff_sum / max(1, vdiff_denom)
+                extreme_frac = extreme_cnt / max(1, mid_cnt)
+                if color_spread < 12.0 and horiz_flips > 0.08 and vert_diff < 22.0 and extreme_frac > 0.70:
+                    return True
+                if has_isbn_context and color_spread < 14.0 and horiz_flips > 0.05 and vert_diff < 25.0:
+                    return True
+        except Exception:
+            pass
+
+        # Nếu là trang bìa đầu/trang bản quyền (1..2) với text rất ít hoặc có ISBN -> lọc ảnh trang trí/mã vạch
+        if (page_idx <= 1 or (total_pages > 5 and page_idx >= total_pages - 2)) and has_isbn_context:
+            return True
+        if page_idx == 0 and total_pages > 4 and len(low_txt.strip()) < 180 and width < 320 and height < 320:
+            return True
+        return False
+
+    @staticmethod
+    def _extract_caption_from_page_text(page_text: str, page_num: int, img_idx: int) -> str:
+        """Trích xuất chú thích hình ảnh/sơ đồ gần nhất từ text của trang nếu có."""
+        if page_text:
+            matches = re.findall(
+                r"(?:Hình|Sơ đồ|Biểu đồ|Đồ thị|Figure|Fig\.|Diagram|Chart)\s+[0-9A-Za-z\.\-]+[^\n\r]{0,90}",
+                page_text,
+                re.IGNORECASE,
+            )
+            if matches:
+                pick = matches[min(img_idx - 1, len(matches) - 1)].strip()
+                return re.sub(r"\s+", " ", pick)[:120]
+        return f"Hình sơ đồ / minh họa trang {page_num}"
+
+    @staticmethod
     def parse_pdf(file_bytes: bytes, extract_images_dir: Any = None, document_id: str = "doc") -> List[Dict[str, Any]]:
         """
         Bóc tách từng trang PDF, làm sạch và áp dụng bộ lọc Header/Footer lặp lại.
@@ -201,8 +298,15 @@ class DocumentParser:
                         img_bytes = base_image.get("image")
                         ext = base_image.get("ext", "png")
 
-                        # Lọc bỏ icon, bullet nhỏ, dải màu trang trí
-                        if w >= 80 and h >= 80 and img_bytes and len(img_bytes) >= 1200:
+                        # Lọc bỏ icon, bullet nhỏ, dải màu trang trí, mã vạch ISBN/EAN và logo trang bìa
+                        if not DocumentParser._is_non_diagram_image(
+                            img_bytes=img_bytes,
+                            width=w,
+                            height=h,
+                            page_idx=page_idx,
+                            total_pages=len(doc),
+                            page_text=clean_text,
+                        ):
                             img_count += 1
                             filename = f"{document_id}_p{page_idx+1}_img{img_count}.{ext}"
                             saved_path = None
@@ -210,7 +314,7 @@ class DocumentParser:
                                 target_file = img_dir_path / filename
                                 target_file.write_bytes(img_bytes)
                                 saved_path = str(target_file)
-                            
+
                             page_imgs.append({
                                 "id": f"img-{document_id}-p{page_idx+1}-{img_count}",
                                 "url": f"/api/v1/documents/images/{filename}",
@@ -219,7 +323,7 @@ class DocumentParser:
                                 "page_number": page_idx + 1,
                                 "width": w,
                                 "height": h,
-                                "caption": f"Hình sơ đồ / minh họa trang {page_idx+1}"
+                                "caption": DocumentParser._extract_caption_from_page_text(clean_text, page_idx + 1, img_count)
                             })
                 except Exception:
                     pass

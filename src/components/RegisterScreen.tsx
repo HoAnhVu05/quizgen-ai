@@ -23,6 +23,13 @@ import {
 } from 'lucide-react';
 import { UserProfile, UserRole } from '../types';
 import { apiClient } from '../services/apiClient';
+import {
+  safeSerializeForStorage,
+  sanitizeStorageText,
+  sanitizeTokenString,
+  sanitizeUserProfileForStorage,
+} from '../utils/securitySanitizer';
+import { normalizeAllowlistedAscii } from '../utils/safeStorageValue';
 import { useTheme } from '../context/ThemeContext';
 import { ThemeLogoBadge } from './ThemeStickers';
 import {
@@ -389,10 +396,27 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
 
       const data = await res.json();
       if (data.id) {
-        newUser.id = data.id;
+        newUser.id = sanitizeStorageText(String(data.id), 128) || newUser.id;
       }
+      const safeUser = sanitizeUserProfileForStorage({
+        ...newUser,
+        role: form.role,
+        roleLabel: getRoleLabel(form.role),
+        status: 'active',
+      });
       if (data.access_token) {
-        apiClient.setTokens(data.access_token, data.refresh_token || null);
+        const safeAccessToken = normalizeAllowlistedAscii(
+          sanitizeTokenString(data.access_token),
+          4096
+        );
+        const safeRefreshToken = data.refresh_token
+          ? normalizeAllowlistedAscii(sanitizeTokenString(data.refresh_token), 4096)
+          : '';
+        if (safeAccessToken) {
+          apiClient.setTokens(safeAccessToken, safeRefreshToken || null);
+        } else {
+          apiClient.clearAuth();
+        }
       } else {
         apiClient.clearAuth();
       }
@@ -403,12 +427,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
           localStorage.getItem('quizgen_registered_users') || '[]'
         );
         const filtered = existingUsers.filter((u) => u.email.toLowerCase() !== normalizedEmail);
-        filtered.push({
-          ...newUser,
-          role: form.role,
-          roleLabel: getRoleLabel(form.role),
-          status: 'active',
-        });
+        filtered.push(safeUser);
         localStorage.setItem('quizgen_registered_users', JSON.stringify(filtered));
       } catch {}
 
@@ -418,18 +437,18 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
         logs.unshift({
           id: `audit-${Date.now()}`,
           timestamp: new Date().toLocaleString('vi-VN'),
-          actorEmail: normalizedEmail,
+          actorEmail: safeUser.email,
           action: 'REGISTER_LECTURER_ACCOUNT',
-          detail: `Đăng ký tài khoản Giảng viên mới (đã xác thực OTP email): ${newUser.academicTitle} ${newUser.fullName} (${newUser.faculty})`,
+          detail: `Đăng ký tài khoản Giảng viên mới (đã xác thực OTP email): ${safeUser.academicTitle} ${safeUser.fullName} (${safeUser.faculty})`,
           severity: 'info',
           ipAddress: '127.0.0.1',
         });
         localStorage.setItem('quizgen_security_audit_logs', JSON.stringify(logs.slice(0, 100)));
       } catch {}
 
-      localStorage.setItem('quizgen_user', JSON.stringify(newUser));
+      localStorage.setItem('quizgen_user', JSON.stringify(safeUser));
       setIsLoading(false);
-      onRegister(newUser);
+      onRegister(safeUser);
     } catch (err: any) {
       setIsLoading(false);
       setErrors({ general: err?.message || 'Lỗi kết nối khi khởi tạo tài khoản.' });

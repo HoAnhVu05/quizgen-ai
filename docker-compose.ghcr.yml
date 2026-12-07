@@ -1,0 +1,31 @@
+# Production override: use prebuilt images from GitHub Container Registry (ghcr.io)
+# Usage on Azure VM:
+#   IMAGE_OWNER=hoanhvu05 IMAGE_TAG=<git-sha> docker compose -f docker-compose.yml -f docker-compose.ghcr.yml --profile tunnel up -d --no-build
+
+services:
+  api-gateway:
+    image: ghcr.io/${IMAGE_OWNER:-hoanhvu05}/quizgen-api-gateway:${IMAGE_TAG:-latest}
+
+  auth-service:
+    image: ghcr.io/${IMAGE_OWNER:-hoanhvu05}/quizgen-auth-service:${IMAGE_TAG:-latest}
+
+  document-service:
+    image: ghcr.io/${IMAGE_OWNER:-hoanhvu05}/quizgen-document-service:${IMAGE_TAG:-latest}
+
+  rag-service:
+    image: ghcr.io/${IMAGE_OWNER:-hoanhvu05}/quizgen-rag-service:${IMAGE_TAG:-latest}
+
+  ai-service:
+    image: ghcr.io/${IMAGE_OWNER:-hoanhvu05}/quizgen-ai-service:${IMAGE_TAG:-latest}
+
+  exam-service:
+    image: ghcr.io/${IMAGE_OWNER:-hoanhvu05}/quizgen-exam-service:${IMAGE_TAG:-latest}
+
+  admin-service:
+    image: ghcr.io/${IMAGE_OWNER:-hoanhvu05}/quizgen-admin-service:${IMAGE_TAG:-latest}
+
+  payment-service:
+    image: ghcr.io/${IMAGE_OWNER:-hoanhvu05}/quizgen-payment-service:${IMAGE_TAG:-latest}
+
+  support-service:
+    image: ghcr.io/${IMAGE_OWNER:-hoanhvu05}/quizgen-support-service:${IMAGE_TAG:-latest}

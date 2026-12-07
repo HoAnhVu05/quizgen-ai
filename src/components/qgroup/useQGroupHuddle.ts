@@ -1,8 +1,11 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import type { QGroup } from '../../types';
 import apiClient, { API_BASE } from '../../services/apiClient';
+import { getCanonicalHuddleRoomId, type TargetHuddleSession } from '../../utils/huddleRoomId';
+import { resolveChatDisplayInfo } from './chatUtils';
+import { primeHuddleAudioOutput } from './huddleAudioEngine';
+import { ringtoneManager } from '../../utils/huddleRingtone';
 import type { ActiveHuddleInfo } from './ActiveHuddleBanner';
-import type { IncomingHuddleData } from './IncomingHuddleModal';
 
 interface UseQGroupHuddleParams {
   myEmail: string;
@@ -13,12 +16,25 @@ interface UseQGroupHuddleParams {
   chatContainerRef: React.RefObject<HTMLDivElement>;
   chatEndRef: React.RefObject<HTMLDivElement>;
   setFilterTab: (tab: any) => void;
-  onShowToast: (
-    type: 'success' | 'info' | 'warning' | 'error',
-    title: string,
-    message: string,
-    onClick?: () => void
-  ) => void;
+  activeGlobalHuddleRoomId?: string | null;
+  onStartGlobalHuddle?: (session: TargetHuddleSession, group?: QGroup | null) => void;
+}
+
+function collectPeerAvatarsFromGroup(grp: QGroup): Record<string, string> {
+  const map: Record<string, string> = {};
+  const gAny = grp as any;
+  if (grp.ownerEmail && gAny.ownerAvatarUrl) {
+    map[grp.ownerEmail.trim().toLowerCase()] = String(gAny.ownerAvatarUrl).trim();
+  }
+  if (grp.directPartnerEmail && gAny.directPartnerAvatarUrl) {
+    map[grp.directPartnerEmail.trim().toLowerCase()] = String(gAny.directPartnerAvatarUrl).trim();
+  }
+  (grp.messages || []).forEach((m) => {
+    if (m.senderEmail && m.senderAvatarUrl) {
+      map[m.senderEmail.trim().toLowerCase()] = String(m.senderAvatarUrl).trim();
+    }
+  });
+  return map;
 }
 
 export function useQGroupHuddle({
@@ -30,28 +46,130 @@ export function useQGroupHuddle({
   chatContainerRef,
   chatEndRef,
   setFilterTab,
-  onShowToast,
+  activeGlobalHuddleRoomId,
+  onStartGlobalHuddle,
 }: UseQGroupHuddleParams) {
   const [isHuddleOpen, setIsHuddleOpen] = useState(false);
+  const [targetSession, setTargetSession] = useState<TargetHuddleSession | null>(null);
   const [activeHuddleRooms, setActiveHuddleRooms] = useState<{ [roomId: string]: ActiveHuddleInfo }>({});
-  const [incomingHuddleCall, setIncomingHuddleCall] = useState<IncomingHuddleData | null>(null);
 
   const qgroupsRef = useRef(qgroups);
   qgroupsRef.current = qgroups;
   const selectedGroupIdRef = useRef(selectedGroupId);
   selectedGroupIdRef.current = selectedGroupId;
-  const dismissedCallsRef = useRef<{ [roomId: string]: number }>({});
+  const activeHuddleRoomsRef = useRef(activeHuddleRooms);
+  activeHuddleRoomsRef.current = activeHuddleRooms;
 
-  // ── Mở phòng Huddle kèm kích hoạt âm thanh Autoplay trên di động ──────────
-  const handleOpenHuddleWithAudioPrime = useCallback(() => {
-    try {
-      const AudioCtxClass = window.AudioContext || (window as any).webkitAudioContext;
-      if (AudioCtxClass) {
-        const dummyCtx = new AudioCtxClass();
-        dummyCtx.resume().catch(() => {});
+  const findMatchingGroup = useCallback(
+    (hint: { groupId?: string; roomId?: string; callerEmail?: string; isDirect?: boolean }) => {
+      const list = qgroupsRef.current;
+      if (!list.length) return undefined;
+
+      if (hint.groupId) {
+        const byId = list.find((g) => g.id === hint.groupId);
+        if (byId) return byId;
       }
-    } catch {}
-    setIsHuddleOpen(true);
+
+      if (hint.roomId) {
+        const targetRoom = hint.roomId.toLowerCase();
+        const byRoom = list.find((g) => getCanonicalHuddleRoomId(g) === targetRoom);
+        if (byRoom) return byRoom;
+      }
+
+      if (hint.isDirect && hint.callerEmail) {
+        const caller = hint.callerEmail.trim().toLowerCase();
+        const myLow = myEmail.trim().toLowerCase();
+        const byCaller = list.find((g) => {
+          if (!g.isDirect) return false;
+          const owner = (g.ownerEmail || '').trim().toLowerCase();
+          const partner = (g.directPartnerEmail || '').trim().toLowerCase();
+          const members = (g.members || []).map((m) => String(m).trim().toLowerCase());
+          const hasCaller = owner === caller || partner === caller || members.includes(caller);
+          const hasMe = owner === myLow || partner === myLow || members.includes(myLow);
+          return hasCaller && hasMe;
+        });
+        if (byCaller) return byCaller;
+      }
+
+      return list.find((g) => g.id === selectedGroupIdRef.current);
+    },
+    [myEmail]
+  );
+
+  /** Mở Huddle kèm mở khóa âm thanh đồng bộ ngay trong cú click của người dùng */
+  const handleOpenHuddleWithAudioPrime = useCallback(
+    (explicitGroupOrSession?: QGroup | TargetHuddleSession | null) => {
+      primeHuddleAudioOutput();
+      ringtoneManager.primeFromUserGesture();
+
+      if (explicitGroupOrSession && 'roomId' in explicitGroupOrSession) {
+        if (onStartGlobalHuddle) {
+          const matchedGrp = findMatchingGroup({
+            groupId: explicitGroupOrSession.groupId,
+            roomId: explicitGroupOrSession.roomId,
+            callerEmail: explicitGroupOrSession.callerEmail,
+            isDirect: explicitGroupOrSession.isDirect,
+          });
+          onStartGlobalHuddle(explicitGroupOrSession, matchedGrp || null);
+          return;
+        }
+        setTargetSession(explicitGroupOrSession);
+        setIsHuddleOpen(true);
+        return;
+      }
+
+      const grp =
+        (explicitGroupOrSession as QGroup | undefined) ||
+        qgroupsRef.current.find((g) => g.id === selectedGroupIdRef.current);
+      if (grp) {
+        const roomId = getCanonicalHuddleRoomId(grp);
+        const existingRoom = activeHuddleRoomsRef.current[roomId];
+        const resolvedInfo = resolveChatDisplayInfo(grp, myEmail);
+        const partnerEmail = grp.isDirect
+          ? (resolvedInfo.partnerEmail || grp.directPartnerEmail || '')
+          : (grp.directPartnerEmail || '');
+        const memberEmails = Array.from(
+          new Set(
+            [
+              ...(grp.members || []).map((m: any) => (typeof m === 'string' ? m : m.email || '')),
+              grp.ownerEmail || '',
+              grp.directPartnerEmail || '',
+            ]
+              .map((e) => String(e).trim().toLowerCase())
+              .filter(Boolean)
+          )
+        );
+        const builtSession: TargetHuddleSession = {
+          roomId,
+          groupId: grp.id,
+          groupName: resolvedInfo.displayName || grp.name,
+          isDirect: Boolean(grp.isDirect || grp.type === 'direct'),
+          directPartnerEmail: partnerEmail,
+          directPartnerName: resolvedInfo.displayName,
+          directPartnerAvatarUrl: resolvedInfo.avatarUrl || '',
+          peerAvatars: collectPeerAvatarsFromGroup(grp),
+          members: memberEmails,
+          isJoiningExisting: Boolean(existingRoom && existingRoom.count > 0),
+        };
+        if (onStartGlobalHuddle) {
+          onStartGlobalHuddle(builtSession, grp);
+          return;
+        }
+        setTargetSession(builtSession);
+      } else {
+        setTargetSession(null);
+      }
+      setIsHuddleOpen(true);
+    },
+    [findMatchingGroup, myEmail, onStartGlobalHuddle]
+  );
+
+  const applyActiveHuddleRooms = useCallback((rooms: { [roomId: string]: any } | null | undefined) => {
+    if (!rooms || typeof rooms !== 'object') {
+      setActiveHuddleRooms({});
+      return;
+    }
+    setActiveHuddleRooms(rooms);
   }, []);
 
   const fetchActiveHuddles = useCallback(async () => {
@@ -59,80 +177,53 @@ export function useQGroupHuddle({
       const res = await apiClient.fetch(`${API_BASE}/huddle/active`);
       if (res.ok) {
         const data = await res.json();
-        if (data && data.rooms) {
-          setActiveHuddleRooms(data.rooms);
-
-          // Kiểm tra xem có cuộc gọi 1-1 nào đang gọi tới currentUser không
-          if (!isHuddleOpen) {
-            const now = Date.now();
-            const incoming = Object.values(data.rooms as { [k: string]: any }).find((r: any) => {
-              if (!r.isDirect) return false;
-              if (r.isRinging === false) return false;
-              if (r.callerEmail?.toLowerCase() === myEmail.toLowerCase()) return false;
-
-              const matchGroup = qgroupsRef.current.find((g) => {
-                if (!g.isDirect) return false;
-                const directPartner = (g.directPartnerEmail || '').toLowerCase().trim();
-                const owner = (g.ownerEmail || '').toLowerCase().trim();
-                const members = (g.members || []).map((m: string) => m.toLowerCase().trim());
-                return (
-                  (directPartner === r.callerEmail?.toLowerCase() ||
-                    owner === r.callerEmail?.toLowerCase() ||
-                    members.includes(r.callerEmail?.toLowerCase())) &&
-                  (owner === myEmail.toLowerCase() ||
-                    directPartner === myEmail.toLowerCase() ||
-                    members.includes(myEmail.toLowerCase()))
-                );
-              });
-              if (!matchGroup) return false;
-
-              const dismissedUntil = dismissedCallsRef.current[r.roomId];
-              if (dismissedUntil && now < dismissedUntil) return false;
-
-              return true;
-            });
-
-            if (incoming) {
-              const matchGroup = qgroupsRef.current.find((g) => {
-                if (!g.isDirect) return false;
-                const directPartner = (g.directPartnerEmail || '').toLowerCase().trim();
-                const owner = (g.ownerEmail || '').toLowerCase().trim();
-                const members = (g.members || []).map((m: string) => m.toLowerCase().trim());
-                return (
-                  (directPartner === incoming.callerEmail?.toLowerCase() ||
-                    owner === incoming.callerEmail?.toLowerCase() ||
-                    members.includes(incoming.callerEmail?.toLowerCase())) &&
-                  (owner === myEmail.toLowerCase() ||
-                    directPartner === myEmail.toLowerCase() ||
-                    members.includes(myEmail.toLowerCase()))
-                );
-              });
-
-              setIncomingHuddleCall({
-                roomId: incoming.roomId,
-                callerName: incoming.callerName || 'Đồng nghiệp',
-                callerEmail: incoming.callerEmail,
-                groupName: matchGroup ? matchGroup.name : undefined,
-                isDirect: true,
-                groupId: matchGroup ? matchGroup.id : selectedGroupIdRef.current,
-              });
-            } else {
-              setIncomingHuddleCall(null);
-            }
-          } else {
-            setIncomingHuddleCall(null);
-          }
-        } else {
-          setIncomingHuddleCall(null);
-        }
+        applyActiveHuddleRooms(data?.rooms);
       }
     } catch {
       // Ignored
     }
-  }, [isHuddleOpen, myEmail]);
+  }, [applyActiveHuddleRooms]);
 
-  // Lắng nghe sự kiện điều hướng từ bên ngoài (Toast Click / Global Huddle Accept)
+  // Lắng nghe sự kiện điều hướng & tham gia cuộc gọi Huddle chính xác theo roomId
   useEffect(() => {
+    const openFromIncomingPayload = (payload: any) => {
+      const matched = findMatchingGroup({
+        groupId: payload?.groupId,
+        roomId: payload?.roomId,
+        callerEmail: payload?.callerEmail,
+        isDirect: payload?.isDirect,
+      });
+      if (matched) {
+        setSelectedGroupId(matched.id);
+        setShowMobileChat(true);
+      }
+      const canonicalRoom =
+        payload?.roomId || (matched ? getCanonicalHuddleRoomId(matched) : '');
+      if (canonicalRoom) {
+        const resolvedMatched = matched ? resolveChatDisplayInfo(matched, myEmail) : null;
+        handleOpenHuddleWithAudioPrime({
+          roomId: canonicalRoom.toLowerCase(),
+          callId: payload?.callId,
+          groupId: matched?.id || payload?.groupId || canonicalRoom,
+          groupName:
+            resolvedMatched?.displayName ||
+            payload?.callerName ||
+            payload?.groupName ||
+            'Cuộc gọi Huddle',
+          isDirect: Boolean(payload?.isDirect ?? matched?.isDirect),
+          directPartnerEmail: resolvedMatched?.partnerEmail || payload?.callerEmail || '',
+          directPartnerName:
+            resolvedMatched?.displayName || payload?.callerName || payload?.groupName || '',
+          callerEmail: payload?.callerEmail,
+          callerName: payload?.callerName,
+          members: payload?.members,
+          isJoiningExisting: true,
+        });
+      } else {
+        handleOpenHuddleWithAudioPrime(matched || null);
+      }
+    };
+
     const handleOpenGroup = (e: any) => {
       const gid = e?.detail?.groupId || sessionStorage.getItem('qgroup_selected_group_id');
       if (gid) {
@@ -156,16 +247,18 @@ export function useQGroupHuddle({
     };
 
     const handleJoinHuddle = (e: any) => {
-      const gid = e?.detail?.groupId || sessionStorage.getItem('qgroup_selected_group_id');
-      if (gid) {
-        setSelectedGroupId(gid);
-        setShowMobileChat(true);
-      }
-      handleOpenHuddleWithAudioPrime();
+      sessionStorage.removeItem('quizgen_auto_open_huddle');
+      sessionStorage.removeItem('quizgen_pending_huddle_session');
+      openFromIncomingPayload(e?.detail || {});
+    };
+
+    const handleHuddleEnded = () => {
+      void fetchActiveHuddles();
     };
 
     window.addEventListener('quizgen:open-group', handleOpenGroup);
     window.addEventListener('quizgen:join-huddle', handleJoinHuddle);
+    window.addEventListener('quizgen:huddle-ended', handleHuddleEnded);
 
     try {
       const targetEmail = sessionStorage.getItem('quizgen_target_chat_email');
@@ -188,39 +281,51 @@ export function useQGroupHuddle({
     } catch {}
 
     try {
-      if (sessionStorage.getItem('quizgen_auto_open_huddle') === 'true') {
+      const rawPending = sessionStorage.getItem('quizgen_pending_huddle_session');
+      const autoOpen = sessionStorage.getItem('quizgen_auto_open_huddle') === 'true';
+      if (rawPending) {
+        sessionStorage.removeItem('quizgen_pending_huddle_session');
         sessionStorage.removeItem('quizgen_auto_open_huddle');
-        handleOpenHuddleWithAudioPrime();
+        const parsed = JSON.parse(rawPending);
+        openFromIncomingPayload(parsed);
+      } else if (autoOpen) {
+        sessionStorage.removeItem('quizgen_auto_open_huddle');
+        const pendingGroupId = sessionStorage.getItem('qgroup_selected_group_id') || undefined;
+        openFromIncomingPayload({ groupId: pendingGroupId });
       }
     } catch {}
 
     return () => {
       window.removeEventListener('quizgen:open-group', handleOpenGroup);
       window.removeEventListener('quizgen:join-huddle', handleJoinHuddle);
+      window.removeEventListener('quizgen:huddle-ended', handleHuddleEnded);
     };
-  }, [handleOpenHuddleWithAudioPrime, qgroups, chatContainerRef, chatEndRef, setSelectedGroupId, setShowMobileChat, setFilterTab]);
+  }, [
+    findMatchingGroup,
+    fetchActiveHuddles,
+    handleOpenHuddleWithAudioPrime,
+    qgroups,
+    chatContainerRef,
+    chatEndRef,
+    setSelectedGroupId,
+    setShowMobileChat,
+    setFilterTab,
+  ]);
 
-  const handleDeclineIncomingHuddle = useCallback((call: IncomingHuddleData) => {
-    dismissedCallsRef.current[call.roomId] = Date.now() + 60000;
-    setIncomingHuddleCall(null);
-    try {
-      apiClient.fetch(`${API_BASE}/huddle/${call.roomId}/leave`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: myEmail }),
-      }).catch(() => {});
-    } catch {}
-    onShowToast('info', 'Đã từ chối cuộc gọi', `Đã từ chối cuộc gọi Huddle từ ${call.callerName}`);
-  }, [myEmail, onShowToast]);
+  const closeHuddle = useCallback(() => {
+    setIsHuddleOpen(false);
+    setTargetSession(null);
+  }, []);
 
   return {
     isHuddleOpen,
     setIsHuddleOpen,
+    targetSession,
+    activeGlobalHuddleRoomId,
+    closeHuddle,
     activeHuddleRooms,
-    incomingHuddleCall,
-    setIncomingHuddleCall,
     handleOpenHuddleWithAudioPrime,
+    applyActiveHuddleRooms,
     fetchActiveHuddles,
-    handleDeclineIncomingHuddle,
   };
 }

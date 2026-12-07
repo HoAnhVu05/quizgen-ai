@@ -249,6 +249,7 @@ class RAGVectorStore:
         Xóa toàn bộ các vector của document_id khỏi ChromaDB và
         làm sạch triệt để bộ nhớ đệm cache (Redis & In-memory).
         """
+        safe_doc_id = re.sub(r"[\r\n\x00-\x1f\x7f]+", "", str(document_id or ""))
         deleted_count = 0
         try:
             found = self.collection.get(where={"document_id": document_id}, include=[])
@@ -257,13 +258,13 @@ class RAGVectorStore:
                 self.collection.delete(ids=ids)
                 deleted_count = len(ids)
         except Exception as e:
-            logger.error(f"[RAGVectorStore] Error deleting vectors for document {document_id}: {e}")
+            logger.error("[RAGVectorStore] Error deleting vectors for document %s: %s", safe_doc_id, e)
 
         try:
             cleared_cache_keys = cache.clear_document_cache(document_id)
-            logger.info(f"[RAGVectorStore] Cleared {cleared_cache_keys} cache keys for document {document_id}")
+            logger.info("[RAGVectorStore] Cleared %s cache keys for document %s", cleared_cache_keys, safe_doc_id)
         except Exception as e:
-            logger.warning(f"[RAGVectorStore] Cache clearing warning for document {document_id}: {e}")
+            logger.warning("[RAGVectorStore] Cache clearing warning for document %s: %s", safe_doc_id, e)
 
         with self._embedding_lock:
             self._query_cache.clear()

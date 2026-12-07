@@ -1,12 +1,13 @@
 import os
 import re
+import html
 import time
 import asyncio
 import threading
 import hashlib
 import json
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Dict, Optional, Any
 import uuid
@@ -69,11 +70,16 @@ pipeline_semaphore = threading.Semaphore(MAX_CONCURRENT_PIPELINES)
 
 def get_user_plan_tier(user_id: str) -> str:
     """Thẩm định gói cước thực tế của người dùng: PRO_MONTH, PRO_YEAR, ENTERPRISE hoặc FREE."""
-    # 1. Kiểm tra subscription đang active trong payment.db
-    if os.path.exists(PAYMENT_DB_PATH):
-        try:
-            conn = sqlite3.connect(PAYMENT_DB_PATH, timeout=3.0)
-            conn.row_factory = sqlite3.Row
+    import sys as _sys
+    _repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+    if _repo_root not in _sys.path:
+        _sys.path.insert(0, _repo_root)
+    from shared.db_compat import open_db_connection
+
+    # 1. Kiểm tra subscription đang active trong payments
+    try:
+        conn = open_db_connection(PAYMENT_DB_PATH, search_path="payments,public", readonly=True, timeout=3.0)
+        if conn:
             cursor = conn.cursor()
             cursor.execute("""
             SELECT plan_code, status, expires_at FROM subscriptions 
@@ -85,8 +91,8 @@ def get_user_plan_tier(user_id: str) -> str:
             if row:
                 exp = row["expires_at"]
                 if exp:
-                    exp_time = datetime.fromisoformat(exp.replace("Z", ""))
-                    if datetime.now() <= exp_time:
+                    exp_time = exp if isinstance(exp, datetime) else datetime.fromisoformat(str(exp).replace("Z", "").replace("+00:00", ""))
+                    if datetime.now() <= exp_time.replace(tzinfo=None):
                         code = (row["plan_code"] or "").strip().upper()
                         if code in ["PRO", "STANDARD"]:
                             return "PRO_MONTH"
@@ -96,14 +102,13 @@ def get_user_plan_tier(user_id: str) -> str:
                     if code in ["PRO", "STANDARD"]:
                         return "PRO_MONTH"
                     return code or "FREE"
-        except Exception:
-            pass
+    except Exception:
+        pass
 
-    # 2. Kiểm tra plan_tier trong auth.db
-    if os.path.exists(AUTH_DB_PATH):
-        try:
-            conn = sqlite3.connect(AUTH_DB_PATH, timeout=3.0)
-            conn.row_factory = sqlite3.Row
+    # 2. Kiểm tra plan_tier trong auth
+    try:
+        conn = open_db_connection(AUTH_DB_PATH, search_path="auth,public", readonly=True, timeout=3.0)
+        if conn:
             cursor = conn.cursor()
             cursor.execute("SELECT email, role, plan_tier, plan_expires_at FROM users WHERE id = ?", (user_id,))
             row = cursor.fetchone()
@@ -125,15 +130,15 @@ def get_user_plan_tier(user_id: str) -> str:
                 exp = row["plan_expires_at"]
                 if exp:
                     try:
-                        exp_time = datetime.fromisoformat(str(exp).replace("Z", ""))
-                        if datetime.now() > exp_time:
+                        exp_time = exp if isinstance(exp, datetime) else datetime.fromisoformat(str(exp).replace("Z", "").replace("+00:00", ""))
+                        if datetime.now() > exp_time.replace(tzinfo=None):
                             return "FREE"
                     except Exception:
                         pass
                 if raw_tier in ["PRO_MONTH", "PRO_YEAR", "ENTERPRISE"]:
                     return raw_tier
-        except Exception:
-            pass
+    except Exception:
+        pass
 
     return "FREE"
 
@@ -143,21 +148,17 @@ def startup_db():
     """Tự động khởi tạo bảng cơ sở dữ liệu nếu chưa tồn tại và nâng cấp schema nếu thiếu cột"""
     try:
         Base.metadata.create_all(bind=engine)
-        with engine.connect() as conn:
-            for col, col_def in [
-                ("is_approved", "INTEGER DEFAULT 0"),
-                ("approved_by", "VARCHAR(100)"),
-                ("approved_at", "DATETIME"),
-                ("usage_count", "INTEGER DEFAULT 0"),
-            ]:
-                try:
-                    conn.execute(text(f"ALTER TABLE documents ADD COLUMN {col} {col_def}"))
-                    conn.commit()
-                except Exception:
-                    pass
+        ts_type = "TIMESTAMP" if str(engine.url).startswith("postgresql") else "DATETIME"
+        for tbl, col, col_def in [
+            ("documents", "is_approved", "INTEGER DEFAULT 0"),
+            ("documents", "approved_by", "VARCHAR(100)"),
+            ("documents", "approved_at", ts_type),
+            ("documents", "usage_count", "INTEGER DEFAULT 0"),
+            ("document_chunks", "images_json", "TEXT"),
+        ]:
             try:
-                conn.execute(text("ALTER TABLE document_chunks ADD COLUMN images_json TEXT"))
-                conn.commit()
+                with engine.begin() as conn:
+                    conn.execute(text(f"ALTER TABLE {tbl} ADD COLUMN {col} {col_def}"))
             except Exception:
                 pass
     except Exception as e:
@@ -186,7 +187,7 @@ def _update_doc_progress(
                     doc.chapters_count = chapters_count
                 if error_message is not None:
                     doc.error_message = error_message
-                doc.updated_at = datetime.utcnow()
+                doc.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
                 db.commit()
             break
         except Exception as e:
@@ -209,7 +210,7 @@ def _mark_doc_error(document_id: str, error_msg: str, stage: str = "error"):
                 doc.status = "error"
                 doc.progress = 0
                 doc.error_message = error_msg
-                doc.updated_at = datetime.utcnow()
+                doc.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
                 db.commit()
             break
         except Exception:
@@ -386,12 +387,18 @@ def process_document_pipeline(
 
 def _get_system_max_upload_mb() -> Optional[int]:
     try:
+        import sys as _sys
+        _repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+        if _repo_root not in _sys.path:
+            _sys.path.insert(0, _repo_root)
+        from shared.db_compat import open_db_connection
+
         admin_db = os.path.abspath(
             os.path.join(os.path.dirname(__file__), "..", "..", "admin-service", "data", "admin.db")
         )
-        if not os.path.exists(admin_db):
+        conn = open_db_connection(admin_db, search_path="admin,public", readonly=True, timeout=2.0)
+        if not conn:
             return None
-        conn = sqlite3.connect(f"file:{admin_db}?mode=ro", uri=True, timeout=2.0)
         try:
             row = conn.execute(
                 "SELECT value FROM admin_configs WHERE key = ?",
@@ -551,7 +558,7 @@ async def upload_document(
         chapters_count=0,
         status="extracting",
         progress=15,
-        created_at=datetime.utcnow()
+        created_at=datetime.now(timezone.utc).replace(tzinfo=None)
     )
     db.add(doc_record)
     db.commit()
@@ -649,7 +656,7 @@ def retry_document_pipeline(
             else:
                 raise HTTPException(status_code=400, detail="Tệp vật lý không còn lưu trên máy chủ.")
 
-    now_utc = datetime.utcnow()
+    now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
     doc.status = "extracting"
     doc.progress = 15
     doc.error_message = None
@@ -684,7 +691,7 @@ def cancel_document_pipeline(
         raise HTTPException(status_code=404, detail="Không tìm thấy giáo trình.")
     doc.status = "error"
     doc.error_message = "Tác vụ đã được dừng bởi Quản trị viên."
-    doc.updated_at = datetime.utcnow()
+    doc.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
     db.commit()
     cache.set_upload_progress(document_id, progress=0, status="error", stage="canceled")
     return {
@@ -733,15 +740,21 @@ def list_documents(
             target_uids = [effective_user_id] if effective_user_id else []
             # Tra cứu thêm user_id từ auth.db theo email nếu có để không bị mất tài liệu
             lookup_email = clean_email or (current_user_info.get("email") if current_user_info else None)
-            if lookup_email and os.path.exists(AUTH_DB_PATH):
+            if lookup_email:
                 try:
-                    conn = sqlite3.connect(AUTH_DB_PATH, timeout=3.0)
-                    cursor = conn.cursor()
-                    cursor.execute("SELECT id FROM users WHERE LOWER(email) = LOWER(?)", (lookup_email.strip(),))
-                    row = cursor.fetchone()
-                    if row and row[0] and row[0] not in target_uids:
-                        target_uids.append(row[0])
-                    conn.close()
+                    import sys as _sys
+                    _repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+                    if _repo_root not in _sys.path:
+                        _sys.path.insert(0, _repo_root)
+                    from shared.db_compat import open_db_connection
+                    conn = open_db_connection(AUTH_DB_PATH, search_path="auth,public", readonly=True, timeout=3.0)
+                    if conn:
+                        cursor = conn.cursor()
+                        cursor.execute("SELECT id FROM users WHERE LOWER(email) = LOWER(?)", (lookup_email.strip(),))
+                        row = cursor.fetchone()
+                        if row and row[0] and row[0] not in target_uids:
+                            target_uids.append(row[0])
+                        conn.close()
                 except Exception:
                     pass
 
@@ -754,15 +767,21 @@ def list_documents(
         if not is_admin:
             target_uids = [effective_user_id] if effective_user_id else []
             lookup_email = clean_email or (current_user_info.get("email") if current_user_info else None)
-            if lookup_email and os.path.exists(AUTH_DB_PATH):
+            if lookup_email:
                 try:
-                    conn = sqlite3.connect(AUTH_DB_PATH, timeout=3.0)
-                    cursor = conn.cursor()
-                    cursor.execute("SELECT id FROM users WHERE LOWER(email) = LOWER(?)", (lookup_email.strip(),))
-                    row = cursor.fetchone()
-                    if row and row[0] and row[0] not in target_uids:
-                        target_uids.append(row[0])
-                    conn.close()
+                    import sys as _sys
+                    _repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+                    if _repo_root not in _sys.path:
+                        _sys.path.insert(0, _repo_root)
+                    from shared.db_compat import open_db_connection
+                    conn = open_db_connection(AUTH_DB_PATH, search_path="auth,public", readonly=True, timeout=3.0)
+                    if conn:
+                        cursor = conn.cursor()
+                        cursor.execute("SELECT id FROM users WHERE LOWER(email) = LOWER(?)", (lookup_email.strip(),))
+                        row = cursor.fetchone()
+                        if row and row[0] and row[0] not in target_uids:
+                            target_uids.append(row[0])
+                        conn.close()
                 except Exception:
                     pass
 
@@ -894,7 +913,7 @@ def toggle_document_approve(
         )
         academic_title = current_user_info.get("academic_title") or current_user_info.get("academicTitle") or ""
         doc.approved_by = f"{academic_title} {caller_name}".strip() if academic_title else caller_name
-        doc.approved_at = datetime.utcnow()
+        doc.approved_at = datetime.now(timezone.utc).replace(tzinfo=None)
     else:
         doc.approved_by = None
         doc.approved_at = None
@@ -1027,16 +1046,18 @@ def get_extracted_image(file_name: str):
         )
     
     # 2. Nếu tệp chưa trích xuất hoặc đang chờ biên tập, trả về SVG Placeholder học thuật chuyên nghiệp
-    clean_stem = Path(unquoted).stem.replace('_', ' ').replace('-', ' ')
+    raw_stem = re.sub(r"[\x00-\x1f\x7f<>\"'&]", " ", Path(unquoted).stem.replace("_", " ").replace("-", " "))
+    clean_stem = re.sub(r"\s+", " ", raw_stem).strip()
     if len(clean_stem) > 50:
         clean_stem = clean_stem[:47] + "..."
+    safe_stem = html.escape(clean_stem, quote=True)
     
     svg_content = f"""<svg xmlns="http://www.w3.org/2000/svg" width="560" height="170" viewBox="0 0 560 170" fill="none">
   <rect width="560" height="170" rx="10" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" stroke-dasharray="6 4"/>
   <rect x="250" y="24" width="60" height="46" rx="8" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
   <circle cx="266" cy="40" r="5" fill="#64748B"/>
   <path d="M256 60l14-14 12 12 10-10 12 12" stroke="#64748B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-  <text x="280" y="104" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#1E293B">Sơ đồ minh họa đính kèm: {clean_stem}</text>
+  <text x="280" y="104" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#1E293B">Sơ đồ minh họa đính kèm: {safe_stem}</text>
   <text x="280" y="128" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" fill="#64748B">(Hình ảnh giáo trình — Bấm vào câu hỏi để vẽ trong Studio hoặc tải ảnh mới lên)</text>
 </svg>"""
     return Response(
@@ -1044,6 +1065,8 @@ def get_extracted_image(file_name: str):
         media_type="image/svg+xml",
         headers={
             "Content-Type": "image/svg+xml; charset=utf-8",
+            "Content-Security-Policy": "sandbox",
+            "X-Content-Type-Options": "nosniff",
             "Access-Control-Allow-Origin": "*",
             "Cache-Control": "no-cache"
         }
@@ -1056,8 +1079,12 @@ async def upload_question_image(file: UploadFile = File(...)):
     if not file.filename:
         raise HTTPException(status_code=400, detail="Tên file ảnh không hợp lệ")
     
-    clean_name = f"qimg_{int(time.time()*1000)}_{file.filename.replace(' ', '_')}"
-    target_path = QUESTION_ATTACHMENTS_DIR / clean_name
+    safe_basename = re.sub(r"[^a-zA-Z0-9._-]", "_", Path(file.filename).name) or "upload.png"
+    clean_name = f"qimg_{int(time.time()*1000)}_{safe_basename}"
+    base_dir = QUESTION_ATTACHMENTS_DIR.resolve()
+    target_path = (base_dir / clean_name).resolve()
+    if target_path.parent != base_dir:
+        raise HTTPException(status_code=400, detail="Đường dẫn file ảnh không hợp lệ")
     content = await file.read()
     target_path.write_bytes(content)
     
@@ -1274,7 +1301,10 @@ async def delete_document(
             headers["X-User-Id"] = current_uid
 
         async with httpx.AsyncClient(timeout=RAG_HTTP_TIMEOUT_SECONDS) as client:
-            res = await client.delete(f"{RAG_SERVICE_URL}/documents/{document_id}", headers=headers)
+            safe_doc_id = str(doc.id or "").strip()
+            if not re.fullmatch(r"[A-Za-z0-9._-]+", safe_doc_id) or ".." in safe_doc_id:
+                raise ValueError("Invalid document identifier")
+            res = await client.delete(f"{RAG_SERVICE_URL}/documents/{safe_doc_id}", headers=headers)
             if res.status_code == 200:
                 payload = res.json()
                 deleted_vectors = payload.get("deletedCount", payload.get("deleted_chunks_count", 0))
@@ -1338,7 +1368,7 @@ def get_operational_diagnostics(db: Session = Depends(get_db)):
     return {
         "service": "document-service",
         "status": "healthy" if rag_online else "degraded",
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
         "storage": {
             "directory": str(STORAGE_DIR),
             "totalFiles": file_count,

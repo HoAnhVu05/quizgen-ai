@@ -34,7 +34,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { UserProfile } from '../types';
-import { API_BASE } from '../services/apiClient';
+import { API_BASE, resolveApiUrl } from '../services/apiClient';
 import { ImageLightboxModal } from './ImageLightboxModal';
 import { openUserProfile } from '../utils/userProfileModalHelper';
 
@@ -276,8 +276,8 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
 
   // Tải danh mục và bài viết FAQ từ máy chủ
   useEffect(() => {
-    fetchFAQData();
-    fetchTickets();
+    void fetchFAQData();
+    void fetchTickets();
   }, [currentUser?.email, currentUser?.id]);
 
   // Smart Polling: Khi ở tab "my_tickets" và KHÔNG mở phiếu, cập nhật danh sách mỗi 5s
@@ -930,13 +930,13 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                               <div
                                 key={att.id}
                                 onClick={() => {
-                                  setLightboxImageUrl(att.file_url || `/api/v1/support/attachments/${att.file_name}`);
+                                  setLightboxImageUrl(att.file_url ? resolveApiUrl(att.file_url) : resolveApiUrl(`/api/v1/support/attachments/${att.file_name}`));
                                   setLightboxCaption(att.file_name);
                                 }}
                                 className="relative rounded-lg overflow-hidden border border-slate-200 group cursor-pointer hover:border-[#008689] transition-colors shadow-2xs"
                               >
                                 <img
-                                  src={att.file_url || `/api/v1/support/attachments/${att.file_name}`}
+                                  src={att.file_url ? resolveApiUrl(att.file_url) : resolveApiUrl(`/api/v1/support/attachments/${att.file_name}`)}
                                   alt={att.file_name}
                                   className="w-24 h-20 object-cover rounded-lg group-hover:scale-105 transition-transform"
                                 />
@@ -947,7 +947,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                             ) : (
                               <a
                                 key={att.id}
-                                href={att.file_url || `/api/v1/support/attachments/${att.file_name}`}
+                                href={att.file_url ? resolveApiUrl(att.file_url) : resolveApiUrl(`/api/v1/support/attachments/${att.file_name}`)}
                                 download
                                 className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-[#008689] text-xs text-slate-700 transition-colors shadow-2xs"
                               >
@@ -1022,13 +1022,13 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                                     <div
                                       key={att.id}
                                       onClick={() => {
-                                        setLightboxImageUrl(att.file_url || `/api/v1/support/attachments/${att.file_name}`);
+                                        setLightboxImageUrl(att.file_url ? resolveApiUrl(att.file_url) : resolveApiUrl(`/api/v1/support/attachments/${att.file_name}`));
                                         setLightboxCaption(att.file_name);
                                       }}
                                       className="relative rounded-lg overflow-hidden border border-slate-200/60 group cursor-pointer hover:border-white transition-colors shadow-2xs"
                                     >
                                       <img
-                                        src={att.file_url || `/api/v1/support/attachments/${att.file_name}`}
+                                        src={att.file_url ? resolveApiUrl(att.file_url) : resolveApiUrl(`/api/v1/support/attachments/${att.file_name}`)}
                                         alt={att.file_name}
                                         className="w-24 h-18 object-cover rounded-lg group-hover:scale-105 transition-transform"
                                       />
@@ -1039,7 +1039,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                                   ) : (
                                     <a
                                       key={att.id}
-                                      href={att.file_url || `/api/v1/support/attachments/${att.file_name}`}
+                                      href={att.file_url ? resolveApiUrl(att.file_url) : resolveApiUrl(`/api/v1/support/attachments/${att.file_name}`)}
                                       download
                                       className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/90 text-slate-800 text-[11px] font-medium transition-colors shadow-2xs"
                                     >
@@ -1241,7 +1241,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' && !e.shiftKey) {
                         e.preventDefault();
-                        handleSendReply();
+                        void handleSendReply();
                       }
                     }}
                     placeholder="Gửi phản hồi tới kỹ sư... (Bấm Win+Shift+S rồi Ctrl+V để dán ảnh chụp lỗi)"

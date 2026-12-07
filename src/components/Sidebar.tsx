@@ -45,8 +45,9 @@ import {
   Trash2,
   Laptop,
 } from 'lucide-react';
-import { ScreenId, UserProfile, UserRole } from '../types';
+import { ScreenId, UserProfile, UserRole, UserSubscriptionInfo } from '../types';
 import { apiClient, API_BASE } from '../services/apiClient';
+import { normalizeAllowlistedAscii } from '../utils/safeStorageValue';
 import { UserAvatar } from './common/UserAvatar';
 import {
   fetchPublicSystemConfig,
@@ -72,6 +73,7 @@ interface SidebarProps {
   onCloseMobile?: () => void;
   onOpenProfileModal?: () => void;
   unreadQGroupCount?: number;
+  subscriptionInfo?: UserSubscriptionInfo | null;
 }
 
 interface NavItem {
@@ -185,6 +187,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onCloseMobile,
   onOpenProfileModal,
   unreadQGroupCount = 0,
+  subscriptionInfo = null,
 }) => {
   const { currentTheme, activeThemeId } = useTheme();
   const activeRole: UserRole = currentUser?.role || 'lecturer';
@@ -301,6 +304,48 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const isWorkflowActive = ['upload', 'generate', 'review', 'bank'].includes(currentScreen);
 
+  const loadBillingData = async (uid: string, email?: string | null) => {
+    setLoadingBilling(true);
+    try {
+      const safeUid = normalizeAllowlistedAscii(uid, 128);
+      const safeBillingEmail = normalizeAllowlistedAscii(email || '', 160);
+      const subUrl = new URL(`${API_BASE}/payment/subscription/my`, window.location.origin);
+      subUrl.searchParams.set('user_id', safeUid);
+      if (safeBillingEmail) subUrl.searchParams.set('email', safeBillingEmail);
+      const histUrl = new URL(`${API_BASE}/payment/orders/history`, window.location.origin);
+      histUrl.searchParams.set('user_id', safeUid);
+      if (safeBillingEmail) histUrl.searchParams.set('email', safeBillingEmail);
+      const [subRes, ordRes] = await Promise.all([
+        apiClient.fetch(subUrl.toString()).catch(() => null),
+        apiClient.fetch(histUrl.toString()).catch(() => null),
+      ]);
+      if (subRes && subRes.ok) {
+        const subData = await subRes.json();
+        setUserSub(subData);
+      }
+      if (ordRes && ordRes.ok) {
+        const ordData = await ordRes.json();
+        const rawOrders = ordData.orders || [];
+        const myOrders = rawOrders.filter((ord: any) => {
+          const matchEmail = email && ord.user_email && ord.user_email.toLowerCase() === email.toLowerCase();
+          const matchId = uid && ord.user_id === uid;
+          return matchEmail || matchId;
+        });
+        setUserOrders(myOrders);
+      }
+    } catch (e) {
+      console.error('[SIDEBAR PROFILE] Lỗi tải dữ liệu gói cước:', e);
+    } finally {
+      setLoadingBilling(false);
+    }
+  };
+
+  useEffect(() => {
+    if (showProfileModal && profileModalTab === 'billing' && currentUser?.id) {
+      void loadBillingData(currentUser.id, currentUser.email);
+    }
+  }, [showProfileModal, profileModalTab, currentUser?.id, currentUser?.email]);
+
   const openProfileEditor = async (tab: 'profile' | 'billing' = 'profile') => {
     if (!currentUser) return;
     onCloseMobile?.();
@@ -317,36 +362,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
     setDraftResearch(currentUser.researchInterests || '');
     setDraftBio(currentUser.bio || '');
     setDraftAvatarUrl(currentUser.avatarUrl || '');
+    if (subscriptionInfo && !userSub) {
+      setUserSub(subscriptionInfo);
+    }
     setProfileModalTab(tab);
     setShowProfileModal(true);
-
-    setLoadingBilling(true);
-    try {
-      const emailQuery = currentUser.email ? `&email=${encodeURIComponent(currentUser.email.trim())}` : '';
-      const [subRes, ordRes] = await Promise.all([
-        apiClient.fetch(`${API_BASE}/payment/subscription/my?user_id=${currentUser.id}${emailQuery}`).catch(() => null),
-        apiClient.fetch(`${API_BASE}/payment/orders/history?user_id=${currentUser.id}${emailQuery}`).catch(() => null),
-      ]);
-      if (subRes && subRes.ok) {
-        const subData = await subRes.json();
-        setUserSub(subData);
-      }
-      if (ordRes && ordRes.ok) {
-        const ordData = await ordRes.json();
-        const rawOrders = ordData.orders || [];
-        // Lọc an toàn 2 tầng: Chỉ giữ đơn của tài khoản đang đăng nhập
-        const myOrders = rawOrders.filter((ord: any) => {
-          const matchEmail = currentUser.email && ord.user_email && ord.user_email.toLowerCase() === currentUser.email.toLowerCase();
-          const matchId = currentUser.id && ord.user_id === currentUser.id;
-          return matchEmail || matchId;
-        });
-        setUserOrders(myOrders);
-      }
-    } catch (e) {
-      console.error('[SIDEBAR PROFILE] Lỗi tải dữ liệu gói cước:', e);
-    } finally {
-      setLoadingBilling(false);
-    }
+    await loadBillingData(currentUser.id, currentUser.email);
   };
 
   const filteredNavItems = useMemo<NavItem[]>(() => {
@@ -790,7 +811,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               if (onOpenProfileModal) {
                 onOpenProfileModal();
               } else {
-                openProfileEditor('profile');
+                void openProfileEditor('profile');
               }
             }}
             className="flex items-center space-x-2.5 min-w-0 cursor-pointer group/prof flex-1"
@@ -822,7 +843,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   data-testid="sidebar-billing-btn"
                   onClick={() => {
                     onCloseMobile?.();
-                    openProfileEditor('billing');
+                    void openProfileEditor('billing');
                   }}
                   title="Xem gói cước & lịch sử mua"
                   className="text-slate-400 hover:text-amber-600 transition-colors p-1.5 rounded-lg hover:bg-amber-50 cursor-pointer"
@@ -837,7 +858,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     if (onOpenProfileModal) {
                       onOpenProfileModal();
                     } else {
-                      openProfileEditor('profile');
+                      void openProfileEditor('profile');
                     }
                   }}
                   title="Nhấp để chỉnh sửa hồ sơ tài khoản"
@@ -1344,15 +1365,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       <div>
                         <div className="flex items-center gap-2">
                           <h4 className="font-bold text-slate-900 text-sm">
-                            {userSub?.plan_name || 'Gói Trải Nghiệm Miễn Phí'}
+                            {(userSub || subscriptionInfo)?.plan_name ||
+                              (loadingBilling ? 'Đang kiểm tra gói cước...' : 'Gói Trải Nghiệm Miễn Phí')}
                           </h4>
                           <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
-                            {userSub?.status === 'active' ? 'Đang hiệu lực' : 'Miễn phí'}
+                            {(userSub || subscriptionInfo)?.status === 'active'
+                              ? 'Đang hiệu lực'
+                              : loadingBilling
+                              ? 'Đang tải'
+                              : 'Miễn phí'}
                           </span>
                         </div>
                         <p className="text-[11px] text-slate-500 mt-0.5">
-                          {userSub?.expires_at
-                            ? `Hạn dùng đến: ${userSub.expires_at.slice(0, 10)}`
+                          {(userSub || subscriptionInfo)?.expires_at
+                            ? `Hạn dùng đến: ${(userSub || subscriptionInfo)?.expires_at?.slice(0, 10)}`
+                            : loadingBilling
+                            ? 'Đang đồng bộ hạn mức gói...'
                             : 'Mặc định 3 giáo trình lưu trữ'}
                         </p>
                       </div>
@@ -1374,22 +1402,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   </div>
 
                   {/* Quotas Progress */}
-                  {userSub?.quotas && (
+                  {(userSub || subscriptionInfo)?.quotas && (() => {
+                    const activeQuotas = (userSub || subscriptionInfo)?.quotas;
+                    return (
                     <div className="grid grid-cols-2 gap-3">
                       <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
                         <span className="text-[11px] font-bold text-slate-500 block">Giáo trình đã nạp</span>
                         <div className="text-base font-black text-slate-900">
-                          {userSub.quotas.documents_used} / {userSub.quotas.max_documents >= 999999 ? '∞' : userSub.quotas.max_documents} file
+                          {activeQuotas.documents_used} / {activeQuotas.max_documents >= 999999 ? '∞' : activeQuotas.max_documents} file
                         </div>
                       </div>
                       <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
                         <span className="text-[11px] font-bold text-slate-500 block">Câu hỏi AI tháng này</span>
                         <div className="text-base font-black text-slate-900">
-                          {userSub.quotas.questions_used_month} / {userSub.quotas.max_questions_month >= 999999 ? '∞' : userSub.quotas.max_questions_month} câu
+                          {activeQuotas.questions_used_month} / {activeQuotas.max_questions_month >= 999999 ? '∞' : activeQuotas.max_questions_month} câu
                         </div>
                       </div>
                     </div>
-                  )}
+                    );
+                  })()}
 
                   {/* Orders History List */}
                   <div className="space-y-3">
@@ -1399,7 +1430,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         <p className="text-[11px] text-slate-500">Chỉ hiển thị các đơn hàng thanh toán được tạo bởi tài khoản của bạn</p>
                       </div>
                       <span className="text-[11px] text-slate-400 font-mono">
-                        {userOrders.length} giao dịch
+                        {loadingBilling ? 'Đang tải...' : `${userOrders.length} giao dịch`}
                       </span>
                     </div>
 

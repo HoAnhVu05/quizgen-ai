@@ -8,9 +8,9 @@ import { QuantaWorkflowRegistry, WorkflowLiveStep } from '../../services/quantaW
 import { QuantaForumWorkflows } from '../../services/quantaForumWorkflows';
 import { QuantaSupportBillingWorkflows } from '../../services/quantaSupportBillingWorkflows';
 import { QuantaLecturerWorkflows } from '../../services/quantaLecturerWorkflows';
-import { QuantaDirectExecutor } from '../../services/quantaDirectExecutor';
 import { QuantaDOMOperator } from '../../services/quantaDOMOperator';
 import { QuantaTreeRunner } from '../../services/quantaTreeRunner';
+import { quantaRecoveryBus } from '../../services/quantaRecoveryBus';
 import { BloomLevel, ScreenId } from '../../types';
 
 interface DriverExecutionParams {
@@ -31,6 +31,7 @@ function cleanTargetName(rawName: string): string {
 
 function dispatchWorkflowUpdate(workflowName: string, steps: WorkflowLiveStep[]): void {
   const currentRunning = steps.find((s) => s.status === 'running');
+  const currentFailed = steps.find((s) => s.status === 'failed');
   const allDone = steps.length > 0 && steps.every((s) => s.status === 'done');
   const anyFailed = steps.some((s) => s.status === 'failed');
   const completedCount = steps.filter((s) => s.status === 'done').length;
@@ -48,11 +49,37 @@ function dispatchWorkflowUpdate(workflowName: string, steps: WorkflowLiveStep[])
         totalSteps: steps.length,
         stepDescription: currentRunning
           ? currentRunning.label
+          : anyFailed
+          ? currentFailed?.label || 'Thao tác gặp lỗi.'
           : allDone
           ? 'Đã hoàn tất toàn bộ các bước!'
           : 'Đang xử lý...',
         status,
         steps: steps.map((s, idx) => ({ index: idx + 1, label: s.label, status: s.status })),
+      },
+    })
+  );
+}
+
+function dispatchAbortedWorkflowUpdate(
+  workflowName: string,
+  steps: WorkflowLiveStep[],
+  reason = 'Đã dừng theo yêu cầu.'
+): void {
+  const completedCount = steps.filter((s) => s.status === 'done').length;
+  window.dispatchEvent(
+    new CustomEvent('quanta:workflow-update', {
+      detail: {
+        workflowName,
+        currentStepIndex: Math.min(steps.length, completedCount + 1),
+        totalSteps: steps.length,
+        stepDescription: reason,
+        status: 'aborted' as const,
+        steps: steps.map((s, idx) => ({
+          index: idx + 1,
+          label: s.label,
+          status: s.status === 'running' ? ('failed' as const) : s.status,
+        })),
       },
     })
   );
@@ -67,7 +94,105 @@ interface SingleActionContext {
   onNavigate?: (screen: ScreenId) => void;
   isVisual: boolean;
   isMultiStep: boolean;
+  isFirstStepInChain?: boolean;
   onProgress?: (label: string) => void;
+  onError?: (err: string) => void;
+}
+
+/**
+ * Tự động đóng các Popup / Global Modal đang mở chắn đường (vd: PricingPlansModal, PaymentQRModal, ProfileModal, popup cục bộ)
+ * TRỪ KHI action hiện tại chủ ý thao tác lên phần tử nằm bên trong chính modal đó hoặc đang mở modal đó.
+ */
+async function dismissBlockingModalsIfNeeded(
+  actionType: string,
+  resolvedTarget: string,
+  targetScreen?: ScreenId
+): Promise<void> {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  if (actionType === 'wait_for' || actionType === 'open_pricing' || actionType === 'open_billing' || actionType === 'open_profile') {
+    return;
+  }
+
+  // Kiểm tra xem target có nằm trong một modal/dialog đang mở hoặc thuộc zone modal không
+  if (resolvedTarget) {
+    const def = QuantaTreeRunner.getElementDef(resolvedTarget);
+    if (def && /(?:modal|dialog|popup)/i.test(def.zone || '')) {
+      return;
+    }
+    try {
+      const escaped = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(resolvedTarget) : resolvedTarget;
+      const directEl =
+        document.querySelector<HTMLElement>(`[data-testid="${escaped}"]`) ||
+        (resolvedTarget.startsWith('[') || resolvedTarget.startsWith('#') || resolvedTarget.startsWith('.')
+          ? document.querySelector<HTMLElement>(resolvedTarget)
+          : null);
+      if (directEl && QuantaDOMOperator.isVisible(directEl)) {
+        const insideModal = directEl.closest('[role="dialog"], [aria-modal="true"], .fixed.inset-0');
+        if (insideModal && !insideModal.closest('[data-quanta-copilot-panel="true"]')) {
+          return;
+        }
+      }
+    } catch {
+      // Bỏ qua selector không hợp lệ
+    }
+  }
+
+  const findBlockingOverlays = (): HTMLElement[] => {
+    const candidates = Array.from(
+      document.querySelectorAll<HTMLElement>('[role="dialog"], [aria-modal="true"], div.fixed.inset-0')
+    );
+    return candidates.filter((el) => {
+      if (!QuantaDOMOperator.isVisible(el)) return false;
+      if (el.closest('[data-quanta-copilot-panel="true"]') || el.querySelector('[data-quanta-copilot-panel="true"]')) {
+        return false;
+      }
+      const rect = el.getBoundingClientRect();
+      return rect.width >= 260 && rect.height >= 160;
+    });
+  };
+
+  const hadOverlay = findBlockingOverlays().length > 0;
+  window.dispatchEvent(new CustomEvent('quanta:close-global-modals', { detail: { targetScreen } }));
+
+  if (!hadOverlay) return;
+
+  await new Promise((r) => setTimeout(r, 90));
+  const remaining = findBlockingOverlays();
+  if (remaining.length > 0) {
+    for (const overlay of remaining) {
+      const closeBtn = overlay.querySelector<HTMLElement>(
+        '[data-testid$="-close-btn"], [data-testid*="close"], button[aria-label*="Đóng" i], button[aria-label*="Close" i]'
+      );
+      if (closeBtn && QuantaDOMOperator.isVisible(closeBtn)) {
+        closeBtn.click();
+      }
+    }
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await new Promise((r) => setTimeout(r, 110));
+  }
+}
+
+function makeStepReporter(
+  workflowTitle: string,
+  isMultiStep: boolean,
+  ctx: SingleActionContext
+) {
+  return (steps: WorkflowLiveStep[]) => {
+    const failedStep = steps.find((s) => s.status === 'failed');
+    if (failedStep?.label) {
+      ctx.onError?.(failedStep.label);
+    }
+    if (isMultiStep) {
+      const activeSub =
+        steps.find((s) => s.status === 'running') ||
+        failedStep ||
+        steps[steps.length - 1];
+      if (activeSub?.label) ctx.onProgress?.(activeSub.label);
+      return;
+    }
+    dispatchWorkflowUpdate(workflowTitle, steps);
+  };
 }
 
 async function executeSingleVirtualHandAction(
@@ -80,27 +205,34 @@ async function executeSingleVirtualHandAction(
   const targetScreen = data.targetScreen as ScreenId | undefined;
   const actionType = data.actionType;
   const payload = data.payload || {};
+  const preResolvedTarget = String(
+    data.selector || data.targetName || payload.elementId || payload.label || payload.targetName || payload.selector || ''
+  );
+
+  const shouldDismissModals =
+    ctx.isFirstStepInChain !== false ||
+    actionType === 'navigate' ||
+    Boolean(targetScreen && targetScreen !== activeScreen);
+
+  if (shouldDismissModals) {
+    await dismissBlockingModalsIfNeeded(actionType, preResolvedTarget, targetScreen || activeScreen);
+  }
 
   if (actionType === 'unfriend') {
     const extractedTarget = /(?:xóa kết bạn|hủy kết bạn|xóa kêt bạn|hủy kêt bạn|xóa bạn|hủy kb|xóa kb)\s+(?:với\s+|của\s+|cho\s+|cùng\s+)?(?:con\s+|thằng\s+|anh\s+|chị\s+|bạn\s+|em\s+|ông\s+|bà\s+)?([^\s.,;!?]+(?:\s+[^\s.,;!?]+)*)/i.exec(text)?.[1];
     const targetName = cleanTargetName(data.selector || data.targetName || payload.targetName || payload.name || payload.label || payload.selector || extractedTarget || text);
     const targetId = payload.targetId || data.targetId || undefined;
-    const targetEmail = payload.targetEmail || data.targetEmail || undefined;
-
-    if (!isVisual) {
-      return await QuantaDirectExecutor.unfriend(
-        { targetId, targetName, targetEmail },
-        (steps) => dispatchWorkflowUpdate('Bàn tay ảo: Hủy kết bạn Q-Group', steps)
-      );
-    }
 
     if (targetScreen && targetScreen !== activeScreen) {
       await quantaUIDispatcher.dispatch({ type: 'NAVIGATE_SCREEN', payload: { screen: targetScreen } });
       onScreenChange(targetScreen);
+    } else if (activeScreen !== 'qgroup') {
+      await quantaUIDispatcher.dispatch({ type: 'NAVIGATE_SCREEN', payload: { screen: 'qgroup' } });
+      onScreenChange('qgroup');
     }
     return await QuantaWorkflowRegistry.executeUnfriend(
       targetName,
-      (steps) => dispatchWorkflowUpdate('Bàn tay ảo: Hủy kết bạn Q-Group', steps),
+      makeStepReporter('Bàn tay ảo: Hủy kết bạn Q-Group', isMultiStep, ctx),
       targetId
     );
   }
@@ -111,18 +243,16 @@ async function executeSingleVirtualHandAction(
     if (!payload.content && replyContent && replyContent.length > 50) {
       content = replyContent.replace(/```[\s\S]*?```/g, '').trim();
     }
-    if (!isVisual) {
-      return await QuantaDirectExecutor.postForum(
-        { title, content },
-        (steps) => dispatchWorkflowUpdate('Bàn tay ảo: Đăng bài Diễn đàn', steps)
-      );
-    }
     if (targetScreen && targetScreen !== activeScreen) {
       await quantaUIDispatcher.dispatch({ type: 'NAVIGATE_SCREEN', payload: { screen: targetScreen } });
       onScreenChange(targetScreen);
+    } else if (activeScreen !== 'forum') {
+      await quantaUIDispatcher.dispatch({ type: 'NAVIGATE_SCREEN', payload: { screen: 'forum' } });
+      onScreenChange('forum');
     }
-    return await QuantaWorkflowRegistry.executeForumPost({ title, content }, (steps) =>
-      dispatchWorkflowUpdate('Bàn tay ảo: Đăng bài Diễn đàn', steps)
+    return await QuantaWorkflowRegistry.executeForumPost(
+      { title, content },
+      makeStepReporter('Bàn tay ảo: Đăng bài Diễn đàn', isMultiStep, ctx)
     );
   }
 
@@ -135,19 +265,13 @@ async function executeSingleVirtualHandAction(
     const mode: 'replace' | 'append' = payload.mode === 'replace' ? 'replace' : 'append';
     const content = payload.content || payload.text || '';
 
-    if (!isVisual) {
-      return await QuantaDirectExecutor.editPost(
-        { postId, postTitle, title: payload.title, content, mode },
-        (steps) => dispatchWorkflowUpdate('Bàn tay ảo: Chỉnh sửa bài Diễn đàn', steps)
-      );
-    }
     if (activeScreen !== 'forum') {
       await quantaUIDispatcher.dispatch({ type: 'NAVIGATE_SCREEN', payload: { screen: 'forum' } });
       onScreenChange('forum');
     }
     return await QuantaForumWorkflows.executeEditPost(
       { postId, postTitle, title: payload.title, content, mode },
-      (steps) => dispatchWorkflowUpdate('Bàn tay ảo: Chỉnh sửa bài Diễn đàn', steps)
+      makeStepReporter('Bàn tay ảo: Chỉnh sửa bài Diễn đàn', isMultiStep, ctx)
     );
   }
 
@@ -159,19 +283,13 @@ async function executeSingleVirtualHandAction(
     }
     const commentText = payload.commentText || payload.content || payload.text || '';
 
-    if (!isVisual) {
-      return await QuantaDirectExecutor.likeAndCommentPost(
-        { postId, postTitle, doLike: true, commentText },
-        (steps) => dispatchWorkflowUpdate('Bàn tay ảo: Tương tác Diễn đàn', steps)
-      );
-    }
     if (activeScreen !== 'forum') {
       await quantaUIDispatcher.dispatch({ type: 'NAVIGATE_SCREEN', payload: { screen: 'forum' } });
       onScreenChange('forum');
     }
     return await QuantaForumWorkflows.executeLikeAndComment(
       { postId, postTitle, doLike: true, commentText },
-      (steps) => dispatchWorkflowUpdate('Bàn tay ảo: Tương tác Diễn đàn', steps)
+      makeStepReporter('Bàn tay ảo: Tương tác Diễn đàn', isMultiStep, ctx)
     );
   }
 
@@ -185,19 +303,13 @@ async function executeSingleVirtualHandAction(
     const recipientName = cleanTargetName(payload.recipientName || payload.targetName || data.targetName || '');
     const recipientEmail = payload.recipientEmail || payload.targetEmail || undefined;
 
-    if (!isVisual) {
-      return await QuantaDirectExecutor.sharePost(
-        { postId, postTitle, recipientId, recipientName, recipientEmail, note: payload.note || payload.text },
-        (steps) => dispatchWorkflowUpdate('Bàn tay ảo: Chia sẻ bài viết', steps)
-      );
-    }
     if (activeScreen !== 'forum') {
       await quantaUIDispatcher.dispatch({ type: 'NAVIGATE_SCREEN', payload: { screen: 'forum' } });
       onScreenChange('forum');
     }
     return await QuantaForumWorkflows.executeSharePost(
       { postId, postTitle, recipientId, recipientName, recipientEmail, note: payload.note || payload.text },
-      (steps) => dispatchWorkflowUpdate('Bàn tay ảo: Chia sẻ bài viết', steps)
+      makeStepReporter('Bàn tay ảo: Chia sẻ bài viết', isMultiStep, ctx)
     );
   }
 
@@ -207,12 +319,6 @@ async function executeSingleVirtualHandAction(
     if (/^(?:vừa đăng|mới đăng|bài vừa đăng|bài này|bài mới nhất|này|kia|gần nhất)$/i.test(postTitle)) {
       postTitle = '';
     }
-    if (!isVisual) {
-      return await QuantaDirectExecutor.deletePost(
-        { postId, postTitle },
-        (steps) => dispatchWorkflowUpdate('Bàn tay ảo: Xóa bài Diễn đàn', steps)
-      );
-    }
     if (targetScreen && targetScreen !== activeScreen) {
       await quantaUIDispatcher.dispatch({ type: 'NAVIGATE_SCREEN', payload: { screen: targetScreen } });
       onScreenChange(targetScreen);
@@ -220,8 +326,10 @@ async function executeSingleVirtualHandAction(
       await quantaUIDispatcher.dispatch({ type: 'NAVIGATE_SCREEN', payload: { screen: 'forum' } });
       onScreenChange('forum');
     }
-    return await QuantaWorkflowRegistry.executeDeletePost(postTitle, (steps) =>
-      dispatchWorkflowUpdate('Bàn tay ảo: Xóa bài Diễn đàn', steps)
+    return await QuantaWorkflowRegistry.executeDeletePost(
+      postTitle,
+      makeStepReporter('Bàn tay ảo: Xóa bài Diễn đàn', isMultiStep, ctx),
+      postId
     );
   }
 
@@ -233,113 +341,142 @@ async function executeSingleVirtualHandAction(
       await quantaUIDispatcher.dispatch({ type: 'NAVIGATE_SCREEN', payload: { screen: targetScreen } });
       onScreenChange(targetScreen);
     }
-    return await QuantaWorkflowRegistry.executeHuddleCall(
+    const ok = await QuantaWorkflowRegistry.executeHuddleCall(
       targetName,
-      (steps) => dispatchWorkflowUpdate('Bàn tay ảo: Gọi Huddle Q-Group', steps),
+      makeStepReporter('Bàn tay ảo: Gọi Huddle Q-Group', isMultiStep, ctx),
       targetId
     );
+    if (ok) onScreenChange('qgroup');
+    return ok;
   }
 
   if (actionType === 'open_profile') {
-    return await QuantaForumWorkflows.executeOpenProfile((steps) =>
-      dispatchWorkflowUpdate('Bàn tay ảo: Mở Hồ sơ & Đổi Avatar', steps)
+    return await QuantaForumWorkflows.executeOpenProfile(
+      makeStepReporter('Bàn tay ảo: Mở Hồ sơ & Đổi Avatar', isMultiStep, ctx)
     );
   }
 
   if (actionType === 'open_billing') {
-    return await QuantaSupportBillingWorkflows.executeOpenBilling((steps) =>
-      dispatchWorkflowUpdate('Bàn tay ảo: Mở Gói cước & Lịch sử thanh toán', steps)
+    return await QuantaSupportBillingWorkflows.executeOpenBilling(
+      makeStepReporter('Bàn tay ảo: Mở Gói cước & Lịch sử thanh toán', isMultiStep, ctx)
     );
   }
 
   if (actionType === 'open_pricing') {
     return await QuantaSupportBillingWorkflows.executeOpenPricing(
       { planCode: payload.planCode || data.planCode },
-      (steps) => dispatchWorkflowUpdate('Bàn tay ảo: Mở Bảng giá nâng cấp gói', steps)
+      makeStepReporter('Bàn tay ảo: Mở Bảng giá nâng cấp gói', isMultiStep, ctx)
     );
   }
 
   if (actionType === 'open_support_tab') {
-    return await QuantaSupportBillingWorkflows.executeSupportTab(
+    const ok = await QuantaSupportBillingWorkflows.executeSupportTab(
       {
         tab: payload.tab || data.tab,
         text: payload.text || data.text,
         title: payload.title || data.title,
         description: payload.description || data.description,
       },
-      (steps) => dispatchWorkflowUpdate('Bàn tay ảo: Trung tâm Hỗ trợ kỹ thuật', steps)
+      makeStepReporter('Bàn tay ảo: Trung tâm Hỗ trợ kỹ thuật', isMultiStep, ctx)
     );
+    if (ok) onScreenChange('support');
+    return ok;
   }
 
   if (actionType === 'send_qgroup_message') {
-    return await QuantaLecturerWorkflows.executeSendQGroupMessage(
+    const ok = await QuantaLecturerWorkflows.executeSendQGroupMessage(
       {
         targetId: payload.targetId || data.targetId,
+        targetEmail: payload.targetEmail || data.targetEmail,
         targetName: payload.targetName || data.targetName || data.target,
         message: payload.message || payload.text || payload.content || data.message || text,
       },
-      (steps) => dispatchWorkflowUpdate('Bàn tay ảo: Nhắn tin Q-Group', steps)
+      makeStepReporter('Bàn tay ảo: Nhắn tin Q-Group', isMultiStep, ctx)
     );
+    if (ok) onScreenChange('qgroup');
+    return ok;
   }
 
   if (actionType === 'send_friend_request') {
-    return await QuantaLecturerWorkflows.executeSendFriendRequest(
+    const ok = await QuantaLecturerWorkflows.executeSendFriendRequest(
       { targetEmail: payload.targetEmail || data.targetEmail, targetName: payload.targetName || data.targetName },
-      (steps) => dispatchWorkflowUpdate('Bàn tay ảo: Gửi lời mời kết bạn', steps)
+      makeStepReporter('Bàn tay ảo: Gửi lời mời kết bạn', isMultiStep, ctx)
     );
+    if (ok) onScreenChange('qgroup');
+    return ok;
   }
 
   if (actionType === 'respond_friend_request') {
-    return await QuantaLecturerWorkflows.executeRespondFriendRequest(
+    const ok = await QuantaLecturerWorkflows.executeRespondFriendRequest(
       {
         decision: payload.decision || data.decision,
         requestId: payload.requestId || data.requestId,
         senderEmail: payload.senderEmail || data.senderEmail,
         senderName: payload.senderName || data.senderName,
       },
-      (steps) => dispatchWorkflowUpdate('Bàn tay ảo: Phản hồi lời mời Q-Group', steps)
+      makeStepReporter('Bàn tay ảo: Phản hồi lời mời Q-Group', isMultiStep, ctx)
     );
+    if (ok) onScreenChange('qgroup');
+    return ok;
   }
 
   if (actionType === 'create_qgroup') {
-    return await QuantaLecturerWorkflows.executeCreateQGroup(
+    const ok = await QuantaLecturerWorkflows.executeCreateQGroup(
       {
         groupName: payload.groupName || data.targetName || 'Nhóm học thuật mới',
         department: payload.department,
         description: payload.description,
       },
-      (steps) => dispatchWorkflowUpdate('Bàn tay ảo: Tạo nhóm Q-Group', steps)
+      makeStepReporter('Bàn tay ảo: Tạo nhóm Q-Group', isMultiStep, ctx)
     );
+    if (ok) onScreenChange('qgroup');
+    return ok;
   }
 
   if (actionType === 'open_document_preview' || actionType === 'delete_document') {
-    return await QuantaLecturerWorkflows.executeTextbookAction(
+    const ok = await QuantaLecturerWorkflows.executeTextbookAction(
       actionType === 'delete_document' ? 'delete' : 'preview',
       { documentId: payload.documentId || data.documentId, documentName: payload.documentName || data.targetName },
-      (steps) => dispatchWorkflowUpdate(
+      makeStepReporter(
         actionType === 'delete_document' ? 'Bàn tay ảo: Xóa giáo trình' : 'Bàn tay ảo: Xem chi tiết giáo trình',
-        steps
+        isMultiStep,
+        ctx
       )
     );
+    if (ok) onScreenChange('upload');
+    return ok;
   }
 
   if (actionType === 'manage_question_bank') {
-    return await QuantaLecturerWorkflows.executeQuestionBankAction(
+    const ok = await QuantaLecturerWorkflows.executeQuestionBankAction(
       {
         bankAction: payload.bankAction || data.bankAction,
         examId: payload.examId || data.examId,
         examTitle: payload.examTitle || data.targetName,
         format: payload.format,
+        keyword: payload.keyword || data.keyword,
       },
-      (steps) => dispatchWorkflowUpdate('Bàn tay ảo: Ngân hàng Đề thi', steps)
+      makeStepReporter('Bàn tay ảo: Ngân hàng Đề thi', isMultiStep, ctx)
     );
+    if (ok) onScreenChange('bank');
+    return ok;
   }
 
   if (actionType === 'review_workspace_action') {
-    return await QuantaLecturerWorkflows.executeReviewAction(
-      { reviewAction: payload.reviewAction || data.reviewAction, questionId: payload.questionId },
-      (steps) => dispatchWorkflowUpdate('Bàn tay ảo: Duyệt câu hỏi Bước 3', steps)
+    const reviewAction = payload.reviewAction || data.reviewAction;
+    const ok = await QuantaLecturerWorkflows.executeReviewAction(
+      {
+        reviewAction,
+        questionId: payload.questionId || data.questionId,
+        questionIndex: payload.questionIndex ?? data.questionIndex,
+        note: payload.note || data.note,
+      },
+      makeStepReporter('Bàn tay ảo: Duyệt câu hỏi Bước 3', isMultiStep, ctx)
     );
+    if (ok) {
+      onScreenChange(String(reviewAction || '').toLowerCase() === 'proceed_to_bank' ? 'bank' : 'review');
+    }
+    return ok;
   }
 
   if (actionType === 'toggle_particles') {
@@ -371,30 +508,51 @@ async function executeSingleVirtualHandAction(
       window.dispatchEvent(new CustomEvent('quanta:close-global-modals', { detail: { targetScreen: dest } }));
     }
     const navOk = await quantaUIDispatcher.dispatch({ type: 'NAVIGATE_SCREEN', payload: { screen: dest } });
-    onNavigate?.(dest);
+    if (!navOk && onNavigate) {
+      onNavigate(dest);
+    }
     const succeeded = navOk || !!onNavigate;
     if (succeeded) onScreenChange(dest);
     steps[0].status = succeeded ? 'done' : 'failed';
+    if (!succeeded) ctx.onError?.(`Không thể điều hướng tới màn hình "${dest}".`);
     if (!isMultiStep) dispatchWorkflowUpdate('Bàn tay ảo: Điều hướng màn hình', [...steps]);
     return succeeded;
   }
 
   if (actionType === 'exam_generation') {
-    return await QuantaWorkflowRegistry.executeExamGeneration(
-      { bookName: payload.bookName, chapterTitle: payload.chapterTitle, count: payload.questionCount },
-      (steps) => dispatchWorkflowUpdate('Bàn tay ảo: Tạo đề thi Khảo thí', steps)
+    if (activeScreen !== 'generate' || !document.querySelector('[data-testid="generate-exam-start-btn"], [data-testid="aigen-config-choose-library-btn"], [data-testid="aigen-config-add-book-banner-btn"]')) {
+      const navOk = await quantaUIDispatcher.dispatch({ type: 'NAVIGATE_SCREEN', payload: { screen: 'generate' } });
+      if (!navOk && onNavigate) onNavigate('generate');
+      onScreenChange('generate');
+      await QuantaDOMOperator.waitForElement(
+        '[data-testid="generate-exam-start-btn"], [data-testid="aigen-config-choose-library-btn"], [data-testid="aigen-config-add-book-banner-btn"]',
+        { timeoutMs: 5000 }
+      );
+    }
+    const rawTargetName = String(data.targetName || payload.targetName || '').trim();
+    const resolvedBookName =
+      payload.bookName ||
+      (rawTargetName && !/^(?:generate-exam-start-btn|aigen-|bước\s*2)/i.test(rawTargetName) ? rawTargetName : undefined);
+    const resolvedCount = Number(payload.questionCount ?? payload.count ?? payload.numQuestions ?? 0) || undefined;
+    const ok = await QuantaWorkflowRegistry.executeExamGeneration(
+      { bookName: resolvedBookName, chapterTitle: payload.chapterTitle, count: resolvedCount },
+      makeStepReporter('Bàn tay ảo: Tạo đề thi Khảo thí', isMultiStep, ctx)
     );
+    if (ok) onScreenChange('generate');
+    return ok;
   }
 
   if (actionType === 'leave_group') {
     const extractedGroup = /(?:rời nhóm|rời khỏi nhóm|thoát nhóm|out nhóm)\s*(?:con\s+|thằng\s+|anh\s+|chị\s+|bạn\s+)?(.*)/i.exec(text)?.[1];
     const groupName = cleanTargetName(data.selector || data.targetName || payload.groupName || payload.name || payload.label || payload.selector || extractedGroup || text);
     const targetId = payload.targetId || data.targetId || undefined;
-    return await QuantaWorkflowRegistry.executeLeaveGroup(
+    const ok = await QuantaWorkflowRegistry.executeLeaveGroup(
       groupName,
-      (steps) => dispatchWorkflowUpdate('Bàn tay ảo: Rời nhóm Q-Group', steps),
+      makeStepReporter('Bàn tay ảo: Rời nhóm Q-Group', isMultiStep, ctx),
       targetId
     );
+    if (ok) onScreenChange('qgroup');
+    return ok;
   }
 
   if (actionType === 'wait_for') {
@@ -420,7 +578,10 @@ async function executeSingleVirtualHandAction(
     });
     if (res.ok && waitScreen) onScreenChange(waitScreen);
     steps[0].status = res.ok ? 'done' : 'failed';
-    if (!res.ok && res.error) steps[0].label = res.error;
+    if (!res.ok && res.error) {
+      steps[0].label = res.error;
+      ctx.onError?.(res.error);
+    }
     if (!isMultiStep) dispatchWorkflowUpdate('Bàn tay ảo: Chờ trạng thái giao diện', [...steps]);
     return res.ok;
   }
@@ -453,7 +614,10 @@ async function executeSingleVirtualHandAction(
       },
     });
     steps[0].status = res.ok ? 'done' : 'failed';
-    if (!res.ok && res.error) steps[0].label = res.error;
+    if (!res.ok && res.error) {
+      steps[0].label = res.error;
+      ctx.onError?.(res.error);
+    }
     if (!isMultiStep) dispatchWorkflowUpdate('Bàn tay ảo: Chọn mục dữ liệu', [...steps]);
     return res.ok;
   }
@@ -473,7 +637,10 @@ async function executeSingleVirtualHandAction(
         },
       });
       steps[0].status = res.ok ? 'done' : 'failed';
-      if (!res.ok && res.error) steps[0].label = res.error;
+      if (!res.ok && res.error) {
+        steps[0].label = res.error;
+        ctx.onError?.(res.error);
+      }
       if (!isMultiStep) dispatchWorkflowUpdate('Bàn tay ảo: Thiết lập giá trị', [...steps]);
       return res.ok;
     }
@@ -508,7 +675,10 @@ async function executeSingleVirtualHandAction(
             },
           });
     steps[0].status = treeRes.ok ? 'done' : 'failed';
-    if (!treeRes.ok && treeRes.error) steps[0].label = treeRes.error;
+    if (!treeRes.ok && treeRes.error) {
+      steps[0].label = treeRes.error;
+      ctx.onError?.(treeRes.error);
+    }
     if (!isMultiStep) dispatchWorkflowUpdate('Bàn tay ảo: Thao tác theo Địa chỉ', [...steps]);
     return treeRes.ok;
   }
@@ -542,6 +712,7 @@ export async function executeVirtualHandActions({
   // 0. Xử lý tuần tự toàn bộ chuỗi Structured Actions phát ra từ Backend (execute_virtual_hands 1..N)
   const virtualHandsActs = (structuredActions || []).filter((a) => a && a.type === 'virtual_hands' && a.data);
   if (virtualHandsActs.length > 0) {
+    const taskId = quantaRecoveryBus.beginTask(text);
     let activeScreen: ScreenId = currentScreen;
     const isMulti = virtualHandsActs.length > 1;
     const outerSteps: WorkflowLiveStep[] = virtualHandsActs.map((act, idx) => {
@@ -555,6 +726,9 @@ export async function executeVirtualHandActions({
         set_value: `Đặt giá trị ${target}`,
         select_item: `Chọn mục ${p.itemId || target}`,
         wait_for: `Chờ ${p.text || p.waitZone || p.waitScreen || d.selector || 'giao diện'}`,
+        exam_generation: `Cấu hình & sinh đề thi${p.bookName ? ` (${p.bookName})` : ''}`,
+        review_workspace_action: `Duyệt câu hỏi Bước 3 & chuyển Xuất đề`,
+        manage_question_bank: `Thao tác Bước 4 (${p.bankAction === 'export' ? `Xuất đề ${(p.format || 'docx').toUpperCase()}` : p.bankAction || 'Ngân hàng Đề'})`,
         send_qgroup_message: `Nhắn tin tới ${p.targetName || target || 'Q-Group'}`,
         toggle_particles: `Hiệu ứng hạt nền`,
       };
@@ -570,50 +744,95 @@ export async function executeVirtualHandActions({
     }
 
     let failedCount = 0;
-    for (let i = 0; i < virtualHandsActs.length; i++) {
-      if (isMulti) {
-        outerSteps[i].status = 'running';
-        dispatchWorkflowUpdate('Bàn tay ảo: Chuỗi hành động đa bước', [...outerSteps]);
-      }
-
-      const ok = await executeSingleVirtualHandAction(virtualHandsActs[i], {
-        text,
-        replyContent,
-        activeScreen,
-        onScreenChange: (next) => {
-          activeScreen = next;
-        },
-        chatHistory,
-        onNavigate,
-        isVisual,
-        isMultiStep: isMulti,
-        onProgress: isMulti
-          ? (msg) => {
-              outerSteps[i].label = msg;
-              dispatchWorkflowUpdate('Bàn tay ảo: Chuỗi hành động đa bước', [...outerSteps]);
-            }
-          : undefined,
-      });
-
-      if (!ok) failedCount += 1;
-      if (isMulti) {
-        outerSteps[i].status = ok ? 'done' : 'failed';
-        if (ok && i + 1 < outerSteps.length) {
-          outerSteps[i + 1].status = 'running';
+    try {
+      for (let i = 0; i < virtualHandsActs.length; i++) {
+        if (quantaRecoveryBus.isAborted()) {
+          failedCount += 1;
+          dispatchAbortedWorkflowUpdate(
+            isMulti ? 'Bàn tay ảo: Chuỗi hành động đa bước' : 'Bàn tay ảo: Thao tác hiện tại',
+            isMulti
+              ? outerSteps
+              : [{ id: '1', label: outerSteps[i]?.label || 'Đã dừng theo yêu cầu.', status: 'failed' }]
+          );
+          break;
         }
-        dispatchWorkflowUpdate('Bàn tay ảo: Chuỗi hành động đa bước', [...outerSteps]);
-      }
+        if (isMulti) {
+          outerSteps[i].status = 'running';
+          dispatchWorkflowUpdate('Bàn tay ảo: Chuỗi hành động đa bước', [...outerSteps]);
+        }
 
-      const actType = (virtualHandsActs[i]?.data as any)?.actionType;
-      if (!ok && actType === 'wait_for') {
-        break;
+        let stepError = '';
+        const ok = await executeSingleVirtualHandAction(virtualHandsActs[i], {
+          text,
+          replyContent,
+          activeScreen,
+          onScreenChange: (next) => {
+            activeScreen = next;
+          },
+          chatHistory,
+          onNavigate,
+          isVisual,
+          isMultiStep: isMulti,
+          isFirstStepInChain: i === 0,
+          onProgress: isMulti
+            ? (msg) => {
+                outerSteps[i].label = msg;
+                dispatchWorkflowUpdate('Bàn tay ảo: Chuỗi hành động đa bước', [...outerSteps]);
+              }
+            : undefined,
+          onError: (err) => {
+            stepError = err;
+          },
+        });
+
+        if (isMulti) {
+          outerSteps[i].status = ok ? 'done' : 'failed';
+          if (ok && i + 1 < outerSteps.length) {
+            outerSteps[i + 1].status = 'running';
+          }
+          dispatchWorkflowUpdate('Bàn tay ảo: Chuỗi hành động đa bước', [...outerSteps]);
+        }
+
+        if (!ok) {
+          failedCount += 1;
+          const actType = (virtualHandsActs[i]?.data as any)?.actionType;
+          const latestInc = quantaRecoveryBus.getLatestIncident();
+          const alreadyReportedApiRecently =
+            actType === 'wait_for' &&
+            latestInc &&
+            (latestInc.source === 'exam_generation' || latestInc.source === 'textbook_upload' || latestInc.source === 'api_error') &&
+            latestInc.timestamp &&
+            Date.now() - latestInc.timestamp < 2500;
+
+          if (!quantaRecoveryBus.isAborted() && !alreadyReportedApiRecently) {
+            quantaRecoveryBus.reportIncident({
+              source: actType === 'wait_for' ? 'wait_for' : 'virtual_hands',
+              operationLabel: outerSteps[i].label,
+              errorMessage:
+                stepError || `Bước "${outerSteps[i].label}" không thực hiện được trên màn hình ${activeScreen}.`,
+              screen: activeScreen,
+              failedStep: outerSteps[i].label,
+              remainingSteps: outerSteps.slice(i + 1).map((s) => s.label),
+              originalGoal: text,
+            });
+          }
+          // Bán theo dõi: dừng chuỗi tại bước lỗi thay vì bấm mù sang các bước sau
+          break;
+        }
+
+        if (i + 1 < virtualHandsActs.length) {
+          await new Promise((r) => setTimeout(r, isVisual ? 300 : 100));
+        }
       }
-      if (i + 1 < virtualHandsActs.length) {
-        await new Promise((r) => setTimeout(r, isVisual ? 300 : 100));
-      }
+    } finally {
+      quantaRecoveryBus.endTask(taskId);
     }
 
     return failedCount === 0;
+  }
+
+  if (!/(?:mở|xem)\s*(?:gói|bảng giá|nâng cấp|thanh toán|hồ sơ|profile)/i.test(lower)) {
+    await dismissBlockingModalsIfNeeded('fallback_macro', '', currentScreen);
   }
 
   // A. Kịch bản Macro 1: HỦY KẾT BẠN (Unfriend Macro)

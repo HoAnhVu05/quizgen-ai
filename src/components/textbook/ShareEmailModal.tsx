@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { TextbookFile, UserProfile } from '../../types';
 import apiClient from '../../services/apiClient';
+import { normalizeAllowlistedAscii } from '../../utils/safeStorageValue';
 import {
   serializeForServer,
   ForumPost,
@@ -102,9 +103,13 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
       setSelectedGroupId(String(localGroups[0]?.id || ''));
     }
 
-    const emailQuery = myEmail ? `?email=${encodeURIComponent(myEmail)}` : '';
+    const safeMyEmail = normalizeAllowlistedAscii(myEmail, 160);
+    const qgroupsUrl = new URL(`${API_BASE}/documents/qgroups`, window.location.origin);
+    if (safeMyEmail) {
+      qgroupsUrl.searchParams.set('email', safeMyEmail);
+    }
     apiClient
-      .fetch(`${API_BASE}/documents/qgroups${emailQuery}`)
+      .fetch(qgroupsUrl.toString())
       .then((r) => (r.ok ? r.json() : []))
       .then((list) => {
         const arr = Array.isArray(list) ? list : list?.groups;

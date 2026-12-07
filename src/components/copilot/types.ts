@@ -32,6 +32,7 @@ export interface AIChatCopilotProps {
   currentScreen: ScreenId;
   currentUser: UserProfile | null;
   activeQuestion?: Question | null;
+  questions?: Question[];
   isMaintenanceMode?: boolean;
   onNavigate?: (screen: ScreenId) => void;
   onGenerateSuccess?: (newQuestions: Question[], targetScreen?: ScreenId) => void;
@@ -54,7 +55,8 @@ export const SCREEN_LABELS: Record<ScreenId, string> = {
 export const getUserHonorific = (user: UserProfile | null): string => {
   if (!user) return 'Thầy/Cô';
   if (user.academicTitle && user.fullName) {
-    return `${user.academicTitle}. ${user.fullName}`;
+    const cleanTitle = user.academicTitle.trim().replace(/\.+$/, '');
+    return cleanTitle ? `${cleanTitle}. ${user.fullName}` : user.fullName;
   }
   if (user.fullName) {
     return `Thầy/Cô ${user.fullName}`;

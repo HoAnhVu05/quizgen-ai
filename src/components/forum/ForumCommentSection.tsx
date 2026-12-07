@@ -87,29 +87,35 @@ export const ForumCommentSection: React.FC<ForumCommentSectionProps> = ({
                   <div className="flex items-center gap-2">
                     <span className="text-[10px] text-slate-400 font-mono">{cmTime}</span>
 
-                    {/* Edit / Delete comment buttons */}
-                    <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <button
-                        data-testid={`forum-comment-edit-btn-${cm.id}`}
-                        type="button"
-                        onClick={() =>
-                          setEditingComment({ postId, commentId: cm.id, text: cm.content })
-                        }
-                        className="p-1 hover:text-slate-900 text-slate-400 cursor-pointer"
-                        title="Sửa phản hồi"
-                      >
-                        <Pencil className="w-3 h-3" />
-                      </button>
-                      <button
-                        data-testid={`forum-comment-delete-btn-${cm.id}`}
-                        type="button"
-                        onClick={() => onDeleteComment(cm.id)}
-                        className="p-1 hover:text-rose-600 text-slate-400 cursor-pointer"
-                        title="Xóa phản hồi"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
-                    </div>
+                    {/* Edit / Delete comment buttons (chỉ chủ bình luận hoặc Admin) */}
+                    {(currentUser?.role === 'admin' ||
+                      (Boolean(currentUser?.email) &&
+                        Boolean(cm.authorEmail) &&
+                        (currentUser?.email || '').trim().toLowerCase() ===
+                          (cm.authorEmail || '').trim().toLowerCase())) && (
+                      <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <button
+                          data-testid={`forum-comment-edit-btn-${cm.id}`}
+                          type="button"
+                          onClick={() =>
+                            setEditingComment({ postId, commentId: cm.id, text: cm.content })
+                          }
+                          className="p-1 hover:text-slate-900 text-slate-400 cursor-pointer"
+                          title="Sửa phản hồi"
+                        >
+                          <Pencil className="w-3 h-3" />
+                        </button>
+                        <button
+                          data-testid={`forum-comment-delete-btn-${cm.id}`}
+                          type="button"
+                          onClick={() => onDeleteComment(cm.id)}
+                          className="p-1 hover:text-rose-600 text-slate-400 cursor-pointer"
+                          title="Xóa phản hồi"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
 

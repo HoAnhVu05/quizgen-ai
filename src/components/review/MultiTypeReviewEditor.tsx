@@ -1,6 +1,7 @@
 import React from 'react';
 import { BookOpen, CheckSquare, FileText, GitFork, Hash, Scale } from 'lucide-react';
 import { Question } from '../../types';
+import { isQuestionVietnamese, resolveQuestionAnswerMode } from '../../utils/examPartitionUtils';
 import { MathRenderer } from '../MathRenderer';
 
 interface MultiTypeReviewEditorProps {
@@ -103,14 +104,16 @@ export const MultiTypeReviewEditor: React.FC<MultiTypeReviewEditorProps> = ({
   onChangeEssayRubric,
 }) => {
   const qType = question.questionType || 'SINGLE_CHOICE';
+  const ansMode = resolveQuestionAnswerMode(question);
 
   if (qType === 'TRUE_FALSE_GROUP' || (question.statements && question.statements.length > 0)) {
     const list = isEditing ? editStatements : question.statements || [];
+    const isViQ = isQuestionVietnamese(question);
     return (
       <div className="space-y-2.5">
         <label className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 uppercase">
           <Scale className="w-3.5 h-3.5" />
-          4 Nhận định Đúng / Sai (Bộ GD&ĐT 2025)
+          4 Nhận định Đúng / Sai ({ansMode === 'MCQ_OMR' ? `Tổ hợp OMR A–D (${isViQ ? 'Đ/S' : 'T/F'})` : ansMode === 'WRITTEN' ? 'Đánh dấu trên giấy' : 'Chuẩn Bộ GD&ĐT 2025'})
         </label>
         {list.map((stmt, idx) => (
           <div
@@ -138,7 +141,7 @@ export const MultiTypeReviewEditor: React.FC<MultiTypeReviewEditorProps> = ({
               }`}
               title={isEditing ? 'Bấm để đổi Đúng / Sai' : undefined}
             >
-              {stmt.label || String.fromCharCode(97 + idx)}) {stmt.isCorrect ? 'ĐÚNG' : 'SAI'}
+              {stmt.label || String.fromCharCode(97 + idx)}) {stmt.isCorrect ? (isViQ ? 'ĐÚNG' : 'TRUE') : (isViQ ? 'SAI' : 'FALSE')}
             </button>
             {isEditing ? (
               <input
@@ -164,12 +167,17 @@ export const MultiTypeReviewEditor: React.FC<MultiTypeReviewEditorProps> = ({
     );
   }
 
-  if (qType === 'SHORT_ANSWER') {
+  if (qType === 'SHORT_ANSWER' || (qType === 'GROUP_PASSAGE' && ansMode === 'WRITTEN')) {
+    if (qType === 'SHORT_ANSWER' && ansMode === 'MCQ_OMR') {
+      return null;
+    }
     return (
       <div className="space-y-2">
         <label className="flex items-center gap-1.5 text-[11px] font-bold text-amber-700 uppercase">
           <Hash className="w-3.5 h-3.5" />
-          Đáp án Trả lời ngắn / Điền số / Viết lại câu
+          {ansMode === 'OMR_2025'
+            ? 'Đáp án Trả lời ngắn điền số (Chuẩn Bộ GD&ĐT 2025)'
+            : 'Đáp án Tự luận ngắn / Điền trực tiếp trên giấy'}
         </label>
         {isEditing ? (
           <input
@@ -178,13 +186,13 @@ export const MultiTypeReviewEditor: React.FC<MultiTypeReviewEditorProps> = ({
             value={editShortAnswer}
             onChange={(e) => onChangeShortAnswer(e.target.value)}
             className="w-full px-3 py-2 rounded-lg border border-amber-300 bg-amber-50/40 text-sm font-mono font-bold text-slate-900 focus:outline-none focus:border-[#008689]"
-            placeholder="Nhập kết quả số hoặc câu trả lời ngắn chính xác..."
+            placeholder="Nhập kết quả số hoặc từ/câu trả lời ngắn chính xác..."
           />
         ) : (
           <div className="p-3 rounded-lg border border-amber-200 bg-amber-50/60 text-sm flex items-center gap-2">
             <span className="text-xs font-bold text-amber-800">Đáp án chuẩn:</span>
             <span className="font-mono font-bold text-slate-900 bg-white px-2.5 py-1 rounded border border-amber-200">
-              {String(question.shortAnswer ?? '') || '(Chưa có đáp án)'}
+              {String(question.shortAnswer ?? question.sampleAnswer ?? '') || '(Chưa có đáp án)'}
             </span>
           </div>
         )}
@@ -193,6 +201,31 @@ export const MultiTypeReviewEditor: React.FC<MultiTypeReviewEditorProps> = ({
   }
 
   if (qType === 'MULTIPLE_RESPONSE') {
+    if (ansMode === 'WRITTEN') {
+      const sample = isEditing ? editSampleAnswer : question.sampleAnswer || question.explanation || '';
+      return (
+        <div className="space-y-1.5">
+          <label className="flex items-center gap-1.5 text-[11px] font-bold text-indigo-700 uppercase">
+            <CheckSquare className="w-3.5 h-3.5" />
+            Đáp án mẫu Nhiều ý đúng (Tự luận liệt kê trên giấy)
+          </label>
+          {isEditing ? (
+            <textarea
+              data-testid="review-multitype-multi-sample-textarea"
+              rows={3}
+              value={editSampleAnswer}
+              onChange={(e) => onChangeSampleAnswer(e.target.value)}
+              className="w-full p-2.5 rounded-lg border border-indigo-200 bg-indigo-50/20 text-xs text-slate-800 leading-relaxed focus:outline-none focus:border-[#008689]"
+              placeholder="Liệt kê các nhận định đúng và lý giải ngắn gọn..."
+            />
+          ) : (
+            <div className="p-3 rounded-lg border border-indigo-200 bg-indigo-50/30 text-xs text-slate-800 whitespace-pre-wrap leading-relaxed">
+              <MathRenderer content={sample || '(Chưa có đáp án mẫu)'} />
+            </div>
+          )}
+        </div>
+      );
+    }
     const opts = isEditing ? editOptions : question.options;
     const selectedIds = isEditing
       ? editCorrectIds

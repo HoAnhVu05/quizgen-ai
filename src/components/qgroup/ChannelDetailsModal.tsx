@@ -466,7 +466,7 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
                       data-testid="qgroup-details-copy-code-btn"
                       type="button"
                       onClick={() => {
-                        navigator.clipboard.writeText(group.code);
+                        void navigator.clipboard.writeText(group.code).catch(() => {});
                       }}
                       className="px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold cursor-pointer transition-colors flex items-center gap-1"
                     >

@@ -1,3 +1,5 @@
+import { sanitizeDeviceId } from './securitySanitizer';
+
 // Quản lý Driver Micro thông minh toàn hệ thống (Smart Audio Device Resolution)
 // Tự động nhận diện và ưu tiên Micro phần cứng chuẩn (Realtek, USB, Microphone Array),
 // tự động loại bỏ Stereo Mix / Virtual Cable ảo gây câm tiếng,
@@ -124,13 +126,14 @@ export const getOptimalAudioDeviceId = async (): Promise<{
 
 // Lưu micro người dùng chọn (đồng bộ giữa Huddle và Voice Recording)
 export const setPreferredAudioDeviceId = (deviceId: string, label?: string): void => {
-  if (!deviceId) return;
+  const safeDeviceId = sanitizeDeviceId(deviceId);
+  if (!safeDeviceId) return;
   try {
-    localStorage.setItem(PREFERRED_MIC_KEY, deviceId);
+    localStorage.setItem(PREFERRED_MIC_KEY, safeDeviceId);
     if (typeof window !== 'undefined') {
       window.dispatchEvent(
         new CustomEvent('quizgen:microphone-changed', {
-          detail: { deviceId, label },
+          detail: { deviceId: safeDeviceId, label },
         })
       );
     }

@@ -119,13 +119,11 @@ export function useTextbookDocuments({
     };
   }, []);
 
-  const maxUploadMb = [15, 25, 50, 100].includes(sysMaxUploadMb)
-    ? sysMaxUploadMb
-    : isEnterprise
-    ? 100
+  const maxUploadMb = isEnterprise
+    ? Math.max(sysMaxUploadMb || 0, 100)
     : isPro
-    ? 50
-    : 15;
+    ? ([15, 25, 50, 100].includes(sysMaxUploadMb) ? sysMaxUploadMb : 50)
+    : ([15, 25, 50, 100].includes(sysMaxUploadMb) ? sysMaxUploadMb : 15);
   const activeDocsCount = textbooks.filter((t) => t.status !== 'error').length;
   const userStorageKey = currentUser?.id ? `quizgen_uploaded_documents_${currentUser.id}` : 'quizgen_uploaded_documents';
 

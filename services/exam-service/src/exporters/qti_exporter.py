@@ -5,7 +5,11 @@ import zipfile
 import html
 import xml.etree.ElementTree as ET
 from typing import List, Dict, Any
-from .blueprint_helpers import get_question_type, resolve_answer_key_and_explanation
+from .blueprint_helpers import (
+    get_question_type,
+    resolve_answer_key_and_explanation,
+    resolve_answer_mode,
+)
 
 
 class QTIExporter:
@@ -39,16 +43,21 @@ class QTIExporter:
 
         for idx, q in enumerate(questions, 1):
             q_type = get_question_type(q)
+            q_mode = resolve_answer_mode(q)
             bloom = q.get("bloom_level") or q.get("bloomLevel") or "Nhận biết"
             q_html = QTIExporter._build_question_html(q)
             _, full_exp = resolve_answer_key_and_explanation(q)
 
-            if q_type == "SHORT_ANSWER":
+            if q_mode == "MCQ_OMR":
+                q_node = ET.SubElement(quiz, "question", type="multichoice")
+            elif q_type == "SHORT_ANSWER":
                 q_node = ET.SubElement(quiz, "question", type="shortanswer")
             elif q_type == "MATCHING":
                 q_node = ET.SubElement(quiz, "question", type="matching")
-            elif q_type == "ESSAY":
+            elif q_type == "ESSAY" or q_type == "MULTIPLE_RESPONSE":
                 q_node = ET.SubElement(quiz, "question", type="essay")
+            elif q_type == "GROUP_PASSAGE":
+                q_node = ET.SubElement(quiz, "question", type="shortanswer")
             else:
                 q_node = ET.SubElement(quiz, "question", type="multichoice")
 
@@ -63,24 +72,24 @@ class QTIExporter:
             feedback = ET.SubElement(q_node, "generalfeedback", format="html")
             ET.SubElement(feedback, "text").text = f"<p>{html.escape(full_exp)}</p>" if full_exp else ""
 
-            if q_type == "SHORT_ANSWER":
-                ans_val = str(q.get("shortAnswer") or q.get("short_answer") or "")
+            if q_mode != "MCQ_OMR" and (q_type == "SHORT_ANSWER" or q_type == "GROUP_PASSAGE"):
+                ans_val = str(q.get("shortAnswer") or q.get("short_answer") or q.get("sampleAnswer") or "")
                 ans_node = ET.SubElement(q_node, "answer", fraction="100", format="moodle_auto_format")
                 ET.SubElement(ans_node, "text").text = ans_val
-            elif q_type == "MATCHING":
+            elif q_mode != "MCQ_OMR" and q_type == "MATCHING":
                 pairs = q.get("matchingPairs") or q.get("matching_pairs") or []
                 for p in pairs:
                     subq = ET.SubElement(q_node, "subquestion", format="html")
                     ET.SubElement(subq, "text").text = f"<p>{html.escape(str(p.get('leftText') or p.get('left_text') or ''))}</p>"
                     ans = ET.SubElement(subq, "answer")
                     ET.SubElement(ans, "text").text = str(p.get("rightText") or p.get("right_text") or "")
-            elif q_type == "ESSAY":
+            elif q_type == "ESSAY" or (q_mode != "MCQ_OMR" and q_type == "MULTIPLE_RESPONSE"):
                 ET.SubElement(q_node, "responseformat").text = "editor"
                 ET.SubElement(q_node, "responserequired").text = "1"
                 ET.SubElement(q_node, "responsefieldlines").text = "10"
                 gi = ET.SubElement(q_node, "graderinfo", format="html")
                 ET.SubElement(gi, "text").text = f"<p>{html.escape(full_exp)}</p>"
-            elif q_type == "TRUE_FALSE_GROUP":
+            elif q_mode != "MCQ_OMR" and q_type == "TRUE_FALSE_GROUP":
                 stmts = q.get("statements") or []
                 correct_summary = " - ".join([f"{s.get('label', '')}:{'Đ' if s.get('isCorrect') else 'S'}" for s in stmts])
                 stmt_lines = "<br/>".join([f"{html.escape(str(s.get('label', '')))}) {html.escape(str(s.get('text', '')))}" for s in stmts])
@@ -88,6 +97,13 @@ class QTIExporter:
                 ans_node = ET.SubElement(q_node, "answer", fraction="100", format="html")
                 ET.SubElement(ans_node, "text").text = f"<p>{html.escape(correct_summary)}</p>"
             else:
+                if q_type == "TRUE_FALSE_GROUP" and q.get("statements"):
+                    stmt_lines = "<br/>".join([f"{html.escape(str(s.get('label', '')))}) {html.escape(str(s.get('text', '')))}" for s in (q.get("statements") or [])])
+                    qtext_node.find("text").text = f"{q_html}<p>{stmt_lines}</p>"
+                elif q_type == "MATCHING" and (q.get("matchingPairs") or q.get("matching_pairs")):
+                    pairs = q.get("matchingPairs") or q.get("matching_pairs") or []
+                    pair_lines = "<br/>".join([f"{i+1}. {html.escape(str(p.get('leftText') or ''))} — {chr(97+i)}) {html.escape(str(p.get('rightText') or ''))}" for i, p in enumerate(pairs)])
+                    qtext_node.find("text").text = f"{q_html}<p>{pair_lines}</p>"
                 options = q.get("options", [])
                 if isinstance(options, str):
                     try:

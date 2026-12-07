@@ -296,7 +296,7 @@ export const ChatMessageRow: React.FC<ChatMessageRowProps> = ({
             type="button"
             onClick={() => {
               if (msg.text) {
-                navigator.clipboard.writeText(msg.text);
+                void navigator.clipboard.writeText(msg.text).catch(() => {});
                 onShowToast('info', 'Đã sao chép tin nhắn', msg.text.slice(0, 30));
               }
             }}

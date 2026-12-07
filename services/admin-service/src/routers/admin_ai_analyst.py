@@ -10,7 +10,7 @@ import asyncio
 import json
 import os
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from ..models import AdminAuditLogDB
 from ..shared import (
     SERVICES_CONFIG,
+    resolve_service_base_url,
     get_auth_connection,
     get_payment_connection,
     get_support_connection,
@@ -86,7 +87,7 @@ async def _probe_microservices_concurrent() -> List[Dict[str, Any]]:
                 }
             t0 = time.perf_counter()
             try:
-                res = await client.get(f"http://127.0.0.1:{svc['port']}/health")
+                res = await client.get(f"{resolve_service_base_url(svc['port'])}/health")
                 ms = round((time.perf_counter() - t0) * 1000, 1)
                 return {
                     "name": svc["name"],
@@ -123,11 +124,11 @@ def build_full_telemetry_snapshot(
     roles_count: Dict[str, int] = {}
     lock_reasons: List[str] = []
 
-    now_iso = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+    now_iso = datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
     users_sample: List[Dict[str, Any]] = []
     with get_auth_connection() as a_conn:
         a_conn.execute(
-            "UPDATE users SET status='active', is_active=1, lock_type=NULL, lock_reason=NULL, locked_until=NULL, locked_at=NULL "
+            "UPDATE users SET status='active', is_active=TRUE, lock_type=NULL, lock_reason=NULL, locked_until=NULL, locked_at=NULL "
             "WHERE lock_type='temporary' AND locked_until IS NOT NULL AND locked_until <= ?",
             (now_iso,),
         )
@@ -614,7 +615,7 @@ async def generate_executive_ai_insights(
 
     return {
         "status": "success",
-        "generatedAt": datetime.utcnow().isoformat(),
+        "generatedAt": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
         "healthScore": snap["healthScore"],
         "riskLevel": snap["riskLevel"],
         "headline": result_body["headline"],

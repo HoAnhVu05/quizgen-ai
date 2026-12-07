@@ -1,9 +1,24 @@
-import * as XLSX from 'xlsx';
+import writeXlsxFile, { type SheetData } from 'write-excel-file/browser';
 import { OrderItem } from '../components/admin/adminTypes';
 import { formatVietnameseDateTime } from './dateUtils';
 
+export function buildSheetDataFromRecords(records: Array<Record<string, string | number>>): SheetData {
+  if (!records.length) return [];
+  const headers = Object.keys(records[0]);
+  const headerRow = headers.map((h) => ({ value: h, fontWeight: 'bold' as const }));
+  const bodyRows = records.map((rec) =>
+    headers.map((h) => {
+      const val = rec[h];
+      return typeof val === 'number'
+        ? { value: val, type: Number }
+        : { value: val ?? '', type: String };
+    })
+  );
+  return [headerRow, ...bodyRows];
+}
+
 export const exportPaymentsToExcel = (orders: OrderItem[]) => {
-  const rows = orders.map((ord, idx) => ({
+  const rows: Array<Record<string, string | number>> = orders.map((ord, idx) => ({
     'STT': idx + 1,
     'Mã Đơn Hàng': ord.order_code,
     'Khách Hàng': ord.user_name || '—',
@@ -25,28 +40,42 @@ export const exportPaymentsToExcel = (orders: OrderItem[]) => {
     'Ngày Thanh Toán': ord.paid_at ? formatVietnameseDateTime(ord.paid_at) : '—',
   }));
 
-  const worksheet = XLSX.utils.json_to_sheet(rows);
-
-  // Set column widths
-  worksheet['!cols'] = [
-    { wch: 6 },  // STT
-    { wch: 18 }, // Mã đơn
-    { wch: 22 }, // Khách hàng
-    { wch: 28 }, // Email
-    { wch: 24 }, // Gói cước
-    { wch: 15 }, // Số tiền
-    { wch: 14 }, // Phương thức
-    { wch: 18 }, // Trạng thái
-    { wch: 24 }, // Bank Ref
-    { wch: 28 }, // Lý do hủy
-    { wch: 20 }, // Ngày tạo
-    { wch: 20 }, // Ngày thanh toán
+  const fallbackEmpty: SheetData = [
+    [
+      'STT',
+      'Mã Đơn Hàng',
+      'Khách Hàng',
+      'Email',
+      'Gói Cước',
+      'Số Tiền (VNĐ)',
+      'Phương Thức',
+      'Trạng Thái',
+      'Mã Tham Chiếu / Bank Ref',
+      'Lý Do Hủy (nếu có)',
+      'Ngày Tạo',
+      'Ngày Thanh Toán',
+    ].map((h) => ({ value: h, fontWeight: 'bold' as const })),
   ];
 
-  const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, worksheet, 'Lịch Sử Giao Dịch');
+  const columns = [
+    { width: 6 },
+    { width: 18 },
+    { width: 22 },
+    { width: 28 },
+    { width: 24 },
+    { width: 15 },
+    { width: 14 },
+    { width: 18 },
+    { width: 24 },
+    { width: 28 },
+    { width: 20 },
+    { width: 20 },
+  ];
 
   const now = new Date();
   const dateStr = `${now.getFullYear()}${(now.getMonth() + 1).toString().padStart(2, '0')}${now.getDate().toString().padStart(2, '0')}`;
-  XLSX.writeFile(workbook, `QuizGen_Lich_Su_Giao_Dich_${dateStr}.xlsx`);
+  void writeXlsxFile(rows.length ? buildSheetDataFromRecords(rows) : fallbackEmpty, {
+    sheet: 'Lịch Sử Giao Dịch',
+    columns,
+  }).toFile(`QuizGen_Lich_Su_Giao_Dich_${dateStr}.xlsx`);
 };

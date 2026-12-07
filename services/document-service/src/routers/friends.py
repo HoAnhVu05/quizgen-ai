@@ -56,7 +56,12 @@ async def unfriend_endpoint(request: Request):
                 } == {my_email, target_email}
             )
         ]
-        save_friend_requests(reqs)
+        save_friend_requests(
+        reqs,
+        event_payload={"action": target_req["status"], "request": target_req},
+        target_emails=[sender_email, target_email, user_email],
+        actor_email=user_email,
+    )
     except Exception as e:
         logger.warning(f"Lỗi khi dọn dẹp friend_requests: {e}")
 
@@ -164,7 +169,12 @@ async def create_friend_request(request: Request):
         r.get("targetEmail", "").strip().lower() == target
     )]
     reqs.insert(0, payload)
-    save_friend_requests(reqs)
+    save_friend_requests(
+        reqs,
+        event_payload={"action": "created", "request": payload},
+        target_emails=[sender, target],
+        actor_email=sender,
+    )
     return {"status": "success", "request": payload}
 
 @router.post("/friend-requests/{req_id}/respond")
@@ -190,7 +200,12 @@ async def respond_friend_request(req_id: str, request: Request):
         t = r.get("targetEmail", "").strip().lower()
         if (s == sender_email and t == target_email) or (s == target_email and t == sender_email):
             r["status"] = "accepted" if action == "accept" else "rejected"
-    save_friend_requests(reqs)
+    save_friend_requests(
+        reqs,
+        event_payload={"action": target_req["status"], "request": target_req},
+        target_emails=[sender_email, target_email, user_email],
+        actor_email=user_email,
+    )
 
     if action == "accept":
         # Tạo cuộc trò chuyện DM 1-1 trên backend

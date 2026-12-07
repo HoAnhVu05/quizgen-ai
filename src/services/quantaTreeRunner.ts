@@ -39,6 +39,7 @@ export interface TreeExecOptions {
   targetPostId?: string;
   targetPostTitle?: string;
   targetGroupId?: string;
+  targetPartnerEmail?: string;
   targetGroupName?: string;
   currentScreen?: string;
   onStatus?: (message: string, kind: 'waiting' | 'slow' | 'offline') => void;
@@ -118,6 +119,14 @@ export class QuantaTreeRunner {
       sidebar.querySelectorAll<HTMLElement>('[data-conversation-item="true"]')
     ).filter((el) => QuantaDOMOperator.isVisible(el));
 
+    if (opts.targetPartnerEmail) {
+      const wantedEmail = opts.targetPartnerEmail.trim().toLowerCase();
+      const byEmail = items.find(
+        (el) => (el.getAttribute('data-partner-email') || '').trim().toLowerCase() === wantedEmail
+      );
+      if (byEmail) return byEmail;
+    }
+
     if (!opts.targetGroupName) return null;
     const query = opts.targetGroupName.trim();
 
@@ -153,8 +162,14 @@ export class QuantaTreeRunner {
     const leafStep = chain[chain.length - 1];
     const isLeafModal = leafStep.id.endsWith('_modal') || leafStep.id.endsWith('.modal');
     if (isLeafModal && leafStep.def.openCheckSelector) {
-      const openModalCheck = document.querySelector<HTMLElement>(leafStep.def.openCheckSelector);
-      if (openModalCheck && QuantaDOMOperator.isVisible(openModalCheck)) {
+      const { element: openModalCheck } = await QuantaNetworkMonitor.waitForCondition(
+        () => {
+          const el = document.querySelector<HTMLElement>(leafStep.def.openCheckSelector);
+          return el && QuantaDOMOperator.isVisible(el) ? el : null;
+        },
+        { timeoutMs: 250, label: leafStep.def.label }
+      );
+      if (openModalCheck) {
         const modalContainer = leafStep.def.containerSelector
           ? document.querySelector<HTMLElement>(leafStep.def.containerSelector)
           : openModalCheck;
@@ -206,31 +221,83 @@ export class QuantaTreeRunner {
 
       if (step.id === 'qgroup.chat_header') {
         const targetTitle = opts.targetGroupName || '';
+        const chatHdrEl = document.querySelector<HTMLElement>('[data-testid="qgroup-chat-header"]');
+        const headerGroupId = (chatHdrEl?.getAttribute('data-group-id') || '').trim();
+        const headerPartnerEmail = (chatHdrEl?.getAttribute('data-partner-email') || '').trim().toLowerCase();
         const headerTitleEl = document.querySelector<HTMLElement>('[data-testid="chat-header-title"], h3.text-sm');
-        const alreadyInTarget = Boolean(
-          headerTitleEl &&
-            QuantaDOMOperator.isVisible(headerTitleEl) &&
-            (!targetTitle ||
-              QuantaDOMOperator.matchTokenSet(targetTitle, headerTitleEl.innerText || '').matched)
-        );
+
+        let alreadyInTarget = false;
+        if (chatHdrEl && QuantaDOMOperator.isVisible(chatHdrEl)) {
+          if (opts.targetGroupId) {
+            alreadyInTarget = headerGroupId === opts.targetGroupId;
+          } else if (opts.targetPartnerEmail) {
+            alreadyInTarget = headerPartnerEmail === opts.targetPartnerEmail.trim().toLowerCase();
+          } else if (targetTitle && headerTitleEl && QuantaDOMOperator.isVisible(headerTitleEl)) {
+            alreadyInTarget = QuantaDOMOperator.matchTokenSet(targetTitle, headerTitleEl.innerText || '').matched;
+          } else if (!targetTitle && headerTitleEl && QuantaDOMOperator.isVisible(headerTitleEl)) {
+            alreadyInTarget = true;
+          }
+        }
+
         if (!alreadyInTarget) {
+          // Chuẩn bị sidebar Q-Group (mở lại sidebar trên mobile, về tab Tất cả, xóa tìm kiếm cũ, mở danh sách thu gọn nếu cần)
+          const mobileBack = document.querySelector<HTMLElement>('[data-testid="qgroup-header-mobile-back-btn"]');
+          const sidebarEl = document.querySelector<HTMLElement>('[data-testid="qgroup-sidebar"]');
+          if ((!sidebarEl || !QuantaDOMOperator.isVisible(sidebarEl)) && mobileBack && QuantaDOMOperator.isVisible(mobileBack)) {
+            await QuantaDOMOperator.click(mobileBack, { highlightFirst: false });
+            await new Promise((r) => setTimeout(r, 120));
+          }
+          const filterAllBtn = document.querySelector<HTMLElement>('[data-testid="qgroup-filter-all-btn"]');
+          if (filterAllBtn && QuantaDOMOperator.isVisible(filterAllBtn)) {
+            await QuantaDOMOperator.click(filterAllBtn, { highlightFirst: false });
+          }
+          const qSearchInput = document.querySelector<HTMLInputElement>('[data-testid="qgroup-search-input"]');
+          if (qSearchInput && qSearchInput.value.trim()) {
+            await QuantaDOMOperator.humanType(qSearchInput, '', { mode: 'replace', delayPerCharMs: 0 });
+          }
+
+          let immediateMatch = this.findQGroupConversationItem(opts);
+          if (!immediateMatch) {
+            for (const toggleId of ['qgroup-sidebar-toggle-channels-btn', 'qgroup-sidebar-toggle-dms-btn']) {
+              const toggleBtn = document.querySelector<HTMLElement>(`[data-testid="${toggleId}"]`);
+              const countAttr = toggleBtn?.getAttribute('aria-expanded');
+              if (toggleBtn && QuantaDOMOperator.isVisible(toggleBtn) && countAttr === 'false') {
+                await QuantaDOMOperator.click(toggleBtn, { highlightFirst: false });
+              }
+            }
+          }
+
           const { element: rowEl, reason } = await QuantaNetworkMonitor.waitForCondition(
-            () => this.findQGroupConversationItem(opts),
-            { timeoutMs: 8000, label: targetTitle || 'hội thoại Q-Group', onStatus: opts.onStatus }
+            () => immediateMatch || this.findQGroupConversationItem(opts),
+            { timeoutMs: 8000, label: targetTitle || opts.targetPartnerEmail || 'hội thoại Q-Group', onStatus: opts.onStatus }
           );
           if (!rowEl) {
-            return { ok: false, error: reason || `Không tìm thấy hội thoại "${targetTitle}" trong Q-Group.` };
+            return {
+              ok: false,
+              error: reason || `Không tìm thấy hội thoại "${targetTitle || opts.targetPartnerEmail || opts.targetGroupId}" trong Q-Group.`,
+            };
           }
-          await QuantaDOMOperator.click(rowEl);
+          const clickedGroupId = (rowEl.getAttribute('data-group-id') || opts.targetGroupId || '').trim();
+          const clickedEmail = (rowEl.getAttribute('data-partner-email') || opts.targetPartnerEmail || '').trim().toLowerCase();
+          await QuantaDOMOperator.click(rowEl, { label: targetTitle || clickedEmail || 'Mở hội thoại' });
+
           const { element: hdr, reason: hdrReason } = await QuantaNetworkMonitor.waitForCondition(
             () => {
-              const el = document.querySelector<HTMLElement>('[data-testid="chat-header-menu"]');
-              return el && QuantaDOMOperator.isVisible(el) ? el : null;
+              const hdrBox = document.querySelector<HTMLElement>('[data-testid="qgroup-chat-header"]');
+              const menuEl = document.querySelector<HTMLElement>('[data-testid="chat-header-menu"]');
+              if (!hdrBox || !QuantaDOMOperator.isVisible(hdrBox) || !menuEl || !QuantaDOMOperator.isVisible(menuEl)) {
+                return null;
+              }
+              const curId = (hdrBox.getAttribute('data-group-id') || '').trim();
+              const curEmail = (hdrBox.getAttribute('data-partner-email') || '').trim().toLowerCase();
+              if (clickedGroupId && curId && curId !== clickedGroupId) return null;
+              if (clickedEmail && curEmail && curEmail !== clickedEmail) return null;
+              return menuEl;
             },
-            { timeoutMs: 5000, label: 'thanh tiêu đề chat', onStatus: opts.onStatus }
+            { timeoutMs: 5000, label: 'thanh tiêu đề chat đúng người nhận', onStatus: opts.onStatus }
           );
           if (!hdr) {
-            return { ok: false, error: hdrReason || 'Chưa tải được thanh tiêu đề hội thoại Q-Group.' };
+            return { ok: false, error: hdrReason || 'Chưa tải được thanh tiêu đề hội thoại Q-Group mục tiêu.' };
           }
         }
         continue;
@@ -284,6 +351,36 @@ export class QuantaTreeRunner {
   }
 
   /**
+   * Phương án nhẹ (0 token ảnh): Gom tóm tắt ngắn gọn tình trạng hiện trường trên giao diện khi không tìm thấy phần tử
+   */
+  public static collectVisibleContextSummary(): string {
+    if (typeof document === 'undefined') return '';
+    try {
+      const maint = document.querySelector<HTMLElement>('[data-testid^="maintenance-"]');
+      if (maint && QuantaDOMOperator.isVisible(maint)) {
+        const maintText = (maint.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 140);
+        if (maintText) return `Phát hiện thông báo bảo trì trên màn hình: "${maintText}".`;
+      }
+      const headings = Array.from(document.querySelectorAll<HTMLElement>('main h1, main h2, [role="dialog"] h2, [role="dialog"] h3'))
+        .filter((el) => QuantaDOMOperator.isVisible(el) && !QuantaDOMOperator.isInsideCopilotUI(el))
+        .map((el) => (el.innerText || '').replace(/\s+/g, ' ').trim())
+        .filter(Boolean)
+        .slice(0, 4);
+      const btns = Array.from(document.querySelectorAll<HTMLElement>('main button, [role="dialog"] button'))
+        .filter((el) => QuantaDOMOperator.isVisible(el) && !QuantaDOMOperator.isInsideCopilotUI(el))
+        .map((el) => (el.innerText || el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim())
+        .filter((t) => t.length >= 2 && t.length <= 35)
+        .slice(0, 8);
+      const parts: string[] = [];
+      if (headings.length > 0) parts.push(`Tiêu đề hiển thị: [${headings.join(' | ')}]`);
+      if (btns.length > 0) parts.push(`Nút đang thấy: [${btns.join(', ')}]`);
+      return parts.join('; ');
+    } catch {
+      return '';
+    }
+  }
+
+  /**
    * Tìm và bấm trực tiếp 1 phần tử đã đăng ký trong File Địa Chỉ
    */
   public static async clickAddress(
@@ -304,17 +401,28 @@ export class QuantaTreeRunner {
         const el =
           searchRoot.querySelector<HTMLElement>(def.selector) ||
           document.querySelector<HTMLElement>(def.selector);
-        return el && QuantaDOMOperator.isVisible(el) ? el : null;
+        return el && QuantaDOMOperator.isVisible(el) && !QuantaDOMOperator.isInsideCopilotUI(el) ? el : null;
       },
       { timeoutMs: 5000, label: def.label, onStatus: opts.onStatus }
     );
 
     if (!element) {
-      return { ok: false, error: reason || `Không tìm thấy "${def.label}".` };
+      const ctxInfo = this.collectVisibleContextSummary();
+      return { ok: false, error: `${reason || `Không tìm thấy "${def.label}".`}${ctxInfo ? ` (${ctxInfo})` : ''}` };
     }
 
-    await QuantaDOMOperator.click(element);
-    return { ok: true };
+    if (QuantaDOMOperator.isElementDisabled(element)) {
+      await QuantaNetworkMonitor.waitForCondition(
+        () => (!QuantaDOMOperator.isElementDisabled(element) ? element : null),
+        { timeoutMs: 900, label: `${def.label} (mở khóa)` }
+      );
+      if (QuantaDOMOperator.isElementDisabled(element)) {
+        return { ok: false, error: `Nút "${def.label}" hiện đang bị khóa (disabled), chưa thể bấm.` };
+      }
+    }
+
+    const clicked = await QuantaDOMOperator.click(element, { label: def.label });
+    return clicked ? { ok: true } : { ok: false, error: `Không thể bấm "${def.label}".` };
   }
 
   /**
@@ -339,13 +447,18 @@ export class QuantaTreeRunner {
         const el =
           searchRoot.querySelector<HTMLElement>(def.selector) ||
           document.querySelector<HTMLElement>(def.selector);
-        return el && QuantaDOMOperator.isVisible(el) ? el : null;
+        return el && QuantaDOMOperator.isVisible(el) && !QuantaDOMOperator.isInsideCopilotUI(el) ? el : null;
       },
       { timeoutMs: 5000, label: def.label, onStatus: opts.onStatus }
     );
 
     if (!element || !(element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement)) {
-      return { ok: false, error: reason || `Không tìm thấy ô nhập "${def.label}".` };
+      const ctxInfo = this.collectVisibleContextSummary();
+      return { ok: false, error: `${reason || `Không tìm thấy ô nhập "${def.label}".`}${ctxInfo ? ` (${ctxInfo})` : ''}` };
+    }
+
+    if (QuantaDOMOperator.isElementDisabled(element) || element.readOnly) {
+      return { ok: false, error: `Ô nhập "${def.label}" hiện đang bị khóa (disabled/readOnly).` };
     }
 
     const mode = opts.mode || def.inputMode || 'replace';
@@ -504,45 +617,72 @@ export class QuantaTreeRunner {
       (/^[.#[]/.test(targetOrId.trim()) ? targetOrId.trim() : '[data-doc-id], [data-exam-id], [data-group-id], [data-post-id], [data-question-id]');
 
     const query = (matchQuery || '').trim();
-    const { element, reason } = await QuantaNetworkMonitor.waitForCondition(
-      () => {
-        const candidates = Array.from(searchRoot.querySelectorAll<HTMLElement>(selector));
-        const fallbackCandidates =
-          candidates.length > 0 ? candidates : Array.from(document.querySelectorAll<HTMLElement>(selector));
-        const visible = fallbackCandidates.filter((el) => QuantaDOMOperator.isVisible(el));
-        if (visible.length === 0) return null;
-        if (!query) return visible[0];
+    const findMatchedItem = (): HTMLElement | null => {
+      const candidates = Array.from(searchRoot.querySelectorAll<HTMLElement>(selector));
+      const fallbackCandidates =
+        candidates.length > 0 ? candidates : Array.from(document.querySelectorAll<HTMLElement>(selector));
+      const visible = fallbackCandidates.filter(
+        (el) => QuantaDOMOperator.isVisible(el) && !QuantaDOMOperator.isInsideCopilotUI(el)
+      );
+      if (visible.length === 0) return null;
+      if (!query) return visible[0];
 
-        const exactIdMatch = visible.find((el) =>
-          ['data-doc-id', 'data-exam-id', 'data-group-id', 'data-post-id', 'data-question-id', 'data-partner-email', 'data-testid'].some(
-            (attr) => el.getAttribute(attr) === query
-          )
-        );
-        if (exactIdMatch) return exactIdMatch;
+      const exactIdMatch = visible.find((el) =>
+        ['data-doc-id', 'data-exam-id', 'data-group-id', 'data-post-id', 'data-question-id', 'data-partner-email', 'data-testid'].some(
+          (attr) => el.getAttribute(attr) === query
+        )
+      );
+      if (exactIdMatch) return exactIdMatch;
 
-        let bestEl: HTMLElement | null = null;
-        let bestScore = -1;
-        for (const el of visible) {
-          const text = el.innerText || el.textContent || el.getAttribute('aria-label') || '';
-          const res = QuantaDOMOperator.matchTokenSet(query, text);
-          if (res.matched && res.score > bestScore) {
-            bestScore = res.score;
-            bestEl = el;
-          }
+      let bestEl: HTMLElement | null = null;
+      let bestScore = -1;
+      for (const el of visible) {
+        const text = el.innerText || el.textContent || el.getAttribute('aria-label') || '';
+        const res = QuantaDOMOperator.matchTokenSet(query, text);
+        if (res.matched && res.score > bestScore) {
+          bestScore = res.score;
+          bestEl = el;
         }
-        if (bestEl) return bestEl;
+      }
+      if (bestEl) return bestEl;
 
-        const normQuery = QuantaDOMOperator.normalizeStr(query);
-        return visible.find((el) => QuantaDOMOperator.normalizeStr(el.innerText || el.textContent || '').includes(normQuery)) || null;
-      },
-      { timeoutMs: 5000, label: def?.label || query || 'Mục dữ liệu', onStatus: opts.onStatus }
-    );
+      const normQuery = QuantaDOMOperator.normalizeStr(query);
+      return visible.find((el) => QuantaDOMOperator.normalizeStr(el.innerText || el.textContent || '').includes(normQuery)) || null;
+    };
 
-    if (!element) {
-      return { ok: false, error: reason || `Không tìm thấy mục "${query || targetOrId}".` };
+    let matchedNow = findMatchedItem();
+    // Nếu chưa thấy ngay (có thể nằm ở trang 2 hoặc bị lọc/cuộn), thử lọc qua ô tìm kiếm trên màn hình
+    if (!matchedNow && query) {
+      const searchInput = Array.from(
+        document.querySelectorAll<HTMLInputElement>(
+          '[data-testid*="search-input"], input[type="search"], input[placeholder*="Tìm kiếm" i], input[placeholder*="Tìm " i]'
+        )
+      ).find((inp) => QuantaDOMOperator.isVisible(inp) && !QuantaDOMOperator.isInsideCopilotUI(inp) && !inp.disabled);
+      if (searchInput) {
+        await QuantaDOMOperator.humanType(searchInput, query, { mode: 'replace' });
+        await new Promise((r) => setTimeout(r, 250));
+        matchedNow = findMatchedItem();
+      }
     }
 
-    await QuantaDOMOperator.click(element);
+    const { element, reason } = matchedNow
+      ? { element: matchedNow, reason: undefined }
+      : await QuantaNetworkMonitor.waitForCondition(findMatchedItem, {
+          timeoutMs: 4500,
+          label: def?.label || query || 'Mục dữ liệu',
+          onStatus: opts.onStatus,
+        });
+
+    if (!element) {
+      const ctxInfo = this.collectVisibleContextSummary();
+      return {
+        ok: false,
+        error: `${reason || `Không tìm thấy mục "${query || targetOrId}".`}${ctxInfo ? ` (${ctxInfo})` : ''}`,
+      };
+    }
+
+    element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    await QuantaDOMOperator.click(element, { label: query || def?.label || 'Chọn mục' });
     return { ok: true };
   }
 
@@ -555,11 +695,14 @@ export class QuantaTreeRunner {
     selector?: string;
     text?: string;
     timeoutMs?: number;
+    stallTimeoutMs?: number;
     onStatus?: TreeExecOptions['onStatus'];
-  }): Promise<{ ok: boolean; error?: string }> {
-    const timeoutMs = Math.min(60000, Math.max(1000, Number(opts.timeoutMs) || 30000));
+  }): Promise<{ ok: boolean; error?: string; incidentTriggered?: boolean }> {
+    const rawTimeout = Number(opts.timeoutMs);
+    // 0 = chạy thoải mái chừng nào hệ thống/DOM còn tiến triển; chỉ dừng nếu lỗi hoặc đứng hình thực sự
+    const timeoutMs = Number.isFinite(rawTimeout) && rawTimeout > 0 ? Math.max(1000, rawTimeout) : 0;
     const waitLabel = opts.text || opts.selector || opts.waitZone || opts.waitScreen || 'Trạng thái giao diện';
-    const { element, reason } = await QuantaNetworkMonitor.waitForCondition(
+    const { element, reason, incidentTriggered } = await QuantaNetworkMonitor.waitForCondition(
       () => {
         if (opts.waitScreen) {
           const snapScreen = quantaUIDispatcher.getSnapshot()?.global?.currentScreen;
@@ -584,11 +727,21 @@ export class QuantaTreeRunner {
         }
         return document.body || document.documentElement;
       },
-      { timeoutMs, label: waitLabel, onStatus: opts.onStatus }
+      {
+        timeoutMs,
+        stallTimeoutMs: opts.stallTimeoutMs ?? 90000,
+        abortOnIncident: true,
+        label: waitLabel,
+        onStatus: opts.onStatus,
+      }
     );
 
     if (!element) {
-      return { ok: false, error: reason || `Hết thời gian chờ "${waitLabel}".` };
+      return {
+        ok: false,
+        error: reason || `Hết thời gian chờ "${waitLabel}".`,
+        incidentTriggered,
+      };
     }
     return { ok: true };
   }

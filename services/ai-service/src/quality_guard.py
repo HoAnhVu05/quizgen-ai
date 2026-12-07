@@ -186,7 +186,7 @@ def _try_parse_numeric(text: str) -> Optional[float]:
     if not HAS_SYMPY or not text:
         return None
     clean = str(text).strip()
-    clean = re.sub(r"^\$+|\$+$", "", clean).strip()
+    clean = re.sub(r"(?:^\$+)|(?:\$+$)", "", clean).strip()
     clean = re.sub(r"^[A-Da-d][\.\)]\s*", "", clean)
     clean = re.sub(r"^(?:[A-Za-z_]+\s*=\s*)", "", clean).strip()
     if not clean or len(clean) > 40:
@@ -221,12 +221,13 @@ def _count_unescaped_dollars(text: str) -> int:
 
 
 # Map từ ASCII control chars bị JSON parse nhầm (vd \tan -> TAB + an, \frac -> FF + rac, \beta -> BS + eta)
+# Bắt buộc kèm (?![a-zA-Z]) để KHÔNG biến "\tany" thành "\tan" + "y" hay "\text..." sai ngữ cảnh
 _CONTROL_CHAR_TO_LATEX_BS = [
-    ("\t", "t", r"an|anh|au|ext|heta|imes|o(?![a-zA-Z])|op|riangle|ilde|wo"),
-    ("\x0c", "f", r"rac|orall|lat|rown"),
-    ("\x08", "b", r"eta|ar|inom|egin|ot|ullet|ig"),
-    ("\r", "r", r"ight|ho|angle|floor|ceil|m(?![a-zA-Z])"),
-    ("\n", "n", r"eq|otin|ot(?![a-zA-Z])|u(?![a-zA-Z])|abla|mid|i(?![a-zA-Z])"),
+    ("\t", "t", r"(?:an|anh|au|exttt|extbf|extit|extrm|extsf|ext|heta|imes|o|op|riangle|ilde|wo)(?![a-zA-Z])"),
+    ("\x0c", "f", r"(?:rac|orall|lat|rown)(?![a-zA-Z])"),
+    ("\x08", "b", r"(?:eta|ar|inom|egin|ot|ullet|ig)(?![a-zA-Z])"),
+    ("\r", "r", r"(?:ight|ho|angle|floor|ceil|m)(?![a-zA-Z])"),
+    ("\n", "n", r"(?:eq|otin|ot|u|abla|mid|i)(?![a-zA-Z])"),
 ]
 
 
@@ -242,6 +243,11 @@ def repair_latex_control_chars(text: str) -> str:
                 lambda m, lt=letter: f"\\{lt}{m.group(1)}",
                 res,
             )
+    # Làm sạch TAB thừa còn sót trong câu chữ thông thường (vd "\tany" -> " any")
+    if "\t" in res:
+        res = re.sub(r"[ \t]*\t+[ \t]*", " ", res)
+    # Khắc phục trường hợp literal "\tany" / "\t" dính chữ tiếng Anh phổ biến do JSON escape cũ
+    res = re.sub(r"(^|[\s,(])\\t(any|and|he|his|hat|here|o|hat's)\b", r"\1\2", res)
     return res
 
 
@@ -250,11 +256,12 @@ def escape_raw_json_latex(raw_json: str) -> str:
     if not raw_json:
         return raw_json
     # Chuyển \tan, \frac, \beta, \right, \neq... (chỉ 1 dấu \) thành \\tan, \\frac...
-    s = re.sub(r'(?<!\\)\\(t(?:an|anh|au|ext|heta|imes|o\b|op|riangle|ilde))', r'\\\\\1', raw_json)
-    s = re.sub(r'(?<!\\)\\(f(?:rac|orall|lat))', r'\\\\\1', s)
-    s = re.sub(r'(?<!\\)\\(b(?:eta|ar|inom|egin|ot|ullet))', r'\\\\\1', s)
-    s = re.sub(r'(?<!\\)\\(r(?:ight|ho|angle|floor|ceil))', r'\\\\\1', s)
-    s = re.sub(r'(?<!\\)\\(n(?:eq|otin|ot\b|u\b|abla|mid))', r'\\\\\1', s)
+    # Luôn gắn (?![a-zA-Z]) để KHÔNG biến chuỗi JSON "\tany" thành "\\tany"!
+    s = re.sub(r'(?<!\\)\\(t(?:an|anh|au|exttt|extbf|extit|extrm|extsf|ext|heta|imes|o|op|riangle|ilde))(?![a-zA-Z])', r'\\\\\1', raw_json)
+    s = re.sub(r'(?<!\\)\\(f(?:rac|orall|lat))(?![a-zA-Z])', r'\\\\\1', s)
+    s = re.sub(r'(?<!\\)\\(b(?:eta|ar|inom|egin|ot|ullet))(?![a-zA-Z])', r'\\\\\1', s)
+    s = re.sub(r'(?<!\\)\\(r(?:ight|ho|angle|floor|ceil))(?![a-zA-Z])', r'\\\\\1', s)
+    s = re.sub(r'(?<!\\)\\(n(?:eq|otin|ot|u|abla|mid))(?![a-zA-Z])', r'\\\\\1', s)
     # Escape bất kỳ backslash đơn lẻ nào không nằm trong danh sách JSON escape hợp lệ
     s = re.sub(r'(?<!\\)\\(?!["\\/bfnrtu])', r'\\\\', s)
     return s

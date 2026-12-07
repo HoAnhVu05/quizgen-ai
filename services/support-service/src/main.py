@@ -1,6 +1,8 @@
+import asyncio
 import os
+import re
 import uuid
-import random
+import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Optional, List, Dict, Any
 
@@ -61,21 +63,43 @@ app = FastAPI(
     version="1.0.0"
 )
 
+_CORS_ORIGINS = [
+    o.strip()
+    for o in os.getenv(
+        "CORS_ORIGINS",
+        "https://quizgenai.hoanhvu.id.vn,http://localhost:3000,http://127.0.0.1:3000",
+    ).split(",")
+    if o.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
+def _is_trusted_gateway_secret(secret_val: Optional[str]) -> bool:
+    expected = os.getenv("INTERNAL_GATEWAY_SECRET", "").strip()
+    if not expected:
+        return True
+    if not secret_val:
+        return False
+    import hmac
+    return hmac.compare_digest(secret_val.strip(), expected)
+
 def get_current_user_context(
     x_user_id: Optional[str] = Header(None),
     x_user_email: Optional[str] = Header(None),
     x_user_role: Optional[str] = Header("LECTURER"),
-    x_user_tier: Optional[str] = Header("FREE")
+    x_user_tier: Optional[str] = Header("FREE"),
+    x_internal_gateway_secret: Optional[str] = Header(None, alias="X-Internal-Gateway-Secret"),
 ) -> Dict[str, str]:
-    """Trích xuất thông tin người dùng từ Gateway headers"""
+    """Trích xuất thông tin người dùng từ Gateway headers đã xác thực nội bộ"""
+    trusted = _is_trusted_gateway_secret(x_internal_gateway_secret)
+    if not trusted:
+        return {"user_id": "usr-guest-001", "email": "guest@quizgen.ai", "role": "LECTURER", "tier": "FREE"}
     uid = x_user_id or "usr-guest-001"
     email = (x_user_email or "guest@quizgen.ai").strip()
     role = (x_user_role or "LECTURER").strip().upper()
@@ -114,7 +138,7 @@ def calculate_sla_deadlines(tier: str, created_at: datetime):
 
 def generate_ticket_code() -> str:
     """Sinh mã ticket dạng TK-2026-XXXXX"""
-    rand_num = random.randint(10000, 99999)
+    rand_num = secrets.randbelow(90000) + 10000
     return f"TK-2026-{rand_num}"
 
 
@@ -347,6 +371,11 @@ def add_ticket_message(
     msg.content = msg.message_body
     return msg
 
+def _write_bytes_sync(path: str, data: bytes) -> None:
+    with open(path, "wb") as f:
+        f.write(data)
+
+
 @app.post("/tickets/{ticket_id}/attachments", response_model=List[AttachmentResponse])
 async def upload_ticket_attachments(
     ticket_id: str,
@@ -370,8 +399,7 @@ async def upload_ticket_attachments(
         target_path = os.path.join(ATTACHMENTS_DIR, unique_file_name)
 
         content = await file.read()
-        with open(target_path, "wb") as f:
-            f.write(content)
+        await asyncio.to_thread(_write_bytes_sync, target_path, content)
 
         file_size = len(content)
         mime = file.content_type or "application/octet-stream"
@@ -401,8 +429,11 @@ def get_attachment_file(file_name: str):
     """Tải hoặc xem trực tiếp ảnh chụp lỗi / tệp đính kèm học thuật"""
     import mimetypes
     safe_name = os.path.basename(file_name)
-    target_path = os.path.join(ATTACHMENTS_DIR, safe_name)
-    if not os.path.exists(target_path):
+    if not safe_name or not re.fullmatch(r"[A-Za-z0-9._-]+", safe_name):
+        raise HTTPException(status_code=400, detail="Tên tệp đính kèm không hợp lệ.")
+    base_dir = os.path.realpath(ATTACHMENTS_DIR)
+    target_path = os.path.realpath(os.path.join(base_dir, safe_name))
+    if os.path.commonpath([base_dir, target_path]) != base_dir or not os.path.isfile(target_path):
         raise HTTPException(status_code=404, detail="Tệp đính kèm không tồn tại.")
     mime_type, _ = mimetypes.guess_type(target_path)
     ext = os.path.splitext(safe_name)[1].lower()

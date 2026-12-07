@@ -177,7 +177,7 @@ class RedisCacheClient:
         chunks: List[dict],
         ttl: int = 21600
     ) -> bool:
-        chapter_hash = hashlib.md5(chapter.strip().lower().encode("utf-8")).hexdigest()[:12]
+        chapter_hash = hashlib.md5(chapter.strip().lower().encode("utf-8"), usedforsecurity=False).hexdigest()[:12]
         key = f"rag:cache:{document_id}:{chapter_hash}"
         try:
             json_val = json.dumps(chunks, ensure_ascii=False)
@@ -190,7 +190,7 @@ class RedisCacheClient:
         return True
 
     def get_cached_rag_chunks(self, document_id: str, chapter: str) -> Optional[List[dict]]:
-        chapter_hash = hashlib.md5(chapter.strip().lower().encode("utf-8")).hexdigest()[:12]
+        chapter_hash = hashlib.md5(chapter.strip().lower().encode("utf-8"), usedforsecurity=False).hexdigest()[:12]
         key = f"rag:cache:{document_id}:{chapter_hash}"
         try:
             if self.is_connected and self.client:
@@ -246,5 +246,25 @@ class RedisCacheClient:
         if key in self._memory_store:
             del self._memory_store[key]
         return True
+
+    def set_json(self, key: str, data: Any, ttl: int = 3600) -> bool:
+        try:
+            payload = json.dumps(data, ensure_ascii=False)
+            if self.is_connected and self.client:
+                self.client.set(key, payload, ex=ttl)
+        except Exception as e:
+            logger.warning(f"[CACHE] Redis set_json error: {e}")
+        self._mem_set(key, data, ttl=ttl)
+        return True
+
+    def get_json(self, key: str) -> Optional[Any]:
+        try:
+            if self.is_connected and self.client:
+                raw = self.client.get(key)
+                if raw:
+                    return json.loads(raw)
+        except Exception as e:
+            logger.warning(f"[CACHE] Redis get_json error: {e}")
+        return self._mem_get(key)
 
 cache = RedisCacheClient()

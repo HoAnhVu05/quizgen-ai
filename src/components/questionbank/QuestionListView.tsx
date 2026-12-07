@@ -214,7 +214,9 @@ export const QuestionListView: React.FC<QuestionListViewProps> = ({
                             <div className="font-bold text-purple-800 mb-1">
                               {q.passageData.title || 'Bài đọc dùng chung'}
                             </div>
-                            <div className="whitespace-pre-wrap leading-relaxed">{q.passageData.content}</div>
+                            <div className="whitespace-pre-wrap leading-relaxed">
+                              <MathRenderer content={q.passageData.content} />
+                            </div>
                           </div>
                         )}
 

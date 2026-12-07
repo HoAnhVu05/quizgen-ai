@@ -6,6 +6,9 @@
  * - Đồng bộ phiên đăng nhập đa vai trò (Lecturer, Head of Department, Admin)
  */
 
+import { classifyEndpointIncidentSource, quantaRecoveryBus } from './quantaRecoveryBus';
+import { validateTrustedApiInput } from '../utils/securitySanitizer';
+
 export interface TokenPayload {
   access_token: string;
   refresh_token?: string;
@@ -15,6 +18,40 @@ export interface TokenPayload {
 }
 
 export const API_BASE = (import.meta as any).env?.VITE_API_BASE_URL || '/api/v1';
+
+/**
+ * Chuẩn hóa URL API đầy đủ theo VITE_API_BASE_URL (hỗ trợ cả Same-Origin '/api/v1'
+ * lẫn Subdomain Cloudflare/Azure như 'https://api.quizgenai.hoanhvu.id.vn/api/v1').
+ */
+export function resolveApiUrl(path: string): string {
+  const clean = (path || '').trim();
+  if (!clean) return API_BASE.replace(/\/+$/, '');
+  if (clean.startsWith('http://') || clean.startsWith('https://')) return clean;
+
+  const rawBase = ((import.meta as any).env?.VITE_API_BASE_URL || '/api/v1').trim().replace(/\/+$/, '');
+  if (clean.startsWith('/api/v1/')) {
+    return `${rawBase}/${clean.slice(8)}`;
+  }
+  if (clean === '/api/v1') {
+    return rawBase;
+  }
+  return `${rawBase}/${clean.replace(/^\/+/, '')}`;
+}
+
+/**
+ * Chuẩn hóa URL WebSocket theo VITE_API_BASE_URL (tự chuyển http->ws, https->wss).
+ */
+export function resolveWsUrl(wsPath: string): string {
+  const cleanPath = wsPath.startsWith('/') ? wsPath : `/${wsPath}`;
+  const rawBase = ((import.meta as any).env?.VITE_API_BASE_URL || '').trim();
+  if (rawBase.startsWith('http://') || rawBase.startsWith('https://')) {
+    const parsed = new URL(rawBase);
+    const proto = parsed.protocol === 'https:' ? 'wss:' : 'ws:';
+    return `${proto}//${parsed.host}${cleanPath}`;
+  }
+  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${protocol}//${window.location.host}${cleanPath}`;
+}
 
 /**
  * Chuẩn hóa URL hình ảnh an toàn tuyệt đối, loại trừ hoàn toàn lỗi nối chuỗi kép /api/v1/api/v1
@@ -282,6 +319,10 @@ class ApiClient {
     const isAuthEndpoint = urlStr.includes('/auth/login') || urlStr.includes('/auth/refresh');
 
     const headers = new Headers(init?.headers || {});
+    const isSilentQuanta = headers.get('X-Quanta-Silent') === '1';
+    if (isSilentQuanta) {
+      headers.delete('X-Quanta-Silent');
+    }
     const token = this.getAccessToken();
 
     if (token && !headers.has('Authorization') && !isAuthEndpoint) {
@@ -309,15 +350,27 @@ class ApiClient {
       headers,
     };
 
+    const reqMethod = (modifiedInit.method || init?.method || 'GET').toUpperCase();
     const isCopilotChatStream = urlStr.includes('/ai/chat');
     if (!isCopilotChatStream) {
       this.pendingRequests += 1;
       this.activeEndpoints.add(urlStr.split('?')[0]);
     }
+    const safeFetchInput = validateTrustedApiInput(input);
     let res: Response;
     try {
-      res = await fetch(input, modifiedInit);
-    } catch (networkError) {
+      res = await fetch(safeFetchInput, modifiedInit);
+    } catch (networkError: any) {
+      const cleanEp = urlStr.split('?')[0];
+      const incSource = classifyEndpointIncidentSource(cleanEp, reqMethod);
+      if (!isSilentQuanta && incSource && networkError?.name !== 'AbortError') {
+        quantaRecoveryBus.reportIncident({
+          source: incSource,
+          operationLabel: `Kết nối tới ${cleanEp}`,
+          endpoint: cleanEp,
+          errorMessage: networkError?.message || 'Lỗi kết nối mạng tới máy chủ.',
+        });
+      }
       throw networkError;
     } finally {
       if (!isCopilotChatStream) {
@@ -371,14 +424,16 @@ class ApiClient {
 
       const newToken = await this.refreshAccessToken();
       if (newToken) {
-        // Thử lại yêu cầu ban đầu với Access Token vừa tái cấp
+        // Thử lại yêu cầu ban đầu với Access Token vừa tái cấp (xây dựng lại URL an toàn theo origin cho phép)
         const retryHeaders = new Headers(init?.headers || {});
         retryHeaders.set('Authorization', `Bearer ${newToken}`);
         const retryInit: RequestInit = {
           ...init,
           headers: retryHeaders,
         };
-        return await fetch(input, retryInit);
+        const baseOrigin =
+          typeof window !== 'undefined' ? window.location.origin : 'https://quizgenai.hoanhvu.id.vn';
+        return await fetch(safeFetchInput, retryInit);
       } else {
         // Chỉ thu hồi phiên nếu người dùng không còn dữ liệu tài khoản cục bộ hợp lệ
         const hasSavedUser =
@@ -387,6 +442,58 @@ class ApiClient {
         if (!hasSavedUser) {
           this.notifyAuthRevoked();
         }
+      }
+    }
+
+    if (res.status >= 400 && res.status !== 401 && !isAuthEndpoint && !isSilentQuanta) {
+      const cleanEp = urlStr.split('?')[0];
+      const incSource = classifyEndpointIncidentSource(cleanEp, reqMethod);
+      const statusFallbackMap: Record<number, string> = {
+        502: `502 Bad Gateway — dịch vụ đích tạm gián đoạn tại ${cleanEp}`,
+        503: `503 Service Unavailable — máy chủ tạm quá tải tại ${cleanEp}`,
+        504: `504 Gateway Timeout — máy chủ phản hồi quá lâu tại ${cleanEp}`,
+      };
+      let detailMsg = statusFallbackMap[res.status] || `${res.status} ${res.statusText || ''}`.trim();
+      let detailCode = '';
+      try {
+        const clonedErr = res.clone();
+        const errJson = await clonedErr.json();
+        if (errJson?.detail && typeof errJson.detail === 'object') {
+          detailCode = String(errJson.detail.code || '');
+          detailMsg = String(errJson.detail.message || errJson.detail.error || detailMsg);
+        } else if (errJson?.detail) {
+          detailMsg = String(errJson.detail);
+        } else if (errJson?.message) {
+          detailMsg = String(errJson.message);
+        }
+      } catch {}
+
+      const isTokenQuota429 = res.status === 429 && detailCode === 'TOKEN_QUOTA_EXCEEDED';
+
+      if (isTokenQuota429) {
+        // TokenQuotaExceededModal handles quota exhaustion cleanly without triggering redundant AI calls
+      } else if (incSource) {
+        quantaRecoveryBus.reportIncident({
+          source: incSource,
+          operationLabel: `Tác vụ ${cleanEp}`,
+          endpoint: cleanEp,
+          httpStatus: res.status,
+          errorMessage: detailMsg,
+        });
+      } else if (
+        !quantaRecoveryBus.isSupervising() &&
+        !cleanEp.includes('/ai/chat') &&
+        !cleanEp.includes('/health') &&
+        !cleanEp.includes('/notifications') &&
+        !cleanEp.includes('/workspace/sync')
+      ) {
+        quantaRecoveryBus.notifyProactiveNudge({
+          source: 'api_error',
+          title: res.status === 402 ? 'Hết hạn mức gói cước' : `Lỗi kết nối (${res.status})`,
+          detail: detailMsg,
+          endpoint: cleanEp,
+          httpStatus: res.status,
+        });
       }
     }
 

@@ -1,4 +1,6 @@
 import { API_BASE } from '../services/apiClient';
+import { safeSerializeForStorage, sanitizeStorageText } from './securitySanitizer';
+import { normalizeAllowlistedAscii } from './safeStorageValue';
 
 export interface SystemFeatureFlags {
   forum_enabled: boolean;
@@ -83,30 +85,40 @@ export function getCachedSystemConfig(): SystemOperationalConfig {
 
 export function broadcastSystemConfig(cfg: Partial<SystemOperationalConfig>): SystemOperationalConfig {
   const current = getCachedSystemConfig();
+  const safeFeatureFlags: SystemFeatureFlags = {
+    forum_enabled: Boolean(cfg.feature_flags?.forum_enabled ?? current.feature_flags.forum_enabled),
+    qgroup_enabled: Boolean(cfg.feature_flags?.qgroup_enabled ?? current.feature_flags.qgroup_enabled),
+    payments_enabled: Boolean(cfg.feature_flags?.payments_enabled ?? current.feature_flags.payments_enabled),
+    ai_copilot_enabled: Boolean(cfg.feature_flags?.ai_copilot_enabled ?? current.feature_flags.ai_copilot_enabled),
+    qti_export_enabled: Boolean(cfg.feature_flags?.qti_export_enabled ?? current.feature_flags.qti_export_enabled),
+  };
+
+  const normalizedModel =
+    normalizeAllowlistedAscii(cfg.default_ai_model || current.default_ai_model, 80) ||
+    'gemini-2.5-flash';
   const next: SystemOperationalConfig = {
-    allow_registration:
-      typeof cfg.allow_registration === 'boolean' ? cfg.allow_registration : current.allow_registration,
-    default_ai_model: cfg.default_ai_model || current.default_ai_model,
+    allow_registration: Boolean(
+      typeof cfg.allow_registration === 'boolean' ? cfg.allow_registration : current.allow_registration
+    ),
+    default_ai_model: normalizedModel,
     max_upload_mb:
       typeof cfg.max_upload_mb === 'number' && [15, 25, 50, 100].includes(cfg.max_upload_mb)
         ? cfg.max_upload_mb
         : current.max_upload_mb,
-    peak_exam_mode:
-      typeof cfg.peak_exam_mode === 'boolean' ? cfg.peak_exam_mode : current.peak_exam_mode,
-    feature_flags: {
-      ...current.feature_flags,
-      ...(cfg.feature_flags || {}),
-    },
-    updated_at: cfg.updated_at ?? current.updated_at,
-    updated_by: cfg.updated_by ?? current.updated_by,
+    peak_exam_mode: Boolean(
+      typeof cfg.peak_exam_mode === 'boolean' ? cfg.peak_exam_mode : current.peak_exam_mode
+    ),
+    feature_flags: safeFeatureFlags,
+    updated_at: cfg.updated_at ? sanitizeStorageText(cfg.updated_at, 64) : current.updated_at,
+    updated_by: cfg.updated_by ? sanitizeStorageText(cfg.updated_by, 120) : current.updated_by,
   };
 
   try {
-    localStorage.setItem('quizgen_cfg_allow_reg', String(next.allow_registration));
-    localStorage.setItem('quizgen_cfg_ai_model', next.default_ai_model);
-    localStorage.setItem('quizgen_cfg_max_upload_mb', String(next.max_upload_mb));
-    localStorage.setItem('quizgen_cfg_peak_mode', String(next.peak_exam_mode));
-    localStorage.setItem('quizgen_cfg_feature_flags', JSON.stringify(next.feature_flags));
+    localStorage.setItem('quizgen_cfg_allow_reg', next.allow_registration ? 'true' : 'false');
+    localStorage.setItem('quizgen_cfg_ai_model', normalizedModel);
+    localStorage.setItem('quizgen_cfg_max_upload_mb', String(Number(next.max_upload_mb)));
+    localStorage.setItem('quizgen_cfg_peak_mode', next.peak_exam_mode ? 'true' : 'false');
+    localStorage.setItem('quizgen_cfg_feature_flags', safeSerializeForStorage(safeFeatureFlags));
   } catch {
     // ignore storage errors
   }

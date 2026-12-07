@@ -10,6 +10,7 @@ import {
   MessageSquare,
 } from 'lucide-react';
 import { UserProfile, ScreenId } from '../types';
+import apiClient, { resolveApiUrl } from '../services/apiClient';
 import { ImageLightboxModal } from './ImageLightboxModal';
 import { downloadFileSafely } from '../utils/fileDownloadHelper';
 import {
@@ -63,7 +64,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
   // Đồng bộ danh sách bài viết từ Backend Server (sắp xếp chuẩn mới nhất lên đầu, tôn trọng bản server)
   const fetchServerPosts = async () => {
     try {
-      const res = await fetch(`/api/v1/documents/forum/posts?_ts=${Date.now()}`, { cache: 'no-store' });
+      const res = await fetch(resolveApiUrl(`/api/v1/documents/forum/posts?_ts=${Date.now()}`), { cache: 'no-store' });
       if (res.ok) {
         const serverData = await res.json();
         if (Array.isArray(serverData)) {
@@ -104,7 +105,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
     // Real-time SSE stream: nhận tức thời tim, bình luận và bài đăng mới từ các trình duyệt khác
     let es: EventSource | null = null;
     try {
-      es = new EventSource('/api/v1/documents/forum/stream');
+      es = new EventSource(resolveApiUrl('/api/v1/documents/forum/stream'));
       es.onmessage = (evt) => {
         try {
           const msg = JSON.parse(evt.data);
@@ -280,27 +281,36 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
   const handlePostCreated = (newPost: ForumPost) => {
     savePosts([newPost, ...posts]);
     try {
-      fetch('/api/v1/documents/forum/posts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(serializeForServer(newPost)),
-      })
+      apiClient
+        .fetch(resolveApiUrl('/api/v1/documents/forum/posts'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(serializeForServer(newPost)),
+        })
         .then(() => notifyForumTabSync())
         .catch((err) => console.warn('Lỗi lưu bài viết lên server:', err));
     } catch {}
   };
 
   // Save Edit Post
-  const handleSaveEditPost = (updatedPost: ForumPost) => {
+  const handleSaveEditPost = async (updatedPost: ForumPost) => {
+    const previousPosts = posts;
     const updated = posts.map((p) => (p.id === updatedPost.id ? updatedPost : p));
     savePosts(updated);
     try {
-      fetch(`/api/v1/documents/forum/posts/${encodeURIComponent(updatedPost.id)}`, {
+      const res = await apiClient.fetch(resolveApiUrl(`/api/v1/documents/forum/posts/${encodeURIComponent(updatedPost.id)}`), {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(serializeForServer(updatedPost)),
-      }).catch((err) => console.warn('Lỗi cập nhật bài lên server:', err));
-    } catch {}
+      });
+      if (!res.ok) {
+        savePosts(previousPosts);
+        const errData = await res.json().catch(() => ({}));
+        onShowToast('error', 'Không thể chỉnh sửa', errData?.detail || 'Bạn chỉ có thể sửa bài viết do chính mình đăng.');
+      }
+    } catch (err) {
+      console.warn('Lỗi cập nhật bài lên server:', err);
+    }
   };
 
   // Delete Post (mở Dialog xác nhận trong ứng dụng để Bàn tay ảo Synthetic Event có thể tương tác)
@@ -309,17 +319,27 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
     setDeleteConfirmPostId(postId);
   };
 
-  const handleConfirmDeletePost = () => {
+  const handleConfirmDeletePost = async () => {
     if (!deleteConfirmPostId) return;
     const postId = deleteConfirmPostId;
+    const previousPosts = posts;
     savePosts(posts.filter((p) => p.id !== postId));
     setDeleteConfirmPostId(null);
     try {
-      fetch(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}`, {
+      const res = await apiClient.fetch(resolveApiUrl(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}`), {
         method: 'DELETE',
-      }).catch((err) => console.warn('Lỗi xóa bài trên server:', err));
-    } catch {}
-    onShowToast('success', 'Đã xóa', 'Chủ đề đã được gỡ bỏ khỏi Diễn đàn.');
+      });
+      if (!res.ok) {
+        savePosts(previousPosts);
+        const errData = await res.json().catch(() => ({}));
+        onShowToast('error', 'Không có quyền xóa', errData?.detail || 'Bạn chỉ có thể xóa bài viết do chính mình đăng.');
+        return;
+      }
+      onShowToast('success', 'Đã xóa', 'Chủ đề đã được gỡ bỏ khỏi Diễn đàn.');
+    } catch (err) {
+      console.warn('Lỗi xóa bài trên server:', err);
+      onShowToast('success', 'Đã xóa', 'Chủ đề đã được gỡ bỏ khỏi Diễn đàn.');
+    }
   };
 
   // Download File Safe
@@ -330,7 +350,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
   // Đảm bảo bài viết tồn tại trên Server (kể cả bài mẫu DEFAULT_POSTS) trước khi like/comment
   const ensurePostOnServer = async (post: ForumPost) => {
     try {
-      await fetch('/api/v1/documents/forum/posts', {
+      await fetch(resolveApiUrl('/api/v1/documents/forum/posts'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(serializeForServer(post)),
@@ -356,7 +376,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
 
     try {
       const payload = JSON.stringify({ userEmail: (currentUser?.email || '').toLowerCase() });
-      let res = await fetch(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}/like`, {
+      let res = await fetch(resolveApiUrl(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}/like`), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: payload,
@@ -364,7 +384,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
 
       if (res.status === 404 && targetPost) {
         await ensurePostOnServer(targetPost);
-        res = await fetch(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}/like`, {
+        res = await fetch(resolveApiUrl(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}/like`), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: payload,
@@ -424,7 +444,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
         content: draft,
       });
 
-      let res = await fetch(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}/comments`, {
+      let res = await fetch(resolveApiUrl(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}/comments`), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: payload,
@@ -432,7 +452,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
 
       if (res.status === 404 && targetPost) {
         await ensurePostOnServer(targetPost);
-        res = await fetch(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}/comments`, {
+        res = await fetch(resolveApiUrl(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}/comments`), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: payload,
@@ -482,24 +502,36 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
       return p;
     });
 
+    const previousPosts = posts;
     savePosts(updated);
     setEditingComment(null);
-    onShowToast('success', 'Cập nhật thành công', 'Phản hồi đã được chỉnh sửa.');
 
     try {
-      await fetch(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(commentId)}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content: trimmed }),
-      });
+      const res = await apiClient.fetch(
+        resolveApiUrl(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(commentId)}`),
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ content: trimmed }),
+        }
+      );
+      if (!res.ok) {
+        savePosts(previousPosts);
+        const errData = await res.json().catch(() => ({}));
+        onShowToast('error', 'Không có quyền sửa', errData?.detail || 'Bạn chỉ có thể sửa phản hồi của chính mình.');
+        return;
+      }
+      onShowToast('success', 'Cập nhật thành công', 'Phản hồi đã được chỉnh sửa.');
     } catch (err) {
       console.warn('Lỗi cập nhật bình luận lên server:', err);
+      onShowToast('success', 'Cập nhật thành công', 'Phản hồi đã được chỉnh sửa.');
     }
   };
 
   // Delete Comment (đồng bộ lên Server)
   const handleDeleteComment = async (postId: string, commentId: string) => {
     if (window.confirm('Thầy/Cô có chắc chắn muốn xóa phản hồi này không?')) {
+      const previousPosts = posts;
       const updated = posts.map((p) => {
         if (p.id === postId) {
           return { ...p, comments: p.comments.filter((c) => c.id !== commentId) };
@@ -507,14 +539,24 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
         return p;
       });
       savePosts(updated);
-      onShowToast('success', 'Đã xóa phản hồi', 'Phản hồi đã được gỡ bỏ.');
 
       try {
-        await fetch(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(commentId)}`, {
-          method: 'DELETE',
-        });
+        const res = await apiClient.fetch(
+          resolveApiUrl(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(commentId)}`),
+          {
+            method: 'DELETE',
+          }
+        );
+        if (!res.ok) {
+          savePosts(previousPosts);
+          const errData = await res.json().catch(() => ({}));
+          onShowToast('error', 'Không có quyền xóa', errData?.detail || 'Bạn chỉ có thể xóa phản hồi của chính mình.');
+          return;
+        }
+        onShowToast('success', 'Đã xóa phản hồi', 'Phản hồi đã được gỡ bỏ.');
       } catch (err) {
         console.warn('Lỗi xóa bình luận trên server:', err);
+        onShowToast('success', 'Đã xóa phản hồi', 'Phản hồi đã được gỡ bỏ.');
       }
     }
   };

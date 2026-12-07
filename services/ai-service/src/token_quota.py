@@ -7,7 +7,7 @@ users from auth.db, RAG usage from rag.db, and LLM usage from ai.db.
 import json
 import os
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 from uuid import uuid4
 
@@ -38,20 +38,19 @@ TIER_LABELS: Dict[str, str] = {
 }
 
 
-def _open_ro(path: str) -> Optional[sqlite3.Connection]:
-    if not os.path.exists(path):
-        return None
-    try:
-        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=3.0)
-        conn.row_factory = sqlite3.Row
-        return conn
-    except Exception:
-        try:
-            conn = sqlite3.connect(path, timeout=3.0)
-            conn.row_factory = sqlite3.Row
-            return conn
-        except Exception:
-            return None
+def _open_ro(path: str):
+    import sys as _sys
+    _repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+    if _repo_root not in _sys.path:
+        _sys.path.insert(0, _repo_root)
+    from shared.db_compat import open_db_connection
+
+    return open_db_connection(
+        path,
+        search_path="ai,auth,payments,rag,admin,public",
+        readonly=True,
+        timeout=3.0,
+    )
 
 
 def _normalize_tier(raw: Optional[str]) -> str:
@@ -329,7 +328,7 @@ def record_ai_token_usage(
             completion_tokens=c_tok,
             total_tokens=total,
             reference_id=reference_id,
-            created_at=datetime.utcnow(),
+            created_at=datetime.now(timezone.utc).replace(tzinfo=None),
         )
         db.add(entry)
         db.commit()

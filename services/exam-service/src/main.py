@@ -4,8 +4,9 @@ import json
 import sqlite3
 import uuid
 import random
+import httpx
 from typing import List, Dict, Any, Optional
-from datetime import datetime
+from datetime import datetime, timezone
 from fastapi import FastAPI, Response, HTTPException, Depends, Query, Request, Header, status
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
@@ -59,9 +60,18 @@ app = FastAPI(
     description="Microservice quản lý Ngân hàng câu hỏi, Kiểm toán Khảo thí (Audit Trail), Tỷ lệ Bloom, Đảo đa mã đề (Fisher-Yates) và Xuất bản Khảo thí (Word, PDF, QTI)"
 )
 
+_CORS_ORIGINS = [
+    o.strip()
+    for o in os.getenv(
+        "CORS_ORIGINS",
+        "https://quizgenai.hoanhvu.id.vn,http://localhost:3000,http://127.0.0.1:3000",
+    ).split(",")
+    if o.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -118,7 +128,7 @@ def format_exam_response(e: ExamDB) -> dict:
         "selectedQuestionIds": q_ids,
         "questionCount": q_count,
         "format": e.format,
-        "createdAt": e.created_at.isoformat() if e.created_at else datetime.utcnow().isoformat()
+        "createdAt": e.created_at.isoformat() if e.created_at else datetime.now(timezone.utc).replace(tzinfo=None).isoformat()
     }
 
 
@@ -220,7 +230,7 @@ def record_question_audit_log(
     user_agent: Optional[str] = None
 ) -> QuestionAuditLogDB:
     """[SCRUM-58] Ghi nhận vết khảo thí và lịch sử chỉnh sửa câu hỏi của giảng viên"""
-    log_id = f"q-audit-{datetime.utcnow().strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:6]}"
+    log_id = f"q-audit-{datetime.now(timezone.utc).replace(tzinfo=None).strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:6]}"
     entry = QuestionAuditLogDB(
         id=log_id,
         question_id=question_id,
@@ -233,7 +243,7 @@ def record_question_audit_log(
         edit_reason=edit_reason,
         ip_address=ip_address,
         user_agent=user_agent,
-        performed_at=datetime.utcnow()
+        performed_at=datetime.now(timezone.utc).replace(tzinfo=None)
     )
     db.add(entry)
     return entry
@@ -413,7 +423,7 @@ def calculate_bloom_taxonomy_stats(
             "balanceLabel": balance_label
         },
         "pedagogicalRecommendation": rec,
-        "generatedAt": datetime.utcnow().strftime("%H:%M:%S %d/%m/%Y")
+        "generatedAt": datetime.now(timezone.utc).replace(tzinfo=None).strftime("%H:%M:%S %d/%m/%Y")
     }
 
 
@@ -477,9 +487,9 @@ def startup_db():
                     change_summary="Phê duyệt câu hỏi trắc nghiệm kiểm định đạt chuẩn",
                     field_changes={"status": {"old": "pending", "new": "approved"}},
                     edit_reason="Câu hỏi chuẩn xác theo quy luật Cung - Cầu trong giáo trình",
-                    ip_address="192.168.1.10",
+                    ip_address=None,
                     user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
-                    performed_at=datetime.utcnow()
+                    performed_at=datetime.now(timezone.utc).replace(tzinfo=None)
                 ),
                 QuestionAuditLogDB(
                     id="q-audit-002",
@@ -491,9 +501,9 @@ def startup_db():
                     change_summary="Chuẩn hóa câu hỏi: Thêm điều kiện ceteris paribus (các yếu tố khác không đổi)",
                     field_changes={"question_text": {"old": "Theo quy luật cầu, điều gì xảy ra?", "new": "Theo quy luật cầu, trong điều kiện các yếu tố khác không đổi, phát biểu nào sau đây là chính xác?"}},
                     edit_reason="Đảm bảo tính chặt chẽ về mặt khoa học kinh tế học",
-                    ip_address="192.168.1.10",
+                    ip_address=None,
                     user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
-                    performed_at=datetime.utcnow()
+                    performed_at=datetime.now(timezone.utc).replace(tzinfo=None)
                 ),
                 QuestionAuditLogDB(
                     id="q-audit-003",
@@ -505,9 +515,9 @@ def startup_db():
                     change_summary="Nâng mức độ Bloom lên Thông hiểu và hiệu chỉnh đáp án đúng C",
                     field_changes={"bloom_level": {"old": "Nhận biết", "new": "Thông hiểu"}, "correct_answer_id": {"old": "opt-a", "new": "opt-c"}},
                     edit_reason="Yêu cầu suy luận về tác động chéo của hàng hóa thay thế",
-                    ip_address="192.168.1.25",
+                    ip_address=None,
                     user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
-                    performed_at=datetime.utcnow()
+                    performed_at=datetime.now(timezone.utc).replace(tzinfo=None)
                 )
             ]
             db.add_all(audits)
@@ -781,7 +791,7 @@ def update_question(
         user_agent=user_agent
     )
 
-    q.updated_at = datetime.utcnow()
+    q.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
     db.commit()
     db.refresh(q)
     return format_question_response(q)
@@ -802,7 +812,7 @@ def update_status(
 
     old_status = q.status
     q.status = payload.status
-    q.updated_at = datetime.utcnow()
+    q.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
 
     # Xác định action
     if payload.status == "approved":
@@ -838,7 +848,7 @@ def update_status(
     if payload.status == "approved":
         try:
             act = SystemActivityDB(
-                id=f"act-{datetime.utcnow().strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:4]}",
+                id=f"act-{datetime.now(timezone.utc).replace(tzinfo=None).strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:4]}",
                 user_id=lecturer,
                 action_type="approve_question",
                 title="Phê duyệt câu hỏi kiểm định",
@@ -903,7 +913,7 @@ def review_question(
         user_agent=user_agent
     )
 
-    q.updated_at = datetime.utcnow()
+    q.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
     db.commit()
     db.refresh(q)
     return {
@@ -943,7 +953,7 @@ def batch_approve(
 
     updated_count = db.query(QuestionDB).filter(
         QuestionDB.id.in_(target_ids)
-    ).update({"status": "approved", "updated_at": datetime.utcnow()}, synchronize_session=False)
+    ).update({"status": "approved", "updated_at": datetime.now(timezone.utc).replace(tzinfo=None)}, synchronize_session=False)
 
     db.commit()
     return {"message": f"Đã phê duyệt thành công {updated_count} câu hỏi.", "approvedIds": target_ids}
@@ -1122,12 +1132,16 @@ def export_exam_bundle(req: ExportBundleRequest, db: Session = Depends(get_db)):
     )
 def _is_qti_export_enabled() -> bool:
     try:
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+        if repo_root not in sys.path:
+            sys.path.insert(0, repo_root)
+        from shared.db_compat import open_db_connection
         admin_db = os.path.abspath(
             os.path.join(os.path.dirname(__file__), "..", "..", "admin-service", "data", "admin.db")
         )
-        if not os.path.exists(admin_db):
+        conn = open_db_connection(admin_db, search_path="admin,public", readonly=True, timeout=2.0)
+        if not conn:
             return True
-        conn = sqlite3.connect(f"file:{admin_db}?mode=ro", uri=True, timeout=2.0)
         try:
             row = conn.execute(
                 "SELECT value FROM admin_configs WHERE key = ?",
@@ -1158,6 +1172,8 @@ def export_qti(req: ExportQtiRequest, db: Session = Depends(get_db)):
     if not questions:
         raise HTTPException(status_code=400, detail="Danh sách câu hỏi không được rỗng.")
 
+    exam_standard = (req.config or {}).get("examStandard") or (req.config or {}).get("exam_standard")
+    part_numbering_mode = (req.config or {}).get("partNumberingMode") or (req.config or {}).get("part_numbering_mode") or "restart"
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     qti_format = (req.format or "zip").lower()
 
@@ -1206,7 +1222,7 @@ def unified_export(
             detail=f"{req.subjectName or 'Đề thi'} - {len(questions)} câu - {req.examCodeCount or 1} mã đề",
             icon_name="Download",
             badge_color="text-emerald-400 bg-emerald-500/10 border-emerald-500/20",
-            created_at=datetime.utcnow()
+            created_at=datetime.now(timezone.utc).replace(tzinfo=None)
         ))
         db.commit()
     except Exception:
@@ -1222,6 +1238,9 @@ def unified_export(
     include_explanation = req.get_include_explanation()
     include_omr = req.get_include_omr_sheet()
 
+    exam_standard = (req.config or {}).get("examStandard") or (req.config or {}).get("exam_standard")
+    part_numbering_mode = (req.config or {}).get("partNumberingMode") or (req.config or {}).get("part_numbering_mode") or "restart"
+    exam_language = (req.config or {}).get("examLanguage") or (req.config or {}).get("exam_language")
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 
     if export_fmt in ("zip", "bundle"):
@@ -1258,7 +1277,10 @@ def unified_export(
             duration_minutes=duration_minutes,
             include_answer_key=include_answer_key,
             include_explanation=include_explanation,
-            include_omr_sheet=include_omr
+            include_omr_sheet=include_omr,
+            exam_standard=exam_standard,
+            part_numbering_mode=part_numbering_mode,
+            exam_language=exam_language,
         )
         filename = f"De_Thi_{exam_code}_{timestamp}.pdf"
         return Response(
@@ -1296,7 +1318,10 @@ def unified_export(
             duration_minutes=duration_minutes,
             include_answer_key=include_answer_key,
             include_explanation=include_explanation,
-            include_omr_sheet=include_omr
+            include_omr_sheet=include_omr,
+            exam_standard=exam_standard,
+            part_numbering_mode=part_numbering_mode,
+            exam_language=exam_language,
         )
         filename = f"De_Thi_{exam_code}_{timestamp}.docx"
         return Response(
@@ -1356,7 +1381,7 @@ def save_exam_record(
             selected_question_ids=q_ids,
             questions_snapshot=payload.questions,
             format=export_fmt,
-            created_at=datetime.utcnow()
+            created_at=datetime.now(timezone.utc).replace(tzinfo=None)
         )
         db.add(new_exam)
 
@@ -1388,19 +1413,19 @@ def save_exam_record(
                 question_sequence=q_seq,
                 options_permutation=[{q.get("id"): [opt.get("id") for opt in q.get("options", [])]} for q in var_questions] if var_questions else [],
                 answer_keys=ans_keys,
-                created_at=datetime.utcnow()
+                created_at=datetime.now(timezone.utc).replace(tzinfo=None)
             )
             db.add(db_variant)
 
     # 3. Ghi log kiểm toán exam_audit_logs
     try:
         exam_audit = ExamAuditLogDB(
-            id=f"exam-audit-{datetime.utcnow().strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:4]}",
+            id=f"exam-audit-{datetime.now(timezone.utc).replace(tzinfo=None).strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:4]}",
             exam_id=eid,
             user_id=user_id,
             action="create",
             details={"title": payload.title, "exam_codes": payload.get_exam_codes(), "question_count": len(payload.get_question_ids())},
-            performed_at=datetime.utcnow()
+            performed_at=datetime.now(timezone.utc).replace(tzinfo=None)
         )
         db.add(exam_audit)
     except Exception:
@@ -1417,7 +1442,7 @@ def save_exam_record(
             detail=f"{subject} - {len(q_ids)} câu hỏi - {len(codes)} mã đề ({export_fmt.upper()})",
             icon_name="CheckCircle2",
             badge_color="text-emerald-400 bg-emerald-500/10 border-emerald-500/20",
-            created_at=datetime.utcnow()
+            created_at=datetime.now(timezone.utc).replace(tzinfo=None)
         ))
     except Exception:
         pass
@@ -1574,7 +1599,7 @@ def upsert_workspace_sync(
     if not target_uid:
         raise HTTPException(status_code=400, detail="Thiếu mã người dùng để đồng bộ.")
 
-    now_ms = int(datetime.utcnow().timestamp() * 1000)
+    now_ms = int(datetime.now(timezone.utc).replace(tzinfo=None).timestamp() * 1000)
     incoming_ms = int(payload.clientUpdatedAt or now_ms)
     row = db.query(UserWorkspaceSyncDB).filter(UserWorkspaceSyncDB.user_id == target_uid).first()
     if row:
@@ -1583,14 +1608,14 @@ def upsert_workspace_sync(
         if payload.examMeta is not None:
             row.exam_meta_json = payload.examMeta
         row.updated_at_ms = max(incoming_ms, int(row.updated_at_ms or 0) + 1) if payload.clientUpdatedAt is None else incoming_ms
-        row.updated_at = datetime.utcnow()
+        row.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
     else:
         row = UserWorkspaceSyncDB(
             user_id=target_uid,
             questions_json=payload.questions if payload.questions is not None else [],
             exam_meta_json=payload.examMeta,
             updated_at_ms=incoming_ms,
-            updated_at=datetime.utcnow(),
+            updated_at=datetime.now(timezone.utc).replace(tzinfo=None),
         )
         db.add(row)
     db.commit()
@@ -1658,6 +1683,8 @@ def download_saved_exam(
     if not questions:
         raise HTTPException(status_code=400, detail="Không tìm thấy câu hỏi thuộc gói đề thi này.")
 
+    exam_standard = (req.config or {}).get("examStandard") or (req.config or {}).get("exam_standard")
+    part_numbering_mode = (req.config or {}).get("partNumberingMode") or (req.config or {}).get("part_numbering_mode") or "restart"
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     export_fmt = format.lower()
     exam_code = (exam.exam_codes[0] if exam.exam_codes else "101")
@@ -1735,12 +1762,12 @@ def delete_saved_exam(
 
     try:
         exam_audit = ExamAuditLogDB(
-            id=f"exam-audit-{datetime.utcnow().strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:4]}",
+            id=f"exam-audit-{datetime.now(timezone.utc).replace(tzinfo=None).strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:4]}",
             exam_id=exam_id,
             user_id=current_user["user_id"],
             action="delete",
             details={"title": exam.title, "subject": exam.subject},
-            performed_at=datetime.utcnow()
+            performed_at=datetime.now(timezone.utc).replace(tzinfo=None)
         )
         db.add(exam_audit)
     except Exception:
@@ -1812,6 +1839,30 @@ def get_dashboard_analytics(db: Session = Depends(get_db)):
         except Exception:
             pass
 
+        used_rag_tokens, max_rag_tokens, total_chunks_count = 0, 200000, 0
+        try:
+            import sys as _sys
+            _repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+            if _repo_root not in _sys.path:
+                _sys.path.insert(0, _repo_root)
+            from shared.db_compat import is_postgres_active, open_db_connection
+            if is_postgres_active(DATABASE_URL):
+                c_rag = open_db_connection(search_path="rag,documents,public", database_url=DATABASE_URL, readonly=True, timeout=2.0)
+                if c_rag:
+                    try:
+                        r_q = c_rag.execute("SELECT COALESCE(SUM(used_tokens), 0), COALESCE(SUM(max_tokens), 0) FROM rag.usage_quotas").fetchone()
+                        if r_q:
+                            used_rag_tokens = int(r_q[0] or 0)
+                            if int(r_q[1] or 0) > 0:
+                                max_rag_tokens = int(r_q[1])
+                        r_c = c_rag.execute("SELECT COUNT(*) FROM documents.document_chunks").fetchone()
+                        if r_c:
+                            total_chunks_count = int(r_c[0] or 0)
+                    finally:
+                        c_rag.close()
+        except Exception:
+            pass
+
         return {
             "totalTextbooks": total_textbooks,
             "totalApprovedQuestions": approved_count,
@@ -1826,9 +1877,9 @@ def get_dashboard_analytics(db: Session = Depends(get_db)):
             "bloomSummary": bloom_stats["summary"],
             "pedagogicalRecommendation": bloom_stats["pedagogicalRecommendation"],
             "ragQuota": {
-                "usedTokens": 420000,
-                "maxTokens": 1000000,
-                "totalChunks": 12450
+                "usedTokens": used_rag_tokens,
+                "maxTokens": max_rag_tokens,
+                "totalChunks": total_chunks_count
             },
             "recentActivities": recent_acts
         }

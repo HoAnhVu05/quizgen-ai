@@ -180,12 +180,10 @@ export const MathRenderer: React.FC<MathRendererProps> = ({
     );
   });
 
-  const Wrapper = inline ? 'span' : 'span';
-
   return (
-    <Wrapper className={`math-renderer select-text ${inline ? 'inline' : 'inline-block'} ${className}`}>
+    <span className={`math-renderer select-text ${inline ? 'inline' : 'inline-block'} ${className}`}>
       {renderedContent}
-    </Wrapper>
+    </span>
   );
 };
 

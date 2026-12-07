@@ -12,6 +12,7 @@ import {
   EyeOff,
 } from 'lucide-react';
 import type { QGroup, FriendRequest, QGroupInvitation } from '../../types';
+import { getCanonicalHuddleRoomId } from '../../utils/huddleRoomId';
 import { ConversationItem } from './ConversationItem';
 import { InvitationsPanel } from './InvitationsPanel';
 import { deduplicateDMsAndChannels, resolveChatDisplayInfo } from './chatUtils';
@@ -121,17 +122,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
   );
 
   const renderConversationItem = (group: QGroup) => {
-    const getNormalizedRoomId = (g: QGroup) => {
-      if (g.isDirect) {
-        const raw = [g.ownerEmail, g.directPartnerEmail, ...(g.members || [])]
-          .filter(Boolean)
-          .map((e) => String(e).trim().toLowerCase());
-        const u = Array.from(new Set(raw)).sort();
-        if (u.length >= 2) return `dm_${u.join('_')}`.replace(/[^a-zA-Z0-9_]/g, '_').toLowerCase();
-      }
-      return (g.id || g.code || '').replace(/[^a-zA-Z0-9_]/g, '_').toLowerCase();
-    };
-    const roomKey = getNormalizedRoomId(group);
+    const roomKey = getCanonicalHuddleRoomId(group);
     const hasActiveHuddle = Boolean(
       activeHuddleRoomIds?.has(roomKey) || (group.id && activeHuddleRoomIds?.has(group.id.toLowerCase()))
     );

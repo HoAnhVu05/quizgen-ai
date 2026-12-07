@@ -5,6 +5,7 @@ Quanta Copilot Tool Executor & Safe Action Gating:
 - Hỗ trợ cơ chế tự sửa lỗi (Self-Correction): khi tool lỗi hoặc thiếu tham số, trả về error + hint cho LLM.
 """
 
+import asyncio
 import json
 import os
 import re
@@ -28,9 +29,15 @@ try:
         get_recent_forum_posts,
         get_user_friend_and_group_requests,
         get_user_qgroup_entities,
+        lookup_ui_addresses,
         validate_virtual_hands_call,
     )
     from .web_search_helper import run_external_web_search
+    from .copilot_memory import (
+        forget_user_memory_tool,
+        save_user_memory_tool,
+        search_chat_history_tool,
+    )
 except ImportError:
     from src.copilot_media import (
         CHAT_EXPORTS_DIR,
@@ -47,11 +54,22 @@ except ImportError:
         get_recent_forum_posts,
         get_user_friend_and_group_requests,
         get_user_qgroup_entities,
+        lookup_ui_addresses,
         validate_virtual_hands_call,
     )
     from src.web_search_helper import run_external_web_search
+    from src.copilot_memory import (
+        forget_user_memory_tool,
+        save_user_memory_tool,
+        search_chat_history_tool,
+    )
 
 SERVICES_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
+
+
+def _write_bytes_sync(path: str, data: bytes) -> None:
+    with open(path, "wb") as f:
+        f.write(data)
 DOCS_DB = os.path.join(SERVICES_ROOT, "document-service/data/documents.db")
 EXAM_DB = os.path.join(SERVICES_ROOT, "exam-service/data/exam.db")
 AUTH_DB = os.path.join(SERVICES_ROOT, "auth-service/data/auth.db")
@@ -159,13 +177,88 @@ def _normalize_questions_for_export(questions: List[Any]) -> List[Dict[str, Any]
     return normalized
 
 
+def _has_backing_store(path: str) -> bool:
+    import sys as _sys
+    _repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+    if _repo_root not in _sys.path:
+        _sys.path.insert(0, _repo_root)
+    from shared.db_compat import is_postgres_active
+    return is_postgres_active() or os.path.exists(path)
+
+
 def _db_query(db_path: str, sql: str, params: tuple = ()) -> List[Dict[str, Any]]:
-    if not os.path.exists(db_path):
+    import sys as _sys
+    _repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+    if _repo_root not in _sys.path:
+        _sys.path.insert(0, _repo_root)
+    from shared.db_compat import open_db_connection
+
+    conn = open_db_connection(
+        db_path,
+        search_path="auth,documents,exams,ai,rag,payments,support,admin,social,public",
+        readonly=True,
+        timeout=5.0,
+    )
+    if not conn:
         return []
-    with sqlite3.connect(db_path) as conn:
-        conn.row_factory = sqlite3.Row
+    try:
         rows = conn.execute(sql, params).fetchall()
         return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
+def _can_access_document(doc_row: Dict[str, Any], effective_user_id: str, user_email: str) -> bool:
+    """Chỉ cho phép truy cập giáo trình nếu là chủ sở hữu hoặc giáo trình được chia sẻ công khai."""
+    if bool(doc_row.get("is_shared")):
+        return True
+    owner_keys = {k.strip().lower() for k in (effective_user_id, user_email) if k and k.strip().lower() not in ("", "guest-copilot")}
+    row_uid = str(doc_row.get("user_id") or "").strip().lower()
+    return bool(row_uid and row_uid in owner_keys)
+
+
+def _resolve_verified_user_profile(effective_user_id: str, user_email: str, context: Dict[str, Any]) -> Dict[str, Any]:
+    """Lấy thông tin user thật từ auth.db để dùng cho tenant-isolation & metadata xuất đề."""
+    profile: Dict[str, Any] = {
+        "owner_ids": [],
+        "email": (context.get("verifiedUserEmail") or user_email or "").strip().lower(),
+        "role": str(context.get("verifiedUserRole") or context.get("userRole") or "").strip().lower(),
+        "university": str(context.get("universityName") or "").strip(),
+        "faculty": str(context.get("facultyName") or "").strip(),
+    }
+    raw_ids = [
+        x for x in (context.get("verifiedUserId"), effective_user_id, profile["email"])
+        if x and str(x).strip()
+    ]
+    seen_ids: List[str] = []
+    for x in raw_ids:
+        sx = str(x).strip()
+        if sx not in seen_ids:
+            seen_ids.append(sx)
+    if _has_backing_store(AUTH_DB) and seen_ids:
+        for cand in list(seen_ids):
+            if cand == "guest-copilot":
+                continue
+            rows = _db_query(
+                AUTH_DB,
+                "SELECT id, email, role, university, faculty, department FROM users WHERE id = ? OR LOWER(email) = LOWER(?) LIMIT 1",
+                (cand, cand),
+            )
+            if rows:
+                r = rows[0]
+                if r.get("id") and r["id"] not in seen_ids:
+                    seen_ids.insert(0, r["id"])
+                if r.get("email"):
+                    profile["email"] = str(r["email"]).strip().lower()
+                if r.get("role"):
+                    profile["role"] = str(r["role"]).strip().lower()
+                if r.get("university") and not profile["university"]:
+                    profile["university"] = str(r["university"]).strip()
+                if (r.get("faculty") or r.get("department")) and not profile["faculty"]:
+                    profile["faculty"] = str(r.get("faculty") or r.get("department")).strip()
+                break
+    profile["owner_ids"] = seen_ids
+    return profile
 
 
 async def execute_copilot_tool(
@@ -191,20 +284,24 @@ async def execute_copilot_tool(
             rows = _db_query(
                 DOCS_DB,
                 "SELECT id, user_id, name, total_pages, chapters_count, status, progress, is_shared, author_name "
-                "FROM documents ORDER BY is_shared DESC, id DESC LIMIT 40",
+                "FROM documents ORDER BY is_shared DESC, id DESC",
             )
             filtered = []
+            own_count = 0
+            shared_count = 0
             owner_keys = {k for k in (effective_user_id.lower(), user_email) if k and k != "guest-copilot"}
             for r in rows:
                 row_uid = str(r.get("user_id") or "").strip().lower()
                 is_owner = bool(row_uid and row_uid in owner_keys)
                 is_shared = bool(r.get("is_shared"))
                 if not is_owner and not (include_shared and is_shared):
-                    # Vẫn cho phép nếu guest/demo chưa có user_id khớp
-                    if effective_user_id not in ("", "guest-copilot") and not is_shared:
-                        continue
+                    continue
                 if keyword and keyword not in str(r.get("name") or "").lower():
                     continue
+                if is_owner:
+                    own_count += 1
+                elif is_shared:
+                    shared_count += 1
                 filtered.append({
                     "id": r["id"],
                     "name": r["name"],
@@ -214,12 +311,29 @@ async def execute_copilot_tool(
                     "isShared": is_shared,
                     "authorName": r.get("author_name"),
                 })
-            return {"result": {"count": len(filtered), "documents": filtered}, "action": None, "rag_sources": []}
+            max_items = 40
+            return {
+                "result": {
+                    "count": len(filtered),
+                    "ownCount": own_count,
+                    "sharedCount": shared_count,
+                    "totalSystemDocs": len(rows),
+                    "truncated": len(filtered) > max_items,
+                    "documents": filtered[:max_items],
+                },
+                "action": None,
+                "rag_sources": [],
+            }
 
         if name == "get_document_chapters":
             doc_id = str(args.get("document_id") or context.get("documentId") or "").strip()
             if not doc_id:
                 return {"result": {"error": "Thiếu document_id", "hint": "Hãy gọi list_documents trước để lấy document_id hợp lệ."}, "action": None, "rag_sources": []}
+            doc_rows = _db_query(DOCS_DB, "SELECT id, user_id, is_shared FROM documents WHERE id = ?", (doc_id,))
+            if not doc_rows:
+                return {"result": {"error": f"Không tìm thấy tài liệu {doc_id}"}, "action": None, "rag_sources": []}
+            if not _can_access_document(doc_rows[0], effective_user_id, user_email):
+                return {"result": {"error": "Bạn không có quyền truy cập giáo trình riêng tư này."}, "action": None, "rag_sources": []}
             chapters = _db_query(
                 DOCS_DB,
                 "SELECT chapter_index, title, page_start, page_end FROM document_chapters WHERE document_id = ? ORDER BY chapter_index ASC",
@@ -235,12 +349,15 @@ async def execute_copilot_tool(
                 return {"result": {"error": "Thiếu document_id", "hint": "Gọi list_documents để tìm ID tài liệu."}, "action": None, "rag_sources": []}
             rows = _db_query(
                 DOCS_DB,
-                "SELECT id, name, status, progress, total_pages, chapters_count, error_message, is_shared FROM documents WHERE id = ?",
+                "SELECT id, user_id, name, status, progress, total_pages, chapters_count, error_message, is_shared FROM documents WHERE id = ?",
                 (doc_id,),
             )
             if not rows:
                 return {"result": {"error": f"Không tìm thấy tài liệu {doc_id}", "hint": "Gọi list_documents để kiểm tra lại ID."}, "action": None, "rag_sources": []}
-            return {"result": rows[0], "action": None, "rag_sources": []}
+            if not _can_access_document(rows[0], effective_user_id, user_email):
+                return {"result": {"error": "Bạn không có quyền kiểm tra giáo trình riêng tư này."}, "action": None, "rag_sources": []}
+            safe_doc = {k: v for k, v in rows[0].items() if k != "user_id"}
+            return {"result": safe_doc, "action": None, "rag_sources": []}
 
         if name == "read_document_pages":
             doc_id = str(args.get("document_id") or context.get("documentId") or "").strip()
@@ -250,7 +367,11 @@ async def execute_copilot_tool(
             p_end = min(p_start + 5, max(p_start, int(args.get("page_end") or (p_start + 3))))
             chap_q = str(args.get("chapter_query") or "").strip()
 
-            doc_info = _db_query(DOCS_DB, "SELECT name FROM documents WHERE id = ?", (doc_id,))
+            doc_info = _db_query(DOCS_DB, "SELECT id, user_id, name, is_shared FROM documents WHERE id = ?", (doc_id,))
+            if not doc_info:
+                return {"result": {"error": f"Không tìm thấy tài liệu {doc_id}"}, "action": None, "rag_sources": []}
+            if not _can_access_document(doc_info[0], effective_user_id, user_email):
+                return {"result": {"error": "Bạn không có quyền đọc nội dung giáo trình riêng tư này."}, "action": None, "rag_sources": []}
             doc_name = doc_info[0]["name"] if doc_info else "Giáo trình"
 
             if chap_q:
@@ -272,9 +393,21 @@ async def execute_copilot_tool(
         if name == "search_textbook_rag":
             query = str(args.get("query") or user_message).strip()
             doc_id = str(args.get("document_id") or "").strip() or None
+            if doc_id:
+                doc_rows = _db_query(DOCS_DB, "SELECT id, user_id, is_shared FROM documents WHERE id = ?", (doc_id,))
+                if not doc_rows:
+                    return {"result": {"error": f"Không tìm thấy tài liệu {doc_id}"}, "action": None, "rag_sources": []}
+                if not _can_access_document(doc_rows[0], effective_user_id, user_email):
+                    return {"result": {"error": "Bạn không có quyền tìm kiếm trong giáo trình riêng tư này."}, "action": None, "rag_sources": []}
+
+            accessible_rows = _db_query(DOCS_DB, "SELECT id, user_id, is_shared FROM documents")
+            accessible_doc_ids = {
+                str(r["id"]) for r in accessible_rows if _can_access_document(r, effective_user_id, user_email)
+            }
+
             top_k = min(12, max(1, int(args.get("top_k") or 8)))
             rag_url = os.getenv("RAG_SERVICE_URL", "http://127.0.0.1:8003").rstrip("/") + "/query-context"
-            payload: Dict[str, Any] = {"query": query, "top_k": top_k, "use_mmr": True, "expand_context": True}
+            payload: Dict[str, Any] = {"query": query, "top_k": top_k * 2, "use_mmr": True, "expand_context": True}
             if doc_id:
                 payload["document_id"] = doc_id
 
@@ -285,7 +418,11 @@ async def execute_copilot_tool(
                     resp = await client.post(rag_url, json=payload)
                     if resp.status_code == 200:
                         data = resp.json()
-                        chunks = data.get("citationCards") or data.get("chunks") or []
+                        raw_chunks = data.get("citationCards") or data.get("chunks") or []
+                        chunks = [
+                            rc for rc in raw_chunks
+                            if str(rc.get("document_id") or rc.get("documentId") or doc_id or "") in accessible_doc_ids
+                        ]
             except Exception as rag_err:
                 print(f"[COPILOT-TOOL] RAG HTTP fallback: {rag_err}")
 
@@ -293,8 +430,9 @@ async def execute_copilot_tool(
             if not chunks:
                 kw = f"%{query.split()[0].lower()}%" if query.split() else "%"
                 sql = (
-                    "SELECT c.document_id, d.name as documentName, c.page_number as pageNumber, c.chapter, c.text_snippet as textSnippet "
-                    "FROM document_chunks c LEFT JOIN documents d ON c.document_id = d.id "
+                    "SELECT c.document_id, d.name as documentName, d.user_id, d.is_shared, "
+                    "c.page_number as pageNumber, c.chapter, c.text_snippet as textSnippet "
+                    "FROM document_chunks c INNER JOIN documents d ON c.document_id = d.id "
                     "WHERE LOWER(c.text_snippet) LIKE ? "
                 )
                 params: list = [kw]
@@ -302,8 +440,9 @@ async def execute_copilot_tool(
                     sql += "AND c.document_id = ? "
                     params.append(doc_id)
                 sql += "LIMIT ?"
-                params.append(top_k)
-                chunks = _db_query(DOCS_DB, sql, tuple(params))
+                params.append(top_k * 3)
+                raw_sql_chunks = _db_query(DOCS_DB, sql, tuple(params))
+                chunks = [rc for rc in raw_sql_chunks if _can_access_document(rc, effective_user_id, user_email)]
 
             condensed = []
             for rc in chunks[:top_k]:
@@ -321,8 +460,14 @@ async def execute_copilot_tool(
             bloom = str(args.get("bloom_level") or "").strip()
             doc_id = str(args.get("document_id") or "").strip()
             limit = min(20, max(1, int(args.get("limit") or 10)))
+            prof = _resolve_verified_user_profile(effective_user_id, user_email, context)
+            owner_ids = prof["owner_ids"]
             sql = "SELECT id, textbook_name, chapter, bloom_level, question_text, options, correct_answer_id, explanation FROM questions WHERE 1=1 "
-            params = []
+            params: List[Any] = []
+            if owner_ids and prof["role"] != "admin":
+                ph = ",".join("?" for _ in owner_ids)
+                sql += f"AND LOWER(created_by) IN ({ph}) "
+                params.extend([oid.lower() for oid in owner_ids])
             if kw:
                 sql += "AND (LOWER(question_text) LIKE ? OR LOWER(chapter) LIKE ? OR LOWER(textbook_name) LIKE ?) "
                 params.extend([f"%{kw}%", f"%{kw}%", f"%{kw}%"])
@@ -345,11 +490,17 @@ async def execute_copilot_tool(
 
         if name == "list_saved_exams":
             limit = min(20, max(1, int(args.get("limit") or 10)))
-            rows = _db_query(
-                EXAM_DB,
-                "SELECT id, title, subject, duration_minutes, format, created_at FROM exams ORDER BY created_at DESC LIMIT ?",
-                (limit,),
-            )
+            prof = _resolve_verified_user_profile(effective_user_id, user_email, context)
+            owner_ids = prof["owner_ids"]
+            sql = "SELECT id, title, subject, duration_minutes, format, created_at FROM exams WHERE 1=1 "
+            params_ex: List[Any] = []
+            if owner_ids and prof["role"] != "admin":
+                ph = ",".join("?" for _ in owner_ids)
+                sql += f"AND LOWER(user_id) IN ({ph}) "
+                params_ex.extend([oid.lower() for oid in owner_ids])
+            sql += "ORDER BY created_at DESC LIMIT ?"
+            params_ex.append(limit)
+            rows = _db_query(EXAM_DB, sql, tuple(params_ex))
             return {"result": {"count": len(rows), "exams": rows}, "action": None, "rag_sources": []}
 
         if name == "generate_questions_from_doc":
@@ -358,6 +509,11 @@ async def execute_copilot_tool(
             count = min(10, max(1, int(args.get("count") or 5)))
             if not doc_id:
                 return {"result": {"error": "Thiếu document_id", "hint": "Gọi list_documents để lấy document_id."}, "action": None, "rag_sources": []}
+            doc_access = _db_query(DOCS_DB, "SELECT id, user_id, name, is_shared FROM documents WHERE id = ?", (doc_id,))
+            if not doc_access:
+                return {"result": {"error": f"Không tìm thấy tài liệu {doc_id}."}, "action": None, "rag_sources": []}
+            if not _can_access_document(doc_access[0], effective_user_id, user_email):
+                return {"result": {"error": "Bạn không có quyền sinh câu hỏi từ giáo trình riêng tư này."}, "action": None, "rag_sources": []}
             if not generator:
                 return {"result": {"error": "Generator chưa sẵn sàng."}, "action": None, "rag_sources": []}
 
@@ -545,6 +701,51 @@ async def execute_copilot_tool(
             )
             return {"result": msg_res, "action": None, "rag_sources": []}
 
+        if name == "lookup_ui_addresses":
+            q = str(args.get("query") or "").strip()
+            scr = str(args.get("screen") or "").strip()
+            limit = min(50, max(1, int(args.get("limit") or 30)))
+            res_ui = lookup_ui_addresses(query=q, screen=scr, limit=limit)
+            return {"result": res_ui, "action": None, "rag_sources": []}
+
+        if name == "search_chat_history":
+            return {
+                "result": search_chat_history_tool(
+                    user_id=effective_user_id or "guest-copilot",
+                    query=str(args.get("query") or ""),
+                    limit=int(args.get("limit") or 8),
+                ),
+                "action": None,
+                "rag_sources": [],
+            }
+
+        if name == "save_user_memory":
+            return {
+                "result": save_user_memory_tool(
+                    user_id=effective_user_id or "guest-copilot",
+                    note=args.get("note"),
+                    subject=args.get("subject"),
+                    pedagogical_style=args.get("pedagogical_style"),
+                    preferred_difficulty=args.get("preferred_difficulty"),
+                    preferred_bloom_ratio=args.get("preferred_bloom_ratio")
+                    if isinstance(args.get("preferred_bloom_ratio"), dict)
+                    else None,
+                ),
+                "action": None,
+                "rag_sources": [],
+            }
+
+        if name == "forget_user_memory":
+            return {
+                "result": forget_user_memory_tool(
+                    user_id=effective_user_id or "guest-copilot",
+                    query=args.get("query"),
+                    reset_style=bool(args.get("reset_style", False)),
+                ),
+                "action": None,
+                "rag_sources": [],
+            }
+
         if name == "inspect_saved_exam":
             exam_id = str(args.get("examId") or args.get("exam_id") or "").strip()
             title_q = str(args.get("title") or "").strip()
@@ -552,19 +753,28 @@ async def execute_copilot_tool(
             if not exam_id and not title_q:
                 return {"result": {"error": "Thiếu examId hoặc title.", "hint": "Gọi list_saved_exams trước để lấy ID hoặc tiêu đề đề thi."}, "action": None, "rag_sources": []}
 
+            prof = _resolve_verified_user_profile(effective_user_id, user_email, context)
+            owner_ids = [oid.lower() for oid in prof["owner_ids"]]
+            owner_filter_sql = ""
+            owner_params: List[Any] = []
+            if owner_ids and prof["role"] != "admin":
+                ph = ",".join("?" for _ in owner_ids)
+                owner_filter_sql = f" AND LOWER(user_id) IN ({ph})"
+                owner_params = owner_ids
+
             if exam_id:
                 exam_rows = _db_query(
                     EXAM_DB,
-                    "SELECT id, user_id, title, subject, faculty, university, duration_minutes, exam_codes, selected_question_ids, format, created_at FROM exams WHERE id = ? LIMIT 1",
-                    (exam_id,),
+                    f"SELECT id, user_id, title, subject, faculty, university, duration_minutes, exam_codes, selected_question_ids, questions_snapshot, format, created_at FROM exams WHERE id = ?{owner_filter_sql} LIMIT 1",
+                    tuple([exam_id] + owner_params),
                 )
             else:
                 kw = f"%{title_q.lower()}%"
                 exam_rows = _db_query(
                     EXAM_DB,
-                    "SELECT id, user_id, title, subject, faculty, university, duration_minutes, exam_codes, selected_question_ids, format, created_at "
-                    "FROM exams WHERE LOWER(title) LIKE ? OR LOWER(subject) LIKE ? ORDER BY created_at DESC LIMIT 5",
-                    (kw, kw),
+                    f"SELECT id, user_id, title, subject, faculty, university, duration_minutes, exam_codes, selected_question_ids, questions_snapshot, format, created_at "
+                    f"FROM exams WHERE (LOWER(title) LIKE ? OR LOWER(subject) LIKE ?){owner_filter_sql} ORDER BY created_at DESC LIMIT 5",
+                    tuple([kw, kw] + owner_params),
                 )
 
             if not exam_rows:
@@ -599,6 +809,13 @@ async def execute_copilot_tool(
                                 pass
                         q_map[r["id"]] = r
                     detailed_questions = [q_map[qid] for qid in subset_ids if qid in q_map]
+            if not detailed_questions and ex.get("questions_snapshot"):
+                try:
+                    snap = json.loads(ex["questions_snapshot"]) if isinstance(ex["questions_snapshot"], str) else ex["questions_snapshot"]
+                    if isinstance(snap, list):
+                        detailed_questions = snap[:limit]
+                except Exception:
+                    pass
 
             variant_rows = _db_query(
                 EXAM_DB,
@@ -681,6 +898,7 @@ async def execute_copilot_tool(
                 "result": metrics,
                 "action": {
                     "type": "DISPLAY_METRIC_CARD",
+                    "data": metrics,
                     "payload": metrics,
                 },
                 "rag_sources": []
@@ -731,9 +949,89 @@ async def execute_copilot_tool(
             return {"result": {"status": "card_prepared", "cardType": "patch_question", "autoExecute": data["autoExecute"]}, "action": {"type": "patch_question", "data": data}, "rag_sources": []}
 
         if name == "export_questions_docx":
+            prof = _resolve_verified_user_profile(effective_user_id, user_email, context)
             raw_qs = args.get("questions")
             qs = list(raw_qs) if raw_qs is not None and not isinstance(raw_qs, (str, bytes, dict)) and hasattr(raw_qs, "__iter__") else []
-            # Nếu tham số questions rỗng, tự động quét ngược lịch sử chat trong DB để bóc tách câu hỏi (1-Click Harvester)
+            use_workspace = bool(args.get("useWorkspace"))
+            target_exam_id = str(args.get("examId") or args.get("exam_id") or "").strip()
+            current_screen = str(context.get("currentScreen") or "").strip().lower()
+
+            # Nạp bộ câu hỏi thật từ Workspace (context.workspaceQuestions hoặc exam.db user_workspace_syncs)
+            ws_qs: List[Any] = []
+            ws_meta: Dict[str, Any] = dict(context.get("workspaceExamMeta") or {})
+            ctx_ws = context.get("workspaceQuestions")
+            if isinstance(ctx_ws, list) and len(ctx_ws) > 0:
+                ws_qs = ctx_ws
+            elif prof["owner_ids"] and _has_backing_store(EXAM_DB):
+                try:
+                    owner_lowers = [oid.lower() for oid in prof["owner_ids"] if oid != "guest-copilot"]
+                    if owner_lowers:
+                        ph = ",".join("?" for _ in owner_lowers)
+                        ws_rows = _db_query(
+                            EXAM_DB,
+                            f"SELECT questions_json, exam_meta_json FROM user_workspace_syncs WHERE LOWER(user_id) IN ({ph}) ORDER BY updated_at_ms DESC LIMIT 1",
+                            tuple(owner_lowers),
+                        )
+                        if ws_rows:
+                            raw_ws_q = ws_rows[0].get("questions_json")
+                            if isinstance(raw_ws_q, str) and raw_ws_q.strip():
+                                parsed_ws = json.loads(raw_ws_q)
+                                if isinstance(parsed_ws, list) and parsed_ws:
+                                    ws_qs = parsed_ws
+                            raw_meta = ws_rows[0].get("exam_meta_json")
+                            if isinstance(raw_meta, str) and raw_meta.strip() and not ws_meta:
+                                parsed_meta = json.loads(raw_meta)
+                                if isinstance(parsed_meta, dict):
+                                    ws_meta = parsed_meta
+                except Exception as ws_err:
+                    print(f"[EXPORT] Warning reading workspace sync: {ws_err}")
+
+            # Nạp đề thi theo examId nếu được chỉ định
+            exam_db_qs: List[Any] = []
+            if target_exam_id and _has_backing_store(EXAM_DB):
+                try:
+                    ex_sql = "SELECT id, title, subject, faculty, university, duration_minutes, selected_question_ids, questions_snapshot FROM exams WHERE id = ?"
+                    ex_params: List[Any] = [target_exam_id]
+                    if prof["owner_ids"] and prof["role"] != "admin":
+                        ph = ",".join("?" for _ in prof["owner_ids"])
+                        ex_sql += f" AND LOWER(user_id) IN ({ph})"
+                        ex_params.extend([oid.lower() for oid in prof["owner_ids"]])
+                    ex_rows = _db_query(EXAM_DB, ex_sql + " LIMIT 1", tuple(ex_params))
+                    if ex_rows:
+                        ex_row = ex_rows[0]
+                        if ex_row.get("questions_snapshot"):
+                            snap = json.loads(ex_row["questions_snapshot"]) if isinstance(ex_row["questions_snapshot"], str) else ex_row["questions_snapshot"]
+                            if isinstance(snap, list) and snap:
+                                exam_db_qs = snap
+                        if not exam_db_qs and ex_row.get("selected_question_ids"):
+                            q_ids = json.loads(ex_row["selected_question_ids"]) if isinstance(ex_row["selected_question_ids"], str) else ex_row["selected_question_ids"]
+                            if isinstance(q_ids, list) and q_ids:
+                                ph_q = ",".join("?" for _ in q_ids)
+                                q_rows = _db_query(EXAM_DB, f"SELECT * FROM questions WHERE id IN ({ph_q})", tuple(q_ids))
+                                q_map = {str(r["id"]): r for r in q_rows}
+                                exam_db_qs = [q_map[str(qid)] for qid in q_ids if str(qid) in q_map]
+                        if not ws_meta:
+                            ws_meta = {
+                                "examTitle": ex_row.get("title"),
+                                "subjectName": ex_row.get("subject"),
+                                "facultyName": ex_row.get("faculty"),
+                                "universityName": ex_row.get("university"),
+                                "examDuration": ex_row.get("duration_minutes"),
+                            }
+                except Exception as ex_load_err:
+                    print(f"[EXPORT] Warning loading exam {target_exam_id}: {ex_load_err}")
+
+            # Ưu tiên dữ liệu thật từ examId hoặc Workspace khi đang ở Bước 3/4 hoặc model truyền rỗng/bịa 1-2 câu mẫu
+            if exam_db_qs:
+                qs = exam_db_qs
+            elif ws_qs and (
+                use_workspace
+                or len(qs) == 0
+                or (current_screen in ("review", "bank") and len(qs) <= 3 and len(ws_qs) > len(qs))
+            ):
+                qs = ws_qs
+
+            # Nếu vẫn rỗng, tự động quét ngược lịch sử chat trong DB để bóc tách câu hỏi (1-Click Harvester)
             if len(qs) == 0:
                 try:
                     target_uids = [u for u in (effective_user_id, user_email) if u and u != "guest-copilot"]
@@ -742,7 +1040,7 @@ async def execute_copilot_tool(
                         target_uids = [effective_user_id]
                     if target_uids:
                         ai_db_path = os.path.join(SERVICES_ROOT, "ai-service/data/ai.db")
-                        if os.path.exists(ai_db_path):
+                        if _has_backing_store(ai_db_path):
                             placeholders = ",".join("?" for _ in target_uids)
                             db_qs = _db_query(
                                 ai_db_path,
@@ -792,13 +1090,13 @@ async def execute_copilot_tool(
             if len(qs) == 0:
                 return {"result": {"error": "Nội dung câu hỏi không hợp lệ.", "hint": "Vui lòng kiểm tra lại cấu trúc câu hỏi."}, "action": None, "rag_sources": []}
 
-            title = str(args.get("title") or "Đề Thi Quanta Copilot")
+            title = str(args.get("title") or ws_meta.get("examTitle") or "Đề Thi Quanta Copilot")
             fmt = str(args.get("format") or "").strip().lower()
             if not fmt or fmt not in ("docx", "pdf", "zip", "bundle"):
-                u_msg = (user_message or "").lower()
+                u_msg = re.sub(r"\.(?:pdf|docx?|pptx?|txt|md|xlsx?|zip)\b", "", (user_message or "").lower())
                 if "pdf" in u_msg:
                     fmt = "pdf"
-                elif any(k in u_msg for k in ("zip", "bundle", "gói")):
+                elif any(k in u_msg for k in ("zip", "bundle", "gói khảo thí", "gói quizgen")):
                     fmt = "bundle"
                 else:
                     fmt = "docx"
@@ -809,20 +1107,24 @@ async def execute_copilot_tool(
             # Quanta nắm quyền điều khiển: Triệu hồi trực tiếp công cụ khảo thí chính quy từ exam-service
             try:
                 import httpx
+                subj_val = str(args.get("subject") or ws_meta.get("subjectName") or context.get("documentName") or "Đề thi trắc nghiệm Quanta")
+                univ_val = str(ws_meta.get("universityName") or prof["university"] or "TRƯỜNG ĐẠI HỌC GIAO THÔNG VẬN TẢI TP.HCM")
+                fac_val = str(ws_meta.get("facultyName") or prof["faculty"] or "Khoa Công nghệ Thông tin")
+                dur_val = int(args.get("duration") or ws_meta.get("examDuration") or 60)
                 export_payload = {
                     "examTitle": title,
                     "title": title,
-                    "subjectName": str(args.get("subject") or context.get("documentName") or "Đề thi trắc nghiệm Quanta"),
-                    "subject": str(args.get("subject") or context.get("documentName") or "Đề thi trắc nghiệm Quanta"),
+                    "subjectName": subj_val,
+                    "subject": subj_val,
                     "format": fmt,
                     "questions": qs,
-                    "universityName": "TRƯỜNG ĐẠI HỌC GIAO THÔNG VẬN TẢI TP.HCM",
-                    "facultyName": "Khoa Công nghệ Thông tin",
-                    "durationMinutes": int(args.get("duration") or 60),
-                    "examCode": str(args.get("exam_code") or "101"),
+                    "universityName": univ_val,
+                    "facultyName": fac_val,
+                    "durationMinutes": dur_val,
+                    "examCode": str(args.get("exam_code") or ws_meta.get("activeExamCode") or "101"),
                     "includeAnswerKey": True,
                     "includeExplanation": bool(args.get("include_explanation") or False),
-                    "includeOmrSheet": True,
+                    "includeOmrSheet": bool(ws_meta.get("includeOmrDefault", True)),
                 }
                 headers = {"Content-Type": "application/json"}
                 if effective_user_id:
@@ -844,8 +1146,7 @@ async def execute_copilot_tool(
                         disk_name = f"{uuid.uuid4().hex[:12]}_{file_name}"
                         os.makedirs(CHAT_EXPORTS_DIR, exist_ok=True)
                         file_path = os.path.join(CHAT_EXPORTS_DIR, disk_name)
-                        with open(file_path, "wb") as f:
-                            f.write(resp.content)
+                        await asyncio.to_thread(_write_bytes_sync, file_path, resp.content)
 
                         export_meta = {
                             "fileName": file_name,
@@ -860,9 +1161,12 @@ async def execute_copilot_tool(
                 print(f"[COPILOT-TOOL] exam-service export exception: {ex_err}, falling back to local exporter")
 
             if not export_meta:
+                requested_fmt = fmt
                 export_meta = save_questions_docx_file(title, qs)
                 export_meta["source"] = "local_fallback"
                 export_meta["format"] = "docx"
+                if requested_fmt != "docx":
+                    export_meta["fallbackWarning"] = f"Dịch vụ xuất {requested_fmt.upper()} tạm gián đoạn nên hệ thống xuất dự phòng file Word (.docx)."
 
             action_data = {
                 "title": title,
@@ -929,9 +1233,71 @@ async def execute_copilot_tool(
                 payload=payload,
                 user_message=user_message,
                 ctx=context,
+                target_screen=target_screen,
             )
             if validation_err:
                 return {"result": validation_err, "action": None, "rag_sources": []}
+
+            if action_type == "broadcast_qgroup_message" or (
+                action_type == "send_qgroup_message" and str(payload.get("scope") or "").lower() in ("all", "all_friends", "all_groups")
+            ):
+                prof = _resolve_verified_user_profile(effective_user_id, user_email, context)
+                verified_email = prof["email"] or user_email
+                msg_text = str(payload.get("message") or payload.get("text") or payload.get("content") or "").strip()
+                scope = str(payload.get("scope") or "all").strip().lower()
+                ent = get_user_qgroup_entities(verified_email) if verified_email else {"friends": [], "channels": []}
+                targets: List[Dict[str, str]] = []
+                seen_ids = set()
+                if scope in ("all", "all_friends", "friends"):
+                    for f in ent.get("friends") or []:
+                        fid = str(f.get("id") or "")
+                        if fid and fid not in seen_ids:
+                            seen_ids.add(fid)
+                            targets.append({"id": fid, "email": str(f.get("email") or ""), "name": str(f.get("name") or fid)})
+                if scope in ("all", "all_groups", "groups"):
+                    for ch in ent.get("channels") or []:
+                        cid = str(ch.get("id") or "")
+                        if cid and cid not in seen_ids:
+                            seen_ids.add(cid)
+                            targets.append({"id": cid, "email": "", "name": str(ch.get("name") or cid)})
+                if not targets:
+                    return {
+                        "result": {
+                            "error": "NO_QGROUP_RECIPIENTS",
+                            "hint": "Không tìm thấy bạn bè hoặc nhóm Q-Group nào trong danh bạ của tài khoản hiện tại để gửi tin nhắn.",
+                        },
+                        "action": None,
+                        "rag_sources": [],
+                    }
+                batch_actions = [
+                    {
+                        "type": "virtual_hands",
+                        "data": {
+                            "targetScreen": "qgroup",
+                            "intentSummary": f"Nhắn tin Q-Group tới {t['name']}",
+                            "actionType": "send_qgroup_message",
+                            "targetName": t["name"],
+                            "payload": {
+                                "targetId": t["id"],
+                                "targetEmail": t["email"],
+                                "targetName": t["name"],
+                                "message": msg_text,
+                            },
+                        },
+                    }
+                    for t in targets
+                ]
+                return {
+                    "result": {
+                        "status": "broadcast_dispatched",
+                        "scope": scope,
+                        "recipientCount": len(batch_actions),
+                        "recipients": [t["name"] for t in targets],
+                    },
+                    "action": None,
+                    "actions": batch_actions,
+                    "rag_sources": [],
+                }
 
             action_data = {
                 "targetScreen": target_screen,

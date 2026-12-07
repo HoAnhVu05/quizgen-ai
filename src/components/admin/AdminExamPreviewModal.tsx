@@ -14,9 +14,7 @@ import {
 } from 'lucide-react';
 import { AdminExamItem } from './adminTypes';
 import { formatVietnameseDateTime } from '../../utils/dateUtils';
-import { apiClient } from '../../services/apiClient';
-
-const API_BASE = '/api/v1';
+import { apiClient, API_BASE } from '../../services/apiClient';
 
 export interface AdminExamPreviewModalProps {
   isOpen: boolean;
@@ -73,7 +71,7 @@ export const AdminExamPreviewModal: React.FC<AdminExamPreviewModalProps> = ({
       }
     };
 
-    fetchDetails();
+    void fetchDetails();
   }, [isOpen, exam]);
 
   if (!isOpen || !exam) return null;

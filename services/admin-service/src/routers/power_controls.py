@@ -1,7 +1,7 @@
 import json
 import os
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional, Dict, Any, List
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
@@ -17,6 +17,7 @@ from ..shared import (
     get_exam_connection,
     get_payment_connection,
 )
+from shared.db_compat import read_social_store, write_social_store
 
 router = APIRouter()
 
@@ -93,10 +94,16 @@ class CreateVoucherRequest(BaseModel):
 
 
 def _ensure_auth_custom_perm_column(conn):
-    cols = [r[1] for r in conn.execute("PRAGMA table_info(users)").fetchall()]
-    if "custom_permissions_json" not in cols:
-        conn.execute("ALTER TABLE users ADD COLUMN custom_permissions_json TEXT")
-        conn.commit()
+    try:
+        cols = [r[1] for r in conn.execute("PRAGMA table_info(users)").fetchall()]
+        if "custom_permissions_json" not in cols:
+            conn.execute("ALTER TABLE users ADD COLUMN custom_permissions_json TEXT")
+            conn.commit()
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
 
 
 def _ensure_vouchers_table(conn):
@@ -152,7 +159,7 @@ def update_rbac_matrix(req: RbacMatrixUpdateRequest, db: Session = Depends(get_d
     row = db.execute(select(AdminConfigDB).filter_by(key="rbac_role_permissions")).scalar_one_or_none()
     if row:
         row.value = json.dumps(matrix, ensure_ascii=False)
-        row.updated_at = datetime.utcnow()
+        row.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
     else:
         db.add(AdminConfigDB(
             key="rbac_role_permissions",
@@ -217,7 +224,7 @@ def update_user_permissions(user_id: str, req: UserPermissionsUpdateRequest, db:
                 json.dumps(clean_custom, ensure_ascii=False),
                 req.custom_quota_exams,
                 req.custom_quota_storage_mb,
-                datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S"),
+                datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S"),
                 u["id"],
             ),
         )
@@ -237,7 +244,7 @@ def update_user_permissions(user_id: str, req: UserPermissionsUpdateRequest, db:
 @router.post("/users/{user_id}/revoke-session/{token_id}")
 def revoke_single_user_session(user_id: str, token_id: str, db: Session = Depends(get_db)):
     with get_auth_connection() as conn:
-        cur = conn.execute("UPDATE user_tokens SET revoked = 1 WHERE id = ? AND user_id = ?", (token_id, user_id))
+        cur = conn.execute("UPDATE user_tokens SET revoked = TRUE WHERE id = ? AND user_id = ?", (token_id, user_id))
         conn.commit()
         if cur.rowcount == 0:
             raise HTTPException(status_code=404, detail="Không tìm thấy phiên đăng nhập.")
@@ -252,20 +259,11 @@ def revoke_single_user_session(user_id: str, token_id: str, db: Session = Depend
 
 
 def _read_json_list(path: str) -> List[Dict[str, Any]]:
-    if not os.path.exists(path):
-        return []
-    try:
-        with open(path, "r", encoding="utf-8") as f:
-            data = json.load(f)
-            return data if isinstance(data, list) else []
-    except Exception:
-        return []
+    return read_social_store(path)
 
 
 def _write_json_list(path: str, data: List[Dict[str, Any]]):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
+    write_social_store(path, data)
 
 
 @router.get("/moderation/overview")
@@ -318,7 +316,7 @@ def moderate_document(doc_id: str, req: ModerationActionRequest, db: Session = D
 
 @router.get("/finance/vat-report")
 def get_vat_12_months_report(
-    year: int = Query(datetime.utcnow().year),
+    year: int = Query(datetime.now(timezone.utc).replace(tzinfo=None).year),
     vat_rate: Optional[float] = Query(None),
     db: Session = Depends(get_db),
 ):
@@ -386,7 +384,7 @@ def create_voucher(req: CreateVoucherRequest, db: Session = Depends(get_db)):
     if not p_conn:
         raise HTTPException(status_code=500, detail="Không thể kết nối payment.db.")
     vid = f"vch-{uuid.uuid4().hex[:8]}"
-    now_str = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+    now_str = datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
     with p_conn:
         _ensure_vouchers_table(p_conn)
         if p_conn.execute("SELECT id FROM vouchers WHERE code = ?", (clean_code,)).fetchone():

@@ -10,8 +10,18 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
 SECRET_KEY = os.getenv("SECRET_KEY", "quizgen-super-secret-academic-key-2026")
 ALGORITHM = os.getenv("ALGORITHM", "HS256")
+ALLOW_MOCK_AUTH = os.getenv("ALLOW_MOCK_AUTH", "false").lower() == "true"
 
 security = HTTPBearer(auto_error=False)
+
+
+def _is_trusted_gateway(secret_header: Optional[str]) -> bool:
+    expected = os.getenv("INTERNAL_GATEWAY_SECRET", "").strip()
+    if not expected:
+        return True
+    if not isinstance(secret_header, str) or not secret_header.strip():
+        return False
+    return hmac.compare_digest(secret_header.strip(), expected)
 
 
 def decode_jwt_token(token: str) -> Dict[str, Any]:
@@ -22,6 +32,8 @@ def decode_jwt_token(token: str) -> Dict[str, Any]:
     - Kiểm tra thời gian hết hạn (claim 'exp')
     """
     if token.strip().startswith("mock-jwt-"):
+        if not ALLOW_MOCK_AUTH:
+            raise ValueError("Mock token bị vô hiệu hóa.")
         parts_mock = token.strip().split("-")
         role_part = "lecturer"
         for part in parts_mock:
@@ -77,14 +89,14 @@ def decode_jwt_token(token: str) -> Dict[str, Any]:
 def get_current_user_id(
     credentials: Optional[HTTPAuthorizationCredentials] = Security(security),
     authorization: Optional[str] = Header(None, alias="Authorization"),
-    x_user_id: Optional[str] = Header(None, alias="X-User-Id")
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    x_internal_gateway_secret: Optional[str] = Header(None, alias="X-Internal-Gateway-Secret"),
 ) -> str:
     """
     Trích xuất user_id thực tế từ JWT token hoặc header X-User-Id (được API Gateway chuyển tiếp).
     Loại bỏ hoàn toàn việc fix cứng 'lec-001'.
     """
-    # 1. Ưu tiên tiêu đề X-User-Id (nếu được chuyển tiếp từ API Gateway / Service Mesh tin cậy)
-    if x_user_id and x_user_id.strip():
+    if x_user_id and x_user_id.strip() and _is_trusted_gateway(x_internal_gateway_secret):
         return x_user_id.strip()
 
     # 2. Lấy raw token từ Authorization header (Bearer ...)
@@ -134,11 +146,12 @@ def get_current_user_id(
 def get_optional_user_id(
     credentials: Optional[HTTPAuthorizationCredentials] = Security(security),
     authorization: Optional[str] = Header(None, alias="Authorization"),
-    x_user_id: Optional[str] = Header(None, alias="X-User-Id")
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    x_internal_gateway_secret: Optional[str] = Header(None, alias="X-Internal-Gateway-Secret"),
 ) -> Optional[str]:
     """Phiên bản tùy chọn cho các truy vấn mở rộng, không bắt buộc đăng nhập"""
     try:
-        return get_current_user_id(credentials, authorization, x_user_id)
+        return get_current_user_id(credentials, authorization, x_user_id, x_internal_gateway_secret)
     except HTTPException:
         return None
 
@@ -148,20 +161,22 @@ def get_current_user_info(
     authorization: Optional[str] = Header(None, alias="Authorization"),
     x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
     x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
-    x_user_email: Optional[str] = Header(None, alias="X-User-Email")
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+    x_internal_gateway_secret: Optional[str] = Header(None, alias="X-Internal-Gateway-Secret"),
 ) -> Dict[str, Any]:
     """
     Trích xuất toàn bộ thông tin người dùng (id, role, email) từ headers Gateway hoặc JWT Token.
     Đảm bảo phân quyền đồng bộ trên toàn bộ vi dịch vụ.
     """
+    trusted_gw = _is_trusted_gateway(x_internal_gateway_secret)
     user_info = {
         "id": None,
         "user_id": None,
-        "role": x_user_role.strip().lower() if x_user_role else None,
-        "email": x_user_email.strip().lower() if x_user_email else None
+        "role": x_user_role.strip().lower() if (trusted_gw and x_user_role) else None,
+        "email": x_user_email.strip().lower() if (trusted_gw and x_user_email) else None
     }
 
-    if x_user_id and x_user_id.strip():
+    if trusted_gw and x_user_id and x_user_id.strip():
         user_info["id"] = x_user_id.strip()
         user_info["user_id"] = x_user_id.strip()
 
@@ -206,11 +221,12 @@ def get_optional_user_info(
     authorization: Optional[str] = Header(None, alias="Authorization"),
     x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
     x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
-    x_user_email: Optional[str] = Header(None, alias="X-User-Email")
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+    x_internal_gateway_secret: Optional[str] = Header(None, alias="X-Internal-Gateway-Secret"),
 ) -> Optional[Dict[str, Any]]:
     """Phiên bản tùy chọn trích xuất user_info mà không ném lỗi 401 khi không đăng nhập"""
     try:
-        info = get_current_user_info(credentials, authorization, x_user_id, x_user_role, x_user_email)
+        info = get_current_user_info(credentials, authorization, x_user_id, x_user_role, x_user_email, x_internal_gateway_secret)
         return info if info.get("id") else None
     except Exception:
         return None

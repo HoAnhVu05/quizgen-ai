@@ -16,9 +16,11 @@ import base64
 import io
 import re
 import asyncio
-from datetime import datetime
+import hashlib
+import threading
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Tuple
 
 if hasattr(sys.stdout, "reconfigure"):
     try:
@@ -40,6 +42,7 @@ except Exception:
 
 from PIL import Image
 import google.generativeai as genai
+from google.generativeai import client as genai_client
 try:
     from dotenv import load_dotenv
     load_dotenv()
@@ -71,17 +74,122 @@ except ImportError:
     )
 
 
+_GEN_CONFIG_LOCK = threading.Lock()
+_GEN_CLIENT_CACHE: Dict[str, Any] = {}
+_GEN_MODEL_COOLDOWN_UNTIL: Dict[Tuple[str, str], float] = {}
+_GEN_CONGESTED_MODELS = {"gemini-flash-latest", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash"}
+_ROOT_ENV_FILE = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../.env"))
+MAX_KEY_PROBES_PER_MODEL = 5
+
+
+def key_fingerprint(api_key: str) -> str:
+    """Mã định danh ngắn không nhạy cảm của 1 API key dùng cho cooldown khi pool đổi kích thước/thứ tự."""
+    k = (api_key or "").strip()
+    if not k:
+        return "none"
+    return hashlib.sha256(k.encode("utf-8")).hexdigest()[:12]
+
+
+def get_genai_client_for_key(api_key: str) -> Any:
+    """Lấy hoặc tạo client độc lập cho từng API key (đã giữ _GEN_CONFIG_LOCK bên ngoài hoặc tự khóa)."""
+    k = (api_key or "").strip()
+    if not k:
+        return None
+    cached = _GEN_CLIENT_CACHE.get(k)
+    if cached is not None:
+        return cached
+    genai.configure(api_key=k)
+    try:
+        c = genai_client.get_default_generative_client()
+    except Exception:
+        c = None
+    if c is not None:
+        _GEN_CLIENT_CACHE[k] = c
+    return c
+
+
+def parse_gemini_keys_from_env_file(env_path: str = _ROOT_ENV_FILE) -> List[str]:
+    """Đọc & khử trùng GEMINI_API_KEYS / GEMINI_API_KEY từ .env."""
+    if not env_path or not os.path.exists(env_path):
+        return []
+    try:
+        with open(env_path, "r", encoding="utf-8") as f:
+            text = f.read()
+    except Exception:
+        return []
+    raw_list: List[str] = []
+    for var_name in ("GEMINI_API_KEYS", "GEMINI_API_KEY"):
+        m = re.search(rf"^{var_name}=(.*)$", text, re.MULTILINE)
+        if m and m.group(1):
+            val = m.group(1).strip().strip('"').strip("'")
+            raw_list.extend(x.strip() for x in val.split(",") if x.strip())
+    seen = set()
+    return [k for k in raw_list if not (k in seen or seen.add(k))]
+
+
 class QuestionGenerator:
     def __init__(self):
-        # Hỗ trợ Multi-Key Pool (GEMINI_API_KEYS=key1,key2... hoặc GEMINI_API_KEY)
-        raw_keys = os.getenv("GEMINI_API_KEYS", "") or os.getenv("GEMINI_API_KEY", "")
-        self.api_keys = [k.strip() for k in raw_keys.split(",") if k.strip()]
+        self._env_path = _ROOT_ENV_FILE
+        self._keys_lock = threading.Lock()
+        self._rr_cursor = 0
+        self._last_env_check = time.monotonic()
+        self._last_env_mtime = os.path.getmtime(self._env_path) if os.path.exists(self._env_path) else 0.0
+
+        # Hỗ trợ Multi-Key Pool (GEMINI_API_KEYS=key1,key2... hoặc GEMINI_API_KEY), ưu tiên file .env mới nhất nếu có
+        file_keys = parse_gemini_keys_from_env_file(self._env_path)
+        env_raw = ",".join(
+            part for part in (os.getenv("GEMINI_API_KEYS", ""), os.getenv("GEMINI_API_KEY", "")) if part
+        )
+        env_keys = [k.strip() for k in env_raw.split(",") if k.strip()]
+        seen_init = set()
+        merged_keys = [k for k in [*file_keys, *env_keys] if not (k in seen_init or seen_init.add(k))]
+
+        self.api_keys = merged_keys
+        self._loaded_keys_snapshot = list(self.api_keys)
         self.current_key_idx = 0
         self.api_key = self.api_keys[0] if self.api_keys else ""
         self.model = None
         self.model_name = "gemini-2.5-flash"
         self.last_critic_audit: Dict[str, Any] = {}
         self._init_model()
+
+    def refresh_keys_if_changed(self, force: bool = False) -> List[str]:
+        """Tự động nạp nóng .env khi có key mới thêm/bớt mà không cần khởi động lại service."""
+        now_m = time.monotonic()
+        with self._keys_lock:
+            if self.api_keys != self._loaded_keys_snapshot:
+                return list(self.api_keys)
+            if not force and (now_m - self._last_env_check) < 2.0:
+                return list(self.api_keys)
+            self._last_env_check = now_m
+            if not self._env_path or not os.path.exists(self._env_path):
+                return list(self.api_keys)
+            try:
+                mtime = os.path.getmtime(self._env_path)
+            except OSError:
+                return list(self.api_keys)
+            if not force and mtime == self._last_env_mtime:
+                return list(self.api_keys)
+            self._last_env_mtime = mtime
+            reloaded = parse_gemini_keys_from_env_file(self._env_path)
+            if reloaded and reloaded != self.api_keys:
+                self.api_keys = reloaded
+                self._loaded_keys_snapshot = list(reloaded)
+                self.current_key_idx = self.current_key_idx % len(self.api_keys)
+                self.api_key = self.api_keys[self.current_key_idx]
+                os.environ["GEMINI_API_KEYS"] = ",".join(self.api_keys)
+                print(f"[AI-SERVICE] Đã tự động nạp nóng Pool API Key mới ({len(self.api_keys)} keys).")
+            return list(self.api_keys)
+
+    def acquire_key_ring(self) -> Tuple[List[str], int]:
+        """Chia tải Round-Robin cho từng request: mỗi request bắt đầu từ một key khác nhau để chạy song song toàn bộ pool."""
+        keys = self.refresh_keys_if_changed()
+        with self._keys_lock:
+            if not keys:
+                return ([""], 0)
+            start_idx = self._rr_cursor % len(keys)
+            self._rr_cursor = (self._rr_cursor + 1) % max(1, len(keys) * 1000)
+            return (keys, start_idx)
 
     def _get_active_key(self) -> str:
         if not self.api_keys:
@@ -93,7 +201,8 @@ class QuestionGenerator:
             self.current_key_idx = (self.current_key_idx + 1) % len(self.api_keys)
             self.api_key = self.api_keys[self.current_key_idx]
             try:
-                genai.configure(api_key=self.api_key)
+                with _GEN_CONFIG_LOCK:
+                    genai.configure(api_key=self.api_key)
                 print(f"[AI-SERVICE] Đã xoay sang API Key dự phòng #{self.current_key_idx + 1}/{len(self.api_keys)}")
             except Exception as e:
                 print(f"[AI-SERVICE] Lỗi cấu hình API Key dự phòng: {e}")
@@ -105,9 +214,15 @@ class QuestionGenerator:
             # Ưu tiên các model khả dụng nhanh nhất trước để tránh 404 retry gây trễ
             preferred_candidates = [
                 "gemini-2.5-flash",
-                "gemini-2.5-flash-lite",
                 "gemini-flash-latest",
+                "gemini-3-flash-preview",
+                "gemini-3.5-flash-lite",
+                "gemini-3.1-flash-lite",
                 "gemini-flash-lite-latest",
+                "gemini-2.5-flash-lite",
+                "gemini-4-hydrogen",
+                "gemini-3.8-flash",
+                "gemini-3.6-flash",
                 "gemini-2.5-pro"
             ]
             for candidate in preferred_candidates:
@@ -123,12 +238,18 @@ class QuestionGenerator:
 
     def _get_configured_default_model(self) -> Optional[str]:
         try:
+            import sys as _sys
+            _repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+            if _repo_root not in _sys.path:
+                _sys.path.insert(0, _repo_root)
+            from shared.db_compat import open_db_connection
+
             admin_db = os.path.abspath(
                 os.path.join(os.path.dirname(__file__), "..", "..", "admin-service", "data", "admin.db")
             )
-            if not os.path.exists(admin_db):
+            conn = open_db_connection(admin_db, search_path="admin,public", readonly=True, timeout=2.0)
+            if not conn:
                 return None
-            conn = sqlite3.connect(f"file:{admin_db}?mode=ro", uri=True, timeout=2.0)
             try:
                 row = conn.execute(
                     "SELECT value FROM admin_configs WHERE key = ?",
@@ -148,45 +269,105 @@ class QuestionGenerator:
     def _resolve_candidate_models(self) -> List[str]:
         configured = self._get_configured_default_model() or self.model_name
         model_map: Dict[str, List[str]] = {
-            "gemini-2.5-flash": ["gemini-2.5-flash", "gemini-2.5-flash-lite"],
-            "gemini-2.5-pro": ["gemini-2.5-pro", "gemini-1.5-pro", "gemini-2.5-flash"],
-            "gemini-1.5-pro": ["gemini-2.5-pro", "gemini-1.5-pro", "gemini-2.5-flash"],
-            "claude-3-5-sonnet": ["gemini-2.5-pro", "gemini-2.5-flash"],
-            "local-ollama": ["gemini-2.5-flash-lite", "gemini-2.5-flash"],
+            "gemini-2.5-flash": [
+                "gemini-2.5-flash",
+                "gemini-flash-latest",
+                "gemini-3-flash-preview",
+                "gemini-3.5-flash-lite",
+                "gemini-3.1-flash-lite",
+                "gemini-flash-lite-latest",
+                "gemini-2.5-flash-lite",
+            ],
+            "gemini-2.5-pro": ["gemini-2.5-pro", "gemini-1.5-pro", "gemini-3-flash-preview", "gemini-2.5-flash"],
+            "gemini-1.5-pro": ["gemini-2.5-pro", "gemini-1.5-pro", "gemini-3-flash-preview", "gemini-2.5-flash"],
+            "claude-3-5-sonnet": ["gemini-3-flash-preview", "gemini-2.5-pro", "gemini-2.5-flash"],
+            "local-ollama": ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite", "gemini-2.5-flash"],
         }
         prioritized = model_map.get(configured, [configured])
         candidates = [
             *prioritized,
             self.model_name,
             "gemini-2.5-flash",
-            "gemini-2.5-flash-lite",
             "gemini-flash-latest",
+            "gemini-3-flash-preview",
+            "gemini-3.5-flash-lite",
+            "gemini-3.1-flash-lite",
             "gemini-flash-lite-latest",
+            "gemini-2.5-flash-lite",
+            "gemini-4-hydrogen",
+            "gemini-3.8-flash",
+            "gemini-3.6-flash",
             "gemini-2.5-pro",
         ]
         seen = set()
         return [c for c in candidates if c and not (c in seen or seen.add(c))]
 
-    def _generate_with_fallback(self, system_instruction: Optional[str] = None, **kwargs):
-        """Tự động luân chuyển Key Pool và chuyển tiếp Model dự phòng khi gặp 429 hoặc lỗi hạn mức"""
-        unique_candidates = self._resolve_candidate_models()
-        last_err = None
+    def _record_gen_error(self, cand: str, key_fp: str, e: Exception) -> str:
+        """Ghi nhận cooldown theo (model, key_fingerprint) hoặc toàn model ('*') khi 503/timeout. Trả về: 'rotate' | 'skip_model' | 'raise'."""
+        err_str = str(e).lower()
+        now_m = time.monotonic()
+        if any(x in err_str for x in ("429", "quota", "resource_exhausted")):
+            is_daily = any(x in err_str for x in ("perday", "daily", "per_day", "limit: 20", "free_tier_requests"))
+            _GEN_MODEL_COOLDOWN_UNTIL[(cand, key_fp)] = now_m + (600.0 if is_daily else 45.0)
+            return "rotate"
+        if "not found" in err_str or "404" in err_str:
+            _GEN_MODEL_COOLDOWN_UNTIL[(cand, key_fp)] = now_m + 3600.0
+            return "rotate"
+        if any(x in err_str for x in ("500", "502", "503", "504", "timeout", "deadline", "unavailable")):
+            _GEN_MODEL_COOLDOWN_UNTIL[(cand, "*")] = now_m + 90.0
+            return "skip_model"
+        return "raise"
 
-        # Thử qua từng model và từng key trong pool
-        max_key_attempts = max(1, len(self.api_keys))
+    def _build_bound_model(self, cand: str, active_key: str, system_instruction: Optional[str] = None):
+        with _GEN_CONFIG_LOCK:
+            key_client = get_genai_client_for_key(active_key)
+            if active_key and key_client is None:
+                genai.configure(api_key=active_key)
+            m = genai.GenerativeModel(cand, system_instruction=system_instruction) if system_instruction else genai.GenerativeModel(cand)
+            if key_client is not None and hasattr(m, "_client"):
+                m._client = key_client
+            return m
+
+    def _generate_with_fallback(self, system_instruction: Optional[str] = None, **kwargs):
+        """Phân bổ Round-Robin song song theo từng key (gắn client độc lập) và fallback model khi gặp 429/404/503/timeout."""
+        unique_candidates = self._resolve_candidate_models()
+        keys, start_idx = self.acquire_key_ring()
+        last_err = None
+        overall_deadline = time.monotonic() + 65.0
+        max_probes = min(len(keys), MAX_KEY_PROBES_PER_MODEL)
+        call_kwargs = dict(kwargs)
+
         for cand in unique_candidates:
-            for _ in range(max_key_attempts):
-                active_key = self._get_active_key()
-                if active_key:
-                    try:
-                        genai.configure(api_key=active_key)
-                    except Exception:
-                        pass
+            now_cand = time.monotonic()
+            if now_cand < _GEN_MODEL_COOLDOWN_UNTIL.get((cand, "*"), 0.0):
+                continue
+            if now_cand >= overall_deadline:
+                break
+            per_req_kwargs = dict(call_kwargs)
+            if "request_options" not in per_req_kwargs:
+                per_req_kwargs["request_options"] = {
+                    "timeout": 15.0 if cand in _GEN_CONGESTED_MODELS else 45.0,
+                    "retry": None,
+                }
+            probes_made = 0
+            for offset in range(len(keys)):
+                now_m = time.monotonic()
+                if now_m < _GEN_MODEL_COOLDOWN_UNTIL.get((cand, "*"), 0.0) or now_m >= overall_deadline:
+                    break
+                if probes_made >= max_probes:
+                    break
+                active_key = keys[(start_idx + offset) % len(keys)]
+                fp = key_fingerprint(active_key)
+                if now_m < _GEN_MODEL_COOLDOWN_UNTIL.get((cand, fp), 0.0):
+                    continue
+                probes_made += 1
                 try:
-                    m = genai.GenerativeModel(cand, system_instruction=system_instruction) if system_instruction else genai.GenerativeModel(cand)
-                    res = m.generate_content(**kwargs)
-                    self.model = m
-                    self.model_name = cand
+                    m = self._build_bound_model(cand, active_key, system_instruction=system_instruction)
+                    res = m.generate_content(**per_req_kwargs)
+                    if not system_instruction:
+                        self.model = m
+                    if "lite" not in cand.lower() and cand not in _GEN_CONGESTED_MODELS and cand != "gemini-3-flash-preview":
+                        self.model_name = cand
                     usage = getattr(res, "usage_metadata", None)
                     if usage is not None:
                         self.last_prompt_tokens = int(getattr(self, "last_prompt_tokens", 0) or 0) + int(getattr(usage, "prompt_token_count", 0) or 0)
@@ -194,60 +375,81 @@ class QuestionGenerator:
                     return res
                 except Exception as e:
                     last_err = e
-                    err_str = str(e).lower()
-                    if "429" in err_str or "quota" in err_str or "resource_exhausted" in err_str:
-                        print(f"[AI-SERVICE] Quota limit 429 trên model {cand} với key #{self.current_key_idx + 1}. Đang thử key/model tiếp theo...")
-                        self._rotate_key()
+                    action = self._record_gen_error(cand, fp, e)
+                    if action == "rotate":
                         continue
-                    elif "not found" in err_str or "404" in err_str:
-                        print(f"[AI-SERVICE] Model {cand} không khả dụng (404), chuyển sang model tiếp theo...")
+                    if action == "skip_model":
                         break
                     raise e
         if last_err:
             raise last_err
+        raise RuntimeError("RATE_LIMIT_COOLDOWN: Các mô hình Gemini hiện tạm hết hạn mức hoặc quá tải.")
 
     def _generate_stream_with_fallback(self, system_instruction: Optional[str] = None, **kwargs):
-        """Phiên bản streaming của _generate_with_fallback: tự động luân chuyển Key Pool & Model dự phòng."""
+        """Phiên bản streaming song song của _generate_with_fallback: tự động Round-Robin Key Pool & Model dự phòng."""
         unique_candidates = self._resolve_candidate_models()
+        keys, start_idx = self.acquire_key_ring()
         last_err = None
+        overall_deadline = time.monotonic() + 65.0
+        max_probes = min(len(keys), MAX_KEY_PROBES_PER_MODEL)
+        call_kwargs = dict(kwargs)
 
-        max_key_attempts = max(1, len(self.api_keys))
         for cand in unique_candidates:
-            for _ in range(max_key_attempts):
-                active_key = self._get_active_key()
-                if active_key:
-                    try:
-                        genai.configure(api_key=active_key)
-                    except Exception:
-                        pass
+            now_cand = time.monotonic()
+            if now_cand < _GEN_MODEL_COOLDOWN_UNTIL.get((cand, "*"), 0.0):
+                continue
+            if now_cand >= overall_deadline:
+                break
+            per_req_kwargs = dict(call_kwargs)
+            if "request_options" not in per_req_kwargs:
+                per_req_kwargs["request_options"] = {
+                    "timeout": 15.0 if cand in _GEN_CONGESTED_MODELS else 45.0,
+                    "retry": None,
+                }
+            probes_made = 0
+            for offset in range(len(keys)):
+                now_m = time.monotonic()
+                if now_m < _GEN_MODEL_COOLDOWN_UNTIL.get((cand, "*"), 0.0) or now_m >= overall_deadline:
+                    break
+                if probes_made >= max_probes:
+                    break
+                active_key = keys[(start_idx + offset) % len(keys)]
+                fp = key_fingerprint(active_key)
+                if now_m < _GEN_MODEL_COOLDOWN_UNTIL.get((cand, fp), 0.0):
+                    continue
+                probes_made += 1
+                yielded_any = False
                 try:
-                    m = genai.GenerativeModel(cand, system_instruction=system_instruction) if system_instruction else genai.GenerativeModel(cand)
-                    res_stream = m.generate_content(stream=True, **kwargs)
-                    self.model = m
-                    self.model_name = cand
+                    m = self._build_bound_model(cand, active_key, system_instruction=system_instruction)
+                    res_stream = m.generate_content(stream=True, **per_req_kwargs)
+                    if not system_instruction:
+                        self.model = m
+                    if "lite" not in cand.lower() and cand not in _GEN_CONGESTED_MODELS and cand != "gemini-3-flash-preview":
+                        self.model_name = cand
                     last_usage = None
                     for chunk in res_stream:
                         u = getattr(chunk, "usage_metadata", None)
                         if u is not None:
                             last_usage = u
+                        yielded_any = True
                         yield chunk
                     if last_usage is not None:
                         self.last_prompt_tokens = int(getattr(self, "last_prompt_tokens", 0) or 0) + int(getattr(last_usage, "prompt_token_count", 0) or 0)
                         self.last_completion_tokens = int(getattr(self, "last_completion_tokens", 0) or 0) + int(getattr(last_usage, "candidates_token_count", 0) or 0)
                     return
                 except Exception as e:
+                    if yielded_any:
+                        raise e
                     last_err = e
-                    err_str = str(e).lower()
-                    if "429" in err_str or "quota" in err_str or "resource_exhausted" in err_str:
-                        print(f"[AI-SERVICE] Stream Quota limit 429 trên model {cand} với key #{self.current_key_idx + 1}. Đang xoay key...")
-                        self._rotate_key()
+                    action = self._record_gen_error(cand, fp, e)
+                    if action == "rotate":
                         continue
-                    elif "not found" in err_str or "404" in err_str:
-                        print(f"[AI-SERVICE] Model {cand} không khả dụng (404), chuyển sang model tiếp theo...")
+                    if action == "skip_model":
                         break
                     raise e
         if last_err:
             raise last_err
+        raise RuntimeError("RATE_LIMIT_COOLDOWN: Các mô hình Gemini hiện tạm hết hạn mức hoặc quá tải.")
 
     def _prepare_image_part(self, img_data: Any) -> Optional[Image.Image]:
         """Chuyển đổi dữ liệu ảnh (file path, bytes, base64 hoặc PIL.Image) thành đối tượng PIL.Image"""
@@ -261,7 +463,7 @@ class QuestionGenerator:
                 except Exception as err:
                     print(f"[AI-SERVICE] Không thể mở ảnh từ đường dẫn {img_data}: {err}")
             
-            # 2. Tìm kiếm trong các thư mục media của document-service
+            # 2. Tìm kiếm trong các thư mục media của document-service hoặc tải qua HTTP trong Docker
             clean_name = os.path.basename(img_data.split("?")[0])
             base_dir = Path(__file__).resolve().parent.parent.parent / "document-service" / "data"
             candidate_paths = [
@@ -276,6 +478,17 @@ class QuestionGenerator:
                         return Image.open(str(cp))
                     except Exception:
                         pass
+
+            if clean_name and (img_data.startswith("/") or img_data.startswith("http")):
+                try:
+                    import urllib.request
+                    doc_svc = os.getenv("DOCUMENT_SERVICE_URL", "http://document-service:8002" if os.path.exists("/.dockerenv") else "http://127.0.0.1:8002").rstrip("/")
+                    target_u = img_data if img_data.startswith("http") else f"{doc_svc}/images/{clean_name}"
+                    req_im = urllib.request.Request(target_u, headers={"User-Agent": "QuizGenAI-Generator/1.0"})
+                    with urllib.request.urlopen(req_im, timeout=4) as resp_im:
+                        return Image.open(io.BytesIO(resp_im.read()))
+                except Exception:
+                    pass
 
             # 3. Kiểm tra nếu là base64 data URI
             if "base64," in img_data:
@@ -354,6 +567,95 @@ class QuestionGenerator:
 
         raise ValueError("Không thể giải mã cấu trúc JSON câu hỏi từ phản hồi của mô hình AI.")
 
+    @staticmethod
+    def _is_usable_academic_image(img_info: Dict[str, Any]) -> bool:
+        """Loại bỏ mã vạch ISBN/EAN, ảnh trang bìa/bản quyền hoặc ảnh lỗi kích thước trước khi đưa vào sinh đề."""
+        if not isinstance(img_info, dict):
+            return False
+        caption = str(img_info.get("caption") or img_info.get("title") or "").lower()
+        if any(k in caption for k in ("isbn", "barcode", "mã vạch", "qr code", "printed in", "版权")):
+            return False
+        img_ref = str(img_info.get("path") or img_info.get("image_path") or img_info.get("url") or img_info.get("image_url") or "").strip()
+        fname = os.path.basename(img_ref.split("?")[0]) if img_ref else ""
+        if fname:
+            base_d = Path(__file__).resolve().parent.parent.parent / "document-service" / "data"
+            cand_paths = [
+                Path(img_ref) if os.path.exists(img_ref) else None,
+                base_d / "extracted_images" / fname,
+                base_d / "question_attachments" / fname,
+            ]
+            for cp in cand_paths:
+                if cp and cp.exists() and cp.is_file():
+                    try:
+                        with Image.open(cp) as pil_im:
+                            rgb = pil_im.convert("RGB")
+                            w_p, h_p = rgb.size
+                            if w_p < 60 or h_p < 60 or max(w_p / max(h_p, 1), h_p / max(w_p, 1)) > 6.5:
+                                return False
+                            sample = rgb if max(w_p, h_p) <= 240 else rgb.resize((min(w_p, 240), min(h_p, 240)))
+                            sw, sh = sample.size
+                            raw = sample.tobytes()
+                            total_px = sw * sh
+                            c_sum = 0
+                            for k in range(0, len(raw), 3):
+                                c_sum += abs(raw[k] - raw[k + 1]) + abs(raw[k + 1] - raw[k + 2])
+                            c_spread = c_sum / max(1, total_px)
+                            y0, y1 = max(0, int(sh * 0.25)), min(sh, int(sh * 0.75))
+                            if y1 - y0 >= 6 and sw >= 10:
+                                flips = flip_den = vdiff = v_den = ext_cnt = m_cnt = 0
+                                prev_r = None
+                                for yy in range(y0, y1):
+                                    roff = yy * sw * 3
+                                    rg = []
+                                    pbw = None
+                                    for xx in range(sw):
+                                        pp = roff + xx * 3
+                                        gr = (raw[pp] + raw[pp + 1] + raw[pp + 2]) // 3
+                                        rg.append(gr)
+                                        if gr < 40 or gr > 215:
+                                            ext_cnt += 1
+                                        m_cnt += 1
+                                        bw = 1 if gr < 140 else 0
+                                        if pbw is not None:
+                                            if bw != pbw:
+                                                flips += 1
+                                            flip_den += 1
+                                        pbw = bw
+                                    if prev_r is not None:
+                                        for xx in range(sw):
+                                            vdiff += abs(rg[xx] - prev_r[xx])
+                                        v_den += sw
+                                    prev_r = rg
+                                h_flips = flips / max(1, flip_den)
+                                v_diff = vdiff / max(1, v_den)
+                                ext_frac = ext_cnt / max(1, m_cnt)
+                                if c_spread < 12.0 and h_flips > 0.08 and v_diff < 22.0 and ext_frac > 0.70:
+                                    return False
+                    except Exception:
+                        pass
+                    break
+        return True
+
+    @staticmethod
+    def _resolve_section_answer_mode(
+        q_type: str,
+        explicit_mode: Optional[str],
+        exam_standard: Optional[str] = "UNIVERSITY_ABCD",
+    ) -> str:
+        mode = str(explicit_mode or "").strip().upper()
+        std = str(exam_standard or "UNIVERSITY_ABCD").strip().upper()
+        if q_type == "ESSAY":
+            return "WRITTEN"
+        if q_type == "SINGLE_CHOICE":
+            return "MCQ_OMR"
+        if mode in ("MCQ_OMR", "OMR_2025", "WRITTEN"):
+            return mode
+        if q_type in ("GROUP_PASSAGE", "MULTIPLE_RESPONSE"):
+            return "MCQ_OMR"
+        if q_type in ("TRUE_FALSE_GROUP", "SHORT_ANSWER"):
+            return "OMR_2025" if std == "THPT_2025" else "WRITTEN"
+        return "WRITTEN"
+
     def _generate_blueprint_fallback_section(
         self,
         q_type: str,
@@ -364,8 +666,11 @@ class QuestionGenerator:
         chunks: List[Dict[str, Any]],
         textbook_name: str,
         chapter_name: str,
-        cloze_mode: bool = False
+        cloze_mode: bool = False,
+        answer_mode: Optional[str] = None,
+        exam_standard: Optional[str] = "UNIVERSITY_ABCD",
     ) -> List[Dict[str, Any]]:
+        eff_mode = self._resolve_section_answer_mode(q_type, answer_mode, exam_standard)
         results = []
         snippets = []
         for c in chunks:
@@ -388,10 +693,11 @@ class QuestionGenerator:
                 s1 = snippets[(i * 4 + 1) % len(snippets)]
                 s2 = snippets[(i * 4 + 2) % len(snippets)]
                 s3 = snippets[(i * 4 + 3) % len(snippets)]
-                results.append({
+                tf_item: Dict[str, Any] = {
                     "id": f"q-bp-{int(time.time()*1000)%1000000}-{i+1}",
                     "question": f"Xét các nhận định chuyên môn liên quan đến nội dung '{chapter_name}': {base_s[:100]}...",
                     "questionType": "TRUE_FALSE_GROUP",
+                    "answerMode": eff_mode,
                     "bloomLevel": "Thông hiểu",
                     "statements": [
                         {"id": f"stmt-a-{i}", "label": "a", "text": f"Nhận định 1: {base_s[:120]}.", "isCorrect": True, "explanation": "Phù hợp với nội dung chuẩn của tài liệu."},
@@ -402,7 +708,16 @@ class QuestionGenerator:
                     "explanation": f"Tổng hợp đối soát 4 nhận định học thuật về {chapter_name}.",
                     "sectionId": sec_id,
                     "sectionTitle": sec_title
-                })
+                }
+                if eff_mode == "MCQ_OMR":
+                    tf_item["options"] = [
+                        {"id": "opt-a", "label": "A", "text": "a-Đ, b-S, c-Đ, d-S"},
+                        {"id": "opt-b", "label": "B", "text": "a-Đ, b-Đ, c-S, d-S"},
+                        {"id": "opt-c", "label": "C", "text": "a-S, b-Đ, c-Đ, d-S"},
+                        {"id": "opt-d", "label": "D", "text": "a-S, b-S, c-Đ, d-Đ"},
+                    ]
+                    tf_item["correctAnswerId"] = "opt-a"
+                results.append(tf_item)
         elif q_type == "GROUP_PASSAGE":
             if cloze_mode:
                 blanks_str = ", ".join([f"({idx+1}) ______" for idx in range(count)])
@@ -423,49 +738,81 @@ class QuestionGenerator:
                 p_data = {"id": f"pass-{sec_id}", "title": p_title, "content": p_content, "isCloze": False}
             for i in range(count):
                 focus_s = snippets[(i + 1) % len(snippets)]
-                q_stem = (
-                    f"Chọn phương án đúng nhất điền vào chỗ trống ({i+1}) trong đoạn văn trên:"
-                    if cloze_mode
-                    else f"Dựa vào đoạn văn bản trên, kết luận nào sau đây giải thích đúng nhất về '{focus_s[:60]}...'?"
-                )
-                results.append({
-                    "id": f"q-bp-{int(time.time()*1000)%1000000}-{i+1}",
-                    "question": q_stem,
-                    "questionType": "GROUP_PASSAGE",
-                    "passageData": p_data,
-                    "bloomLevel": "Vận dụng",
-                    "options": [
-                        {"id": "opt-a", "label": "A", "text": f"Phù hợp với cơ chế: {focus_s[:80]}."},
-                        {"id": "opt-b", "label": "B", "text": "Mâu thuẫn với nội dung được trình bày trong bài đọc."},
-                        {"id": "opt-c", "label": "C", "text": "Chỉ xảy ra khi loại trừ toàn bộ các yếu tố môi trường."},
-                        {"id": "opt-d", "label": "D", "text": "Không xác định được theo dữ liệu bài viết."}
-                    ],
-                    "correctAnswerId": "opt-a",
-                    "explanation": f"Căn cứ trực tiếp vào đoạn văn bản học liệu của phần {sec_title}.",
-                    "sectionId": sec_id,
-                    "sectionTitle": sec_title
-                })
+                if eff_mode == "WRITTEN":
+                    q_stem = (
+                        f"Điền từ/cụm từ phù hợp vào chỗ trống ({i+1}) trong đoạn văn trên:"
+                        if cloze_mode
+                        else f"Dựa vào bài đọc trên, hãy trả lời ngắn gọn về nội dung '{focus_s[:60]}...':"
+                    )
+                    results.append({
+                        "id": f"q-bp-{int(time.time()*1000)%1000000}-{i+1}",
+                        "question": q_stem,
+                        "questionType": "GROUP_PASSAGE",
+                        "answerMode": "WRITTEN",
+                        "passageData": p_data,
+                        "bloomLevel": "Vận dụng",
+                        "options": [],
+                        "shortAnswer": f"Đáp án điền chỗ trống ({i+1})",
+                        "sampleAnswer": f"Căn cứ nội dung '{focus_s[:80]}' trong đoạn văn.",
+                        "explanation": f"Căn cứ trực tiếp vào đoạn văn bản học liệu của phần {sec_title}.",
+                        "sectionId": sec_id,
+                        "sectionTitle": sec_title
+                    })
+                else:
+                    q_stem = (
+                        f"Chọn phương án đúng nhất điền vào chỗ trống ({i+1}) trong đoạn văn trên:"
+                        if cloze_mode
+                        else f"Dựa vào đoạn văn bản trên, kết luận nào sau đây giải thích đúng nhất về '{focus_s[:60]}...'?"
+                    )
+                    results.append({
+                        "id": f"q-bp-{int(time.time()*1000)%1000000}-{i+1}",
+                        "question": q_stem,
+                        "questionType": "GROUP_PASSAGE",
+                        "answerMode": "MCQ_OMR",
+                        "passageData": p_data,
+                        "bloomLevel": "Vận dụng",
+                        "options": [
+                            {"id": "opt-a", "label": "A", "text": f"Phù hợp với cơ chế: {focus_s[:80]}."},
+                            {"id": "opt-b", "label": "B", "text": "Mâu thuẫn với nội dung được trình bày trong bài đọc."},
+                            {"id": "opt-c", "label": "C", "text": "Chỉ xảy ra khi loại trừ toàn bộ các yếu tố môi trường."},
+                            {"id": "opt-d", "label": "D", "text": "Không xác định được theo dữ liệu bài viết."}
+                        ],
+                        "correctAnswerId": "opt-a",
+                        "explanation": f"Căn cứ trực tiếp vào đoạn văn bản học liệu của phần {sec_title}.",
+                        "sectionId": sec_id,
+                        "sectionTitle": sec_title
+                    })
         elif q_type == "MATCHING":
             for i in range(count):
                 s1 = snippets[(i * 4) % len(snippets)]
                 s2 = snippets[(i * 4 + 1) % len(snippets)]
                 s3 = snippets[(i * 4 + 2) % len(snippets)]
                 s4 = snippets[(i * 4 + 3) % len(snippets)]
-                results.append({
+                m_item: Dict[str, Any] = {
                     "id": f"q-bp-{int(time.time()*1000)%1000000}-{i+1}",
                     "question": f"Ghép mỗi khái niệm/thuật ngữ ở Cột A với nội dung tương ứng ở Cột B ({chapter_name}):",
                     "questionType": "MATCHING",
+                    "answerMode": eff_mode,
                     "bloomLevel": "Thông hiểu",
                     "matchingPairs": [
-                        {"id": f"pair-1-{i}", "leftText": f"Nội dung A1: {s1[:45]}", "rightText": f"Giải thích tương ứng B1 ({textbook_name})"},
-                        {"id": f"pair-2-{i}", "leftText": f"Nội dung A2: {s2[:45]}", "rightText": f"Giải thích tương ứng B2 ({textbook_name})"},
-                        {"id": f"pair-3-{i}", "leftText": f"Nội dung A3: {s3[:45]}", "rightText": f"Giải thích tương ứng B3 ({textbook_name})"},
-                        {"id": f"pair-4-{i}", "leftText": f"Nội dung A4: {s4[:45]}", "rightText": f"Giải thích tương ứng B4 ({textbook_name})"},
+                        {"id": f"pair-1-{i}", "leftText": f"Nội dung A1: {s1[:45]}", "rightText": f"Giải thích tương ứng ({textbook_name}) 1"},
+                        {"id": f"pair-2-{i}", "leftText": f"Nội dung A2: {s2[:45]}", "rightText": f"Giải thích tương ứng ({textbook_name}) 2"},
+                        {"id": f"pair-3-{i}", "leftText": f"Nội dung A3: {s3[:45]}", "rightText": f"Giải thích tương ứng ({textbook_name}) 3"},
+                        {"id": f"pair-4-{i}", "leftText": f"Nội dung A4: {s4[:45]}", "rightText": f"Giải thích tương ứng ({textbook_name}) 4"},
                     ],
                     "explanation": f"Đối chiếu chính xác các cặp kiến thức trong {chapter_name}.",
                     "sectionId": sec_id,
                     "sectionTitle": sec_title
-                })
+                }
+                if eff_mode == "MCQ_OMR":
+                    m_item["options"] = [
+                        {"id": "opt-a", "label": "A", "text": "1-A, 2-B, 3-C, 4-D"},
+                        {"id": "opt-b", "label": "B", "text": "1-B, 2-A, 3-D, 4-C"},
+                        {"id": "opt-c", "label": "C", "text": "1-C, 2-D, 3-A, 4-B"},
+                        {"id": "opt-d", "label": "D", "text": "1-D, 2-C, 3-B, 4-A"},
+                    ]
+                    m_item["correctAnswerId"] = "opt-a"
+                results.append(m_item)
         elif q_type == "ESSAY":
             for i in range(count):
                 s = snippets[i % len(snippets)]
@@ -487,21 +834,41 @@ class QuestionGenerator:
         elif q_type == "SHORT_ANSWER":
             for i in range(count):
                 s = snippets[i % len(snippets)]
-                results.append({
-                    "id": f"q-bp-{int(time.time()*1000)%1000000}-{i+1}",
-                    "question": f"Hãy nêu tên thuật ngữ hoặc giá trị định lượng tương ứng trong phát biểu: '{s[:120]}...'?",
-                    "questionType": "SHORT_ANSWER",
-                    "bloomLevel": "Vận dụng",
-                    "shortAnswer": f"Thuật ngữ {i+1}",
-                    "explanation": f"Căn cứ theo định nghĩa và công thức quy chuẩn trong {chapter_name}.",
-                    "sectionId": sec_id,
-                    "sectionTitle": sec_title
-                })
+                if eff_mode == "MCQ_OMR":
+                    results.append({
+                        "id": f"q-bp-{int(time.time()*1000)%1000000}-{i+1}",
+                        "question": f"Chọn đáp án điền vào chỗ trống / trả lời ngắn cho phát biểu: '{s[:110]}...'?",
+                        "questionType": "SHORT_ANSWER",
+                        "answerMode": "MCQ_OMR",
+                        "bloomLevel": "Vận dụng",
+                        "options": [
+                            {"id": "opt-a", "label": "A", "text": f"Phương án chính xác theo {chapter_name}"},
+                            {"id": "opt-b", "label": "B", "text": "Phương án nhiễu tương cận 1"},
+                            {"id": "opt-c", "label": "C", "text": "Phương án nhiễu tương cận 2"},
+                            {"id": "opt-d", "label": "D", "text": "Phương án nhiễu tương cận 3"},
+                        ],
+                        "correctAnswerId": "opt-a",
+                        "explanation": f"Căn cứ theo định nghĩa và công thức quy chuẩn trong {chapter_name}.",
+                        "sectionId": sec_id,
+                        "sectionTitle": sec_title
+                    })
+                else:
+                    results.append({
+                        "id": f"q-bp-{int(time.time()*1000)%1000000}-{i+1}",
+                        "question": f"Hãy nêu tên thuật ngữ hoặc giá trị định lượng tương ứng trong phát biểu: '{s[:120]}...'?",
+                        "questionType": "SHORT_ANSWER",
+                        "answerMode": eff_mode,
+                        "bloomLevel": "Vận dụng",
+                        "shortAnswer": f"{10 * (i + 1)}" if eff_mode == "OMR_2025" else f"Thuật ngữ {i+1}",
+                        "explanation": f"Căn cứ theo định nghĩa và công thức quy chuẩn trong {chapter_name}.",
+                        "sectionId": sec_id,
+                        "sectionTitle": sec_title
+                    })
         elif q_type == "MULTIPLE_RESPONSE":
             for i in range(count):
                 s1 = snippets[i % len(snippets)]
                 s2 = snippets[(i+1) % len(snippets)]
-                results.append({
+                mr_item: Dict[str, Any] = {
                     "id": f"q-bp-{int(time.time()*1000)%1000000}-{i+1}",
                     "question": (
                         f"Cho các nhận định sau về {chapter_name}:\n"
@@ -512,19 +879,24 @@ class QuestionGenerator:
                         f"Những nhận định nào là ĐÚNG?"
                     ),
                     "questionType": "MULTIPLE_RESPONSE",
+                    "answerMode": eff_mode,
                     "bloomLevel": "Thông hiểu",
-                    "options": [
+                    "explanation": "Nhận định (1) và (2) đúng với cơ sở lý thuyết trong giáo trình; (3) và (4) sai.",
+                    "sectionId": sec_id,
+                    "sectionTitle": sec_title
+                }
+                if eff_mode == "WRITTEN":
+                    mr_item["sampleAnswer"] = "Các nhận định đúng là (1) và (2) vì phù hợp trực tiếp với tài liệu giáo trình."
+                else:
+                    mr_item["options"] = [
                         {"id": "opt-a", "label": "A", "text": "(1) và (2)"},
                         {"id": "opt-b", "label": "B", "text": "(2) và (3)"},
                         {"id": "opt-c", "label": "C", "text": "(1), (3) và (4)"},
                         {"id": "opt-d", "label": "D", "text": "Cả (1), (2), (3) và (4)"}
-                    ],
-                    "correctAnswerIds": ["opt-a"],
-                    "correctAnswerId": "opt-a",
-                    "explanation": "Nhận định (1) và (2) đúng với cơ sở lý thuyết trong giáo trình; (3) và (4) sai.",
-                    "sectionId": sec_id,
-                    "sectionTitle": sec_title
-                })
+                    ]
+                    mr_item["correctAnswerIds"] = ["opt-a"]
+                    mr_item["correctAnswerId"] = "opt-a"
+                results.append(mr_item)
         else:
             for i in range(count):
                 s = snippets[i % len(snippets)]
@@ -631,12 +1003,14 @@ class QuestionGenerator:
 
         all_images_meta: List[Dict[str, Any]] = []
         if images:
-            all_images_meta.extend(images)
+            for im in images:
+                if self._is_usable_academic_image(im):
+                    all_images_meta.append(im)
         for c in chunks:
             assoc = c.get("associated_images") or c.get("images") or []
             if isinstance(assoc, list):
                 for img_item in assoc:
-                    if isinstance(img_item, dict) and img_item not in all_images_meta:
+                    if isinstance(img_item, dict) and img_item not in all_images_meta and self._is_usable_academic_image(img_item):
                         all_images_meta.append(img_item)
 
         images_prompt_desc = ""
@@ -673,6 +1047,7 @@ class QuestionGenerator:
         )
 
         all_raw_blueprint_questions: List[Dict[str, Any]] = []
+        exam_standard = blueprint.get("examStandard") or blueprint.get("exam_standard") or "UNIVERSITY_ABCD"
         active_sections = [s for s in sections if int(s.get("totalQuestions") or s.get("total_questions") or 0) > 0]
         section_contexts = build_batch_context_slices(
             chunks, max(1, len(active_sections)), max_chars_per_batch=14000
@@ -682,6 +1057,8 @@ class QuestionGenerator:
 
         for s_idx, sec in enumerate(sections):
             q_type = sec.get("questionType") or sec.get("question_type") or "SINGLE_CHOICE"
+            explicit_mode = sec.get("answerMode") or sec.get("answer_mode")
+            answer_mode = self._resolve_section_answer_mode(q_type, explicit_mode, exam_standard)
             count = int(sec.get("totalQuestions") or sec.get("total_questions") or 0)
             sec_id = sec.get("id") or f"sec-{s_idx+1}"
             sec_order = sec.get("order") or (s_idx + 1)
@@ -702,13 +1079,25 @@ class QuestionGenerator:
             active_sec_ptr += 1
 
             if q_type == "TRUE_FALSE_GROUP":
+                if target_lang != "vi":
+                    tf_mode_note = (
+                        "- MCQ_OMR FORMAT (A, B, C, D): Besides 'statements' (a, b, c, d), you MUST also include 'options' with 4 A/B/C/D combinations using T/F labels (NEVER Vietnamese Đ/S!), e.g. A: \"a-T, b-F, c-T, d-F\", B: \"a-T, b-T, c-F, d-F\", C: \"a-F, b-T, c-T, d-F\", D: \"a-F, b-F, c-T, d-T\". Vary which option (A, B, C, or D) matches the true/false flags, and set 'correctAnswerId' accordingly."
+                        if answer_mode == "MCQ_OMR"
+                        else "- DO NOT generate A/B/C/D 'options' for this section."
+                    )
+                else:
+                    tf_mode_note = (
+                        "- HÌNH THỨC TÔ OMR (A, B, C, D): Ngoài 'statements' (a, b, c, d), BẮT BUỘC tạo thêm trường 'options' gồm ĐÚNG 4 phương án tổ hợp A, B, C, D (ví dụ A: \"a-Đ, b-S, c-Đ, d-S\", B: \"a-Đ, b-Đ, c-S, d-S\", C: \"a-S, b-Đ, c-Đ, d-S\", D: \"a-S, b-S, c-Đ, d-Đ\") sao cho CHÍNH XÁC 1 phương án khớp 100% với 4 cờ 'isCorrect' của 'statements' (trộn đa dạng vị trí đáp án đúng vào A, B, C hoặc D, tránh lặp lại mãi đáp án A), ghi trong 'correctAnswerId'."
+                        if answer_mode == "MCQ_OMR"
+                        else "- TUYỆT ĐỐI KHÔNG sinh phương án A, B, C, D cho phần này (thí sinh đánh dấu Đúng / Sai trực tiếp theo từng ý a, b, c, d)."
+                    )
                 type_spec = f"""
-LOẠI CÂU HỎI: TRẮC NGHIỆM ĐÚNG / SAI 4 Ý (CHUẨN BỘ GIÁO DỤC VÀ ĐÀO TẠO 2025).
+LOẠI CÂU HỎI: ĐÚNG / SAI 4 Ý ({'CHỌN TỔ HỢP OMR A–D' if answer_mode == 'MCQ_OMR' else 'CHUẨN BỘ GD&ĐT 2025' if answer_mode == 'OMR_2025' else 'ĐÁNH DẤU TRỰC TIẾP TRÊN GIẤY'}).
 - Bạn PHẢI sinh CHÍNH XÁC {count} câu hỏi.
 - Mỗi câu hỏi gồm 1 đề dẫn ('question') và trường 'statements' chứa ĐÚNG 4 nhận định a, b, c, d độc lập.
 - Mỗi nhận định trong 'statements' gồm: {{"id": "stmt-a", "label": "a", "text": "Nội dung nhận định", "isCorrect": true/false, "explanation": "Giải thích vì sao đúng/sai"}}.
 - BẮT BUỘC phân bổ cân bằng cả nhận định ĐÚNG (true) lẫn nhận định SAI (false) (ví dụ 2 Đúng – 2 Sai hoặc 1 Đúng – 3 Sai hoặc 3 Đúng – 1 Sai). TUYỆT ĐỐI KHÔNG đặt cả 4 ý đều true hoặc đều false, và kiểm tra logic 'isCorrect' khớp 100% với nội dung nhận định.
-- TUYỆT ĐỐI KHÔNG sinh phương án A, B, C, D cho loại câu hỏi này.
+{tf_mode_note}
 """
             elif q_type == "GROUP_PASSAGE":
                 passage_hint = ""
@@ -718,28 +1107,62 @@ LOẠI CÂU HỎI: TRẮC NGHIỆM ĐÚNG / SAI 4 Ý (CHUẨN BỘ GIÁO DỤC V
                     passage_hint = (
                         f"CHẾ ĐỘ ĐOẠN VĂN ĐỤC LỖ (CLOZE PASSAGE):\n"
                         f"- Tạo 01 đoạn văn học thuật/ngữ cảnh dài 120-220 từ có CHÍNH XÁC {count} chỗ trống được đánh số liên tiếp từ (1) ______ đến ({count}) ______.\n"
-                        f"- Đặt 'isCloze': true bên trong 'passageData'.\n"
-                        f"- Câu hỏi thứ i (từ 1 đến {count}) phải hỏi phương án điền vào ĐÚNG chỗ trống (i) với 4 lựa chọn A, B, C, D là từ/cụm từ ngắn gọn tự nhiên (KHÔNG lặp lại tiền tố 'Phương án ...')."
+                        f"- Đặt 'isCloze': true bên trong 'passageData'."
                     )
                 else:
                     passage_hint = "Hãy tự trích xuất hoặc tổng hợp 01 bài đọc học thuật/tình huống thực tế (Passage) 150-250 từ từ ngữ cảnh học liệu."
 
+                if answer_mode == "WRITTEN":
+                    passage_q_rule = (
+                        "- HÌNH THỨC TỰ LUẬN / TỰ ĐIỀN TRÊN GIẤY:\n"
+                        "  + TUYỆT ĐỐI KHÔNG sinh các phương án A, B, C, D ('options': []).\n"
+                        "  + Nếu là Cloze đục lỗ (1)..(N): mỗi câu i là yêu cầu điền đúng từ/cụm từ vào chỗ trống (i), đặt đáp án chuẩn trong 'shortAnswer' (ngắn gọn, chính xác) + 'explanation'.\n"
+                        "  + Nếu là Đọc hiểu tự luận: mỗi câu hỏi mở yêu cầu phân tích từ bài đọc, đặt đáp án mẫu trong 'sampleAnswer' (hoặc 'shortAnswer') + 'explanation'."
+                    )
+                else:
+                    passage_q_rule = (
+                        "- HÌNH THỨC TRẮC NGHIỆM OMR (A, B, C, D):\n"
+                        "  + Mỗi câu hỏi có ĐÚNG 4 lựa chọn A, B, C, D ('options') và 1 'correctAnswerId' (nếu là Cloze thì các phương án phải là từ/cụm từ tự nhiên điền vào ĐÚNG chỗ trống (i))."
+                    )
+
                 type_spec = f"""
 LOẠI CÂU HỎI: CHÙM CÂU HỎI THEO BÀI ĐỌC / ĐỤC LỖ CLOZE / TÌNH HUỐNG (PASSAGE).
 {passage_hint}
-- Bạn PHẢI sinh CHÍNH XÁC {count} câu hỏi trắc nghiệm gắn với đoạn văn trên theo đúng thứ tự.
+- Bạn PHẢI sinh CHÍNH XÁC {count} câu hỏi gắn với đoạn văn trên theo đúng thứ tự từ 1 đến {count}.
 - Trong mỗi câu hỏi, kèm trường 'passageData': {{"id": "pass-{sec_id}", "title": "Tiêu đề đoạn văn", "content": "Toàn văn đoạn văn", "isCloze": {str(cloze_mode).lower()}}}.
-- Mỗi câu hỏi có 4 lựa chọn A, B, C, D ('options') và 1 'correctAnswerId'.
+{passage_q_rule}
 """
             elif q_type == "SHORT_ANSWER":
-                type_spec = f"""
-LOẠI CÂU HỎI: TRẢ LỜI NGẮN / ĐIỀN SỐ CHỐT, ĐIỀN TỪ HOẶC VIẾT LẠI CÂU NGẮN.
-- Bạn PHẢI sinh CHÍNH XÁC {count} câu hỏi.
-- Mỗi câu hỏi gồm đề bài ('question'), ĐÁP ÁN NGẮN BẮT BUỘC trong trường 'shortAnswer' (chuỗi string hoặc số KHÁC RỖNG, TUYỆT ĐỐI KHÔNG ĐỂ null hay trống, ví dụ: "42", "O(n log n)" hoặc "She has lived here for 5 years."), kèm 'explanation' chi tiết các bước giải.
-- KHÔNG tạo các phương án A, B, C, D.
+                if answer_mode == "MCQ_OMR":
+                    type_spec = f"""
+LOẠI CÂU HỎI: ĐIỀN KHUYẾT / TRẢ LỜI NGẮN THEO KIỂU TRẮC NGHIỆM OMR (4 LỰA CHỌN A, B, C, D).
+- Bạn PHẢI sinh CHÍNH XÁC {count} câu hỏi điền khuyết (dạng câu có chỗ trống ____ hoặc câu hỏi tính nhanh / viết lại câu ngắn).
+- Mỗi câu hỏi BẮT BUỘC có ĐÚNG 4 phương án A, B, C, D ('options') và 1 'correctAnswerId' để thí sinh tô lên phiếu OMR A–D, kèm 'explanation'.
+"""
+                elif answer_mode == "OMR_2025":
+                    type_spec = f"""
+LOẠI CÂU HỎI: TRẢ LỜI NGẮN ĐIỀN SỐ CHUẨN BỘ GD&ĐT 2025 (CHỈ NHẬN SỐ TỐI ĐA 4 KÝ TỰ).
+- Bạn PHẢI sinh CHÍNH XÁC {count} bài toán tính toán hoặc định lượng.
+- QUY TẮC BẮT BUỘC: Đáp án chốt trong trường 'shortAnswer' PHẢI LÀ SỐ THUẦN TÚY chỉ gồm các ký tự số '0-9', dấu âm '-' hoặc dấu phẩy thập phân ',' (TỐI ĐA 4 KÝ TỰ, ví dụ: "42", "-15", "3,5", "0,25"). TUYỆT ĐỐI CẤM trả về chữ, đơn vị hay cụm từ tiếng Việt trong 'shortAnswer'.
+- Kèm 'explanation' chi tiết từng bước tính và KHÔNG tạo phương án A, B, C, D.
+"""
+                else:
+                    type_spec = f"""
+LOẠI CÂU HỎI: TỰ LUẬN NGẮN / ĐIỀN ĐÁP ÁN TRỰC TIẾP TRÊN GIẤY.
+- Bạn PHẢI sinh CHÍNH XÁC {count} câu hỏi (có thể là điền từ khóa, điền giá trị, hoàn thành phát biểu, hoặc viết lại câu ngắn).
+- Mỗi câu hỏi gồm đề bài ('question'), ĐÁP ÁN NGẮN BẮT BUỘC trong trường 'shortAnswer' (chuỗi string hoặc số KHÁC RỖNG, TUYỆT ĐỐI KHÔNG ĐỂ null hay trống), kèm 'explanation' chi tiết.
+- TUYỆT ĐỐI KHÔNG tạo các phương án A, B, C, D.
 """
             elif q_type == "MULTIPLE_RESPONSE":
-                type_spec = f"""
+                if answer_mode == "WRITTEN":
+                    type_spec = f"""
+LOẠI CÂU HỎI: NHIỀU Ý ĐÚNG (TỰ LUẬN LIỆT KÊ VÀ GIẢI THÍCH TRÊN GIẤY).
+- Bạn PHẢI sinh CHÍNH XÁC {count} câu hỏi.
+- Trong phần 'question', nêu rõ vấn đề và liệt kê 4 nhận định (1), (2), (3), (4), yêu cầu thí sinh chỉ ra tất cả các nhận định ĐÚNG và giải thích ngắn gọn lý do.
+- Ghi rõ đáp án chuẩn và giải thích trong 'sampleAnswer' + 'explanation'. TUYỆT ĐỐI KHÔNG tạo phương án A, B, C, D.
+"""
+                else:
+                    type_spec = f"""
 LOẠI CÂU HỎI: TRẮC NGHIỆM NHIỀU Ý ĐÚNG (DẠNG TỔ HỢP CHUẨN PHIẾU TÔ OMR A/B/C/D).
 - Bạn PHẢI sinh CHÍNH XÁC {count} câu hỏi.
 - Trong phần 'question', liệt kê 4 nhận định/mệnh đề đánh số rõ ràng (1), (2), (3), (4) (hoặc (1), (2), (3)) rồi hỏi thí sinh tổ hợp nào ĐÚNG (hoặc SAI).
@@ -747,12 +1170,17 @@ LOẠI CÂU HỎI: TRẮC NGHIỆM NHIỀU Ý ĐÚNG (DẠNG TỔ HỢP CHUẨN 
 - CHỈ CÓ DUY NHẤT 1 phương án tổ hợp đúng để thí sinh tô 1 ô A/B/C/D trên phiếu OMR: ghi rõ trong 'correctAnswerId' (ví dụ: "opt-a") và 'correctAnswerIds': ["opt-a"].
 """
             elif q_type == "MATCHING":
+                match_omr_rule = (
+                    "- HÌNH THỨC TÔ OMR (A, B, C, D): Kèm thêm trường 'options' gồm ĐÚNG 4 phương án tổ hợp ghép đúng A, B, C, D (ví dụ A: \"1-a, 2-b, 3-c, 4-d\", B: \"1-b, 2-a, 3-d, 4-c\", ...) và chỉ rõ 1 'correctAnswerId' khớp với 'matchingPairs'!"
+                    if answer_mode == "MCQ_OMR"
+                    else "- KHÔNG tạo các phương án A, B, C, D (thí sinh nối hoặc ghi cặp ghép trực tiếp trên đề giấy)."
+                )
                 type_spec = f"""
 LOẠI CÂU HỎI: GHÉP ĐÔI / NỐI CỘT TƯƠNG ỨNG (CỘT A - CỘT B).
 - Bạn PHẢI sinh CHÍNH XÁC {count} câu hỏi ghép đôi.
 - Mỗi câu hỏi gồm đề dẫn ('question') và trường 'matchingPairs' chứa 4 cặp tương ứng:
   [{{"id": "pair-1", "leftText": "Nội dung cột A1", "rightText": "Đáp án đúng cột B1"}}, ...].
-- KHÔNG tạo các phương án A, B, C, D.
+{match_omr_rule}
 """
             elif q_type == "ESSAY":
                 type_spec = f"""
@@ -888,7 +1316,9 @@ YÊU CẦU SỐ LƯỢNG NGHIÊM NGẶT:
                     chunks=chunks,
                     textbook_name=textbook_name,
                     chapter_name=chapter_name,
-                    cloze_mode=cloze_mode
+                    cloze_mode=cloze_mode,
+                    answer_mode=answer_mode,
+                    exam_standard=exam_standard,
                 )
 
             for q in sec_questions:
@@ -900,6 +1330,10 @@ YÊU CẦU SỐ LƯỢNG NGHIÊM NGẶT:
                 q["section_order"] = sec_order
                 q["questionType"] = q_type
                 q["question_type"] = q_type
+                q["answerMode"] = answer_mode
+                q["answer_mode"] = answer_mode
+                q["examStandard"] = exam_standard
+                q["exam_standard"] = exam_standard
                 if sec_passage and not q.get("passageData"):
                     q["passageData"] = sec_passage
                     q["passage_data"] = sec_passage
@@ -923,7 +1357,8 @@ YÊU CẦU SỐ LƯỢNG NGHIÊM NGẶT:
             textbook_name=textbook_name,
             images_meta=all_images_meta,
             expected_total=len(all_raw_blueprint_questions),
-            is_blueprint=True
+            is_blueprint=True,
+            target_lang=target_lang,
         )
         verified_bp, critic_audit = await run_ai_critic_pass(
             normalized_bp,
@@ -1015,12 +1450,14 @@ YÊU CẦU SỐ LƯỢNG NGHIÊM NGẶT:
         # 2. Tập hợp danh sách ảnh từ cả tham số images và các chunks đính kèm
         all_images_meta: List[Dict[str, Any]] = []
         if images:
-            all_images_meta.extend(images)
+            for im in images:
+                if self._is_usable_academic_image(im):
+                    all_images_meta.append(im)
         for c in chunks:
             assoc = c.get("associated_images") or c.get("images") or []
             if isinstance(assoc, list):
                 for img_item in assoc:
-                    if isinstance(img_item, dict) and img_item not in all_images_meta:
+                    if isinstance(img_item, dict) and img_item not in all_images_meta and self._is_usable_academic_image(img_item):
                         all_images_meta.append(img_item)
 
         images_prompt_desc = ""
@@ -1148,7 +1585,8 @@ LƯU Ý QUAN TRỌNG:
                         textbook_name,
                         all_images_meta,
                         expected_total=total_questions,
-                        bloom_matrix=target_matrix_clean
+                        bloom_matrix=target_matrix_clean,
+                        target_lang=target_lang,
                     )
                     verified_std, critic_audit = await run_ai_critic_pass(
                         normalized_std,
@@ -1191,7 +1629,8 @@ LƯU Ý QUAN TRỌNG:
                 textbook_name,
                 all_images_meta,
                 expected_total=total_questions,
-                bloom_matrix=target_matrix_clean
+                bloom_matrix=target_matrix_clean,
+                target_lang=target_lang,
             )
             verified_single, critic_audit = await run_ai_critic_pass(
                 normalized_single,
@@ -1306,7 +1745,7 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
                     "confidenceScore": parsed.get("confidenceScore", 95),
                     "confidence_score": parsed.get("confidenceScore", 95),
                     "status": "pending",
-                    "createdAt": datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+                    "createdAt": datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
                 }
             except Exception as e:
                 print(f"[AI-SERVICE] Lỗi khi tái tạo câu hỏi đơn bằng Gemini: {e}")
@@ -1340,7 +1779,7 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
             "confidenceScore": 95,
             "confidence_score": 95,
             "status": "pending",
-            "createdAt": datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+            "createdAt": datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
         }
 
     def _normalize_questions(
@@ -1353,9 +1792,16 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
         images_meta: Optional[List[Dict[str, Any]]] = None,
         expected_total: Optional[int] = None,
         bloom_matrix: Optional[Dict[str, int]] = None,
-        is_blueprint: bool = False
+        is_blueprint: bool = False,
+        target_lang: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
         """Bổ sung đầy đủ các trường tương thích kép camelCase và snake_case cho Frontend & Database"""
+        if not target_lang:
+            sample_ctx = "\n".join(
+                str(c.get("text") or c.get("textSnippet") or c.get("text_snippet") or "")[:400]
+                for c in (chunks or [])[:8]
+            )
+            target_lang = detect_textbook_language(sample_ctx, textbook_name or "")
         normalized = []
         raw_default_cid = (
             chunks[0].get("chunk_id") or chunks[0].get("chunkId") or chunks[0].get("id")
@@ -1457,27 +1903,58 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
                     return True
                 if os.path.exists(u) and os.path.isfile(u):
                     return True
+                # 5. Trong môi trường Docker container tách biệt, chấp nhận đường dẫn API ảnh hợp lệ từ document-service
+                if u.startswith("/api/v1/documents/images/") or u.startswith("/documents/images/") or u.startswith("/images/"):
+                    return True
                 return False
+
+            # Lập chỉ mục URL -> metadata để đối soát trang và lọc mã vạch
+            images_by_url: Dict[str, Dict[str, Any]] = {}
+            usable_images_meta: List[Dict[str, Any]] = []
+            for im in (images_meta or []):
+                if not self._is_usable_academic_image(im):
+                    continue
+                usable_images_meta.append(im)
+                u_key = im.get("url") or im.get("image_url") or im.get("path")
+                if u_key:
+                    images_by_url[str(u_key)] = im
 
             if raw_has_img:
                 candidate_url = None
                 candidate_caption = img_caption
-                if _validate_image(raw_img_url):
-                    candidate_url = raw_img_url
-                elif images_meta:
-                    # Tìm hình ảnh trong images_meta chưa được gán cho câu nào trước đó
+                q_page_int = int(page_num) if str(page_num).isdigit() else None
+                if _validate_image(raw_img_url) and self._is_usable_academic_image({"url": raw_img_url, "caption": img_caption or ""}):
+                    meta_match = images_by_url.get(str(raw_img_url))
+                    img_pg = meta_match.get("page_number") or meta_match.get("page") if meta_match else None
+                    # Nếu tìm được trang ảnh gốc và câu hỏi không khớp trang lân cận (±4 trang) -> tránh gán nhầm ảnh bìa/trang 1
+                    if q_page_int is not None and img_pg is not None and abs(int(img_pg) - q_page_int) > 4:
+                        candidate_url = None
+                    else:
+                        candidate_url = raw_img_url
+                elif usable_images_meta:
+                    # CHỈ ghép ảnh cùng trang hoặc lân cận ±1 trang nếu câu hỏi thực sự đề cập tới hình vẽ/sơ đồ
+                    has_visual_cue = any(
+                        kw in f"{q_text} {img_caption or ''}".lower()
+                        for kw in ("hình ", "sơ đồ", "đồ thị", "biểu đồ", "bảng ", "figure", "diagram", "chart", "graph", "illustration", "image")
+                    )
                     unassigned_imgs = [
-                        im for im in images_meta 
+                        im for im in usable_images_meta
                         if (im.get("url") or im.get("image_url") or im.get("path")) not in assigned_image_urls
                     ]
-                    if unassigned_imgs:
-                        first_img = unassigned_imgs[0]
-                        candidate_url = first_img.get("url") or first_img.get("image_url") or first_img.get("path")
-                        candidate_caption = candidate_caption or first_img.get("caption") or first_img.get("title")
+                    if has_visual_cue and unassigned_imgs and q_page_int is not None:
+                        near_imgs = [
+                            im for im in unassigned_imgs
+                            if (im.get("page_number") or im.get("page")) is not None
+                            and abs(int(im.get("page_number") or im.get("page")) - q_page_int) <= 1
+                        ]
+                        if near_imgs:
+                            first_img = near_imgs[0]
+                            candidate_url = first_img.get("url") or first_img.get("image_url") or first_img.get("path")
+                            candidate_caption = candidate_caption or first_img.get("caption") or first_img.get("title")
                 elif img_caption or "hình " in q_text.lower() or "sơ đồ" in q_text.lower():
-                    clean_slug = re.sub(r'[^a-zA-Z0-9_-]', '_', (img_caption or f"fig_{idx+1}")[:40])
-                    candidate_url = raw_img_url if (raw_img_url and "/" in raw_img_url) else f"/api/v1/documents/images/{clean_slug}.svg"
-                    candidate_caption = candidate_caption or "Sơ đồ minh họa kiến thức"
+                    if raw_img_url and "/" in raw_img_url and _validate_image(raw_img_url):
+                        candidate_url = raw_img_url
+                        candidate_caption = candidate_caption or ("Illustration" if target_lang != "vi" else "Sơ đồ minh họa kiến thức")
 
                 # Chống trùng lặp: Nếu ảnh này đã được gán cho câu trước đó thì không gán lặp lại
                 if candidate_url:
@@ -1537,23 +2014,95 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
                         })
 
             q_type = q.get("questionType") or q.get("question_type") or "SINGLE_CHOICE"
-            if q_type not in ("SHORT_ANSWER", "TRUE_FALSE_GROUP", "MATCHING", "ESSAY"):
-                if not normalized_options:
+            q_exam_std = q.get("examStandard") or q.get("exam_standard") or "UNIVERSITY_ABCD"
+            q_answer_mode = self._resolve_section_answer_mode(
+                q_type,
+                q.get("answerMode") or q.get("answer_mode") or ("MCQ_OMR" if normalized_options else None),
+                q_exam_std,
+            )
+
+            # Nếu tài liệu/câu hỏi không dùng Tiếng Việt -> chuẩn hóa nhãn Đúng/Sai sang T/F thay vì Đ/S
+            q_has_vi_diacritics = any(ch in "àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬÈÉẺẼẸÊỀẾỂỄỆÌÍỈĨỊÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢÙÚỦŨỤƯỪỨỬỮỰỲÝỶỸỴĐ" for ch in str(q_text or ""))
+            eff_is_vi = (target_lang == "vi") or q_has_vi_diacritics
+            t_tok = "Đ" if eff_is_vi else "T"
+            f_tok = "S" if eff_is_vi else "F"
+
+            if q_answer_mode == "MCQ_OMR":
+                if q_type == "TRUE_FALSE_GROUP" and not eff_is_vi and normalized_options:
+                    for opt in normalized_options:
+                        opt_t = str(opt.get("text") or "")
+                        opt_t = re.sub(r"([a-dA-D])\s*-\s*Đ\b", r"\1-T", opt_t)
+                        opt_t = re.sub(r"([a-dA-D])\s*-\s*S\b", r"\1-F", opt_t)
+                        opt["text"] = opt_t
+
+                if q_type == "TRUE_FALSE_GROUP" and (not normalized_options or len(normalized_options) < 4):
+                    stmts = q.get("statements") or []
+                    true_seq = ", ".join(
+                        f"{(s.get('label') or chr(97 + s_i))}-{t_tok if s.get('isCorrect') else f_tok}"
+                        for s_i, s in enumerate(stmts[:4])
+                    ) or f"a-{t_tok}, b-{f_tok}, c-{t_tok}, d-{f_tok}"
+                    inv_seq = ", ".join(
+                        f"{(s.get('label') or chr(97 + s_i))}-{f_tok if s.get('isCorrect') else t_tok}"
+                        for s_i, s in enumerate(stmts[:4])
+                    ) or f"a-{f_tok}, b-{t_tok}, c-{f_tok}, d-{t_tok}"
+                    cand_pool = [
+                        f"a-{t_tok}, b-{t_tok}, c-{f_tok}, d-{f_tok}",
+                        inv_seq,
+                        f"a-{f_tok}, b-{t_tok}, c-{f_tok}, d-{t_tok}",
+                        f"a-{t_tok}, b-{f_tok}, c-{f_tok}, d-{t_tok}",
+                        f"a-{f_tok}, b-{f_tok}, c-{t_tok}, d-{t_tok}",
+                    ]
+                    distractors = []
+                    for c_seq in cand_pool:
+                        if c_seq != true_seq and c_seq not in distractors:
+                            distractors.append(c_seq)
+                        if len(distractors) == 3:
+                            break
+                    corr_slot = idx % 4
+                    slot_texts = [distractors[0], distractors[1], distractors[2]]
+                    slot_texts.insert(corr_slot, true_seq)
                     normalized_options = [
-                        {"id": "opt-a", "label": "A", "text": "Phương án A"},
-                        {"id": "opt-b", "label": "B", "text": "Phương án B"},
-                        {"id": "opt-c", "label": "C", "text": "Phương án C"},
-                        {"id": "opt-d", "label": "D", "text": "Phương án D"},
+                        {"id": f"opt-{opt_labels[s_i].lower()}", "label": opt_labels[s_i], "text": slot_texts[s_i]}
+                        for s_i in range(4)
+                    ]
+                    correct_id = f"opt-{opt_labels[corr_slot].lower()}"
+                elif q_type == "MATCHING" and (not normalized_options or len(normalized_options) < 4):
+                    m_pairs = q.get("matchingPairs") or q.get("matching_pairs") or []
+                    n_p = max(1, len(m_pairs))
+                    right_letters = [chr(97 + m_i) for m_i in range(n_p)]
+                    correct_seq = ", ".join(f"{m_i + 1}-{right_letters[m_i]}" for m_i in range(n_p))
+                    perm1 = ", ".join(f"{m_i + 1}-{right_letters[(m_i + 1) % n_p]}" for m_i in range(n_p))
+                    perm2 = ", ".join(f"{m_i + 1}-{right_letters[(m_i + 2) % n_p]}" for m_i in range(n_p))
+                    perm3 = ", ".join(f"{m_i + 1}-{right_letters[(n_p - 1 - m_i) % n_p]}" for m_i in range(n_p))
+                    corr_slot = idx % 4
+                    m_dists = [perm1, perm2, perm3 if perm3 != correct_seq else perm1 + (" (alt)" if not eff_is_vi else " (đảo)")]
+                    m_dists.insert(corr_slot, correct_seq)
+                    normalized_options = [
+                        {"id": f"opt-{opt_labels[s_i].lower()}", "label": opt_labels[s_i], "text": m_dists[s_i]}
+                        for s_i in range(4)
+                    ]
+                    correct_id = f"opt-{opt_labels[corr_slot].lower()}"
+                elif not normalized_options:
+                    ph_prefix = "Phương án" if eff_is_vi else "Option"
+                    normalized_options = [
+                        {"id": "opt-a", "label": "A", "text": f"{ph_prefix} A"},
+                        {"id": "opt-b", "label": "B", "text": f"{ph_prefix} B"},
+                        {"id": "opt-c", "label": "C", "text": f"{ph_prefix} C"},
+                        {"id": "opt-d", "label": "D", "text": f"{ph_prefix} D"},
                     ]
                 elif len(normalized_options) < 4:
+                    ph_prefix = "Phương án" if eff_is_vi else "Option"
                     while len(normalized_options) < 4:
                         curr_idx = len(normalized_options)
                         lbl = opt_labels[curr_idx]
                         normalized_options.append({
                             "id": f"opt-{lbl.lower()}",
                             "label": lbl,
-                            "text": f"Phương án {lbl}"
+                            "text": f"{ph_prefix} {lbl}"
                         })
+            else:
+                normalized_options = []
+                correct_id = ""
 
             if normalized_options and correct_id not in [o["id"] for o in normalized_options]:
                 match_by_label = [o["id"] for o in normalized_options if o["label"].lower() == str(correct_id).lower() or o["label"].lower() == str(correct_id).replace("opt-", "").lower()]
@@ -1607,16 +2156,28 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
             raw_short = q.get("shortAnswer")
             if raw_short is None:
                 raw_short = q.get("short_answer")
-            if raw_short is None and q_type == "SHORT_ANSWER":
+            if raw_short is None and q_type == "SHORT_ANSWER" and q_answer_mode != "MCQ_OMR":
                 raw_short = q.get("answer") or q.get("correctAnswer") or q.get("correct_answer")
             clean_short = None
-            if q_type == "SHORT_ANSWER":
+            if q_type == "SHORT_ANSWER" or (q_type == "GROUP_PASSAGE" and q_answer_mode == "WRITTEN"):
                 s_val = str(raw_short).strip() if raw_short is not None else ""
-                if not s_val or s_val.lower() in ("null", "none"):
-                    exp_text = str(q.get("explanation") or "")
-                    m_ans = re.search(r"(?:đáp\s*án|kết\s*quả|bằng|=|là)\s*[:=]?\s*([\-+]?\d+(?:[.,]\d+)?)", exp_text, re.IGNORECASE)
-                    s_val = m_ans.group(1) if m_ans else "Xem hướng dẫn giải"
-                clean_short = s_val
+                if q_answer_mode == "OMR_2025":
+                    # Ép chuẩn Bộ GD&ĐT 2025: chỉ nhận số (-, ,, 0-9 tối đa 4 ký tự)
+                    m_num = re.search(r"[-+]?\d+(?:[.,]\d+)?", s_val.replace(" ", ""))
+                    if not m_num:
+                        exp_text = str(q.get("explanation") or "")
+                        m_num = re.search(r"(?:đáp\s*án|kết\s*quả|bằng|=|là)\s*[:=]?\s*([\-+]?\d+(?:[.,]\d+)?)", exp_text, re.IGNORECASE)
+                    num_str = m_num.group(1) if m_num and m_num.lastindex else (m_num.group(0) if m_num else "0")
+                    num_str = num_str.replace("+", "").replace(".", ",")
+                    clean_short = num_str[:4]
+                elif q_answer_mode == "WRITTEN":
+                    if not s_val or s_val.lower() in ("null", "none"):
+                        exp_text = str(q.get("explanation") or "")
+                        m_ans = re.search(r"(?:đáp\s*án|kết\s*quả|bằng|=|là)\s*[:=]?\s*([\-+]?\d+(?:[.,]\d+)?)", exp_text, re.IGNORECASE)
+                        s_val = m_ans.group(1) if m_ans else (str(q.get("sampleAnswer") or "").strip() or "Xem hướng dẫn giải")
+                    clean_short = s_val
+                else:
+                    clean_short = s_val if s_val and s_val.lower() not in ("null", "none") else None
 
             item = {
                 "id": q_id,
@@ -1644,6 +2205,10 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
                 "has_formula": has_formula,
                 "questionType": q_type,
                 "question_type": q_type,
+                "answerMode": q_answer_mode,
+                "answer_mode": q_answer_mode,
+                "examStandard": q_exam_std,
+                "exam_standard": q_exam_std,
                 "sectionId": q.get("sectionId") or q.get("section_id"),
                 "section_id": q.get("sectionId") or q.get("section_id"),
                 "sectionTitle": q.get("sectionTitle") or q.get("section_title"),
@@ -1678,7 +2243,7 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
                 "criticNote": q.get("criticNote") or q.get("critic_note"),
                 "critic_note": q.get("criticNote") or q.get("critic_note"),
                 "status": "pending",
-                "createdAt": datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+                "createdAt": datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
             }
             normalized.append(item)
 
@@ -2105,9 +2670,16 @@ NGỮ CẢNH LÀM VIỆC HIỆN TẠI:
         recent_edits = mem.get("recent_edits") or []
         interactions = mem.get("interaction_count") or 0
 
+        clean_title = re.sub(r"\.+$", "", str(user_title or "").strip())
+        clean_uname = re.sub(r"^(ThS|TS|GS|PGS)\.{2,}\s*", r"\1. ", str(user_name or "").strip(), flags=re.IGNORECASE)
+        if clean_title and not re.match(rf"^{re.escape(clean_title)}\.?(?:\s+|$)", clean_uname, re.IGNORECASE):
+            display_lecturer = f"{clean_title}. {clean_uname}".strip()
+        else:
+            display_lecturer = clean_uname
+
         system_instruction += f"""
 HỒ SƠ HỌC THUẬT GHI NHỚ ĐỘNG (DYNAMIC ACADEMIC MEMORY - {interactions} lượt tương tác):
-- Giảng viên phụ trách: {(user_title + ' ' + user_name).strip()}
+- Giảng viên phụ trách: {display_lecturer}
 - Các bộ môn / giáo trình đã làm việc gần đây: {', '.join(subjects) if subjects else 'Đang tự động cập nhật theo phiên làm việc'}
 """
         if bloom_pref:

@@ -107,19 +107,20 @@ def serialize_user(user: UserDB) -> dict:
         "lock_reason": getattr(user, "lock_reason", None),
         "locked_until": getattr(user, "locked_until", None),
         "locked_at": getattr(user, "locked_at", None),
+        "deleted_at": getattr(user, "deleted_at", None),
         "plan_tier": getattr(user, "plan_tier", "free") or "free",
         "plan_expires_at": getattr(user, "plan_expires_at", None),
         "custom_quota_exams": getattr(user, "custom_quota_exams", None),
         "custom_quota_storage_mb": getattr(user, "custom_quota_storage_mb", None),
         "avatar_url": getattr(user, "avatar_url", None) or "",
         "profile_completed": has_info,
-        "created_at": user.created_at or datetime.utcnow()
+        "created_at": user.created_at or datetime.now(timezone.utc).replace(tzinfo=None)
     }
 
 
 def create_access_token(user: UserDB) -> str:
     """Tạo Access Token JWT có hạn dùng ngắn (30 phút)"""
-    expire = datetime.utcnow() + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    expire = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     to_encode = {
         "sub": user.email,
         "id": user.id,
@@ -134,7 +135,7 @@ def create_access_token(user: UserDB) -> str:
 
 def create_refresh_token(user: UserDB) -> Tuple[str, datetime]:
     """Tạo Refresh Token JWT có hạn dùng dài (7 ngày) phục vụ tái cấp token tự động"""
-    expire = datetime.utcnow() + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
+    expire = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
     to_encode = {
         "sub": user.email,
         "id": user.id,
@@ -169,6 +170,9 @@ def startup_db():
             "lock_reason TEXT",
             "locked_until TIMESTAMP",
             "locked_at TIMESTAMP",
+            "deleted_at TIMESTAMP",
+            "deleted_by VARCHAR(100)",
+            "delete_reason TEXT",
             "plan_tier VARCHAR(20) DEFAULT 'free'",
             "plan_expires_at TIMESTAMP",
             "custom_quota_exams INTEGER",
@@ -226,7 +230,7 @@ def startup_db():
                     password_hash=hash_password(acc["password"]),
                     role=acc["role"],
                     is_active=True,
-                    created_at=datetime.utcnow()
+                    created_at=datetime.now(timezone.utc).replace(tzinfo=None)
                 )
                 db.add(user_obj)
             else:
@@ -273,7 +277,7 @@ def _auto_unlock_expired_accounts_sync() -> int:
     try:
         db = next(get_db())
         try:
-            now_utc = datetime.utcnow()
+            now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
             locked_users = db.execute(
                 select(UserDB).filter(
                     UserDB.lock_type == "temporary",
@@ -307,9 +311,14 @@ async def _auto_unlock_scheduler():
         await asyncio.sleep(15)
 
 
+_BACKGROUND_TASKS: set[asyncio.Task] = set()
+
+
 @app.on_event("startup")
 async def start_auto_unlock_worker():
-    asyncio.create_task(_auto_unlock_scheduler())
+    task = asyncio.create_task(_auto_unlock_scheduler())
+    _BACKGROUND_TASKS.add(task)
+    task.add_done_callback(_BACKGROUND_TASKS.discard)
 
 
 @app.get("/health")
@@ -323,19 +332,24 @@ def health():
 
 
 def check_user_lock_or_raise(user: UserDB, db: Session):
-    """Kiểm tra tài khoản có bị khóa hay không, tự động mở khóa nếu hết hạn tạm khóa, hoặc ném 403 Forbidden kèm thông điệp chi tiết"""
+    """Kiểm tra tài khoản có bị xóa mềm (Thùng rác) hay bị khóa hay không, tự động mở khóa nếu hết hạn tạm khóa, hoặc ném 403 Forbidden."""
     user_status = getattr(user, "status", None) or ("active" if getattr(user, "is_active", True) else "locked")
+    if user_status == "deleted":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Tài khoản này đã bị xóa (chuyển vào Thùng rác lưu trữ) bởi Quản trị viên. Toàn bộ dữ liệu vẫn được bảo lưu — vui lòng liên hệ Ban Quản trị UTH nếu cần khôi phục."
+        )
     if user_status == "locked" or not getattr(user, "is_active", True):
         lock_until = _parse_utc_datetime(getattr(user, "locked_until", None))
         lock_type = getattr(user, "lock_type", None) or "permanent"
-        if lock_type == "temporary" and lock_until and datetime.utcnow() >= lock_until:
+        if lock_type == "temporary" and lock_until and datetime.now(timezone.utc).replace(tzinfo=None) >= lock_until:
             user.is_active = True
             user.status = "active"
             user.lock_type = None
             user.lock_reason = None
             user.locked_until = None
             user.locked_at = None
-            user.updated_at = datetime.utcnow()
+            user.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
             db.commit()
             return
         lock_desc = "tạm khóa" if lock_type == "temporary" else "khóa vĩnh viễn"
@@ -352,12 +366,16 @@ def check_user_lock_or_raise(user: UserDB, db: Session):
 
 def _is_registration_allowed() -> bool:
     try:
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+        if repo_root not in sys.path:
+            sys.path.insert(0, repo_root)
+        from shared.db_compat import open_db_connection
         admin_db = os.path.abspath(
             os.path.join(os.path.dirname(__file__), "..", "..", "admin-service", "data", "admin.db")
         )
-        if not os.path.exists(admin_db):
+        conn = open_db_connection(admin_db, search_path="admin,public", readonly=True, timeout=2.0)
+        if not conn:
             return True
-        conn = sqlite3.connect(f"file:{admin_db}?mode=ro", uri=True, timeout=2.0)
         try:
             row = conn.execute(
                 "SELECT value FROM admin_configs WHERE key = ?",
@@ -400,6 +418,11 @@ def register_send_otp(req_data: RegisterSendOtpRequest, db: Session = Depends(ge
     normalized_email = _validate_email_syntax(req_data.email, "email đăng ký")
     existing = db.execute(select(UserDB).filter(func.lower(UserDB.email) == normalized_email)).scalar_one_or_none()
     if existing:
+        if getattr(existing, "status", None) == "deleted":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Email này thuộc tài khoản đã bị xóa tạm (đang trong Thùng rác). Vui lòng liên hệ Quản trị viên để khôi phục tài khoản và dữ liệu cũ."
+            )
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Tài khoản email này đã được đăng ký trong hệ thống."
@@ -448,6 +471,11 @@ def register(user_in: LecturerCreate, db: Session = Depends(get_db)):
     normalized_email = user_in.email.strip().lower()
     existing = db.execute(select(UserDB).filter(func.lower(UserDB.email) == normalized_email)).scalar_one_or_none()
     if existing:
+        if getattr(existing, "status", None) == "deleted":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Email này thuộc tài khoản đã bị xóa tạm (đang trong Thùng rác). Vui lòng liên hệ Quản trị viên để khôi phục tài khoản và dữ liệu cũ."
+            )
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Tài khoản email này đã được đăng ký trong hệ thống."
@@ -474,7 +502,7 @@ def register(user_in: LecturerCreate, db: Session = Depends(get_db)):
         password_hash=hash_password(user_in.password),
         role=role,
         is_active=True,
-        created_at=datetime.utcnow()
+        created_at=datetime.now(timezone.utc).replace(tzinfo=None)
     )
     db.add(new_user)
     db.commit()
@@ -606,7 +634,7 @@ def update_profile(
             user.role = profile_in.role.strip()
         if profile_in.avatar_url is not None:
             user.avatar_url = profile_in.avatar_url.strip()
-        user.updated_at = datetime.utcnow()
+        user.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
 
         db.commit()
         db.refresh(user)
@@ -945,7 +973,7 @@ def _fetch_google_json(req_url: str, headers: Optional[dict] = None) -> Optional
         req_headers.update(headers)
     req = urllib.request.Request(req_url, headers=req_headers)
     
-    # 1. Thử xác thực SSL mặc định hoặc qua certifi
+    # 1. Luôn bật xác thực chứng chỉ SSL & hostname chuẩn (qua OS trust store hoặc certifi)
     try:
         ctx = ssl.create_default_context()
         try:
@@ -960,15 +988,7 @@ def _fetch_google_json(req_url: str, headers: Optional[dict] = None) -> Optional
         return None
     except Exception as exc:
         logger.warning(f"Google API SSL/Network error for {req_url}: {exc}")
-        is_ssl_err = isinstance(exc, ssl.SSLError) or "SSL" in str(exc).upper() or "CERTIFICATE" in str(exc).upper()
-        if not is_ssl_err:
-            return None
-        try:
-            unverified_ctx = ssl._create_unverified_context()
-            with urllib.request.urlopen(req, context=unverified_ctx, timeout=3.5) as resp:
-                return json.loads(resp.read().decode("utf-8"))
-        except Exception:
-            return None
+        return None
 
 
 @app.post("/google")
@@ -1021,7 +1041,8 @@ def login_with_google(req_data: GoogleAuthRequest, db: Session = Depends(get_db)
     # 3. Fallback an toàn: Nếu máy chủ backend không thể kết nối ra internet/Google (do tunnel/proxy/DNS),
     # nhưng client đã xác thực thành công qua trình duyệt và gửi kèm email + thông tin
     if (not email or not verified) and req_data.email and (google_access_token or id_token):
-        logger.info(f"Sử dụng thông tin xác thực từ client cho Google user: {req_data.email}")
+        safe_log_email = str(req_data.email).replace("\r", "").replace("\n", "").strip()
+        logger.info("Sử dụng thông tin xác thực từ client cho Google user: %s", safe_log_email)
         email = req_data.email.strip().lower()
         verified = True
         full_name = (req_data.full_name or email.split("@")[0]).strip()
@@ -1050,13 +1071,14 @@ def login_with_google(req_data: GoogleAuthRequest, db: Session = Depends(get_db)
             avatar_url=avatar_url or "",
             status="active",
             plan_tier="FREE",
-            created_at=datetime.utcnow()
+            created_at=datetime.now(timezone.utc).replace(tzinfo=None)
         )
         db.add(user)
         db.commit()
         db.refresh(user)
     else:
-        # Nếu tài khoản đã tồn tại: Luôn tự động đồng bộ avatar mới nhất nếu có
+        check_user_lock_or_raise(user, db)
+        # Nếu tài khoản đã tồn tại và đang hoạt động: Luôn tự động đồng bộ avatar mới nhất nếu có
         needs_commit = False
         if avatar_url and (not user.avatar_url or user.avatar_url.startswith("https://lh3.googleusercontent.com") or avatar_url.startswith("data:image")):
             user.avatar_url = avatar_url
@@ -1065,7 +1087,7 @@ def login_with_google(req_data: GoogleAuthRequest, db: Session = Depends(get_db)
             user.full_name = full_name
             needs_commit = True
         if needs_commit:
-            user.updated_at = datetime.utcnow()
+            user.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
             db.commit()
             db.refresh(user)
 
@@ -1185,7 +1207,7 @@ def _issue_otp_token(db: Session, token_key: str) -> str:
         email=token_key,
         otp_code="******",
         otp_hash=otp_hash,
-        expires_at=datetime.utcnow() + timedelta(minutes=5),
+        expires_at=datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(minutes=5),
         is_used=False,
         attempts_count=0,
     ))
@@ -1198,7 +1220,7 @@ def _verify_otp_token(db: Session, token_key: str, otp: str, max_attempts: int =
     if len(clean_otp) != 6 or not clean_otp.isdigit():
         raise HTTPException(status_code=400, detail="Vui lòng nhập đủ 6 chữ số mã OTP.")
 
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
     token_row = db.execute(
         select(PasswordResetTokenDB).filter(
             PasswordResetTokenDB.email == token_key,
@@ -1324,6 +1346,11 @@ def forgot_password_endpoint(req_data: ForgotPasswordRequest, db: Session = Depe
     user = db.execute(select(UserDB).filter_by(email=email)).scalar_one_or_none()
     if not user:
         raise HTTPException(status_code=404, detail=f"Tài khoản email {email} chưa được đăng ký trong hệ thống.")
+    if getattr(user, "status", None) == "deleted":
+        raise HTTPException(
+            status_code=403,
+            detail="Tài khoản này đã bị xóa tạm (trong Thùng rác). Vui lòng liên hệ Quản trị viên để khôi phục trước khi đặt lại mật khẩu."
+        )
 
     otp = f"{secrets.randbelow(900000) + 100000}"
     otp_hash = hashlib.sha256(otp.encode()).hexdigest()
@@ -1332,7 +1359,7 @@ def forgot_password_endpoint(req_data: ForgotPasswordRequest, db: Session = Depe
         email=email,
         otp_code="******",
         otp_hash=otp_hash,
-        expires_at=datetime.utcnow() + timedelta(minutes=5),
+        expires_at=datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(minutes=5),
         is_used=False
     )
     db.add(reset_record)
@@ -1367,7 +1394,7 @@ def reset_password_endpoint(req_data: ResetPasswordRequest, db: Session = Depend
     if not user:
         raise HTTPException(status_code=404, detail="Không tìm thấy tài khoản người dùng.")
 
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
     otp_hash = hashlib.sha256(otp.encode()).hexdigest()
     query = select(PasswordResetTokenDB).filter(
         PasswordResetTokenDB.email == email,
@@ -1486,7 +1513,7 @@ def admin_reset_user_password(user_id: str, req_data: AdminDirectResetPasswordRe
         raise HTTPException(status_code=404, detail="Không tìm thấy người dùng.")
 
     user.password_hash = hash_password(req_data.new_password.strip())
-    user.updated_at = datetime.utcnow()
+    user.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
 
     revoked_count = 0
     if req_data.revoke_other_sessions:
@@ -1518,6 +1545,11 @@ def lookup_user_by_email(email: str = Query(...), db: Session = Depends(get_db))
     clean_email = email.strip().lower()
     user = db.execute(select(UserDB).filter_by(email=clean_email)).scalar_one_or_none()
     if user:
+        if getattr(user, "status", None) == "deleted":
+            return {
+                "exists": False,
+                "message": "Tài khoản này đã bị đưa vào Thùng rác lưu trữ."
+            }
         return {
             "exists": True,
             "user": {
@@ -1576,7 +1608,8 @@ def search_users(q: str = Query("", min_length=0), db: Session = Depends(get_db)
     # Ẩn hoàn toàn tài khoản Quản trị viên hệ thống khỏi gợi ý đồng nghiệp/kết bạn
     filtered_users = [
         u for u in users
-        if u.email.lower() != "quizgen.ai.team@gmail.com"
+        if getattr(u, "status", "active") != "deleted"
+        and u.email.lower() != "quizgen.ai.team@gmail.com"
         and (u.role or "").lower() not in ["admin", "super_admin"]
         and "admin" not in u.email.lower()
         and "ban quản trị" not in (u.full_name or "").lower()

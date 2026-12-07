@@ -6,6 +6,7 @@ import {
   cycleToNextMicrophone,
   setPreferredAudioDeviceId,
 } from '../../utils/audioDeviceManager';
+import { convertBlobToUniversalWav } from '../../utils/audioWavEncoder';
 
 interface UseVoiceRecorderParams {
   activeGroup: QGroup | null;
@@ -264,8 +265,10 @@ export function useVoiceRecorder({
 
       try {
         onShowToast('info', 'Đang gửi ghi âm...', `Thời lượng: ${formatDuration(duration)}`);
-        const ext = actualMime.includes('mp4') ? 'm4a' : actualMime.includes('ogg') ? 'ogg' : 'webm';
-        const audioFile = new File([audioBlob], `voice_${Date.now()}.${ext}`, { type: actualMime });
+        const converted = await convertBlobToUniversalWav(audioBlob, actualMime);
+        const audioFile = new File([converted.blob], `voice_${Date.now()}.${converted.ext}`, {
+          type: converted.mime,
+        });
         const formData = new FormData();
         formData.append('file', audioFile);
 

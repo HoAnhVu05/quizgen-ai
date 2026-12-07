@@ -17,13 +17,19 @@ if not DATABASE_URL:
     DATABASE_URL = f"sqlite:///{os.path.join(data_dir, 'admin.db')}"
 
 connect_args = {}
+engine_kwargs = {"pool_pre_ping": True}
 if DATABASE_URL.startswith("sqlite"):
     connect_args["check_same_thread"] = False
+else:
+    connect_args["options"] = "-csearch_path=admin,auth,documents,exams,payments,ai,rag,support,social,public"
+    engine_kwargs["pool_size"] = 5
+    engine_kwargs["max_overflow"] = 10
+    engine_kwargs["pool_recycle"] = 1800
 
 engine = create_engine(
     DATABASE_URL,
     connect_args=connect_args,
-    pool_pre_ping=True
+    **engine_kwargs,
 )
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)

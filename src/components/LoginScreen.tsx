@@ -29,6 +29,16 @@ import apiClient from '../services/apiClient';
 import { useTheme } from '../context/ThemeContext';
 import { ThemeLogoBadge } from './ThemeStickers';
 import { saveUserAvatarSync } from '../utils/avatarHelper';
+import {
+  safeSerializeForStorage,
+  sanitizeStorageText,
+  sanitizeTokenString,
+  sanitizeUserProfileForStorage,
+} from '../utils/securitySanitizer';
+import {
+  normalizeAllowlistedAscii,
+  serializeSafeStorageObject,
+} from '../utils/safeStorageValue';
 
 declare global {
   interface Window {
@@ -232,7 +242,7 @@ const appendSecurityAuditLog = (
   try {
     const existing = JSON.parse(localStorage.getItem('quizgen_security_audit_logs') || '[]');
     existing.unshift({
-      id: `audit-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      id: `audit-${Date.now()}-${window.crypto.randomUUID().slice(0, 8)}`,
       timestamp: new Date().toLocaleString('vi-VN'),
       actorEmail,
       action,
@@ -318,15 +328,17 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
   useEffect(() => {
     if (showForgotModal && (forgotStep === 1 || forgotStep === 2) && forgotEmail) {
       try {
-        const payload = {
+        const payload: Record<string, unknown> = {
           showModal: true,
-          step: forgotStep,
-          email: forgotEmail,
-          devOtp: forgotDevOtp,
-          resendTimerExpiresAt: forgotResendTimer > 0 ? Date.now() + forgotResendTimer * 1000 : undefined,
+          step: Number(forgotStep),
+          email: normalizeAllowlistedAscii(forgotEmail, 160),
+          devOtp: normalizeAllowlistedAscii(forgotDevOtp, 32),
           expiresAt: Date.now() + 15 * 60 * 1000,
         };
-        const str = JSON.stringify(payload);
+        if (forgotResendTimer > 0) {
+          payload.resendTimerExpiresAt = Date.now() + Number(forgotResendTimer) * 1000;
+        }
+        const str = serializeSafeStorageObject(payload);
         sessionStorage.setItem(FORGOT_PW_STORAGE_KEY, str);
         localStorage.setItem(FORGOT_PW_STORAGE_KEY, str);
       } catch {}
@@ -442,24 +454,29 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
 
   const saveUserSession = (user: UserProfile, token: string, remember: boolean, refreshToken?: string) => {
     const now = Date.now().toString();
+    const safeToken = normalizeAllowlistedAscii(sanitizeTokenString(token), 4096);
+    const safeUser = sanitizeUserProfileForStorage(user);
+    const safeUserJson = serializeSafeStorageObject(
+      safeUser as unknown as Record<string, unknown>
+    );
     sessionStorage.setItem('quizgen_last_active', now);
     const existingRefresh =
-      refreshToken ||
-      apiClient.getRefreshToken() ||
-      `mock-jwt-refresh-${user.role || 'lecturer'}-${user.id || 'usr'}-${Date.now()}`;
-    apiClient.setTokens(token, existingRefresh);
+      normalizeAllowlistedAscii(sanitizeTokenString(refreshToken), 4096) ||
+      normalizeAllowlistedAscii(sanitizeTokenString(apiClient.getRefreshToken()), 4096) ||
+      `mock-jwt-refresh-${safeUser.role || 'lecturer'}-${safeUser.id || 'usr'}-${Date.now()}`;
+    apiClient.setTokens(safeToken, existingRefresh);
 
     // Luôn lưu vào sessionStorage cho tab hiện tại
-    sessionStorage.setItem('quizgen_token', token);
-    sessionStorage.setItem('quizgen_auth_token', token);
-    sessionStorage.setItem('quizgen_user', JSON.stringify(user));
+    sessionStorage.setItem('quizgen_token', safeToken);
+    sessionStorage.setItem('quizgen_auth_token', safeToken);
+    sessionStorage.setItem('quizgen_user', safeUserJson);
     sessionStorage.setItem('quizgen_remember_me', remember ? 'true' : 'false');
 
     // CHỈ lưu vào localStorage khi người dùng chủ động tích "Ghi nhớ đăng nhập"
     if (remember) {
-      localStorage.setItem('quizgen_token', token);
-      localStorage.setItem('quizgen_auth_token', token);
-      localStorage.setItem('quizgen_user', JSON.stringify(user));
+      localStorage.setItem('quizgen_token', safeToken);
+      localStorage.setItem('quizgen_auth_token', safeToken);
+      localStorage.setItem('quizgen_user', safeUserJson);
       localStorage.setItem('quizgen_remember_me', 'true');
       localStorage.setItem('quizgen_last_active', now);
     } else {
@@ -469,8 +486,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
       localStorage.removeItem('quizgen_remember_me');
       localStorage.removeItem('quizgen_last_active');
     }
-    if (user.avatarUrl && user.email) {
-      saveUserAvatarSync(user.email, user.avatarUrl);
+    if (safeUser.avatarUrl && safeUser.email) {
+      saveUserAvatarSync(safeUser.email, safeUser.avatarUrl);
     }
   };
 
@@ -1145,9 +1162,17 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
       return;
     }
 
-    const csrfState = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    const bytes = new Uint8Array(16);
+    window.crypto.getRandomValues(bytes);
+    const csrfState = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    const ROLE_SAFE_MAP: Record<string, string> = {
+      lecturer: 'lecturer',
+      head_of_department: 'head_of_department',
+      admin: 'admin',
+    };
+    const safeOAuthRole = ROLE_SAFE_MAP[String(selectedRole)] || 'lecturer';
     sessionStorage.setItem('quizgen_google_oauth_state', csrfState);
-    sessionStorage.setItem('quizgen_google_oauth_role', selectedRole);
+    sessionStorage.setItem('quizgen_google_oauth_role', safeOAuthRole);
 
     const authUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
     authUrl.searchParams.set('client_id', cid);
@@ -1245,14 +1270,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
       return;
     }
 
+    const safeClientId = normalizeAllowlistedAscii(cleaned, 200);
     try {
-      localStorage.setItem('quizgen_google_client_id', cleaned);
+      localStorage.setItem('quizgen_google_client_id', safeClientId);
     } catch {
       // Ignore storage error
     }
-    setCustomGoogleClientId(cleaned);
+    setCustomGoogleClientId(safeClientId);
     setShowGoogleSetupModal(false);
-    void startGoogleOAuthFlow(cleaned);
+    void startGoogleOAuthFlow(safeClientId);
   };
 
   // ─── Xác nhận Học vị & Họ tên sau khi đăng nhập bằng Google ─────────────

@@ -16,6 +16,7 @@ export const buildCopilotRequestBody = (params: {
   activeBook: any;
   uploadedBooks: any[];
   effectiveActiveQuestion: Question | null;
+  questions?: Question[];
 }): string => {
   const {
     text,
@@ -28,11 +29,12 @@ export const buildCopilotRequestBody = (params: {
     activeBook,
     uploadedBooks,
     effectiveActiveQuestion,
+    questions = [],
   } = params;
 
   return JSON.stringify({
     message: text,
-    history: messages.slice(-8).map((m) => ({ role: m.role, content: m.content })),
+    history: messages.slice(-12).map((m) => ({ role: m.role, content: m.content })),
     context: {
       currentScreen,
       screenLabel,
@@ -49,6 +51,19 @@ export const buildCopilotRequestBody = (params: {
         totalPages: b.totalPages,
         chaptersCount: b.chaptersCount,
       })),
+      workspaceQuestions:
+        questions && questions.length > 0
+          ? questions.slice(0, 100).map((q) => ({
+              id: q.id,
+              question: q.question,
+              options: q.options,
+              correctAnswerId: q.correctAnswerId,
+              explanation: q.explanation,
+              bloomLevel: q.bloomLevel,
+              chapter: q.chapter,
+              status: q.status,
+            }))
+          : [],
       activeQuestion: effectiveActiveQuestion
         ? {
             id: effectiveActiveQuestion.id,
@@ -142,6 +157,9 @@ interface StreamReplyParams {
   botMsgId: string;
   setStreamStatus: (status: string) => void;
   setMessages: React.Dispatch<React.SetStateAction<ChatMessage[]>>;
+  onActivity?: () => void;
+  onEventReceived?: () => void;
+  onHttpStatus?: (status: number) => void;
 }
 
 export interface StreamReplyResult {
@@ -150,6 +168,8 @@ export interface StreamReplyResult {
   structuredActions: QuantaAction[];
   ragSources: any[];
   streamedSuccessfully: boolean;
+  receivedAnyEvent: boolean;
+  httpStatus?: number;
   quotaExceededDetail?: any;
 }
 
@@ -159,12 +179,16 @@ export const streamCopilotReply = async ({
   botMsgId,
   setStreamStatus,
   setMessages,
+  onActivity,
+  onEventReceived,
+  onHttpStatus,
 }: StreamReplyParams): Promise<StreamReplyResult> => {
   let replyContent = '';
   let suggestions: string[] = [];
   let structuredActions: QuantaAction[] = [];
   let ragSources: any[] = [];
   let streamedSuccessfully = false;
+  let receivedAnyEvent = false;
 
   const streamRes = await apiClient.fetch(`${API_BASE}/ai/chat/stream`, {
     method: 'POST',
@@ -172,6 +196,9 @@ export const streamCopilotReply = async ({
     body: requestBody,
     signal,
   });
+
+  const httpStatus = streamRes.status;
+  onHttpStatus?.(httpStatus);
 
   if (streamRes.status === 429) {
     try {
@@ -184,97 +211,157 @@ export const streamCopilotReply = async ({
           structuredActions,
           ragSources,
           streamedSuccessfully: false,
+          receivedAnyEvent,
+          httpStatus,
           quotaExceededDetail: qDetail,
         };
       }
     } catch {}
   }
-
   if (!streamRes.ok || !streamRes.body) {
-    return { replyContent, suggestions, structuredActions, ragSources, streamedSuccessfully };
+    return { replyContent, suggestions, structuredActions, ragSources, streamedSuccessfully, receivedAnyEvent, httpStatus };
   }
+  onActivity?.();
 
   const reader = streamRes.body.getReader();
   const decoder = new TextDecoder('utf-8');
   let buffer = '';
   let botBubbleCreated = false;
 
+  const processSseLine = (line: string): StreamReplyResult | null => {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith('data:')) return null;
+    const jsonStr = trimmed.slice(5).trim();
+    if (!jsonStr) return null;
+
+    try {
+      const ev = JSON.parse(jsonStr);
+      receivedAnyEvent = true;
+      onEventReceived?.();
+      if (ev.type === 'status') {
+        setStreamStatus(ev.message || 'Quanta đang xử lý...');
+      } else if (ev.type === 'error') {
+        replyContent =
+          ev.message || ev.reply || 'Hệ thống AI đang bận hoặc chạm giới hạn tạm thời. Vui lòng thử lại sau giây lát.';
+        streamedSuccessfully = true;
+        if (!botBubbleCreated) {
+          botBubbleCreated = true;
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: botMsgId,
+              role: 'assistant',
+              content: replyContent,
+              timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+            },
+          ]);
+        } else {
+          setMessages((prev) =>
+            prev.map((m) => (m.id === botMsgId ? { ...m, content: replyContent } : m))
+          );
+        }
+        return {
+          replyContent,
+          suggestions,
+          structuredActions,
+          ragSources,
+          streamedSuccessfully: true,
+          receivedAnyEvent: true,
+          httpStatus,
+        };
+      } else if (ev.type === 'chunk') {
+        replyContent += ev.text || '';
+        if (!botBubbleCreated) {
+          botBubbleCreated = true;
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: botMsgId,
+              role: 'assistant',
+              content: replyContent,
+              timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+            },
+          ]);
+        } else {
+          setMessages((prev) =>
+            prev.map((m) => (m.id === botMsgId ? { ...m, content: replyContent } : m))
+          );
+        }
+      } else if (ev.type === 'done') {
+        replyContent = ev.reply || replyContent;
+        structuredActions = Array.isArray(ev.actions) ? ev.actions : [];
+        suggestions = Array.isArray(ev.suggestedActions) ? ev.suggestedActions : [];
+        ragSources = Array.isArray(ev.ragSources) ? ev.ragSources : [];
+        streamedSuccessfully = true;
+
+        if (!botBubbleCreated) {
+          botBubbleCreated = true;
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: botMsgId,
+              role: 'assistant',
+              content: replyContent,
+              actions: structuredActions,
+              suggestedActions: suggestions,
+              ragSources,
+              timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+            },
+          ]);
+        } else {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === botMsgId
+                ? { ...m, content: replyContent, actions: structuredActions, suggestedActions: suggestions, ragSources }
+                : m
+            )
+          );
+        }
+        return {
+          replyContent,
+          suggestions,
+          structuredActions,
+          ragSources,
+          streamedSuccessfully: true,
+          receivedAnyEvent: true,
+          httpStatus,
+        };
+      }
+    } catch {}
+    return null;
+  };
+
   while (true) {
     const { value, done } = await reader.read();
     if (done) break;
+    onActivity?.();
     buffer += decoder.decode(value, { stream: true });
     const lines = buffer.split('\n');
     buffer = lines.pop() || '';
 
     for (const line of lines) {
-      const trimmed = line.trim();
-      if (!trimmed.startsWith('data:')) continue;
-      const jsonStr = trimmed.slice(5).trim();
-      if (!jsonStr) continue;
-
-      try {
-        const ev = JSON.parse(jsonStr);
-        if (ev.type === 'status') {
-          setStreamStatus(ev.message || 'Quanta đang xử lý...');
-        } else if (ev.type === 'chunk') {
-          replyContent += ev.text || '';
-          if (!botBubbleCreated) {
-            botBubbleCreated = true;
-            setMessages((prev) => [
-              ...prev,
-              {
-                id: botMsgId,
-                role: 'assistant',
-                content: replyContent,
-                timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-              },
-            ]);
-          } else {
-            setMessages((prev) =>
-              prev.map((m) => (m.id === botMsgId ? { ...m, content: replyContent } : m))
-            );
-          }
-        } else if (ev.type === 'done') {
-          replyContent = ev.reply || replyContent;
-          structuredActions = Array.isArray(ev.actions) ? ev.actions : [];
-          suggestions = Array.isArray(ev.suggestedActions) ? ev.suggestedActions : [];
-          ragSources = Array.isArray(ev.ragSources) ? ev.ragSources : [];
-          streamedSuccessfully = true;
-
-          if (!botBubbleCreated) {
-            botBubbleCreated = true;
-            setMessages((prev) => [
-              ...prev,
-              {
-                id: botMsgId,
-                role: 'assistant',
-                content: replyContent,
-                actions: structuredActions,
-                suggestedActions: suggestions,
-                ragSources,
-                timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-              },
-            ]);
-          } else {
-            setMessages((prev) =>
-              prev.map((m) =>
-                m.id === botMsgId
-                  ? { ...m, content: replyContent, actions: structuredActions, suggestedActions: suggestions, ragSources }
-                  : m
-              )
-            );
-          }
-          // Khi sự kiện 'done' đã tới, ngắt kết nối ngay lập tức để tránh bị treo socket keep-alive
-          try {
-            await reader.cancel();
-          } catch {}
-          return { replyContent, suggestions, structuredActions, ragSources, streamedSuccessfully: true };
-        }
-      } catch {}
+      const terminalResult = processSseLine(line);
+      if (terminalResult) {
+        // Khi sự kiện 'done'/'error' đã tới, ngắt kết nối ngay lập tức để tránh bị treo socket keep-alive
+        try {
+          await reader.cancel();
+        } catch {}
+        return terminalResult;
+      }
     }
   }
 
-  return { replyContent, suggestions, structuredActions, ragSources, streamedSuccessfully };
+  buffer += decoder.decode();
+  if (buffer.trim()) {
+    for (const line of buffer.split('\n')) {
+      const terminalResult = processSseLine(line);
+      if (terminalResult) {
+        return terminalResult;
+      }
+    }
+  }
+
+  return { replyContent, suggestions, structuredActions, ragSources, streamedSuccessfully, receivedAnyEvent, httpStatus };
 };
 
 export const buildCopilotErrorMessage = (userText: string): ChatMessage => {

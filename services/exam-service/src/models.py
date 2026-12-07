@@ -1,5 +1,10 @@
 import json
-from datetime import datetime
+from datetime import datetime, timezone
+
+
+def _utc_now():
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
 from typing import List, Dict, Any, Optional
 from pydantic import BaseModel, Field
 from sqlalchemy import Column, String, Integer, BigInteger, Text, DateTime, JSON, ForeignKey, Boolean
@@ -21,7 +26,7 @@ class SubjectDB(Base):
     credits = Column(Integer, default=3)
     faculty_id = Column(String(50), nullable=True)
     description = Column(Text, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=_utc_now)
 
     learning_outcomes = relationship("LearningOutcomeDB", back_populates="subject", cascade="all, delete-orphan")
 
@@ -40,7 +45,7 @@ class LearningOutcomeDB(Base):
     code = Column(String(20), nullable=False)
     description = Column(Text, nullable=False)
     bloom_target = Column(String(30), default="Thông hiểu")
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=_utc_now)
 
     subject = relationship("SubjectDB", back_populates="learning_outcomes")
 
@@ -65,7 +70,7 @@ class QuestionDB(Base):
     bloom_level = Column(String(30), nullable=False, index=True) # Nhận biết, Thông hiểu, Vận dụng, Phân tích
     question_text = Column(Text, nullable=False)
     options = Column(JSON, nullable=False) # [{"id": "opt-a", "label": "A", "text": "..."}]
-    correct_answer_id = Column(String(20), nullable=False)
+    correct_answer_id = Column(Text, nullable=False)
     explanation = Column(Text, nullable=True)
     confidence_score = Column(Integer, default=95)
     status = Column(String(20), default="pending", index=True) # pending, approved, rejected
@@ -73,8 +78,8 @@ class QuestionDB(Base):
     has_formula = Column(Boolean, default=False, nullable=False) # [SCRUM-90] Cờ câu hỏi có công thức LaTeX
     image_caption = Column(Text, nullable=True) # [SCRUM-90] Chú thích hình vẽ
     created_by = Column(String(50), default="lecturer")
-    created_at = Column(DateTime, default=datetime.utcnow, index=True)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime, default=_utc_now, index=True)
+    updated_at = Column(DateTime, default=_utc_now, onupdate=_utc_now)
 
 
 class ExamDB(Base):
@@ -92,7 +97,7 @@ class ExamDB(Base):
     selected_question_ids = Column(JSON, nullable=False) # ["q-1", "q-2"]
     questions_snapshot = Column(JSON, nullable=True) # Full rich question objects for cross-browser restore
     format = Column(String(20), default="docx") # docx, pdf, qti
-    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    created_at = Column(DateTime, default=_utc_now, index=True)
 
     variants = relationship("ExamVariantDB", back_populates="exam", cascade="all, delete-orphan")
 
@@ -106,7 +111,7 @@ class UserWorkspaceSyncDB(Base):
     questions_json = Column(JSON, nullable=False, default=list)
     exam_meta_json = Column(JSON, nullable=True)
     updated_at_ms = Column(BigInteger, nullable=False, default=0)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    updated_at = Column(DateTime, default=_utc_now, onupdate=_utc_now)
 
 
 class ExamVariantDB(Base):
@@ -125,7 +130,7 @@ class ExamVariantDB(Base):
     options_permutation = Column(JSON, nullable=True)
     answer_keys = Column(JSON, nullable=False)
     file_path = Column(String(500), nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=_utc_now)
 
     exam = relationship("ExamDB", back_populates="variants")
 
@@ -141,8 +146,8 @@ class SystemActivityDB(Base):
     detail = Column(Text, nullable=False)
     icon_name = Column(String(50), default="FileText")
     badge_color = Column(String(100), default="text-indigo-400 bg-indigo-500/10 border-indigo-500/20")
-    meta_info = Column(JSON, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    meta_info = Column("metadata" if DATABASE_URL.startswith("postgresql") else "meta_info", JSON, nullable=True)
+    created_at = Column(DateTime, default=_utc_now, index=True)
 
 
 class ExamAuditLogDB(Base):
@@ -161,7 +166,7 @@ class ExamAuditLogDB(Base):
     details = Column(JSON, nullable=True)
     ip_address = Column(String(45), nullable=True)
     user_agent = Column(String(255), nullable=True)
-    performed_at = Column(DateTime, default=datetime.utcnow, index=True)
+    performed_at = Column(DateTime, default=_utc_now, index=True)
 
     exam = relationship("ExamDB")
 
@@ -189,7 +194,7 @@ class QuestionAuditLogDB(Base):
     edit_reason = Column(Text, nullable=True)
     ip_address = Column(String(45), nullable=True)
     user_agent = Column(String(255), nullable=True)
-    performed_at = Column(DateTime, default=datetime.utcnow, index=True)
+    performed_at = Column(DateTime, default=_utc_now, index=True)
 
     question = relationship("QuestionDB")
 

@@ -1,177 +1,355 @@
-version: '3.8'
-
 services:
-  # 1. API GATEWAY (Reverse Proxy & Central Routing)
+  # 1. API GATEWAY (Public Entry via Cloudflare Tunnel / Reverse Proxy)
   api-gateway:
     build:
-      context: ./api-gateway
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: api-gateway/Dockerfile
     container_name: quizgen-api-gateway
+    restart: always
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
+    mem_limit: 512m
     environment:
       - GATEWAY_PORT=8000
+      - ENVIRONMENT=${ENVIRONMENT:-production}
+      - ALLOW_MOCK_AUTH=${ALLOW_MOCK_AUTH:-false}
+      - SECRET_KEY=${SECRET_KEY:-quizgen-super-secret-academic-key-2026}
+      - INTERNAL_GATEWAY_SECRET=${INTERNAL_GATEWAY_SECRET:-}
+      - LIVEKIT_URL=${LIVEKIT_URL:-}
+      - LIVEKIT_API_KEY=${LIVEKIT_API_KEY:-}
+      - LIVEKIT_API_SECRET=${LIVEKIT_API_SECRET:-}
+      - CORS_ORIGINS=${CORS_ORIGINS:-https://quizgenai.hoanhvu.id.vn,http://localhost:3000,http://127.0.0.1:3000}
+      - RATE_LIMIT_ENABLED=${RATE_LIMIT_ENABLED:-true}
+      - DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-quizgen}:${POSTGRES_PASSWORD:-quizgen_secure_pass_2026}@postgres:5432/${POSTGRES_DB:-quizgen_db}
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_URL=redis://redis:6379/0
       - AUTH_SERVICE_URL=http://auth-service:8001
       - DOCUMENT_SERVICE_URL=http://document-service:8002
       - RAG_SERVICE_URL=http://rag-service:8003
       - AI_SERVICE_URL=http://ai-service:8004
       - EXAM_SERVICE_URL=http://exam-service:8005
+      - ADMIN_SERVICE_URL=http://admin-service:8006
+      - PAYMENT_SERVICE_URL=http://payment-service:8007
+      - SUPPORT_SERVICE_URL=http://support-service:8008
     depends_on:
-      - auth-service
-      - document-service
-      - rag-service
-      - ai-service
-      - exam-service
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     networks:
       - quizgen-network
 
-  # 2. AUTH SERVICE (University Lecturers, JWT, RBAC)
+  # 2. AUTH SERVICE
   auth-service:
     build:
-      context: ./services/auth-service
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: services/auth-service/Dockerfile
     container_name: quizgen-auth-service
-    ports:
-      - "8001:8001"
+    restart: always
+    expose:
+      - "8001"
+    mem_limit: 384m
     environment:
-      - PORT=8001
-      - SECRET_KEY=quizgen-super-secret-academic-key-2026
-      - DATABASE_URL=postgresql+psycopg2://quizgen:quizgen_secure_pass_2026@postgres:5432/quizgen_db
+      - ENVIRONMENT=${ENVIRONMENT:-production}
+      - ALLOW_MOCK_AUTH=${ALLOW_MOCK_AUTH:-false}
+      - SECRET_KEY=${SECRET_KEY:-quizgen-super-secret-academic-key-2026}
+      - INTERNAL_GATEWAY_SECRET=${INTERNAL_GATEWAY_SECRET:-}
+      - DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-quizgen}:${POSTGRES_PASSWORD:-quizgen_secure_pass_2026}@postgres:5432/${POSTGRES_DB:-quizgen_db}
       - REDIS_HOST=redis
+      - REDIS_URL=redis://redis:6379/0
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
+      - SMTP_HOST=${SMTP_HOST:-}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASS=${SMTP_PASS:-}
     depends_on:
       postgres:
         condition: service_healthy
       redis:
-        condition: service_started
+        condition: service_healthy
     networks:
       - quizgen-network
 
-  # 3. DOCUMENT SERVICE (PDF/Docx Parsing, Chunking)
+  # 3. DOCUMENT SERVICE (PDF/DOCX, Q-Group, Forum, Friends)
   document-service:
     build:
-      context: ./services/document-service
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: services/document-service/Dockerfile
     container_name: quizgen-document-service
-    ports:
-      - "8002:8002"
+    restart: always
+    expose:
+      - "8002"
+    mem_limit: 1024m
     environment:
-      - PORT=8002
-      - RAG_SERVICE_URL=http://rag-service:8003
-      - DATABASE_URL=postgresql+psycopg2://quizgen:quizgen_secure_pass_2026@postgres:5432/quizgen_db
+      - ENVIRONMENT=${ENVIRONMENT:-production}
+      - ALLOW_MOCK_AUTH=${ALLOW_MOCK_AUTH:-false}
+      - SECRET_KEY=${SECRET_KEY:-quizgen-super-secret-academic-key-2026}
+      - INTERNAL_GATEWAY_SECRET=${INTERNAL_GATEWAY_SECRET:-}
+      - DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-quizgen}:${POSTGRES_PASSWORD:-quizgen_secure_pass_2026}@postgres:5432/${POSTGRES_DB:-quizgen_db}
       - REDIS_HOST=redis
+      - REDIS_URL=redis://redis:6379/0
+      - RAG_SERVICE_URL=http://rag-service:8003
+      - DOCUMENT_STORAGE_DIR=/app/data/uploads
+    volumes:
+      - doc_data:/app/data
     depends_on:
       postgres:
         condition: service_healthy
       redis:
-        condition: service_started
+        condition: service_healthy
     networks:
       - quizgen-network
 
-  # 4. RAG VECTOR SERVICE (ChromaDB, Embeddings, Context Retriever)
+  # 4. RAG SERVICE (ChromaDB Vector Search)
   rag-service:
     build:
-      context: ./services/rag-service
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: services/rag-service/Dockerfile
     container_name: quizgen-rag-service
-    ports:
-      - "8003:8003"
+    restart: always
+    expose:
+      - "8003"
+    mem_limit: 1024m
     environment:
-      - PORT=8003
-      - DATABASE_URL=postgresql+psycopg2://quizgen:quizgen_secure_pass_2026@postgres:5432/quizgen_db
+      - ENVIRONMENT=${ENVIRONMENT:-production}
+      - ALLOW_MOCK_AUTH=${ALLOW_MOCK_AUTH:-false}
+      - SECRET_KEY=${SECRET_KEY:-quizgen-super-secret-academic-key-2026}
+      - INTERNAL_GATEWAY_SECRET=${INTERNAL_GATEWAY_SECRET:-}
+      - DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-quizgen}:${POSTGRES_PASSWORD:-quizgen_secure_pass_2026}@postgres:5432/${POSTGRES_DB:-quizgen_db}
       - REDIS_HOST=redis
+      - REDIS_URL=redis://redis:6379/0
+      - CHROMA_PERSIST_DIR=/app/data/chroma
     volumes:
-      - chroma_data:/app/data/chroma
+      - rag_data:/app/data
     depends_on:
       postgres:
         condition: service_healthy
       redis:
-        condition: service_started
+        condition: service_healthy
     networks:
       - quizgen-network
 
-  # 5. AI GENERATION SERVICE (LLM Orchestration & Bloom Taxonomy)
+  # 5. AI SERVICE (Question Gen & Quanta Copilot)
   ai-service:
     build:
-      context: ./services/ai-service
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: services/ai-service/Dockerfile
     container_name: quizgen-ai-service
-    ports:
-      - "8004:8004"
+    restart: always
+    expose:
+      - "8004"
+    mem_limit: 768m
     environment:
-      - PORT=8004
-      - RAG_SERVICE_URL=http://rag-service:8003
-      - GEMINI_API_KEY=${GEMINI_API_KEY}
-      - DATABASE_URL=postgresql+psycopg2://quizgen:quizgen_secure_pass_2026@postgres:5432/quizgen_db
+      - ENVIRONMENT=${ENVIRONMENT:-production}
+      - ALLOW_MOCK_AUTH=${ALLOW_MOCK_AUTH:-false}
+      - SECRET_KEY=${SECRET_KEY:-quizgen-super-secret-academic-key-2026}
+      - INTERNAL_GATEWAY_SECRET=${INTERNAL_GATEWAY_SECRET:-}
+      - DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-quizgen}:${POSTGRES_PASSWORD:-quizgen_secure_pass_2026}@postgres:5432/${POSTGRES_DB:-quizgen_db}
       - REDIS_HOST=redis
+      - REDIS_URL=redis://redis:6379/0
+      - RAG_SERVICE_URL=http://rag-service:8003
+      - DOCUMENT_SERVICE_URL=http://document-service:8002
+      - EXAM_SERVICE_URL=http://exam-service:8005
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - GEMINI_API_KEYS=${GEMINI_API_KEYS:-}
+      - AI_MODEL=${AI_MODEL:-gemini-2.5-flash}
+    volumes:
+      - ai_data:/app/data
     depends_on:
       postgres:
         condition: service_healthy
       redis:
-        condition: service_started
+        condition: service_healthy
     networks:
       - quizgen-network
 
-  # 6. EXAM & BANK SERVICE (Exporters: Word .docx, PDF, Canvas QTI)
+  # 6. EXAM SERVICE (DOCX / PDF OMR / Fisher-Yates Shuffler)
   exam-service:
     build:
-      context: ./services/exam-service
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: services/exam-service/Dockerfile
     container_name: quizgen-exam-service
-    ports:
-      - "8005:8005"
+    restart: always
+    expose:
+      - "8005"
+    mem_limit: 640m
     environment:
-      - PORT=8005
-      - DATABASE_URL=postgresql+psycopg2://quizgen:quizgen_secure_pass_2026@postgres:5432/quizgen_db
+      - ENVIRONMENT=${ENVIRONMENT:-production}
+      - ALLOW_MOCK_AUTH=${ALLOW_MOCK_AUTH:-false}
+      - SECRET_KEY=${SECRET_KEY:-quizgen-super-secret-academic-key-2026}
+      - INTERNAL_GATEWAY_SECRET=${INTERNAL_GATEWAY_SECRET:-}
+      - CORS_ORIGINS=${CORS_ORIGINS:-https://quizgenai.hoanhvu.id.vn,http://localhost:3000,http://127.0.0.1:3000}
+      - API_GATEWAY_URL=http://api-gateway:8000
+      - DOCUMENT_SERVICE_URL=http://document-service:8002
+      - DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-quizgen}:${POSTGRES_PASSWORD:-quizgen_secure_pass_2026}@postgres:5432/${POSTGRES_DB:-quizgen_db}
       - REDIS_HOST=redis
+      - REDIS_URL=redis://redis:6379/0
     depends_on:
       postgres:
         condition: service_healthy
       redis:
-        condition: service_started
+        condition: service_healthy
     networks:
       - quizgen-network
 
-  # 7. REDIS (Cache & Asynchronous Event Broker)
+  # 7. ADMIN SERVICE
+  admin-service:
+    build:
+      context: .
+      dockerfile: services/admin-service/Dockerfile
+    container_name: quizgen-admin-service
+    restart: always
+    expose:
+      - "8006"
+    mem_limit: 384m
+    environment:
+      - ENVIRONMENT=${ENVIRONMENT:-production}
+      - ALLOW_MOCK_AUTH=${ALLOW_MOCK_AUTH:-false}
+      - SECRET_KEY=${SECRET_KEY:-quizgen-super-secret-academic-key-2026}
+      - INTERNAL_GATEWAY_SECRET=${INTERNAL_GATEWAY_SECRET:-}
+      - CORS_ORIGINS=${CORS_ORIGINS:-https://quizgenai.hoanhvu.id.vn,http://localhost:3000,http://127.0.0.1:3000}
+      - DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-quizgen}:${POSTGRES_PASSWORD:-quizgen_secure_pass_2026}@postgres:5432/${POSTGRES_DB:-quizgen_db}
+      - REDIS_HOST=redis
+      - REDIS_URL=redis://redis:6379/0
+      - API_GATEWAY_URL=http://api-gateway:8000
+      - AUTH_SERVICE_URL=http://auth-service:8001
+      - DOCUMENT_SERVICE_URL=http://document-service:8002
+      - RAG_SERVICE_URL=http://rag-service:8003
+      - AI_SERVICE_URL=http://ai-service:8004
+      - EXAM_SERVICE_URL=http://exam-service:8005
+      - PAYMENT_SERVICE_URL=http://payment-service:8007
+      - SUPPORT_SERVICE_URL=http://support-service:8008
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - GEMINI_API_KEYS=${GEMINI_API_KEYS:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - quizgen-network
+
+  # 8. PAYMENT SERVICE (VietQR / PayOS / SePay Webhook)
+  payment-service:
+    build:
+      context: .
+      dockerfile: services/payment-service/Dockerfile
+    container_name: quizgen-payment-service
+    restart: always
+    expose:
+      - "8007"
+    mem_limit: 384m
+    environment:
+      - ENVIRONMENT=${ENVIRONMENT:-production}
+      - CORS_ORIGINS=${CORS_ORIGINS:-https://quizgenai.hoanhvu.id.vn,http://localhost:3000,http://127.0.0.1:3000}
+      - FRONTEND_URL=${FRONTEND_URL:-https://quizgenai.hoanhvu.id.vn}
+      - DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-quizgen}:${POSTGRES_PASSWORD:-quizgen_secure_pass_2026}@postgres:5432/${POSTGRES_DB:-quizgen_db}
+      - REDIS_HOST=redis
+      - REDIS_URL=redis://redis:6379/0
+      - PAYMENT_WEBHOOK_SECRET=${PAYMENT_WEBHOOK_SECRET:-}
+      - PAYOS_CLIENT_ID=${PAYOS_CLIENT_ID:-}
+      - PAYOS_API_KEY=${PAYOS_API_KEY:-}
+      - PAYOS_CHECKSUM_KEY=${PAYOS_CHECKSUM_KEY:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - quizgen-network
+
+  # 9. SUPPORT SERVICE (Tickets, SLA, FAQ)
+  support-service:
+    build:
+      context: .
+      dockerfile: services/support-service/Dockerfile
+    container_name: quizgen-support-service
+    restart: always
+    expose:
+      - "8008"
+    mem_limit: 384m
+    environment:
+      - ENVIRONMENT=${ENVIRONMENT:-production}
+      - INTERNAL_GATEWAY_SECRET=${INTERNAL_GATEWAY_SECRET:-}
+      - CORS_ORIGINS=${CORS_ORIGINS:-https://quizgenai.hoanhvu.id.vn,http://localhost:3000,http://127.0.0.1:3000}
+      - DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-quizgen}:${POSTGRES_PASSWORD:-quizgen_secure_pass_2026}@postgres:5432/${POSTGRES_DB:-quizgen_db}
+    volumes:
+      - support_data:/app/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - quizgen-network
+
+  # 10. REDIS (Cache, Rate Limit, Forum PubSub)
   redis:
     image: redis:7-alpine
     container_name: quizgen-redis
+    restart: always
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
+    mem_limit: 320m
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
     networks:
       - quizgen-network
 
-  # 8. POSTGRESQL (Relational Database with Multi-Service Schemas)
+  # 11. POSTGRESQL 16 (Multi-Schema Production DB)
   postgres:
     image: postgres:16-alpine
     container_name: quizgen-postgres
     restart: always
-    ports:
-      - "5432:5432"
+    command: ["postgres", "-c", "max_connections=200", "-c", "shared_buffers=256MB"]
     environment:
-      - POSTGRES_USER=quizgen
-      - POSTGRES_PASSWORD=quizgen_secure_pass_2026
-      - POSTGRES_DB=quizgen_db
+      - POSTGRES_USER=${POSTGRES_USER:-quizgen}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-quizgen_secure_pass_2026}
+      - POSTGRES_DB=${POSTGRES_DB:-quizgen_db}
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5433}:5432"
+    mem_limit: 1024m
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./database/init.sql:/docker-entrypoint-initdb.d/00_init.sql
-      - ./database/migrations/01_auth_service.sql:/docker-entrypoint-initdb.d/01_auth.sql
-      - ./database/migrations/02_document_service.sql:/docker-entrypoint-initdb.d/02_document.sql
-      - ./database/migrations/03_rag_service.sql:/docker-entrypoint-initdb.d/03_rag.sql
-      - ./database/migrations/04_ai_service.sql:/docker-entrypoint-initdb.d/04_ai.sql
-      - ./database/migrations/05_exam_service.sql:/docker-entrypoint-initdb.d/05_exam.sql
-      - ./database/migrations/06_comprehensive_academic_extensions.sql:/docker-entrypoint-initdb.d/06_extensions.sql
-      - ./database/migrations/07_exam_audit_and_distribution_indexes.sql:/docker-entrypoint-initdb.d/07_exam_audit_and_indexes.sql
-      - ./database/migrations/08_[SCRUM-58]_question_audit_logs_and_bloom_stats.sql:/docker-entrypoint-initdb.d/08_scrum_58_audit_bloom.sql
-      - ./database/migrations/09_[SCRUM-62]_comprehensive_b_tree_indexes.sql:/docker-entrypoint-initdb.d/09_scrum_62_indexes.sql
-      - ./database/migrations/10_[SCRUM-84]_auth_oauth_and_password_resets.sql:/docker-entrypoint-initdb.d/10_scrum_84_auth.sql
-      - ./database/migrations/11_[SCRUM-90]_questions_multimodal_images_and_latex.sql:/docker-entrypoint-initdb.d/11_scrum_90_questions.sql
-      - ./database/migrations/12_[SCRUM-94]_views_and_cascade_cleanup_triggers.sql:/docker-entrypoint-initdb.d/12_scrum_94_views_triggers.sql
-      - ./database/seeds/01_seed_academic_data.sql:/docker-entrypoint-initdb.d/13_seed.sql
+      - ./database/migrations/01_auth_service.sql:/docker-entrypoint-initdb.d/01_auth_service.sql
+      - ./database/migrations/02_document_service.sql:/docker-entrypoint-initdb.d/02_document_service.sql
+      - ./database/migrations/03_rag_service.sql:/docker-entrypoint-initdb.d/03_rag_service.sql
+      - ./database/migrations/04_ai_service.sql:/docker-entrypoint-initdb.d/04_ai_service.sql
+      - ./database/migrations/05_exam_service.sql:/docker-entrypoint-initdb.d/05_exam_service.sql
+      - ./database/migrations/06_comprehensive_academic_extensions.sql:/docker-entrypoint-initdb.d/06_comprehensive_academic_extensions.sql
+      - ./database/migrations/07_exam_audit_and_distribution_indexes.sql:/docker-entrypoint-initdb.d/07_exam_audit_and_distribution_indexes.sql
+      - ./database/migrations/08_[SCRUM-58]_question_audit_logs_and_bloom_stats.sql:/docker-entrypoint-initdb.d/08_scrum_58.sql
+      - ./database/migrations/09_[SCRUM-62]_comprehensive_b_tree_indexes.sql:/docker-entrypoint-initdb.d/09_scrum_62.sql
+      - ./database/migrations/10_[SCRUM-84]_auth_oauth_and_password_resets.sql:/docker-entrypoint-initdb.d/10_scrum_84.sql
+      - ./database/migrations/11_[SCRUM-90]_questions_multimodal_images_and_latex.sql:/docker-entrypoint-initdb.d/11_scrum_90.sql
+      - ./database/migrations/12_[SCRUM-105]_support_service.sql:/docker-entrypoint-initdb.d/12_scrum_105_support.sql
+      - ./database/migrations/12_[SCRUM-94]_views_and_cascade_cleanup_triggers.sql:/docker-entrypoint-initdb.d/13_scrum_94_views.sql
+      - ./database/migrations/13_payment_service.sql:/docker-entrypoint-initdb.d/14_payment_service.sql
+      - ./database/migrations/14_admin_service.sql:/docker-entrypoint-initdb.d/15_admin_service.sql
+      - ./database/migrations/15_social_and_parity_columns.sql:/docker-entrypoint-initdb.d/16_social_parity.sql
+      - ./database/seeds/01_seed_academic_data.sql:/docker-entrypoint-initdb.d/17_seed_academic_data.sql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U quizgen -d quizgen_db"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-quizgen} -d ${POSTGRES_DB:-quizgen_db}"]
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
+    networks:
+      - quizgen-network
+
+  # 12. CLOUDFLARE TUNNEL (Ẩn hoàn toàn IP Azure VM, kích hoạt với `--profile tunnel`)
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: quizgen-cloudflared
+    profiles: ["tunnel"]
+    restart: always
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on:
+      - api-gateway
     networks:
       - quizgen-network
 
@@ -180,5 +358,9 @@ networks:
     driver: bridge
 
 volumes:
-  chroma_data:
   postgres_data:
+  redis_data:
+  doc_data:
+  ai_data:
+  rag_data:
+  support_data:

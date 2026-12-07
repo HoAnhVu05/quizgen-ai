@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import * as XLSX from 'xlsx';
+import writeXlsxFile from 'write-excel-file/browser';
+import { buildSheetDataFromRecords } from '../../utils/paymentExcelHelper';
 import {
   Activity,
   ArrowRight,
@@ -65,10 +66,11 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
   onInspectUserEmailOrId,
   actorEmail,
 }) => {
-  const adminCount = overviewKpis?.adminsCount ?? usersList.filter((u) => u.role === 'admin').length;
-  const hodCount = overviewKpis?.hodCount ?? usersList.filter((u) => u.role === 'head_of_department').length;
-  const lecCount = overviewKpis?.lecturerCount ?? usersList.filter((u) => u.role === 'lecturer').length;
-  const lockedCount = overviewKpis?.lockedUsers ?? usersList.filter((u) => u.status === 'locked').length;
+  const activeDirectoryUsers = usersList.filter((u) => u.status !== 'deleted');
+  const adminCount = overviewKpis?.adminsCount ?? activeDirectoryUsers.filter((u) => u.role === 'admin').length;
+  const hodCount = overviewKpis?.hodCount ?? activeDirectoryUsers.filter((u) => u.role === 'head_of_department').length;
+  const lecCount = overviewKpis?.lecturerCount ?? activeDirectoryUsers.filter((u) => u.role === 'lecturer').length;
+  const lockedCount = overviewKpis?.lockedUsers ?? activeDirectoryUsers.filter((u) => u.status === 'locked').length;
   const totalDocs = overviewKpis?.totalDocuments ?? 0;
   const totalQuestions = overviewKpis?.totalQuestionBank ?? 0;
   const totalExams = overviewKpis?.totalApprovedExams ?? 0;
@@ -132,7 +134,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
   };
 
   useEffect(() => {
-    loadChartsAndConfig(timeRange, department);
+    void loadChartsAndConfig(timeRange, department);
   }, [timeRange, department]);
 
   useEffect(() => {
@@ -228,8 +230,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
   };
 
   const handleExportExecutiveExcel = () => {
-    const wb = XLSX.utils.book_new();
-    const seriesRows = (chartsData?.dailySeries || []).map((d) => ({
+    const seriesRows: Array<Record<string, string | number>> = (chartsData?.dailySeries || []).map((d) => ({
       'Ngày / Tháng': d.label,
       'Tài liệu': d.documents,
       'Tác vụ AI': d.aiJobs,
@@ -238,8 +239,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
       'Đề thi': d.exams,
       'Doanh thu (VNĐ)': d.revenueVnd,
     }));
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(seriesRows), 'BieuDo_TongQuan');
-    const topRows = (chartsData?.topUsers || []).map((u, idx) => ({
+    const topRows: Array<Record<string, string | number>> = (chartsData?.topUsers || []).map((u, idx) => ({
       'Hạng': idx + 1,
       'Họ tên': u.fullName,
       'Email': u.email,
@@ -250,8 +250,20 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
       'Đề thi': u.exams,
       'Token AI': u.aiTokens,
     }));
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(topRows), 'Top_GiangVien');
-    XLSX.writeFile(wb, `QuizGen_Admin_Executive_Report_${timeRange}.xlsx`);
+    void writeXlsxFile([
+      {
+        sheet: 'BieuDo_TongQuan',
+        data: seriesRows.length
+          ? buildSheetDataFromRecords(seriesRows)
+          : [[{ value: 'Không có dữ liệu', fontWeight: 'bold' as const }]],
+      },
+      {
+        sheet: 'Top_GiangVien',
+        data: topRows.length
+          ? buildSheetDataFromRecords(topRows)
+          : [[{ value: 'Không có dữ liệu', fontWeight: 'bold' as const }]],
+      },
+    ]).toFile(`QuizGen_Admin_Executive_Report_${timeRange}.xlsx`);
     showNotice('Đã xuất báo cáo điều hành Excel (.xlsx) thành công!');
   };
 
@@ -289,7 +301,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
             onExportReport={handleExportExecutiveExcel}
             onRefresh={() => {
               loadAllRealData();
-              loadChartsAndConfig(timeRange, department);
+              void loadChartsAndConfig(timeRange, department);
             }}
             isLoading={isLoading || loadingCharts}
           />
@@ -319,7 +331,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
                 <Users className="w-4 h-4 text-sky-500" />
               </div>
               <div className="text-2xl font-extrabold text-[#142B45] leading-none">
-                {usersList.length} <span className="text-xs font-semibold text-emerald-600">({chartsData?.interactionSummary?.activeSessions ?? 0} phiên)</span>
+                {activeDirectoryUsers.length} <span className="text-xs font-semibold text-emerald-600">({chartsData?.interactionSummary?.activeSessions ?? 0} phiên)</span>
               </div>
               <div className="flex items-center gap-1.5 text-[10px] text-[#64748B] truncate">
                 <span className="text-[#008F95] font-bold">{lecCount} GV</span>•
@@ -478,7 +490,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
                   className="px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Users className="w-3.5 h-3.5" />
-                  <span>Người dùng ({usersList.length})</span>
+                  <span>Người dùng ({activeDirectoryUsers.length})</span>
                 </button>
                 <button
                   type="button"

@@ -54,8 +54,9 @@ export class QuantaDOMOperator {
     return matchTokenSet(query, candidate);
   }
 
-  // Mặc định false: Chế độ Chạy ngầm Tốc hành (Headless/Fast mode). Khi true: Chế độ Quan sát Bàn tay ảo (Visual mode).
-  private static _isVisualMode = typeof window !== 'undefined' && localStorage.getItem('quanta_visual_mode') === 'true';
+  // Mặc định true: Chế độ Quan sát Bàn tay ảo (Visual mode) bật sẵn để hiển thị Spotlight rõ ràng (trừ khi user chủ động tắt).
+  private static _isVisualMode =
+    typeof window !== 'undefined' ? localStorage.getItem('quanta_visual_mode') !== 'false' : true;
 
   public static isVisualMode(): boolean {
     return this._isVisualMode;
@@ -77,6 +78,24 @@ export class QuantaDOMOperator {
 
   public static setTurboMode(enabled: boolean): void {
     this.setVisualMode(!enabled);
+  }
+
+  /**
+   * Kiểm tra phần tử có nằm trong khung chat/HUD của chính Quanta hay không
+   */
+  public static isInsideCopilotUI(el: HTMLElement | null): boolean {
+    if (!el) return false;
+    return Boolean(el.closest('[data-quanta-copilot-panel="true"], .quanta-hud-banner, [data-quanta-spotlight-pill="true"]'));
+  }
+
+  /**
+   * Kiểm tra phần tử có đang bị khóa tương tác (disabled / aria-disabled) hay không
+   */
+  public static isElementDisabled(el: HTMLElement | null): boolean {
+    if (!el) return true;
+    if ((el as HTMLButtonElement | HTMLInputElement).disabled) return true;
+    const ariaDisabled = el.getAttribute('aria-disabled');
+    return ariaDisabled === 'true';
   }
 
   /**
@@ -122,20 +141,25 @@ export class QuantaDOMOperator {
    */
   public static findInteractiveElement(
     label: string,
-    options: { scopeRoot?: ParentNode | null; preferModal?: boolean } = {}
+    options: { scopeRoot?: ParentNode | null; preferModal?: boolean; allowInsideCopilot?: boolean } = {}
   ): HTMLElement | null {
     if (!label) return null;
     const rawTerms = label.split(',').map((s) => s.trim()).filter(Boolean);
     if (rawTerms.length === 0) return null;
 
     const searchRoot: ParentNode = options.scopeRoot || document;
+    const isCopilotAllowed = Boolean(
+      options.allowInsideCopilot ||
+        (options.scopeRoot instanceof HTMLElement && this.isInsideCopilotUI(options.scopeRoot)) ||
+        /quanta-copilot|copilot-|markdown-/i.test(label)
+    );
 
     // 0. Thử CSS selector trực tiếp theo đúng thứ tự ưu tiên của rawTerms
     for (const term of rawTerms) {
       if (/^[.#\[]/.test(term) || term.includes('[') || term.startsWith('button[') || term.startsWith('div[')) {
         try {
-          const allMatches = Array.from(searchRoot.querySelectorAll<HTMLElement>(term)).filter((el) =>
-            this.isVisible(el)
+          const allMatches = Array.from(searchRoot.querySelectorAll<HTMLElement>(term)).filter(
+            (el) => this.isVisible(el) && (isCopilotAllowed || !this.isInsideCopilotUI(el))
           );
           if (allMatches.length > 0) {
             if (allMatches.length === 1) return allMatches[0];
@@ -164,8 +188,8 @@ export class QuantaDOMOperator {
 
     for (const el of candidates) {
       if (!this.isVisible(el)) continue;
-      // Bỏ qua hộp chat Quanta Copilot khi tìm kiếm phần tử trên trang web chính
-      if (!options.scopeRoot && el.closest('[data-quanta-copilot-panel="true"]')) continue;
+      // Tuyệt đối không thò tay vào hộp chat Quanta Copilot khi tìm kiếm phần tử trên trang web chính
+      if (!isCopilotAllowed && this.isInsideCopilotUI(el)) continue;
 
       const rawLabel =
         el.innerText ||
@@ -218,7 +242,7 @@ export class QuantaDOMOperator {
       const cleanId = term.replace(/^[#]/, '');
       const byId = document.getElementById(cleanId);
       if (byId && (byId instanceof HTMLInputElement || byId instanceof HTMLTextAreaElement)) {
-        if (this.isVisible(byId)) return byId;
+        if (this.isVisible(byId) && !this.isInsideCopilotUI(byId)) return byId;
       }
     }
 
@@ -229,10 +253,12 @@ export class QuantaDOMOperator {
     );
 
     for (const el of inputs) {
-      if (!this.isVisible(el)) continue;
+      if (!this.isVisible(el) || this.isInsideCopilotUI(el)) continue;
       const p = normalizeStr(el.placeholder || el.name || el.id || el.getAttribute('aria-label') || '');
-      for (const term of searchTerms) {
-        if (p.includes(term) || term.includes(p)) return el;
+      if (p) {
+        for (const term of searchTerms) {
+          if (p.includes(term) || term.includes(p)) return el;
+        }
       }
 
       // Kiểm tra label liên kết
@@ -269,12 +295,19 @@ export class QuantaDOMOperator {
 
     const searchRoot: ParentNode = options.scopeRoot || document;
 
+    const isCopilotAllowed = Boolean(
+      (options.scopeRoot instanceof HTMLElement && this.isInsideCopilotUI(options.scopeRoot)) ||
+        /quanta-copilot|copilot-|markdown-/i.test(labelOrSelector)
+    );
+
     const resolveOnce = (): HTMLElement | null => {
       for (const term of rawTerms) {
         if (/^[.#\[]/.test(term) || term.includes('[') || term.startsWith('button[') || term.startsWith('div[')) {
           try {
-            const el = searchRoot.querySelector<HTMLElement>(term);
-            if (el && this.isVisible(el)) return el;
+            const matches = Array.from(searchRoot.querySelectorAll<HTMLElement>(term)).filter(
+              (el) => this.isVisible(el) && (isCopilotAllowed || !this.isInsideCopilotUI(el))
+            );
+            if (matches.length > 0) return matches[0];
           } catch {}
         }
       }
@@ -282,11 +315,12 @@ export class QuantaDOMOperator {
       if (options.preferModal !== false && !options.scopeRoot) {
         const modals = Array.from(document.querySelectorAll<HTMLElement>('.fixed.inset-0, [role="dialog"], .modal-dialog'));
         for (const activeModal of modals) {
+          if (this.isInsideCopilotUI(activeModal)) continue;
           if (this.isVisible(activeModal)) {
             const modalBtns = Array.from(activeModal.querySelectorAll<HTMLElement>('button, a, [role="button"], input[type="submit"], [data-testid]'));
             const normalizedTerms = rawTerms.map((s) => normalizeStr(s));
             const foundInModal = modalBtns.find((b) => {
-              if (!this.isVisible(b)) return false;
+              if (!this.isVisible(b) || this.isInsideCopilotUI(b)) return false;
               const t = normalizeStr(b.innerText || b.getAttribute('aria-label') || b.getAttribute('title') || b.getAttribute('data-testid') || '');
               return (
                 normalizedTerms.some((term) => t === term || (term.length >= 2 && t.includes(term))) ||
@@ -303,6 +337,7 @@ export class QuantaDOMOperator {
       const el = this.findInteractiveElement(labelOrSelector, {
         scopeRoot: options.scopeRoot,
         preferModal: options.preferModal,
+        allowInsideCopilot: isCopilotAllowed,
       });
       if (el && this.isVisible(el)) return el;
       return null;
@@ -317,57 +352,231 @@ export class QuantaDOMOperator {
     return element;
   }
 
+  private static ensureSpotlightStyles(): void {
+    if (typeof document === 'undefined' || document.getElementById('quanta-spotlight-styles')) return;
+    const style = document.createElement('style');
+    style.id = 'quanta-spotlight-styles';
+    style.textContent = `
+      @keyframes quantaSpotlightPulse {
+        0%, 100% {
+          box-shadow: 0 0 0 4px rgba(20, 184, 166, 0.36), 0 0 24px rgba(13, 148, 136, 0.55);
+          transform: scale(1);
+        }
+        50% {
+          box-shadow: 0 0 0 9px rgba(20, 184, 166, 0.16), 0 0 36px rgba(45, 212, 191, 0.72);
+          transform: scale(1.015);
+        }
+      }
+      @keyframes quantaDotPing {
+        0%, 100% { transform: scale(1); opacity: 1; }
+        50% { transform: scale(1.45); opacity: 0.7; }
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  private static async waitForStableRect(el: HTMLElement, maxWaitMs = 360): Promise<DOMRect> {
+    let prev = el.getBoundingClientRect();
+    const start = Date.now();
+    let stableCount = 0;
+    while (Date.now() - start < maxWaitMs) {
+      await new Promise((r) => setTimeout(r, 60));
+      const cur = el.getBoundingClientRect();
+      const moved =
+        Math.abs(cur.top - prev.top) +
+        Math.abs(cur.left - prev.left) +
+        Math.abs(cur.width - prev.width) +
+        Math.abs(cur.height - prev.height);
+      prev = cur;
+      if (moved < 1.5) {
+        stableCount++;
+        if (stableCount >= 2) break;
+      } else {
+        stableCount = 0;
+      }
+    }
+    return prev;
+  }
+
   /**
-   * Hiển thị hiệu ứng viền sáng (Spotlight Ring) để người dùng thấy con trỏ Quanta
+   * Hiển thị hiệu ứng Spotlight kính lỏng nổi bật (Ring hào quang cố định + Pill tương phản cao) để người dùng thấy rõ Quanta đang thao tác ở đâu
    */
-  public static async highlight(el: HTMLElement, durationMs = 240): Promise<void> {
+  public static async highlight(el: HTMLElement, durationMs = 900, spotlightLabel?: string): Promise<void> {
     if (!this._isVisualMode) {
       // Chế độ chạy ngầm tốc hành: không chiếm màn hình hoặc delay
       return;
     }
 
+    this.ensureSpotlightStyles();
+
     const originalTransition = el.style.transition;
     const originalBoxShadow = el.style.boxShadow;
     const originalOutline = el.style.outline;
+    const originalBorderRadius = el.style.borderRadius;
 
-    el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
-    el.style.transition = 'all 0.15s cubic-bezier(0.4, 0, 0.2, 1)';
-    el.style.outline = '2px solid #00c49f';
-    el.style.boxShadow = '0 0 15px rgba(0, 196, 159, 0.6), 0 0 30px rgba(0, 134, 137, 0.4)';
+    el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+    let rect = await this.waitForStableRect(el, 360);
+
+    try {
+      const panelEl = document.querySelector<HTMLElement>('[data-quanta-copilot-panel="true"]');
+      if (panelEl) {
+        const pr = panelEl.getBoundingClientRect();
+        const overlaps =
+          rect.right > pr.left - 8 &&
+          rect.left < pr.right + 8 &&
+          rect.bottom > pr.top - 8 &&
+          rect.top < pr.bottom + 8;
+        if (overlaps) {
+          window.dispatchEvent(new CustomEvent('quanta:dodge-panel', { detail: { targetRect: rect } }));
+          await new Promise((r) => setTimeout(r, 120));
+          rect = el.getBoundingClientRect();
+        }
+      }
+    } catch {}
+
+    el.style.transition = 'all 0.22s cubic-bezier(0.22, 1, 0.36, 1)';
+    el.style.outline = '3px solid #0d9488';
+    el.style.boxShadow =
+      '0 0 0 6px rgba(20, 184, 166, 0.32), 0 14px 34px rgba(13, 148, 136, 0.42)';
+
+    let ring: HTMLDivElement | null = null;
+    let pill: HTMLDivElement | null = null;
+    try {
+      // Xóa spotlight cũ nếu còn sót
+      document.querySelectorAll('[data-quanta-spotlight-pill="true"], [data-quanta-spotlight-ring="true"]').forEach((n) => n.remove());
+
+      const computedRadius = window.getComputedStyle(el).borderRadius || '12px';
+      const pad = 6;
+      ring = document.createElement('div');
+      ring.setAttribute('data-quanta-spotlight-ring', 'true');
+      ring.style.cssText = [
+        'position:fixed',
+        `top:${Math.max(4, rect.top - pad)}px`,
+        `left:${Math.max(4, rect.left - pad)}px`,
+        `width:${Math.max(24, rect.width + pad * 2)}px`,
+        `height:${Math.max(24, rect.height + pad * 2)}px`,
+        `border-radius:${computedRadius === '0px' ? '12px' : computedRadius}`,
+        'border:3px solid #14b8a6',
+        'background:rgba(20, 184, 166, 0.10)',
+        'z-index:99997',
+        'pointer-events:none',
+        'animation:quantaSpotlightPulse 0.85s ease-in-out infinite',
+      ].join(';');
+      document.body.appendChild(ring);
+
+      const rawText = (
+        spotlightLabel ||
+        el.getAttribute('aria-label') ||
+        el.getAttribute('title') ||
+        el.innerText ||
+        (el as HTMLInputElement).placeholder ||
+        ''
+      )
+        .replace(/\s+/g, ' ')
+        .trim();
+      const shortLabel = rawText ? (rawText.length > 38 ? `${rawText.slice(0, 36)}…` : rawText) : 'Đang thao tác';
+
+      pill = document.createElement('div');
+      pill.setAttribute('data-quanta-spotlight-pill', 'true');
+      const topPos = rect.top > 56 ? rect.top - 44 : Math.min(window.innerHeight - 48, rect.bottom + 12);
+      const leftPos = Math.min(Math.max(12, rect.left), Math.max(12, window.innerWidth - 290));
+      pill.style.cssText = [
+        'position:fixed',
+        `top:${topPos}px`,
+        `left:${leftPos}px`,
+        'z-index:99998',
+        'pointer-events:none',
+        'display:inline-flex',
+        'align-items:center',
+        'gap:8px',
+        'padding:7px 14px',
+        'border-radius:9999px',
+        'font-size:12px',
+        'font-weight:700',
+        'letter-spacing:0.01em',
+        'color:#ffffff',
+        'background:linear-gradient(135deg, rgba(15,23,42,0.92) 0%, rgba(17,94,89,0.94) 100%)',
+        'backdrop-filter:blur(16px) saturate(180%)',
+        '-webkit-backdrop-filter:blur(16px) saturate(180%)',
+        'border:1.5px solid rgba(45,212,191,0.85)',
+        'box-shadow:0 14px 34px rgba(15,23,42,0.28), 0 0 18px rgba(20,184,166,0.45)',
+        'transition:opacity 0.18s ease, transform 0.18s ease',
+      ].join(';');
+      const dotEl = document.createElement('span');
+      dotEl.style.cssText = 'display:inline-flex;width:9px;height:9px;border-radius:9999px;background:#2dd4bf;box-shadow:0 0 10px #2dd4bf;animation:quantaDotPing 0.9s ease-in-out infinite;';
+      const txtEl = document.createElement('span');
+      txtEl.textContent = `Quanta · ${shortLabel}`;
+      pill.appendChild(dotEl);
+      pill.appendChild(txtEl);
+      document.body.appendChild(pill);
+    } catch {}
 
     await new Promise((resolve) => setTimeout(resolve, durationMs));
 
+    if (ring && ring.parentNode) {
+      ring.remove();
+    }
+    if (pill && pill.parentNode) {
+      pill.remove();
+    }
     el.style.outline = originalOutline;
     el.style.boxShadow = originalBoxShadow;
     el.style.transition = originalTransition;
+    el.style.borderRadius = originalBorderRadius;
   }
 
   /**
    * Bấm vào phần tử (Synthetic Click) y như người dùng cầm chuột bấm
    */
-  public static async click(el: HTMLElement, options: { highlightFirst?: boolean } = {}): Promise<boolean> {
+  public static async click(el: HTMLElement, options: { highlightFirst?: boolean; label?: string } = {}): Promise<boolean> {
     try {
+      if (this.isElementDisabled(el)) {
+        return false;
+      }
       if (options.highlightFirst !== false) {
-        await this.highlight(el);
+        if (this._isVisualMode) {
+          await this.highlight(el, 950, options.label);
+        } else {
+          el.scrollIntoView({ behavior: 'auto', block: 'center', inline: 'nearest' });
+        }
       }
 
       el.focus();
       const rect = el.getBoundingClientRect();
       const clientX = rect.left + rect.width / 2;
       const clientY = rect.top + rect.height / 2;
-      const eventInit: PointerEventInit = { bubbles: true, cancelable: true, clientX, clientY };
+      const eventInit: PointerEventInit = {
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        view: window,
+        button: 0,
+        detail: 1,
+        clientX,
+        clientY,
+      };
 
       const pointerDown = new PointerEvent('pointerdown', eventInit);
       const mouseDown = new MouseEvent('mousedown', eventInit);
       const pointerUp = new PointerEvent('pointerup', eventInit);
       const mouseUp = new MouseEvent('mouseup', eventInit);
-      const clickEv = new MouseEvent('click', eventInit);
 
       el.dispatchEvent(pointerDown);
       el.dispatchEvent(mouseDown);
       el.dispatchEvent(pointerUp);
       el.dispatchEvent(mouseUp);
-      el.dispatchEvent(clickEv);
+
+      if (el instanceof HTMLButtonElement && el.type === 'submit' && el.form && typeof el.form.requestSubmit === 'function') {
+        try {
+          el.form.requestSubmit(el);
+        } catch {
+          el.click();
+        }
+      } else if (typeof el.click === 'function') {
+        el.click();
+      } else {
+        el.dispatchEvent(new MouseEvent('click', eventInit));
+      }
 
       return true;
     } catch (err) {
@@ -385,8 +594,11 @@ export class QuantaDOMOperator {
     options: { delayPerCharMs?: number; mode?: 'replace' | 'append' } = {}
   ): Promise<boolean> {
     try {
+      if (this.isElementDisabled(el) || el.readOnly) {
+        return false;
+      }
       if (this._isVisualMode) {
-        await this.highlight(el, 150);
+        await this.highlight(el, 500, 'Đang nhập liệu');
       }
       el.focus();
 
@@ -405,24 +617,28 @@ export class QuantaDOMOperator {
       const prefix = existingVal + separator;
       const toType = String(text || '');
 
-      let typed = '';
-      for (let i = 0; i < toType.length; i++) {
-        typed += toType[i];
-        const nextVal = prefix + typed;
+      const setElValue = (val: string) => {
         if (valueSetter) {
-          valueSetter.call(el, nextVal);
+          valueSetter.call(el, val);
         } else {
-          el.value = nextVal;
+          el.value = val;
         }
         el.dispatchEvent(new Event('input', { bubbles: true }));
-        if (delay > 0) {
+      };
+
+      if (delay <= 0) {
+        setElValue(prefix + toType);
+      } else {
+        const stepSize = toType.length > 160 ? 10 : 1;
+        let typed = '';
+        for (let i = 0; i < toType.length; i += stepSize) {
+          typed += toType.slice(i, i + stepSize);
+          setElValue(prefix + typed);
           await new Promise((r) => setTimeout(r, delay));
         }
       }
       if (toType.length === 0 && prefix) {
-        if (valueSetter) valueSetter.call(el, prefix);
-        else el.value = prefix;
-        el.dispatchEvent(new Event('input', { bubbles: true }));
+        setElValue(prefix);
       }
       el.dispatchEvent(new Event('change', { bubbles: true }));
       return true;
@@ -437,7 +653,7 @@ export class QuantaDOMOperator {
    */
   public static async type(el: HTMLInputElement | HTMLTextAreaElement, text: string): Promise<boolean> {
     try {
-      await this.highlight(el, 200);
+      await this.highlight(el, 480, 'Đang nhập liệu');
       el.focus();
 
       // Sử dụng native prototype setter để React nhận diện sự thay đổi giá trị

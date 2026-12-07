@@ -9,6 +9,7 @@ import { CopilotFab } from './copilot/CopilotFab';
 import { CopilotHeader } from './copilot/CopilotHeader';
 import { CopilotMessageList } from './copilot/CopilotMessageList';
 import { CopilotInputBar } from './copilot/CopilotInputBar';
+import { buildRecoveryWakePrompt, ProactiveHelpNudge, QuantaIncidentReport } from '../services/quantaRecoveryBus';
 import { ModuleMaintenanceNotice } from './common/ModuleMaintenanceNotice';
 
 export type { ChatAttachment } from './copilot/types';
@@ -17,6 +18,7 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
   currentScreen,
   currentUser,
   activeQuestion,
+  questions = [],
   isMaintenanceMode = false,
   onNavigate,
   onGenerateSuccess,
@@ -27,17 +29,21 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
   const [isOpen, setIsOpen] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
   const [isWide, setIsWide] = useState(false);
+  const [dodgeSide, setDodgeSide] = useState<'left' | 'right' | null>(null);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [showMemoryPanel, setShowMemoryPanel] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [dismissedQuestionId, setDismissedQuestionId] = useState<string | null>(null);
+  const [pendingRecoveryPrompt, setPendingRecoveryPrompt] = useState<string | null>(null);
+  const [proactiveNudge, setProactiveNudge] = useState<ProactiveHelpNudge | null>(null);
 
   const effectiveActiveQuestion =
     activeQuestion && activeQuestion.id !== dismissedQuestionId ? activeQuestion : null;
 
   const screenLabel = SCREEN_LABELS[currentScreen] || 'Không gian làm việc';
-  const userName = currentUser?.academicTitle
-    ? `${currentUser.academicTitle} ${currentUser.fullName}`
+  const cleanTitle = currentUser?.academicTitle ? currentUser.academicTitle.trim().replace(/\.+$/, '') : '';
+  const userName = cleanTitle && currentUser?.fullName
+    ? `${cleanTitle}. ${currentUser.fullName}`
     : currentUser?.fullName || 'Thầy/Cô';
   const userHonorific = getUserHonorific(currentUser);
 
@@ -49,6 +55,36 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
       },
     });
 
+  const snapSideRef = useRef<'left' | 'right'>(snapSide);
+  useEffect(() => {
+    snapSideRef.current = snapSide;
+  }, [snapSide]);
+
+  useEffect(() => {
+    const onDodgePanel = () => {
+      setDodgeSide((prev) => ((prev ?? snapSideRef.current) === 'right' ? 'left' : 'right'));
+    };
+    const onWorkflowUpdate = (ev: Event) => {
+      const st = String((ev as CustomEvent<any>)?.detail?.status || '');
+      if (st === 'completed' || st === 'failed' || st === 'aborted') {
+        setDodgeSide(null);
+      }
+    };
+    const onAbortWorkflow = () => {
+      setDodgeSide(null);
+    };
+    window.addEventListener('quanta:dodge-panel', onDodgePanel);
+    window.addEventListener('quanta:workflow-update', onWorkflowUpdate);
+    window.addEventListener('quanta:abort-workflow', onAbortWorkflow);
+    return () => {
+      window.removeEventListener('quanta:dodge-panel', onDodgePanel);
+      window.removeEventListener('quanta:workflow-update', onWorkflowUpdate);
+      window.removeEventListener('quanta:abort-workflow', onAbortWorkflow);
+    };
+  }, []);
+
+  const effectiveSide = dodgeSide ?? snapSide;
+
   const { uploadedBooks, activeBook } = useCopilotDocuments(isOpen, currentScreen);
 
   const {
@@ -58,6 +94,7 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
     setInputMessage,
     isLoading,
     streamStatus,
+    streamingBotMsgId,
     pendingAttachments,
     setPendingAttachments,
     academicMemory,
@@ -79,6 +116,7 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
     activeBook,
     uploadedBooks,
     effectiveActiveQuestion,
+    questions,
     onShowToast,
   });
 
@@ -150,6 +188,44 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
   }, [isOpen, isMinimized]);
 
   useEffect(() => {
+    const onRecoveryWake = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ incident: QuantaIncidentReport; attempt: number; autoOpenCopilot?: boolean }>).detail;
+      if (!detail?.incident) return;
+      const wakePrompt = buildRecoveryWakePrompt(detail.incident, detail.attempt || 1);
+      if (detail.autoOpenCopilot) {
+        setIsOpen(true);
+        setIsMinimized(false);
+      }
+      setPendingRecoveryPrompt(wakePrompt);
+    };
+    window.addEventListener('quanta:recovery-wake', onRecoveryWake);
+    return () => window.removeEventListener('quanta:recovery-wake', onRecoveryWake);
+  }, []);
+
+  useEffect(() => {
+    let hideTimer: ReturnType<typeof setTimeout> | null = null;
+    const onProactiveNudge = (ev: Event) => {
+      const detail = (ev as CustomEvent<ProactiveHelpNudge>).detail;
+      if (!detail || isOpen) return;
+      setProactiveNudge(detail);
+      if (hideTimer) clearTimeout(hideTimer);
+      hideTimer = setTimeout(() => setProactiveNudge(null), 18000);
+    };
+    window.addEventListener('quanta:proactive-help-nudge', onProactiveNudge);
+    return () => {
+      window.removeEventListener('quanta:proactive-help-nudge', onProactiveNudge);
+      if (hideTimer) clearTimeout(hideTimer);
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!pendingRecoveryPrompt || isLoading) return;
+    const prompt = pendingRecoveryPrompt;
+    setPendingRecoveryPrompt(null);
+    void handleSendMessage(processStructuredOrFallbackActions, prompt);
+  }, [pendingRecoveryPrompt, isLoading, handleSendMessage, processStructuredOrFallbackActions]);
+
+  useEffect(() => {
     if (!isOpen || isMinimized) return;
     const lastMsg = messages[messages.length - 1];
     if (lastMsg?.role === 'user') {
@@ -179,6 +255,18 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
         isOpen={isOpen}
         activeThemeId={activeThemeId}
         isMaintenanceMode={isMaintenanceMode}
+        proactiveNudge={proactiveNudge}
+        onAcceptNudge={(nudge) => {
+          setProactiveNudge(null);
+          setIsOpen(true);
+          setIsMinimized(false);
+          const prompt =
+            `Mình vừa gặp sự cố trên màn hình ${SCREEN_LABELS[currentScreen] || currentScreen}: ` +
+            `"${nudge.title}"${nudge.detail ? ` (${nudge.detail})` : ''}` +
+            `${nudge.endpoint ? ` tại API ${nudge.endpoint}` : ''}. Quanta kiểm tra giúp mình nguyên nhân và cách xử lý nhé.`;
+          setPendingRecoveryPrompt(prompt);
+        }}
+        onDismissNudge={() => setProactiveNudge(null)}
         onPointerDown={handlePointerDown}
       />
 
@@ -208,10 +296,10 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
             messagesEndRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
           }
         }}
-        className={`fixed z-50 bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] inset-x-3 bottom-3 sm:inset-x-auto sm:bottom-6 ${
+        className={`fixed z-[260] bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] inset-x-3 bottom-3 sm:inset-x-auto sm:bottom-6 ${
           isWide ? 'sm:w-[540px]' : 'sm:w-96'
         } ${
-          snapSide === 'left'
+          effectiveSide === 'left'
             ? 'sm:left-6 sm:right-auto origin-bottom-left'
             : 'sm:right-6 sm:left-auto origin-bottom-right'
         } ${
@@ -267,6 +355,7 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
                 messages={messages}
                 isLoading={isLoading}
                 streamStatus={streamStatus}
+                streamingBotMsgId={streamingBotMsgId}
                 copiedId={copiedId}
                 onScroll={handleChatScroll}
                 onMediaLoad={() => {
@@ -274,6 +363,24 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
                 }}
                 onCopy={handleCopy}
                 onSelectSuggestion={(action) => {
+                  if (/(?:zalo|hotline|\b0364591363\b)/i.test(action)) {
+                    void navigator.clipboard?.writeText('0364591363');
+                    if (typeof window !== 'undefined') {
+                      window.open('https://zalo.me/0364591363', '_blank', 'noopener,noreferrer');
+                    }
+                    onShowToast?.('info', 'Zalo hỗ trợ kỹ thuật', 'Đã mở Zalo 0364591363 và sao chép số hotline.');
+                    return;
+                  }
+                  const emailMatch = action.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
+                  if (emailMatch) {
+                    const email = emailMatch[0];
+                    void navigator.clipboard?.writeText(email);
+                    if (typeof window !== 'undefined') {
+                      window.location.href = `mailto:${email}`;
+                    }
+                    onShowToast?.('info', 'Email hỗ trợ', `Đã sao chép ${email} và mở ứng dụng gửi thư.`);
+                    return;
+                  }
                   isUserScrolledUpRef.current = false;
                   void handleSendMessage(processStructuredOrFallbackActions, action);
                 }}
@@ -296,7 +403,10 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
                   isUserScrolledUpRef.current = false;
                   void handleSendMessage(processStructuredOrFallbackActions);
                 }}
-                onStopStreaming={handleStopStreaming}
+                onStopStreaming={() => {
+                  setPendingRecoveryPrompt(null);
+                  handleStopStreaming();
+                }}
               />
             </>
           )

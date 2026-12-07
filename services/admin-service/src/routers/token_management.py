@@ -1,7 +1,7 @@
 import json
 import os
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -17,6 +17,7 @@ from ..shared import (
     get_payment_connection,
     get_rag_connection,
 )
+from shared.db_compat import open_db_connection
 
 router = APIRouter(prefix="/tokens", tags=["Token Management"])
 
@@ -39,17 +40,15 @@ TIER_LABELS: Dict[str, str] = {
 }
 
 
-def _get_admin_sqlite() -> sqlite3.Connection:
-    os.makedirs(os.path.dirname(ADMIN_DB_PATH), exist_ok=True)
-    conn = sqlite3.connect(ADMIN_DB_PATH, timeout=5.0)
-    conn.row_factory = sqlite3.Row
+def _get_admin_sqlite():
+    conn = open_db_connection(ADMIN_DB_PATH, search_path="admin,public")
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS user_token_overrides (
             user_id TEXT PRIMARY KEY,
-            custom_limit INTEGER,
-            bonus_tokens INTEGER DEFAULT 0,
-            reset_offset_tokens INTEGER DEFAULT 0,
+            custom_limit BIGINT,
+            bonus_tokens BIGINT DEFAULT 0,
+            reset_offset_tokens BIGINT DEFAULT 0,
             note TEXT,
             updated_by TEXT,
             updated_at TEXT
@@ -63,7 +62,7 @@ def _get_admin_sqlite() -> sqlite3.Connection:
             user_id TEXT,
             user_email TEXT,
             action TEXT,
-            delta_tokens INTEGER DEFAULT 0,
+            delta_tokens BIGINT DEFAULT 0,
             note TEXT,
             actor_email TEXT,
             created_at TEXT
@@ -537,7 +536,7 @@ def get_system_token_overview(db: Session = Depends(get_db)):
         "dailyActivity": [daily_map[k] for k in sorted(daily_map.keys())][-14:],
         "topUsers": top_users,
         "recentAdjustments": recent_adjustments,
-        "generatedAt": datetime.utcnow().isoformat(),
+        "generatedAt": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
     }
 
 
@@ -639,7 +638,7 @@ def adjust_user_tokens(
     profile = detail["tokenProfile"]
     uid = profile["userId"]
     email = profile["email"]
-    now_iso = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+    now_iso = datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
 
     action = (payload.action or "").strip().lower()
     amount = int(payload.amount or 0)
@@ -738,12 +737,12 @@ def update_tier_token_policies(payload: TierTokenPolicyRequest, db: Session = De
                 raise HTTPException(status_code=400, detail=f"Hạn mức gói {k} không hợp lệ.")
             current[k] = val
 
-    now_iso = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+    now_iso = datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
     actor = (payload.actor_email or "admin@quizgen.ai").strip()
     row = db.query(AdminConfigDB).filter_by(key="tier_token_limits").first()
     if row:
         row.value = json.dumps(current)
-        row.updated_at = datetime.utcnow()
+        row.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
     else:
         db.add(
             AdminConfigDB(

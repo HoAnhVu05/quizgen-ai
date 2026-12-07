@@ -35,7 +35,8 @@ async function resolveQGroupTarget(targetId?: string, targetName?: string, targe
   let groups: any[] = [];
   try {
     const res = await apiClient.fetch(
-      user.email ? `${API_BASE}/documents/qgroups?email=${encodeURIComponent(user.email)}` : `${API_BASE}/documents/qgroups`
+      user.email ? `${API_BASE}/documents/qgroups?email=${encodeURIComponent(user.email)}` : `${API_BASE}/documents/qgroups`,
+      { headers: { 'X-Quanta-Silent': '1' } }
     );
     if (res.ok) {
       const data = await res.json();

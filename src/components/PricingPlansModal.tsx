@@ -52,7 +52,7 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
-      loadPlans();
+      void loadPlans();
     }
   }, [isOpen]);
 

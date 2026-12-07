@@ -20,6 +20,7 @@ import {
   computeAggregateBlueprintBloom,
   QUESTION_TYPES_CATALOG,
 } from '../../types/examBlueprint';
+import { getAnswerModeMeta, resolveSectionAnswerMode } from '../../utils/examPartitionUtils';
 
 interface GenerationConfigPanelProps {
   selectedBook: string;
@@ -268,15 +269,24 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
                       <h3 className="text-sm font-extrabold text-slate-900 truncate">
                         {selectedDocument?.name || (isLoadingDocuments ? 'Đang đồng bộ giáo trình...' : 'Đang nạp thông tin giáo trình...')}
                       </h3>
-                      <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                          myDocuments.some((d) => d.id === selectedBook)
-                            ? 'bg-amber-100 text-amber-800 border border-amber-200'
-                            : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-                        }`}
-                      >
-                        {myDocuments.some((d) => d.id === selectedBook) ? 'Cá nhân' : 'Dùng chung'}
-                      </span>
+                      {(() => {
+                        const isSharedDoc = Boolean(
+                          (selectedDocument as any)?.isShared ||
+                            (selectedDocument as any)?.is_shared === 1 ||
+                            sharedDocuments.some((d) => d.id === selectedBook)
+                        );
+                        return (
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                              isSharedDoc
+                                ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                                : 'bg-amber-100 text-amber-800 border border-amber-200'
+                            }`}
+                          >
+                            {isSharedDoc ? 'Dùng chung' : 'Cá nhân'}
+                          </span>
+                        );
+                      })()}
                     </div>
                     <p className="text-xs text-slate-500 mt-1 flex items-center gap-2 flex-wrap">
                       <span>{chaptersList.length} chương mục</span>
@@ -740,6 +750,8 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
                 <div className="space-y-1.5">
                   {(blueprint?.sections || []).map((sec, sIdx) => {
                     const meta = QUESTION_TYPES_CATALOG.find((c) => c.type === sec.questionType);
+                    const secMode = resolveSectionAnswerMode(sec, blueprint?.examStandard || 'UNIVERSITY_ABCD');
+                    const modeMeta = getAnswerModeMeta(secMode);
                     const hasOverride = Boolean(sec.bloomDistribution);
                     return (
                       <div
@@ -750,6 +762,9 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
                           <div className="font-bold text-slate-800 truncate">{sec.title}</div>
                           <div className="text-[10px] text-slate-500 flex items-center gap-1.5 flex-wrap">
                             <span>{meta?.label || sec.questionType}</span>
+                            <span className={`px-1.5 py-0.2 rounded border font-bold ${modeMeta.badgeClass}`}>
+                              {modeMeta.badgeLabel}
+                            </span>
                             {hasOverride && (
                               <span className="px-1.5 py-0.2 rounded bg-teal-50 text-[#008689] border border-teal-200 font-semibold">
                                 Bloom riêng: {(sec.bloomDistribution as any).nhanBiet}/{(sec.bloomDistribution as any).thongHieu}/{(sec.bloomDistribution as any).vanDung}/{(sec.bloomDistribution as any).phanTich}%

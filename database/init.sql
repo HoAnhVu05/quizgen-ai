@@ -1,18 +1,24 @@
 -- ====================================================================
 -- QUIZGEN AI - DATABASE INITIALIZATION SCRIPT (POSTGRESQL 16)
--- Microservices Database-per-Service / Multi-Schema Initialization
+-- Microservices Multi-Schema Architecture (9 Domains)
 -- ====================================================================
 
--- 1. Create individual schemas for each microservice
 CREATE SCHEMA IF NOT EXISTS auth;
 CREATE SCHEMA IF NOT EXISTS documents;
 CREATE SCHEMA IF NOT EXISTS rag;
 CREATE SCHEMA IF NOT EXISTS ai;
 CREATE SCHEMA IF NOT EXISTS exams;
+CREATE SCHEMA IF NOT EXISTS admin;
+CREATE SCHEMA IF NOT EXISTS payments;
+CREATE SCHEMA IF NOT EXISTS support;
+CREATE SCHEMA IF NOT EXISTS social;
 
--- Grant usage on schemas
 GRANT ALL ON SCHEMA auth TO PUBLIC;
 GRANT ALL ON SCHEMA documents TO PUBLIC;
 GRANT ALL ON SCHEMA rag TO PUBLIC;
 GRANT ALL ON SCHEMA ai TO PUBLIC;
 GRANT ALL ON SCHEMA exams TO PUBLIC;
+GRANT ALL ON SCHEMA admin TO PUBLIC;
+GRANT ALL ON SCHEMA payments TO PUBLIC;
+GRANT ALL ON SCHEMA support TO PUBLIC;
+GRANT ALL ON SCHEMA social TO PUBLIC;

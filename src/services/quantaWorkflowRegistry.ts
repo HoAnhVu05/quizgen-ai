@@ -33,13 +33,17 @@ export class QuantaWorkflowRegistry {
     targetGroupId?: string
   ): Promise<boolean> {
     const cleanTarget = (targetName || '').trim();
+    const chatHdrEl = document.querySelector<HTMLElement>('[data-testid="qgroup-chat-header"]');
+    const hdrGroupId = (chatHdrEl?.getAttribute('data-group-id') || '').trim();
     const headerTitleEl = document.querySelector<HTMLElement>('[data-testid="chat-header-title"], h3.text-sm');
     const isAlreadyInChat = !!(
-      headerTitleEl &&
-      QuantaDOMOperator.isVisible(headerTitleEl) &&
-      (cleanTarget
-        ? QuantaDOMOperator.matchTokenSet(cleanTarget, headerTitleEl.innerText || '').matched
-        : false)
+      chatHdrEl &&
+      QuantaDOMOperator.isVisible(chatHdrEl) &&
+      (targetGroupId
+        ? hdrGroupId === targetGroupId
+        : cleanTarget && headerTitleEl && QuantaDOMOperator.isVisible(headerTitleEl)
+          ? QuantaDOMOperator.matchTokenSet(cleanTarget, headerTitleEl.innerText || '').matched
+          : false)
     );
 
     const steps: WorkflowLiveStep[] = isAlreadyInChat
@@ -124,8 +128,13 @@ export class QuantaWorkflowRegistry {
       steps[confirmStepIdx].status = 'done';
       onUpdate?.([...steps]);
       return true;
-    } catch (err) {
+    } catch (err: any) {
       console.error('[QuantaWorkflowRegistry] Lỗi Unfriend:', err);
+      const runningIdx = steps.findIndex((s) => s.status === 'running');
+      const idx = runningIdx >= 0 ? runningIdx : Math.max(0, steps.length - 1);
+      steps[idx].label = err?.message || 'Lỗi không xác định khi hủy kết bạn.';
+      steps[idx].status = 'failed';
+      onUpdate?.([...steps]);
       return false;
     }
   }
@@ -139,12 +148,17 @@ export class QuantaWorkflowRegistry {
     targetGroupId?: string
   ): Promise<boolean> {
     const cleanGroupName = (groupName || '').trim();
+    const chatHdrEl = document.querySelector<HTMLElement>('[data-testid="qgroup-chat-header"]');
+    const hdrGroupId = (chatHdrEl?.getAttribute('data-group-id') || '').trim();
     const headerTitleEl = document.querySelector<HTMLElement>('[data-testid="chat-header-title"], h3.text-sm');
     const isAlreadyInTargetGroup = !!(
-      headerTitleEl &&
-      QuantaDOMOperator.isVisible(headerTitleEl) &&
-      (!cleanGroupName ||
-        QuantaDOMOperator.matchTokenSet(cleanGroupName, headerTitleEl.innerText || '').matched)
+      chatHdrEl &&
+      QuantaDOMOperator.isVisible(chatHdrEl) &&
+      (targetGroupId
+        ? hdrGroupId === targetGroupId
+        : cleanGroupName && headerTitleEl && QuantaDOMOperator.isVisible(headerTitleEl)
+          ? QuantaDOMOperator.matchTokenSet(cleanGroupName, headerTitleEl.innerText || '').matched
+          : hdrGroupId.startsWith('qg-') || Boolean(headerTitleEl && QuantaDOMOperator.isVisible(headerTitleEl)))
     );
 
     const steps: WorkflowLiveStep[] = isAlreadyInTargetGroup
@@ -200,7 +214,11 @@ export class QuantaWorkflowRegistry {
 
       const leaveRes = await QuantaTreeRunner.clickAddress('chat-header-leave-btn', makeOpts(currentIdx));
       if (!leaveRes.ok) {
-        steps[currentIdx].label = leaveRes.error || steps[currentIdx].label;
+        const disbandBtn = document.querySelector<HTMLElement>('[data-testid="qgroup-menu-disband-group-btn"]');
+        steps[currentIdx].label =
+          disbandBtn && QuantaDOMOperator.isVisible(disbandBtn)
+            ? 'Bạn đang là Trưởng nhóm nên không thể rời nhóm trực tiếp (chỉ có thể giải tán nhóm hoặc chuyển quyền trưởng nhóm).'
+            : leaveRes.error || steps[currentIdx].label;
         steps[currentIdx].status = 'failed';
         onUpdate?.([...steps]);
         return false;
@@ -220,8 +238,13 @@ export class QuantaWorkflowRegistry {
       steps[currentIdx].status = 'done';
       onUpdate?.([...steps]);
       return true;
-    } catch (err) {
+    } catch (err: any) {
       console.error('[QuantaWorkflowRegistry] Lỗi Leave Group:', err);
+      const runningIdx = steps.findIndex((s) => s.status === 'running');
+      const idx = runningIdx >= 0 ? runningIdx : Math.max(0, steps.length - 1);
+      steps[idx].label = err?.message || 'Lỗi không xác định khi rời nhóm Q-Group.';
+      steps[idx].status = 'failed';
+      onUpdate?.([...steps]);
       return false;
     }
   }
@@ -235,12 +258,17 @@ export class QuantaWorkflowRegistry {
     targetGroupId?: string
   ): Promise<boolean> {
     const cleanTarget = (targetName || '').trim();
+    const chatHdrEl = document.querySelector<HTMLElement>('[data-testid="qgroup-chat-header"]');
+    const hdrGroupId = (chatHdrEl?.getAttribute('data-group-id') || '').trim();
     const headerTitleEl = document.querySelector<HTMLElement>('[data-testid="chat-header-title"], h3.text-sm');
     const isAlreadyInChat = !!(
-      headerTitleEl &&
-      QuantaDOMOperator.isVisible(headerTitleEl) &&
-      (!cleanTarget ||
-        QuantaDOMOperator.matchTokenSet(cleanTarget, headerTitleEl.innerText || '').matched)
+      chatHdrEl &&
+      QuantaDOMOperator.isVisible(chatHdrEl) &&
+      (targetGroupId
+        ? hdrGroupId === targetGroupId
+        : cleanTarget && headerTitleEl && QuantaDOMOperator.isVisible(headerTitleEl)
+          ? QuantaDOMOperator.matchTokenSet(cleanTarget, headerTitleEl.innerText || '').matched
+          : !cleanTarget)
     );
 
     const steps: WorkflowLiveStep[] = isAlreadyInChat
@@ -286,8 +314,13 @@ export class QuantaWorkflowRegistry {
       steps[huddleIdx].status = 'done';
       onUpdate?.([...steps]);
       return true;
-    } catch (err) {
+    } catch (err: any) {
       console.error('[QuantaWorkflowRegistry] Lỗi Huddle:', err);
+      const runningIdx = steps.findIndex((s) => s.status === 'running');
+      const idx = runningIdx >= 0 ? runningIdx : Math.max(0, steps.length - 1);
+      steps[idx].label = err?.message || 'Lỗi không xác định khi gọi Huddle.';
+      steps[idx].status = 'failed';
+      onUpdate?.([...steps]);
       return false;
     }
   }
@@ -300,8 +333,8 @@ export class QuantaWorkflowRegistry {
     postData: { title: string; content: string; category?: string },
     onUpdate?: WorkflowStepCallback
   ): Promise<boolean> {
-    const isModalOpen = !!(document.getElementById('forum-post-title') || document.querySelector('.fixed.inset-0 textarea#forum-post-content'));
-    const isAlreadyOnForum = isModalOpen || !!document.querySelector('[data-action="create-post"], #forum-search-input');
+    const isModalOpen = !!document.querySelector('[data-testid="forum-composer-title-input"], #forum-post-title, [data-testid="forum-composer-content-input"]');
+    const isAlreadyOnForum = isModalOpen || !!document.querySelector('[data-testid="create-post-btn"], [data-testid="forum-search-input"], [data-testid="forum-main-feed"]');
 
     let steps: WorkflowLiveStep[];
     let startStep = 0; // 0: navigate, 1: click create, 2: type title & content
@@ -336,78 +369,142 @@ export class QuantaWorkflowRegistry {
     try {
       let currentIdx = 0;
       if (startStep === 0) {
-        // 1. Chuyển sang màn hình forum
+        // 1. Chuyển sang màn hình forum (1 lần) và chờ mount thật
         await quantaUIDispatcher.dispatch({ type: 'NAVIGATE_SCREEN', payload: { screen: 'forum' } });
-        steps[currentIdx].status = 'done';
-        currentIdx++;
-        steps[currentIdx].status = 'running';
-        onUpdate?.([...steps]);
-        await new Promise((r) => setTimeout(r, this.getStepDelay(400)));
-      }
-
-      if (startStep <= 1) {
-        // 2. Bấm nút Tạo bài viết mới
-        const createBtn = await QuantaDOMOperator.waitForElement(
-          '[data-action="create-post"], [data-testid="create-post-btn"], button[title*="Tạo chủ đề"], Tạo thảo luận, Tạo bài viết',
-          { timeoutMs: 3500 }
+        const mounted = await QuantaDOMOperator.waitForElement(
+          '[data-testid="create-post-btn"], [data-testid="forum-main-feed"], [data-testid="maintenance-forum-back-btn"]',
+          { timeoutMs: 5000 }
         );
-        if (createBtn) {
-          await QuantaDOMOperator.click(createBtn);
-        } else {
-          const fallbackBtn = document.querySelector<HTMLElement>('button[title*="Tạo chủ đề"], [data-action="create-post"]');
-          if (fallbackBtn) await QuantaDOMOperator.click(fallbackBtn);
+        if (!mounted) {
+          steps[currentIdx].label = 'Không mở được màn hình Diễn đàn học thuật.';
+          steps[currentIdx].status = 'failed';
+          onUpdate?.([...steps]);
+          return false;
         }
         steps[currentIdx].status = 'done';
         currentIdx++;
         steps[currentIdx].status = 'running';
         onUpdate?.([...steps]);
-        await new Promise((r) => setTimeout(r, this.getStepDelay(400)));
+        await new Promise((r) => setTimeout(r, this.getStepDelay(250)));
       }
 
-      // 3. Gõ tiêu đề (Typewriter)
-      const titleInput = await QuantaDOMOperator.waitForElement(
-        '#forum-post-title, input[placeholder*="Tiêu đề"], Tiêu đề',
-        { timeoutMs: 3500 }
-      ) as HTMLInputElement | null;
-      if (titleInput) {
-        await QuantaDOMOperator.humanType(titleInput, postData.title);
-      }
-      steps[currentIdx].status = 'done';
-      currentIdx++;
-      steps[currentIdx].status = 'running';
-      onUpdate?.([...steps]);
-
-      // 4. Gõ nội dung (Typewriter)
-      const contentInput = await QuantaDOMOperator.waitForElement(
-        '#forum-post-content, textarea[placeholder*="Nội dung"], Nội dung',
-        { timeoutMs: 3500 }
-      ) as HTMLTextAreaElement | null;
-      if (contentInput) {
-        await QuantaDOMOperator.humanType(contentInput, postData.content);
-      }
-      steps[currentIdx].status = 'done';
-      currentIdx++;
-      steps[currentIdx].status = 'running';
-      onUpdate?.([...steps]);
-
-      await new Promise((r) => setTimeout(r, this.getStepDelay(300)));
-
-      // 5. Bấm nút Đăng chủ đề
-      const submitBtn = await QuantaDOMOperator.waitForElement(
-        '[data-testid="forum-post-submit"], button[type="submit"], Đăng chủ đề, Đăng bài, Xuất bản',
-        { preferModal: true, timeoutMs: 4000 }
-      );
-      if (submitBtn) {
-        await QuantaDOMOperator.click(submitBtn);
+      if (startStep <= 1) {
+        const maintBanner = document.querySelector<HTMLElement>('[data-testid="maintenance-forum-back-btn"], [data-testid^="maintenance-"]');
+        if (maintBanner && QuantaDOMOperator.isVisible(maintBanner)) {
+          steps[currentIdx].label = 'Diễn đàn Học thuật hiện đang trong chế độ Bảo trì.';
+          steps[currentIdx].status = 'failed';
+          onUpdate?.([...steps]);
+          return false;
+        }
+        // 2. Bấm nút Tạo bài viết mới
+        const createBtn = await QuantaDOMOperator.waitForElement(
+          '[data-testid="create-post-btn"], [data-action="create-post"], button[title*="Tạo chủ đề"]',
+          { timeoutMs: 4500 }
+        );
+        if (!createBtn) {
+          steps[currentIdx].label = 'Không tìm thấy nút "Tạo bài viết mới" trên Diễn đàn (có thể đang bảo trì hoặc chưa tải xong).';
+          steps[currentIdx].status = 'failed';
+          onUpdate?.([...steps]);
+          return false;
+        }
+        await QuantaDOMOperator.click(createBtn, { label: 'Tạo bài viết mới' });
         steps[currentIdx].status = 'done';
+        currentIdx++;
+        steps[currentIdx].status = 'running';
         onUpdate?.([...steps]);
-        return true;
+        await new Promise((r) => setTimeout(r, this.getStepDelay(250)));
       }
-      steps[currentIdx].status = 'failed';
+
+      // 3. Gõ tiêu đề
+      const titleInput = await QuantaDOMOperator.waitForElement(
+        '[data-testid="forum-composer-title-input"], #forum-post-title, input[placeholder*="Tiêu đề"]',
+        { timeoutMs: 4000, preferModal: true }
+      ) as HTMLInputElement | null;
+      if (!titleInput) {
+        steps[currentIdx].label = 'Không tìm thấy ô nhập tiêu đề bài viết Diễn đàn.';
+        steps[currentIdx].status = 'failed';
+        onUpdate?.([...steps]);
+        return false;
+      }
+      const typedTitle = await QuantaDOMOperator.humanType(titleInput, postData.title);
+      if (!typedTitle) {
+        steps[currentIdx].label = 'Không thể nhập tiêu đề bài viết Diễn đàn.';
+        steps[currentIdx].status = 'failed';
+        onUpdate?.([...steps]);
+        return false;
+      }
+      steps[currentIdx].status = 'done';
+      currentIdx++;
+      steps[currentIdx].status = 'running';
       onUpdate?.([...steps]);
-      return false;
-    } catch (err) {
+
+      // 4. Gõ nội dung
+      const contentInput = await QuantaDOMOperator.waitForElement(
+        '[data-testid="forum-composer-content-input"], #forum-post-content, textarea[placeholder*="Nội dung"]',
+        { timeoutMs: 4000, preferModal: true }
+      ) as HTMLTextAreaElement | null;
+      if (!contentInput) {
+        steps[currentIdx].label = 'Không tìm thấy ô nhập nội dung bài viết Diễn đàn.';
+        steps[currentIdx].status = 'failed';
+        onUpdate?.([...steps]);
+        return false;
+      }
+      const typedContent = await QuantaDOMOperator.humanType(contentInput, postData.content);
+      if (!typedContent) {
+        steps[currentIdx].label = 'Không thể nhập nội dung bài viết Diễn đàn.';
+        steps[currentIdx].status = 'failed';
+        onUpdate?.([...steps]);
+        return false;
+      }
+      steps[currentIdx].status = 'done';
+      currentIdx++;
+      steps[currentIdx].status = 'running';
+      onUpdate?.([...steps]);
+
+      // 5. Chờ nút Đăng chủ đề mở khóa & bấm, sau đó xác nhận form đóng lại
+      const { element: submitBtn, reason: submitReason } = await QuantaNetworkMonitor.waitForCondition(
+        () => {
+          const btn = document.querySelector<HTMLElement>('[data-testid="forum-post-submit"], button[type="submit"]');
+          return btn && QuantaDOMOperator.isVisible(btn) && !QuantaDOMOperator.isElementDisabled(btn) ? btn : null;
+        },
+        { timeoutMs: 2500, label: 'nút Đăng chủ đề' }
+      );
+      if (!submitBtn) {
+        steps[currentIdx].label = submitReason || 'Nút Đăng chủ đề đang bị khóa hoặc không tìm thấy (thiếu tiêu đề/nội dung).';
+        steps[currentIdx].status = 'failed';
+        onUpdate?.([...steps]);
+        return false;
+      }
+      const clickedSubmit = await QuantaDOMOperator.click(submitBtn, { label: 'Đăng chủ đề' });
+      if (!clickedSubmit) {
+        steps[currentIdx].label = 'Không bấm được nút Đăng chủ đề.';
+        steps[currentIdx].status = 'failed';
+        onUpdate?.([...steps]);
+        return false;
+      }
+      const { element: closedCheck } = await QuantaNetworkMonitor.waitForCondition(
+        () => {
+          const stillOpen = document.querySelector<HTMLElement>('[data-testid="forum-composer-title-input"], #forum-post-title');
+          return !stillOpen || !QuantaDOMOperator.isVisible(stillOpen) ? document.body : null;
+        },
+        { timeoutMs: 4000, label: 'xác nhận bài viết đã đăng' }
+      );
+      if (!closedCheck) {
+        steps[currentIdx].label = 'Đã bấm Đăng chủ đề nhưng khung soạn bài vẫn chưa đóng (kiểm tra lỗi dữ liệu).';
+        steps[currentIdx].status = 'failed';
+        onUpdate?.([...steps]);
+        return false;
+      }
+      steps[currentIdx].status = 'done';
+      onUpdate?.([...steps]);
+      return true;
+    } catch (err: any) {
       console.error('[QuantaWorkflowRegistry] Lỗi Forum Post:', err);
+      const runningIdx = steps.findIndex((s) => s.status === 'running');
+      const idx = runningIdx >= 0 ? runningIdx : Math.max(0, steps.length - 1);
+      steps[idx].label = err?.message || 'Lỗi không xác định khi đăng bài Diễn đàn.';
+      steps[idx].status = 'failed';
+      onUpdate?.([...steps]);
       return false;
     }
   }
@@ -417,9 +514,11 @@ export class QuantaWorkflowRegistry {
    */
   public static async executeDeletePost(
     postTitle?: string,
-    onUpdate?: WorkflowStepCallback
+    onUpdate?: WorkflowStepCallback,
+    postId?: string
   ): Promise<boolean> {
     const cleanTitle = (postTitle || '').trim();
+    const cleanPostId = (postId || '').trim();
     const steps: WorkflowLiveStep[] = [
       {
         id: '1',
@@ -432,9 +531,15 @@ export class QuantaWorkflowRegistry {
     onUpdate?.([...steps]);
 
     try {
-      // 1. Tìm nút menu 3 chấm của bài viết
+      // 1. Tìm nút menu 3 chấm của đúng bài viết mục tiêu (KHÔNG xóa nhầm bài đầu tiên nếu không khớp!)
       let optionsBtn: HTMLElement | null = null;
-      if (cleanTitle) {
+      if (cleanPostId) {
+        const byIdCard = document.querySelector<HTMLElement>(`article[data-post-id="${cleanPostId}"]`);
+        if (byIdCard && QuantaDOMOperator.isVisible(byIdCard)) {
+          optionsBtn = byIdCard.querySelector<HTMLElement>('[data-testid="post-options-btn"], button[title="Tùy chọn"]');
+        }
+      }
+      if (!optionsBtn && cleanTitle) {
         const postCards = Array.from(
           document.querySelectorAll<HTMLElement>('article[data-post-id], [data-testid="forum-post-card"], article')
         );
@@ -451,7 +556,7 @@ export class QuantaWorkflowRegistry {
         }
       }
 
-      if (!optionsBtn) {
+      if (!optionsBtn && !cleanPostId && !cleanTitle) {
         optionsBtn = await QuantaDOMOperator.waitForElement(
           '[data-testid="post-options-btn"], button[title="Tùy chọn"]',
           { timeoutMs: 4000 }
@@ -459,6 +564,7 @@ export class QuantaWorkflowRegistry {
       }
 
       if (!optionsBtn) {
+        steps[0].label = `Không tìm thấy bài viết "${cleanTitle || cleanPostId}" để xóa trên Diễn đàn.`;
         steps[0].status = 'failed';
         onUpdate?.([...steps]);
         return false;
@@ -477,6 +583,7 @@ export class QuantaWorkflowRegistry {
         { timeoutMs: 3000 }
       );
       if (!deleteMenuItem) {
+        steps[1].label = 'Không tìm thấy nút "Xóa chủ đề" trong menu bài viết (có thể bạn không phải tác giả).';
         steps[1].status = 'failed';
         onUpdate?.([...steps]);
         return false;
@@ -495,17 +602,29 @@ export class QuantaWorkflowRegistry {
         { timeoutMs: 3500, preferModal: true }
       );
       if (!confirmBtn) {
+        steps[2].label = 'Không thấy nút xác nhận xóa bài viết.';
         steps[2].status = 'failed';
         onUpdate?.([...steps]);
         return false;
       }
 
-      await QuantaDOMOperator.click(confirmBtn);
+      const confirmed = await QuantaDOMOperator.click(confirmBtn);
+      if (!confirmed) {
+        steps[2].label = 'Không bấm được nút xác nhận xóa.';
+        steps[2].status = 'failed';
+        onUpdate?.([...steps]);
+        return false;
+      }
       steps[2].status = 'done';
       onUpdate?.([...steps]);
       return true;
-    } catch (err) {
+    } catch (err: any) {
       console.error('[QuantaWorkflowRegistry] Lỗi Delete Post:', err);
+      const runningIdx = steps.findIndex((s) => s.status === 'running');
+      const idx = runningIdx >= 0 ? runningIdx : Math.max(0, steps.length - 1);
+      steps[idx].label = err?.message || 'Lỗi không xác định khi xóa bài viết.';
+      steps[idx].status = 'failed';
+      onUpdate?.([...steps]);
       return false;
     }
   }
@@ -596,27 +715,275 @@ export class QuantaWorkflowRegistry {
 
     try {
       if (!isAlreadyAtStep2) {
-        await quantaUIDispatcher.dispatch({ type: 'NAVIGATE_STEP', payload: { step: 2 } });
+        await quantaUIDispatcher.dispatch({ type: 'NAVIGATE_SCREEN', payload: { screen: 'generate' } });
+        const step2Mounted = await QuantaDOMOperator.waitForElement(
+          '[data-testid="generate-exam-start-btn"], [data-testid="aigen-config-choose-library-btn"], [data-testid="aigen-config-add-book-banner-btn"]',
+          { timeoutMs: 5000 }
+        );
+        if (!step2Mounted) {
+          steps[currentIdx].label = 'Không thể mở màn hình Bước 2 (Cấu hình sinh đề).';
+          steps[currentIdx].status = 'failed';
+          onUpdate?.([...steps]);
+          return false;
+        }
         steps[currentIdx].status = 'done';
         currentIdx++;
         steps[currentIdx].status = 'running';
         onUpdate?.([...steps]);
-        await new Promise((r) => setTimeout(r, this.getStepDelay(450)));
+        await new Promise((r) => setTimeout(r, this.getStepDelay(350)));
       }
 
       if (params.bookName) {
-        const bookEl = await QuantaDOMOperator.waitForElement(params.bookName, { timeoutMs: 2500 });
-        if (bookEl) await QuantaDOMOperator.click(bookEl);
+        const stripDocExt = (s: string) => s.replace(/\.(pdf|docx?|txt|pptx?)\b/gi, '').trim();
+        const searchWanted = stripDocExt(params.bookName) || params.bookName;
+        const normWanted = QuantaDOMOperator.normalizeStr(searchWanted);
+        const isCurrentBookMatching = () => {
+          const bannerTitle = document.querySelector<HTMLElement>('[data-testid="aigen-config-add-book-banner-btn"]')?.closest<HTMLElement>('div.bg-white, div.rounded-2xl')?.textContent || '';
+          const connectedChips = Array.from(document.querySelectorAll<HTMLElement>('[data-doc-id]')).filter(
+            (el) => !QuantaDOMOperator.isInsideCopilotUI(el) && QuantaDOMOperator.isVisible(el)
+          );
+          if (connectedChips.length > 0) {
+            return connectedChips.some((c) => {
+              const txt = QuantaDOMOperator.normalizeStr(stripDocExt(c.innerText || ''));
+              return txt.includes(normWanted) || QuantaDOMOperator.matchTokenSet(searchWanted, txt).matched;
+            });
+          }
+          const cleanBanner = QuantaDOMOperator.normalizeStr(stripDocExt(bannerTitle));
+          return cleanBanner.includes(normWanted) || QuantaDOMOperator.matchTokenSet(searchWanted, cleanBanner).matched;
+        };
+
+        if (!isCurrentBookMatching()) {
+          const openModalBtn = await QuantaDOMOperator.waitForElement(
+            '[data-testid="aigen-config-choose-library-btn"], [data-testid="aigen-config-add-book-banner-btn"], [data-testid="aigen-config-add-more-book-btn"]',
+            { timeoutMs: 3000 }
+          );
+          if (!openModalBtn) {
+            steps[currentIdx].label = 'Không tìm thấy nút mở Kho Giáo Trình trên Bước 2.';
+            steps[currentIdx].status = 'failed';
+            onUpdate?.([...steps]);
+            return false;
+          }
+          await QuantaDOMOperator.click(openModalBtn, { label: 'Mở Kho Giáo Trình' });
+          await new Promise((r) => setTimeout(r, this.getStepDelay(350)));
+
+          const modalEl = await QuantaDOMOperator.waitForElement('[data-testid="aigen-library-modal"]', {
+            timeoutMs: 3000,
+            preferModal: true,
+          });
+          if (!modalEl) {
+            steps[currentIdx].label = 'Modal Kho Giáo Trình không mở ra trên Bước 2.';
+            steps[currentIdx].status = 'failed';
+            onUpdate?.([...steps]);
+            return false;
+          }
+
+          const scanBookCardsInTab = async (): Promise<boolean> => {
+            const cards = Array.from(modalEl.querySelectorAll<HTMLElement>('[data-doc-id]')).filter((c) =>
+              QuantaDOMOperator.isVisible(c)
+            );
+            for (const card of cards) {
+              const cardRaw = stripDocExt(card.innerText || '');
+              const cardText = QuantaDOMOperator.normalizeStr(cardRaw);
+              if (cardText.includes(normWanted) || QuantaDOMOperator.matchTokenSet(searchWanted, cardRaw).matched) {
+                const selectBtn = card.querySelector<HTMLElement>('[data-testid^="aigen-library-select-"][data-testid$="-btn"]');
+                if (selectBtn && QuantaDOMOperator.isVisible(selectBtn)) {
+                  await QuantaDOMOperator.click(selectBtn, { label: `Chọn ${searchWanted}` });
+                  return true;
+                }
+                if (cardText.includes('dang chon')) {
+                  return true;
+                }
+              }
+            }
+            return false;
+          };
+
+          const tryPickBookInCurrentTab = async (): Promise<boolean> => {
+            const searchInp = modalEl.querySelector<HTMLInputElement>('[data-testid="aigen-library-search-input"]');
+            if (searchInp && QuantaDOMOperator.isVisible(searchInp)) {
+              await QuantaDOMOperator.humanType(searchInp, searchWanted, { mode: 'replace' });
+              await new Promise((r) => setTimeout(r, this.getStepDelay(250)));
+            }
+            if (await scanBookCardsInTab()) return true;
+            if (searchInp && QuantaDOMOperator.isVisible(searchInp) && searchInp.value.trim()) {
+              await QuantaDOMOperator.humanType(searchInp, '', { mode: 'replace', delayPerCharMs: 0 });
+              await new Promise((r) => setTimeout(r, this.getStepDelay(200)));
+              if (await scanBookCardsInTab()) return true;
+            }
+            return false;
+          };
+
+          let picked = await tryPickBookInCurrentTab();
+          if (!picked) {
+            const sharedTab = modalEl.querySelector<HTMLElement>('[data-testid="aigen-library-tab-shared-btn"]');
+            const myTab = modalEl.querySelector<HTMLElement>('[data-testid="aigen-library-tab-my-btn"]');
+            for (const tabBtn of [sharedTab, myTab]) {
+              if (!tabBtn || !QuantaDOMOperator.isVisible(tabBtn)) continue;
+              await QuantaDOMOperator.click(tabBtn, { label: tabBtn.innerText || 'Đổi tab thư viện' });
+              await new Promise((r) => setTimeout(r, this.getStepDelay(250)));
+              picked = await tryPickBookInCurrentTab();
+              if (picked) break;
+            }
+          }
+
+          if (!picked) {
+            const closeBtn = modalEl.querySelector<HTMLElement>('[data-testid="aigen-library-close-btn"], [data-testid="aigen-library-close-x-btn"]');
+            if (closeBtn) await QuantaDOMOperator.click(closeBtn);
+            steps[currentIdx].label = `Không tìm thấy giáo trình "${params.bookName}" trong Kho dùng chung lẫn Cá nhân.`;
+            steps[currentIdx].status = 'failed';
+            onUpdate?.([...steps]);
+            return false;
+          }
+          await new Promise((r) => setTimeout(r, this.getStepDelay(300)));
+          const stillOpenModal = document.querySelector<HTMLElement>('[data-testid="aigen-library-modal"]');
+          if (stillOpenModal && QuantaDOMOperator.isVisible(stillOpenModal)) {
+            const closeBtn = stillOpenModal.querySelector<HTMLElement>('[data-testid="aigen-library-close-btn"], [data-testid="aigen-library-close-x-btn"]');
+            if (closeBtn && QuantaDOMOperator.isVisible(closeBtn)) {
+              await QuantaDOMOperator.click(closeBtn, { label: 'Đóng Kho Giáo Trình' });
+              await new Promise((r) => setTimeout(r, this.getStepDelay(220)));
+            }
+          }
+        }
+
+        // Gỡ bỏ các sách thừa không khớp bookName nếu Step 2 bị ghép nhiều sách
+        const chips = Array.from(document.querySelectorAll<HTMLElement>('[data-testid^="aigen-config-remove-book-"]')).filter(
+          (el) => !QuantaDOMOperator.isInsideCopilotUI(el) && QuantaDOMOperator.isVisible(el)
+        );
+        if (chips.length > 1) {
+          for (const rmBtn of chips) {
+            const holder = rmBtn.closest<HTMLElement>('[data-doc-id], div');
+            const cText = QuantaDOMOperator.normalizeStr(stripDocExt(holder?.innerText || ''));
+            if (holder && !cText.includes(normWanted) && !QuantaDOMOperator.matchTokenSet(searchWanted, cText).matched) {
+              await QuantaDOMOperator.click(rmBtn, { label: 'Gỡ sách khác' });
+              await new Promise((r) => setTimeout(r, this.getStepDelay(200)));
+            }
+          }
+        }
+      }
+
+      // Chốt đảm bảo modal Kho Giáo Trình đã đóng hẳn trước khi qua chọn chương / sinh đề
+      const strayLibModal = document.querySelector<HTMLElement>('[data-testid="aigen-library-modal"]');
+      if (strayLibModal && QuantaDOMOperator.isVisible(strayLibModal)) {
+        const closeBtn = strayLibModal.querySelector<HTMLElement>(
+          '[data-testid="aigen-library-close-btn"], [data-testid="aigen-library-close-x-btn"]'
+        );
+        if (closeBtn && QuantaDOMOperator.isVisible(closeBtn)) {
+          await QuantaDOMOperator.click(closeBtn, { label: 'Đóng Kho Giáo Trình' });
+        } else {
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        }
+        const deadline = Date.now() + 1500;
+        while (Date.now() < deadline) {
+          const curModal = document.querySelector<HTMLElement>('[data-testid="aigen-library-modal"]');
+          if (!curModal || !QuantaDOMOperator.isVisible(curModal)) break;
+          await new Promise((r) => setTimeout(r, 80));
+        }
       }
       steps[currentIdx].status = 'done';
       currentIdx++;
       steps[currentIdx].status = 'running';
       onUpdate?.([...steps]);
-      await new Promise((r) => setTimeout(r, this.getStepDelay(300)));
+      await new Promise((r) => setTimeout(r, this.getStepDelay(350)));
 
+      await QuantaNetworkMonitor.waitForCondition(
+        () => document.querySelector<HTMLElement>('[data-testid^="aigen-config-chapter-item-"], [data-testid^="aigen-config-grouped-chapter-"]'),
+        { timeoutMs: 3000, label: 'Danh sách chương' }
+      );
+      const toggleAllBtn = document.querySelector<HTMLElement>('[data-testid="aigen-config-toggle-all-chapters-btn"]');
       if (params.chapterTitle) {
-        const chapEl = await QuantaDOMOperator.waitForElement(params.chapterTitle, { timeoutMs: 2500 });
-        if (chapEl) await QuantaDOMOperator.click(chapEl);
+        const normChap = QuantaDOMOperator.normalizeStr(params.chapterTitle);
+        const isAllChapters = /(?:toan\s*bo|tat\s*ca|\ball\b|\bfull\b|ca\s*(?:giao\s*trinh|sach|tai\s*lieu))/.test(normChap);
+        if (isAllChapters) {
+          if (toggleAllBtn && QuantaDOMOperator.isVisible(toggleAllBtn) && /chọn tất cả/i.test(toggleAllBtn.innerText || '')) {
+            await QuantaDOMOperator.click(toggleAllBtn, { label: 'Chọn tất cả chương' });
+            await new Promise((r) => setTimeout(r, this.getStepDelay(200)));
+          }
+        } else {
+          if (toggleAllBtn && QuantaDOMOperator.isVisible(toggleAllBtn) && /bỏ chọn/i.test(toggleAllBtn.innerText || '')) {
+            await QuantaDOMOperator.click(toggleAllBtn, { label: 'Bỏ chọn tất cả chương' });
+            await new Promise((r) => setTimeout(r, this.getStepDelay(200)));
+          }
+          const chapSearch = document.querySelector<HTMLInputElement>('[data-testid="aigen-config-chapter-search-input"]');
+          if (chapSearch && QuantaDOMOperator.isVisible(chapSearch)) {
+            await QuantaDOMOperator.humanType(chapSearch, params.chapterTitle, { mode: 'replace' });
+            await new Promise((r) => setTimeout(r, this.getStepDelay(200)));
+          }
+          const chapItems = Array.from(
+            document.querySelectorAll<HTMLElement>('[data-testid^="aigen-config-chapter-item-"], [data-testid^="aigen-config-grouped-chapter-"]')
+          ).filter((el) => QuantaDOMOperator.isVisible(el));
+          const isChapChecked = (el: HTMLElement) =>
+            el.className.includes('#008689') || el.className.includes('#e0f7fa') || el.getAttribute('aria-pressed') === 'true';
+
+          // Bỏ tick các chương không khớp đang lỡ chọn trước đó
+          for (const item of chapItems) {
+            const itemTxt = QuantaDOMOperator.normalizeStr(item.innerText || '');
+            const matchesThis =
+              itemTxt.includes(normChap) || QuantaDOMOperator.matchTokenSet(params.chapterTitle, item.innerText || '').matched;
+            if (!matchesThis && isChapChecked(item)) {
+              await QuantaDOMOperator.click(item, { highlightFirst: false });
+              await new Promise((r) => setTimeout(r, 80));
+            }
+          }
+
+          const matchedChap =
+            chapItems.find((c) => QuantaDOMOperator.normalizeStr(c.innerText || '').includes(normChap)) ||
+            chapItems.find((c) => QuantaDOMOperator.matchTokenSet(params.chapterTitle || '', c.innerText || '').matched);
+          if (matchedChap) {
+            if (!isChapChecked(matchedChap)) {
+              await QuantaDOMOperator.click(matchedChap, { label: params.chapterTitle });
+            }
+          } else {
+            const chapEl = await QuantaDOMOperator.waitForElement(params.chapterTitle, { timeoutMs: 1500 });
+            if (chapEl) {
+              if (!isChapChecked(chapEl)) await QuantaDOMOperator.click(chapEl, { label: params.chapterTitle });
+            } else {
+              if (chapSearch && QuantaDOMOperator.isVisible(chapSearch) && chapSearch.value.trim()) {
+                await QuantaDOMOperator.humanType(chapSearch, '', { mode: 'replace', delayPerCharMs: 0 });
+              }
+              steps[currentIdx].label = `Không tìm thấy chương "${params.chapterTitle}" trong giáo trình đã chọn.`;
+              steps[currentIdx].status = 'failed';
+              onUpdate?.([...steps]);
+              return false;
+            }
+          }
+          if (chapSearch && QuantaDOMOperator.isVisible(chapSearch) && chapSearch.value.trim()) {
+            await QuantaDOMOperator.humanType(chapSearch, '', { mode: 'replace', delayPerCharMs: 0 });
+          }
+        }
+      } else {
+        // Không chỉ định chương: nếu chưa có chương nào đang chọn, bấm Chọn tất cả
+        const chapItems = Array.from(
+          document.querySelectorAll<HTMLElement>('[data-testid^="aigen-config-chapter-item-"], [data-testid^="aigen-config-grouped-chapter-"]')
+        ).filter((el) => QuantaDOMOperator.isVisible(el));
+        const anyChecked = chapItems.some((el) => el.className.includes('#008689') || el.className.includes('#e0f7fa'));
+        if (!anyChecked && toggleAllBtn && QuantaDOMOperator.isVisible(toggleAllBtn) && /chọn tất cả/i.test(toggleAllBtn.innerText || '')) {
+          await QuantaDOMOperator.click(toggleAllBtn, { label: 'Chọn tất cả chương' });
+        }
+      }
+      if (typeof params.count === 'number' && params.count > 0) {
+        const bloomModeBtn = document.querySelector<HTMLElement>('[data-testid="aigen-config-mode-bloom-btn"]');
+        if (bloomModeBtn && QuantaDOMOperator.isVisible(bloomModeBtn)) {
+          const isAlreadyBloom = bloomModeBtn.className.includes('text-[#008689]');
+          if (!isAlreadyBloom) {
+            await QuantaDOMOperator.click(bloomModeBtn, { label: 'Chế độ Bloom' });
+            await new Promise((r) => setTimeout(r, this.getStepDelay(200)));
+          }
+        }
+        let totalInput = document.querySelector<HTMLInputElement>('[data-testid="aigen-config-single-bloom-total-input"]');
+        if (!totalInput || !QuantaDOMOperator.isVisible(totalInput)) {
+          const switchInputModeBtn = document.querySelector<HTMLElement>('[data-testid="aigen-config-single-bloom-mode-btn"]');
+          if (switchInputModeBtn && QuantaDOMOperator.isVisible(switchInputModeBtn)) {
+            await QuantaDOMOperator.click(switchInputModeBtn, { label: 'Chuyển chế độ nhập %' });
+            totalInput = (await QuantaDOMOperator.waitForElement(
+              '[data-testid="aigen-config-single-bloom-total-input"]',
+              { timeoutMs: 1500 }
+            )) as HTMLInputElement | null;
+          }
+        }
+        if (totalInput && QuantaDOMOperator.isVisible(totalInput) && !QuantaDOMOperator.isElementDisabled(totalInput)) {
+          await QuantaDOMOperator.humanType(totalInput, String(params.count), { mode: 'replace' });
+        }
       }
       steps[currentIdx].status = 'done';
       currentIdx++;
@@ -628,19 +995,32 @@ export class QuantaWorkflowRegistry {
         '[data-testid="generate-exam-start-btn"], [data-action="generate-exam"], button[title*="sinh đề"], ⚡ Bắt đầu sinh đề AI, Bắt đầu sinh đề, Sinh đề AI',
         { timeoutMs: 3500 }
       );
-      if (generateBtn) {
-        await QuantaDOMOperator.click(generateBtn);
-        steps[currentIdx].status = 'done';
-        currentIdx++;
-        if (steps[currentIdx]) steps[currentIdx].status = 'running';
-        onUpdate?.([...steps]);
-        return true;
+      if (generateBtn && !QuantaDOMOperator.isElementDisabled(generateBtn)) {
+        const clicked = await QuantaDOMOperator.click(generateBtn, { label: 'Bắt đầu sinh đề AI' });
+        if (clicked) {
+          steps[currentIdx].status = 'done';
+          currentIdx++;
+          if (steps[currentIdx]) {
+            steps[currentIdx].status = 'done';
+            steps[currentIdx].label = 'Đã kích hoạt AI sinh câu hỏi — sẵn sàng chuyển Bước 3';
+          }
+          onUpdate?.([...steps]);
+          return true;
+        }
       }
+      steps[currentIdx].label = generateBtn
+        ? 'Nút [Bắt đầu sinh đề AI] đang bị khóa (có thể chưa chọn đủ giáo trình/chương).'
+        : 'Không tìm thấy nút [Bắt đầu sinh đề AI] trên màn hình Bước 2.';
       steps[currentIdx].status = 'failed';
       onUpdate?.([...steps]);
       return false;
-    } catch (err) {
+    } catch (err: any) {
       console.error('[QuantaWorkflowRegistry] Lỗi Sinh đề:', err);
+      const runningIdx = steps.findIndex((s) => s.status === 'running');
+      const idx = runningIdx >= 0 ? runningIdx : Math.max(0, steps.length - 1);
+      steps[idx].label = err?.message || 'Lỗi không xác định khi cấu hình sinh đề AI.';
+      steps[idx].status = 'failed';
+      onUpdate?.([...steps]);
       return false;
     }
   }

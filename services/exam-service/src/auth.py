@@ -62,18 +62,28 @@ def decode_jwt_token(token: str) -> Dict[str, Any]:
     return payload
 
 
+def _is_trusted_gateway(secret_header: Optional[str]) -> bool:
+    expected = os.getenv("INTERNAL_GATEWAY_SECRET", "").strip()
+    if not expected:
+        return True
+    if not isinstance(secret_header, str) or not secret_header.strip():
+        return False
+    return hmac.compare_digest(secret_header.strip(), expected)
+
+
 def get_current_user(
     credentials: Optional[HTTPAuthorizationCredentials] = Security(security),
     authorization: Optional[str] = Header(None, alias="Authorization"),
     x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
-    x_user_role: Optional[str] = Header(None, alias="X-User-Role")
+    x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
+    x_internal_gateway_secret: Optional[str] = Header(None, alias="X-Internal-Gateway-Secret"),
 ) -> Dict[str, Any]:
     """
     Trích xuất toàn bộ thông tin người dùng (id, role, email) từ JWT token
     hoặc headers X-User-Id, X-User-Role do API Gateway chuyển tiếp.
     """
-    # 1. Nếu API Gateway đã xác thực và đính kèm headers tin cậy
-    if x_user_id and x_user_id.strip():
+    # 1. Nếu API Gateway đã xác thực và ký bí mật nội bộ
+    if x_user_id and x_user_id.strip() and _is_trusted_gateway(x_internal_gateway_secret):
         return {
             "id": x_user_id.strip(),
             "user_id": x_user_id.strip(),
@@ -139,10 +149,11 @@ def get_current_user_id(
     credentials: Optional[HTTPAuthorizationCredentials] = Security(security),
     authorization: Optional[str] = Header(None, alias="Authorization"),
     x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
-    x_user_role: Optional[str] = Header(None, alias="X-User-Role")
+    x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
+    x_internal_gateway_secret: Optional[str] = Header(None, alias="X-Internal-Gateway-Secret"),
 ) -> str:
     """Dependency trích xuất user_id trực tiếp."""
-    user = get_current_user(credentials, authorization, x_user_id, x_user_role)
+    user = get_current_user(credentials, authorization, x_user_id, x_user_role, x_internal_gateway_secret)
     return user["user_id"]
 
 
@@ -150,10 +161,11 @@ def get_optional_user_id(
     credentials: Optional[HTTPAuthorizationCredentials] = Security(security),
     authorization: Optional[str] = Header(None, alias="Authorization"),
     x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
-    x_user_role: Optional[str] = Header(None, alias="X-User-Role")
+    x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
+    x_internal_gateway_secret: Optional[str] = Header(None, alias="X-Internal-Gateway-Secret"),
 ) -> Optional[str]:
     """Dependency tùy chọn cho các truy vấn mở rộng không bắt buộc đăng nhập."""
     try:
-        return get_current_user_id(credentials, authorization, x_user_id, x_user_role)
+        return get_current_user_id(credentials, authorization, x_user_id, x_user_role, x_internal_gateway_secret)
     except HTTPException:
         return None

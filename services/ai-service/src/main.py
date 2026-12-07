@@ -8,9 +8,21 @@ if hasattr(sys.stdout, "reconfigure"):
     except Exception:
         pass
 
+import asyncio
 import json
+import logging
 import re
 import sqlite3
+
+logger = logging.getLogger("ai-service")
+_BACKGROUND_TASKS: set[asyncio.Task] = set()
+
+
+def _spawn_background_task(coro) -> None:
+    """Spawn a tracked background asyncio task so it is not garbage-collected prematurely."""
+    task = asyncio.create_task(coro)
+    _BACKGROUND_TASKS.add(task)
+    task.add_done_callback(_BACKGROUND_TASKS.discard)
 from uuid import uuid4
 from typing import List, Dict, Any, Optional
 from datetime import datetime, timedelta, timezone
@@ -21,7 +33,7 @@ try:
 except Exception:
     VN_TZ = timezone(timedelta(hours=7))
 
-from fastapi import FastAPI, HTTPException, Depends, Header, Query
+from fastapi import FastAPI, HTTPException, Depends, Header, Query, Request
 from fastapi.responses import StreamingResponse, FileResponse, Response
 from sqlalchemy.orm import Session
 from sqlalchemy import select
@@ -64,6 +76,14 @@ from .copilot_media import (
     persist_chat_attachments,
 )
 from .copilot_agent import verify_and_sanitize_reply
+from .copilot_memory import (
+    ensure_ai_memory_schema,
+    get_user_memory_dict,
+    learn_from_interaction,
+    load_authoritative_recent_history,
+    reset_conversation_summary,
+    update_rolling_conversation_summary,
+)
 
 app = FastAPI(title="QuizGen AI - AI Generation Service", version="1.0.0")
 generator = QuestionGenerator()
@@ -75,6 +95,7 @@ DOCUMENT_SERVICE_URL = os.getenv("DOCUMENT_SERVICE_URL", "http://127.0.0.1:8002"
 def startup_db():
     try:
         Base.metadata.create_all(bind=engine)
+        ensure_ai_memory_schema(engine)
         db = SessionLocal()
         # Seed default Bloom presets
         existing = db.execute(select(BloomPresetDB).filter_by(id="preset-giua-ky")).scalar_one_or_none()
@@ -92,12 +113,18 @@ def startup_db():
 
 def _read_system_operational_config() -> Dict[str, Any]:
     try:
+        import sys as _sys
+        _repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+        if _repo_root not in _sys.path:
+            _sys.path.insert(0, _repo_root)
+        from shared.db_compat import open_db_connection
+
         admin_db = os.path.abspath(
             os.path.join(os.path.dirname(__file__), "..", "..", "admin-service", "data", "admin.db")
         )
-        if not os.path.exists(admin_db):
+        conn = open_db_connection(admin_db, search_path="admin,public", readonly=True, timeout=2.0)
+        if not conn:
             return {}
-        conn = sqlite3.connect(f"file:{admin_db}?mode=ro", uri=True, timeout=2.0)
         try:
             row = conn.execute(
                 "SELECT value FROM admin_configs WHERE key = ?",
@@ -116,12 +143,17 @@ def _read_system_operational_config() -> Dict[str, Any]:
 @app.get("/health")
 def health():
     sys_cfg = _read_system_operational_config()
+    has_key = bool(
+        (os.getenv("GEMINI_API_KEYS") or "").strip()
+        or (os.getenv("GEMINI_API_KEY") or "").strip()
+        or any(k for k in (getattr(generator, "api_keys", None) or []) if str(k).strip())
+    )
     return {
         "status": "healthy",
         "service": "ai-service",
         "llm_engine": sys_cfg.get("default_ai_model") or getattr(generator, "model_name", "gemini-2.5-flash"),
         "peak_exam_mode": bool(sys_cfg.get("peak_exam_mode", False)),
-        "has_api_key": bool(os.getenv("GEMINI_API_KEY"))
+        "has_api_key": has_key,
     }
 
 @app.get("/presets")
@@ -147,36 +179,15 @@ def get_my_token_quota(
     return get_user_token_quota_status(canonical_uid, raw_email)
 
 
-@app.post("/generate")
-@app.post("/generate-questions")
-async def generate_questions(
+async def _execute_generation_job(
     req: GenerateRequest,
-    user_id: Optional[str] = Depends(get_optional_user_id),
-    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
-    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
-    db: Session = Depends(get_db)
-):
-    effective_user_id, _ = resolve_canonical_user(user_id, x_user_id, x_user_email)
-    # Chặn ngay lập tức nếu người dùng đã chạm/vượt hạn mức Token AI của gói
-    enforce_token_quota(effective_user_id, x_user_email)
-
-    # Kiểm tra Rate Limit qua Redis (ưu tiên gấp đôi lưu lượng khi Chế độ Giờ cao điểm bật)
-    sys_cfg = _read_system_operational_config()
-    peak_mode = bool(sys_cfg.get("peak_exam_mode", False))
-    base_rate = int(os.getenv("AI_RATE_LIMIT_PER_MINUTE", "10"))
-    rate_limit_max = base_rate * 2 if peak_mode else base_rate
-    allowed, remaining = cache.check_ai_rate_limit(user_id=effective_user_id, limit=rate_limit_max, window_seconds=60)
-    if not allowed:
-        raise HTTPException(
-            status_code=429,
-            detail=f"Bạn đã vượt quá giới hạn {rate_limit_max} yêu cầu sinh đề / phút. Vui lòng thử lại sau giây lát.",
-            headers={
-                "X-RateLimit-Limit": str(rate_limit_max),
-                "X-RateLimit-Remaining": "0",
-                "Retry-After": "60"
-            }
-        )
-
+    effective_user_id: str,
+    job_id: str,
+    rate_limit_max: int,
+    remaining: int,
+    db: Session,
+) -> Dict[str, Any]:
+    """Lõi sinh câu hỏi dùng chung cho cả /generate (đồng bộ) và /generate-async (chống timeout Cloudflare 100s)."""
     document_ids = req.get_document_ids()
     document_id = document_ids[0] if document_ids else req.get_document_id()
     bloom_matrix = req.get_bloom_matrix()
@@ -186,8 +197,8 @@ async def generate_questions(
     if blueprint and blueprint.get("sections"):
         bp_total = sum(int(s.get("totalQuestions") or s.get("total_questions") or 0) for s in blueprint["sections"])
         is_custom_bp = bool(
-            blueprint.get("isCustom") or 
-            blueprint.get("is_custom") or 
+            blueprint.get("isCustom") or
+            blueprint.get("is_custom") or
             len(blueprint.get("sections", [])) > 1 or
             any(s.get("questionType") != "SINGLE_CHOICE" for s in blueprint.get("sections", []))
         )
@@ -196,20 +207,20 @@ async def generate_questions(
         elif total_req == 0 and bp_total > 0:
             total_req = bp_total
 
-    # 1. Tạo bản ghi Job trong PostgreSQL
-    job_id = f"job-{datetime.utcnow().strftime('%Y%m%d%H%M%S')}"
-    job = AIGenerationJobDB(
-        id=job_id,
-        user_id=effective_user_id,
-        document_id=document_id,
-        chapters=req.chapters,
-        bloom_matrix=bloom_matrix,
-        total_requested=total_req,
-        status="processing",
-        created_at=datetime.utcnow()
-    )
-    db.add(job)
-    db.commit()
+    job = db.query(AIGenerationJobDB).filter(AIGenerationJobDB.id == job_id).first()
+    if not job:
+        job = AIGenerationJobDB(
+            id=job_id,
+            user_id=effective_user_id,
+            document_id=document_id,
+            chapters=req.chapters,
+            bloom_matrix=bloom_matrix,
+            total_requested=total_req,
+            status="processing",
+            created_at=datetime.now(timezone.utc).replace(tzinfo=None)
+        )
+        db.add(job)
+        db.commit()
 
     # 2. Lấy tên giáo trình thực tế từ CSDL
     from sqlalchemy import text
@@ -369,7 +380,7 @@ async def generate_questions(
         job.completion_tokens = c_tok
         if getattr(generator, "model_name", None):
             job.model_version = generator.model_name
-        job.completed_at = datetime.utcnow()
+        job.completed_at = datetime.now(timezone.utc).replace(tzinfo=None)
         db.commit()
 
         requested_domain = (req.get_domain() or "auto").strip().lower()
@@ -437,11 +448,118 @@ async def generate_questions(
                 "remaining": remaining
             }
         }
+    except HTTPException:
+        raise
     except Exception as e:
         job.status = "failed"
         job.error_message = str(e)
         db.commit()
         raise HTTPException(status_code=500, detail=f"Lỗi khi sinh câu hỏi AI: {str(e)}")
+
+
+def _prepare_generation_preflight(
+    req: GenerateRequest,
+    user_id: Optional[str],
+    x_user_id: Optional[str],
+    x_user_email: Optional[str],
+    db: Session,
+) -> tuple[str, str, int, int]:
+    effective_user_id, _ = resolve_canonical_user(user_id, x_user_id, x_user_email)
+    enforce_token_quota(effective_user_id, x_user_email)
+    sys_cfg = _read_system_operational_config()
+    peak_mode = bool(sys_cfg.get("peak_exam_mode", False))
+    base_rate = int(os.getenv("AI_RATE_LIMIT_PER_MINUTE", "10"))
+    rate_limit_max = base_rate * 2 if peak_mode else base_rate
+    allowed, remaining = cache.check_ai_rate_limit(user_id=effective_user_id, limit=rate_limit_max, window_seconds=60)
+    if not allowed:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Bạn đã vượt quá giới hạn {rate_limit_max} yêu cầu sinh đề / phút. Vui lòng thử lại sau giây lát.",
+            headers={
+                "X-RateLimit-Limit": str(rate_limit_max),
+                "X-RateLimit-Remaining": "0",
+                "Retry-After": "60"
+            }
+        )
+    document_ids = req.get_document_ids()
+    document_id = document_ids[0] if document_ids else req.get_document_id()
+    bloom_matrix = req.get_bloom_matrix()
+    blueprint = req.get_blueprint()
+    total_req = sum(bloom_matrix.values())
+    if blueprint and blueprint.get("sections"):
+        bp_total = sum(int(s.get("totalQuestions") or s.get("total_questions") or 0) for s in blueprint["sections"])
+        is_custom_bp = bool(
+            blueprint.get("isCustom") or
+            blueprint.get("is_custom") or
+            len(blueprint.get("sections", [])) > 1 or
+            any(s.get("questionType") != "SINGLE_CHOICE" for s in blueprint.get("sections", []))
+        )
+        if (is_custom_bp and bp_total > 0) or (total_req == 0 and bp_total > 0):
+            total_req = bp_total
+
+    job_id = f"job-{datetime.now(timezone.utc).replace(tzinfo=None).strftime('%Y%m%d%H%M%S')}-{uuid4().hex[:6]}"
+    job = AIGenerationJobDB(
+        id=job_id,
+        user_id=effective_user_id,
+        document_id=document_id,
+        chapters=req.chapters,
+        bloom_matrix=bloom_matrix,
+        total_requested=total_req,
+        status="processing",
+        created_at=datetime.now(timezone.utc).replace(tzinfo=None)
+    )
+    db.add(job)
+    db.commit()
+    return effective_user_id, job_id, rate_limit_max, remaining
+
+
+@app.post("/generate")
+@app.post("/generate-questions")
+async def generate_questions(
+    req: GenerateRequest,
+    user_id: Optional[str] = Depends(get_optional_user_id),
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+    db: Session = Depends(get_db)
+):
+    effective_user_id, job_id, rate_limit_max, remaining = _prepare_generation_preflight(
+        req, user_id, x_user_id, x_user_email, db
+    )
+    return await _execute_generation_job(req, effective_user_id, job_id, rate_limit_max, remaining, db)
+
+
+@app.post("/generate-async")
+async def generate_questions_async(
+    req: GenerateRequest,
+    user_id: Optional[str] = Depends(get_optional_user_id),
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+    db: Session = Depends(get_db)
+):
+    """Khởi chạy tác vụ sinh đề bất đồng bộ (trả jobId ngay <100ms để không bao giờ bị Cloudflare 100s timeout)."""
+    effective_user_id, job_id, rate_limit_max, remaining = _prepare_generation_preflight(
+        req, user_id, x_user_id, x_user_email, db
+    )
+
+    async def _bg_runner():
+        bg_db = SessionLocal()
+        try:
+            res_payload = await _execute_generation_job(req, effective_user_id, job_id, rate_limit_max, remaining, bg_db)
+            cache.set_json(f"ai:gen_job:{job_id}", {"status": "completed", "result": res_payload}, ttl=3600)
+        except HTTPException as he:
+            cache.set_json(f"ai:gen_job:{job_id}", {"status": "failed", "error": he.detail, "statusCode": he.status_code}, ttl=3600)
+        except Exception as exc:
+            cache.set_json(f"ai:gen_job:{job_id}", {"status": "failed", "error": str(exc), "statusCode": 500}, ttl=3600)
+        finally:
+            bg_db.close()
+
+    _spawn_background_task(_bg_runner())
+    return {
+        "success": True,
+        "jobId": job_id,
+        "status": "processing",
+        "rateLimit": {"limit": rate_limit_max, "remaining": remaining},
+    }
 
 @app.post("/regenerate-question/{question_id}")
 @app.post("/regenerate/{question_id}")
@@ -545,19 +663,25 @@ def get_generation_history(
 
 @app.get("/jobs/{job_id}")
 def get_job_status(job_id: str, db: Session = Depends(get_db)):
-    """Tra cứu trạng thái tiến trình Job sinh đề"""
+    """Tra cứu trạng thái tiến trình Job sinh đề (kèm kết quả nếu chạy qua /generate-async)."""
+    cached_job = cache.get_json(f"ai:gen_job:{job_id}")
     job = db.query(AIGenerationJobDB).filter(AIGenerationJobDB.id == job_id).first()
-    if not job:
+    if not job and not cached_job:
         raise HTTPException(status_code=404, detail=f"Không tìm thấy Job {job_id}")
-    return {
-        "jobId": job.id,
-        "status": job.status,
-        "documentId": job.document_id,
-        "totalRequested": job.total_requested,
-        "totalGenerated": job.total_generated,
-        "createdAt": job.created_at.isoformat() if job.created_at else None,
-        "completedAt": job.completed_at.isoformat() if job.completed_at else None
+    payload: Dict[str, Any] = {
+        "jobId": job.id if job else job_id,
+        "status": (cached_job or {}).get("status") or (job.status if job else "processing"),
+        "documentId": job.document_id if job else None,
+        "totalRequested": job.total_requested if job else 0,
+        "totalGenerated": job.total_generated if job else 0,
+        "errorMessage": (cached_job or {}).get("error") or (job.error_message if job else None),
+        "statusCode": (cached_job or {}).get("statusCode"),
+        "createdAt": job.created_at.isoformat() if (job and job.created_at) else None,
+        "completedAt": job.completed_at.isoformat() if (job and job.completed_at) else None,
     }
+    if cached_job and cached_job.get("result") is not None:
+        payload["result"] = cached_job["result"]
+    return payload
 
 def _resolve_chat_user_id(
     user_id: Optional[str],
@@ -574,51 +698,46 @@ def _resolve_chat_user_id(
     return "guest-copilot"
 
 
-def _enrich_system_context(context: Dict[str, Any]) -> None:
+def _populate_verified_identity(effective_user_id: str, context: Dict[str, Any]) -> None:
+    """Đối chiếu user_id với auth DB (read-only) để xác thực email/role thật, tránh tin cậy mù quáng vào payload client."""
     try:
-        import sqlite3
-        auth_db_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../auth-service/data/auth.db"))
-        if os.path.exists(auth_db_path):
-            with sqlite3.connect(auth_db_path) as a_conn:
-                ac = a_conn.cursor()
-                total_users = ac.execute("SELECT COUNT(*) FROM users").fetchone()[0]
-                lecturers = ac.execute("SELECT COUNT(*) FROM users WHERE role='lecturer'").fetchone()[0]
-                admins = ac.execute("SELECT COUNT(*) FROM users WHERE role='admin'").fetchone()[0]
-                context["system_stats"] = {
-                    "total_users": total_users,
-                    "lecturers": lecturers,
-                    "admins": admins,
-                    "verified": True
-                }
+        if not effective_user_id or effective_user_id == "guest-copilot":
+            return
+        import sys as _sys
+        _repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+        if _repo_root not in _sys.path:
+            _sys.path.insert(0, _repo_root)
+        from shared.db_compat import open_db_connection
 
-        docs_db_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../document-service/data/documents.db"))
-        if os.path.exists(docs_db_path):
-            with sqlite3.connect(docs_db_path) as d_conn:
-                dc = d_conn.cursor()
-                rows = dc.execute("SELECT id, name, total_pages FROM documents ORDER BY id ASC").fetchall()
-                context["system_documents"] = [
-                    {"id": r[0], "name": r[1], "totalPages": r[2]}
-                    for r in rows
-                ]
+        auth_db_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../auth-service/data/auth.db"))
+        a_conn = open_db_connection(auth_db_path, search_path="auth,public", readonly=True, timeout=3.0)
+        if not a_conn:
+            return
+        try:
+            row = a_conn.execute(
+                "SELECT id, email, role, full_name, academic_title, university, department, faculty FROM users WHERE id = ? OR LOWER(email) = LOWER(?) LIMIT 1",
+                (effective_user_id, effective_user_id),
+            ).fetchone()
+            if row:
+                context["verifiedUserId"] = row[0]
+                if row[1]:
+                    context["verifiedUserEmail"] = str(row[1]).strip().lower()
+                    context["userEmail"] = context["verifiedUserEmail"]
+                if row[2]:
+                    context["verifiedUserRole"] = str(row[2]).strip().lower()
+                    context["userRole"] = context["verifiedUserRole"]
+                if row[5] and not context.get("universityName"):
+                    context["universityName"] = str(row[5]).strip()
+                if (row[7] or row[6]) and not context.get("facultyName"):
+                    context["facultyName"] = str(row[7] or row[6]).strip()
+        finally:
+            a_conn.close()
     except Exception as e:
-        print(f"[AI-SERVICE] Warning loading system stats or documents: {e}")
+        logger.debug(f"[AI-SERVICE] Identity lookup warning: {e}")
 
 
 def _get_user_memory_dict(db: Session, effective_user_id: str) -> Dict[str, Any]:
-    mem = db.query(UserAcademicMemoryDB).filter(UserAcademicMemoryDB.user_id == effective_user_id).first()
-    if not mem:
-        return {}
-    return {
-        "userId": mem.user_id,
-        "subject_areas": mem.subject_areas or [],
-        "preferred_bloom_ratio": mem.preferred_bloom_ratio,
-        "preferred_difficulty": mem.preferred_difficulty,
-        "pedagogical_style": mem.pedagogical_style,
-        "recent_edits": mem.recent_edits or [],
-        "custom_notes": mem.custom_notes or [],
-        "interaction_count": mem.interaction_count or 0,
-        "updated_at": mem.updated_at.isoformat() if mem.updated_at else None,
-    }
+    return get_user_memory_dict(db, effective_user_id)
 
 
 def _learn_from_interaction(
@@ -628,57 +747,7 @@ def _learn_from_interaction(
     context: Dict[str, Any],
     actions: Optional[List[Dict[str, Any]]] = None,
 ) -> None:
-    try:
-        mem = db.query(UserAcademicMemoryDB).filter(UserAcademicMemoryDB.user_id == effective_user_id).first()
-        if not mem:
-            mem = UserAcademicMemoryDB(
-                user_id=effective_user_id,
-                subject_areas=[],
-                recent_edits=[],
-                custom_notes=[],
-                interaction_count=0,
-            )
-            db.add(mem)
-
-        mem.interaction_count = (mem.interaction_count or 0) + 1
-
-        doc_name = context.get("documentName") or context.get("document_name")
-        if doc_name and isinstance(doc_name, str):
-            clean_doc = re.sub(r"\.(pdf|docx?|txt)$", "", doc_name.strip(), flags=re.IGNORECASE)
-            subjects = list(mem.subject_areas or [])
-            if clean_doc and clean_doc not in subjects:
-                subjects.append(clean_doc)
-                mem.subject_areas = subjects[-10:]
-
-        clean_msg = (message or "").strip()
-        pref_triggers = [
-            "tôi dạy", "em dạy", "mình dạy", "ưu tiên", "phong cách", "luôn dùng",
-            "không dùng", "thích câu hỏi", "giải thích ngắn", "giải thích chi tiết",
-            "tập trung vào", "chú trọng", "mức độ khó"
-        ]
-        if clean_msg and len(clean_msg) <= 240 and any(t in clean_msg.lower() for t in pref_triggers):
-            notes = list(mem.custom_notes or [])
-            if clean_msg not in notes:
-                notes.append(clean_msg)
-                mem.custom_notes = notes[-15:]
-
-        for act in (actions or []):
-            atype = act.get("type")
-            adata = act.get("data") or {}
-            if atype == "exam_blueprint" and isinstance(adata.get("bloomRatio"), dict):
-                mem.preferred_bloom_ratio = adata["bloomRatio"]
-            elif atype == "patch_question" and adata.get("diffSummary"):
-                edits = list(mem.recent_edits or [])
-                summary = str(adata["diffSummary"]).strip()
-                if summary and summary not in edits:
-                    edits.append(summary)
-                    mem.recent_edits = edits[-10:]
-
-        mem.updated_at = datetime.utcnow()
-        db.commit()
-    except Exception as mem_err:
-        db.rollback()
-        print(f"[AI-SERVICE] Memory learn warning: {mem_err}")
+    learn_from_interaction(db, effective_user_id, message, context, actions)
 
 
 def _compact_attachments(attachments: Optional[List[Dict[str, Any]]]) -> Optional[List[Dict[str, Any]]]:
@@ -698,12 +767,16 @@ def _save_chat_turn(
     context: Dict[str, Any],
 ) -> None:
     try:
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        stored_msg = message or "(Đã gửi tệp đính kèm)"
+        if stored_msg.startswith("[QUANTA_INCIDENT_RECOVERY]"):
+            err_m = re.search(r"•\s*Lý do lỗi:\s*(.+)", stored_msg)
+            stored_msg = f"🛠️ [Tự động thức giấc xử lý sự cố] {err_m.group(1).strip() if err_m else 'Phát hiện sự cố hệ thống'}"
         u_msg = CopilotChatMessageDB(
             id=f"usr-{uuid4().hex[:12]}",
             user_id=effective_user_id,
             role="user",
-            content=message or "(Đã gửi tệp đính kèm)",
+            content=stored_msg,
             attachments=_compact_attachments(attachments),
             screen=context.get("currentScreen"),
             document_id=context.get("documentId") or context.get("document_id"),
@@ -756,7 +829,8 @@ async def chat_copilot_endpoint(
     effective_user_id = _resolve_chat_user_id(user_id, x_user_email, context, x_user_id)
     enforce_token_quota(effective_user_id, x_user_email or context.get("userEmail"))
     context["userId"] = effective_user_id
-    _enrich_system_context(context)
+    _populate_verified_identity(effective_user_id, context)
+    history = load_authoritative_recent_history(db, effective_user_id, history, limit=12)
 
     academic_memory = _get_user_memory_dict(db, effective_user_id)
     result = await generator.chat_with_copilot(
@@ -775,6 +849,7 @@ async def chat_copilot_endpoint(
 
     _save_chat_turn(db, effective_user_id, message, attachments, reply_text, actions, suggestions, rag_sources, context)
     _learn_from_interaction(db, effective_user_id, message, context, actions)
+    _spawn_background_task(update_rolling_conversation_summary(effective_user_id, generator))
     record_ai_token_usage(
         db=db,
         user_id=effective_user_id,
@@ -797,10 +872,10 @@ async def chat_copilot_endpoint(
 @app.post("/ai/chat/stream")
 async def chat_copilot_stream_endpoint(
     req: Dict[str, Any],
+    request: Request,
     user_id: Optional[str] = Depends(get_optional_user_id),
     x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
     x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
-    db: Session = Depends(get_db),
 ):
     """API Streaming SSE cho QuizGen Copilot: Trả lời theo từng token thời gian thực."""
     sys_cfg = _read_system_operational_config()
@@ -820,11 +895,18 @@ async def chat_copilot_stream_endpoint(
     effective_user_id = _resolve_chat_user_id(user_id, x_user_email, context, x_user_id)
     enforce_token_quota(effective_user_id, x_user_email or context.get("userEmail"))
     context["userId"] = effective_user_id
-    _enrich_system_context(context)
-    academic_memory = _get_user_memory_dict(db, effective_user_id)
+    _populate_verified_identity(effective_user_id, context)
+
+    read_db = SessionLocal()
+    try:
+        history = load_authoritative_recent_history(read_db, effective_user_id, history, limit=12)
+        academic_memory = _get_user_memory_dict(read_db, effective_user_id)
+    finally:
+        read_db.close()
 
     async def event_generator():
         final_event = None
+        client_disconnected = False
         yield ": ping\n\n"
         try:
             async for ev in generator.chat_with_copilot_stream(
@@ -834,52 +916,67 @@ async def chat_copilot_stream_endpoint(
                 attachments=attachments,
                 academic_memory=academic_memory,
             ):
+                if await request.is_disconnected():
+                    client_disconnected = True
+                    break
+                if ev.get("type") == "ping":
+                    yield ": ping\n\n"
+                    continue
                 if ev.get("type") == "done":
                     final_event = ev
                 yield f"data: {json.dumps(ev, ensure_ascii=False)}\n\n"
         except Exception as exc:
             logger.warning(f"[CopilotStream] Ngoại lệ luồng chat: {exc}")
-        finally:
-            reply_text = (
-                final_event.get("reply", "")
-                if final_event
-                else "Quanta đã tiếp nhận yêu cầu nhưng kết nối AI bị gián đoạn tạm thời."
-            )
-            actions_list = final_event.get("actions", []) if final_event else []
-            sugg_list = final_event.get("suggestedActions", []) if final_event else []
-            rag_list = final_event.get("ragSources", []) if final_event else []
-
-            try:
-                _save_chat_turn(
-                    db,
-                    effective_user_id,
-                    message,
-                    attachments,
-                    reply_text,
-                    actions_list,
-                    sugg_list,
-                    rag_list,
-                    context,
+            if not client_disconnected:
+                err_l = str(exc).lower()
+                err_msg = (
+                    "Dạ hệ thống AI Gemini (Free Tier) vừa chạm giới hạn lượt gọi/phút tạm thời. "
+                    "Thầy/Cô vui lòng chờ 15–30 giây rồi gửi lại nhé ạ."
+                    if any(x in err_l for x in ("429", "quota", "resource_exhausted", "rate_limit_cooldown"))
+                    else "Quanta đang gặp sự cố kết nối tạm thời với mô hình AI. Thầy/Cô vui lòng thử lại sau giây lát ạ."
                 )
-                if final_event:
-                    _learn_from_interaction(
-                        db,
-                        effective_user_id,
-                        message,
-                        context,
-                        actions_list,
-                    )
+                yield f"data: {json.dumps({'type': 'error', 'message': err_msg}, ensure_ascii=False)}\n\n"
+        finally:
+            if final_event is not None and not client_disconnected:
+                reply_text = str(final_event.get("reply") or "").strip()
+                if reply_text:
+                    actions_list = final_event.get("actions", [])
+                    sugg_list = final_event.get("suggestedActions", [])
+                    rag_list = final_event.get("ragSources", [])
                     usage = final_event.get("usage") or {}
-                    record_ai_token_usage(
-                        db=db,
-                        user_id=effective_user_id,
-                        operation="copilot_stream",
-                        model_name=str(usage.get("model") or getattr(generator, "model_name", "gemini-2.5-flash")),
-                        prompt_tokens=int(usage.get("promptTokens") or estimate_tokens_from_text(message, 60)),
-                        completion_tokens=int(usage.get("completionTokens") or estimate_tokens_from_text(reply_text, 25)),
-                    )
-            except Exception as save_err:
-                logger.error(f"[CopilotStream] Lỗi lưu lịch sử chat: {save_err}")
+                    save_db = SessionLocal()
+                    try:
+                        _save_chat_turn(
+                            save_db,
+                            effective_user_id,
+                            message,
+                            attachments,
+                            reply_text,
+                            actions_list,
+                            sugg_list,
+                            rag_list,
+                            context,
+                        )
+                        _learn_from_interaction(
+                            save_db,
+                            effective_user_id,
+                            message,
+                            context,
+                            actions_list,
+                        )
+                        record_ai_token_usage(
+                            db=save_db,
+                            user_id=effective_user_id,
+                            operation="copilot_stream",
+                            model_name=str(usage.get("model") or getattr(generator, "model_name", "gemini-2.5-flash")),
+                            prompt_tokens=int(usage.get("promptTokens") or estimate_tokens_from_text(message, 60)),
+                            completion_tokens=int(usage.get("completionTokens") or estimate_tokens_from_text(reply_text, 25)),
+                        )
+                        _spawn_background_task(update_rolling_conversation_summary(effective_user_id, generator))
+                    except Exception as save_err:
+                        logger.error(f"[CopilotStream] Lỗi lưu lịch sử chat: {save_err}")
+                    finally:
+                        save_db.close()
 
     return StreamingResponse(
         event_generator(),
@@ -957,6 +1054,7 @@ def clear_copilot_chat_history(
         .delete()
     )
     db.commit()
+    reset_conversation_summary(db, effective_user_id)
     return {"success": True, "deleted": deleted}
 
 
@@ -996,7 +1094,7 @@ def update_copilot_memory(
         mem.pedagogical_style = req["pedagogical_style"]
     if "custom_notes" in req and isinstance(req["custom_notes"], list):
         mem.custom_notes = req["custom_notes"][:20]
-    mem.updated_at = datetime.utcnow()
+    mem.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
     db.commit()
     return {"success": True, "memory": _get_user_memory_dict(db, effective_user_id)}
 
@@ -1015,28 +1113,41 @@ def reset_copilot_memory(
     return {"success": True}
 
 
+def _resolve_safe_chat_file(base_dir: str, filename: str, not_found_detail: str) -> tuple[str, str]:
+    """Validate and resolve filename strictly inside base_dir to prevent path traversal."""
+    safe_name = os.path.basename(filename or "")
+    if not safe_name or not re.fullmatch(r"[A-Za-z0-9._-]+", safe_name) or ".." in safe_name:
+        raise HTTPException(status_code=400, detail="Tên tệp không hợp lệ.")
+    real_base = os.path.realpath(base_dir)
+    real_target = os.path.realpath(os.path.join(real_base, safe_name))
+    if os.path.commonpath([real_base, real_target]) != real_base or not os.path.isfile(real_target):
+        raise HTTPException(status_code=404, detail=not_found_detail)
+    return safe_name, real_target
+
+
 @app.get("/chat/uploads/{filename}")
 @app.get("/ai/chat/uploads/{filename}")
 def serve_copilot_chat_upload(filename: str):
     """Fix #3: Phục vụ ảnh/tệp đính kèm chat bền vững qua URL."""
-    safe_name = os.path.basename(filename)
-    file_path = os.path.join(CHAT_UPLOADS_DIR, safe_name)
-    if not os.path.isfile(file_path):
-        raise HTTPException(status_code=404, detail="Tệp đính kèm không tồn tại.")
+    _, file_path = _resolve_safe_chat_file(CHAT_UPLOADS_DIR, filename, "Tệp đính kèm không tồn tại.")
     return FileResponse(file_path)
 
 
 @app.get("/chat/exports/{filename}")
 @app.get("/ai/chat/exports/{filename}")
 def serve_copilot_chat_export(filename: str):
-    """Fix #5: Tải xuống file Word (.docx) do Quanta tạo."""
-    safe_name = os.path.basename(filename)
-    file_path = os.path.join(CHAT_EXPORTS_DIR, safe_name)
-    if not os.path.isfile(file_path):
-        raise HTTPException(status_code=404, detail="File xuất Word không tồn tại.")
+    """Fix #5: Tải xuống file đề thi (.docx, .pdf, .zip) do Quanta tạo với đúng Content-Type."""
+    safe_name, file_path = _resolve_safe_chat_file(CHAT_EXPORTS_DIR, filename, "File xuất đề thi không tồn tại.")
+    ext = os.path.splitext(safe_name)[1].lower()
+    if ext == ".pdf":
+        mime = "application/pdf"
+    elif ext == ".zip":
+        mime = "application/zip"
+    else:
+        mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     return FileResponse(
         file_path,
-        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        media_type=mime,
         filename=safe_name,
     )
 

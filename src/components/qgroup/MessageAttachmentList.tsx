@@ -4,6 +4,7 @@ import type { QGroupMessage, ScreenId } from '../../types';
 import { AudioMessagePlayer } from '../AudioMessagePlayer';
 import { getFileIcon } from './qgroupHelpers';
 import { downloadFileSafely } from '../../utils/fileDownloadHelper';
+import { resolveApiUrl } from '../../services/apiClient';
 
 interface MessageAttachmentListProps {
   msg: QGroupMessage;
@@ -33,18 +34,23 @@ export const MessageAttachmentList: React.FC<MessageAttachmentListProps> = ({
       {items.map((attItem, attIdx) => {
         if (!attItem) return null;
         const attKey = attItem.id || `${msg.id}-att-${attIdx}`;
+        const resolvedUrl = attItem.fileUrl
+          ? attItem.fileUrl.startsWith('blob:') || attItem.fileUrl.startsWith('data:')
+            ? attItem.fileUrl
+            : resolveApiUrl(attItem.fileUrl)
+          : '';
         return (
           <div key={attKey}>
-            {attItem.type === 'image' && attItem.fileUrl ? (
+            {attItem.type === 'image' && resolvedUrl ? (
               <div className="relative group inline-block max-w-sm rounded-2xl overflow-hidden border border-slate-200/80 bg-slate-50/50 shadow-xs transition-all hover:border-teal-400">
                 <img
-                  src={attItem.fileUrl}
+                  src={resolvedUrl}
                   alt={attItem.name || 'Ảnh đính kèm'}
                   className="max-h-80 w-auto max-w-full object-contain rounded-2xl cursor-pointer hover:opacity-95 transition-opacity block"
                   onClick={() => {
-                    if (attItem.fileUrl) {
+                    if (resolvedUrl) {
                       setPreviewMediaUrl({
-                        url: attItem.fileUrl,
+                        url: resolvedUrl,
                         name: attItem.name || 'image.png',
                       });
                     }
@@ -56,7 +62,7 @@ export const MessageAttachmentList: React.FC<MessageAttachmentListProps> = ({
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      downloadFileSafely(attItem.name || 'image.png', attItem.fileUrl, onShowToast);
+                      void downloadFileSafely(attItem.name || 'image.png', resolvedUrl, onShowToast);
                     }}
                     className="w-6 h-6 rounded hover:bg-slate-100 text-slate-500 hover:text-slate-800 flex items-center justify-center text-xs cursor-pointer transition-colors"
                     title="Tải ảnh về máy"
@@ -65,24 +71,24 @@ export const MessageAttachmentList: React.FC<MessageAttachmentListProps> = ({
                   </button>
                 </div>
               </div>
-            ) : attItem.type === 'video' && attItem.fileUrl ? (
+            ) : attItem.type === 'video' && resolvedUrl ? (
               <div className="rounded-2xl overflow-hidden border border-slate-200 bg-black shadow-2xs">
-                <video src={attItem.fileUrl} controls className="max-h-72 w-full" />
+                <video src={resolvedUrl} controls className="max-h-72 w-full" />
                 <div className="p-2.5 flex items-center justify-between text-xs bg-slate-900 text-white">
                   <span className="truncate font-medium text-xs max-w-[200px]">{attItem.name}</span>
                   <span className="text-[10px] text-slate-400">{attItem.size}</span>
                 </div>
               </div>
-            ) : attItem.type === 'audio' && attItem.fileUrl ? (
+            ) : attItem.type === 'audio' && resolvedUrl ? (
               <div className="max-w-sm">
-                <AudioMessagePlayer attachment={attItem} onShowToast={onShowToast} />
+                <AudioMessagePlayer attachment={{ ...attItem, fileUrl: resolvedUrl }} onShowToast={onShowToast} />
               </div>
             ) : attItem.type === 'file' ? (
               <div
                 onClick={() => {
-                  if (attItem.fileUrl) {
+                  if (resolvedUrl) {
                     setPreviewFile({
-                      url: attItem.fileUrl,
+                      url: resolvedUrl,
                       name: attItem.name,
                       size: attItem.size,
                       type: attItem.fileType,
@@ -105,14 +111,14 @@ export const MessageAttachmentList: React.FC<MessageAttachmentListProps> = ({
                     </p>
                   </div>
                 </div>
-                {attItem.fileUrl && (
+                {resolvedUrl && (
                   <div className="flex items-center gap-1 shrink-0 bg-slate-50 border border-slate-200/80 rounded-lg p-0.5">
                     <button
                       data-testid={`qgroup-att-download-file-btn-${attKey}`}
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        downloadFileSafely(attItem.name, attItem.fileUrl, onShowToast);
+                        void downloadFileSafely(attItem.name, resolvedUrl, onShowToast);
                       }}
                       className="w-6 h-6 rounded hover:bg-slate-200 text-slate-500 hover:text-slate-800 transition-colors shrink-0 flex items-center justify-center text-xs cursor-pointer"
                       title="Tải tệp về máy"

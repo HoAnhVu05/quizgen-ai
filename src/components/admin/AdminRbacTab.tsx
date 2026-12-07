@@ -55,7 +55,7 @@ export const AdminRbacTab: React.FC<AdminRbacTabProps> = ({
         if (mounted) setLoadingMatrix(false);
       }
     };
-    loadMatrix();
+    void loadMatrix();
     return () => {
       mounted = false;
     };

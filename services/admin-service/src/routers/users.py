@@ -45,11 +45,44 @@ from ..shared import (
 router = APIRouter()
 
 
+def _ensure_user_columns(conn):
+    """Đảm bảo bảng users có đủ các cột gói cước và xóa mềm (an toàn transaction cho cả PostgreSQL và SQLite)."""
+    try:
+        existing_cols = {str(r[1]).lower() for r in conn.execute("PRAGMA table_info(users)").fetchall()}
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        existing_cols = set()
+
+    for col in [
+        "plan_tier VARCHAR(30) DEFAULT 'free'",
+        "plan_expires_at TIMESTAMP",
+        "custom_quota_exams INTEGER",
+        "custom_quota_storage_mb INTEGER",
+        "deleted_at TIMESTAMP",
+        "deleted_by VARCHAR(100)",
+        "delete_reason TEXT",
+    ]:
+        col_name = col.split()[0].lower()
+        if existing_cols and col_name in existing_cols:
+            continue
+        try:
+            conn.execute(f"ALTER TABLE users ADD COLUMN {col}")
+            conn.commit()
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+
+
 def _auto_unlock_expired_users(conn) -> None:
     """Tự động mở khóa các tài khoản tạm khóa đã hết hạn trong auth.db (so sánh chuẩn UTC)."""
-    now_iso = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+    now_iso = datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
     rows = conn.execute(
-        "SELECT id, locked_until FROM users WHERE lock_type='temporary' AND locked_until IS NOT NULL AND (status='locked' OR is_active=0)"
+        "SELECT id, locked_until FROM users WHERE lock_type='temporary' AND locked_until IS NOT NULL AND COALESCE(status, 'active') != 'deleted' AND (status='locked' OR is_active=FALSE)"
     ).fetchall()
     for row in rows:
         raw_until = str(row["locked_until"] or "").strip()
@@ -59,7 +92,7 @@ def _auto_unlock_expired_users(conn) -> None:
         if norm_until <= now_iso:
             conn.execute(
                 """UPDATE users SET
-                   status='active', is_active=1, lock_type=NULL, lock_reason=NULL,
+                   status='active', is_active=TRUE, lock_type=NULL, lock_reason=NULL,
                    locked_until=NULL, locked_at=NULL, updated_at=?
                    WHERE id=?""",
                 (now_iso, row["id"]),
@@ -81,7 +114,7 @@ def _normalize_locked_until_utc(raw_val: Optional[str]) -> Optional[str]:
             dt = dt.astimezone(timezone.utc).replace(tzinfo=None)
     except Exception:
         raise HTTPException(status_code=400, detail="Định dạng thời gian mở khóa không hợp lệ.")
-    if dt <= datetime.utcnow():
+    if dt <= datetime.now(timezone.utc).replace(tzinfo=None):
         raise HTTPException(status_code=400, detail="Thời gian tự động mở khóa phải lớn hơn thời điểm hiện tại.")
     return dt.strftime("%Y-%m-%d %H:%M:%S")
 
@@ -92,32 +125,25 @@ def list_real_users(
     status: Optional[str] = Query(None),
     search: Optional[str] = Query(None)
 ):
-    """Lấy danh sách người dùng thực tế 100% từ auth.db kèm trạng thái khóa chi tiết"""
+    """Lấy danh sách người dùng thực tế 100% từ auth.db kèm trạng thái khóa / xóa mềm chi tiết"""
     with get_auth_connection() as conn:
         _auto_unlock_expired_users(conn)
 
-        for col in [
-            "plan_tier VARCHAR(30) DEFAULT 'free'",
-            "plan_expires_at TIMESTAMP",
-            "custom_quota_exams INTEGER",
-            "custom_quota_storage_mb INTEGER"
-        ]:
-            try:
-                conn.execute(f"ALTER TABLE users ADD COLUMN {col}")
-            except Exception:
-                pass
+        _ensure_user_columns(conn)
 
-        sql = "SELECT id, email, full_name, academic_title, university, department, role, is_active, status, lock_type, lock_reason, locked_until, locked_at, created_at, plan_tier, plan_expires_at, custom_quota_exams, custom_quota_storage_mb FROM users WHERE 1=1"
+        sql = "SELECT id, email, full_name, academic_title, university, department, role, is_active, status, lock_type, lock_reason, locked_until, locked_at, deleted_at, deleted_by, delete_reason, created_at, plan_tier, plan_expires_at, custom_quota_exams, custom_quota_storage_mb FROM users WHERE 1=1"
         params = []
 
         if role and role != "all":
             sql += " AND role = ?"
             params.append(role)
         if status and status != "all":
-            if status == "locked":
-                sql += " AND (status = 'locked' OR is_active = 0)"
+            if status == "deleted":
+                sql += " AND status = 'deleted'"
+            elif status == "locked":
+                sql += " AND COALESCE(status, 'active') != 'deleted' AND (status = 'locked' OR is_active = FALSE)"
             else:
-                sql += " AND (status = 'active' OR status IS NULL) AND is_active = 1"
+                sql += " AND (status = 'active' OR status IS NULL) AND is_active = TRUE"
         if search:
             s = f"%{search.strip()}%"
             sql += " AND (full_name LIKE ? OR email LIKE ? OR department LIKE ?)"
@@ -151,6 +177,9 @@ def list_real_users(
                 "lockReason": r["lock_reason"],
                 "lockedUntil": r["locked_until"],
                 "lockedAt": r["locked_at"],
+                "deletedAt": r["deleted_at"],
+                "deletedBy": r["deleted_by"],
+                "deleteReason": r["delete_reason"],
                 "createdAt": r["created_at"] or "Chưa rõ",
                 "planTier": r["plan_tier"] or "free",
                 "planExpiresAt": r["plan_expires_at"],
@@ -172,8 +201,14 @@ def create_real_user(req: CreateUserRequest, db: Session = Depends(get_db)):
         )
 
     with get_auth_connection() as conn:
-        existing = conn.execute("SELECT id FROM users WHERE email = ?", (clean_email,)).fetchone()
+        _ensure_user_columns(conn)
+        existing = conn.execute("SELECT id, status FROM users WHERE lower(email) = ?", (clean_email,)).fetchone()
         if existing:
+            if existing["status"] == "deleted":
+                raise HTTPException(
+                    status_code=400,
+                    detail="Email này thuộc tài khoản đã bị xóa mềm và đang nằm trong Thùng rác. Vui lòng vào mục 'Đã xóa (Thùng rác)' để Khôi phục tài khoản cùng toàn bộ dữ liệu cũ."
+                )
             raise HTTPException(status_code=400, detail="Tài khoản email này đã tồn tại.")
 
         # Mã hóa mật khẩu tạm thời
@@ -182,7 +217,7 @@ def create_real_user(req: CreateUserRequest, db: Session = Depends(get_db)):
         pwd_hash = bcrypt.hashpw(pwd_bytes, bcrypt.gensalt()).decode('utf-8')
 
         uid = f"usr-{req.role[:3]}-{int(time.time())}"
-        now_str = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+        now_str = datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
 
         conn.execute(
             """INSERT INTO users 
@@ -230,14 +265,16 @@ def lock_user_endpoint(user_id: str, req: LockUserRequest, db: Session = Depends
         raise HTTPException(status_code=400, detail="Vui lòng nhập lý do khóa tài khoản.")
 
     with get_auth_connection() as conn:
-        user = conn.execute("SELECT id, email, role FROM users WHERE id = ?", (user_id,)).fetchone()
+        user = conn.execute("SELECT id, email, role, status FROM users WHERE id = ?", (user_id,)).fetchone()
         if not user:
             raise HTTPException(status_code=404, detail="Không tìm thấy người dùng.")
+        if user["status"] == "deleted":
+            raise HTTPException(status_code=400, detail="Tài khoản đang ở trong Thùng rác (đã xóa mềm). Vui lòng khôi phục trước khi khóa/mở khóa.")
 
         if user["email"] == "quizgen.ai.team@gmail.com":
             raise HTTPException(status_code=400, detail="Không thể khóa Super Admin hệ thống.")
 
-        now_str = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+        now_str = datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
         locked_until_str = None
         if req.lock_type == "temporary":
             if not req.locked_until or not req.locked_until.strip():
@@ -248,7 +285,7 @@ def lock_user_endpoint(user_id: str, req: LockUserRequest, db: Session = Depends
         conn.execute(
             """UPDATE users SET 
                status = 'locked', 
-               is_active = 0, 
+               is_active = FALSE, 
                lock_type = ?, 
                lock_reason = ?, 
                locked_until = ?, 
@@ -259,7 +296,7 @@ def lock_user_endpoint(user_id: str, req: LockUserRequest, db: Session = Depends
         )
 
         # 2. Thu hồi toàn bộ token của tài khoản để kích hoạt đăng xuất lập tức
-        conn.execute("UPDATE user_tokens SET revoked = 1 WHERE user_id = ?", (user_id,))
+        conn.execute("UPDATE user_tokens SET revoked = TRUE WHERE user_id = ?", (user_id,))
         conn.commit()
 
         user_email = user["email"]
@@ -293,15 +330,17 @@ def lock_user_endpoint(user_id: str, req: LockUserRequest, db: Session = Depends
 def unlock_user_endpoint(user_id: str, db: Session = Depends(get_db)):
     """Quản trị viên mở khóa tài khoản bất cứ lúc nào"""
     with get_auth_connection() as conn:
-        user = conn.execute("SELECT id, email FROM users WHERE id = ?", (user_id,)).fetchone()
+        user = conn.execute("SELECT id, email, status FROM users WHERE id = ?", (user_id,)).fetchone()
         if not user:
             raise HTTPException(status_code=404, detail="Không tìm thấy người dùng.")
+        if user["status"] == "deleted":
+            raise HTTPException(status_code=400, detail="Tài khoản đang ở trong Thùng rác (đã xóa mềm). Hãy dùng chức năng Khôi phục thay vì Mở khóa.")
 
-        now_str = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+        now_str = datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
         conn.execute(
             """UPDATE users SET 
                status = 'active', 
-               is_active = 1, 
+               is_active = TRUE, 
                lock_type = NULL, 
                lock_reason = NULL, 
                locked_until = NULL, 
@@ -344,11 +383,13 @@ def reset_user_password_endpoint(user_id: str, req: AdminResetPasswordRequest, d
     clean_target = user_id.strip()
 
     with get_auth_connection() as conn:
-        user = conn.execute("SELECT id, email, role, full_name FROM users WHERE id = ?", (clean_target,)).fetchone()
+        user = conn.execute("SELECT id, email, role, full_name, status FROM users WHERE id = ?", (clean_target,)).fetchone()
         if not user:
-            user = conn.execute("SELECT id, email, role, full_name FROM users WHERE lower(email) = ?", (clean_target.lower(),)).fetchone()
+            user = conn.execute("SELECT id, email, role, full_name, status FROM users WHERE lower(email) = ?", (clean_target.lower(),)).fetchone()
         if not user:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy tài khoản người dùng.")
+        if user["status"] == "deleted":
+            raise HTTPException(status_code=400, detail="Tài khoản đang ở trong Thùng rác (đã xóa mềm). Vui lòng khôi phục trước khi đặt lại mật khẩu.")
 
         actual_user_id = user["id"]
         target_email = user["email"]
@@ -358,7 +399,7 @@ def reset_user_password_endpoint(user_id: str, req: AdminResetPasswordRequest, d
         import bcrypt
         pwd_bytes = req.new_password.strip().encode('utf-8')[:72]
         pwd_hash = bcrypt.hashpw(pwd_bytes, bcrypt.gensalt()).decode('utf-8')
-        now_str = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+        now_str = datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
 
         conn.execute(
             "UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?",
@@ -374,12 +415,12 @@ def reset_user_password_endpoint(user_id: str, req: AdminResetPasswordRequest, d
 
             if current_rf_hash:
                 cursor = conn.execute(
-                    "UPDATE user_tokens SET revoked = 1 WHERE user_id = ? AND token_hash != ? AND revoked = 0",
+                    "UPDATE user_tokens SET revoked = TRUE WHERE user_id = ? AND token_hash != ? AND revoked = FALSE",
                     (actual_user_id, current_rf_hash)
                 )
             else:
                 cursor = conn.execute(
-                    "UPDATE user_tokens SET revoked = 1 WHERE user_id = ? AND revoked = 0",
+                    "UPDATE user_tokens SET revoked = TRUE WHERE user_id = ? AND revoked = FALSE",
                     (actual_user_id,)
                 )
             revoked_sessions_count = cursor.rowcount if cursor else 0
@@ -413,9 +454,11 @@ def update_user_role_endpoint(user_id: str, req: UpdateUserRoleRequest, db: Sess
     clean_actor = (req.actor_email or "").strip().lower()
 
     with get_auth_connection() as conn:
-        user = conn.execute("SELECT id, email, role FROM users WHERE id = ?", (user_id,)).fetchone()
+        user = conn.execute("SELECT id, email, role, status FROM users WHERE id = ?", (user_id,)).fetchone()
         if not user:
             raise HTTPException(status_code=404, detail="Không tìm thấy người dùng.")
+        if user["status"] == "deleted":
+            raise HTTPException(status_code=400, detail="Tài khoản đang ở trong Thùng rác (đã xóa mềm). Vui lòng khôi phục trước khi thay đổi vai trò.")
 
         user_email = user["email"].strip().lower()
 
@@ -438,7 +481,7 @@ def update_user_role_endpoint(user_id: str, req: UpdateUserRoleRequest, db: Sess
             )
 
         old_role = user["role"]
-        now_str = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+        now_str = datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
         conn.execute("UPDATE users SET role = ?, updated_at = ? WHERE id = ?", (req.role, now_str, user_id))
         conn.commit()
 
@@ -473,7 +516,7 @@ def grant_user_plan_endpoint(user_id: str, req: GrantPlanRequest, db: Session = 
     else:
         norm_tier = "FREE"
 
-    now_dt = datetime.utcnow()
+    now_dt = datetime.now(timezone.utc).replace(tzinfo=None)
     now_str = now_dt.strftime("%Y-%m-%d %H:%M:%S")
 
     expires_at_str = None
@@ -492,17 +535,8 @@ def grant_user_plan_endpoint(user_id: str, req: GrantPlanRequest, db: Session = 
 
         user_email = user["email"].strip().lower()
 
-        # Đảm bảo schema auth.db có đủ các cột
-        for col in [
-            "plan_tier VARCHAR(30) DEFAULT 'FREE'",
-            "plan_expires_at TIMESTAMP",
-            "custom_quota_exams INTEGER",
-            "custom_quota_storage_mb INTEGER"
-        ]:
-            try:
-                conn.execute(f"ALTER TABLE users ADD COLUMN {col}")
-            except Exception:
-                pass
+        # Đảm bảo schema có đủ các cột (an toàn transaction)
+        _ensure_user_columns(conn)
 
         conn.execute(
             """UPDATE users 
@@ -603,7 +637,7 @@ def bulk_grant_plan_endpoint(req: BulkGrantPlanRequest, db: Session = Depends(ge
     else:
         norm_tier = "FREE"
 
-    now_dt = datetime.utcnow()
+    now_dt = datetime.now(timezone.utc).replace(tzinfo=None)
     now_str = now_dt.strftime("%Y-%m-%d %H:%M:%S")
     expires_at_str = None
     if norm_tier != "FREE" and req.duration_days > 0:
@@ -615,8 +649,8 @@ def bulk_grant_plan_endpoint(req: BulkGrantPlanRequest, db: Session = Depends(ge
     updated_emails = []
     with get_auth_connection() as conn:
         for uid in req.user_ids:
-            user = conn.execute("SELECT id, email FROM users WHERE id = ?", (uid,)).fetchone()
-            if not user:
+            user = conn.execute("SELECT id, email, status FROM users WHERE id = ?", (uid,)).fetchone()
+            if not user or user["status"] == "deleted":
                 continue
             u_email = user["email"].strip().lower()
             conn.execute(
@@ -689,7 +723,7 @@ def bulk_lock_users_endpoint(req: BulkLockUsersRequest, db: Session = Depends(ge
         raise HTTPException(status_code=400, detail="Danh sách người dùng không được để trống.")
     
     clean_actor = (req.actor_email or "").strip().lower() or ROOT_ADMIN_EMAIL
-    now_str = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+    now_str = datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
     locked_until_str = None
     if req.lock_type == "temporary":
         if not req.locked_until or not req.locked_until.strip():
@@ -699,17 +733,17 @@ def bulk_lock_users_endpoint(req: BulkLockUsersRequest, db: Session = Depends(ge
 
     with get_auth_connection() as conn:
         for uid in req.user_ids:
-            user = conn.execute("SELECT id, email FROM users WHERE id = ?", (uid,)).fetchone()
-            if not user or user["email"] == ROOT_ADMIN_EMAIL:
+            user = conn.execute("SELECT id, email, status FROM users WHERE id = ?", (uid,)).fetchone()
+            if not user or user["email"] == ROOT_ADMIN_EMAIL or user["status"] == "deleted":
                 continue
             u_email = user["email"].strip().lower()
             conn.execute(
                 """UPDATE users 
-                   SET is_active = 0, status = 'locked', lock_type = ?, lock_reason = ?, locked_until = ?, locked_at = ?, updated_at = ?
+                   SET is_active = FALSE, status = 'locked', lock_type = ?, lock_reason = ?, locked_until = ?, locked_at = ?, updated_at = ?
                    WHERE id = ?""",
                 (req.lock_type, req.lock_reason, locked_until_str, now_str, now_str, uid)
             )
-            conn.execute("UPDATE user_tokens SET revoked = 1 WHERE user_id = ?", (uid,))
+            conn.execute("UPDATE user_tokens SET revoked = TRUE WHERE user_id = ?", (uid,))
             locked_emails.append(u_email)
         conn.commit()
 
@@ -735,18 +769,18 @@ def bulk_unlock_users_endpoint(req: BulkUnlockUsersRequest, db: Session = Depend
         raise HTTPException(status_code=400, detail="Danh sách người dùng không được để trống.")
 
     clean_actor = (req.actor_email or "").strip().lower() or ROOT_ADMIN_EMAIL
-    now_str = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+    now_str = datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
     unlocked_emails = []
 
     with get_auth_connection() as conn:
         for uid in req.user_ids:
-            user = conn.execute("SELECT id, email FROM users WHERE id = ?", (uid,)).fetchone()
-            if not user:
+            user = conn.execute("SELECT id, email, status FROM users WHERE id = ?", (uid,)).fetchone()
+            if not user or user["status"] == "deleted":
                 continue
             u_email = user["email"].strip().lower()
             conn.execute(
                 """UPDATE users 
-                   SET is_active = 1, status = 'active', lock_type = NULL, lock_reason = NULL, locked_until = NULL, locked_at = NULL, updated_at = ?
+                   SET is_active = TRUE, status = 'active', lock_type = NULL, lock_reason = NULL, locked_until = NULL, locked_at = NULL, updated_at = ?
                    WHERE id = ?""",
                 (now_str, uid)
             )
@@ -775,8 +809,8 @@ def import_users_batch_endpoint(req: ImportUsersBatchRequest, db: Session = Depe
         raise HTTPException(status_code=400, detail="Danh sách giảng viên cần nạp không được để trống.")
 
     clean_actor = (req.actor_email or "").strip().lower() or ROOT_ADMIN_EMAIL
-    now_str = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
-    now_dt = datetime.utcnow()
+    now_str = datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
+    now_dt = datetime.now(timezone.utc).replace(tzinfo=None)
 
     # Chuẩn bị mật khẩu mặc định
     import bcrypt
@@ -910,30 +944,114 @@ def import_users_batch_endpoint(req: ImportUsersBatchRequest, db: Session = Depe
     }
 
 @router.delete("/users/{user_id}")
-def delete_user_endpoint(user_id: str, db: Session = Depends(get_db)):
-    """Xóa vĩnh viễn tài khoản người dùng khỏi auth.db"""
-    with get_auth_connection() as conn:
-        user = conn.execute("SELECT id, email FROM users WHERE id = ?", (user_id,)).fetchone()
-        if not user:
-            return {"status": "success", "message": "Người dùng không còn tồn tại."}
+def delete_user_endpoint(
+    user_id: str,
+    reason: Optional[str] = Query(None),
+    actor_email: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+):
+    """Xóa mềm tài khoản người dùng (Cách 1 - Soft Delete): đưa vào Thùng rác, thu hồi token nhưng bảo lưu toàn bộ dữ liệu để khôi phục bất cứ lúc nào."""
+    clean_actor = (actor_email or "").strip().lower() or ROOT_ADMIN_EMAIL
+    clean_reason = (reason or "").strip() or "Quản trị viên đưa tài khoản vào Thùng rác lưu trữ"
+    now_str = datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
 
-        if user["email"] == "quizgen.ai.team@gmail.com":
+    with get_auth_connection() as conn:
+        _ensure_user_columns(conn)
+        user = conn.execute("SELECT id, email, status, full_name FROM users WHERE id = ?", (user_id,)).fetchone()
+        if not user:
+            raise HTTPException(status_code=404, detail="Không tìm thấy người dùng.")
+
+        if (user["email"] or "").lower() == ROOT_ADMIN_EMAIL:
             raise HTTPException(status_code=400, detail="Không thể xóa tài khoản Quản trị viên Tối cao.")
 
         user_email = user["email"]
-        conn.execute("DELETE FROM user_tokens WHERE user_id = ?", (user_id,))
-        conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
+        if user["status"] == "deleted":
+            return {
+                "status": "success",
+                "softDeleted": True,
+                "userId": user_id,
+                "message": f"Tài khoản {user_email} hiện đã nằm trong Thùng rác.",
+            }
+
+        conn.execute(
+            """UPDATE users SET
+               status = 'deleted',
+               is_active = FALSE,
+               deleted_at = ?,
+               deleted_by = ?,
+               delete_reason = ?,
+               updated_at = ?
+               WHERE id = ?""",
+            (now_str, clean_actor, clean_reason, now_str, user_id),
+        )
+        conn.execute("UPDATE user_tokens SET revoked = TRUE WHERE user_id = ?", (user_id,))
         conn.commit()
 
     db.add(AdminAuditLogDB(
-        actor_email="quizgen.ai.team@gmail.com",
-        action="ADMIN_DELETE_USER",
-        detail=f"Xóa vĩnh viễn tài khoản {user_email} khỏi hệ thống CSDL.",
+        actor_email=clean_actor,
+        action="ADMIN_SOFT_DELETE_USER",
+        detail=f"Xóa mềm (đưa vào Thùng rác) tài khoản {user_email} (ID: {user_id}). Lý do: {clean_reason}. Toàn bộ dữ liệu được bảo lưu để khôi phục.",
         severity="warning"
     ))
     db.commit()
 
-    return {"status": "success", "message": f"Đã xóa tài khoản {user_email}."}
+    return {
+        "status": "success",
+        "softDeleted": True,
+        "userId": user_id,
+        "deletedAt": now_str,
+        "message": f"Đã chuyển tài khoản {user_email} vào Thùng rác (toàn bộ dữ liệu được bảo lưu và có thể khôi phục)."
+    }
+
+
+@router.post("/users/{user_id}/restore")
+def restore_user_endpoint(
+    user_id: str,
+    payload: Optional[Dict[str, Any]] = None,
+    db: Session = Depends(get_db),
+):
+    """Khôi phục tài khoản người dùng từ Thùng rác (Soft Delete -> Active), giữ nguyên mật khẩu và dữ liệu đa dịch vụ."""
+    clean_actor = ((payload or {}).get("actor_email") or "").strip().lower() or ROOT_ADMIN_EMAIL
+    now_str = datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
+
+    with get_auth_connection() as conn:
+        _ensure_user_columns(conn)
+        user = conn.execute("SELECT id, email, status FROM users WHERE id = ?", (user_id,)).fetchone()
+        if not user:
+            raise HTTPException(status_code=404, detail="Không tìm thấy người dùng để khôi phục.")
+
+        user_email = user["email"]
+        conn.execute(
+            """UPDATE users SET
+               status = 'active',
+               is_active = TRUE,
+               deleted_at = NULL,
+               deleted_by = NULL,
+               delete_reason = NULL,
+               lock_type = NULL,
+               lock_reason = NULL,
+               locked_until = NULL,
+               locked_at = NULL,
+               updated_at = ?
+               WHERE id = ?""",
+            (now_str, user_id),
+        )
+        conn.commit()
+
+    db.add(AdminAuditLogDB(
+        actor_email=clean_actor,
+        action="ADMIN_RESTORE_USER",
+        detail=f"Quản trị viên đã khôi phục tài khoản {user_email} (ID: {user_id}) từ Thùng rác về trạng thái Hoạt động.",
+        severity="info"
+    ))
+    db.commit()
+
+    return {
+        "status": "success",
+        "restored": True,
+        "userId": user_id,
+        "message": f"Đã khôi phục tài khoản {user_email} cùng toàn bộ dữ liệu thành công."
+    }
 
 @router.get("/users/{user_id}/details")
 def get_user_full_details(user_id: str, db: Session = Depends(get_db)):
@@ -948,11 +1066,12 @@ def get_user_full_details(user_id: str, db: Session = Depends(get_db)):
     """
     # 1. Lấy thông tin user từ auth.db
     with get_auth_connection() as a_conn:
+        _ensure_user_columns(a_conn)
         _auto_unlock_expired_users(a_conn)
         user_row = a_conn.execute(
             """SELECT id, email, full_name, academic_title, university, department, 
                       role, is_active, status, lock_type, lock_reason, locked_until, 
-                      locked_at, created_at, updated_at 
+                      locked_at, deleted_at, deleted_by, delete_reason, created_at, updated_at 
                FROM users WHERE id = ? OR email = ?""",
             (user_id, user_id)
         ).fetchone()
@@ -973,7 +1092,7 @@ def get_user_full_details(user_id: str, db: Session = Depends(get_db)):
         ).fetchall()
 
         login_history = []
-        now_dt = datetime.utcnow()
+        now_dt = datetime.now(timezone.utc).replace(tzinfo=None)
         for tr in token_rows:
             tr_dict = dict(tr)
             is_revoked = bool(tr_dict.get("revoked"))
@@ -1191,6 +1310,9 @@ def get_user_full_details(user_id: str, db: Session = Depends(get_db)):
             "lockReason": user_data.get("lock_reason"),
             "lockedUntil": user_data.get("locked_until"),
             "lockedAt": user_data.get("locked_at"),
+            "deletedAt": user_data.get("deleted_at"),
+            "deletedBy": user_data.get("deleted_by"),
+            "deleteReason": user_data.get("delete_reason"),
             "createdAt": user_data.get("created_at") or "Chưa rõ",
             "updatedAt": user_data.get("updated_at") or "Chưa rõ",
         },

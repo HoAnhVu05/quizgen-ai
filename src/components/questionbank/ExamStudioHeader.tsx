@@ -70,6 +70,15 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
   availableCodesCount,
   filteredQuestionsCount,
 }) => {
+  const [durationInput, setDurationInput] = React.useState<string>(String(examDuration || 60));
+
+  React.useEffect(() => {
+    setDurationInput(String(examDuration || 60));
+  }, [examDuration]);
+
+  const presetDurations = [15, 30, 45, 60, 90, 120];
+  const hasPresetMatch = presetDurations.includes(examDuration);
+
   return (
     <div data-testid="qbank-studio-header" className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3.5 no-print">
       {/* Hàng trên: Cụm form thông tin (trái) + 5 Nút chức năng thu gọn (phải) */}
@@ -181,19 +190,56 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
             {/* 6. Thời lượng & Đảo mã */}
             <div className="flex flex-col gap-1 min-w-0">
               <label className="text-[10px] font-bold text-slate-700 truncate">
-                Thời lượng & Đảo mã:
+                Thời lượng (phút) &amp; Đảo mã:
               </label>
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1 flex-wrap sm:flex-nowrap">
+                <div className="relative flex items-center">
+                  <input
+                    data-testid="qbank-header-duration-input"
+                    type="number"
+                    min={1}
+                    max={360}
+                    value={durationInput}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      setDurationInput(raw);
+                      const n = Number(raw);
+                      if (raw.trim() !== '' && Number.isFinite(n) && n >= 1) {
+                        onExamDurationChange(Math.min(360, Math.round(n)));
+                      }
+                    }}
+                    onBlur={() => {
+                      const n = Number(durationInput);
+                      const clamped = Number.isFinite(n) && n >= 1 ? Math.min(360, Math.round(n)) : (examDuration || 60);
+                      onExamDurationChange(clamped);
+                      setDurationInput(String(clamped));
+                    }}
+                    title="Nhập số phút kiểm tra tùy ý (1–360 phút)"
+                    className="w-14 h-8 pl-2 pr-4 rounded-lg border border-slate-200 text-xs font-bold text-slate-800 bg-white focus:outline-none focus:border-[#008689] shadow-2xs"
+                  />
+                  <span className="absolute right-1.5 text-[10px] text-slate-400 font-semibold pointer-events-none">p</span>
+                </div>
+
                 <select
                   data-testid="qbank-header-duration-select"
-                  value={examDuration}
-                  onChange={(e) => onExamDurationChange(Number(e.target.value))}
-                  className="w-16 h-8 px-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 bg-white focus:outline-none focus:border-[#008689] shadow-2xs cursor-pointer"
+                  value={hasPresetMatch ? examDuration : 'custom'}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    if (v !== 'custom') {
+                      const num = Number(v);
+                      onExamDurationChange(num);
+                      setDurationInput(String(num));
+                    }
+                  }}
+                  title="Chọn nhanh mốc thời gian phổ biến"
+                  className="w-14 h-8 px-1 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-600 bg-white focus:outline-none focus:border-[#008689] shadow-2xs cursor-pointer"
                 >
-                  <option value={15}>15p</option>
-                  <option value={45}>45p</option>
-                  <option value={60}>60p</option>
-                  <option value={90}>90p</option>
+                  {presetDurations.map((m) => (
+                    <option key={m} value={m}>{m}p</option>
+                  ))}
+                  {!hasPresetMatch && (
+                    <option value="custom">{examDuration}p</option>
+                  )}
                 </select>
 
                 <button

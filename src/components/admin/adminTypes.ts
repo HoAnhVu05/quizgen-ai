@@ -12,6 +12,7 @@ export interface RealOverviewKPIs {
   totalUsers: number;
   activeUsers: number;
   lockedUsers: number;
+  deletedUsers?: number;
   adminsCount: number;
   hodCount: number;
   lecturerCount: number;

@@ -8,12 +8,20 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir --default-timeout=1000 --retries 5 -r requirements.txt
+COPY services/exam-service/requirements.lock .
+RUN pip install --no-cache-dir --default-timeout=1000 --retries 5 --require-hashes --only-binary :all: -r requirements.lock
 
-COPY src/ ./src/
+COPY shared/ ./shared/
+COPY services/exam-service/src/ ./src/
 
+RUN groupadd -r -g 10001 appgroup \
+    && useradd -r -u 10001 -g appgroup -m -d /home/appuser appuser \
+    && mkdir -p /app/data /home/appuser/.cache \
+    && chown -R appuser:appgroup /app /home/appuser
+
+ENV HOME=/home/appuser
 ENV PORT=8005
+USER appuser
 EXPOSE 8005
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \

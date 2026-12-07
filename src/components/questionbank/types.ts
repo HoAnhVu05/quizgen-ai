@@ -11,6 +11,8 @@ export interface SavedExamItem {
   examCodes: string[];
   questionCount: number;
   questions?: Question[];
+  examStandard?: 'UNIVERSITY_ABCD' | 'THPT_2025' | 'GENERAL_PAPER';
+  partNumberingMode?: 'restart' | 'continuous';
   createdAt: string;
   format?: string;
 }
@@ -32,6 +34,8 @@ export interface ExamVariantQuestion {
   imageOffsetPct?: number;
   hasFormula?: boolean;
   questionType?: string;
+  answerMode?: 'MCQ_OMR' | 'OMR_2025' | 'WRITTEN';
+  examStandard?: 'UNIVERSITY_ABCD' | 'THPT_2025' | 'GENERAL_PAPER';
   shortAnswer?: string | number;
   correctAnswerId?: string;
   correctAnswerIds?: string[];

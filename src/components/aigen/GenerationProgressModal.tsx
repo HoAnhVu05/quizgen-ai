@@ -22,7 +22,11 @@ export const GenerationProgressModal: React.FC<GenerationProgressModalProps> = (
   onClose,
   onUseFallback,
 }) => {
-  if (!isGenerating) return null;
+  if (!isGenerating && !generationError) return null;
+
+  const isQuotaErr = Boolean(
+    generationError && /hết hạn mức|token|429|quota/i.test(generationError)
+  );
 
   return (
     <div data-testid="aigen-progress-modal" className="fixed inset-0 z-50 flex items-center justify-center backdrop-blur-sm bg-slate-900/50 p-4">
@@ -38,7 +42,9 @@ export const GenerationProgressModal: React.FC<GenerationProgressModalProps> = (
             </div>
 
             <div className="space-y-1.5">
-              <h3 className="text-lg font-bold text-slate-900">Lỗi kết nối AI Service</h3>
+              <h3 className="text-lg font-bold text-slate-900">
+                {isQuotaErr ? 'Đã hết hạn mức Token AI' : 'Không thể hoàn tất sinh câu hỏi AI'}
+              </h3>
               <p className="text-xs text-[#da1c2d] leading-relaxed bg-rose-50 p-3 rounded-xl border border-rose-200 text-left">
                 {generationError}
               </p>

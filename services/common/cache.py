@@ -177,7 +177,7 @@ class RedisCacheClient:
         chunks: List[dict],
         ttl: int = 21600
     ) -> bool:
-        chapter_hash = hashlib.md5(chapter.strip().lower().encode("utf-8")).hexdigest()[:12]
+        chapter_hash = hashlib.md5(chapter.strip().lower().encode("utf-8"), usedforsecurity=False).hexdigest()[:12]
         key = f"rag:cache:{document_id}:{chapter_hash}"
         try:
             json_val = json.dumps(chunks, ensure_ascii=False)
@@ -190,7 +190,7 @@ class RedisCacheClient:
         return True
 
     def get_cached_rag_chunks(self, document_id: str, chapter: str) -> Optional[List[dict]]:
-        chapter_hash = hashlib.md5(chapter.strip().lower().encode("utf-8")).hexdigest()[:12]
+        chapter_hash = hashlib.md5(chapter.strip().lower().encode("utf-8"), usedforsecurity=False).hexdigest()[:12]
         key = f"rag:cache:{document_id}:{chapter_hash}"
         try:
             if self.is_connected and self.client:

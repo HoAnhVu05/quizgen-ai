@@ -1,5 +1,7 @@
-import * as XLSX from 'xlsx';
+import writeXlsxFile, { type SheetData } from 'write-excel-file/browser';
+import { readSheet } from 'read-excel-file/browser';
 import { UserProfile } from '../types';
+import { buildSheetDataFromRecords } from './paymentExcelHelper';
 
 export interface ParsedUserRow {
   email: string;
@@ -44,28 +46,42 @@ export function exportUsersToExcel(users: UserProfile[], filename: string = 'Qui
     'Ngày Tạo': (u.createdAt || (u as any).created_at) ? (u.createdAt || (u as any).created_at).slice(0, 19).replace('T', ' ') : '—',
   }));
 
-  const worksheet = XLSX.utils.json_to_sheet(rows);
-
-  // Căn chỉnh độ rộng cột tự động
-  worksheet['!cols'] = [
-    { wch: 6 },   // STT
-    { wch: 22 },  // ID
-    { wch: 26 },  // Tên
-    { wch: 30 },  // Email
-    { wch: 18 },  // Học vị
-    { wch: 45 },  // Trường
-    { wch: 28 },  // Khoa
-    { wch: 18 },  // Vai trò
-    { wch: 14 },  // Gói
-    { wch: 16 },  // Hạn gói
-    { wch: 18 },  // Trạng thái
-    { wch: 22 },  // Ngày tạo
+  const columns = [
+    { width: 6 },
+    { width: 22 },
+    { width: 26 },
+    { width: 30 },
+    { width: 18 },
+    { width: 45 },
+    { width: 28 },
+    { width: 18 },
+    { width: 14 },
+    { width: 16 },
+    { width: 18 },
+    { width: 22 },
   ];
 
-  const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, worksheet, 'Danh_Sach_Nguoi_Dung');
+  const fallbackEmpty: SheetData = [
+    [
+      'STT',
+      'Mã Định Danh',
+      'Họ và Tên',
+      'Email',
+      'Học Hàm / Học Vị',
+      'Trường',
+      'Khoa / Bộ Môn',
+      'Vai Trò',
+      'Gói Cước',
+      'Hạn Gói Cước',
+      'Trạng Thái',
+      'Ngày Tạo',
+    ].map((h) => ({ value: h, fontWeight: 'bold' as const })),
+  ];
 
-  XLSX.writeFile(workbook, filename);
+  void writeXlsxFile(rows.length ? buildSheetDataFromRecords(rows) : fallbackEmpty, {
+    sheet: 'Danh_Sach_Nguoi_Dung',
+    columns,
+  }).toFile(filename);
 }
 
 /**
@@ -102,17 +118,6 @@ export function downloadUserImportTemplate() {
     },
   ];
 
-  const wsData = XLSX.utils.json_to_sheet(sampleData);
-  wsData['!cols'] = [
-    { wch: 25 },
-    { wch: 30 },
-    { wch: 12 },
-    { wch: 30 },
-    { wch: 38 },
-    { wch: 42 },
-    { wch: 45 },
-  ];
-
   const instructions = [
     { 'MỤC': 'Họ và Tên (*)', 'QUY ĐỊNH BẮT BUỘC': 'Bắt buộc. Nhập đầy đủ họ tên có dấu của Giảng viên.' },
     { 'MỤC': 'Email (*)', 'QUY ĐỊNH BẮT BUỘC': 'Bắt buộc. Email phải hợp lệ và chưa từng tồn tại trên hệ thống QuizGen AI.' },
@@ -123,42 +128,52 @@ export function downloadUserImportTemplate() {
     { 'MỤC': 'Mật Khẩu Khởi Tạo', 'QUY ĐỊNH BẮT BUỘC': 'Để trống thì hệ thống sẽ tự đặt mật khẩu mặc định là: Admin@123456.' },
   ];
 
-  const wsGuide = XLSX.utils.json_to_sheet(instructions);
-  wsGuide['!cols'] = [{ wch: 25 }, { wch: 80 }];
-
-  const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, wsData, 'Danh_Sach_Can_Nap');
-  XLSX.utils.book_append_sheet(workbook, wsGuide, 'Huong_Dan_Dien');
-
-  XLSX.writeFile(workbook, 'QuizGen_Mau_Import_Giang_Vien.xlsx');
+  void writeXlsxFile([
+    {
+      sheet: 'Danh_Sach_Can_Nap',
+      data: buildSheetDataFromRecords(sampleData),
+      columns: [
+        { width: 25 },
+        { width: 30 },
+        { width: 12 },
+        { width: 30 },
+        { width: 38 },
+        { width: 42 },
+        { width: 45 },
+      ],
+    },
+    {
+      sheet: 'Huong_Dan_Dien',
+      data: buildSheetDataFromRecords(instructions),
+      columns: [{ width: 25 }, { width: 80 }],
+    },
+  ]).toFile('QuizGen_Mau_Import_Giang_Vien.xlsx');
 }
 
 /**
- * Đọc và phân tích file Excel do người dùng tải lên
+ * Đọc và phân tích file Excel (.xlsx) do người dùng tải lên
  */
 export async function parseUsersFromExcel(file: File): Promise<ParsedUserRow[]> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
+  try {
+    if (file.name.toLowerCase().endsWith('.xls')) {
+      throw new Error('Định dạng .xls cũ không còn được hỗ trợ vì lý do bảo mật. Vui lòng lưu file sang .xlsx trước khi tải lên.');
+    }
+    const sheetRows = await readSheet(file);
+    if (!sheetRows || sheetRows.length < 2) {
+      return [];
+    }
 
-    reader.onload = (e) => {
-      try {
-        const buffer = e.target?.result;
-        if (!buffer) {
-          return resolve([]);
-        }
+    const headers = sheetRows[0].map((cell) => String(cell ?? '').trim());
+    const rawRows: Record<string, string>[] = sheetRows.slice(1).map((cells) => {
+      const obj: Record<string, string> = {};
+      headers.forEach((h, i) => {
+        if (h) obj[h] = String(cells[i] ?? '').trim();
+      });
+      return obj;
+    });
+    const seenEmails = new Set<string>();
 
-        const workbook = XLSX.read(buffer, { type: 'array' });
-        const sheetName = workbook.SheetNames[0];
-        const worksheet = workbook.Sheets[sheetName];
-
-        if (!worksheet) {
-          return resolve([]);
-        }
-
-        const rawRows: any[] = XLSX.utils.sheet_to_json(worksheet, { defval: '' });
-        const seenEmails = new Set<string>();
-
-        const parsed: ParsedUserRow[] = rawRows.map((row, idx) => {
+    const parsed: ParsedUserRow[] = rawRows.map((row) => {
           // Chuẩn hóa tên cột
           const fullName = (
             row['Họ và Tên (*)'] ||
@@ -264,16 +279,8 @@ export async function parseUsersFromExcel(file: File): Promise<ParsedUserRow[]> 
           };
         });
 
-        resolve(parsed);
-      } catch (err: any) {
-        reject(new Error(err?.message || 'Không thể đọc file Excel. Vui lòng kiểm tra định dạng file.'));
-      }
-    };
-
-    reader.onerror = () => {
-      reject(new Error('Lỗi khi đọc file.'));
-    };
-
-    reader.readAsArrayBuffer(file);
-  });
+    return parsed;
+  } catch (err: any) {
+    throw new Error(err?.message || 'Không thể đọc file Excel. Vui lòng kiểm tra định dạng .xlsx.');
+  }
 }

@@ -82,12 +82,16 @@ def main():
     print("[*] QUIZGEN AI - BACKEND MICROSERVICES RUNNER")
     print("=" * 60)
 
+    repo_root = os.path.abspath(os.path.dirname(__file__))
+    db_mode = "PostgreSQL" if (os.getenv("DATABASE_URL") or "").startswith("postgresql") else "SQLite (fallback)"
+    print(f"[DB] Mode: {db_mode}")
+
     for svc in SERVICES:
         cmd = [python_exe, "-m", "uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", str(svc["port"])]
         print(f"[*] Starting {svc['name']:<18} on http://127.0.0.1:{svc['port']}...")
         sub_env = dict(os.environ)
         sub_env["PYTHONIOENCODING"] = "utf-8"
-        sub_env["PYTHONPATH"] = svc["cwd"]
+        sub_env["PYTHONPATH"] = f"{svc['cwd']}{os.pathsep}{repo_root}"
         p = subprocess.Popen(
             cmd,
             cwd=svc["cwd"],

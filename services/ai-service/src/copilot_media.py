@@ -645,7 +645,7 @@ def extract_questions_from_chat_text(raw_text: str) -> List[Dict[str, Any]]:
             re.IGNORECASE | re.DOTALL,
         )
         q_text_match = re.split(r'\n\s*(?:\*|\-)?\s*(?:\*\*)?(?:(?:\([A-D]\)|\[[A-D]\]|[A-D][\.:\)]))', block)[0].strip()
-        q_text = clean_stray_u(re.sub(r'^[\*#\s]+|[\*#\s]+$', '', q_text_match).strip())
+        q_text = clean_stray_u(re.sub(r'(?:^[\*#\s]+)|(?:[\*#\s]+$)', '', q_text_match).strip())
 
         bloom_lvl = (bloom_paren or bloom_dash or '').strip()
         # Loại bỏ nhãn bloom nếu vẫn còn bám ở đầu thân câu hỏi
@@ -653,22 +653,22 @@ def extract_questions_from_chat_text(raw_text: str) -> List[Dict[str, Any]]:
             b_head = re.match(r'^(?:[\(\[]\s*([^\)\]]+)\s*[\)\]]|\-\s*([A-Za-zÀ-ỹ\s]+))\s*[:\.]?\s*', q_text)
             if b_head:
                 bloom_lvl = (b_head.group(1) or b_head.group(2) or '').strip()
-                q_text = re.sub(r'^[\*#\s]+|[\*#\s]+$', '', q_text[b_head.end():]).strip()
+                q_text = re.sub(r'(?:^[\*#\s]+)|(?:[\*#\s]+$)', '', q_text[b_head.end():]).strip()
         else:
             q_text = re.sub(r'^(?:[\(\[]\s*[^\)\]]+\s*[\)\]]|\-\s*[A-Za-zÀ-ỹ\s]+)\s*[:\.]?\s*', '', q_text).strip()
-            q_text = re.sub(r'^[\*#\s]+|[\*#\s]+$', '', q_text).strip()
+            q_text = re.sub(r'(?:^[\*#\s]+)|(?:[\*#\s]+$)', '', q_text).strip()
 
         options = []
         for o_tuple in opt_matches:
             lbl = (o_tuple[0] or o_tuple[1] or o_tuple[2]).upper()
-            txt = clean_stray_u(re.sub(r'^[\*_\s]+|[\*_\s]+$', '', o_tuple[3]).strip())
+            txt = clean_stray_u(re.sub(r'(?:^[\*_\s]+)|(?:[\*_\s]+$)', '', o_tuple[3]).strip())
             # Tránh lặp nhãn A. A. Nội dung
             txt = re.sub(r'^[A-D][\.:\)]\s*', '', txt).strip()
             options.append({"id": lbl, "label": lbl, "text": txt})
 
         if len(options) >= 2:
             raw_expl = expl_match.group(1).strip() if expl_match else "Theo kiến thức chuyên môn."
-            expl_text = clean_stray_u(re.sub(r'^[\*_\s]+|[\*_\s]+$', '', raw_expl).strip())
+            expl_text = clean_stray_u(re.sub(r'(?:^[\*_\s]+)|(?:[\*_\s]+$)', '', raw_expl).strip())
             bloom_clean = bloom_lvl if bloom_lvl else "Thông hiểu"
             questions.append({
                 "id": f"q-{q_idx}",

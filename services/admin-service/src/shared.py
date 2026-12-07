@@ -1,13 +1,18 @@
 import os
+import sys
 import time
-import sqlite3
 import threading
 from typing import Optional, Dict, Any, List
 from pydantic import BaseModel
 from sqlalchemy import select
 
-from .database import engine, Base, SessionLocal
-from .models import AdminAuditLogDB, AdminConfigDB, AdminCopilotMessageDB
+_REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
+from shared.db_compat import open_db_connection, is_postgres_active  # noqa: E402
+from .database import engine, Base, SessionLocal, DATABASE_URL  # noqa: E402
+from .models import AdminAuditLogDB, AdminConfigDB, AdminCopilotMessageDB  # noqa: E402
 
 Base.metadata.create_all(bind=engine)
 
@@ -49,52 +54,25 @@ def clear_analytics_cache() -> int:
         return cleared
 
 def get_auth_connection():
-    os.makedirs(os.path.dirname(AUTH_DB_PATH), exist_ok=True)
-    conn = sqlite3.connect(AUTH_DB_PATH, timeout=5.0)
-    conn.row_factory = sqlite3.Row
-    return conn
+    return open_db_connection(AUTH_DB_PATH, search_path="auth,admin,public", database_url=DATABASE_URL)
 
 def get_doc_connection():
-    if os.path.exists(DOC_DB_PATH):
-        conn = sqlite3.connect(DOC_DB_PATH, timeout=5.0)
-        conn.row_factory = sqlite3.Row
-        return conn
-    return None
+    return open_db_connection(DOC_DB_PATH, search_path="documents,social,auth,public", database_url=DATABASE_URL, readonly=True)
 
 def get_exam_connection():
-    if os.path.exists(EXAM_DB_PATH):
-        conn = sqlite3.connect(EXAM_DB_PATH, timeout=5.0)
-        conn.row_factory = sqlite3.Row
-        return conn
-    return None
+    return open_db_connection(EXAM_DB_PATH, search_path="exams,public", database_url=DATABASE_URL, readonly=True)
 
 def get_payment_connection():
-    if os.path.exists(PAYMENT_DB_PATH):
-        conn = sqlite3.connect(PAYMENT_DB_PATH, timeout=5.0)
-        conn.row_factory = sqlite3.Row
-        return conn
-    return None
+    return open_db_connection(PAYMENT_DB_PATH, search_path="payments,auth,public", database_url=DATABASE_URL, readonly=True)
 
 def get_ai_connection():
-    if os.path.exists(AI_DB_PATH):
-        conn = sqlite3.connect(AI_DB_PATH, timeout=5.0)
-        conn.row_factory = sqlite3.Row
-        return conn
-    return None
+    return open_db_connection(AI_DB_PATH, search_path="ai,public", database_url=DATABASE_URL, readonly=True)
 
 def get_rag_connection():
-    if os.path.exists(RAG_DB_PATH):
-        conn = sqlite3.connect(RAG_DB_PATH, timeout=5.0)
-        conn.row_factory = sqlite3.Row
-        return conn
-    return None
+    return open_db_connection(RAG_DB_PATH, search_path="rag,public", database_url=DATABASE_URL, readonly=True)
 
 def get_support_connection():
-    if os.path.exists(SUPPORT_DB_PATH):
-        conn = sqlite3.connect(SUPPORT_DB_PATH, timeout=5.0)
-        conn.row_factory = sqlite3.Row
-        return conn
-    return None
+    return open_db_connection(SUPPORT_DB_PATH, search_path="support,public", database_url=DATABASE_URL, readonly=True)
 
 ROOT_ADMIN_EMAIL = "quizgen.ai.team@gmail.com"
 
@@ -109,6 +87,29 @@ SERVICES_CONFIG = [
     {"name": "Payment Service", "port": 8007, "role": "Quản lý Gói cước, Sinh mã VietQR MB Bank & Kích hoạt tự động", "technology": "FastAPI, SQLite, PayOS SDK"},
     {"name": "Support Service", "port": 8008, "role": "Quản trị Ticket Hỗ trợ, SLA Tracking & Cẩm nang FAQ", "technology": "FastAPI, SQLite WAL"}
 ]
+
+_SERVICE_ENV_MAP = {
+    8000: ("API_GATEWAY_URL", "http://api-gateway:8000"),
+    8001: ("AUTH_SERVICE_URL", "http://auth-service:8001"),
+    8002: ("DOCUMENT_SERVICE_URL", "http://document-service:8002"),
+    8003: ("RAG_SERVICE_URL", "http://rag-service:8003"),
+    8004: ("AI_SERVICE_URL", "http://ai-service:8004"),
+    8005: ("EXAM_SERVICE_URL", "http://exam-service:8005"),
+    8006: ("ADMIN_SERVICE_URL", "http://admin-service:8006"),
+    8007: ("PAYMENT_SERVICE_URL", "http://payment-service:8007"),
+    8008: ("SUPPORT_SERVICE_URL", "http://support-service:8008"),
+}
+
+
+def resolve_service_base_url(port: int) -> str:
+    """Trả về URL nội bộ của microservice tương thích cả Docker Compose lẫn chạy local."""
+    env_key, docker_default = _SERVICE_ENV_MAP.get(port, ("", f"http://127.0.0.1:{port}"))
+    explicit = os.getenv(env_key, "").strip().rstrip("/") if env_key else ""
+    if explicit:
+        return explicit
+    if os.path.exists("/.dockerenv"):
+        return docker_default
+    return f"http://127.0.0.1:{port}"
 
 # ─── Pydantic Schemas ────────────────────────────────────────────────────────
 class LockUserRequest(BaseModel):
@@ -229,11 +230,12 @@ init_admin_config()
 def init_database_views():
     """Tạo hoặc đồng bộ Views phân tích dữ liệu phục vụ Admin Portal [SCRUM-94/SCRUM-96]"""
     try:
-        e_conn = get_exam_connection()
+        e_conn = open_db_connection(EXAM_DB_PATH, search_path="exams,public", database_url=DATABASE_URL)
         if e_conn:
             with e_conn:
-                e_conn.execute("""
-                    CREATE VIEW IF NOT EXISTS v_bloom_distribution_stats AS
+                view_prefix = "CREATE OR REPLACE VIEW" if is_postgres_active(DATABASE_URL) else "CREATE VIEW IF NOT EXISTS"
+                e_conn.execute(f"""
+                    {view_prefix} v_bloom_distribution_stats AS
                     SELECT 
                         document_id,
                         COUNT(id) AS total_questions,

@@ -1,4 +1,9 @@
-from datetime import datetime
+from datetime import datetime, timezone
+
+
+def _utc_now():
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
 from typing import Optional, List
 from pydantic import BaseModel, EmailStr
 from sqlalchemy import Column, String, Boolean, DateTime, ForeignKey, Text, Integer
@@ -20,7 +25,7 @@ class UniversityDB(Base):
     name = Column(String(200), nullable=False)
     city = Column(String(100), default="Hà Nội")
     website = Column(String(255), nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=_utc_now)
 
     faculties = relationship("FacultyDB", back_populates="university", cascade="all, delete-orphan")
 
@@ -39,7 +44,7 @@ class FacultyDB(Base):
     code = Column(String(20), nullable=False)
     name = Column(String(200), nullable=False)
     dean_name = Column(String(100), nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=_utc_now)
 
     university = relationship("UniversityDB", back_populates="faculties")
 
@@ -60,17 +65,20 @@ class UserDB(Base):
     google_id = Column(String(100), unique=True, nullable=True, index=True) # [SCRUM-84]
     avatar_url = Column(Text, nullable=True) # [SCRUM-84]
     auth_provider = Column(String(30), default="local") # local, google [SCRUM-84]
-    status = Column(String(20), default="active") # active, locked
+    status = Column(String(20), default="active") # active, locked, deleted
     lock_type = Column(String(20), nullable=True) # temporary, permanent
     lock_reason = Column(Text, nullable=True)
     locked_until = Column(DateTime, nullable=True)
     locked_at = Column(DateTime, nullable=True)
+    deleted_at = Column(DateTime, nullable=True)
+    deleted_by = Column(String(100), nullable=True)
+    delete_reason = Column(Text, nullable=True)
     plan_tier = Column(String(30), default="free")
     plan_expires_at = Column(DateTime, nullable=True)
     custom_quota_exams = Column(Integer, nullable=True)
     custom_quota_storage_mb = Column(Integer, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime, default=_utc_now)
+    updated_at = Column(DateTime, default=_utc_now, onupdate=_utc_now)
 
     tokens = relationship("UserTokenDB", back_populates="user", cascade="all, delete-orphan")
 
@@ -86,7 +94,7 @@ class PasswordResetTokenDB(Base):
     expires_at = Column(DateTime, nullable=False)
     is_used = Column(Boolean, default=False)
     attempts_count = Column(Integer, default=0)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=_utc_now)
 
 
 class UserTokenDB(Base):
@@ -105,7 +113,7 @@ class UserTokenDB(Base):
     device_info = Column(String(255), nullable=True)
     expires_at = Column(DateTime, nullable=False)
     revoked = Column(Boolean, default=False)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=_utc_now)
 
     user = relationship("UserDB", back_populates="tokens")
 
@@ -180,6 +188,7 @@ class LecturerResponse(BaseModel):
     lock_reason: Optional[str] = None
     locked_until: Optional[datetime] = None
     locked_at: Optional[datetime] = None
+    deleted_at: Optional[datetime] = None
     profile_completed: bool = False
     plan_tier: Optional[str] = "free"
     plan_expires_at: Optional[datetime] = None

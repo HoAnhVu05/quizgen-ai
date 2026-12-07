@@ -8,7 +8,7 @@ import {
   X,
   Trash2,
 } from 'lucide-react';
-import { resolveImageUrl } from '../../services/apiClient';
+import { resolveImageUrl, resolveApiUrl } from '../../services/apiClient';
 import { DiagramStudioModal } from '../DiagramStudioModal';
 import { TextbookSnipperModal } from '../TextbookSnipperModal';
 
@@ -59,7 +59,7 @@ export const QuestionMediaEditor: React.FC<QuestionMediaEditorProps> = ({
     try {
       const formData = new FormData();
       formData.append('file', file);
-      const res = await fetch('/api/v1/documents/questions/upload-image', {
+      const res = await fetch(resolveApiUrl('/api/v1/documents/questions/upload-image'), {
         method: 'POST',
         body: formData,
       });

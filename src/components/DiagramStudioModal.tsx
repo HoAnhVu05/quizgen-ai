@@ -12,6 +12,7 @@ import {
   ExternalLink,
   RefreshCw,
 } from 'lucide-react';
+import { resolveApiUrl } from '../services/apiClient';
 
 export interface DiagramStudioModalProps {
   isOpen: boolean;
@@ -56,7 +57,7 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
           if (blob) {
             const reader = new FileReader();
             reader.onload = () => {
-              handleFinishImage(reader.result as string, caption || 'Sơ đồ trích xuất từ bảng vẽ');
+              void handleFinishImage(reader.result as string, caption || 'Sơ đồ trích xuất từ bảng vẽ');
             };
             reader.readAsDataURL(blob);
             break;
@@ -81,10 +82,13 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
   }, [isOpen, onClose]);
 
   // ── 1. DRAW.IO POSTMESSAGE PROTOCOL ──────────────────────────────────────
+  const DRAWIO_ORIGIN = 'https://embed.diagrams.net';
+
   useEffect(() => {
     if (!isOpen) return;
 
     const handleMessage = async (evt: MessageEvent) => {
+      if (evt.origin !== DRAWIO_ORIGIN && evt.origin !== window.location.origin) return;
       if (!evt.data || typeof evt.data !== 'string') return;
       try {
         const msg = JSON.parse(evt.data);
@@ -96,7 +100,7 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
               xml: '',
               autosave: 0,
             }),
-            '*'
+            DRAWIO_ORIGIN
           );
         } else if (msg.event === 'save' || msg.event === 'export') {
           if (msg.data) {
@@ -126,10 +130,10 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
         format: 'png',
         spin: 'Đang trích xuất ảnh vector...',
       }),
-      '*'
+      DRAWIO_ORIGIN
     );
     setTimeout(() => {
-      setIsProcessing((prev) => (prev ? false : false));
+      setIsProcessing(false);
     }, 6000);
   };
 
@@ -148,7 +152,7 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
       const formData = new FormData();
       formData.append('file', blob, `diagram-${Date.now()}.png`);
 
-      const res = await fetch('/api/v1/documents/questions/upload-image', {
+      const res = await fetch(resolveApiUrl('/api/v1/documents/questions/upload-image'), {
         method: 'POST',
         body: formData,
       });
@@ -178,10 +182,10 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
       JSON.stringify({
         action: 'export',
       }),
-      '*'
+      window.location.origin
     );
     setTimeout(() => {
-      setIsProcessing((prev) => (prev ? false : false));
+      setIsProcessing(false);
     }, 6000);
   };
 
@@ -198,7 +202,7 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
     if (file) {
       const reader = new FileReader();
       reader.onload = () => {
-        handleFinishImage(reader.result as string, caption || file.name);
+        void handleFinishImage(reader.result as string, caption || file.name);
       };
       reader.readAsDataURL(file);
     }
@@ -214,7 +218,7 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
             const blob = await item.getType(imageType);
             const reader = new FileReader();
             reader.onload = () => {
-              handleFinishImage(
+              void handleFinishImage(
                 reader.result as string,
                 caption || 'Sơ đồ trích xuất từ bảng vẽ'
               );

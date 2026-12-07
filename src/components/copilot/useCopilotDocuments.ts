@@ -67,12 +67,13 @@ export function useCopilotDocuments(isOpen: boolean, currentScreen: ScreenId) {
 
     const syncRealDocuments = async () => {
       try {
+        const silentOpts = { headers: { 'X-Quanta-Silent': '1' } };
         const [myRes, sharedRes] = await Promise.all([
-          apiClient.get<any[]>('/documents/documents?scope=my').catch(() =>
-            apiClient.get<any[]>('/documents?scope=my').catch(() => [])
+          apiClient.get<any[]>('/documents/documents?scope=my', silentOpts).catch(() =>
+            apiClient.get<any[]>('/documents?scope=my', silentOpts).catch(() => [])
           ),
-          apiClient.get<any[]>('/documents/documents?scope=shared').catch(() =>
-            apiClient.get<any[]>('/documents?scope=shared').catch(() => [])
+          apiClient.get<any[]>('/documents/documents?scope=shared', silentOpts).catch(() =>
+            apiClient.get<any[]>('/documents?scope=shared', silentOpts).catch(() => [])
           ),
         ]);
 
@@ -115,7 +116,7 @@ export function useCopilotDocuments(isOpen: boolean, currentScreen: ScreenId) {
       } catch {}
     };
 
-    syncRealDocuments();
+    void syncRealDocuments();
   }, [isOpen, currentScreen]);
 
   const activeBook = useMemo(() => {

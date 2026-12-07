@@ -93,7 +93,7 @@ export const TextbookSnipperModal: React.FC<TextbookSnipperModalProps> = ({
         setIsLoadingDocs(false);
       }
     };
-    fetchDocs();
+    void fetchDocs();
   }, [isOpen, textbookName]);
 
   // Load selected document blob URL
@@ -122,7 +122,7 @@ export const TextbookSnipperModal: React.FC<TextbookSnipperModalProps> = ({
         console.warn('Lỗi tải tệp giáo trình:', err);
       }
     };
-    loadDocBlob();
+    void loadDocBlob();
 
     return () => {
       isMounted = false;
@@ -249,7 +249,7 @@ export const TextbookSnipperModal: React.FC<TextbookSnipperModalProps> = ({
   const handleApplyCrop = () => {
     if (!imgRef.current || !cropRect || cropRect.width < 10 || cropRect.height < 10) {
       if (imageSrc) {
-        uploadAndApply(imageSrc);
+        void uploadAndApply(imageSrc);
       }
       return;
     }
@@ -277,7 +277,7 @@ export const TextbookSnipperModal: React.FC<TextbookSnipperModalProps> = ({
     );
 
     const croppedDataUrl = canvas.toDataURL('image/png');
-    uploadAndApply(croppedDataUrl);
+    void uploadAndApply(croppedDataUrl);
   };
 
   const handleUploadImageFile = (e: React.ChangeEvent<HTMLInputElement>) => {
