@@ -242,6 +242,11 @@ def get_dashboard_charts(
     # 2. Documents, Chunks & Top Textbooks
     total_docs, total_pages, total_chunks = 0, 0, 0
     top_textbooks: List[Dict[str, Any]] = []
+    doc_questions_map: Dict[str, int] = {}
+    doc_ai_jobs_map: Dict[str, int] = {}
+    doc_retrievals_map: Dict[str, int] = {}
+    doc_conf_sum: Dict[str, int] = {}
+    doc_conf_cnt: Dict[str, int] = {}
     doc_ids_in_scope = set()
     d_conn = get_doc_connection()
     if d_conn:
@@ -284,7 +289,7 @@ def get_dashboard_charts(
     e_conn = get_exam_connection()
     if e_conn:
         with e_conn:
-            for qr in e_conn.execute("SELECT bloom_level, options, created_by, created_at FROM questions").fetchall():
+            for qr in e_conn.execute("SELECT document_id, confidence_score, bloom_level, options, created_by, created_at FROM questions").fetchall():
                 if not _match_user(qr["created_by"]):
                     continue
                 dt = _parse_dt(qr["created_at"])
@@ -293,6 +298,12 @@ def get_dashboard_charts(
                 if not _in_range(dt):
                     continue
                 total_questions += 1
+                q_did = str(qr["document_id"] or "").strip()
+                if q_did:
+                    doc_questions_map[q_did] = doc_questions_map.get(q_did, 0) + 1
+                    if qr["confidence_score"] is not None:
+                        doc_conf_sum[q_did] = doc_conf_sum.get(q_did, 0) + int(qr["confidence_score"])
+                        doc_conf_cnt[q_did] = doc_conf_cnt.get(q_did, 0) + 1
                 _add_user_stat(qr["created_by"], "questions", 1)
                 q_obj = users_by_id.get(qr["created_by"]) or users_by_id.get(str(qr["created_by"] or "").lower())
                 if q_obj:
@@ -348,7 +359,7 @@ def get_dashboard_charts(
     ai_conn = get_ai_connection()
     if ai_conn:
         with ai_conn:
-            for jr in ai_conn.execute("SELECT user_id, prompt_tokens, completion_tokens, created_at FROM generation_jobs").fetchall():
+            for jr in ai_conn.execute("SELECT document_id, user_id, prompt_tokens, completion_tokens, created_at FROM generation_jobs").fetchall():
                 if not _match_user(jr["user_id"]):
                     continue
                 toks = int(jr["prompt_tokens"] or 0) + int(jr["completion_tokens"] or 0)
@@ -361,6 +372,9 @@ def get_dashboard_charts(
                 if not _in_range(dt):
                     continue
                 total_ai_jobs += 1
+                j_did = str(jr["document_id"] or "").strip()
+                if j_did:
+                    doc_ai_jobs_map[j_did] = doc_ai_jobs_map.get(j_did, 0) + 1
                 total_tokens += toks
                 _add_user_stat(jr["user_id"], "aiTokens", toks)
             has_log_tbl = (
@@ -407,13 +421,17 @@ def get_dashboard_charts(
                 if _match_user(uq["user_id"]):
                     rag_tokens_used += int(uq["used_tokens"] or 0)
             lat_vals: List[float] = []
-            for rt in r_conn.execute("SELECT user_id, latency_ms, created_at FROM retrieval_logs").fetchall():
+            for rt in r_conn.execute("SELECT document_id, user_id, latency_ms, created_at FROM retrieval_logs").fetchall():
                 if not _match_user(rt["user_id"]):
                     continue
                 dt = _parse_dt(rt["created_at"])
                 _record_heat(dt)
-                if _in_range(dt) and rt["latency_ms"] is not None:
-                    lat_vals.append(float(rt["latency_ms"]))
+                if _in_range(dt):
+                    r_did = str(rt["document_id"] or "").strip()
+                    if r_did:
+                        doc_retrievals_map[r_did] = doc_retrievals_map.get(r_did, 0) + 1
+                    if rt["latency_ms"] is not None:
+                        lat_vals.append(float(rt["latency_ms"]))
             avg_rag_latency_ms = round(sum(lat_vals) / len(lat_vals), 1) if lat_vals else 0
 
     # 6. Payments Revenue & Orders
@@ -543,7 +561,25 @@ def get_dashboard_charts(
         key=lambda x: (x["users"] * 10 + x["exams"] * 3 + x["documents"] + x["questions"]),
         reverse=True,
     )
-    top_textbooks_sorted = sorted(top_textbooks, key=lambda x: (x["pages"] + x["usage"] * 50), reverse=True)[:8]
+    for tb in top_textbooks:
+        tid = tb["id"]
+        q_cnt = doc_questions_map.get(tid, 0)
+        j_cnt = doc_ai_jobs_map.get(tid, 0)
+        r_cnt = doc_retrievals_map.get(tid, 0)
+        tb["usage"] = max(int(tb.get("usage") or 0), j_cnt + r_cnt)
+        tb["questionsCount"] = q_cnt
+        tb["aiJobsCount"] = j_cnt
+        tb["retrievalsCount"] = r_cnt
+        tb["avgConfidence"] = (
+            round(doc_conf_sum[tid] / doc_conf_cnt[tid], 1)
+            if doc_conf_cnt.get(tid, 0) > 0
+            else None
+        )
+    top_textbooks_sorted = sorted(
+        top_textbooks,
+        key=lambda x: (x["usage"], x["questionsCount"], x["pages"]),
+        reverse=True,
+    )[:20]
     total_plan_users = max(1, sum(plan_counts.values()))
     plan_concentrations = []
     for tier, total_cnt in sorted(plan_counts.items(), key=lambda kv: kv[1], reverse=True):

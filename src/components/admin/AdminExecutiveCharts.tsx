@@ -99,6 +99,10 @@ export interface DashboardChartsData {
     pages: number;
     chapters: number;
     usage: number;
+    questionsCount?: number;
+    aiJobsCount?: number;
+    retrievalsCount?: number;
+    avgConfidence?: number | null;
     status: string;
   }>;
   departmentBreakdown?: Array<{
@@ -176,6 +180,7 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
 }) => {
   const [trendMetric, setTrendMetric] = useState<'totalActions' | 'questions' | 'aiJobs' | 'revenueVnd'>('totalActions');
   const [heatMode, setHeatMode] = useState<'week' | 'month' | 'year'>('week');
+  const [bookSortBy, setBookSortBy] = useState<'usage' | 'questions' | 'pages'>('usage');
   const [hoveredHeatText, setHoveredHeatText] = useState<string | null>(null);
   const [hoveredCellKey, setHoveredCellKey] = useState<string | null>(null);
 
@@ -894,25 +899,74 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
       {/* Row 3: Top Textbooks (1/3) + Top Lecturers (1/3) + Bloom & Question Types (1/3) */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="bg-white border border-[#E5EDF5] rounded-[22px] p-5 shadow-[0_4px_18px_rgba(25,70,100,0.04)] space-y-3">
-          <h3 className="text-sm font-bold text-[#142B45] flex items-center gap-2">
-            <FileText className="w-4 h-4 text-[#008689]" />
-            <span>Top Giáo trình Đã nạp</span>
-          </h3>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-[#142B45] flex items-center gap-2">
+                <FileText className="w-4 h-4 text-[#008689]" />
+                <span>Top Giáo trình Đã nạp</span>
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                {bookSortBy === 'usage'
+                  ? 'Xếp hạng theo lượt dùng sinh AI & truy vấn RAG'
+                  : bookSortBy === 'questions'
+                  ? 'Xếp hạng theo số câu hỏi đã sinh từ giáo trình'
+                  : 'Xếp hạng theo tổng số trang tài liệu'}
+              </p>
+            </div>
+            <div className="flex items-center gap-0.5 bg-slate-100 p-0.5 rounded-xl shrink-0">
+              {(
+                [
+                  { id: 'usage' as const, label: 'Dùng nhiều', testId: 'admin-top-books-sort-usage-btn' },
+                  { id: 'questions' as const, label: 'Nhiều câu', testId: 'admin-top-books-sort-questions-btn' },
+                  { id: 'pages' as const, label: 'Nhiều trang', testId: 'admin-top-books-sort-pages-btn' },
+                ]
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  data-testid={opt.testId}
+                  onClick={() => setBookSortBy(opt.id)}
+                  className={`px-2 py-0.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
+                    bookSortBy === opt.id ? 'bg-white text-[#008689] shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
           <div className="divide-y divide-slate-100 max-h-60 overflow-y-auto pr-1">
             {(chartsData.topTextbooks || []).length === 0 ? (
               <p className="text-xs text-slate-400 py-6 text-center">Chưa có giáo trình.</p>
             ) : (
-              (chartsData.topTextbooks || []).map((tb, idx) => (
-                <div key={tb.id} className="py-2 flex items-center justify-between gap-2 text-xs">
-                  <div className="min-w-0">
-                    <p className="font-bold text-slate-800 truncate">{idx + 1}. {tb.name}</p>
-                    <p className="text-[10px] text-slate-500">{tb.pages} trang • {tb.chapters} chương</p>
+              [...(chartsData.topTextbooks || [])]
+                .sort((a, b) => {
+                  if (bookSortBy === 'questions') {
+                    return (b.questionsCount ?? 0) - (a.questionsCount ?? 0) || b.usage - a.usage || b.pages - a.pages;
+                  }
+                  if (bookSortBy === 'pages') {
+                    return b.pages - a.pages || b.usage - a.usage;
+                  }
+                  return b.usage - a.usage || (b.questionsCount ?? 0) - (a.questionsCount ?? 0) || b.pages - a.pages;
+                })
+                .slice(0, 8)
+                .map((tb, idx) => (
+                  <div key={tb.id} className="py-2 flex items-center justify-between gap-2 text-xs">
+                    <div className="min-w-0">
+                      <p className="font-bold text-slate-800 truncate">{idx + 1}. {tb.name}</p>
+                      <p className="text-[10px] text-slate-500">
+                        <strong className="text-[#008689]">{tb.usage.toLocaleString('vi-VN')} lượt dùng</strong>
+                        {' • '}
+                        <span>{(tb.questionsCount ?? 0).toLocaleString('vi-VN')} câu sinh</span>
+                        {' • '}
+                        <span>{tb.pages.toLocaleString('vi-VN')} trang ({tb.chapters} ch.)</span>
+                      </p>
+                    </div>
+                    <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold shrink-0">
+                      {tb.status}
+                    </span>
                   </div>
-                  <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold shrink-0">
-                    {tb.status}
-                  </span>
-                </div>
-              ))
+                ))
             )}
           </div>
         </div>

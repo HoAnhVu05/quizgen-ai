@@ -8034,6 +8034,27 @@
       "selector": "[data-testid=\"admin-heatmap-next-btn\"]",
       "file": "src/components/admin/AdminExecutiveCharts.tsx"
     },
+    "admin-top-books-sort-usage-btn": {
+      "zone": "admin.portal",
+      "label": "Sắp xếp Top Giáo trình theo lượt dùng nhiều nhất",
+      "type": "button",
+      "selector": "[data-testid=\"admin-top-books-sort-usage-btn\"]",
+      "file": "src/components/admin/AdminExecutiveCharts.tsx"
+    },
+    "admin-top-books-sort-questions-btn": {
+      "zone": "admin.portal",
+      "label": "Sắp xếp Top Giáo trình theo số câu hỏi đã sinh",
+      "type": "button",
+      "selector": "[data-testid=\"admin-top-books-sort-questions-btn\"]",
+      "file": "src/components/admin/AdminExecutiveCharts.tsx"
+    },
+    "admin-top-books-sort-pages-btn": {
+      "zone": "admin.portal",
+      "label": "Sắp xếp Top Giáo trình theo tổng số trang",
+      "type": "button",
+      "selector": "[data-testid=\"admin-top-books-sort-pages-btn\"]",
+      "file": "src/components/admin/AdminExecutiveCharts.tsx"
+    },
     "admin-quick-theme-modal": {
       "zone": "admin.portal",
       "label": "Cửa sổ chọn giao diện hệ thống theo mùa và lễ hội",
