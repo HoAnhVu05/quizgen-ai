@@ -9,7 +9,7 @@ from sqlalchemy import select, desc
 
 from ..database import get_db
 from ..models import AdminAuditLogDB, AdminConfigDB
-from shared.db_compat import read_social_store
+from shared.db_compat import read_social_store, is_postgres_active
 from ..shared import (
     get_auth_connection,
     get_doc_connection,
@@ -312,7 +312,15 @@ def get_dashboard_charts(
                 total_ai_jobs += 1
                 total_tokens += toks
                 _add_user_stat(jr["user_id"], "aiTokens", toks)
-            has_log_tbl = ai_conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ai_token_usage_logs'").fetchone()
+            has_log_tbl = (
+                ai_conn.execute(
+                    "SELECT 1 FROM information_schema.tables WHERE table_name = 'ai_token_usage_logs'"
+                ).fetchone()
+                if is_postgres_active()
+                else ai_conn.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='ai_token_usage_logs'"
+                ).fetchone()
+            )
             if has_log_tbl:
                 for tl in ai_conn.execute("SELECT user_id, total_tokens, created_at FROM ai_token_usage_logs").fetchall():
                     if not _match_user(tl["user_id"]):

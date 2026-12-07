@@ -23,7 +23,7 @@ import { SupportCenterScreen } from './components/SupportCenterScreen';
 import { ScreenId, AuthScreenId, UserProfile, UserRole, Question, QuestionStatus, ToastMessage, UserSubscriptionInfo, OrderData, QGroup } from './types';
 import apiClient, { API_BASE } from './services/apiClient';
 import { realtimeClient, RealtimeEvent } from './services/realtimeClient';
-import { sanitizeStorageProfile, serializeSafeStorageObject } from './utils/safeStorageValue';
+import { normalizeAllowlistedAscii, sanitizeStorageProfile, serializeSafeStorageObject } from './utils/safeStorageValue';
 import { quantaRecoveryBus } from './services/quantaRecoveryBus';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { ThemeParticleOverlay } from './components/ThemeParticleOverlay';
@@ -203,13 +203,18 @@ const AppContent: React.FC = () => {
   }, [currentUser?.id, activeHuddleCall]);
 
   const fetchSubscription = useCallback(async (userId?: string) => {
-    const uid = userId || currentUser?.id;
-    if (!uid) return;
-    const emailParam = encodeURIComponent(currentUser?.email || '');
+    const safeUid = normalizeAllowlistedAscii(String(userId || currentUser?.id || '').trim(), 128);
+    if (!safeUid) return;
+    const safeEmail = normalizeAllowlistedAscii(String(currentUser?.email || '').trim(), 256);
     try {
+      const subUrl = new URL(`${API_BASE}/payment/subscription/my`, window.location.origin);
+      subUrl.searchParams.set('user_id', safeUid);
+      const quotaUrl = new URL(`${API_BASE}/ai/token-quota`, window.location.origin);
+      quotaUrl.searchParams.set('user_id', safeUid);
+      if (safeEmail) quotaUrl.searchParams.set('email', safeEmail);
       const [subResult, quotaResult] = await Promise.allSettled([
-        apiClient.fetch(`${API_BASE}/payment/subscription/my?user_id=${encodeURIComponent(uid)}`),
-        apiClient.fetch(`${API_BASE}/ai/token-quota?user_id=${encodeURIComponent(uid)}&email=${emailParam}`),
+        apiClient.fetch(subUrl.pathname + subUrl.search),
+        apiClient.fetch(quotaUrl.pathname + quotaUrl.search),
       ]);
       let nextSub: UserSubscriptionInfo | null = null;
       if (subResult.status === 'fulfilled' && subResult.value.ok) {

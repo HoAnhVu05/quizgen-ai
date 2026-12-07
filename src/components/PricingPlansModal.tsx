@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { SubscriptionPlan, UserSubscriptionInfo, OrderData, UserProfile } from '../types';
 import { apiClient, API_BASE } from '../services/apiClient';
+import { normalizeAllowlistedAscii } from '../utils/safeStorageValue';
 import { ModuleMaintenanceNotice } from './common/ModuleMaintenanceNotice';
 
 interface PricingPlansModalProps {
@@ -59,12 +60,14 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
   const loadPlans = async () => {
     setIsLoading(true);
     try {
-      const uidQuery = currentUser?.id
-        ? `?user_id=${encodeURIComponent(currentUser.id)}&email=${encodeURIComponent(currentUser.email || '')}`
-        : '';
+      const safeUid = normalizeAllowlistedAscii(String(currentUser?.id || '').trim(), 128);
+      const safeEmail = normalizeAllowlistedAscii(String(currentUser?.email || '').trim(), 256);
+      const quotaUrl = new URL(`${API_BASE}/ai/token-quota`, window.location.origin);
+      if (safeUid) quotaUrl.searchParams.set('user_id', safeUid);
+      if (safeEmail) quotaUrl.searchParams.set('email', safeEmail);
       const [plansRes, quotaRes] = await Promise.allSettled([
         apiClient.fetch(`${API_BASE}/payment/plans`),
-        apiClient.fetch(`${API_BASE}/ai/token-quota${uidQuery}`),
+        apiClient.fetch(quotaUrl.pathname + quotaUrl.search),
       ]);
       if (plansRes.status === 'fulfilled' && plansRes.value.ok) {
         const data = await plansRes.value.json();

@@ -17,7 +17,7 @@ from ..shared import (
     get_payment_connection,
     get_rag_connection,
 )
-from shared.db_compat import open_db_connection
+from shared.db_compat import open_db_connection, is_postgres_active
 
 router = APIRouter(prefix="/tokens", tags=["Token Management"])
 
@@ -234,9 +234,15 @@ def _load_ai_usage_map() -> Dict[str, Dict[str, int]]:
                 b["llmCompletionTokens"] += int(r["c_tok"] or 0)
                 b["questionsGenerated"] += int(r["q_gen"] or 0)
 
-            has_log_tbl = ai_conn.execute(
-                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='ai_token_usage_logs'"
-            ).fetchone()
+            has_log_tbl = (
+                ai_conn.execute(
+                    "SELECT 1 FROM information_schema.tables WHERE table_name = 'ai_token_usage_logs'"
+                ).fetchone()
+                if is_postgres_active()
+                else ai_conn.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='ai_token_usage_logs'"
+                ).fetchone()
+            )
             if has_log_tbl:
                 for r in ai_conn.execute(
                     """

@@ -11,6 +11,7 @@ import apiClient, { API_BASE } from './apiClient';
 import { QuantaDOMOperator } from './quantaDOMOperator';
 import { quantaUIDispatcher } from './quantaUIDispatcher';
 import { broadcastSystemConfig, getCachedSystemConfig } from '../utils/systemConfig';
+import { normalizeAllowlistedAscii } from '../utils/safeStorageValue';
 
 export interface WorkflowLiveStep {
   index: number;
@@ -957,10 +958,15 @@ async function runSingleVirtualHand(act: any, callbacks?: AdminExecCallbacks): P
               body: JSON.stringify({ content: String(p.content || ''), actor_email: admin.email }),
             });
           } else if (subAct === 'delete_comment') {
-            res = await apiClient.fetch(
-              `${API_BASE}/admin/community/forum/posts/${encodeURIComponent(targetPostId)}/comments/${encodeURIComponent(String(p.commentId || ''))}?actor_email=${encodeURIComponent(admin.email)}`,
-              { method: 'DELETE' }
+            const safePostId = normalizeAllowlistedAscii(targetPostId, 128);
+            const safeCommentId = normalizeAllowlistedAscii(String(p.commentId || ''), 128);
+            const safeActor = normalizeAllowlistedAscii(admin.email, 256);
+            const delUrl = new URL(
+              `${API_BASE}/admin/community/forum/posts/${encodeURIComponent(safePostId)}/comments/${encodeURIComponent(safeCommentId)}`,
+              window.location.origin
             );
+            delUrl.searchParams.set('actor_email', safeActor);
+            res = await apiClient.fetch(delUrl.pathname + delUrl.search, { method: 'DELETE' });
           } else {
             res = await apiClient.fetch(`${API_BASE}/admin/community/forum/posts/${encodeURIComponent(targetPostId)}/action`, {
               method: 'POST',

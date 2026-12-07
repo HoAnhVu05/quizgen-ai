@@ -228,9 +228,16 @@ def get_user_token_quota_status(
                 ).fetchone()
                 llm_tokens += int((row_g["tok"] if row_g else 0) or 0)
 
-                has_log_tbl = ai_conn.execute(
-                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='ai_token_usage_logs'"
-                ).fetchone()
+                from shared.db_compat import is_postgres_active
+                has_log_tbl = (
+                    ai_conn.execute(
+                        "SELECT 1 FROM information_schema.tables WHERE table_name = 'ai_token_usage_logs'"
+                    ).fetchone()
+                    if is_postgres_active()
+                    else ai_conn.execute(
+                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='ai_token_usage_logs'"
+                    ).fetchone()
+                )
                 if has_log_tbl:
                     row_l = ai_conn.execute(
                         f"""

@@ -4,7 +4,7 @@ import time
 import uuid
 import sqlite3
 import httpx
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional, List, Dict, Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
@@ -408,7 +408,7 @@ def get_exam_compliance():
     valid_bloom_total = sum(bloom_counts.values())
     real_compliance = round((valid_bloom_total / total_q) * 100, 1) if total_q > 0 else 0.0
 
-    ref_dt = latest_exam_year_dt or datetime.utcnow()
+    ref_dt = latest_exam_year_dt or datetime.now(timezone.utc).replace(tzinfo=None)
     ay_start = ref_dt.year if ref_dt.month >= 8 else (ref_dt.year - 1)
     academic_year = f"{ay_start} - {ay_start + 1}"
     institutions = [ex["university"] for ex in exams_list if ex.get("university")]
