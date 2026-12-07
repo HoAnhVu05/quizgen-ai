@@ -287,6 +287,34 @@ def clear_audit_logs(db: Session = Depends(get_db)):
         db.commit()
     return {"status": "success", "message": "Đã dọn dẹp nhật ký kiểm toán thành công."}
 
+_BLOOM_CANONICAL_MAP = {
+    "nhận biết": "Nhận biết",
+    "nhớ": "Nhận biết",
+    "remember": "Nhận biết",
+    "thông hiểu": "Thông hiểu",
+    "hiểu": "Thông hiểu",
+    "understand": "Thông hiểu",
+    "vận dụng": "Vận dụng",
+    "áp dụng": "Vận dụng",
+    "apply": "Vận dụng",
+    "phân tích": "Phân tích",
+    "analyze": "Phân tích",
+    "analyse": "Phân tích",
+}
+
+
+def _normalize_bloom_label(level: Optional[str]) -> Optional[str]:
+    key = str(level or "").strip().lower()
+    if not key:
+        return None
+    if key in _BLOOM_CANONICAL_MAP:
+        return _BLOOM_CANONICAL_MAP[key]
+    for pattern, canonical in _BLOOM_CANONICAL_MAP.items():
+        if pattern in key:
+            return canonical
+    return None
+
+
 # ─── Exam Compliance & Quality Control (Dữ liệu thực tế 100%) ────────────────
 @router.get("/exams/compliance")
 def get_exam_compliance():
@@ -355,7 +383,7 @@ def get_exam_compliance():
                     export_fmt = (r["format"] or "docx").lower()
 
                     valid_q_bloom = sum(
-                        1 for qid in q_ids if question_bloom_map.get(qid) in bloom_counts
+                        1 for qid in q_ids if _normalize_bloom_label(question_bloom_map.get(qid)) in bloom_counts
                     )
                     if len(q_ids) == 0:
                         exam_status = "draft"
@@ -385,7 +413,7 @@ def get_exam_compliance():
                 # 2. Phân bổ Bloom thực tế từ câu hỏi
                 q_rows = e_conn.execute("SELECT bloom_level, COUNT(*) as cnt FROM questions GROUP BY bloom_level").fetchall()
                 for qr in q_rows:
-                    level = qr["bloom_level"]
+                    level = _normalize_bloom_label(qr["bloom_level"])
                     count = qr["cnt"]
                     total_q += count
                     if level in bloom_counts:
@@ -501,19 +529,11 @@ def get_bloom_distribution(document_id: Optional[str] = None):
                     ).fetchall()
 
                 for r in rows:
-                    level = r["bloom_level"]
+                    level = _normalize_bloom_label(r["bloom_level"])
                     cnt = r["cnt"]
                     total_q += cnt
                     if level in bloom_counts:
                         bloom_counts[level] += cnt
-                    elif level in ("REMEMBER", "Nhớ"):
-                        bloom_counts["Nhận biết"] += cnt
-                    elif level in ("UNDERSTAND", "Hiểu"):
-                        bloom_counts["Thông hiểu"] += cnt
-                    elif level in ("APPLY", "Áp dụng"):
-                        bloom_counts["Vận dụng"] += cnt
-                    elif level in ("ANALYZE", "Phân tích"):
-                        bloom_counts["Phân tích"] += cnt
     except Exception as e:
         print(f"[BLOOM ANALYTICS] Error: {e}")
 

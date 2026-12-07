@@ -133,21 +133,27 @@ def get_real_overview(db: Session = Depends(get_db)):
     except Exception as e:
         print(f"[ADMIN OVERVIEW] Error reading exam.db: {e}")
 
-    # 4. Đếm nhật ký kiểm toán thực tế từ admin.db & token quota thực tế từ rag.db
+    # 4. Đếm nhật ký kiểm toán thực tế từ admin.db & token quota thực tế từ toàn hệ thống
     total_logs = db.query(AdminAuditLogDB).count()
     critical_logs = db.query(AdminAuditLogDB).filter_by(severity="critical").count()
     warning_logs = db.query(AdminAuditLogDB).filter_by(severity="warning").count()
 
     token_usage_pct = 0.0
     try:
-        r_conn = get_rag_connection()
-        if r_conn:
-            with r_conn:
-                row_u = r_conn.execute("SELECT COALESCE(SUM(used_tokens), 0), COALESCE(SUM(max_tokens), 0) FROM usage_quotas").fetchone()
-                if row_u and row_u[1] and row_u[1] > 0:
-                    token_usage_pct = round((row_u[0] / row_u[1]) * 100.0, 2)
+        token_overview = token_mgmt_router.get_system_token_overview(db)
+        token_usage_pct = float((token_overview.get("summary") or {}).get("systemUsagePercent") or 0.0)
     except Exception:
-        pass
+        try:
+            r_conn = get_rag_connection()
+            if r_conn:
+                with r_conn:
+                    row_u = r_conn.execute(
+                        "SELECT COALESCE(SUM(used_tokens), 0) AS total_used, COALESCE(SUM(max_tokens), 0) AS total_max FROM usage_quotas"
+                    ).fetchone()
+                    if row_u and float(row_u[1] or 0) > 0:
+                        token_usage_pct = round((float(row_u[0] or 0) / float(row_u[1])) * 100.0, 2)
+        except Exception:
+            pass
 
     return {
         "kpis": {

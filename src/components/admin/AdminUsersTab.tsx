@@ -448,8 +448,8 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
 
           {/* Diverse Real-Data User Analytics (Stacked Segment + Semi-Gauge + Lollipop) */}
           {(() => {
-            const totalU = usersList.length || 1;
-            const activePct = Math.round((userAnalytics.activeCnt / totalU) * 100);
+            const directoryTotal = userAnalytics.activeCnt + userAnalytics.lockedCnt;
+            const activePct = directoryTotal > 0 ? Math.round((userAnalytics.activeCnt / directoryTotal) * 100) : 0;
             const paidCnt =
               userAnalytics.tierCounts.PRO_MONTH +
               userAnalytics.tierCounts.PRO_YEAR +
@@ -472,7 +472,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                   subtitle="Tỷ lệ tài khoản đang hoạt động & trả phí"
                   percent={activePct}
                   displayValue={`${activePct}%`}
-                  displaySub={`${userAnalytics.activeCnt}/${usersList.length} hoạt động`}
+                  displaySub={`${userAnalytics.activeCnt}/${directoryTotal} hoạt động`}
                   color="#10b981"
                   footerStats={[
                     { label: 'Gói trả phí', value: `${paidCnt} TK`, tone: 'text-[#008689]' },

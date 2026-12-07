@@ -473,12 +473,12 @@ def get_system_token_overview(db: Session = Depends(get_db)):
             with ai_conn:
                 for r in ai_conn.execute(
                     """
-                    SELECT substr(created_at, 1, 10) AS d,
+                    SELECT substr(CAST(created_at AS TEXT), 1, 10) AS d,
                            COUNT(*) AS jobs_c,
                            COALESCE(SUM(total_generated), 0) AS q_gen
                     FROM generation_jobs
                     WHERE created_at IS NOT NULL
-                    GROUP BY substr(created_at, 1, 10)
+                    GROUP BY substr(CAST(created_at AS TEXT), 1, 10)
                     ORDER BY d ASC
                     """
                 ).fetchall():
@@ -494,10 +494,10 @@ def get_system_token_overview(db: Session = Depends(get_db)):
             with r_conn:
                 for r in r_conn.execute(
                     """
-                    SELECT substr(created_at, 1, 10) AS d, COUNT(*) AS ret_c
+                    SELECT substr(CAST(created_at AS TEXT), 1, 10) AS d, COUNT(*) AS ret_c
                     FROM retrieval_logs
                     WHERE created_at IS NOT NULL
-                    GROUP BY substr(created_at, 1, 10)
+                    GROUP BY substr(CAST(created_at AS TEXT), 1, 10)
                     ORDER BY d ASC
                     """
                 ).fetchall():

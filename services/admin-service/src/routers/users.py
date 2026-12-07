@@ -1100,7 +1100,12 @@ def get_user_full_details(user_id: str, db: Session = Depends(get_db)):
             is_expired = False
             if exp_str:
                 try:
-                    exp_dt = datetime.fromisoformat(exp_str)
+                    if isinstance(exp_str, datetime):
+                        exp_dt = exp_str
+                    else:
+                        exp_dt = datetime.fromisoformat(str(exp_str).replace("Z", "+00:00"))
+                    if getattr(exp_dt, "tzinfo", None) is not None:
+                        exp_dt = exp_dt.astimezone(timezone.utc).replace(tzinfo=None)
                     if now_dt >= exp_dt:
                         is_expired = True
                 except Exception:
@@ -1117,15 +1122,16 @@ def get_user_full_details(user_id: str, db: Session = Depends(get_db)):
                 "revoked": is_revoked
             })
 
-    # Các bí danh (aliases) có thể của user_id trong các service khác
+    # Các bí danh (aliases) hợp lệ của user_id trong các service khác (không gán nhầm lec-001 cho giảng viên khác)
     user_aliases = [
         actual_user_id,
         actual_email,
         actual_user_id.replace("usr-", ""),
         f"usr-{actual_user_id}",
-        "lec-001" if "lec" in actual_user_id else actual_user_id
     ]
-    user_aliases = list(set(user_aliases))
+    if actual_user_id in ("lec-001", "usr-lec-001"):
+        user_aliases.append("lec-001")
+    user_aliases = [a for a in set(user_aliases) if a]
     placeholders = ",".join(["?"] * len(user_aliases))
 
     # 2. Lấy danh sách tài liệu từ documents.db

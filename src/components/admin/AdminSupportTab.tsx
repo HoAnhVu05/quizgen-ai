@@ -292,11 +292,14 @@ export const AdminSupportTab: React.FC<AdminSupportTabProps> = ({
     categoryCounts[cat] = (categoryCounts[cat] || 0) + 1;
   }
   const activeOpenCount = statusCounts.OPEN + statusCounts.IN_PROGRESS;
-  const slaPct = Number(
-    adminSupportMetrics?.sla_compliance_rate_percent ??
-      adminSupportMetrics?.sla_compliance_rate ??
-      100
-  );
+  const hasMetrics = Boolean(adminSupportMetrics);
+  const slaPct = hasMetrics
+    ? Number(
+        adminSupportMetrics?.sla_compliance_rate_percent ??
+          adminSupportMetrics?.sla_compliance_rate ??
+          0
+      )
+    : 0;
   const csatVal =
     adminSupportMetrics?.average_csat_stars != null
       ? `${Number(adminSupportMetrics.average_csat_stars).toFixed(1)} / 5.0`
@@ -371,7 +374,7 @@ export const AdminSupportTab: React.FC<AdminSupportTabProps> = ({
           title="Hiệu Quả SLA & Hài Lòng CSAT"
           subtitle="Cam kết phản hồi < 30 phút (support.db)"
           percent={slaPct}
-          displayValue={`${slaPct}%`}
+          displayValue={hasMetrics ? `${slaPct}%` : '—'}
           displaySub={`CSAT: ${csatVal} (${adminSupportMetrics?.total_feedbacks ?? 0} đánh giá)`}
           color={slaPct >= 85 ? '#008689' : slaPct >= 65 ? '#f59e0b' : '#ef4444'}
           footerStats={[
