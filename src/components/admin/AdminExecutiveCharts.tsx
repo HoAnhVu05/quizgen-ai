@@ -609,17 +609,17 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
           </div>
 
           {heatMode === 'week' && (
-            <div className="flex-1 flex flex-col overflow-x-auto overflow-y-hidden p-1 -m-1">
-              <div className="min-w-[540px] flex-1 flex flex-col gap-1.5">
+            <div className="flex-1 flex flex-col justify-center overflow-x-auto overflow-y-hidden p-1 -m-1">
+              <div className="min-w-[520px] flex flex-col gap-1.5">
                 <div className="grid grid-cols-[42px_repeat(24,minmax(0,1fr))] gap-1.5 text-[10px] font-mono text-slate-400 text-center shrink-0">
                   <span />
                   {Array.from({ length: 24 }, (_, hIdx) => (
                     <span key={hIdx}>{hIdx % 3 === 0 ? `${hIdx}h` : ''}</span>
                   ))}
                 </div>
-                <div className="flex-1 grid grid-rows-7 gap-1.5 min-h-[210px]">
+                <div className="flex flex-col gap-1.5">
                   {(chartsData.heatmap.days || []).map((dayLabel, dIdx) => (
-                    <div key={dayLabel} className="grid grid-cols-[42px_repeat(24,minmax(0,1fr))] gap-1.5 items-stretch">
+                    <div key={dayLabel} className="grid grid-cols-[42px_repeat(24,minmax(0,1fr))] gap-1.5 items-center">
                       <span className="text-[11px] font-semibold text-slate-600 flex items-center">{dayLabel}</span>
                       {(heatMatrix[dIdx] || []).map((val, hIdx) => {
                         const cellKey = `w-${dIdx}-${hIdx}`;
@@ -642,7 +642,7 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
                               setHoveredHeatText(labelText);
                             }}
                             title={labelText}
-                            className={`h-full min-h-[24px] rounded-[5px] ${cellColor} transition-colors duration-100 cursor-pointer ${
+                            className={`aspect-square w-full max-w-[22px] mx-auto rounded-[4px] ${cellColor} transition-colors duration-100 cursor-pointer ${
                               isHovered ? 'ring-2 ring-inset ring-[#142B45]/45 brightness-95' : 'hover:brightness-95'
                             }`}
                           />
@@ -714,7 +714,7 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
                     <span key={dIdx}>{dIdx === 0 || (dIdx + 1) % 5 === 0 || dIdx === 30 ? dIdx + 1 : ''}</span>
                   ))}
                 </div>
-                <div className="flex-1 grid grid-rows-12 gap-1 min-h-[216px]">
+                <div className="flex flex-col gap-1 justify-center">
                   {(yearlyHeat?.months || []).map((m) => (
                     <div key={m.month} className="grid grid-cols-[54px_repeat(31,minmax(0,1fr))] gap-1 items-center">
                       <span className="text-[10px] font-semibold text-slate-600 flex items-center justify-between pr-1">
@@ -723,7 +723,7 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
                       </span>
                       {Array.from({ length: 31 }, (_, dIdx) => {
                         if (dIdx >= m.daysInMonth) {
-                          return <div key={dIdx} className="h-4 rounded-[3px] bg-transparent" />;
+                          return <div key={dIdx} className="aspect-square w-full max-w-[15px] mx-auto rounded-[3px] bg-transparent" />;
                         }
                         const val = m.days[dIdx] || 0;
                         const cellKey = `y-${m.month}-${dIdx + 1}`;
@@ -746,7 +746,7 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
                               setHoveredHeatText(labelText);
                             }}
                             title={labelText}
-                            className={`h-4 rounded-[3px] ${cellColor} cursor-pointer transition-colors ${
+                            className={`aspect-square w-full max-w-[15px] mx-auto rounded-[3px] ${cellColor} cursor-pointer transition-colors ${
                               isHovered ? 'ring-2 ring-inset ring-[#142B45]/50' : 'hover:brightness-95'
                             }`}
                           />

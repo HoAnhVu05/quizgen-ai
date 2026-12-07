@@ -185,13 +185,17 @@ def get_dashboard_charts(
         for m in range(1, 13)
     ]
     available_years = {now.year, target_year}
+    current_week_start = (now - timedelta(days=now.weekday())).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
+    current_week_end = current_week_start + timedelta(days=7)
 
     def _record_heat(dt: Optional[datetime]):
         dt_vn = _to_vn_naive(dt)
         if not dt_vn:
             return
         available_years.add(dt_vn.year)
-        if dt_vn >= cutoff:
+        if current_week_start <= dt_vn < current_week_end:
             heatmap[dt_vn.weekday()][dt_vn.hour] += 1
         if dt_vn.year == target_year:
             yearly_months_days[dt_vn.month - 1][dt_vn.day - 1] += 1
