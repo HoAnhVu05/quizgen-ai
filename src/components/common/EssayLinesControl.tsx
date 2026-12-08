@@ -38,7 +38,7 @@ export const EssayLinesControl: React.FC<EssayLinesControlProps> = ({
 
   const commitCount = (raw: string) => {
     const parsed = Number.parseInt(raw, 10);
-    const clamped = Number.isFinite(parsed) ? Math.max(minLines, Math.min(20, parsed)) : lines;
+    const clamped = Number.isFinite(parsed) ? Math.max(minLines, Math.min(500, parsed)) : lines;
     setDraftCount(String(clamped));
     if (clamped !== lines) onChange({ answerLines: clamped });
   };
@@ -60,19 +60,19 @@ export const EssayLinesControl: React.FC<EssayLinesControlProps> = ({
           data-testid={`${testIdPrefix}-count-${questionId}-input`}
           type="number"
           min={minLines}
-          max={20}
+          max={500}
           value={draftCount}
           onChange={(e) => {
             const raw = e.target.value;
             setDraftCount(raw);
             const parsed = Number.parseInt(raw, 10);
             if (raw.trim() !== '' && Number.isFinite(parsed)) {
-              onChange({ answerLines: Math.max(minLines, Math.min(20, parsed)) });
+              onChange({ answerLines: Math.max(minLines, Math.min(500, parsed)) });
             }
           }}
           onBlur={() => commitCount(draftCount)}
-          title="Nhập trực tiếp số dòng kẻ chấm (0–20 dòng)"
-          className="w-11 py-0.5 text-center font-mono font-bold text-slate-800 bg-white border-x border-slate-200 focus:outline-none focus:bg-teal-50/40"
+          title="Nhập trực tiếp số dòng kẻ chấm (0–500 dòng, ~30 dòng = 1 trang giấy)"
+          className="w-12 py-0.5 text-center font-mono font-bold text-slate-800 bg-white border-x border-slate-200 focus:outline-none focus:bg-teal-50/40"
         />
         <span className="px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 bg-white border-r border-slate-200">
           dòng
@@ -80,13 +80,22 @@ export const EssayLinesControl: React.FC<EssayLinesControlProps> = ({
         <button
           data-testid={`${testIdPrefix}-inc-${questionId}-btn`}
           type="button"
-          onClick={() => onChange({ answerLines: Math.min(20, lines + 1) })}
+          onClick={() => onChange({ answerLines: Math.min(500, lines + 1) })}
           className="px-2 py-0.5 hover:bg-slate-200 font-bold text-slate-700 cursor-pointer"
           title="Thêm 1 dòng chấm"
         >
           +
         </button>
       </div>
+      <button
+        data-testid={`${testIdPrefix}-add-page-${questionId}-btn`}
+        type="button"
+        onClick={() => onChange({ answerLines: Math.min(500, lines + 30) })}
+        className="px-2 py-0.5 rounded-lg border border-teal-200 bg-teal-50/80 hover:bg-teal-100 text-[#008689] font-semibold cursor-pointer"
+        title="Cộng nhanh 30 dòng chấm (~1 trang giấy thi A4 cho môn Văn / Tự luận dài)"
+      >
+        +1 trang
+      </button>
       <button
         data-testid={`${testIdPrefix}-width-${questionId}-btn`}
         type="button"

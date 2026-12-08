@@ -4,6 +4,7 @@ import {
   ArrowUp,
   Check,
   FileText,
+  GripVertical,
   Layers,
   Plus,
   Shuffle,
@@ -80,6 +81,10 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
   const [expandedSecKey, setExpandedSecKey] = useState<string | null>(initialFocusSectionKey || null);
   const [newSectionName, setNewSectionName] = useState('');
   const [newSectionType, setNewSectionType] = useState<QuestionType>('ESSAY');
+  const [dragSecIdx, setDragSecIdx] = useState<number | null>(null);
+  const [dragOverSecIdx, setDragOverSecIdx] = useState<number | null>(null);
+  const [dragQuestionId, setDragQuestionId] = useState<string | null>(null);
+  const [dragOverQuestionId, setDragOverQuestionId] = useState<string | null>(null);
 
   React.useEffect(() => {
     if (isOpen && initialFocusSectionKey) {
@@ -127,12 +132,13 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
     setExpandedSecKey(clean);
   };
 
-  const handleMoveSection = (secIndex: number, dir: -1 | 1) => {
-    const targetIdx = secIndex + dir;
-    if (targetIdx < 0 || targetIdx >= sections.length) return;
+  const reorderSectionTo = (fromIdx: number, toIdx: number) => {
+    if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0 || fromIdx >= sections.length || toIdx >= sections.length) {
+      return;
+    }
     const reordered = [...sections];
-    const [moved] = reordered.splice(secIndex, 1);
-    reordered.splice(targetIdx, 0, moved);
+    const [moved] = reordered.splice(fromIdx, 1);
+    reordered.splice(toIdx, 0, moved);
     const nextQuestions: Question[] = [];
     reordered.forEach((sec, idx) => {
       sec.questions.forEach((q) => {
@@ -147,6 +153,10 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
       onPaperConfigChange({ ...paperConfig, customSectionOrder: true });
     }
     onApplyQuestions(nextQuestions, `Đã di chuyển "${moved.title}" (tự động bật thứ tự phần tùy chỉnh).`);
+  };
+
+  const handleMoveSection = (secIndex: number, dir: -1 | 1) => {
+    reorderSectionTo(secIndex, secIndex + dir);
   };
 
   const handleBatchConvertSection = (sec: SectionGroup) => {
@@ -188,7 +198,7 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
   const handleBatchLinesSection = (sec: SectionGroup) => {
     const raw = batchLinesMap[sec.key];
     const lines = Number.parseInt(raw, 10);
-    if (!Number.isFinite(lines) || lines < 0 || lines > 20) return;
+    if (!Number.isFinite(lines) || lines < 0 || lines > 500) return;
     const updated = questions.map((q) =>
       getSectionGroupKey(q) === sec.key ? { ...q, answerLines: lines } : q
     );
@@ -206,6 +216,27 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
       onPaperConfigChange({ ...paperConfig, customSectionOrder: true });
     }
     onApplyQuestions(next, 'Đã cập nhật thứ tự câu hỏi.');
+  };
+
+  const handleDropQuestion = (fromId: string, toId: string) => {
+    if (!fromId || !toId || fromId === toId) return;
+    const fromIdx = questions.findIndex((q) => q.id === fromId);
+    const toIdx = questions.findIndex((q) => q.id === toId);
+    if (fromIdx < 0 || toIdx < 0) return;
+    const next = [...questions];
+    const [moved] = next.splice(fromIdx, 1);
+    const targetQ = questions[toIdx];
+    const updatedMoved: Question = {
+      ...moved,
+      sectionTitle: targetQ.sectionTitle,
+      sectionOrder: targetQ.sectionOrder,
+    };
+    const insertIdx = next.findIndex((q) => q.id === toId);
+    next.splice(fromIdx < toIdx ? insertIdx + 1 : insertIdx, 0, updatedMoved);
+    if (!paperConfig.customSectionOrder) {
+      onPaperConfigChange({ ...paperConfig, customSectionOrder: true });
+    }
+    onApplyQuestions(next, 'Đã kéo thả sắp xếp lại vị trí câu hỏi.');
   };
 
   const handleAddQuestionToSection = (sec: SectionGroup) => {
@@ -340,12 +371,51 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
                   return (
                     <div
                       key={sec.key}
-                      className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 space-y-3"
+                      draggable={editingSecTitleKey !== sec.key && !dragQuestionId}
+                      onDragStart={(e) => {
+                        if (dragQuestionId) return;
+                        setDragSecIdx(sIdx);
+                        e.dataTransfer.effectAllowed = 'move';
+                        e.dataTransfer.setData('text/plain', `sec:${sIdx}`);
+                      }}
+                      onDragOver={(e) => {
+                        if (dragSecIdx === null || dragSecIdx === sIdx) return;
+                        e.preventDefault();
+                        setDragOverSecIdx(sIdx);
+                      }}
+                      onDragLeave={() => {
+                        if (dragOverSecIdx === sIdx) setDragOverSecIdx(null);
+                      }}
+                      onDrop={(e) => {
+                        if (dragSecIdx === null) return;
+                        e.preventDefault();
+                        const from = dragSecIdx;
+                        setDragSecIdx(null);
+                        setDragOverSecIdx(null);
+                        if (from !== sIdx) reorderSectionTo(from, sIdx);
+                      }}
+                      onDragEnd={() => {
+                        setDragSecIdx(null);
+                        setDragOverSecIdx(null);
+                      }}
+                      className={`rounded-xl border p-3.5 space-y-3 transition-all ${
+                        dragOverSecIdx === sIdx
+                          ? 'border-[#008689] ring-2 ring-teal-200 bg-teal-50/50'
+                          : dragSecIdx === sIdx
+                          ? 'opacity-60 border-teal-400 bg-slate-50/60'
+                          : 'border-slate-200 bg-slate-50/60'
+                      }`}
                     >
-                      {/* Section Top Row: Title + Move Up/Down + Delete */}
+                      {/* Section Top Row: Grip + Title + Move Up/Down + Delete */}
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2 flex-1 min-w-[200px]">
-                          <span className="px-2 py-0.5 rounded bg-slate-800 text-white text-[10px] font-bold">
+                          <span
+                            className="p-1 text-slate-400 hover:text-[#008689] cursor-grab active:cursor-grabbing shrink-0"
+                            title="Kéo thả để đổi vị trí Phần"
+                          >
+                            <GripVertical className="w-4 h-4" />
+                          </span>
+                          <span className="px-2 py-0.5 rounded bg-slate-800 text-white text-[10px] font-bold shrink-0">
                             Phần {sIdx + 1}
                           </span>
                           {editingSecTitleKey === sec.key ? (
@@ -504,11 +574,11 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
                             data-testid={`qbank-struct-sec-lines-${sIdx}-input`}
                             type="number"
                             min={0}
-                            max={20}
+                            max={500}
                             placeholder="3"
                             value={batchLinesMap[sec.key] ?? ''}
                             onChange={(e) => setBatchLinesMap((prev) => ({ ...prev, [sec.key]: e.target.value }))}
-                            className="w-14 px-2 py-1 rounded-lg border border-slate-300 bg-white font-semibold text-center"
+                            className="w-16 px-2 py-1 rounded-lg border border-slate-300 bg-white font-semibold text-center"
                           />
                           <button
                             data-testid={`qbank-struct-sec-apply-lines-${sIdx}-btn`}
@@ -536,8 +606,44 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
                           {sec.questions.map((q, qIdx) => (
                             <div
                               key={q.id}
-                              className="flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs"
+                              draggable
+                              onDragStart={(e) => {
+                                e.stopPropagation();
+                                setDragQuestionId(q.id);
+                                e.dataTransfer.effectAllowed = 'move';
+                                e.dataTransfer.setData('text/plain', `q:${q.id}`);
+                              }}
+                              onDragOver={(e) => {
+                                if (!dragQuestionId || dragQuestionId === q.id) return;
+                                e.preventDefault();
+                                e.stopPropagation();
+                                setDragOverQuestionId(q.id);
+                              }}
+                              onDragLeave={() => {
+                                if (dragOverQuestionId === q.id) setDragOverQuestionId(null);
+                              }}
+                              onDrop={(e) => {
+                                if (!dragQuestionId) return;
+                                e.preventDefault();
+                                e.stopPropagation();
+                                const fromQ = dragQuestionId;
+                                setDragQuestionId(null);
+                                setDragOverQuestionId(null);
+                                if (fromQ !== q.id) handleDropQuestion(fromQ, q.id);
+                              }}
+                              onDragEnd={() => {
+                                setDragQuestionId(null);
+                                setDragOverQuestionId(null);
+                              }}
+                              className={`flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 rounded-lg border text-xs transition-all cursor-grab active:cursor-grabbing ${
+                                dragOverQuestionId === q.id
+                                  ? 'border-[#008689] ring-1 ring-teal-300 bg-teal-50/40'
+                                  : dragQuestionId === q.id
+                                  ? 'opacity-50 border-teal-400'
+                                  : 'border-slate-200'
+                              }`}
                             >
+                              <GripVertical className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                               <span className="truncate flex-1 font-medium text-slate-800">
                                 <strong className="text-slate-500 mr-1">#{qIdx + 1}</strong>
                                 {q.question}

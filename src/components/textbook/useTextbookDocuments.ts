@@ -64,6 +64,7 @@ interface UseTextbookDocumentsProps {
   subscriptionInfo?: UserSubscriptionInfo | null;
   currentUser?: UserProfile | null;
   onOpenPricingModal?: () => void;
+  onSwitchTab?: (tab: 'my' | 'library' | 'qgroup') => void;
 }
 
 export function useTextbookDocuments({
@@ -72,6 +73,7 @@ export function useTextbookDocuments({
   subscriptionInfo,
   currentUser,
   onOpenPricingModal,
+  onSwitchTab,
 }: UseTextbookDocumentsProps) {
   const [textbooks, setTextbooks] = useState<TextbookFile[]>([]);
   const [libraryTextbooks, setLibraryTextbooks] = useState<TextbookFile[]>([]);
@@ -80,6 +82,7 @@ export function useTextbookDocuments({
   const [inspectingBook, setInspectingBook] = useState<TextbookFile | null>(null);
   const [inspectingChunks, setInspectingChunks] = useState<string[]>([]);
   const [isFetchingChunks, setIsFetchingChunks] = useState(false);
+  const [isReprocessingFont, setIsReprocessingFont] = useState(false);
   const [previewDocumentFile, setPreviewDocumentFile] = useState<{
     url: string;
     name: string;
@@ -138,29 +141,72 @@ export function useTextbookDocuments({
 
   const fetchDocuments = useCallback(async (silent = false) => {
     if (!silent) setIsLoadingDocuments(true);
+    let loadedMy: TextbookFile[] = [];
+    let loadedShared: TextbookFile[] = [];
     try {
       const resMy = await apiClient.fetch(
         `${API_BASE}/documents/documents?scope=my${currentUser?.id ? `&user_id=${currentUser.id}` : ''}${currentUser?.email ? `&email=${encodeURIComponent(currentUser.email)}` : ''}`
       );
       if (resMy.ok) {
         const payloadMy = await resMy.json();
-        const listMy = Array.isArray(payloadMy) ? payloadMy.map(normalizeTextbook) : [];
-        setTextbooks(listMy);
-        try { localStorage.setItem(userStorageKey, JSON.stringify(listMy.slice(0, 20))); } catch {}
+        loadedMy = Array.isArray(payloadMy) ? payloadMy.map(normalizeTextbook) : [];
+        setTextbooks(loadedMy);
+        try { localStorage.setItem(userStorageKey, JSON.stringify(loadedMy.slice(0, 20))); } catch {}
       }
 
       const resShared = await apiClient.fetch(`${API_BASE}/documents/documents?scope=shared`);
       if (resShared.ok) {
         const payloadShared = await resShared.json();
-        const listShared = Array.isArray(payloadShared) ? payloadShared.map(normalizeTextbook) : [];
-        setLibraryTextbooks(listShared);
+        loadedShared = Array.isArray(payloadShared) ? payloadShared.map(normalizeTextbook) : [];
+        setLibraryTextbooks(loadedShared);
+      }
+
+      // Xử lý deep-link ?openDoc=<id> từ Email chia sẻ giáo trình
+      if (!silent) {
+        const pendingDocId = sessionStorage.getItem('quizgen_pending_open_doc_id');
+        if (pendingDocId) {
+          sessionStorage.removeItem('quizgen_pending_open_doc_id');
+          let targetBook = loadedMy.find((b) => b.id === pendingDocId);
+          if (targetBook) {
+            onSwitchTab?.('my');
+          } else {
+            targetBook = loadedShared.find((b) => b.id === pendingDocId);
+            if (targetBook) {
+              onSwitchTab?.('library');
+            } else {
+              try {
+                const detailRes = await apiClient.fetch(`${API_BASE}/documents/documents/${encodeURIComponent(pendingDocId)}`);
+                if (detailRes.ok) {
+                  const detailJson = await detailRes.json();
+                  targetBook = normalizeTextbook(detailJson);
+                  onSwitchTab?.(targetBook.isShared ? 'library' : 'my');
+                }
+              } catch {}
+            }
+          }
+          if (targetBook) {
+            const docName = normalizeVietnameseLegacyFont(targetBook.name || 'Tai_lieu_giao_trinh.pdf');
+            const lower = docName.toLowerCase();
+            const isWord = lower.endsWith('.docx') || lower.endsWith('.doc');
+            const isPdf = lower.endsWith('.pdf');
+            setPreviewDocumentFile({
+              url: `${API_BASE}/documents/documents/${targetBook.id}/download?inline=true`,
+              name: docName,
+              size: targetBook.size || (targetBook.totalPages ? `${targetBook.totalPages} trang` : undefined),
+              type: isPdf ? 'pdf' : isWord ? 'docx' : 'file',
+            });
+            onShowToast('info', 'Đã mở giáo trình được chia sẻ', `Đang hiển thị tài liệu "${docName}".`);
+          } else {
+            onShowToast('warning', 'Không tìm thấy giáo trình', 'Giáo trình từ liên kết email không còn tồn tại hoặc đã bị xóa.');
+          }
+        }
       }
     } catch (err) {
       console.warn('[DOCUMENTS] Lỗi khi tải danh sách giáo trình từ máy chủ:', err);
     } finally {
       if (!silent) setIsLoadingDocuments(false);
     }
-  }, [currentUser?.id, currentUser?.email, userStorageKey]);
+  }, [currentUser?.id, currentUser?.email, userStorageKey, onSwitchTab, onShowToast]);
 
   useEffect(() => {
     void fetchDocuments(false);
@@ -409,6 +455,28 @@ export function useTextbookDocuments({
     }
   };
 
+  const handleReprocessFont = async (book: TextbookFile) => {
+    if (!book?.id || isReprocessingFont) return;
+    setIsReprocessingFont(true);
+    try {
+      const res = await apiClient.fetch(`${API_BASE}/documents/documents/${book.id}/reprocess`, {
+        method: 'POST',
+      });
+      if (!res.ok) throw new Error(await parseErrorMessage(res));
+      const stats = await res.json();
+      await Promise.all([handleInspectChunks(book), fetchDocuments(true)]);
+      onShowToast(
+        'success',
+        'Đã phục hồi & quét lại giáo trình',
+        `Xử lý lại ${stats?.chunksCount || 0} đoạn trích (${stats?.mode === 'full_file_reparse_and_ocr' ? 'OCR & bóc tách file gốc' : 'chuẩn hóa dữ liệu chữ'}) và cập nhật RAG.`
+      );
+    } catch (err: any) {
+      onShowToast('error', 'Không thể phục hồi font giáo trình', err?.message || 'Vui lòng thử lại.');
+    } finally {
+      setIsReprocessingFont(false);
+    }
+  };
+
   const handleViewOriginalDocument = (book: TextbookFile) => {
     if (!book?.id) return;
     const docName = normalizeVietnameseLegacyFont(book.name || 'Tai_lieu_giao_trinh.pdf');
@@ -424,10 +492,19 @@ export function useTextbookDocuments({
     });
   };
 
-  const handleSendDirectEmailShare = async (e: React.FormEvent, opts?: { attachFile?: boolean }) => {
+  const handleSendDirectEmailShare = async (
+    e: React.FormEvent,
+    opts?: { attachFile?: boolean; recipientEmails?: string[] }
+  ) => {
     e.preventDefault();
-    const targetEmail = targetColleagueEmail.trim();
-    if (!targetEmail || !selectedBookForEmail) return;
+    const parsedEmails = (opts?.recipientEmails && opts.recipientEmails.length > 0
+      ? opts.recipientEmails
+      : targetColleagueEmail.split(/[,;\s]+/)
+    )
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const uniqueEmails = Array.from(new Set(parsedEmails.map((s) => s.toLowerCase())));
+    if (uniqueEmails.length === 0 || !selectedBookForEmail) return;
     try {
       const res = await apiClient.fetch(
         `${API_BASE}/documents/documents/${selectedBookForEmail.id}/share-email`,
@@ -435,7 +512,8 @@ export function useTextbookDocuments({
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            recipient_email: targetEmail,
+            recipient_email: uniqueEmails[0],
+            recipient_emails: uniqueEmails,
             message: shareEmailMessage.trim(),
             attach_file: Boolean(opts?.attachFile),
           }),
@@ -443,11 +521,13 @@ export function useTextbookDocuments({
       );
       if (!res.ok) throw new Error(await parseErrorMessage(res));
       const payload = await res.json();
-      onShowToast(
-        'success',
-        'Đã gửi email thành công',
-        `Đã gửi "${selectedBookForEmail.name}" đến ${targetEmail}. ${payload?.note || ''}`.trim()
-      );
+      const sentList: string[] = Array.isArray(payload?.sent) ? payload.sent : uniqueEmails;
+      const failedList: any[] = Array.isArray(payload?.failed) ? payload.failed : [];
+      const summaryMsg =
+        sentList.length === 1
+          ? `Đã gửi "${selectedBookForEmail.name}" đến ${sentList[0]}. ${payload?.note || ''}`.trim()
+          : `Đã gửi "${selectedBookForEmail.name}" tới ${sentList.length}/${uniqueEmails.length} email.${failedList.length > 0 ? ` (${failedList.length} email lỗi)` : ''}`;
+      onShowToast('success', 'Đã gửi email thành công', summaryMsg);
       setIsShareEmailModalOpen(false);
       setTargetColleagueEmail('');
       setShareEmailMessage('');
@@ -460,12 +540,12 @@ export function useTextbookDocuments({
   return {
     textbooks, setTextbooks, libraryTextbooks, searchQuery, setSearchQuery,
     librarySearchQuery, setLibrarySearchQuery, inspectingBook, setInspectingBook,
-    inspectingChunks, isFetchingChunks, previewDocumentFile, setPreviewDocumentFile,
+    inspectingChunks, isFetchingChunks, isReprocessingFont, previewDocumentFile, setPreviewDocumentFile,
     isLoadingDocuments, isUploading, uploadProgressState,
     isShareEmailModalOpen, setIsShareEmailModalOpen, selectedBookForEmail, setSelectedBookForEmail,
     targetColleagueEmail, setTargetColleagueEmail, shareEmailMessage, setShareEmailMessage,
     duplicateModalData, setDuplicateModalData, fileInputRef, isEnterprise, isPro,
     maxUploadMb, activeDocsCount, fetchDocuments, handleUploadFiles, handleToggleShare,
-    handleUseBook, handleDelete, handleInspectChunks, handleViewOriginalDocument, handleSendDirectEmailShare
+    handleUseBook, handleDelete, handleInspectChunks, handleReprocessFont, handleViewOriginalDocument, handleSendDirectEmailShare
   };
 }

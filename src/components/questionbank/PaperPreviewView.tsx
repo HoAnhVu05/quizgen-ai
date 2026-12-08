@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Printer,
   FileQuestion,
@@ -11,6 +11,11 @@ import {
   Plus,
   Trash2,
   Sliders,
+  BookOpenCheck,
+  ChevronLeft,
+  ChevronRight,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import MathRenderer from '../MathRenderer';
 import { LatexFormulaToolbar } from '../LatexFormulaToolbar';
@@ -41,6 +46,7 @@ import { resolveImageUrl } from '../../services/apiClient';
 import { InteractiveExamImage } from '../common/InteractiveExamImage';
 import { QuestionMediaEditor } from '../common/QuestionMediaEditor';
 import { EssayLinesControl } from '../common/EssayLinesControl';
+import { paginateExamQuestionsToA4Pages } from '../../utils/examPaginationUtils';
 
 const BLOOM_LEVEL_OPTIONS: BloomLevel[] = ['Nhận biết', 'Thông hiểu', 'Vận dụng', 'Phân tích'];
 
@@ -58,6 +64,7 @@ interface PaperPreviewViewProps {
   onImageClick: (url: string, caption?: string) => void;
   onViewAnswerKey: () => void;
   onQuickEditQuestion?: (questionId: string, updatedData: any) => void;
+  onDeleteQuestion?: (questionId: string) => void;
   onRenameSectionTitle?: (oldSectionTitle: string, newSectionTitle: string) => void;
   printConfig?: {
     codes: string[];
@@ -94,6 +101,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
   onImageClick,
   onViewAnswerKey,
   onQuickEditQuestion,
+  onDeleteQuestion,
   onRenameSectionTitle,
   printConfig = null,
   examStandard = 'UNIVERSITY_ABCD',
@@ -144,6 +152,10 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
   const [editingSectionKey, setEditingSectionKey] = useState<string | null>(null);
   const [draftSectionTitle, setDraftSectionTitle] = useState<string>('');
   const [activeFocusField, setActiveFocusField] = useState<string>('stem');
+  const [isPaginatedView, setIsPaginatedView] = useState<boolean>(false);
+  const [currentPaperPage, setCurrentPaperPage] = useState<number>(1);
+  const [isCleanPaperMode, setIsCleanPaperMode] = useState<boolean>(true);
+  const [pendingDeleteQId, setPendingDeleteQId] = useState<string | null>(null);
 
   const handleInsertFormula = (latexSnippet: string) => {
     if (activeFocusField === 'explanation') {
@@ -353,7 +365,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
       isShort ||
       (editQuestionType === 'MULTIPLE_RESPONSE' && qMode === 'WRITTEN')
     ) {
-      payload.answerLines = Math.max(0, Math.min(20, editAnswerLines));
+      payload.answerLines = Math.max(0, Math.min(500, editAnswerLines));
       payload.answerLineSpacing = editAnswerLineSpacing;
       payload.answerLineWidthPct = Math.max(30, Math.min(100, editAnswerLineWidthPct));
     }
@@ -402,6 +414,88 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
     isEn && examTitle.trim().toUpperCase() === 'ĐỀ KIỂM TRA GIỮA KỲ / KẾT THÚC HỌC PHẦN'
       ? 'MIDTERM / FINAL EXAMINATION PAPER'
       : examTitle;
+
+  const a4Pages = useMemo(
+    () =>
+      paginateExamQuestionsToA4Pages(scopedVariantQuestions, {
+        examStandard,
+        hasMixedParts: partitionedPreview.hasMixedParts,
+        exportPartScope,
+        preserveOrder,
+        examLang: effectiveLang,
+      }),
+    [scopedVariantQuestions, examStandard, partitionedPreview.hasMixedParts, exportPartScope, preserveOrder, effectiveLang]
+  );
+
+  useEffect(() => {
+    setCurrentPaperPage(1);
+  }, [activeExamCode, exportPartScope]);
+
+  useEffect(() => {
+    if (a4Pages.length > 0 && currentPaperPage > a4Pages.length) {
+      setCurrentPaperPage(a4Pages.length);
+    }
+  }, [a4Pages.length, currentPaperPage]);
+
+  const safePaperPage = Math.max(1, Math.min(currentPaperPage, Math.max(1, a4Pages.length)));
+  const activePageSlice = isPaginatedView && a4Pages.length > 0 ? a4Pages[safePaperPage - 1] : null;
+  const visibleQuestions = activePageSlice ? activePageSlice.questions : scopedVariantQuestions;
+  const visibleStartIndex = activePageSlice ? activePageSlice.startIndex : 0;
+
+  const renderSmartEssayLines = (
+    linesCount: number,
+    spacing: 'compact' | 'normal' | 'wide',
+    widthPct: number,
+    isShortType = false
+  ) => {
+    const rowH = spacing === 'compact' ? 'h-3.5' : spacing === 'wide' ? 'h-7' : 'h-5';
+    if (linesCount <= 0) return null;
+    if (isShortType && linesCount <= 1) {
+      return (
+        <div className="text-xs text-slate-700 flex items-end gap-1.5">
+          <span className="shrink-0">{isEn ? 'Answer:' : 'Đáp án / Trả lời:'}</span>
+          <span
+            style={{ width: `${Math.min(widthPct, 82)}%` }}
+            className="inline-block border-b border-dotted border-slate-500 h-4"
+          />
+        </div>
+      );
+    }
+    const screenPreviewLimit = linesCount > 10 ? 8 : linesCount;
+    const estPages = Math.max(1, Math.round((linesCount / 30) * 10) / 10);
+    return (
+      <div className="space-y-1.5 pt-0.5">
+        {isShortType && (
+          <div className="text-xs text-slate-600 font-medium">{isEn ? 'Answer:' : 'Đáp án / Trả lời:'}</div>
+        )}
+        {Array.from({ length: screenPreviewLimit }).map((_, lIdx) => (
+          <div
+            key={lIdx}
+            style={{ width: `${widthPct}%` }}
+            className={`border-b border-dotted border-slate-400 ${rowH}`}
+          />
+        ))}
+        {linesCount > 10 && (
+          <>
+            <div className="no-print inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-teal-50/90 border border-teal-200 text-[11px] font-semibold text-[#008689]">
+              <span>
+                Đang cấu hình <strong>{linesCount}</strong> dòng chấm (~{estPages} trang giấy A4) — khi In hoặc Xuất Word/PDF sẽ xuất đủ {linesCount} dòng
+              </span>
+            </div>
+            <div className="hidden print:block space-y-1.5">
+              {Array.from({ length: linesCount - screenPreviewLimit }).map((_, extraIdx) => (
+                <div
+                  key={`extra-${extraIdx}`}
+                  style={{ width: `${widthPct}%` }}
+                  className={`border-b border-dotted border-slate-400 ${rowH}`}
+                />
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div data-testid="qbank-paper-preview-view" className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
@@ -561,13 +655,98 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                   <span>Thêm câu</span>
                 </button>
               )}
+
+              {a4Pages.length > 0 && (
+                <button
+                  data-testid="qbank-preview-pagination-toggle-btn"
+                  type="button"
+                  onClick={() => {
+                    setIsPaginatedView((prev) => !prev);
+                    setCurrentPaperPage(1);
+                  }}
+                  className={`px-2.5 py-1 rounded-lg border font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                    isPaginatedView
+                      ? 'bg-[#008689] border-[#008689] text-white'
+                      : 'bg-white border-slate-200 hover:border-[#008689] text-slate-700'
+                  }`}
+                  title="Chuyển giữa cuộn cả đề dài và lật từng trang A4 gọn mắt"
+                >
+                  <BookOpenCheck className="w-3 h-3" />
+                  <span>
+                    {isPaginatedView
+                      ? `Từng trang A4 (${a4Pages.length})`
+                      : `Phân trang A4 (${a4Pages.length})`}
+                  </span>
+                </button>
+              )}
+
+              <button
+                data-testid="qbank-preview-clean-mode-btn"
+                type="button"
+                onClick={() => setIsCleanPaperMode((prev) => !prev)}
+                className={`px-2.5 py-1 rounded-lg border font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                  isCleanPaperMode
+                    ? 'bg-slate-50 border-slate-200 text-slate-600 hover:border-[#008689]'
+                    : 'bg-amber-50 border-amber-300 text-amber-800'
+                }`}
+                title="Ẩn bớt thanh chỉnh dòng chấm lúc chưa rê chuột để nhìn sát tờ giấy thi thật"
+              >
+                {isCleanPaperMode ? <Eye className="w-3 h-3 text-[#008689]" /> : <EyeOff className="w-3 h-3" />}
+                <span>{isCleanPaperMode ? 'Xem sạch A4' : 'Hiện công cụ sửa'}</span>
+              </button>
             </div>
           </div>
+
+          {isPaginatedView && a4Pages.length > 1 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
+              <div className="flex items-center gap-1.5">
+                <button
+                  data-testid="qbank-preview-page-prev-btn"
+                  type="button"
+                  disabled={safePaperPage <= 1}
+                  onClick={() => setCurrentPaperPage((p) => Math.max(1, p - 1))}
+                  className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-bold text-slate-700 disabled:opacity-40 cursor-pointer inline-flex items-center gap-1"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <span>Trang trước</span>
+                </button>
+                <span className="font-bold text-slate-700 px-2">
+                  Trang <strong className="text-[#008689]">{safePaperPage}</strong> / {a4Pages.length}
+                </span>
+                <button
+                  data-testid="qbank-preview-page-next-btn"
+                  type="button"
+                  disabled={safePaperPage >= a4Pages.length}
+                  onClick={() => setCurrentPaperPage((p) => Math.min(a4Pages.length, p + 1))}
+                  className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-bold text-slate-700 disabled:opacity-40 cursor-pointer inline-flex items-center gap-1"
+                >
+                  <span>Trang sau</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] text-slate-500">Nhảy tới trang:</span>
+                <select
+                  data-testid="qbank-preview-page-select"
+                  value={safePaperPage}
+                  onChange={(e) => setCurrentPaperPage(Number(e.target.value) || 1)}
+                  className="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-bold text-slate-800 max-w-[220px]"
+                >
+                  {a4Pages.map((pg) => (
+                    <option key={pg.pageNumber} value={pg.pageNumber}>
+                      Trang {pg.pageNumber}: Câu {pg.startIndex + 1}–{pg.startIndex + pg.questions.length} ({pg.firstSectionLabel})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Printable Exam Paper Container: Chỉ in toàn bộ nội dung trong tờ đề này */}
         <div id="printable-exam-paper" className="space-y-6">
-          {/* Official University Header on A4 Paper */}
+          {/* Official University Header on A4 Paper (Trang 1 đầy đủ, Trang 2+ hiển thị thanh mã đề gọn khi bật Phân trang) */}
+          {!isPaginatedView || safePaperPage === 1 ? (
           <div className="border-2 border-slate-800 p-4 rounded-lg exam-header-box">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-center border-b border-slate-300 pb-3">
               <div className="space-y-0.5">
@@ -613,6 +792,14 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
               </div>
             </div>
           </div>
+          ) : (
+            <div className="flex items-center justify-between px-3.5 py-2 rounded-lg border border-slate-300 bg-slate-50/70 text-[11px] font-bold text-slate-600">
+              <span className="truncate">{displayPaperTitle} • {subjectName || 'Học phần'}</span>
+              <span className="shrink-0 text-slate-900">
+                {(customPaperConfig?.codeLabel?.trim() || (isEn ? 'TEST CODE:' : 'MÃ ĐỀ:'))} {activeExamCode} — Trang {safePaperPage}/{a4Pages.length}
+              </span>
+            </div>
+          )}
 
           {/* Shuffled Questions List on A4 Paper or Empty State */}
           {scopedVariantQuestions.length === 0 ? (
@@ -632,7 +819,8 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
           ) : (
             <>
               <div className="space-y-5 pt-2">
-                {scopedVariantQuestions.map((q, index) => {
+                {visibleQuestions.map((q, localIdx) => {
+                  const index = visibleStartIndex + localIdx;
                   const qMode = resolveQuestionAnswerMode(q, examStandard);
                   const isWrittenQ = qMode === 'WRITTEN';
                   const prevQ = index > 0 ? scopedVariantQuestions[index - 1] : null;
@@ -1100,14 +1288,14 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                 {editAnswerMode !== 'OMR_2025' && (
                                   <div className="grid grid-cols-3 gap-2 pt-1.5 text-[11px]">
                                     <label className="space-y-0.5">
-                                      <span className="font-semibold text-slate-600 block">Số dòng chấm (0-20):</span>
+                                      <span className="font-semibold text-slate-600 block">Số dòng chấm (0–500):</span>
                                       <input
                                         data-testid={`qbank-preview-edit-lines-count-${q.id}-input`}
                                         type="number"
                                         min={0}
-                                        max={20}
+                                        max={500}
                                         value={editAnswerLines}
-                                        onChange={(e) => setEditAnswerLines(Math.max(0, Math.min(20, Number(e.target.value) || 0)))}
+                                        onChange={(e) => setEditAnswerLines(Math.max(0, Math.min(500, Number(e.target.value) || 0)))}
                                         className="w-full px-2 py-1 rounded border border-slate-300 bg-white font-semibold"
                                       />
                                     </label>
@@ -1253,14 +1441,14 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                   </span>
                                   <div className="grid grid-cols-3 gap-2 text-[11px]">
                                     <label className="space-y-0.5">
-                                      <span className="font-semibold text-slate-600 block">Số dòng chấm (0-20):</span>
+                                      <span className="font-semibold text-slate-600 block">Số dòng chấm (0–500):</span>
                                       <input
                                         data-testid={`qbank-preview-edit-lines-count-${q.id}-input`}
                                         type="number"
                                         min={0}
-                                        max={20}
+                                        max={500}
                                         value={editAnswerLines}
-                                        onChange={(e) => setEditAnswerLines(Math.max(0, Math.min(20, Number(e.target.value) || 0)))}
+                                        onChange={(e) => setEditAnswerLines(Math.max(0, Math.min(500, Number(e.target.value) || 0)))}
                                         className="w-full px-2 py-1 rounded border border-slate-300 bg-white font-semibold"
                                       />
                                     </label>
@@ -1470,18 +1658,55 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                               )}
                               <MathRenderer content={q.question} inline />
                             </div>
-                            {onQuickEditQuestion && (
-                              <button
-                                data-testid={`qbank-preview-edit-start-${q.id}-btn`}
-                                type="button"
-                                onClick={() => handleStartEdit(q)}
-                                className="opacity-65 group-hover:opacity-100 inline-flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-teal-50 text-slate-500 hover:text-teal-700 text-[11px] font-medium transition-all no-print cursor-pointer shrink-0"
-                                title="Sửa toàn diện câu này (câu hỏi, phương án, giải thích)"
-                              >
-                                <Edit3 className="w-3.5 h-3.5" />
-                                <span className="hidden sm:inline">Sửa</span>
-                              </button>
-                            )}
+                            <div className="flex items-center gap-1 no-print shrink-0">
+                              {onQuickEditQuestion && (
+                                <button
+                                  data-testid={`qbank-preview-edit-start-${q.id}-btn`}
+                                  type="button"
+                                  onClick={() => handleStartEdit(q)}
+                                  className="opacity-65 group-hover:opacity-100 inline-flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-teal-50 text-slate-500 hover:text-teal-700 text-[11px] font-medium transition-all cursor-pointer"
+                                  title="Sửa toàn diện câu này (câu hỏi, phương án, giải thích)"
+                                >
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                  <span className="hidden sm:inline">Sửa</span>
+                                </button>
+                              )}
+                              {onDeleteQuestion && (
+                                pendingDeleteQId === q.id ? (
+                                  <div className="inline-flex items-center gap-1 bg-rose-50 border border-rose-200 rounded-lg px-1.5 py-0.5 text-[10px]">
+                                    <button
+                                      data-testid={`qbank-preview-delete-confirm-${q.id}-btn`}
+                                      type="button"
+                                      onClick={() => {
+                                        setPendingDeleteQId(null);
+                                        onDeleteQuestion(q.id);
+                                      }}
+                                      className="px-1.5 py-0.5 rounded bg-rose-600 text-white font-bold cursor-pointer"
+                                    >
+                                      Xóa
+                                    </button>
+                                    <button
+                                      data-testid={`qbank-preview-delete-cancel-${q.id}-btn`}
+                                      type="button"
+                                      onClick={() => setPendingDeleteQId(null)}
+                                      className="px-1 py-0.5 text-slate-600 font-semibold cursor-pointer"
+                                    >
+                                      Hủy
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    data-testid={`qbank-preview-delete-${q.id}-btn`}
+                                    type="button"
+                                    onClick={() => setPendingDeleteQId(q.id)}
+                                    className="opacity-45 group-hover:opacity-100 inline-flex items-center gap-1 p-1 rounded hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition-all cursor-pointer"
+                                    title="Xóa câu hỏi này khỏi đề thi"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )
+                              )}
+                            </div>
                           </div>
                         )}
 
@@ -1613,32 +1838,29 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
 
                             {(q.questionType === 'ESSAY' || (q.questionType === 'MULTIPLE_RESPONSE' && qMode === 'WRITTEN')) ? (() => {
                               const { lines, spacing, widthPct } = resolveEssayLineConfig(q);
-                              const rowH = spacing === 'compact' ? 'h-3.5' : spacing === 'wide' ? 'h-7' : 'h-5';
                               return (
                                 <div className="pl-2 pt-1.5 space-y-2">
                                   {onQuickEditQuestion && (
-                                    <EssayLinesControl
-                                      questionId={q.id}
-                                      label="Khoảng trống trả lời"
-                                      minLines={0}
-                                      lines={lines}
-                                      widthPct={widthPct}
-                                      spacing={spacing}
-                                      showSpacing={true}
-                                      onChange={(patch) => onQuickEditQuestion(q.id, patch)}
-                                    />
-                                  )}
-                                  {lines > 0 && (
-                                    <div className="space-y-1.5 pt-0.5">
-                                      {Array.from({ length: lines }).map((_, lIdx) => (
-                                        <div
-                                          key={lIdx}
-                                          style={{ width: `${widthPct}%` }}
-                                          className={`border-b border-dotted border-slate-400 ${rowH}`}
-                                        />
-                                      ))}
+                                    <div
+                                      className={
+                                        isCleanPaperMode
+                                          ? 'no-print md:opacity-0 md:max-h-0 md:overflow-hidden md:group-hover:opacity-100 md:group-hover:max-h-20 md:group-focus-within:opacity-100 md:group-focus-within:max-h-20 transition-all duration-150'
+                                          : 'no-print'
+                                      }
+                                    >
+                                      <EssayLinesControl
+                                        questionId={q.id}
+                                        label="Khoảng trống trả lời"
+                                        minLines={0}
+                                        lines={lines}
+                                        widthPct={widthPct}
+                                        spacing={spacing}
+                                        showSpacing={true}
+                                        onChange={(patch) => onQuickEditQuestion(q.id, patch)}
+                                      />
                                     </div>
                                   )}
+                                  {renderSmartEssayLines(lines, spacing, widthPct, false)}
                                   {(q.sampleAnswer || (q.essayRubric && q.essayRubric.length > 0)) && (
                                     <div className="text-[11px] bg-rose-50/60 border border-rose-200 rounded-lg p-2.5 space-y-1 no-print">
                                       <div className="font-bold text-rose-800">Hướng dẫn chấm Tự luận (Chỉ hiển thị cho Giảng viên):</div>
@@ -1665,7 +1887,6 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                 ...q,
                                 answerLines: q.answerLines !== undefined ? q.answerLines : 1,
                               });
-                              const rowH = spacing === 'compact' ? 'h-3.5' : spacing === 'wide' ? 'h-7' : 'h-5';
                               return (
                                 <div className="pl-2 pt-1 space-y-1.5">
                                   {qMode === 'OMR_2025' ? (
@@ -1675,37 +1896,26 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                   ) : (
                                     <div className="space-y-1.5 pt-1">
                                       {onQuickEditQuestion && (
-                                        <EssayLinesControl
-                                          questionId={q.id}
-                                          label="Chỗ điền"
-                                          minLines={1}
-                                          lines={lines}
-                                          widthPct={widthPct}
-                                          spacing={spacing}
-                                          showSpacing={false}
-                                          onChange={(patch) => onQuickEditQuestion(q.id, patch)}
-                                        />
-                                      )}
-                                      {lines <= 1 ? (
-                                        <div className="text-xs text-slate-700 flex items-end gap-1.5">
-                                          <span className="shrink-0">{isEn ? 'Answer:' : 'Đáp án / Trả lời:'}</span>
-                                          <span
-                                            style={{ width: `${Math.min(widthPct, 82)}%` }}
-                                            className="inline-block border-b border-dotted border-slate-500 h-4"
+                                        <div
+                                          className={
+                                            isCleanPaperMode
+                                              ? 'no-print md:opacity-0 md:max-h-0 md:overflow-hidden md:group-hover:opacity-100 md:group-hover:max-h-20 md:group-focus-within:opacity-100 md:group-focus-within:max-h-20 transition-all duration-150'
+                                              : 'no-print'
+                                          }
+                                        >
+                                          <EssayLinesControl
+                                            questionId={q.id}
+                                            label="Chỗ điền"
+                                            minLines={1}
+                                            lines={lines}
+                                            widthPct={widthPct}
+                                            spacing={spacing}
+                                            showSpacing={false}
+                                            onChange={(patch) => onQuickEditQuestion(q.id, patch)}
                                           />
                                         </div>
-                                      ) : (
-                                        <div className="space-y-1">
-                                          <div className="text-xs text-slate-600 font-medium">{isEn ? 'Answer:' : 'Đáp án / Trả lời:'}</div>
-                                          {Array.from({ length: lines }).map((_, lIdx) => (
-                                            <div
-                                              key={lIdx}
-                                              style={{ width: `${widthPct}%` }}
-                                              className={`border-b border-dotted border-slate-400 ${rowH}`}
-                                            />
-                                          ))}
-                                        </div>
                                       )}
+                                      {renderSmartEssayLines(lines, spacing, widthPct, true)}
                                     </div>
                                   )}
                                   <div className="text-[11px] text-slate-700 bg-amber-50/70 border border-amber-200 rounded-lg px-2.5 py-1.5 flex items-center gap-2 no-print">
@@ -1768,12 +1978,42 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                 })}
               </div>
 
-              <div className="pt-4 border-t border-slate-200 text-center text-xs font-bold text-slate-500 uppercase exam-footer-note">
-                {customPaperConfig?.footerNote?.trim() ||
-                  (isEn
-                    ? '— END OF EXAM (No reference materials permitted) —'
-                    : '— HẾT (Sinh viên không được sử dụng tài liệu) —')}
-              </div>
+              {(!isPaginatedView || safePaperPage === a4Pages.length) && (
+                <div className="pt-4 border-t border-slate-200 text-center text-xs font-bold text-slate-500 uppercase exam-footer-note">
+                  {customPaperConfig?.footerNote?.trim() ||
+                    (isEn
+                      ? '— END OF EXAM (No reference materials permitted) —'
+                      : '— HẾT (Sinh viên không được sử dụng tài liệu) —')}
+                </div>
+              )}
+
+              {isPaginatedView && a4Pages.length > 1 && (
+                <div className="no-print flex items-center justify-between gap-2 pt-4 border-t border-slate-200 text-xs">
+                  <button
+                    data-testid="qbank-preview-page-bottom-prev-btn"
+                    type="button"
+                    disabled={safePaperPage <= 1}
+                    onClick={() => setCurrentPaperPage((p) => Math.max(1, p - 1))}
+                    className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-bold text-slate-700 disabled:opacity-40 cursor-pointer inline-flex items-center gap-1"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                    <span>Trang trước</span>
+                  </button>
+                  <span className="font-bold text-slate-600">
+                    Trang <strong className="text-[#008689]">{safePaperPage}</strong> / {a4Pages.length}
+                  </span>
+                  <button
+                    data-testid="qbank-preview-page-bottom-next-btn"
+                    type="button"
+                    disabled={safePaperPage >= a4Pages.length}
+                    onClick={() => setCurrentPaperPage((p) => Math.min(a4Pages.length, p + 1))}
+                    className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-bold text-slate-700 disabled:opacity-40 cursor-pointer inline-flex items-center gap-1"
+                  >
+                    <span>Trang sau</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
             </>
           )}
         </div>

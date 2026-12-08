@@ -59,7 +59,12 @@ from .storage_helpers import (
 )
 DATA_DIR = STORAGE_DIR.parent
 from .routers import qgroups as qgroups_router, friends as friends_router, forum as forum_router
-from .share_email_helper import is_valid_email, send_textbook_share_email
+from .share_email_helper import (
+    is_valid_email,
+    parse_recipient_emails,
+    send_textbook_share_emails,
+    MAX_EMAIL_RECIPIENTS_BATCH,
+)
 
 
 # [SCRUM-99] Bộ điều phối hàng đợi tác vụ bóc tách (Max 3 tác vụ chạy đồng thời)
@@ -1605,7 +1610,8 @@ def get_document_preflight_health(
 
 
 class ShareEmailPayload(BaseModel):
-    recipient_email: str
+    recipient_email: Optional[str] = None
+    recipient_emails: Optional[List[str]] = None
     message: Optional[str] = ""
     attach_file: Optional[bool] = False
 
@@ -1618,9 +1624,21 @@ async def share_document_via_email(
     user_info: Optional[Dict] = Depends(get_optional_user_info),
     db: Session = Depends(get_db),
 ):
-    """Gửi chia sẻ giáo trình thật qua máy chủ SMTP (.env) kèm kiểm soát bảo mật & chống spam."""
-    if not is_valid_email(payload.recipient_email):
-        raise HTTPException(status_code=400, detail="Địa chỉ email người nhận không hợp lệ.")
+    """Gửi chia sẻ giáo trình thật qua máy chủ SMTP (.env) tới 1 hoặc nhiều email đồng nghiệp (tối đa 15 email/lần)."""
+    recipients = parse_recipient_emails(payload.recipient_email, payload.recipient_emails)
+    if not recipients:
+        raise HTTPException(status_code=400, detail="Vui lòng nhập ít nhất 1 địa chỉ email người nhận.")
+    if len(recipients) > MAX_EMAIL_RECIPIENTS_BATCH:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Mỗi lần gửi tối đa {MAX_EMAIL_RECIPIENTS_BATCH} email để đảm bảo tốc độ và không bị giới hạn SMTP.",
+        )
+    invalid = [addr for addr in recipients if not is_valid_email(addr)]
+    if invalid:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Địa chỉ email không hợp lệ: {', '.join(invalid[:3])}",
+        )
 
     sender_id = (user_info or {}).get("user_id") or "guest"
     allowed, _ = cache.check_ai_rate_limit(user_id=f"share_email:{sender_id}", limit=5, window_seconds=60)
@@ -1647,8 +1665,8 @@ async def share_document_via_email(
 
     try:
         result = await asyncio.to_thread(
-            send_textbook_share_email,
-            recipient_email=payload.recipient_email,
+            send_textbook_share_emails,
+            recipient_emails=recipients,
             doc_id=doc.id,
             doc_name=doc.name,
             total_pages=int(doc.total_pages or 0),
@@ -1661,8 +1679,162 @@ async def share_document_via_email(
             attach_file=bool(payload.attach_file),
             file_path=target_path,
         )
+        if not result.get("sent"):
+            raise HTTPException(status_code=502, detail="Không thể gửi email tới bất kỳ người nhận nào qua SMTP.")
         return {"status": "success", **result}
+    except HTTPException:
+        raise
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc))
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Không thể gửi email qua SMTP: {str(exc)}")
+
+
+def _resolve_doc_physical_path(doc: DocumentDB) -> Optional[str]:
+    candidates: List[Path] = []
+    if doc.file_path:
+        p = Path(doc.file_path)
+        candidates.append(p)
+        candidates.append(STORAGE_DIR / p.name)
+    candidates.extend(STORAGE_DIR.glob(f"{doc.id}_*"))
+    for c in candidates:
+        if c and c.exists() and c.is_file():
+            return str(c)
+    return None
+
+
+def _reprocess_single_document_sync(doc_id: str, db: Session) -> Dict[str, Any]:
+    from .vietnamese_lexical_scorer import VietnameseLexicalScorer
+
+    doc = db.execute(select(DocumentDB).filter_by(id=doc_id)).scalar_one_or_none()
+    if not doc:
+        raise ValueError(f"Không tìm thấy tài liệu {doc_id}")
+
+    old_chunks = db.query(DocumentChunkDB).filter_by(document_id=doc_id).order_by(DocumentChunkDB.page_number).all()
+    sample_before = "\n".join((c.text_snippet or "") for c in old_chunks[:10])
+    before_eval = VietnameseLexicalScorer.assess_text(sample_before)
+
+    phys_path = _resolve_doc_physical_path(doc)
+    if phys_path:
+        ext = "pdf" if (doc.name or phys_path).lower().endswith(".pdf") else "docx"
+        process_document_background(doc.id, phys_path, ext, doc.user_id)
+        db.expire_all()
+        updated_chunks = db.query(DocumentChunkDB).filter_by(document_id=doc_id).order_by(DocumentChunkDB.page_number).all()
+        sample_after = "\n".join((c.text_snippet or "") for c in updated_chunks[:10])
+        after_eval = VietnameseLexicalScorer.assess_text(sample_after)
+        updated_doc = db.execute(select(DocumentDB).filter_by(id=doc_id)).scalar_one_or_none()
+        return {
+            "document_id": doc_id,
+            "mode": "full_file_reparse_and_ocr",
+            "totalPages": int(updated_doc.total_pages or 0) if updated_doc else 0,
+            "chaptersCount": int(updated_doc.chapters_count or 0) if updated_doc else 0,
+            "chunksCount": len(updated_chunks),
+            "beforeCorruptedRatio": before_eval.get("corrupted_ratio", 0.0),
+            "afterCorruptedRatio": after_eval.get("corrupted_ratio", 0.0),
+        }
+
+    # Fallback: chuẩn hóa trực tiếp trên chunks hiện có nếu file gốc không còn trên ổ cứng
+    rag_payload_chunks = []
+    for c in old_chunks:
+        cleaned = DocumentParser._clean_text(c.text_snippet or "")
+        c.text_snippet = cleaned
+        c.char_count = len(cleaned)
+        c.chapter = DocumentParser._clean_text(c.chapter or "")
+        rag_payload_chunks.append({
+            "chunk_id": c.id,
+            "page_number": c.page_number,
+            "chapter": c.chapter,
+            "char_count": c.char_count,
+            "text": cleaned,
+        })
+    db.commit()
+    if rag_payload_chunks:
+        try:
+            with httpx.Client(timeout=RAG_HTTP_TIMEOUT_SECONDS) as client:
+                client.post(
+                    f"{RAG_SERVICE_URL}/index-chunks",
+                    json={"document_id": doc_id, "chunks": rag_payload_chunks, "replace_existing": True},
+                )
+        except Exception as rag_err:
+            logger.warning(f"[Reprocess] RAG reindex fallback failed for {doc_id}: {rag_err}")
+
+    after_eval = VietnameseLexicalScorer.assess_text("\n".join(c["text"] for c in rag_payload_chunks[:10]))
+    return {
+        "document_id": doc_id,
+        "mode": "chunk_text_cleanup",
+        "totalPages": int(doc.total_pages or 0),
+        "chaptersCount": int(doc.chapters_count or 0),
+        "chunksCount": len(rag_payload_chunks),
+        "beforeCorruptedRatio": before_eval.get("corrupted_ratio", 0.0),
+        "afterCorruptedRatio": after_eval.get("corrupted_ratio", 0.0),
+    }
+
+
+@app.post("/{document_id}/reprocess")
+@app.post("/documents/{document_id}/reprocess")
+async def reprocess_document_font_and_rag(
+    document_id: str,
+    user_info: Optional[Dict] = Depends(get_optional_user_info),
+    db: Session = Depends(get_db),
+):
+    """Tầng 4: Chạy lại bộ lọc âm tiết tiếng Việt + Vision OCR cho trang lỗi CMap và cập nhật lại DB + RAG."""
+    actor_id = (user_info or {}).get("user_id") or "guest"
+    allowed, _ = cache.check_ai_rate_limit(user_id=f"reprocess:{actor_id}", limit=4, window_seconds=60)
+    if not allowed:
+        raise HTTPException(status_code=429, detail="Bạn quét sửa lỗi font quá nhanh. Vui lòng đợi 1 phút.")
+
+    doc = db.execute(select(DocumentDB).filter_by(id=document_id)).scalar_one_or_none()
+    if not doc:
+        raise HTTPException(status_code=404, detail="Không tìm thấy tài liệu giáo trình.")
+
+    is_shared_doc = bool(getattr(doc, "is_shared", 0))
+    actor_role = ((user_info or {}).get("role") or "").strip().lower()
+    if not is_shared_doc and doc.user_id and user_info and actor_id not in (doc.user_id, "lec-001") and actor_role != "admin":
+        raise HTTPException(status_code=403, detail="Bạn không có quyền xử lý lại tài liệu riêng tư của giảng viên khác.")
+
+    try:
+        stats = await asyncio.to_thread(_reprocess_single_document_sync, document_id, db)
+        return {"status": "success", **stats}
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Không thể quét sửa lỗi font tài liệu: {str(exc)}")
+
+
+@app.post("/documents/reprocess-corrupted")
+async def batch_reprocess_corrupted_documents(
+    max_docs: int = Query(10, ge=1, le=50),
+    user_info: Optional[Dict] = Depends(get_optional_user_info),
+    db: Session = Depends(get_db),
+):
+    """Quét hàng loạt các giáo trình cũ trong DB bị lỗi font / lệch CMap tiếng Việt và tự động phục hồi + re-index RAG."""
+    from .vietnamese_lexical_scorer import VietnameseLexicalScorer
+
+    actor_role = ((user_info or {}).get("role") or "").strip().lower()
+    actor_id = (user_info or {}).get("user_id") or ""
+    if actor_role != "admin" and actor_id != "lec-001":
+        raise HTTPException(status_code=403, detail="Chỉ quản trị viên mới có quyền quét sửa lỗi hàng loạt toàn hệ thống.")
+
+    all_docs = db.query(DocumentDB).order_by(DocumentDB.created_at.desc()).all()
+    corrupted_ids: List[str] = []
+    for d in all_docs:
+        chunks = db.query(DocumentChunkDB).filter_by(document_id=d.id).limit(10).all()
+        sample = "\n".join((c.text_snippet or "") for c in chunks)
+        ev = VietnameseLexicalScorer.assess_text(sample)
+        if ev.get("needs_ocr") or ev.get("broken_tokens", 0) >= 6:
+            corrupted_ids.append(d.id)
+        if len(corrupted_ids) >= max_docs:
+            break
+
+    repaired_results = []
+    for doc_id in corrupted_ids:
+        try:
+            res = await asyncio.to_thread(_reprocess_single_document_sync, doc_id, db)
+            repaired_results.append(res)
+        except Exception as err:
+            repaired_results.append({"document_id": doc_id, "status": "error", "error": str(err)})
+
+    return {
+        "status": "success",
+        "scanned": len(all_docs),
+        "repairedCount": len(repaired_results),
+        "results": repaired_results,
+    }

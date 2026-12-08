@@ -122,6 +122,89 @@ def _split_ocr_pages(raw_txt: str, page_nums: List[int]) -> dict:
     return results
 
 
+def ocr_pdf_pages(
+    doc: Any,
+    clean_fn: Callable[[str], str],
+    page_indices: List[int],
+) -> dict:
+    """
+    Chạy OCR phục hồi riêng cho các trang PDF bị lỗi CMap/font hoặc trang scan cụ thể.
+    Trả về dict {page_idx: List[str]} với các dòng văn bản sạch của từng trang.
+    """
+    total_pages = len(doc)
+    repaired: dict = {}
+    valid_indices = [idx for idx in page_indices if 0 <= idx < total_pages]
+    if not valid_indices:
+        return repaired
+
+    remaining_indices: List[int] = []
+    if _has_tesseract_binary():
+        for page_idx in valid_indices:
+            try:
+                page = doc[page_idx]
+                textpage = page.get_textpage_ocr(flags=0, language="vie+eng", dpi=150)
+                ocr_text = page.get_text("text", textpage=textpage) or ""
+                lines = [clean_fn(l) for l in ocr_text.split("\n") if l.strip()]
+                clean_lines = [l for l in lines if l]
+                if clean_lines:
+                    repaired[page_idx] = clean_lines
+                    continue
+            except Exception:
+                pass
+            remaining_indices.append(page_idx)
+    else:
+        remaining_indices = valid_indices
+
+    if not remaining_indices:
+        return repaired
+
+    api_keys = _load_gemini_keys()
+    if not api_keys:
+        logger.warning("[OCR] No Tesseract binary and no GEMINI_API_KEY configured for CMap repair OCR.")
+        return repaired
+
+    max_ocr_pages = int(os.getenv("CMAP_REPAIR_MAX_OCR_PAGES", os.getenv("SCANNED_PDF_MAX_OCR_PAGES", "60")))
+    batch_size = int(os.getenv("SCANNED_PDF_BATCH_SIZE", "4"))
+    target_indices = (
+        remaining_indices if len(remaining_indices) <= max_ocr_pages
+        else [remaining_indices[i] for i in _select_page_indices(len(remaining_indices), max_ocr_pages)]
+    )
+
+    rendered_pages = []
+    for p_idx in target_indices:
+        try:
+            pix = doc[p_idx].get_pixmap(dpi=135, alpha=False)
+            jpeg_bytes = pix.tobytes("jpeg", jpg_quality=82)
+            rendered_pages.append((p_idx + 1, jpeg_bytes))
+        except Exception as err:
+            logger.warning("[OCR] Failed to rasterize CMap-broken page %s: %s", p_idx + 1, err)
+
+    if not rendered_pages:
+        return repaired
+
+    batches = [rendered_pages[i:i + batch_size] for i in range(0, len(rendered_pages), batch_size)]
+    logger.info("[OCR] Running Vision OCR CMap repair on %s/%s pages (%s batches)...", len(rendered_pages), total_pages, len(batches))
+
+    with ThreadPoolExecutor(max_workers=min(3, len(batches))) as pool:
+        futures = [
+            pool.submit(_ocr_batch_with_gemini, batch, api_keys, b_idx)
+            for b_idx, batch in enumerate(batches)
+        ]
+        for fut in futures:
+            try:
+                page_map = fut.result()
+                for pn, txt in page_map.items():
+                    if 1 <= pn <= total_pages:
+                        lines = [clean_fn(l) for l in txt.split("\n") if l.strip()]
+                        clean_lines = [l for l in lines if l]
+                        if clean_lines:
+                            repaired[pn - 1] = clean_lines
+            except Exception as err:
+                logger.warning("[OCR] CMap repair batch future failed: %s", err)
+
+    return repaired
+
+
 def ocr_scanned_pdf(
     doc: Any,
     clean_fn: Callable[[str], str],

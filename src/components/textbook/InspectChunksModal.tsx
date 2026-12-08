@@ -1,7 +1,11 @@
-import React from 'react';
-import { BookOpen, X, RefreshCw, FileText } from 'lucide-react';
+import React, { useMemo } from 'react';
+import { BookOpen, X, RefreshCw, FileText, Wrench, AlertTriangle } from 'lucide-react';
 import { TextbookFile } from '../../types';
-import { cleanExtractedChunkPreview, normalizeVietnameseLegacyFont } from '../../utils/vietnameseFontUtils';
+import {
+  assessVietnameseFontCorruption,
+  cleanExtractedChunkPreview,
+  normalizeVietnameseLegacyFont,
+} from '../../utils/vietnameseFontUtils';
 
 export interface InspectChunksModalProps {
   inspectingBook: TextbookFile | null;
@@ -9,6 +13,8 @@ export interface InspectChunksModalProps {
   isFetchingChunks: boolean;
   inspectingChunks: string[];
   onViewOriginal?: (book: TextbookFile) => void;
+  onReprocessFont?: (book: TextbookFile) => void | Promise<void>;
+  isReprocessingFont?: boolean;
 }
 
 export const InspectChunksModal: React.FC<InspectChunksModalProps> = ({
@@ -17,7 +23,14 @@ export const InspectChunksModal: React.FC<InspectChunksModalProps> = ({
   isFetchingChunks,
   inspectingChunks,
   onViewOriginal,
+  onReprocessFont,
+  isReprocessingFont = false,
 }) => {
+  const corruptionReport = useMemo(
+    () => assessVietnameseFontCorruption(inspectingChunks),
+    [inspectingChunks]
+  );
+
   if (!inspectingBook) return null;
 
   return (
@@ -57,6 +70,32 @@ export const InspectChunksModal: React.FC<InspectChunksModalProps> = ({
             )}
           </div>
 
+          {!isFetchingChunks && corruptionReport.isCorrupted && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900 flex items-start justify-between gap-3">
+              <div className="flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-bold">Phát hiện lỗi bảng font / lệch CMap tiếng Việt trong dữ liệu trích đoạn</p>
+                  <p className="text-[11px] text-rose-700 mt-0.5">
+                    Từ lỗi mẫu: {corruptionReport.sampleWords.join(', ')} ({corruptionReport.brokenCount}+ từ). Nên chạy quét OCR để AI học thuật đọc chính xác giáo trình.
+                  </p>
+                </div>
+              </div>
+              {onReprocessFont && (
+                <button
+                  data-testid="textbook-inspect-reprocess-banner-btn"
+                  type="button"
+                  disabled={isReprocessingFont}
+                  onClick={() => void onReprocessFont(inspectingBook)}
+                  className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px] shrink-0 disabled:opacity-60 cursor-pointer inline-flex items-center gap-1"
+                >
+                  {isReprocessingFont ? <RefreshCw className="w-3 h-3 animate-spin" /> : <Wrench className="w-3 h-3" />}
+                  <span>{isReprocessingFont ? 'Đang phục hồi...' : 'Sửa lỗi ngay'}</span>
+                </button>
+              )}
+            </div>
+          )}
+
           {!isFetchingChunks && inspectingChunks.length === 0 && (
             <div className="text-center py-8 text-slate-400 text-xs">
               Nội dung giáo trình đang trong tiến trình xử lý mục lục.
@@ -73,24 +112,37 @@ export const InspectChunksModal: React.FC<InspectChunksModalProps> = ({
           ))}
         </div>
 
-        <div className="p-4 border-t border-slate-100 bg-slate-50 flex items-center justify-between gap-2">
-          {onViewOriginal ? (
-            <button
-              data-testid="textbook-inspect-view-original-btn"
-              type="button"
-              onClick={() => {
-                const target = inspectingBook;
-                onClose();
-                onViewOriginal(target);
-              }}
-              className="px-4 py-2 bg-[#e0f7fa] hover:bg-[#b2ebf2] text-[#008689] border border-[#008689]/30 rounded-xl text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5"
-            >
-              <FileText className="w-3.5 h-3.5" />
-              <span>Xem file gốc (PDF/Word)</span>
-            </button>
-          ) : (
-            <div />
-          )}
+        <div className="p-4 border-t border-slate-100 bg-slate-50 flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap">
+            {onViewOriginal && (
+              <button
+                data-testid="textbook-inspect-view-original-btn"
+                type="button"
+                onClick={() => {
+                  const target = inspectingBook;
+                  onClose();
+                  onViewOriginal(target);
+                }}
+                className="px-3.5 py-2 bg-[#e0f7fa] hover:bg-[#b2ebf2] text-[#008689] border border-[#008689]/30 rounded-xl text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>Xem file gốc (PDF/Word)</span>
+              </button>
+            )}
+            {onReprocessFont && (
+              <button
+                data-testid="textbook-inspect-reprocess-btn"
+                type="button"
+                disabled={isReprocessingFont || isFetchingChunks}
+                onClick={() => void onReprocessFont(inspectingBook)}
+                className="px-3.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-xl text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-60"
+                title="Chạy lại bộ lọc 4 tầng & OCR trang lỗi CMap, cập nhật lại dữ liệu RAG"
+              >
+                {isReprocessingFont ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Wrench className="w-3.5 h-3.5" />}
+                <span>{isReprocessingFont ? 'Đang quét sửa font...' : 'Quét & Sửa lỗi font'}</span>
+              </button>
+            )}
+          </div>
           <button
             data-testid="textbook-inspect-footer-close-btn"
             onClick={onClose}

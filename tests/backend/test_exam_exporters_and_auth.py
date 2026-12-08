@@ -54,7 +54,11 @@ class TestExamExportersAndAuthBarrier(unittest.TestCase):
             )
             self.assertEqual(
                 bh.resolve_essay_line_config({"answerLines": 99, "answerLineWidthPct": 5}),
-                (20, "normal", 30),
+                (99, "normal", 30),
+            )
+            self.assertEqual(
+                bh.resolve_essay_line_config({"answerLines": 888, "answerLineWidthPct": 5}),
+                (500, "normal", 30),
             )
         finally:
             if str(EXAM_SRC) in sys.path:

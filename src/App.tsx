@@ -300,6 +300,32 @@ const AppContent: React.FC = () => {
     }).catch(() => {});
   }, [isAuthenticated, currentUser?.email, currentUser?.fullName, currentUser?.avatarUrl]);
 
+  // ─── Deep-link mở thẳng giáo trình từ Email chia sẻ (?openDoc=<id>) ───────
+  useEffect(() => {
+    try {
+      const currentUrl = new URL(window.location.href);
+      const rawOpenDoc = currentUrl.searchParams.get('openDoc');
+      if (rawOpenDoc) {
+        const cleanDocId = normalizeAllowlistedAscii(rawOpenDoc.trim(), 128);
+        if (cleanDocId) {
+          sessionStorage.setItem('quizgen_pending_open_doc_id', cleanDocId);
+        }
+        currentUrl.searchParams.delete('openDoc');
+        window.history.replaceState({}, '', `${currentUrl.pathname}${currentUrl.search}${currentUrl.hash}`);
+      }
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    try {
+      const pendingDocId = sessionStorage.getItem('quizgen_pending_open_doc_id');
+      if (pendingDocId) {
+        setCurrentScreen('upload');
+      }
+    } catch {}
+  }, [isAuthenticated]);
+
   // ─── App State ────────────────────────────────────────────────────────────
   const [currentScreen, setCurrentScreen] = useState<ScreenId>(() => {
     try {

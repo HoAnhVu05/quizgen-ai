@@ -422,7 +422,7 @@ export function resolveEssayLineConfig(q: {
   widthPct: number;
 } {
   const rawLines = typeof q.answerLines === 'number' && !Number.isNaN(q.answerLines) ? q.answerLines : 3;
-  const lines = Math.max(0, Math.min(20, Math.round(rawLines)));
+  const lines = Math.max(0, Math.min(500, Math.round(rawLines)));
   const spacing: 'compact' | 'normal' | 'wide' =
     q.answerLineSpacing === 'compact' || q.answerLineSpacing === 'wide' ? q.answerLineSpacing : 'normal';
   const rawW = typeof q.answerLineWidthPct === 'number' && !Number.isNaN(q.answerLineWidthPct) ? q.answerLineWidthPct : 100;

@@ -8,10 +8,12 @@ import docx
 
 try:
     from .font_engine import UniversalFontEngine
-    from .ocr_helper import ocr_scanned_pdf
+    from .ocr_helper import ocr_scanned_pdf, ocr_pdf_pages
+    from .vietnamese_lexical_scorer import VietnameseLexicalScorer
 except ImportError:
     from font_engine import UniversalFontEngine
-    from ocr_helper import ocr_scanned_pdf
+    from ocr_helper import ocr_scanned_pdf, ocr_pdf_pages
+    from vietnamese_lexical_scorer import VietnameseLexicalScorer
 
 
 class DocumentParser:
@@ -77,9 +79,19 @@ class DocumentParser:
 
     @classmethod
     def _clean_text(cls, text: str) -> str:
-        """Làm sạch ký tự điều khiển, chuẩn hóa Unicode NFC và xử lý toàn diện bảng mã TCVN3, VNI, VIQR, PDF ligatures"""
+        """
+        Làm sạch ký tự điều khiển, chuẩn hóa Unicode NFC và áp dụng Tầng 0–2:
+        - Tài liệu ngoại ngữ/ASCII/CJK/Toán chuẩn: chỉ chuẩn hóa NFC, không đụng vào chữ cái ngoại ngữ.
+        - Tài liệu tiếng Việt / TCVN3 / VNI: chạy UniversalFontEngine chuyển về UTF-8 chuẩn.
+        """
         if not text:
             return ""
+        raw_eval = VietnameseLexicalScorer.assess_text(text)
+        if raw_eval.get("is_foreign_or_ascii") and raw_eval.get("broken_tokens", 0) == 0:
+            cleaned = unicodedata.normalize("NFC", text)
+            cleaned = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", cleaned)
+            cleaned = cleaned.replace("\r\n", "\n").replace("\r", "\n")
+            return cleaned.strip()
         return UniversalFontEngine.normalize_vietnamese_text(text)
 
     @classmethod
@@ -274,6 +286,7 @@ class DocumentParser:
             except Exception as toc_err:
                 pass
 
+            corrupted_page_indices: List[int] = []
             for page_idx, page in enumerate(doc):
                 try:
                     raw_text = page.get_text() or ""
@@ -282,6 +295,9 @@ class DocumentParser:
                 clean_text = DocumentParser._clean_text(raw_text)
                 lines = [l.strip() for l in clean_text.split("\n") if l.strip()]
                 raw_pages_lines.append(lines)
+                page_assess = VietnameseLexicalScorer.assess_text(clean_text)
+                if page_assess.get("needs_ocr"):
+                    corrupted_page_indices.append(page_idx)
 
                 # Trích xuất hình ảnh/sơ đồ từ trang
                 page_imgs = []
@@ -335,6 +351,21 @@ class DocumentParser:
                 ocr_pages_lines = ocr_scanned_pdf(doc, DocumentParser._clean_text)
                 if sum(sum(len(l) for l in lines) for lines in ocr_pages_lines) > 50:
                     raw_pages_lines = ocr_pages_lines
+            elif corrupted_page_indices and len(doc) > 0:
+                # Tầng 3: Tự động phục hồi riêng các trang PDF có text nhưng bị lệch bảng ToUnicode CMap (như HH2-1.pdf)
+                repaired_map = ocr_pdf_pages(doc, DocumentParser._clean_text, corrupted_page_indices)
+                for p_idx, new_lines in repaired_map.items():
+                    candidate_txt = "\n".join(new_lines)
+                    old_txt = "\n".join(raw_pages_lines[p_idx])
+                    old_ratio = VietnameseLexicalScorer.assess_text(old_txt).get("corrupted_ratio", 1.0)
+                    new_eval = VietnameseLexicalScorer.assess_text(candidate_txt)
+                    if new_lines and (new_eval.get("corrupted_ratio", 1.0) < old_ratio or not new_eval.get("needs_ocr")):
+                        raw_pages_lines[p_idx] = new_lines
+                # Nếu bookmark TOC cũng bị lệch CMap nặng -> bỏ TOC hỏng để chunker đọc tiêu đề từ văn bản sạch sau OCR
+                if toc_bookmarks:
+                    toc_joined = " ".join(b.get("title", "") for b in toc_bookmarks)
+                    if VietnameseLexicalScorer.assess_text(toc_joined).get("needs_ocr"):
+                        toc_bookmarks = []
 
             doc.close()
         except ImportError:

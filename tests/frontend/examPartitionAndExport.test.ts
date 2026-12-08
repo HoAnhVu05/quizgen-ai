@@ -59,7 +59,17 @@ describe('examPartitionUtils bilingual headers & essay answer lines', () => {
         answerLineWidthPct: 10,
       })
     ).toEqual({
-      lines: 20,
+      lines: 99,
+      spacing: 'normal',
+      widthPct: 30,
+    });
+    expect(
+      resolveEssayLineConfig({
+        answerLines: 888,
+        answerLineWidthPct: 10,
+      })
+    ).toEqual({
+      lines: 500,
       spacing: 'normal',
       widthPct: 30,
     });

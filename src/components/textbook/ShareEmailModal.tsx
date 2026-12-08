@@ -36,10 +36,33 @@ export interface ShareEmailModalProps {
   setTargetColleagueEmail: (email: string) => void;
   shareEmailMessage: string;
   setShareEmailMessage: (msg: string) => void;
-  onSubmit: (e: React.FormEvent, opts?: { attachFile?: boolean }) => void | Promise<void>;
+  onSubmit: (e: React.FormEvent, opts?: { attachFile?: boolean; recipientEmails?: string[] }) => void | Promise<void>;
   currentUser?: UserProfile | null;
   onShowToast?: (type: 'success' | 'info' | 'warning' | 'error', title: string, message: string) => void;
 }
+
+const SHARE_EMAIL_REGEX = /^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$/;
+
+export const parseShareEmailInput = (raw: string) => {
+  const tokens = raw
+    .split(/[,;\s]+/)
+    .map((t) => t.trim())
+    .filter(Boolean);
+  const seen = new Set<string>();
+  const valid: string[] = [];
+  const invalid: string[] = [];
+  for (const t of tokens) {
+    const lower = t.toLowerCase();
+    if (seen.has(lower)) continue;
+    seen.add(lower);
+    if (SHARE_EMAIL_REGEX.test(t) && t.length <= 254) {
+      valid.push(t);
+    } else {
+      invalid.push(t);
+    }
+  }
+  return { valid, invalid };
+};
 
 export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
   isOpen,
@@ -57,9 +80,9 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
   const [attachFile, setAttachFile] = useState(false);
   const [isSending, setIsSending] = useState(false);
 
-  // Q-Group / Bạn bè picker state (đồng bộ chuẩn UI hệ thống)
+  // Q-Group / Bạn bè picker state (hỗ trợ chọn nhiều nhóm / đồng nghiệp cùng lúc)
   const [qgroups, setQgroups] = useState<any[]>([]);
-  const [selectedGroupId, setSelectedGroupId] = useState('');
+  const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>([]);
   const [qgroupSearch, setQgroupSearch] = useState('');
   const [qgroupFilter, setQgroupFilter] = useState<'all' | 'groups' | 'direct'>('all');
   const [qgroupNote, setQgroupNote] = useState('');
@@ -102,7 +125,9 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
     } catch {}
     if (localGroups.length > 0) {
       setQgroups(localGroups);
-      setSelectedGroupId(String(localGroups[0]?.id || ''));
+      setSelectedGroupIds(localGroups[0]?.id ? [String(localGroups[0].id)] : []);
+    } else {
+      setSelectedGroupIds([]);
     }
 
     const safeMyEmail = normalizeAllowlistedAscii(myEmail, 160);
@@ -117,11 +142,13 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
         const arr = Array.isArray(list) ? list : list?.groups;
         if (Array.isArray(arr) && arr.length > 0) {
           setQgroups(arr);
-          if (!selectedGroupId && arr[0]?.id) setSelectedGroupId(String(arr[0].id));
+          setSelectedGroupIds((prev) => (prev.length > 0 ? prev : arr[0]?.id ? [String(arr[0].id)] : []));
         }
       })
       .catch(() => {});
   }, [isOpen, selectedBook, myEmail, API_BASE]);
+
+  const parsedEmailState = useMemo(() => parseShareEmailInput(targetColleagueEmail), [targetColleagueEmail]);
 
   const filteredRecipients = useMemo(() => {
     return qgroups.filter((g) => {
@@ -141,6 +168,25 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
 
   if (!isOpen || !selectedBook) return null;
 
+  const toggleGroupSelection = (gid: string) => {
+    setSelectedGroupIds((prev) =>
+      prev.includes(gid) ? prev.filter((id) => id !== gid) : [...prev, gid]
+    );
+  };
+
+  const allFilteredSelected =
+    filteredRecipients.length > 0 &&
+    filteredRecipients.every((g) => selectedGroupIds.includes(String(g.id)));
+
+  const handleToggleAllFiltered = () => {
+    const visibleIds = filteredRecipients.map((g) => String(g.id));
+    if (allFilteredSelected) {
+      setSelectedGroupIds((prev) => prev.filter((id) => !visibleIds.includes(id)));
+    } else {
+      setSelectedGroupIds((prev) => Array.from(new Set([...prev, ...visibleIds])));
+    }
+  };
+
   const handleAddForumTag = () => {
     const clean = forumTagInput.trim().replace(/^#/, '').replace(/\s+/g, '_');
     if (clean && !forumTags.includes(clean)) {
@@ -154,9 +200,24 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
     if (isSending) return;
 
     if (shareChannel === 'email') {
+      if (parsedEmailState.invalid.length > 0) {
+        onShowToast?.('warning', 'Email chưa hợp lệ', `Kiểm tra lại địa chỉ: ${parsedEmailState.invalid.slice(0, 3).join(', ')}`);
+        return;
+      }
+      if (parsedEmailState.valid.length === 0) {
+        onShowToast?.('warning', 'Thiếu người nhận', 'Vui lòng nhập ít nhất 1 email giảng viên.');
+        return;
+      }
+      if (parsedEmailState.valid.length > 15) {
+        onShowToast?.('warning', 'Vượt quá giới hạn', 'Mỗi lần chỉ gửi tối đa 15 địa chỉ email.');
+        return;
+      }
       setIsSending(true);
       try {
-        await onSubmit(e, { attachFile: !selectedBook.isShared && attachFile });
+        await onSubmit(e, {
+          attachFile: !selectedBook.isShared && attachFile,
+          recipientEmails: parsedEmailState.valid,
+        });
       } finally {
         setIsSending(false);
       }
@@ -164,40 +225,57 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
     }
 
     if (shareChannel === 'qgroup') {
-      if (!selectedGroupId) {
-        onShowToast?.('warning', 'Chưa chọn người nhận', 'Vui lòng chọn hội nhóm hoặc đồng nghiệp để gửi.');
+      if (selectedGroupIds.length === 0) {
+        onShowToast?.('warning', 'Chưa chọn người nhận', 'Vui lòng chọn ít nhất 1 hội nhóm hoặc đồng nghiệp để gửi.');
         return;
       }
       setIsSending(true);
       try {
         const now = new Date();
         const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-        const msgPayload = {
-          id: `msg-${Date.now()}`,
-          senderEmail: currentUser?.email || 'lecturer@quizgen.ai',
-          senderName: currentUser?.fullName || 'Giảng viên',
-          senderTitle: currentUser?.department || currentUser?.academicTitle || 'Giảng viên',
-          avatarColor: 'bg-teal-600',
-          text: qgroupNote.trim() || `Chia sẻ giáo trình: ${selectedBook.name}`,
-          timestamp: timeStr,
-          attachment: {
-            type: 'textbook',
-            id: selectedBook.id,
-            name: selectedBook.name,
-            size: selectedBook.size,
-            totalPages: selectedBook.totalPages,
-            authorName: selectedBook.authorName || currentUser?.fullName || 'Giảng viên',
-          },
-        };
-        const res = await apiClient.fetch(`${API_BASE}/documents/qgroups/${encodeURIComponent(selectedGroupId)}/messages`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(msgPayload),
-        });
-        if (!res.ok) throw new Error('Không gửi được tin nhắn vào Q-Group.');
-        const targetGroup = qgroups.find((g) => g.id === selectedGroupId);
-        const targetName = targetGroup ? getCleanChatName(targetGroup, myName, myEmail) : 'nhóm Q-Group';
-        onShowToast?.('success', 'Đã gửi thành công', `Giáo trình "${selectedBook.name}" đã được gửi tới "${targetName}".`);
+        const results = await Promise.allSettled(
+          selectedGroupIds.map(async (gid, idx) => {
+            const msgPayload = {
+              id: `msg-${Date.now()}-${idx}`,
+              senderEmail: currentUser?.email || 'lecturer@quizgen.ai',
+              senderName: currentUser?.fullName || 'Giảng viên',
+              senderTitle: currentUser?.department || currentUser?.academicTitle || 'Giảng viên',
+              avatarColor: 'bg-teal-600',
+              text: qgroupNote.trim() || `Chia sẻ giáo trình: ${selectedBook.name}`,
+              timestamp: timeStr,
+              attachment: {
+                type: 'textbook',
+                id: selectedBook.id,
+                name: selectedBook.name,
+                size: selectedBook.size,
+                totalPages: selectedBook.totalPages,
+                authorName: selectedBook.authorName || currentUser?.fullName || 'Giảng viên',
+              },
+            };
+            const res = await apiClient.fetch(`${API_BASE}/documents/qgroups/${encodeURIComponent(gid)}/messages`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(msgPayload),
+            });
+            if (!res.ok) throw new Error(`Lỗi gửi tới ${gid}`);
+            return gid;
+          })
+        );
+        const successCount = results.filter((r) => r.status === 'fulfilled').length;
+        if (successCount === 0) {
+          throw new Error('Không gửi được tin nhắn tới nhóm hoặc đồng nghiệp nào.');
+        }
+        if (selectedGroupIds.length === 1) {
+          const targetGroup = qgroups.find((g) => String(g.id) === selectedGroupIds[0]);
+          const targetName = targetGroup ? getCleanChatName(targetGroup, myName, myEmail) : 'nhóm Q-Group';
+          onShowToast?.('success', 'Đã gửi thành công', `Giáo trình "${selectedBook.name}" đã được gửi tới "${targetName}".`);
+        } else {
+          onShowToast?.(
+            successCount === selectedGroupIds.length ? 'success' : 'warning',
+            'Đã gửi giáo trình đa kênh',
+            `Đã gửi giáo trình "${selectedBook.name}" tới ${successCount}/${selectedGroupIds.length} hội nhóm & đồng nghiệp.`
+          );
+        }
         onClose();
       } catch (err: any) {
         onShowToast?.('error', 'Lỗi chia sẻ Q-Group', err?.message || 'Vui lòng thử lại.');
@@ -315,20 +393,44 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
             </button>
           </div>
 
-          {/* Kênh 1: Email SMTP */}
+          {/* Kênh 1: Email SMTP (Hỗ trợ nhiều email đồng nghiệp cùng lúc) */}
           {shareChannel === 'email' && (
             <div className="space-y-3">
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Email giảng viên đồng nghiệp *</label>
-                <input
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block font-bold text-slate-700">Email giảng viên đồng nghiệp * (hỗ trợ nhiều email)</label>
+                  {parsedEmailState.valid.length > 0 && (
+                    <span className="text-[11px] font-bold text-[#008689]">
+                      {parsedEmailState.valid.length}/15 hợp lệ
+                    </span>
+                  )}
+                </div>
+                <textarea
                   data-testid="textbook-share-email-input"
-                  type="email"
+                  rows={2}
                   required
                   value={targetColleagueEmail}
                   onChange={(e) => setTargetColleagueEmail(e.target.value)}
-                  placeholder="Ví dụ: colleague@ut.edu.vn..."
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-[#008689]"
+                  placeholder="Nhập 1 hoặc nhiều email cách nhau bởi dấu phẩy, chấm phẩy hoặc xuống dòng (vd: a@ut.edu.vn, b@gmail.com)..."
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-[#008689] resize-y"
                 />
+                {parsedEmailState.valid.length > 1 && (
+                  <div className="flex flex-wrap gap-1.5 mt-1.5">
+                    {parsedEmailState.valid.map((addr) => (
+                      <span
+                        key={addr}
+                        className="px-2 py-0.5 rounded-full bg-teal-50 text-[#008689] border border-teal-200 text-[10px] font-semibold"
+                      >
+                        {addr}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {parsedEmailState.invalid.length > 0 && (
+                  <p className="mt-1 text-[11px] text-rose-600 font-medium">
+                    Email chưa đúng định dạng: {parsedEmailState.invalid.join(', ')}
+                  </p>
+                )}
               </div>
 
               <div>
@@ -369,8 +471,25 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
           {shareChannel === 'qgroup' && (
             <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <label className="font-bold text-slate-700">Chọn Hội nhóm hoặc Bạn bè nhận giáo trình:</label>
-                <span className="text-[11px] text-slate-400 font-mono">{filteredRecipients.length} cuộc trò chuyện</span>
+                <label className="font-bold text-slate-700">
+                  Chọn nhiều Hội nhóm hoặc Bạn bè nhận giáo trình:
+                  {selectedGroupIds.length > 0 && (
+                    <span className="ml-1.5 text-[#008689]">(Đã chọn {selectedGroupIds.length})</span>
+                  )}
+                </label>
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] text-slate-400 font-mono">{filteredRecipients.length} cuộc trò chuyện</span>
+                  {filteredRecipients.length > 0 && (
+                    <button
+                      data-testid="textbook-share-qgroup-toggle-all-btn"
+                      type="button"
+                      onClick={handleToggleAllFiltered}
+                      className="text-[11px] font-bold text-[#008689] hover:underline cursor-pointer"
+                    >
+                      {allFilteredSelected ? 'Bỏ chọn hết' : 'Chọn tất cả đang lọc'}
+                    </button>
+                  )}
+                </div>
               </div>
 
               {/* Filter tabs + Search */}
@@ -416,7 +535,8 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
                   </p>
                 ) : (
                   filteredRecipients.map((g) => {
-                    const isSel = selectedGroupId === String(g.id);
+                    const gid = String(g.id);
+                    const isSel = selectedGroupIds.includes(gid);
                     const isDm = Boolean(g.isDirect || g.type === 'direct');
                     const chatInfo = resolveChatDisplayInfo(g, myEmail);
                     const cleanLabel = isDm
@@ -430,14 +550,21 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
                         data-testid="textbook-share-qgroup-recipient-item"
                         data-group-id={g.id}
                         data-partner-email={partnerEmail}
-                        onClick={() => setSelectedGroupId(String(g.id))}
+                        onClick={() => toggleGroupSelection(gid)}
                         className={`p-2.5 rounded-xl cursor-pointer flex items-center justify-between transition-all border ${
                           isSel
-                            ? 'bg-[#008689] text-white border-[#008689] shadow-xs'
+                            ? 'bg-teal-50/90 text-slate-900 border-[#008689] shadow-2xs'
                             : 'bg-white border-slate-200/80 hover:border-teal-300 hover:bg-teal-50/40 text-slate-700'
                         }`}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
+                          <span
+                            className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
+                              isSel ? 'bg-[#008689] border-[#008689] text-white' : 'border-slate-300 bg-white'
+                            }`}
+                          >
+                            {isSel && <Check className="w-3 h-3" />}
+                          </span>
                           {isDm ? (
                             <UserAvatar
                               avatarUrl={chatInfo.avatarUrl}
@@ -451,7 +578,7 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
                             <div
                               className={`w-7 h-7 rounded-lg font-bold text-[11px] flex items-center justify-center shrink-0 ${
                                 isSel
-                                  ? 'bg-white/20 text-white'
+                                  ? 'bg-[#008689] text-white'
                                   : 'bg-teal-100 text-[#008689]'
                               }`}
                             >
@@ -460,14 +587,13 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
                           )}
                           <div className="min-w-0">
                             <span className="font-bold truncate block text-xs">{cleanLabel}</span>
-                            <span className={`text-[10px] ${isSel ? 'text-teal-100' : 'text-slate-400'}`}>
+                            <span className={`text-[10px] ${isSel ? 'text-[#008689]' : 'text-slate-400'}`}>
                               {isDm
                                 ? `Tin nhắn riêng 1-1${partnerEmail ? ` • ${partnerEmail}` : ''}`
                                 : `${g.memberCount || (Array.isArray(g.members) ? g.members.length : 2)} thành viên${g.department ? ` • ${g.department}` : ''}`}
                             </span>
                           </div>
                         </div>
-                        {isSel && <Check className="w-4 h-4 text-white shrink-0" />}
                       </div>
                     );
                   })
@@ -608,15 +734,23 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
             <button
               data-testid="textbook-share-email-submit-btn"
               type="submit"
-              disabled={isSending || (shareChannel === 'qgroup' && !selectedGroupId)}
+              disabled={
+                isSending ||
+                (shareChannel === 'qgroup' && selectedGroupIds.length === 0) ||
+                (shareChannel === 'email' && (parsedEmailState.valid.length === 0 || parsedEmailState.invalid.length > 0))
+              }
               className="px-4 py-2 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white font-bold shadow-xs flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
             >
               {isSending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
               <span>
                 {shareChannel === 'email'
-                  ? 'Gửi Email Ngay'
+                  ? parsedEmailState.valid.length > 1
+                    ? `Gửi Email (${parsedEmailState.valid.length})`
+                    : 'Gửi Email Ngay'
                   : shareChannel === 'qgroup'
-                  ? 'Gửi tới người nhận'
+                  ? selectedGroupIds.length > 1
+                    ? `Gửi tới ${selectedGroupIds.length} nơi`
+                    : 'Gửi tới người nhận'
                   : 'Đăng lên Diễn đàn'}
               </span>
             </button>

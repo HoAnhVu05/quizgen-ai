@@ -63,6 +63,7 @@ export const TextbookUploadScreen: React.FC<TextbookUploadScreenProps> = ({
     subscriptionInfo,
     currentUser,
     onOpenPricingModal,
+    onSwitchTab: handleTabChange,
   });
 
   const qgroupState = useTextbookQGroup({
@@ -297,6 +298,8 @@ export const TextbookUploadScreen: React.FC<TextbookUploadScreenProps> = ({
         isFetchingChunks={docState.isFetchingChunks}
         inspectingChunks={docState.inspectingChunks}
         onViewOriginal={docState.handleViewOriginalDocument}
+        onReprocessFont={docState.handleReprocessFont}
+        isReprocessingFont={docState.isReprocessingFont}
       />
 
       {docState.previewDocumentFile && (

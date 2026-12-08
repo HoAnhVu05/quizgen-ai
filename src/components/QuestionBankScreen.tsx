@@ -1115,6 +1115,7 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
           }
           onViewAnswerKey={() => setViewMode('answer_key')}
           onQuickEditQuestion={handleQuickEditQuestion}
+          onDeleteQuestion={handleDeleteQuestion}
           onRenameSectionTitle={handleRenameSectionTitle}
           printConfig={activePrintJob}
           examStandard={examStandard}

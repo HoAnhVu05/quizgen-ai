@@ -11826,6 +11826,189 @@
       "selector": "[data-testid^=\"review-lines-\"]",
       "file": "src/components/common/EssayLinesControl.tsx",
       "isDynamic": true
+    },
+    "textbook-share-qgroup-toggle-all-btn": {
+      "zone": "textbook.share_email_modal",
+      "label": "Nút chọn tất cả hoặc bỏ chọn hết danh sách hội nhóm và bạn bè khi chia sẻ giáo trình",
+      "type": "button",
+      "selector": "[data-testid=\"textbook-share-qgroup-toggle-all-btn\"]",
+      "file": "src/components/textbook/ShareEmailModal.tsx"
+    },
+    "textbook-inspect-reprocess-banner-btn": {
+      "zone": "textbook.inspect_modal",
+      "label": "Nút sửa lỗi font ngay trên thanh cảnh báo khi trích đoạn giáo trình bị lệch CMap",
+      "type": "button",
+      "selector": "[data-testid=\"textbook-inspect-reprocess-banner-btn\"]",
+      "file": "src/components/textbook/InspectChunksModal.tsx"
+    },
+    "textbook-inspect-reprocess-btn": {
+      "zone": "textbook.inspect_modal",
+      "label": "Nút Quét và Sửa lỗi font tài liệu bằng bộ lọc 4 tầng và OCR cập nhật RAG",
+      "type": "button",
+      "selector": "[data-testid=\"textbook-inspect-reprocess-btn\"]",
+      "file": "src/components/textbook/InspectChunksModal.tsx"
+    },
+    "review-evidence-split-toggle-btn": {
+      "zone": "review.main",
+      "label": "Nút bật hoặc tắt chế độ Đọc giáo trình song song 50/50 ngay bên cạnh trình sửa câu hỏi",
+      "type": "button",
+      "selector": "[data-testid=\"review-evidence-split-toggle-btn\"]",
+      "file": "src/components/ReviewWorkspaceScreen.tsx"
+    },
+    "review-split-prev-q-btn": {
+      "zone": "review.main",
+      "label": "Nút chuyển về câu hỏi trước khi đang bật chế độ đọc giáo trình song song",
+      "type": "button",
+      "selector": "[data-testid=\"review-split-prev-q-btn\"]",
+      "file": "src/components/ReviewWorkspaceScreen.tsx"
+    },
+    "review-split-next-q-btn": {
+      "zone": "review.main",
+      "label": "Nút chuyển sang câu hỏi kế tiếp khi đang bật chế độ đọc giáo trình song song",
+      "type": "button",
+      "selector": "[data-testid=\"review-split-next-q-btn\"]",
+      "file": "src/components/ReviewWorkspaceScreen.tsx"
+    },
+    "review-reader-tab-pdf-btn": {
+      "zone": "review.main",
+      "label": "Nút chọn xem tệp PDF giáo trình gốc trong khung đọc song song Bước 3",
+      "type": "button",
+      "selector": "[data-testid=\"review-reader-tab-pdf-btn\"]",
+      "file": "src/components/review/InlineSourceDocReader.tsx"
+    },
+    "review-reader-tab-text-btn": {
+      "zone": "review.main",
+      "label": "Nút chọn xem văn bản sạch đã bóc tách trong khung đọc song song Bước 3",
+      "type": "button",
+      "selector": "[data-testid=\"review-reader-tab-text-btn\"]",
+      "file": "src/components/review/InlineSourceDocReader.tsx"
+    },
+    "review-reader-page-input": {
+      "zone": "review.main",
+      "label": "Ô nhập số trang giáo trình muốn nhảy tới trong khung đọc PDF song song",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"review-reader-page-input\"]",
+      "file": "src/components/review/InlineSourceDocReader.tsx"
+    },
+    "review-reader-page-go-btn": {
+      "zone": "review.main",
+      "label": "Nút đi tới đúng trang sách đã nhập trong khung đọc PDF song song",
+      "type": "button",
+      "selector": "[data-testid=\"review-reader-page-go-btn\"]",
+      "file": "src/components/review/InlineSourceDocReader.tsx"
+    },
+    "review-reader-fullscreen-btn": {
+      "zone": "review.main",
+      "label": "Nút mở rộng toàn màn hình cửa sổ xem giáo trình gốc ở Bước 3",
+      "type": "modal_trigger",
+      "selector": "[data-testid=\"review-reader-fullscreen-btn\"]",
+      "file": "src/components/review/InlineSourceDocReader.tsx"
+    },
+    "review-reader-search-input": {
+      "zone": "review.main",
+      "label": "Ô tìm từ khóa, chương hoặc số trang trong văn bản giáo trình song song Bước 3",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"review-reader-search-input\"]",
+      "file": "src/components/review/InlineSourceDocReader.tsx"
+    },
+    "qbank-preview-pagination-toggle-btn": {
+      "zone": "qbank.paper_preview",
+      "label": "Nút chuyển chế độ xem tờ đề giữa cuộn liên tục và phân trang từng trang A4",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-preview-pagination-toggle-btn\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx"
+    },
+    "qbank-preview-clean-mode-btn": {
+      "zone": "qbank.paper_preview",
+      "label": "Nút bật hoặc tắt chế độ Xem sạch A4 ẩn bớt thanh công cụ dòng chấm khi chưa rê chuột",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-preview-clean-mode-btn\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx"
+    },
+    "qbank-preview-page-prev-btn": {
+      "zone": "qbank.paper_preview",
+      "label": "Nút quay lại trang A4 trước ở thanh điều hướng trên của xem trước đề thi",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-preview-page-prev-btn\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx"
+    },
+    "qbank-preview-page-next-btn": {
+      "zone": "qbank.paper_preview",
+      "label": "Nút chuyển sang trang A4 tiếp theo ở thanh điều hướng trên của xem trước đề thi",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-preview-page-next-btn\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx"
+    },
+    "qbank-preview-page-select": {
+      "zone": "qbank.paper_preview",
+      "label": "Ô chọn nhảy nhanh tới trang giấy A4 và phần câu hỏi cụ thể trong xem trước đề",
+      "type": "select",
+      "selector": "[data-testid=\"qbank-preview-page-select\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx"
+    },
+    "qbank-preview-page-bottom-prev-btn": {
+      "zone": "qbank.paper_preview",
+      "label": "Nút quay lại trang A4 trước ở cuối tờ giấy xem trước đề thi",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-preview-page-bottom-prev-btn\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx"
+    },
+    "qbank-preview-page-bottom-next-btn": {
+      "zone": "qbank.paper_preview",
+      "label": "Nút chuyển sang trang A4 tiếp theo ở cuối tờ giấy xem trước đề thi",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-preview-page-bottom-next-btn\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx"
+    },
+    "qbank-preview-delete-dynamic-btn": {
+      "zone": "qbank.paper_preview",
+      "label": "Các nút Xóa câu hỏi trực tiếp ngay trên tờ đề A4 kèm xác nhận tại chỗ",
+      "type": "dynamic_item",
+      "selector": "[data-testid^=\"qbank-preview-delete-\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx",
+      "isDynamic": true
+    },
+    "qbank-preview-lines-add-page-dynamic-btn": {
+      "zone": "qbank.paper_preview",
+      "label": "Nút cộng nhanh 1 trang giấy trắng 30 dòng chấm cho câu tự luận dài",
+      "type": "dynamic_item",
+      "selector": "[data-testid^=\"qbank-preview-lines-add-page-\"]",
+      "file": "src/components/common/EssayLinesControl.tsx",
+      "isDynamic": true
+    },
+    "qbank-detail-shortans-input": {
+      "zone": "qbank.question_detail_modal",
+      "label": "Ô nhập đáp án ngắn chuẩn trong hộp thoại Chi tiết Câu hỏi Bước 4",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"qbank-detail-shortans-input\"]",
+      "file": "src/components/questionbank/QuestionDetailModal.tsx"
+    },
+    "qbank-detail-sample-textarea": {
+      "zone": "qbank.question_detail_modal",
+      "label": "Ô nhập đáp án mẫu hoặc hướng dẫn chấm tự luận trong hộp thoại Chi tiết Câu hỏi",
+      "type": "textarea",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"qbank-detail-sample-textarea\"]",
+      "file": "src/components/questionbank/QuestionDetailModal.tsx"
+    },
+    "qbank-detail-opt-dynamic-controls": {
+      "zone": "qbank.question_detail_modal",
+      "label": "Các ô chỉnh sửa nội dung và đáp án đúng A B C D trong hộp thoại Chi tiết Câu hỏi",
+      "type": "dynamic_item",
+      "selector": "[data-testid^=\"qbank-detail-opt-\"]",
+      "file": "src/components/questionbank/QuestionDetailModal.tsx",
+      "isDynamic": true
+    },
+    "qbank-detail-stmt-dynamic-controls": {
+      "zone": "qbank.question_detail_modal",
+      "label": "Các ô chỉnh sửa nhận định Đúng Sai trong hộp thoại Chi tiết Câu hỏi",
+      "type": "dynamic_item",
+      "selector": "[data-testid^=\"qbank-detail-stmt-\"]",
+      "file": "src/components/questionbank/QuestionDetailModal.tsx",
+      "isDynamic": true
     }
   }
 }

@@ -45,6 +45,12 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
   const [editedMode, setEditedMode] = useState<AnswerMode>('MCQ_OMR');
   const [editedBloom, setEditedBloom] = useState<BloomLevel>('Thông hiểu');
   const [editedPoints, setEditedPoints] = useState<string>('');
+  const [editedOptions, setEditedOptions] = useState<Question['options']>([]);
+  const [editedCorrectId, setEditedCorrectId] = useState<string>('');
+  const [editedCorrectIds, setEditedCorrectIds] = useState<string[]>([]);
+  const [editedStatements, setEditedStatements] = useState<NonNullable<Question['statements']>>([]);
+  const [editedShortAnswer, setEditedShortAnswer] = useState<string>('');
+  const [editedSampleAnswer, setEditedSampleAnswer] = useState<string>('');
 
   if (!isOpen || !question) return null;
 
@@ -69,6 +75,18 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
     setEditedMode(resolveQuestionAnswerMode(question));
     setEditedBloom(question.bloomLevel || 'Thông hiểu');
     setEditedPoints(question.points !== undefined && question.points > 0 ? String(question.points) : '');
+    setEditedOptions((question.options || []).map((o) => ({ ...o })));
+    setEditedCorrectId(question.correctAnswerId || question.options?.[0]?.id || 'opt-a');
+    setEditedCorrectIds(
+      question.correctAnswerIds && question.correctAnswerIds.length > 0
+        ? [...question.correctAnswerIds]
+        : question.correctAnswerId
+        ? [question.correctAnswerId]
+        : []
+    );
+    setEditedStatements((question.statements || []).map((s) => ({ ...s })));
+    setEditedShortAnswer(String(question.shortAnswer || ''));
+    setEditedSampleAnswer(String(question.sampleAnswer || ''));
     setIsEditing(true);
   };
 
@@ -81,6 +99,15 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
           explanation: editedExplanation.trim() || question.explanation,
           bloomLevel: editedBloom,
           points: editedPoints.trim() ? Math.max(0, Number(editedPoints) || 0) : undefined,
+          options: editedOptions.map((o, idx) => ({
+            ...o,
+            label: o.label || ['A', 'B', 'C', 'D', 'E', 'F'][idx] || 'A',
+          })),
+          correctAnswerId: editedCorrectId || editedOptions[0]?.id || '',
+          correctAnswerIds: editedCorrectIds,
+          statements: editedStatements,
+          shortAnswer: editedShortAnswer,
+          sampleAnswer: editedSampleAnswer,
         },
         editedType,
         editedMode
@@ -181,7 +208,27 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
                         const nt = e.target.value as QuestionType;
                         setEditedType(nt);
                         const allowed = getAvailableAnswerModesForType(nt);
-                        if (!allowed.includes(editedMode)) setEditedMode(allowed[0]);
+                        const nextMode = allowed.includes(editedMode) ? editedMode : allowed[0];
+                        setEditedMode(nextMode);
+                        const previewConverted = convertQuestionType(
+                          {
+                            ...question,
+                            options: editedOptions,
+                            correctAnswerId: editedCorrectId,
+                            correctAnswerIds: editedCorrectIds,
+                            statements: editedStatements,
+                            shortAnswer: editedShortAnswer,
+                            sampleAnswer: editedSampleAnswer,
+                          },
+                          nt,
+                          nextMode
+                        );
+                        setEditedOptions(previewConverted.options || []);
+                        setEditedCorrectId(previewConverted.correctAnswerId || '');
+                        setEditedCorrectIds(previewConverted.correctAnswerIds || []);
+                        setEditedStatements(previewConverted.statements || []);
+                        if (previewConverted.shortAnswer !== undefined) setEditedShortAnswer(previewConverted.shortAnswer);
+                        if (previewConverted.sampleAnswer !== undefined) setEditedSampleAnswer(previewConverted.sampleAnswer);
                       }}
                       className="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold"
                     >
@@ -275,12 +322,116 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
             );
           })()}
 
-          {/* Options / Multi-type Answer List */}
+          {/* Options / Multi-type Answer List (Full Edit Parity in Detail Modal) */}
           <div className="space-y-2.5">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block">
               Nội Dung Đáp Án &amp; Phương Án
             </span>
-            {(() => {
+            {isEditing ? (
+              <div className="space-y-2.5">
+                {editedMode === 'MCQ_OMR' && editedOptions.length > 0 ? (
+                  <div className="space-y-2">
+                    {editedOptions.map((opt, oIdx) => {
+                      const isMultiple = editedType === 'MULTIPLE_RESPONSE';
+                      const isCorr = isMultiple
+                        ? editedCorrectIds.includes(opt.id)
+                        : opt.id === editedCorrectId;
+                      return (
+                        <div
+                          key={opt.id || oIdx}
+                          className={`p-2.5 rounded-xl border flex items-center gap-2 ${
+                            isCorr ? 'bg-emerald-50/70 border-emerald-400' : 'bg-white border-slate-200'
+                          }`}
+                        >
+                          <input
+                            data-testid={`qbank-detail-opt-correct-${oIdx}-input`}
+                            type={isMultiple ? 'checkbox' : 'radio'}
+                            name={isMultiple ? undefined : `detail-correct-${question.id}`}
+                            checked={isCorr}
+                            onChange={() => {
+                              if (isMultiple) {
+                                setEditedCorrectIds((prev) =>
+                                  prev.includes(opt.id) ? prev.filter((id) => id !== opt.id) : [...prev, opt.id]
+                                );
+                              } else {
+                                setEditedCorrectId(opt.id);
+                                setEditedCorrectIds([opt.id]);
+                              }
+                            }}
+                            className="cursor-pointer text-emerald-600"
+                          />
+                          <span className="w-6 h-6 rounded-lg bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center shrink-0">
+                            {opt.label || ['A', 'B', 'C', 'D', 'E', 'F'][oIdx] || 'A'}
+                          </span>
+                          <input
+                            data-testid={`qbank-detail-opt-text-${oIdx}-input`}
+                            type="text"
+                            value={opt.text}
+                            onChange={(e) => {
+                              const next = [...editedOptions];
+                              next[oIdx] = { ...next[oIdx], text: e.target.value };
+                              setEditedOptions(next);
+                            }}
+                            className="flex-1 px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-[#008689]"
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : editedType === 'TRUE_FALSE_GROUP' && editedStatements.length > 0 ? (
+                  <div className="space-y-2">
+                    {editedStatements.map((st, sIdx) => (
+                      <div key={st.id || sIdx} className="p-2 rounded-xl border border-slate-200 bg-white flex items-center gap-2 text-xs">
+                        <span className="font-bold text-slate-700 w-5">{st.label || String.fromCharCode(97 + sIdx)})</span>
+                        <input
+                          data-testid={`qbank-detail-stmt-text-${sIdx}-input`}
+                          type="text"
+                          value={st.text}
+                          onChange={(e) => {
+                            const next = [...editedStatements];
+                            next[sIdx] = { ...next[sIdx], text: e.target.value };
+                            setEditedStatements(next);
+                          }}
+                          className="flex-1 px-2.5 py-1 rounded-lg border border-slate-200 focus:outline-none focus:border-[#008689]"
+                        />
+                        <button
+                          data-testid={`qbank-detail-stmt-toggle-${sIdx}-btn`}
+                          type="button"
+                          onClick={() => {
+                            const next = [...editedStatements];
+                            next[sIdx] = { ...next[sIdx], isCorrect: !next[sIdx].isCorrect };
+                            setEditedStatements(next);
+                          }}
+                          className={`px-2.5 py-1 rounded-lg font-bold cursor-pointer ${
+                            st.isCorrect ? 'bg-emerald-600 text-white' : 'bg-rose-100 text-rose-800'
+                          }`}
+                        >
+                          {st.isCorrect ? 'Đúng' : 'Sai'}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : editedType === 'SHORT_ANSWER' ? (
+                  <input
+                    data-testid="qbank-detail-shortans-input"
+                    type="text"
+                    value={editedShortAnswer}
+                    onChange={(e) => setEditedShortAnswer(e.target.value)}
+                    placeholder="Nhập đáp án ngắn chuẩn..."
+                    className="w-full px-3 py-2 rounded-xl border border-amber-300 bg-amber-50/40 text-xs font-bold text-slate-900 focus:outline-none focus:border-[#008689]"
+                  />
+                ) : (
+                  <textarea
+                    data-testid="qbank-detail-sample-textarea"
+                    rows={3}
+                    value={editedSampleAnswer}
+                    onChange={(e) => setEditedSampleAnswer(e.target.value)}
+                    placeholder="Đáp án mẫu / Hướng dẫn chấm tự luận..."
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs text-slate-800 focus:outline-none focus:border-[#008689]"
+                  />
+                )}
+              </div>
+            ) : (() => {
               const qMode = resolveQuestionAnswerMode(question);
               const qType = question.questionType || 'SINGLE_CHOICE';
               const isViDetail = isQuestionVietnamese(question);
@@ -321,7 +472,7 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
               }
               return null;
             })()}
-            {resolveQuestionAnswerMode(question) !== 'MCQ_OMR' && (
+            {!isEditing && resolveQuestionAnswerMode(question) !== 'MCQ_OMR' && (
               question.statements && question.statements.length > 0 ? (
               <div className="space-y-1.5">
                 {question.statements.map((s, idx) => {

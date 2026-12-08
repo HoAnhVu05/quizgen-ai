@@ -306,3 +306,43 @@ export function cleanMathForPlainText(text: string): string {
   result = result.replace(/[{}]/g, '').replace(/[ \t]{2,}/g, ' ');
   return result.trim();
 }
+
+const COMBINING_TONE_RE = /[\u0300\u0301\u0303\u0309\u0323]/g;
+const MOJIBAKE_OR_BROKEN_WORD_RE = /[×¬¸Õ¶µ¹»¼½¾ÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÖØÙÚÛÜÝÞß\ufffd□]/;
+const VN_VOWEL_WITH_TONE_RE = /[àáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]/i;
+
+/**
+ * Kiểm tra nhanh danh sách đoạn trích (chunks) trên UI xem có dấu hiệu lỗi font/lệch CMap tiếng Việt không.
+ * Tự động bỏ qua văn bản ngoại ngữ/ASCII chuẩn để tránh báo động giả.
+ */
+export function assessVietnameseFontCorruption(chunks: string[]): {
+  isCorrupted: boolean;
+  brokenCount: number;
+  sampleWords: string[];
+} {
+  if (!chunks || chunks.length === 0) {
+    return { isCorrupted: false, brokenCount: 0, sampleWords: [] };
+  }
+  const combined = chunks.slice(0, 12).join(' ');
+  const tokens = combined.match(/[A-Za-zÀ-ỹ\u1ea0-\u1ef9®×¬¸Õ¶µ¹»¼½¾ÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÖØÙÚÛÜÝÞß\ufffd□]+/g) || [];
+  let brokenCount = 0;
+  let vnCount = 0;
+  const samples: string[] = [];
+
+  for (const tok of tokens) {
+    const hasMojibake = MOJIBAKE_OR_BROKEN_WORD_RE.test(tok);
+    const hasVn = VN_VOWEL_WITH_TONE_RE.test(tok) || /[ăâêôơưđ]/i.test(tok);
+    if (!hasMojibake && !hasVn) continue;
+    vnCount++;
+    const nfd = tok.normalize('NFD');
+    const toneMatches = nfd.match(COMBINING_TONE_RE);
+    const hasImpossiblePair = /(?:a[ụựứ]|e[ọồờự]|o[ụự]|u[ảủự]|i[ọự]|ự[uư]|ụ[ự]|ể[aă])/i.test(tok);
+    if (hasMojibake || (toneMatches && toneMatches.length >= 2) || hasImpossiblePair) {
+      brokenCount++;
+      if (samples.length < 5 && !samples.includes(tok)) samples.push(tok);
+    }
+  }
+
+  const isCorrupted = brokenCount >= 4 || (vnCount >= 10 && brokenCount / Math.max(1, vnCount) > 0.08);
+  return { isCorrupted, brokenCount, sampleWords: samples };
+}

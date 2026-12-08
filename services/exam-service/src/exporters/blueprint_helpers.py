@@ -452,13 +452,13 @@ def normalize_section_header(
 
 
 def resolve_essay_line_config(q: Dict[str, Any]) -> Tuple[int, str, int]:
-    """Trả về (số dòng chấm 0..20, mật độ 'compact'|'normal'|'wide', độ rộng % 30..100)."""
+    """Trả về (số dòng chấm 0..500, mật độ 'compact'|'normal'|'wide', độ rộng % 30..100)."""
     raw_lines = q.get("answerLines") if q.get("answerLines") is not None else q.get("answer_lines")
     try:
         line_count = int(raw_lines) if raw_lines is not None else 3
     except Exception:
         line_count = 3
-    line_count = max(0, min(20, line_count))
+    line_count = max(0, min(500, line_count))
 
     raw_spacing = str(q.get("answerLineSpacing") or q.get("answer_line_spacing") or "normal").strip().lower()
     if raw_spacing not in ("compact", "normal", "wide"):
