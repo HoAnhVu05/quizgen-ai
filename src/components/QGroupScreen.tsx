@@ -25,7 +25,7 @@ import { SharedMediaDrawer } from './qgroup/SharedMediaDrawer';
 import { TextbookPickerModal } from './qgroup/TextbookPickerModal';
 import { ChatMessageStream } from './qgroup/ChatMessageStream';
 import { TransferOwnerModal } from './qgroup/TransferOwnerModal';
-import { isExcludedAdminAccount, resolveChatDisplayInfo } from './qgroup/chatUtils';
+import { getGroupHideTokens, isExcludedAdminAccount, resolveChatDisplayInfo } from './qgroup/chatUtils';
 import { initials, upsertMessageInGroups } from './qgroup/qgroupHelpers';
 import { deliverOptimisticQGroupMessage, getPendingRawFile } from './qgroup/qgroupDelivery';
 import { openUserProfile } from '../utils/userProfileModalHelper';
@@ -122,6 +122,23 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
       return new Set();
     }
   });
+
+  useEffect(() => {
+    if (!myEmail) return;
+    try {
+      const saved = localStorage.getItem(`quizgen_hidden_qgroups_${myEmail}`);
+      const guestSaved = localStorage.getItem('quizgen_hidden_qgroups_');
+      const merged = new Set<string>([
+        ...(saved ? JSON.parse(saved) : []),
+        ...(guestSaved ? JSON.parse(guestSaved) : []),
+      ]);
+      setHiddenGroupIds(merged);
+      if (guestSaved) {
+        localStorage.setItem(`quizgen_hidden_qgroups_${myEmail}`, JSON.stringify([...merged]));
+        localStorage.removeItem('quizgen_hidden_qgroups_');
+      }
+    } catch {}
+  }, [myEmail]);
 
   const [confirmDialog, setConfirmDialog] = useState<{
     isOpen: boolean;
@@ -289,30 +306,42 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
   });
 
   const handleHideGroup = useCallback(
-    (groupId: string) => {
+    (groupOrId: QGroup | string) => {
+      const targetGroup =
+        typeof groupOrId === 'string'
+          ? qgroups.find((g) => g.id === groupOrId || g.code === groupOrId)
+          : groupOrId;
+      const targetId = typeof groupOrId === 'string' ? groupOrId : groupOrId.id;
+      const tokens = targetGroup ? getGroupHideTokens(targetGroup, myEmail) : [targetId];
+
       setHiddenGroupIds((prev) => {
         const next = new Set(prev);
-        next.add(groupId);
+        tokens.forEach((t) => next.add(t));
         try {
           localStorage.setItem(`quizgen_hidden_qgroups_${myEmail}`, JSON.stringify([...next]));
         } catch {}
         return next;
       });
-      if (selectedGroupId === groupId) {
+      if (selectedGroupId && tokens.includes(selectedGroupId)) {
         setSelectedGroupId('');
         setShowMobileChat(false);
       }
       setMenuGroupId(null);
-      onShowToast('info', 'Đã ẩn đoạn chat', 'Bạn có thể mở lại bất cứ lúc nào từ mục Đã ẩn.');
+      onShowToast('info', 'Đã ẩn đoạn chat', 'Bạn có thể mở lại bất cứ lúc nào từ mục Cuộc trò chuyện đã ẩn ở cột trái.');
     },
-    [myEmail, selectedGroupId, onShowToast]
+    [qgroups, myEmail, selectedGroupId, onShowToast]
   );
 
   const handleUnhideGroup = useCallback(
     (groupId: string) => {
+      const targetGroup = qgroups.find((g) => g.id === groupId || g.code === groupId);
+      const tokensToRemove = new Set<string>([
+        groupId,
+        ...(targetGroup ? getGroupHideTokens(targetGroup, myEmail) : []),
+      ]);
       setHiddenGroupIds((prev) => {
         const next = new Set(prev);
-        next.delete(groupId);
+        tokensToRemove.forEach((t) => next.delete(t));
         try {
           localStorage.setItem(`quizgen_hidden_qgroups_${myEmail}`, JSON.stringify([...next]));
         } catch {}
@@ -320,7 +349,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
       });
       onShowToast('success', 'Đã hiện lại đoạn chat', 'Đoạn chat đã xuất hiện trở lại trong danh sách.');
     },
-    [myEmail, onShowToast]
+    [qgroups, myEmail, onShowToast]
   );
 
   const markGroupAsRead = useCallback(
@@ -786,7 +815,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
           onViewDetails={(g) => { setDetailsGroup(g); setChannelDetailsTab('about'); setIsChannelDetailsOpen(true); setMenuGroupId(null); }}
           onMute={adminActions.handleToggleMute}
           onTogglePin={(g) => { messagesHook.handleTogglePinConversation(g); setMenuGroupId(null); }}
-          onDeleteChat={(g) => handleHideGroup(g.id)}
+          onDeleteChat={(g) => handleHideGroup(g)}
           hiddenGroupIds={hiddenGroupIds}
           onUnhideGroup={handleUnhideGroup}
           onUnfriend={(g) => { const info = resolveChatDisplayInfo(g, myEmail); if (info.partnerEmail) management.handleUnfriend(info.partnerEmail, info.displayName); }}
@@ -821,8 +850,8 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
               onOpenSharedMedia={() => setIsSharedMediaOpen(true)}
               onOpenChannelSettings={() => setIsChannelSettingsOpen(true)}
               onOpenTransferOwnership={management.handleOpenTransferOwnership}
-              onDeleteChat={management.handleDeleteChat}
-              onHideChat={(g) => handleHideGroup(g.id)}
+              onDeleteChat={(g) => handleHideGroup(g)}
+              onHideChat={(g) => handleHideGroup(g)}
               onUnfriend={management.handleUnfriend}
               onDisbandGroup={management.handleDisbandGroup}
               onLeaveGroup={management.handleLeaveGroup}
@@ -962,7 +991,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
           onInvite={() => void actions.handleInviteToGroup((detailsGroup || activeGroup)!)}
           onClose={() => { setIsChannelDetailsOpen(false); setDetailsGroup(null); }}
           onLeaveGroup={() => { setIsChannelDetailsOpen(false); void management.handleLeaveGroup((detailsGroup || activeGroup)!); }}
-          onDeleteChat={() => { setIsChannelDetailsOpen(false); management.handleDeleteChat((detailsGroup || activeGroup)!); }}
+          onDeleteChat={() => { setIsChannelDetailsOpen(false); handleHideGroup((detailsGroup || activeGroup)!); }}
           onUnfriend={(em, nm) => { setIsChannelDetailsOpen(false); management.handleUnfriend(em, nm); }}
           onKickMember={(em, nm) => void adminActions.handleKickMember((detailsGroup || activeGroup)!, em, nm)}
           onRespondJoinRequest={(rid, em, act) => void adminActions.handleRespondJoinRequest((detailsGroup || activeGroup)!, rid, em, act)}

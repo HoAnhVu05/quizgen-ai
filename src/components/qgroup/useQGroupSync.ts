@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useMemo } from 'react';
 import type { QGroup } from '../../types';
 import apiClient, { API_BASE } from '../../services/apiClient';
-import { deduplicateDMsAndChannels } from './chatUtils';
+import { deduplicateDMsAndChannels, isGroupHidden } from './chatUtils';
 import {
   getBlacklist,
   removeFromBlacklist,
@@ -315,7 +315,7 @@ export function useQGroupSync({
 
   const unreadCount = useMemo(() => {
     return qgroups
-      .filter((g) => !hiddenGroupIds.has(g.id))
+      .filter((g) => !isGroupHidden(g, myEmail, hiddenGroupIds))
       .filter((g) => {
         const msgs = g.messages || [];
         const last = msgs[msgs.length - 1];

@@ -15,7 +15,7 @@ import type { QGroup, FriendRequest, QGroupInvitation } from '../../types';
 import { getCanonicalHuddleRoomId } from '../../utils/huddleRoomId';
 import { ConversationItem } from './ConversationItem';
 import { InvitationsPanel } from './InvitationsPanel';
-import { deduplicateDMsAndChannels, resolveChatDisplayInfo } from './chatUtils';
+import { deduplicateDMsAndChannels, isGroupHidden, resolveChatDisplayInfo } from './chatUtils';
 
 export interface ChannelSidebarProps {
   sortedGroups: QGroup[];
@@ -92,7 +92,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
 }) => {
   const [isChannelsOpen, setIsChannelsOpen] = useState(true);
   const [isDmsOpen, setIsDmsOpen] = useState(true);
-  const [isHiddenOpen, setIsHiddenOpen] = useState(true);
+  const [isHiddenOpen, setIsHiddenOpen] = useState(false);
 
   // Chuẩn hóa & Gộp trùng lặp cho tin nhắn trực tiếp 1-1
   const cleanGroups = useMemo(() => {
@@ -102,14 +102,23 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
   // Nhóm hiển thị bình thường (chưa bị ẩn)
   const visibleGroups = useMemo(() => {
     if (!hiddenGroupIds || hiddenGroupIds.size === 0) return cleanGroups;
-    return cleanGroups.filter((g) => !hiddenGroupIds.has(g.id) && !hiddenGroupIds.has(g.code));
-  }, [cleanGroups, hiddenGroupIds]);
+    return cleanGroups.filter((g) => !isGroupHidden(g, myEmail, hiddenGroupIds));
+  }, [cleanGroups, hiddenGroupIds, myEmail]);
 
   // Nhóm đang bị ẩn vào thư mục riêng
   const hiddenGroups = useMemo(() => {
     if (!hiddenGroupIds || hiddenGroupIds.size === 0) return [];
-    return cleanGroups.filter((g) => hiddenGroupIds.has(g.id) || hiddenGroupIds.has(g.code));
-  }, [cleanGroups, hiddenGroupIds]);
+    return cleanGroups.filter((g) => isGroupHidden(g, myEmail, hiddenGroupIds));
+  }, [cleanGroups, hiddenGroupIds, myEmail]);
+
+  // Tự mở danh sách Đã ẩn ngay khi có cuộc trò chuyện bị ẩn mới xuất hiện
+  const prevHiddenCountRef = React.useRef(hiddenGroups.length);
+  React.useEffect(() => {
+    if (hiddenGroups.length > prevHiddenCountRef.current) {
+      setIsHiddenOpen(true);
+    }
+    prevHiddenCountRef.current = hiddenGroups.length;
+  }, [hiddenGroups.length]);
 
   const channelGroups = useMemo(
     () => visibleGroups.filter((g) => !g.isDirect),
@@ -377,29 +386,33 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
                 )}
               </div>
 
-              {/* SECTION 3: CUỘC TRÒ CHUYỆN ĐÃ ẨN */}
-              {hiddenGroups.length > 0 && (
-                <div className="pt-2 border-t border-slate-200/60">
-                  <div className="flex items-center justify-between px-3 py-1 text-slate-500 hover:text-slate-800 select-none">
-                    <button
-                      data-testid="qgroup-sidebar-toggle-hidden-btn"
-                      type="button"
-                      onClick={() => setIsHiddenOpen((prev) => !prev)}
-                      className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
-                    >
-                      {isHiddenOpen ? (
-                        <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
-                      ) : (
-                        <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
-                      )}
-                      <EyeOff className="w-3.5 h-3.5" />
-                      <span>Cuộc trò chuyện đã ẩn ({hiddenGroups.length})</span>
-                    </button>
-                  </div>
+              {/* SECTION 3: CUỘC TRÒ CHUYỆN ĐÃ ẨN (Luôn hiển thị để dễ mở/bỏ ẩn) */}
+              <div className="pt-2 border-t border-slate-200/60">
+                <div className="flex items-center justify-between px-3 py-1 text-slate-500 hover:text-slate-800 select-none">
+                  <button
+                    data-testid="qgroup-sidebar-toggle-hidden-btn"
+                    type="button"
+                    onClick={() => setIsHiddenOpen((prev) => !prev)}
+                    className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
+                  >
+                    {isHiddenOpen ? (
+                      <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
+                    ) : (
+                      <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
+                    )}
+                    <EyeOff className="w-3.5 h-3.5" />
+                    <span>Cuộc trò chuyện đã ẩn ({hiddenGroups.length})</span>
+                  </button>
+                </div>
 
-                  {isHiddenOpen && (
-                    <div className="space-y-1 mt-1 px-1.5">
-                      {hiddenGroups.map((g) => {
+                {isHiddenOpen && (
+                  <div className="space-y-1 mt-1 px-1.5">
+                    {hiddenGroups.length === 0 ? (
+                      <p className="px-2.5 py-1.5 text-[11px] text-slate-400 italic">
+                        Chưa có nhóm hoặc bạn bè nào đang ẩn. Bấm ⋮ ở kênh/chat → Ẩn để đưa vào đây.
+                      </p>
+                    ) : (
+                      hiddenGroups.map((g) => {
                         const info = resolveChatDisplayInfo(g, myEmail);
                         return (
                           <div
@@ -430,11 +443,11 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
                             </button>
                           </div>
                         );
-                      })}
-                    </div>
-                  )}
-                </div>
-              )}
+                      })
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </div>

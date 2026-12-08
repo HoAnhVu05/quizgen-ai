@@ -227,3 +227,23 @@ export function isExcludedAdminAccount(
   return false;
 }
 
+/**
+ * Trả về tập khóa định danh ổn định để ẩn / hiện lại cuộc trò chuyện (kể cả khi trùng DM).
+ */
+export function getGroupHideTokens(group: QGroup, myEmail: string): string[] {
+  const tokens: string[] = [];
+  if (group.id) tokens.push(group.id);
+  if (group.code) tokens.push(group.code);
+  if (group.isDirect || group.type === 'direct' || (group.id && group.id.startsWith('dm-'))) {
+    const info = resolveChatDisplayInfo(group, myEmail);
+    const partner = (info.partnerEmail || group.directPartnerEmail || '').trim().toLowerCase();
+    if (partner) tokens.push(`dm:${partner}`);
+  }
+  return tokens;
+}
+
+export function isGroupHidden(group: QGroup, myEmail: string, hiddenGroupIds?: Set<string>): boolean {
+  if (!hiddenGroupIds || hiddenGroupIds.size === 0) return false;
+  return getGroupHideTokens(group, myEmail).some((t) => hiddenGroupIds.has(t));
+}
+

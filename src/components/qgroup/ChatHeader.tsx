@@ -442,10 +442,10 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
                         if (onHideChat) onHideChat(activeGroup);
                         else onDeleteChat(activeGroup);
                       }}
-                      className="w-full px-3.5 py-2 text-left hover:bg-rose-50 flex items-center gap-2.5 text-rose-600 font-semibold cursor-pointer text-xs"
+                      className="w-full px-3.5 py-2 text-left hover:bg-slate-50 flex items-center gap-2.5 text-slate-700 font-medium cursor-pointer text-xs"
                     >
-                      <Trash2 className="w-3.5 h-3.5 text-rose-500" />
-                      <span>Xóa đoạn chat</span>
+                      <EyeOff className="w-3.5 h-3.5 text-slate-500" />
+                      <span>Ẩn cuộc trò chuyện</span>
                     </button>
                     {activeInfo.partnerEmail && (
                       <button

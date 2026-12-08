@@ -4,6 +4,7 @@ import {
   sanitizeMessageForServer,
   upsertMessageInGroups,
 } from '../../src/components/qgroup/qgroupHelpers';
+import { getGroupHideTokens, isGroupHidden } from '../../src/components/qgroup/chatUtils';
 import { quantaRecoveryBus } from '../../src/services/quantaRecoveryBus';
 import type { QGroup, QGroupMessage } from '../../src/types';
 
@@ -155,5 +156,28 @@ describe('Q-Group optimistic merge & Quanta recovery guard', () => {
       window.removeEventListener('quanta:recovery-wake', onWake);
       window.removeEventListener('quanta:proactive-help-nudge', onNudge);
     }
+  });
+
+  it('tracks hidden groups and duplicate DMs consistently by id, code, and partner email', () => {
+    const dm1: QGroup = {
+      id: 'dm-100',
+      code: 'DM-100',
+      name: 'Hiệu',
+      isDirect: true,
+      ownerEmail: 'me@uth.edu.vn',
+      directPartnerEmail: 'hieu@uth.edu.vn',
+      members: ['me@uth.edu.vn', 'hieu@uth.edu.vn'],
+      messages: [],
+      createdAt: '2026-12-08',
+    };
+    const dmDuplicateSamePartner: QGroup = {
+      ...dm1,
+      id: 'dm-999',
+      code: 'DM-999',
+    };
+    const hiddenSet = new Set(getGroupHideTokens(dm1, 'me@uth.edu.vn'));
+    expect(isGroupHidden(dm1, 'me@uth.edu.vn', hiddenSet)).toBe(true);
+    expect(isGroupHidden(dmDuplicateSamePartner, 'me@uth.edu.vn', hiddenSet)).toBe(true);
+    expect(isGroupHidden({ ...dm1, id: 'grp-1', code: 'G1', isDirect: false }, 'me@uth.edu.vn', hiddenSet)).toBe(false);
   });
 });
