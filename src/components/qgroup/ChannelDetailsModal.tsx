@@ -43,7 +43,10 @@ export interface ChannelDetailsModalProps {
   onTransferOwnershipToMember?: (email: string) => void;
   onSaveSettings?: (name: string, department: string, description: string, joinPolicy: 'open' | 'approval_required' | 'invite_only') => void;
   onDisbandGroup?: () => void;
-  friendsList?: Array<{ email: string; name: string; avatarUrl?: string }>;
+  friendsList?: Array<{ email: string; name: string; title?: string; dept?: string; avatarUrl?: string }>;
+  onAddUserDirect?: (email: string, name?: string) => Promise<void>;
+  isMemberInvited?: (email: string) => boolean;
+  isAddingMember?: boolean;
 }
 
 export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
@@ -65,6 +68,9 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
   onSaveSettings,
   onDisbandGroup,
   friendsList = [],
+  onAddUserDirect,
+  isMemberInvited,
+  isAddingMember = false,
 }) => {
   const isDirect = Boolean(group.isDirect || group.type === 'direct');
   const dmInfo = resolveChatDisplayInfo(group, myEmail);
@@ -512,66 +518,156 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
           {/* TAB 2: MEMBERS & MANAGEMENT */}
           {activeTab === 'members' && (
             <div className="space-y-4">
-              {/* Thêm / Mời thành viên */}
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
-                <span className="font-semibold text-slate-700 block">Mời đồng nghiệp vào kênh</span>
+              {/* Thêm / Mời thành viên (Đồng bộ giao diện thẻ Bạn bè & Đồng nghiệp tương tác như popup ngoài) */}
+              <div className="p-3.5 bg-slate-50/90 border border-slate-200 rounded-xl space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-xs text-slate-800">Tìm kiếm đồng nghiệp hoặc nhập email:</span>
+                  <span className="text-[10px] text-slate-400">Gõ @ hoặc tên để lọc nhanh</span>
+                </div>
                 <div className="flex items-center gap-2">
                   <input
                     data-testid="qgroup-details-invite-email-input"
-                    type="email"
+                    type="text"
                     value={inviteEmail}
                     onChange={(e) => onInviteEmailChange(e.target.value)}
-                    placeholder="Nhập email giảng viên (@gmail.com, @ut.edu.vn)..."
-                    className="flex-1 px-3 py-2 bg-white border border-slate-300 rounded-lg outline-none focus:border-slate-900 text-xs"
+                    placeholder="Gõ tên đồng nghiệp hoặc nhập email (@gmail.com, @ut.edu.vn)..."
+                    className="flex-1 px-3 py-2 bg-white border border-slate-300 rounded-xl outline-none focus:border-[#008689] focus:ring-1 focus:ring-[#008689] text-xs font-medium"
                   />
                   <button
                     data-testid="qgroup-details-invite-btn"
                     type="button"
                     onClick={onInvite}
-                    disabled={!inviteEmail.trim()}
-                    className="px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white font-semibold text-xs flex items-center gap-1.5 cursor-pointer shrink-0"
+                    disabled={!inviteEmail.trim() || !inviteEmail.includes('@')}
+                    className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white font-semibold text-xs flex items-center gap-1.5 cursor-pointer shrink-0"
                   >
                     <UserPlus className="w-3.5 h-3.5" />
                     <span>Mời</span>
                   </button>
                 </div>
                 {modalLookupStatus === 'found' && modalLookedUpUser && (
-                  <p className="text-[11px] text-emerald-700 font-medium">
-                    ✓ Tìm thấy: <strong>{modalLookedUpUser.fullName}</strong> ({modalLookedUpUser.academicTitle} - {modalLookedUpUser.department})
-                  </p>
+                  <div className="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200 flex items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <UserAvatar
+                        email={modalLookedUpUser.email}
+                        name={modalLookedUpUser.fullName}
+                        size="sm"
+                        rounded="rounded-lg"
+                        className="w-8 h-8 text-xs shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <p className="font-bold text-xs text-slate-900 truncate">
+                          {modalLookedUpUser.fullName}{' '}
+                          <span className="text-[10px] font-semibold text-emerald-700">({modalLookedUpUser.academicTitle || 'GV'})</span>
+                        </p>
+                        <p className="text-[11px] text-slate-500 truncate">{modalLookedUpUser.email}</p>
+                      </div>
+                    </div>
+                    <button
+                      data-testid="qgroup-details-add-lookedup-btn"
+                      type="button"
+                      disabled={isAddingMember}
+                      onClick={() => {
+                        if (onAddUserDirect) {
+                          void onAddUserDirect(modalLookedUpUser.email, modalLookedUpUser.fullName);
+                        } else {
+                          onInvite();
+                        }
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg bg-[#008689] hover:bg-[#007073] text-white font-semibold text-[11px] flex items-center gap-1 shrink-0 cursor-pointer"
+                    >
+                      <UserPlus className="w-3.5 h-3.5" />
+                      <span>Thêm ngay</span>
+                    </button>
+                  </div>
                 )}
                 {(() => {
                   const memberSet = new Set(membersList.map((m) => m.toLowerCase().trim()));
-                  const inviteableFriends = friendsList.filter(
-                    (f) => f.email && !memberSet.has(f.email.toLowerCase().trim())
-                  );
-                  if (inviteableFriends.length === 0) return null;
+                  const queryClean = inviteEmail.trim().replace(/^@+/, '').toLowerCase();
+                  const filteredFriends = friendsList.filter((f) => {
+                    if (!f.email || isExcludedAdminAccount(f.email, f.name, f.title)) return false;
+                    if (!queryClean) return true;
+                    return (
+                      f.name.toLowerCase().includes(queryClean) ||
+                      f.email.toLowerCase().includes(queryClean) ||
+                      (f.dept || '').toLowerCase().includes(queryClean)
+                    );
+                  });
+                  if (filteredFriends.length === 0) return null;
                   return (
-                    <div className="pt-1.5 border-t border-slate-200/80 space-y-1.5">
-                      <span className="text-[10.5px] font-semibold text-slate-500 block">
-                        Chọn nhanh từ Bạn bè Q-Group:
-                      </span>
-                      <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
-                        {inviteableFriends.map((f, fIdx) => (
-                          <button
-                            key={f.email}
-                            data-testid={`qgroup-details-quick-invite-${fIdx}-btn`}
-                            type="button"
-                            onClick={() => onInviteEmailChange(f.email)}
-                            className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-white hover:bg-teal-50 border border-slate-200 hover:border-teal-300 text-[11px] font-semibold text-slate-700 hover:text-teal-800 transition-colors cursor-pointer"
-                            title={`Chọn mời ${f.name} (${f.email})`}
-                          >
-                            <UserAvatar
-                              email={f.email}
-                              name={f.name}
-                              avatarUrl={f.avatarUrl}
-                              size="custom"
-                              rounded="rounded-full"
-                              className="w-4 h-4 text-[8px] shrink-0"
-                            />
-                            <span className="truncate max-w-[130px]">{f.name}</span>
-                          </button>
-                        ))}
+                    <div className="pt-2 border-t border-slate-200/80 space-y-2">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="font-bold text-slate-500 uppercase tracking-wider">
+                          Bạn bè &amp; Đồng nghiệp ({filteredFriends.length})
+                        </span>
+                        <span className="text-slate-400">Bấm thêm trực tiếp vào kênh</span>
+                      </div>
+                      <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                        {filteredFriends.map((f, fIdx) => {
+                          const emClean = f.email.toLowerCase().trim();
+                          const isAlreadyInChannel = memberSet.has(emClean);
+                          const hasSentInvite = Boolean(isMemberInvited?.(f.email));
+                          return (
+                            <div
+                              key={f.email}
+                              className="p-2.5 rounded-xl border border-slate-200/90 bg-white hover:border-teal-200 flex items-center justify-between gap-2.5 transition-colors"
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                <UserAvatar
+                                  email={f.email}
+                                  name={f.name}
+                                  avatarUrl={f.avatarUrl}
+                                  size="sm"
+                                  rounded="rounded-lg"
+                                  className="w-8 h-8 text-xs shrink-0"
+                                />
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <span className="font-bold text-xs text-slate-800 truncate">{f.name}</span>
+                                    <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-slate-50 text-slate-600 border border-slate-200 shrink-0">
+                                      {f.title || 'Giảng viên'}
+                                    </span>
+                                    <span className="px-1.5 py-0.2 rounded text-[9px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                                      Bạn bè
+                                    </span>
+                                  </div>
+                                  <p className="text-[11px] text-slate-400 truncate" title={f.email}>{f.email}</p>
+                                </div>
+                              </div>
+                              <div className="shrink-0">
+                                {isAlreadyInChannel ? (
+                                  <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-semibold text-[10px] inline-flex items-center gap-1 border border-emerald-200">
+                                    <Check className="w-3 h-3 text-emerald-600" />
+                                    <span>Đã tham gia</span>
+                                  </span>
+                                ) : hasSentInvite ? (
+                                  <span className="px-2.5 py-1 rounded-lg bg-teal-50 text-[#008689] font-semibold text-[10px] inline-flex items-center gap-1 border border-teal-200">
+                                    <Check className="w-3 h-3" />
+                                    <span>Đã mời</span>
+                                  </span>
+                                ) : (
+                                  <button
+                                    key={f.email}
+                                    data-testid={`qgroup-details-quick-invite-${fIdx}-btn`}
+                                    type="button"
+                                    disabled={isAddingMember}
+                                    onClick={() => {
+                                      if (onAddUserDirect) {
+                                        void onAddUserDirect(f.email, f.name);
+                                      } else {
+                                        onInviteEmailChange(f.email);
+                                      }
+                                    }}
+                                    className="px-2.5 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 text-[#008689] font-semibold text-xs border border-teal-200 inline-flex items-center gap-1 cursor-pointer transition-colors"
+                                    title={`Thêm ngay ${f.name} vào kênh`}
+                                  >
+                                    <UserPlus className="w-3.5 h-3.5" />
+                                    <span>Thêm ngay</span>
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
                   );

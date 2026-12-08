@@ -283,7 +283,6 @@ export function useQGroupSync({
 
   const sortedGroups = useMemo(() => {
     return qgroups
-      .filter((g) => !hiddenGroupIds.has(g.id))
       .filter((g) => {
         const matchesSearch =
           !searchQuery ||

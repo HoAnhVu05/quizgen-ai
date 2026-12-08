@@ -970,6 +970,9 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
           onTransferOwnershipToMember={(em) => management.handleOpenTransferOwnership((detailsGroup || activeGroup)!, em)}
           onSaveSettings={(n, d, ds, jp) => void adminActions.handleSaveGroupSettings((detailsGroup || activeGroup)!, n, d, ds, jp)}
           onDisbandGroup={() => { setIsChannelDetailsOpen(false); void management.handleDisbandGroup((detailsGroup || activeGroup)!); }}
+          onAddUserDirect={actions.handleAddUserToActiveChannel}
+          isMemberInvited={actions.isMemberInvitedToActiveChannel}
+          isAddingMember={actions.isAddingMember}
           friendsList={qgroups
             .filter((g) => g.isDirect && !g.isUnfriended)
             .map((g) => {
@@ -978,7 +981,13 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
                 (g.directPartnerEmail || '').toLowerCase() === myEmail.toLowerCase()
                   ? g.ownerEmail || ''
                   : g.directPartnerEmail || '';
-              return { email: partnerEmail, name: info.displayName, avatarUrl: info.avatarUrl };
+              return {
+                email: partnerEmail,
+                name: info.displayName,
+                title: 'Giảng viên',
+                dept: g.department || 'Khoa Công nghệ Thông tin',
+                avatarUrl: info.avatarUrl,
+              };
             })
             .filter((f) => Boolean(f.email))}
         />

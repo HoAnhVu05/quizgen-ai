@@ -34,6 +34,111 @@ import { QuestionMediaEditor } from '../common/QuestionMediaEditor';
 
 const BLOOM_LEVEL_OPTIONS: BloomLevel[] = ['Nhận biết', 'Thông hiểu', 'Vận dụng', 'Phân tích'];
 
+interface EssayLinesControlProps {
+  questionId: string;
+  label: string;
+  minLines: number;
+  lines: number;
+  widthPct: number;
+  spacing: 'compact' | 'normal' | 'wide';
+  showSpacing?: boolean;
+  onChange: (patch: { answerLines?: number; answerLineWidthPct?: number; answerLineSpacing?: 'compact' | 'normal' | 'wide' }) => void;
+}
+
+const EssayLinesControl: React.FC<EssayLinesControlProps> = ({
+  questionId,
+  label,
+  minLines,
+  lines,
+  widthPct,
+  spacing,
+  showSpacing = true,
+  onChange,
+}) => {
+  const [draftCount, setDraftCount] = React.useState<string>(String(lines));
+  React.useEffect(() => {
+    setDraftCount(String(lines));
+  }, [lines]);
+
+  const nextWidth = widthPct <= 55 ? 75 : widthPct <= 85 ? 100 : 50;
+  const nextSpacing = spacing === 'compact' ? 'normal' : spacing === 'normal' ? 'wide' : 'compact';
+  const spacingLbl = spacing === 'compact' ? 'Khít' : spacing === 'wide' ? 'Rộng' : 'Vừa';
+
+  const commitCount = (raw: string) => {
+    const parsed = Number.parseInt(raw, 10);
+    const clamped = Number.isFinite(parsed) ? Math.max(minLines, Math.min(20, parsed)) : lines;
+    setDraftCount(String(clamped));
+    if (clamped !== lines) onChange({ answerLines: clamped });
+  };
+
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 text-[11px] no-print">
+      <span className="text-slate-500 font-medium">{label}:</span>
+      <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 overflow-hidden">
+        <button
+          data-testid={`qbank-preview-lines-dec-${questionId}-btn`}
+          type="button"
+          onClick={() => onChange({ answerLines: Math.max(minLines, lines - 1) })}
+          className="px-2 py-0.5 hover:bg-slate-200 font-bold text-slate-700 cursor-pointer"
+          title="Giảm bớt 1 dòng chấm"
+        >
+          −
+        </button>
+        <input
+          data-testid={`qbank-preview-lines-count-${questionId}-input`}
+          type="number"
+          min={minLines}
+          max={20}
+          value={draftCount}
+          onChange={(e) => {
+            const raw = e.target.value;
+            setDraftCount(raw);
+            const parsed = Number.parseInt(raw, 10);
+            if (raw.trim() !== '' && Number.isFinite(parsed)) {
+              onChange({ answerLines: Math.max(minLines, Math.min(20, parsed)) });
+            }
+          }}
+          onBlur={() => commitCount(draftCount)}
+          title="Nhập trực tiếp số dòng kẻ chấm (0–20 dòng)"
+          className="w-11 py-0.5 text-center font-mono font-bold text-slate-800 bg-white border-x border-slate-200 focus:outline-none focus:bg-teal-50/40"
+        />
+        <span className="px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 bg-white border-r border-slate-200">
+          dòng
+        </span>
+        <button
+          data-testid={`qbank-preview-lines-inc-${questionId}-btn`}
+          type="button"
+          onClick={() => onChange({ answerLines: Math.min(20, lines + 1) })}
+          className="px-2 py-0.5 hover:bg-slate-200 font-bold text-slate-700 cursor-pointer"
+          title="Thêm 1 dòng chấm"
+        >
+          +
+        </button>
+      </div>
+      <button
+        data-testid={`qbank-preview-lines-width-${questionId}-btn`}
+        type="button"
+        onClick={() => onChange({ answerLineWidthPct: nextWidth })}
+        className="px-2 py-0.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-teal-50 hover:border-teal-300 text-slate-700 font-semibold cursor-pointer"
+        title="Đổi chiều dài dòng chấm (50% / 75% / 100%)"
+      >
+        Dài: {widthPct}%
+      </button>
+      {showSpacing && (
+        <button
+          data-testid={`qbank-preview-lines-spacing-${questionId}-btn`}
+          type="button"
+          onClick={() => onChange({ answerLineSpacing: nextSpacing })}
+          className="px-2 py-0.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-teal-50 hover:border-teal-300 text-slate-700 font-semibold cursor-pointer"
+          title="Đổi độ giãn dòng (Khít / Vừa / Rộng)"
+        >
+          Giãn: {spacingLbl}
+        </button>
+      )}
+    </div>
+  );
+};
+
 interface PaperPreviewViewProps {
   activeExamCode: string;
   availableCodes: string[];
@@ -1338,13 +1443,22 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                             {(q.questionType === 'ESSAY' || (q.questionType === 'MULTIPLE_RESPONSE' && qMode === 'WRITTEN')) ? (() => {
                               const { lines, spacing, widthPct } = resolveEssayLineConfig(q);
                               const rowH = spacing === 'compact' ? 'h-3.5' : spacing === 'wide' ? 'h-7' : 'h-5';
-                              const nextWidth = widthPct <= 55 ? 75 : widthPct <= 85 ? 100 : 50;
-                              const nextSpacing = spacing === 'compact' ? 'normal' : spacing === 'normal' ? 'wide' : 'compact';
-                              const spacingLbl = spacing === 'compact' ? 'Khít' : spacing === 'wide' ? 'Rộng' : 'Vừa';
                               return (
                                 <div className="pl-2 pt-1.5 space-y-2">
+                                  {onQuickEditQuestion && (
+                                    <EssayLinesControl
+                                      questionId={q.id}
+                                      label="Khoảng trống trả lời"
+                                      minLines={0}
+                                      lines={lines}
+                                      widthPct={widthPct}
+                                      spacing={spacing}
+                                      showSpacing={true}
+                                      onChange={(patch) => onQuickEditQuestion(q.id, patch)}
+                                    />
+                                  )}
                                   {lines > 0 && (
-                                    <div className="space-y-1.5 pt-1">
+                                    <div className="space-y-1.5 pt-0.5">
                                       {Array.from({ length: lines }).map((_, lIdx) => (
                                         <div
                                           key={lIdx}
@@ -1352,52 +1466,6 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                           className={`border-b border-dotted border-slate-400 ${rowH}`}
                                         />
                                       ))}
-                                    </div>
-                                  )}
-                                  {onQuickEditQuestion && (
-                                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] no-print pt-0.5">
-                                      <span className="text-slate-500 font-medium">Khoảng trống trả lời:</span>
-                                      <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 overflow-hidden">
-                                        <button
-                                          data-testid={`qbank-preview-lines-dec-${q.id}-btn`}
-                                          type="button"
-                                          onClick={() => onQuickEditQuestion(q.id, { answerLines: Math.max(0, lines - 1) })}
-                                          className="px-2 py-0.5 hover:bg-slate-200 font-bold text-slate-700 cursor-pointer"
-                                          title="Giảm bớt 1 dòng chấm"
-                                        >
-                                          −
-                                        </button>
-                                        <span className="px-2 py-0.5 font-mono font-bold text-slate-800 bg-white border-x border-slate-200">
-                                          {lines} dòng
-                                        </span>
-                                        <button
-                                          data-testid={`qbank-preview-lines-inc-${q.id}-btn`}
-                                          type="button"
-                                          onClick={() => onQuickEditQuestion(q.id, { answerLines: Math.min(20, lines + 1) })}
-                                          className="px-2 py-0.5 hover:bg-slate-200 font-bold text-slate-700 cursor-pointer"
-                                          title="Thêm 1 dòng chấm"
-                                        >
-                                          +
-                                        </button>
-                                      </div>
-                                      <button
-                                        data-testid={`qbank-preview-lines-width-${q.id}-btn`}
-                                        type="button"
-                                        onClick={() => onQuickEditQuestion(q.id, { answerLineWidthPct: nextWidth })}
-                                        className="px-2 py-0.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-teal-50 hover:border-teal-300 text-slate-700 font-semibold cursor-pointer"
-                                        title="Đổi chiều dài dòng chấm (50% / 75% / 100%)"
-                                      >
-                                        Dài: {widthPct}%
-                                      </button>
-                                      <button
-                                        data-testid={`qbank-preview-lines-spacing-${q.id}-btn`}
-                                        type="button"
-                                        onClick={() => onQuickEditQuestion(q.id, { answerLineSpacing: nextSpacing })}
-                                        className="px-2 py-0.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-teal-50 hover:border-teal-300 text-slate-700 font-semibold cursor-pointer"
-                                        title="Đổi độ giãn dòng (Khít / Vừa / Rộng)"
-                                      >
-                                        Giãn: {spacingLbl}
-                                      </button>
                                     </div>
                                   )}
                                   {(q.sampleAnswer || (q.essayRubric && q.essayRubric.length > 0)) && (
@@ -1427,7 +1495,6 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                 answerLines: q.answerLines !== undefined ? q.answerLines : 1,
                               });
                               const rowH = spacing === 'compact' ? 'h-3.5' : spacing === 'wide' ? 'h-7' : 'h-5';
-                              const nextWidth = widthPct <= 55 ? 75 : widthPct <= 85 ? 100 : 50;
                               return (
                                 <div className="pl-2 pt-1 space-y-1.5">
                                   {qMode === 'OMR_2025' ? (
@@ -1436,6 +1503,18 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                     </div>
                                   ) : (
                                     <div className="space-y-1.5 pt-1">
+                                      {onQuickEditQuestion && (
+                                        <EssayLinesControl
+                                          questionId={q.id}
+                                          label="Chỗ điền"
+                                          minLines={1}
+                                          lines={lines}
+                                          widthPct={widthPct}
+                                          spacing={spacing}
+                                          showSpacing={false}
+                                          onChange={(patch) => onQuickEditQuestion(q.id, patch)}
+                                        />
+                                      )}
                                       {lines <= 1 ? (
                                         <div className="text-xs text-slate-700 flex items-end gap-1.5">
                                           <span className="shrink-0">{isEn ? 'Answer:' : 'Đáp án / Trả lời:'}</span>
@@ -1454,40 +1533,6 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                               className={`border-b border-dotted border-slate-400 ${rowH}`}
                                             />
                                           ))}
-                                        </div>
-                                      )}
-                                      {onQuickEditQuestion && (
-                                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] no-print">
-                                          <span className="text-slate-500 font-medium">Chỗ điền:</span>
-                                          <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 overflow-hidden">
-                                            <button
-                                              data-testid={`qbank-preview-lines-dec-${q.id}-btn`}
-                                              type="button"
-                                              onClick={() => onQuickEditQuestion(q.id, { answerLines: Math.max(1, lines - 1) })}
-                                              className="px-2 py-0.5 hover:bg-slate-200 font-bold text-slate-700 cursor-pointer"
-                                            >
-                                              −
-                                            </button>
-                                            <span className="px-2 py-0.5 font-mono font-bold text-slate-800 bg-white border-x border-slate-200">
-                                              {lines} dòng
-                                            </span>
-                                            <button
-                                              data-testid={`qbank-preview-lines-inc-${q.id}-btn`}
-                                              type="button"
-                                              onClick={() => onQuickEditQuestion(q.id, { answerLines: Math.min(20, lines + 1) })}
-                                              className="px-2 py-0.5 hover:bg-slate-200 font-bold text-slate-700 cursor-pointer"
-                                            >
-                                              +
-                                            </button>
-                                          </div>
-                                          <button
-                                            data-testid={`qbank-preview-lines-width-${q.id}-btn`}
-                                            type="button"
-                                            onClick={() => onQuickEditQuestion(q.id, { answerLineWidthPct: nextWidth })}
-                                            className="px-2 py-0.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-teal-50 text-slate-700 font-semibold cursor-pointer"
-                                          >
-                                            Dài: {widthPct}%
-                                          </button>
                                         </div>
                                       )}
                                     </div>

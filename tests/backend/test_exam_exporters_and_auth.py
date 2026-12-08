@@ -224,6 +224,34 @@ class TestExamExportersAndAuthBarrier(unittest.TestCase):
         # New device logging in after barrier
         self.assertFalse(is_blocked(1000, "sid-a", 1001, "sid-c"))
 
+    def test_auth_service_login_and_google_endpoints_when_fastapi_installed(self):
+        if not (_has_pkg("fastapi") and _has_pkg("httpx") and _has_pkg("bcrypt") and (_has_pkg("jwt") or _has_pkg("jose"))):
+            self.skipTest("fastapi/httpx/bcrypt/jwt not installed in minimal CI env")
+        auth_root = str(REPO_ROOT / "services" / "auth-service")
+        prev_src = {k: v for k, v in sys.modules.items() if k == "src" or k.startswith("src.")}
+        for k in list(prev_src.keys()):
+            sys.modules.pop(k, None)
+        sys.path.insert(0, auth_root)
+        try:
+            from fastapi.testclient import TestClient
+            auth_main = importlib.import_module("src.main")
+            with TestClient(auth_main.app, raise_server_exceptions=True) as client:
+                resp = client.post(
+                    "/google",
+                    json={"id_token": "dummy-ci-token", "email": "quizgen.ai.team@gmail.com"},
+                )
+                self.assertEqual(resp.status_code, 200)
+                body = resp.json()
+                self.assertTrue(body.get("access_token"))
+                self.assertTrue(body.get("refresh_token"))
+        finally:
+            if sys.path and sys.path[0] == auth_root:
+                sys.path.remove(auth_root)
+            for k in list(sys.modules.keys()):
+                if k == "src" or k.startswith("src."):
+                    sys.modules.pop(k, None)
+            sys.modules.update(prev_src)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -11465,6 +11465,22 @@
       "type": "button",
       "selector": "[data-testid=\"qbank-export-modal-confirm-btn\"]",
       "file": "src/components/questionbank/ExportConfigModal.tsx"
+    },
+    "qbank-preview-lines-count-input": {
+      "zone": "qbank.paper_preview",
+      "label": "Ô nhập trực tiếp số dòng kẻ tự luận hoặc ô điền giấy trong xem trước đề",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid^=\"qbank-preview-lines-count-\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx",
+      "isDynamic": true
+    },
+    "qgroup-details-add-lookedup-btn": {
+      "zone": "qgroup.details_modal",
+      "label": "Nút thêm ngay đồng nghiệp tìm thấy theo email vào kênh Q-Group",
+      "type": "button",
+      "selector": "[data-testid=\"qgroup-details-add-lookedup-btn\"]",
+      "file": "src/components/qgroup/ChannelDetailsModal.tsx"
     }
   }
 }
