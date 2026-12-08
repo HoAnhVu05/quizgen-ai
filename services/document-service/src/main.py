@@ -1251,14 +1251,15 @@ async def upload_question_image(file: UploadFile = File(...)):
 @app.post("/reprocess-corrupted/start")
 @app.post("/documents/reprocess-corrupted/start")
 async def start_batch_reprocess_corrupted_documents(
-    max_docs: int = Query(50, ge=1, le=200),
-    mode: str = Query("font"),
+    max_docs: int = Query(200, ge=1, le=500),
+    mode: str = Query("unified"),
+    scope: str = Query("corrupted"),
     user_info: Optional[Dict] = Depends(get_optional_user_info),
     db: Session = Depends(get_db),
 ):
-    """Khởi chạy worker nền quét lỗi font toàn kho hoặc chạy lại RAG kèm tiến trình live."""
+    """Khởi chạy worker nền quét lỗi font + đồng bộ RAG toàn kho hoặc chỉ các cuốn lỗi kèm tiến trình live."""
     from .batch_reprocess import (
-        collect_corrupted_document_candidates,
+        collect_font_and_rag_candidates,
         collect_rag_reindex_candidates,
         start_batch_reprocess_job,
     )
@@ -1267,8 +1268,9 @@ async def start_batch_reprocess_corrupted_documents(
     if actor_role != "admin":
         raise HTTPException(status_code=403, detail="Chỉ quản trị viên mới có quyền quét sửa lỗi hàng loạt toàn hệ thống.")
 
-    clean_mode = "rag" if mode == "rag" else "font"
-    if clean_mode == "rag":
+    clean_scope = "all" if (scope == "all" or mode == "rag") else "corrupted"
+    clean_mode = "rag" if mode == "rag" else "unified"
+    if clean_mode == "rag" and scope != "corrupted":
         scanned_total, candidates = await asyncio.to_thread(
             collect_rag_reindex_candidates,
             db,
@@ -1277,11 +1279,12 @@ async def start_batch_reprocess_corrupted_documents(
         )
     else:
         scanned_total, candidates = await asyncio.to_thread(
-            collect_corrupted_document_candidates,
+            collect_font_and_rag_candidates,
             db,
             DocumentDB,
             DocumentChunkDB,
             max_docs,
+            clean_scope,
         )
     return start_batch_reprocess_job(
         candidates=candidates,
@@ -1290,6 +1293,7 @@ async def start_batch_reprocess_corrupted_documents(
         session_factory=SessionLocal,
         reprocess_fn=_reprocess_single_document_sync,
         mode=clean_mode,
+        scope=clean_scope,
     )
 
 
@@ -1304,6 +1308,7 @@ async def start_batch_reprocess_rag(
     return await start_batch_reprocess_corrupted_documents(
         max_docs=max_docs,
         mode="rag",
+        scope="all",
         user_info=user_info,
         db=db,
     )

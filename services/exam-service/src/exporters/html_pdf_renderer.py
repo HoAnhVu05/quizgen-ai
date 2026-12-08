@@ -130,6 +130,7 @@ def build_variant_body_html(
     custom_footer = str(meta.get("footerNote") or "").strip()
     custom_p1 = str(meta.get("part1Title") or "").strip()
     custom_p2 = str(meta.get("part2Title") or "").strip()
+    separate_sheets = bool(meta.get("separatePartSheets") or meta.get("separate_part_sheets"))
 
     if is_en:
         header_right_title = "STANDARDIZED MULTI-PART EXAM" if has_mixed_parts else "EXAMINATION PAPER"
@@ -139,6 +140,7 @@ def build_variant_body_html(
         s_id = _esc_text(custom_stu_id or "Student ID:")
         student_row_left = f"{s_name} .......................................................... &nbsp;&nbsp; {s_id} .........................."
         code_box = f"{_esc_text(custom_code_lbl or 'TEST CODE:')} {_esc_text(exam_code)}"
+        end_part_i_note = "— END OF PART I (OBJECTIVE MULTIPLE CHOICE SHEET) —"
         end_note = custom_footer or "— END OF EXAM (No reference materials permitted) —"
     else:
         header_right_title = "ĐỀ THI ĐA PHẦN CHUẨN HÓA" if has_mixed_parts else "ĐỀ THI KẾT THÚC HỌC PHẦN"
@@ -148,11 +150,11 @@ def build_variant_body_html(
         s_id = _esc_text(custom_stu_id or "MSSV:")
         student_row_left = f"{s_name} .......................................................... &nbsp;&nbsp; {s_id} .........................."
         code_box = f"{_esc_text(custom_code_lbl or 'MÃ ĐỀ:')} {_esc_text(exam_code)}"
+        end_part_i_note = "— HẾT PHẦN I (THÍ SINH NỘP LẠI TỜ ĐỀ & PHIẾU TRẮC NGHIỆM KHI HẾT GIỜ PHẦN I) —"
         end_note = custom_footer or "— HẾT (Sinh viên không được sử dụng tài liệu) —"
 
-    blocks: List[str] = [
-        f"""
-        <div class="exam-sheet">
+    def _build_header_box_html() -> str:
+        return f"""
           <div class="exam-header-box">
             <div class="header-top-grid">
               <div class="header-col">
@@ -171,7 +173,8 @@ def build_variant_body_html(
             </div>
           </div>
         """
-    ]
+
+    blocks: List[str] = [f'<div class="exam-sheet">{_build_header_box_html()}']
 
     last_passage_id = None
     last_section_title = None
@@ -200,6 +203,12 @@ def build_variant_body_html(
             last_section_title = None
         elif has_mixed_parts and not preserve_order and is_written and not printed_part_ii:
             printed_part_ii = True
+            if separate_sheets and printed_part_i:
+                blocks.append(
+                    f'<div class="exam-footer">{_esc_text(end_part_i_note)}</div></div>'
+                    f'<div class="page-break"></div>'
+                    f'<div class="exam-sheet">{_build_header_box_html()}'
+                )
             p2_txt = custom_p2 or ("PART II: WRITTEN & CONSTRUCTED RESPONSE" if is_en else "PHẦN II: TỰ LUẬN & LÀM BÀI TRỰC TIẾP TRÊN GIẤY")
             blocks.append(f'<div class="part-banner part-ii">{_esc_text(p2_txt)}</div>')
             last_section_title = None

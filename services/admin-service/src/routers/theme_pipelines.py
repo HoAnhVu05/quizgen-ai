@@ -271,8 +271,14 @@ async def get_live_pipelines_endpoint():
                 SELECT id, user_id, name, file_size, total_pages, chapters_count,
                        status, progress, error_message, created_at, updated_at
                 FROM documents
-                ORDER BY created_at DESC
-                LIMIT 60
+                ORDER BY
+                    CASE
+                        WHEN status IN ('uploading', 'extracting', 'embedding') THEN 0
+                        WHEN status = 'error' THEN 1
+                        ELSE 2
+                    END ASC,
+                    COALESCE(updated_at, created_at) DESC
+                LIMIT 35
             """)
             rows = cursor.fetchall()
 
@@ -286,16 +292,25 @@ async def get_live_pipelines_endpoint():
                 u_dt = _parse_iso_dt(r["updated_at"])
                 v_dt = vector_indexed_at.get(r["id"])
                 elapsed_sec: Optional[int] = None
+                is_running = status_val in ["extracting", "embedding", "uploading"]
 
                 if c_dt:
                     if status_val == "ready":
-                        end_dt = u_dt or v_dt
+                        end_dt = v_dt or u_dt
                         if end_dt:
                             diff = int((end_dt - c_dt).total_seconds())
-                            if diff >= 0:
+                            # Chỉ ghi nhận thời lượng chạy thực tế trong 1 phiên (<= 3600s); tránh 1,641,416s khi giáo trình được reprocess sau nhiều ngày
+                            if 0 <= diff <= 3600:
                                 elapsed_sec = diff
-                    else:
-                        elapsed_sec = max(1, int((now_dt - c_dt).total_seconds()))
+                    elif is_running:
+                        base_dt = u_dt if (u_dt and u_dt >= c_dt) else c_dt
+                        diff = max(1, int((now_dt - base_dt).total_seconds()))
+                        elapsed_sec = diff if diff <= 86400 else None
+                    elif status_val == "error":
+                        base_dt = u_dt or c_dt
+                        diff = int((base_dt - c_dt).total_seconds())
+                        if 0 <= diff <= 3600:
+                            elapsed_sec = diff
 
                 # Collect measured parsing & embedding velocities only from real positive durations
                 pages_cnt = int(r["total_pages"] or 0)
@@ -400,10 +415,11 @@ async def get_live_pipelines_endpoint():
                     if j_status_raw in ("completed", "ready", "success", "done"):
                         if done_dt:
                             diff = int((done_dt - c_dt).total_seconds())
-                            if diff >= 0:
+                            if 0 <= diff <= 3600:
                                 j_elapsed = diff
                     elif j_status_raw in ("running", "processing", "pending", "queued"):
-                        j_elapsed = max(1, int((now_dt - c_dt).total_seconds()))
+                        diff = max(1, int((now_dt - c_dt).total_seconds()))
+                        j_elapsed = diff if diff <= 86400 else None
 
                 chap_count = 0
                 if jr["chapters"]:

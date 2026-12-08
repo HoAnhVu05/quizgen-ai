@@ -89,6 +89,7 @@ import {
   AdminUserPermissionsPanel,
   AdminUserTokenPanel,
   AdminSystemTokenSection,
+  AdminSubTabBar,
   QuickHealthModal,
   QuickThemeModal,
   MicroserviceStatus,
@@ -139,6 +140,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
   const [showQuickThemeModal, setShowQuickThemeModal] = useState(false);
   const [vmMetrics, setVmMetrics] = useState<VmHardwareMetrics | null>(null);
   const [isFetchingVmMetrics, setIsFetchingVmMetrics] = useState(false);
+  const [librarySubView, setLibrarySubView] = useState<'library' | 'moderation'>('library');
 
   useEffect(() => {
     if (activeTab === 'secret_command') {
@@ -1032,122 +1034,236 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
         />
       )}
 
-      {/* ── TAB 1.5: LIVE PIPELINE & PERFORMANCE MONITOR (NOC COMMAND CENTER) ── */}
-      {activeTab === 'pipeline_monitor' && (
-        <AdminPipelineTab
-          pipelineTasks={pipelineTasks}
-          pipelineSummary={pipelineSummary}
-          isLoadingPipelines={isLoadingPipelines}
-          fetchLivePipelines={fetchLivePipelines}
-          handleRetryPipeline={handleRetryPipeline}
-          handleCancelPipeline={handleCancelPipeline}
-          isRetryingTaskId={isRetryingTaskId}
-          isCancelingTaskId={isCancelingTaskId}
-        />
+      {/* ── MODULE: HẠ TẦNG & TÁC VỤ (VM & MICROSERVICES + HÀNG ĐỢI OCR/AI) ── */}
+      {(activeTab === 'services' || activeTab === 'pipeline_monitor') && (
+        <div className="space-y-4">
+          <AdminSubTabBar
+            sectionLabel="Hạ tầng & Tác vụ nền"
+            items={[
+              {
+                id: 'services',
+                label: 'VM & 9 Microservices',
+                testId: 'admin-subtab-services-infra-btn',
+                icon: Server,
+                active: activeTab === 'services',
+                onClick: () => setActiveTab('services'),
+              },
+              {
+                id: 'pipeline_monitor',
+                label: 'Hàng đợi Tác vụ nền (OCR / AI)',
+                testId: 'admin-subtab-services-pipeline-btn',
+                icon: Activity,
+                badge: pipelineSummary?.activePipelines || 0,
+                active: activeTab === 'pipeline_monitor',
+                onClick: () => setActiveTab('pipeline_monitor'),
+              },
+            ]}
+          />
+          {activeTab === 'services' ? (
+            <AdminServicesTab
+              servicesStatus={servicesStatus}
+              servicesLastUpdated={servicesLastUpdated}
+              isCheckingServices={isCheckingServices}
+              handlePingServices={handlePingServices}
+              vmMetrics={vmMetrics}
+              isFetchingVmMetrics={isFetchingVmMetrics}
+              onRefreshVmMetrics={() => void fetchVmMetrics(false)}
+            />
+          ) : (
+            <AdminPipelineTab
+              pipelineTasks={pipelineTasks}
+              pipelineSummary={pipelineSummary}
+              isLoadingPipelines={isLoadingPipelines}
+              fetchLivePipelines={fetchLivePipelines}
+              handleRetryPipeline={handleRetryPipeline}
+              handleCancelPipeline={handleCancelPipeline}
+              isRetryingTaskId={isRetryingTaskId}
+              isCancelingTaskId={isCancelingTaskId}
+              onOpenLibrary={() => {
+                setLibrarySubView('library');
+                setActiveTab('library');
+              }}
+            />
+          )}
+        </div>
       )}
 
-      {/* ── TAB 2: USER MANAGEMENT & ACCOUNT LOCKING (100% REAL) ── */}
-      {activeTab === 'users' && (
-        <AdminUsersTab
-          usersList={usersList}
-          currentUser={currentUser}
-          isCurrentRootAdmin={isCurrentRootAdmin}
-          isLoadingUserDetails={isLoadingUserDetails}
-          setShowAddUserModal={setShowAddUserModal}
-          handleOpenLockModal={handleOpenLockModal}
-          handleUnlockUser={handleUnlockUser}
-          handleChangeRole={handleChangeRole}
-          handleDeleteUser={handleDeleteUser}
-          handleRestoreUser={handleRestoreUser}
-          handleViewUserDetails={handleViewUserDetails}
-          onReloadUsers={loadAllRealData}
-          onSwitchToRbac={() => setActiveTab('rbac')}
-          onShowToast={onShowToast}
-        />
+      {/* ── MODULE: NGƯỜI DÙNG & AN NINH (USERS + RBAC + AUDIT LOGS) ── */}
+      {(activeTab === 'users' || activeTab === 'rbac' || activeTab === 'audit') && (
+        <div className="space-y-4">
+          <AdminSubTabBar
+            sectionLabel="Người dùng & An ninh"
+            items={[
+              {
+                id: 'users',
+                label: 'Danh bạ Users',
+                testId: 'admin-subtab-users-list-btn',
+                icon: Users,
+                badge: activeDirectoryUsers.length,
+                active: activeTab === 'users',
+                onClick: () => setActiveTab('users'),
+              },
+              {
+                id: 'rbac',
+                label: 'Phân quyền RBAC',
+                testId: 'admin-subtab-users-rbac-btn',
+                icon: Layers,
+                active: activeTab === 'rbac',
+                onClick: () => setActiveTab('rbac'),
+              },
+              {
+                id: 'audit',
+                label: 'Nhật ký An ninh (Audit)',
+                testId: 'admin-subtab-users-audit-btn',
+                icon: Shield,
+                badge: auditLogs.length,
+                active: activeTab === 'audit',
+                onClick: () => setActiveTab('audit'),
+              },
+            ]}
+          />
+          {activeTab === 'users' ? (
+            <AdminUsersTab
+              usersList={usersList}
+              currentUser={currentUser}
+              isCurrentRootAdmin={isCurrentRootAdmin}
+              isLoadingUserDetails={isLoadingUserDetails}
+              setShowAddUserModal={setShowAddUserModal}
+              handleOpenLockModal={handleOpenLockModal}
+              handleUnlockUser={handleUnlockUser}
+              handleChangeRole={handleChangeRole}
+              handleDeleteUser={handleDeleteUser}
+              handleRestoreUser={handleRestoreUser}
+              handleViewUserDetails={handleViewUserDetails}
+              onReloadUsers={loadAllRealData}
+              onShowToast={onShowToast}
+            />
+          ) : activeTab === 'rbac' ? (
+            <AdminRbacTab
+              lecCount={lecCount}
+              hodCount={hodCount}
+              adminCount={adminCount}
+              actorEmail={currentUser?.email}
+              onShowToast={onShowToast}
+            />
+          ) : (
+            <AdminAuditTab
+              auditLogs={auditLogs}
+              isLoading={isLoading}
+              loadAllRealData={loadAllRealData}
+            />
+          )}
+        </div>
       )}
 
-      {/* ── TAB: QUẢN LÝ TOKEN AI TOÀN HỆ THỐNG ── */}
-      {activeTab === 'tokens' && (
-        <AdminSystemTokenSection
-          actorEmail={currentUser?.email}
-          onInspectUser={(uid) => handleViewUserDetails(uid, 'tokens')}
-          onOpenPaymentsTab={() => setActiveTab('payments')}
-          onShowToast={onShowToast}
-        />
+      {/* ── MODULE: TÀI CHÍNH & TOKEN AI (PAYMENTS + TOKENS) ── */}
+      {(activeTab === 'payments' || activeTab === 'tokens') && (
+        <div className="space-y-4">
+          <AdminSubTabBar
+            sectionLabel="Tài chính & Token AI"
+            items={[
+              {
+                id: 'payments',
+                label: 'Gói cước & Doanh thu',
+                testId: 'admin-subtab-finance-payments-btn',
+                icon: CreditCard,
+                active: activeTab === 'payments',
+                onClick: () => setActiveTab('payments'),
+              },
+              {
+                id: 'tokens',
+                label: 'Token AI toàn hệ thống',
+                testId: 'admin-subtab-finance-tokens-btn',
+                icon: Cpu,
+                active: activeTab === 'tokens',
+                onClick: () => setActiveTab('tokens'),
+              },
+            ]}
+          />
+          {activeTab === 'tokens' ? (
+            <AdminSystemTokenSection
+              actorEmail={currentUser?.email}
+              onInspectUser={(uid) => handleViewUserDetails(uid, 'tokens')}
+              onShowToast={onShowToast}
+            />
+          ) : (
+            <AdminPaymentsTab
+              paymentData={paymentData}
+              isLoading={isLoading}
+              loadAllRealData={loadAllRealData}
+              setEditingPlan={setEditingPlan}
+              handleApproveOrder={handleApproveOrder}
+              approvingOrderId={approvingOrderId}
+              handleRejectOrder={handleRejectOrder}
+              rejectingOrderId={rejectingOrderId}
+              revenueBreakdown={revenueBreakdown}
+              actorEmail={currentUser?.email}
+              onShowToast={onShowToast}
+            />
+          )}
+        </div>
       )}
 
-      {/* ── TAB: TOÀN BỘ THƯ VIỆN GIÁO TRÌNH & RAG (ADMIN LIBRARY) ── */}
-      {activeTab === 'library' && (
-        <AdminLibraryTab
-          isLoading={isLoading}
-          actorEmail={currentUser?.email}
-          onBackToExams={() => setActiveTab('exams')}
-          onShowToast={onShowToast}
-        />
-      )}
-
-      {/* ── TAB: RBAC PERMISSION MATRIX ── */}
-      {activeTab === 'rbac' && (
-        <AdminRbacTab
-          lecCount={lecCount}
-          hodCount={hodCount}
-          adminCount={adminCount}
-          onBackToUsers={() => setActiveTab('users')}
-          actorEmail={currentUser?.email}
-          onShowToast={onShowToast}
-        />
-      )}
-
-      {/* ── TAB 3: MICROSERVICES & VM INFRASTRUCTURE MONITOR ── */}
-      {activeTab === 'services' && (
-        <AdminServicesTab
-          servicesStatus={servicesStatus}
-          servicesLastUpdated={servicesLastUpdated}
-          isCheckingServices={isCheckingServices}
-          handlePingServices={handlePingServices}
-          vmMetrics={vmMetrics}
-          isFetchingVmMetrics={isFetchingVmMetrics}
-          onRefreshVmMetrics={() => void fetchVmMetrics(false)}
-          onOpenPipelineMonitor={() => setActiveTab('pipeline_monitor')}
-        />
-      )}
-
-      {/* ── TAB 4: AUDIT LOGS (REAL FROM admin.db) ── */}
-      {activeTab === 'audit' && (
-        <AdminAuditTab
-          auditLogs={auditLogs}
-          isLoading={isLoading}
-          loadAllRealData={loadAllRealData}
-        />
-      )}
-
-      {/* ── TAB 6: EXAM REPOSITORY & COMPLIANCE (REAL DATA FROM exam.db) ── */}
-      {activeTab === 'exams' && (
-        <AdminExamsTab
-          complianceData={complianceData}
-          totalQuestions={totalQuestions}
-          isLoading={isLoading}
-          onSwitchToLibrary={() => setActiveTab('library')}
-          actorEmail={currentUser?.email}
-          onShowToast={onShowToast}
-        />
-      )}
-
-      {/* ── TAB: QUẢN LÝ GÓI CƯỚC & DOANH THU (PAYMENTS & SUBSCRIPTIONS) ── */}
-      {activeTab === 'payments' && (
-        <AdminPaymentsTab
-          paymentData={paymentData}
-          isLoading={isLoading}
-          loadAllRealData={loadAllRealData}
-          setEditingPlan={setEditingPlan}
-          handleApproveOrder={handleApproveOrder}
-          approvingOrderId={approvingOrderId}
-          handleRejectOrder={handleRejectOrder}
-          rejectingOrderId={rejectingOrderId}
-          revenueBreakdown={revenueBreakdown}
-          actorEmail={currentUser?.email}
-          onShowToast={onShowToast}
-        />
+      {/* ── MODULE: ĐỀ THI & GIÁO TRÌNH (EXAMS + LIBRARY + MODERATION) ── */}
+      {(activeTab === 'exams' || activeTab === 'library') && (
+        <div className="space-y-4">
+          <AdminSubTabBar
+            sectionLabel="Đề thi & Giáo trình"
+            items={[
+              {
+                id: 'exams',
+                label: 'Kho Đề thi & Bloom',
+                testId: 'admin-subtab-academic-exams-btn',
+                icon: Database,
+                badge: totalExams,
+                active: activeTab === 'exams',
+                onClick: () => setActiveTab('exams'),
+              },
+              {
+                id: 'library',
+                label: 'Thư viện Giáo trình & RAG',
+                testId: 'admin-subtab-academic-library-btn',
+                icon: BookOpen,
+                badge: totalDocs,
+                active: activeTab === 'library' && librarySubView === 'library',
+                onClick: () => {
+                  setLibrarySubView('library');
+                  setActiveTab('library');
+                },
+              },
+              {
+                id: 'moderation',
+                label: 'Duyệt chia sẻ chung',
+                testId: 'admin-subtab-academic-moderation-btn',
+                icon: ShieldCheck,
+                active: activeTab === 'library' && librarySubView === 'moderation',
+                onClick: () => {
+                  setLibrarySubView('moderation');
+                  setActiveTab('library');
+                },
+              },
+            ]}
+          />
+          {activeTab === 'library' ? (
+            <AdminLibraryTab
+              isLoading={isLoading}
+              actorEmail={currentUser?.email}
+              subViewOverride={librarySubView}
+              onSubViewChange={setLibrarySubView}
+              hideViewTabs
+              onShowToast={onShowToast}
+            />
+          ) : (
+            <AdminExamsTab
+              complianceData={complianceData}
+              totalQuestions={totalQuestions}
+              isLoading={isLoading}
+              hideLibraryShortcut
+              actorEmail={currentUser?.email}
+              onShowToast={onShowToast}
+            />
+          )}
+        </div>
       )}
 
       {/* ── TAB: TÙY BIẾN GIAO DIỆN HỆ THỐNG THEO MÙA & LỄ HỘI TOÀN TRƯỜNG (THEME ENGINE) ── */}

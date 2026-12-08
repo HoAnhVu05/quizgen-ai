@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { X, Printer, Download, FileSpreadsheet, Archive, Check, CheckSquare, Square, KeyRound, FileText, Layers } from 'lucide-react';
 
 export type ExportActionType = 'docx' | 'pdf' | 'qti' | 'print';
-export type ExportPartScope = 'all' | 'omr' | 'written';
+export type ExportPartScope = 'all' | 'separate_sheets' | 'omr' | 'written';
 
 export interface ExportConfirmConfig {
   action: ExportActionType;
@@ -219,10 +219,14 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
             </div>
           </div>
 
-          {/* 2. Chế độ gộp / tách file khi xuất nhiều mã đề */}
-          {(action === 'docx' || action === 'pdf') && selectedCodes.length > 1 && (
+          {/* 2. Chế độ gộp / tách file khi xuất nhiều mã đề hoặc tách 2 tờ riêng */}
+          {(action === 'docx' || action === 'pdf') && (selectedCodes.length > 1 || partScope === 'separate_sheets') && (
             <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-              <span className="font-bold text-slate-800 block text-[11px]">Cách đóng gói nhiều mã đề:</span>
+              <span className="font-bold text-slate-800 block text-[11px]">
+                {partScope === 'separate_sheets' && selectedCodes.length === 1
+                  ? 'Cách đóng gói 2 phần (Trắc nghiệm & Tự luận):'
+                  : 'Cách đóng gói nhiều mã đề:'}
+              </span>
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
@@ -237,7 +241,11 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
                   <div className="font-bold text-[11px] flex items-center gap-1">
                     <FileText className="w-3.5 h-3.5" /> Gộp thành 1 file
                   </div>
-                  <div className="text-[10px] text-slate-500 mt-0.5">Mỗi mã đề tự sang trang mới</div>
+                  <div className="text-[10px] text-slate-500 mt-0.5">
+                    {partScope === 'separate_sheets'
+                      ? 'Tờ Phần I & Tờ Phần II tự ngắt trang sang tờ mới + có khung đề riêng'
+                      : 'Mỗi mã đề tự sang trang mới'}
+                  </div>
                 </button>
                 <button
                   type="button"
@@ -252,7 +260,11 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
                   <div className="font-bold text-[11px] flex items-center gap-1">
                     <Archive className="w-3.5 h-3.5" /> Tách từng file (.zip)
                   </div>
-                  <div className="text-[10px] text-slate-500 mt-0.5">{selectedCodes.length} tệp riêng trong 1 ZIP</div>
+                  <div className="text-[10px] text-slate-500 mt-0.5">
+                    {partScope === 'separate_sheets'
+                      ? `${selectedCodes.length * 2} tệp (riêng Phần I & Phần II mỗi mã đề)`
+                      : `${selectedCodes.length} tệp riêng trong 1 ZIP`}
+                  </div>
                 </button>
               </div>
             </div>
@@ -261,15 +273,15 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
           {/* 2b. Tách xuất / in riêng Trắc nghiệm vs Tự luận khi đề hỗn hợp */}
           {omrCount > 0 && writtenCount > 0 && (
             <div className="p-3 rounded-xl bg-teal-50/50 border border-teal-200/80 space-y-2">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-bold text-slate-800 text-[11px]">
-                  Phạm vi phần thi khi {action === 'print' ? 'in' : 'xuất file'}:
+                  Phạm vi &amp; quy cách phát giấy khi {action === 'print' ? 'in' : 'xuất file'}:
                 </span>
                 <span className="text-[10px] text-[#006d70] font-semibold">
-                  Tách riêng tờ Trắc nghiệm / Tự luận tiện phát giấy
+                  Hỗ trợ xuất cả 2 phần ra 2 tờ riêng biệt
                 </span>
               </div>
-              <div className="grid grid-cols-3 gap-1.5">
+              <div className="grid grid-cols-2 gap-1.5">
                 <button
                   type="button"
                   data-testid="qbank-export-modal-scope-all-btn"
@@ -277,13 +289,30 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
                     setPartScope('all');
                     setIncludeOmrSheet(defaultIncludeOmr && hasOmrQuestions);
                   }}
-                  className={`px-2 py-1.5 rounded-lg border text-[11px] font-bold transition-all cursor-pointer ${
+                  className={`px-2.5 py-2 rounded-lg border text-left transition-all cursor-pointer ${
                     partScope === 'all'
                       ? 'bg-white border-[#008689] text-[#006d70] shadow-2xs ring-1 ring-[#008689]'
                       : 'bg-white/70 border-slate-200 text-slate-600 hover:bg-white'
                   }`}
                 >
-                  Đầy đủ ({omrCount + writtenCount})
+                  <div className="text-[11px] font-bold">Chung 1 tờ ({omrCount + writtenCount} câu)</div>
+                  <div className="text-[10px] text-slate-500 mt-0.5">In liền mạch Phần I rồi tới Phần II</div>
+                </button>
+                <button
+                  type="button"
+                  data-testid="qbank-export-modal-scope-separate-btn"
+                  onClick={() => {
+                    setPartScope('separate_sheets');
+                    setIncludeOmrSheet(defaultIncludeOmr && hasOmrQuestions);
+                  }}
+                  className={`px-2.5 py-2 rounded-lg border text-left transition-all cursor-pointer ${
+                    partScope === 'separate_sheets'
+                      ? 'bg-teal-50 border-[#008689] text-[#006d70] shadow-2xs ring-1 ring-[#008689]'
+                      : 'bg-white/70 border-slate-200 text-slate-600 hover:bg-white'
+                  }`}
+                >
+                  <div className="text-[11px] font-bold">Tách 2 tờ riêng (I &amp; II)</div>
+                  <div className="text-[10px] text-slate-500 mt-0.5">Đủ cả 2 phần, mỗi phần 1 tờ + khung đề riêng</div>
                 </button>
                 <button
                   type="button"
@@ -292,7 +321,7 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
                     setPartScope('omr');
                     setIncludeOmrSheet(defaultIncludeOmr && hasOmrQuestions);
                   }}
-                  className={`px-2 py-1.5 rounded-lg border text-[11px] font-bold transition-all cursor-pointer ${
+                  className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-all cursor-pointer ${
                     partScope === 'omr'
                       ? 'bg-white border-blue-600 text-blue-700 shadow-2xs ring-1 ring-blue-600'
                       : 'bg-white/70 border-slate-200 text-slate-600 hover:bg-white'
@@ -307,7 +336,7 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
                     setPartScope('written');
                     setIncludeOmrSheet(false);
                   }}
-                  className={`px-2 py-1.5 rounded-lg border text-[11px] font-bold transition-all cursor-pointer ${
+                  className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-all cursor-pointer ${
                     partScope === 'written'
                       ? 'bg-white border-amber-600 text-amber-800 shadow-2xs ring-1 ring-amber-600'
                       : 'bg-white/70 border-slate-200 text-slate-600 hover:bg-white'

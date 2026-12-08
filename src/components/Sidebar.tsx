@@ -273,19 +273,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {
           id: 'admin_portal',
           adminSubTab: 'services',
-          label: 'Hạ tầng & VM',
+          label: 'Hạ tầng & Tác vụ',
           icon: Server,
         },
         {
           id: 'admin_portal',
           adminSubTab: 'users',
-          label: 'Người dùng & Phân quyền',
+          label: 'Người dùng & An ninh',
           icon: Users,
         },
         {
           id: 'admin_portal',
           adminSubTab: 'payments',
-          label: 'Gói cước & Doanh thu',
+          label: 'Tài chính & Token AI',
           icon: CreditCard,
         },
         {
@@ -481,7 +481,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {isSystemAdmin ? (
           filteredNavItems.map((item) => {
             const Icon = item.icon;
-            const isActive = currentScreen === 'admin_portal' && adminTab === item.adminSubTab;
+            const ADMIN_GROUP_TABS: Record<string, string[]> = {
+              overview: ['overview', 'themes', 'secret_command'],
+              services: ['services', 'pipeline_monitor'],
+              users: ['users', 'rbac', 'audit', 'security'],
+              payments: ['payments', 'tokens'],
+              exams: ['exams', 'library'],
+              community: ['community', 'forum', 'qgroup'],
+              support: ['support'],
+            };
+            const matchedGroup = item.adminSubTab ? ADMIN_GROUP_TABS[item.adminSubTab] || [item.adminSubTab] : [];
+            const isActive = currentScreen === 'admin_portal' && Boolean(adminTab && matchedGroup.includes(adminTab));
 
             return (
               <button

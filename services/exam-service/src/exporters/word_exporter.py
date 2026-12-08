@@ -541,45 +541,23 @@ class WordExamExporter:
         return buf.getvalue()
 
     @classmethod
-    def _append_exam_paper_to_doc(
+    def _add_exam_header_table(
         cls,
         doc: Document,
         *,
+        university: str,
+        faculty: str,
         exam_title: str,
         subject: str,
         exam_code: str,
-        questions: List[Dict[str, Any]],
-        university: str,
-        faculty: str,
         duration_minutes: int,
-        include_answer_key: bool,
-        include_explanation: bool,
-        include_omr_sheet: bool,
-        exam_standard: Optional[str],
-        part_numbering_mode: str,
-        exam_language: Optional[str],
-        paper_meta: Optional[Dict[str, Any]] = None,
+        has_mixed_parts: bool,
+        is_en: bool,
+        custom_stu_name: str,
+        custom_stu_id: str,
+        custom_code_lbl: str,
     ) -> None:
-        meta = paper_meta if isinstance(paper_meta, dict) else {}
-        preserve_order = bool(meta.get("customSectionOrder") or meta.get("custom_section_order"))
-        show_points = bool(meta.get("showPoints") or meta.get("show_points"))
-        custom_stu_name = str(meta.get("studentNameLabel") or "").strip()
-        custom_stu_id = str(meta.get("studentIdLabel") or "").strip()
-        custom_code_lbl = str(meta.get("codeLabel") or "").strip()
-        custom_footer = str(meta.get("footerNote") or "").strip()
-        custom_p1 = str(meta.get("part1Title") or "").strip()
-        custom_p2 = str(meta.get("part2Title") or "").strip()
-
-        exam_lang = detect_exam_language(questions, subject, exam_title, explicit_lang=exam_language)
-        is_en = exam_lang == "en"
-
-        # Phân tách hoặc giữ nguyên thứ tự Phần tùy biến theo paper_meta
-        omr_qs, written_qs, ordered_qs, has_mixed_parts, has_omr_2025 = partition_exam_questions(
-            questions, exam_standard, preserve_order=preserve_order
-        )
-        omr_count = len(omr_qs)
-
-        # Khung Header 2 hàng chuẩn A4 (lưới 3 cột cố định 3.45" + 1.45" + 2.00" = 6.90" < 7.07" vùng in A4 để không bao giờ bị cắt mép)
+        """Render khung Header 2 hàng chuẩn A4 (tái sử dụng cho cả Tờ 1 và Tờ 2 khi tách phần)."""
         hdr_tbl = doc.add_table(rows=2, cols=3)
         hdr_tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
         hdr_tbl.autofit = False
@@ -666,6 +644,61 @@ class WordExamExporter:
         r_code.bold = True
         r_code.font.size = Pt(10.5)
 
+    @classmethod
+    def _append_exam_paper_to_doc(
+        cls,
+        doc: Document,
+        *,
+        exam_title: str,
+        subject: str,
+        exam_code: str,
+        questions: List[Dict[str, Any]],
+        university: str,
+        faculty: str,
+        duration_minutes: int,
+        include_answer_key: bool,
+        include_explanation: bool,
+        include_omr_sheet: bool,
+        exam_standard: Optional[str],
+        part_numbering_mode: str,
+        exam_language: Optional[str],
+        paper_meta: Optional[Dict[str, Any]] = None,
+    ) -> None:
+        meta = paper_meta if isinstance(paper_meta, dict) else {}
+        preserve_order = bool(meta.get("customSectionOrder") or meta.get("custom_section_order"))
+        separate_sheets = bool(meta.get("separatePartSheets") or meta.get("separate_part_sheets"))
+        show_points = bool(meta.get("showPoints") or meta.get("show_points"))
+        custom_stu_name = str(meta.get("studentNameLabel") or "").strip()
+        custom_stu_id = str(meta.get("studentIdLabel") or "").strip()
+        custom_code_lbl = str(meta.get("codeLabel") or "").strip()
+        custom_footer = str(meta.get("footerNote") or "").strip()
+        custom_p1 = str(meta.get("part1Title") or "").strip()
+        custom_p2 = str(meta.get("part2Title") or "").strip()
+
+        exam_lang = detect_exam_language(questions, subject, exam_title, explicit_lang=exam_language)
+        is_en = exam_lang == "en"
+
+        # Phân tách hoặc giữ nguyên thứ tự Phần tùy biến theo paper_meta
+        omr_qs, written_qs, ordered_qs, has_mixed_parts, has_omr_2025 = partition_exam_questions(
+            questions, exam_standard, preserve_order=preserve_order
+        )
+        omr_count = len(omr_qs)
+
+        cls._add_exam_header_table(
+            doc,
+            university=university,
+            faculty=faculty,
+            exam_title=exam_title,
+            subject=subject,
+            exam_code=exam_code,
+            duration_minutes=duration_minutes,
+            has_mixed_parts=has_mixed_parts,
+            is_en=is_en,
+            custom_stu_name=custom_stu_name,
+            custom_stu_id=custom_stu_id,
+            custom_code_lbl=custom_code_lbl,
+        )
+
         # Danh sách câu hỏi
         answer_keys = []
         last_passage_id = None
@@ -709,6 +742,34 @@ class WordExamExporter:
                 last_section_title = None
             elif has_mixed_parts and not preserve_order and is_written and not printed_part_ii:
                 printed_part_ii = True
+                if separate_sheets and printed_part_i:
+                    p_sep_end = doc.add_paragraph()
+                    p_sep_end.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                    p_sep_end.paragraph_format.space_before = Pt(10)
+                    p_sep_end.paragraph_format.space_after = Pt(2)
+                    r_sep_end = p_sep_end.add_run(
+                        "— END OF PART I (OBJECTIVE MULTIPLE CHOICE SHEET) —"
+                        if is_en
+                        else "— HẾT PHẦN I (THÍ SINH NỘP LẠI TỜ ĐỀ & PHIẾU TRẮC NGHIỆM KHI HẾT GIỜ PHẦN I) —"
+                    )
+                    r_sep_end.bold = True
+                    r_sep_end.font.size = Pt(9.5)
+                    r_sep_end.font.color.rgb = RGBColor(71, 85, 105)
+                    doc.add_page_break()
+                    cls._add_exam_header_table(
+                        doc,
+                        university=university,
+                        faculty=faculty,
+                        exam_title=exam_title,
+                        subject=subject,
+                        exam_code=exam_code,
+                        duration_minutes=duration_minutes,
+                        has_mixed_parts=has_mixed_parts,
+                        is_en=is_en,
+                        custom_stu_name=custom_stu_name,
+                        custom_stu_id=custom_stu_id,
+                        custom_code_lbl=custom_code_lbl,
+                    )
                 doc.add_paragraph().paragraph_format.space_after = Pt(4)
                 b_tbl = doc.add_table(rows=1, cols=1)
                 b_tbl.alignment = WD_TABLE_ALIGNMENT.CENTER

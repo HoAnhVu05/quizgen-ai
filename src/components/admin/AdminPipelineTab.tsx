@@ -24,6 +24,7 @@ export interface AdminPipelineTabProps {
   handleCancelPipeline: (task: any) => Promise<void>;
   isRetryingTaskId: string | null;
   isCancelingTaskId: string | null;
+  onOpenLibrary?: () => void;
 }
 
 export const AdminPipelineTab: React.FC<AdminPipelineTabProps> = ({
@@ -35,6 +36,7 @@ export const AdminPipelineTab: React.FC<AdminPipelineTabProps> = ({
   handleCancelPipeline,
   isRetryingTaskId,
   isCancelingTaskId,
+  onOpenLibrary,
 }) => {
   const [pipelineSearchQuery, setPipelineSearchQuery] = useState('');
   const [pipelineFilterType, setPipelineFilterType] = useState<'all' | 'document' | 'exam'>('all');
@@ -82,7 +84,18 @@ export const AdminPipelineTab: React.FC<AdminPipelineTabProps> = ({
                 </p>
               </div>
 
-              <div className="flex items-center gap-3 z-10">
+              <div className="flex flex-wrap items-center gap-2.5 z-10">
+                {onOpenLibrary && (
+                  <button
+                    type="button"
+                    data-testid="admin-pipeline-open-library-btn"
+                    onClick={onOpenLibrary}
+                    className="px-3.5 py-2.5 bg-white/15 hover:bg-white/25 text-white rounded-xl text-xs font-bold border border-white/25 backdrop-blur-md transition-all flex items-center gap-1.5 cursor-pointer shadow-xs"
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>Kho Giáo trình &amp; RAG</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   data-testid="admin-pipeline-refresh-btn"
@@ -314,9 +327,17 @@ export const AdminPipelineTab: React.FC<AdminPipelineTabProps> = ({
                                     ? 'text-rose-600 animate-pulse'
                                     : typeof t.elapsedSeconds === 'number' && t.elapsedSeconds > 45
                                     ? 'text-amber-600'
+                                    : isReady
+                                    ? 'text-emerald-700'
                                     : 'text-slate-700'
                                 }`}>
-                                  {typeof t.elapsedSeconds === 'number' ? `${t.elapsedSeconds}s` : '—'}
+                                  {typeof t.elapsedSeconds === 'number'
+                                    ? `${t.elapsedSeconds}s`
+                                    : isReady
+                                    ? 'Hoàn tất'
+                                    : isErr
+                                    ? 'Gián đoạn'
+                                    : '—'}
                                 </span>
                               </div>
                               {t.isStalled && (

@@ -381,6 +381,69 @@ class TestExamExportersAndAuthBarrier(unittest.TestCase):
             if str(EXAM_SRC) in sys.path:
                 sys.path.remove(str(EXAM_SRC))
 
+    def test_separate_part_sheets_mode_in_html_and_word(self):
+        sys.path.insert(0, str(EXAM_SRC))
+        try:
+            hpr = importlib.import_module("exporters.html_pdf_renderer")
+            mcq_q = {
+                "id": "q-m1",
+                "question": "Câu trắc nghiệm 1?",
+                "questionType": "SINGLE_CHOICE",
+                "answerMode": "MCQ_OMR",
+                "options": [
+                    {"id": "a", "label": "A", "text": "Đúng", "isCorrect": True},
+                    {"id": "b", "label": "B", "text": "Sai", "isCorrect": False},
+                ],
+                "correctAnswerId": "a",
+            }
+            essay_q = {
+                "id": "q-w1",
+                "question": "Phân tích vấn đề tự luận?",
+                "questionType": "ESSAY",
+                "answerMode": "WRITTEN",
+                "answerLines": 4,
+            }
+            html = hpr.build_variant_body_html(
+                exam_title="ĐỀ THI TÁCH 2 TỜ",
+                subject="Kinh tế chính trị",
+                exam_code="202",
+                questions=[mcq_q, essay_q],
+                university="UTH",
+                faculty="Lý luận chính trị",
+                duration_minutes=60,
+                include_answer_key=False,
+                include_explanation=False,
+                exam_standard="UNIVERSITY_ABCD",
+                part_numbering_mode="restart",
+                exam_language="vi",
+                resolve_stream_fn=lambda _: None,
+                paper_meta={"separatePartSheets": True},
+            )
+            self.assertEqual(html.count('class="exam-header-box"'), 2)
+            self.assertIn('class="page-break"', html)
+            self.assertIn("HẾT PHẦN I", html)
+            self.assertIn("PHẦN II", html)
+
+            if _has_pkg("docx") and _has_pkg("PIL"):
+                from docx import Document
+                we = importlib.import_module("exporters.word_exporter").WordExamExporter
+                raw_docx = we.generate_docx(
+                    questions=[mcq_q, essay_q],
+                    exam_title="ĐỀ THI TÁCH 2 TỜ",
+                    subject="Kinh tế chính trị",
+                    exam_code="202",
+                    include_answer_key=False,
+                    include_omr_sheet=False,
+                    paper_meta={"separatePartSheets": True},
+                )
+                doc = Document(io.BytesIO(raw_docx))
+                # Two exam header boxes + two part banners = 4 outer 1x1/2x3 tables
+                self.assertEqual(sum(1 for t in doc.tables if len(t.rows) == 2 and len(t.columns) == 3), 2)
+                self.assertTrue(any("HẾT PHẦN I" in p.text for p in doc.paragraphs))
+        finally:
+            if str(EXAM_SRC) in sys.path:
+                sys.path.remove(str(EXAM_SRC))
+
 
 if __name__ == "__main__":
     unittest.main()

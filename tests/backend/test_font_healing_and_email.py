@@ -171,6 +171,8 @@ class TestFontHealingAndShareEmail(unittest.TestCase):
         self.assertEqual(final_state["repairedCount"], 2)
         self.assertEqual(final_state["failedCount"], 0)
         self.assertEqual(final_state["overallPercent"], 100)
+        self.assertEqual(len(final_state.get("items") or []), 2)
+        self.assertTrue(all(it["status"] == "success" and it["progress"] == 100 for it in final_state["items"]))
 
 
 if __name__ == "__main__":

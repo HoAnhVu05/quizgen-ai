@@ -761,7 +761,7 @@
       "parentZone": "admin.users",
       "label": "Ma trận phân quyền chi tiết theo vai trò RBAC",
       "containerSelector": "[data-testid=\"admin-rbac-save-matrix-btn\"]",
-      "openTriggerId": "admin-users-rbac-btn",
+      "openTriggerId": "admin-subtab-users-rbac-btn",
       "openCheckSelector": "[data-testid=\"admin-rbac-save-matrix-btn\"]"
     },
     "admin.tokens": {
@@ -769,7 +769,7 @@
       "parentZone": "admin.portal",
       "label": "Tab Quản lý Hạn mức Token AI toàn hệ thống",
       "containerSelector": "[data-testid=\"admin-tokens-refresh-btn\"]",
-      "openTriggerId": "topheader-admin-tokens-btn",
+      "openTriggerId": "admin-subtab-finance-tokens-btn",
       "openCheckSelector": "[data-testid=\"admin-tokens-refresh-btn\"]"
     },
     "admin.payments": {
@@ -792,9 +792,9 @@
       "screen": "admin_portal",
       "parentZone": "admin.exams",
       "label": "Thư viện Giáo trình RAG, Kiểm duyệt chia sẻ và Phục hồi Font Admin",
-      "containerSelector": "[data-testid=\"admin-library-view-list-btn\"]",
-      "openTriggerId": "admin-exams-open-library-btn",
-      "openCheckSelector": "[data-testid=\"admin-library-view-list-btn\"]"
+      "containerSelector": "[data-testid=\"admin-library-refresh-btn\"]",
+      "openTriggerId": "admin-subtab-academic-library-btn",
+      "openCheckSelector": "[data-testid=\"admin-library-refresh-btn\"]"
     },
     "admin.forum": {
       "screen": "admin_portal",
@@ -11929,14 +11929,21 @@
     },
     "admin-library-reprocess-fonts-btn": {
       "zone": "admin.library",
-      "label": "Nút Admin quét hàng loạt các giáo trình bị lỗi font, chạy OCR phục hồi và tái tạo RAG",
+      "label": "Nút Admin quét lỗi font tiếng Việt và đồng bộ lại chỉ mục RAG cho giáo trình",
       "type": "button",
       "selector": "[data-testid=\"admin-library-reprocess-fonts-btn\"]",
       "file": "src/components/admin/AdminLibraryTab.tsx"
     },
+    "admin-library-batch-scope-select": {
+      "zone": "admin.library",
+      "label": "Ô chọn phạm vi quét Font và đồng bộ RAG (chỉ cuốn lỗi hay toàn bộ kho)",
+      "type": "select",
+      "selector": "[data-testid=\"admin-library-batch-scope-select\"]",
+      "file": "src/components/admin/AdminLibraryTab.tsx"
+    },
     "admin-library-batch-close-btn": {
       "zone": "admin.library",
-      "label": "Nút đóng thanh thông báo tiến trình quét lỗi font toàn kho sau khi hoàn tất",
+      "label": "Nút đóng thanh thông báo tiến trình Quét Font và Đồng bộ RAG toàn kho",
       "type": "button",
       "selector": "[data-testid=\"admin-library-batch-close-btn\"]",
       "file": "src/components/admin/AdminLibraryTab.tsx"
@@ -12105,13 +12112,6 @@
       "selector": "[data-testid=\"admin-quick-health-open-services-btn\"]",
       "file": "src/components/admin/QuickHealthModal.tsx"
     },
-    "admin-library-reindex-rag-btn": {
-      "zone": "admin.library",
-      "label": "Nút Admin chạy lại quá trình phân đoạn và lập chỉ mục vector RAG cho toàn kho giáo trình",
-      "type": "button",
-      "selector": "[data-testid=\"admin-library-reindex-rag-btn\"]",
-      "file": "src/components/admin/AdminLibraryTab.tsx"
-    },
     "admin-library-reindex-row-dynamic-btn": {
       "zone": "admin.library",
       "label": "Các nút chạy lại bóc tách và đồng bộ chỉ mục RAG cho từng giáo trình riêng lẻ trong bảng Admin",
@@ -12119,6 +12119,97 @@
       "selector": "[data-testid^=\"admin-library-reindex-\"]",
       "file": "src/components/admin/AdminLibraryTab.tsx",
       "isDynamic": true
+    },
+    "qbank-export-modal-scope-separate-btn": {
+      "zone": "qbank.export_modal",
+      "label": "Nút chọn xuất hoặc in đủ cả hai phần Trắc nghiệm và Tự luận ra hai tờ rời có khung đề riêng",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-export-modal-scope-separate-btn\"]",
+      "file": "src/components/questionbank/ExportConfigModal.tsx"
+    },
+    "qbank-preview-scope-separate-btn": {
+      "zone": "qbank.paper_preview",
+      "label": "Nút chuyển xem trước và in sang chế độ tách hai tờ riêng Phần I Trắc nghiệm và Phần II Tự luận",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-preview-scope-separate-btn\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx"
+    },
+    "admin-pipeline-open-library-btn": {
+      "zone": "admin.pipeline",
+      "label": "Nút chuyển nhanh từ màn hình hàng đợi tác vụ OCR AI sang Kho Giáo trình và RAG",
+      "type": "button",
+      "selector": "[data-testid=\"admin-pipeline-open-library-btn\"]",
+      "file": "src/components/admin/AdminPipelineTab.tsx"
+    },
+    "admin-subtab-services-infra-btn": {
+      "zone": "admin.portal",
+      "label": "Tab con mở giám sát tài nguyên VM và 9 Microservices trong phân hệ Hạ tầng Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-subtab-services-infra-btn\"]",
+      "file": "src/components/AdminPortalScreen.tsx"
+    },
+    "admin-subtab-services-pipeline-btn": {
+      "zone": "admin.portal",
+      "label": "Tab con mở hàng đợi tiến trình nền OCR và AI trong phân hệ Hạ tầng Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-subtab-services-pipeline-btn\"]",
+      "file": "src/components/AdminPortalScreen.tsx"
+    },
+    "admin-subtab-users-list-btn": {
+      "zone": "admin.portal",
+      "label": "Tab con mở danh bạ tài khoản người dùng trong phân hệ Người dùng và An ninh Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-subtab-users-list-btn\"]",
+      "file": "src/components/AdminPortalScreen.tsx"
+    },
+    "admin-subtab-users-rbac-btn": {
+      "zone": "admin.portal",
+      "label": "Tab con mở ma trận phân quyền vai trò RBAC trong phân hệ Người dùng và An ninh Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-subtab-users-rbac-btn\"]",
+      "file": "src/components/AdminPortalScreen.tsx"
+    },
+    "admin-subtab-users-audit-btn": {
+      "zone": "admin.portal",
+      "label": "Tab con mở nhật ký an ninh và kiểm toán hệ thống trong phân hệ Người dùng và An ninh Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-subtab-users-audit-btn\"]",
+      "file": "src/components/AdminPortalScreen.tsx"
+    },
+    "admin-subtab-finance-payments-btn": {
+      "zone": "admin.portal",
+      "label": "Tab con mở quản lý gói cước VietQR và doanh thu trong phân hệ Tài chính Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-subtab-finance-payments-btn\"]",
+      "file": "src/components/AdminPortalScreen.tsx"
+    },
+    "admin-subtab-finance-tokens-btn": {
+      "zone": "admin.portal",
+      "label": "Tab con mở hạn mức Token AI toàn hệ thống trong phân hệ Tài chính Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-subtab-finance-tokens-btn\"]",
+      "file": "src/components/AdminPortalScreen.tsx"
+    },
+    "admin-subtab-academic-exams-btn": {
+      "zone": "admin.portal",
+      "label": "Tab con mở kho đề thi và ma trận Bloom trong phân hệ Đề thi và Giáo trình Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-subtab-academic-exams-btn\"]",
+      "file": "src/components/AdminPortalScreen.tsx"
+    },
+    "admin-subtab-academic-library-btn": {
+      "zone": "admin.portal",
+      "label": "Tab con mở thư viện giáo trình và RAG trong phân hệ Đề thi và Giáo trình Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-subtab-academic-library-btn\"]",
+      "file": "src/components/AdminPortalScreen.tsx"
+    },
+    "admin-subtab-academic-moderation-btn": {
+      "zone": "admin.portal",
+      "label": "Tab con mở hàng đợi duyệt chia sẻ giáo trình công khai trong phân hệ Đề thi và Giáo trình Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-subtab-academic-moderation-btn\"]",
+      "file": "src/components/AdminPortalScreen.tsx"
     }
   }
 }

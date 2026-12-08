@@ -22,6 +22,7 @@ export interface AdminExamsTabProps {
   totalQuestions?: number;
   isLoading?: boolean;
   onSwitchToLibrary?: () => void;
+  hideLibraryShortcut?: boolean;
   actorEmail?: string;
   onShowToast?: (type: 'success' | 'error' | 'warning' | 'info', title: string, message: string) => void;
 }
@@ -31,6 +32,7 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
   totalQuestions = 0,
   isLoading = false,
   onSwitchToLibrary,
+  hideLibraryShortcut = false,
   onShowToast,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
@@ -101,7 +103,7 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-auto">
-          {onSwitchToLibrary && (
+          {!hideLibraryShortcut && onSwitchToLibrary && (
             <button
               type="button"
               data-testid="admin-exams-open-library-btn"

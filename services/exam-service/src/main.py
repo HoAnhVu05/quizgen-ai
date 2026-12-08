@@ -1198,6 +1198,24 @@ def export_qti(req: ExportQtiRequest, db: Session = Depends(get_db)):
         )
 
 
+def _split_separated_variant_parts(
+    questions: List[Dict[str, Any]],
+    exam_standard: Optional[str],
+    paper_meta: Dict[str, Any],
+    export_part_scope: str,
+) -> tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """Tách 1 mã đề hỗn hợp thành (phần Trắc nghiệm, phần Tự luận) khi xuất ZIP riêng từng phần."""
+    if export_part_scope != "separate_sheets":
+        return [], []
+    from .exporters.blueprint_helpers import partition_exam_questions as _part_qs
+    v_omr, v_written, _, _, _ = _part_qs(
+        questions,
+        exam_standard,
+        preserve_order=bool(paper_meta.get("customSectionOrder") or paper_meta.get("custom_section_order")),
+    )
+    return v_omr, v_written
+
+
 @app.post("/export/unified")
 @app.post("/export")
 @app.post("/exams/export")
@@ -1242,7 +1260,11 @@ def unified_export(
     exam_standard = (req.config or {}).get("examStandard") or (req.config or {}).get("exam_standard")
     part_numbering_mode = (req.config or {}).get("partNumberingMode") or (req.config or {}).get("part_numbering_mode") or "restart"
     exam_language = (req.config or {}).get("examLanguage") or (req.config or {}).get("exam_language")
-    paper_meta = (req.config or {}).get("customPaperConfig") or (req.config or {}).get("paperMeta") or {}
+    export_part_scope = str((req.config or {}).get("exportPartScope") or (req.config or {}).get("export_part_scope") or "all").strip()
+    raw_meta = (req.config or {}).get("customPaperConfig") or (req.config or {}).get("paperMeta") or {}
+    paper_meta: Dict[str, Any] = dict(raw_meta) if isinstance(raw_meta, dict) else {}
+    if export_part_scope == "separate_sheets":
+        paper_meta["separatePartSheets"] = True
     selected_codes = req.get_selected_codes()
     merge_mode = req.get_merge_mode()
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -1299,26 +1321,39 @@ def unified_export(
         )
 
     elif export_fmt == "pdf":
-        if len(selected_variants) > 1 and merge_mode == "zip":
+        is_sep_zip = merge_mode == "zip" and (len(selected_variants) > 1 or export_part_scope == "separate_sheets")
+        if is_sep_zip:
             zip_buf = io.BytesIO()
             with zipfile.ZipFile(zip_buf, "w", zipfile.ZIP_DEFLATED) as zf:
                 for variant in selected_variants:
                     v_code = str(variant["examCode"])
+                    v_qs = variant["questions"]
+                    p1_qs, p2_qs = _split_separated_variant_parts(v_qs, exam_standard, paper_meta, export_part_scope)
+                    if p1_qs and p2_qs:
+                        single_meta = {**paper_meta, "separatePartSheets": False}
+                        p1_pdf = PDFExamExporter.generate_pdf(
+                            exam_title=exam_title, subject=subject_name, exam_code=v_code, questions=p1_qs,
+                            university=university_name, faculty=faculty_name, duration_minutes=duration_minutes,
+                            include_answer_key=include_answer_key, include_explanation=include_explanation,
+                            include_omr_sheet=include_omr, exam_standard=exam_standard,
+                            part_numbering_mode=part_numbering_mode, exam_language=exam_language, paper_meta=single_meta,
+                        )
+                        p2_pdf = PDFExamExporter.generate_pdf(
+                            exam_title=exam_title, subject=subject_name, exam_code=v_code, questions=p2_qs,
+                            university=university_name, faculty=faculty_name, duration_minutes=duration_minutes,
+                            include_answer_key=include_answer_key, include_explanation=include_explanation,
+                            include_omr_sheet=False, exam_standard=exam_standard,
+                            part_numbering_mode=part_numbering_mode, exam_language=exam_language, paper_meta=single_meta,
+                        )
+                        zf.writestr(f"De_Thi_MaDe_{v_code}_Phan1_TracNghiem.pdf", p1_pdf)
+                        zf.writestr(f"De_Thi_MaDe_{v_code}_Phan2_TuLuan.pdf", p2_pdf)
+                        continue
                     v_pdf = PDFExamExporter.generate_pdf(
-                        exam_title=exam_title,
-                        subject=subject_name,
-                        exam_code=v_code,
-                        questions=variant["questions"],
-                        university=university_name,
-                        faculty=faculty_name,
-                        duration_minutes=duration_minutes,
-                        include_answer_key=include_answer_key,
-                        include_explanation=include_explanation,
-                        include_omr_sheet=include_omr,
-                        exam_standard=exam_standard,
-                        part_numbering_mode=part_numbering_mode,
-                        exam_language=exam_language,
-                        paper_meta=paper_meta,
+                        exam_title=exam_title, subject=subject_name, exam_code=v_code, questions=v_qs,
+                        university=university_name, faculty=faculty_name, duration_minutes=duration_minutes,
+                        include_answer_key=include_answer_key, include_explanation=include_explanation,
+                        include_omr_sheet=include_omr, exam_standard=exam_standard,
+                        part_numbering_mode=part_numbering_mode, exam_language=exam_language, paper_meta=paper_meta,
                     )
                     zf.writestr(f"De_Thi_MaDe_{v_code}.pdf", v_pdf)
             zip_buf.seek(0)
@@ -1397,26 +1432,39 @@ def unified_export(
         )
 
     else:
-        if len(selected_variants) > 1 and merge_mode == "zip":
+        is_sep_zip = merge_mode == "zip" and (len(selected_variants) > 1 or export_part_scope == "separate_sheets")
+        if is_sep_zip:
             zip_buf = io.BytesIO()
             with zipfile.ZipFile(zip_buf, "w", zipfile.ZIP_DEFLATED) as zf:
                 for variant in selected_variants:
                     v_code = str(variant["examCode"])
+                    v_qs = variant["questions"]
+                    p1_qs, p2_qs = _split_separated_variant_parts(v_qs, exam_standard, paper_meta, export_part_scope)
+                    if p1_qs and p2_qs:
+                        single_meta = {**paper_meta, "separatePartSheets": False}
+                        p1_docx = WordExamExporter.generate_docx(
+                            exam_title=exam_title, subject=subject_name, exam_code=v_code, questions=p1_qs,
+                            university=university_name, faculty=faculty_name, duration_minutes=duration_minutes,
+                            include_answer_key=include_answer_key, include_explanation=include_explanation,
+                            include_omr_sheet=include_omr, exam_standard=exam_standard,
+                            part_numbering_mode=part_numbering_mode, exam_language=exam_language, paper_meta=single_meta,
+                        )
+                        p2_docx = WordExamExporter.generate_docx(
+                            exam_title=exam_title, subject=subject_name, exam_code=v_code, questions=p2_qs,
+                            university=university_name, faculty=faculty_name, duration_minutes=duration_minutes,
+                            include_answer_key=include_answer_key, include_explanation=include_explanation,
+                            include_omr_sheet=False, exam_standard=exam_standard,
+                            part_numbering_mode=part_numbering_mode, exam_language=exam_language, paper_meta=single_meta,
+                        )
+                        zf.writestr(f"De_Thi_MaDe_{v_code}_Phan1_TracNghiem.docx", p1_docx)
+                        zf.writestr(f"De_Thi_MaDe_{v_code}_Phan2_TuLuan.docx", p2_docx)
+                        continue
                     v_docx = WordExamExporter.generate_docx(
-                        exam_title=exam_title,
-                        subject=subject_name,
-                        exam_code=v_code,
-                        questions=variant["questions"],
-                        university=university_name,
-                        faculty=faculty_name,
-                        duration_minutes=duration_minutes,
-                        include_answer_key=include_answer_key,
-                        include_explanation=include_explanation,
-                        include_omr_sheet=include_omr,
-                        exam_standard=exam_standard,
-                        part_numbering_mode=part_numbering_mode,
-                        exam_language=exam_language,
-                        paper_meta=paper_meta,
+                        exam_title=exam_title, subject=subject_name, exam_code=v_code, questions=v_qs,
+                        university=university_name, faculty=faculty_name, duration_minutes=duration_minutes,
+                        include_answer_key=include_answer_key, include_explanation=include_explanation,
+                        include_omr_sheet=include_omr, exam_standard=exam_standard,
+                        part_numbering_mode=part_numbering_mode, exam_language=exam_language, paper_meta=paper_meta,
                     )
                     zf.writestr(f"De_Thi_MaDe_{v_code}.docx", v_docx)
             zip_buf.seek(0)

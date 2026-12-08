@@ -26,3 +26,4 @@ export * from './AdminFinancePowerPanel';
 export * from './AdminMiniCharts';
 export * from './AdminUserTokenPanel';
 export * from './AdminSystemTokenSection';
+export * from './AdminSubTabBar';

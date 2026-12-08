@@ -76,7 +76,7 @@ export function paginateExamQuestionsToA4Pages(
   opts: {
     examStandard: ExamStandardMode;
     hasMixedParts: boolean;
-    exportPartScope: 'all' | 'omr' | 'written';
+    exportPartScope: 'all' | 'separate_sheets' | 'omr' | 'written';
     preserveOrder: boolean;
     examLang: ExamLanguage;
   }
@@ -92,7 +92,8 @@ export function paginateExamQuestionsToA4Pages(
   let currentUsed = 0;
   let firstSecLabel = '';
 
-  const showMixed = opts.hasMixedParts && opts.exportPartScope === 'all' && !opts.preserveOrder;
+  const showMixed =
+    opts.hasMixedParts && (opts.exportPartScope === 'all' || opts.exportPartScope === 'separate_sheets') && !opts.preserveOrder;
 
   for (let i = 0; i < questions.length; i++) {
     const q = questions[i];
@@ -112,8 +113,9 @@ export function paginateExamQuestionsToA4Pages(
       hasPassageHeader: isFirstPas,
     });
 
+    const forceSplitForPartII = opts.exportPartScope === 'separate_sheets' && isP2 && currentQs.length > 0;
     const capacity = pages.length === 0 ? PAGE_1_CAPACITY : PAGE_N_CAPACITY;
-    if (currentQs.length > 0 && currentUsed + cost > capacity) {
+    if (forceSplitForPartII || (currentQs.length > 0 && currentUsed + cost > capacity)) {
       pages.push({
         pageNumber: pages.length + 1,
         questions: currentQs,

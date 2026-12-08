@@ -76,8 +76,8 @@ interface PaperPreviewViewProps {
   onPartNumberingModeChange?: (mode: PartNumberingMode) => void;
   includeOmrSheet?: boolean;
   onIncludeOmrSheetChange?: (val: boolean) => void;
-  exportPartScope?: 'all' | 'omr' | 'written';
-  onExportPartScopeChange?: (scope: 'all' | 'omr' | 'written') => void;
+  exportPartScope?: 'all' | 'separate_sheets' | 'omr' | 'written';
+  onExportPartScopeChange?: (scope: 'all' | 'separate_sheets' | 'omr' | 'written') => void;
   examLanguageMode?: 'auto' | ExamLanguage;
   onExamLanguageModeChange?: (mode: 'auto' | ExamLanguage) => void;
   customPaperConfig?: CustomExamPaperConfig;
@@ -555,8 +555,23 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                     exportPartScope === 'all' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  Đầy đủ ({activeVariantQuestions.length})
+                  Chung 1 tờ ({activeVariantQuestions.length})
                 </button>
+                {omrCountPreview > 0 && writtenCountPreview > 0 && (
+                  <button
+                    data-testid="qbank-preview-scope-separate-btn"
+                    type="button"
+                    onClick={() => onExportPartScopeChange('separate_sheets')}
+                    className={`px-2 py-1 rounded-md font-bold transition-all cursor-pointer ${
+                      exportPartScope === 'separate_sheets'
+                        ? 'bg-teal-600 text-white shadow-2xs'
+                        : 'text-[#006d70] hover:bg-teal-50'
+                    }`}
+                    title="Hiển thị & xuất cả 2 phần nhưng ngắt sang tờ riêng có khung đề mới cho Phần II Tự luận"
+                  >
+                    Tách 2 tờ (I &amp; II)
+                  </button>
+                )}
                 {omrCountPreview > 0 && (
                   <button
                     data-testid="qbank-preview-scope-omr-btn"
@@ -585,7 +600,9 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
             )}
 
             <div className="flex flex-wrap items-center gap-2">
-              {onPartNumberingModeChange && partitionedPreview.hasMixedParts && exportPartScope === 'all' && (
+              {onPartNumberingModeChange &&
+                partitionedPreview.hasMixedParts &&
+                (exportPartScope === 'all' || exportPartScope === 'separate_sheets') && (
                 <button
                   data-testid="qbank-preview-numbering-toggle-btn"
                   type="button"
@@ -818,7 +835,9 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                   const prevQ = index > 0 ? scopedVariantQuestions[index - 1] : null;
                   const prevMode = prevQ ? resolveQuestionAnswerMode(prevQ, examStandard) : null;
                   const showMixedPartsBanner =
-                    partitionedPreview.hasMixedParts && exportPartScope === 'all' && !preserveOrder;
+                    partitionedPreview.hasMixedParts &&
+                    (exportPartScope === 'all' || exportPartScope === 'separate_sheets') &&
+                    !preserveOrder;
                   const isPartIStart = index === 0 && !isWrittenQ && showMixedPartsBanner;
                   const isPartIIStart = isWrittenQ && (index === 0 || prevMode !== 'WRITTEN') && showMixedPartsBanner;
                   const displayNum =
@@ -902,7 +921,60 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                         </div>
                       )}
                       {isPartIIStart && (
-                        <div className="mt-6 px-3.5 py-2 rounded-lg bg-amber-50/90 border-2 border-amber-800 text-amber-950 font-extrabold text-xs sm:text-sm uppercase tracking-wide print:break-before-auto flex items-center justify-between gap-2 group/p2">
+                        <>
+                          {exportPartScope === 'separate_sheets' && index > 0 && (
+                            <div className="my-5 space-y-4">
+                              <div className="text-center text-[11px] font-bold uppercase text-slate-500 border-t border-slate-300 pt-2">
+                                {isEn
+                                  ? '— END OF PART I (OBJECTIVE MULTIPLE CHOICE SHEET) —'
+                                  : '— HẾT PHẦN I (NỘP LẠI TỜ ĐỀ & PHIẾU TRẮC NGHIỆM KHI HẾT GIỜ PHẦN I) —'}
+                              </div>
+                              <div className="flex items-center gap-2 text-[10.5px] font-bold text-[#006d70] bg-teal-50 border border-dashed border-[#008689]/50 rounded-lg px-3 py-1.5 no-print">
+                                <span className="flex-1 border-t border-dashed border-[#008689]/40" />
+                                <span>TỜ 2 RIÊNG BIỆT (SANG TRANG KHI IN / XUẤT FILE)</span>
+                                <span className="flex-1 border-t border-dashed border-[#008689]/40" />
+                              </div>
+                              <div className="border-2 border-slate-800 p-4 rounded-lg exam-header-box">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-center border-b border-slate-300 pb-3">
+                                  <div className="space-y-0.5">
+                                    <p className="text-[11px] font-bold uppercase text-slate-700">
+                                      {universityName || 'TRƯỜNG ĐẠI HỌC GIAO THÔNG VẬN TẢI TP.HCM'}
+                                    </p>
+                                    <p className="text-xs font-extrabold uppercase text-slate-900">
+                                      {facultyName || 'KHOA CÔNG NGHỆ THÔNG TIN'}
+                                    </p>
+                                  </div>
+                                  <div className="space-y-0.5">
+                                    <p className="text-xs font-extrabold uppercase text-slate-900">{displayPaperTitle}</p>
+                                    <p className="text-[11px] font-semibold text-slate-700">
+                                      {isEn ? 'Subject:' : 'Học phần:'}{' '}
+                                      <span className="font-bold text-slate-900">
+                                        {subjectName || (isEn ? 'Untitled Subject' : 'Chưa đặt tên học phần')}
+                                      </span>
+                                    </p>
+                                    <p className="text-[11px] text-slate-600">
+                                      {isEn
+                                        ? `Time allowed: ${examDuration} minutes (Excluding distribution time)`
+                                        : `Thời gian làm bài: ${examDuration} phút (Không kể thời gian phát đề)`}
+                                    </p>
+                                  </div>
+                                </div>
+                                <div className="pt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700">
+                                  <div>
+                                    {customPaperConfig?.studentNameLabel?.trim() ||
+                                      (isEn ? 'Student Name:' : 'Họ và tên sinh viên:')}{' '}
+                                    ..........................................................{' '}
+                                    {customPaperConfig?.studentIdLabel?.trim() || (isEn ? 'Student ID:' : 'MSSV:')}{' '}
+                                    ..........................
+                                  </div>
+                                  <div className="px-3 py-1 border-2 border-slate-900 font-extrabold text-slate-900 uppercase">
+                                    {(customPaperConfig?.codeLabel?.trim() || (isEn ? 'TEST CODE:' : 'MÃ ĐỀ:'))} {activeExamCode}
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          )}
+                          <div className="mt-4 px-3.5 py-2 rounded-lg bg-amber-50/90 border-2 border-amber-800 text-amber-950 font-extrabold text-xs sm:text-sm uppercase tracking-wide print:break-before-auto flex items-center justify-between gap-2 group/p2">
                           {editingPartBanner === 'part2' ? (
                             <div className="flex items-center gap-2 flex-1 no-print">
                               <input
@@ -945,6 +1017,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                             </>
                           )}
                         </div>
+                        </>
                       )}
 
                       {/* Section Header Banner (Sub-section Title — hỗ trợ chỉnh sửa trực tiếp EN/VI + mở Chỉnh Phần) */}
@@ -2113,7 +2186,8 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                 ? part.writtenQuestions
                 : part.orderedQuestions;
             const pOmrCnt = part.omrQuestions.length;
-            const showMixed = part.hasMixedParts && exportPartScope === 'all' && !preserveOrder;
+            const showMixed =
+              part.hasMixedParts && (exportPartScope === 'all' || exportPartScope === 'separate_sheets') && !preserveOrder;
             return (
               <div key={pCode} className={cIdx > 0 ? 'page-break-always space-y-6' : 'space-y-6'}>
                 <div className="border-2 border-slate-800 p-4 rounded-lg exam-header-box">
@@ -2184,10 +2258,55 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                           </div>
                         )}
                         {isP2 && (
-                          <div className="mt-6 px-3.5 py-2 rounded-lg bg-amber-50/90 border-2 border-amber-800 text-amber-950 font-extrabold text-xs sm:text-sm uppercase">
-                            {customPaperConfig?.part2Title?.trim() ||
-                              (isEn ? 'PART II: WRITTEN & CONSTRUCTED RESPONSE' : 'PHẦN II: TỰ LUẬN & LÀM BÀI TRỰC TIẾP TRÊN GIẤY')}
-                          </div>
+                          <>
+                            {exportPartScope === 'separate_sheets' && qIdx > 0 && (
+                              <div className="space-y-4">
+                                <div className="text-center text-[11px] font-bold uppercase text-slate-600 border-t border-slate-300 pt-2">
+                                  {isEn
+                                    ? '— END OF PART I (OBJECTIVE MULTIPLE CHOICE SHEET) —'
+                                    : '— HẾT PHẦN I (THÍ SINH NỘP LẠI TỜ ĐỀ & PHIẾU TRẮC NGHIỆM KHI HẾT GIỜ PHẦN I) —'}
+                                </div>
+                                <div className="page-break-always pt-1" />
+                                <div className="border-2 border-slate-800 p-4 rounded-lg exam-header-box">
+                                  <div className="grid grid-cols-2 gap-4 text-center border-b border-slate-300 pb-3">
+                                    <div className="space-y-0.5">
+                                      <p className="text-[11px] font-bold uppercase text-slate-700">
+                                        {universityName || 'TRƯỜNG ĐẠI HỌC GIAO THÔNG VẬN TẢI TP.HCM'}
+                                      </p>
+                                      <p className="text-xs font-extrabold uppercase text-slate-900">
+                                        {facultyName || 'KHOA CÔNG NGHỆ THÔNG TIN'}
+                                      </p>
+                                    </div>
+                                    <div className="space-y-0.5">
+                                      <p className="text-xs font-extrabold uppercase text-slate-900">{displayPaperTitle}</p>
+                                      <p className="text-[11px] font-semibold text-slate-700">
+                                        {isEn ? 'Subject:' : 'Học phần:'} <span className="font-bold text-slate-900">{subjectName}</span>
+                                      </p>
+                                      <p className="text-[11px] text-slate-600">
+                                        {isEn ? `Time allowed: ${examDuration} minutes` : `Thời gian làm bài: ${examDuration} phút`}
+                                      </p>
+                                    </div>
+                                  </div>
+                                  <div className="pt-3 flex items-center justify-between gap-2 text-xs text-slate-700">
+                                    <div>
+                                      {customPaperConfig?.studentNameLabel?.trim() ||
+                                        (isEn ? 'Student Name:' : 'Họ và tên sinh viên:')}{' '}
+                                      ..........................................................{' '}
+                                      {customPaperConfig?.studentIdLabel?.trim() || (isEn ? 'Student ID:' : 'MSSV:')}{' '}
+                                      ..........................
+                                    </div>
+                                    <div className="px-3 py-1 border-2 border-slate-900 font-extrabold text-slate-900 uppercase">
+                                      {(customPaperConfig?.codeLabel?.trim() || (isEn ? 'TEST CODE:' : 'MÃ ĐỀ:'))} {pCode}
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+                            )}
+                            <div className="mt-4 px-3.5 py-2 rounded-lg bg-amber-50/90 border-2 border-amber-800 text-amber-950 font-extrabold text-xs sm:text-sm uppercase">
+                              {customPaperConfig?.part2Title?.trim() ||
+                                (isEn ? 'PART II: WRITTEN & CONSTRUCTED RESPONSE' : 'PHẦN II: TỰ LUẬN & LÀM BÀI TRỰC TIẾP TRÊN GIẤY')}
+                            </div>
+                          </>
                         )}
                         {showSec && secNorm && (
                           <div className="pt-3 pb-1.5 border-b-2 border-slate-800">

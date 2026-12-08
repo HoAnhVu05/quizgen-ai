@@ -685,6 +685,7 @@ class ReportLabExamExporter:
         exam_standard: Optional[str] = None,
         part_numbering_mode: str = "restart",
         exam_language: Optional[str] = None,
+        paper_meta: Optional[Dict[str, Any]] = None,
     ) -> bytes:
         """
         Sinh tài liệu đề thi PDF hoàn chỉnh bằng ReportLab Platypus:
@@ -821,34 +822,37 @@ class ReportLabExamExporter:
         )
 
         story = []
+        meta = paper_meta if isinstance(paper_meta, dict) else {}
+        separate_sheets = bool(meta.get("separatePartSheets") or meta.get("separate_part_sheets"))
 
-        # 1. Header đối xứng 2 cột
-        right_hdr_html = (
-            f"EXAMINATION PAPER<br/>Subject: {subject}<br/>Test Code: <b>{exam_code}</b> | Time: {duration_minutes} mins<br/><i>(No reference materials permitted)</i>"
-            if is_en
-            else f"ĐỀ THI KẾT THÚC HỌC PHẦN<br/>Môn thi: {subject}<br/>Mã đề: <b>{exam_code}</b> | Thời gian: {duration_minutes} phút<br/><i>(Thí sinh không được sử dụng tài liệu)</i>"
-        )
-        header_data = [
-            [
-                Paragraph(f"{university.upper()}<br/>{faculty.upper()}<br/>------------------------", style_u_left),
-                Paragraph(right_hdr_html, style_right_title)
+        def _append_rl_header_block() -> None:
+            right_hdr_html = (
+                f"EXAMINATION PAPER<br/>Subject: {subject}<br/>Test Code: <b>{exam_code}</b> | Time: {duration_minutes} mins<br/><i>(No reference materials permitted)</i>"
+                if is_en
+                else f"ĐỀ THI KẾT THÚC HỌC PHẦN<br/>Môn thi: {subject}<br/>Mã đề: <b>{exam_code}</b> | Thời gian: {duration_minutes} phút<br/><i>(Thí sinh không được sử dụng tài liệu)</i>"
+            )
+            header_data = [
+                [
+                    Paragraph(f"{university.upper()}<br/>{faculty.upper()}<br/>------------------------", style_u_left),
+                    Paragraph(right_hdr_html, style_right_title)
+                ]
             ]
-        ]
-        # Khổ A4 rộng 595.28 pt, lề 36mm = 102pt -> chiều rộng bảng: 493 pt
-        header_table = Table(header_data, colWidths=[250, 243])
-        header_table.setStyle(TableStyle([
-            ('VALIGN', (0, 0), (-1, -1), 'TOP'),
-            ('LEFTPADDING', (0, 0), (-1, -1), 0),
-            ('RIGHTPADDING', (0, 0), (-1, -1), 0),
-            ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
-        ]))
-        story.append(header_table)
-        story.append(Spacer(1, 4 * RL_MM))
+            # Khổ A4 rộng 595.28 pt, lề 36mm = 102pt -> chiều rộng bảng: 493 pt
+            header_table = Table(header_data, colWidths=[250, 243])
+            header_table.setStyle(TableStyle([
+                ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+                ('LEFTPADDING', (0, 0), (-1, -1), 0),
+                ('RIGHTPADDING', (0, 0), (-1, -1), 0),
+                ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
+            ]))
+            story.append(header_table)
+            story.append(Spacer(1, 4 * RL_MM))
+            story.append(Paragraph(exam_title.upper(), style_exam_title))
+            story.append(Spacer(1, 2 * RL_MM))
+            story.append(HRFlowable(width="100%", thickness=1, color=rl_colors.HexColor("#cbd5e1"), spaceBefore=1, spaceAfter=4 * RL_MM))
 
-        # 2. Tiêu đề Đề thi
-        story.append(Paragraph(exam_title.upper(), style_exam_title))
-        story.append(Spacer(1, 2 * RL_MM))
-        story.append(HRFlowable(width="100%", thickness=1, color=rl_colors.HexColor("#cbd5e1"), spaceBefore=1, spaceAfter=4 * RL_MM))
+        # 1-2. Header + Tiêu đề Đề thi
+        _append_rl_header_block()
 
         # 3. Phân tách Phần I (OMR) và Phần II (Tự luận/Giấy) & danh sách câu hỏi
         omr_qs, written_qs, ordered_qs, has_mixed_parts, has_omr_2025 = partition_exam_questions(questions, exam_standard)
@@ -881,6 +885,14 @@ class ReportLabExamExporter:
                 last_section_title = None
             elif has_mixed_parts and is_written and not printed_part_ii:
                 printed_part_ii = True
+                if separate_sheets and printed_part_i:
+                    story.append(Spacer(1, 3 * RL_MM))
+                    story.append(Paragraph(
+                        "<i>— END OF PART I —</i>" if is_en else "<i>— HẾT PHẦN I (THÍ SINH NỘP LẠI TỜ TRẮC NGHIỆM) —</i>",
+                        style_caption,
+                    ))
+                    story.append(PageBreak())
+                    _append_rl_header_block()
                 story.append(Spacer(1, 4 * RL_MM))
                 part_ii_lbl = "PART II: WRITTEN &amp; CONSTRUCTED RESPONSE" if is_en else "PHẦN II: TỰ LUẬN &amp; LÀM BÀI TRỰC TIẾP TRÊN GIẤY"
                 story.append(Paragraph(f"<b>{part_ii_lbl}</b>", style_exam_title))
@@ -1392,6 +1404,7 @@ class FPDFExamExporter:
         exam_standard: Optional[str] = None,
         part_numbering_mode: str = "restart",
         exam_language: Optional[str] = None,
+        paper_meta: Optional[Dict[str, Any]] = None,
     ) -> bytes:
         exam_lang = detect_exam_language(questions, subject, exam_title, explicit_lang=exam_language)
         is_en = exam_lang == "en"
@@ -1847,6 +1860,7 @@ class PDFExamExporter:
                     exam_standard=exam_standard,
                     part_numbering_mode=part_numbering_mode,
                     exam_language=exam_language,
+                    paper_meta=paper_meta,
                 )
             except Exception:
                 pass

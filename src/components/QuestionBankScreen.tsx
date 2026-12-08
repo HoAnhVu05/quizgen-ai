@@ -160,7 +160,7 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
     } catch {}
     return true;
   });
-  const [exportPartScope, setExportPartScope] = useState<'all' | 'omr' | 'written'>('all');
+  const [exportPartScope, setExportPartScope] = useState<'all' | 'separate_sheets' | 'omr' | 'written'>('all');
   const [examLanguageMode, setExamLanguageMode] = useState<'auto' | ExamLanguage>(() => {
     try {
       const raw = localStorage.getItem(activeExamMetaKey);
@@ -939,8 +939,17 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
     }
 
     const format = cfg.action;
-    const scopeSuffix = activeScope === 'omr' ? '_TracNghiem' : activeScope === 'written' ? '_TuLuan' : '';
-    const isMultiZip = (cfg.selectedCodes.length > 1 && cfg.mergeMode === 'zip') || (format === 'qti' && cfg.selectedCodes.length > 1);
+    const scopeSuffix =
+      activeScope === 'separate_sheets'
+        ? '_Tach2To'
+        : activeScope === 'omr'
+        ? '_TracNghiem'
+        : activeScope === 'written'
+        ? '_TuLuan'
+        : '';
+    const isMultiZip =
+      ((cfg.selectedCodes.length > 1 || activeScope === 'separate_sheets') && cfg.mergeMode === 'zip') ||
+      (format === 'qti' && cfg.selectedCodes.length > 1);
     const codeTag = cfg.selectedCodes.length === 1 ? `MaDe${cfg.selectedCodes[0]}` : `${cfg.selectedCodes.length}MaDe`;
     const filename =
       format === 'pdf'
@@ -1038,7 +1047,10 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
             examLanguage: examLanguageMode === 'auto'
               ? detectExamLanguage(primaryQuestions, currentSubject, examTitle)
               : examLanguageMode,
-            customPaperConfig,
+            customPaperConfig: {
+              ...customPaperConfig,
+              separatePartSheets: activeScope === 'separate_sheets',
+            },
             shuffleQuestions: false,
             shuffleOptions: false,
             includeAnswerKey: cfg.includeAnswerKey,
