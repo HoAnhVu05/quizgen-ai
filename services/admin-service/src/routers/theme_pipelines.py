@@ -490,6 +490,55 @@ async def get_live_pipelines_endpoint():
 
     documents_list.sort(key=lambda item: item.get("createdAt") or "", reverse=True)
 
+    # Bổ sung tiến trình hàng loạt Sửa Font & Đồng bộ RAG từ Redis nếu đang chạy
+    batch_active_count = 0
+    try:
+        import json as _bjson
+        for redis_url_env in (os.getenv("ADMIN_REDIS_URL"), os.getenv("REDIS_URL"), "redis://redis:6379/0", "redis://localhost:6379/0"):
+            if not redis_url_env:
+                continue
+            try:
+                import redis as _redis
+                rc = _redis.Redis.from_url(redis_url_env, socket_connect_timeout=0.5, socket_timeout=0.5, decode_responses=True)
+                raw_batch = rc.get("task:batch:reprocess_corrupted")
+                rc.close()
+                if raw_batch:
+                    b_state = _bjson.loads(raw_batch)
+                    if isinstance(b_state, dict) and b_state.get("running"):
+                        batch_active_count = 1
+                        active_count += 1
+                        documents_list.insert(0, {
+                            "id": "batch-font-rag",
+                            "type": "rag_batch",
+                            "userId": "admin",
+                            "userName": "Hệ thống Admin",
+                            "userEmail": "admin",
+                            "userRole": "admin",
+                            "userDept": "Quản trị hệ thống",
+                            "title": f"Quét Font & Đồng bộ RAG ({b_state.get('processed', 0)}/{b_state.get('total', 0)} cuốn)",
+                            "fileSize": f"{b_state.get('total', 0)} giáo trình",
+                            "totalPages": None,
+                            "chaptersCount": None,
+                            "status": "embedding",
+                            "progress": int(b_state.get("overallPercent") or 10),
+                            "stage": f"Đang xử lý: {b_state.get('currentDocName') or 'Khởi tạo...'}",
+                            "elapsedSeconds": max(1, int(time.time() - float(b_state.get("startedAt") or time.time()))),
+                            "isStalled": False,
+                            "errorMessage": None,
+                            "diagnosticNote": f"Hoàn tất {b_state.get('repairedCount', 0)} · Lỗi {b_state.get('failedCount', 0)}",
+                            "createdAt": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
+                            "updatedAt": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
+                        })
+                    break
+            except Exception:
+                continue
+    except Exception:
+        pass
+
+    doc_ocr_active = sum(1 for t in documents_list if t.get("type") == "document" and t.get("status") in ("uploading", "extracting"))
+    rag_vec_active = batch_active_count + sum(1 for t in documents_list if t.get("type") == "document" and t.get("status") == "embedding")
+    exam_gen_active = sum(1 for t in documents_list if t.get("type") == "exam" and t.get("status") == "generating")
+
     avg_parsing_vel = (
         f"{round(parse_pages_sum / parse_sec_sum, 1)} trang/s"
         if parse_sec_sum > 0 and parse_pages_sum > 0
@@ -510,6 +559,11 @@ async def get_live_pipelines_endpoint():
             "completedToday": completed_count,
             "stalledOrErrors": stalled_count,
             "totalTasks": len(documents_list),
+            "activeByType": {
+                "documentOcr": doc_ocr_active,
+                "ragVector": rag_vec_active,
+                "examAi": exam_gen_active,
+            },
             "avgParsingVelocity": avg_parsing_vel,
             "avgEmbeddingVelocity": avg_embedding_vel,
             "hardwareAcceleration": f"ONNX Green AI ({cpu_cores} Cores)",

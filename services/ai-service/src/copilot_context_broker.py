@@ -83,6 +83,20 @@ def _read_json_list(path: str) -> List[Dict[str, Any]]:
     return read_social_store(path)
 
 
+def _serialize_broker_value(val: Any) -> Any:
+    from datetime import date, datetime
+    from decimal import Decimal
+    from uuid import UUID
+
+    if isinstance(val, (datetime, date)):
+        return val.isoformat()
+    if isinstance(val, Decimal):
+        return int(val) if val == val.to_integral_value() else float(val)
+    if isinstance(val, UUID):
+        return str(val)
+    return val
+
+
 def _broker_db_query(db_path: str, sql: str, params: tuple = ()) -> List[Dict[str, Any]]:
     import sys as _sys
     _repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
@@ -99,7 +113,7 @@ def _broker_db_query(db_path: str, sql: str, params: tuple = ()) -> List[Dict[st
     if not conn:
         return []
     try:
-        return [dict(r) for r in conn.execute(sql, params).fetchall()]
+        return [{str(k): _serialize_broker_value(v) for k, v in dict(r).items()} for r in conn.execute(sql, params).fetchall()]
     finally:
         conn.close()
 

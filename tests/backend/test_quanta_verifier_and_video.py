@@ -345,3 +345,40 @@ class TestQuantaVerifierAndQGroupUpload(unittest.TestCase):
         allowed, rem = c.check_ai_rate_limit(user_id="share_email:test-u1", limit=2, window_seconds=60)
         self.assertTrue(allowed)
         self.assertEqual(rem, 1)
+
+    def test_quanta_sanitize_for_proto_converts_datetime_decimal_uuid(self):
+        import ast
+        from datetime import datetime, timezone
+        from decimal import Decimal
+        from uuid import UUID
+
+        agent_path = Path(__file__).resolve().parents[2] / "services" / "ai-service" / "src" / "copilot_agent.py"
+        src = agent_path.read_text("utf-8")
+        tree = ast.parse(src)
+        fn_node = next(
+            n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_sanitize_for_proto"
+        )
+        from typing import Any as _Any
+        ns = {"Any": _Any}
+        exec(compile(ast.Module(body=[fn_node], type_ignores=[]), str(agent_path), "exec"), ns)
+        sanitize = ns["_sanitize_for_proto"]
+
+        dt = datetime(2026, 12, 7, 10, 47, 12, 312388, tzinfo=timezone.utc)
+        uid = UUID("12345678-1234-5678-1234-567812345678")
+        payload = {
+            "result": {
+                "exam": {
+                    "createdAt": dt,
+                    "points": Decimal("10.0"),
+                    "totalScore": Decimal("9.75"),
+                    "ownerId": uid,
+                    "codes": ["101", "102"],
+                }
+            }
+        }
+        out = sanitize(payload)
+        self.assertEqual(out["result"]["exam"]["createdAt"], dt.isoformat())
+        self.assertEqual(out["result"]["exam"]["points"], 10)
+        self.assertEqual(out["result"]["exam"]["totalScore"], 9.75)
+        self.assertEqual(out["result"]["exam"]["ownerId"], str(uid))
+        self.assertEqual(out["result"]["exam"]["codes"], ["101", "102"])

@@ -267,16 +267,63 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
   const handleReprocessSingleDoc = async (doc: TextbookFile) => {
     setReprocessingDocId(doc.id);
     try {
-      const res = await apiClient.post<any>(`/documents/${doc.id}/reprocess?mode=font`, {});
-      onShowToast?.(
-        'success',
-        'Đã phục hồi font & đồng bộ RAG',
-        `Đã xử lý sạch ${res?.chunksCount ?? 0} đoạn trích cho "${doc.name}".`
+      await apiClient.post<any>(`/documents/${doc.id}/reprocess?mode=font&background=true`, {});
+      setDocuments((prev) =>
+        prev.map((d) =>
+          d.id === doc.id ? { ...d, status: 'extracting', progress: 15, errorMessage: undefined } : d
+        )
       );
-      await handleOpenPreview(doc);
+      onShowToast?.(
+        'info',
+        'Đang quét font & phục hồi OCR + RAG',
+        `Đang chạy lại bóc tách sạch & cập nhật vector cho "${doc.name}". Vui lòng đợi vài giây...`
+      );
+      // Poll tới khi xong để làm mới ngay trích đoạn trong modal nếu đang mở
+      for (let i = 0; i < 60; i++) {
+        await new Promise((r) => setTimeout(r, 1500));
+        try {
+          const prog = await apiClient.get<any>(`/documents/${doc.id}/progress`);
+          const st = prog?.status || '';
+          if (st === 'ready' || st === 'error') {
+            if (st === 'ready') {
+              onShowToast?.('success', 'Hoàn tất phục hồi font & RAG', `Đã cập nhật xong "${doc.name}".`);
+              await handleOpenPreview(doc);
+            } else {
+              onShowToast?.('error', 'Lỗi phục hồi font', prog?.errorMessage || 'Không thể xử lý tài liệu.');
+            }
+            void fetchAllDocs();
+            return;
+          }
+        } catch {
+          // Tiếp tục chờ nếu mạng tạm chập chờn
+        }
+      }
       void fetchAllDocs();
     } catch (err: any) {
       onShowToast?.('error', 'Không thể phục hồi font giáo trình', err?.message || 'Vui lòng thử lại sau.');
+    } finally {
+      setReprocessingDocId(null);
+    }
+  };
+
+  const handleTriggerSingleFontRow = async (doc: TextbookFile) => {
+    setReprocessingDocId(doc.id);
+    try {
+      await apiClient.post<any>(`/documents/${doc.id}/reprocess?mode=font&background=true`, {});
+      setDocuments((prev) =>
+        prev.map((d) =>
+          d.id === doc.id
+            ? { ...d, status: 'extracting', progress: 15, errorMessage: undefined }
+            : d
+        )
+      );
+      onShowToast?.(
+        'info',
+        'Đang quét & sửa lỗi font + RAG',
+        `Đang chạy sửa font/OCR và đồng bộ RAG cho "${doc.name}". Tiến độ cập nhật trực tiếp trên hàng.`
+      );
+    } catch (err: any) {
+      onShowToast?.('error', 'Không thể sửa lỗi font', err?.message || 'Vui lòng thử lại sau.');
     } finally {
       setReprocessingDocId(null);
     }
@@ -1008,6 +1055,25 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                           className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-amber-600 hover:bg-amber-50 transition-colors disabled:opacity-40 cursor-pointer"
                         >
                           <Sparkles className={`w-3.5 h-3.5 ${analyzingId === doc.id ? 'animate-spin text-amber-600' : ''}`} />
+                        </button>
+
+                        <button
+                          type="button"
+                          data-testid={`admin-library-font-${doc.id}-btn`}
+                          onClick={() => void handleTriggerSingleFontRow(doc)}
+                          disabled={
+                            reprocessingDocId === doc.id ||
+                            doc.status === 'extracting' ||
+                            doc.status === 'embedding'
+                          }
+                          title="Quét & Sửa lỗi font tiếng Việt (kèm OCR) + Đồng bộ RAG cho riêng tệp này"
+                          className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-amber-600 hover:bg-amber-50 transition-colors disabled:opacity-40 cursor-pointer"
+                        >
+                          <Wrench
+                            className={`w-3.5 h-3.5 ${
+                              reprocessingDocId === doc.id ? 'animate-spin text-amber-600' : ''
+                            }`}
+                          />
                         </button>
 
                         <button

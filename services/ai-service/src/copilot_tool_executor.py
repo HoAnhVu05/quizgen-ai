@@ -188,6 +188,22 @@ def _has_backing_store(path: str) -> bool:
     return is_postgres_active() or os.path.exists(path)
 
 
+def _serialize_sql_value(val: Any) -> Any:
+    from datetime import date, datetime
+    from decimal import Decimal
+    from uuid import UUID
+
+    if isinstance(val, (datetime, date)):
+        return val.isoformat()
+    if isinstance(val, Decimal):
+        return int(val) if val == val.to_integral_value() else float(val)
+    if isinstance(val, UUID):
+        return str(val)
+    if isinstance(val, (bytes, bytearray)):
+        return bytes(val).decode("utf-8", errors="replace")
+    return val
+
+
 def _db_query(db_path: str, sql: str, params: tuple = ()) -> List[Dict[str, Any]]:
     import sys as _sys
     _repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
@@ -205,7 +221,7 @@ def _db_query(db_path: str, sql: str, params: tuple = ()) -> List[Dict[str, Any]
         return []
     try:
         rows = conn.execute(sql, params).fetchall()
-        return [dict(r) for r in rows]
+        return [{str(k): _serialize_sql_value(v) for k, v in dict(r).items()} for r in rows]
     finally:
         conn.close()
 

@@ -568,28 +568,37 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
     await Promise.all([refreshServicesHealth(false), fetchVmMetrics(false)]);
   };
 
-  // Tự động cập nhật độ trễ (...ms) & thông số VM theo thời gian thực khi đang xem Tổng quan, Dịch vụ hoặc Quick Health
+  // Tự động đồng bộ độ trễ (...ms), chỉ số VM mượt 2s/nhịp & tiến trình đang chạy khi xem Tổng quan, Dịch vụ hoặc Quick Health
   useEffect(() => {
-    const shouldPoll = activeTab === 'overview' || activeTab === 'services' || showQuickHealthModal;
+    const shouldPoll =
+      activeTab === 'overview' ||
+      activeTab === 'services' ||
+      activeTab === 'pipeline_monitor' ||
+      showQuickHealthModal;
     if (!shouldPoll) return;
 
     void fetchVmMetrics(true);
-    let tickCount = 0;
+    if (activeTab === 'services') {
+      void fetchLivePipelines(true);
+    }
 
     const triggerLivePing = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      tickCount += 1;
       void refreshServicesHealth(true);
-      if (tickCount % 2 === 0) {
-        void fetchVmMetrics(true);
+      void fetchVmMetrics(true);
+      if (activeTab === 'services') {
+        void fetchLivePipelines(true);
       }
     };
 
-    const interval = setInterval(triggerLivePing, 2500);
+    const interval = setInterval(triggerLivePing, 2000);
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
         void refreshServicesHealth(true);
         void fetchVmMetrics(true);
+        if (activeTab === 'services') {
+          void fetchLivePipelines(true);
+        }
       }
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
@@ -1068,6 +1077,9 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
               vmMetrics={vmMetrics}
               isFetchingVmMetrics={isFetchingVmMetrics}
               onRefreshVmMetrics={() => void fetchVmMetrics(false)}
+              onOpenPipelineMonitor={() => setActiveTab('pipeline_monitor')}
+              pipelineSummary={pipelineSummary}
+              pipelineTasks={pipelineTasks}
             />
           ) : (
             <AdminPipelineTab

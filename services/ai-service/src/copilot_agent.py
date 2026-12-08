@@ -290,6 +290,29 @@ def _proto_to_python(val: Any) -> Any:
     return val
 
 
+def _sanitize_for_proto(val: Any) -> Any:
+    """Chuyển đệ quy datetime/Decimal/UUID/bytes thành primitive JSON an toàn cho Protobuf Struct."""
+    from datetime import date, datetime
+    from decimal import Decimal
+    from uuid import UUID
+
+    if val is None or isinstance(val, (str, int, float, bool)):
+        return val
+    if isinstance(val, (datetime, date)):
+        return val.isoformat()
+    if isinstance(val, Decimal):
+        return int(val) if val == val.to_integral_value() else float(val)
+    if isinstance(val, UUID):
+        return str(val)
+    if isinstance(val, (bytes, bytearray)):
+        return bytes(val).decode("utf-8", errors="replace")
+    if isinstance(val, dict):
+        return {str(k): _sanitize_for_proto(v) for k, v in val.items()}
+    if isinstance(val, (list, tuple, set)):
+        return [_sanitize_for_proto(item) for item in val]
+    return str(val)
+
+
 def _extract_function_calls(response: Any) -> List[Any]:
     calls: List[Any] = []
     try:
@@ -1276,7 +1299,7 @@ async def run_copilot_agent_stream(
                     genai.protos.Part(
                         function_response=genai.protos.FunctionResponse(
                             name=tool_name,
-                            response={"result": res_obj},
+                            response=_sanitize_for_proto({"result": res_obj}),
                         )
                     )
                 )

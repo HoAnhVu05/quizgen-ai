@@ -386,14 +386,26 @@ class UniversalFontEngine:
         # 2b. Khôi phục văn bản từ PDF có bảng CMap bị lệch ký tự (liờn -> liên, cỏc -> các, khụng -> không...)
         text = cls.repair_broken_cmap_vietnamese(text)
 
-        # Khắc phục trường hợp PDF font TCVN3 bị mất glyph thành '-' hoặc ',' (VD: 'Ch-ng 3Giao thoa ,nh s,ng')
+        # Khắc phục trường hợp PDF font TCVN3/VNI bị mất glyph hoặc lệch chữ in hoa đặc trưng
         text = re.sub(r'\bCh-ng\b', 'Chương', text)
         text = re.sub(r'\bCH-NG\b', 'CHƯƠNG', text)
         text = re.sub(r'(?<![0-9]),nh\s+s,ng\b', 'ánh sáng', text, flags=re.IGNORECASE)
         text = re.sub(r'(Chương\s+\d+)([A-ZÀ-Ỹ])', r'\1: \2', text)
+        text = re.sub(r'\bCHUYẾN\s+V[ẽẼ]\s+DẰM\s+CHẼU\s+UỐN\b', 'CHUYỂN VỊ DẦM CHỊU UỐN', text)
+        text = re.sub(r'\bCHẼU\b', 'CHỊU', text)
 
         # 3. Chuẩn hóa dạng dựng sẵn Unicode NFC
         text = unicodedata.normalize("NFC", text)
+
+        # 3b. Tách các âm tiết tiếng Việt bị dính liền do kerning PDF (vụcủa, độvõng, thứnhất, sốtích, nhờvào...)
+        try:
+            try:
+                from .vietnamese_lexical_scorer import VietnameseLexicalScorer as _VLS
+            except ImportError:
+                from vietnamese_lexical_scorer import VietnameseLexicalScorer as _VLS
+            text = _VLS.split_glued_vietnamese_words(text)
+        except Exception:
+            pass
 
         # 4. Loại bỏ ký tự điều khiển ẩn ngoại trừ xuống dòng và thụt dòng
         text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", text)

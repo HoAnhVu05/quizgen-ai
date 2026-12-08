@@ -139,6 +139,10 @@ def ocr_pdf_pages(
 
     remaining_indices: List[int] = []
     if _has_tesseract_binary():
+        try:
+            from .vietnamese_lexical_scorer import VietnameseLexicalScorer as _OcrVLS
+        except ImportError:
+            from vietnamese_lexical_scorer import VietnameseLexicalScorer as _OcrVLS
         for page_idx in valid_indices:
             try:
                 page = doc[page_idx]
@@ -147,8 +151,12 @@ def ocr_pdf_pages(
                 lines = [clean_fn(l) for l in ocr_text.split("\n") if l.strip()]
                 clean_lines = [l for l in lines if l]
                 if clean_lines:
+                    ocr_eval = _OcrVLS.assess_text("\n".join(clean_lines))
+                    if not ocr_eval.get("needs_ocr") and int(ocr_eval.get("broken_tokens", 0) or 0) < 3:
+                        repaired[page_idx] = clean_lines
+                        continue
+                    # Giữ tạm kết quả Tesseract tốt nhất phòng khi không có API key fallback
                     repaired[page_idx] = clean_lines
-                    continue
             except Exception:
                 pass
             remaining_indices.append(page_idx)

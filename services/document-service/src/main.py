@@ -1824,7 +1824,8 @@ def _reprocess_single_document_sync(
                 "text": cleaned,
             })
         after_eval_fast = VietnameseLexicalScorer.assess_text("\n".join(c["text"] for c in rag_payload_chunks[:10]))
-        if clean_mode == "font" and phys_path and after_eval_fast.get("needs_ocr"):
+        broken_after = int(after_eval_fast.get("broken_tokens", 0) or 0)
+        if clean_mode == "font" and phys_path and (after_eval_fast.get("needs_ocr") or broken_after >= 6):
             db.rollback()
             return None
 

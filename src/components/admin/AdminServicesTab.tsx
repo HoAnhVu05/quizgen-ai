@@ -22,6 +22,8 @@ export interface AdminServicesTabProps {
   isFetchingVmMetrics?: boolean;
   onRefreshVmMetrics?: () => void;
   onOpenPipelineMonitor?: () => void;
+  pipelineSummary?: any;
+  pipelineTasks?: any[];
 }
 
 const fmtGbFromMb = (mb: number): string => {
@@ -44,32 +46,78 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
   isFetchingVmMetrics = false,
   onRefreshVmMetrics,
   onOpenPipelineMonitor,
+  pipelineSummary = null,
+  pipelineTasks = [],
 }) => {
   const history = vmMetrics?.history || [];
   const chartW = 640;
-  const chartH = 150;
+  const chartH = 155;
   const padX = 28;
   const padY = 14;
   const plotW = chartW - padX * 2;
   const plotH = chartH - padY * 2;
 
-  const toPolyline = (vals: number[]): string => {
-    if (vals.length === 0) return '';
+  const toPoints = (vals: number[]): Array<{ x: number; y: number }> => {
+    if (vals.length === 0) return [];
     if (vals.length === 1) {
       const y = padY + plotH - (Math.min(100, Math.max(0, vals[0])) / 100) * plotH;
-      return `${padX},${y} ${padX + plotW},${y}`;
+      return [
+        { x: padX, y },
+        { x: padX + plotW, y },
+      ];
     }
-    return vals
-      .map((v, idx) => {
-        const x = padX + (idx / (vals.length - 1)) * plotW;
-        const y = padY + plotH - (Math.min(100, Math.max(0, v)) / 100) * plotH;
-        return `${x.toFixed(1)},${y.toFixed(1)}`;
-      })
-      .join(' ');
+    return vals.map((v, idx) => ({
+      x: padX + (idx / (vals.length - 1)) * plotW,
+      y: padY + plotH - (Math.min(100, Math.max(0, v)) / 100) * plotH,
+    }));
   };
 
-  const cpuPolyline = toPolyline(history.map((h) => h.cpuPercent));
-  const memPolyline = toPolyline(history.map((h) => h.memoryPercent));
+  /** Tạo đường cong Catmull-Rom cubic Bezier mượt mà từ chuỗi tọa độ thực tế. */
+  const toSmoothPath = (pts: Array<{ x: number; y: number }>): string => {
+    if (pts.length === 0) return '';
+    if (pts.length === 1) return `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+    let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[Math.max(0, i - 1)];
+      const p1 = pts[i];
+      const p2 = pts[i + 1];
+      const p3 = pts[Math.min(pts.length - 1, i + 2)];
+      const cp1x = p1.x + (p2.x - p0.x) / 6;
+      const cp1y = Math.max(padY, Math.min(padY + plotH, p1.y + (p2.y - p0.y) / 6));
+      const cp2x = p2.x - (p3.x - p1.x) / 6;
+      const cp2y = Math.max(padY, Math.min(padY + plotH, p2.y - (p3.y - p1.y) / 6));
+      d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+    }
+    return d;
+  };
+
+  const toAreaPath = (pts: Array<{ x: number; y: number }>, linePath: string): string => {
+    if (!linePath || pts.length < 2) return '';
+    const baseY = (padY + plotH).toFixed(1);
+    return `${linePath} L ${pts[pts.length - 1].x.toFixed(1)} ${baseY} L ${pts[0].x.toFixed(1)} ${baseY} Z`;
+  };
+
+  const cpuPts = toPoints(history.map((h) => h.cpuPercent));
+  const memPts = toPoints(history.map((h) => h.memoryPercent));
+  const cpuPath = toSmoothPath(cpuPts);
+  const memPath = toSmoothPath(memPts);
+  const cpuArea = toAreaPath(cpuPts, cpuPath);
+  const memArea = toAreaPath(memPts, memPath);
+  const lastCpuPt = cpuPts[cpuPts.length - 1];
+  const lastMemPt = memPts[memPts.length - 1];
+
+  const runningTasks = (pipelineTasks || []).filter((t) =>
+    ['uploading', 'extracting', 'embedding', 'generating'].includes(String(t?.status || '').toLowerCase())
+  );
+  const docOcrCount =
+    pipelineSummary?.activeByType?.documentOcr ??
+    runningTasks.filter((t) => t.type === 'document' && (t.status === 'uploading' || t.status === 'extracting')).length;
+  const ragVecCount =
+    pipelineSummary?.activeByType?.ragVector ??
+    runningTasks.filter((t) => t.type === 'rag_batch' || (t.type === 'document' && t.status === 'embedding')).length;
+  const examGenCount =
+    pipelineSummary?.activeByType?.examAi ??
+    runningTasks.filter((t) => t.type === 'exam' && t.status === 'generating').length;
 
   return (
         <div className="space-y-5">
@@ -245,6 +293,16 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
 
               <div className="w-full overflow-hidden">
                 <svg viewBox={`0 0 ${chartW} ${chartH}`} className="w-full h-44 select-none">
+                  <defs>
+                    <linearGradient id="vmCpuAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#008689" stopOpacity="0.22" />
+                      <stop offset="100%" stopColor="#008689" stopOpacity="0.01" />
+                    </linearGradient>
+                    <linearGradient id="vmMemAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#6366f1" stopOpacity="0.18" />
+                      <stop offset="100%" stopColor="#6366f1" stopOpacity="0.01" />
+                    </linearGradient>
+                  </defs>
                   {[0, 25, 50, 75, 100].map((tick) => {
                     const y = padY + plotH - (tick / 100) * plotH;
                     return (
@@ -265,25 +323,36 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
                     );
                   })}
 
-                  {memPolyline && (
-                    <polyline
+                  {memArea && <path d={memArea} fill="url(#vmMemAreaGrad)" />}
+                  {cpuArea && <path d={cpuArea} fill="url(#vmCpuAreaGrad)" />}
+
+                  {memPath && (
+                    <path
+                      d={memPath}
                       fill="none"
                       stroke="#6366f1"
                       strokeWidth="2.2"
                       strokeLinecap="round"
                       strokeLinejoin="round"
-                      points={memPolyline}
+                      className="transition-all duration-500 ease-out"
                     />
                   )}
-                  {cpuPolyline && (
-                    <polyline
+                  {cpuPath && (
+                    <path
+                      d={cpuPath}
                       fill="none"
                       stroke="#008689"
-                      strokeWidth="2.5"
+                      strokeWidth="2.6"
                       strokeLinecap="round"
                       strokeLinejoin="round"
-                      points={cpuPolyline}
+                      className="transition-all duration-500 ease-out"
                     />
+                  )}
+                  {lastMemPt && (
+                    <circle cx={lastMemPt.x} cy={lastMemPt.y} r="3.5" fill="#6366f1" stroke="#ffffff" strokeWidth="1.5" />
+                  )}
+                  {lastCpuPt && (
+                    <circle cx={lastCpuPt.x} cy={lastCpuPt.y} r="4" fill="#008689" stroke="#ffffff" strokeWidth="1.5" />
                   )}
 
                   {history.length > 0 && (
@@ -299,6 +368,66 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
                 </svg>
               </div>
             </div>
+          </div>
+
+          {/* Tóm tắt các loại tiến trình đang chạy trực tiếp trên VM */}
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-2xs space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Workflow className="w-4 h-4 text-[#008689]" />
+                <h4 className="text-xs font-extrabold text-slate-900">
+                  Các loại tiến trình đang chạy trên VM ({docOcrCount + ragVecCount + examGenCount} luồng hoạt động)
+                </h4>
+              </div>
+              {onOpenPipelineMonitor && (
+                <button
+                  type="button"
+                  data-testid="admin-services-active-tasks-link-btn"
+                  onClick={onOpenPipelineMonitor}
+                  className="text-[11px] font-bold text-[#008689] hover:underline cursor-pointer"
+                >
+                  Xem hàng đợi chi tiết →
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200/80 flex items-center justify-between">
+                <div>
+                  <div className="text-[11px] font-bold text-amber-900">Bóc tách PDF &amp; OCR</div>
+                  <div className="text-[10px] text-amber-700/80">PyMuPDF / Tesseract / Vision</div>
+                </div>
+                <span className="text-base font-black text-amber-700 tabular-nums">{docOcrCount}</span>
+              </div>
+              <div className="p-3 rounded-xl bg-teal-50/70 border border-teal-200/80 flex items-center justify-between">
+                <div>
+                  <div className="text-[11px] font-bold text-[#006d70]">Vector RAG &amp; Sửa Font</div>
+                  <div className="text-[10px] text-teal-700/80">ONNX MiniLM · ChromaDB</div>
+                </div>
+                <span className="text-base font-black text-[#008689] tabular-nums">{ragVecCount}</span>
+              </div>
+              <div className="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200/80 flex items-center justify-between">
+                <div>
+                  <div className="text-[11px] font-bold text-indigo-900">AI Sinh Câu hỏi &amp; Đề thi</div>
+                  <div className="text-[10px] text-indigo-700/80">LLM Streaming · Bloom</div>
+                </div>
+                <span className="text-base font-black text-indigo-700 tabular-nums">{examGenCount}</span>
+              </div>
+            </div>
+
+            {runningTasks.length > 0 && (
+              <div className="space-y-1.5 pt-1">
+                {runningTasks.slice(0, 4).map((t) => (
+                  <div key={t.id} className="flex items-center justify-between gap-3 text-[11px] px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-100">
+                    <span className="font-semibold text-slate-800 truncate">{t.title}</span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-[10px] text-slate-500 max-w-[160px] truncate">{t.stage}</span>
+                      <span className="font-mono font-bold text-[#008689] tabular-nums">{t.progress}%</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">

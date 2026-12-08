@@ -242,3 +242,59 @@ class VietnameseLexicalScorer:
             "needs_ocr": needs_ocr,
             "sample_broken": broken_list[:8],
         }
+
+    @staticmethod
+    def _best_syllable_split(tok: str, depth: int = 0) -> str:
+        """Tách các âm tiết tiếng Việt bị dính khoảng trắng khi bóc tách PDF (vd: độvõng -> độ võng)."""
+        n = len(tok)
+        if n < 3 or depth > 2 or _is_valid_vietnamese_syllable(tok):
+            return tok
+
+        # Ưu tiên tách đôi sao cho cả 2 nửa đều là âm tiết tiếng Việt hợp lệ
+        best_pair = None
+        best_score = -1
+        for k in range(1, n):
+            left = tok[:k]
+            right = tok[k:]
+            if _is_valid_vietnamese_syllable(left) and _is_valid_vietnamese_syllable(right):
+                # Ưu tiên tránh cắt mảnh 1 ký tự nếu có phương án cân bằng hơn
+                score = (2 if len(left) >= 2 else 0) + (2 if len(right) >= 2 else 0)
+                if score > best_score:
+                    best_score = score
+                    best_pair = f"{left} {right}"
+        if best_pair:
+            return best_pair
+
+        # Trường hợp 3 âm tiết dính liền (vd: bêncạnhđó)
+        if depth < 1 and n >= 7:
+            for k in range(2, n - 3):
+                left = tok[:k]
+                right = tok[k:]
+                if _is_valid_vietnamese_syllable(left):
+                    rec_right = VietnameseLexicalScorer._best_syllable_split(right, depth + 1)
+                    if " " in rec_right:
+                        return f"{left} {rec_right}"
+        return tok
+
+    @staticmethod
+    def split_glued_vietnamese_words(text: str) -> str:
+        """
+        Tách tất cả token tiếng Việt bị mất khoảng trắng giữa các âm tiết (độvõng, thứnhất, sốtích, nhờvào).
+        Chỉ tác động lên token mang dấu tiếng Việt không hợp lệ đơn âm và không chứa ký tự mojibake.
+        """
+        if not text:
+            return ""
+
+        def _repl(match: re.Match) -> str:
+            tok = match.group(0)
+            if (
+                len(tok) < 4
+                or len(tok) > 22
+                or not _has_vietnamese_marker(tok)
+                or any(ch in _MOJIBAKE_CHAR_SET for ch in tok)
+                or _is_valid_vietnamese_syllable(tok)
+            ):
+                return tok
+            return VietnameseLexicalScorer._best_syllable_split(tok)
+
+        return _WORD_TOKEN_RE.sub(_repl, text)

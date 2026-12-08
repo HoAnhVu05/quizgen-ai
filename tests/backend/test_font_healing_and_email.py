@@ -174,6 +174,21 @@ class TestFontHealingAndShareEmail(unittest.TestCase):
         self.assertEqual(len(final_state.get("items") or []), 2)
         self.assertTrue(all(it["status"] == "success" and it["progress"] == 100 for it in final_state["items"]))
 
+    def test_glued_vietnamese_syllable_splitter_and_engineering_heading_fix(self):
+        vls_mod = importlib.import_module("src.vietnamese_lexical_scorer")
+        fe_mod = importlib.import_module("src.font_engine")
+        S = vls_mod.VietnameseLexicalScorer
+        E = fe_mod.UniversalFontEngine
+
+        raw_sbvl = "CHUYẾN Vẽ DẰM CHẼU UỐN\nKK' – chuyển vụcủa độvõng thứnhất sốtích nhờvào"
+        cleaned = E.normalize_vietnamese_text(raw_sbvl)
+        self.assertIn("CHUYỂN VỊ DẦM CHỊU UỐN", cleaned)
+        self.assertIn("độ võng", cleaned)
+        self.assertIn("thứ nhất", cleaned)
+        self.assertIn("số tích", cleaned)
+        self.assertIn("nhờ vào", cleaned)
+        self.assertEqual(S.split_glued_vietnamese_words("English terminology with PyTorch and FastAPI"), "English terminology with PyTorch and FastAPI")
+
 
 if __name__ == "__main__":
     unittest.main()

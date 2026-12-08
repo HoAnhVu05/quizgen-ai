@@ -296,7 +296,7 @@ class DocumentParser:
                 lines = [l.strip() for l in clean_text.split("\n") if l.strip()]
                 raw_pages_lines.append(lines)
                 page_assess = VietnameseLexicalScorer.assess_text(clean_text)
-                if page_assess.get("needs_ocr"):
+                if page_assess.get("needs_ocr") or int(page_assess.get("broken_tokens", 0) or 0) >= 3:
                     corrupted_page_indices.append(page_idx)
 
                 # Trích xuất hình ảnh/sơ đồ từ trang

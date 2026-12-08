@@ -14,7 +14,7 @@ from typing import Any, Deque, Dict, List, Optional, Tuple
 
 _LOCK = threading.Lock()
 _PREV_CPU_SAMPLE: Optional[Tuple[int, int]] = None
-_HISTORY: Deque[Dict[str, Any]] = deque(maxlen=36)
+_HISTORY: Deque[Dict[str, Any]] = deque(maxlen=45)
 _LAST_HISTORY_AT: float = 0.0
 
 
@@ -211,7 +211,7 @@ def collect_vm_metrics_snapshot() -> Dict[str, Any]:
     }
 
     with _LOCK:
-        if not _HISTORY or (now_ts - _LAST_HISTORY_AT >= 4.0):
+        if not _HISTORY or (now_ts - _LAST_HISTORY_AT >= 1.8):
             _HISTORY.append(point)
             _LAST_HISTORY_AT = now_ts
         history_list = list(_HISTORY)

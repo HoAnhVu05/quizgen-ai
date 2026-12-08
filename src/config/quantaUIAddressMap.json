@@ -12120,6 +12120,21 @@
       "file": "src/components/admin/AdminLibraryTab.tsx",
       "isDynamic": true
     },
+    "admin-library-font-row-dynamic-btn": {
+      "zone": "admin.library",
+      "label": "Các nút quét sửa lỗi font tiếng Việt kèm OCR và đồng bộ RAG cho từng giáo trình riêng lẻ trong bảng Admin",
+      "type": "dynamic_item",
+      "selector": "[data-testid^=\"admin-library-font-\"]",
+      "file": "src/components/admin/AdminLibraryTab.tsx",
+      "isDynamic": true
+    },
+    "admin-services-active-tasks-link-btn": {
+      "zone": "admin.services",
+      "label": "Nút chuyển nhanh từ phần tóm tắt luồng đang chạy trên VM sang Hàng đợi Tác vụ nền chi tiết",
+      "type": "button",
+      "selector": "[data-testid=\"admin-services-active-tasks-link-btn\"]",
+      "file": "src/components/admin/AdminServicesTab.tsx"
+    },
     "qbank-export-modal-scope-separate-btn": {
       "zone": "qbank.export_modal",
       "label": "Nút chọn xuất hoặc in đủ cả hai phần Trắc nghiệm và Tự luận ra hai tờ rời có khung đề riêng",
