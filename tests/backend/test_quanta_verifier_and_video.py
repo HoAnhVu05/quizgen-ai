@@ -207,6 +207,17 @@ def _ensure_optional_stubs() -> None:
         jr_mod.repair_json = lambda text, *a, **k: text  # type: ignore[attr-defined]
         sys.modules.setdefault("json_repair", jr_mod)
 
+    if not (_has_pkg("python_multipart") or _has_pkg("multipart")):
+        mp_mod = types.ModuleType("python_multipart")
+        mp_mod.__version__ = "0.0.9"  # type: ignore[attr-defined]
+        mp_sub = types.ModuleType("python_multipart.multipart")
+        mp_sub.parse_options_header = lambda val: (val, {})  # type: ignore[attr-defined]
+        mp_mod.multipart = mp_sub  # type: ignore[attr-defined]
+        sys.modules.setdefault("python_multipart", mp_mod)
+        sys.modules.setdefault("python_multipart.multipart", mp_sub)
+        sys.modules.setdefault("multipart", mp_mod)
+        sys.modules.setdefault("multipart.multipart", mp_sub)
+
 
 _ensure_optional_stubs()
 

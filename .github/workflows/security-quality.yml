@@ -233,7 +233,7 @@ jobs:
       - name: Run Backend Unit Tests & Coverage (pytest)
         if: steps.check-sonar.outputs.configured == 'true'
         run: |
-          pip install -q pytest pytest-cov sqlalchemy fastapi httpx
+          pip install -q pytest pytest-cov sqlalchemy fastapi httpx python-multipart
           pytest --cov=shared --cov=services/support-service/src --cov-report=xml:coverage-python.xml tests/backend services/support-service/tests || pytest --cov=shared --cov-report=xml:coverage-python.xml tests/backend
 
       - name: SonarQube Cloud Scan

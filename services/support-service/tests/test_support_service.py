@@ -3,10 +3,17 @@ import os
 import unittest
 from fastapi.testclient import TestClient
 
-# Thêm đường dẫn service vào sys.path
+# Thêm đường dẫn service vào sys.path và tránh xung đột namespace `src` khi pytest gom chung nhiều service
 SERVICE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-if SERVICE_DIR not in sys.path:
-    sys.path.insert(0, SERVICE_DIR)
+if SERVICE_DIR in sys.path:
+    sys.path.remove(SERVICE_DIR)
+sys.path.insert(0, SERVICE_DIR)
+
+for _cached_name in [k for k in list(sys.modules.keys()) if k == "src" or k.startswith("src.")]:
+    _cached_mod = sys.modules.get(_cached_name)
+    _mod_file = os.path.abspath(getattr(_cached_mod, "__file__", "") or "")
+    if not _mod_file.startswith(SERVICE_DIR):
+        sys.modules.pop(_cached_name, None)
 
 from src.main import app
 

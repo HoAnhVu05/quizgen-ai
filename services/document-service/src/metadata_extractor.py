@@ -96,7 +96,7 @@ def _heuristic_extract_metadata(filename: str, sample_text: str) -> Dict[str, st
 
     major = ""
     maj_match = re.search(
-        r"(?:^|\n)\s*Ngành\s*(?:đào\s*tạo)?\s*[:：]?\s*([^\n,;|().]{3,55})",
+        r"(?:^|\n)[ \t]*Ngành(?:[ \t]+đào[ \t]+tạo)?[ \t]*[:：]?[ \t]*([^\n,;|().]{3,55})",
         combined,
         re.IGNORECASE,
     )
@@ -202,7 +202,8 @@ def extract_textbook_metadata_with_ai(
             ).strip()
             if not raw_text:
                 continue
-            raw_text = re.sub(r"^```json\s*|\s*```$", "", raw_text, flags=re.IGNORECASE).strip()
+            raw_text = re.sub(r"^```(?:json)?[ \t\r\n]*", "", raw_text, flags=re.IGNORECASE)
+            raw_text = re.sub(r"[ \t\r\n]*```$", "", raw_text).strip()
             parsed = json.loads(raw_text)
             if not isinstance(parsed, dict):
                 continue
