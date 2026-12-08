@@ -966,7 +966,7 @@ async function runSingleVirtualHand(act: any, callbacks?: AdminExecCallbacks): P
               window.location.origin
             );
             delUrl.searchParams.set('actor_email', safeActor);
-            res = await apiClient.fetch(delUrl.pathname + delUrl.search, { method: 'DELETE' });
+            res = await apiClient.fetch(delUrl.toString(), { method: 'DELETE' });
           } else {
             res = await apiClient.fetch(`${API_BASE}/admin/community/forum/posts/${encodeURIComponent(targetPostId)}/action`, {
               method: 'POST',

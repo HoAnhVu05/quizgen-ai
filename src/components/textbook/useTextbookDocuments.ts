@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { TextbookFile, ScreenId, UserSubscriptionInfo, UserProfile } from '../../types';
-import apiClient from '../../services/apiClient';
+import apiClient, { isMockAuthAllowedClient } from '../../services/apiClient';
 import { normalizeVietnameseLegacyFont } from '../../utils/vietnameseFontUtils';
 import {
   fetchPublicSystemConfig,
@@ -235,6 +235,11 @@ export function useTextbookDocuments({
     const totalFiles = validFiles.length;
     let successCount = 0;
     const token = apiClient.getAccessToken() || localStorage.getItem('quizgen_auth_token') || localStorage.getItem('quizgen_token');
+    if (!isMockAuthAllowedClient() && token && token.startsWith('mock-jwt-')) {
+      apiClient.notifyAuthRevoked('Phiên đăng nhập cũ (mock token) bị vô hiệu hóa ở môi trường Production. Vui lòng đăng nhập lại.');
+      setIsUploading(false);
+      return;
+    }
     const headers: Record<string, string> = {};
     if (token) headers['Authorization'] = `Bearer ${token}`;
     if (currentUser?.id) headers['X-User-Id'] = currentUser.id;
@@ -296,6 +301,9 @@ export function useTextbookDocuments({
             } else {
               let errorMsg = `Không thể nạp tệp "${file.name}".`;
               try { const errData = JSON.parse(xhr.responseText); if (errData?.detail) errorMsg = errData.detail; } catch {}
+              if (xhr.status === 401 && errorMsg.toLowerCase().includes('mock token')) {
+                apiClient.notifyAuthRevoked(errorMsg);
+              }
               reject(new Error(errorMsg));
             }
           };

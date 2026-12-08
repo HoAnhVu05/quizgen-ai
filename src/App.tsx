@@ -21,7 +21,7 @@ import { AIChatCopilot } from './components/AIChatCopilot';
 import { QuantaUIBridge } from './components/copilot/QuantaUIBridge';
 import { SupportCenterScreen } from './components/SupportCenterScreen';
 import { ScreenId, AuthScreenId, UserProfile, UserRole, Question, QuestionStatus, ToastMessage, UserSubscriptionInfo, OrderData, QGroup } from './types';
-import apiClient, { API_BASE } from './services/apiClient';
+import apiClient, { API_BASE, isMockAuthAllowedClient } from './services/apiClient';
 import { realtimeClient, RealtimeEvent } from './services/realtimeClient';
 import { normalizeAllowlistedAscii, sanitizeStorageProfile, serializeSafeStorageObject } from './utils/safeStorageValue';
 import { quantaRecoveryBus } from './services/quantaRecoveryBus';
@@ -72,6 +72,10 @@ const getInitialAuthSession = (): { user: UserProfile | null; isAuth: boolean; w
     const sessionToken = sessionStorage.getItem('quizgen_token') || sessionStorage.getItem('quizgen_auth_token');
 
     if (sessionUserStr && sessionToken) {
+      if (!isMockAuthAllowedClient() && sessionToken.startsWith('mock-jwt-')) {
+        sessionStorage.clear();
+        return { user: null, isAuth: false, wasExpired: true };
+      }
       const lastActiveStr = sessionStorage.getItem('quizgen_last_active');
       const lastActive = lastActiveStr ? parseInt(lastActiveStr, 10) : now;
       if (now - lastActive > INACTIVITY_TIMEOUT_MS) {
@@ -90,6 +94,15 @@ const getInitialAuthSession = (): { user: UserProfile | null; isAuth: boolean; w
       const localToken = localStorage.getItem('quizgen_token') || localStorage.getItem('quizgen_auth_token');
 
       if (localUserStr && localToken) {
+        if (!isMockAuthAllowedClient() && localToken.startsWith('mock-jwt-')) {
+          localStorage.removeItem('quizgen_token');
+          localStorage.removeItem('quizgen_auth_token');
+          localStorage.removeItem('quizgen_refresh_token');
+          localStorage.removeItem('quizgen_user');
+          localStorage.removeItem('quizgen_remember_me');
+          localStorage.removeItem('quizgen_last_active');
+          return { user: null, isAuth: false, wasExpired: true };
+        }
         const lastActiveStr = localStorage.getItem('quizgen_last_active');
         const lastActive = lastActiveStr ? parseInt(lastActiveStr, 10) : 0;
         if (now - lastActive > INACTIVITY_TIMEOUT_MS) {
@@ -213,8 +226,8 @@ const AppContent: React.FC = () => {
       quotaUrl.searchParams.set('user_id', safeUid);
       if (safeEmail) quotaUrl.searchParams.set('email', safeEmail);
       const [subResult, quotaResult] = await Promise.allSettled([
-        apiClient.fetch(subUrl.pathname + subUrl.search),
-        apiClient.fetch(quotaUrl.pathname + quotaUrl.search),
+        apiClient.fetch(subUrl.toString()),
+        apiClient.fetch(quotaUrl.toString()),
       ]);
       let nextSub: UserSubscriptionInfo | null = null;
       if (subResult.status === 'fulfilled' && subResult.value.ok) {
@@ -1856,10 +1869,12 @@ const AppContent: React.FC = () => {
 
     setCurrentUser(updatedUser);
     localStorage.setItem('quizgen_user', JSON.stringify(updatedUser));
-    apiClient.setTokens(
-      `mock-jwt-access-${newRole}-${Date.now()}`,
-      `mock-jwt-refresh-${newRole}-${Date.now()}`
-    );
+    if (isMockAuthAllowedClient()) {
+      apiClient.setTokens(
+        `mock-jwt-access-${newRole}-${Date.now()}`,
+        `mock-jwt-refresh-${newRole}-${Date.now()}`
+      );
+    }
     if (newRole !== 'lecturer' && (currentScreen === 'upload' || currentScreen === 'generate')) {
       setCurrentScreen('dashboard');
     }

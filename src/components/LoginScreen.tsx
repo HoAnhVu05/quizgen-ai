@@ -25,7 +25,7 @@ import {
   Settings,
 } from 'lucide-react';
 import { UserProfile, UserRole } from '../types';
-import apiClient from '../services/apiClient';
+import apiClient, { isMockAuthAllowedClient } from '../services/apiClient';
 import { useTheme } from '../context/ThemeContext';
 import { ThemeLogoBadge } from './ThemeStickers';
 import { saveUserAvatarSync } from '../utils/avatarHelper';
@@ -463,8 +463,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
     const existingRefresh =
       normalizeAllowlistedAscii(sanitizeTokenString(refreshToken), 4096) ||
       normalizeAllowlistedAscii(sanitizeTokenString(apiClient.getRefreshToken()), 4096) ||
-      `mock-jwt-refresh-${safeUser.role || 'lecturer'}-${safeUser.id || 'usr'}-${Date.now()}`;
-    apiClient.setTokens(safeToken, existingRefresh);
+      (isMockAuthAllowedClient()
+        ? `mock-jwt-refresh-${safeUser.role || 'lecturer'}-${safeUser.id || 'usr'}-${Date.now()}`
+        : '');
+    apiClient.setTokens(safeToken, existingRefresh || null);
 
     // Luôn lưu vào sessionStorage cho tab hiện tại
     sessionStorage.setItem('quizgen_token', safeToken);
@@ -574,8 +576,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
         backendFailed = true;
       }
 
-      // ─── 2. Fallback Xác thực Nghiêm ngặt (Local Storage & Default Roles) ─
+      // ─── 2. Fallback Xác thực Nghiêm ngặt (Chỉ cho phép Localhost Dev khi Backend tắt) ─
       if (!authenticatedUser && backendFailed) {
+        if (!isMockAuthAllowedClient()) {
+          setIsLoading(false);
+          setErrors({
+            general: 'Không thể kết nối máy chủ xác thực. Vui lòng thử lại sau giây lát.',
+          });
+          return;
+        }
         // A. Kiểm tra trong danh sách người dùng đã đăng ký
         const registeredUsers: Array<UserProfile & { password?: string }> = JSON.parse(
           localStorage.getItem('quizgen_registered_users') || '[]'
@@ -718,6 +727,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
         // Lưu phiên đăng nhập theo tùy chọn "Ghi nhớ đăng nhập" (rememberMe)
         const curRole: UserRole = authenticatedUser.role || selectedRole || 'lecturer';
         const userIdentifier = authenticatedUser.id || authenticatedUser.email || 'usr-lec';
+        if (!backendAccessToken && !isMockAuthAllowedClient()) {
+          setIsLoading(false);
+          setErrors({
+            general: 'Máy chủ xác thực không trả về JWT hợp lệ. Vui lòng thử đăng nhập lại.',
+          });
+          return;
+        }
         const tokenToSave = backendAccessToken || `mock-jwt-user-${userIdentifier}-${curRole}-${Date.now()}`;
         const finalUser: UserProfile = {
           ...authenticatedUser,
@@ -963,7 +979,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
             realJwtToken = data.access_token;
             apiClient.setTokens(
               data.access_token,
-              data.refresh_token || `mock-jwt-refresh-${targetRole}-${Date.now()}`
+              data.refresh_token || (isMockAuthAllowedClient() ? `mock-jwt-refresh-${targetRole}-${Date.now()}` : null)
             );
             localStorage.setItem('quizgen_token', data.access_token);
             localStorage.setItem('quizgen_auth_token', data.access_token);
@@ -1036,12 +1052,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
         const realUniversity = existingUser?.university || 'Trường Đại học Giao thông Vận tải TP.HCM (UTH)';
         const realRole: UserRole = isProjectAdmin ? 'admin' : ((existingUser?.role as UserRole) || resolvedRole);
 
-        const mockAccess = `mock-jwt-${realUserId}-${Date.now()}`;
-        const mockRefresh = `mock-jwt-refresh-${realRole}-${Date.now()}`;
-        apiClient.setTokens(mockAccess, mockRefresh);
-        localStorage.setItem('quizgen_token', mockAccess);
-        localStorage.setItem('quizgen_auth_token', mockAccess);
-
         authenticatedUser = {
           id: realUserId,
           fullName: isProjectAdmin ? 'Ban Quản trị QuizGen AI' : realFullName,
@@ -1057,6 +1067,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
         };
 
         // Đồng bộ ngay lập tức về backend auth-service để lưu user vào auth.db và lấy Access Token JWT thật
+        let syncErrDetail = '';
         try {
           const syncRes = await fetch(`${API_BASE}/auth/google`, {
             method: 'POST',
@@ -1077,15 +1088,33 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
             const syncData = await syncRes.json();
             if (syncData.access_token) {
               realJwtToken = syncData.access_token;
-              apiClient.setTokens(syncData.access_token, syncData.refresh_token || mockRefresh);
+              apiClient.setTokens(syncData.access_token, syncData.refresh_token || null);
               localStorage.setItem('quizgen_token', syncData.access_token);
               localStorage.setItem('quizgen_auth_token', syncData.access_token);
               if (syncData.user?.id) {
                 authenticatedUser.id = syncData.user.id;
               }
             }
+          } else {
+            const errJson = await syncRes.json().catch(() => ({}));
+            syncErrDetail = String(errJson?.detail || `HTTP ${syncRes.status}`);
           }
-        } catch {}
+        } catch (netErr: any) {
+          syncErrDetail = String(netErr?.message || '');
+        }
+
+        if (!realJwtToken) {
+          if (!isMockAuthAllowedClient()) {
+            throw new Error(
+              syncErrDetail || 'Không thể cấp JWT phiên đăng nhập Google từ máy chủ Production. Vui lòng thử lại.'
+            );
+          }
+          const mockAccess = `mock-jwt-${realUserId}-${Date.now()}`;
+          const mockRefresh = `mock-jwt-refresh-${realRole}-${Date.now()}`;
+          apiClient.setTokens(mockAccess, mockRefresh);
+          localStorage.setItem('quizgen_token', mockAccess);
+          localStorage.setItem('quizgen_auth_token', mockAccess);
+        }
       }
 
       if (authenticatedUser) {
@@ -1107,7 +1136,12 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
               department: savedProfile?.department || authenticatedUser.department,
               faculty: savedProfile?.department || authenticatedUser.faculty,
             };
-            const gToken = realJwtToken || localStorage.getItem('quizgen_auth_token') || sessionStorage.getItem('quizgen_auth_token') || `mock-jwt-google-${mergedUser.id || 'usr'}-${Date.now()}`;
+            const cachedToken = localStorage.getItem('quizgen_auth_token') || sessionStorage.getItem('quizgen_auth_token') || '';
+            const validCached = (!isMockAuthAllowedClient() && cachedToken.startsWith('mock-jwt-')) ? '' : cachedToken;
+            const gToken = realJwtToken || validCached || (isMockAuthAllowedClient() ? `mock-jwt-google-${mergedUser.id || 'usr'}-${Date.now()}` : '');
+            if (!gToken) {
+              throw new Error('Không thể cấp JWT hợp lệ cho tài khoản Google. Vui lòng thử lại.');
+            }
             saveUserSession(mergedUser, gToken, rememberMe);
             onLogin(mergedUser);
           } else {
@@ -1120,7 +1154,12 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
             setShowGoogleOnboardingModal(true);
           }
         } else {
-          const adminToken = realJwtToken || localStorage.getItem('quizgen_auth_token') || sessionStorage.getItem('quizgen_auth_token') || `mock-jwt-admin-${authenticatedUser.id || 'admin'}-${Date.now()}`;
+          const cachedAdmin = localStorage.getItem('quizgen_auth_token') || sessionStorage.getItem('quizgen_auth_token') || '';
+          const validAdminCached = (!isMockAuthAllowedClient() && cachedAdmin.startsWith('mock-jwt-')) ? '' : cachedAdmin;
+          const adminToken = realJwtToken || validAdminCached || (isMockAuthAllowedClient() ? `mock-jwt-admin-${authenticatedUser.id || 'admin'}-${Date.now()}` : '');
+          if (!adminToken) {
+            throw new Error('Không thể cấp JWT hợp lệ cho tài khoản Quản trị viên. Vui lòng thử lại.');
+          }
           saveUserSession(authenticatedUser, adminToken, rememberMe);
           onLogin(authenticatedUser);
         }
@@ -1326,7 +1365,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
       localStorage.setItem('quizgen_google_profiles', JSON.stringify(profiles));
     } catch {}
 
-    const storedAuthToken = localStorage.getItem('quizgen_token') || localStorage.getItem('quizgen_auth_token') || '';
+    const storedRaw = localStorage.getItem('quizgen_token') || localStorage.getItem('quizgen_auth_token') || '';
+    const storedAuthToken = (!isMockAuthAllowedClient() && storedRaw.startsWith('mock-jwt-')) ? '' : storedRaw;
 
     try {
       const API_BASE = (import.meta as any).env?.VITE_API_BASE_URL || '/api/v1';
@@ -1346,11 +1386,16 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
       });
     } catch {}
 
+    const sesRaw = sessionStorage.getItem('quizgen_auth_token') || sessionStorage.getItem('quizgen_token') || '';
+    const validSes = (!isMockAuthAllowedClient() && sesRaw.startsWith('mock-jwt-')) ? '' : sesRaw;
     const gToken =
       storedAuthToken ||
-      sessionStorage.getItem('quizgen_auth_token') ||
-      sessionStorage.getItem('quizgen_token') ||
-      `mock-jwt-google-${finalizedUser.id || 'usr'}-${Date.now()}`;
+      validSes ||
+      (isMockAuthAllowedClient() ? `mock-jwt-google-${finalizedUser.id || 'usr'}-${Date.now()}` : '');
+    if (!gToken) {
+      setGoogleOnboardingError('Phiên đăng nhập Google chưa nhận được JWT hợp lệ từ máy chủ. Vui lòng đăng nhập lại.');
+      return;
+    }
     saveUserSession(finalizedUser, gToken, rememberMe);
     appendSecurityAuditLog(
       finalizedUser.email,
@@ -1462,9 +1507,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
         return;
       }
 
+      if (!pendingAdminTokens?.accessToken && !isMockAuthAllowedClient()) {
+        setAdmin2FAError('Máy chủ xác thực không cấp JWT Admin hợp lệ. Vui lòng đăng nhập lại.');
+        return;
+      }
       const realAccess = pendingAdminTokens?.accessToken || `mock-jwt-access-admin-${Date.now()}`;
-      const realRefresh = pendingAdminTokens?.refreshToken || `mock-jwt-refresh-admin-${Date.now()}`;
-      apiClient.setTokens(realAccess, realRefresh);
+      const realRefresh = pendingAdminTokens?.refreshToken || (isMockAuthAllowedClient() ? `mock-jwt-refresh-admin-${Date.now()}` : '');
+      apiClient.setTokens(realAccess, realRefresh || null);
       localStorage.setItem('quizgen_token', realAccess);
       localStorage.setItem('quizgen_auth_token', realAccess);
 

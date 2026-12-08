@@ -20,6 +20,16 @@ export interface TokenPayload {
 export const API_BASE = (import.meta as any).env?.VITE_API_BASE_URL || '/api/v1';
 
 /**
+ * Chỉ cho phép mock-jwt-* khi chạy dev trên localhost/127.0.0.1.
+ * Trên môi trường Production (Cloudflare/Azure VM), ALLOW_MOCK_AUTH luôn bị tắt ở Gateway.
+ */
+export function isMockAuthAllowedClient(): boolean {
+  if (typeof window === 'undefined') return false;
+  const host = String(window.location?.hostname || '').toLowerCase();
+  return host === 'localhost' || host === '127.0.0.1';
+}
+
+/**
  * Chuẩn hóa URL API đầy đủ theo VITE_API_BASE_URL (hỗ trợ cả Same-Origin '/api/v1'
  * lẫn Subdomain Cloudflare/Azure như 'https://api.quizgenai.hoanhvu.id.vn/api/v1').
  */
@@ -232,8 +242,12 @@ class ApiClient {
    */
   public async refreshAccessToken(): Promise<string | null> {
     const currentToken = this.getAccessToken();
-    // 1. Nếu đang dùng token dev/mock -> tự động gia hạn nội bộ ngay tức thì không để rớt phiên
+    // 1. Chỉ tự gia hạn token mock ở localhost dev; trên Production phải đăng nhập lại bằng JWT thật
     if (currentToken && currentToken.startsWith('mock-jwt-')) {
+      if (!isMockAuthAllowedClient()) {
+        this.notifyAuthRevoked('Phiên đăng nhập tạm (mock token) không hợp lệ trên Production. Vui lòng đăng nhập lại.');
+        return null;
+      }
       let role = 'lecturer';
       try {
         const u = JSON.parse(localStorage.getItem('quizgen_user') || '{}');
@@ -324,6 +338,14 @@ class ApiClient {
       headers.delete('X-Quanta-Silent');
     }
     const token = this.getAccessToken();
+
+    if (!isAuthEndpoint && token && token.startsWith('mock-jwt-') && !isMockAuthAllowedClient()) {
+      this.notifyAuthRevoked('Phiên đăng nhập cũ (mock token) bị vô hiệu hóa ở môi trường Production. Vui lòng đăng nhập lại.');
+      return new Response(
+        JSON.stringify({ detail: 'Mock token bị vô hiệu hóa ở môi trường Production.' }),
+        { status: 401, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
 
     if (token && !headers.has('Authorization') && !isAuthEndpoint) {
       headers.set('Authorization', `Bearer ${token}`);
@@ -416,7 +438,12 @@ class ApiClient {
         const cloned = res.clone();
         const data = await cloned.json();
         const msg = String(data?.detail || '');
-        if (msg.includes('ACCOUNT_REVOKED') || msg.includes('không còn tồn tại') || msg.includes('đã bị xóa')) {
+        if (
+          msg.includes('ACCOUNT_REVOKED') ||
+          msg.includes('không còn tồn tại') ||
+          msg.includes('đã bị xóa') ||
+          msg.toLowerCase().includes('mock token')
+        ) {
           this.notifyAuthRevoked(msg);
           return res;
         }

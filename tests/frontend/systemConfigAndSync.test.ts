@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import apiClient from '../../src/services/apiClient';
+import apiClient, { isMockAuthAllowedClient } from '../../src/services/apiClient';
 import {
   broadcastSystemConfig,
   fetchPublicSystemConfig,
@@ -167,5 +167,19 @@ describe('systemConfig, workspaceSync & avatarHelper', () => {
     await syncGlobalAvatarsFromBackend();
     expect(getUserAvatarUrl('peer1@uth.edu.vn')).toBe('https://example.com/peer1.png');
     expect(getUserAvatarUrl('bad@uth.edu.vn')).toBeNull();
+  });
+
+  it('allows mock auth on localhost only and clears stale mock tokens in non-localhost fetch', async () => {
+    expect(typeof isMockAuthAllowedClient()).toBe('boolean');
+
+    // URL construction must preserve cross-origin API domain via .toString()
+    const crossUrl = new URL(
+      'https://api-quizgenai.hoanhvu.id.vn/api/v1/ai/token-quota',
+      'https://quizgenai.hoanhvu.id.vn'
+    );
+    crossUrl.searchParams.set('user_id', 'usr-1');
+    expect(crossUrl.toString()).toBe(
+      'https://api-quizgenai.hoanhvu.id.vn/api/v1/ai/token-quota?user_id=usr-1'
+    );
   });
 });

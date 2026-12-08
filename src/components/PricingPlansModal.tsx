@@ -78,7 +78,7 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
       if (safeEmail) quotaUrl.searchParams.set('email', safeEmail);
       const [plansRes, quotaRes] = await Promise.allSettled([
         apiClient.fetch(`${API_BASE}/payment/plans`),
-        apiClient.fetch(quotaUrl.pathname + quotaUrl.search),
+        apiClient.fetch(quotaUrl.toString()),
       ]);
       if (plansRes.status === 'fulfilled' && plansRes.value.ok) {
         const data = await plansRes.value.json();
@@ -725,11 +725,25 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
           {/* ===== 5. Personal Remaining Token Quota Bar (Bottom of Pricing/Payment Modal) ===== */}
           {(() => {
             const tq = liveTokenQuota || subscriptionInfo?.token_quota;
-            if (!tq) return null;
-            const used = Math.max(0, tq.effectiveUsed || 0);
-            const limit = Math.max(0, tq.effectiveLimit || 0);
+            const fallbackLimit =
+              currentPlanCode === 'ENTERPRISE'
+                ? 15_000_000
+                : currentPlanCode === 'PRO_YEAR'
+                ? 3_000_000
+                : currentPlanCode === 'PRO_MONTH' || currentPlanCode === 'PRO'
+                ? 2_000_000
+                : 200_000;
+            const effectiveTq = tq || {
+              effectiveUsed: 0,
+              effectiveLimit: fallbackLimit,
+              remainingTokens: fallbackLimit,
+              usagePercent: 0,
+              isOverQuota: false,
+            };
+            const used = Math.max(0, effectiveTq.effectiveUsed || 0);
+            const limit = Math.max(0, effectiveTq.effectiveLimit || 0);
             const isUnlimitedToken = limit >= 999_999_999;
-            const remaining = Math.max(0, tq.remainingTokens ?? (limit - used));
+            const remaining = Math.max(0, effectiveTq.remainingTokens ?? (limit - used));
             const pct = isUnlimitedToken ? 0 : limit > 0 ? Math.min(100, Math.round((used / limit) * 1000) / 10) : 0;
             const barWidth = isUnlimitedToken ? 0 : used > 0 ? Math.max(3, pct) : 0;
 
@@ -754,6 +768,7 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
                     <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
                       Đã sử dụng <strong className="text-slate-800">{used.toLocaleString('vi-VN')}</strong> /{' '}
                       {isUnlimitedToken ? 'Vô hạn token' : `${limit.toLocaleString('vi-VN')} token (${pct}%)`}
+                      {!tq && ' • Đang đồng bộ từ máy chủ'}
                     </div>
                   </div>
                 </div>

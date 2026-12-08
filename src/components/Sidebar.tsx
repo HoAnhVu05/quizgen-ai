@@ -1422,6 +1422,40 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     );
                   })()}
 
+                  {/* Personal AI Token Quota Strip inside Billing Modal */}
+                  {subscriptionInfo?.token_quota && (() => {
+                    const tq = subscriptionInfo.token_quota;
+                    const used = Math.max(0, tq.effectiveUsed || 0);
+                    const limit = Math.max(0, tq.effectiveLimit || 0);
+                    const isUnlimitedToken = limit >= 999_999_999;
+                    const remaining = Math.max(0, tq.remainingTokens ?? (limit - used));
+                    const pct = isUnlimitedToken ? 0 : limit > 0 ? Math.min(100, Math.round((used / limit) * 1000) / 10) : 0;
+                    const barWidth = isUnlimitedToken ? 0 : used > 0 ? Math.max(3, pct) : 0;
+                    return (
+                      <div className="p-3.5 rounded-xl bg-white border border-slate-200/90 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <span className="font-bold text-slate-800">Lượt Token AI Cá Nhân</span>
+                          <span className="font-bold text-amber-700 tabular-nums">
+                            {isUnlimitedToken ? 'Vô hạn token' : `Còn lại: ${remaining.toLocaleString('vi-VN')} token`}
+                          </span>
+                        </div>
+                        <div className="h-2.5 w-full rounded-full bg-slate-100 border border-slate-200/80 overflow-hidden p-0.5">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-amber-400 via-orange-500 to-rose-600 transition-all duration-500"
+                            style={{ width: `${barWidth}%` }}
+                          />
+                        </div>
+                        <div className="flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
+                          <span>
+                            Đã dùng <strong className="text-slate-800">{used.toLocaleString('vi-VN')}</strong> /{' '}
+                            {isUnlimitedToken ? 'Vô hạn' : `${limit.toLocaleString('vi-VN')} token`}
+                          </span>
+                          <span className="font-bold text-slate-700">{pct}%</span>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
                   {/* Orders History List */}
                   <div className="space-y-3">
                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
