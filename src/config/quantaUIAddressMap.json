@@ -11920,12 +11920,19 @@
       "selector": "[data-testid=\"qbank-preview-pagination-toggle-btn\"]",
       "file": "src/components/questionbank/PaperPreviewView.tsx"
     },
-    "qbank-preview-clean-mode-btn": {
-      "zone": "qbank.paper_preview",
-      "label": "Nút bật hoặc tắt chế độ Xem sạch A4 ẩn bớt thanh công cụ dòng chấm khi chưa rê chuột",
+    "qbank-struct-show-all-sections-btn": {
+      "zone": "qbank.section_structure",
+      "label": "Nút chuyển từ chế độ chỉnh riêng một phần sang quản lý toàn bộ cấu trúc đề thi",
       "type": "button",
-      "selector": "[data-testid=\"qbank-preview-clean-mode-btn\"]",
-      "file": "src/components/questionbank/PaperPreviewView.tsx"
+      "selector": "[data-testid=\"qbank-struct-show-all-sections-btn\"]",
+      "file": "src/components/questionbank/SectionStructureModal.tsx"
+    },
+    "admin-exams-reprocess-fonts-btn": {
+      "zone": "admin.exams",
+      "label": "Nút Admin quét hàng loạt các giáo trình cũ bị lỗi font và chạy OCR phục hồi RAG",
+      "type": "button",
+      "selector": "[data-testid=\"admin-exams-reprocess-fonts-btn\"]",
+      "file": "src/components/admin/AdminExamsTab.tsx"
     },
     "qbank-preview-page-prev-btn": {
       "zone": "qbank.paper_preview",

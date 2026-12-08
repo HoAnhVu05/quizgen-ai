@@ -14,8 +14,6 @@ import {
   BookOpenCheck,
   ChevronLeft,
   ChevronRight,
-  Eye,
-  EyeOff,
 } from 'lucide-react';
 import MathRenderer from '../MathRenderer';
 import { LatexFormulaToolbar } from '../LatexFormulaToolbar';
@@ -154,7 +152,6 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
   const [activeFocusField, setActiveFocusField] = useState<string>('stem');
   const [isPaginatedView, setIsPaginatedView] = useState<boolean>(false);
   const [currentPaperPage, setCurrentPaperPage] = useState<number>(1);
-  const [isCleanPaperMode, setIsCleanPaperMode] = useState<boolean>(true);
   const [pendingDeleteQId, setPendingDeleteQId] = useState<string | null>(null);
 
   const handleInsertFormula = (latexSnippet: string) => {
@@ -679,21 +676,6 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                   </span>
                 </button>
               )}
-
-              <button
-                data-testid="qbank-preview-clean-mode-btn"
-                type="button"
-                onClick={() => setIsCleanPaperMode((prev) => !prev)}
-                className={`px-2.5 py-1 rounded-lg border font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
-                  isCleanPaperMode
-                    ? 'bg-slate-50 border-slate-200 text-slate-600 hover:border-[#008689]'
-                    : 'bg-amber-50 border-amber-300 text-amber-800'
-                }`}
-                title="Ẩn bớt thanh chỉnh dòng chấm lúc chưa rê chuột để nhìn sát tờ giấy thi thật"
-              >
-                {isCleanPaperMode ? <Eye className="w-3 h-3 text-[#008689]" /> : <EyeOff className="w-3 h-3" />}
-                <span>{isCleanPaperMode ? 'Xem sạch A4' : 'Hiện công cụ sửa'}</span>
-              </button>
             </div>
           </div>
 
@@ -1067,7 +1049,12 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                         </div>
                       )}
 
-                      <div data-question-id={q.id} className="space-y-2 text-sm text-slate-900 exam-question-item group relative">
+                      <div
+                        data-question-id={q.id}
+                        className={`space-y-2 text-sm text-slate-900 exam-question-item group relative ${
+                          isWrittenQ && resolveEssayLineConfig(q).lines > 4 ? 'exam-question-flow' : ''
+                        }`}
+                      >
                         {/* Question Text & Inline Comprehensive Edit */}
                         {isInlineEditing ? (
                           <div className="p-4 rounded-xl border-2 border-teal-500 bg-teal-50/20 space-y-3.5 no-print shadow-sm">
@@ -1648,7 +1635,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                             </div>
                           </div>
                         ) : (
-                          <div className="font-semibold leading-relaxed flex items-start justify-between gap-2">
+                          <div className="font-semibold leading-relaxed flex items-start justify-between gap-2 exam-q-stem">
                             <div className="flex-1">
                               <span className="font-extrabold mr-1">{isEn ? `Question ${displayNum}:` : `Câu ${displayNum}:`}</span>
                               {customPaperConfig?.showPoints && q.points !== undefined && Number(q.points) > 0 && (
@@ -1841,13 +1828,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                               return (
                                 <div className="pl-2 pt-1.5 space-y-2">
                                   {onQuickEditQuestion && (
-                                    <div
-                                      className={
-                                        isCleanPaperMode
-                                          ? 'no-print md:opacity-0 md:max-h-0 md:overflow-hidden md:group-hover:opacity-100 md:group-hover:max-h-20 md:group-focus-within:opacity-100 md:group-focus-within:max-h-20 transition-all duration-150'
-                                          : 'no-print'
-                                      }
-                                    >
+                                    <div className="no-print md:opacity-0 md:max-h-0 md:overflow-hidden md:group-hover:opacity-100 md:group-hover:max-h-20 md:group-focus-within:opacity-100 md:group-focus-within:max-h-20 transition-all duration-150">
                                       <EssayLinesControl
                                         questionId={q.id}
                                         label="Khoảng trống trả lời"
@@ -1896,13 +1877,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                   ) : (
                                     <div className="space-y-1.5 pt-1">
                                       {onQuickEditQuestion && (
-                                        <div
-                                          className={
-                                            isCleanPaperMode
-                                              ? 'no-print md:opacity-0 md:max-h-0 md:overflow-hidden md:group-hover:opacity-100 md:group-hover:max-h-20 md:group-focus-within:opacity-100 md:group-focus-within:max-h-20 transition-all duration-150'
-                                              : 'no-print'
-                                          }
-                                        >
+                                        <div className="no-print md:opacity-0 md:max-h-0 md:overflow-hidden md:group-hover:opacity-100 md:group-hover:max-h-20 md:group-focus-within:opacity-100 md:group-focus-within:max-h-20 transition-all duration-150">
                                           <EssayLinesControl
                                             questionId={q.id}
                                             label="Chỗ điền"
@@ -2196,8 +2171,12 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                             )}
                           </div>
                         )}
-                        <div className="space-y-2 text-sm text-slate-900 exam-question-item">
-                          <div className="font-semibold leading-relaxed">
+                        <div
+                          className={`space-y-2 text-sm text-slate-900 exam-question-item ${
+                            isW && essayCfg.lines > 4 ? 'exam-question-flow' : ''
+                          }`}
+                        >
+                          <div className="font-semibold leading-relaxed exam-q-stem">
                             <span className="font-extrabold mr-1">{isEn ? `Question ${num}:` : `Câu ${num}:`}</span>
                             {customPaperConfig?.showPoints && q.points !== undefined && Number(q.points) > 0 && (
                               <span className="mr-1.5 text-xs font-bold text-teal-700">

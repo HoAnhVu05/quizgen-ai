@@ -1194,7 +1194,9 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
         {activeQuestion && (
           <div
             className={`${
-              isDocSplitExpanded ? 'lg:col-span-6' : 'lg:col-span-5'
+              isDocSplitExpanded
+                ? 'lg:col-span-6 lg:sticky lg:top-4 lg:max-h-[calc(100vh-115px)] lg:overflow-y-auto'
+                : 'lg:col-span-5'
             } bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-5`}
           >
             {isDocSplitExpanded && filteredQuestions.length > 0 && (() => {
@@ -2014,7 +2016,9 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
         {activeQuestion && (
           <div
             className={`${
-              isDocSplitExpanded ? 'lg:col-span-6' : 'lg:col-span-4'
+              isDocSplitExpanded
+                ? 'lg:col-span-6 lg:sticky lg:top-4 lg:max-h-[calc(100vh-115px)] lg:overflow-y-auto'
+                : 'lg:col-span-4'
             } bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4`}
           >
             <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 flex-wrap">
@@ -2023,27 +2027,53 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                 <h3 className="text-sm font-bold text-slate-800">
                   {isDocSplitExpanded ? 'Đọc Giáo trình Song song (50/50)' : 'Đối chiếu Giáo trình Gốc'}
                 </h3>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                  Độ khớp: {activeQuestion.confidenceScore}%
+                <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                  Khớp {activeQuestion.confidenceScore}%
                 </span>
-                <button
-                  data-testid="review-evidence-split-toggle-btn"
-                  type="button"
-                  onClick={() => setIsDocSplitExpanded((prev) => !prev)}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer ${
-                    isDocSplitExpanded
-                      ? 'bg-[#008689] text-white border-[#008689]'
-                      : 'bg-teal-50 text-[#008689] border-teal-200 hover:bg-teal-100'
-                  }`}
-                  title={isDocSplitExpanded ? 'Thu gọn về 3 cột' : 'Mở rộng 50/50 đọc cả giáo trình ngay bên cạnh câu hỏi'}
-                >
-                  {isDocSplitExpanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Columns2 className="w-3.5 h-3.5" />}
-                  <span>{isDocSplitExpanded ? 'Thu gọn' : 'Đọc 50/50'}</span>
-                </button>
               </div>
+              <button
+                data-testid="review-evidence-split-toggle-btn"
+                type="button"
+                onClick={() => setIsDocSplitExpanded((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer ${
+                  isDocSplitExpanded
+                    ? 'bg-slate-900 hover:bg-slate-800 text-white'
+                    : 'bg-gradient-to-r from-[#008689] to-teal-600 hover:from-[#007073] hover:to-teal-700 text-white'
+                }`}
+                title={isDocSplitExpanded ? 'Thu gọn về bố cục 3 cột mặc định' : 'Mở rộng 50/50 đọc giáo trình gốc ngang hàng ngay bên cạnh câu hỏi'}
+              >
+                {isDocSplitExpanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Columns2 className="w-3.5 h-3.5" />}
+                <span>{isDocSplitExpanded ? 'Thu gọn 3 cột' : 'Mở đọc song song'}</span>
+              </button>
             </div>
+
+            {isDocSplitExpanded && (() => {
+              const tName = normalizeVietnameseLegacyFont(activeQuestion.textbookName || '').toLowerCase().trim();
+              const resolvedId =
+                activeQuestion.documentId ||
+                evidenceCache[activeQuestion.sourceChunkId]?.documentId ||
+                resolvedDocIdsByName[tName] ||
+                '';
+              const targetPage = Number(
+                activeQuestion.pageNumber || evidenceCache[activeQuestion.sourceChunkId]?.pageNumber || 1
+              ) || 1;
+              if (!resolvedId) {
+                return (
+                  <div className="p-4 rounded-xl bg-slate-50 border border-dashed border-slate-300 text-xs text-slate-500 text-center">
+                    Không tìm thấy mã tệp gốc của giáo trình này trong kho để hiển thị song song.
+                  </div>
+                );
+              }
+              return (
+                <InlineSourceDocReader
+                  docId={resolvedId}
+                  docName={activeQuestion.textbookName || 'Giaotrinh.pdf'}
+                  initialPage={targetPage}
+                  apiBase={API_BASE}
+                  onOpenFullModal={handleOpenSourceDocument}
+                />
+              );
+            })()}
 
             <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 space-y-1.5">
               <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
@@ -2079,7 +2109,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
               >
                 <ExternalLink className="w-3.5 h-3.5" />
                 <span>
-                  Mở giáo trình gốc
+                  Mở cửa sổ xem giáo trình gốc
                   {(activeQuestion.pageNumber || evidenceCache[activeQuestion.sourceChunkId]?.pageNumber)
                     ? ` (Trang ${activeQuestion.pageNumber || evidenceCache[activeQuestion.sourceChunkId]?.pageNumber})`
                     : ''}
@@ -2108,7 +2138,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                   return (
                     <div className="p-4 rounded-lg bg-slate-50 border border-dashed border-slate-300 text-xs text-slate-500 leading-relaxed">
                       Đoạn trích nguyên văn chưa được đính kèm trong bản lưu cũ. Thầy/cô có thể bấm nút{' '}
-                      <strong>&ldquo;Mở giáo trình gốc&rdquo;</strong> ở trên để đối chiếu trực tiếp tại trang sách tương ứng.
+                      <strong>&ldquo;Mở đọc song song&rdquo;</strong> ở trên để đối chiếu trực tiếp tại trang sách tương ứng.
                     </div>
                   );
                 }
@@ -2119,34 +2149,6 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                 );
               })()}
             </div>
-
-            {isDocSplitExpanded && (() => {
-              const tName = normalizeVietnameseLegacyFont(activeQuestion.textbookName || '').toLowerCase().trim();
-              const resolvedId =
-                activeQuestion.documentId ||
-                evidenceCache[activeQuestion.sourceChunkId]?.documentId ||
-                resolvedDocIdsByName[tName] ||
-                '';
-              const targetPage = Number(
-                activeQuestion.pageNumber || evidenceCache[activeQuestion.sourceChunkId]?.pageNumber || 1
-              ) || 1;
-              if (!resolvedId) {
-                return (
-                  <div className="p-4 rounded-xl bg-slate-50 border border-dashed border-slate-300 text-xs text-slate-500 text-center">
-                    Không tìm thấy mã tệp gốc của giáo trình này trong kho để hiển thị song song.
-                  </div>
-                );
-              }
-              return (
-                <InlineSourceDocReader
-                  docId={resolvedId}
-                  docName={activeQuestion.textbookName || 'Giaotrinh.pdf'}
-                  initialPage={targetPage}
-                  apiBase={API_BASE}
-                  onOpenFullModal={handleOpenSourceDocument}
-                />
-              );
-            })()}
           </div>
         )}
       </div>

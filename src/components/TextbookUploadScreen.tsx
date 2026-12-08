@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useState, useEffect } from 'react';
 import {
   TextbookUploadScreenProps,
   TextbookHeader,
@@ -50,12 +50,12 @@ export const TextbookUploadScreen: React.FC<TextbookUploadScreenProps> = ({
     }
   }, [initialTab]);
 
-  const handleTabChange = (tab: 'my' | 'library' | 'qgroup') => {
+  const handleTabChange = useCallback((tab: 'my' | 'library' | 'qgroup') => {
     setActiveTab(tab);
     try {
       localStorage.setItem('quizgen_textbook_tab', tab);
     } catch {}
-  };
+  }, []);
 
   const docState = useTextbookDocuments({
     onNavigate,
@@ -298,7 +298,8 @@ export const TextbookUploadScreen: React.FC<TextbookUploadScreenProps> = ({
         isFetchingChunks={docState.isFetchingChunks}
         inspectingChunks={docState.inspectingChunks}
         onViewOriginal={docState.handleViewOriginalDocument}
-        onReprocessFont={docState.handleReprocessFont}
+        isAdmin={currentUser?.role?.toLowerCase() === 'admin'}
+        onReprocessFont={currentUser?.role?.toLowerCase() === 'admin' ? docState.handleReprocessFont : undefined}
         isReprocessingFont={docState.isReprocessingFont}
       />
 

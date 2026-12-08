@@ -9,6 +9,7 @@ import {
   Layers,
   Loader2,
   BookOpen,
+  Wrench,
   X,
 } from 'lucide-react';
 import { ExamComplianceData, AdminExamItem } from './adminTypes';
@@ -39,6 +40,31 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedExamForPreview, setSelectedExamForPreview] = useState<AdminExamItem | null>(null);
   const [downloadingExamId, setDownloadingExamId] = useState<string | null>(null);
+  const [isReprocessingCorrupted, setIsReprocessingCorrupted] = useState(false);
+
+  const handleBatchReprocessFonts = async () => {
+    if (isReprocessingCorrupted) return;
+    setIsReprocessingCorrupted(true);
+    try {
+      const res = await apiClient.fetch(
+        `${API_BASE}/documents/documents/reprocess-corrupted?max_docs=20`,
+        { method: 'POST' }
+      );
+      if (!res.ok) throw new Error('Không thể quét phục hồi font hàng loạt');
+      const data = await res.json();
+      const repairedCount = Number(data?.repairedCount || 0);
+      const scannedCount = Number(data?.scanned || 0);
+      onShowToast?.(
+        repairedCount > 0 ? 'success' : 'info',
+        'Đã hoàn tất quét lỗi font CMap',
+        `Đã rà soát ${scannedCount} giáo trình trong kho và phục hồi sạch ${repairedCount} cuốn bị lỗi font.`
+      );
+    } catch (err: any) {
+      onShowToast?.('error', 'Lỗi quét phục hồi font', err?.message || 'Vui lòng thử lại sau.');
+    } finally {
+      setIsReprocessingCorrupted(false);
+    }
+  };
 
   const examsList = complianceData?.recentApprovals || [];
 
@@ -139,6 +165,21 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
               <span>Thư viện giáo trình</span>
             </button>
           )}
+          <button
+            type="button"
+            data-testid="admin-exams-reprocess-fonts-btn"
+            disabled={isReprocessingCorrupted}
+            onClick={() => void handleBatchReprocessFonts()}
+            title="Chỉ Quản trị viên: Quét toàn bộ giáo trình cũ bị lỗi font/lệch CMap và chạy OCR phục hồi + đồng bộ lại RAG"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-xs font-bold transition-colors shadow-2xs cursor-pointer disabled:opacity-60"
+          >
+            {isReprocessingCorrupted ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Wrench className="w-3.5 h-3.5" />
+            )}
+            <span>{isReprocessingCorrupted ? 'Đang quét OCR...' : 'Quét lỗi font toàn kho'}</span>
+          </button>
         </div>
       </div>
 

@@ -111,6 +111,13 @@ export function useTextbookDocuments({
   } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const onSwitchTabRef = useRef(onSwitchTab);
+  const onShowToastRef = useRef(onShowToast);
+  onSwitchTabRef.current = onSwitchTab;
+  onShowToastRef.current = onShowToast;
+  const textbooksRef = useRef<TextbookFile[]>(textbooks);
+  textbooksRef.current = textbooks;
+  const pendingPollCountRef = useRef<number>(0);
   const isEnterprise = subscriptionInfo?.plan_code === 'ENTERPRISE';
   const isPro = subscriptionInfo?.plan_code === 'PRO_MONTH' || subscriptionInfo?.plan_code === 'PRO_YEAR' || isEnterprise;
   const [sysMaxUploadMb, setSysMaxUploadMb] = useState<number>(() => getCachedSystemConfig().max_upload_mb);
@@ -168,18 +175,18 @@ export function useTextbookDocuments({
           sessionStorage.removeItem('quizgen_pending_open_doc_id');
           let targetBook = loadedMy.find((b) => b.id === pendingDocId);
           if (targetBook) {
-            onSwitchTab?.('my');
+            onSwitchTabRef.current?.('my');
           } else {
             targetBook = loadedShared.find((b) => b.id === pendingDocId);
             if (targetBook) {
-              onSwitchTab?.('library');
+              onSwitchTabRef.current?.('library');
             } else {
               try {
                 const detailRes = await apiClient.fetch(`${API_BASE}/documents/documents/${encodeURIComponent(pendingDocId)}`);
                 if (detailRes.ok) {
                   const detailJson = await detailRes.json();
                   targetBook = normalizeTextbook(detailJson);
-                  onSwitchTab?.(targetBook.isShared ? 'library' : 'my');
+                  onSwitchTabRef.current?.(targetBook.isShared ? 'library' : 'my');
                 }
               } catch {}
             }
@@ -195,9 +202,9 @@ export function useTextbookDocuments({
               size: targetBook.size || (targetBook.totalPages ? `${targetBook.totalPages} trang` : undefined),
               type: isPdf ? 'pdf' : isWord ? 'docx' : 'file',
             });
-            onShowToast('info', 'Đã mở giáo trình được chia sẻ', `Đang hiển thị tài liệu "${docName}".`);
+            onShowToastRef.current('info', 'Đã mở giáo trình được chia sẻ', `Đang hiển thị tài liệu "${docName}".`);
           } else {
-            onShowToast('warning', 'Không tìm thấy giáo trình', 'Giáo trình từ liên kết email không còn tồn tại hoặc đã bị xóa.');
+            onShowToastRef.current('warning', 'Không tìm thấy giáo trình', 'Giáo trình từ liên kết email không còn tồn tại hoặc đã bị xóa.');
           }
         }
       }
@@ -206,46 +213,62 @@ export function useTextbookDocuments({
     } finally {
       if (!silent) setIsLoadingDocuments(false);
     }
-  }, [currentUser?.id, currentUser?.email, userStorageKey, onSwitchTab, onShowToast]);
+  }, [currentUser?.id, currentUser?.email, userStorageKey]);
 
   useEffect(() => {
     void fetchDocuments(false);
   }, [fetchDocuments]);
 
+  const hasPendingDocs = textbooks.some(
+    (b) => b.status === 'uploading' || b.status === 'extracting' || b.status === 'embedding'
+  );
+
   useEffect(() => {
-    const hasPendingDocs = textbooks.some((b) => b.status === 'uploading' || b.status === 'extracting' || b.status === 'embedding');
-    if (!hasPendingDocs) return;
+    if (!hasPendingDocs) {
+      pendingPollCountRef.current = 0;
+      return;
+    }
     const interval = setInterval(async () => {
-      for (const book of textbooks) {
-        if (book.status === 'uploading' || book.status === 'extracting' || book.status === 'embedding') {
-          try {
-            const progRes = await apiClient.fetch(`${API_BASE}/documents/documents/${book.id}/progress`);
-            if (progRes.ok) {
-              const progData = await progRes.json();
-              if (progData && (progData.progress !== book.progress || progData.status !== book.status)) {
-                setTextbooks((prev) =>
-                  prev.map((b) =>
-                    b.id === book.id
-                      ? {
-                          ...b,
-                          status: progData.status || b.status,
-                          progress: progData.progress ?? b.progress,
-                          errorMessage: progData.errorMessage || progData.error_message || b.errorMessage,
-                          totalPages: progData.totalPages || b.totalPages,
-                          chaptersCount: progData.chaptersCount || b.chaptersCount,
-                        }
-                      : b
-                  )
-                );
-              }
+      if (pendingPollCountRef.current >= 45) return;
+      pendingPollCountRef.current += 1;
+      const activePending = textbooksRef.current.filter(
+        (b) => b.status === 'uploading' || b.status === 'extracting' || b.status === 'embedding'
+      );
+      let anyFinished = false;
+      for (const book of activePending) {
+        try {
+          const progRes = await apiClient.fetch(`${API_BASE}/documents/documents/${book.id}/progress`);
+          if (progRes.ok) {
+            const progData = await progRes.json();
+            const nextStatus = progData?.status || book.status;
+            if (nextStatus === 'ready' || nextStatus === 'error') {
+              anyFinished = true;
             }
-          } catch {}
-        }
+            if (progData && (progData.progress !== book.progress || nextStatus !== book.status)) {
+              setTextbooks((prev) =>
+                prev.map((b) =>
+                  b.id === book.id
+                    ? {
+                        ...b,
+                        status: nextStatus,
+                        progress: progData.progress ?? b.progress,
+                        errorMessage: progData.errorMessage || progData.error_message || b.errorMessage,
+                        totalPages: progData.totalPages || b.totalPages,
+                        chaptersCount: progData.chaptersCount || b.chaptersCount,
+                      }
+                    : b
+                )
+              );
+            }
+          }
+        } catch {}
       }
-      void fetchDocuments(true);
-    }, 1500);
+      if (anyFinished) {
+        void fetchDocuments(true);
+      }
+    }, 4000);
     return () => clearInterval(interval);
-  }, [textbooks, fetchDocuments]);
+  }, [hasPendingDocs, fetchDocuments]);
 
   const handleUploadFiles = async (files: File[]) => {
     if (!files || files.length === 0) return;

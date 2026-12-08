@@ -415,6 +415,18 @@
     break-inside: avoid !important;
     page-break-inside: avoid !important;
   }
+
+  .exam-question-item.exam-question-flow {
+    break-inside: auto !important;
+    page-break-inside: auto !important;
+  }
+
+  .exam-q-stem {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    break-after: avoid !important;
+    page-break-after: avoid !important;
+  }
 }
 
 /* ====================================================================
@@ -568,6 +580,18 @@
     break-inside: avoid !important;
     page-break-inside: avoid !important;
     margin-bottom: 12px !important;
+  }
+
+  .exam-question-item.exam-question-flow {
+    break-inside: auto !important;
+    page-break-inside: auto !important;
+  }
+
+  .exam-q-stem {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    break-after: avoid !important;
+    page-break-after: avoid !important;
   }
 
   .exam-header-box {

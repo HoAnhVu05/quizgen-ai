@@ -1717,7 +1717,7 @@ def _reprocess_single_document_sync(doc_id: str, db: Session) -> Dict[str, Any]:
     phys_path = _resolve_doc_physical_path(doc)
     if phys_path:
         ext = "pdf" if (doc.name or phys_path).lower().endswith(".pdf") else "docx"
-        process_document_background(doc.id, phys_path, ext, doc.user_id)
+        process_document_pipeline(doc.id, phys_path, ext, doc.user_id)
         db.expire_all()
         updated_chunks = db.query(DocumentChunkDB).filter_by(document_id=doc_id).order_by(DocumentChunkDB.page_number).all()
         sample_after = "\n".join((c.text_snippet or "") for c in updated_chunks[:10])
@@ -1777,20 +1777,22 @@ async def reprocess_document_font_and_rag(
     user_info: Optional[Dict] = Depends(get_optional_user_info),
     db: Session = Depends(get_db),
 ):
-    """Tầng 4: Chạy lại bộ lọc âm tiết tiếng Việt + Vision OCR cho trang lỗi CMap và cập nhật lại DB + RAG."""
+    """Tầng 4 (Admin Only): Chạy lại bộ lọc âm tiết tiếng Việt + Vision OCR cho trang lỗi CMap và cập nhật lại DB + RAG."""
     actor_id = (user_info or {}).get("user_id") or "guest"
-    allowed, _ = cache.check_ai_rate_limit(user_id=f"reprocess:{actor_id}", limit=4, window_seconds=60)
+    actor_role = ((user_info or {}).get("role") or "").strip().lower()
+    if actor_role != "admin":
+        raise HTTPException(
+            status_code=403,
+            detail="Chỉ Quản trị viên hệ thống mới có quyền chạy lại OCR & phục hồi font tài liệu.",
+        )
+
+    allowed, _ = cache.check_ai_rate_limit(user_id=f"reprocess:{actor_id}", limit=6, window_seconds=60)
     if not allowed:
-        raise HTTPException(status_code=429, detail="Bạn quét sửa lỗi font quá nhanh. Vui lòng đợi 1 phút.")
+        raise HTTPException(status_code=429, detail="Thao tác quá nhanh. Vui lòng đợi 1 phút.")
 
     doc = db.execute(select(DocumentDB).filter_by(id=document_id)).scalar_one_or_none()
     if not doc:
         raise HTTPException(status_code=404, detail="Không tìm thấy tài liệu giáo trình.")
-
-    is_shared_doc = bool(getattr(doc, "is_shared", 0))
-    actor_role = ((user_info or {}).get("role") or "").strip().lower()
-    if not is_shared_doc and doc.user_id and user_info and actor_id not in (doc.user_id, "lec-001") and actor_role != "admin":
-        raise HTTPException(status_code=403, detail="Bạn không có quyền xử lý lại tài liệu riêng tư của giảng viên khác.")
 
     try:
         stats = await asyncio.to_thread(_reprocess_single_document_sync, document_id, db)
@@ -1809,8 +1811,7 @@ async def batch_reprocess_corrupted_documents(
     from .vietnamese_lexical_scorer import VietnameseLexicalScorer
 
     actor_role = ((user_info or {}).get("role") or "").strip().lower()
-    actor_id = (user_info or {}).get("user_id") or ""
-    if actor_role != "admin" and actor_id != "lec-001":
+    if actor_role != "admin":
         raise HTTPException(status_code=403, detail="Chỉ quản trị viên mới có quyền quét sửa lỗi hàng loạt toàn hệ thống.")
 
     all_docs = db.query(DocumentDB).order_by(DocumentDB.created_at.desc()).all()

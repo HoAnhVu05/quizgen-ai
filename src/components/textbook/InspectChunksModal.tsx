@@ -13,6 +13,7 @@ export interface InspectChunksModalProps {
   isFetchingChunks: boolean;
   inspectingChunks: string[];
   onViewOriginal?: (book: TextbookFile) => void;
+  isAdmin?: boolean;
   onReprocessFont?: (book: TextbookFile) => void | Promise<void>;
   isReprocessingFont?: boolean;
 }
@@ -23,6 +24,7 @@ export const InspectChunksModal: React.FC<InspectChunksModalProps> = ({
   isFetchingChunks,
   inspectingChunks,
   onViewOriginal,
+  isAdmin = false,
   onReprocessFont,
   isReprocessingFont = false,
 }) => {
@@ -60,7 +62,7 @@ export const InspectChunksModal: React.FC<InspectChunksModalProps> = ({
         <div className="p-5 overflow-y-auto space-y-3 flex-1 bg-white">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-              20 đoạn trích văn bản đầu tiên đã bóc tách (không phải bản tóm tắt)
+              20 đoạn trích đầu tiên theo thứ tự trang (Mục lục &amp; Mở đầu dùng cho RAG)
             </span>
             {isFetchingChunks && (
               <span className="text-[11px] text-[#008689] flex items-center space-x-1 font-mono">
@@ -77,11 +79,14 @@ export const InspectChunksModal: React.FC<InspectChunksModalProps> = ({
                 <div>
                   <p className="font-bold">Phát hiện lỗi bảng font / lệch CMap tiếng Việt trong dữ liệu trích đoạn</p>
                   <p className="text-[11px] text-rose-700 mt-0.5">
-                    Từ lỗi mẫu: {corruptionReport.sampleWords.join(', ')} ({corruptionReport.brokenCount}+ từ). Nên chạy quét OCR để AI học thuật đọc chính xác giáo trình.
+                    Từ lỗi mẫu: {corruptionReport.sampleWords.join(', ')} ({corruptionReport.brokenCount}+ từ).{' '}
+                    {isAdmin && onReprocessFont
+                      ? 'Bấm sửa để chạy lại OCR & cập nhật RAG cho cuốn này.'
+                      : 'Vui lòng báo Quản trị viên chạy OCR phục hồi cho tài liệu này.'}
                   </p>
                 </div>
               </div>
-              {onReprocessFont && (
+              {isAdmin && onReprocessFont && (
                 <button
                   data-testid="textbook-inspect-reprocess-banner-btn"
                   type="button"
@@ -129,17 +134,17 @@ export const InspectChunksModal: React.FC<InspectChunksModalProps> = ({
                 <span>Xem file gốc (PDF/Word)</span>
               </button>
             )}
-            {onReprocessFont && (
+            {isAdmin && onReprocessFont && (
               <button
                 data-testid="textbook-inspect-reprocess-btn"
                 type="button"
                 disabled={isReprocessingFont || isFetchingChunks}
                 onClick={() => void onReprocessFont(inspectingBook)}
                 className="px-3.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-xl text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-60"
-                title="Chạy lại bộ lọc 4 tầng & OCR trang lỗi CMap, cập nhật lại dữ liệu RAG"
+                title="Chỉ Quản trị viên: Chạy lại bộ lọc 4 tầng & OCR trang lỗi CMap, cập nhật lại dữ liệu RAG"
               >
                 {isReprocessingFont ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Wrench className="w-3.5 h-3.5" />}
-                <span>{isReprocessingFont ? 'Đang quét sửa font...' : 'Quét & Sửa lỗi font'}</span>
+                <span>{isReprocessingFont ? 'Đang quét sửa font...' : 'Quét & Sửa lỗi font (Admin)'}</span>
               </button>
             )}
           </div>
