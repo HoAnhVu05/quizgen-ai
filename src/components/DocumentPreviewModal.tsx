@@ -65,7 +65,7 @@ function parseCsvRows(text: string): string[][] {
   return rows;
 }
 import { usePinchZoom } from '../hooks/usePinchZoom';
-import apiClient from '../services/apiClient';
+import apiClient, { resolveApiUrl } from '../services/apiClient';
 import { normalizeVietnameseLegacyFont } from '../utils/vietnameseFontUtils';
 
 interface DocumentPreviewModalProps {
@@ -322,9 +322,12 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
   const isExcel = ['xlsx', 'xls', 'csv'].includes(ext);
   const isPpt = ['pptx', 'ppt'].includes(ext);
 
-  const fullUrl = fileUrl.startsWith('http')
-    ? fileUrl
-    : `${window.location.origin}${fileUrl}`;
+  const resolvedFileUrl = resolveApiUrl(fileUrl);
+  const fallbackOrigin =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : 'http://localhost';
+  const fullUrl = new URL(resolvedFileUrl, fallbackOrigin).toString();
   const googleViewerUrl = `https://docs.google.com/viewer?url=${encodeURIComponent(
     fullUrl
   )}&embedded=true`;
@@ -353,7 +356,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
     setExcelSearch('');
 
     apiClient
-      .fetch(fileUrl)
+      .fetch(resolvedFileUrl)
       .then((res) => {
         if (!res.ok) {
           throw new Error(`HTTP ${res.status}: Không thể tải tệp bảng tính.`);
@@ -419,8 +422,10 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
     setIsLoadingPdf(true);
     setPdfError(null);
 
-    const separator = fileUrl.includes('?') ? '&' : '?';
-    const streamUrl = fileUrl.includes('inline=') ? fileUrl : `${fileUrl}${separator}inline=true`;
+    const separator = resolvedFileUrl.includes('?') ? '&' : '?';
+    const streamUrl = resolvedFileUrl.includes('inline=')
+      ? resolvedFileUrl
+      : `${resolvedFileUrl}${separator}inline=true`;
 
     apiClient
       .fetch(streamUrl)
@@ -484,7 +489,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
   if (isImage) {
     return (
       <ImageLightboxView
-        fileUrl={fileUrl}
+        fileUrl={resolvedFileUrl}
         fileName={fileName}
         handleSafeClose={handleSafeClose}
         onDownload={onDownload}
@@ -782,7 +787,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
             <div className="flex items-center gap-2 shrink-0">
               <a
                 data-testid="docpreview-pdf-open-newtab-link"
-                href={pdfBlobUrl || fileUrl}
+                href={pdfBlobUrl || resolvedFileUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="p-1.5 rounded-lg hover:bg-slate-200 text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
@@ -1051,7 +1056,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
           {/* Mở tab mới */}
           <a
             data-testid="docpreview-quicklook-open-newtab-link"
-            href={fileUrl}
+            href={resolvedFileUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"

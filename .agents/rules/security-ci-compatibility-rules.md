@@ -10,9 +10,10 @@ Mọi kỹ sư, cộng tác viên và mọi AI Agent khi thêm/sửa mã nguồn
    - TUYỆT ĐỐI KHÔNG ghi trực tiếp token, profile, config hoặc chuỗi nhận từ API / form / URL vào `localStorage.setItem` hoặc `sessionStorage.setItem` khi chưa chuẩn hóa.
    - Phải dùng các hàm tái tạo chuỗi/object an toàn trong `src/utils/safeStorageValue.ts` (`normalizeAllowlistedAscii`, `normalizeSafeUnicodeText`, `sanitizeStorageProfile`, `serializeSafeStorageObject`).
    - Ngoại lệ có kiểm soát: dữ liệu câu hỏi trắc nghiệm / `examMeta` có chứa dấu toán học `<`, `>` (`App.tsx`, `workspaceSync.ts`) được giữ nguyên định dạng LaTeX, tuyệt đối không render qua `dangerouslySetInnerHTML`.
-2. **URL & Request Forgery Guard (`tssecurity:S8476` / `S8480`):**
-   - Mọi URL API gọi từ Frontend phải đi qua `apiClient` (`src/services/apiClient.ts`) với `API_BASE` (tương đối `/api/v1` trên production), KHÔNG hardcode `http://localhost:800x`.
-   - Khi ghép tham số query động (email, ID, tên file...), phải chuẩn hóa tham số qua `normalizeAllowlistedAscii(...)` và dựng URL bằng `new URL(..., window.location.origin)` + `url.searchParams.set(...)` thay vì nối chuỗi template thủ công.
+2. **URL, Cross-Origin & Request Forgery Guard (`tssecurity:S8476` / `S8480`):**
+   - Production chạy **tách domain**: Frontend (`https://quizgenai.hoanhvu.id.vn`) và API Gateway (`https://api-quizgenai.hoanhvu.id.vn/api/v1` qua biến `VITE_API_BASE_URL`); còn Dev local dùng proxy `/api/v1`. Mọi URL API gọi từ Frontend PHẢI đi qua `apiClient`, `buildApiUrl(...)`, hoặc `resolveApiUrl(...)` (`src/services/apiClient.ts`), KHÔNG hardcode `http://localhost:800x`.
+   - Khi ghép tham số query động (email, ID, tên file...), phải chuẩn hóa tham số qua `normalizeAllowlistedAscii(...)` và dùng `buildApiUrl(path, params)` (hoặc `new URL(...)` + `url.searchParams.set(...)` + **`.toString()`**). **CẤM TUYỆT ĐỐI** lấy `.pathname + .search` từ đối tượng `URL` của API hoặc tự nối `${window.location.origin}${API_BASE}` / `${window.location.origin}${fileUrl}` vì sẽ cắt/sai mất domain `api-quizgenai...` trên Production!
+   - Không cấp, lưu hay làm mới token giả (`mock-jwt-*`) khi chưa qua guard `isMockAuthAllowedClient()` (`src/services/apiClient.ts`) — Production chỉ chấp nhận JWT thật từ Backend.
    - Mọi kết nối WebSocket phải đi qua `validateTrustedWsUrl` (`src/utils/securitySanitizer.ts`).
 3. **Reliability & TypeScript Hygiene (`S2871`, `S9383`, `S6439`, `S3923`, `S7767`, `S6324`):**
    - Mọi `.sort()` trên mảng chuỗi PHẢI truyền comparator: `.sort((a, b) => a.localeCompare(b))`.

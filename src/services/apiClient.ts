@@ -33,12 +33,23 @@ export function isMockAuthAllowedClient(): boolean {
  * Chuẩn hóa URL API đầy đủ theo VITE_API_BASE_URL (hỗ trợ cả Same-Origin '/api/v1'
  * lẫn Subdomain Cloudflare/Azure như 'https://api.quizgenai.hoanhvu.id.vn/api/v1').
  */
-export function resolveApiUrl(path: string): string {
+export function resolveApiUrl(path: string, baseOverride?: string): string {
   const clean = (path || '').trim();
-  if (!clean) return API_BASE.replace(/\/+$/, '');
-  if (clean.startsWith('http://') || clean.startsWith('https://')) return clean;
+  const envBase =
+    (globalThis as any).process?.env?.VITE_API_BASE_URL ||
+    (import.meta as any).env?.VITE_API_BASE_URL ||
+    '/api/v1';
+  const rawBase = String(baseOverride ?? envBase).trim().replace(/\/+$/, '');
+  if (!clean) return rawBase || API_BASE.replace(/\/+$/, '');
+  if (
+    clean.startsWith('http://') ||
+    clean.startsWith('https://') ||
+    clean.startsWith('blob:') ||
+    clean.startsWith('data:')
+  ) {
+    return clean;
+  }
 
-  const rawBase = ((import.meta as any).env?.VITE_API_BASE_URL || '/api/v1').trim().replace(/\/+$/, '');
   if (clean.startsWith('/api/v1/')) {
     return `${rawBase}/${clean.slice(8)}`;
   }
@@ -46,6 +57,31 @@ export function resolveApiUrl(path: string): string {
     return rawBase;
   }
   return `${rawBase}/${clean.replace(/^\/+/, '')}`;
+}
+
+/**
+ * Dựng URL API hoàn chỉnh kèm query params (an toàn cho cả Same-Origin '/api/v1'
+ * lẫn Cross-Origin 'https://api-quizgenai...'; tuyệt đối không cắt .pathname).
+ */
+export function buildApiUrl(
+  path: string,
+  params?: Record<string, string | number | boolean | null | undefined>,
+  baseOverride?: string
+): string {
+  const resolved = resolveApiUrl(path, baseOverride);
+  const fallbackOrigin =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : 'http://localhost';
+  const url = new URL(resolved, fallbackOrigin);
+  if (params) {
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined && value !== null && String(value) !== '') {
+        url.searchParams.set(key, String(value));
+      }
+    }
+  }
+  return url.toString();
 }
 
 /**
