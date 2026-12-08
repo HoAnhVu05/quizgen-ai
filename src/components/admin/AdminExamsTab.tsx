@@ -9,13 +9,11 @@ import {
   Layers,
   Loader2,
   BookOpen,
-  Wrench,
   X,
 } from 'lucide-react';
 import { ExamComplianceData, AdminExamItem } from './adminTypes';
 import { formatVietnameseDateTime } from '../../utils/dateUtils';
 import { AdminExamPreviewModal } from './AdminExamPreviewModal';
-import { AdminModerationPanel } from './AdminModerationPanel';
 import { AreaTrendChartCard, LollipopChartCard, RadarBloomCard } from './AdminMiniCharts';
 import { apiClient, API_BASE } from '../../services/apiClient';
 
@@ -33,38 +31,11 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
   totalQuestions = 0,
   isLoading = false,
   onSwitchToLibrary,
-  actorEmail,
   onShowToast,
 }) => {
-  const [viewMode, setViewMode] = useState<'compliance' | 'moderation'>('compliance');
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedExamForPreview, setSelectedExamForPreview] = useState<AdminExamItem | null>(null);
   const [downloadingExamId, setDownloadingExamId] = useState<string | null>(null);
-  const [isReprocessingCorrupted, setIsReprocessingCorrupted] = useState(false);
-
-  const handleBatchReprocessFonts = async () => {
-    if (isReprocessingCorrupted) return;
-    setIsReprocessingCorrupted(true);
-    try {
-      const res = await apiClient.fetch(
-        `${API_BASE}/documents/documents/reprocess-corrupted?max_docs=20`,
-        { method: 'POST' }
-      );
-      if (!res.ok) throw new Error('Không thể quét phục hồi font hàng loạt');
-      const data = await res.json();
-      const repairedCount = Number(data?.repairedCount || 0);
-      const scannedCount = Number(data?.scanned || 0);
-      onShowToast?.(
-        repairedCount > 0 ? 'success' : 'info',
-        'Đã hoàn tất quét lỗi font CMap',
-        `Đã rà soát ${scannedCount} giáo trình trong kho và phục hồi sạch ${repairedCount} cuốn bị lỗi font.`
-      );
-    } catch (err: any) {
-      onShowToast?.('error', 'Lỗi quét phục hồi font', err?.message || 'Vui lòng thử lại sau.');
-    } finally {
-      setIsReprocessingCorrupted(false);
-    }
-  };
 
   const examsList = complianceData?.recentApprovals || [];
 
@@ -117,76 +88,33 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
           <div>
             <div className="flex items-center gap-2">
               <h3 className="text-base font-extrabold text-slate-900 tracking-tight">
-                Đề thi &amp; Giáo trình
+                Kho Đề thi &amp; Tuân thủ Khảo thí
               </h3>
               <span className="text-xs font-semibold text-slate-400">
                 • {examsList.length} bộ đề
               </span>
             </div>
             <p className="text-[11px] text-slate-500">
-              Kiểm soát chất lượng đề thi, ma trận Bloom và duyệt giáo trình dùng chung
+              Kiểm soát chất lượng đề thi, ma trận Bloom và lưu trữ đề xuất PDF/Word toàn hệ thống
             </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-auto">
-          <div className="inline-flex bg-slate-100/90 p-0.5 rounded-xl border border-slate-200/70">
-            <button
-              type="button"
-              data-testid="admin-exams-view-compliance-btn"
-              onClick={() => setViewMode('compliance')}
-              className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
-                viewMode === 'compliance' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              Đề thi
-            </button>
-            <button
-              type="button"
-              data-testid="admin-exams-view-moderation-btn"
-              onClick={() => setViewMode('moderation')}
-              className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
-                viewMode === 'moderation' ? 'bg-white text-rose-600 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              Duyệt giáo trình
-            </button>
-          </div>
-
           {onSwitchToLibrary && (
             <button
               type="button"
               data-testid="admin-exams-open-library-btn"
               onClick={onSwitchToLibrary}
-              title="Mở thư viện giáo trình & tài liệu RAG"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200/90 text-xs font-semibold transition-colors shadow-2xs cursor-pointer"
+              title="Mở thư viện giáo trình, kiểm duyệt chia sẻ chung & quét sửa lỗi font RAG"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-teal-50/60 text-slate-700 hover:text-[#008689] border border-slate-200/90 text-xs font-bold transition-colors shadow-2xs cursor-pointer"
             >
               <BookOpen className="w-3.5 h-3.5 text-[#008689]" />
-              <span>Thư viện giáo trình</span>
+              <span>Thư viện Giáo trình &amp; Kiểm duyệt</span>
             </button>
           )}
-          <button
-            type="button"
-            data-testid="admin-exams-reprocess-fonts-btn"
-            disabled={isReprocessingCorrupted}
-            onClick={() => void handleBatchReprocessFonts()}
-            title="Chỉ Quản trị viên: Quét toàn bộ giáo trình cũ bị lỗi font/lệch CMap và chạy OCR phục hồi + đồng bộ lại RAG"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-xs font-bold transition-colors shadow-2xs cursor-pointer disabled:opacity-60"
-          >
-            {isReprocessingCorrupted ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <Wrench className="w-3.5 h-3.5" />
-            )}
-            <span>{isReprocessingCorrupted ? 'Đang quét OCR...' : 'Quét lỗi font toàn kho'}</span>
-          </button>
         </div>
       </div>
-
-      {viewMode === 'moderation' ? (
-        <AdminModerationPanel actorEmail={actorEmail} onShowToast={onShowToast} />
-      ) : (
-        <>
 
       {/* Diverse Real-Data Exam & Bloom Visual Charts (Radar + Lollipop + Area Trend) */}
       {(() => {
@@ -401,8 +329,6 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
         exam={selectedExamForPreview}
         onClose={() => setSelectedExamForPreview(null)}
       />
-        </>
-      )}
     </div>
   );
 };

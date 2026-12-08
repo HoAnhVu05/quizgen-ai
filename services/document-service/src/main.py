@@ -1246,6 +1246,51 @@ async def upload_question_image(file: UploadFile = File(...)):
 
 
 
+@app.post("/reprocess-corrupted/start")
+@app.post("/documents/reprocess-corrupted/start")
+async def start_batch_reprocess_corrupted_documents(
+    max_docs: int = Query(50, ge=1, le=200),
+    user_info: Optional[Dict] = Depends(get_optional_user_info),
+    db: Session = Depends(get_db),
+):
+    """Khởi chạy worker nền quét lỗi font toàn kho + re-index RAG kèm tiến trình live."""
+    from .batch_reprocess import collect_corrupted_document_candidates, start_batch_reprocess_job
+
+    actor_role = ((user_info or {}).get("role") or "").strip().lower()
+    if actor_role != "admin":
+        raise HTTPException(status_code=403, detail="Chỉ quản trị viên mới có quyền quét sửa lỗi hàng loạt toàn hệ thống.")
+
+    scanned_total, candidates = await asyncio.to_thread(
+        collect_corrupted_document_candidates,
+        db,
+        DocumentDB,
+        DocumentChunkDB,
+        max_docs,
+    )
+    return start_batch_reprocess_job(
+        candidates=candidates,
+        scanned_total=scanned_total,
+        cache_client=cache,
+        session_factory=SessionLocal,
+        reprocess_fn=_reprocess_single_document_sync,
+    )
+
+
+@app.get("/reprocess-corrupted/status")
+@app.get("/documents/reprocess-corrupted/status")
+async def get_batch_reprocess_corrupted_status(
+    user_info: Optional[Dict] = Depends(get_optional_user_info),
+):
+    """Trả về trạng thái & % tiến trình quét sửa lỗi font toàn kho cho Admin."""
+    from .batch_reprocess import read_batch_reprocess_status
+
+    actor_role = ((user_info or {}).get("role") or "").strip().lower()
+    if actor_role != "admin":
+        raise HTTPException(status_code=403, detail="Chỉ quản trị viên mới có quyền xem tiến trình phục hồi font.")
+
+    return read_batch_reprocess_status(cache)
+
+
 @app.get("/{document_id}")
 @app.get("/documents/{document_id}")
 def get_document(document_id: str, db: Session = Depends(get_db)):
@@ -1801,6 +1846,7 @@ async def reprocess_document_font_and_rag(
         raise HTTPException(status_code=500, detail=f"Không thể quét sửa lỗi font tài liệu: {str(exc)}")
 
 
+@app.post("/reprocess-corrupted")
 @app.post("/documents/reprocess-corrupted")
 async def batch_reprocess_corrupted_documents(
     max_docs: int = Query(10, ge=1, le=50),
@@ -1808,25 +1854,23 @@ async def batch_reprocess_corrupted_documents(
     db: Session = Depends(get_db),
 ):
     """Quét hàng loạt các giáo trình cũ trong DB bị lỗi font / lệch CMap tiếng Việt và tự động phục hồi + re-index RAG."""
-    from .vietnamese_lexical_scorer import VietnameseLexicalScorer
+    from .batch_reprocess import collect_corrupted_document_candidates
 
     actor_role = ((user_info or {}).get("role") or "").strip().lower()
     if actor_role != "admin":
         raise HTTPException(status_code=403, detail="Chỉ quản trị viên mới có quyền quét sửa lỗi hàng loạt toàn hệ thống.")
 
-    all_docs = db.query(DocumentDB).order_by(DocumentDB.created_at.desc()).all()
-    corrupted_ids: List[str] = []
-    for d in all_docs:
-        chunks = db.query(DocumentChunkDB).filter_by(document_id=d.id).limit(10).all()
-        sample = "\n".join((c.text_snippet or "") for c in chunks)
-        ev = VietnameseLexicalScorer.assess_text(sample)
-        if ev.get("needs_ocr") or ev.get("broken_tokens", 0) >= 6:
-            corrupted_ids.append(d.id)
-        if len(corrupted_ids) >= max_docs:
-            break
+    scanned_total, candidates = await asyncio.to_thread(
+        collect_corrupted_document_candidates,
+        db,
+        DocumentDB,
+        DocumentChunkDB,
+        max_docs,
+    )
 
     repaired_results = []
-    for doc_id in corrupted_ids:
+    for item in candidates:
+        doc_id = item["id"]
         try:
             res = await asyncio.to_thread(_reprocess_single_document_sync, doc_id, db)
             repaired_results.append(res)
@@ -1835,7 +1879,7 @@ async def batch_reprocess_corrupted_documents(
 
     return {
         "status": "success",
-        "scanned": len(all_docs),
+        "scanned": scanned_total,
         "repairedCount": len(repaired_results),
         "results": repaired_results,
     }

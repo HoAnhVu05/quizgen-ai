@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   BookOpen,
   Download,
@@ -15,24 +15,47 @@ import {
   X,
   Check,
   ArrowLeft,
+  Wrench,
+  Loader2,
+  ShieldCheck,
+  CheckCircle2,
 } from 'lucide-react';
 import { TextbookFile } from '../../types';
 import apiClient, { resolveApiUrl } from '../../services/apiClient';
 import { formatVietnameseDateTime } from '../../utils/dateUtils';
 import { InspectChunksModal } from '../textbook/InspectChunksModal';
 import { DonutChartCard, LollipopChartCard } from './AdminMiniCharts';
+import { AdminModerationPanel } from './AdminModerationPanel';
+
+interface BatchReprocessStatus {
+  status: 'idle' | 'running' | 'completed';
+  running: boolean;
+  scanned: number;
+  total: number;
+  processed: number;
+  repairedCount: number;
+  failedCount: number;
+  overallPercent: number;
+  currentDocId: string | null;
+  currentDocName: string | null;
+  currentDocProgress: number;
+  currentDocStage: string;
+}
 
 export interface AdminLibraryTabProps {
   isLoading?: boolean;
+  actorEmail?: string;
   onBackToExams?: () => void;
   onShowToast?: (type: 'success' | 'error' | 'warning' | 'info', title: string, message: string) => void;
 }
 
 export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
   isLoading,
+  actorEmail,
   onBackToExams,
   onShowToast,
 }) => {
+  const [subView, setSubView] = useState<'library' | 'moderation'>('library');
   const [documents, setDocuments] = useState<TextbookFile[]>([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
@@ -41,10 +64,17 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
   const [universityFilter, setUniversityFilter] = useState<string>('all');
   const [facultyFilter, setFacultyFilter] = useState<string>('all');
 
+  // Batch Font Healing + RAG Re-index progress state
+  const [batchStatus, setBatchStatus] = useState<BatchReprocessStatus | null>(null);
+  const [isStartingBatch, setIsStartingBatch] = useState(false);
+  const [showBatchBanner, setShowBatchBanner] = useState(false);
+  const wasRunningRef = useRef(false);
+
   // Preview & Chunks state
   const [previewDoc, setPreviewDoc] = useState<TextbookFile | null>(null);
   const [inspectingChunks, setInspectingChunks] = useState<string[]>([]);
   const [isFetchingChunks, setIsFetchingChunks] = useState(false);
+  const [reprocessingDocId, setReprocessingDocId] = useState<string | null>(null);
 
   const handleOpenPreview = async (doc: TextbookFile) => {
     setPreviewDoc(doc);
@@ -80,7 +110,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
   // Delete state
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  const fetchAllDocs = async () => {
+  const fetchAllDocs = useCallback(async () => {
     setLoading(true);
     try {
       const res = await apiClient.get<TextbookFile[]>('/documents?scope=all');
@@ -90,11 +120,89 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  const fetchBatchStatus = useCallback(async (): Promise<BatchReprocessStatus | null> => {
+    try {
+      const data = await apiClient.get<BatchReprocessStatus>('/documents/reprocess-corrupted/status');
+      if (data && data.status) {
+        setBatchStatus(data);
+        if (data.running) {
+          setShowBatchBanner(true);
+          wasRunningRef.current = true;
+        } else if (wasRunningRef.current && data.status === 'completed') {
+          wasRunningRef.current = false;
+          setShowBatchBanner(true);
+          void fetchAllDocs();
+          onShowToast?.(
+            data.repairedCount > 0 ? 'success' : 'info',
+            'Hoàn tất quét lỗi font toàn kho',
+            `Đã rà soát ${data.scanned} giáo trình, phục hồi chữ & đồng bộ lại RAG cho ${data.repairedCount}/${data.total} tài liệu lỗi.`
+          );
+        }
+        return data;
+      }
+    } catch {
+      // Im lặng nếu endpoint đang khởi tạo
+    }
+    return null;
+  }, [fetchAllDocs, onShowToast]);
 
   useEffect(() => {
     void fetchAllDocs();
-  }, []);
+    void fetchBatchStatus();
+  }, [fetchAllDocs, fetchBatchStatus]);
+
+  useEffect(() => {
+    if (!batchStatus?.running) return;
+    const timer = window.setInterval(() => {
+      void fetchBatchStatus();
+    }, 1500);
+    return () => window.clearInterval(timer);
+  }, [batchStatus?.running, fetchBatchStatus]);
+
+  const handleStartBatchReprocess = async () => {
+    if (isStartingBatch || batchStatus?.running) return;
+    setIsStartingBatch(true);
+    setShowBatchBanner(true);
+    try {
+      const started = await apiClient.post<BatchReprocessStatus>('/documents/reprocess-corrupted/start?max_docs=50', {});
+      setBatchStatus(started);
+      if (started?.running) {
+        wasRunningRef.current = true;
+      } else if (started?.status === 'completed') {
+        wasRunningRef.current = false;
+        onShowToast?.(
+          'info',
+          'Không có giáo trình nào lỗi font',
+          `Đã rà soát ${started.scanned} tài liệu trong kho, toàn bộ đều đạt chuẩn tiếng Việt & RAG.`
+        );
+      }
+    } catch (err: any) {
+      setShowBatchBanner(false);
+      onShowToast?.('error', 'Không thể khởi chạy quét lỗi font', err?.message || 'Vui lòng thử lại sau.');
+    } finally {
+      setIsStartingBatch(false);
+    }
+  };
+
+  const handleReprocessSingleDoc = async (doc: TextbookFile) => {
+    setReprocessingDocId(doc.id);
+    try {
+      const res = await apiClient.post<any>(`/documents/${doc.id}/reprocess`, {});
+      onShowToast?.(
+        'success',
+        'Đã phục hồi font & đồng bộ RAG',
+        `Đã trích xuất lại ${res?.chunksCount ?? 0} đoạn trích cho "${doc.name}".`
+      );
+      await handleOpenPreview(doc);
+      void fetchAllDocs();
+    } catch (err: any) {
+      onShowToast?.('error', 'Không thể phục hồi font giáo trình', err?.message || 'Vui lòng thử lại sau.');
+    } finally {
+      setReprocessingDocId(null);
+    }
+  };
 
   const handleOpenEdit = (doc: TextbookFile) => {
     setEditingDoc(doc);
@@ -259,7 +367,51 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto">
+        <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-auto">
+          <div className="inline-flex bg-slate-100/90 p-0.5 rounded-xl border border-slate-200/70">
+            <button
+              type="button"
+              data-testid="admin-library-view-list-btn"
+              onClick={() => setSubView('library')}
+              className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                subView === 'library' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              Kho giáo trình &amp; RAG
+            </button>
+            <button
+              type="button"
+              data-testid="admin-library-view-moderation-btn"
+              onClick={() => setSubView('moderation')}
+              className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                subView === 'moderation' ? 'bg-white text-[#008689] shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>Duyệt chia sẻ chung</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            data-testid="admin-library-reprocess-fonts-btn"
+            disabled={isStartingBatch || Boolean(batchStatus?.running)}
+            onClick={() => void handleStartBatchReprocess()}
+            title="Quét toàn bộ giáo trình bị lỗi font/lệch CMap, chạy OCR phục hồi chữ và tái tạo vector RAG ChromaDB"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-xs font-bold transition-colors shadow-2xs cursor-pointer disabled:opacity-60"
+          >
+            {isStartingBatch || batchStatus?.running ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Wrench className="w-3.5 h-3.5" />
+            )}
+            <span>
+              {batchStatus?.running
+                ? `Đang quét OCR (${batchStatus.overallPercent}%)`
+                : 'Quét lỗi font toàn kho'}
+            </span>
+          </button>
+
           {onBackToExams && (
             <button
               type="button"
@@ -284,6 +436,81 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Batch Font Healing + RAG Re-index Live Progress Bar */}
+      {showBatchBanner && batchStatus && batchStatus.status !== 'idle' && (
+        <div
+          className={`rounded-2xl border p-4 shadow-2xs transition-all ${
+            batchStatus.running
+              ? 'bg-amber-50/70 border-amber-200 text-amber-950'
+              : 'bg-emerald-50/70 border-emerald-200 text-emerald-950'
+          }`}
+        >
+          <div className="flex items-start justify-between gap-3 mb-2.5">
+            <div className="flex items-start gap-2.5">
+              {batchStatus.running ? (
+                <Loader2 className="w-4 h-4 text-amber-600 animate-spin shrink-0 mt-0.5" />
+              ) : (
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+              )}
+              <div>
+                <p className="text-xs font-extrabold">
+                  {batchStatus.running
+                    ? `Đang quét sửa lỗi font CMap & tái tạo chỉ mục RAG (${batchStatus.processed}/${batchStatus.total} cuốn lỗi)`
+                    : batchStatus.total === 0
+                    ? `Hoàn tất rà soát ${batchStatus.scanned} giáo trình: toàn bộ đều chuẩn font tiếng Việt`
+                    : `Hoàn tất phục hồi ${batchStatus.repairedCount}/${batchStatus.total} giáo trình lỗi font & đồng bộ lại RAG`}
+                </p>
+                <p className="text-[11px] opacity-85 mt-0.5">
+                  {batchStatus.running && batchStatus.currentDocName ? (
+                    <>
+                      Đang xử lý: <strong>{batchStatus.currentDocName}</strong> ({batchStatus.currentDocProgress}%
+                      {batchStatus.currentDocStage ? ` • ${batchStatus.currentDocStage}` : ''})
+                    </>
+                  ) : (
+                    <>
+                      Đã kiểm tra {batchStatus.scanned} cuốn trong CSDL • Thành công: {batchStatus.repairedCount} • Lỗi:{' '}
+                      {batchStatus.failedCount}
+                    </>
+                  )}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="text-xs font-extrabold tabular-nums px-2 py-0.5 rounded-lg bg-white/80 border border-black/10">
+                {batchStatus.overallPercent}%
+              </span>
+              {!batchStatus.running && (
+                <button
+                  type="button"
+                  data-testid="admin-library-batch-close-btn"
+                  onClick={() => setShowBatchBanner(false)}
+                  title="Đóng thông báo tiến trình"
+                  className="p-1 rounded-lg hover:bg-black/5 text-slate-500 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="w-full h-2.5 rounded-full bg-white/90 border border-black/5 overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all duration-300 ${
+                batchStatus.running
+                  ? 'bg-gradient-to-r from-amber-500 to-orange-500'
+                  : 'bg-gradient-to-r from-emerald-500 to-teal-600'
+              }`}
+              style={{ width: `${Math.max(4, Math.min(100, batchStatus.overallPercent || 0))}%` }}
+            />
+          </div>
+        </div>
+      )}
+
+      {subView === 'moderation' ? (
+        <AdminModerationPanel actorEmail={actorEmail} onShowToast={onShowToast} />
+      ) : (
+        <>
 
       {/* Diverse Real-Data Library Charts (Donut Scope/Status + Lollipop Pages) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
@@ -755,7 +982,12 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
           onClose={() => setPreviewDoc(null)}
           isFetchingChunks={isFetchingChunks}
           inspectingChunks={inspectingChunks}
+          isAdmin
+          onReprocessFont={handleReprocessSingleDoc}
+          isReprocessingFont={reprocessingDocId === previewDoc.id}
         />
+      )}
+        </>
       )}
     </div>
   );

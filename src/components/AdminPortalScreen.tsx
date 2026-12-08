@@ -1059,6 +1059,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
       {activeTab === 'library' && (
         <AdminLibraryTab
           isLoading={isLoading}
+          actorEmail={currentUser?.email}
           onBackToExams={() => setActiveTab('exams')}
           onShowToast={onShowToast}
         />

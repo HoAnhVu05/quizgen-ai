@@ -783,7 +783,7 @@
     "admin.exams": {
       "screen": "admin_portal",
       "parentZone": "admin.portal",
-      "label": "Tab Kho Đề thi, Tuân thủ Khảo thí và Duyệt giáo trình",
+      "label": "Tab Kho Đề thi và Tuân thủ Khảo thí Admin",
       "containerSelector": "[data-testid=\"admin-exams-search-input\"]",
       "openTriggerId": "nav-admin-exams-btn",
       "openCheckSelector": "[data-testid=\"admin-exams-search-input\"]"
@@ -791,10 +791,10 @@
     "admin.library": {
       "screen": "admin_portal",
       "parentZone": "admin.exams",
-      "label": "Thư viện Giáo trình học thuật và Dữ liệu Vector RAG",
-      "containerSelector": "[data-testid=\"admin-library-search-input\"]",
+      "label": "Thư viện Giáo trình RAG, Kiểm duyệt chia sẻ và Phục hồi Font Admin",
+      "containerSelector": "[data-testid=\"admin-library-view-list-btn\"]",
       "openTriggerId": "admin-exams-open-library-btn",
-      "openCheckSelector": "[data-testid=\"admin-library-search-input\"]"
+      "openCheckSelector": "[data-testid=\"admin-library-view-list-btn\"]"
     },
     "admin.forum": {
       "screen": "admin_portal",
@@ -7824,22 +7824,22 @@
       "selector": "[data-testid=\"admin-charts-metric-revenue-btn\"]",
       "file": "src/components/admin/AdminExecutiveCharts.tsx"
     },
-    "admin-exams-view-compliance-btn": {
-      "zone": "admin.exams",
-      "label": "Chuyển sang chế độ xem Đề thi và Tuân thủ",
+    "admin-library-view-list-btn": {
+      "zone": "admin.library",
+      "label": "Chuyển sang chế độ xem danh sách Kho giáo trình và dữ liệu RAG",
       "type": "button",
-      "selector": "[data-testid=\"admin-exams-view-compliance-btn\"]",
-      "file": "src/components/admin/AdminExamsTab.tsx"
+      "selector": "[data-testid=\"admin-library-view-list-btn\"]",
+      "file": "src/components/admin/AdminLibraryTab.tsx"
     },
-    "admin-exams-view-moderation-btn": {
-      "zone": "admin.exams",
-      "label": "Chuyển sang chế độ Duyệt giáo trình dùng chung",
+    "admin-library-view-moderation-btn": {
+      "zone": "admin.library",
+      "label": "Chuyển sang chế độ Kiểm duyệt giáo trình chia sẻ dùng chung",
       "type": "button",
-      "selector": "[data-testid=\"admin-exams-view-moderation-btn\"]",
-      "file": "src/components/admin/AdminExamsTab.tsx"
+      "selector": "[data-testid=\"admin-library-view-moderation-btn\"]",
+      "file": "src/components/admin/AdminLibraryTab.tsx"
     },
     "admin-mod-refresh-btn": {
-      "zone": "admin.exams",
+      "zone": "admin.library",
       "label": "Làm mới danh sách kiểm duyệt giáo trình",
       "type": "button",
       "selector": "[data-testid=\"admin-mod-refresh-btn\"]",
@@ -9132,7 +9132,7 @@
       "isDynamic": true
     },
     "admin-mod-doc-approve-btn": {
-      "zone": "admin.exams",
+      "zone": "admin.library",
       "label": "Nút duyệt hoặc hủy duyệt chia sẻ giáo trình lên Thư viện dùng chung",
       "type": "button",
       "selector": "[data-testid^=\"admin-mod-doc-approve-\"]",
@@ -9140,7 +9140,7 @@
       "isDynamic": true
     },
     "admin-mod-doc-del-btn": {
-      "zone": "admin.exams",
+      "zone": "admin.library",
       "label": "Nút xóa giáo trình trong bảng kiểm duyệt tài liệu Admin",
       "type": "button",
       "selector": "[data-testid^=\"admin-mod-doc-del-\"]",
@@ -11927,12 +11927,19 @@
       "selector": "[data-testid=\"qbank-struct-show-all-sections-btn\"]",
       "file": "src/components/questionbank/SectionStructureModal.tsx"
     },
-    "admin-exams-reprocess-fonts-btn": {
-      "zone": "admin.exams",
-      "label": "Nút Admin quét hàng loạt các giáo trình cũ bị lỗi font và chạy OCR phục hồi RAG",
+    "admin-library-reprocess-fonts-btn": {
+      "zone": "admin.library",
+      "label": "Nút Admin quét hàng loạt các giáo trình bị lỗi font, chạy OCR phục hồi và tái tạo RAG",
       "type": "button",
-      "selector": "[data-testid=\"admin-exams-reprocess-fonts-btn\"]",
-      "file": "src/components/admin/AdminExamsTab.tsx"
+      "selector": "[data-testid=\"admin-library-reprocess-fonts-btn\"]",
+      "file": "src/components/admin/AdminLibraryTab.tsx"
+    },
+    "admin-library-batch-close-btn": {
+      "zone": "admin.library",
+      "label": "Nút đóng thanh thông báo tiến trình quét lỗi font toàn kho sau khi hoàn tất",
+      "type": "button",
+      "selector": "[data-testid=\"admin-library-batch-close-btn\"]",
+      "file": "src/components/admin/AdminLibraryTab.tsx"
     },
     "qbank-preview-page-prev-btn": {
       "zone": "qbank.paper_preview",

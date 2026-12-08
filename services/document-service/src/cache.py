@@ -308,5 +308,30 @@ class RedisCacheClient:
             del self._memory_store[key]
         return True
 
+    def set_json_state(self, key: str, payload: Dict[str, Any], ttl: int = 7200) -> bool:
+        try:
+            if self.is_connected and self.client:
+                self.client.set(key, json.dumps(payload, ensure_ascii=False), ex=ttl)
+                return True
+        except Exception as e:
+            logger.warning(f"[CACHE] Redis set_json_state error: {e}")
+        self._mem_set(key, payload, ttl=ttl)
+        return True
+
+    def get_json_state(self, key: str) -> Optional[Dict[str, Any]]:
+        try:
+            if self.is_connected and self.client:
+                raw = self.client.get(key)
+                if raw:
+                    parsed = json.loads(raw)
+                    if isinstance(parsed, dict):
+                        return parsed
+        except Exception as e:
+            logger.warning(f"[CACHE] Redis get_json_state error: {e}")
+        mem_val = self._mem_get(key)
+        if isinstance(mem_val, dict):
+            return dict(mem_val)
+        return None
+
 # Singleton instance
 cache = RedisCacheClient()

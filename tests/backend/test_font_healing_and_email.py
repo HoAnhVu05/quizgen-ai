@@ -104,6 +104,71 @@ class TestFontHealingAndShareEmail(unittest.TestCase):
         self.assertTrue(callable(getattr(doc_main, "process_document_pipeline", None)))
         self.assertTrue(callable(getattr(doc_main, "_reprocess_single_document_sync", None)))
 
+    def test_batch_reprocess_progress_lifecycle(self):
+        import time
+
+        batch_mod = importlib.import_module("src.batch_reprocess")
+
+        class _FakeCache:
+            def __init__(self):
+                self.store = {}
+                self.uploads = {}
+
+            def set_json_state(self, key, payload, ttl=7200):
+                self.store[key] = dict(payload)
+                return True
+
+            def get_json_state(self, key):
+                val = self.store.get(key)
+                return dict(val) if isinstance(val, dict) else None
+
+            def get_upload_progress(self, doc_id):
+                return self.uploads.get(doc_id)
+
+        class _DummyDb:
+            def close(self):
+                return None
+
+        fake_cache = _FakeCache()
+        idle = batch_mod.read_batch_reprocess_status(fake_cache)
+        self.assertEqual(idle["status"], "idle")
+        self.assertEqual(idle["overallPercent"], 0)
+
+        candidates = [
+            {"id": "doc-1", "name": "HH2-1.pdf"},
+            {"id": "doc-2", "name": "TrietHoc.pdf"},
+        ]
+
+        def _fake_reprocess(doc_id, _db):
+            fake_cache.uploads[doc_id] = {"progress": 50, "stage": f"OCR {doc_id}"}
+            time.sleep(0.02)
+            return {"document_id": doc_id, "chunksCount": 12}
+
+        started = batch_mod.start_batch_reprocess_job(
+            candidates=candidates,
+            scanned_total=84,
+            cache_client=fake_cache,
+            session_factory=_DummyDb,
+            reprocess_fn=_fake_reprocess,
+        )
+        self.assertIn(started["status"], ("running", "completed"))
+
+        for _ in range(50):
+            cur = batch_mod.read_batch_reprocess_status(fake_cache)
+            if not cur["running"]:
+                break
+            time.sleep(0.02)
+
+        final_state = batch_mod.read_batch_reprocess_status(fake_cache)
+        self.assertEqual(final_state["status"], "completed")
+        self.assertFalse(final_state["running"])
+        self.assertEqual(final_state["scanned"], 84)
+        self.assertEqual(final_state["total"], 2)
+        self.assertEqual(final_state["processed"], 2)
+        self.assertEqual(final_state["repairedCount"], 2)
+        self.assertEqual(final_state["failedCount"], 0)
+        self.assertEqual(final_state["overallPercent"], 100)
+
 
 if __name__ == "__main__":
     unittest.main()

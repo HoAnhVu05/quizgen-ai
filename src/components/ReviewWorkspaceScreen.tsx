@@ -1195,7 +1195,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
           <div
             className={`${
               isDocSplitExpanded
-                ? 'lg:col-span-6 lg:sticky lg:top-4 lg:max-h-[calc(100vh-115px)] lg:overflow-y-auto'
+                ? 'lg:col-span-5 lg:sticky lg:top-4 lg:max-h-[calc(100vh-115px)] lg:overflow-y-auto'
                 : 'lg:col-span-5'
             } bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-5`}
           >
@@ -2017,7 +2017,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
           <div
             className={`${
               isDocSplitExpanded
-                ? 'lg:col-span-6 lg:sticky lg:top-4 lg:max-h-[calc(100vh-115px)] lg:overflow-y-auto'
+                ? 'lg:col-span-7 lg:sticky lg:top-4 lg:max-h-[calc(100vh-115px)] lg:overflow-y-auto'
                 : 'lg:col-span-4'
             } bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4`}
           >
@@ -2025,7 +2025,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
               <div className="flex items-center gap-2">
                 <BookOpen className="w-4 h-4 text-[#008689]" />
                 <h3 className="text-sm font-bold text-slate-800">
-                  {isDocSplitExpanded ? 'Đọc Giáo trình Song song (50/50)' : 'Đối chiếu Giáo trình Gốc'}
+                  {isDocSplitExpanded ? 'Đọc Giáo trình Song song (40/60)' : 'Đối chiếu Giáo trình Gốc'}
                 </h3>
                 <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
                   Khớp {activeQuestion.confidenceScore}%
@@ -2040,7 +2040,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                     ? 'bg-slate-900 hover:bg-slate-800 text-white'
                     : 'bg-gradient-to-r from-[#008689] to-teal-600 hover:from-[#007073] hover:to-teal-700 text-white'
                 }`}
-                title={isDocSplitExpanded ? 'Thu gọn về bố cục 3 cột mặc định' : 'Mở rộng 50/50 đọc giáo trình gốc ngang hàng ngay bên cạnh câu hỏi'}
+                title={isDocSplitExpanded ? 'Thu gọn về bố cục 3 cột mặc định' : 'Mở rộng 40/60 đọc giáo trình gốc rộng rãi ngay bên cạnh câu hỏi'}
               >
                 {isDocSplitExpanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Columns2 className="w-3.5 h-3.5" />}
                 <span>{isDocSplitExpanded ? 'Thu gọn 3 cột' : 'Mở đọc song song'}</span>
