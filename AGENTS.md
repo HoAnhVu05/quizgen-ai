@@ -4,9 +4,9 @@ Mọi kỹ sư và mọi công cụ AI (Antigravity, Cursor, Codex, Claude Code,
 
 1. **Quanta UI Address Registry (`data-testid` + `quantaUIAddressMap.json`):**
    - Xem chi tiết tại [quanta-ui-address-rules.md](.agents/rules/quanta-ui-address-rules.md).
-   - Mọi `<button>`, `<a>`, `<input>`, `<textarea>`, `<select>`, `[role="button"]` mới hoặc sửa trong `src/components/` (non-admin) PHẢI có `data-testid` duy nhất (kebab-case `<feature>-<zone>-<action>`) và đăng ký ngay vào `src/config/quantaUIAddressMap.json` kèm **`label` tiếng Việt rõ nghĩa chức năng thực tế** (CẤM viết máy móc như `"Thao tác <id>"` hay `"btn"`).
+   - Mọi `<button>`, `<a>`, `<input>`, `<textarea>`, `<select>`, `[role="button"]` mới hoặc sửa trong **toàn bộ `src/components/` (cả màn hình User lẫn Admin Portal)** PHẢI có `data-testid` duy nhất (kebab-case `<feature>-<zone>-<action>`) và đăng ký ngay vào `src/config/quantaUIAddressMap.json` kèm **`label` tiếng Việt rõ nghĩa chức năng thực tế** (CẤM viết máy móc như `"Thao tác <id>"` hay `"btn"`).
    - Mọi thẻ dữ liệu lặp PHẢI giữ nguyên/gắn thuộc tính định danh (`data-group-id`, `data-post-id`, `data-doc-id`, `data-exam-id`, `data-question-id`). KHÔNG tự ý đổi tên hoặc xóa các `data-testid` đang có.
-   - Quy tắc này được **khóa cứng kỹ thuật** qua `npm run check:ui-map`, `npm run build`, và `.githooks/pre-commit`.
+   - Quy tắc này được **khóa cứng kỹ thuật toàn ứng dụng (`--strict-all`)** qua `npm run check:ui-map`, `npm run build`, và `.githooks/pre-commit`.
 
 2. **Workspace Coordination, Git & Jira Hygiene:**
    - Xem chi tiết tại [quizgen-workspace-rules.md](.agents/rules/quizgen-workspace-rules.md).

@@ -263,6 +263,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
           {onBackToExams && (
             <button
               type="button"
+              data-testid="admin-library-back-exams-btn"
               onClick={onBackToExams}
               title="Quay lại quản lý đề thi"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs rounded-xl border border-slate-200/90 transition-colors shadow-2xs cursor-pointer"
@@ -273,6 +274,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
           )}
           <button
             type="button"
+            data-testid="admin-library-refresh-btn"
             onClick={fetchAllDocs}
             disabled={loading}
             title="Làm mới danh sách giáo trình"
@@ -324,6 +326,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
               {search && (
                 <button
                   type="button"
+                  data-testid="admin-library-search-clear-btn"
                   onClick={() => setSearch('')}
                   className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
                 >
@@ -341,6 +344,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                 <button
                   key={sc.id}
                   type="button"
+                  data-testid={`admin-library-scope-${sc.id}-btn`}
                   onClick={() => setScopeFilter(sc.id as any)}
                   className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer whitespace-nowrap ${
                     scopeFilter === sc.id
@@ -394,6 +398,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
             {(majorFilter !== 'all' || facultyFilter !== 'all' || universityFilter !== 'all') && (
               <button
                 type="button"
+                data-testid="admin-library-clear-filters-btn"
                 onClick={() => {
                   setMajorFilter('all');
                   setFacultyFilter('all');
@@ -500,6 +505,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                       <div className="inline-flex items-center justify-end gap-0.5">
                         <button
                           type="button"
+                          data-testid={`admin-library-preview-${doc.id}-btn`}
                           onClick={() => handleOpenPreview(doc)}
                           title="Đọc văn bản & kiểm tra Chunks RAG"
                           className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-[#008689] hover:bg-teal-50 transition-colors cursor-pointer"
@@ -509,6 +515,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
 
                         <button
                           type="button"
+                          data-testid={`admin-library-analyze-${doc.id}-btn`}
                           onClick={() => handleAnalyzeMetadata(doc)}
                           disabled={analyzingId === doc.id}
                           title="AI đọc giáo trình để đánh dấu Ngành, Khoa, Trường, Tác giả"
@@ -519,6 +526,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
 
                         <button
                           type="button"
+                          data-testid={`admin-library-edit-${doc.id}-btn`}
                           onClick={() => handleOpenEdit(doc)}
                           title="Chỉnh sửa tên giáo trình, tác giả, ngành, khoa, trường"
                           className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
@@ -527,6 +535,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                         </button>
 
                         <a
+                          data-testid={`admin-library-download-${doc.id}-link`}
                           href={resolveApiUrl(`/api/v1/documents/${doc.id}/download`)}
                           download
                           title="Tải tệp gốc về máy"
@@ -537,6 +546,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
 
                         <button
                           type="button"
+                          data-testid={`admin-library-delete-${doc.id}-btn`}
                           onClick={() => setConfirmDeleteDoc(doc)}
                           disabled={deletingId === doc.id}
                           title="Xóa vĩnh viễn khỏi CSDL & RAG ChromaDB"
@@ -564,6 +574,8 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                 <h4 className="text-sm font-bold text-slate-900">Chỉnh Sửa Thông Tin Giáo Trình</h4>
               </div>
               <button
+                type="button"
+                data-testid="admin-library-edit-close-btn"
                 onClick={() => setEditingDoc(null)}
                 className="p-1 rounded-lg text-slate-400 hover:text-slate-600 transition-colors"
               >
@@ -576,6 +588,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                 <label className="text-xs font-bold text-slate-700 block mb-1">Tên Giáo Trình</label>
                 <input
                   type="text"
+                  data-testid="admin-library-edit-name-input"
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
                   required
@@ -587,6 +600,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                 <label className="text-xs font-bold text-slate-700 block mb-1">Tác Giả / Giảng Viên</label>
                 <input
                   type="text"
+                  data-testid="admin-library-edit-author-input"
                   value={editAuthor}
                   onChange={(e) => setEditAuthor(e.target.value)}
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs font-medium text-slate-800 outline-none focus:border-[#008689] focus:bg-white"
@@ -598,6 +612,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                   <label className="text-xs font-bold text-slate-700 block mb-1">Ngành học</label>
                   <input
                     type="text"
+                    data-testid="admin-library-edit-major-input"
                     value={editMajor}
                     onChange={(e) => setEditMajor(e.target.value)}
                     placeholder="VD: Công nghệ thông tin"
@@ -608,6 +623,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                   <label className="text-xs font-bold text-slate-700 block mb-1">Khoa / Bộ môn</label>
                   <input
                     type="text"
+                    data-testid="admin-library-edit-faculty-input"
                     value={editFaculty}
                     onChange={(e) => setEditFaculty(e.target.value)}
                     placeholder="VD: Khoa Công nghệ Thông tin"
@@ -621,6 +637,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                   <label className="text-xs font-bold text-slate-700 block mb-1">Trường / Học viện / NXB</label>
                   <input
                     type="text"
+                    data-testid="admin-library-edit-university-input"
                     value={editUniversity}
                     onChange={(e) => setEditUniversity(e.target.value)}
                     placeholder="VD: ĐH Giao thông Vận tải TP.HCM"
@@ -631,6 +648,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                   <label className="text-xs font-bold text-slate-700 block mb-1">Môn học / Chuyên đề</label>
                   <input
                     type="text"
+                    data-testid="admin-library-edit-subject-input"
                     value={editSubject}
                     onChange={(e) => setEditSubject(e.target.value)}
                     placeholder="VD: Hệ điều hành"
@@ -643,6 +661,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                 <label className="flex items-center gap-2.5 cursor-pointer">
                   <input
                     type="checkbox"
+                    data-testid="admin-library-edit-shared-checkbox"
                     checked={editIsShared}
                     onChange={(e) => setEditIsShared(e.target.checked)}
                     className="w-4 h-4 rounded text-[#008689] focus:ring-[#008689] border-slate-300"
@@ -657,6 +676,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
               <div className="pt-4 flex items-center justify-end gap-3 border-t border-slate-100">
                 <button
                   type="button"
+                  data-testid="admin-library-edit-cancel-btn"
                   onClick={() => setEditingDoc(null)}
                   className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100"
                 >
@@ -664,6 +684,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                 </button>
                 <button
                   type="submit"
+                  data-testid="admin-library-edit-submit-btn"
                   disabled={isSavingEdit}
                   className="px-5 py-2 rounded-xl text-xs font-bold bg-[#008689] hover:bg-[#007376] text-white shadow-xs transition-all cursor-pointer disabled:opacity-50"
                 >
@@ -686,6 +707,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
               </div>
               <button
                 type="button"
+                data-testid="admin-library-delete-close-btn"
                 onClick={() => setConfirmDeleteDoc(null)}
                 disabled={deletingId === confirmDeleteDoc.id}
                 className="p-1 text-slate-400 hover:text-slate-600 rounded-lg"
@@ -705,6 +727,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
             <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
               <button
                 type="button"
+                data-testid="admin-library-delete-cancel-btn"
                 onClick={() => setConfirmDeleteDoc(null)}
                 disabled={deletingId === confirmDeleteDoc.id}
                 className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200"
@@ -713,6 +736,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
               </button>
               <button
                 type="button"
+                data-testid="admin-library-delete-submit-btn"
                 onClick={() => handleDelete(confirmDeleteDoc)}
                 disabled={deletingId === confirmDeleteDoc.id}
                 className="px-4 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-xs disabled:opacity-50"

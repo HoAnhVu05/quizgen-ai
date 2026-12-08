@@ -104,40 +104,72 @@ function collectExistingTestIds(tsxFiles) {
   return { seenInCode, totalButtons, buttonsWithIdOrTestId };
 }
 
-function collectNonAdminCoverage(tsxFiles) {
+function collectCoverage(tsxFiles, { includeAdmin }) {
   let nonAdminBtns = 0;
   let nonAdminTaggedBtns = 0;
   let nonAdminFields = 0;
   let nonAdminTaggedFields = 0;
+  let adminBtns = 0;
+  let adminTaggedBtns = 0;
+  let adminFields = 0;
+  let adminTaggedFields = 0;
   const untaggedItems = [];
+  const untaggedAdminItems = [];
 
   for (const filePath of tsxFiles) {
     const rel = path.relative(ROOT, filePath).replace(/\\/g, '/');
-    if (rel.startsWith('src/components/admin/') || rel === 'src/components/AdminPortalScreen.tsx') {
+    const isAdminFile =
+      rel.startsWith('src/components/admin/') || rel === 'src/components/AdminPortalScreen.tsx';
+    if (isAdminFile && !includeAdmin) {
       continue;
     }
     const lines = fs.readFileSync(filePath, 'utf8').split(/\r?\n/);
     for (let i = 0; i < lines.length; i++) {
       const l = lines[i];
       if (/<button\b/.test(l)) {
-        nonAdminBtns++;
         let chunk = lines.slice(i, Math.min(i + 15, lines.length)).join(' ');
         const end = chunk.indexOf('>');
         if (end !== -1) chunk = chunk.slice(0, end + 1);
-        if (/data-testid=/.test(chunk)) nonAdminTaggedBtns++;
-        else untaggedItems.push(`${rel}:${i + 1} (<button>)`);
+        const hasTag = /data-testid=/.test(chunk);
+        if (isAdminFile) {
+          adminBtns++;
+          if (hasTag) adminTaggedBtns++;
+          else untaggedAdminItems.push(`${rel}:${i + 1} (<button>)`);
+        } else {
+          nonAdminBtns++;
+          if (hasTag) nonAdminTaggedBtns++;
+          else untaggedItems.push(`${rel}:${i + 1} (<button>)`);
+        }
       }
       if (/<(input|textarea|select)\b/.test(l)) {
-        nonAdminFields++;
         let chunk = lines.slice(i, Math.min(i + 15, lines.length)).join(' ');
         const end = chunk.indexOf('>');
         if (end !== -1) chunk = chunk.slice(0, end + 1);
-        if (/(?:data-testid|id)=/.test(chunk)) nonAdminTaggedFields++;
-        else untaggedItems.push(`${rel}:${i + 1} (<form-control>)`);
+        const hasTag = /(?:data-testid|id)=/.test(chunk);
+        if (isAdminFile) {
+          adminFields++;
+          if (hasTag) adminTaggedFields++;
+          else untaggedAdminItems.push(`${rel}:${i + 1} (<form-control>)`);
+        } else {
+          nonAdminFields++;
+          if (hasTag) nonAdminTaggedFields++;
+          else untaggedItems.push(`${rel}:${i + 1} (<form-control>)`);
+        }
       }
     }
   }
-  return { nonAdminBtns, nonAdminTaggedBtns, nonAdminFields, nonAdminTaggedFields, untaggedItems };
+  return {
+    nonAdminBtns,
+    nonAdminTaggedBtns,
+    nonAdminFields,
+    nonAdminTaggedFields,
+    adminBtns,
+    adminTaggedBtns,
+    adminFields,
+    adminTaggedFields,
+    untaggedItems,
+    untaggedAdminItems,
+  };
 }
 
 function main() {
@@ -182,7 +214,7 @@ function main() {
 
   // 2. Validate zones parent pointers, openTriggerId, and screen IDs
   const ALLOWED_SCREENS = new Set([
-    '*', 'login', 'register', 'dashboard', 'upload', 'generate', 'review', 'bank', 'qgroup', 'forum', 'support',
+    '*', 'login', 'register', 'dashboard', 'upload', 'generate', 'review', 'bank', 'qgroup', 'forum', 'support', 'admin_portal',
   ]);
   for (const [zoneId, zoneDef] of Object.entries(zones)) {
     if (zoneDef.screen && !ALLOWED_SCREENS.has(zoneDef.screen)) {
@@ -226,7 +258,8 @@ function main() {
     }
   }
 
-  const isStrictNonAdmin = args.includes('--strict-non-admin');
+  const isStrictAll = args.includes('--strict-all');
+  const isStrictNonAdmin = isStrictAll || args.includes('--strict-non-admin');
   const checkStagedLabels = args.includes('--check-staged-labels');
 
   // 3b. Thống kê label máy móc hiện có & chặn tuyệt đối nếu commit mới thêm/sửa label yếu
@@ -257,7 +290,7 @@ function main() {
       const isAdminOnlyLoc = locs.every(
         (l) => l.file.startsWith('src/components/admin/') || l.file === 'src/components/AdminPortalScreen.tsx'
       );
-      if (isStrictNonAdmin && !isAdminOnlyLoc) {
+      if (isStrictAll || (isStrictNonAdmin && !isAdminOnlyLoc)) {
         console.error(`[ERROR] data-testid="${tid}" trong code (${locs[0].file}:${locs[0].line}) CHƯA đăng ký vào src/config/quantaUIAddressMap.json.`);
         errors++;
       } else {
@@ -266,19 +299,26 @@ function main() {
     }
   }
 
-  const nonAdmin = collectNonAdminCoverage(tsxFiles);
+  const coverage = collectCoverage(tsxFiles, { includeAdmin: true });
   console.log(`=== QUANTA UI ADDRESS MAP REPORT ===`);
   console.log(`Zones đã khai báo        : ${Object.keys(zones).length}`);
   console.log(`Phần tử đã đăng ký Map   : ${Object.keys(elements).length}`);
   console.log(`Nút <button> toàn app    : ${buttonsWithIdOrTestId} / ${totalButtons}`);
-  console.log(`Nút User/Lecturer (!admin): ${nonAdmin.nonAdminTaggedBtns} / ${nonAdmin.nonAdminBtns}`);
-  console.log(`Ô nhập User/Lecturer     : ${nonAdmin.nonAdminTaggedFields} / ${nonAdmin.nonAdminFields}`);
+  console.log(`Nút User/Lecturer (!admin): ${coverage.nonAdminTaggedBtns} / ${coverage.nonAdminBtns}`);
+  console.log(`Ô nhập User/Lecturer     : ${coverage.nonAdminTaggedFields} / ${coverage.nonAdminFields}`);
+  console.log(`Nút Admin Portal (admin) : ${coverage.adminTaggedBtns} / ${coverage.adminBtns}`);
+  console.log(`Ô nhập Admin Portal      : ${coverage.adminTaggedFields} / ${coverage.adminFields}`);
   console.log(`Label máy móc cũ (warn)  : ${legacyWeakLabels}`);
 
-  if (isStrictNonAdmin && nonAdmin.untaggedItems.length > 0) {
-    console.error(`\n[ERROR] Còn ${nonAdmin.untaggedItems.length} phần tử ngoài Admin chưa có data-testid:`);
-    nonAdmin.untaggedItems.forEach((u) => console.error(`  - ${u}`));
-    errors += nonAdmin.untaggedItems.length;
+  if (isStrictNonAdmin && coverage.untaggedItems.length > 0) {
+    console.error(`\n[ERROR] Còn ${coverage.untaggedItems.length} phần tử ngoài Admin chưa có data-testid:`);
+    coverage.untaggedItems.forEach((u) => console.error(`  - ${u}`));
+    errors += coverage.untaggedItems.length;
+  }
+  if (isStrictAll && coverage.untaggedAdminItems.length > 0) {
+    console.error(`\n[ERROR] Còn ${coverage.untaggedAdminItems.length} phần tử Admin chưa có data-testid:`);
+    coverage.untaggedAdminItems.forEach((u) => console.error(`  - ${u}`));
+    errors += coverage.untaggedAdminItems.length;
   }
 
   // 5. Tự động kiểm tra đồng bộ Hợp đồng Quanta <-> Frontend (4-Step & Workflows)

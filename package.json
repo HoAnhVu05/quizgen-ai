@@ -5,9 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "check:ui-map": "node scripts/check_ui_address_map.cjs --strict-non-admin",
+    "check:ui-map": "node scripts/check_ui_address_map.cjs --strict-all",
     "prepare": "node scripts/install-git-hooks.cjs",
-    "build": "node scripts/check_ui_address_map.cjs --strict-non-admin && tsc && vite build",
+    "build": "node scripts/check_ui_address_map.cjs --strict-all && tsc && vite build",
     "preview": "vite preview",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"

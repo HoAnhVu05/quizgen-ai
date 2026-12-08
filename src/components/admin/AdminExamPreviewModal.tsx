@@ -131,6 +131,8 @@ export const AdminExamPreviewModal: React.FC<AdminExamPreviewModalProps> = ({
             </div>
           </div>
           <button
+            type="button"
+            data-testid="admin-exam-preview-header-close-btn"
             onClick={onClose}
             className="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
           >
@@ -145,6 +147,7 @@ export const AdminExamPreviewModal: React.FC<AdminExamPreviewModalProps> = ({
               <span>{downloadError}</span>
               <button
                 type="button"
+                data-testid="admin-exam-preview-dismiss-error-btn"
                 onClick={() => setDownloadError(null)}
                 className="text-rose-500 hover:text-rose-700 font-bold"
               >
@@ -231,6 +234,8 @@ export const AdminExamPreviewModal: React.FC<AdminExamPreviewModalProps> = ({
                   {variants.map((v) => (
                     <button
                       key={v.id || v.exam_code}
+                      type="button"
+                      data-testid={`admin-exam-preview-variant-${v.exam_code}-btn`}
                       onClick={() => setSelectedVariantCode(v.exam_code)}
                       className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all border ${
                         selectedVariantCode === v.exam_code

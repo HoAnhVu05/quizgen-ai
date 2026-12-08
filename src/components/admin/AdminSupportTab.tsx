@@ -359,6 +359,7 @@ export const AdminSupportTab: React.FC<AdminSupportTabProps> = ({
 
         <button
           type="button"
+          data-testid="admin-support-refresh-btn"
           onClick={() => fetchAdminSupportData(false)}
           disabled={isLoadingSupport}
           title="Làm mới danh sách phiếu hỗ trợ"
@@ -459,6 +460,7 @@ export const AdminSupportTab: React.FC<AdminSupportTabProps> = ({
                   <button
                     key={pill.id}
                     type="button"
+                    data-testid={`admin-support-filter-${pill.id.toLowerCase()}-btn`}
                     onClick={() => setAdminSupportStatusFilter(pill.id)}
                     className={`flex-1 inline-flex items-center justify-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer whitespace-nowrap ${
                       active
@@ -787,6 +789,7 @@ export const AdminSupportTab: React.FC<AdminSupportTabProps> = ({
                     <button
                       key={idx}
                       type="button"
+                      data-testid={`admin-support-canned-reply-${idx}-btn`}
                       onClick={() => setAdminReplyText(cr)}
                       className="px-2.5 py-1 rounded-full bg-slate-100/90 hover:bg-teal-50 hover:text-[#008689] text-slate-500 text-[10px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0"
                     >

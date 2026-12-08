@@ -138,6 +138,8 @@ export const AdminImportUsersModal: React.FC<AdminImportUsersModalProps> = ({
             </div>
           </div>
           <button
+            type="button"
+            data-testid="admin-import-users-close-btn"
             onClick={onClose}
             className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-white/80 transition-colors"
           >
@@ -163,6 +165,7 @@ export const AdminImportUsersModal: React.FC<AdminImportUsersModalProps> = ({
               <div className="pt-2 flex justify-end gap-2">
                 <button
                   type="button"
+                  data-testid="admin-import-users-reset-btn"
                   onClick={handleReset}
                   className="px-3.5 py-1.5 rounded-xl bg-white text-emerald-800 border border-emerald-300 font-semibold hover:bg-emerald-100 transition-colors"
                 >
@@ -170,6 +173,7 @@ export const AdminImportUsersModal: React.FC<AdminImportUsersModalProps> = ({
                 </button>
                 <button
                   type="button"
+                  data-testid="admin-import-users-done-close-btn"
                   onClick={onClose}
                   className="px-4 py-1.5 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 transition-colors"
                 >
@@ -196,6 +200,7 @@ export const AdminImportUsersModal: React.FC<AdminImportUsersModalProps> = ({
                   </div>
                   <button
                     type="button"
+                    data-testid="admin-import-users-template-btn"
                     onClick={downloadUserImportTemplate}
                     className="w-full py-2 px-3 rounded-xl bg-white hover:bg-slate-100 text-[#008689] border border-teal-200 font-bold flex items-center justify-center gap-2 transition-all shadow-2xs"
                   >
@@ -220,6 +225,7 @@ export const AdminImportUsersModal: React.FC<AdminImportUsersModalProps> = ({
                     <span>{file ? 'Thay đổi file khác' : 'Chọn File Excel Tải Lên'}</span>
                     <input
                       ref={fileInputRef}
+                      data-testid="admin-import-users-file-input"
                       type="file"
                       accept=".xlsx, .xls, .csv"
                       onChange={handleFileChange}
@@ -254,6 +260,7 @@ export const AdminImportUsersModal: React.FC<AdminImportUsersModalProps> = ({
                     </label>
                     <input
                       type="text"
+                      data-testid="admin-import-users-default-password-input"
                       value={defaultPassword}
                       onChange={(e) => setDefaultPassword(e.target.value)}
                       className="w-full bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-800 font-mono outline-none focus:border-[#008689]"
@@ -266,6 +273,7 @@ export const AdminImportUsersModal: React.FC<AdminImportUsersModalProps> = ({
                       <span>Gói cước mặc định (nếu trong file để trống):</span>
                     </label>
                     <select
+                      data-testid="admin-import-users-default-plan-select"
                       value={defaultPlanTier}
                       onChange={(e) => setDefaultPlanTier(e.target.value)}
                       className="w-full bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-800 font-semibold outline-none focus:border-[#008689]"
@@ -368,6 +376,7 @@ export const AdminImportUsersModal: React.FC<AdminImportUsersModalProps> = ({
             <div className="flex items-center gap-2">
               <button
                 type="button"
+                data-testid="admin-import-users-cancel-btn"
                 onClick={onClose}
                 disabled={isSubmitting}
                 className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200 transition-colors"
@@ -376,6 +385,7 @@ export const AdminImportUsersModal: React.FC<AdminImportUsersModalProps> = ({
               </button>
               <button
                 type="button"
+                data-testid="admin-import-users-submit-btn"
                 onClick={handleSubmit}
                 disabled={isSubmitting || validRows.length === 0}
                 className="px-5 py-2 rounded-xl text-xs font-bold bg-[#008689] hover:bg-[#007376] text-white shadow-md shadow-teal-700/20 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"

@@ -59,6 +59,8 @@ export const AdminRejectOrderModal: React.FC<AdminRejectOrderModalProps> = ({
             </div>
           </div>
           <button
+            type="button"
+            data-testid="admin-reject-order-close-btn"
             onClick={onClose}
             disabled={isSubmitting}
             className="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-white/80 transition-colors"
@@ -91,10 +93,11 @@ export const AdminRejectOrderModal: React.FC<AdminRejectOrderModalProps> = ({
               Chọn lý do hủy nhanh:
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {DEFAULT_REASONS.map((r) => (
+              {DEFAULT_REASONS.map((r, idx) => (
                 <button
                   type="button"
                   key={r}
+                  data-testid={`admin-reject-order-quick-reason-${idx}-btn`}
                   onClick={() => setReason(r)}
                   className={`p-2.5 rounded-xl text-left text-xs transition-all border ${
                     reason === r
@@ -114,6 +117,7 @@ export const AdminRejectOrderModal: React.FC<AdminRejectOrderModalProps> = ({
               Lý do chi tiết (sẽ lưu vào lịch sử đơn và thông báo cho người dùng):
             </label>
             <textarea
+              data-testid="admin-reject-order-reason-input"
               rows={3}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
@@ -134,6 +138,7 @@ export const AdminRejectOrderModal: React.FC<AdminRejectOrderModalProps> = ({
           <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
             <button
               type="button"
+              data-testid="admin-reject-order-cancel-btn"
               onClick={onClose}
               disabled={isSubmitting}
               className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors"
@@ -142,6 +147,7 @@ export const AdminRejectOrderModal: React.FC<AdminRejectOrderModalProps> = ({
             </button>
             <button
               type="submit"
+              data-testid="admin-reject-order-submit-btn"
               disabled={isSubmitting || !reason.trim()}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-all shadow-xs disabled:opacity-50"
             >

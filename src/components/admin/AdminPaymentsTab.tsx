@@ -198,6 +198,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
             <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto">
               <button
                 type="button"
+                data-testid="admin-payments-refresh-btn"
                 onClick={loadAllRealData}
                 disabled={isLoading}
                 title="Làm mới số liệu"
@@ -207,6 +208,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
               </button>
               <button
                 type="button"
+                data-testid="admin-payments-create-plan-btn"
                 onClick={() => setIsCreatePlanOpen(true)}
                 title="Thêm gói cước mới"
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#008689] hover:bg-[#007073] text-white font-bold text-xs rounded-xl transition-all shadow-xs cursor-pointer"
@@ -331,6 +333,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
               </div>
               <button
                 type="button"
+                data-testid="admin-payments-table-add-plan-btn"
                 onClick={() => setIsCreatePlanOpen(true)}
                 title="Thêm gói cước mới"
                 className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[#008689] hover:bg-teal-50 transition-colors cursor-pointer"
@@ -404,6 +407,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                         <div className="inline-flex items-center justify-end gap-0.5">
                           <button
                             type="button"
+                            data-testid={`admin-payments-plan-edit-${p.code}-btn`}
                             onClick={() => setEditingPlan(p)}
                             title="Chỉnh sửa gói & đơn giá"
                             className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-[#008689] hover:bg-teal-50 transition-colors cursor-pointer"
@@ -413,6 +417,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                           {(p.code || '').toUpperCase() !== 'FREE' && (
                             <button
                               type="button"
+                              data-testid={`admin-payments-plan-delete-${p.code}-btn`}
                               onClick={() => setDeletingPlan(p)}
                               title="Xóa gói cước"
                               className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
@@ -445,6 +450,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                   <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
+                    data-testid="admin-payments-search-input"
                     placeholder="Tìm mã đơn, email, mã GD..."
                     value={paymentSearch}
                     onChange={(e) => {
@@ -456,6 +462,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                   {paymentSearch && (
                     <button
                       type="button"
+                      data-testid="admin-payments-search-clear-btn"
                       onClick={() => {
                         setPaymentSearch('');
                         setOrdersPage(1);
@@ -479,6 +486,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                     <button
                       key={st.id}
                       type="button"
+                      data-testid={`admin-payments-status-${st.id.toLowerCase()}-btn`}
                       onClick={() => {
                         setPaymentStatusFilter(st.id as any);
                         setOrdersPage(1);
@@ -682,6 +690,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                         <button
                           key={item}
                           type="button"
+                          data-testid={`admin-orders-page-${item}-btn`}
                           onClick={() => setOrdersPage(item)}
                           className={`min-w-[28px] h-7 px-2 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
                             safeOrdersPage === item
@@ -745,6 +754,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                   </div>
                   <button
                     type="button"
+                    data-testid="admin-plan-create-close-btn"
                     onClick={() => setIsCreatePlanOpen(false)}
                     disabled={isCreatingPlan}
                     className="p-1.5 rounded-lg hover:bg-white/10 text-slate-300 hover:text-white transition-colors cursor-pointer"
@@ -760,6 +770,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                       <label className="block font-bold text-slate-700 mb-1">Mã gói (Code) (*)</label>
                       <input
                         type="text"
+                        data-testid="admin-plan-create-code-input"
                         value={newPlanDraft.code}
                         onChange={(e) => setNewPlanDraft({ ...newPlanDraft, code: e.target.value.toUpperCase() })}
                         placeholder="VD: PRO_SEMESTER"
@@ -771,6 +782,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                       <label className="block font-bold text-slate-700 mb-1">Tên hiển thị (*)</label>
                       <input
                         type="text"
+                        data-testid="admin-plan-create-name-input"
                         value={newPlanDraft.name}
                         onChange={(e) => setNewPlanDraft({ ...newPlanDraft, name: e.target.value })}
                         placeholder="VD: Gói PRO Học Kỳ"
@@ -785,6 +797,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                       <label className="block font-bold text-slate-700 mb-1">Đơn giá (VNĐ)</label>
                       <input
                         type="number"
+                        data-testid="admin-plan-create-price-input"
                         min="0"
                         step="1000"
                         value={newPlanDraft.price_vnd}
@@ -796,6 +809,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                       <label className="block font-bold text-slate-700 mb-1">Chu kỳ (ngày, 0 = vĩnh viễn)</label>
                       <input
                         type="number"
+                        data-testid="admin-plan-create-duration-input"
                         min="0"
                         value={newPlanDraft.duration_days}
                         onChange={(e) => setNewPlanDraft({ ...newPlanDraft, duration_days: parseInt(e.target.value) || 0 })}
@@ -809,6 +823,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                       <label className="block font-bold text-slate-700 mb-1">Max giáo trình</label>
                       <input
                         type="number"
+                        data-testid="admin-plan-create-max-docs-input"
                         min="1"
                         value={newPlanDraft.max_documents}
                         onChange={(e) => setNewPlanDraft({ ...newPlanDraft, max_documents: parseInt(e.target.value) || 1 })}
@@ -819,6 +834,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                       <label className="block font-bold text-slate-700 mb-1">Câu hỏi/tháng</label>
                       <input
                         type="number"
+                        data-testid="admin-plan-create-max-questions-input"
                         min="1"
                         value={newPlanDraft.max_questions_month}
                         onChange={(e) => setNewPlanDraft({ ...newPlanDraft, max_questions_month: parseInt(e.target.value) || 1 })}
@@ -829,6 +845,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                       <label className="block font-bold text-slate-700 mb-1">Đề thi/tháng</label>
                       <input
                         type="number"
+                        data-testid="admin-plan-create-max-exams-input"
                         min="1"
                         value={newPlanDraft.max_exams_month}
                         onChange={(e) => setNewPlanDraft({ ...newPlanDraft, max_exams_month: parseInt(e.target.value) || 1 })}
@@ -860,6 +877,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                         <button
                           key={val}
                           type="button"
+                          data-testid={`admin-plan-create-token-preset-${val}-btn`}
                           onClick={() => setNewPlanDraft({ ...newPlanDraft, token_limit: val })}
                           className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer ${
                             newPlanDraft.token_limit === val
@@ -876,6 +894,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                   <div>
                     <label className="block font-bold text-slate-700 mb-1">Quyền lợi nổi bật (mỗi dòng 1 mục)</label>
                     <textarea
+                      data-testid="admin-plan-create-features-textarea"
                       rows={3}
                       value={newPlanDraft.featuresText}
                       onChange={(e) => setNewPlanDraft({ ...newPlanDraft, featuresText: e.target.value })}
@@ -887,6 +906,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                     <label className="inline-flex items-center gap-2 cursor-pointer font-semibold text-slate-700">
                       <input
                         type="checkbox"
+                        data-testid="admin-plan-create-popular-checkbox"
                         checked={newPlanDraft.is_popular}
                         onChange={(e) => setNewPlanDraft({ ...newPlanDraft, is_popular: e.target.checked })}
                         className="rounded border-slate-300 text-[#008689] focus:ring-[#008689]"
@@ -896,6 +916,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                     <label className="inline-flex items-center gap-2 cursor-pointer font-semibold text-slate-700">
                       <input
                         type="checkbox"
+                        data-testid="admin-plan-create-active-checkbox"
                         checked={newPlanDraft.is_active}
                         onChange={(e) => setNewPlanDraft({ ...newPlanDraft, is_active: e.target.checked })}
                         className="rounded border-slate-300 text-[#008689] focus:ring-[#008689]"
@@ -908,6 +929,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                   <div className="shrink-0 px-5 sm:px-6 py-3.5 bg-slate-50/80 border-t border-slate-100 flex items-center justify-end gap-2">
                     <button
                       type="button"
+                      data-testid="admin-plan-create-cancel-btn"
                       onClick={() => setIsCreatePlanOpen(false)}
                       disabled={isCreatingPlan}
                       className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 bg-white border border-slate-200 hover:bg-slate-100 cursor-pointer"
@@ -916,6 +938,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                     </button>
                     <button
                       type="submit"
+                      data-testid="admin-plan-create-submit-btn"
                       disabled={isCreatingPlan}
                       className="px-5 py-2 rounded-xl text-xs font-bold bg-[#008689] hover:bg-[#007073] text-white shadow-xs transition-all disabled:opacity-50 cursor-pointer"
                     >
@@ -938,6 +961,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                   </div>
                   <button
                     type="button"
+                    data-testid="admin-plan-delete-close-btn"
                     onClick={() => setDeletingPlan(null)}
                     disabled={isDeletingPlan}
                     className="p-1 rounded-lg text-slate-400 hover:text-slate-600 cursor-pointer"
@@ -958,6 +982,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                 <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
                   <button
                     type="button"
+                    data-testid="admin-plan-delete-cancel-btn"
                     onClick={() => setDeletingPlan(null)}
                     disabled={isDeletingPlan}
                     className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200 cursor-pointer"
@@ -966,6 +991,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                   </button>
                   <button
                     type="button"
+                    data-testid="admin-plan-delete-submit-btn"
                     onClick={handleConfirmDeletePlan}
                     disabled={isDeletingPlan}
                     className="px-5 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-xs transition-all disabled:opacity-50 cursor-pointer"

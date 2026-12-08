@@ -252,6 +252,7 @@ export const AdminSystemTokenSection: React.FC<AdminSystemTokenSectionProps> = (
                     {onInspectUser && (
                       <button
                         type="button"
+                        data-testid={`admin-tokens-inspect-user-${u.userId}-btn`}
                         onClick={() => onInspectUser(u.userId)}
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-[#008689] text-[11px] font-bold transition-colors"
                       >

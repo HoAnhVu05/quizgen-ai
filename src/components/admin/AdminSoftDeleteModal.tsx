@@ -51,6 +51,7 @@ export const AdminSoftDeleteModal: React.FC<AdminSoftDeleteModalProps> = ({
           </div>
           <button
             type="button"
+            data-testid="admin-soft-delete-close-btn"
             onClick={onClose}
             disabled={isSubmitting}
             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-white/80 transition-colors cursor-pointer"
@@ -81,6 +82,7 @@ export const AdminSoftDeleteModal: React.FC<AdminSoftDeleteModalProps> = ({
             </label>
             <input
               type="text"
+              data-testid="admin-soft-delete-reason-input"
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               placeholder="Ví dụ: Giảng viên chuyển công tác / Tạm ngưng sử dụng..."
@@ -92,6 +94,7 @@ export const AdminSoftDeleteModal: React.FC<AdminSoftDeleteModalProps> = ({
         <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5">
           <button
             type="button"
+            data-testid="admin-soft-delete-cancel-btn"
             onClick={onClose}
             disabled={isSubmitting}
             className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-bold text-xs transition-colors cursor-pointer"
@@ -100,6 +103,7 @@ export const AdminSoftDeleteModal: React.FC<AdminSoftDeleteModalProps> = ({
           </button>
           <button
             type="submit"
+            data-testid="admin-soft-delete-submit-btn"
             disabled={isSubmitting}
             className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs transition-colors shadow-xs disabled:opacity-50 cursor-pointer"
           >

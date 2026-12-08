@@ -107,6 +107,7 @@ export const AdminRbacTab: React.FC<AdminRbacTabProps> = ({
             {onBackToUsers && (
               <button
                 type="button"
+                data-testid="admin-rbac-back-users-btn"
                 onClick={onBackToUsers}
                 className="flex items-center gap-2 px-3.5 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs rounded-xl border border-slate-200 transition-all cursor-pointer self-start sm:self-auto"
               >

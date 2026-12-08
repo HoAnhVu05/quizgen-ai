@@ -52,6 +52,7 @@ export const QuickHealthModal: React.FC<QuickHealthModalProps> = ({
           <div className="flex items-center gap-2">
             <button
               type="button"
+              data-testid="admin-quick-health-refresh-btn"
               onClick={onRefresh}
               disabled={isChecking}
               className="p-1.5 rounded-lg text-slate-500 hover:text-[#008689] hover:bg-teal-50 transition-colors disabled:opacity-50 cursor-pointer"
@@ -61,6 +62,7 @@ export const QuickHealthModal: React.FC<QuickHealthModalProps> = ({
             </button>
             <button
               type="button"
+              data-testid="admin-quick-health-close-btn"
               onClick={onClose}
               className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
             >
@@ -124,6 +126,7 @@ export const QuickHealthModal: React.FC<QuickHealthModalProps> = ({
           <span>Kiến trúc microservices độc lập với API Gateway làm trung tâm</span>
           <button
             type="button"
+            data-testid="admin-quick-health-footer-close-btn"
             onClick={onClose}
             className="px-3.5 py-1.5 rounded-xl bg-slate-900 text-white font-bold text-xs hover:bg-slate-800 transition-colors cursor-pointer"
           >

@@ -176,6 +176,7 @@ const renderMarkdownContent = (text: string): React.ReactNode => {
             <span className="text-zinc-500">{lang || 'terminal'}</span>
             <button
               type="button"
+              data-testid={`admin-secret-code-copy-${bIdx}-btn`}
               onClick={() => navigator.clipboard.writeText(code)}
               className="text-zinc-500 hover:text-white transition-colors cursor-pointer"
             >
@@ -743,6 +744,7 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
+            data-testid="admin-secret-exit-btn"
             onClick={onExit}
             className="p-1.5 -ml-1 text-zinc-400 hover:text-white rounded-full hover:bg-zinc-900 transition-colors cursor-pointer"
             title="Đóng phiên"
@@ -780,6 +782,7 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
         <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
+            data-testid="admin-secret-sync-btn"
             onClick={() => void fetchLiveMirror()}
             className="p-1.5 text-zinc-500 hover:text-zinc-200 rounded-full hover:bg-zinc-900 transition-colors cursor-pointer"
             title="Đồng bộ lại"
@@ -788,6 +791,7 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
           </button>
           <button
             type="button"
+            data-testid="admin-secret-clear-chat-btn"
             onClick={handleClearChat}
             className="p-1.5 text-zinc-500 hover:text-rose-400 rounded-full hover:bg-zinc-900 transition-colors cursor-pointer"
             title="Xóa lịch sử chat"
@@ -801,6 +805,7 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
       <div className="px-3 py-1.5 bg-zinc-950 border-b border-zinc-900 flex items-center justify-between gap-2 shrink-0">
         <button
           type="button"
+          data-testid="admin-secret-session-drawer-btn"
           onClick={() => {
             void fetchSessions();
             setShowSessionDrawer(true);
@@ -817,6 +822,7 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
 
         <button
           type="button"
+          data-testid="admin-secret-new-session-open-btn"
           onClick={() => {
             setIsCreatingNewSession(true);
             setShowSessionDrawer(true);
@@ -859,6 +865,7 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
                   <span>{msg.timestamp || 'Vừa xong'}</span>
                   <button
                     type="button"
+                    data-testid={`admin-secret-user-copy-${msg.id}-btn`}
                     onClick={() => handleCopyText(msg.id, msg.text)}
                     className="text-zinc-600 hover:text-zinc-300 transition-colors p-0.5 cursor-pointer"
                     title="Sao chép"
@@ -878,6 +885,7 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
                 <div className="py-0.5 w-full">
                   <button
                     type="button"
+                    data-testid={`admin-secret-thinking-toggle-${msg.id}-btn`}
                     onClick={() => setIsThinkingExpanded(!isThinkingExpanded)}
                     className="flex items-center gap-1.5 text-xs text-zinc-400 hover:text-zinc-200 font-mono py-1 cursor-pointer select-none group"
                   >
@@ -926,6 +934,7 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
                 <span>{msg.timestamp || 'Vừa xong'}</span>
                 <button
                   type="button"
+                  data-testid={`admin-secret-agent-copy-${msg.id}-btn`}
                   onClick={() => handleCopyText(msg.id, msg.text)}
                   className="text-zinc-600 hover:text-zinc-300 transition-colors p-0.5 cursor-pointer"
                   title="Sao chép nội dung"
@@ -934,6 +943,7 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
                 </button>
                 <button
                   type="button"
+                  data-testid={`admin-secret-agent-like-${msg.id}-btn`}
                   className="text-zinc-600 hover:text-zinc-300 transition-colors p-0.5 cursor-pointer"
                   title="Hài lòng"
                 >
@@ -941,6 +951,7 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
                 </button>
                 <button
                   type="button"
+                  data-testid={`admin-secret-agent-dislike-${msg.id}-btn`}
                   className="text-zinc-600 hover:text-zinc-300 transition-colors p-0.5 cursor-pointer"
                   title="Chưa hài lòng"
                 >
@@ -956,6 +967,7 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
           <div className="flex flex-col items-start space-y-1.5 w-full max-w-full min-w-0 pr-1 overflow-hidden py-1">
             <button
               type="button"
+              data-testid="admin-secret-live-thinking-toggle-btn"
               onClick={() => setIsThinkingExpanded(!isThinkingExpanded)}
               className="flex items-center gap-2 text-xs text-zinc-300 hover:text-white font-mono py-1 cursor-pointer select-none group"
             >
@@ -1006,6 +1018,7 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
       {showScrollBottomBtn && (
         <button
           type="button"
+          data-testid="admin-secret-scroll-bottom-btn"
           onClick={() => {
             isAtBottomRef.current = true;
             scrollToBottom('smooth');
@@ -1032,6 +1045,7 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
             </div>
             <button
               type="button"
+              data-testid="admin-secret-queue-cancel-btn"
               onClick={() => void handleCancelAgent()}
               className="text-rose-400 hover:text-rose-300 font-mono text-[10px] flex items-center gap-1 shrink-0 ml-2 cursor-pointer"
               title="Hủy toàn bộ hàng đợi"
@@ -1051,6 +1065,7 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
             />
             <button
               type="button"
+              data-testid="admin-secret-remove-attachment-btn"
               onClick={() => setAttachedImage(null)}
               className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-zinc-800 border border-zinc-700 text-white flex items-center justify-center shadow-md hover:bg-rose-600 transition-colors"
             >
@@ -1062,6 +1077,7 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
         <div className="flex items-end gap-2">
           <input
             type="file"
+            data-testid="admin-secret-file-input"
             ref={fileInputRef}
             accept="image/*"
             onChange={handleImageUpload}
@@ -1070,6 +1086,7 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
 
           <button
             type="button"
+            data-testid="admin-secret-attach-btn"
             onClick={() => fileInputRef.current?.click()}
             className="p-2.5 rounded-full text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors cursor-pointer shrink-0 mb-0.5"
             title="Đính kèm ảnh minh chứng"
@@ -1079,6 +1096,7 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
 
           <div className="flex-1 min-w-0 bg-zinc-900 border border-zinc-800 rounded-3xl px-3.5 py-1.5 flex items-center gap-2 focus-within:border-zinc-700 transition-all">
             <textarea
+              data-testid="admin-secret-prompt-textarea"
               ref={textareaRef}
               rows={1}
               value={promptText}
@@ -1090,6 +1108,7 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
 
             <button
               type="button"
+              data-testid="admin-secret-voice-toggle-btn"
               onClick={toggleVoiceRecording}
               className={`p-1.5 rounded-full transition-all cursor-pointer shrink-0 ${
                 isRecordingVoice
@@ -1106,6 +1125,7 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
           {(isAgentWorking || commandQueue.length > 0) && (
             <button
               type="button"
+              data-testid="admin-secret-stop-agent-btn"
               onClick={() => void handleCancelAgent()}
               disabled={isCancelling}
               className="w-9 h-9 rounded-full bg-rose-500/20 border border-rose-500/50 text-rose-400 hover:bg-rose-500/30 active:scale-95 flex items-center justify-center transition-all cursor-pointer shrink-0 mb-0.5 shadow-md group"
@@ -1117,6 +1137,7 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
 
           <button
             type="button"
+            data-testid="admin-secret-send-btn"
             onClick={() => void handleSendMessage()}
             disabled={!promptText.trim() && !attachedImage}
             className="w-9 h-9 rounded-full bg-white text-black hover:bg-zinc-200 active:scale-95 flex items-center justify-center transition-all disabled:opacity-20 disabled:scale-100 cursor-pointer shrink-0 mb-0.5 shadow-md"
@@ -1148,6 +1169,7 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
               </div>
               <button
                 type="button"
+                data-testid="admin-secret-drawer-close-btn"
                 onClick={() => {
                   setShowSessionDrawer(false);
                   setIsCreatingNewSession(false);
@@ -1167,6 +1189,7 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
                 <div className="flex items-center gap-2">
                   <input
                     type="text"
+                    data-testid="admin-secret-new-session-input"
                     value={promptText}
                     onChange={(e) => setPromptText(e.target.value)}
                     placeholder="VD: Sửa thanh menu, Tối ưu database..."
@@ -1175,6 +1198,7 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
                   />
                   <button
                     type="button"
+                    data-testid="admin-secret-new-session-submit-btn"
                     onClick={() => {
                       if (promptText.trim()) {
                         setShowSessionDrawer(false);
@@ -1191,6 +1215,7 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
               <div className="py-3">
                 <button
                   type="button"
+                  data-testid="admin-secret-new-session-start-btn"
                   onClick={() => setIsCreatingNewSession(true)}
                   className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-xs font-medium transition-colors cursor-pointer"
                 >
@@ -1248,6 +1273,7 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
                         >
                           <input
                             type="text"
+                            data-testid={`admin-secret-session-rename-${s.id}-input`}
                             value={editingTitleText}
                             onChange={(e) => setEditingTitleText(e.target.value)}
                             onKeyDown={(e) => {
@@ -1260,6 +1286,7 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
                           />
                           <button
                             type="button"
+                            data-testid={`admin-secret-session-rename-save-${s.id}-btn`}
                             disabled={isRenaming}
                             onClick={() => void handleRenameSession(s.id, editingTitleText)}
                             className="p-1 rounded-lg bg-emerald-500 text-black hover:bg-emerald-400 cursor-pointer"
@@ -1269,6 +1296,7 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
                           </button>
                           <button
                             type="button"
+                            data-testid={`admin-secret-session-rename-cancel-${s.id}-btn`}
                             onClick={() => setEditingSessionId(null)}
                             className="p-1 rounded-lg bg-zinc-800 text-zinc-400 hover:text-white cursor-pointer"
                             title="Hủy"
@@ -1292,6 +1320,7 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
                       <div className="flex items-center gap-1 shrink-0 mt-0.5">
                         <button
                           type="button"
+                          data-testid={`admin-secret-session-edit-${s.id}-btn`}
                           onClick={(e) => {
                             e.stopPropagation();
                             setEditingSessionId(s.id);
@@ -1304,6 +1333,7 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
                         </button>
                         <button
                           type="button"
+                          data-testid={`admin-secret-session-delete-${s.id}-btn`}
                           onClick={(e) => handleDeleteSession(s.id, e)}
                           className="p-1.5 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-zinc-800/80 transition-colors cursor-pointer"
                           title="Xóa phiên này trên cả laptop"

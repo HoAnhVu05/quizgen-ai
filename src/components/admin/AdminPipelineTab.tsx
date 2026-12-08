@@ -84,6 +84,8 @@ export const AdminPipelineTab: React.FC<AdminPipelineTabProps> = ({
 
               <div className="flex items-center gap-3 z-10">
                 <button
+                  type="button"
+                  data-testid="admin-pipeline-refresh-btn"
                   onClick={() => void fetchLivePipelines(false)}
                   disabled={isLoadingPipelines}
                   className="px-4 py-2.5 bg-white/10 hover:bg-white/20 active:bg-white/30 text-white rounded-xl text-xs font-bold border border-white/20 backdrop-blur-md transition-all flex items-center gap-2 cursor-pointer shadow-xs"
@@ -168,6 +170,7 @@ export const AdminPipelineTab: React.FC<AdminPipelineTabProps> = ({
                 <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
                 <input
                   type="text"
+                  data-testid="admin-pipeline-search-input"
                   value={pipelineSearchQuery}
                   onChange={(e) => setPipelineSearchQuery(e.target.value)}
                   placeholder="Tìm theo tên giảng viên, email hoặc tài liệu..."
@@ -177,6 +180,7 @@ export const AdminPipelineTab: React.FC<AdminPipelineTabProps> = ({
 
               <div className="flex flex-wrap items-center gap-2">
                 <select
+                  data-testid="admin-pipeline-type-select"
                   value={pipelineFilterType}
                   onChange={(e) => setPipelineFilterType(e.target.value as any)}
                   className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-700 font-semibold focus:outline-none focus:border-[#008689] cursor-pointer"
@@ -187,6 +191,7 @@ export const AdminPipelineTab: React.FC<AdminPipelineTabProps> = ({
                 </select>
 
                 <select
+                  data-testid="admin-pipeline-status-select"
                   value={pipelineFilterStatus}
                   onChange={(e) => setPipelineFilterStatus(e.target.value as any)}
                   className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-700 font-semibold focus:outline-none focus:border-[#008689] cursor-pointer"
@@ -337,6 +342,8 @@ export const AdminPipelineTab: React.FC<AdminPipelineTabProps> = ({
                             <td className="py-3.5 px-5 text-right">
                               <div className="flex items-center justify-end gap-1.5">
                                 <button
+                                  type="button"
+                                  data-testid={`admin-pipeline-inspect-${t.id}-btn`}
                                   onClick={() => setSelectedTaskForLog(t)}
                                   className="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg text-xs font-semibold transition-colors cursor-pointer"
                                   title="Soi Log chi tiết & Stack Trace"
@@ -347,6 +354,8 @@ export const AdminPipelineTab: React.FC<AdminPipelineTabProps> = ({
                                 {t.type === 'document' && (
                                   <>
                                     <button
+                                      type="button"
+                                      data-testid={`admin-pipeline-retry-${t.id}-btn`}
                                       onClick={() => void handleRetryPipeline(t)}
                                       disabled={isRetryingTaskId === t.id}
                                       className="p-1.5 text-[#008689] hover:bg-teal-50 rounded-lg text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
@@ -357,6 +366,8 @@ export const AdminPipelineTab: React.FC<AdminPipelineTabProps> = ({
 
                                     {isRunning && (
                                       <button
+                                        type="button"
+                                        data-testid={`admin-pipeline-cancel-${t.id}-btn`}
                                         onClick={() => void handleCancelPipeline(t)}
                                         disabled={isCancelingTaskId === t.id}
                                         className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
@@ -390,6 +401,8 @@ export const AdminPipelineTab: React.FC<AdminPipelineTabProps> = ({
                       </h4>
                     </div>
                     <button
+                      type="button"
+                      data-testid="admin-pipeline-log-close-btn"
                       onClick={() => setSelectedTaskForLog(null)}
                       className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 cursor-pointer"
                     >
@@ -445,6 +458,8 @@ export const AdminPipelineTab: React.FC<AdminPipelineTabProps> = ({
                   <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
                     {selectedTaskForLog.type === 'document' && (
                       <button
+                        type="button"
+                        data-testid="admin-pipeline-log-retry-btn"
                         onClick={() => {
                           const t = selectedTaskForLog;
                           setSelectedTaskForLog(null);
@@ -457,6 +472,8 @@ export const AdminPipelineTab: React.FC<AdminPipelineTabProps> = ({
                       </button>
                     )}
                     <button
+                      type="button"
+                      data-testid="admin-pipeline-log-footer-close-btn"
                       onClick={() => setSelectedTaskForLog(null)}
                       className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl cursor-pointer"
                     >

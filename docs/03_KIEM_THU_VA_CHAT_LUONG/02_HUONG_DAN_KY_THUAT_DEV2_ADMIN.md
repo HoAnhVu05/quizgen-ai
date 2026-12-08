@@ -106,9 +106,14 @@ AI của Dev 2 **BẮT BUỘC** tuân thủ các ràng buộc dưới đây theo
    - Trong JSX, **CẤM** viết `{count && <Comp />}` với biến số (tránh rò số `0` lên UI) → viết `{Boolean(count) && <Comp />}` hoặc `{count > 0 && <Comp />}`.
    - Mọi lời gọi hàm `async` hoặc `navigator.clipboard.writeText(...)` không `await` **PHẢI** gắn `void` phía trước (hoặc `.catch(() => {})`).
    - Không dùng `|= 0` cho số thập phân (dùng `Math.trunc(...)`).
-4. **Quy tắc Quanta UI Address Registry (nếu có chạm vào `src/components/*.tsx` ngoài Admin):**
-   - Mọi phần tử tương tác mới/sửa (`<button>`, `<a>`, `<input>`, `<textarea>`, `<select>`, `[role="button"]`) trong `src/components/` (non-admin) phải có `data-testid` duy nhất (`<feature>-<zone>-<action>`) và đăng ký nhãn tiếng Việt rõ nghĩa vào `src/config/quantaUIAddressMap.json`. Thiếu mục này sẽ bị `.githooks/pre-commit` và `npm run build` chặn ngay.
-   - Không dùng `window.confirm` / `window.alert` / `window.prompt` cho luồng mới; dùng React Modal.
+4. **Quy tắc Quanta UI Address Registry (BẮT BUỘC cho CẢ Admin Portal lẫn User):**
+   - Toàn bộ hệ thống (cả khu vực Giảng viên lẫn `src/components/AdminPortalScreen.tsx` & `src/components/admin/*`) hiện đã đạt 100% độ phủ và bị **khóa cứng toàn app (`--strict-all`)** để Quanta Admin AI điều khiển tới mọi tab/modal.
+   - Khi thêm hoặc sửa bất kỳ `<button>`, `<a>`, `<input>`, `<textarea>`, `<select>`, `[role="button"]` nào trong Admin, **BẮT BUỘC**:
+     1. Gắn `data-testid` duy nhất theo chuẩn kebab-case (`admin-<zone>-<action>`), **đặt `data-testid` ngay đầu thẻ** (trước `onClick={() => ...}`) và chạy `node scripts/check_ui_address_map.cjs --suggest admin <zone> <action>` nếu cần kiểm tra trùng ID.
+     2. Đăng ký ngay ID mới vào [`src/config/quantaUIAddressMap.json`](../../src/config/quantaUIAddressMap.json) dưới đúng zone Admin (`admin.overview`, `admin.users`, `admin.payments`, `admin.exams`, `admin.library`, `admin.support`, `admin.audit`, `admin.services`, hoặc zone modal tương ứng; nếu mở tab/modal mới thì thêm cả zone mới với `screen: "admin_portal"`), kèm **`label` tiếng Việt tự nhiên rõ chức năng thật** (>= 8 ký tự, cấm đặt `"Thao tác ..."`).
+     3. Với nút/ô lặp trong `.map(...)`, đặt `data-testid={`admin-...-${item.id}-btn`}` và đăng ký 1 mục `"isDynamic": true` kèm `selector: "[data-testid^=\"admin-...-\"]"` trong `quantaUIAddressMap.json`.
+   - Nếu quên gắn `data-testid` hoặc quên đăng ký vào `quantaUIAddressMap.json` ở Admin, `.githooks/pre-commit`, `npm run check:ui-map` và `npm run build` sẽ **báo ERROR chặn commit & build ngay**.
+   - Không dùng `window.confirm` / `window.alert` / `window.prompt` cho luồng mới; dùng React Modal có `data-testid` chuẩn.
 
 ### 3.2. Backend Python, PostgreSQL 16 & Docker Non-Root
 1. **Container chạy quyền giới hạn `USER appuser` (`UID/GID 10001`):**

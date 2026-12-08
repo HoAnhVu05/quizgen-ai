@@ -36,6 +36,8 @@ export const AdminAuditTab: React.FC<AdminAuditTabProps> = ({
             </div>
             <div className="flex items-center gap-2.5 shrink-0">
               <button
+                type="button"
+                data-testid="admin-audit-reload-btn"
                 onClick={loadAllRealData}
                 disabled={isLoading}
                 className="flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl border border-slate-200 transition-colors"
@@ -52,6 +54,8 @@ export const AdminAuditTab: React.FC<AdminAuditTabProps> = ({
               {(['all', 'critical', 'warning', 'info'] as const).map((sev) => (
                 <button
                   key={sev}
+                  type="button"
+                  data-testid={`admin-audit-severity-${sev}-btn`}
                   onClick={() => setAuditSeverityFilter(sev)}
                   className={`px-3 py-1 rounded-lg text-xs font-bold uppercase transition-all ${
                     auditSeverityFilter === sev

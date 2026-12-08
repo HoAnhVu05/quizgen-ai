@@ -404,6 +404,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                 {onSwitchToRbac && (
                   <button
                     type="button"
+                    data-testid="admin-users-rbac-btn"
                     onClick={onSwitchToRbac}
                     title="Ma trận phân quyền RBAC"
                     className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-[#008689] hover:bg-teal-50/70 transition-colors cursor-pointer"
@@ -413,6 +414,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                 )}
                 <button
                   type="button"
+                  data-testid="admin-users-import-btn"
                   onClick={() => setIsImportModalOpen(true)}
                   title="Nạp danh sách từ file Excel"
                   className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-[#008689] hover:bg-teal-50/70 transition-colors cursor-pointer"
@@ -421,6 +423,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                 </button>
                 <button
                   type="button"
+                  data-testid="admin-users-export-btn"
                   onClick={handleExportExcel}
                   title={`Xuất danh sách Excel${selectedUserIds.size > 0 ? ` (${selectedUserIds.size} đã chọn)` : ''}`}
                   className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-emerald-600 hover:bg-emerald-50/70 transition-colors cursor-pointer relative"
@@ -436,6 +439,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
 
               <button
                 type="button"
+                data-testid="admin-users-add-btn"
                 onClick={() => setShowAddUserModal(true)}
                 title="Thêm tài khoản mới"
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#008689] hover:bg-[#007073] text-white font-bold text-xs rounded-xl transition-all shadow-xs cursor-pointer"
@@ -512,6 +516,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                 {searchQuery && (
                   <button
                     type="button"
+                    data-testid="admin-users-search-clear-btn"
                     onClick={() => setSearchQuery('')}
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
                     title="Xóa từ khóa"
@@ -535,6 +540,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                       <button
                         key={pill.id}
                         type="button"
+                        data-testid={`admin-users-role-${pill.id}-btn`}
                         onClick={() => setRoleFilter(pill.id as any)}
                         className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
                           active
@@ -558,6 +564,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                     <button
                       key={st.id}
                       type="button"
+                      data-testid={`admin-users-status-${st.id}-btn`}
                       onClick={() => {
                         setStatusFilter(st.id as any);
                         setSelectedUserIds(new Set());
@@ -583,6 +590,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                 </div>
                 <button
                   type="button"
+                  data-testid="admin-users-trash-back-btn"
                   onClick={() => setStatusFilter('all')}
                   className="shrink-0 px-3 py-1 rounded-lg bg-white hover:bg-amber-100 border border-amber-300 text-amber-900 font-bold text-[11px] transition-colors cursor-pointer"
                 >
@@ -603,6 +611,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
+                    data-testid="admin-users-bulk-grant-btn"
                     onClick={() => setIsBulkGrantModalOpen(true)}
                     title="Cấp gói hàng loạt"
                     className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-amber-400 hover:bg-white/10 transition-colors cursor-pointer"
@@ -611,6 +620,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                   </button>
                   <button
                     type="button"
+                    data-testid="admin-users-bulk-lock-btn"
                     onClick={() => setIsBulkLockModalOpen(true)}
                     title="Khóa tài khoản hàng loạt"
                     className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-rose-400 hover:bg-white/10 transition-colors cursor-pointer"
@@ -619,6 +629,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                   </button>
                   <button
                     type="button"
+                    data-testid="admin-users-bulk-unlock-btn"
                     onClick={() => setIsBulkUnlockModalOpen(true)}
                     disabled={isProcessingBulk}
                     title="Mở khóa tài khoản hàng loạt"
@@ -629,6 +640,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                   <div className="h-4 w-px bg-white/15 mx-1" />
                   <button
                     type="button"
+                    data-testid="admin-users-bulk-clear-btn"
                     onClick={() => setSelectedUserIds(new Set())}
                     title="Bỏ chọn tất cả"
                     className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
@@ -647,6 +659,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                     <th className="py-3 pl-4 pr-2 w-10 text-center">
                       <input
                         type="checkbox"
+                        data-testid="admin-users-select-all-checkbox"
                         checked={filteredUsers.length > 0 && selectedUserIds.size === filteredUsers.length}
                         onChange={handleToggleSelectAll}
                         className="rounded border-slate-300 text-[#008689] focus:ring-[#008689] cursor-pointer"
@@ -704,6 +717,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                           <td className="py-3 pl-4 pr-2 text-center">
                             <input
                               type="checkbox"
+                              data-testid={`admin-users-select-${u.id || u.email}-checkbox`}
                               checked={isSelected}
                               onChange={() => handleToggleSelect(u.id || u.email)}
                               className="rounded border-slate-300 text-[#008689] focus:ring-[#008689] cursor-pointer"
@@ -727,6 +741,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                                 <div className="flex items-center gap-1.5">
                                   <button
                                     type="button"
+                                    data-testid={`admin-users-profile-${u.id || u.email}-btn`}
                                     onClick={() => openUserProfile(u.email, u.fullName)}
                                     className="font-semibold text-slate-900 hover:text-[#008689] cursor-pointer text-left transition-colors truncate"
                                     title="Xem hồ sơ cá nhân"
@@ -780,6 +795,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                               <div className="inline-flex items-center gap-1.5 px-2 py-1 -ml-2 rounded-lg hover:bg-slate-100 transition-colors">
                                 <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${roleDot}`} />
                                 <select
+                                  data-testid={`admin-users-role-select-${u.id || u.email}`}
                                   value={u.role}
                                   onChange={(e) => handleChangeRole(u, e.target.value as UserRole)}
                                   className="bg-transparent text-[11px] font-semibold text-slate-700 outline-none cursor-pointer pr-1"
@@ -883,6 +899,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                                 handleRestoreUser && (
                                   <button
                                     type="button"
+                                    data-testid={`admin-users-restore-${u.id || u.email}-btn`}
                                     onClick={() => handleTriggerRestore(u)}
                                     disabled={restoringUserId === (u.id || u.email)}
                                     title="Khôi phục tài khoản cùng toàn bộ dữ liệu từ Thùng rác"
@@ -1010,6 +1027,8 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                     </div>
                   </div>
                   <button
+                    type="button"
+                    data-testid="admin-bulk-grant-close-btn"
                     onClick={() => setIsBulkGrantModalOpen(false)}
                     className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
                   >
@@ -1030,6 +1049,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                         <button
                           type="button"
                           key={p.id}
+                          data-testid={`admin-bulk-grant-tier-${p.id}-btn`}
                           onClick={() => setBulkGrantPlan(p.id)}
                           className={`p-2.5 rounded-xl border text-left font-bold transition-all ${
                             bulkGrantPlan === p.id
@@ -1055,6 +1075,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                         <button
                           type="button"
                           key={dur.id}
+                          data-testid={`admin-bulk-grant-dur-${dur.id}-btn`}
                           onClick={() => setBulkGrantDuration(dur.id)}
                           className={`py-1.5 px-2 rounded-xl border text-center font-semibold transition-all ${
                             bulkGrantDuration === dur.id
@@ -1072,6 +1093,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                     <label className="font-bold text-slate-700 block mb-1">3. Lý Do Cấp Gói (Lưu Audit Log):</label>
                     <input
                       type="text"
+                      data-testid="admin-bulk-grant-reason-input"
                       value={bulkGrantReason}
                       onChange={(e) => setBulkGrantReason(e.target.value)}
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 outline-none focus:border-[#008689] focus:bg-white"
@@ -1083,6 +1105,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                 <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
                   <button
                     type="button"
+                    data-testid="admin-bulk-grant-cancel-btn"
                     onClick={() => setIsBulkGrantModalOpen(false)}
                     disabled={isProcessingBulk}
                     className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200"
@@ -1091,6 +1114,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                   </button>
                   <button
                     type="button"
+                    data-testid="admin-bulk-grant-submit-btn"
                     onClick={handleBulkGrantSubmit}
                     disabled={isProcessingBulk}
                     className="px-5 py-2 rounded-xl text-xs font-bold bg-[#008689] hover:bg-[#007376] text-white shadow-xs transition-all disabled:opacity-50 flex items-center gap-1.5"
@@ -1120,6 +1144,8 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                     </div>
                   </div>
                   <button
+                    type="button"
+                    data-testid="admin-bulk-lock-close-btn"
                     onClick={() => setIsBulkLockModalOpen(false)}
                     className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
                   >
@@ -1133,6 +1159,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                     <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
+                        data-testid="admin-bulk-lock-type-temporary-btn"
                         onClick={() => setBulkLockType('temporary')}
                         className={`p-2.5 rounded-xl border text-center font-bold transition-all ${
                           bulkLockType === 'temporary'
@@ -1144,6 +1171,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                       </button>
                       <button
                         type="button"
+                        data-testid="admin-bulk-lock-type-permanent-btn"
                         onClick={() => setBulkLockType('permanent')}
                         className={`p-2.5 rounded-xl border text-center font-bold transition-all ${
                           bulkLockType === 'permanent'
@@ -1170,6 +1198,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                           <button
                             type="button"
                             key={d.id}
+                            data-testid={`admin-bulk-lock-dur-${d.id}-btn`}
                             onClick={() => setBulkLockDuration(d.id)}
                             className={`py-1.5 px-2 rounded-xl border text-center font-semibold transition-all ${
                               bulkLockDuration === d.id
@@ -1188,6 +1217,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                     <label className="font-bold text-slate-700 block mb-1">3. Lý Do Khóa (*):</label>
                     <input
                       type="text"
+                      data-testid="admin-bulk-lock-reason-input"
                       value={bulkLockReason}
                       onChange={(e) => setBulkLockReason(e.target.value)}
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 outline-none focus:border-rose-500 focus:bg-white"
@@ -1199,6 +1229,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                 <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
                   <button
                     type="button"
+                    data-testid="admin-bulk-lock-cancel-btn"
                     onClick={() => setIsBulkLockModalOpen(false)}
                     disabled={isProcessingBulk}
                     className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200"
@@ -1207,6 +1238,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                   </button>
                   <button
                     type="button"
+                    data-testid="admin-bulk-lock-submit-btn"
                     onClick={handleBulkLockSubmit}
                     disabled={isProcessingBulk}
                     className="px-5 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-xs transition-all disabled:opacity-50 flex items-center gap-1.5"
@@ -1230,6 +1262,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                   </div>
                   <button
                     type="button"
+                    data-testid="admin-bulk-unlock-close-btn"
                     onClick={() => setIsBulkUnlockModalOpen(false)}
                     disabled={isProcessingBulk}
                     className="p-1 text-slate-400 hover:text-slate-600 rounded-lg"
@@ -1243,6 +1276,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                 <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
                   <button
                     type="button"
+                    data-testid="admin-bulk-unlock-cancel-btn"
                     onClick={() => setIsBulkUnlockModalOpen(false)}
                     disabled={isProcessingBulk}
                     className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200"
@@ -1251,6 +1285,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                   </button>
                   <button
                     type="button"
+                    data-testid="admin-bulk-unlock-submit-btn"
                     onClick={handleBulkUnlockSubmit}
                     disabled={isProcessingBulk}
                     className="px-5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-all disabled:opacity-50 flex items-center gap-1.5"

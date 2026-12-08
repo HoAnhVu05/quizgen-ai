@@ -1171,6 +1171,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
               </div>
               <button
                 type="button"
+                data-testid="admin-plan-edit-close-btn"
                 onClick={() => setEditingPlan(null)}
                 className="p-1.5 rounded-lg hover:bg-white/10 text-slate-300 hover:text-white transition-colors cursor-pointer"
               >
@@ -1185,6 +1186,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                 <label className="block font-bold text-slate-700 mb-1">Tên hiển thị gói cước (*)</label>
                 <input
                   type="text"
+                  data-testid="admin-plan-edit-name-input"
                   value={editingPlan.name}
                   onChange={(e) => setEditingPlan({ ...editingPlan, name: e.target.value })}
                   className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#008689] outline-none font-bold text-slate-900"
@@ -1197,6 +1199,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                   <label className="block font-bold text-slate-700 mb-1">Đơn giá niêm yết (VNĐ) (*)</label>
                   <input
                     type="number"
+                    data-testid="admin-plan-edit-price-input"
                     min="0"
                     step="500"
                     value={editingPlan.price_vnd}
@@ -1213,6 +1216,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                   <label className="block font-bold text-slate-700 mb-1">Thời hạn sử dụng (Ngày) (*)</label>
                   <input
                     type="number"
+                    data-testid="admin-plan-edit-duration-input"
                     min="0"
                     value={editingPlan.duration_days}
                     onChange={(e) => setEditingPlan({ ...editingPlan, duration_days: parseInt(e.target.value) || 0 })}
@@ -1230,6 +1234,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                   <label className="block font-bold text-slate-700 mb-1">Giới hạn giáo trình tối đa</label>
                   <input
                     type="number"
+                    data-testid="admin-plan-edit-max-docs-input"
                     min="1"
                     value={editingPlan.max_documents}
                     onChange={(e) => setEditingPlan({ ...editingPlan, max_documents: parseInt(e.target.value) || 3 })}
@@ -1244,6 +1249,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                   <label className="block font-bold text-slate-700 mb-1">Số câu hỏi AI / tháng</label>
                   <input
                     type="number"
+                    data-testid="admin-plan-edit-max-questions-input"
                     min="10"
                     value={editingPlan.max_questions_month}
                     onChange={(e) => setEditingPlan({ ...editingPlan, max_questions_month: parseInt(e.target.value) || 50 })}
@@ -1275,6 +1281,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                     <button
                       key={val}
                       type="button"
+                      data-testid={`admin-plan-edit-token-preset-${val}-btn`}
                       onClick={() => setEditingPlan({ ...editingPlan, token_limit: val })}
                       className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer ${
                         (editingPlan.token_limit ?? 200000) === val
@@ -1293,6 +1300,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                 <label className="flex items-center gap-2.5 cursor-pointer">
                   <input
                     type="checkbox"
+                    data-testid="admin-plan-edit-active-checkbox"
                     checked={editingPlan.is_active}
                     onChange={(e) => setEditingPlan({ ...editingPlan, is_active: e.target.checked })}
                     className="rounded text-[#008689] focus:ring-[#008689] w-4 h-4"
@@ -1306,6 +1314,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                 <label className="flex items-center gap-2.5 cursor-pointer">
                   <input
                     type="checkbox"
+                    data-testid="admin-plan-edit-popular-checkbox"
                     checked={editingPlan.is_popular}
                     onChange={(e) => setEditingPlan({ ...editingPlan, is_popular: e.target.checked })}
                     className="rounded text-amber-600 focus:ring-amber-500 w-4 h-4"
@@ -1335,6 +1344,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                         </span>
                         <input
                           type="text"
+                          data-testid={`admin-plan-edit-feature-${idx}-input`}
                           value={feat}
                           onChange={(e) => {
                             const updated = [...(editingPlan.features || [])];
@@ -1346,6 +1356,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                       </div>
                       <button
                         type="button"
+                        data-testid={`admin-plan-edit-feature-delete-${idx}-btn`}
                         onClick={() => {
                           const updated = (editingPlan.features || []).filter((_, i) => i !== idx);
                           setEditingPlan({ ...editingPlan, features: updated });
@@ -1363,6 +1374,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                 <div className="flex items-center gap-2 pt-1">
                   <input
                     type="text"
+                    data-testid="admin-plan-edit-feature-new-input"
                     value={newFeatureText}
                     onChange={(e) => setNewFeatureText(e.target.value)}
                     onKeyDown={(e) => {
@@ -1382,6 +1394,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                   />
                   <button
                     type="button"
+                    data-testid="admin-plan-edit-feature-add-btn"
                     onClick={() => {
                       if (newFeatureText.trim()) {
                         setEditingPlan({
@@ -1404,6 +1417,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
               <div className="shrink-0 flex items-center justify-end gap-2 px-5 sm:px-6 py-3.5 bg-slate-50/80 border-t border-slate-100">
                 <button
                   type="button"
+                  data-testid="admin-plan-edit-cancel-btn"
                   onClick={() => setEditingPlan(null)}
                   className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 bg-white border border-slate-200 hover:bg-slate-100 transition-colors cursor-pointer"
                 >
@@ -1411,6 +1425,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                 </button>
                 <button
                   type="submit"
+                  data-testid="admin-plan-edit-submit-btn"
                   disabled={isSavingPlan}
                   className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-[#008689] hover:bg-[#006f72] flex items-center gap-1.5 shadow-xs transition-colors disabled:opacity-50 cursor-pointer"
                 >
@@ -1437,6 +1452,8 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                 <span>Khóa Tài Khoản Người Dùng</span>
               </div>
               <button
+                type="button"
+                data-testid="admin-lock-close-btn"
                 onClick={() => {
                   setShowLockModal(false);
                   setTargetUserForLock(null);
@@ -1528,6 +1545,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                       <button
                         key={preset.label}
                         type="button"
+                        data-testid={`admin-lock-preset-${preset.mins}-btn`}
                         onClick={() => handleSetLockPresetMinutes(preset.mins)}
                         className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-white hover:bg-amber-100 text-slate-700 border border-slate-200 transition-colors cursor-pointer"
                       >
@@ -1612,6 +1630,8 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                 <span>Thêm Tài Khoản Học Thuật Mới (auth.db)</span>
               </div>
               <button
+                type="button"
+                data-testid="admin-add-user-close-btn"
                 onClick={() => setShowAddUserModal(false)}
                 className="text-slate-400 hover:text-slate-600"
               >
@@ -1624,6 +1644,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                 <label className="block text-slate-700 font-semibold mb-1">Email tài khoản (*)</label>
                 <input
                   type="email"
+                  data-testid="admin-add-user-email-input"
                   required
                   value={newEmail}
                   onChange={(e) => setNewEmail(e.target.value)}
@@ -1636,6 +1657,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                 <label className="block text-slate-700 font-semibold mb-1">Họ và tên (*)</label>
                 <input
                   type="text"
+                  data-testid="admin-add-user-name-input"
                   required
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
@@ -1648,6 +1670,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                 <div>
                   <label className="block text-slate-700 font-semibold mb-1">Học hàm / Học vị</label>
                   <select
+                    data-testid="admin-add-user-title-select"
                     value={newTitle}
                     onChange={(e) => setNewTitle(e.target.value)}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-800 outline-none"
@@ -1663,6 +1686,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                 <div>
                   <label className="block text-slate-700 font-semibold mb-1">Vai trò hệ thống</label>
                   <select
+                    data-testid="admin-add-user-role-select"
                     value={newRole}
                     onChange={(e) => setNewRole(e.target.value as any)}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-800 outline-none"
@@ -1685,6 +1709,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                 <label className="block text-slate-700 font-semibold mb-1">Khoa / Bộ môn</label>
                 <input
                   type="text"
+                  data-testid="admin-add-user-dept-input"
                   value={newDept}
                   onChange={(e) => setNewDept(e.target.value)}
                   placeholder="Khoa Công nghệ Thông tin"
@@ -1696,6 +1721,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                 <label className="block text-slate-700 font-semibold mb-1">Mật khẩu khởi tạo</label>
                 <input
                   type="text"
+                  data-testid="admin-add-user-password-input"
                   value={newPass}
                   onChange={(e) => setNewPass(e.target.value)}
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-800 font-mono outline-none focus:border-[#da1c2d] focus:bg-white"
@@ -1705,6 +1731,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
               <div className="pt-2 flex justify-end gap-2">
                 <button
                   type="button"
+                  data-testid="admin-add-user-cancel-btn"
                   onClick={() => setShowAddUserModal(false)}
                   className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold"
                 >
@@ -1712,6 +1739,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                 </button>
                 <button
                   type="submit"
+                  data-testid="admin-add-user-submit-btn"
                   className="px-4 py-2 rounded-xl bg-[#da1c2d] hover:bg-[#b81725] text-white font-bold"
                 >
                   Tạo Tài Khoản
@@ -1791,6 +1819,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
 
                   <button
                     type="button"
+                    data-testid="admin-user-details-close-btn"
                     onClick={() => setSelectedUserDetails(null)}
                     className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition-colors cursor-pointer"
                     title="Đóng cửa sổ"
@@ -1846,6 +1875,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                       <button
                         type="button"
                         key={t.id}
+                        data-testid={`admin-user-details-tab-${t.id}-btn`}
                         onClick={() => setUserDetailsTab(t.id as any)}
                         className={`shrink-0 md:w-full flex items-center justify-between gap-2 px-3 md:px-3.5 py-2 md:py-2.5 rounded-xl text-xs font-bold transition-all text-left whitespace-nowrap cursor-pointer ${
                           isActive
@@ -2339,6 +2369,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
               </span>
               <button
                 type="button"
+                data-testid="admin-user-details-footer-close-btn"
                 onClick={() => setSelectedUserDetails(null)}
                 className="w-full sm:w-auto shrink-0 whitespace-nowrap px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition-all shadow-xs cursor-pointer"
               >

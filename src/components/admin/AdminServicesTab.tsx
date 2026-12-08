@@ -38,6 +38,8 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
             </div>
 
             <button
+              type="button"
+              data-testid="admin-services-ping-all-btn"
               onClick={handlePingServices}
               disabled={isCheckingServices}
               className="flex items-center gap-2 px-4 py-2 bg-[#008689] hover:bg-[#006f72] text-white font-bold text-xs rounded-xl transition-all shadow-xs shrink-0 cursor-pointer"

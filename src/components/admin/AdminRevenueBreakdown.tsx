@@ -62,6 +62,8 @@ export const AdminRevenueBreakdown: React.FC<AdminRevenueBreakdownProps> = ({
           </div>
         </div>
         <button
+          type="button"
+          data-testid="admin-revenue-export-excel-btn"
           onClick={() => exportPaymentsToExcel(orders)}
           disabled={orders.length === 0}
           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-colors shadow-2xs disabled:opacity-50 shrink-0"

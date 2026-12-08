@@ -30,7 +30,7 @@ Mọi phiên làm việc AI hoặc kỹ sư khi **tạo mới hoặc chỉnh s�
      - **Tự động nhận diện ở Quanta:** Backend tự đọc `src/config/quantaUIAddressMap.json` theo thời gian thực (`mtime` cache). Khi bạn thêm nút/ô nhập/zone đúng quy tắc này, Quanta tự nhìn thấy ID mới và tự điều khiển được bằng `click` / `type` / `set_value` / `select_item` / `wait_for` mà KHÔNG cần sửa code Quanta.
 
 4. **Kiểm chứng bắt buộc & Khóa cứng Git/Build:**
-   - Sau khi sửa UI trong `src/components/` hoặc `src/config/quantaUIAddressMap.json`, PHẢI chạy:
-     `node scripts/check_ui_address_map.cjs --strict-non-admin` (hoặc `npm run check:ui-map`)
-   - Lệnh này cũng đã được khóa cứng trong `.githooks/pre-commit` và `npm run build`: nếu thiếu `data-testid`, trùng ID, sai `zone`, hoặc chưa khai báo vào `quantaUIAddressMap.json`, Git commit & build sẽ bị **từ chối ngay**.
+   - Sau khi sửa UI trong `src/components/` (gồm cả `src/components/admin/` và `AdminPortalScreen.tsx`) hoặc `src/config/quantaUIAddressMap.json`, PHẢI chạy:
+     `node scripts/check_ui_address_map.cjs --strict-all` (hoặc `npm run check:ui-map`)
+   - Lệnh này cũng đã được khóa cứng trong `.githooks/pre-commit` và `npm run build`: nếu thiếu `data-testid`, trùng ID, sai `zone`, hoặc chưa khai báo vào `quantaUIAddressMap.json` ở bất kỳ màn hình User hay Admin nào, Git commit & build sẽ bị **từ chối ngay**.
    - Đảm bảo **0 lỗi**, rồi mới chạy `cmd /c "npx tsc --noEmit"`.

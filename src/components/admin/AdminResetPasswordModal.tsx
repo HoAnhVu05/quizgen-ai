@@ -149,6 +149,8 @@ export const AdminResetPasswordModal: React.FC<AdminResetPasswordModalProps> = (
             </div>
           </div>
           <button
+            type="button"
+            data-testid="admin-reset-pwd-close-btn"
             onClick={onClose}
             disabled={isSubmitting}
             className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
@@ -208,6 +210,7 @@ export const AdminResetPasswordModal: React.FC<AdminResetPasswordModalProps> = (
 
               <button
                 type="button"
+                data-testid="admin-reset-pwd-generate-btn"
                 onClick={generateRandomPassword}
                 className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-teal-700 bg-teal-50 hover:bg-teal-100 rounded-lg border border-teal-200 transition-colors cursor-pointer"
               >
@@ -219,6 +222,7 @@ export const AdminResetPasswordModal: React.FC<AdminResetPasswordModalProps> = (
             <div className="relative">
               <input
                 type={showPassword ? 'text' : 'password'}
+                data-testid="admin-reset-pwd-input"
                 value={newPassword}
                 onChange={(e) => {
                   setNewPassword(e.target.value);
@@ -234,6 +238,7 @@ export const AdminResetPasswordModal: React.FC<AdminResetPasswordModalProps> = (
                 {newPassword && (
                   <button
                     type="button"
+                    data-testid="admin-reset-pwd-copy-btn"
                     onClick={handleCopy}
                     title="Sao chép mật khẩu"
                     className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
@@ -247,6 +252,7 @@ export const AdminResetPasswordModal: React.FC<AdminResetPasswordModalProps> = (
                 )}
                 <button
                   type="button"
+                  data-testid="admin-reset-pwd-toggle-visibility-btn"
                   onClick={() => setShowPassword(!showPassword)}
                   title={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
                   className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
@@ -289,6 +295,7 @@ export const AdminResetPasswordModal: React.FC<AdminResetPasswordModalProps> = (
             <label className="flex items-start gap-3 cursor-pointer select-none">
               <input
                 type="checkbox"
+                data-testid="admin-reset-pwd-revoke-sessions-checkbox"
                 checked={revokeOtherSessions}
                 onChange={(e) => setRevokeOtherSessions(e.target.checked)}
                 disabled={isSubmitting}
@@ -320,6 +327,7 @@ export const AdminResetPasswordModal: React.FC<AdminResetPasswordModalProps> = (
           <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
             <button
               type="button"
+              data-testid="admin-reset-pwd-cancel-btn"
               onClick={onClose}
               disabled={isSubmitting}
               className="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
@@ -328,6 +336,7 @@ export const AdminResetPasswordModal: React.FC<AdminResetPasswordModalProps> = (
             </button>
             <button
               type="submit"
+              data-testid="admin-reset-pwd-submit-btn"
               disabled={isSubmitting || !newPassword}
               className="inline-flex items-center gap-2 px-5 py-2 text-xs font-bold text-white bg-linear-to-r from-teal-600 to-[#008689] hover:from-teal-700 hover:to-teal-800 rounded-xl shadow-md shadow-teal-600/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >

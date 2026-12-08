@@ -697,7 +697,7 @@ export const AdminForumTab: React.FC<AdminForumTabProps> = ({
               <span className="text-sm font-extrabold">Đăng Bài / Thông Báo Chính Thức Từ Admin</span>
               <button
                 type="button"
-                data-testid="admin-forum-create-cancel-btn"
+                data-testid="admin-forum-create-close-btn"
                 onClick={() => setShowCreateModal(false)}
                 className="p-1 rounded-lg hover:bg-white/15 cursor-pointer"
               >
@@ -739,6 +739,7 @@ export const AdminForumTab: React.FC<AdminForumTabProps> = ({
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
+                  data-testid="admin-forum-create-cancel-btn"
                   onClick={() => setShowCreateModal(false)}
                   className="px-3.5 py-2 rounded-xl border border-slate-200 text-slate-600 font-bold cursor-pointer"
                 >

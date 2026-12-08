@@ -126,6 +126,7 @@ export const AdminUserTokenPanel: React.FC<AdminUserTokenPanelProps> = ({
         </div>
         <button
           type="button"
+          data-testid="admin-user-token-refresh-btn"
           onClick={fetchTokenDetail}
           disabled={loading}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-600 hover:text-[#008689] hover:border-[#008689]/40 transition-colors shrink-0"
@@ -229,6 +230,7 @@ export const AdminUserTokenPanel: React.FC<AdminUserTokenPanelProps> = ({
                 <button
                   key={amt}
                   type="button"
+                  data-testid={`admin-user-token-quick-topup-${amt}-btn`}
                   disabled={submitting}
                   onClick={() => runAdjust('topup', amt)}
                   className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-bold transition-colors"
@@ -240,6 +242,7 @@ export const AdminUserTokenPanel: React.FC<AdminUserTokenPanelProps> = ({
             <div className="flex items-center gap-2">
               <input
                 type="number"
+                data-testid="admin-user-token-custom-amount-input"
                 min={1000}
                 step={10000}
                 value={customAmount}
@@ -249,6 +252,7 @@ export const AdminUserTokenPanel: React.FC<AdminUserTokenPanelProps> = ({
               />
               <button
                 type="button"
+                data-testid="admin-user-token-topup-submit-btn"
                 disabled={submitting}
                 onClick={() => runAdjust('topup', parseInt(customAmount, 10) || 0)}
                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white text-xs font-bold transition-colors"
@@ -265,6 +269,7 @@ export const AdminUserTokenPanel: React.FC<AdminUserTokenPanelProps> = ({
             <div className="flex items-center gap-2">
               <input
                 type="number"
+                data-testid="admin-user-token-custom-limit-input"
                 min={0}
                 step={50000}
                 value={customLimitInput}
@@ -274,6 +279,7 @@ export const AdminUserTokenPanel: React.FC<AdminUserTokenPanelProps> = ({
               />
               <button
                 type="button"
+                data-testid="admin-user-token-save-limit-btn"
                 disabled={submitting || customLimitInput.trim() === ''}
                 onClick={() => runAdjust('set_limit', parseInt(customLimitInput, 10) || 0)}
                 className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-900 disabled:opacity-40 text-white text-xs font-bold transition-colors"
@@ -286,6 +292,7 @@ export const AdminUserTokenPanel: React.FC<AdminUserTokenPanelProps> = ({
           <div>
             <input
               type="text"
+              data-testid="admin-user-token-note-input"
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder="Ghi chú lý do điều chỉnh (tùy chọn, lưu vào Nhật ký an ninh)..."
@@ -296,6 +303,7 @@ export const AdminUserTokenPanel: React.FC<AdminUserTokenPanelProps> = ({
           <div className="flex flex-wrap items-center gap-2 pt-1">
             <button
               type="button"
+              data-testid="admin-user-token-reset-cycle-btn"
               disabled={submitting}
               onClick={() => runAdjust('reset_cycle', 0)}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold transition-colors"
@@ -305,6 +313,7 @@ export const AdminUserTokenPanel: React.FC<AdminUserTokenPanelProps> = ({
             {(profile.customLimit !== null || profile.bonusTokens > 0) && (
               <button
                 type="button"
+                data-testid="admin-user-token-clear-override-btn"
                 disabled={submitting}
                 onClick={() => runAdjust('clear_override', 0)}
                 className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors"

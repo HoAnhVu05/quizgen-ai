@@ -474,6 +474,7 @@ export const SecretCommandAuthModal: React.FC<SecretCommandAuthModalProps> = ({
         {/* Close Button */}
         <button
           type="button"
+          data-testid="admin-secret-auth-close-btn"
           onClick={handleModalClose}
           className="absolute top-4 right-4 p-2 text-zinc-500 hover:text-white rounded-full hover:bg-zinc-900 transition-colors cursor-pointer"
         >
@@ -493,6 +494,7 @@ export const SecretCommandAuthModal: React.FC<SecretCommandAuthModalProps> = ({
         <div className="flex rounded-xl bg-zinc-900/80 p-1 mb-5 border border-zinc-800 text-xs">
           <button
             type="button"
+            data-testid="admin-secret-auth-tab-biometric-btn"
             onClick={() => {
               setActiveTab('biometric');
               setErrorMsg(null);
@@ -507,6 +509,7 @@ export const SecretCommandAuthModal: React.FC<SecretCommandAuthModalProps> = ({
           </button>
           <button
             type="button"
+            data-testid="admin-secret-auth-tab-camera-btn"
             onClick={() => {
               setActiveTab('camera');
               setErrorMsg(null);
@@ -521,6 +524,7 @@ export const SecretCommandAuthModal: React.FC<SecretCommandAuthModalProps> = ({
           </button>
           <button
             type="button"
+            data-testid="admin-secret-auth-tab-pin-btn"
             onClick={() => {
               setActiveTab('pin');
               setErrorMsg(null);
@@ -556,6 +560,7 @@ export const SecretCommandAuthModal: React.FC<SecretCommandAuthModalProps> = ({
 
             <button
               type="button"
+              data-testid="admin-secret-auth-biometric-verify-btn"
               onClick={handleNativeBiometric}
               disabled={isAuthenticating}
               className="w-full py-3 px-4 rounded-xl bg-white text-black font-semibold text-xs hover:bg-zinc-200 active:scale-95 transition-all cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2 shadow-sm"
@@ -576,6 +581,7 @@ export const SecretCommandAuthModal: React.FC<SecretCommandAuthModalProps> = ({
             {hasRegisteredPasskey && (
               <button
                 type="button"
+                data-testid="admin-secret-auth-biometric-reset-btn"
                 onClick={handleResetPasskey}
                 disabled={isAuthenticating}
                 className="text-[11px] text-zinc-500 hover:text-zinc-300 transition-colors cursor-pointer"
@@ -646,6 +652,7 @@ export const SecretCommandAuthModal: React.FC<SecretCommandAuthModalProps> = ({
                       <button
                         key={ang}
                         type="button"
+                        data-testid={`admin-secret-auth-angle-${ang}-btn`}
                         onClick={() => setCurrentAngleStep(ang)}
                         className={`flex-1 py-1 px-2 rounded-lg text-[11px] font-medium border text-center transition-all ${
                           isDone
@@ -667,6 +674,7 @@ export const SecretCommandAuthModal: React.FC<SecretCommandAuthModalProps> = ({
 
                 <button
                   type="button"
+                  data-testid="admin-secret-auth-capture-angle-btn"
                   onClick={() => handleCaptureAngle(currentAngleStep)}
                   disabled={!cameraActive || isAuthenticating}
                   className="w-full py-2.5 rounded-xl bg-white text-black font-semibold text-xs hover:bg-zinc-200 active:scale-95 transition-all cursor-pointer disabled:opacity-40 flex items-center justify-center gap-1.5"
@@ -686,6 +694,7 @@ export const SecretCommandAuthModal: React.FC<SecretCommandAuthModalProps> = ({
               <div className="w-full space-y-3">
                 <button
                   type="button"
+                  data-testid="admin-secret-auth-camera-verify-btn"
                   onClick={handleVerifyFace}
                   disabled={!cameraActive || isAuthenticating}
                   className="w-full py-3 rounded-2xl bg-white hover:bg-zinc-200 text-black font-bold text-xs active:scale-95 transition-all cursor-pointer disabled:opacity-40 flex items-center justify-center gap-2 shadow-lg"
@@ -745,6 +754,7 @@ export const SecretCommandAuthModal: React.FC<SecretCommandAuthModalProps> = ({
                 spellCheck={false}
                 name="admin_secret_pin_otp"
                 id="admin_secret_pin_otp"
+                data-testid="admin-secret-auth-pin-input"
                 data-lpignore="true"
                 data-form-type="other"
                 placeholder="Nhập 6 chữ số bí mật..."

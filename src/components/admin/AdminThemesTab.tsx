@@ -63,6 +63,7 @@ export const AdminThemesTab: React.FC<AdminThemesTabProps> = ({
             <div className="flex flex-wrap items-center gap-2 shrink-0">
               <button
                 type="button"
+                data-testid="admin-themes-particles-toggle-btn"
                 onClick={toggleParticles}
                 className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all ${
                   showParticles
@@ -256,6 +257,7 @@ export const AdminThemesTab: React.FC<AdminThemesTabProps> = ({
                         ) : (
                           <button
                             type="button"
+                            data-testid={`admin-themes-activate-${thm.id}-btn`}
                             onClick={() => handleActivateTheme(thm.id as SystemThemeId)}
                             disabled={isActivating || isLoadingTheme}
                             className="w-full py-2.5 px-3 rounded-xl text-white font-bold text-xs transition-all shadow-xs hover:shadow-md flex items-center justify-center gap-1.5 active:scale-[0.98] disabled:opacity-50"

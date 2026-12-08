@@ -151,6 +151,8 @@ export const AdminGrantPlanModal: React.FC<AdminGrantPlanModalProps> = ({
             </div>
           </div>
           <button
+            type="button"
+            data-testid="admin-grant-plan-close-btn"
             onClick={onClose}
             className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-white/80 transition-colors"
           >
@@ -245,6 +247,7 @@ export const AdminGrantPlanModal: React.FC<AdminGrantPlanModalProps> = ({
                 </span>
                 <input
                   type="number"
+                  data-testid="admin-grant-plan-quota-exams-input"
                   value={customQuotaExams}
                   onChange={(e) => setCustomQuotaExams(parseInt(e.target.value, 10) || 0)}
                   className="w-full bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-sm font-bold text-slate-800 outline-none focus:border-[#008689]"
@@ -257,6 +260,7 @@ export const AdminGrantPlanModal: React.FC<AdminGrantPlanModalProps> = ({
                 </span>
                 <input
                   type="number"
+                  data-testid="admin-grant-plan-quota-storage-input"
                   value={customQuotaStorageMb}
                   onChange={(e) => setCustomQuotaStorageMb(parseInt(e.target.value, 10) || 0)}
                   className="w-full bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-sm font-bold text-slate-800 outline-none focus:border-[#008689]"

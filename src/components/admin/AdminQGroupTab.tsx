@@ -806,7 +806,7 @@ export const AdminQGroupTab: React.FC<AdminQGroupTabProps> = ({
               <span className="text-sm font-extrabold">Tạo Hội Nhóm Q-Group Mới (Admin)</span>
               <button
                 type="button"
-                data-testid="admin-qgroup-create-cancel-btn"
+                data-testid="admin-qgroup-create-close-btn"
                 onClick={() => setShowCreateModal(false)}
                 className="p-1 rounded-lg hover:bg-white/15 cursor-pointer"
               >
@@ -860,6 +860,7 @@ export const AdminQGroupTab: React.FC<AdminQGroupTabProps> = ({
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
+                  data-testid="admin-qgroup-create-cancel-btn"
                   onClick={() => setShowCreateModal(false)}
                   className="px-3.5 py-2 rounded-xl border border-slate-200 text-slate-600 font-bold cursor-pointer"
                 >

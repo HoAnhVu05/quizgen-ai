@@ -130,6 +130,7 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
           {onSwitchToLibrary && (
             <button
               type="button"
+              data-testid="admin-exams-open-library-btn"
               onClick={onSwitchToLibrary}
               title="Mở thư viện giáo trình & tài liệu RAG"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200/90 text-xs font-semibold transition-colors shadow-2xs cursor-pointer"
@@ -220,6 +221,7 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
+              data-testid="admin-exams-search-input"
               placeholder="Tìm môn, mã đề, giảng viên..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
@@ -228,6 +230,7 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
             {searchTerm && (
               <button
                 type="button"
+                data-testid="admin-exams-search-clear-btn"
                 onClick={() => setSearchTerm('')}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
               >
@@ -304,6 +307,7 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
                       <div className="inline-flex items-center justify-end gap-0.5">
                         <button
                           type="button"
+                          data-testid={`admin-exams-preview-${ex.examId}-btn`}
                           onClick={() => setSelectedExamForPreview(ex)}
                           className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-[#008689] hover:bg-teal-50 transition-colors cursor-pointer"
                           title="Xem trước chi tiết các mã đề & bảng đáp án"
@@ -313,6 +317,7 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
 
                         <button
                           type="button"
+                          data-testid={`admin-exams-download-docx-${ex.examId}-btn`}
                           onClick={() => handleDownloadSingle(ex.examId, ex.courseName, 'docx')}
                           disabled={downloadingExamId === `${ex.examId}-docx`}
                           className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors disabled:opacity-40 cursor-pointer"
@@ -327,6 +332,7 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
 
                         <button
                           type="button"
+                          data-testid={`admin-exams-download-pdf-${ex.examId}-btn`}
                           onClick={() => handleDownloadSingle(ex.examId, ex.courseName, 'pdf')}
                           disabled={downloadingExamId === `${ex.examId}-pdf`}
                           className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors disabled:opacity-40 cursor-pointer"

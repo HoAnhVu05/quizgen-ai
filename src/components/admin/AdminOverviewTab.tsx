@@ -452,6 +452,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
               {onOpenSecretCommand && (
                 <button
                   type="button"
+                  data-testid="admin-overview-secret-command-btn"
                   onClick={onOpenSecretCommand}
                   className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-slate-900 hover:bg-slate-800 text-emerald-400 border border-emerald-500/50 cursor-pointer"
                 >
@@ -464,6 +465,8 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
               </span>
             </div>
             <button
+              type="button"
+              data-testid="admin-overview-sync-all-btn"
               onClick={loadAllRealData}
               disabled={isLoading}
               className="flex items-center gap-2 px-3.5 py-2 bg-white hover:bg-slate-50 text-[#142B45] font-semibold text-xs rounded-xl border border-slate-200 cursor-pointer disabled:opacity-50"
@@ -739,6 +742,8 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
                 </span>
               </div>
               <button
+                type="button"
+                data-testid="admin-overview-open-services-btn"
                 onClick={() => setActiveTab('services')}
                 className="text-xs text-[#008F95] hover:text-[#00777D] hover:underline font-semibold flex items-center gap-1.5 transition-colors cursor-pointer group"
               >
@@ -824,6 +829,8 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
 
             <div className="flex items-center gap-3 shrink-0 relative z-10">
               <button
+                type="button"
+                data-testid="admin-overview-open-audit-btn"
                 onClick={() => setActiveTab('audit')}
                 className="px-4 py-2 bg-white/95 hover:bg-white text-[#008689] font-semibold text-xs rounded-full border border-[#008689] shadow-2xs transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >

@@ -2,8 +2,8 @@
 # Hard-lock Quanta UI Address Map rule before committing frontend changes
 STAGED_UI=$(git diff --cached --name-only --diff-filter=ACM | grep -E '^(src/components/.*\.tsx|src/config/quantaUIAddressMap\.json)$' || true)
 if [ -n "$STAGED_UI" ]; then
-  echo "[Pre-commit] Checking Quanta UI Address Map (--strict-non-admin --check-staged-labels)..."
-  node scripts/check_ui_address_map.cjs --strict-non-admin --check-staged-labels
+  echo "[Pre-commit] Checking Quanta UI Address Map (--strict-all --check-staged-labels)..."
+  node scripts/check_ui_address_map.cjs --strict-all --check-staged-labels
   if [ $? -ne 0 ]; then
     echo ""
     echo "[BLOCKED] Commit bi chan boi Quy tac Quanta UI Address Registry!"
