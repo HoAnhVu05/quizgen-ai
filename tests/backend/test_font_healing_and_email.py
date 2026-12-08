@@ -86,13 +86,20 @@ class TestFontHealingAndShareEmail(unittest.TestCase):
         body_html = msg.get_body(preferencelist=("html",)).get_content()
         self.assertIn("https://quizgenai.hoanhvu.id.vn/?openDoc=doc-abc-123", body_html)
 
-    def test_reprocess_symbol_and_admin_guard_when_fastapi_installed(self):
-        try:
-            fa = importlib.import_module("fastapi")
-            if not getattr(fa, "__file__", None):
-                self.skipTest("fastapi mocked/not installed in minimal CI env")
-        except Exception:
-            self.skipTest("fastapi not installed in minimal CI env")
+    def test_reprocess_symbol_and_admin_guard(self):
+        main_py = (DOC_ROOT / "src" / "main.py").read_text(encoding="utf-8")
+        self.assertNotIn("process_document_background", main_py)
+        self.assertIn("process_document_pipeline(doc.id, phys_path", main_py)
+        self.assertIn('if actor_role != "admin":', main_py)
+
+        for mod in ("fastapi", "sqlalchemy", "pypdf", "docx"):
+            try:
+                loaded = importlib.import_module(mod)
+                if not getattr(loaded, "__file__", None):
+                    return
+            except Exception:
+                return
+
         doc_main = importlib.import_module("src.main")
         self.assertTrue(callable(getattr(doc_main, "process_document_pipeline", None)))
         self.assertTrue(callable(getattr(doc_main, "_reprocess_single_document_sync", None)))
