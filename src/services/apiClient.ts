@@ -577,11 +577,24 @@ class ApiClient {
     return res;
   }
 
+  private async throwHttpError(res: Response): Promise<never> {
+    let detail = res.statusText || '';
+    try {
+      const payload = await res.clone().json();
+      if (typeof payload?.detail === 'string' && payload.detail.trim()) {
+        detail = payload.detail.trim();
+      } else if (typeof payload?.message === 'string' && payload.message.trim()) {
+        detail = payload.message.trim();
+      }
+    } catch {}
+    throw new Error(detail ? `HTTP ${res.status}: ${detail}` : `HTTP ${res.status}`);
+  }
+
   public async get<T = any>(endpoint: string, init?: RequestInit): Promise<T> {
     const url = endpoint.startsWith('http') ? endpoint : `${API_BASE}${endpoint}`;
     const res = await this.fetch(url, { ...init, method: 'GET' });
     if (!res.ok) {
-      throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+      await this.throwHttpError(res);
     }
     return (await res.json()) as T;
   }
@@ -601,7 +614,7 @@ class ApiClient {
     });
 
     if (!res.ok) {
-      throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+      await this.throwHttpError(res);
     }
     return (await res.json()) as T;
   }
@@ -621,7 +634,7 @@ class ApiClient {
     });
 
     if (!res.ok) {
-      throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+      await this.throwHttpError(res);
     }
     return (await res.json()) as T;
   }
@@ -630,7 +643,7 @@ class ApiClient {
     const url = endpoint.startsWith('http') ? endpoint : `${API_BASE}${endpoint}`;
     const res = await this.fetch(url, { ...init, method: 'DELETE' });
     if (!res.ok) {
-      throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+      await this.throwHttpError(res);
     }
     return (await res.json()) as T;
   }

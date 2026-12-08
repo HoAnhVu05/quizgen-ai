@@ -89,7 +89,10 @@ class TestFontHealingAndShareEmail(unittest.TestCase):
     def test_reprocess_symbol_and_admin_guard(self):
         main_py = (DOC_ROOT / "src" / "main.py").read_text(encoding="utf-8")
         self.assertNotIn("process_document_background", main_py)
-        self.assertIn("process_document_pipeline(doc.id, phys_path", main_py)
+        self.assertIn("process_document_pipeline(", main_py)
+        self.assertIn('doc.user_id or "system"', main_py)
+        self.assertIn('@app.post("/{document_id}/analyze-metadata")', main_py)
+        self.assertIn('@app.get("/{document_id}/progress")', main_py)
         self.assertIn('if actor_role != "admin":', main_py)
 
         for mod in ("fastapi", "sqlalchemy", "pypdf", "docx"):

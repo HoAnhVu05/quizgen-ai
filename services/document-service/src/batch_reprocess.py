@@ -33,12 +33,32 @@ def collect_corrupted_document_candidates(
     return len(all_docs), candidates
 
 
+def collect_rag_reindex_candidates(
+    db: Any,
+    doc_model: Any,
+    max_docs: int = 200,
+) -> Tuple[int, List[Dict[str, str]]]:
+    """Lấy danh sách giáo trình để chạy lại chỉ mục RAG (ưu tiên tài liệu lỗi hoặc 0 trang trước)."""
+    all_docs = db.query(doc_model).order_by(doc_model.created_at.desc()).all()
+    priority: List[Dict[str, str]] = []
+    regular: List[Dict[str, str]] = []
+    for doc in all_docs:
+        entry = {"id": str(doc.id), "name": str(doc.name or doc.id)}
+        if getattr(doc, "status", "") == "error" or int(getattr(doc, "total_pages", 0) or 0) == 0:
+            priority.append(entry)
+        else:
+            regular.append(entry)
+    ordered = (priority + regular)[:max_docs]
+    return len(all_docs), ordered
+
+
 def read_batch_reprocess_status(cache_client: Any) -> Dict[str, Any]:
-    """Đọc trạng thái tiến trình quét lỗi font hàng loạt kèm phần trăm live của cuốn đang xử lý."""
+    """Đọc trạng thái tiến trình quét lỗi font / chạy lại RAG kèm phần trăm live của cuốn đang xử lý."""
     state = cache_client.get_json_state(BATCH_REPROCESS_STATE_KEY)
     if not isinstance(state, dict):
         return {
             "status": "idle",
+            "mode": "font",
             "running": False,
             "scanned": 0,
             "total": 0,
@@ -77,6 +97,7 @@ def read_batch_reprocess_status(cache_client: Any) -> Dict[str, Any]:
 
     return {
         **state,
+        "mode": state.get("mode") or "font",
         "running": running,
         "overallPercent": overall_percent,
         "currentDocProgress": doc_progress,
@@ -89,9 +110,11 @@ def start_batch_reprocess_job(
     scanned_total: int,
     cache_client: Any,
     session_factory: Callable[[], Any],
-    reprocess_fn: Callable[[str, Any], Dict[str, Any]],
+    reprocess_fn: Callable[..., Dict[str, Any]],
+    mode: str = "font",
 ) -> Dict[str, Any]:
-    """Khởi chạy worker nền sửa lỗi font + re-index RAG tuần tự và cập nhật thanh tiến trình."""
+    """Khởi chạy worker nền sửa lỗi font hoặc chạy lại RAG tuần tự và cập nhật thanh tiến trình."""
+    clean_mode = "rag" if mode == "rag" else "font"
     with _BATCH_LOCK:
         existing = cache_client.get_json_state(BATCH_REPROCESS_STATE_KEY)
         if isinstance(existing, dict) and existing.get("running"):
@@ -101,6 +124,7 @@ def start_batch_reprocess_job(
         if not candidates:
             done_state: Dict[str, Any] = {
                 "status": "completed",
+                "mode": clean_mode,
                 "running": False,
                 "scanned": scanned_total,
                 "total": 0,
@@ -118,6 +142,7 @@ def start_batch_reprocess_job(
 
         initial_state: Dict[str, Any] = {
             "status": "running",
+            "mode": clean_mode,
             "running": True,
             "scanned": scanned_total,
             "total": len(candidates),
@@ -144,7 +169,10 @@ def start_batch_reprocess_job(
                 state["processed"] = idx
                 cache_client.set_json_state(BATCH_REPROCESS_STATE_KEY, state, ttl=7200)
                 try:
-                    res = reprocess_fn(doc_id, db)
+                    try:
+                        res = reprocess_fn(doc_id, db, clean_mode)
+                    except TypeError:
+                        res = reprocess_fn(doc_id, db)
                     results.append({**res, "name": item["name"], "status": "success"})
                     state["repairedCount"] = int(state.get("repairedCount", 0)) + 1
                 except Exception as exc:
@@ -163,6 +191,6 @@ def start_batch_reprocess_job(
             state["finishedAt"] = time.time()
             cache_client.set_json_state(BATCH_REPROCESS_STATE_KEY, state, ttl=7200)
 
-    thread = threading.Thread(target=_worker, daemon=True, name="batch-reprocess-fonts")
+    thread = threading.Thread(target=_worker, daemon=True, name=f"batch-reprocess-{clean_mode}")
     thread.start()
     return read_batch_reprocess_status(cache_client)

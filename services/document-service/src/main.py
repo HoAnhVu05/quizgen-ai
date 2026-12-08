@@ -665,6 +665,7 @@ async def upload_document(
     }
 
 
+@app.get("/{document_id}/progress")
 @app.get("/progress/{document_id}")
 @app.get("/documents/{document_id}/progress")
 def get_document_progress(document_id: str, db: Session = Depends(get_db)):
@@ -1092,6 +1093,7 @@ def update_document_metadata(
     }
 
 
+@app.post("/{document_id}/analyze-metadata")
 @app.post("/documents/{document_id}/analyze-metadata")
 def analyze_document_metadata(
     document_id: str,
@@ -1250,29 +1252,60 @@ async def upload_question_image(file: UploadFile = File(...)):
 @app.post("/documents/reprocess-corrupted/start")
 async def start_batch_reprocess_corrupted_documents(
     max_docs: int = Query(50, ge=1, le=200),
+    mode: str = Query("font"),
     user_info: Optional[Dict] = Depends(get_optional_user_info),
     db: Session = Depends(get_db),
 ):
-    """Khởi chạy worker nền quét lỗi font toàn kho + re-index RAG kèm tiến trình live."""
-    from .batch_reprocess import collect_corrupted_document_candidates, start_batch_reprocess_job
+    """Khởi chạy worker nền quét lỗi font toàn kho hoặc chạy lại RAG kèm tiến trình live."""
+    from .batch_reprocess import (
+        collect_corrupted_document_candidates,
+        collect_rag_reindex_candidates,
+        start_batch_reprocess_job,
+    )
 
     actor_role = ((user_info or {}).get("role") or "").strip().lower()
     if actor_role != "admin":
         raise HTTPException(status_code=403, detail="Chỉ quản trị viên mới có quyền quét sửa lỗi hàng loạt toàn hệ thống.")
 
-    scanned_total, candidates = await asyncio.to_thread(
-        collect_corrupted_document_candidates,
-        db,
-        DocumentDB,
-        DocumentChunkDB,
-        max_docs,
-    )
+    clean_mode = "rag" if mode == "rag" else "font"
+    if clean_mode == "rag":
+        scanned_total, candidates = await asyncio.to_thread(
+            collect_rag_reindex_candidates,
+            db,
+            DocumentDB,
+            max_docs,
+        )
+    else:
+        scanned_total, candidates = await asyncio.to_thread(
+            collect_corrupted_document_candidates,
+            db,
+            DocumentDB,
+            DocumentChunkDB,
+            max_docs,
+        )
     return start_batch_reprocess_job(
         candidates=candidates,
         scanned_total=scanned_total,
         cache_client=cache,
         session_factory=SessionLocal,
         reprocess_fn=_reprocess_single_document_sync,
+        mode=clean_mode,
+    )
+
+
+@app.post("/reprocess-rag/start")
+@app.post("/documents/reprocess-rag/start")
+async def start_batch_reprocess_rag(
+    max_docs: int = Query(200, ge=1, le=500),
+    user_info: Optional[Dict] = Depends(get_optional_user_info),
+    db: Session = Depends(get_db),
+):
+    """Khởi chạy worker nền chạy lại bóc tách & lập chỉ mục vector RAG toàn kho."""
+    return await start_batch_reprocess_corrupted_documents(
+        max_docs=max_docs,
+        mode="rag",
+        user_info=user_info,
+        db=db,
     )
 
 
@@ -1748,9 +1781,14 @@ def _resolve_doc_physical_path(doc: DocumentDB) -> Optional[str]:
     return None
 
 
-def _reprocess_single_document_sync(doc_id: str, db: Session) -> Dict[str, Any]:
+def _reprocess_single_document_sync(
+    doc_id: str,
+    db: Session,
+    mode: str = "font",
+) -> Dict[str, Any]:
     from .vietnamese_lexical_scorer import VietnameseLexicalScorer
 
+    clean_mode = "rag" if mode == "rag" else "font"
     doc = db.execute(select(DocumentDB).filter_by(id=doc_id)).scalar_one_or_none()
     if not doc:
         raise ValueError(f"Không tìm thấy tài liệu {doc_id}")
@@ -1760,40 +1798,34 @@ def _reprocess_single_document_sync(doc_id: str, db: Session) -> Dict[str, Any]:
     before_eval = VietnameseLexicalScorer.assess_text(sample_before)
 
     phys_path = _resolve_doc_physical_path(doc)
-    if phys_path:
-        ext = "pdf" if (doc.name or phys_path).lower().endswith(".pdf") else "docx"
-        process_document_pipeline(doc.id, phys_path, ext, doc.user_id)
-        db.expire_all()
-        updated_chunks = db.query(DocumentChunkDB).filter_by(document_id=doc_id).order_by(DocumentChunkDB.page_number).all()
-        sample_after = "\n".join((c.text_snippet or "") for c in updated_chunks[:10])
-        after_eval = VietnameseLexicalScorer.assess_text(sample_after)
-        updated_doc = db.execute(select(DocumentDB).filter_by(id=doc_id)).scalar_one_or_none()
-        return {
-            "document_id": doc_id,
-            "mode": "full_file_reparse_and_ocr",
-            "totalPages": int(updated_doc.total_pages or 0) if updated_doc else 0,
-            "chaptersCount": int(updated_doc.chapters_count or 0) if updated_doc else 0,
-            "chunksCount": len(updated_chunks),
-            "beforeCorruptedRatio": before_eval.get("corrupted_ratio", 0.0),
-            "afterCorruptedRatio": after_eval.get("corrupted_ratio", 0.0),
-        }
+    ext = "pdf" if (doc.name or phys_path or "").lower().endswith(".pdf") else "docx"
 
-    # Fallback: chuẩn hóa trực tiếp trên chunks hiện có nếu file gốc không còn trên ổ cứng
-    rag_payload_chunks = []
-    for c in old_chunks:
-        cleaned = DocumentParser._clean_text(c.text_snippet or "")
-        c.text_snippet = cleaned
-        c.char_count = len(cleaned)
-        c.chapter = DocumentParser._clean_text(c.chapter or "")
-        rag_payload_chunks.append({
-            "chunk_id": c.id,
-            "page_number": c.page_number,
-            "chapter": c.chapter,
-            "char_count": c.char_count,
-            "text": cleaned,
-        })
-    db.commit()
-    if rag_payload_chunks:
+    def _run_fast_chunk_cleanup_and_reindex(stage_label: str, mode_name: str) -> Optional[Dict[str, Any]]:
+        if not old_chunks:
+            return None
+        cache.set_upload_progress(doc_id, progress=45, status="embedding", stage=stage_label)
+        _update_doc_progress(doc_id, progress=45, status="embedding")
+        rag_payload_chunks = []
+        for c in old_chunks:
+            cleaned = DocumentParser._clean_text(c.text_snippet or "") if clean_mode == "font" else (c.text_snippet or "")
+            c.text_snippet = cleaned
+            c.char_count = len(cleaned)
+            c.chapter = DocumentParser._clean_text(c.chapter or "") if clean_mode == "font" else (c.chapter or "")
+            rag_payload_chunks.append({
+                "chunk_id": c.id,
+                "page_number": c.page_number,
+                "chapter": c.chapter,
+                "char_count": c.char_count,
+                "text": cleaned,
+            })
+        after_eval_fast = VietnameseLexicalScorer.assess_text("\n".join(c["text"] for c in rag_payload_chunks[:10]))
+        if clean_mode == "font" and phys_path and after_eval_fast.get("needs_ocr"):
+            db.rollback()
+            return None
+
+        db.commit()
+        cache.set_upload_progress(doc_id, progress=85, status="embedding", stage="indexing_vectors")
+        _update_doc_progress(doc_id, progress=85, status="embedding")
         try:
             with httpx.Client(timeout=RAG_HTTP_TIMEOUT_SECONDS) as client:
                 client.post(
@@ -1801,28 +1833,72 @@ def _reprocess_single_document_sync(doc_id: str, db: Session) -> Dict[str, Any]:
                     json={"document_id": doc_id, "chunks": rag_payload_chunks, "replace_existing": True},
                 )
         except Exception as rag_err:
-            logger.warning(f"[Reprocess] RAG reindex fallback failed for {doc_id}: {rag_err}")
+            logger.warning(f"[Reprocess] RAG reindex warning for {doc_id}: {rag_err}")
 
-    after_eval = VietnameseLexicalScorer.assess_text("\n".join(c["text"] for c in rag_payload_chunks[:10]))
-    return {
-        "document_id": doc_id,
-        "mode": "chunk_text_cleanup",
-        "totalPages": int(doc.total_pages or 0),
-        "chaptersCount": int(doc.chapters_count or 0),
-        "chunksCount": len(rag_payload_chunks),
-        "beforeCorruptedRatio": before_eval.get("corrupted_ratio", 0.0),
-        "afterCorruptedRatio": after_eval.get("corrupted_ratio", 0.0),
-    }
+        _update_doc_progress(doc_id, progress=100, status="ready", error_message=None)
+        cache.set_upload_progress(
+            doc_id,
+            progress=100,
+            status="ready",
+            stage="completed",
+            total_pages=int(doc.total_pages or 0),
+            chapters_count=int(doc.chapters_count or 0),
+        )
+        return {
+            "document_id": doc_id,
+            "mode": mode_name,
+            "totalPages": int(doc.total_pages or 0),
+            "chaptersCount": int(doc.chapters_count or 0),
+            "chunksCount": len(rag_payload_chunks),
+            "beforeCorruptedRatio": before_eval.get("corrupted_ratio", 0.0),
+            "afterCorruptedRatio": after_eval_fast.get("corrupted_ratio", 0.0),
+        }
+
+    # Chế độ sửa font nhanh: ưu tiên làm sạch chunks trong DB nếu không bị lệch CMap nặng
+    if clean_mode == "font":
+        fast_res = _run_fast_chunk_cleanup_and_reindex("fast_font_cleanup", "fast_font_cleanup")
+        if fast_res is not None:
+            return fast_res
+
+    if phys_path:
+        process_document_pipeline(
+            doc.id,
+            phys_path,
+            doc.name or Path(phys_path).name,
+            ext,
+            doc.user_id or "system",
+        )
+        db.expire_all()
+        updated_chunks = db.query(DocumentChunkDB).filter_by(document_id=doc_id).order_by(DocumentChunkDB.page_number).all()
+        sample_after = "\n".join((c.text_snippet or "") for c in updated_chunks[:10])
+        after_eval = VietnameseLexicalScorer.assess_text(sample_after)
+        updated_doc = db.execute(select(DocumentDB).filter_by(id=doc_id)).scalar_one_or_none()
+        return {
+            "document_id": doc_id,
+            "mode": "full_rag_reindex" if clean_mode == "rag" else "full_file_reparse_and_ocr",
+            "totalPages": int(updated_doc.total_pages or 0) if updated_doc else 0,
+            "chaptersCount": int(updated_doc.chapters_count or 0) if updated_doc else 0,
+            "chunksCount": len(updated_chunks),
+            "beforeCorruptedRatio": before_eval.get("corrupted_ratio", 0.0),
+            "afterCorruptedRatio": after_eval.get("corrupted_ratio", 0.0),
+        }
+
+    fallback_res = _run_fast_chunk_cleanup_and_reindex("indexing_vectors", "chunk_text_cleanup")
+    if fallback_res is not None:
+        return fallback_res
+    raise ValueError("Không tìm thấy tệp gốc trên máy chủ và tài liệu chưa có dữ liệu đoạn trích.")
 
 
 @app.post("/{document_id}/reprocess")
 @app.post("/documents/{document_id}/reprocess")
 async def reprocess_document_font_and_rag(
     document_id: str,
+    mode: str = Query("font"),
+    background: bool = Query(False),
     user_info: Optional[Dict] = Depends(get_optional_user_info),
     db: Session = Depends(get_db),
 ):
-    """Tầng 4 (Admin Only): Chạy lại bộ lọc âm tiết tiếng Việt + Vision OCR cho trang lỗi CMap và cập nhật lại DB + RAG."""
+    """Tầng 4 (Admin Only): Sửa font/OCR hoặc chạy lại chỉ mục RAG cho 1 giáo trình (hỗ trợ chạy nền kèm tiến độ live)."""
     actor_id = (user_info or {}).get("user_id") or "guest"
     actor_role = ((user_info or {}).get("role") or "").strip().lower()
     if actor_role != "admin":
@@ -1831,7 +1907,7 @@ async def reprocess_document_font_and_rag(
             detail="Chỉ Quản trị viên hệ thống mới có quyền chạy lại OCR & phục hồi font tài liệu.",
         )
 
-    allowed, _ = cache.check_ai_rate_limit(user_id=f"reprocess:{actor_id}", limit=6, window_seconds=60)
+    allowed, _ = cache.check_ai_rate_limit(user_id=f"reprocess:{actor_id}", limit=20, window_seconds=60)
     if not allowed:
         raise HTTPException(status_code=429, detail="Thao tác quá nhanh. Vui lòng đợi 1 phút.")
 
@@ -1839,11 +1915,32 @@ async def reprocess_document_font_and_rag(
     if not doc:
         raise HTTPException(status_code=404, detail="Không tìm thấy tài liệu giáo trình.")
 
+    clean_mode = "rag" if mode == "rag" else "font"
+    if background:
+        doc.status = "extracting"
+        doc.progress = 15
+        doc.error_message = None
+        db.commit()
+        cache.set_upload_progress(document_id, progress=15, status="extracting", stage=f"reprocess_{clean_mode}")
+
+        def _bg_job() -> None:
+            bg_db = SessionLocal()
+            try:
+                _reprocess_single_document_sync(document_id, bg_db, clean_mode)
+            except Exception as bg_err:
+                logger.error(f"[Reprocess BG] {document_id} ({clean_mode}) failed: {bg_err}")
+                _mark_doc_error(document_id, str(bg_err), stage=f"reprocess_{clean_mode}_error")
+            finally:
+                bg_db.close()
+
+        threading.Thread(target=_bg_job, daemon=True, name=f"reprocess-{clean_mode}-{document_id}").start()
+        return {"status": "started", "document_id": document_id, "mode": clean_mode, "progress": 15}
+
     try:
-        stats = await asyncio.to_thread(_reprocess_single_document_sync, document_id, db)
+        stats = await asyncio.to_thread(_reprocess_single_document_sync, document_id, db, clean_mode)
         return {"status": "success", **stats}
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Không thể quét sửa lỗi font tài liệu: {str(exc)}")
+        raise HTTPException(status_code=500, detail=f"Không thể xử lý lại tài liệu: {str(exc)}")
 
 
 @app.post("/reprocess-corrupted")

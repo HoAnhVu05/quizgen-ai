@@ -12104,6 +12104,21 @@
       "type": "button",
       "selector": "[data-testid=\"admin-quick-health-open-services-btn\"]",
       "file": "src/components/admin/QuickHealthModal.tsx"
+    },
+    "admin-library-reindex-rag-btn": {
+      "zone": "admin.library",
+      "label": "Nút Admin chạy lại quá trình phân đoạn và lập chỉ mục vector RAG cho toàn kho giáo trình",
+      "type": "button",
+      "selector": "[data-testid=\"admin-library-reindex-rag-btn\"]",
+      "file": "src/components/admin/AdminLibraryTab.tsx"
+    },
+    "admin-library-reindex-row-dynamic-btn": {
+      "zone": "admin.library",
+      "label": "Các nút chạy lại bóc tách và đồng bộ chỉ mục RAG cho từng giáo trình riêng lẻ trong bảng Admin",
+      "type": "dynamic_item",
+      "selector": "[data-testid^=\"admin-library-reindex-\"]",
+      "file": "src/components/admin/AdminLibraryTab.tsx",
+      "isDynamic": true
     }
   }
 }

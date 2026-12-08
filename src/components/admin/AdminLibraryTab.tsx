@@ -19,6 +19,9 @@ import {
   Loader2,
   ShieldCheck,
   CheckCircle2,
+  Cpu,
+  AlertCircle,
+  Clock,
 } from 'lucide-react';
 import { TextbookFile } from '../../types';
 import apiClient, { resolveApiUrl } from '../../services/apiClient';
@@ -29,6 +32,7 @@ import { AdminModerationPanel } from './AdminModerationPanel';
 
 interface BatchReprocessStatus {
   status: 'idle' | 'running' | 'completed';
+  mode?: 'font' | 'rag';
   running: boolean;
   scanned: number;
   total: number;
@@ -135,9 +139,13 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
           setShowBatchBanner(true);
           void fetchAllDocs();
           onShowToast?.(
-            data.repairedCount > 0 ? 'success' : 'info',
-            'Hoàn tất quét lỗi font toàn kho',
-            `Đã rà soát ${data.scanned} giáo trình, phục hồi chữ & đồng bộ lại RAG cho ${data.repairedCount}/${data.total} tài liệu lỗi.`
+            data.failedCount > 0 && data.repairedCount === 0
+              ? 'error'
+              : data.repairedCount > 0
+              ? 'success'
+              : 'info',
+            data.mode === 'rag' ? 'Hoàn tất chạy lại RAG toàn kho' : 'Hoàn tất quét lỗi font toàn kho',
+            `Đã rà soát ${data.scanned} giáo trình: thành công ${data.repairedCount}/${data.total}, lỗi ${data.failedCount}.`
           );
         }
         return data;
@@ -161,12 +169,60 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
     return () => window.clearInterval(timer);
   }, [batchStatus?.running, fetchBatchStatus]);
 
-  const handleStartBatchReprocess = async () => {
+  const hasActiveDocJobs = documents.some(
+    (d) => d.status === 'uploading' || d.status === 'extracting' || d.status === 'embedding'
+  );
+
+  useEffect(() => {
+    if (!hasActiveDocJobs) return;
+    const timer = window.setInterval(async () => {
+      const pending = documents.filter(
+        (d) => d.status === 'uploading' || d.status === 'extracting' || d.status === 'embedding'
+      );
+      let anyDone = false;
+      for (const doc of pending) {
+        try {
+          const prog = await apiClient.get<any>(`/documents/${doc.id}/progress`);
+          const nextStatus = prog?.status || doc.status;
+          const nextProgress = Number(prog?.progress ?? doc.progress ?? 0);
+          if (nextStatus === 'ready' || nextStatus === 'error') {
+            anyDone = true;
+          }
+          setDocuments((prev) =>
+            prev.map((item) =>
+              item.id === doc.id
+                ? {
+                    ...item,
+                    status: nextStatus,
+                    progress: nextProgress,
+                    totalPages: Number(prog?.totalPages ?? item.totalPages ?? 0),
+                    chaptersCount: Number(prog?.chaptersCount ?? item.chaptersCount ?? 0),
+                    errorMessage: prog?.errorMessage || prog?.error_message || item.errorMessage,
+                  }
+                : item
+            )
+          );
+        } catch {
+          // Bỏ qua lỗi poll tạm thời
+        }
+      }
+      if (anyDone) {
+        void fetchAllDocs();
+      }
+    }, 1500);
+    return () => window.clearInterval(timer);
+  }, [hasActiveDocJobs, documents, fetchAllDocs]);
+
+  const handleStartBatchReprocess = async (mode: 'font' | 'rag' = 'font') => {
     if (isStartingBatch || batchStatus?.running) return;
     setIsStartingBatch(true);
     setShowBatchBanner(true);
     try {
-      const started = await apiClient.post<BatchReprocessStatus>('/documents/reprocess-corrupted/start?max_docs=50', {});
+      const url =
+        mode === 'rag'
+          ? '/documents/reprocess-rag/start?max_docs=200'
+          : '/documents/reprocess-corrupted/start?max_docs=50&mode=font';
+      const started = await apiClient.post<BatchReprocessStatus>(url, {});
       setBatchStatus(started);
       if (started?.running) {
         wasRunningRef.current = true;
@@ -174,13 +230,13 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
         wasRunningRef.current = false;
         onShowToast?.(
           'info',
-          'Không có giáo trình nào lỗi font',
+          mode === 'rag' ? 'Không có giáo trình nào cần chạy lại RAG' : 'Không có giáo trình nào lỗi font',
           `Đã rà soát ${started.scanned} tài liệu trong kho, toàn bộ đều đạt chuẩn tiếng Việt & RAG.`
         );
       }
     } catch (err: any) {
       setShowBatchBanner(false);
-      onShowToast?.('error', 'Không thể khởi chạy quét lỗi font', err?.message || 'Vui lòng thử lại sau.');
+      onShowToast?.('error', 'Không thể khởi chạy tác vụ', err?.message || 'Vui lòng thử lại sau.');
     } finally {
       setIsStartingBatch(false);
     }
@@ -189,16 +245,39 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
   const handleReprocessSingleDoc = async (doc: TextbookFile) => {
     setReprocessingDocId(doc.id);
     try {
-      const res = await apiClient.post<any>(`/documents/${doc.id}/reprocess`, {});
+      const res = await apiClient.post<any>(`/documents/${doc.id}/reprocess?mode=font`, {});
       onShowToast?.(
         'success',
         'Đã phục hồi font & đồng bộ RAG',
-        `Đã trích xuất lại ${res?.chunksCount ?? 0} đoạn trích cho "${doc.name}".`
+        `Đã xử lý sạch ${res?.chunksCount ?? 0} đoạn trích cho "${doc.name}".`
       );
       await handleOpenPreview(doc);
       void fetchAllDocs();
     } catch (err: any) {
       onShowToast?.('error', 'Không thể phục hồi font giáo trình', err?.message || 'Vui lòng thử lại sau.');
+    } finally {
+      setReprocessingDocId(null);
+    }
+  };
+
+  const handleTriggerSingleRag = async (doc: TextbookFile) => {
+    setReprocessingDocId(doc.id);
+    try {
+      await apiClient.post<any>(`/documents/${doc.id}/reprocess?mode=rag&background=true`, {});
+      setDocuments((prev) =>
+        prev.map((d) =>
+          d.id === doc.id
+            ? { ...d, status: 'extracting', progress: 15, errorMessage: undefined }
+            : d
+        )
+      );
+      onShowToast?.(
+        'info',
+        'Đang chạy lại RAG cho giáo trình',
+        `Đang bóc tách & lập chỉ mục vector lại cho "${doc.name}". Thanh tiến độ sẽ cập nhật trực tiếp trên hàng.`
+      );
+    } catch (err: any) {
+      onShowToast?.('error', 'Không thể chạy lại RAG', err?.message || 'Vui lòng thử lại sau.');
     } finally {
       setReprocessingDocId(null);
     }
@@ -396,19 +475,39 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
             type="button"
             data-testid="admin-library-reprocess-fonts-btn"
             disabled={isStartingBatch || Boolean(batchStatus?.running)}
-            onClick={() => void handleStartBatchReprocess()}
-            title="Quét toàn bộ giáo trình bị lỗi font/lệch CMap, chạy OCR phục hồi chữ và tái tạo vector RAG ChromaDB"
+            onClick={() => void handleStartBatchReprocess('font')}
+            title="Quét nhanh lỗi font/bảng mã trên các giáo trình bị lỗi (kèm OCR nếu lệch CMap) & đồng bộ RAG"
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-xs font-bold transition-colors shadow-2xs cursor-pointer disabled:opacity-60"
           >
-            {isStartingBatch || batchStatus?.running ? (
+            {isStartingBatch || (batchStatus?.running && batchStatus?.mode !== 'rag') ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
             ) : (
               <Wrench className="w-3.5 h-3.5" />
             )}
             <span>
-              {batchStatus?.running
-                ? `Đang quét OCR (${batchStatus.overallPercent}%)`
+              {batchStatus?.running && batchStatus?.mode !== 'rag'
+                ? `Đang sửa font (${batchStatus.overallPercent}%)`
                 : 'Quét lỗi font toàn kho'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="admin-library-reindex-rag-btn"
+            disabled={isStartingBatch || Boolean(batchStatus?.running)}
+            onClick={() => void handleStartBatchReprocess('rag')}
+            title="Chạy lại toàn bộ pipeline phân đoạn ngữ nghĩa & vector hóa ChromaDB cho toàn kho (ưu tiên cuốn lỗi / 0 trang)"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-[#006d70] border border-teal-300 text-xs font-bold transition-colors shadow-2xs cursor-pointer disabled:opacity-60"
+          >
+            {isStartingBatch || (batchStatus?.running && batchStatus?.mode === 'rag') ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Cpu className="w-3.5 h-3.5" />
+            )}
+            <span>
+              {batchStatus?.running && batchStatus?.mode === 'rag'
+                ? `Đang chạy RAG (${batchStatus.overallPercent}%)`
+                : 'Chạy lại RAG toàn kho'}
             </span>
           </button>
 
@@ -443,6 +542,8 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
           className={`rounded-2xl border p-4 shadow-2xs transition-all ${
             batchStatus.running
               ? 'bg-amber-50/70 border-amber-200 text-amber-950'
+              : batchStatus.failedCount > 0 && batchStatus.repairedCount === 0
+              ? 'bg-rose-50/80 border-rose-200 text-rose-950'
               : 'bg-emerald-50/70 border-emerald-200 text-emerald-950'
           }`}
         >
@@ -450,15 +551,21 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
             <div className="flex items-start gap-2.5">
               {batchStatus.running ? (
                 <Loader2 className="w-4 h-4 text-amber-600 animate-spin shrink-0 mt-0.5" />
+              ) : batchStatus.failedCount > 0 && batchStatus.repairedCount === 0 ? (
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
               ) : (
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
               )}
               <div>
                 <p className="text-xs font-extrabold">
                   {batchStatus.running
-                    ? `Đang quét sửa lỗi font CMap & tái tạo chỉ mục RAG (${batchStatus.processed}/${batchStatus.total} cuốn lỗi)`
+                    ? batchStatus.mode === 'rag'
+                      ? `Đang chạy lại bóc tách & chỉ mục vector RAG toàn kho (${batchStatus.processed}/${batchStatus.total})`
+                      : `Đang quét sửa lỗi font & đồng bộ RAG (${batchStatus.processed}/${batchStatus.total} cuốn lỗi)`
                     : batchStatus.total === 0
-                    ? `Hoàn tất rà soát ${batchStatus.scanned} giáo trình: toàn bộ đều chuẩn font tiếng Việt`
+                    ? `Hoàn tất rà soát ${batchStatus.scanned} giáo trình: toàn bộ đều đạt chuẩn`
+                    : batchStatus.mode === 'rag'
+                    ? `Hoàn tất chạy lại RAG ${batchStatus.repairedCount}/${batchStatus.total} giáo trình`
                     : `Hoàn tất phục hồi ${batchStatus.repairedCount}/${batchStatus.total} giáo trình lỗi font & đồng bộ lại RAG`}
                 </p>
                 <p className="text-[11px] opacity-85 mt-0.5">
@@ -703,11 +810,73 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                       <div className="text-[11px] text-slate-400">{doc.size || 'N/A'}</div>
                     </td>
 
-                    <td className="py-3 px-4">
-                      <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-700">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                        RAG sẵn sàng
-                      </div>
+                    <td className="py-3 px-4 min-w-[165px]">
+                      {(() => {
+                        const isBatchTarget = Boolean(batchStatus?.running && batchStatus.currentDocId === doc.id);
+                        const activeProgress = isBatchTarget
+                          ? Math.max(5, batchStatus?.currentDocProgress || 15)
+                          : Math.max(5, doc.progress || 15);
+                        const isExtracting = doc.status === 'extracting' || doc.status === 'uploading';
+                        const isEmbedding = doc.status === 'embedding';
+
+                        if (isBatchTarget || isExtracting || isEmbedding) {
+                          return (
+                            <div className="space-y-1">
+                              <div className="flex items-center justify-between text-[10px]">
+                                <span
+                                  className={`font-bold flex items-center gap-1 ${
+                                    isEmbedding ? 'text-[#008689]' : 'text-amber-700'
+                                  }`}
+                                >
+                                  {isEmbedding ? (
+                                    <Cpu className="w-3 h-3 animate-spin" />
+                                  ) : (
+                                    <Clock className="w-3 h-3 animate-spin" />
+                                  )}
+                                  {isEmbedding ? 'Đang vector RAG...' : 'Đang bóc tách/OCR...'}
+                                </span>
+                                <span className="font-mono font-bold text-slate-800">{activeProgress}%</span>
+                              </div>
+                              <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
+                                <div
+                                  className={`h-1.5 rounded-full transition-all duration-300 ${
+                                    isEmbedding ? 'bg-gradient-to-r from-teal-500 to-cyan-500' : 'bg-amber-500'
+                                  }`}
+                                  style={{ width: `${Math.min(100, activeProgress)}%` }}
+                                />
+                              </div>
+                            </div>
+                          );
+                        }
+
+                        if (doc.status === 'error') {
+                          return (
+                            <div
+                              className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-700"
+                              title={doc.errorMessage || 'Quá trình bóc tách / RAG gặp sự cố'}
+                            >
+                              <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                              <span>Lỗi xử lý RAG</span>
+                            </div>
+                          );
+                        }
+
+                        if ((doc.totalPages || 0) === 0) {
+                          return (
+                            <div className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700">
+                              <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                              <span>0 trang • Chưa có RAG</span>
+                            </div>
+                          );
+                        }
+
+                        return (
+                          <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-700">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                            RAG sẵn sàng
+                          </div>
+                        );
+                      })()}
                       <div className="mt-0.5">
                         {doc.isShared ? (
                           <span className="inline-flex items-center gap-1 text-[10px] text-teal-700 font-medium">
@@ -749,6 +918,29 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                           className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-amber-600 hover:bg-amber-50 transition-colors disabled:opacity-40 cursor-pointer"
                         >
                           <Sparkles className={`w-3.5 h-3.5 ${analyzingId === doc.id ? 'animate-spin text-amber-600' : ''}`} />
+                        </button>
+
+                        <button
+                          type="button"
+                          data-testid={`admin-library-reindex-${doc.id}-btn`}
+                          onClick={() => void handleTriggerSingleRag(doc)}
+                          disabled={
+                            reprocessingDocId === doc.id ||
+                            doc.status === 'extracting' ||
+                            doc.status === 'embedding'
+                          }
+                          title="Chạy lại bóc tách & lập chỉ mục vector RAG cho riêng giáo trình này (hiển thị tiến độ trực tiếp)"
+                          className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-[#008689] hover:bg-teal-50 transition-colors disabled:opacity-40 cursor-pointer"
+                        >
+                          <Cpu
+                            className={`w-3.5 h-3.5 ${
+                              reprocessingDocId === doc.id ||
+                              doc.status === 'extracting' ||
+                              doc.status === 'embedding'
+                                ? 'animate-spin text-[#008689]'
+                                : ''
+                            }`}
+                          />
                         </button>
 
                         <button
