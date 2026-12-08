@@ -85,7 +85,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
       <div className="flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-3 pb-3 border-b border-slate-100">
         {/* Cụm Form Thông Tin (Góc Trên Bên Trái) */}
         <div className="flex-1 min-w-0">
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2 bg-slate-50/70 p-2.5 rounded-xl border border-slate-200/80">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-[1.15fr_1.05fr_1.1fr_1.2fr_0.9fr_1.65fr] gap-2 bg-slate-50/70 p-2.5 rounded-xl border border-slate-200/80">
             {/* 1. Tên trường / Học viện */}
             <div className="flex flex-col gap-1 min-w-0">
               <label className="text-[10px] font-bold text-slate-700 flex items-center gap-1 truncate">
@@ -192,7 +192,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
               <label className="text-[10px] font-bold text-slate-700 truncate">
                 Thời lượng (phút) &amp; Đảo mã:
               </label>
-              <div className="flex items-center gap-1 flex-wrap sm:flex-nowrap">
+              <div className="flex items-center gap-1 flex-wrap min-w-0">
                 <div className="relative flex items-center">
                   <input
                     data-testid="qbank-header-duration-input"

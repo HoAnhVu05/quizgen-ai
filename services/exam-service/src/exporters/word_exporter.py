@@ -579,18 +579,33 @@ class WordExamExporter:
         )
         omr_count = len(omr_qs)
 
-        # Khung Header 2 hàng x 2 cột có viền giống Preview Bước 4
-        hdr_tbl = doc.add_table(rows=2, cols=2)
+        # Khung Header 2 hàng chuẩn A4 (lưới 3 cột cố định 3.45" + 1.45" + 2.00" = 6.90" < 7.07" vùng in A4 để không bao giờ bị cắt mép)
+        hdr_tbl = doc.add_table(rows=2, cols=3)
         hdr_tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
         hdr_tbl.autofit = False
         cls._set_table_outer_box(hdr_tbl, border_hex="1E293B", sz="12", inner_h_hex="CBD5E1")
+        grid_widths_in = [3.45, 1.45, 2.00]
+        try:
+            tbl_pr = hdr_tbl._tbl.tblPr
+            for old_w in tbl_pr.findall('{http://schemas.openxmlformats.org/wordprocessingml/2006/main}tblW'):
+                tbl_pr.remove(old_w)
+            tbl_pr.append(parse_xml(f'<w:tblW {nsdecls("w")} w:w="9936" w:type="dxa"/>'))
+            tbl_grid = hdr_tbl._tbl.tblGrid
+            for old_gc in list(tbl_grid):
+                tbl_grid.remove(old_gc)
+            for w_in in grid_widths_in:
+                tbl_grid.append(parse_xml(f'<w:gridCol {nsdecls("w")} w:w="{int(w_in * 1440)}"/>'))
+        except Exception:
+            pass
 
-        c_tl, c_tr = hdr_tbl.rows[0].cells
-        c_bl, c_br = hdr_tbl.rows[1].cells
-        c_tl.width = Inches(3.4)
-        c_tr.width = Inches(3.6)
-        c_bl.width = Inches(5.3)
-        c_br.width = Inches(1.7)
+        c_tl = hdr_tbl.rows[0].cells[0]
+        c_tr = hdr_tbl.rows[0].cells[1].merge(hdr_tbl.rows[0].cells[2])
+        c_bl = hdr_tbl.rows[1].cells[0].merge(hdr_tbl.rows[1].cells[1])
+        c_br = hdr_tbl.rows[1].cells[2]
+        c_tl.width = Inches(3.45)
+        c_tr.width = Inches(3.45)
+        c_bl.width = Inches(4.90)
+        c_br.width = Inches(2.00)
         for c in (c_tl, c_tr, c_bl, c_br):
             cls._set_cell_margins(c, top=90, bottom=90, left=120, right=120)
 
@@ -854,7 +869,8 @@ class WordExamExporter:
                         else "Điền kết quả số (tối đa 4 ký tự): [___][___][___][___]"
                     )
                 else:
-                    line_cnt, spacing_mode, width_pct = resolve_essay_line_config(q)
+                    eff_q = q if (q.get("answerLines") is not None or q.get("answer_lines") is not None) else {**q, "answerLines": 1}
+                    line_cnt, spacing_mode, width_pct = resolve_essay_line_config(eff_q)
                     lbl = "Answer:" if is_en else "Đáp án / Trả lời:"
                     if line_cnt <= 1:
                         p_sa = doc.add_paragraph()
@@ -1090,10 +1106,12 @@ class WordExamExporter:
     ) -> bytes:
         doc = Document()
         for section in doc.sections:
+            section.page_width = Inches(8.27)
+            section.page_height = Inches(11.69)
             section.top_margin = Inches(0.6)
             section.bottom_margin = Inches(0.6)
-            section.left_margin = Inches(0.65)
-            section.right_margin = Inches(0.65)
+            section.left_margin = Inches(0.6)
+            section.right_margin = Inches(0.6)
 
         valid_variants = [v for v in (variants or []) if v.get("questions")]
         if not valid_variants:

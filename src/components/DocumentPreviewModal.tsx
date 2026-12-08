@@ -305,9 +305,8 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
   const [isLoadingPdf, setIsLoadingPdf] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
 
-  if (!isOpen || !fileUrl) return null;
-
-  const ext = fileName.split('.').pop()?.toLowerCase() || '';
+  const safeFileUrl = fileUrl || '';
+  const ext = (fileName || '').split('.').pop()?.toLowerCase() || '';
   const isImage =
     (fileType || '').startsWith('image/') ||
     ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg'].includes(ext);
@@ -322,12 +321,19 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
   const isExcel = ['xlsx', 'xls', 'csv'].includes(ext);
   const isPpt = ['pptx', 'ppt'].includes(ext);
 
-  const resolvedFileUrl = resolveApiUrl(fileUrl);
+  const resolvedFileUrl = safeFileUrl ? resolveApiUrl(safeFileUrl) : '';
   const fallbackOrigin =
     typeof window !== 'undefined' && window.location?.origin
       ? window.location.origin
       : 'http://localhost';
-  const fullUrl = new URL(resolvedFileUrl, fallbackOrigin).toString();
+  const fullUrl = useMemo(() => {
+    if (!resolvedFileUrl) return '';
+    try {
+      return new URL(resolvedFileUrl, fallbackOrigin).toString();
+    } catch {
+      return resolvedFileUrl;
+    }
+  }, [resolvedFileUrl, fallbackOrigin]);
   const googleViewerUrl = `https://docs.google.com/viewer?url=${encodeURIComponent(
     fullUrl
   )}&embedded=true`;
@@ -342,7 +348,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
 
   // ── Load Excel natively with SheetJS ───────────────────────────────────
   useEffect(() => {
-    if (!isOpen || !isExcel || !fileUrl) {
+    if (!isOpen || !isExcel || !safeFileUrl) {
       setWorkbook(null);
       setActiveSheetName('');
       setExcelError(null);
@@ -404,15 +410,15 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [isOpen, fileUrl, isExcel]);
+  }, [isOpen, safeFileUrl, resolvedFileUrl, isExcel, ext]);
 
   // ── Load PDF natively as Blob URL to avoid auto-download & allow embedded viewing ──
   useEffect(() => {
-    if (!isOpen || !isPdf || !fileUrl) {
-      if (pdfBlobUrl) {
-        URL.revokeObjectURL(pdfBlobUrl);
-        setPdfBlobUrl(null);
-      }
+    if (!isOpen || !isPdf || !safeFileUrl) {
+      setPdfBlobUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return null;
+      });
       setIsLoadingPdf(false);
       setPdfError(null);
       return;
@@ -450,7 +456,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [isOpen, fileUrl, isPdf]);
+  }, [isOpen, safeFileUrl, resolvedFileUrl, isPdf]);
 
   // Extract raw rows of active sheet
   const rawSheetRows = useMemo(() => {
@@ -484,6 +490,8 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
   const displayedRows = useMemo(() => {
     return filteredRows.slice(0, visibleRowsLimit);
   }, [filteredRows, visibleRowsLimit]);
+
+  if (!isOpen || !safeFileUrl) return null;
 
   // ── 1. IMAGE LIGHTBOX (Ultra-clean Floating View) ──────────────────────────
   if (isImage) {

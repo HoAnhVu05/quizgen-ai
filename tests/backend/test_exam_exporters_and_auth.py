@@ -314,6 +314,69 @@ class TestExamExportersAndAuthBarrier(unittest.TestCase):
             if str(EXAM_SRC) in sys.path:
                 sys.path.remove(str(EXAM_SRC))
 
+    def test_word_and_html_a4_header_and_cloze_default_single_line(self):
+        if not (_has_pkg("docx") and _has_pkg("PIL")):
+            self.skipTest("python-docx or Pillow not installed in minimal test env")
+        sys.path.insert(0, str(EXAM_SRC))
+        try:
+            from docx import Document
+            we = importlib.import_module("exporters.word_exporter").WordExamExporter
+            hpr = importlib.import_module("exporters.html_pdf_renderer")
+
+            cloze_q = {
+                "id": "q-cloze",
+                "question": "Điền từ/cụm từ thích hợp nhất vào chỗ trống (1) _____ trong đoạn văn:",
+                "questionType": "GROUP_PASSAGE",
+                "answerMode": "WRITTEN",
+                "passageData": {
+                    "id": "pas-1",
+                    "title": "Đoạn văn Cloze",
+                    "content": "Phong trào yêu nước (1) _____ đã phát triển mạnh.",
+                },
+            }
+            raw_docx = we.generate_docx(
+                questions=[cloze_q],
+                exam_title="ĐỀ THI ĐA PHẦN CHUẨN HÓA",
+                subject="Tư tưởng HCM",
+                exam_code="101",
+                include_answer_key=False,
+                include_omr_sheet=False,
+            )
+            doc = Document(io.BytesIO(raw_docx))
+            # Page width must match A4 (8.27 inches) instead of default US Letter (8.5 inches)
+            self.assertAlmostEqual(doc.sections[0].page_width / 914400.0, 8.27, places=2)
+            # Header table must have fixed 9936 dxa (6.90 in) width & matching 3-column grid
+            tbl_xml = doc.tables[0]._tbl.xml
+            self.assertIn('w:w="9936"', tbl_xml)
+            self.assertIn('w:w="4968"', tbl_xml)
+            self.assertIn('w:w="2088"', tbl_xml)
+            self.assertIn('w:w="2880"', tbl_xml)
+            # Cloze passage without explicit answerLines should render 1 inline line, not 3 full dotted lines
+            dot_paras = [p.text for p in doc.paragraphs if "........" in p.text]
+            self.assertEqual(len(dot_paras), 0)
+            self.assertTrue(any("________" in p.text for p in doc.paragraphs))
+
+            html = hpr.build_variant_body_html(
+                exam_title="Đề thi",
+                subject="Tư tưởng HCM",
+                exam_code="101",
+                questions=[cloze_q],
+                university="UTH",
+                faculty="CNTT",
+                duration_minutes=60,
+                include_answer_key=False,
+                include_explanation=False,
+                exam_standard="UNIVERSITY_ABCD",
+                part_numbering_mode="restart",
+                exam_language="vi",
+                resolve_stream_fn=lambda _: None,
+            )
+            self.assertEqual(html.count('class="essay-line"'), 0)
+            self.assertIn('class="inline-dot"', html)
+        finally:
+            if str(EXAM_SRC) in sys.path:
+                sys.path.remove(str(EXAM_SRC))
+
 
 if __name__ == "__main__":
     unittest.main()

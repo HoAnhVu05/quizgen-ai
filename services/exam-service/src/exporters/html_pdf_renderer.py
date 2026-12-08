@@ -303,7 +303,8 @@ def build_variant_body_html(
                 lbl = "Numeric answer (max 4 chars): [___][___][___][___]" if is_en else "Điền kết quả số (tối đa 4 ký tự): [___][___][___][___]"
                 q_inner.append(f'<div class="short-ans">{_esc_text(lbl)}</div>')
             else:
-                line_cnt, spacing_mode, width_pct = resolve_essay_line_config(q)
+                eff_q = q if (q.get("answerLines") is not None or q.get("answer_lines") is not None) else {**q, "answerLines": 1}
+                line_cnt, spacing_mode, width_pct = resolve_essay_line_config(eff_q)
                 lbl = "Answer:" if is_en else "Đáp án / Trả lời:"
                 if line_cnt <= 1:
                     q_inner.append(
