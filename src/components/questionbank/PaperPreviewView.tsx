@@ -36,6 +36,7 @@ import {
   convertQuestionType,
   getAnswerModeShortLabel,
   getAvailableAnswerModesForType,
+  isValidOmr2025NumericAnswer,
   QUESTION_TYPE_OPTIONS,
 } from '../../utils/questionConversionUtils';
 import { ExamVariantQuestion } from './types';
@@ -334,6 +335,8 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
 
     if (isTf) {
       payload.statements = editStatements;
+    } else {
+      payload.statements = undefined;
     }
 
     if (isPassage) {
@@ -346,15 +349,22 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
 
     if (isShort) {
       payload.shortAnswer = editShortAnswer.trim();
+    } else {
+      payload.shortAnswer = undefined;
     }
 
     if (editQuestionType === 'MATCHING') {
       payload.matchingPairs = editMatchingPairs;
+    } else {
+      payload.matchingPairs = undefined;
     }
 
     if (editQuestionType === 'ESSAY') {
       payload.sampleAnswer = editSampleAnswer;
       payload.essayRubric = editEssayRubric.filter((r) => r.step.trim().length > 0);
+    } else if (editQuestionType === 'SINGLE_CHOICE') {
+      payload.sampleAnswer = undefined;
+      payload.essayRubric = undefined;
     }
 
     if (
@@ -1090,7 +1100,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                 >
                                   {getAvailableAnswerModesForType(editQuestionType).map((m) => (
                                     <option key={m} value={m}>
-                                      {getAnswerModeShortLabel(m)}
+                                      {getAnswerModeShortLabel(m, editQuestionType)}
                                     </option>
                                   ))}
                                 </select>
@@ -1755,7 +1765,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                         {/* Render options / statements / shortAnswer (chỉ khi không sửa inline) */}
                         {!isInlineEditing && (
                           <>
-                            {q.statements && q.statements.length > 0 && (
+                            {(!q.questionType || q.questionType === 'TRUE_FALSE_GROUP') && q.statements && q.statements.length > 0 && (
                               <div className="space-y-1.5 pl-2 pt-1">
                                 {q.statements.map((stmt, sIdx) => (
                                   <div
@@ -1868,11 +1878,37 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                 ...q,
                                 answerLines: q.answerLines !== undefined ? q.answerLines : 1,
                               });
+                              const shortRaw = q.shortAnswer ?? q.sampleAnswer;
+                              const isNumeric2025 = isValidOmr2025NumericAnswer(shortRaw);
                               return (
                                 <div className="pl-2 pt-1 space-y-1.5">
                                   {qMode === 'OMR_2025' ? (
-                                    <div className="text-xs text-slate-700 pt-1">
-                                      {isEn ? 'Numeric answer (max 4 chars): [___][___][___][___]' : 'Điền kết quả số (tối đa 4 ký tự): [___][___][___][___]'}
+                                    <div className="space-y-1.5 pt-1">
+                                      <div className="text-xs text-slate-700">
+                                        {isEn ? 'Numeric answer (max 4 chars): [___][___][___][___]' : 'Điền kết quả số (tối đa 4 ký tự): [___][___][___][___]'}
+                                      </div>
+                                      {!isNumeric2025 && (
+                                        <div className="no-print flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-300 text-[11px] text-amber-900">
+                                          <span>
+                                            Đáp án hiện là chữ (&gt;4 ký tự) nên không tô được lên ô số Bộ GD 2025.
+                                          </span>
+                                          {onQuickEditQuestion && (
+                                            <button
+                                              data-testid={`qbank-preview-fix-short-written-${q.id}-btn`}
+                                              type="button"
+                                              onClick={() =>
+                                                onQuickEditQuestion(q.id, {
+                                                  answerMode: 'WRITTEN',
+                                                  answerLines: q.answerLines && q.answerLines > 0 ? q.answerLines : 2,
+                                                })
+                                              }
+                                              className="px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-700 text-white font-bold cursor-pointer shrink-0"
+                                            >
+                                              Chuyển sang Kẻ dòng giấy
+                                            </button>
+                                          )}
+                                        </div>
+                                      )}
                                     </div>
                                   ) : (
                                     <div className="space-y-1.5 pt-1">
@@ -2190,7 +2226,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                               <img src={resolveImageUrl(q.imageUrl)} alt={q.imageCaption || 'figure'} className="max-h-56 mx-auto rounded border border-slate-200" />
                             </div>
                           )}
-                          {q.statements && q.statements.length > 0 && (
+                          {(!q.questionType || q.questionType === 'TRUE_FALSE_GROUP') && q.statements && q.statements.length > 0 && (
                             <div className="space-y-1.5 pl-2 pt-1">
                               {q.statements.map((st, sIdx) => (
                                 <div key={st.id || sIdx} className="text-xs sm:text-sm text-slate-800 flex items-start justify-between gap-2 border-b border-slate-100 pb-1">

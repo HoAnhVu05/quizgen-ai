@@ -1011,7 +1011,7 @@ class ReportLabExamExporter:
             statements = q.get("statements") or []
             options = q.get("options", [])
 
-            if q_type == "TRUE_FALSE_GROUP" or statements:
+            if q_type == "TRUE_FALSE_GROUP" and statements:
                 for stmt in statements:
                     s_label = _rl_xml_escape(str(stmt.get("label", "")))
                     s_text = _rl_xml_escape(clean_latex_to_text(str(stmt.get("text", ""))))

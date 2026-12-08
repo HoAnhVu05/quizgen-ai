@@ -27,25 +27,32 @@ export function estimateQuestionA4Units(
     hasPassageHeader?: boolean;
   }
 ): number {
-  let units = 1.6 + Math.ceil((q.question?.length || 40) / 92);
+  let units = 1.3 + Math.ceil((q.question?.length || 40) / 108);
 
-  if (opts?.hasPartBanner) units += 2.6;
-  if (opts?.hasSectionHeader) units += 2.2;
+  if (opts?.hasPartBanner) units += 2.2;
+  if (opts?.hasSectionHeader) units += 1.6;
   if (opts?.hasPassageHeader && q.passageData) {
-    units += Math.min(16, 2.2 + Math.ceil((q.passageData.content?.length || 0) / 145) + (q.passageData.imageUrl ? 7 : 0));
+    units += Math.min(15, 2.0 + Math.ceil((q.passageData.content?.length || 0) / 150) + (q.passageData.imageUrl ? 6.5 : 0));
   }
   if (q.imageUrl || (q as any).image_url) {
-    units += Math.round((((q.imageWidthPct || 60) / 60) * 6.5));
+    units += Math.round((((q.imageWidthPct || 60) / 60) * 6.0));
   }
 
   const qMode = resolveQuestionAnswerMode(q, examStandard);
-  if (q.statements && q.statements.length > 0) {
-    units += q.statements.length * 1.65;
+  if (q.questionType === 'TRUE_FALSE_GROUP' && q.statements && q.statements.length > 0) {
+    units += q.statements.length * 1.35;
   } else if (q.questionType === 'MATCHING' && q.matchingPairs) {
-    units += q.matchingPairs.length * 2.1 + 1.5;
+    units += q.matchingPairs.length * 1.8 + 1.4;
   } else if (qMode === 'MCQ_OMR' && q.options?.length) {
-    const isShortOpts = q.options.every((o) => (o.text || '').length < 48 && !o.text.includes('$$'));
-    units += isShortOpts ? Math.ceil(q.options.length / 2) * 1.45 : q.options.length * 1.55;
+    // PaperPreviewView dùng grid-cols-2 ở màn hình vừa/rộng: mỗi dòng 1 cột dài ~54 ký tự
+    const maxOptLen = Math.max(...q.options.map((o) => (o.text || '').length));
+    const canPairTightly = q.options.every((o) => !(o.text || '').includes('\n') && !(o.text || '').includes('$$'));
+    if (canPairTightly && maxOptLen < 120) {
+      const avgPairRows = Math.max(1, Math.ceil(maxOptLen / 52));
+      units += Math.ceil(q.options.length / 2) * (0.95 + (avgPairRows - 1) * 0.8);
+    } else {
+      units += q.options.length * 1.4;
+    }
   } else if (q.questionType === 'ESSAY' || (q.questionType === 'MULTIPLE_RESPONSE' && qMode === 'WRITTEN')) {
     const { lines } = resolveEssayLineConfig(q);
     // Trên màn hình preview câu tự luận > 10 dòng hiển thị tóm tắt gọn (~10 đơn vị) kèm badge số trang thật
@@ -55,7 +62,7 @@ export function estimateQuestionA4Units(
       ...q,
       answerLines: q.answerLines !== undefined ? q.answerLines : 1,
     });
-    units += lines > 10 ? 11 : Math.max(1.8, lines * 1.05);
+    units += lines > 10 ? 11 : Math.max(1.6, lines * 1.0);
   }
 
   return units;
@@ -76,8 +83,8 @@ export function paginateExamQuestionsToA4Pages(
 ): ExamPaperPageSlice[] {
   if (!questions || questions.length === 0) return [];
 
-  const PAGE_1_CAPACITY = 30; // Trừ tiêu đề trường/khoa/mã đề
-  const PAGE_N_CAPACITY = 38;
+  const PAGE_1_CAPACITY = 46; // Vừa khít Trang 1 A4 (sau khung Tiêu đề trường/khoa/mã đề ~6–9 câu tiêu chuẩn)
+  const PAGE_N_CAPACITY = 58;
 
   const pages: ExamPaperPageSlice[] = [];
   let currentQs: ExamVariantQuestion[] = [];

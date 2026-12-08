@@ -92,6 +92,7 @@ import {
   QuickHealthModal,
   QuickThemeModal,
   MicroserviceStatus,
+  VmHardwareMetrics,
   RealOverviewKPIs,
   ExamComplianceData,
   PlanItem,
@@ -136,13 +137,12 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
   const [isSecretCommandCenterOpen, setIsSecretCommandCenterOpen] = useState(false);
   const [showQuickHealthModal, setShowQuickHealthModal] = useState(false);
   const [showQuickThemeModal, setShowQuickThemeModal] = useState(false);
+  const [vmMetrics, setVmMetrics] = useState<VmHardwareMetrics | null>(null);
+  const [isFetchingVmMetrics, setIsFetchingVmMetrics] = useState(false);
 
   useEffect(() => {
     if (activeTab === 'secret_command') {
       setShowSecretAuthModal(true);
-      setActiveTab('overview');
-    } else if (activeTab === 'services') {
-      setShowQuickHealthModal(true);
       setActiveTab('overview');
     } else if (activeTab === 'themes') {
       setShowQuickThemeModal(true);
@@ -545,24 +545,49 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
     }
   }, [onShowToast]);
 
+  const fetchVmMetrics = useCallback(async (silent: boolean = true) => {
+    if (!silent) setIsFetchingVmMetrics(true);
+    try {
+      const res = await apiClient.fetch(`${API_BASE}/admin/vm/metrics`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.status === 'success') {
+          setVmMetrics(data as VmHardwareMetrics);
+        }
+      }
+    } catch {
+      // Im lặng khi poll nền
+    } finally {
+      if (!silent) setIsFetchingVmMetrics(false);
+    }
+  }, []);
+
   const handlePingServices = async () => {
-    await refreshServicesHealth(false);
+    await Promise.all([refreshServicesHealth(false), fetchVmMetrics(false)]);
   };
 
-  // Tự động cập nhật độ trễ (...ms) theo thời gian thực khi đang xem Tổng quan, Dịch vụ hoặc Quick Health
+  // Tự động cập nhật độ trễ (...ms) & thông số VM theo thời gian thực khi đang xem Tổng quan, Dịch vụ hoặc Quick Health
   useEffect(() => {
     const shouldPoll = activeTab === 'overview' || activeTab === 'services' || showQuickHealthModal;
     if (!shouldPoll) return;
 
+    void fetchVmMetrics(true);
+    let tickCount = 0;
+
     const triggerLivePing = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      tickCount += 1;
       void refreshServicesHealth(true);
+      if (tickCount % 2 === 0) {
+        void fetchVmMetrics(true);
+      }
     };
 
     const interval = setInterval(triggerLivePing, 2500);
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
         void refreshServicesHealth(true);
+        void fetchVmMetrics(true);
       }
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
@@ -571,15 +596,11 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
       clearInterval(interval);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [activeTab, showQuickHealthModal, refreshServicesHealth]);
+  }, [activeTab, showQuickHealthModal, refreshServicesHealth, fetchVmMetrics]);
 
   // ─── Kết nối Quanta Bàn tay ảo cho toàn bộ luồng Admin ──────────────────────
   useQuantaAction('ADMIN_SET_TAB', (payload: any) => {
     const targetTab = String(payload?.tab || 'overview');
-    if (targetTab === 'services') {
-      setShowQuickHealthModal(true);
-      return;
-    }
     if (targetTab === 'themes') {
       setShowQuickThemeModal(true);
       return;
@@ -1077,13 +1098,17 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
         />
       )}
 
-      {/* ── TAB 3: MICROSERVICES MONITOR ── */}
+      {/* ── TAB 3: MICROSERVICES & VM INFRASTRUCTURE MONITOR ── */}
       {activeTab === 'services' && (
         <AdminServicesTab
           servicesStatus={servicesStatus}
           servicesLastUpdated={servicesLastUpdated}
           isCheckingServices={isCheckingServices}
           handlePingServices={handlePingServices}
+          vmMetrics={vmMetrics}
+          isFetchingVmMetrics={isFetchingVmMetrics}
+          onRefreshVmMetrics={() => void fetchVmMetrics(false)}
+          onOpenPipelineMonitor={() => setActiveTab('pipeline_monitor')}
         />
       )}
 
@@ -2420,6 +2445,11 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
         servicesStatus={servicesStatus}
         isChecking={isCheckingServices}
         onRefresh={handlePingServices}
+        vmMetrics={vmMetrics}
+        onOpenFullServices={() => {
+          setShowQuickHealthModal(false);
+          setActiveTab('services');
+        }}
       />
 
       {/* ── MODAL ĐỔI GIAO DIỆN HỆ THỐNG & HIỆU ỨNG ── */}

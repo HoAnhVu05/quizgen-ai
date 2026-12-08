@@ -59,10 +59,21 @@ export function getAvailableAnswerModesForType(qType: QuestionType): AnswerMode[
   return found ? found.allowedModes : ['MCQ_OMR', 'WRITTEN'];
 }
 
-export function getAnswerModeShortLabel(mode: AnswerMode): string {
+export function isValidOmr2025NumericAnswer(val: unknown): boolean {
+  if (val === null || val === undefined) return false;
+  const s = String(val).trim();
+  if (!s || s.length > 4) return false;
+  return /^-?\d+([.,]\d+)?$/.test(s);
+}
+
+export function getAnswerModeShortLabel(mode: AnswerMode, qType?: QuestionType): string {
   if (mode === 'MCQ_OMR') return 'Tô OMR A–D';
-  if (mode === 'OMR_2025') return 'Ô OMR Bộ GD 2025';
-  return 'Làm trên giấy / Tự luận';
+  if (mode === 'OMR_2025') {
+    if (qType === 'TRUE_FALSE_GROUP') return 'Ô Đúng/Sai Bộ GD 2025';
+    if (qType === 'SHORT_ANSWER') return 'Ô điền số ≤4 ký tự (Bộ GD 2025)';
+    return 'Ô OMR Bộ GD 2025';
+  }
+  return 'Làm trên giấy / Kẻ dòng chấm';
 }
 
 function defaultFourOptions(correctText?: string, seedTexts?: string[]): {
@@ -123,6 +134,20 @@ export function convertQuestionType<T extends Question>(
     questionType: targetType,
     answerMode: resolvedMode,
   };
+
+  if (targetType !== 'TRUE_FALSE_GROUP') {
+    base.statements = undefined;
+  }
+  if (targetType !== 'MATCHING') {
+    base.matchingPairs = undefined;
+  }
+  if (targetType !== 'SHORT_ANSWER' && targetType !== 'GROUP_PASSAGE') {
+    base.shortAnswer = undefined;
+  }
+  if (targetType === 'SINGLE_CHOICE') {
+    base.sampleAnswer = undefined;
+    base.essayRubric = undefined;
+  }
 
   if (resolvedMode === 'MCQ_OMR') {
     const hasEnoughOpts = Array.isArray(q.options) && q.options.length >= 2;

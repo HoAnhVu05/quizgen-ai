@@ -8,6 +8,42 @@ export interface MicroserviceStatus {
   details?: string;
 }
 
+export interface VmHardwareMetricPoint {
+  ts: number;
+  timeLabel: string;
+  cpuPercent: number;
+  memoryPercent: number;
+  diskPercent: number;
+}
+
+export interface VmHardwareMetrics {
+  hostname: string;
+  platform: string;
+  architecture: string;
+  cpuCores: number;
+  cpuPercent: number;
+  loadAvg: number[];
+  memory: {
+    totalMb: number;
+    usedMb: number;
+    availableMb: number;
+    percent: number;
+    swapTotalMb?: number;
+    swapUsedMb?: number;
+  };
+  disk: {
+    mountPath: string;
+    totalGb: number;
+    usedGb: number;
+    freeGb: number;
+    percent: number;
+  };
+  uptimeSeconds: number;
+  uptimeFormatted: string;
+  history: VmHardwareMetricPoint[];
+  collectedAt: string;
+}
+
 export interface RealOverviewKPIs {
   totalUsers: number;
   activeUsers: number;

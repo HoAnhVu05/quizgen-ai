@@ -2,6 +2,7 @@ import os
 import json
 import time
 import uuid
+import asyncio
 import sqlite3
 import httpx
 from datetime import datetime, timedelta, timezone
@@ -13,6 +14,7 @@ from sqlalchemy import select, desc, or_
 from ..database import get_db, SessionLocal
 from ..models import AdminAuditLogDB, AdminConfigDB
 from ..auth import get_current_admin
+from ..vm_metrics import collect_vm_metrics_snapshot
 from ..shared import (
     BASE_DIR,
     AUTH_DB_PATH,
@@ -39,6 +41,12 @@ from ..shared import (
 )
 
 router = APIRouter()
+
+@router.get("/vm/metrics")
+async def get_vm_hardware_metrics():
+    """Trả về thông số CPU, RAM, Disk, Load Average & chuỗi thời gian thực của VM."""
+    return await asyncio.to_thread(collect_vm_metrics_snapshot)
+
 
 @router.get("/services/health")
 async def monitor_services():

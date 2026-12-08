@@ -1,7 +1,7 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { X, Server, CheckCircle2, AlertTriangle, RefreshCw, Zap } from 'lucide-react';
-import { MicroserviceStatus } from './adminTypes';
+import { X, Server, CheckCircle2, AlertTriangle, RefreshCw, Zap, Cpu, MemoryStick, HardDrive, Activity } from 'lucide-react';
+import { MicroserviceStatus, VmHardwareMetrics } from './adminTypes';
 
 interface QuickHealthModalProps {
   isOpen: boolean;
@@ -9,6 +9,8 @@ interface QuickHealthModalProps {
   servicesStatus: MicroserviceStatus[];
   isChecking: boolean;
   onRefresh: () => void;
+  vmMetrics?: VmHardwareMetrics | null;
+  onOpenFullServices?: () => void;
 }
 
 export const QuickHealthModal: React.FC<QuickHealthModalProps> = ({
@@ -17,6 +19,8 @@ export const QuickHealthModal: React.FC<QuickHealthModalProps> = ({
   servicesStatus,
   isChecking,
   onRefresh,
+  vmMetrics = null,
+  onOpenFullServices,
 }) => {
   if (!isOpen) return null;
 
@@ -71,6 +75,35 @@ export const QuickHealthModal: React.FC<QuickHealthModalProps> = ({
           </div>
         </div>
 
+        {/* VM Quick Resource Summary Bar */}
+        {vmMetrics && (
+          <div className="px-4 pt-3 pb-1">
+            <div className="grid grid-cols-3 gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px]">
+              <div className="flex items-center gap-2">
+                <Cpu className="w-3.5 h-3.5 text-[#008689] shrink-0" />
+                <div>
+                  <span className="text-slate-500 block text-[10px]">CPU ({vmMetrics.cpuCores} vCPU)</span>
+                  <strong className="text-slate-900 tabular-nums">{vmMetrics.cpuPercent}%</strong>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <MemoryStick className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                <div>
+                  <span className="text-slate-500 block text-[10px]">RAM hệ thống</span>
+                  <strong className="text-slate-900 tabular-nums">{vmMetrics.memory.percent}%</strong>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <HardDrive className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                <div>
+                  <span className="text-slate-500 block text-[10px]">Ổ đĩa ({vmMetrics.disk.usedGb}/{vmMetrics.disk.totalGb} GB)</span>
+                  <strong className="text-slate-900 tabular-nums">{vmMetrics.disk.percent}%</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Services List */}
         <div className="p-4 overflow-y-auto space-y-2.5 flex-1">
           {servicesStatus.map((svc) => {
@@ -122,16 +155,29 @@ export const QuickHealthModal: React.FC<QuickHealthModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 border-t border-slate-100 bg-slate-50 flex items-center justify-between text-[11px] text-slate-500">
+        <div className="px-5 py-3 border-t border-slate-100 bg-slate-50 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
           <span>Kiến trúc microservices độc lập với API Gateway làm trung tâm</span>
-          <button
-            type="button"
-            data-testid="admin-quick-health-footer-close-btn"
-            onClick={onClose}
-            className="px-3.5 py-1.5 rounded-xl bg-slate-900 text-white font-bold text-xs hover:bg-slate-800 transition-colors cursor-pointer"
-          >
-            Đóng
-          </button>
+          <div className="flex items-center gap-2">
+            {onOpenFullServices && (
+              <button
+                type="button"
+                data-testid="admin-quick-health-open-services-btn"
+                onClick={onOpenFullServices}
+                className="px-3 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-[#008689] border border-teal-200 font-bold text-xs inline-flex items-center gap-1 transition-colors cursor-pointer"
+              >
+                <Activity className="w-3.5 h-3.5" />
+                <span>Xem Biểu đồ VM &amp; Hạ tầng</span>
+              </button>
+            )}
+            <button
+              type="button"
+              data-testid="admin-quick-health-footer-close-btn"
+              onClick={onClose}
+              className="px-3.5 py-1.5 rounded-xl bg-slate-900 text-white font-bold text-xs hover:bg-slate-800 transition-colors cursor-pointer"
+            >
+              Đóng
+            </button>
+          </div>
         </div>
       </div>
     </div>,

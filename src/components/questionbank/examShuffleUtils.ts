@@ -33,7 +33,11 @@ export function buildExamVariants(
   ).orderedQuestions;
 
   availableCodes.forEach((code, cIdx) => {
-    const baseSeed = Number(code) * 31 + shuffleCounter * 97 + cIdx * 17;
+    const cleanCode = String(code || '').trim();
+    const numericVal = /^\d+$/.test(cleanCode)
+      ? Number(cleanCode)
+      : Array.from(cleanCode).reduce((acc, ch, idx) => acc + ch.charCodeAt(0) * (idx + 3), 101);
+    const baseSeed = numericVal * 31 + shuffleCounter * 97 + cIdx * 17;
 
     // 1. Nhóm theo Phần thi (chỉ tách khối OMR/Written nếu KHÔNG bật custom section order)
     const sectionGroups: Array<{ key: string; questions: Question[] }> = [];

@@ -14,6 +14,8 @@ import {
   Eye,
   ListChecks,
   BarChart3,
+  Plus,
+  X,
 } from 'lucide-react';
 import { SavedExamItem } from './types';
 
@@ -29,6 +31,8 @@ interface ExamStudioHeaderProps {
   onExamTitleChange: (val: string) => void;
   examCodeCount: number;
   onExamCodeCountChange: (count: number) => void;
+  availableCodes: string[];
+  onCustomCodesChange: (codes: string[]) => void;
   examDuration: number;
   onExamDurationChange: (duration: number) => void;
   onReshuffleCodes: () => void;
@@ -56,6 +60,8 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
   onExamTitleChange,
   examCodeCount,
   onExamCodeCountChange,
+  availableCodes,
+  onCustomCodesChange,
   examDuration,
   onExamDurationChange,
   onReshuffleCodes,
@@ -79,13 +85,44 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
   const presetDurations = [15, 30, 45, 60, 90, 120];
   const hasPresetMatch = presetDurations.includes(examDuration);
 
+  const handleAddCustomCode = () => {
+    if (availableCodes.length >= 12) return;
+    let candidateNum = 101 + availableCodes.length;
+    while (availableCodes.includes(String(candidateNum))) {
+      candidateNum += 1;
+    }
+    onCustomCodesChange([...availableCodes, String(candidateNum)]);
+  };
+
+  const handleUpdateCodeAt = (idx: number, rawVal: string) => {
+    const clean = rawVal.slice(0, 16);
+    const next = [...availableCodes];
+    next[idx] = clean;
+    onCustomCodesChange(next);
+  };
+
+  const handleCommitCodeAt = (idx: number) => {
+    const cur = (availableCodes[idx] || '').trim();
+    const fallback = String(101 + idx);
+    const desired = cur || fallback;
+    const isDuplicate = availableCodes.some((c, i) => i !== idx && c.trim() === desired);
+    const next = [...availableCodes];
+    next[idx] = isDuplicate ? `${desired}-${idx + 1}` : desired;
+    onCustomCodesChange(next);
+  };
+
+  const handleRemoveCodeAt = (idx: number) => {
+    if (availableCodes.length <= 1) return;
+    onCustomCodesChange(availableCodes.filter((_, i) => i !== idx));
+  };
+
   return (
     <div data-testid="qbank-studio-header" className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3.5 no-print">
       {/* Hàng trên: Cụm form thông tin (trái) + 5 Nút chức năng thu gọn (phải) */}
-      <div className="flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+      <div className="flex flex-col 2xl:flex-row 2xl:items-start justify-between gap-3 pb-3 border-b border-slate-100">
         {/* Cụm Form Thông Tin (Góc Trên Bên Trái) */}
-        <div className="flex-1 min-w-0">
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-[1.15fr_1.05fr_1.1fr_1.2fr_0.9fr_1.65fr] gap-2 bg-slate-50/70 p-2.5 rounded-xl border border-slate-200/80">
+        <div className="flex-1 min-w-0 bg-slate-50/70 p-2.5 rounded-xl border border-slate-200/80 space-y-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-[1.1fr_1fr_1fr_1.15fr_1.1fr_1.2fr] gap-2">
             {/* 1. Tên trường / Học viện */}
             <div className="flex flex-col gap-1 min-w-0">
               <label className="text-[10px] font-bold text-slate-700 flex items-center gap-1 truncate">
@@ -167,33 +204,13 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
               />
             </div>
 
-            {/* 5. Số mã đề cần in */}
-            <div className="flex flex-col gap-1 min-w-0">
-              <label className="text-[10px] font-bold text-slate-700 flex items-center justify-between">
-                <span className="truncate">Số mã đề:</span>
-                <span className="text-[10px] text-[#008689] font-bold shrink-0">{examCodeCount} mã</span>
-              </label>
-              <select
-                data-testid="qbank-header-code-count-select"
-                value={examCodeCount}
-                onChange={(e) => onExamCodeCountChange(Number(e.target.value))}
-                className="w-full h-8 px-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 bg-white focus:outline-none focus:border-[#008689] shadow-2xs cursor-pointer"
-              >
-                <option value={1}>1 mã (101)</option>
-                <option value={2}>2 mã (101, 102)</option>
-                <option value={4}>4 mã (101–104)</option>
-                <option value={6}>6 mã (101–106)</option>
-                <option value={8}>8 mã (101–108)</option>
-              </select>
-            </div>
-
-            {/* 6. Thời lượng & Đảo mã */}
+            {/* 5. Thời lượng (phút) */}
             <div className="flex flex-col gap-1 min-w-0">
               <label className="text-[10px] font-bold text-slate-700 truncate">
-                Thời lượng (phút) &amp; Đảo mã:
+                Thời lượng (phút):
               </label>
-              <div className="flex items-center gap-1 flex-wrap min-w-0">
-                <div className="relative flex items-center">
+              <div className="flex items-center gap-1 flex-nowrap min-w-0">
+                <div className="relative flex items-center flex-1 min-w-[54px]">
                   <input
                     data-testid="qbank-header-duration-input"
                     type="number"
@@ -215,7 +232,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
                       setDurationInput(String(clamped));
                     }}
                     title="Nhập số phút kiểm tra tùy ý (1–360 phút)"
-                    className="w-14 h-8 pl-2 pr-4 rounded-lg border border-slate-200 text-xs font-bold text-slate-800 bg-white focus:outline-none focus:border-[#008689] shadow-2xs"
+                    className="w-full h-8 pl-2 pr-4 rounded-lg border border-slate-200 text-xs font-bold text-slate-800 bg-white focus:outline-none focus:border-[#008689] shadow-2xs"
                   />
                   <span className="absolute right-1.5 text-[10px] text-slate-400 font-semibold pointer-events-none">p</span>
                 </div>
@@ -232,7 +249,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
                     }
                   }}
                   title="Chọn nhanh mốc thời gian phổ biến"
-                  className="w-14 h-8 px-1 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-600 bg-white focus:outline-none focus:border-[#008689] shadow-2xs cursor-pointer"
+                  className="w-14 shrink-0 h-8 px-1 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-600 bg-white focus:outline-none focus:border-[#008689] shadow-2xs cursor-pointer"
                 >
                   {presetDurations.map((m) => (
                     <option key={m} value={m}>{m}p</option>
@@ -241,19 +258,97 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
                     <option value="custom">{examDuration}p</option>
                   )}
                 </select>
+              </div>
+            </div>
 
+            {/* 6. Số mã đề & Nút Trộn mã (luôn cùng hàng, không rớt xuống dưới) */}
+            <div className="flex flex-col gap-1 min-w-0">
+              <label className="text-[10px] font-bold text-slate-700 flex items-center justify-between">
+                <span className="truncate">Số mã đề &amp; Trộn:</span>
+                <span className="text-[10px] text-[#008689] font-bold shrink-0">{availableCodes.length} mã</span>
+              </label>
+              <div className="flex items-center gap-1 flex-nowrap min-w-0">
+                <select
+                  data-testid="qbank-header-code-count-select"
+                  value={[1, 2, 4, 6, 8].includes(examCodeCount) ? examCodeCount : 'custom'}
+                  onChange={(e) => {
+                    const n = Number(e.target.value);
+                    if (Number.isFinite(n) && n > 0) onExamCodeCountChange(n);
+                  }}
+                  className="flex-1 min-w-0 h-8 px-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 bg-white focus:outline-none focus:border-[#008689] shadow-2xs cursor-pointer"
+                >
+                  <option value={1}>1 mã</option>
+                  <option value={2}>2 mã</option>
+                  <option value={4}>4 mã</option>
+                  <option value={6}>6 mã</option>
+                  <option value={8}>8 mã</option>
+                  {![1, 2, 4, 6, 8].includes(examCodeCount) && (
+                    <option value="custom">{examCodeCount} mã</option>
+                  )}
+                </select>
                 <button
                   data-testid="qbank-header-reshuffle-btn"
                   type="button"
                   onClick={onReshuffleCodes}
-                  title={`Xáo trộn lại câu hỏi và các phương án A-B-C-D cho ${examCodeCount} mã đề`}
-                  className="h-8 inline-flex items-center gap-1 px-2 rounded-lg bg-[#e6f4f4] hover:bg-[#d5ecec] text-[#008689] font-bold text-[11px] transition-colors shrink-0 shadow-2xs cursor-pointer whitespace-nowrap"
+                  title={`Xáo trộn lại câu hỏi và các phương án A-B-C-D cho ${availableCodes.length} mã đề`}
+                  className="h-8 inline-flex items-center gap-1 px-2.5 rounded-lg bg-[#e6f4f4] hover:bg-[#d5ecec] border border-[#008689]/25 text-[#008689] font-bold text-[11px] transition-colors shrink-0 shadow-2xs cursor-pointer whitespace-nowrap"
                 >
                   <Shuffle className="w-3 h-3" />
                   <span>Trộn mã</span>
                 </button>
               </div>
             </div>
+          </div>
+
+          {/* Hàng chỉnh tên từng mã đề trực tiếp & + Thêm mã */}
+          <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-200/70">
+            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wide mr-0.5 shrink-0">
+              Tên các mã đề:
+            </span>
+            {availableCodes.map((code, idx) => (
+              <div
+                key={`code-chip-${idx}`}
+                className="inline-flex items-center rounded-md bg-white border border-slate-200 focus-within:border-[#008689] shadow-2xs overflow-hidden"
+              >
+                <input
+                  data-testid={`qbank-header-code-input-${idx}`}
+                  type="text"
+                  value={code}
+                  onChange={(e) => handleUpdateCodeAt(idx, e.target.value)}
+                  onBlur={() => handleCommitCodeAt(idx)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      (e.target as HTMLInputElement).blur();
+                    }
+                  }}
+                  title="Bấm để đặt tên mã đề tùy ý (VD: 101, A, TTHCM-01...)"
+                  className="w-16 sm:w-20 px-2 py-0.5 text-[11px] font-bold text-slate-800 bg-transparent focus:outline-none text-center"
+                />
+                {availableCodes.length > 1 && (
+                  <button
+                    data-testid={`qbank-header-code-del-${idx}-btn`}
+                    type="button"
+                    onClick={() => handleRemoveCodeAt(idx)}
+                    title={`Xóa mã đề ${code}`}
+                    className="px-1 py-0.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 border-l border-slate-100 cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+            ))}
+            {availableCodes.length < 12 && (
+              <button
+                data-testid="qbank-header-add-code-btn"
+                type="button"
+                onClick={handleAddCustomCode}
+                title="Thêm 1 mã đề mới (tối đa 12 mã)"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-dashed border-[#008689]/50 bg-teal-50/50 hover:bg-teal-100/70 text-[#008689] text-[11px] font-bold transition-colors cursor-pointer"
+              >
+                <Plus className="w-3 h-3" />
+                <span>Thêm mã</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -344,7 +439,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
           Chế độ hiển thị & đối soát:
         </span>
 
-        <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200 shrink-0">
+        <div className="flex flex-wrap items-center bg-slate-100 p-1 rounded-xl border border-slate-200 max-w-full">
           {[
             { id: 'preview_paper', label: 'Xem Tờ Đề Thi A4 & OMR', icon: Eye },
             { id: 'answer_key', label: `Bảng Đáp Án (${availableCodesCount} Mã Đề)`, icon: KeyRound },

@@ -272,6 +272,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
         },
         {
           id: 'admin_portal',
+          adminSubTab: 'services',
+          label: 'Hạ tầng & VM',
+          icon: Server,
+        },
+        {
+          id: 'admin_portal',
           adminSubTab: 'users',
           label: 'Người dùng & Phân quyền',
           icon: Users,

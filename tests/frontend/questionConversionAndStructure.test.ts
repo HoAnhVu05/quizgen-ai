@@ -6,6 +6,7 @@ import {
   computeExamPointsSummary,
   convertQuestionType,
   createBlankQuestion,
+  isValidOmr2025NumericAnswer,
 } from '../../src/utils/questionConversionUtils';
 
 function makeMcqQuestion(id: string, sectionTitle = 'PHẦN TRẮC NGHIỆM'): Question {
@@ -59,6 +60,24 @@ describe('questionConversionUtils & custom paper structure', () => {
     const backToMcq = convertQuestionType(essay, 'SINGLE_CHOICE', 'MCQ_OMR');
     expect(backToMcq.options.length).toBe(4);
     expect(backToMcq.options[0].text).toContain('Đáp án đúng A');
+
+    // Converting TRUE_FALSE_GROUP back to SINGLE_CHOICE must clear stale statements
+    const backFromTf = convertQuestionType(tf, 'SINGLE_CHOICE', 'MCQ_OMR');
+    expect(backFromTf.statements).toBeUndefined();
+    expect(backFromTf.options.length).toBe(4);
+  });
+
+  it('validates OMR 2025 4-char numeric answers and supports non-numeric custom exam codes in shuffle', () => {
+    expect(isValidOmr2025NumericAnswer('2025')).toBe(true);
+    expect(isValidOmr2025NumericAnswer('-1.5')).toBe(true);
+    expect(isValidOmr2025NumericAnswer('Tập trung chủ yếu vào ba lực lượng chính')).toBe(false);
+    expect(isValidOmr2025NumericAnswer('12345')).toBe(false);
+
+    const qs = [makeMcqQuestion('q-1'), makeMcqQuestion('q-2'), makeMcqQuestion('q-3'), makeMcqQuestion('q-4')];
+    const customVariants = buildExamVariants(['TTHCM-01', 'DE-A'], qs, 1, 'UNIVERSITY_ABCD');
+    expect(customVariants['TTHCM-01'].length).toBe(4);
+    expect(customVariants['DE-A'].length).toBe(4);
+    expect(customVariants['TTHCM-01'][0].options.length).toBe(4);
   });
 
   it('preserves custom section order when preserveOrder / preserveSectionOrder is enabled', () => {

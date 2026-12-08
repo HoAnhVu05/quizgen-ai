@@ -44,6 +44,37 @@ describe('Unlimited Essay Lines, A4 Pagination, Multi-Email & Font Detection', (
     expect(pages[0].startIndex).toBe(0);
   });
 
+  it('packs standard A4 pages realistically instead of breaking after 2 questions', () => {
+    const denseStandardQs: any[] = Array.from({ length: 17 }).map((_, i) => ({
+      id: `std-${i + 1}`,
+      question: `Theo tư tưởng Hồ Chí Minh, nội dung thứ ${i + 1} phản ánh quan điểm cốt lõi nào sau đây?`,
+      questionType: 'SINGLE_CHOICE',
+      answerMode: 'MCQ_OMR',
+      sectionTitle: 'TỪ VỰNG, NGỮ PHÁP & SẮP XẾP CÂU',
+      options: [
+        { id: 'a', label: 'A', text: 'Vì khối liên minh này mang lại sự đồng thuận sâu rộng trong xã hội.' },
+        { id: 'b', label: 'B', text: 'Vì đây là ba giai cấp và tầng lớp duy nhất trong thời kỳ quá độ.' },
+        { id: 'c', label: 'C', text: 'Vì công nông là lực lượng đông đảo nhất kết hợp với đội ngũ trí thức.' },
+        { id: 'd', label: 'D', text: 'Vì cơ sở chính trị xã hội cần mở rộng toàn dân tộc.' },
+      ],
+      correctAnswerId: 'c',
+      bloomLevel: 'Thông hiểu',
+      explanation: '',
+    }));
+
+    const stdPages = paginateExamQuestionsToA4Pages(denseStandardQs, {
+      examStandard: 'UNIVERSITY_ABCD',
+      hasMixedParts: false,
+      exportPartScope: 'all',
+      preserveOrder: false,
+      examLang: 'vi',
+    });
+
+    // Trang 1 (sau header trường/khoa) phải chứa ít nhất 6 câu trắc nghiệm bình thường, không cắt sớm ở 2 câu
+    expect(stdPages[0].questions.length).toBeGreaterThanOrEqual(6);
+    expect(stdPages.length).toBeLessThanOrEqual(3);
+  });
+
   it('parses multiple recipient emails separated by commas, semicolons, and newlines', () => {
     const res = parseShareEmailInput('a@uth.edu.vn; b@gmail.com,\nc@edu.vn invalid@bad a@uth.edu.vn');
     expect(res.valid).toEqual(['a@uth.edu.vn', 'b@gmail.com', 'c@edu.vn']);

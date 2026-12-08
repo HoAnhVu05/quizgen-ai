@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { X, Printer, Download, FileSpreadsheet, Archive, Check, CheckSquare, Square, KeyRound, FileText, Layers } from 'lucide-react';
 
 export type ExportActionType = 'docx' | 'pdf' | 'qti' | 'print';
+export type ExportPartScope = 'all' | 'omr' | 'written';
 
 export interface ExportConfirmConfig {
   action: ExportActionType;
@@ -10,6 +11,7 @@ export interface ExportConfirmConfig {
   includeAnswerKey: boolean;
   includeExplanation: boolean;
   includeOmrSheet: boolean;
+  partScope: ExportPartScope;
 }
 
 interface ExportConfigModalProps {
@@ -18,6 +20,9 @@ interface ExportConfigModalProps {
   availableCodes: string[];
   activeExamCode: string;
   hasOmrQuestions: boolean;
+  omrCount?: number;
+  writtenCount?: number;
+  defaultPartScope?: ExportPartScope;
   defaultIncludeOmr: boolean;
   isExporting: boolean;
   onClose: () => void;
@@ -64,6 +69,9 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
   availableCodes,
   activeExamCode,
   hasOmrQuestions,
+  omrCount = 0,
+  writtenCount = 0,
+  defaultPartScope = 'all',
   defaultIncludeOmr,
   isExporting,
   onClose,
@@ -75,6 +83,7 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
   const [includeAnswerKey, setIncludeAnswerKey] = useState<boolean>(false);
   const [includeExplanation, setIncludeExplanation] = useState<boolean>(false);
   const [includeOmrSheet, setIncludeOmrSheet] = useState<boolean>(defaultIncludeOmr);
+  const [partScope, setPartScope] = useState<ExportPartScope>(defaultPartScope);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -93,8 +102,9 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
       setIncludeExplanation(true);
     }
     setMergeMode('single');
-    setIncludeOmrSheet(defaultIncludeOmr && hasOmrQuestions);
-  }, [isOpen, action, availableCodes, activeExamCode, defaultIncludeOmr, hasOmrQuestions]);
+    setPartScope(defaultPartScope);
+    setIncludeOmrSheet(defaultIncludeOmr && hasOmrQuestions && defaultPartScope !== 'written');
+  }, [isOpen, action, availableCodes, activeExamCode, defaultIncludeOmr, hasOmrQuestions, defaultPartScope]);
 
   if (!isOpen || !initialAction) return null;
 
@@ -248,6 +258,67 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
             </div>
           )}
 
+          {/* 2b. Tách xuất / in riêng Trắc nghiệm vs Tự luận khi đề hỗn hợp */}
+          {omrCount > 0 && writtenCount > 0 && (
+            <div className="p-3 rounded-xl bg-teal-50/50 border border-teal-200/80 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-slate-800 text-[11px]">
+                  Phạm vi phần thi khi {action === 'print' ? 'in' : 'xuất file'}:
+                </span>
+                <span className="text-[10px] text-[#006d70] font-semibold">
+                  Tách riêng tờ Trắc nghiệm / Tự luận tiện phát giấy
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                <button
+                  type="button"
+                  data-testid="qbank-export-modal-scope-all-btn"
+                  onClick={() => {
+                    setPartScope('all');
+                    setIncludeOmrSheet(defaultIncludeOmr && hasOmrQuestions);
+                  }}
+                  className={`px-2 py-1.5 rounded-lg border text-[11px] font-bold transition-all cursor-pointer ${
+                    partScope === 'all'
+                      ? 'bg-white border-[#008689] text-[#006d70] shadow-2xs ring-1 ring-[#008689]'
+                      : 'bg-white/70 border-slate-200 text-slate-600 hover:bg-white'
+                  }`}
+                >
+                  Đầy đủ ({omrCount + writtenCount})
+                </button>
+                <button
+                  type="button"
+                  data-testid="qbank-export-modal-scope-omr-btn"
+                  onClick={() => {
+                    setPartScope('omr');
+                    setIncludeOmrSheet(defaultIncludeOmr && hasOmrQuestions);
+                  }}
+                  className={`px-2 py-1.5 rounded-lg border text-[11px] font-bold transition-all cursor-pointer ${
+                    partScope === 'omr'
+                      ? 'bg-white border-blue-600 text-blue-700 shadow-2xs ring-1 ring-blue-600'
+                      : 'bg-white/70 border-slate-200 text-slate-600 hover:bg-white'
+                  }`}
+                >
+                  Chỉ Trắc nghiệm ({omrCount})
+                </button>
+                <button
+                  type="button"
+                  data-testid="qbank-export-modal-scope-written-btn"
+                  onClick={() => {
+                    setPartScope('written');
+                    setIncludeOmrSheet(false);
+                  }}
+                  className={`px-2 py-1.5 rounded-lg border text-[11px] font-bold transition-all cursor-pointer ${
+                    partScope === 'written'
+                      ? 'bg-white border-amber-600 text-amber-800 shadow-2xs ring-1 ring-amber-600'
+                      : 'bg-white/70 border-slate-200 text-slate-600 hover:bg-white'
+                  }`}
+                >
+                  Chỉ Tự luận ({writtenCount})
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* 3. Tùy chọn Đáp án, Giải thích & Phiếu OMR */}
           <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
             <span className="font-bold text-slate-800 flex items-center gap-1.5 text-[11px]">
@@ -289,7 +360,7 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
               </label>
             )}
 
-            {(action === 'pdf' || action === 'docx') && hasOmrQuestions && (
+            {(action === 'pdf' || action === 'docx') && hasOmrQuestions && partScope !== 'written' && (
               <label className="flex items-center justify-between gap-2 cursor-pointer pt-1 border-t border-slate-200/80">
                 <div>
                   <div className="font-semibold text-slate-800">Kèm Phiếu Tô Trắc Nghiệm OMR</div>
@@ -327,7 +398,8 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
                 mergeMode,
                 includeAnswerKey,
                 includeExplanation,
-                includeOmrSheet,
+                includeOmrSheet: partScope === 'written' ? false : includeOmrSheet,
+                partScope,
               })
             }
             className={`px-4 py-2 rounded-xl text-xs font-bold text-white flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer disabled:opacity-50 ${meta.accent}`}

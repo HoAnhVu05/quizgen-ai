@@ -183,15 +183,34 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
   });
   const [isStructureModalOpen, setIsStructureModalOpen] = useState(false);
   const [focusSectionKey, setFocusSectionKey] = useState<string | null>(null);
-  const [examCodeCount, setExamCodeCount] = useState<number>(4);
-  const availableCodes = useMemo(() => {
-    const count = Math.max(1, Math.min(8, examCodeCount));
-    const list: string[] = [];
-    for (let i = 0; i < count; i++) {
-      list.push(String(101 + i));
-    }
-    return list;
-  }, [examCodeCount]);
+  const [customExamCodes, setCustomExamCodes] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(activeExamMetaKey);
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (Array.isArray(parsed?.customExamCodes) && parsed.customExamCodes.length > 0) {
+        return parsed.customExamCodes.map((c: any) => String(c || '').trim()).filter(Boolean).slice(0, 12);
+      }
+      const cnt = Number(parsed?.examCodeCount) || 4;
+      return Array.from({ length: Math.max(1, Math.min(8, cnt)) }, (_, i) => String(101 + i));
+    } catch {}
+    return ['101', '102', '103', '104'];
+  });
+  const examCodeCount = customExamCodes.length;
+  const setExamCodeCount = (count: number) => {
+    const nextCount = Math.max(1, Math.min(12, Math.round(count) || 4));
+    setCustomExamCodes((prev) => {
+      if (prev.length >= nextCount) return prev.slice(0, nextCount);
+      const next = [...prev];
+      let seq = 101;
+      while (next.length < nextCount) {
+        const candidate = String(seq);
+        if (!next.includes(candidate)) next.push(candidate);
+        seq += 1;
+      }
+      return next;
+    });
+  };
+  const availableCodes = customExamCodes;
 
   const [activeExamCode, setActiveExamCode] = useState<string>('101');
 
@@ -355,8 +374,11 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
     if (item.university) setUniversityName(item.university);
     if (item.faculty) setFacultyName(item.faculty);
     if (item.durationMinutes) setExamDuration(item.durationMinutes);
-    if (item.examCodeCount) setExamCodeCount(item.examCodeCount);
-    else if (item.examCodes?.length) setExamCodeCount(item.examCodes.length);
+    if (Array.isArray(item.examCodes) && item.examCodes.length > 0) {
+      setCustomExamCodes(item.examCodes.map((c) => String(c)));
+    } else if (item.examCodeCount) {
+      setExamCodeCount(item.examCodeCount);
+    }
 
     let examQs: Question[] = [];
     if (item.questions && item.questions.length > 0) {
@@ -510,7 +532,11 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
         if (parsed.facultyName) setFacultyName(String(parsed.facultyName));
         if (parsed.universityName) setUniversityName(String(parsed.universityName));
         if (parsed.examDuration && Number(parsed.examDuration) > 0) setExamDuration(Number(parsed.examDuration));
-        if (parsed.examCodeCount && Number(parsed.examCodeCount) > 0) setExamCodeCount(Number(parsed.examCodeCount));
+        if (Array.isArray(parsed.customExamCodes) && parsed.customExamCodes.length > 0) {
+          setCustomExamCodes(parsed.customExamCodes.map((c: any) => String(c || '').trim()).filter(Boolean).slice(0, 12));
+        } else if (parsed.examCodeCount && Number(parsed.examCodeCount) > 0) {
+          setExamCodeCount(Number(parsed.examCodeCount));
+        }
       }
     } catch {}
   }, [syncEpoch, activeExamMetaKey]);
@@ -538,6 +564,7 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
           universityName,
           examDuration,
           examCodeCount,
+          customExamCodes,
           examStandard,
           partNumberingMode,
           includeOmrDefault: includeOmrSheet,
@@ -547,7 +574,7 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
       );
       window.dispatchEvent(new CustomEvent('quizgen:exam-meta-changed'));
     } catch {}
-  }, [examTitle, subjectName, facultyName, universityName, examDuration, examCodeCount, examStandard, partNumberingMode, includeOmrSheet, examLanguageMode, customPaperConfig, activeExamMetaKey]);
+  }, [examTitle, subjectName, facultyName, universityName, examDuration, examCodeCount, customExamCodes, examStandard, partNumberingMode, includeOmrSheet, examLanguageMode, customPaperConfig, activeExamMetaKey]);
 
   useEffect(() => {
     setInternalLoadedQuestions(null);
@@ -895,6 +922,11 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
   };
 
   const handleConfirmExport = async (cfg: ExportConfirmConfig) => {
+    const activeScope = cfg.partScope || exportPartScope;
+    if (activeScope !== exportPartScope) {
+      setExportPartScope(activeScope);
+    }
+
     if (cfg.action === 'print') {
       setPendingExportAction(null);
       setActivePrintJob({
@@ -907,18 +939,19 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
     }
 
     const format = cfg.action;
+    const scopeSuffix = activeScope === 'omr' ? '_TracNghiem' : activeScope === 'written' ? '_TuLuan' : '';
     const isMultiZip = (cfg.selectedCodes.length > 1 && cfg.mergeMode === 'zip') || (format === 'qti' && cfg.selectedCodes.length > 1);
     const codeTag = cfg.selectedCodes.length === 1 ? `MaDe${cfg.selectedCodes[0]}` : `${cfg.selectedCodes.length}MaDe`;
     const filename =
       format === 'pdf'
         ? isMultiZip
-          ? `QuizGen_AI_BoDe_PDF_${codeTag}_${Date.now()}.zip`
-          : `QuizGen_AI_DeThi_OMR_${codeTag}_${Date.now()}.pdf`
+          ? `QuizGen_AI_BoDe_PDF${scopeSuffix}_${codeTag}_${Date.now()}.zip`
+          : `QuizGen_AI_DeThi_OMR${scopeSuffix}_${codeTag}_${Date.now()}.pdf`
         : format === 'qti'
         ? `QuizGen_AI_Moodle_QTI_${codeTag}_${Date.now()}.zip`
         : isMultiZip
-        ? `QuizGen_AI_BoDe_Word_${codeTag}_${Date.now()}.zip`
-        : `QuizGen_AI_DeThi_Word_${codeTag}_${Date.now()}.docx`;
+        ? `QuizGen_AI_BoDe_Word${scopeSuffix}_${codeTag}_${Date.now()}.zip`
+        : `QuizGen_AI_DeThi_Word${scopeSuffix}_${codeTag}_${Date.now()}.docx`;
 
     setIsExporting(format);
     try {
@@ -934,9 +967,9 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
           examStandard,
           customPaperConfig.customSectionOrder
         );
-        return exportPartScope === 'omr'
+        return activeScope === 'omr'
           ? partitioned.omrQuestions
-          : exportPartScope === 'written'
+          : activeScope === 'written'
           ? partitioned.writtenQuestions
           : partitioned.orderedQuestions;
       };
@@ -955,7 +988,7 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
       const shouldIncludeOmr =
         (format === 'pdf' || format === 'docx') &&
         cfg.includeOmrSheet &&
-        exportPartScope !== 'written' &&
+        activeScope !== 'written' &&
         primaryQuestions.some((q) => resolveQuestionAnswerMode(q as any, examStandard) !== 'WRITTEN');
 
       const exportHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -1001,7 +1034,7 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
             mergeMode: cfg.mergeMode,
             examStandard,
             partNumberingMode,
-            exportPartScope,
+            exportPartScope: activeScope,
             examLanguage: examLanguageMode === 'auto'
               ? detectExamLanguage(primaryQuestions, currentSubject, examTitle)
               : examLanguageMode,
@@ -1082,6 +1115,8 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
         onExamTitleChange={setExamTitle}
         examCodeCount={examCodeCount}
         onExamCodeCountChange={setExamCodeCount}
+        availableCodes={availableCodes}
+        onCustomCodesChange={setCustomExamCodes}
         examDuration={examDuration}
         onExamDurationChange={setExamDuration}
         onReshuffleCodes={handleReshuffleCodes}
@@ -1234,17 +1269,25 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
       />
 
       {/* Custom Export & Print Configuration Modal */}
-      <ExportConfigModal
-        isOpen={pendingExportAction !== null}
-        initialAction={pendingExportAction}
-        availableCodes={availableCodes}
-        activeExamCode={activeExamCode}
-        hasOmrQuestions={targetExamQuestions.some((q) => resolveQuestionAnswerMode(q as any, examStandard) !== 'WRITTEN')}
-        defaultIncludeOmr={includeOmrSheet}
-        isExporting={isExporting !== null}
-        onClose={() => setPendingExportAction(null)}
-        onConfirm={handleConfirmExport}
-      />
+      {(() => {
+        const modalPart = partitionExamQuestions(targetExamQuestions, examStandard, customPaperConfig.customSectionOrder);
+        return (
+          <ExportConfigModal
+            isOpen={pendingExportAction !== null}
+            initialAction={pendingExportAction}
+            availableCodes={availableCodes}
+            activeExamCode={activeExamCode}
+            hasOmrQuestions={modalPart.omrQuestions.length > 0}
+            omrCount={modalPart.omrQuestions.length}
+            writtenCount={modalPart.writtenQuestions.length}
+            defaultPartScope={exportPartScope}
+            defaultIncludeOmr={includeOmrSheet}
+            isExporting={isExporting !== null}
+            onClose={() => setPendingExportAction(null)}
+            onConfirm={handleConfirmExport}
+          />
+        );
+      })()}
 
       {/* QTI Maintenance Modal */}
       {showQtiMaintenanceModal && (

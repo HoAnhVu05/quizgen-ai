@@ -506,7 +506,7 @@ def resolve_answer_key_and_explanation(
         correct_id = q.get("correct_answer_id") or q.get("correctAnswerId")
         correct_opt = next((o for o in options if o.get("id") == correct_id), None)
         lbl = correct_opt.get("label") if correct_opt else q.get("correctLabel", "A")
-        if q.get("statements"):
+        if q_type == "TRUE_FALSE_GROUP" and q.get("statements"):
             tf_detail = " - ".join([f"{s.get('label', '')}:{t_tok if s.get('isCorrect') else f_tok}" for s in (q.get("statements") or [])])
             base_exp = f"{tf_detail}. {base_exp}".strip() if tf_detail else base_exp
         elif q_type == "MATCHING" and q.get("matchingPairs"):
@@ -515,7 +515,7 @@ def resolve_answer_key_and_explanation(
             base_exp = f"{prefix_lbl} {m_detail}. {base_exp}".strip() if m_detail else base_exp
         return str(lbl or "A"), base_exp
 
-    if q_type == "TRUE_FALSE_GROUP" or q.get("statements"):
+    if q_type == "TRUE_FALSE_GROUP":
         stmts = q.get("statements") or []
         lbl = " - ".join([f"{s.get('label', '')}:{t_tok if s.get('isCorrect') else f_tok}" for s in stmts])
         return lbl or ("T/F" if is_en else "Đ/S"), base_exp

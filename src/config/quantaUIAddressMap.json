@@ -734,10 +734,10 @@
     },
     "admin.services": {
       "screen": "admin_portal",
-      "parentZone": "admin.overview",
-      "label": "Tab kiểm tra trạng thái sức khỏe 9 Microservices",
+      "parentZone": "admin.portal",
+      "label": "Tab Hạ tầng VM (CPU/RAM/Disk) và trạng thái 9 Microservices",
       "containerSelector": "[data-testid=\"admin-services-ping-all-btn\"]",
-      "openTriggerId": "admin-overview-open-services-btn",
+      "openTriggerId": "nav-admin-services-btn",
       "openCheckSelector": "[data-testid=\"admin-services-ping-all-btn\"]"
     },
     "admin.audit": {
@@ -12023,6 +12023,87 @@
       "selector": "[data-testid^=\"qbank-detail-stmt-\"]",
       "file": "src/components/questionbank/QuestionDetailModal.tsx",
       "isDynamic": true
+    },
+    "qbank-header-code-input-dynamic": {
+      "zone": "qbank.main",
+      "label": "Các ô đặt tên tùy ý cho từng mã đề thi (VD 101, A, TTHCM-01)",
+      "type": "dynamic_item",
+      "inputMode": "replace",
+      "selector": "[data-testid^=\"qbank-header-code-input-\"]",
+      "file": "src/components/questionbank/ExamStudioHeader.tsx",
+      "isDynamic": true
+    },
+    "qbank-header-code-del-dynamic-btn": {
+      "zone": "qbank.main",
+      "label": "Các nút xóa bỏ một mã đề khỏi danh sách mã đề đang tạo",
+      "type": "dynamic_item",
+      "selector": "[data-testid^=\"qbank-header-code-del-\"]",
+      "file": "src/components/questionbank/ExamStudioHeader.tsx",
+      "isDynamic": true
+    },
+    "qbank-header-add-code-btn": {
+      "zone": "qbank.main",
+      "label": "Nút thêm một mã đề thi mới vào danh sách mã đề hiện tại",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-header-add-code-btn\"]",
+      "file": "src/components/questionbank/ExamStudioHeader.tsx"
+    },
+    "qbank-export-modal-scope-all-btn": {
+      "zone": "qbank.export_modal",
+      "label": "Nút chọn xuất hoặc in đầy đủ cả Phần I OMR và Phần II Tự luận",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-export-modal-scope-all-btn\"]",
+      "file": "src/components/questionbank/ExportConfigModal.tsx"
+    },
+    "qbank-export-modal-scope-omr-btn": {
+      "zone": "qbank.export_modal",
+      "label": "Nút chọn xuất hoặc in tách riêng Phần I Trắc nghiệm và phiếu OMR",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-export-modal-scope-omr-btn\"]",
+      "file": "src/components/questionbank/ExportConfigModal.tsx"
+    },
+    "qbank-export-modal-scope-written-btn": {
+      "zone": "qbank.export_modal",
+      "label": "Nút chọn xuất hoặc in tách riêng Phần II Tự luận và làm bài trên giấy",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-export-modal-scope-written-btn\"]",
+      "file": "src/components/questionbank/ExportConfigModal.tsx"
+    },
+    "qbank-preview-fix-short-written-dynamic-btn": {
+      "zone": "qbank.paper_preview",
+      "label": "Nút chuyển nhanh câu trả lời chữ sang kẻ dòng chấm giấy khi đang chọn nhầm ô số Bộ GD 2025",
+      "type": "dynamic_item",
+      "selector": "[data-testid^=\"qbank-preview-fix-short-written-\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx",
+      "isDynamic": true
+    },
+    "nav-admin-services-btn": {
+      "zone": "app.sidebar",
+      "label": "Mục thanh bên trái mở trang Hạ tầng VM CPU RAM Disk và 9 Microservices Admin",
+      "type": "button",
+      "selector": "[data-testid=\"nav-admin-services-btn\"]",
+      "file": "src/components/Sidebar.tsx"
+    },
+    "admin-services-open-pipeline-btn": {
+      "zone": "admin.services",
+      "label": "Nút mở màn hình giám sát hàng đợi Tiến trình nền OCR và AI từ tab Hạ tầng",
+      "type": "button",
+      "selector": "[data-testid=\"admin-services-open-pipeline-btn\"]",
+      "file": "src/components/admin/AdminServicesTab.tsx"
+    },
+    "admin-services-vm-refresh-btn": {
+      "zone": "admin.services",
+      "label": "Nút làm mới số liệu phần cứng CPU RAM và ổ đĩa của VM máy chủ",
+      "type": "button",
+      "selector": "[data-testid=\"admin-services-vm-refresh-btn\"]",
+      "file": "src/components/admin/AdminServicesTab.tsx"
+    },
+    "admin-quick-health-open-services-btn": {
+      "zone": "admin.quick_health_modal",
+      "label": "Nút chuyển từ popup kiểm tra nhanh sang biểu đồ chi tiết VM và Hạ tầng",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quick-health-open-services-btn\"]",
+      "file": "src/components/admin/QuickHealthModal.tsx"
     }
   }
 }

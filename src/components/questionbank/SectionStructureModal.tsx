@@ -25,6 +25,7 @@ import {
   createBlankQuestion,
   getAvailableAnswerModesForType,
   getAnswerModeShortLabel,
+  isValidOmr2025NumericAnswer,
   QUESTION_TYPE_OPTIONS,
 } from '../../utils/questionConversionUtils';
 
@@ -208,7 +209,15 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
   };
 
   const handleBatchPointsSection = (sec: SectionGroup) => {
-    const raw = batchPtsMap[sec.key];
+    const uniquePts = Array.from(
+      new Set(
+        sec.questions
+          .map((q) => (q.points !== undefined && Number(q.points) > 0 ? Number(q.points) : null))
+          .filter((v): v is number => v !== null)
+      )
+    );
+    const fallbackPts = uniquePts.length === 1 ? String(uniquePts[0]) : '';
+    const raw = batchPtsMap[sec.key] ?? fallbackPts;
     const pts = Number.parseFloat(raw);
     if (!Number.isFinite(pts) || pts < 0) return;
     const updated = questions.map((q) =>
@@ -221,7 +230,9 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
   };
 
   const handleBatchLinesSection = (sec: SectionGroup) => {
-    const raw = batchLinesMap[sec.key];
+    const firstLines = sec.questions[0]?.answerLines;
+    const fallbackLines = firstLines !== undefined ? String(firstLines) : '3';
+    const raw = batchLinesMap[sec.key] ?? fallbackLines;
     const lines = Number.parseInt(raw, 10);
     if (!Number.isFinite(lines) || lines < 0 || lines > 500) return;
     const updated = questions.map((q) =>
@@ -418,6 +429,27 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
                       : resolveQuestionAnswerMode(firstQ || {}, examStandard);
                   const isExpanded = isSingleSectionMode || expandedSecKey === sec.key;
 
+                  const secPtsSummary = computeExamPointsSummary(sec.questions);
+                  const uniquePts = Array.from(
+                    new Set(
+                      sec.questions
+                        .map((q) => (q.points !== undefined && Number(q.points) > 0 ? Number(q.points) : null))
+                        .filter((v): v is number => v !== null)
+                    )
+                  );
+                  const uniformPtsStr = uniquePts.length === 1 ? String(uniquePts[0]) : '';
+                  const hasWrittenInSection =
+                    selectedMode === 'WRITTEN' ||
+                    sec.questions.some((q) => resolveQuestionAnswerMode(q, examStandard) === 'WRITTEN');
+                  const currentLinesVal = firstQ?.answerLines !== undefined ? String(firstQ.answerLines) : '';
+                  const hasNonNumericOmr2025 =
+                    selectedType === 'SHORT_ANSWER' &&
+                    selectedMode === 'OMR_2025' &&
+                    sec.questions.some((q) => {
+                      const raw = q.shortAnswer ?? q.sampleAnswer;
+                      return Boolean(raw) && !isValidOmr2025NumericAnswer(raw);
+                    });
+
                   return (
                     <div
                       key={sec.key}
@@ -552,7 +584,7 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
                         </div>
                       </div>
 
-                      {/* Batch Controls: Convert Type + Mode + Points + Lines */}
+                      {/* Batch Controls: Convert Type + Mode + Points */}
                       <div className="grid grid-cols-1 md:grid-cols-12 gap-2 pt-2 border-t border-slate-200/80 items-end text-[11px]">
                         <div className="md:col-span-4 space-y-1">
                           <label className="font-bold text-slate-600 block">Đổi dạng cả Phần ({sec.questions.length} câu):</label>
@@ -584,7 +616,7 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
                             className="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold"
                           >
                             {allowedModes.map((m) => (
-                              <option key={m} value={m}>{getAnswerModeShortLabel(m)}</option>
+                              <option key={m} value={m}>{getAnswerModeShortLabel(m, selectedType)}</option>
                             ))}
                           </select>
                         </div>
@@ -600,51 +632,73 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
                           </button>
                         </div>
 
-                        <div className="md:col-span-3 flex items-center gap-1.5">
-                          <input
-                            data-testid={`qbank-struct-sec-pts-${sIdx}-input`}
-                            type="number"
-                            step="0.25"
-                            min={0}
-                            placeholder="Điểm/câu"
-                            value={batchPtsMap[sec.key] ?? ''}
-                            onChange={(e) => setBatchPtsMap((prev) => ({ ...prev, [sec.key]: e.target.value }))}
-                            className="w-20 px-2 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold"
-                          />
-                          <button
-                            data-testid={`qbank-struct-sec-apply-pts-${sIdx}-btn`}
-                            type="button"
-                            onClick={() => handleBatchPointsSection(sec)}
-                            className="px-2 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-800 font-bold cursor-pointer"
-                          >
-                            Gán điểm
-                          </button>
+                        <div className="md:col-span-3 space-y-1">
+                          <label className="font-bold text-slate-600 flex items-center justify-between gap-1">
+                            <span>Điểm/câu:</span>
+                            <span className="text-[10px] font-extrabold text-emerald-700">
+                              {secPtsSummary.hasExplicitPoints
+                                ? `Tổng ${secPtsSummary.totalPoints}đ${uniformPtsStr ? ` (${uniformPtsStr}đ/câu)` : ''}`
+                                : 'Chưa gán điểm'}
+                            </span>
+                          </label>
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              data-testid={`qbank-struct-sec-pts-${sIdx}-input`}
+                              type="number"
+                              step="0.25"
+                              min={0}
+                              placeholder={uniformPtsStr || '0.5'}
+                              value={batchPtsMap[sec.key] ?? uniformPtsStr}
+                              onChange={(e) => setBatchPtsMap((prev) => ({ ...prev, [sec.key]: e.target.value }))}
+                              className="w-20 px-2 py-1.5 rounded-lg border border-slate-300 bg-white font-bold text-slate-800"
+                            />
+                            <button
+                              data-testid={`qbank-struct-sec-apply-pts-${sIdx}-btn`}
+                              type="button"
+                              onClick={() => handleBatchPointsSection(sec)}
+                              className="px-2.5 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold cursor-pointer whitespace-nowrap"
+                            >
+                              Áp dụng điểm
+                            </button>
+                          </div>
                         </div>
                       </div>
 
-                      {/* Optional Essay Lines Batch + Expand Questions Toggle */}
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-slate-600 font-semibold">Số dòng chấm cả Phần:</span>
-                          <input
-                            data-testid={`qbank-struct-sec-lines-${sIdx}-input`}
-                            type="number"
-                            min={0}
-                            max={500}
-                            placeholder="3"
-                            value={batchLinesMap[sec.key] ?? ''}
-                            onChange={(e) => setBatchLinesMap((prev) => ({ ...prev, [sec.key]: e.target.value }))}
-                            className="w-16 px-2 py-1 rounded-lg border border-slate-300 bg-white font-semibold text-center"
-                          />
-                          <button
-                            data-testid={`qbank-struct-sec-apply-lines-${sIdx}-btn`}
-                            type="button"
-                            onClick={() => handleBatchLinesSection(sec)}
-                            className="px-2 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 font-bold cursor-pointer"
-                          >
-                            Đặt dòng
-                          </button>
+                      {hasNonNumericOmr2025 && (
+                        <div className="px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
+                          <strong>Lưu ý Ô OMR Bộ GD 2025:</strong> Chế độ này chỉ dùng để tô <strong>kết quả số tối đa 4 ký tự</strong> (VD: <code>2025</code>, <code>-1.5</code>). Phần này đang có đáp án dạng chữ dài — hãy chọn <strong>&quot;Làm trên giấy / Kẻ dòng chấm&quot;</strong> nếu muốn in chỗ viết tay.
                         </div>
+                      )}
+
+                      {/* Optional Essay Lines Batch (chỉ hiện với Phần Tự luận / Điền giấy) + Expand Questions Toggle */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                        {hasWrittenInSection ? (
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-slate-600 font-semibold">Số dòng chấm (...) mỗi câu:</span>
+                            <input
+                              data-testid={`qbank-struct-sec-lines-${sIdx}-input`}
+                              type="number"
+                              min={0}
+                              max={500}
+                              placeholder={currentLinesVal || '3'}
+                              value={batchLinesMap[sec.key] ?? currentLinesVal}
+                              onChange={(e) => setBatchLinesMap((prev) => ({ ...prev, [sec.key]: e.target.value }))}
+                              className="w-16 px-2 py-1 rounded-lg border border-slate-300 bg-white font-semibold text-center"
+                            />
+                            <button
+                              data-testid={`qbank-struct-sec-apply-lines-${sIdx}-btn`}
+                              type="button"
+                              onClick={() => handleBatchLinesSection(sec)}
+                              className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 font-bold cursor-pointer"
+                            >
+                              Áp dụng dòng
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-[10.5px] text-slate-400 italic">
+                            Phần thi tô phiếu OMR (không dùng dòng chấm viết tay)
+                          </span>
+                        )}
 
                         {!isSingleSectionMode && (
                           <button

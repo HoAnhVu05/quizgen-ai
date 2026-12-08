@@ -264,7 +264,7 @@ def build_variant_body_html(
         statements = q.get("statements") or []
         options = q.get("options") or []
 
-        if q_type == "TRUE_FALSE_GROUP" or statements:
+        if q_type == "TRUE_FALSE_GROUP" and statements:
             stmt_rows: List[str] = []
             for s_idx, stmt in enumerate(statements):
                 s_lbl = stmt.get("label") or chr(97 + s_idx)
