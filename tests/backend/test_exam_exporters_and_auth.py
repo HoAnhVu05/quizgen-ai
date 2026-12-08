@@ -14,6 +14,16 @@ EXAM_SRC = REPO_ROOT / "services" / "exam-service" / "src"
 AUTH_SRC = REPO_ROOT / "services" / "auth-service" / "src"
 
 
+def _has_pkg(mod_name: str) -> bool:
+    """Return True only when mod_name resolves to a real on-disk package, not an in-memory test stub."""
+    try:
+        mod = importlib.import_module(mod_name)
+        top = sys.modules.get(mod_name.split(".")[0])
+        return bool(getattr(mod, "__file__", None) and getattr(top, "__file__", None))
+    except Exception:
+        return False
+
+
 class TestExamExportersAndAuthBarrier(unittest.TestCase):
     def test_blueprint_helpers_bidirectional_headers_and_lines(self):
         sys.path.insert(0, str(EXAM_SRC))
@@ -114,8 +124,8 @@ class TestExamExportersAndAuthBarrier(unittest.TestCase):
                 sys.path.remove(str(EXAM_SRC))
 
     def test_word_omml_and_multi_docx_when_python_docx_installed(self):
-        if importlib.util.find_spec("docx") is None:
-            self.skipTest("python-docx not installed in minimal test env")
+        if not (_has_pkg("docx") and _has_pkg("PIL")):
+            self.skipTest("python-docx or Pillow not installed in minimal test env")
         sys.path.insert(0, str(EXAM_SRC))
         try:
             omml = importlib.import_module("exporters.omml_helper")
@@ -166,8 +176,8 @@ class TestExamExportersAndAuthBarrier(unittest.TestCase):
                 sys.path.remove(str(EXAM_SRC))
 
     def test_qti_bundles_media_and_cleans_latex(self):
-        if importlib.util.find_spec("docx") is None:
-            self.skipTest("python-docx not installed in minimal test env")
+        if not (_has_pkg("docx") and _has_pkg("PIL")):
+            self.skipTest("python-docx or Pillow not installed in minimal test env")
         sys.path.insert(0, str(EXAM_SRC))
         try:
             qti = importlib.import_module("exporters.qti_exporter").QTIExporter

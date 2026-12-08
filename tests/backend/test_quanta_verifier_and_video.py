@@ -13,9 +13,17 @@ AI_SERVICE_ROOT = REPO_ROOT / "services" / "ai-service"
 DOC_SERVICE_ROOT = REPO_ROOT / "services" / "document-service"
 
 
+def _has_pkg(mod_name: str) -> bool:
+    try:
+        importlib.import_module(mod_name)
+        return True
+    except Exception:
+        return False
+
+
 def _ensure_optional_stubs() -> None:
     """Provide minimal stdlib-only stubs when optional runtime deps (CI minimal env) are absent."""
-    if importlib.util.find_spec("google.generativeai") is None:
+    if not _has_pkg("google.generativeai"):
         google_pkg = sys.modules.get("google") or types.ModuleType("google")
         genai_mod = types.ModuleType("google.generativeai")
         genai_mod.configure = lambda **kwargs: None  # type: ignore[attr-defined]
@@ -31,7 +39,7 @@ def _ensure_optional_stubs() -> None:
         sys.modules.setdefault("google.generativeai.client", genai_client_mod)
         sys.modules.setdefault("google.generativeai.types", genai_types_mod)
 
-    if importlib.util.find_spec("PIL") is None:
+    if not _has_pkg("PIL"):
         pil_pkg = types.ModuleType("PIL")
         pil_img = types.ModuleType("PIL.Image")
         pil_img.Image = object  # type: ignore[attr-defined]
@@ -39,7 +47,38 @@ def _ensure_optional_stubs() -> None:
         sys.modules.setdefault("PIL", pil_pkg)
         sys.modules.setdefault("PIL.Image", pil_img)
 
-    if importlib.util.find_spec("pydantic") is None:
+    if not _has_pkg("docx"):
+        docx_mod = types.ModuleType("docx")
+        docx_mod.Document = object  # type: ignore[attr-defined]
+        docx_shared = types.ModuleType("docx.shared")
+        docx_shared.Inches = lambda *a, **k: None  # type: ignore[attr-defined]
+        docx_shared.Pt = lambda *a, **k: None  # type: ignore[attr-defined]
+        docx_shared.RGBColor = lambda *a, **k: None  # type: ignore[attr-defined]
+        docx_enum = types.ModuleType("docx.enum")
+        docx_enum_table = types.ModuleType("docx.enum.table")
+        docx_enum_table.WD_TABLE_ALIGNMENT = mock.MagicMock()  # type: ignore[attr-defined]
+        docx_enum_text = types.ModuleType("docx.enum.text")
+        docx_enum_text.WD_ALIGN_PARAGRAPH = mock.MagicMock()  # type: ignore[attr-defined]
+        docx_enum.table = docx_enum_table  # type: ignore[attr-defined]
+        docx_enum.text = docx_enum_text  # type: ignore[attr-defined]
+        docx_oxml = types.ModuleType("docx.oxml")
+        docx_oxml.parse_xml = lambda *a, **k: None  # type: ignore[attr-defined]
+        docx_oxml_ns = types.ModuleType("docx.oxml.ns")
+        docx_oxml_ns.nsdecls = lambda *a, **k: ""  # type: ignore[attr-defined]
+        docx_oxml_ns.qn = lambda tag: tag  # type: ignore[attr-defined]
+        docx_oxml.ns = docx_oxml_ns  # type: ignore[attr-defined]
+        docx_mod.shared = docx_shared  # type: ignore[attr-defined]
+        docx_mod.enum = docx_enum  # type: ignore[attr-defined]
+        docx_mod.oxml = docx_oxml  # type: ignore[attr-defined]
+        sys.modules.setdefault("docx", docx_mod)
+        sys.modules.setdefault("docx.shared", docx_shared)
+        sys.modules.setdefault("docx.enum", docx_enum)
+        sys.modules.setdefault("docx.enum.table", docx_enum_table)
+        sys.modules.setdefault("docx.enum.text", docx_enum_text)
+        sys.modules.setdefault("docx.oxml", docx_oxml)
+        sys.modules.setdefault("docx.oxml.ns", docx_oxml_ns)
+
+    if not _has_pkg("pydantic"):
         pydantic_mod = types.ModuleType("pydantic")
 
         class _BaseModel:
@@ -52,7 +91,7 @@ def _ensure_optional_stubs() -> None:
         pydantic_mod.EmailStr = str  # type: ignore[attr-defined]
         sys.modules.setdefault("pydantic", pydantic_mod)
 
-    if importlib.util.find_spec("fastapi") is None:
+    if not _has_pkg("fastapi"):
         fastapi_mod = types.ModuleType("fastapi")
 
         class _StubHTTPException(Exception):
