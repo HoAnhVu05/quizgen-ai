@@ -154,6 +154,59 @@ def _ensure_optional_stubs() -> None:
         sys.modules.setdefault("fastapi.responses", fastapi_resp)
         sys.modules.setdefault("fastapi.security", fastapi_sec)
 
+    if not _has_pkg("defusedxml"):
+        import xml.etree.ElementTree as std_et
+
+        defused_mod = types.ModuleType("defusedxml")
+        defused_mod.ElementTree = std_et  # type: ignore[attr-defined]
+        sys.modules.setdefault("defusedxml", defused_mod)
+        sys.modules.setdefault("defusedxml.ElementTree", std_et)
+
+    if not _has_pkg("httpx"):
+        httpx_mod = types.ModuleType("httpx")
+        httpx_mod.AsyncClient = mock.MagicMock()  # type: ignore[attr-defined]
+        httpx_mod.Client = mock.MagicMock()  # type: ignore[attr-defined]
+        httpx_mod.Timeout = lambda *a, **k: None  # type: ignore[attr-defined]
+        httpx_mod.Limits = lambda *a, **k: None  # type: ignore[attr-defined]
+        httpx_mod.HTTPError = Exception  # type: ignore[attr-defined]
+        httpx_mod.RequestError = Exception  # type: ignore[attr-defined]
+        httpx_mod.HTTPStatusError = Exception  # type: ignore[attr-defined]
+        httpx_mod.get = mock.MagicMock()  # type: ignore[attr-defined]
+        httpx_mod.post = mock.MagicMock()  # type: ignore[attr-defined]
+        sys.modules.setdefault("httpx", httpx_mod)
+
+    if not _has_pkg("dotenv"):
+        dotenv_mod = types.ModuleType("dotenv")
+        dotenv_mod.load_dotenv = lambda *a, **k: False  # type: ignore[attr-defined]
+        sys.modules.setdefault("dotenv", dotenv_mod)
+
+    if not _has_pkg("certifi"):
+        certifi_mod = types.ModuleType("certifi")
+        certifi_mod.where = lambda: ""  # type: ignore[attr-defined]
+        sys.modules.setdefault("certifi", certifi_mod)
+
+    if not _has_pkg("redis"):
+        redis_mod = types.ModuleType("redis")
+        redis_mod.Redis = mock.MagicMock()  # type: ignore[attr-defined]
+        redis_mod.from_url = mock.MagicMock()  # type: ignore[attr-defined]
+        sys.modules.setdefault("redis", redis_mod)
+
+    if not _has_pkg("fitz"):
+        fitz_mod = types.ModuleType("fitz")
+        fitz_mod.open = mock.MagicMock()  # type: ignore[attr-defined]
+        sys.modules.setdefault("fitz", fitz_mod)
+
+    if not _has_pkg("pypdf"):
+        pypdf_mod = types.ModuleType("pypdf")
+        pypdf_mod.PdfReader = mock.MagicMock()  # type: ignore[attr-defined]
+        pypdf_mod.PdfWriter = mock.MagicMock()  # type: ignore[attr-defined]
+        sys.modules.setdefault("pypdf", pypdf_mod)
+
+    if not _has_pkg("json_repair"):
+        jr_mod = types.ModuleType("json_repair")
+        jr_mod.repair_json = lambda text, *a, **k: text  # type: ignore[attr-defined]
+        sys.modules.setdefault("json_repair", jr_mod)
+
 
 _ensure_optional_stubs()
 
