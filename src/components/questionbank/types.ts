@@ -41,6 +41,9 @@ export interface ExamVariantQuestion {
   correctAnswerIds?: string[];
   sectionId?: string;
   sectionOrder?: number;
+  answerLines?: number;
+  answerLineSpacing?: 'compact' | 'normal' | 'wide';
+  answerLineWidthPct?: number;
   passageData?: {
     id: string;
     title: string;

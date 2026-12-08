@@ -548,6 +548,22 @@
       "openTriggerId": null,
       "openCheckSelector": "[data-testid=\"qbank-detail-modal\"]"
     },
+    "qbank.export_modal": {
+      "screen": "bank",
+      "parentZone": "qbank.main",
+      "label": "Hộp thoại Cấu hình Xuất & In Đề thi (Chọn mã đề, đáp án, OMR)",
+      "containerSelector": "[data-testid=\"qbank-export-modal\"]",
+      "openTriggerId": "qbank-header-export-pdf-btn",
+      "openCheckSelector": "[data-testid=\"qbank-export-modal\"]"
+    },
+    "profile.revoke_confirm_modal": {
+      "screen": "*",
+      "parentZone": "profile.modal",
+      "label": "Hộp thoại Xác nhận Đăng xuất khỏi các thiết bị khác",
+      "containerSelector": "[data-testid=\"profile-revoke-confirm-modal\"]",
+      "openTriggerId": "profile-revoke-sessions-btn",
+      "openCheckSelector": "[data-testid=\"profile-revoke-confirm-modal\"]"
+    },
     "qgroup.chat_stream": {
       "screen": "qgroup",
       "parentZone": "qgroup.main",
@@ -1279,23 +1295,16 @@
     },
     "sidebar-account-close-btn": {
       "zone": "billing.modal",
-      "label": "Nút đóng hộp thoại Tài khoản & Gói cước",
+      "label": "Nút đóng hộp thoại Gói cước và Lịch sử thanh toán",
       "type": "button",
       "selector": "[data-testid=\"sidebar-account-close-btn\"]",
       "file": "src/components/Sidebar.tsx"
     },
-    "sidebar-modal-profile-tab": {
+    "billing-open-profile-btn": {
       "zone": "billing.modal",
-      "label": "Tab Hồ sơ học thuật trong hộp thoại Tài khoản",
-      "type": "button",
-      "selector": "[data-testid=\"sidebar-modal-profile-tab\"]",
-      "file": "src/components/Sidebar.tsx"
-    },
-    "sidebar-modal-billing-tab": {
-      "zone": "billing.modal",
-      "label": "Tab Lịch sử mua gói & Thanh toán trong hộp thoại Tài khoản",
-      "type": "button",
-      "selector": "[data-testid=\"sidebar-modal-billing-tab\"]",
+      "label": "Nút chuyển nhanh sang hộp thoại Chỉnh sửa Hồ sơ Giảng viên",
+      "type": "modal_trigger",
+      "selector": "[data-testid=\"billing-open-profile-btn\"]",
       "file": "src/components/Sidebar.tsx"
     },
     "billing-open-pricing-btn": {
@@ -2163,160 +2172,6 @@
       "label": "Đăng xuất khỏi hệ thống",
       "type": "button",
       "selector": "[data-testid=\"sidebar-logout-btn\"]",
-      "file": "src/components/Sidebar.tsx"
-    },
-    "sidebar-profile-avatar-cam-btn": {
-      "zone": "billing.modal",
-      "label": "Tải ảnh chân dung mới",
-      "type": "button",
-      "selector": "[data-testid=\"sidebar-profile-avatar-cam-btn\"]",
-      "file": "src/components/Sidebar.tsx"
-    },
-    "sidebar-profile-avatar-file-input": {
-      "zone": "billing.modal",
-      "label": "Ô chọn tệp ảnh đại diện từ máy tính trong hồ sơ thanh bên",
-      "type": "input",
-      "selector": "[data-testid=\"sidebar-profile-avatar-file-input\"]",
-      "file": "src/components/Sidebar.tsx",
-      "inputMode": "replace"
-    },
-    "sidebar-profile-avatar-upload-btn": {
-      "zone": "billing.modal",
-      "label": "Nút tải lên ảnh đại diện mới trong hồ sơ thanh bên",
-      "type": "button",
-      "selector": "[data-testid=\"sidebar-profile-avatar-upload-btn\"]",
-      "file": "src/components/Sidebar.tsx"
-    },
-    "sidebar-profile-avatar-reset-btn": {
-      "zone": "billing.modal",
-      "label": "Nút khôi phục ảnh đại diện mặc định trong hồ sơ",
-      "type": "button",
-      "selector": "[data-testid=\"sidebar-profile-avatar-reset-btn\"]",
-      "file": "src/components/Sidebar.tsx"
-    },
-    "sidebar-profile-reverse-name-btn": {
-      "zone": "billing.modal",
-      "label": "Nút đảo thứ tự họ và tên trong hồ sơ thanh bên",
-      "type": "input",
-      "selector": "[data-testid=\"sidebar-profile-reverse-name-btn\"]",
-      "file": "src/components/Sidebar.tsx",
-      "inputMode": "replace"
-    },
-    "sidebar-profile-name-input": {
-      "zone": "billing.modal",
-      "label": "Ô nhập: VD: Nguyễn Văn An",
-      "type": "input",
-      "selector": "[data-testid=\"sidebar-profile-name-input\"]",
-      "file": "src/components/Sidebar.tsx",
-      "inputMode": "replace"
-    },
-    "sidebar-profile-staffid-input": {
-      "zone": "billing.modal",
-      "label": "Ô nhập: VD: GV2024-001",
-      "type": "input",
-      "selector": "[data-testid=\"sidebar-profile-staffid-input\"]",
-      "file": "src/components/Sidebar.tsx",
-      "inputMode": "replace"
-    },
-    "sidebar-profile-position-input": {
-      "zone": "billing.modal",
-      "label": "Ô nhập: VD: Giảng viên chính, Trưởng Bộ môn, Nghiên cứu viên...",
-      "type": "input",
-      "selector": "[data-testid=\"sidebar-profile-position-input\"]",
-      "file": "src/components/Sidebar.tsx",
-      "inputMode": "replace"
-    },
-    "sidebar-profile-univ-input": {
-      "zone": "billing.modal",
-      "label": "Ô nhập: VD: Trường ĐH Giao thông Vận tải TP.HCM",
-      "type": "input",
-      "selector": "[data-testid=\"sidebar-profile-univ-input\"]",
-      "file": "src/components/Sidebar.tsx",
-      "inputMode": "replace"
-    },
-    "sidebar-profile-faculty-input": {
-      "zone": "billing.modal",
-      "label": "Ô nhập: VD: Khoa Công nghệ Thông tin",
-      "type": "input",
-      "selector": "[data-testid=\"sidebar-profile-faculty-input\"]",
-      "file": "src/components/Sidebar.tsx",
-      "inputMode": "replace"
-    },
-    "sidebar-profile-dept-input": {
-      "zone": "billing.modal",
-      "label": "Ô nhập: VD: Bộ môn Kỹ thuật Phần mềm & AI",
-      "type": "input",
-      "selector": "[data-testid=\"sidebar-profile-dept-input\"]",
-      "file": "src/components/Sidebar.tsx",
-      "inputMode": "replace"
-    },
-    "sidebar-profile-office-input": {
-      "zone": "billing.modal",
-      "label": "Ô nhập: VD: P. A2-304, Lab AI & Data",
-      "type": "input",
-      "selector": "[data-testid=\"sidebar-profile-office-input\"]",
-      "file": "src/components/Sidebar.tsx",
-      "inputMode": "replace"
-    },
-    "sidebar-profile-subjects-input": {
-      "zone": "billing.modal",
-      "label": "Ô nhập: VD: Trí tuệ Nhân tạo, Học máy, Cấu trúc Dữ liệu & Giải thuật...",
-      "type": "input",
-      "selector": "[data-testid=\"sidebar-profile-subjects-input\"]",
-      "file": "src/components/Sidebar.tsx",
-      "inputMode": "replace"
-    },
-    "sidebar-profile-research-input": {
-      "zone": "billing.modal",
-      "label": "Ô nhập: VD: Xử lý ngôn ngữ tự nhiên (NLP), Large Language Models trong giáo dục...",
-      "type": "input",
-      "selector": "[data-testid=\"sidebar-profile-research-input\"]",
-      "file": "src/components/Sidebar.tsx",
-      "inputMode": "replace"
-    },
-    "sidebar-profile-phone-input": {
-      "zone": "billing.modal",
-      "label": "Ô nhập: VD: 0912 345 678",
-      "type": "input",
-      "selector": "[data-testid=\"sidebar-profile-phone-input\"]",
-      "file": "src/components/Sidebar.tsx",
-      "inputMode": "replace"
-    },
-    "sidebar-profile-email-input": {
-      "zone": "billing.modal",
-      "label": "Ô hiển thị hoặc nhập email trong hồ sơ thanh bên",
-      "type": "textarea",
-      "selector": "[data-testid=\"sidebar-profile-email-input\"]",
-      "file": "src/components/Sidebar.tsx",
-      "inputMode": "replace"
-    },
-    "sidebar-profile-bio-input": {
-      "zone": "billing.modal",
-      "label": "Ô nhập: VD: Giảng viên có hơn 8 năm nghiên cứu và giảng dạy chuyên ngành Kỹ thuật Phần mềm và Trí tuệ Nhân tạo...",
-      "type": "textarea",
-      "selector": "[data-testid=\"sidebar-profile-bio-input\"]",
-      "file": "src/components/Sidebar.tsx",
-      "inputMode": "replace"
-    },
-    "sidebar-profile-revoke-sessions-btn": {
-      "zone": "billing.modal",
-      "label": "Nút đăng xuất khỏi tất cả các thiết bị khác",
-      "type": "button",
-      "selector": "[data-testid=\"sidebar-profile-revoke-sessions-btn\"]",
-      "file": "src/components/Sidebar.tsx"
-    },
-    "sidebar-profile-cancel-btn": {
-      "zone": "billing.modal",
-      "label": "Nút hủy chỉnh sửa hồ sơ cá nhân thanh bên",
-      "type": "button",
-      "selector": "[data-testid=\"sidebar-profile-cancel-btn\"]",
-      "file": "src/components/Sidebar.tsx"
-    },
-    "sidebar-profile-save-btn": {
-      "zone": "billing.modal",
-      "label": "Nút lưu thay đổi hồ sơ cá nhân thanh bên",
-      "type": "button",
-      "selector": "[data-testid=\"sidebar-profile-save-btn\"]",
       "file": "src/components/Sidebar.tsx"
     },
     "billing-empty-open-pricing-btn": {
@@ -6706,6 +6561,14 @@
       "type": "button",
       "selector": "[data-testid=\"qgroup-details-invite-btn\"]",
       "file": "src/components/qgroup/ChannelDetailsModal.tsx"
+    },
+    "qgroup-details-quick-invite-btn": {
+      "zone": "qgroup.details_modal",
+      "label": "Nút chọn nhanh bạn bè Q-Group để mời trực tiếp vào kênh",
+      "type": "button",
+      "selector": "[data-testid^=\"qgroup-details-quick-invite-\"]",
+      "file": "src/components/qgroup/ChannelDetailsModal.tsx",
+      "isDynamic": true
     },
     "qgroup-settings-close-btn": {
       "zone": "qgroup.settings_modal",
@@ -11468,6 +11331,140 @@
       "type": "button",
       "selector": "[data-testid=\"admin-qgroup-create-close-btn\"]",
       "file": "src/components/admin/AdminQGroupTab.tsx"
+    },
+    "profile-revoke-confirm-modal": {
+      "zone": "profile.revoke_confirm_modal",
+      "label": "Hộp thoại xác nhận đăng xuất khỏi tất cả thiết bị khác",
+      "type": "modal_trigger",
+      "selector": "[data-testid=\"profile-revoke-confirm-modal\"]",
+      "file": "src/components/UserProfileModal.tsx"
+    },
+    "profile-revoke-cancel-btn": {
+      "zone": "profile.revoke_confirm_modal",
+      "label": "Nút hủy xác nhận đăng xuất các thiết bị khác",
+      "type": "button",
+      "selector": "[data-testid=\"profile-revoke-cancel-btn\"]",
+      "file": "src/components/UserProfileModal.tsx"
+    },
+    "profile-revoke-confirm-btn": {
+      "zone": "profile.revoke_confirm_modal",
+      "label": "Nút xác nhận đăng xuất ngay khỏi các thiết bị khác",
+      "type": "button",
+      "selector": "[data-testid=\"profile-revoke-confirm-btn\"]",
+      "file": "src/components/UserProfileModal.tsx"
+    },
+    "snipper-doc-upload-fallback-btn": {
+      "zone": "snipper.modal",
+      "label": "Nút tải ảnh từ máy khi giáo trình không xem trực tiếp được",
+      "type": "button",
+      "selector": "[data-testid=\"snipper-doc-upload-fallback-btn\"]",
+      "file": "src/components/TextbookSnipperModal.tsx"
+    },
+    "tbqgroup-chat-search-close-btn": {
+      "zone": "tbqgroup.chat",
+      "label": "Nút đóng thanh tìm kiếm tin nhắn trong nhóm Q-Group giáo trình",
+      "type": "button",
+      "selector": "[data-testid=\"tbqgroup-chat-search-close-btn\"]",
+      "file": "src/components/textbook/QGroupChatArea.tsx"
+    },
+    "qbank-preview-edit-section-title-input": {
+      "zone": "qbank.paper_preview",
+      "label": "Ô nhập đổi tên tiêu đề phần trong xem trước đề thi",
+      "type": "input",
+      "selector": "[data-testid=\"qbank-preview-edit-section-title-input\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx",
+      "inputMode": "replace"
+    },
+    "qbank-preview-save-section-title-btn": {
+      "zone": "qbank.paper_preview",
+      "label": "Nút lưu tiêu đề phần đã đổi tên trong xem trước đề thi",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-preview-save-section-title-btn\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx"
+    },
+    "qbank-preview-cancel-section-title-btn": {
+      "zone": "qbank.paper_preview",
+      "label": "Nút hủy đổi tên tiêu đề phần trong xem trước đề thi",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-preview-cancel-section-title-btn\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx"
+    },
+    "qbank-export-modal": {
+      "zone": "qbank.export_modal",
+      "label": "Hộp thoại cấu hình xuất đề và in tờ đề theo từng mã đề",
+      "type": "modal_trigger",
+      "selector": "[data-testid=\"qbank-export-modal\"]",
+      "file": "src/components/questionbank/ExportConfigModal.tsx"
+    },
+    "qbank-export-modal-close-btn": {
+      "zone": "qbank.export_modal",
+      "label": "Nút đóng hộp thoại cấu hình xuất đề và in tờ đề",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-export-modal-close-btn\"]",
+      "file": "src/components/questionbank/ExportConfigModal.tsx"
+    },
+    "qbank-export-modal-select-current-btn": {
+      "zone": "qbank.export_modal",
+      "label": "Nút chọn nhanh chỉ xuất hoặc in mã đề đang xem",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-export-modal-select-current-btn\"]",
+      "file": "src/components/questionbank/ExportConfigModal.tsx"
+    },
+    "qbank-export-modal-select-all-btn": {
+      "zone": "qbank.export_modal",
+      "label": "Nút chọn tất cả các mã đề hiện có để xuất hoặc in",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-export-modal-select-all-btn\"]",
+      "file": "src/components/questionbank/ExportConfigModal.tsx"
+    },
+    "qbank-export-modal-merge-single-btn": {
+      "zone": "qbank.export_modal",
+      "label": "Nút chọn gộp nhiều mã đề thành một file duy nhất",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-export-modal-merge-single-btn\"]",
+      "file": "src/components/questionbank/ExportConfigModal.tsx"
+    },
+    "qbank-export-modal-merge-zip-btn": {
+      "zone": "qbank.export_modal",
+      "label": "Nút chọn tách từng mã đề thành file riêng trong gói ZIP",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-export-modal-merge-zip-btn\"]",
+      "file": "src/components/questionbank/ExportConfigModal.tsx"
+    },
+    "qbank-export-modal-answerkey-checkbox": {
+      "zone": "qbank.export_modal",
+      "label": "Ô tích chọn xuất hoặc in kèm bảng đáp án chuẩn",
+      "type": "checkbox",
+      "selector": "[data-testid=\"qbank-export-modal-answerkey-checkbox\"]",
+      "file": "src/components/questionbank/ExportConfigModal.tsx"
+    },
+    "qbank-export-modal-explanation-checkbox": {
+      "zone": "qbank.export_modal",
+      "label": "Ô tích chọn xuất hoặc in kèm lời giải chi tiết và rubric",
+      "type": "checkbox",
+      "selector": "[data-testid=\"qbank-export-modal-explanation-checkbox\"]",
+      "file": "src/components/questionbank/ExportConfigModal.tsx"
+    },
+    "qbank-export-modal-omr-checkbox": {
+      "zone": "qbank.export_modal",
+      "label": "Ô tích chọn đính kèm phiếu tô trắc nghiệm OMR 50 câu",
+      "type": "checkbox",
+      "selector": "[data-testid=\"qbank-export-modal-omr-checkbox\"]",
+      "file": "src/components/questionbank/ExportConfigModal.tsx"
+    },
+    "qbank-export-modal-cancel-btn": {
+      "zone": "qbank.export_modal",
+      "label": "Nút hủy bỏ thao tác xuất hoặc in đề thi",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-export-modal-cancel-btn\"]",
+      "file": "src/components/questionbank/ExportConfigModal.tsx"
+    },
+    "qbank-export-modal-confirm-btn": {
+      "zone": "qbank.export_modal",
+      "label": "Nút xác nhận tải file hoặc mở cửa sổ in các mã đề đã chọn",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-export-modal-confirm-btn\"]",
+      "file": "src/components/questionbank/ExportConfigModal.tsx"
     }
   }
 }

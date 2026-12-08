@@ -1,8 +1,9 @@
 import React from 'react';
 import { Share2, FileText, Download, ArrowRight } from 'lucide-react';
 import type { QGroupMessage, ScreenId } from '../../types';
-import { initials, parseLegacyForumShare } from './qgroupHelpers';
+import { parseLegacyForumShare } from './qgroupHelpers';
 import { downloadFileSafely } from '../../utils/fileDownloadHelper';
+import { UserAvatar } from '../common/UserAvatar';
 
 interface SharedForumPostCardProps {
   msg: QGroupMessage;
@@ -57,9 +58,14 @@ export const SharedForumPostCard: React.FC<SharedForumPostCardProps> = ({
           </h4>
         )}
         <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-lg bg-slate-800 text-white font-bold text-[10px] flex items-center justify-center shrink-0">
-            {initials(author)}
-          </div>
+          <UserAvatar
+            name={author}
+            email={(post as any)?.authorEmail}
+            avatarUrl={(post as any)?.authorAvatarUrl}
+            size="custom"
+            rounded="rounded-lg"
+            className="w-7 h-7 text-[10px] shrink-0"
+          />
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
               <span className="text-xs font-bold text-slate-900 truncate">{author}</span>

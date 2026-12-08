@@ -107,6 +107,41 @@ class RedisCacheClient:
             logger.warning(f"[CACHE] Redis exists error: {e}")
         return self._mem_exists(key)
 
+    def set_user_session_barrier(
+        self,
+        user_id: str,
+        revoked_before: int,
+        keep_sid: str = "",
+        ttl: int = 86400,
+    ) -> bool:
+        key = f"auth:session_barrier:{user_id}"
+        payload = json.dumps({"revoked_before": int(revoked_before), "keep_sid": str(keep_sid or "")})
+        try:
+            if self.is_connected and self.client:
+                self.client.set(key, payload, ex=ttl)
+                return True
+        except Exception as e:
+            logger.warning(f"[CACHE] Redis set barrier error: {e}")
+        self._mem_set(key, payload, ttl=ttl)
+        return True
+
+    def get_user_session_barrier(self, user_id: str) -> Optional[Dict[str, Any]]:
+        key = f"auth:session_barrier:{user_id}"
+        try:
+            if self.is_connected and self.client:
+                raw = self.client.get(key)
+                if raw:
+                    return json.loads(raw)
+        except Exception as e:
+            logger.warning(f"[CACHE] Redis get barrier error: {e}")
+        mem_val = self._mem_get(key)
+        if isinstance(mem_val, str):
+            try:
+                return json.loads(mem_val)
+            except Exception:
+                return None
+        return None
+
     # -------------------------------------------------------------
     # 2. Upload Progress (task:upload:progress:{document_id}) - TTL 2h
     # -------------------------------------------------------------

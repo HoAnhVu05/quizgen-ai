@@ -4,9 +4,14 @@ WORKDIR /app
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
+    chromium \
     fonts-dejavu-core \
+    fonts-liberation2 \
+    fonts-noto-core \
     curl \
     && rm -rf /var/lib/apt/lists/*
+
+ENV CHROMIUM_PATH=/usr/bin/chromium
 
 COPY services/exam-service/requirements.lock .
 RUN pip install --no-cache-dir --default-timeout=1000 --retries 5 --require-hashes --only-binary :all: -r requirements.lock

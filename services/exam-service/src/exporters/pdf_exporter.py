@@ -5,6 +5,7 @@ import re
 import base64
 import urllib.request
 import unicodedata
+from xml.sax.saxutils import escape as _rl_xml_escape
 from typing import List, Dict, Any, Optional, Tuple
 from PIL import Image as PILImage
 from fpdf import FPDF
@@ -25,6 +26,12 @@ from .blueprint_helpers import (
     detect_exam_language,
     normalize_section_header,
     format_tf_option_text_for_lang,
+    resolve_essay_line_config,
+)
+from .html_pdf_renderer import (
+    build_variant_body_html,
+    render_variants_html_document,
+    render_html_to_pdf_bytes_chromium,
 )
 
 # Import ReportLab với cơ chế kiểm tra khả dụng an toàn
@@ -801,6 +808,17 @@ class ReportLabExamExporter:
             spaceBefore=4,
             spaceAfter=4
         )
+        style_section_left = ParagraphStyle(
+            "SectionLeft",
+            parent=styles["Normal"],
+            fontName=bold_font,
+            fontSize=10.5,
+            leading=14,
+            alignment=0,
+            textColor=rl_colors.HexColor("#0f172a"),
+            spaceBefore=6,
+            spaceAfter=3
+        )
 
         story = []
 
@@ -874,8 +892,8 @@ class ReportLabExamExporter:
             if sec_title and sec_title != last_section_title:
                 last_section_title = sec_title
                 story.append(Spacer(1, 3 * RL_MM))
-                story.append(Paragraph(f"<b>{clean_latex_to_text(sec_title.upper())}</b>", style_right_title))
-                story.append(HRFlowable(width="100%", thickness=0.8, color=rl_colors.HexColor("#94a3b8"), spaceBefore=1, spaceAfter=2 * RL_MM))
+                story.append(Paragraph(f"<b>{_rl_xml_escape(clean_latex_to_text(sec_title.upper()))}</b>", style_section_left))
+                story.append(HRFlowable(width="100%", thickness=0.8, color=rl_colors.HexColor("#1e293b"), spaceBefore=1, spaceAfter=2 * RL_MM))
 
             # Khối bài đọc dùng chung cho câu hỏi chùm (Reading Comprehension / Cloze / Case Study)
             passage_data = q.get("passageData") or q.get("passage_data")
@@ -884,14 +902,31 @@ class ReportLabExamExporter:
                 if p_id != last_passage_id:
                     last_passage_id = p_id
                     pas_def = "SHARED PASSAGE / CONTEXT" if is_en else "BÀI ĐỌC / TÌNH HUỐNG DÙNG CHUNG"
-                    p_title = clean_latex_to_text(passage_data.get("title", pas_def))
-                    p_content = clean_latex_to_text(passage_data.get("content", ""))
-                    box_table = Table([[
+                    p_title = _rl_xml_escape(clean_latex_to_text(passage_data.get("title", pas_def)))
+                    p_content = _rl_xml_escape(clean_latex_to_text(passage_data.get("content", ""))).replace("\n", "<br/>")
+                    box_rows = [[
                         Paragraph(f"<b>{pas_def}: {p_title}</b><br/><br/>{p_content}", style_passage_box)
-                    ]], colWidths=[493])
+                    ]]
+                    p_img_ref = passage_data.get("imageUrl") or passage_data.get("image_url")
+                    if p_img_ref:
+                        p_res = _resolve_image_stream(p_img_ref)
+                        if p_res:
+                            p_stream, p_ow, p_oh = p_res
+                            pw = min(380.0, float(p_ow or 300))
+                            ph = pw * (p_oh / max(p_ow, 1.0))
+                            if ph > 180.0:
+                                ph = 180.0
+                                pw = ph / max(p_oh / max(p_ow, 1.0), 0.1)
+                            try:
+                                p_rl_img = RLImage(p_stream, width=pw, height=ph)
+                                p_rl_img.hAlign = "CENTER"
+                                box_rows.append([p_rl_img])
+                            except Exception:
+                                pass
+                    box_table = Table(box_rows, colWidths=[493])
                     box_table.setStyle(TableStyle([
-                        ('BACKGROUND', (0, 0), (-1, -1), rl_colors.HexColor("#f8fafc")),
-                        ('BOX', (0, 0), (-1, -1), 0.8, rl_colors.HexColor("#cbd5e1")),
+                        ('BACKGROUND', (0, 0), (-1, -1), rl_colors.HexColor("#faf5ff")),
+                        ('BOX', (0, 0), (-1, -1), 0.8, rl_colors.HexColor("#d8b4fe")),
                         ('LEFTPADDING', (0, 0), (-1, -1), 10),
                         ('RIGHTPADDING', (0, 0), (-1, -1), 10),
                         ('TOPPADDING', (0, 0), (-1, -1), 8),
@@ -903,7 +938,7 @@ class ReportLabExamExporter:
 
             q_flowables = []
             raw_q_text = q.get("question") or q.get("question_text") or ""
-            q_text = clean_latex_to_text(raw_q_text)
+            q_text = _rl_xml_escape(clean_latex_to_text(raw_q_text)).replace("\n", "<br/>")
             q_prefix = f"Question {display_num}:" if is_en else f"Câu {display_num}:"
             q_flowables.append(Paragraph(f"<b>{q_prefix}</b> {q_text}", style_q))
 
@@ -978,8 +1013,8 @@ class ReportLabExamExporter:
 
             if q_type == "TRUE_FALSE_GROUP" or statements:
                 for stmt in statements:
-                    s_label = stmt.get("label", "")
-                    s_text = clean_latex_to_text(str(stmt.get("text", "")))
+                    s_label = _rl_xml_escape(str(stmt.get("label", "")))
+                    s_text = _rl_xml_escape(clean_latex_to_text(str(stmt.get("text", ""))))
                     if q_mode == "WRITTEN":
                         tf_line = (
                             f"<b>{s_label})</b> {s_text} &nbsp;&nbsp;&nbsp; [ &nbsp; ] True &nbsp;&nbsp; [ &nbsp; ] False"
@@ -995,8 +1030,8 @@ class ReportLabExamExporter:
                 col_b_lbl = "<b>COLUMN B</b>" if is_en else "<b>CỘT B</b>"
                 m_rows = [[Paragraph(col_a_lbl, style_opt), Paragraph("", style_opt), Paragraph(col_b_lbl, style_opt)]]
                 for r_i in range(max(len(left_lines), len(right_lines))):
-                    l_txt = clean_latex_to_text(left_lines[r_i]) if r_i < len(left_lines) else ""
-                    r_txt = clean_latex_to_text(right_lines[r_i]) if r_i < len(right_lines) else ""
+                    l_txt = _rl_xml_escape(clean_latex_to_text(left_lines[r_i])) if r_i < len(left_lines) else ""
+                    r_txt = _rl_xml_escape(clean_latex_to_text(right_lines[r_i])) if r_i < len(right_lines) else ""
                     m_rows.append([Paragraph(l_txt, style_opt), Paragraph("", style_opt), Paragraph(r_txt, style_opt)])
                 m_table = Table(m_rows, colWidths=[205, 70, 205])
                 m_table.setStyle(TableStyle([
@@ -1025,15 +1060,31 @@ class ReportLabExamExporter:
                     )
                     q_flowables.append(Paragraph(sa_prompt, style_opt))
                 else:
-                    q_flowables.append(Paragraph(f"<i>{'Answer:' if is_en else 'Đáp án / Trả lời:'}</i> ________________________________________", style_opt))
+                    line_cnt, spacing_mode, width_pct = resolve_essay_line_config(q)
+                    if line_cnt <= 1:
+                        dot_count = max(14, int(46 * (width_pct / 100.0)))
+                        q_flowables.append(Paragraph(f"<i>{'Answer:' if is_en else 'Đáp án / Trả lời:'}</i> {'_' * dot_count}", style_opt))
+                    else:
+                        dot_count = max(25, int(115 * (width_pct / 100.0)))
+                        gap_mm = 1.0 if spacing_mode == "compact" else (3.5 if spacing_mode == "wide" else 1.8)
+                        q_flowables.append(Paragraph(f"<i>{'Answer:' if is_en else 'Đáp án / Trả lời:'}</i>", style_opt))
+                        for _ in range(line_cnt):
+                            q_flowables.append(Paragraph("." * dot_count, style_opt))
+                            if gap_mm > 1.2:
+                                q_flowables.append(Spacer(1, gap_mm * RL_MM))
             elif q_type == "ESSAY" or (q_type == "MULTIPLE_RESPONSE" and q_mode == "WRITTEN"):
-                for _ in range(4):
-                    q_flowables.append(Paragraph("...........................................................................................................................", style_opt))
+                line_cnt, spacing_mode, width_pct = resolve_essay_line_config(q)
+                dot_count = max(25, int(115 * (width_pct / 100.0)))
+                gap_mm = 0.5 if spacing_mode == "compact" else (3.5 if spacing_mode == "wide" else 1.5)
+                for _ in range(line_cnt):
+                    q_flowables.append(Paragraph("." * dot_count, style_opt))
+                    if gap_mm > 0.8:
+                        q_flowables.append(Spacer(1, gap_mm * RL_MM))
             elif q_mode == "MCQ_OMR":
                 for opt in options:
-                    opt_label = opt.get("label", "A")
+                    opt_label = _rl_xml_escape(str(opt.get("label", "A")))
                     raw_opt_text = opt.get("text", "")
-                    opt_text = format_tf_option_text_for_lang(clean_latex_to_text(str(raw_opt_text)), exam_lang)
+                    opt_text = _rl_xml_escape(format_tf_option_text_for_lang(clean_latex_to_text(str(raw_opt_text)), exam_lang))
                     q_flowables.append(Paragraph(f"<b>{opt_label}.</b> {opt_text}", style_opt))
 
             correct_label, full_exp = resolve_answer_key_and_explanation(q, exam_standard, exam_lang=exam_lang)
@@ -1096,13 +1147,13 @@ class ReportLabExamExporter:
                 story.append(Spacer(1, 2 * RL_MM))
                 for item in answer_keys:
                     if item.get("explanation"):
-                        exp_text = clean_latex_to_text(str(item["explanation"]))
+                        exp_text = _rl_xml_escape(clean_latex_to_text(str(item["explanation"])))
                         exp_hdr = (
                             f"{item.get('part_prefix', '')}Question {item['idx']} (Answer {item['label']}):"
                             if is_en
                             else f"{item.get('part_prefix', '')}Câu {item['idx']} (Đáp án {item['label']}):"
                         )
-                        p_exp = Paragraph(f"<b>{exp_hdr}</b> {exp_text}", style_q)
+                        p_exp = Paragraph(f"<b>{_rl_xml_escape(exp_hdr)}</b> {exp_text}", style_q)
                         story.append(p_exp)
 
         doc.build(story)
@@ -1625,6 +1676,120 @@ class PDFExamExporter:
         return bytes(out) if isinstance(out, (bytes, bytearray)) else str(out).encode("latin-1")
 
     @classmethod
+    def _merge_pdf_byte_chunks(cls, chunks: List[bytes]) -> bytes:
+        writer = pypdf.PdfWriter()
+        for chunk in chunks:
+            reader = pypdf.PdfReader(io.BytesIO(chunk))
+            for page in reader.pages:
+                writer.add_page(page)
+        out = io.BytesIO()
+        writer.write(out)
+        out.seek(0)
+        return out.getvalue()
+
+    @classmethod
+    def _generate_single_chromium_pdf(
+        cls,
+        *,
+        exam_title: str,
+        subject: str,
+        exam_code: str,
+        questions: List[Dict[str, Any]],
+        university: str,
+        faculty: str,
+        duration_minutes: int,
+        include_answer_key: bool,
+        include_explanation: bool,
+        include_omr_sheet: bool,
+        exam_standard: Optional[str],
+        part_numbering_mode: str,
+        exam_language: Optional[str],
+    ) -> Optional[bytes]:
+        body_html = build_variant_body_html(
+            exam_title=exam_title,
+            subject=subject,
+            exam_code=exam_code,
+            questions=questions,
+            university=university,
+            faculty=faculty,
+            duration_minutes=duration_minutes,
+            include_answer_key=include_answer_key,
+            include_explanation=include_explanation,
+            exam_standard=exam_standard,
+            part_numbering_mode=part_numbering_mode,
+            exam_language=exam_language,
+            resolve_stream_fn=_resolve_image_stream,
+        )
+        full_html = render_variants_html_document([body_html])
+        exam_bytes = render_html_to_pdf_bytes_chromium(full_html)
+        if not exam_bytes:
+            return None
+
+        _, _, ordered_qs, _, _ = partition_exam_questions(questions, exam_standard)
+        if include_omr_sheet and has_machine_scorable_omr(ordered_qs, exam_standard):
+            try:
+                omr_bytes = cls.generate_omr_50_pdf(
+                    university=university,
+                    faculty=faculty,
+                    subject=subject,
+                    exam_code=exam_code,
+                    questions=ordered_qs,
+                    exam_standard=exam_standard,
+                )
+                if REPORTLAB_AVAILABLE:
+                    return cls._merge_pdf_byte_chunks([exam_bytes, omr_bytes])
+            except Exception:
+                return exam_bytes
+        return exam_bytes
+
+    @classmethod
+    def generate_multi_pdf(
+        cls,
+        variants: List[Dict[str, Any]],
+        exam_title: str,
+        subject: str,
+        university: str = "TRƯỜNG ĐẠI HỌC GIAO THÔNG VẬN TẢI TP.HCM",
+        faculty: str = "Khoa Công nghệ Thông tin",
+        duration_minutes: int = 60,
+        include_answer_key: bool = True,
+        include_explanation: bool = False,
+        include_omr_sheet: bool = False,
+        exam_standard: Optional[str] = None,
+        part_numbering_mode: str = "restart",
+        exam_language: Optional[str] = None,
+    ) -> bytes:
+        chunks: List[bytes] = []
+        for variant in variants:
+            v_code = str(variant.get("examCode") or variant.get("exam_code") or "101")
+            v_qs = variant.get("questions") or []
+            if not v_qs:
+                continue
+            chunks.append(
+                cls.generate_pdf(
+                    exam_title=exam_title,
+                    subject=subject,
+                    exam_code=v_code,
+                    questions=v_qs,
+                    university=university,
+                    faculty=faculty,
+                    duration_minutes=duration_minutes,
+                    include_answer_key=include_answer_key,
+                    include_explanation=include_explanation,
+                    include_omr_sheet=include_omr_sheet,
+                    exam_standard=exam_standard,
+                    part_numbering_mode=part_numbering_mode,
+                    exam_language=exam_language,
+                )
+            )
+        if not chunks:
+            raise ValueError("Không có dữ liệu mã đề hợp lệ để xuất PDF.")
+        if len(chunks) == 1:
+            return chunks[0]
+        if REPORTLAB_AVAILABLE:
+            return cls._merge_pdf_byte_chunks(chunks)
+        return chunks[0]
+
+    @classmethod
     def generate_pdf(
         cls,
         exam_title: str,
@@ -1641,6 +1806,24 @@ class PDFExamExporter:
         part_numbering_mode: str = "restart",
         exam_language: Optional[str] = None,
     ) -> bytes:
+        chromium_pdf = cls._generate_single_chromium_pdf(
+            exam_title=exam_title,
+            subject=subject,
+            exam_code=exam_code,
+            questions=questions,
+            university=university,
+            faculty=faculty,
+            duration_minutes=duration_minutes,
+            include_answer_key=include_answer_key,
+            include_explanation=include_explanation,
+            include_omr_sheet=include_omr_sheet,
+            exam_standard=exam_standard,
+            part_numbering_mode=part_numbering_mode,
+            exam_language=exam_language,
+        )
+        if chromium_pdf:
+            return chromium_pdf
+
         if REPORTLAB_AVAILABLE:
             try:
                 return ReportLabExamExporter.generate_pdf(

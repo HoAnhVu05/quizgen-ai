@@ -92,7 +92,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
 }) => {
   const [isChannelsOpen, setIsChannelsOpen] = useState(true);
   const [isDmsOpen, setIsDmsOpen] = useState(true);
-  const [isHiddenOpen, setIsHiddenOpen] = useState(false);
+  const [isHiddenOpen, setIsHiddenOpen] = useState(true);
 
   // Chuẩn hóa & Gộp trùng lặp cho tin nhắn trực tiếp 1-1
   const cleanGroups = useMemo(() => {

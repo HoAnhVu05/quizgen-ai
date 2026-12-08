@@ -3,15 +3,122 @@ import importlib.util
 import io
 import os
 import sys
+import types
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from fastapi import HTTPException, UploadFile
-
 REPO_ROOT = Path(__file__).resolve().parents[2]
 AI_SERVICE_ROOT = REPO_ROOT / "services" / "ai-service"
 DOC_SERVICE_ROOT = REPO_ROOT / "services" / "document-service"
+
+
+def _ensure_optional_stubs() -> None:
+    """Provide minimal stdlib-only stubs when optional runtime deps (CI minimal env) are absent."""
+    if importlib.util.find_spec("google.generativeai") is None:
+        google_pkg = sys.modules.get("google") or types.ModuleType("google")
+        genai_mod = types.ModuleType("google.generativeai")
+        genai_mod.configure = lambda **kwargs: None  # type: ignore[attr-defined]
+        genai_mod.GenerativeModel = mock.MagicMock()  # type: ignore[attr-defined]
+        genai_mod.types = mock.MagicMock()  # type: ignore[attr-defined]
+        genai_mod.protos = mock.MagicMock()  # type: ignore[attr-defined]
+        genai_client_mod = types.ModuleType("google.generativeai.client")
+        genai_types_mod = types.ModuleType("google.generativeai.types")
+        genai_mod.client = genai_client_mod  # type: ignore[attr-defined]
+        google_pkg.generativeai = genai_mod  # type: ignore[attr-defined]
+        sys.modules.setdefault("google", google_pkg)
+        sys.modules.setdefault("google.generativeai", genai_mod)
+        sys.modules.setdefault("google.generativeai.client", genai_client_mod)
+        sys.modules.setdefault("google.generativeai.types", genai_types_mod)
+
+    if importlib.util.find_spec("PIL") is None:
+        pil_pkg = types.ModuleType("PIL")
+        pil_img = types.ModuleType("PIL.Image")
+        pil_img.Image = object  # type: ignore[attr-defined]
+        pil_pkg.Image = pil_img  # type: ignore[attr-defined]
+        sys.modules.setdefault("PIL", pil_pkg)
+        sys.modules.setdefault("PIL.Image", pil_img)
+
+    if importlib.util.find_spec("pydantic") is None:
+        pydantic_mod = types.ModuleType("pydantic")
+
+        class _BaseModel:
+            def __init__(self, **kwargs):
+                for k, v in kwargs.items():
+                    setattr(self, k, v)
+
+        pydantic_mod.BaseModel = _BaseModel  # type: ignore[attr-defined]
+        pydantic_mod.Field = lambda *args, **kwargs: None  # type: ignore[attr-defined]
+        pydantic_mod.EmailStr = str  # type: ignore[attr-defined]
+        sys.modules.setdefault("pydantic", pydantic_mod)
+
+    if importlib.util.find_spec("fastapi") is None:
+        fastapi_mod = types.ModuleType("fastapi")
+
+        class _StubHTTPException(Exception):
+            def __init__(self, status_code: int = 500, detail: str = ""):
+                super().__init__(detail)
+                self.status_code = status_code
+                self.detail = detail
+
+        class _StubUploadFile:
+            def __init__(self, file=None, filename: str = "", headers=None):
+                self.file = file or io.BytesIO()
+                self.filename = filename
+                self.headers = headers or {}
+                self.content_type = (self.headers or {}).get("content-type", "")
+
+            async def read(self, size: int = -1) -> bytes:
+                return self.file.read(size)
+
+            async def seek(self, offset: int) -> None:
+                self.file.seek(offset)
+
+        class _StubAPIRouter:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def __getattr__(self, _name):
+                def _decorator(*args, **kwargs):
+                    return lambda fn: fn
+                return _decorator
+
+        class _StubStatus:
+            HTTP_200_OK = 200
+            HTTP_201_CREATED = 201
+            HTTP_400_BAD_REQUEST = 400
+            HTTP_401_UNAUTHORIZED = 401
+            HTTP_403_FORBIDDEN = 403
+            HTTP_404_NOT_FOUND = 404
+            HTTP_413_REQUEST_ENTITY_TOO_LARGE = 413
+
+        fastapi_mod.HTTPException = _StubHTTPException  # type: ignore[attr-defined]
+        fastapi_mod.UploadFile = _StubUploadFile  # type: ignore[attr-defined]
+        fastapi_mod.APIRouter = _StubAPIRouter  # type: ignore[attr-defined]
+        fastapi_mod.File = lambda *args, **kwargs: None  # type: ignore[attr-defined]
+        fastapi_mod.Form = lambda *args, **kwargs: None  # type: ignore[attr-defined]
+        fastapi_mod.Depends = lambda *args, **kwargs: None  # type: ignore[attr-defined]
+        fastapi_mod.Query = lambda *args, **kwargs: None  # type: ignore[attr-defined]
+        fastapi_mod.Body = lambda *args, **kwargs: None  # type: ignore[attr-defined]
+        fastapi_mod.Header = lambda *args, **kwargs: None  # type: ignore[attr-defined]
+        fastapi_mod.Security = lambda *args, **kwargs: None  # type: ignore[attr-defined]
+        fastapi_mod.Request = object  # type: ignore[attr-defined]
+        fastapi_mod.status = _StubStatus  # type: ignore[attr-defined]
+
+        fastapi_resp = types.ModuleType("fastapi.responses")
+        fastapi_resp.FileResponse = object  # type: ignore[attr-defined]
+        fastapi_sec = types.ModuleType("fastapi.security")
+        fastapi_sec.HTTPBearer = lambda *args, **kwargs: None  # type: ignore[attr-defined]
+        fastapi_sec.HTTPAuthorizationCredentials = object  # type: ignore[attr-defined]
+
+        sys.modules.setdefault("fastapi", fastapi_mod)
+        sys.modules.setdefault("fastapi.responses", fastapi_resp)
+        sys.modules.setdefault("fastapi.security", fastapi_sec)
+
+
+_ensure_optional_stubs()
+
+from fastapi import HTTPException, UploadFile  # noqa: E402
 
 for p in (str(REPO_ROOT), str(AI_SERVICE_ROOT)):
     if p not in sys.path:

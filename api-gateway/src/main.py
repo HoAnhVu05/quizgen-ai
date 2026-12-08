@@ -83,12 +83,29 @@ def verify_and_inject_jwt(request: Request, headers: dict) -> None:
                 exp = payload.get("exp")
                 if exp is None or time.time() <= exp:
                     uid = payload.get("id") or payload.get("user_id") or payload.get("sub")
+                    if uid and not request.url.path.endswith("/auth/refresh"):
+                        redis_client = _get_gateway_redis()
+                        if redis_client:
+                            raw_barrier = redis_client.get(f"auth:session_barrier:{uid}")
+                            if raw_barrier:
+                                barrier = json.loads(raw_barrier)
+                                revoked_before = int(barrier.get("revoked_before") or 0)
+                                keep_sid = str(barrier.get("keep_sid") or "")
+                                token_sid = str(payload.get("sid") or "")
+                                token_iat = int(payload.get("iat") or 0)
+                                if revoked_before > 0 and not (token_sid and keep_sid and token_sid == keep_sid) and token_iat <= revoked_before:
+                                    raise HTTPException(
+                                        status_code=401,
+                                        detail="SESSION_REVOKED: Phiên đăng nhập trên thiết bị này đã bị đăng xuất từ xa. Vui lòng đăng nhập lại.",
+                                    )
                     if uid:
                         headers["x-user-id"] = str(uid)
                     if "email" in payload:
                         headers["x-user-email"] = str(payload["email"])
                     if "role" in payload:
                         headers["x-user-role"] = str(payload["role"])
+    except HTTPException:
+        raise
     except Exception:
         pass
 

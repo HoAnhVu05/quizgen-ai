@@ -204,6 +204,9 @@ export function buildExamVariants(
         sampleAnswer: q.sampleAnswer,
         essayRubric: q.essayRubric,
         sectionTitle: q.sectionTitle,
+        answerLines: q.answerLines,
+        answerLineSpacing: q.answerLineSpacing,
+        answerLineWidthPct: q.answerLineWidthPct,
       };
     });
   });

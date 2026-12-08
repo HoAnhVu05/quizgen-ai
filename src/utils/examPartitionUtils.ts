@@ -344,6 +344,24 @@ export function formatTrueFalseOptionForLang(text: string, isVi: boolean): strin
     .replace(/([a-dA-D])\s*-\s*S\b/g, '$1-F');
 }
 
+const EN_TO_VI_SECTION_MAP: Array<[string, string]> = [
+  ['vocabulary, grammar & sentence arrangement', 'TỪ VỰNG, NGỮ PHÁP & SẮP XẾP CÂU'],
+  ['vocabulary & grammar', 'TỪ VỰNG & NGỮ PHÁP'],
+  ['reading comprehension (mcqs)', 'ĐỌC HIỂU (TRẮC NGHIỆM)'],
+  ['reading comprehension', 'ĐỌC HIỂU'],
+  ['open cloze test', 'ĐIỀN TỪ VÀO ĐOẠN VĂN (CLOZE)'],
+  ['cloze test', 'ĐIỀN TỪ VÀO ĐOẠN VĂN (CLOZE)'],
+  ['reading passage / cloze questions', 'BÀI ĐỌC HIỂU / ĐIỀN KHUYẾT'],
+  ['multiple choice questions', 'CÂU HỎI TRẮC NGHIỆM KHÁCH QUAN'],
+  ['objective multiple choice', 'TRẮC NGHIỆM KHÁCH QUAN'],
+  ['true / false evaluation', 'ĐÁNH GIÁ ĐÚNG / SAI'],
+  ['true/false evaluation', 'ĐÁNH GIÁ ĐÚNG / SAI'],
+  ['short answer questions', 'CÂU HỎI TRẢ LỜI NGẮN'],
+  ['matching questions', 'CÂU HỎI GHÉP ĐÔI'],
+  ['essay / constructed response', 'TỰ LUẬN / VIẾT CÂU TRẢ LỜI'],
+  ['constructed response', 'TỰ LUẬN / VIẾT CÂU TRẢ LỜI'],
+];
+
 export function normalizeSectionHeaderForExam(
   sectionTitle: string | undefined,
   hasMixedPartsBanner: boolean,
@@ -354,8 +372,8 @@ export function normalizeSectionHeaderForExam(
   if (hasMixedPartsBanner) {
     s = s.replace(/^(?:PHẦN|PART)\s+(?:[IVXLCDM]+|\d+)\s*[:.\-–]\s*/i, '').trim();
   }
+  const low = s.toLowerCase();
   if (examLang === 'en') {
-    const low = s.toLowerCase();
     if (
       low.includes('nhiều phương án lựa chọn') ||
       low.includes('trắc nghiệm đơn') ||
@@ -363,6 +381,9 @@ export function normalizeSectionHeaderForExam(
       low.includes('trắc nghiệm khách quan')
     ) {
       return hasMixedPartsBanner ? 'MULTIPLE CHOICE QUESTIONS' : 'PART I: MULTIPLE CHOICE QUESTIONS';
+    }
+    if (low.includes('từ vựng') && low.includes('ngữ pháp')) {
+      return 'VOCABULARY, GRAMMAR & SENTENCE ARRANGEMENT';
     }
     if (low.includes('đúng / sai') || low.includes('đúng/sai')) {
       return 'TRUE / FALSE EVALUATION';
@@ -379,6 +400,31 @@ export function normalizeSectionHeaderForExam(
     if (low.includes('tự luận')) {
       return 'ESSAY / CONSTRUCTED RESPONSE';
     }
+  } else {
+    const stripped = low.replace(/^(?:PHẦN|PART)\s+(?:[IVXLCDM]+|\d+)\s*[:.\-–]\s*/i, '').trim();
+    for (const [enKey, viVal] of EN_TO_VI_SECTION_MAP) {
+      if (stripped.includes(enKey)) {
+        return viVal;
+      }
+    }
   }
   return s;
+}
+
+export function resolveEssayLineConfig(q: {
+  answerLines?: number;
+  answerLineSpacing?: 'compact' | 'normal' | 'wide';
+  answerLineWidthPct?: number;
+}): {
+  lines: number;
+  spacing: 'compact' | 'normal' | 'wide';
+  widthPct: number;
+} {
+  const rawLines = typeof q.answerLines === 'number' && !Number.isNaN(q.answerLines) ? q.answerLines : 3;
+  const lines = Math.max(0, Math.min(20, Math.round(rawLines)));
+  const spacing: 'compact' | 'normal' | 'wide' =
+    q.answerLineSpacing === 'compact' || q.answerLineSpacing === 'wide' ? q.answerLineSpacing : 'normal';
+  const rawW = typeof q.answerLineWidthPct === 'number' && !Number.isNaN(q.answerLineWidthPct) ? q.answerLineWidthPct : 100;
+  const widthPct = Math.max(30, Math.min(100, Math.round(rawW)));
+  return { lines, spacing, widthPct };
 }

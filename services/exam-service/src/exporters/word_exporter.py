@@ -28,7 +28,10 @@ from .blueprint_helpers import (
     detect_exam_language,
     normalize_section_header,
     format_tf_option_text_for_lang,
+    resolve_essay_line_config,
+    should_use_two_col_options,
 )
+from .omml_helper import add_formatted_math_runs
 
 class WordExamExporter:
     @classmethod
@@ -238,6 +241,69 @@ class WordExamExporter:
             tcPr = cell._tc.get_or_add_tcPr()
             shd = parse_xml(f'<w:shd {nsdecls("w")} w:fill="{hex_color}"/>')
             tcPr.append(shd)
+        except Exception:
+            pass
+
+    @classmethod
+    def _set_table_outer_box(cls, table, border_hex: str = "1E293B", sz: str = "12", inner_h_hex: Optional[str] = None):
+        """Tạo viền hộp chuẩn Word giống khung đề thi Preview."""
+        try:
+            tblPr = table._tbl.tblPr
+            inside_h = (
+                f'<w:insideH w:val="single" w:sz="6" w:space="0" w:color="{inner_h_hex}"/>'
+                if inner_h_hex
+                else '<w:insideH w:val="none"/>'
+            )
+            borders = parse_xml(
+                f'<w:tblBorders {nsdecls("w")}>'
+                f'<w:top w:val="single" w:sz="{sz}" w:space="0" w:color="{border_hex}"/>'
+                f'<w:bottom w:val="single" w:sz="{sz}" w:space="0" w:color="{border_hex}"/>'
+                f'<w:left w:val="single" w:sz="{sz}" w:space="0" w:color="{border_hex}"/>'
+                f'<w:right w:val="single" w:sz="{sz}" w:space="0" w:color="{border_hex}"/>'
+                f'<w:insideV w:val="none"/>'
+                f'{inside_h}'
+                f'</w:tblBorders>'
+            )
+            tblPr.append(borders)
+        except Exception:
+            pass
+
+    @classmethod
+    def _clear_table_borders(cls, table):
+        try:
+            tblPr = table._tbl.tblPr
+            borders = parse_xml(
+                f'<w:tblBorders {nsdecls("w")}>'
+                f'<w:top w:val="none"/><w:bottom w:val="none"/><w:left w:val="none"/><w:right w:val="none"/>'
+                f'<w:insideH w:val="none"/><w:insideV w:val="none"/>'
+                f'</w:tblBorders>'
+            )
+            tblPr.append(borders)
+        except Exception:
+            pass
+
+    @classmethod
+    def _set_cell_margins(cls, cell, top=100, bottom=100, left=140, right=140):
+        try:
+            tcPr = cell._tc.get_or_add_tcPr()
+            mar = parse_xml(
+                f'<w:tcMar {nsdecls("w")}>'
+                f'<w:top w:w="{top}" w:type="dxa"/><w:bottom w:w="{bottom}" w:type="dxa"/>'
+                f'<w:left w:w="{left}" w:type="dxa"/><w:right w:w="{right}" w:type="dxa"/>'
+                f'</w:tcMar>'
+            )
+            tcPr.append(mar)
+        except Exception:
+            pass
+
+    @classmethod
+    def _set_paragraph_bottom_border(cls, paragraph, hex_color: str = "1E293B", sz: str = "12"):
+        try:
+            pPr = paragraph._p.get_or_add_pPr()
+            pbdr = parse_xml(
+                f'<w:pBdr {nsdecls("w")}><w:bottom w:val="single" w:sz="{sz}" w:space="3" w:color="{hex_color}"/></w:pBdr>'
+            )
+            pPr.append(pbdr)
         except Exception:
             pass
 
@@ -475,80 +541,101 @@ class WordExamExporter:
         return buf.getvalue()
 
     @classmethod
-    def generate_docx(
+    def _append_exam_paper_to_doc(
         cls,
+        doc: Document,
+        *,
         exam_title: str,
         subject: str,
         exam_code: str,
         questions: List[Dict[str, Any]],
-        university: str = "ĐẠI HỌC QUỐC GIA",
-        faculty: str = "Khoa Công nghệ Thông tin",
-        duration_minutes: int = 60,
-        include_answer_key: bool = True,
-        include_explanation: bool = False,
-        include_omr_sheet: bool = True,
-        exam_standard: Optional[str] = None,
-        part_numbering_mode: str = "restart",
-        exam_language: Optional[str] = None,
-    ) -> bytes:
-        doc = Document()
+        university: str,
+        faculty: str,
+        duration_minutes: int,
+        include_answer_key: bool,
+        include_explanation: bool,
+        include_omr_sheet: bool,
+        exam_standard: Optional[str],
+        part_numbering_mode: str,
+        exam_language: Optional[str],
+    ) -> None:
         exam_lang = detect_exam_language(questions, subject, exam_title, explicit_lang=exam_language)
         is_en = exam_lang == "en"
-
-        # Căn lề khổ giấy A4 chuẩn khảo thí 2.0 cm (0.75 in)
-        for section in doc.sections:
-            section.top_margin = Inches(0.75)
-            section.bottom_margin = Inches(0.75)
-            section.left_margin = Inches(0.75)
-            section.right_margin = Inches(0.75)
-
-        # Header bảng 2 cột đối xứng
-        header_table = doc.add_table(rows=1, cols=2)
-        header_table.alignment = WD_TABLE_ALIGNMENT.CENTER
-        cell_left, cell_right = header_table.rows[0].cells
-        
-        # Cột trái: Thông tin Trường / Khoa
-        p_left = cell_left.paragraphs[0]
-        r1 = p_left.add_run(f"{university.upper()}\n")
-        r1.bold = True
-        r1.font.size = Pt(11)
-        r2 = p_left.add_run(f"{faculty.upper()}\n-------------------")
-        r2.font.size = Pt(10)
-
-        # Cột phải: Thông tin Đề thi & Mã đề
-        p_right = cell_right.paragraphs[0]
-        p_right.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-        hdr_exam_lbl = "EXAMINATION PAPER" if is_en else "ĐỀ THI KẾT THÚC HỌC PHẦN"
-        subj_lbl = "Subject:" if is_en else "Môn thi:"
-        r3 = p_right.add_run(f"{hdr_exam_lbl}\n{subj_lbl} {subject}\n")
-        r3.bold = True
-        r3.font.size = Pt(11)
-        dur_line = (
-            f"Test Code: {exam_code} | Time allowed: {duration_minutes} mins\n"
-            if is_en
-            else f"Mã đề thi: {exam_code} | Thời gian: {duration_minutes} phút\n"
-        )
-        r4 = p_right.add_run(dur_line)
-        r4.font.size = Pt(10)
-        r5 = p_right.add_run("(No reference materials permitted)" if is_en else "(Thí sinh không được sử dụng tài liệu)")
-        r5.italic = True
-        r5.font.size = Pt(9)
-
-        doc.add_paragraph()  # Giãn cách
-
-        # Tiêu đề đề thi chính giữa
-        p_title = doc.add_paragraph()
-        p_title.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        r_title = p_title.add_run(exam_title.upper())
-        r_title.bold = True
-        r_title.font.size = Pt(14)
-
-        p_div = doc.add_paragraph("_______________________________________________________________________________")
-        p_div.alignment = WD_ALIGN_PARAGRAPH.CENTER
 
         # Phân tách dứt khoát Phần I (OMR) & Phần II (Tự luận/Giấy)
         omr_qs, written_qs, ordered_qs, has_mixed_parts, has_omr_2025 = partition_exam_questions(questions, exam_standard)
         omr_count = len(omr_qs)
+
+        # Khung Header 2 hàng x 2 cột có viền giống Preview Bước 4
+        hdr_tbl = doc.add_table(rows=2, cols=2)
+        hdr_tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+        hdr_tbl.autofit = False
+        cls._set_table_outer_box(hdr_tbl, border_hex="1E293B", sz="12", inner_h_hex="CBD5E1")
+
+        c_tl, c_tr = hdr_tbl.rows[0].cells
+        c_bl, c_br = hdr_tbl.rows[1].cells
+        c_tl.width = Inches(3.4)
+        c_tr.width = Inches(3.6)
+        c_bl.width = Inches(5.3)
+        c_br.width = Inches(1.7)
+        for c in (c_tl, c_tr, c_bl, c_br):
+            cls._set_cell_margins(c, top=90, bottom=90, left=120, right=120)
+
+        p_tl = c_tl.paragraphs[0]
+        p_tl.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p_tl.paragraph_format.space_before = Pt(0)
+        p_tl.paragraph_format.space_after = Pt(2)
+        r_u = p_tl.add_run(f"{university.upper()}\n")
+        r_u.bold = True
+        r_u.font.size = Pt(9.5)
+        r_u.font.color.rgb = RGBColor(51, 65, 85)
+        r_f = p_tl.add_run(f"{faculty.upper()}")
+        r_f.bold = True
+        r_f.font.size = Pt(10)
+
+        p_tr = c_tr.paragraphs[0]
+        p_tr.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p_tr.paragraph_format.space_before = Pt(0)
+        p_tr.paragraph_format.space_after = Pt(2)
+        default_hdr_title = (
+            ("STANDARDIZED MULTI-PART EXAM" if has_mixed_parts else "EXAMINATION PAPER")
+            if is_en
+            else ("ĐỀ THI ĐA PHẦN CHUẨN HÓA" if has_mixed_parts else "ĐỀ THI KẾT THÚC HỌC PHẦN")
+        )
+        r_et = p_tr.add_run(f"{(exam_title or default_hdr_title).upper()}\n")
+        r_et.bold = True
+        r_et.font.size = Pt(10.5)
+        subj_lbl = "Subject:" if is_en else "Học phần:"
+        r_sub_l = p_tr.add_run(f"{subj_lbl} {subject}\n")
+        r_sub_l.bold = True
+        r_sub_l.font.size = Pt(9.5)
+        dur_txt = (
+            f"Time allowed: {duration_minutes} minutes (No reference materials)"
+            if is_en
+            else f"Thời gian làm bài: {duration_minutes} phút (Không kể thời gian phát đề)"
+        )
+        r_dur = p_tr.add_run(dur_txt)
+        r_dur.font.size = Pt(9)
+        r_dur.font.color.rgb = RGBColor(71, 85, 105)
+
+        p_bl = c_bl.paragraphs[0]
+        p_bl.paragraph_format.space_before = Pt(2)
+        p_bl.paragraph_format.space_after = Pt(0)
+        r_stu = p_bl.add_run(
+            "Student Name: ........................................................   ID: ........................"
+            if is_en
+            else "Họ và tên sinh viên: ..................................................   MSSV: ......................"
+        )
+        r_stu.font.size = Pt(9.5)
+
+        p_br = c_br.paragraphs[0]
+        p_br.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p_br.paragraph_format.space_before = Pt(2)
+        p_br.paragraph_format.space_after = Pt(0)
+        cls._set_cell_background(c_br, "F8FAFC")
+        r_code = p_br.add_run(f"{'TEST CODE' if is_en else 'MÃ ĐỀ'}: {exam_code}")
+        r_code.bold = True
+        r_code.font.size = Pt(10.5)
 
         # Danh sách câu hỏi
         answer_keys = []
@@ -565,30 +652,50 @@ class WordExamExporter:
 
             if has_mixed_parts and not is_written and not printed_part_i:
                 printed_part_i = True
-                p_part = doc.add_paragraph()
-                p_part.paragraph_format.space_before = Pt(12)
-                p_part.paragraph_format.space_after = Pt(4)
+                doc.add_paragraph().paragraph_format.space_after = Pt(2)
+                b_tbl = doc.add_table(rows=1, cols=1)
+                b_tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+                b_tbl.autofit = False
+                b_cell = b_tbl.rows[0].cells[0]
+                b_cell.width = Inches(7.0)
+                cls._set_cell_background(b_cell, "EFF6FF")
+                cls._set_table_outer_box(b_tbl, border_hex="1E40AF", sz="10")
+                cls._set_cell_margins(b_cell, top=80, bottom=80, left=140, right=140)
+                p_part = b_cell.paragraphs[0]
+                p_part.paragraph_format.space_before = Pt(0)
+                p_part.paragraph_format.space_after = Pt(0)
                 part_i_txt = (
-                    f"PART I: OBJECTIVE MULTIPLE CHOICE ({'2025 STANDARD' if has_omr_2025 else 'OMR A–B–C–D'})"
+                    f"PART I: OBJECTIVE MULTIPLE CHOICE ({'2025 STANDARD' if has_omr_2025 else 'OMR SHEET A–B–C–D'})"
                     if is_en
                     else f"PHẦN I: TRẮC NGHIỆM KHÁCH QUAN ({'CHUẨN BỘ GD&ĐT 2025' if has_omr_2025 else 'TÔ PHIẾU OMR A–B–C–D'})"
                 )
                 r_part = p_part.add_run(part_i_txt)
                 r_part.bold = True
-                r_part.font.size = Pt(12)
+                r_part.font.size = Pt(10.5)
+                r_part.font.color.rgb = RGBColor(23, 37, 84)
                 last_section_title = None
             elif has_mixed_parts and is_written and not printed_part_ii:
                 printed_part_ii = True
-                p_part = doc.add_paragraph()
-                p_part.paragraph_format.space_before = Pt(14)
-                p_part.paragraph_format.space_after = Pt(4)
+                doc.add_paragraph().paragraph_format.space_after = Pt(4)
+                b_tbl = doc.add_table(rows=1, cols=1)
+                b_tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+                b_tbl.autofit = False
+                b_cell = b_tbl.rows[0].cells[0]
+                b_cell.width = Inches(7.0)
+                cls._set_cell_background(b_cell, "FFFBEB")
+                cls._set_table_outer_box(b_tbl, border_hex="92400E", sz="10")
+                cls._set_cell_margins(b_cell, top=80, bottom=80, left=140, right=140)
+                p_part = b_cell.paragraphs[0]
+                p_part.paragraph_format.space_before = Pt(0)
+                p_part.paragraph_format.space_after = Pt(0)
                 r_part = p_part.add_run(
                     "PART II: WRITTEN & CONSTRUCTED RESPONSE"
                     if is_en
                     else "PHẦN II: TỰ LUẬN & LÀM BÀI TRỰC TIẾP TRÊN GIẤY"
                 )
                 r_part.bold = True
-                r_part.font.size = Pt(12)
+                r_part.font.size = Pt(10.5)
+                r_part.font.color.rgb = RGBColor(69, 26, 3)
                 last_section_title = None
 
             raw_sec_title = resolve_section_title(q)
@@ -598,37 +705,70 @@ class WordExamExporter:
                 p_sec = doc.add_paragraph()
                 p_sec.paragraph_format.space_before = Pt(10)
                 p_sec.paragraph_format.space_after = Pt(4)
+                p_sec.paragraph_format.keep_with_next = True
+                cls._set_paragraph_bottom_border(p_sec, hex_color="1E293B", sz="10")
                 r_sec = p_sec.add_run(sec_title.upper())
                 r_sec.bold = True
-                r_sec.font.size = Pt(11.5)
+                r_sec.font.size = Pt(11)
 
-            # 1. Hỗ trợ câu hỏi chùm (Reading Passage / Cloze / Case Study): Render khối bài đọc 1 lần
+            # 1. Hỗ trợ câu hỏi chùm (Reading Passage / Cloze / Case Study) kể cả ảnh bài đọc
             passage_data = q.get("passageData") or q.get("passage_data")
             if passage_data:
                 p_id = passage_data.get("id") or passage_data.get("title")
                 if p_id != last_passage_id:
                     last_passage_id = p_id
-                    p_pas = doc.add_paragraph()
-                    p_pas.paragraph_format.space_before = Pt(10)
-                    p_pas.paragraph_format.space_after = Pt(4)
-                    p_pas.paragraph_format.left_indent = Inches(0.2)
-                    pas_prefix = "SHARED PASSAGE / CONTEXT:" if is_en else "BÀI ĐỌC / TÌNH HUỐNG DÙNG CHUNG:"
-                    r_pas_h = p_pas.add_run(f"{pas_prefix} {clean_latex_to_text(str(passage_data.get('title', '')))}\n")
-                    r_pas_h.bold = True
-                    r_pas_h.font.size = Pt(10.5)
-                    r_pas_c = p_pas.add_run(clean_latex_to_text(passage_data.get("content", "")))
-                    r_pas_c.italic = True
-                    r_pas_c.font.size = Pt(10)
+                    pas_tbl = doc.add_table(rows=1, cols=1)
+                    pas_tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+                    pas_tbl.autofit = False
+                    pas_cell = pas_tbl.rows[0].cells[0]
+                    pas_cell.width = Inches(7.0)
+                    cls._set_cell_background(pas_cell, "FAF5FF")
+                    cls._set_table_outer_box(pas_tbl, border_hex="D8B4FE", sz="8")
+                    cls._set_cell_margins(pas_cell, top=90, bottom=90, left=130, right=130)
+
+                    p_pas_h = pas_cell.paragraphs[0]
+                    p_pas_h.paragraph_format.space_before = Pt(0)
+                    p_pas_h.paragraph_format.space_after = Pt(3)
+                    pas_title_txt = passage_data.get("title") or (
+                        "Shared Reading Passage / Context" if is_en else "Bài đọc / Tình huống dùng chung"
+                    )
+                    add_formatted_math_runs(
+                        p_pas_h,
+                        pas_title_txt,
+                        bold=True,
+                        font_size_pt=10,
+                        color_rgb=RGBColor(88, 28, 135),
+                    )
+
+                    p_pas_body = pas_cell.add_paragraph()
+                    p_pas_body.paragraph_format.space_before = Pt(0)
+                    p_pas_body.paragraph_format.space_after = Pt(2)
+                    add_formatted_math_runs(p_pas_body, str(passage_data.get("content", "")), font_size_pt=10)
+
+                    p_img_ref = passage_data.get("imageUrl") or passage_data.get("image_url")
+                    if p_img_ref:
+                        p_img_res = cls._resolve_image_stream(p_img_ref)
+                        if p_img_res:
+                            p_stream, pow_px, poh_px = p_img_res
+                            p_w = min(5.4, 5.4)
+                            p_h = p_w * (poh_px / max(pow_px, 1.0))
+                            if p_h > 2.8:
+                                p_h = 2.8
+                                p_w = p_h / max(poh_px / max(pow_px, 1.0), 0.1)
+                            p_pas_img = pas_cell.add_paragraph()
+                            p_pas_img.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                            p_pas_img.add_run().add_picture(p_stream, width=Inches(p_w), height=Inches(p_h))
 
             p_q = doc.add_paragraph()
             p_q.paragraph_format.space_before = Pt(8)
-            p_q.paragraph_format.space_after = Pt(4)
-            
+            p_q.paragraph_format.space_after = Pt(3)
+            p_q.paragraph_format.keep_with_next = True
+
             r_num = p_q.add_run(f"Question {display_num}: " if is_en else f"Câu {display_num}: ")
             r_num.bold = True
+            r_num.font.size = Pt(10.5)
             raw_q_text = q.get("question") or q.get("question_text") or ""
-            q_text = clean_latex_to_text(raw_q_text)
-            p_q.add_run(q_text)
+            add_formatted_math_runs(p_q, str(raw_q_text), font_size_pt=10.5)
 
             # Tự động chèn hình vẽ sơ đồ vào ngay dưới nội dung câu hỏi
             cls._insert_question_diagram(doc, q)
@@ -640,70 +780,116 @@ class WordExamExporter:
             if q_type == "TRUE_FALSE_GROUP" or statements:
                 for stmt in statements:
                     p_stmt = doc.add_paragraph()
-                    p_stmt.paragraph_format.left_indent = Inches(0.3)
+                    p_stmt.paragraph_format.left_indent = Inches(0.25)
                     p_stmt.paragraph_format.space_after = Pt(2)
                     s_label = stmt.get("label", "")
-                    s_text = clean_latex_to_text(str(stmt.get("text", "")))
+                    s_raw = str(stmt.get("text", ""))
                     if q_mode == "WRITTEN":
-                        p_stmt.add_run(
-                            f"{s_label}) {s_text}     [  ] True   [  ] False"
-                            if is_en
-                            else f"{s_label}) {s_text}     [  ] Đúng   [  ] Sai"
-                        )
+                        r_sl = p_stmt.add_run(f"{s_label}) ")
+                        r_sl.bold = True
+                        add_formatted_math_runs(p_stmt, s_raw, font_size_pt=10)
+                        p_stmt.add_run("     [  ] True   [  ] False" if is_en else "     [  ] Đúng   [  ] Sai")
                     else:
-                        p_stmt.add_run(f"{s_label}) [ T / F ]  {s_text}" if is_en else f"{s_label}) [ Đ / S ]  {s_text}")
+                        r_sl = p_stmt.add_run(f"{s_label}) [ {'T / F' if is_en else 'Đ / S'} ]  ")
+                        r_sl.bold = True
+                        add_formatted_math_runs(p_stmt, s_raw, font_size_pt=10)
             if q_type == "MATCHING":
                 left_lines, right_lines, _ = extract_matching_display(q)
                 m_table = doc.add_table(rows=max(len(left_lines), len(right_lines), 1) + 1, cols=3)
                 m_table.alignment = WD_TABLE_ALIGNMENT.CENTER
                 m_table.autofit = False
                 col_widths = [Inches(2.7), Inches(0.85), Inches(2.7)]
-                m_table.rows[0].cells[0].text = "COLUMN A" if is_en else "CỘT A"
+                m_table.rows[0].cells[0].paragraphs[0].add_run("COLUMN A" if is_en else "CỘT A").bold = True
                 m_table.rows[0].cells[1].text = ""
-                m_table.rows[0].cells[2].text = "COLUMN B" if is_en else "CỘT B"
+                m_table.rows[0].cells[2].paragraphs[0].add_run("COLUMN B" if is_en else "CỘT B").bold = True
                 for r_i in range(max(len(left_lines), len(right_lines))):
                     row_c = m_table.rows[r_i + 1].cells
-                    row_c[0].text = clean_latex_to_text(left_lines[r_i]) if r_i < len(left_lines) else ""
-                    row_c[1].text = ""
-                    row_c[2].text = clean_latex_to_text(right_lines[r_i]) if r_i < len(right_lines) else ""
+                    if r_i < len(left_lines):
+                        add_formatted_math_runs(row_c[0].paragraphs[0], str(left_lines[r_i]), font_size_pt=9.5)
+                    if r_i < len(right_lines):
+                        add_formatted_math_runs(row_c[2].paragraphs[0], str(right_lines[r_i]), font_size_pt=9.5)
                 for row in m_table.rows:
                     for c_i, w_in in enumerate(col_widths):
                         row.cells[c_i].width = w_in
                 if q_mode == "WRITTEN" and left_lines:
                     p_m_ans = doc.add_paragraph()
-                    p_m_ans.paragraph_format.left_indent = Inches(0.3)
+                    p_m_ans.paragraph_format.left_indent = Inches(0.25)
                     m_prefix = "Pairs: " if is_en else "Ghi cặp ghép: "
                     p_m_ans.add_run(m_prefix + "  ;  ".join([f"{m_i + 1} - ____" for m_i in range(len(left_lines))]))
 
             if (q_type in ("SHORT_ANSWER", "GROUP_PASSAGE")) and q_mode != "MCQ_OMR":
-                p_sa = doc.add_paragraph()
-                p_sa.paragraph_format.left_indent = Inches(0.3)
-                p_sa.paragraph_format.space_after = Pt(4)
                 if q_mode == "OMR_2025":
+                    p_sa = doc.add_paragraph()
+                    p_sa.paragraph_format.left_indent = Inches(0.25)
+                    p_sa.paragraph_format.space_after = Pt(4)
                     p_sa.add_run(
                         "Numeric answer (max 4 chars): [___][___][___][___]"
                         if is_en
                         else "Điền kết quả số (tối đa 4 ký tự): [___][___][___][___]"
                     )
                 else:
-                    p_sa.add_run(
-                        "Answer: ____________________________________________"
-                        if is_en
-                        else "Đáp án / Trả lời: ____________________________________________"
-                    )
+                    line_cnt, spacing_mode, width_pct = resolve_essay_line_config(q)
+                    lbl = "Answer:" if is_en else "Đáp án / Trả lời:"
+                    if line_cnt <= 1:
+                        p_sa = doc.add_paragraph()
+                        p_sa.paragraph_format.left_indent = Inches(0.25)
+                        p_sa.paragraph_format.space_after = Pt(4)
+                        under_len = max(14, int(52 * (width_pct / 100.0)))
+                        p_sa.add_run(f"{lbl} {'_' * under_len}")
+                    else:
+                        p_sa_lbl = doc.add_paragraph()
+                        p_sa_lbl.paragraph_format.left_indent = Inches(0.25)
+                        p_sa_lbl.paragraph_format.space_after = Pt(1)
+                        p_sa_lbl.add_run(lbl).italic = True
+                        dot_len = max(30, int(122 * (width_pct / 100.0)))
+                        gap_pt = 1 if spacing_mode == "compact" else (8 if spacing_mode == "wide" else 3)
+                        for _ in range(line_cnt):
+                            p_line = doc.add_paragraph()
+                            p_line.paragraph_format.left_indent = Inches(0.25)
+                            p_line.paragraph_format.space_before = Pt(0)
+                            p_line.paragraph_format.space_after = Pt(gap_pt)
+                            p_line.add_run("." * dot_len)
             elif q_type == "ESSAY" or (q_type == "MULTIPLE_RESPONSE" and q_mode == "WRITTEN"):
-                for _ in range(4):
+                line_cnt, spacing_mode, width_pct = resolve_essay_line_config(q)
+                dot_len = max(30, int(122 * (width_pct / 100.0)))
+                gap_pt = 1 if spacing_mode == "compact" else (8 if spacing_mode == "wide" else 3)
+                for _ in range(line_cnt):
                     p_line = doc.add_paragraph()
                     p_line.paragraph_format.left_indent = Inches(0.25)
-                    p_line.paragraph_format.space_after = Pt(2)
-                    p_line.add_run(".................................................................................................................................")
-            elif q_mode == "MCQ_OMR":
-                for opt in options:
-                    p_opt = doc.add_paragraph()
-                    p_opt.paragraph_format.left_indent = Inches(0.3)
-                    p_opt.paragraph_format.space_after = Pt(2)
-                    opt_text = format_tf_option_text_for_lang(clean_latex_to_text(str(opt.get('text', ''))), exam_lang)
-                    p_opt.add_run(f"{opt.get('label')}. {opt_text}")
+                    p_line.paragraph_format.space_before = Pt(0)
+                    p_line.paragraph_format.space_after = Pt(gap_pt)
+                    p_line.add_run("." * dot_len)
+            elif q_mode == "MCQ_OMR" and options:
+                if should_use_two_col_options(options):
+                    num_rows = (len(options) + 1) // 2
+                    opt_tbl = doc.add_table(rows=num_rows, cols=2)
+                    opt_tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+                    opt_tbl.autofit = False
+                    cls._clear_table_borders(opt_tbl)
+                    for o_idx, opt in enumerate(options):
+                        r_idx = o_idx // 2
+                        c_idx = o_idx % 2
+                        cell = opt_tbl.rows[r_idx].cells[c_idx]
+                        cell.width = Inches(3.45)
+                        cls._set_cell_margins(cell, top=25, bottom=25, left=140 if c_idx == 0 else 80, right=60)
+                        p_o = cell.paragraphs[0]
+                        p_o.paragraph_format.space_before = Pt(0)
+                        p_o.paragraph_format.space_after = Pt(1)
+                        r_lbl = p_o.add_run(f"{opt.get('label', '')}. ")
+                        r_lbl.bold = True
+                        r_lbl.font.size = Pt(10)
+                        opt_raw = format_tf_option_text_for_lang(str(opt.get("text") or ""), exam_lang)
+                        add_formatted_math_runs(p_o, opt_raw, font_size_pt=10)
+                else:
+                    for opt in options:
+                        p_opt = doc.add_paragraph()
+                        p_opt.paragraph_format.left_indent = Inches(0.25)
+                        p_opt.paragraph_format.space_after = Pt(2)
+                        r_lbl = p_opt.add_run(f"{opt.get('label', '')}. ")
+                        r_lbl.bold = True
+                        r_lbl.font.size = Pt(10)
+                        opt_raw = format_tf_option_text_for_lang(str(opt.get("text") or ""), exam_lang)
+                        add_formatted_math_runs(p_opt, opt_raw, font_size_pt=10)
 
             correct_label, full_exp = resolve_answer_key_and_explanation(q, exam_standard, exam_lang=exam_lang)
 
@@ -713,6 +899,18 @@ class WordExamExporter:
                 "label": correct_label,
                 "explanation": full_exp
             })
+
+        p_end = doc.add_paragraph()
+        p_end.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p_end.paragraph_format.space_before = Pt(10)
+        r_end = p_end.add_run(
+            "— END OF EXAM (No reference materials permitted) —"
+            if is_en
+            else "— HẾT (Sinh viên không được sử dụng tài liệu) —"
+        )
+        r_end.bold = True
+        r_end.font.size = Pt(9.5)
+        r_end.font.color.rgb = RGBColor(100, 116, 139)
 
         # Bảng đáp án chuẩn ở trang cuối
         if include_answer_key and answer_keys:
@@ -725,7 +923,6 @@ class WordExamExporter:
             r_ans.bold = True
             r_ans.font.size = Pt(13)
 
-            # Bảng ma trận 5 cột
             ans_table = doc.add_table(rows=1, cols=5)
             ans_table.alignment = WD_TABLE_ALIGNMENT.CENTER
             hdr_cells = ans_table.rows[0].cells
@@ -740,7 +937,6 @@ class WordExamExporter:
                 q_word = "Q" if is_en else "Câu "
                 row_cells[col_idx].text = f"{item.get('part_prefix', '')}{q_word}{item['idx']}: {item['label']}"
 
-            # Phần giải thích chi tiết nếu có yêu cầu
             if include_explanation:
                 doc.add_paragraph()
                 p_exp_header = doc.add_paragraph()
@@ -760,8 +956,7 @@ class WordExamExporter:
                         )
                         r_item_title = p_item_exp.add_run(item_hdr)
                         r_item_title.bold = True
-                        exp_text = clean_latex_to_text(str(item["explanation"]))
-                        p_item_exp.add_run(exp_text)
+                        add_formatted_math_runs(p_item_exp, str(item["explanation"]), font_size_pt=10)
 
         # Phiếu trả lời OMR (chỉ dành cho câu OMR; tách riêng phần Tự luận / Điền giấy)
         if include_omr_sheet and has_machine_scorable_omr(ordered_qs, exam_standard):
@@ -813,7 +1008,85 @@ class WordExamExporter:
                     r_note = p_note.add_run(f"Lưu ý đề thi kết hợp: Phần II Tự luận / Làm trên giấy ({', '.join([f'Câu {n}' for n in written_nums])}) thí sinh làm trực tiếp trên đề / giấy thi viết.")
                     r_note.italic = True
 
-        # Ghi vào bộ nhớ buffer và trả về dạng byte stream
+    @classmethod
+    def generate_docx(
+        cls,
+        exam_title: str,
+        subject: str,
+        exam_code: str,
+        questions: List[Dict[str, Any]],
+        university: str = "ĐẠI HỌC QUỐC GIA",
+        faculty: str = "Khoa Công nghệ Thông tin",
+        duration_minutes: int = 60,
+        include_answer_key: bool = True,
+        include_explanation: bool = False,
+        include_omr_sheet: bool = True,
+        exam_standard: Optional[str] = None,
+        part_numbering_mode: str = "restart",
+        exam_language: Optional[str] = None,
+    ) -> bytes:
+        return cls.generate_multi_docx(
+            variants=[{"examCode": exam_code, "questions": questions}],
+            exam_title=exam_title,
+            subject=subject,
+            university=university,
+            faculty=faculty,
+            duration_minutes=duration_minutes,
+            include_answer_key=include_answer_key,
+            include_explanation=include_explanation,
+            include_omr_sheet=include_omr_sheet,
+            exam_standard=exam_standard,
+            part_numbering_mode=part_numbering_mode,
+            exam_language=exam_language,
+        )
+
+    @classmethod
+    def generate_multi_docx(
+        cls,
+        variants: List[Dict[str, Any]],
+        exam_title: str,
+        subject: str,
+        university: str = "ĐẠI HỌC QUỐC GIA",
+        faculty: str = "Khoa Công nghệ Thông tin",
+        duration_minutes: int = 60,
+        include_answer_key: bool = True,
+        include_explanation: bool = False,
+        include_omr_sheet: bool = True,
+        exam_standard: Optional[str] = None,
+        part_numbering_mode: str = "restart",
+        exam_language: Optional[str] = None,
+    ) -> bytes:
+        doc = Document()
+        for section in doc.sections:
+            section.top_margin = Inches(0.6)
+            section.bottom_margin = Inches(0.6)
+            section.left_margin = Inches(0.65)
+            section.right_margin = Inches(0.65)
+
+        valid_variants = [v for v in (variants or []) if v.get("questions")]
+        if not valid_variants:
+            raise ValueError("Danh sách câu hỏi không được rỗng.")
+
+        for v_idx, variant in enumerate(valid_variants):
+            if v_idx > 0:
+                doc.add_page_break()
+            cls._append_exam_paper_to_doc(
+                doc,
+                exam_title=exam_title,
+                subject=subject,
+                exam_code=str(variant.get("examCode") or variant.get("exam_code") or "101"),
+                questions=variant["questions"],
+                university=university,
+                faculty=faculty,
+                duration_minutes=duration_minutes,
+                include_answer_key=include_answer_key,
+                include_explanation=include_explanation,
+                include_omr_sheet=include_omr_sheet,
+                exam_standard=exam_standard,
+                part_numbering_mode=part_numbering_mode,
+                exam_language=exam_language,
+            )
+
         buffer = io.BytesIO()
         doc.save(buffer)
         buffer.seek(0)

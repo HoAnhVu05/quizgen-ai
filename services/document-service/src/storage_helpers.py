@@ -114,10 +114,10 @@ def get_system_avatar_map() -> dict:
         conn = open_db_connection(str(auth_db_path), search_path="auth,public", readonly=True, timeout=3.0)
         if conn:
             cur = conn.cursor()
-            cur.execute("SELECT LOWER(email), avatar_url FROM users WHERE avatar_url IS NOT NULL AND avatar_url != ''")
+            cur.execute("SELECT LOWER(email), COALESCE(avatar_url, '') FROM users WHERE email IS NOT NULL")
             rows = cur.fetchall()
             conn.close()
-            return {r[0].strip().lower(): r[1].strip() for r in rows if r[0] and r[1]}
+            return {r[0].strip().lower(): (r[1] or "").strip() for r in rows if r[0]}
     except Exception:
         pass
     return {}

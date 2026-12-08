@@ -73,16 +73,15 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   const [draftAvatarUrl, setDraftAvatarUrl] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isRevokingSessions, setIsRevokingSessions] = useState(false);
+  const [showRevokeConfirmModal, setShowRevokeConfirmModal] = useState(false);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
-  const handleRevokeOtherSessions = async () => {
-    if (
-      !window.confirm(
-        'Xác nhận đăng xuất khỏi tất cả các thiết bị khác?\n\nPhiên làm việc trên thiết bị hiện tại sẽ tiếp tục được duy trì, toàn bộ phiên đăng nhập trên các máy tính hoặc thiết bị khác sẽ bị thu hồi ngay lập tức.'
-      )
-    ) {
-      return;
-    }
+  const handleRevokeOtherSessions = () => {
+    setShowRevokeConfirmModal(true);
+  };
+
+  const confirmRevokeOtherSessions = async () => {
+    setShowRevokeConfirmModal(false);
     setIsRevokingSessions(true);
     try {
       const res = await apiClient.revokeOtherSessions();
@@ -251,6 +250,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                 email={currentUser?.email}
                 size="xl"
                 rounded="rounded-2xl"
+                disableFallbackLookup={true}
                 className="shadow-lg border-2 border-white/60 ring-2 ring-white/20 group-hover/topavatar:scale-105 transition-transform"
               />
               <div className="absolute inset-0 bg-black/50 rounded-2xl opacity-0 group-hover/topavatar:opacity-100 transition-opacity flex flex-col items-center justify-center text-white text-[10px] font-bold gap-0.5">
@@ -359,6 +359,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                         email={currentUser?.email}
                         size="lg"
                         rounded="rounded-2xl"
+                        disableFallbackLookup={true}
                         className="shadow-md border-2 border-white ring-2 ring-teal-500/20 group-hover/cardavatar:scale-105 transition-transform"
                       />
                       <div className="absolute inset-0 bg-black/40 rounded-2xl opacity-0 group-hover/cardavatar:opacity-100 transition-opacity flex items-center justify-center text-white">
@@ -576,11 +577,22 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                     <input
                       data-testid="profile-univ-input"
                       type="text"
+                      list="profile-univ-list"
                       value={draftUniversity}
                       onChange={(e) => setDraftUniversity(e.target.value)}
                       placeholder="Ví dụ: ĐH Giao thông Vận tải TP.HCM"
                       className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-[#008689] text-xs font-semibold text-slate-800 outline-none"
                     />
+                    <datalist id="profile-univ-list">
+                      <option value="Trường Đại học Giao thông Vận tải TP.HCM (UTH)" />
+                      <option value="Trường Đại học Bách khoa - ĐHQG TP.HCM" />
+                      <option value="Trường Đại học Khoa học Tự nhiên - ĐHQG TP.HCM" />
+                      <option value="Trường Đại học Công nghệ Thông tin - ĐHQG TP.HCM" />
+                      <option value="Trường Đại học Sư phạm Kỹ thuật TP.HCM" />
+                      <option value="Trường Đại học Kinh tế TP.HCM (UEH)" />
+                      <option value="Trường Đại học Cần Thơ" />
+                      <option value="Đại học Bách khoa Hà Nội" />
+                    </datalist>
                   </div>
                 </div>
 
@@ -611,11 +623,22 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                   <input
                     data-testid="profile-faculty-input"
                     type="text"
+                    list="profile-faculty-list"
                     value={draftFaculty}
                     onChange={(e) => setDraftFaculty(e.target.value)}
                     placeholder="Ví dụ: Khoa Công nghệ thông tin"
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-[#008689] text-xs font-semibold text-slate-800 outline-none"
                   />
+                  <datalist id="profile-faculty-list">
+                    <option value="Khoa Công nghệ Thông tin" />
+                    <option value="Khoa Kinh tế Vận tải" />
+                    <option value="Khoa Cơ khí" />
+                    <option value="Khoa Điện - Điện tử Viễn thông" />
+                    <option value="Khoa Công trình Giao thông" />
+                    <option value="Khoa Hàng hải" />
+                    <option value="Khoa Lý luận Chính trị" />
+                    <option value="Viện Đào tạo Chất lượng cao" />
+                  </datalist>
                 </div>
 
                 <div>
@@ -625,11 +648,22 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                   <input
                     data-testid="profile-dept-input"
                     type="text"
+                    list="profile-dept-list"
                     value={draftDept}
                     onChange={(e) => setDraftDept(e.target.value)}
                     placeholder="Ví dụ: Bộ môn Kỹ thuật Phần mềm"
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-[#008689] text-xs font-semibold text-slate-800 outline-none"
                   />
+                  <datalist id="profile-dept-list">
+                    <option value="Bộ môn Kỹ thuật Phần mềm" />
+                    <option value="Bộ môn Hệ thống Thông tin" />
+                    <option value="Bộ môn Khoa học Máy tính & AI" />
+                    <option value="Bộ môn Mạng máy tính & Truyền thông" />
+                    <option value="Bộ môn Toán - Tin học" />
+                    <option value="Bộ môn Tư tưởng Hồ Chí Minh" />
+                    <option value="Bộ môn Kinh tế & Logistics" />
+                    <option value="Bộ môn Tiếng Anh học thuật" />
+                  </datalist>
                 </div>
               </div>
 
@@ -641,11 +675,21 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                 <input
                   data-testid="profile-subjects-input"
                   type="text"
+                  list="profile-subjects-list"
                   value={draftSubjects}
                   onChange={(e) => setDraftSubjects(e.target.value)}
                   placeholder="Ví dụ: Trí tuệ Nhân tạo, Học máy, Cấu trúc Dữ liệu..."
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-[#008689] text-xs font-semibold text-slate-800 outline-none"
                 />
+                <datalist id="profile-subjects-list">
+                  <option value="Trí tuệ Nhân tạo, Học máy, Khoa học Dữ liệu" />
+                  <option value="Cấu trúc Dữ liệu & Giải thuật, Lập trình C++/Python" />
+                  <option value="Hệ điều hành, Mạng máy tính" />
+                  <option value="Cơ sở dữ liệu, Phân tích thiết kế hệ thống" />
+                  <option value="Tư tưởng Hồ Chí Minh, Triết học Mác - Lênin" />
+                  <option value="Địa lý Kinh tế, Logistics & Chuỗi cung ứng" />
+                  <option value="Tiếng Anh chuyên ngành, IELTS / VSTEP" />
+                </datalist>
               </div>
 
               {/* Research Interests */}
@@ -754,6 +798,52 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
             </button>
           </div>
         </form>
+
+        {showRevokeConfirmModal && (
+          <div
+            className="fixed inset-0 z-[140] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => setShowRevokeConfirmModal(false)}
+          >
+            <div
+              role="dialog"
+              data-testid="profile-revoke-confirm-modal"
+              className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-2xl p-5 space-y-4 animate-in fade-in zoom-in-95 duration-150"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600 shrink-0">
+                  <LogOut className="w-5 h-5" />
+                </div>
+                <div className="space-y-1">
+                  <h4 className="text-sm font-bold text-slate-900">
+                    Đăng xuất khỏi tất cả thiết bị khác?
+                  </h4>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    Phiên đăng nhập trên thiết bị hiện tại vẫn được giữ nguyên. Toàn bộ phiên trên điện thoại, máy tính bảng hoặc trình duyệt khác sẽ bị thu hồi ngay lập tức.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  data-testid="profile-revoke-cancel-btn"
+                  onClick={() => setShowRevokeConfirmModal(false)}
+                  className="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors cursor-pointer"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="button"
+                  data-testid="profile-revoke-confirm-btn"
+                  onClick={confirmRevokeOtherSessions}
+                  className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 transition-colors cursor-pointer"
+                >
+                  Xác nhận đăng xuất
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

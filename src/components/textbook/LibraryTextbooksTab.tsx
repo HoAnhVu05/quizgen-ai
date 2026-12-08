@@ -172,6 +172,7 @@ export const LibraryTextbooksTab: React.FC<LibraryTextbooksTabProps> = ({
               key={book.id}
               data-doc-id={book.id}
               data-testid={`textbook-library-card-${book.id}`}
+              title={book.name}
               className="bg-white rounded-2xl p-5 border border-slate-200 hover:border-blue-300 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between space-y-4"
             >
               <div className="space-y-3">

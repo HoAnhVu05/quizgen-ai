@@ -58,8 +58,16 @@ class UserDB(Base):
     password_hash = Column(String(255), nullable=False)
     full_name = Column(String(100), nullable=False, default="")
     academic_title = Column(String(20), default="")
+    staff_id = Column(String(60), nullable=True, default="")
+    academic_position = Column(String(120), nullable=True, default="")
     university = Column(String(150), nullable=False, default="")
+    faculty = Column(String(160), nullable=True, default="")
     department = Column(String(150), nullable=False, default="")
+    phone_number = Column(String(32), nullable=True, default="")
+    office_room = Column(String(80), nullable=True, default="")
+    primary_subjects = Column(String(240), nullable=True, default="")
+    research_interests = Column(String(300), nullable=True, default="")
+    bio = Column(Text, nullable=True, default="")
     role = Column(String(30), default="lecturer") # lecturer, head_of_department, admin
     is_active = Column(Boolean, default=True)
     google_id = Column(String(100), unique=True, nullable=True, index=True) # [SCRUM-84]
@@ -77,6 +85,8 @@ class UserDB(Base):
     plan_expires_at = Column(DateTime, nullable=True)
     custom_quota_exams = Column(Integer, nullable=True)
     custom_quota_storage_mb = Column(Integer, nullable=True)
+    session_revoked_before = Column(Integer, nullable=True, default=0)
+    active_keep_sid = Column(String(64), nullable=True, default="")
     created_at = Column(DateTime, default=_utc_now)
     updated_at = Column(DateTime, default=_utc_now, onupdate=_utc_now)
 
@@ -110,6 +120,7 @@ class UserTokenDB(Base):
     )
     token_hash = Column(String(255), nullable=False, index=True)
     token_type = Column(String(20), default="refresh") # access, refresh
+    session_id = Column(String(64), nullable=True, index=True)
     device_info = Column(String(255), nullable=True)
     expires_at = Column(DateTime, nullable=False)
     revoked = Column(Boolean, default=False)
@@ -166,10 +177,18 @@ class LecturerCreate(BaseModel):
 class UpdateProfileRequest(BaseModel):
     email: Optional[str] = None
     full_name: Optional[str] = None
-    academic_title: Optional[str] = "ThS."
-    university: Optional[str] = "Trường Đại học Giao thông Vận tải TP.HCM (UTH)"
-    department: Optional[str] = "Khoa Công nghệ Thông tin"
-    role: Optional[str] = "lecturer"
+    academic_title: Optional[str] = None
+    staff_id: Optional[str] = None
+    academic_position: Optional[str] = None
+    university: Optional[str] = None
+    faculty: Optional[str] = None
+    department: Optional[str] = None
+    phone_number: Optional[str] = None
+    office_room: Optional[str] = None
+    primary_subjects: Optional[str] = None
+    research_interests: Optional[str] = None
+    bio: Optional[str] = None
+    role: Optional[str] = None
     avatar_url: Optional[str] = None
 
 
@@ -178,10 +197,19 @@ class LecturerResponse(BaseModel):
     email: EmailStr
     full_name: str = ""
     academic_title: Optional[str] = ""
+    staff_id: Optional[str] = ""
+    academic_position: Optional[str] = ""
     university: str = ""
+    faculty: Optional[str] = ""
     department: str = ""
+    phone_number: Optional[str] = ""
+    office_room: Optional[str] = ""
+    primary_subjects: Optional[str] = ""
+    research_interests: Optional[str] = ""
+    bio: Optional[str] = ""
     role: str = "lecturer"
     avatar_url: Optional[str] = None
+    auth_provider: Optional[str] = "local"
     is_active: bool = True
     status: Optional[str] = "active"
     lock_type: Optional[str] = None

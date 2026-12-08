@@ -112,7 +112,14 @@ export const ForumPostCard: React.FC<ForumPostCardProps> = ({
             title={`Xem hồ sơ của ${post.authorName}`}
             onClick={() =>
               openUserProfile(
-                post.authorEmail || `${post.authorName.toLowerCase().replace(/\s+/g, '')}@uth.edu.vn`,
+                post.authorEmail ||
+                  `${post.authorName
+                    .normalize('NFD')
+                    .replace(/[\u0300-\u036f]/g, '')
+                    .replace(/đ/g, 'd')
+                    .replace(/Đ/g, 'D')
+                    .replace(/[^a-zA-Z0-9]/g, '')
+                    .toLowerCase()}@uth.edu.vn`,
                 post.authorName
               )
             }
@@ -124,7 +131,14 @@ export const ForumPostCard: React.FC<ForumPostCardProps> = ({
                 type="button"
                 onClick={() =>
                   openUserProfile(
-                    post.authorEmail || `${post.authorName.toLowerCase().replace(/\s+/g, '')}@uth.edu.vn`,
+                    post.authorEmail ||
+                      `${post.authorName
+                        .normalize('NFD')
+                        .replace(/[\u0300-\u036f]/g, '')
+                        .replace(/đ/g, 'd')
+                        .replace(/Đ/g, 'D')
+                        .replace(/[^a-zA-Z0-9]/g, '')
+                        .toLowerCase()}@uth.edu.vn`,
                     post.authorName
                   )
                 }

@@ -92,6 +92,12 @@ services:
       - REDIS_URL=redis://redis:6379/0
       - RAG_SERVICE_URL=http://rag-service:8003
       - DOCUMENT_STORAGE_DIR=/app/data/uploads
+      - SMTP_HOST=${SMTP_HOST:-}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASS=${SMTP_PASS:-}
+      - SMTP_FROM_NAME=${SMTP_FROM_NAME:-QuizGen AI}
+      - APP_PUBLIC_URL=${APP_PUBLIC_URL:-https://quizgenai.hoanhvu.id.vn}
     volumes:
       - doc_data:/app/data
     depends_on:
@@ -111,7 +117,7 @@ services:
     restart: always
     expose:
       - "8003"
-    mem_limit: 1024m
+    mem_limit: 1536m
     environment:
       - ENVIRONMENT=${ENVIRONMENT:-production}
       - ALLOW_MOCK_AUTH=${ALLOW_MOCK_AUTH:-false}
@@ -174,7 +180,7 @@ services:
     restart: always
     expose:
       - "8005"
-    mem_limit: 640m
+    mem_limit: 1280m
     environment:
       - ENVIRONMENT=${ENVIRONMENT:-production}
       - ALLOW_MOCK_AUTH=${ALLOW_MOCK_AUTH:-false}

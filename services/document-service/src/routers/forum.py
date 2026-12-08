@@ -156,16 +156,16 @@ def get_forum_posts(
             or kw in str(p.get("attachmentFileName", "")).lower()
         ]
 
-    # Bổ sung avatar tác giả bài viết và bình luận nếu còn thiếu
+    # Luôn đồng bộ avatar mới nhất cho tác giả bài viết và bình luận
     avatar_map = get_system_avatar_map()
     if avatar_map:
         for p in result:
             a_email = (p.get("authorEmail") or "").strip().lower()
-            if not p.get("authorAvatarUrl") and a_email in avatar_map:
+            if a_email in avatar_map:
                 p["authorAvatarUrl"] = avatar_map[a_email]
             for c in p.get("comments", []):
                 c_email = (c.get("authorEmail") or "").strip().lower()
-                if not c.get("authorAvatarUrl") and c_email in avatar_map:
+                if c_email in avatar_map:
                     c["authorAvatarUrl"] = avatar_map[c_email]
 
     return result

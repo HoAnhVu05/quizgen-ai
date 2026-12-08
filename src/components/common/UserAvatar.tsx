@@ -14,6 +14,7 @@ export interface UserAvatarProps {
   onClick?: (e: React.MouseEvent) => void;
   showOnlineIndicator?: boolean;
   isOnline?: boolean;
+  disableFallbackLookup?: boolean;
 }
 
 const SIZE_MAP = {
@@ -39,10 +40,11 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
   onClick,
   showOnlineIndicator = false,
   isOnline = false,
+  disableFallbackLookup = false,
 }) => {
   const [resolvedAvatar, setResolvedAvatar] = useState<string | null>(() => {
     if (initialAvatarUrl && initialAvatarUrl.trim()) return initialAvatarUrl.trim();
-    return getUserAvatarUrl(email, name);
+    return disableFallbackLookup ? null : getUserAvatarUrl(email, name);
   });
   const [imgFailed, setImgFailed] = useState(false);
 
@@ -51,13 +53,15 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
     const nextAvatar =
       initialAvatarUrl && initialAvatarUrl.trim()
         ? initialAvatarUrl.trim()
+        : disableFallbackLookup
+        ? null
         : getUserAvatarUrl(email, name);
     setResolvedAvatar((prev) => {
       if (prev === nextAvatar) return prev;
       setImgFailed(false);
       return nextAvatar;
     });
-  }, [initialAvatarUrl, email, name]);
+  }, [initialAvatarUrl, email, name, disableFallbackLookup]);
 
   // Lắng nghe sự kiện đồng bộ avatar toàn hệ thống (CustomEvent 'quizgen:avatar-updated')
   useEffect(() => {
@@ -67,29 +71,30 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
       const updatedEmail = customEvt.detail?.email;
       const updatedUrl = customEvt.detail?.avatarUrl;
 
+      if (disableFallbackLookup) return;
+
       if (isGlobal) {
         if (initialAvatarUrl && initialAvatarUrl.trim()) return;
         const found = getUserAvatarUrl(email, name);
-        if (found) {
-          setResolvedAvatar((prev) => {
-            if (prev === found) return prev;
-            setImgFailed(false);
-            return found;
-          });
-        }
-      } else if (email && updatedEmail && email.trim().toLowerCase() === updatedEmail.trim().toLowerCase()) {
-        if (!updatedUrl) return;
         setResolvedAvatar((prev) => {
-          if (prev === updatedUrl) return prev;
+          const next = found || null;
+          if (prev === next) return prev;
           setImgFailed(false);
-          return updatedUrl;
+          return next;
+        });
+      } else if (email && updatedEmail && email.trim().toLowerCase() === updatedEmail.trim().toLowerCase()) {
+        const next = updatedUrl && updatedUrl.trim() ? updatedUrl.trim() : null;
+        setResolvedAvatar((prev) => {
+          if (prev === next) return prev;
+          setImgFailed(false);
+          return next;
         });
       }
     };
 
     window.addEventListener('quizgen:avatar-updated', handleAvatarUpdate);
     return () => window.removeEventListener('quizgen:avatar-updated', handleAvatarUpdate);
-  }, [initialAvatarUrl, email, name]);
+  }, [initialAvatarUrl, email, name, disableFallbackLookup]);
 
   const initials = getInitials(name, email);
   const gradient = getAvatarGradient(email || name);

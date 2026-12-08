@@ -25,6 +25,11 @@ import {
   buildExamVariants,
   ExamVariantQuestion,
 } from './questionbank';
+import {
+  ExportConfigModal,
+  ExportActionType,
+  ExportConfirmConfig,
+} from './questionbank/ExportConfigModal';
 
 export type { SavedExamItem };
 
@@ -76,6 +81,13 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
     caption: '',
   });
   const [showQtiMaintenanceModal, setShowQtiMaintenanceModal] = useState(false);
+  const [pendingExportAction, setPendingExportAction] = useState<ExportActionType | null>(null);
+  const [activePrintJob, setActivePrintJob] = useState<{
+    codes: string[];
+    includeAnswerKey: boolean;
+    includeExplanation: boolean;
+    variants: Record<string, ExamVariantQuestion[]>;
+  } | null>(null);
 
   // Tự động trở về trang 1 khi lọc hoặc tìm kiếm
   useEffect(() => {
@@ -678,6 +690,38 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
     onShowToast('success', 'Đã cập nhật câu hỏi', 'Nội dung câu hỏi, đáp án và giải thích đã được lưu thành công.');
   };
 
+  const handleRenameSectionTitle = (oldSectionTitle: string, newSectionTitle: string) => {
+    const cleanNew = newSectionTitle.trim();
+    if (!cleanNew) return;
+    const base =
+      internalLoadedQuestions && internalLoadedQuestions.length > 0
+        ? internalLoadedQuestions
+        : questions;
+    const updated = base.map((q) => {
+      const rawSec = (q.sectionTitle || '').trim();
+      if (rawSec === oldSectionTitle || (!rawSec && oldSectionTitle === rawSec)) {
+        return { ...q, sectionTitle: cleanNew };
+      }
+      return q;
+    });
+    setInternalLoadedQuestions(updated);
+    if (onLoadQuestions) {
+      onLoadQuestions(updated);
+    }
+    onShowToast('success', 'Đã đổi tên tiêu đề phần', `Tiêu đề phần mới: "${cleanNew}" đã áp dụng cho toàn bộ mã đề.`);
+  };
+
+  const handleDeleteQuestion = (questionId: string) => {
+    const updated = effectivePool.filter((q) => q.id !== questionId);
+    setInternalLoadedQuestions(updated);
+    if (onLoadQuestions) {
+      onLoadQuestions(updated);
+    }
+    setSelectedIds((prev) => prev.filter((id) => id !== questionId));
+    if (expandedId === questionId) setExpandedId(null);
+    onShowToast('info', 'Đã xóa câu hỏi', 'Câu hỏi đã được gỡ khỏi ngân hàng đề hiện tại.');
+  };
+
   const triggerDownload = (blob: Blob, filename: string) => {
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -694,92 +738,45 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
       onShowToast('warning', 'Không có câu hỏi để in', 'Vui lòng nạp hoặc tạo câu hỏi trước khi in tờ đề.');
       return;
     }
+    setPendingExportAction('print');
+  };
 
-    const printElement = document.getElementById('printable-exam-paper');
-    if (!printElement) {
-      onShowToast('error', 'Lỗi bản in', 'Không tìm thấy khung nội dung tờ đề thi.');
-      return;
-    }
-
-    // Tạo container độc lập đặt trực tiếp ở root của body để trình duyệt phân trang (pagination) chuẩn xác 100% không bị cắt ở trang 1
-    let printMount = document.getElementById('quizgen-dedicated-print-mount');
-    if (!printMount) {
-      printMount = document.createElement('div');
-      printMount.id = 'quizgen-dedicated-print-mount';
-      document.body.appendChild(printMount);
-    }
-    // Sao chép an toàn cây DOM của tờ đề vào mount chuyên dụng (không dùng innerHTML)
-    const clonedPrintContent = printElement.cloneNode(true) as HTMLElement;
-    printMount.replaceChildren(...Array.from(clonedPrintContent.childNodes));
-
-    // Gắn class in chuyên dụng cho body
-    document.body.classList.add('quizgen-printing-exam');
-
-    let cleaned = false;
-    const cleanUp = () => {
-      if (cleaned) return;
-      cleaned = true;
-      document.body.classList.remove('quizgen-printing-exam');
-      if (printMount && printMount.parentNode) {
-        printMount.parentNode.removeChild(printMount);
+  useEffect(() => {
+    if (!activePrintJob) return;
+    const timer = setTimeout(() => {
+      const sourceEl = document.getElementById('quizgen-multi-print-source') || document.getElementById('printable-exam-paper');
+      if (!sourceEl) {
+        setActivePrintJob(null);
+        return;
       }
-      window.removeEventListener('afterprint', cleanUp);
-    };
+      let printMount = document.getElementById('quizgen-dedicated-print-mount');
+      if (!printMount) {
+        printMount = document.createElement('div');
+        printMount.id = 'quizgen-dedicated-print-mount';
+        document.body.appendChild(printMount);
+      }
+      const clonedPrintContent = sourceEl.cloneNode(true) as HTMLElement;
+      clonedPrintContent.classList.remove('hidden');
+      printMount.replaceChildren(...Array.from(clonedPrintContent.childNodes));
+      document.body.classList.add('quizgen-printing-exam');
 
-    window.addEventListener('afterprint', cleanUp);
-
-    // Đợi 150ms để DOM cập nhật và MathJax/KaTeX ổn định trước khi mở hộp thoại in
-    setTimeout(() => {
+      let cleaned = false;
+      const cleanUp = () => {
+        if (cleaned) return;
+        cleaned = true;
+        document.body.classList.remove('quizgen-printing-exam');
+        if (printMount && printMount.parentNode) {
+          printMount.parentNode.removeChild(printMount);
+        }
+        window.removeEventListener('afterprint', cleanUp);
+        setActivePrintJob(null);
+      };
+      window.addEventListener('afterprint', cleanUp);
       window.print();
-      // Dự phòng trường hợp trình duyệt không kích hoạt afterprint
       setTimeout(cleanUp, 3000);
-    }, 150);
-  };
-
-  const buildFallbackBlob = (format: 'docx' | 'pdf' | 'qti') => {
-    const lines = [
-      `${universityName || 'TRƯỜNG ĐẠI HỌC GIAO THÔNG VẬN TẢI TP.HCM (UTH)'}`,
-      `${facultyName || 'KHOA CÔNG NGHỆ THÔNG TIN'}`,
-      `${examTitle} — MÃ ĐỀ ${activeExamCode}`,
-      `Học phần: ${subjectName || (selectedSubject !== 'all' ? selectedSubject.replace(/\.[^/.]+$/, '') : targetExamQuestions[0]?.textbookName?.replace(/\.[^/.]+$/, '') || 'Chưa đặt tên học phần')}`,
-      `Thời gian làm bài: ${examDuration} phút`,
-      `Giảng viên ra đề: ${currentUser?.fullName || 'TS. Nguyễn Văn An'}`,
-      '============================================================',
-      ...activeVariantQuestions.map((q, i) => {
-        const prevSec = i > 0 ? activeVariantQuestions[i - 1]?.sectionTitle : null;
-        const secHeader = q.sectionTitle && q.sectionTitle !== prevSec ? `\n--- ${q.sectionTitle.toUpperCase()} ---\n` : '';
-        if (q.statements && q.statements.length > 0) {
-          const stmts = q.statements.map((s) => `   ${s.label}) ${s.text} [${s.isCorrect ? 'Đ' : 'S'}]`).join('\n');
-          return `${secHeader}Câu ${i + 1}: ${q.question}\n${stmts}\n`;
-        }
-        if (q.questionType === 'MATCHING' && q.matchingPairs && q.matchingPairs.length > 0) {
-          const pairsTxt = q.matchingPairs.map((p, idx) => `   ${idx + 1}. ${p.leftText}  <-->  ${p.rightText}`).join('\n');
-          return `${secHeader}Câu ${i + 1}: ${q.question}\n${pairsTxt}\n`;
-        }
-        if (q.questionType === 'ESSAY') {
-          return `${secHeader}Câu ${i + 1}: ${q.question}\n   [Tự luận trình bày lời giải]\n`;
-        }
-        if (q.questionType === 'SHORT_ANSWER' || (q.shortAnswer !== undefined && q.shortAnswer !== '')) {
-          return `${secHeader}Câu ${i + 1}: ${q.question}\n   [Đáp án ngắn: ${q.shortAnswer}]\n`;
-        }
-        const opts = (q.options || []).map((o) => `   ${o.label || 'A'}. ${o.text || ''}`).join('\n');
-        return `${secHeader}Câu ${i + 1}: ${q.question}\n${opts}\n`;
-      }),
-      '============================================================',
-      `BẢNG ĐÁP ÁN CHẤM THI (${availableCodes.length} MÃ ĐỀ: ${availableCodes.join(' - ')}):`,
-      ...targetExamQuestions.map((_, idx) => {
-        const codesLine = availableCodes.map((c) => `[${c}: ${examVariants[c]?.[idx]?.correctLabel || 'A'}]`).join('   ');
-        return `Câu ${idx + 1}:  ${codesLine}`;
-      }),
-    ].join('\n');
-
-    const mimeMap = {
-      docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      pdf: 'application/pdf',
-      qti: 'application/zip',
-    };
-    return new Blob([lines], { type: mimeMap[format] });
-  };
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [activePrintJob]);
 
   const handleDownloadAnswerKey = () => {
     const lines = [
@@ -824,7 +821,7 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
     );
   };
 
-  const handleExport = async (format: 'docx' | 'pdf' | 'qti') => {
+  const handleExport = (format: 'docx' | 'pdf' | 'qti') => {
     if (
       format === 'qti' &&
       !getCachedSystemConfig().feature_flags.qti_export_enabled &&
@@ -837,14 +834,34 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
       onShowToast('warning', 'Chưa có câu hỏi', 'Không có câu hỏi nào phù hợp để xuất đề thi.');
       return;
     }
+    setPendingExportAction(format);
+  };
 
-    const extMap = { docx: 'docx', pdf: 'pdf', qti: 'zip' };
+  const handleConfirmExport = async (cfg: ExportConfirmConfig) => {
+    if (cfg.action === 'print') {
+      setPendingExportAction(null);
+      setActivePrintJob({
+        codes: cfg.selectedCodes,
+        includeAnswerKey: cfg.includeAnswerKey,
+        includeExplanation: cfg.includeExplanation,
+        variants: examVariants,
+      });
+      return;
+    }
+
+    const format = cfg.action;
+    const isMultiZip = (cfg.selectedCodes.length > 1 && cfg.mergeMode === 'zip') || (format === 'qti' && cfg.selectedCodes.length > 1);
+    const codeTag = cfg.selectedCodes.length === 1 ? `MaDe${cfg.selectedCodes[0]}` : `${cfg.selectedCodes.length}MaDe`;
     const filename =
       format === 'pdf'
-        ? `QuizGen_AI_DeThi_OMR_MaDe${activeExamCode}_${Date.now()}.pdf`
+        ? isMultiZip
+          ? `QuizGen_AI_BoDe_PDF_${codeTag}_${Date.now()}.zip`
+          : `QuizGen_AI_DeThi_OMR_${codeTag}_${Date.now()}.pdf`
         : format === 'qti'
-        ? `QuizGen_AI_Moodle_QTI_${Date.now()}.zip`
-        : `QuizGen_AI_DeThi_Word_MaDe${activeExamCode}_${Date.now()}.${extMap[format]}`;
+        ? `QuizGen_AI_Moodle_QTI_${codeTag}_${Date.now()}.zip`
+        : isMultiZip
+        ? `QuizGen_AI_BoDe_Word_${codeTag}_${Date.now()}.zip`
+        : `QuizGen_AI_DeThi_Word_${codeTag}_${Date.now()}.docx`;
 
     setIsExporting(format);
     try {
@@ -854,31 +871,31 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
           ? selectedSubject.replace(/\.[^/.]+$/, '')
           : targetExamQuestions[0]?.textbookName?.replace(/\.[^/.]+$/, '') || 'Chưa đặt tên học phần');
 
-      const baseVariantQuestions = (
-        activeVariantQuestions && activeVariantQuestions.length > 0
-          ? activeVariantQuestions
-          : partitionExamQuestions(targetExamQuestions, examStandard).orderedQuestions
-      ) as Question[];
-
-      const partitionedExport = partitionExamQuestions(baseVariantQuestions, examStandard);
-      const currentQuestionsToExport =
-        exportPartScope === 'omr'
-          ? partitionedExport.omrQuestions
+      const scopeFilter = (list: ExamVariantQuestion[]) => {
+        const partitioned = partitionExamQuestions(list as unknown as Question[], examStandard);
+        return exportPartScope === 'omr'
+          ? partitioned.omrQuestions
           : exportPartScope === 'written'
-          ? partitionedExport.writtenQuestions
-          : partitionedExport.orderedQuestions;
+          ? partitioned.writtenQuestions
+          : partitioned.orderedQuestions;
+      };
 
-      if (currentQuestionsToExport.length === 0) {
+      const selectedVariantsPayload = cfg.selectedCodes.map((code) => ({
+        examCode: code,
+        questions: scopeFilter(examVariants[code] || activeVariantQuestions),
+      }));
+
+      const primaryQuestions = selectedVariantsPayload[0]?.questions || [];
+      if (primaryQuestions.length === 0) {
         onShowToast('warning', 'Không có câu hỏi thuộc phần đã chọn', 'Vui lòng chuyển phạm vi về Đầy đủ hoặc phần còn lại để xuất file.');
-        setIsExporting(null);
         return;
       }
 
       const shouldIncludeOmr =
-        format === 'pdf' &&
-        includeOmrSheet &&
+        (format === 'pdf' || format === 'docx') &&
+        cfg.includeOmrSheet &&
         exportPartScope !== 'written' &&
-        currentQuestionsToExport.some((q) => resolveQuestionAnswerMode(q as any, examStandard) !== 'WRITTEN');
+        primaryQuestions.some((q) => resolveQuestionAnswerMode(q as any, examStandard) !== 'WRITTEN');
 
       const exportHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
       if (currentUser?.id) exportHeaders['X-User-Id'] = currentUser.id;
@@ -887,17 +904,25 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
         headers: exportHeaders,
         body: JSON.stringify({
           format,
-          examCode: activeExamCode,
-          exam_code: activeExamCode,
-          code: activeExamCode,
+          examCode: cfg.selectedCodes[0] || activeExamCode,
+          exam_code: cfg.selectedCodes[0] || activeExamCode,
+          code: cfg.selectedCodes[0] || activeExamCode,
+          selectedCodes: cfg.selectedCodes,
+          mergeMode: cfg.mergeMode,
+          includeAnswerKey: cfg.includeAnswerKey,
+          includeExplanation: cfg.includeExplanation,
+          includeOmrSheet: shouldIncludeOmr,
           universityName,
           facultyName,
           university: universityName,
           faculty: facultyName,
           subjectName: currentSubject,
           subject: currentSubject,
+          examTitle,
+          durationMinutes: examDuration,
           examStandard,
           partNumberingMode,
+          variants: selectedVariantsPayload,
           config: {
             universityName,
             facultyName,
@@ -907,61 +932,67 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
             subject: currentSubject,
             examTitle,
             durationMinutes: examDuration,
-            examCode: activeExamCode,
-            exam_code: activeExamCode,
+            examCode: cfg.selectedCodes[0] || activeExamCode,
+            exam_code: cfg.selectedCodes[0] || activeExamCode,
             examCodeCount: availableCodes.length,
             examCodes: availableCodes,
+            selectedCodes: cfg.selectedCodes,
+            mergeMode: cfg.mergeMode,
             examStandard,
             partNumberingMode,
             exportPartScope,
             examLanguage: examLanguageMode === 'auto'
-              ? detectExamLanguage(currentQuestionsToExport, currentSubject, examTitle)
+              ? detectExamLanguage(primaryQuestions, currentSubject, examTitle)
               : examLanguageMode,
             shuffleQuestions: false,
             shuffleOptions: false,
-            includeAnswerKey: true,
-            includeExplanation: true,
+            includeAnswerKey: cfg.includeAnswerKey,
+            includeExplanation: cfg.includeExplanation,
             includeOmrSheet: shouldIncludeOmr,
-            baseExamCode: Number(activeExamCode),
+            baseExamCode: Number(cfg.selectedCodes[0] || activeExamCode) || 101,
             format,
           },
-          questions: currentQuestionsToExport,
+          questions: primaryQuestions,
         }),
       });
 
       if (response.status === 403 && format === 'qti') {
+        setPendingExportAction(null);
         setShowQtiMaintenanceModal(true);
         return;
       }
 
-      // Lưu vết bài thi này vào CSDL và localStorage để giảng viên có thể chọn lại sau này
-      void saveExamToStorageAndApi(format);
+      if (!response.ok) {
+        const errJson = await response.json().catch(() => null);
+        throw new Error(errJson?.detail || `Máy chủ xuất đề phản hồi mã lỗi ${response.status}.`);
+      }
 
       const contentType = response.headers.get('content-type') || '';
-      if (response.ok && !contentType.includes('application/json')) {
-        const blob = await response.blob();
-        triggerDownload(blob, filename);
-      } else {
-        triggerDownload(buildFallbackBlob(format), filename);
+      if (contentType.includes('application/json')) {
+        throw new Error('Máy chủ không trả về tệp nhị phân hợp lệ.');
       }
+
+      void saveExamToStorageAndApi(format);
+      const blob = await response.blob();
+      triggerDownload(blob, filename);
+      setPendingExportAction(null);
 
       const formatLabels = {
         docx: 'Đề thi Microsoft Word (.docx)',
-        pdf: 'Đề thi PDF + Phiếu tô OMR (.pdf)',
+        pdf: 'Đề thi PDF Vector & OMR',
         qti: 'Gói câu hỏi LMS Moodle/QTI (.zip)',
       };
 
       onShowToast(
         'success',
         `Đã tải ${formatLabels[format]}`,
-        `Đã xuất thành công tệp "${filename}" (${targetExamQuestions.length} câu hỏi).`
+        `Đã xuất thành công "${filename}" (${cfg.selectedCodes.length} mã đề • ${primaryQuestions.length} câu/đề).`
       );
-    } catch {
-      triggerDownload(buildFallbackBlob(format), filename);
+    } catch (err: any) {
       onShowToast(
-        'success',
-        'Đã tải xuống tệp đề thi',
-        `Đã tạo tệp "${filename}" gồm ${targetExamQuestions.length} câu hỏi.`
+        'error',
+        'Lỗi xuất đề thi từ máy chủ',
+        err?.message || 'Không thể kết nối dịch vụ xuất bản đề thi. Vui lòng thử lại sau.'
       );
     } finally {
       setIsExporting(null);
@@ -1022,6 +1053,8 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
           }
           onViewAnswerKey={() => setViewMode('answer_key')}
           onQuickEditQuestion={handleQuickEditQuestion}
+          onRenameSectionTitle={handleRenameSectionTitle}
+          printConfig={activePrintJob}
           examStandard={examStandard}
           partNumberingMode={partNumberingMode}
           onPartNumberingModeChange={setPartNumberingMode}
@@ -1069,6 +1102,8 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
           expandedId={expandedId}
           onToggleExpand={(id) => setExpandedId(expandedId === id ? null : id)}
           onViewDetail={(q) => setDetailQuestion(q)}
+          onEditQuestion={(q) => setDetailQuestion(q)}
+          onDeleteQuestion={handleDeleteQuestion}
           onImageClick={(url, caption) =>
             setLightboxData({ isOpen: true, url, caption })
           }
@@ -1112,6 +1147,19 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
         imageUrl={lightboxData.url}
         imageCaption={lightboxData.caption}
         onClose={() => setLightboxData({ isOpen: false, url: '', caption: '' })}
+      />
+
+      {/* Custom Export & Print Configuration Modal */}
+      <ExportConfigModal
+        isOpen={pendingExportAction !== null}
+        initialAction={pendingExportAction}
+        availableCodes={availableCodes}
+        activeExamCode={activeExamCode}
+        hasOmrQuestions={targetExamQuestions.some((q) => resolveQuestionAnswerMode(q as any, examStandard) !== 'WRITTEN')}
+        defaultIncludeOmr={includeOmrSheet}
+        isExporting={isExporting !== null}
+        onClose={() => setPendingExportAction(null)}
+        onConfirm={handleConfirmExport}
       />
 
       {/* QTI Maintenance Modal */}

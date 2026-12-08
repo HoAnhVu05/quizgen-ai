@@ -97,10 +97,19 @@ def serialize_user(user: UserDB) -> dict:
         "id": user.id,
         "email": user.email,
         "full_name": user.full_name or "",
-        "academic_title": user.academic_title or "TS.",
+        "academic_title": user.academic_title if getattr(user, "academic_title", None) is not None else "",
+        "staff_id": getattr(user, "staff_id", None) or "",
+        "academic_position": getattr(user, "academic_position", None) or "",
         "university": user.university or "",
+        "faculty": getattr(user, "faculty", None) or "",
         "department": user.department or "",
+        "phone_number": getattr(user, "phone_number", None) or "",
+        "office_room": getattr(user, "office_room", None) or "",
+        "primary_subjects": getattr(user, "primary_subjects", None) or "",
+        "research_interests": getattr(user, "research_interests", None) or "",
+        "bio": getattr(user, "bio", None) or "",
         "role": user.role or "lecturer",
+        "auth_provider": getattr(user, "auth_provider", None) or "local",
         "is_active": user.is_active if user.is_active is not None else True,
         "status": getattr(user, "status", None) or ("active" if getattr(user, "is_active", True) else "locked"),
         "lock_type": getattr(user, "lock_type", None),
@@ -118,8 +127,23 @@ def serialize_user(user: UserDB) -> dict:
     }
 
 
-def create_access_token(user: UserDB) -> str:
-    """Tạo Access Token JWT có hạn dùng ngắn (30 phút)"""
+def _is_token_blocked_by_barrier(user: UserDB, payload: dict) -> bool:
+    token_iat = int(payload.get("iat") or 0)
+    token_sid = str(payload.get("sid") or "")
+    barrier = cache.get_user_session_barrier(user.id)
+    revoked_before = int((barrier or {}).get("revoked_before") or getattr(user, "session_revoked_before", 0) or 0)
+    keep_sid = str((barrier or {}).get("keep_sid") or getattr(user, "active_keep_sid", "") or "")
+    if revoked_before <= 0:
+        return False
+    if token_sid and keep_sid and token_sid == keep_sid:
+        return False
+    return token_iat <= revoked_before
+
+
+def create_access_token(user: UserDB, session_id: Optional[str] = None) -> str:
+    """Tạo Access Token JWT có hạn dùng ngắn (30 phút) gắn mã phiên (sid)"""
+    revoked_before = int(getattr(user, "session_revoked_before", 0) or 0)
+    now_ts = max(int(time.time()), revoked_before + 1 if revoked_before > 0 else 0)
     expire = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     to_encode = {
         "sub": user.email,
@@ -128,13 +152,17 @@ def create_access_token(user: UserDB) -> str:
         "role": user.role,
         "full_name": user.full_name,
         "token_type": "access",
+        "sid": session_id or uuid.uuid4().hex[:16],
+        "iat": now_ts,
         "exp": expire
     }
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
 
-def create_refresh_token(user: UserDB) -> Tuple[str, datetime]:
+def create_refresh_token(user: UserDB, session_id: Optional[str] = None) -> Tuple[str, datetime]:
     """Tạo Refresh Token JWT có hạn dùng dài (7 ngày) phục vụ tái cấp token tự động"""
+    revoked_before = int(getattr(user, "session_revoked_before", 0) or 0)
+    now_ts = max(int(time.time()), revoked_before + 1 if revoked_before > 0 else 0)
     expire = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
     to_encode = {
         "sub": user.email,
@@ -142,6 +170,8 @@ def create_refresh_token(user: UserDB) -> Tuple[str, datetime]:
         "email": user.email,
         "role": user.role,
         "token_type": "refresh",
+        "sid": session_id or uuid.uuid4().hex[:16],
+        "iat": now_ts,
         "exp": expire
     }
     token = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
@@ -155,13 +185,25 @@ def startup_db():
         Base.metadata.create_all(bind=engine)
         
         # Tự động đảm bảo schema SQLite có đầy đủ cột token_type, Google OAuth và Khóa tài khoản
-        try:
-            with engine.begin() as conn:
-                conn.exec_driver_sql("ALTER TABLE user_tokens ADD COLUMN token_type VARCHAR(20) DEFAULT 'refresh'")
-        except Exception:
-            pass
+        for tok_col in [
+            "token_type VARCHAR(20) DEFAULT 'refresh'",
+            "session_id VARCHAR(64)",
+        ]:
+            try:
+                with engine.begin() as conn:
+                    conn.exec_driver_sql(f"ALTER TABLE user_tokens ADD COLUMN {tok_col}")
+            except Exception:
+                pass
 
         for col_def in [
+            "staff_id VARCHAR(60)",
+            "academic_position VARCHAR(120)",
+            "faculty VARCHAR(160)",
+            "phone_number VARCHAR(32)",
+            "office_room VARCHAR(80)",
+            "primary_subjects VARCHAR(240)",
+            "research_interests VARCHAR(300)",
+            "bio TEXT",
             "google_id VARCHAR(100)",
             "avatar_url TEXT",
             "auth_provider VARCHAR(30) DEFAULT 'local'",
@@ -176,7 +218,9 @@ def startup_db():
             "plan_tier VARCHAR(20) DEFAULT 'free'",
             "plan_expires_at TIMESTAMP",
             "custom_quota_exams INTEGER",
-            "custom_quota_storage_mb INTEGER"
+            "custom_quota_storage_mb INTEGER",
+            "session_revoked_before INTEGER DEFAULT 0",
+            "active_keep_sid VARCHAR(64)"
         ]:
             try:
                 with engine.begin() as conn:
@@ -508,14 +552,16 @@ def register(user_in: LecturerCreate, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(new_user)
 
-    access_token = create_access_token(new_user)
-    refresh_token, refresh_exp = create_refresh_token(new_user)
+    sid = uuid.uuid4().hex[:16]
+    access_token = create_access_token(new_user, session_id=sid)
+    refresh_token, refresh_exp = create_refresh_token(new_user, session_id=sid)
     token_hash = hashlib.sha256(refresh_token.encode()).hexdigest()
     db.add(UserTokenDB(
         id=f"tok-{uuid.uuid4().hex[:12]}",
         user_id=new_user.id,
         token_hash=token_hash,
         token_type="refresh",
+        session_id=sid,
         device_info="web_register",
         expires_at=refresh_exp,
         revoked=False
@@ -557,8 +603,9 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
             detail="Email hoặc mật khẩu không chính xác."
         )
 
-    access_token = create_access_token(user)
-    refresh_token, refresh_exp = create_refresh_token(user)
+    sid = uuid.uuid4().hex[:16]
+    access_token = create_access_token(user, session_id=sid)
+    refresh_token, refresh_exp = create_refresh_token(user, session_id=sid)
 
     # Lưu vết refresh token vào bảng user_tokens
     token_hash = hashlib.sha256(refresh_token.encode()).hexdigest()
@@ -567,6 +614,7 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
         user_id=user.id,
         token_hash=token_hash,
         token_type="refresh",
+        session_id=sid,
         device_info="web",
         expires_at=refresh_exp,
         revoked=False
@@ -621,14 +669,30 @@ def update_profile(
         raise HTTPException(status_code=401, detail="Yêu cầu tiêu đề Authorization (Bearer JWT) hợp lệ để cập nhật hồ sơ.")
 
     try:
-        if profile_in.full_name:
+        if profile_in.full_name is not None and profile_in.full_name.strip():
             user.full_name = profile_in.full_name.strip()
-        if profile_in.academic_title:
+        if profile_in.academic_title is not None:
             user.academic_title = profile_in.academic_title.strip()
-        if profile_in.university:
+        if profile_in.staff_id is not None:
+            user.staff_id = profile_in.staff_id.strip()
+        if profile_in.academic_position is not None:
+            user.academic_position = profile_in.academic_position.strip()
+        if profile_in.university is not None:
             user.university = profile_in.university.strip()
-        if profile_in.department:
+        if profile_in.faculty is not None:
+            user.faculty = profile_in.faculty.strip()
+        if profile_in.department is not None:
             user.department = profile_in.department.strip()
+        if profile_in.phone_number is not None:
+            user.phone_number = profile_in.phone_number.strip()
+        if profile_in.office_room is not None:
+            user.office_room = profile_in.office_room.strip()
+        if profile_in.primary_subjects is not None:
+            user.primary_subjects = profile_in.primary_subjects.strip()
+        if profile_in.research_interests is not None:
+            user.research_interests = profile_in.research_interests.strip()
+        if profile_in.bio is not None:
+            user.bio = profile_in.bio.strip()
         # Không cho phép tự leo thang role thành admin qua PUT /profile
         if profile_in.role and profile_in.role.strip().lower() in ("lecturer", "head_of_department") and user.role not in ("admin", "super_admin"):
             user.role = profile_in.role.strip()
@@ -724,10 +788,16 @@ def refresh_token_endpoint(
                 detail="Tài khoản người dùng không tồn tại."
             )
         check_user_lock_or_raise(user, db)
+        if _is_token_blocked_by_barrier(user, payload):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="SESSION_REVOKED: Phiên đăng nhập đã bị đăng xuất từ thiết bị khác."
+            )
 
-        # Cấp cặp Token mới
-        new_access = create_access_token(user)
-        new_refresh, new_exp = create_refresh_token(user)
+        # Cấp cặp Token mới giữ nguyên mã phiên sid
+        sid = str(payload.get("sid") or uuid.uuid4().hex[:16])
+        new_access = create_access_token(user, session_id=sid)
+        new_refresh, new_exp = create_refresh_token(user, session_id=sid)
 
         # Vô hiệu hóa refresh token cũ (Token Rotation)
         if token_record:
@@ -741,6 +811,7 @@ def refresh_token_endpoint(
             user_id=user.id,
             token_hash=new_hash,
             token_type="refresh",
+            session_id=sid,
             device_info="web_rotated",
             expires_at=new_exp,
             revoked=False
@@ -813,9 +884,11 @@ def revoke_other_sessions(
             raw_token = auth_str
 
     user = None
+    current_sid = ""
     if raw_token and not raw_token.startswith("mock-jwt-"):
         try:
             payload = jwt.decode(raw_token, SECRET_KEY, algorithms=[ALGORITHM])
+            current_sid = str(payload.get("sid") or "")
             email = payload.get("sub") or payload.get("email")
             uid = payload.get("id") or payload.get("user_id")
             if email:
@@ -840,21 +913,41 @@ def revoke_other_sessions(
     current_rf_hash = None
     if req and req.refresh_token:
         current_rf_hash = hashlib.sha256(req.refresh_token.encode()).hexdigest()
+        if not current_sid:
+            try:
+                rf_payload = jwt.decode(req.refresh_token, SECRET_KEY, algorithms=[ALGORITHM])
+                current_sid = str(rf_payload.get("sid") or "")
+            except Exception:
+                pass
 
     all_tokens = db.execute(select(UserTokenDB).filter_by(user_id=user.id, revoked=False)).scalars().all()
     revoked_count = 0
     for tok in all_tokens:
         if current_rf_hash and tok.token_hash == current_rf_hash:
             continue
+        if current_sid and getattr(tok, "session_id", None) == current_sid:
+            continue
         tok.revoked = True
         cache.revoke_token(tok.token_hash, ttl=REFRESH_TOKEN_EXPIRE_DAYS * 86400)
         revoked_count += 1
+
+    now_ts = int(time.time())
+    user.session_revoked_before = now_ts
+    user.active_keep_sid = current_sid
+    cache.set_user_session_barrier(
+        user.id,
+        revoked_before=now_ts,
+        keep_sid=current_sid,
+        ttl=max(ACCESS_TOKEN_EXPIRE_MINUTES * 60 + 3600, 86400),
+    )
 
     db.commit()
     return {
         "status": "success",
         "revoked_count": revoked_count,
-        "message": f"Đã đăng xuất thành công khỏi {revoked_count} thiết bị khác. Phiên hiện tại vẫn được duy trì an toàn."
+        "message": (
+            f"Đã đăng xuất ngay lập tức khỏi tất cả thiết bị khác (đã thu hồi {revoked_count} phiên làm mới). Thiết bị hiện tại vẫn duy trì an toàn."
+        ),
     }
 
 
@@ -879,12 +972,14 @@ def get_me(
     user = None
 
     # 1. Thử giải mã JWT Token chuẩn
+    decoded_payload = None
     if raw_token and not raw_token.startswith("mock-jwt-"):
         token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
         if cache.is_token_revoked(token_hash):
             raise HTTPException(status_code=401, detail="Phiên làm việc đã kết thúc (Token đã bị thu hồi).")
         try:
             payload = jwt.decode(raw_token, SECRET_KEY, algorithms=[ALGORITHM])
+            decoded_payload = payload
             email: str = payload.get("sub") or payload.get("email")
             uid: str = payload.get("id") or payload.get("user_id")
             if email:
@@ -895,6 +990,12 @@ def get_me(
             raise HTTPException(status_code=401, detail="Token đã hết hạn. Vui lòng đăng nhập lại.")
         except Exception:
             pass
+
+    if user and decoded_payload and _is_token_blocked_by_barrier(user, decoded_payload):
+        raise HTTPException(
+            status_code=401,
+            detail="SESSION_REVOKED: Phiên đăng nhập đã bị đăng xuất từ thiết bị khác."
+        )
 
     # 2. Hỗ trợ tra cứu qua Gateway Header / Email nếu được chỉ định rõ
     if not user and x_user_email and x_user_email.strip():
@@ -1093,14 +1194,16 @@ def login_with_google(req_data: GoogleAuthRequest, db: Session = Depends(get_db)
 
     check_user_lock_or_raise(user, db)
 
-    access_token = create_access_token(user)
-    refresh_token, refresh_exp = create_refresh_token(user)
+    sid = uuid.uuid4().hex[:16]
+    access_token = create_access_token(user, session_id=sid)
+    refresh_token, refresh_exp = create_refresh_token(user, session_id=sid)
     token_hash = hashlib.sha256(refresh_token.encode()).hexdigest()
     db.add(UserTokenDB(
         id=f"tok-{uuid.uuid4().hex[:12]}",
         user_id=user.id,
         token_hash=token_hash,
         token_type="refresh",
+        session_id=sid,
         device_info="google_oauth2",
         expires_at=refresh_exp,
         revoked=False
@@ -1114,19 +1217,7 @@ def login_with_google(req_data: GoogleAuthRequest, db: Session = Depends(get_db)
         "expires_in": ACCESS_TOKEN_EXPIRE_MINUTES * 60,
         "auth_provider": "google",
         "google_verified": True,
-        "user": {
-            "id": user.id,
-            "email": user.email,
-            "full_name": user.full_name,
-            "academic_title": user.academic_title,
-            "university": user.university,
-            "department": user.department,
-            "role": user.role,
-            "avatar_url": avatar_url,
-            "auth_provider": "google",
-            "is_active": user.is_active,
-            "created_at": user.created_at,
-        }
+        "user": serialize_user(user),
     }
 
 
@@ -1425,6 +1516,11 @@ def reset_password_endpoint(req_data: ResetPasswordRequest, db: Session = Depend
         tok.revoked = True
         cache.revoke_token(tok.token_hash, ttl=REFRESH_TOKEN_EXPIRE_DAYS * 86400)
 
+    barrier_ts = int(time.time())
+    user.session_revoked_before = barrier_ts
+    user.active_keep_sid = ""
+    cache.set_user_session_barrier(user.id, barrier_ts, keep_sid="")
+
     db.commit()
 
     print(f"[AUTH-SERVICE] Đặt lại mật khẩu thành công cho {email} & thu hồi phiên cũ.")
@@ -1524,13 +1620,20 @@ def admin_reset_user_password(user_id: str, req_data: AdminDirectResetPasswordRe
         if req_data.current_refresh_token:
             current_rf_hash = hashlib.sha256(req_data.current_refresh_token.strip().encode()).hexdigest()
 
+        keep_sid = ""
         all_tokens = db.execute(select(UserTokenDB).filter_by(user_id=user.id, revoked=False)).scalars().all()
         for tok in all_tokens:
             if current_rf_hash and tok.token_hash == current_rf_hash:
+                keep_sid = getattr(tok, "session_id", "") or ""
                 continue
             tok.revoked = True
             cache.revoke_token(tok.token_hash, ttl=REFRESH_TOKEN_EXPIRE_DAYS * 86400)
             revoked_count += 1
+
+        barrier_ts = int(time.time())
+        user.session_revoked_before = barrier_ts
+        user.active_keep_sid = keep_sid
+        cache.set_user_session_barrier(user.id, barrier_ts, keep_sid=keep_sid)
 
     db.commit()
     return {
@@ -1559,9 +1662,16 @@ def lookup_user_by_email(email: str = Query(...), db: Session = Depends(get_db))
                 "id": user.id,
                 "email": user.email,
                 "fullName": user.full_name or "Giảng viên UTH",
-                "academicTitle": user.academic_title or "TS.",
+                "academicTitle": user.academic_title if getattr(user, "academic_title", None) is not None else "",
+                "staffId": getattr(user, "staff_id", None) or "",
+                "academicPosition": getattr(user, "academic_position", None) or "",
+                "faculty": getattr(user, "faculty", None) or "",
                 "department": user.department or "Khoa Công nghệ Thông tin",
                 "university": user.university or "Trường Đại học Giao thông Vận tải TP.HCM (UTH)",
+                "officeRoom": getattr(user, "office_room", None) or "",
+                "primarySubjects": getattr(user, "primary_subjects", None) or "",
+                "researchInterests": getattr(user, "research_interests", None) or "",
+                "bio": getattr(user, "bio", None) or "",
                 "role": user.role,
                 "avatar_url": getattr(user, "avatar_url", None) or "",
                 "avatarUrl": getattr(user, "avatar_url", None) or "",

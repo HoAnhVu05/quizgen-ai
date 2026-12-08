@@ -1,4 +1,5 @@
 import io
+import zipfile
 import os
 import json
 import sqlite3
@@ -1241,7 +1242,37 @@ def unified_export(
     exam_standard = (req.config or {}).get("examStandard") or (req.config or {}).get("exam_standard")
     part_numbering_mode = (req.config or {}).get("partNumberingMode") or (req.config or {}).get("part_numbering_mode") or "restart"
     exam_language = (req.config or {}).get("examLanguage") or (req.config or {}).get("exam_language")
+    selected_codes = req.get_selected_codes()
+    merge_mode = req.get_merge_mode()
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+
+    # Chuẩn bị danh sách biến thể cần xuất (tôn trọng lựa chọn 1/4, 2/4, 3/4, 4/4 và giữ đúng thứ tự Preview)
+    selected_variants: List[Dict[str, Any]] = []
+    if req.variants and isinstance(req.variants, list):
+        for v in req.variants:
+            if not isinstance(v, dict):
+                continue
+            v_code = str(v.get("examCode") or v.get("exam_code") or exam_code)
+            v_qs = v.get("questions") or questions
+            if not selected_codes or v_code in selected_codes:
+                selected_variants.append({"examCode": v_code, "questions": v_qs})
+    if not selected_variants:
+        if selected_codes and len(selected_codes) > 1:
+            shuffled_res = ExamShuffler.generate_variants(
+                questions=questions,
+                exam_code_count=max(len(selected_codes), req.get_exam_code_count()),
+                base_exam_code=req.get_base_code(),
+                shuffle_questions=req.shuffleQuestions if req.shuffleQuestions is not None else True,
+                shuffle_options=req.shuffleOptions if req.shuffleOptions is not None else True,
+            )
+            all_vars = shuffled_res.get("variants") or []
+            filtered = [v for v in all_vars if str(v.get("examCode")) in selected_codes]
+            selected_variants = filtered or all_vars[:len(selected_codes)]
+        else:
+            single_code = selected_codes[0] if selected_codes else exam_code
+            selected_variants = [{"examCode": single_code, "questions": questions}]
+
+    code_label = selected_variants[0]["examCode"] if len(selected_variants) == 1 else f"{len(selected_variants)}_MaDe"
 
     if export_fmt in ("zip", "bundle"):
         zip_bytes = ExamBundleExporter.generate_exam_bundle_zip(
@@ -1267,11 +1298,39 @@ def unified_export(
         )
 
     elif export_fmt == "pdf":
-        pdf_bytes = PDFExamExporter.generate_pdf(
+        if len(selected_variants) > 1 and merge_mode == "zip":
+            zip_buf = io.BytesIO()
+            with zipfile.ZipFile(zip_buf, "w", zipfile.ZIP_DEFLATED) as zf:
+                for variant in selected_variants:
+                    v_code = str(variant["examCode"])
+                    v_pdf = PDFExamExporter.generate_pdf(
+                        exam_title=exam_title,
+                        subject=subject_name,
+                        exam_code=v_code,
+                        questions=variant["questions"],
+                        university=university_name,
+                        faculty=faculty_name,
+                        duration_minutes=duration_minutes,
+                        include_answer_key=include_answer_key,
+                        include_explanation=include_explanation,
+                        include_omr_sheet=include_omr,
+                        exam_standard=exam_standard,
+                        part_numbering_mode=part_numbering_mode,
+                        exam_language=exam_language,
+                    )
+                    zf.writestr(f"De_Thi_MaDe_{v_code}.pdf", v_pdf)
+            zip_buf.seek(0)
+            filename = f"Bo_De_PDF_{code_label}_{timestamp}.zip"
+            return Response(
+                content=zip_buf.getvalue(),
+                media_type="application/zip",
+                headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+            )
+
+        pdf_bytes = PDFExamExporter.generate_multi_pdf(
+            variants=selected_variants,
             exam_title=exam_title,
             subject=subject_name,
-            exam_code=exam_code,
-            questions=questions,
             university=university_name,
             faculty=faculty_name,
             duration_minutes=duration_minutes,
@@ -1282,7 +1341,7 @@ def unified_export(
             part_numbering_mode=part_numbering_mode,
             exam_language=exam_language,
         )
-        filename = f"De_Thi_{exam_code}_{timestamp}.pdf"
+        filename = f"De_Thi_{code_label}_{timestamp}.pdf"
         return Response(
             content=pdf_bytes,
             media_type="application/pdf",
@@ -1295,12 +1354,39 @@ def unified_export(
                 status_code=403,
                 detail="Phân hệ Xuất QTI LMS hiện đang tạm đóng bởi Quản trị viên."
             )
-        # Mặc định export QTI trả về gói IMS Content Package ZIP
+        if len(selected_variants) > 1:
+            zip_buf = io.BytesIO()
+            with zipfile.ZipFile(zip_buf, "w", zipfile.ZIP_DEFLATED) as zf:
+                for variant in selected_variants:
+                    v_code = str(variant["examCode"])
+                    v_zip = QTIExporter.export_qti21_package_zip(
+                        title=f"{exam_title} - Ma {v_code}",
+                        questions=variant["questions"],
+                        exam_standard=exam_standard,
+                        part_numbering_mode=part_numbering_mode,
+                        exam_language=exam_language,
+                        include_answer_key=include_answer_key,
+                        include_explanation=include_explanation,
+                    )
+                    zf.writestr(f"Goi_LMS_QTI_2.1_MaDe_{v_code}.zip", v_zip)
+            zip_buf.seek(0)
+            filename = f"Goi_LMS_QTI_2.1_{code_label}_{timestamp}.zip"
+            return Response(
+                content=zip_buf.getvalue(),
+                media_type="application/zip",
+                headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+            )
+
         zip_bytes = QTIExporter.export_qti21_package_zip(
             title=exam_title,
-            questions=questions
+            questions=selected_variants[0]["questions"],
+            exam_standard=exam_standard,
+            part_numbering_mode=part_numbering_mode,
+            exam_language=exam_language,
+            include_answer_key=include_answer_key,
+            include_explanation=include_explanation,
         )
-        filename = f"Goi_LMS_QTI_2.1_{exam_code}_{timestamp}.zip"
+        filename = f"Goi_LMS_QTI_2.1_{code_label}_{timestamp}.zip"
         return Response(
             content=zip_bytes,
             media_type="application/zip",
@@ -1308,11 +1394,39 @@ def unified_export(
         )
 
     else:
-        docx_bytes = WordExamExporter.generate_docx(
+        if len(selected_variants) > 1 and merge_mode == "zip":
+            zip_buf = io.BytesIO()
+            with zipfile.ZipFile(zip_buf, "w", zipfile.ZIP_DEFLATED) as zf:
+                for variant in selected_variants:
+                    v_code = str(variant["examCode"])
+                    v_docx = WordExamExporter.generate_docx(
+                        exam_title=exam_title,
+                        subject=subject_name,
+                        exam_code=v_code,
+                        questions=variant["questions"],
+                        university=university_name,
+                        faculty=faculty_name,
+                        duration_minutes=duration_minutes,
+                        include_answer_key=include_answer_key,
+                        include_explanation=include_explanation,
+                        include_omr_sheet=include_omr,
+                        exam_standard=exam_standard,
+                        part_numbering_mode=part_numbering_mode,
+                        exam_language=exam_language,
+                    )
+                    zf.writestr(f"De_Thi_MaDe_{v_code}.docx", v_docx)
+            zip_buf.seek(0)
+            filename = f"Bo_De_Word_{code_label}_{timestamp}.zip"
+            return Response(
+                content=zip_buf.getvalue(),
+                media_type="application/zip",
+                headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+            )
+
+        docx_bytes = WordExamExporter.generate_multi_docx(
+            variants=selected_variants,
             exam_title=exam_title,
             subject=subject_name,
-            exam_code=exam_code,
-            questions=questions,
             university=university_name,
             faculty=faculty_name,
             duration_minutes=duration_minutes,
@@ -1323,7 +1437,7 @@ def unified_export(
             part_numbering_mode=part_numbering_mode,
             exam_language=exam_language,
         )
-        filename = f"De_Thi_{exam_code}_{timestamp}.docx"
+        filename = f"De_Thi_{code_label}_{timestamp}.docx"
         return Response(
             content=docx_bytes,
             media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",

@@ -260,20 +260,20 @@ def get_qgroups(email: Optional[str] = Query(None), request: Request = None):
             or clean in [str(m).strip().lower() for m in g.get("members", [])]
         ]
 
-    # Bổ sung avatar hệ thống cho nhóm và tin nhắn nếu còn thiếu
+    # Luôn đồng bộ avatar mới nhất từ hệ thống (kể cả khi người dùng đổi hoặc gỡ ảnh đại diện)
     avatar_map = get_system_avatar_map()
     if avatar_map:
         for g in filtered:
             if g.get("isDirect"):
                 p_email = (g.get("directPartnerEmail") or "").strip().lower()
                 o_email = (g.get("ownerEmail") or "").strip().lower()
-                if not g.get("directPartnerAvatarUrl") and p_email in avatar_map:
+                if p_email in avatar_map:
                     g["directPartnerAvatarUrl"] = avatar_map[p_email]
-                if not g.get("ownerAvatarUrl") and o_email in avatar_map:
+                if o_email in avatar_map:
                     g["ownerAvatarUrl"] = avatar_map[o_email]
             for m in g.get("messages", []):
                 s_email = (m.get("senderEmail") or "").strip().lower()
-                if not m.get("senderAvatarUrl") and s_email in avatar_map:
+                if s_email in avatar_map:
                     m["senderAvatarUrl"] = avatar_map[s_email]
     return filtered
 

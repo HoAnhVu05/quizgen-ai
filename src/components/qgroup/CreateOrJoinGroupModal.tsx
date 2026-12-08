@@ -14,6 +14,7 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { isExcludedAdminAccount } from './chatUtils';
+import { UserAvatar } from '../common/UserAvatar';
 
 interface CreateOrJoinGroupModalProps {
   isOpen: boolean;
@@ -241,13 +242,13 @@ export const CreateOrJoinGroupModal: React.FC<CreateOrJoinGroupModalProps> = ({
                                 : 'text-amber-800 border-amber-300'
                             }`}
                           >
-                            <span
-                              className={`w-4 h-4 rounded-full text-white text-[9px] font-bold flex items-center justify-center shrink-0 ${
-                                isFriend ? 'bg-[#008689]' : 'bg-amber-600'
-                              }`}
-                            >
-                              {initials(m.fullName)}
-                            </span>
+                            <UserAvatar
+                              email={m.email}
+                              name={m.fullName}
+                              size="custom"
+                              className="w-4 h-4 text-[8px] font-bold shrink-0"
+                              rounded="rounded-full"
+                            />
                             <span className="truncate max-w-[140px]">{m.fullName}</span>
                             <span
                               className={`text-[9px] px-1 py-0.2 rounded font-medium shrink-0 ${
@@ -336,9 +337,13 @@ export const CreateOrJoinGroupModal: React.FC<CreateOrJoinGroupModalProps> = ({
                               className="p-2.5 hover:bg-teal-50/70 flex items-center justify-between gap-3 cursor-pointer transition-colors group"
                             >
                               <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                                <div className="w-8 h-8 rounded-lg bg-slate-900 text-white font-bold text-xs flex items-center justify-center shrink-0 group-hover:bg-[#008689] transition-colors">
-                                  {initials(sug.name)}
-                                </div>
+                                <UserAvatar
+                                  email={sug.email}
+                                  name={sug.name}
+                                  size="sm"
+                                  rounded="rounded-lg"
+                                  className="shrink-0"
+                                />
                                 <div className="min-w-0 flex-1">
                                   <div className="flex items-center gap-1.5">
                                     <span className="font-bold text-xs text-slate-800 truncate">{sug.name}</span>
@@ -379,9 +384,13 @@ export const CreateOrJoinGroupModal: React.FC<CreateOrJoinGroupModalProps> = ({
                 {createGroupLookupStatus === 'found' && createGroupLookedUpUser && (
                   <div className="p-3.5 rounded-xl border border-emerald-200 bg-emerald-50/40 space-y-2.5 animate-fade-in">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-slate-900 text-white font-bold flex items-center justify-center shrink-0 shadow-2xs">
-                        {initials(createGroupLookedUpUser.fullName)}
-                      </div>
+                      <UserAvatar
+                        email={createGroupLookedUpUser.email}
+                        name={createGroupLookedUpUser.fullName}
+                        size="md"
+                        rounded="rounded-xl"
+                        className="shrink-0 shadow-2xs"
+                      />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="font-bold text-xs text-slate-900 truncate">{createGroupLookedUpUser.fullName}</span>
@@ -490,9 +499,13 @@ export const CreateOrJoinGroupModal: React.FC<CreateOrJoinGroupModalProps> = ({
                             }`}
                           >
                             <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                              <div className="w-8 h-8 rounded-lg bg-teal-700 text-white font-bold text-xs flex items-center justify-center shrink-0">
-                                {initials(f.name)}
-                              </div>
+                              <UserAvatar
+                                email={f.email}
+                                name={f.name}
+                                size="sm"
+                                rounded="rounded-lg"
+                                className="shrink-0"
+                              />
                               <div className="min-w-0 flex-1">
                                 <div className="flex items-center gap-1.5 flex-wrap">
                                   <span className="font-bold text-xs text-slate-800 truncate">{f.name}</span>

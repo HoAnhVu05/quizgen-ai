@@ -165,6 +165,9 @@ export interface Question {
   imageWidthPct?: number;
   imageAlign?: 'left' | 'center' | 'right';
   imageOffsetPct?: number;
+  answerLines?: number;
+  answerLineSpacing?: 'compact' | 'normal' | 'wide';
+  answerLineWidthPct?: number;
   // Mở rộng hỗ trợ Đề thi đa phần & Đa dạng loại câu hỏi chuẩn Quốc gia/Quốc tế
   questionType?:
     | 'SINGLE_CHOICE'

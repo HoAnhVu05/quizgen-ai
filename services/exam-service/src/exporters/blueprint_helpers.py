@@ -396,6 +396,25 @@ def format_tf_option_text_for_lang(text: str, exam_lang: str) -> str:
     return s
 
 
+_EN_TO_VI_SECTION_MAP = [
+    ("vocabulary, grammar & sentence arrangement", "TỪ VỰNG, NGỮ PHÁP & SẮP XẾP CÂU"),
+    ("vocabulary & grammar", "TỪ VỰNG & NGỮ PHÁP"),
+    ("reading comprehension (mcqs)", "ĐỌC HIỂU (TRẮC NGHIỆM)"),
+    ("reading comprehension", "ĐỌC HIỂU"),
+    ("open cloze test", "ĐIỀN TỪ VÀO ĐOẠN VĂN (CLOZE)"),
+    ("cloze test", "ĐIỀN TỪ VÀO ĐOẠN VĂN (CLOZE)"),
+    ("reading passage / cloze questions", "BÀI ĐỌC HIỂU / ĐIỀN KHUYẾT"),
+    ("multiple choice questions", "CÂU HỎI TRẮC NGHIỆM KHÁCH QUAN"),
+    ("objective multiple choice", "TRẮC NGHIỆM KHÁCH QUAN"),
+    ("true / false evaluation", "ĐÁNH GIÁ ĐÚNG / SAI"),
+    ("true/false evaluation", "ĐÁNH GIÁ ĐÚNG / SAI"),
+    ("short answer questions", "CÂU HỎI TRẢ LỜI NGẮN"),
+    ("matching questions", "CÂU HỎI GHÉP ĐÔI"),
+    ("essay / constructed response", "TỰ LUẬN / VIẾT CÂU TRẢ LỜI"),
+    ("constructed response", "TỰ LUẬN / VIẾT CÂU TRẢ LỜI"),
+]
+
+
 def normalize_section_header(
     sec_title: str,
     has_mixed_parts: bool,
@@ -407,10 +426,12 @@ def normalize_section_header(
         return ""
     if has_mixed_parts:
         s = re.sub(r"^(?:PHẦN|PART)\s+(?:[IVXLCDM]+|\d+)\s*[:\.\-–]\s*", "", s, flags=re.IGNORECASE).strip()
+    low = s.lower()
     if exam_lang == "en":
-        low = s.lower()
         if any(k in low for k in ("nhiều phương án lựa chọn", "trắc nghiệm đơn", "trắc nghiệm 4 lựa chọn", "trắc nghiệm khách quan")):
             return "MULTIPLE CHOICE QUESTIONS" if has_mixed_parts else "PART I: MULTIPLE CHOICE QUESTIONS"
+        if "từ vựng" in low and "ngữ pháp" in low:
+            return "VOCABULARY, GRAMMAR & SENTENCE ARRANGEMENT"
         if "đúng / sai" in low or "đúng/sai" in low:
             return "TRUE / FALSE EVALUATION"
         if "trả lời ngắn" in low or "tự luận ngắn" in low or "điền khuyết" in low:
@@ -421,7 +442,45 @@ def normalize_section_header(
             return "READING PASSAGE / CLOZE QUESTIONS"
         if "tự luận" in low:
             return "ESSAY / CONSTRUCTED RESPONSE"
+    else:
+        stripped = re.sub(r"^(?:PHẦN|PART)\s+(?:[IVXLCDM]+|\d+)\s*[:\.\-–]\s*", "", low, flags=re.IGNORECASE).strip()
+        for en_key, vi_val in _EN_TO_VI_SECTION_MAP:
+            if en_key in stripped:
+                return vi_val
     return s
+
+
+def resolve_essay_line_config(q: Dict[str, Any]) -> Tuple[int, str, int]:
+    """Trả về (số dòng chấm 0..20, mật độ 'compact'|'normal'|'wide', độ rộng % 30..100)."""
+    raw_lines = q.get("answerLines") if q.get("answerLines") is not None else q.get("answer_lines")
+    try:
+        line_count = int(raw_lines) if raw_lines is not None else 3
+    except Exception:
+        line_count = 3
+    line_count = max(0, min(20, line_count))
+
+    raw_spacing = str(q.get("answerLineSpacing") or q.get("answer_line_spacing") or "normal").strip().lower()
+    if raw_spacing not in ("compact", "normal", "wide"):
+        raw_spacing = "normal"
+
+    raw_width = q.get("answerLineWidthPct") if q.get("answerLineWidthPct") is not None else q.get("answer_line_width_pct")
+    try:
+        width_pct = int(raw_width) if raw_width is not None else 100
+    except Exception:
+        width_pct = 100
+    width_pct = max(30, min(100, width_pct))
+    return line_count, raw_spacing, width_pct
+
+
+def should_use_two_col_options(options: List[Dict[str, Any]]) -> bool:
+    """Hiển thị 2 cột A/B | C/D khi đáp án gọn giống lưới Preview Bước 4."""
+    if not options or len(options) > 6:
+        return False
+    for opt in options:
+        txt = clean_latex_to_text(str(opt.get("text") or opt.get("content") or ""))
+        if len(txt) > 130 or "\n" in txt or "$$" in str(opt.get("text") or ""):
+            return False
+    return True
 
 
 def resolve_answer_key_and_explanation(

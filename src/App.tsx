@@ -37,7 +37,7 @@ import { isGroupMuted } from './utils/notificationPrefs';
 import { ringtoneManager } from './utils/huddleRingtone';
 import { primeHuddleAudioOutput } from './components/qgroup/huddleAudioEngine';
 import { sanitizeHuddleId, getCanonicalHuddleRoomId, type TargetHuddleSession } from './utils/huddleRoomId';
-import { syncGlobalAvatarsFromBackend, saveUserAvatarSync, getUserAvatarUrl } from './utils/avatarHelper';
+import { syncGlobalAvatarsFromBackend, saveUserAvatarSync, clearUserAvatarSync, getUserAvatarUrl } from './utils/avatarHelper';
 import {
   fetchPublicSystemConfig,
   getCachedSystemConfig,
@@ -709,7 +709,7 @@ const AppContent: React.FC = () => {
       }
 
       try {
-        const res = await fetch(`${API_BASE}/auth/me`, {
+        const res = await apiClient.fetch(`${API_BASE}/auth/me`, {
           method: 'GET',
           headers: {
             Authorization: `Bearer ${token}`,
@@ -765,16 +765,34 @@ const AppContent: React.FC = () => {
           }
 
           // Lấy dữ liệu hồ sơ chuẩn trực tiếp từ cơ sở dữ liệu auth.db của hệ thống
-          const resolvedAcademicTitle = data.academic_title || data.academicTitle || '';
+          const resolvedAcademicTitle =
+            data.academic_title !== undefined
+              ? data.academic_title
+              : data.academicTitle !== undefined
+              ? data.academicTitle
+              : '';
+          const resolvedAvatarUrl =
+            data.avatar_url !== undefined
+              ? data.avatar_url || ''
+              : data.avatarUrl !== undefined
+              ? data.avatarUrl || ''
+              : '';
 
           const profile: UserProfile = {
             id: data.id || `usr-${Date.now()}`,
             fullName: data.full_name || data.fullName || 'Giảng viên',
             email: data.email,
             academicTitle: resolvedAcademicTitle,
+            staffId: data.staff_id || data.staffId || '',
+            academicPosition: data.academic_position || data.academicPosition || '',
             department: data.department || data.faculty || 'Khoa Công nghệ Thông tin',
-            faculty: data.department || data.faculty || 'Khoa Công nghệ Thông tin',
+            faculty: data.faculty || data.department || 'Khoa Công nghệ Thông tin',
             university: data.university || 'Trường Đại học Giao thông Vận tải TP.HCM (UTH)',
+            phoneNumber: data.phone_number || data.phoneNumber || '',
+            officeRoom: data.office_room || data.officeRoom || '',
+            primarySubjects: data.primary_subjects || data.primarySubjects || '',
+            researchInterests: data.research_interests || data.researchInterests || '',
+            bio: data.bio || '',
             role: (data.role as UserRole) || 'lecturer',
             roleLabel:
               data.role === 'head_of_department'
@@ -782,10 +800,17 @@ const AppContent: React.FC = () => {
                 : data.role === 'admin'
                 ? 'Quản trị Hệ thống'
                 : 'Giảng viên',
-            avatarUrl: data.avatar_url || data.avatarUrl,
+            avatarUrl: resolvedAvatarUrl,
             authProvider: data.auth_provider || data.authProvider,
             planTier: (data.plan_tier || data.planTier || 'FREE').toUpperCase(),
           };
+          if (profile.email) {
+            if (resolvedAvatarUrl) {
+              saveUserAvatarSync(profile.email, resolvedAvatarUrl);
+            } else {
+              clearUserAvatarSync(profile.email);
+            }
+          }
           setCurrentUser(profile);
           setIsAuthenticated(true);
           void fetchSubscription(profile.id);
@@ -845,7 +870,7 @@ const AppContent: React.FC = () => {
       if (!token) return;
 
       try {
-        const res = await fetch(`${API_BASE}/auth/me`, {
+        const res = await apiClient.fetch(`${API_BASE}/auth/me`, {
           method: 'GET',
           headers: {
             Authorization: `Bearer ${token}`,
@@ -855,6 +880,9 @@ const AppContent: React.FC = () => {
           },
         });
 
+        if (res.status === 401) {
+          return;
+        }
         if (res.status === 403) {
           const errData = await res.json().catch(() => ({}));
           const lockMsg = errData.detail || 'Tài khoản của bạn đã bị khóa bởi Quản trị viên.';
@@ -1781,6 +1809,8 @@ const AppContent: React.FC = () => {
     if (updatedUser.email) {
       if (nextAvatar) {
         saveUserAvatarSync(updatedUser.email, nextAvatar);
+      } else if (isAvatarChanged) {
+        clearUserAvatarSync(updatedUser.email);
       }
 
       try {
@@ -1792,9 +1822,16 @@ const AppContent: React.FC = () => {
           profiles[emailKey] = {
             fullName: updatedUser.fullName,
             academicTitle: updatedUser.academicTitle || '',
+            staffId: updatedUser.staffId || '',
+            academicPosition: updatedUser.academicPosition || '',
             department: nextDept,
             faculty: nextFaculty,
             university: nextUniv,
+            phoneNumber: updatedUser.phoneNumber || '',
+            officeRoom: updatedUser.officeRoom || '',
+            primarySubjects: updatedUser.primarySubjects || '',
+            researchInterests: updatedUser.researchInterests || '',
+            bio: updatedUser.bio || '',
             avatarUrl: nextAvatar,
           };
           localStorage.setItem(
@@ -1812,17 +1849,39 @@ const AppContent: React.FC = () => {
             email: updatedUser.email,
             full_name: updatedUser.fullName,
             academic_title: updatedUser.academicTitle || '',
+            staff_id: updatedUser.staffId || '',
+            academic_position: updatedUser.academicPosition || '',
+            university: nextUniv,
+            faculty: nextFaculty,
             department: nextDept,
+            phone_number: updatedUser.phoneNumber || '',
+            office_room: updatedUser.officeRoom || '',
+            primary_subjects: updatedUser.primarySubjects || '',
+            research_interests: updatedUser.researchInterests || '',
+            bio: updatedUser.bio || '',
             avatar_url: nextAvatar,
           }),
         });
       } catch {}
     }
 
+    const changedParts: string[] = [];
+    if (updatedUser.fullName !== currentUser.fullName || (updatedUser.academicTitle || '') !== (currentUser.academicTitle || '')) {
+      changedParts.push(`họ tên (${updatedUser.academicTitle ? updatedUser.academicTitle + ' ' : ''}${updatedUser.fullName})`);
+    }
+    if ((updatedUser.staffId || '') !== (currentUser.staffId || '')) changedParts.push('mã giảng viên');
+    if ((updatedUser.phoneNumber || '') !== (currentUser.phoneNumber || '')) changedParts.push('số điện thoại');
+    if ((updatedUser.officeRoom || '') !== (currentUser.officeRoom || '')) changedParts.push('phòng làm việc');
+    if ((updatedUser.faculty || '') !== (currentUser.faculty || '') || (updatedUser.department || '') !== (currentUser.department || '')) changedParts.push('khoa / bộ môn');
+    if ((updatedUser.primarySubjects || '') !== (currentUser.primarySubjects || '') || (updatedUser.researchInterests || '') !== (currentUser.researchInterests || '') || (updatedUser.bio || '') !== (currentUser.bio || '')) changedParts.push('thông tin giảng dạy & nghiên cứu');
+    if (isAvatarChanged) changedParts.push(nextAvatar ? 'ảnh đại diện' : 'ảnh mặc định');
+
     handleShowToast(
       'success',
       isAvatarChanged ? 'Đã cập nhật ảnh đại diện & hồ sơ' : 'Đã cập nhật hồ sơ',
-      `Tên hiển thị mới: ${updatedUser.academicTitle ? updatedUser.academicTitle + ' ' : ''}${updatedUser.fullName}`
+      changedParts.length > 0
+        ? `Đã lưu đồng bộ: ${changedParts.join(', ')}.`
+        : 'Thông tin hồ sơ giảng viên đã được đồng bộ an toàn.'
     );
   };
 

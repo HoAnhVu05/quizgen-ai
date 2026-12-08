@@ -557,6 +557,11 @@ class UnifiedExportRequest(BaseModel):
     format: Optional[str] = "docx" # docx | pdf | qti | zip | bundle
     baseExamCode: Optional[int] = 101
     base_exam_code: Optional[int] = None
+    selectedCodes: Optional[List[str]] = None
+    selected_codes: Optional[List[str]] = None
+    mergeMode: Optional[str] = "single" # single | zip
+    merge_mode: Optional[str] = None
+    variants: Optional[List[Dict[str, Any]]] = None
     questions: Optional[List[Dict[str, Any]]] = None
 
     def get_university(self) -> str:
@@ -627,6 +632,18 @@ class UnifiedExportRequest(BaseModel):
         if self.includeOmrSheet is not None:
             return self.includeOmrSheet
         return True
+
+    def get_selected_codes(self) -> Optional[List[str]]:
+        cfg = self.config if isinstance(self.config, dict) else {}
+        codes = self.selected_codes or self.selectedCodes or cfg.get("selectedCodes") or cfg.get("selected_codes")
+        if isinstance(codes, list) and codes:
+            return [str(c).strip() for c in codes if str(c).strip()]
+        return None
+
+    def get_merge_mode(self) -> str:
+        cfg = self.config if isinstance(self.config, dict) else {}
+        mode = str(self.merge_mode or self.mergeMode or cfg.get("mergeMode") or cfg.get("merge_mode") or "single").strip().lower()
+        return "zip" if mode == "zip" else "single"
 
 
 class ExportOmrRequest(BaseModel):

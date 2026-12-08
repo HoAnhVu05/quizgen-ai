@@ -34,7 +34,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { UserProfile } from '../types';
-import { API_BASE, resolveApiUrl } from '../services/apiClient';
+import apiClient, { API_BASE, resolveApiUrl } from '../services/apiClient';
 import { ImageLightboxModal } from './ImageLightboxModal';
 import { openUserProfile } from '../utils/userProfileModalHelper';
 
@@ -322,11 +322,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
         'x-user-role': (currentUser?.role || 'lecturer').toUpperCase(),
         'x-user-tier': currentUser?.planTier || 'FREE'
       };
-      const token = localStorage.getItem('quizgen_auth_token') || localStorage.getItem('quizgen_token');
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
-      const res = await fetch(`${API_BASE}/support/tickets/${ticketId}`, { headers });
+      const res = await apiClient.fetch(`${API_BASE}/support/tickets/${ticketId}`, { headers });
       if (res.ok) {
         if (selectedTicketIdRef.current !== ticketId) return; // Loại bỏ phản hồi trễ nếu người dùng đã đổi phiếu
         const data: SupportTicket = await res.json();
@@ -421,11 +417,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
         'x-user-role': (currentUser?.role || 'lecturer').toUpperCase(),
         'x-user-tier': currentUser?.planTier || 'FREE'
       };
-      const token = localStorage.getItem('quizgen_auth_token') || localStorage.getItem('quizgen_token');
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
-      const res = await fetch(`${API_BASE}/support/tickets`, { headers });
+      const res = await apiClient.fetch(`${API_BASE}/support/tickets`, { headers });
       if (res.ok) {
         const data = await res.json();
         setTickets(Array.isArray(data) ? data : []);
@@ -484,7 +476,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
         error_context_json: getAutoErrorContext()
       };
 
-      const res = await fetch(`${API_BASE}/support/tickets`, {
+      const res = await apiClient.fetch(`${API_BASE}/support/tickets`, {
         method: 'POST',
         headers,
         body: JSON.stringify(payload)
@@ -498,7 +490,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
           const formData = new FormData();
           createFiles.forEach((f) => formData.append('files', f));
 
-          await fetch(`${API_BASE}/support/tickets/${newTicket.id}/attachments`, {
+          await apiClient.fetch(`${API_BASE}/support/tickets/${newTicket.id}/attachments`, {
             method: 'POST',
             headers: {
               'x-user-id': currentUser?.id || 'usr-lec-001',
@@ -543,7 +535,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
       };
 
       const msgBody = replyMessage.trim() || 'Đã gửi ảnh/tệp minh chứng bổ sung.';
-      const res = await fetch(`${API_BASE}/support/tickets/${selectedTicket.id}/messages`, {
+      const res = await apiClient.fetch(`${API_BASE}/support/tickets/${selectedTicket.id}/messages`, {
         method: 'POST',
         headers,
         body: JSON.stringify({ message_body: msgBody })
@@ -558,7 +550,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
           replyFiles.forEach((f) => formData.append('files', f));
           formData.append('message_id', newMsg.id);
 
-          const attRes = await fetch(`${API_BASE}/support/tickets/${selectedTicket.id}/attachments`, {
+          const attRes = await apiClient.fetch(`${API_BASE}/support/tickets/${selectedTicket.id}/attachments`, {
             method: 'POST',
             headers: {
               'x-user-id': currentUser?.id || 'usr-lec-001',
@@ -597,10 +589,8 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
         'x-user-email': currentUser?.email || 'nguyentann0804@gmail.com',
         'x-user-role': (currentUser?.role || 'lecturer').toUpperCase(),
       };
-      const token = localStorage.getItem('quizgen_auth_token') || localStorage.getItem('quizgen_token');
-      if (token) headers['Authorization'] = `Bearer ${token}`;
 
-      const res = await fetch(`${API_BASE}/support/tickets/${selectedTicket.id}/feedback`, {
+      const res = await apiClient.fetch(`${API_BASE}/support/tickets/${selectedTicket.id}/feedback`, {
         method: 'POST',
         headers,
         body: JSON.stringify({

@@ -175,10 +175,22 @@ export const QGroupChatArea: React.FC<QGroupChatAreaProps> = ({
             autoFocus
           />
           {chatSearchQuery && (
-            <button data-testid="tbqgroup-chat-search-clear-btn" type="button" onClick={() => setChatSearchQuery('')} className="text-purple-400 hover:text-purple-700 text-xs cursor-pointer">
+            <button data-testid="tbqgroup-chat-search-clear-btn" type="button" onClick={() => setChatSearchQuery('')} className="text-purple-400 hover:text-purple-700 text-xs cursor-pointer" title="Xóa từ khóa">
               <X className="w-3.5 h-3.5" />
             </button>
           )}
+          <button
+            data-testid="tbqgroup-chat-search-close-btn"
+            type="button"
+            onClick={() => {
+              setChatSearchQuery('');
+              setIsChatSearchOpen(false);
+            }}
+            className="px-2 py-0.5 rounded-md bg-purple-100 hover:bg-purple-200 text-purple-800 text-[11px] font-semibold cursor-pointer transition-colors"
+            title="Đóng tìm kiếm"
+          >
+            Đóng
+          </button>
         </div>
       )}
 

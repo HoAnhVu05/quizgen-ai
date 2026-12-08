@@ -14,8 +14,7 @@ export class QuantaSupportBillingWorkflows {
     onUpdate?: WorkflowStepCallback
   ): Promise<boolean> {
     const steps: WorkflowLiveStep[] = [
-      { id: '1', label: 'Mở hộp thoại Tài khoản & Lịch sử gói cước', status: 'running' },
-      { id: '2', label: 'Chọn tab Lịch sử mua gói & Thanh toán', status: 'pending' },
+      { id: '1', label: 'Mở hộp thoại Gói cước & Lịch sử thanh toán', status: 'running' },
     ];
     onUpdate?.([...steps]);
 
@@ -34,17 +33,6 @@ export class QuantaSupportBillingWorkflows {
       return false;
     }
     steps[0].status = 'done';
-    steps[1].status = 'running';
-    onUpdate?.([...steps]);
-
-    const step2 = await QuantaTreeRunner.clickAddress('sidebar-modal-billing-tab', makeOpts(1));
-    if (!step2.ok) {
-      steps[1].label = step2.error || steps[1].label;
-      steps[1].status = 'failed';
-      onUpdate?.([...steps]);
-      return false;
-    }
-    steps[1].status = 'done';
     onUpdate?.([...steps]);
     return true;
   }

@@ -341,9 +341,20 @@ class ApiClient {
           return latestToken;
         }
 
-        // Nếu máy chủ chưa phản hồi hoặc refresh token không hợp lệ nhưng còn user cục bộ (localStorage/sessionStorage)
+        // Nếu server xác nhận phiên bị thu hồi hoặc refresh token không hợp lệ (401/403) -> đăng xuất ngay
+        if (res.status === 401 || res.status === 403) {
+          let revokeReason = 'Phiên đăng nhập trên thiết bị này đã hết hạn hoặc bị đăng xuất từ xa.';
+          try {
+            const errJson = await res.json();
+            if (errJson?.detail) revokeReason = String(errJson.detail);
+          } catch {}
+          this.notifyAuthRevoked(revokeReason);
+          return null;
+        }
+
+        // Nếu máy chủ tạm gián đoạn (5xx) nhưng còn user cục bộ -> giữ phiên chờ hồi phục
         if (hasSavedUser()) {
-          console.warn('[API Client] Tái cấp token thất bại, duy trì phiên làm việc hiện tại.');
+          console.warn('[API Client] Tái cấp token thất bại tạm thời, duy trì phiên làm việc hiện tại.');
           return null;
         }
 
@@ -476,6 +487,9 @@ class ApiClient {
         const msg = String(data?.detail || '');
         if (
           msg.includes('ACCOUNT_REVOKED') ||
+          msg.includes('SESSION_REVOKED') ||
+          msg.includes('bị đăng xuất từ xa') ||
+          msg.includes('đã bị thu hồi') ||
           msg.includes('không còn tồn tại') ||
           msg.includes('đã bị xóa') ||
           msg.toLowerCase().includes('mock token')

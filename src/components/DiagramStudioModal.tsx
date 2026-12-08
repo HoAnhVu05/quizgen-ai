@@ -40,10 +40,10 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
   const chemIframeRef = useRef<HTMLIFrameElement | null>(null);
 
   useEffect(() => {
-    if (isOpen && initialCaption && !caption) {
-      setCaption(initialCaption);
+    if (isOpen) {
+      setCaption(initialCaption || '');
     }
-  }, [isOpen, initialCaption, caption]);
+  }, [isOpen, initialCaption]);
 
   // Handle Ctrl+V paste image from clipboard anywhere in modal
   useEffect(() => {

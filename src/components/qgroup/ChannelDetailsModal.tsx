@@ -21,6 +21,7 @@ import {
 import { QGroup } from '../../types';
 import { resolveChatDisplayInfo, isExcludedAdminAccount } from './chatUtils';
 import { apiClient } from '../../services/apiClient';
+import { UserAvatar } from '../common/UserAvatar';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api/v1';
 
@@ -42,6 +43,7 @@ export interface ChannelDetailsModalProps {
   onTransferOwnershipToMember?: (email: string) => void;
   onSaveSettings?: (name: string, department: string, description: string, joinPolicy: 'open' | 'approval_required' | 'invite_only') => void;
   onDisbandGroup?: () => void;
+  friendsList?: Array<{ email: string; name: string; avatarUrl?: string }>;
 }
 
 export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
@@ -62,6 +64,7 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
   onTransferOwnershipToMember,
   onSaveSettings,
   onDisbandGroup,
+  friendsList = [],
 }) => {
   const isDirect = Boolean(group.isDirect || group.type === 'direct');
   const dmInfo = resolveChatDisplayInfo(group, myEmail);
@@ -537,6 +540,42 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
                     ✓ Tìm thấy: <strong>{modalLookedUpUser.fullName}</strong> ({modalLookedUpUser.academicTitle} - {modalLookedUpUser.department})
                   </p>
                 )}
+                {(() => {
+                  const memberSet = new Set(membersList.map((m) => m.toLowerCase().trim()));
+                  const inviteableFriends = friendsList.filter(
+                    (f) => f.email && !memberSet.has(f.email.toLowerCase().trim())
+                  );
+                  if (inviteableFriends.length === 0) return null;
+                  return (
+                    <div className="pt-1.5 border-t border-slate-200/80 space-y-1.5">
+                      <span className="text-[10.5px] font-semibold text-slate-500 block">
+                        Chọn nhanh từ Bạn bè Q-Group:
+                      </span>
+                      <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
+                        {inviteableFriends.map((f, fIdx) => (
+                          <button
+                            key={f.email}
+                            data-testid={`qgroup-details-quick-invite-${fIdx}-btn`}
+                            type="button"
+                            onClick={() => onInviteEmailChange(f.email)}
+                            className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-white hover:bg-teal-50 border border-slate-200 hover:border-teal-300 text-[11px] font-semibold text-slate-700 hover:text-teal-800 transition-colors cursor-pointer"
+                            title={`Chọn mời ${f.name} (${f.email})`}
+                          >
+                            <UserAvatar
+                              email={f.email}
+                              name={f.name}
+                              avatarUrl={f.avatarUrl}
+                              size="custom"
+                              rounded="rounded-full"
+                              className="w-4 h-4 text-[8px] shrink-0"
+                            />
+                            <span className="truncate max-w-[130px]">{f.name}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Khối yêu cầu phê duyệt tham gia (Chỉ Trưởng nhóm thấy) */}
@@ -620,9 +659,13 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
                           onClick={() => onOpenProfile?.(memEmail, displayName)}
                           title="Bấm để xem thông tin cá nhân của giảng viên"
                         >
-                          <div className="w-8 h-8 rounded-lg bg-slate-200 text-slate-700 flex items-center justify-center font-bold text-xs shrink-0 group-hover:bg-slate-900 group-hover:text-white transition-colors">
-                            {memEmail.slice(0, 2).toUpperCase()}
-                          </div>
+                          <UserAvatar
+                            email={memEmail}
+                            name={displayName}
+                            size="sm"
+                            rounded="rounded-lg"
+                            className="shrink-0 group-hover:ring-2 group-hover:ring-teal-500/30 transition-all"
+                          />
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5">
                               <p className="font-semibold text-slate-900 truncate group-hover:text-teal-700 transition-colors">

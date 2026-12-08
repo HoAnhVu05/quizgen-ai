@@ -43,9 +43,12 @@ export const TextbookSnipperModal: React.FC<TextbookSnipperModalProps> = ({
   const [docSearchQuery, setDocSearchQuery] = useState('');
   const [isLoadingDocs, setIsLoadingDocs] = useState(false);
   const [pdfBlobUrl, setPdfBlobUrl] = useState<string | null>(null);
+  const [docLoadError, setDocLoadError] = useState<string | null>(null);
+  const [isLoadingBlob, setIsLoadingBlob] = useState(false);
   const [caption, setCaption] = useState(initialCaption || '');
   const [isProcessing, setIsProcessing] = useState(false);
   const localFileInputRef = useRef<HTMLInputElement | null>(null);
+  const pdfBlobUrlRef = useRef<string | null>(null);
 
   // Snipping crop state
   const [imageSrc, setImageSrc] = useState<string | null>(null);
@@ -96,41 +99,81 @@ export const TextbookSnipperModal: React.FC<TextbookSnipperModalProps> = ({
     void fetchDocs();
   }, [isOpen, textbookName]);
 
-  // Load selected document blob URL
+  // Load selected document blob URL safely with AbortController & error handling
   useEffect(() => {
     if (!isOpen || !selectedDocId) {
-      if (pdfBlobUrl) {
-        URL.revokeObjectURL(pdfBlobUrl);
-        setPdfBlobUrl(null);
+      if (pdfBlobUrlRef.current) {
+        URL.revokeObjectURL(pdfBlobUrlRef.current);
+        pdfBlobUrlRef.current = null;
       }
+      setPdfBlobUrl(null);
+      setDocLoadError(null);
+      setIsLoadingBlob(false);
       return;
     }
 
+    const activeDoc = documents.find((d) => d.id === selectedDocId);
+    const activeName = (activeDoc?.filename || activeDoc?.name || '').toLowerCase();
+    if (activeName.endsWith('.docx') || activeName.endsWith('.doc')) {
+      if (pdfBlobUrlRef.current) {
+        URL.revokeObjectURL(pdfBlobUrlRef.current);
+        pdfBlobUrlRef.current = null;
+      }
+      setPdfBlobUrl(null);
+      setIsLoadingBlob(false);
+      setDocLoadError(
+        'Tài liệu Word (.doc/.docx) không hỗ trợ trình xem PDF nội tuyến. Vui lòng chụp ảnh màn hình rồi nhấn Ctrl+V hoặc dùng nút "Tải ảnh chụp" ở thanh trên để cắt hình.'
+      );
+      return;
+    }
+
+    const controller = new AbortController();
     let isMounted = true;
     const loadDocBlob = async () => {
+      setIsLoadingBlob(true);
+      setDocLoadError(null);
       try {
         const docUrl = `${API_BASE}/documents/documents/${selectedDocId}/download?inline=true`;
-        const res = await apiClient.fetch(docUrl);
-        if (res.ok) {
-          const blob = await res.blob();
-          if (isMounted) {
-            const url = URL.createObjectURL(blob);
-            setPdfBlobUrl(url);
-          }
+        const res = await apiClient.fetch(docUrl, { signal: controller.signal });
+        if (!res.ok) {
+          throw new Error(`Máy chủ trả về mã lỗi ${res.status}.`);
         }
-      } catch (err) {
+        const blob = await res.blob();
+        if (!blob || blob.size === 0) {
+          throw new Error('Tệp giáo trình trống hoặc chưa sẵn sàng.');
+        }
+        if (isMounted) {
+          if (pdfBlobUrlRef.current) {
+            URL.revokeObjectURL(pdfBlobUrlRef.current);
+          }
+          const url = URL.createObjectURL(blob);
+          pdfBlobUrlRef.current = url;
+          setPdfBlobUrl(url);
+        }
+      } catch (err: any) {
+        if (err?.name === 'AbortError') return;
         console.warn('Lỗi tải tệp giáo trình:', err);
+        if (isMounted) {
+          setPdfBlobUrl(null);
+          setDocLoadError(
+            err?.message || 'Không thể mở tệp giáo trình. Thầy/Cô có thể dán ảnh (Ctrl+V) hoặc tải ảnh từ máy tính.'
+          );
+        }
+      } finally {
+        if (isMounted) setIsLoadingBlob(false);
       }
     };
     void loadDocBlob();
 
     return () => {
       isMounted = false;
-      if (pdfBlobUrl) {
-        URL.revokeObjectURL(pdfBlobUrl);
+      controller.abort();
+      if (pdfBlobUrlRef.current) {
+        URL.revokeObjectURL(pdfBlobUrlRef.current);
+        pdfBlobUrlRef.current = null;
       }
     };
-  }, [isOpen, selectedDocId]);
+  }, [isOpen, selectedDocId, documents]);
 
   // Handle Ctrl+V paste image directly to crop
   useEffect(() => {
@@ -440,16 +483,32 @@ export const TextbookSnipperModal: React.FC<TextbookSnipperModalProps> = ({
           ) : (
             /* Left/Center: Embedded PDF Reader to browse and find diagram */
             <div className="flex-1 w-full h-full flex flex-col bg-slate-950 relative">
-              {pdfBlobUrl ? (
+              {isLoadingBlob ? (
+                <div className="w-full h-full flex flex-col items-center justify-center p-8 text-center text-slate-400">
+                  <RefreshCw className="w-8 h-8 animate-spin text-teal-400 mb-3" />
+                  <p className="text-xs">Đang mở tài liệu giáo trình...</p>
+                </div>
+              ) : pdfBlobUrl ? (
                 <iframe
                   title="Textbook Reader"
                   src={`${pdfBlobUrl}#toolbar=1&navpanes=0`}
                   className="w-full h-full border-none bg-slate-100"
                 />
               ) : (
-                <div className="w-full h-full flex flex-col items-center justify-center p-8 text-center text-slate-400">
-                  <RefreshCw className="w-8 h-8 animate-spin text-teal-400 mb-3" />
-                  <p className="text-xs">Đang mở tài liệu giáo trình...</p>
+                <div className="w-full h-full flex flex-col items-center justify-center p-8 text-center text-slate-300 space-y-3">
+                  <FileText className="w-10 h-10 text-amber-400/90" />
+                  <p className="text-xs max-w-md leading-relaxed text-slate-300">
+                    {docLoadError || 'Chưa chọn giáo trình PDF để hiển thị.'}
+                  </p>
+                  <button
+                    data-testid="snipper-doc-upload-fallback-btn"
+                    type="button"
+                    onClick={() => localFileInputRef.current?.click()}
+                    className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>Tải ảnh từ máy (hoặc nhấn Ctrl+V)</span>
+                  </button>
                 </div>
               )}
             </div>

@@ -12,7 +12,6 @@ import {
   Terminal,
   Activity,
   Layers,
-  Pencil,
   UserCog,
   X,
   CreditCard,
@@ -21,17 +20,6 @@ import {
   Check,
   RefreshCw,
   ShoppingBag,
-  Building2,
-  Phone,
-  BookOpen,
-  GraduationCap,
-  MapPin,
-  Mail,
-  RotateCw,
-  FileText,
-  User,
-  Hash,
-  Briefcase,
   Sparkle,
   Palette,
   MessageSquare,
@@ -40,10 +28,6 @@ import {
   Zap,
   Gauge,
   LifeBuoy,
-  Camera,
-  Upload,
-  Trash2,
-  Laptop,
 } from 'lucide-react';
 import { ScreenId, UserProfile, UserRole, UserSubscriptionInfo } from '../types';
 import { apiClient, API_BASE } from '../services/apiClient';
@@ -210,97 +194,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
     };
   }, []);
   const [showProfileModal, setShowProfileModal] = useState(false);
-  const [profileModalTab, setProfileModalTab] = useState<'profile' | 'billing'>('profile');
-  const [draftName, setDraftName] = useState('');
-  const [draftTitle, setDraftTitle] = useState('');
-  const [draftStaffId, setDraftStaffId] = useState('');
-  const [draftPosition, setDraftPosition] = useState('');
-  const [draftUniv, setDraftUniv] = useState('');
-  const [draftFaculty, setDraftFaculty] = useState('');
-  const [draftDept, setDraftDept] = useState('');
-  const [draftPhone, setDraftPhone] = useState('');
-  const [draftOffice, setDraftOffice] = useState('');
-  const [draftSubjects, setDraftSubjects] = useState('');
-  const [draftResearch, setDraftResearch] = useState('');
-  const [draftBio, setDraftBio] = useState('');
-  const [draftAvatarUrl, setDraftAvatarUrl] = useState('');
   const [userOrders, setUserOrders] = useState<any[]>([]);
   const [orderFilterTab, setOrderFilterTab] = useState<'all' | 'completed' | 'expired'>('all');
   const [userSub, setUserSub] = useState<any>(null);
   const [loadingBilling, setLoadingBilling] = useState(false);
-  const [isRevokingSessions, setIsRevokingSessions] = useState(false);
   const [isWorkflowExpanded, setIsWorkflowExpanded] = useState<boolean>(true);
-  const avatarFileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const handleCloseModals = () => setShowProfileModal(false);
     window.addEventListener('quanta:close-global-modals', handleCloseModals);
     return () => window.removeEventListener('quanta:close-global-modals', handleCloseModals);
   }, []);
-
-  const handleRevokeOtherSessions = async () => {
-    if (
-      !window.confirm(
-        'Xác nhận đăng xuất khỏi tất cả các thiết bị khác?\n\nPhiên làm việc trên thiết bị hiện tại sẽ tiếp tục được duy trì, toàn bộ phiên đăng nhập trên các máy tính hoặc thiết bị khác sẽ bị thu hồi ngay lập tức.'
-      )
-    ) {
-      return;
-    }
-    setIsRevokingSessions(true);
-    try {
-      const res = await apiClient.revokeOtherSessions();
-      alert(res.message || 'Đã đăng xuất thành công khỏi tất cả các thiết bị khác.');
-    } catch (err: any) {
-      alert(err.message || 'Không thể đăng xuất các thiết bị khác.');
-    } finally {
-      setIsRevokingSessions(false);
-    }
-  };
-
-  const handleAvatarFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      alert('Vui lòng chọn tệp hình ảnh hợp lệ (PNG, JPG, WEBP).');
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      alert('Kích thước ảnh tối đa là 5MB.');
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const rawDataUrl = event.target?.result as string;
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        const maxDim = 400;
-        let w = img.width;
-        let h = img.height;
-        if (w > maxDim || h > maxDim) {
-          if (w > h) {
-            h = Math.round((h * maxDim) / w);
-            w = maxDim;
-          } else {
-            w = Math.round((w * maxDim) / h);
-            h = maxDim;
-          }
-        }
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          ctx.drawImage(img, 0, 0, w, h);
-          const optimized = canvas.toDataURL('image/jpeg', 0.88);
-          setDraftAvatarUrl(optimized);
-        }
-      };
-      img.src = rawDataUrl;
-    };
-    reader.readAsDataURL(file);
-    e.target.value = '';
-  };
 
   const isWorkflowActive = ['upload', 'generate', 'review', 'bank'].includes(currentScreen);
 
@@ -341,31 +245,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
   };
 
   useEffect(() => {
-    if (showProfileModal && profileModalTab === 'billing' && currentUser?.id) {
+    if (showProfileModal && currentUser?.id) {
       void loadBillingData(currentUser.id, currentUser.email);
     }
-  }, [showProfileModal, profileModalTab, currentUser?.id, currentUser?.email]);
+  }, [showProfileModal, currentUser?.id, currentUser?.email]);
 
-  const openProfileEditor = async (tab: 'profile' | 'billing' = 'profile') => {
+  const openProfileEditor = async () => {
     if (!currentUser) return;
     onCloseMobile?.();
-    setDraftName(currentUser.fullName || '');
-    setDraftTitle(currentUser.academicTitle || '');
-    setDraftStaffId(currentUser.staffId || '');
-    setDraftPosition(currentUser.academicPosition || '');
-    setDraftUniv(currentUser.university || '');
-    setDraftFaculty(currentUser.faculty || '');
-    setDraftDept(currentUser.department || '');
-    setDraftPhone(currentUser.phoneNumber || '');
-    setDraftOffice(currentUser.officeRoom || '');
-    setDraftSubjects(currentUser.primarySubjects || '');
-    setDraftResearch(currentUser.researchInterests || '');
-    setDraftBio(currentUser.bio || '');
-    setDraftAvatarUrl(currentUser.avatarUrl || '');
     if (subscriptionInfo && !userSub) {
       setUserSub(subscriptionInfo);
     }
-    setProfileModalTab(tab);
     setShowProfileModal(true);
     await loadBillingData(currentUser.id, currentUser.email);
   };
@@ -811,7 +701,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               if (onOpenProfileModal) {
                 onOpenProfileModal();
               } else {
-                void openProfileEditor('profile');
+                void openProfileEditor();
               }
             }}
             className="flex items-center space-x-2.5 min-w-0 cursor-pointer group/prof flex-1"
@@ -843,7 +733,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   data-testid="sidebar-billing-btn"
                   onClick={() => {
                     onCloseMobile?.();
-                    void openProfileEditor('billing');
+                    void openProfileEditor();
                   }}
                   title="Xem gói cước & lịch sử mua"
                   className="text-slate-400 hover:text-amber-600 transition-colors p-1.5 rounded-lg hover:bg-amber-50 cursor-pointer"
@@ -855,11 +745,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   data-testid="sidebar-profile-btn"
                   onClick={() => {
                     onCloseMobile?.();
-                    if (onOpenProfileModal) {
-                      onOpenProfileModal();
-                    } else {
-                      void openProfileEditor('profile');
-                    }
+                    onOpenProfileModal?.();
                   }}
                   title="Nhấp để chỉnh sửa hồ sơ tài khoản"
                   className="text-slate-400 hover:text-[#008689] transition-colors p-1.5 rounded-lg hover:bg-[#e0f7fa] cursor-pointer"
@@ -899,7 +785,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-slate-100 bg-slate-50/70 shrink-0">
             <div className="flex items-center gap-3 min-w-0">
               <UserAvatar
-                avatarUrl={draftAvatarUrl || currentUser?.avatarUrl}
+                avatarUrl={currentUser?.avatarUrl}
                 name={displayName}
                 email={currentUser?.email}
                 size="md"
@@ -907,455 +793,44 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 className="shrink-0"
               />
               <div className="min-w-0">
-                <h3 className="text-sm sm:text-base font-bold text-slate-900 truncate">
-                  Tài Khoản Giảng Viên &amp; Gói Cước
+                <h3 className="text-sm sm:text-base font-bold text-slate-900 truncate flex items-center gap-1.5">
+                  <Crown className="w-4 h-4 text-amber-500 shrink-0" />
+                  <span>Gói Cước &amp; Lịch Sử Thanh Toán</span>
                 </h3>
                 <p className="text-[11px] text-slate-500 font-mono truncate">{currentUser?.email}</p>
               </div>
             </div>
-            <button
-              type="button"
-              data-testid="sidebar-account-close-btn"
-              onClick={() => setShowProfileModal(false)}
-              className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 flex items-center justify-center transition-colors shrink-0 cursor-pointer ml-2 shadow-2xs"
-              title="Đóng cửa sổ"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-
-            {/* Modal Internal Tabs */}
-            <div className="flex items-center gap-1 px-5 pt-2 border-b border-slate-200 bg-slate-50/40">
+            <div className="flex items-center gap-2 shrink-0">
+              {onOpenProfileModal && (
+                <button
+                  type="button"
+                  data-testid="billing-open-profile-btn"
+                  onClick={() => {
+                    setShowProfileModal(false);
+                    onOpenProfileModal();
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-white hover:bg-teal-50 text-[#008689] border border-teal-200 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <UserCog className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Hồ sơ giảng viên</span>
+                </button>
+              )}
               <button
                 type="button"
-                data-testid="sidebar-modal-profile-tab"
-                onClick={() => setProfileModalTab('profile')}
-                className={`flex items-center gap-1.5 px-3 py-2 text-xs font-bold border-b-2 transition-all ${
-                  profileModalTab === 'profile'
-                    ? 'border-[#008689] text-[#008689] bg-white rounded-t-lg'
-                    : 'border-transparent text-slate-500 hover:text-slate-800'
-                }`}
+                data-testid="sidebar-account-close-btn"
+                onClick={() => setShowProfileModal(false)}
+                className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 flex items-center justify-center transition-colors shrink-0 cursor-pointer shadow-2xs"
+                title="Đóng cửa sổ"
               >
-                <Pencil className="w-3.5 h-3.5" />
-                <span>Hồ Sơ Học Thuật</span>
-              </button>
-
-              <button
-                type="button"
-                data-testid="sidebar-modal-billing-tab"
-                onClick={() => setProfileModalTab('billing')}
-                className={`flex items-center gap-1.5 px-3 py-2 text-xs font-bold border-b-2 transition-all ${
-                  profileModalTab === 'billing'
-                    ? 'border-amber-500 text-amber-700 bg-white rounded-t-lg'
-                    : 'border-transparent text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                <Crown className="w-3.5 h-3.5 text-amber-500" />
-                <span>Lịch Sử Mua Gói &amp; Thanh Toán</span>
-                {userOrders.length > 0 && (
-                  <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 font-bold">
-                    {userOrders.length}
-                  </span>
-                )}
+                <X className="w-5 h-5" />
               </button>
             </div>
+          </div>
 
             {/* Modal Body */}
             <div className="p-5 overflow-y-auto flex-1 space-y-4">
-              {/* TAB 1: ACADEMIC PROFILE */}
-              {profileModalTab === 'profile' && onUpdateProfile && (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (!draftName.trim()) return;
-                    onUpdateProfile({
-                      avatarUrl: draftAvatarUrl,
-                      fullName: draftName.trim(),
-                      academicTitle: draftTitle,
-                      staffId: draftStaffId.trim(),
-                      academicPosition: draftPosition.trim(),
-                      university: draftUniv.trim(),
-                      faculty: draftFaculty.trim(),
-                      department: draftDept.trim(),
-                      phoneNumber: draftPhone.trim(),
-                      officeRoom: draftOffice.trim(),
-                      primarySubjects: draftSubjects.trim(),
-                      researchInterests: draftResearch.trim(),
-                      bio: draftBio.trim(),
-                    });
-                    setShowProfileModal(false);
-                  }}
-                  className="space-y-4"
-                >
-                  {/* Nhóm 0: Ảnh đại diện & Nhận diện Học thuật Toàn Hệ Thống */}
-                  <div className="p-4 rounded-2xl bg-gradient-to-r from-teal-500/10 via-sky-500/5 to-white border border-teal-200/80 flex flex-col sm:flex-row items-center gap-4">
-                    <div className="relative group shrink-0">
-                      <UserAvatar
-                        avatarUrl={draftAvatarUrl || currentUser?.avatarUrl}
-                        name={draftName || currentUser?.fullName || ''}
-                        email={currentUser?.email}
-                        size="xl"
-                        className="w-18 h-18 text-xl ring-4 ring-white shadow-md rounded-2xl"
-                      />
-                      <button
-                        type="button"
-                        data-testid="sidebar-profile-avatar-cam-btn"
-                        onClick={() => avatarFileInputRef.current?.click()}
-                        className="absolute -bottom-1 -right-1 p-1.5 rounded-xl bg-[#008689] text-white shadow-md hover:bg-[#006d70] transition-transform hover:scale-110 cursor-pointer"
-                        title="Tải ảnh chân dung mới"
-                      >
-                        <Camera className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-
-                    <div className="space-y-1.5 text-center sm:text-left flex-1 min-w-0">
-                      <div className="flex items-center justify-center sm:justify-start gap-2">
-                        <span className="text-xs font-bold text-slate-800">Ảnh đại diện Giảng viên</span>
-                        {draftAvatarUrl ? (
-                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                            Đã tải ảnh lên
-                          </span>
-                        ) : (
-                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
-                            Ảnh mặc định theo tên
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-[11px] text-slate-500">
-                        Ảnh đại diện này sẽ tự động đồng bộ 100% trên Diễn đàn học thuật, Nhóm Q-Group, Tin nhắn và Toàn bộ hệ thống.
-                      </p>
-                      <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-1">
-                        <input
-                          data-testid="sidebar-profile-avatar-file-input"
-                          ref={avatarFileInputRef}
-                          type="file"
-                          accept="image/*"
-                          onChange={handleAvatarFileSelect}
-                          className="hidden"
-                        />
-                        <button
-                          type="button"
-                          data-testid="sidebar-profile-avatar-upload-btn"
-                          onClick={() => avatarFileInputRef.current?.click()}
-                          className="px-3 py-1.5 rounded-xl bg-white border border-[#008689] text-[#008689] hover:bg-teal-50 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
-                        >
-                          <Upload className="w-3.5 h-3.5" />
-                          <span>Tải ảnh từ máy</span>
-                        </button>
-                        {draftAvatarUrl && (
-                          <button
-                            type="button"
-                            data-testid="sidebar-profile-avatar-reset-btn"
-                            onClick={() => setDraftAvatarUrl('')}
-                            className="px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 hover:bg-rose-100 text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                            <span>Xóa / Dùng mặc định</span>
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Nhóm 1: Học hàm / Học vị & Định danh */}
-                  <div className="p-3.5 rounded-xl bg-slate-50/80 border border-slate-200/80 space-y-3">
-                    <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
-                      <GraduationCap className="w-4 h-4 text-[#008689]" />
-                      <span>1. Học hàm / Học vị &amp; Định danh</span>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="block text-[11px] font-semibold text-slate-600">Học hàm / Học vị</label>
-                      <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5">
-                        {[
-                          { value: '', label: 'Không' },
-                          { value: 'CN.', label: 'CN.' },
-                          { value: 'KS.', label: 'KS.' },
-                          { value: 'ThS.', label: 'ThS.' },
-                          { value: 'TS.', label: 'TS.' },
-                          { value: 'PGS. TS.', label: 'PGS. TS.' },
-                          { value: 'GS. TS.', label: 'GS. TS.' },
-                        ].map((item, idx) => (
-                          <button
-                            key={item.label}
-                            type="button"
-                            data-testid={`sidebar-profile-title-btn-${idx}`}
-                            onClick={() => setDraftTitle(item.value)}
-                            className={`py-1.5 px-2 rounded-lg text-xs font-bold border transition-colors ${
-                              draftTitle === item.value
-                                ? 'bg-[#008689] text-white border-[#008689] shadow-2xs'
-                                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-                            }`}
-                          >
-                            {item.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between">
-                          <label className="text-[11px] font-semibold text-slate-600">Họ và tên (*)</label>
-                          <button
-                            type="button"
-                            data-testid="sidebar-profile-reverse-name-btn"
-                            onClick={() => {
-                              const parts = draftName.trim().split(/\s+/);
-                              if (parts.length > 1) setDraftName(parts.reverse().join(' '));
-                            }}
-                            className="text-[10px] font-semibold text-[#008689] hover:underline flex items-center gap-0.5"
-                          >
-                            <RotateCw className="w-2.5 h-2.5" />
-                            <span>Đảo ngược tên</span>
-                          </button>
-                        </div>
-                        <input
-                          data-testid="sidebar-profile-name-input"
-                          type="text"
-                          value={draftName}
-                          onChange={(e) => setDraftName(e.target.value)}
-                          placeholder="VD: Nguyễn Văn An"
-                          className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 focus:border-[#008689] focus:ring-1 focus:ring-[#008689] text-xs font-semibold text-slate-900 outline-none"
-                          required
-                        />
-                      </div>
-
-                      <div className="space-y-1">
-                        <label className="block text-[11px] font-semibold text-slate-600">Mã số Giảng viên / Cán bộ</label>
-                        <div className="relative">
-                          <Hash className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
-                          <input
-                            data-testid="sidebar-profile-staffid-input"
-                            type="text"
-                            value={draftStaffId}
-                            onChange={(e) => setDraftStaffId(e.target.value)}
-                            placeholder="VD: GV2024-001"
-                            className="w-full pl-8 pr-3 py-2 rounded-xl bg-white border border-slate-200 focus:border-[#008689] focus:ring-1 focus:ring-[#008689] text-xs font-mono text-slate-900 outline-none"
-                          />
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className="block text-[11px] font-semibold text-slate-600">Chức vụ / Vị trí công tác</label>
-                      <div className="relative">
-                        <Briefcase className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
-                        <input
-                          data-testid="sidebar-profile-position-input"
-                          type="text"
-                          value={draftPosition}
-                          onChange={(e) => setDraftPosition(e.target.value)}
-                          placeholder="VD: Giảng viên chính, Trưởng Bộ môn, Nghiên cứu viên..."
-                          className="w-full pl-8 pr-3 py-2 rounded-xl bg-white border border-slate-200 focus:border-[#008689] focus:ring-1 focus:ring-[#008689] text-xs text-slate-900 outline-none"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Nhóm 2: Đơn vị Công tác & Nơi làm việc */}
-                  <div className="p-3.5 rounded-xl bg-slate-50/80 border border-slate-200/80 space-y-3">
-                    <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
-                      <Building2 className="w-4 h-4 text-[#008689]" />
-                      <span>2. Cơ sở đào tạo &amp; Đơn vị trực thuộc</span>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="space-y-1">
-                        <label className="block text-[11px] font-semibold text-slate-600">Trường Đại học / Học viện</label>
-                        <input
-                          data-testid="sidebar-profile-univ-input"
-                          type="text"
-                          value={draftUniv}
-                          onChange={(e) => setDraftUniv(e.target.value)}
-                          placeholder="VD: Trường ĐH Giao thông Vận tải TP.HCM"
-                          className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 focus:border-[#008689] focus:ring-1 focus:ring-[#008689] text-xs text-slate-900 outline-none"
-                        />
-                      </div>
-
-                      <div className="space-y-1">
-                        <label className="block text-[11px] font-semibold text-slate-600">Khoa / Viện</label>
-                        <input
-                          data-testid="sidebar-profile-faculty-input"
-                          type="text"
-                          value={draftFaculty}
-                          onChange={(e) => setDraftFaculty(e.target.value)}
-                          placeholder="VD: Khoa Công nghệ Thông tin"
-                          className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 focus:border-[#008689] focus:ring-1 focus:ring-[#008689] text-xs text-slate-900 outline-none"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="space-y-1">
-                        <label className="block text-[11px] font-semibold text-slate-600">Bộ môn / Chuyên ngành</label>
-                        <input
-                          data-testid="sidebar-profile-dept-input"
-                          type="text"
-                          value={draftDept}
-                          onChange={(e) => setDraftDept(e.target.value)}
-                          placeholder="VD: Bộ môn Kỹ thuật Phần mềm & AI"
-                          className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 focus:border-[#008689] focus:ring-1 focus:ring-[#008689] text-xs text-slate-900 outline-none"
-                        />
-                      </div>
-
-                      <div className="space-y-1">
-                        <label className="block text-[11px] font-semibold text-slate-600">Phòng làm việc / Lab</label>
-                        <div className="relative">
-                          <MapPin className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
-                          <input
-                            data-testid="sidebar-profile-office-input"
-                            type="text"
-                            value={draftOffice}
-                            onChange={(e) => setDraftOffice(e.target.value)}
-                            placeholder="VD: P. A2-304, Lab AI & Data"
-                            className="w-full pl-8 pr-3 py-2 rounded-xl bg-white border border-slate-200 focus:border-[#008689] focus:ring-1 focus:ring-[#008689] text-xs text-slate-900 outline-none"
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Nhóm 3: Chuyên môn Giảng dạy & Nghiên cứu */}
-                  <div className="p-3.5 rounded-xl bg-slate-50/80 border border-slate-200/80 space-y-3">
-                    <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
-                      <BookOpen className="w-4 h-4 text-[#008689]" />
-                      <span>3. Chuyên môn &amp; Hướng nghiên cứu</span>
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className="block text-[11px] font-semibold text-slate-600">Môn học / Học phần phụ trách chính</label>
-                      <input
-                        data-testid="sidebar-profile-subjects-input"
-                        type="text"
-                        value={draftSubjects}
-                        onChange={(e) => setDraftSubjects(e.target.value)}
-                        placeholder="VD: Trí tuệ Nhân tạo, Học máy, Cấu trúc Dữ liệu & Giải thuật..."
-                        className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 focus:border-[#008689] focus:ring-1 focus:ring-[#008689] text-xs text-slate-900 outline-none"
-                      />
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className="block text-[11px] font-semibold text-slate-600">Hướng nghiên cứu chuyên sâu</label>
-                      <input
-                        data-testid="sidebar-profile-research-input"
-                        type="text"
-                        value={draftResearch}
-                        onChange={(e) => setDraftResearch(e.target.value)}
-                        placeholder="VD: Xử lý ngôn ngữ tự nhiên (NLP), Large Language Models trong giáo dục..."
-                        className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 focus:border-[#008689] focus:ring-1 focus:ring-[#008689] text-xs text-slate-900 outline-none"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Nhóm 4: Thông tin Liên hệ & Giới thiệu */}
-                  <div className="p-3.5 rounded-xl bg-slate-50/80 border border-slate-200/80 space-y-3">
-                    <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
-                      <Phone className="w-4 h-4 text-[#008689]" />
-                      <span>4. Liên hệ &amp; Giới thiệu học thuật</span>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="space-y-1">
-                        <label className="block text-[11px] font-semibold text-slate-600">Số điện thoại liên hệ</label>
-                        <div className="relative">
-                          <Phone className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
-                          <input
-                            data-testid="sidebar-profile-phone-input"
-                            type="tel"
-                            value={draftPhone}
-                            onChange={(e) => setDraftPhone(e.target.value)}
-                            placeholder="VD: 0912 345 678"
-                            className="w-full pl-8 pr-3 py-2 rounded-xl bg-white border border-slate-200 focus:border-[#008689] focus:ring-1 focus:ring-[#008689] text-xs font-mono text-slate-900 outline-none"
-                          />
-                        </div>
-                      </div>
-
-                      <div className="space-y-1">
-                        <label className="block text-[11px] font-semibold text-slate-600">Email học thuật</label>
-                        <div className="relative">
-                          <Mail className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
-                          <input
-                            data-testid="sidebar-profile-email-input"
-                            type="email"
-                            value={currentUser?.email || ''}
-                            disabled
-                            className="w-full pl-8 pr-3 py-2 rounded-xl bg-slate-100 border border-slate-200 text-xs font-mono text-slate-500 cursor-not-allowed outline-none"
-                          />
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className="block text-[11px] font-semibold text-slate-600">Tiểu sử / Giới thiệu học thuật ngắn</label>
-                      <textarea
-                        data-testid="sidebar-profile-bio-input"
-                        rows={2}
-                        value={draftBio}
-                        onChange={(e) => setDraftBio(e.target.value)}
-                        placeholder="VD: Giảng viên có hơn 8 năm nghiên cứu và giảng dạy chuyên ngành Kỹ thuật Phần mềm và Trí tuệ Nhân tạo..."
-                        className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 focus:border-[#008689] focus:ring-1 focus:ring-[#008689] text-xs text-slate-900 outline-none resize-none"
-                      />
-                    </div>
-
-                    {/* Security & Remote Session Management */}
-                    <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <Laptop className="w-4 h-4 text-indigo-600" />
-                          <span className="text-xs font-bold text-slate-800">Bảo mật &amp; Quản lý phiên đăng nhập</span>
-                        </div>
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 flex items-center gap-1">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                          Phiên này an toàn
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-slate-500 leading-relaxed">
-                        Nếu Thầy/Cô quên đăng xuất tại máy tính phòng thi, thư viện hoặc thiết bị công cộng, hãy bấm nút bên dưới để thu hồi quyền truy cập từ xa.
-                      </p>
-                      <div className="pt-1 flex items-center justify-between border-t border-slate-200/60">
-                        <span className="text-[10px] text-slate-400">
-                          Phiên hiện tại vẫn duy trì
-                        </span>
-                        <button
-                          type="button"
-                          data-testid="sidebar-profile-revoke-sessions-btn"
-                          onClick={handleRevokeOtherSessions}
-                          disabled={isRevokingSessions}
-                          className="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-white hover:bg-rose-50 text-rose-700 hover:text-rose-800 border border-rose-200 hover:border-rose-300 shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                        >
-                          <LogOut className="w-3.5 h-3.5 text-rose-600" />
-                          <span>{isRevokingSessions ? 'Đang xử lý...' : 'Đăng xuất khỏi tất cả các thiết bị khác'}</span>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Actions Bar */}
-                  <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 sticky bottom-0 bg-white/95 backdrop-blur-xs">
-                    <button
-                      type="button"
-                      data-testid="sidebar-profile-cancel-btn"
-                      onClick={() => setShowProfileModal(false)}
-                      className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors"
-                    >
-                      Hủy
-                    </button>
-                    <button
-                      type="submit"
-                      data-testid="sidebar-profile-save-btn"
-                      className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-[#008689] hover:bg-[#006d70] transition-colors shadow-xs flex items-center gap-1.5"
-                    >
-                      <Check className="w-3.5 h-3.5" />
-                      <span>Lưu thông tin hồ sơ</span>
-                    </button>
-                  </div>
-                </form>
-              )}
-
-              {/* TAB 2: BILLING & PURCHASE HISTORY */}
-              {profileModalTab === 'billing' && (
-                <div className="space-y-4">
+              {/* BILLING & PURCHASE HISTORY */}
+              <div className="space-y-4">
                   {/* Current Active Plan Card */}
                   <div className="p-4 rounded-2xl bg-gradient-to-br from-amber-500/10 via-amber-500/5 to-white border border-amber-200 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                     <div className="flex items-center gap-3">
@@ -1468,48 +943,46 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       </span>
                     </div>
 
-                    {/* Bộ lọc trạng thái đơn hàng */}
-                    {userOrders.length > 0 && (
-                      <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl w-fit text-xs">
-                        <button
-                          type="button"
-                          data-testid="billing-filter-all-btn"
-                          onClick={() => setOrderFilterTab('all')}
-                          className={`px-3 py-1 rounded-lg font-bold transition-all ${
-                            orderFilterTab === 'all'
-                              ? 'bg-white text-slate-900 shadow-2xs'
-                              : 'text-slate-600 hover:text-slate-900'
-                          }`}
-                        >
-                          Tất cả ({userOrders.length})
-                        </button>
-                        <button
-                          type="button"
-                          data-testid="billing-filter-completed-btn"
-                          onClick={() => setOrderFilterTab('completed')}
-                          className={`px-3 py-1 rounded-lg font-bold transition-all flex items-center gap-1 ${
-                            orderFilterTab === 'completed'
-                              ? 'bg-emerald-600 text-white shadow-2xs'
-                              : 'text-emerald-700 hover:bg-emerald-50'
-                          }`}
-                        >
-                          <Check className="w-3 h-3" />
-                          <span>Thành công ({userOrders.filter((o) => o.status === 'COMPLETED').length})</span>
-                        </button>
-                        <button
-                          type="button"
-                          data-testid="billing-filter-expired-btn"
-                          onClick={() => setOrderFilterTab('expired')}
-                          className={`px-3 py-1 rounded-lg font-bold transition-all ${
-                            orderFilterTab === 'expired'
-                              ? 'bg-amber-600 text-white shadow-2xs'
-                              : 'text-amber-800 hover:bg-amber-50'
-                          }`}
-                        >
-                          Hết hạn / Đang chờ ({userOrders.filter((o) => o.status !== 'COMPLETED').length})
-                        </button>
-                      </div>
-                    )}
+                    {/* Bộ lọc trạng thái đơn hàng - luôn hiển thị để dễ thao tác */}
+                    <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl w-fit text-xs">
+                      <button
+                        type="button"
+                        data-testid="billing-filter-all-btn"
+                        onClick={() => setOrderFilterTab('all')}
+                        className={`px-3 py-1 rounded-lg font-bold transition-all ${
+                          orderFilterTab === 'all'
+                            ? 'bg-white text-slate-900 shadow-2xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        Tất cả ({userOrders.length})
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="billing-filter-completed-btn"
+                        onClick={() => setOrderFilterTab('completed')}
+                        className={`px-3 py-1 rounded-lg font-bold transition-all flex items-center gap-1 ${
+                          orderFilterTab === 'completed'
+                            ? 'bg-emerald-600 text-white shadow-2xs'
+                            : 'text-emerald-700 hover:bg-emerald-50'
+                        }`}
+                      >
+                        <Check className="w-3 h-3" />
+                        <span>Thành công ({userOrders.filter((o) => o.status === 'COMPLETED').length})</span>
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="billing-filter-expired-btn"
+                        onClick={() => setOrderFilterTab('expired')}
+                        className={`px-3 py-1 rounded-lg font-bold transition-all ${
+                          orderFilterTab === 'expired'
+                            ? 'bg-amber-600 text-white shadow-2xs'
+                            : 'text-amber-800 hover:bg-amber-50'
+                        }`}
+                      >
+                        Hết hạn / Đang chờ ({userOrders.filter((o) => o.status !== 'COMPLETED').length})
+                      </button>
+                    </div>
 
                     {loadingBilling ? (
                       <div className="py-8 text-center text-slate-400 text-xs flex items-center justify-center gap-2">
@@ -1594,7 +1067,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     )}
                   </div>
                 </div>
-              )}
             </div>
 
             {/* Modal Footer */}

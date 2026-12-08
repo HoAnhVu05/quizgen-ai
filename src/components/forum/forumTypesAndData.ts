@@ -148,6 +148,7 @@ export const DEFAULT_POSTS: ForumPost[] = [
   {
     id: 'post-1',
     title: 'Ma trận phân bổ 40 câu trắc nghiệm Bloom học phần Hệ Điều Hành (Kỳ 1 - 2026)',
+    authorEmail: 'hoanhvu.uth@gmail.com',
     authorName: 'TS. Hồ Anh Vũ',
     authorTitle: 'TS.',
     authorRole: 'Trưởng bộ môn Khoa học Máy tính',
@@ -167,6 +168,7 @@ export const DEFAULT_POSTS: ForumPost[] = [
     comments: [
       {
         id: 'c-1',
+        authorEmail: 'nguyentann0804@gmail.com',
         authorName: 'ThS. Nguyễn Văn Tân',
         authorTitle: 'ThS.',
         content: 'Tài liệu cực kỳ chi tiết Thầy Vũ ơi! Em vừa thử sinh đề trắc nghiệm chương Quản lý Bộ nhớ, tỷ lệ bám sát giáo trình đạt gần 100%.',
@@ -174,6 +176,7 @@ export const DEFAULT_POSTS: ForumPost[] = [
       },
       {
         id: 'c-2',
+        authorEmail: 'congduc@uth.edu.vn',
         authorName: 'Ngô Phạm Công Đức',
         authorTitle: 'KS.',
         content: 'Thầy cho em hỏi phần xuất bản phiếu OMR 4 mã đề có cần căn chỉnh thêm lề in A4 không ạ? Bộ ReportLab em đã đồng bộ sẵn rồi.',
@@ -184,6 +187,7 @@ export const DEFAULT_POSTS: ForumPost[] = [
   {
     id: 'post-2',
     title: 'Cách phân bổ tỷ lệ câu hỏi trắc nghiệm phủ hết 12 chương môn Lý luận Chính trị',
+    authorEmail: 'hanbich@uth.edu.vn',
     authorName: 'ThS. Hân Bích',
     authorTitle: 'ThS.',
     authorRole: 'Giảng viên',
@@ -204,6 +208,7 @@ export const DEFAULT_POSTS: ForumPost[] = [
   {
     id: 'post-3',
     title: 'Cập nhật hướng dẫn thiết lập tỷ lệ Bloom chuẩn khảo thí năm học 2026 - 2027',
+    authorEmail: 'hieuhieu@uth.edu.vn',
     authorName: 'Huỳnh Hồ Hiếu Hiệu',
     authorTitle: 'KTS.',
     authorRole: 'Chuyên viên Khảo thí',

@@ -23,6 +23,7 @@ import {
   getPartAwareQuestionNumber,
   normalizeSectionHeaderForExam,
   partitionExamQuestions,
+  resolveEssayLineConfig,
   resolveQuestionAnswerMode,
 } from '../../utils/examPartitionUtils';
 import { ExamVariantQuestion } from './types';
@@ -47,6 +48,13 @@ interface PaperPreviewViewProps {
   onImageClick: (url: string, caption?: string) => void;
   onViewAnswerKey: () => void;
   onQuickEditQuestion?: (questionId: string, updatedData: any) => void;
+  onRenameSectionTitle?: (oldSectionTitle: string, newSectionTitle: string) => void;
+  printConfig?: {
+    codes: string[];
+    includeAnswerKey: boolean;
+    includeExplanation: boolean;
+    variants: Record<string, ExamVariantQuestion[]>;
+  } | null;
   examStandard?: ExamStandardMode;
   partNumberingMode?: PartNumberingMode;
   onPartNumberingModeChange?: (mode: PartNumberingMode) => void;
@@ -72,6 +80,8 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
   onImageClick,
   onViewAnswerKey,
   onQuickEditQuestion,
+  onRenameSectionTitle,
+  printConfig = null,
   examStandard = 'UNIVERSITY_ABCD',
   partNumberingMode = 'restart',
   onPartNumberingModeChange,
@@ -104,6 +114,11 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
   const [editHasImage, setEditHasImage] = useState(false);
   const [editImageUrl, setEditImageUrl] = useState('');
   const [editImageCaption, setEditImageCaption] = useState('');
+  const [editAnswerLines, setEditAnswerLines] = useState<number>(3);
+  const [editAnswerLineSpacing, setEditAnswerLineSpacing] = useState<'compact' | 'normal' | 'wide'>('normal');
+  const [editAnswerLineWidthPct, setEditAnswerLineWidthPct] = useState<number>(100);
+  const [editingSectionKey, setEditingSectionKey] = useState<string | null>(null);
+  const [draftSectionTitle, setDraftSectionTitle] = useState<string>('');
   const [activeFocusField, setActiveFocusField] = useState<string>('stem');
 
   const handleInsertFormula = (latexSnippet: string) => {
@@ -185,6 +200,10 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
     setEditImageUrl(initialImg);
     setEditHasImage(Boolean(q.hasImage || initialImg));
     setEditImageCaption(q.imageCaption || (q as any).image_caption || '');
+    const lineCfg = resolveEssayLineConfig(q);
+    setEditAnswerLines(lineCfg.lines);
+    setEditAnswerLineSpacing(lineCfg.spacing);
+    setEditAnswerLineWidthPct(lineCfg.widthPct);
   };
 
   const handleSaveEdit = (q: ExamVariantQuestion) => {
@@ -240,6 +259,16 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
     if (q.questionType === 'ESSAY') {
       payload.sampleAnswer = editSampleAnswer;
       payload.essayRubric = editEssayRubric.filter((r) => r.step.trim().length > 0);
+    }
+
+    if (
+      q.questionType === 'ESSAY' ||
+      isShort ||
+      (q.questionType === 'MULTIPLE_RESPONSE' && resolveQuestionAnswerMode(q, examStandard) === 'WRITTEN')
+    ) {
+      payload.answerLines = Math.max(0, Math.min(20, editAnswerLines));
+      payload.answerLineSpacing = editAnswerLineSpacing;
+      payload.answerLineWidthPct = Math.max(30, Math.min(100, editAnswerLineWidthPct));
     }
 
     if (resolveQuestionAnswerMode(q, examStandard) === 'MCQ_OMR' && editOptions && editOptions.length > 0) {
@@ -538,14 +567,78 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                         </div>
                       )}
 
-                      {/* Section Header Banner (Sub-section Title — không lặp lại tiền tố PHẦN I khi đã có banner) */}
-                      {isFirstOfSection && normalizedSecTitle && (
-                        <div className="pt-3 pb-1.5 border-b-2 border-slate-800 flex items-center justify-between gap-2">
-                          <h4 className="text-xs sm:text-sm font-extrabold text-slate-900 uppercase tracking-wide">
-                            {normalizedSecTitle}
-                          </h4>
-                        </div>
-                      )}
+                      {/* Section Header Banner (Sub-section Title — hỗ trợ chỉnh sửa trực tiếp EN/VI) */}
+                      {isFirstOfSection && normalizedSecTitle && (() => {
+                        const sectionRawKey = q.sectionTitle || normalizedSecTitle;
+                        const isSectionEditing = editingSectionKey === sectionRawKey;
+                        return (
+                          <div className="pt-3 pb-1.5 border-b-2 border-slate-800 flex items-center justify-between gap-2 group/sec">
+                            {isSectionEditing ? (
+                              <div className="flex items-center gap-2 flex-1 no-print">
+                                <input
+                                  data-testid="qbank-preview-edit-section-title-input"
+                                  type="text"
+                                  value={draftSectionTitle}
+                                  onChange={(e) => setDraftSectionTitle(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' && draftSectionTitle.trim()) {
+                                      onRenameSectionTitle?.(sectionRawKey, draftSectionTitle.trim());
+                                      setEditingSectionKey(null);
+                                    } else if (e.key === 'Escape') {
+                                      setEditingSectionKey(null);
+                                    }
+                                  }}
+                                  placeholder="Nhập tiêu đề phần mới (Tiếng Việt / Tiếng Anh)..."
+                                  className="flex-1 px-2.5 py-1 text-xs sm:text-sm font-bold border border-teal-400 rounded-lg bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-[#008689]"
+                                  autoFocus
+                                />
+                                <button
+                                  data-testid="qbank-preview-save-section-title-btn"
+                                  type="button"
+                                  onClick={() => {
+                                    if (draftSectionTitle.trim()) {
+                                      onRenameSectionTitle?.(sectionRawKey, draftSectionTitle.trim());
+                                    }
+                                    setEditingSectionKey(null);
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg bg-[#008689] hover:bg-[#007073] text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
+                                >
+                                  <Check className="w-3.5 h-3.5" /> Lưu
+                                </button>
+                                <button
+                                  data-testid="qbank-preview-cancel-section-title-btn"
+                                  type="button"
+                                  onClick={() => setEditingSectionKey(null)}
+                                  className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold cursor-pointer"
+                                >
+                                  Hủy
+                                </button>
+                              </div>
+                            ) : (
+                              <>
+                                <h4 className="text-xs sm:text-sm font-extrabold text-slate-900 uppercase tracking-wide">
+                                  {normalizedSecTitle}
+                                </h4>
+                                {onRenameSectionTitle && (
+                                  <button
+                                    data-testid={`qbank-preview-edit-section-${q.id}-btn`}
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingSectionKey(sectionRawKey);
+                                      setDraftSectionTitle(normalizedSecTitle);
+                                    }}
+                                    className="opacity-65 group-hover/sec:opacity-100 inline-flex items-center gap-1 px-2 py-0.5 rounded hover:bg-teal-50 text-slate-500 hover:text-teal-700 text-[11px] font-medium transition-all no-print cursor-pointer shrink-0"
+                                    title="Đổi tên tiêu đề phần này (hỗ trợ Việt hóa / tùy chỉnh tự do)"
+                                  >
+                                    <Edit3 className="w-3 h-3" />
+                                    <span className="hidden sm:inline">Đổi tên phần</span>
+                                  </button>
+                                )}
+                              </>
+                            )}
+                          </div>
+                        );
+                      })()}
 
                       {/* Passage Header & Content (Render 1 lần cho cụm câu hỏi chùm — bọc MathRenderer!) */}
                       {isFirstOfPassage && q.passageData && (
@@ -733,6 +826,48 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                   placeholder="Nhập giá trị hoặc từ/câu đáp án chính xác..."
                                   className="w-full p-2 text-xs border border-slate-300 rounded bg-white text-slate-800 focus:outline-none focus:border-teal-500 font-mono font-bold"
                                 />
+                                {qMode !== 'OMR_2025' && (
+                                  <div className="grid grid-cols-3 gap-2 pt-1.5 text-[11px]">
+                                    <label className="space-y-0.5">
+                                      <span className="font-semibold text-slate-600 block">Số dòng chấm (0-20):</span>
+                                      <input
+                                        data-testid={`qbank-preview-edit-lines-count-${q.id}-input`}
+                                        type="number"
+                                        min={0}
+                                        max={20}
+                                        value={editAnswerLines}
+                                        onChange={(e) => setEditAnswerLines(Math.max(0, Math.min(20, Number(e.target.value) || 0)))}
+                                        className="w-full px-2 py-1 rounded border border-slate-300 bg-white font-semibold"
+                                      />
+                                    </label>
+                                    <label className="space-y-0.5">
+                                      <span className="font-semibold text-slate-600 block">Giãn dòng:</span>
+                                      <select
+                                        data-testid={`qbank-preview-edit-lines-spacing-${q.id}-select`}
+                                        value={editAnswerLineSpacing}
+                                        onChange={(e) => setEditAnswerLineSpacing(e.target.value as any)}
+                                        className="w-full px-2 py-1 rounded border border-slate-300 bg-white font-semibold"
+                                      >
+                                        <option value="compact">Khít (ngắn)</option>
+                                        <option value="normal">Tiêu chuẩn</option>
+                                        <option value="wide">Rộng (thưa)</option>
+                                      </select>
+                                    </label>
+                                    <label className="space-y-0.5">
+                                      <span className="font-semibold text-slate-600 block">Độ dài dòng:</span>
+                                      <select
+                                        data-testid={`qbank-preview-edit-lines-width-${q.id}-select`}
+                                        value={editAnswerLineWidthPct}
+                                        onChange={(e) => setEditAnswerLineWidthPct(Number(e.target.value) || 100)}
+                                        className="w-full px-2 py-1 rounded border border-slate-300 bg-white font-semibold"
+                                      >
+                                        <option value={50}>Ngắn (50%)</option>
+                                        <option value={75}>Vừa (75%)</option>
+                                        <option value={100}>Đủ dòng (100%)</option>
+                                      </select>
+                                    </label>
+                                  </div>
+                                )}
                               </div>
                             ) : q.questionType === 'MATCHING' ? (
                               <div className="space-y-2 pt-1">
@@ -839,6 +974,52 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                       </button>
                                     </div>
                                   ))}
+                                </div>
+
+                                <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 space-y-1.5">
+                                  <span className="text-[11px] font-bold text-slate-700 block">
+                                    Tùy chỉnh khoảng trống chừa giấy cho sinh viên viết bài:
+                                  </span>
+                                  <div className="grid grid-cols-3 gap-2 text-[11px]">
+                                    <label className="space-y-0.5">
+                                      <span className="font-semibold text-slate-600 block">Số dòng chấm (0-20):</span>
+                                      <input
+                                        data-testid={`qbank-preview-edit-lines-count-${q.id}-input`}
+                                        type="number"
+                                        min={0}
+                                        max={20}
+                                        value={editAnswerLines}
+                                        onChange={(e) => setEditAnswerLines(Math.max(0, Math.min(20, Number(e.target.value) || 0)))}
+                                        className="w-full px-2 py-1 rounded border border-slate-300 bg-white font-semibold"
+                                      />
+                                    </label>
+                                    <label className="space-y-0.5">
+                                      <span className="font-semibold text-slate-600 block">Giãn dòng:</span>
+                                      <select
+                                        data-testid={`qbank-preview-edit-lines-spacing-${q.id}-select`}
+                                        value={editAnswerLineSpacing}
+                                        onChange={(e) => setEditAnswerLineSpacing(e.target.value as any)}
+                                        className="w-full px-2 py-1 rounded border border-slate-300 bg-white font-semibold"
+                                      >
+                                        <option value="compact">Khít (ngắn)</option>
+                                        <option value="normal">Tiêu chuẩn</option>
+                                        <option value="wide">Rộng (thưa)</option>
+                                      </select>
+                                    </label>
+                                    <label className="space-y-0.5">
+                                      <span className="font-semibold text-slate-600 block">Độ dài dòng:</span>
+                                      <select
+                                        data-testid={`qbank-preview-edit-lines-width-${q.id}-select`}
+                                        value={editAnswerLineWidthPct}
+                                        onChange={(e) => setEditAnswerLineWidthPct(Number(e.target.value) || 100)}
+                                        className="w-full px-2 py-1 rounded border border-slate-300 bg-white font-semibold"
+                                      >
+                                        <option value={50}>Ngắn (50%)</option>
+                                        <option value={75}>Vừa (75%)</option>
+                                        <option value={100}>Đủ dòng (100%)</option>
+                                      </select>
+                                    </label>
+                                  </div>
                                 </div>
                               </div>
                             ) : (
@@ -1154,51 +1335,175 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                               </div>
                             )}
 
-                            {(q.questionType === 'ESSAY' || (q.questionType === 'MULTIPLE_RESPONSE' && qMode === 'WRITTEN')) ? (
-                              <div className="pl-2 pt-1.5 space-y-2">
-                                <div className="space-y-2 pt-1">
-                                  <div className="border-b border-dotted border-slate-400 h-5" />
-                                  <div className="border-b border-dotted border-slate-400 h-5" />
-                                  <div className="border-b border-dotted border-slate-400 h-5" />
+                            {(q.questionType === 'ESSAY' || (q.questionType === 'MULTIPLE_RESPONSE' && qMode === 'WRITTEN')) ? (() => {
+                              const { lines, spacing, widthPct } = resolveEssayLineConfig(q);
+                              const rowH = spacing === 'compact' ? 'h-3.5' : spacing === 'wide' ? 'h-7' : 'h-5';
+                              const nextWidth = widthPct <= 55 ? 75 : widthPct <= 85 ? 100 : 50;
+                              const nextSpacing = spacing === 'compact' ? 'normal' : spacing === 'normal' ? 'wide' : 'compact';
+                              const spacingLbl = spacing === 'compact' ? 'Khít' : spacing === 'wide' ? 'Rộng' : 'Vừa';
+                              return (
+                                <div className="pl-2 pt-1.5 space-y-2">
+                                  {lines > 0 && (
+                                    <div className="space-y-1.5 pt-1">
+                                      {Array.from({ length: lines }).map((_, lIdx) => (
+                                        <div
+                                          key={lIdx}
+                                          style={{ width: `${widthPct}%` }}
+                                          className={`border-b border-dotted border-slate-400 ${rowH}`}
+                                        />
+                                      ))}
+                                    </div>
+                                  )}
+                                  {onQuickEditQuestion && (
+                                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] no-print pt-0.5">
+                                      <span className="text-slate-500 font-medium">Khoảng trống trả lời:</span>
+                                      <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 overflow-hidden">
+                                        <button
+                                          data-testid={`qbank-preview-lines-dec-${q.id}-btn`}
+                                          type="button"
+                                          onClick={() => onQuickEditQuestion(q.id, { answerLines: Math.max(0, lines - 1) })}
+                                          className="px-2 py-0.5 hover:bg-slate-200 font-bold text-slate-700 cursor-pointer"
+                                          title="Giảm bớt 1 dòng chấm"
+                                        >
+                                          −
+                                        </button>
+                                        <span className="px-2 py-0.5 font-mono font-bold text-slate-800 bg-white border-x border-slate-200">
+                                          {lines} dòng
+                                        </span>
+                                        <button
+                                          data-testid={`qbank-preview-lines-inc-${q.id}-btn`}
+                                          type="button"
+                                          onClick={() => onQuickEditQuestion(q.id, { answerLines: Math.min(20, lines + 1) })}
+                                          className="px-2 py-0.5 hover:bg-slate-200 font-bold text-slate-700 cursor-pointer"
+                                          title="Thêm 1 dòng chấm"
+                                        >
+                                          +
+                                        </button>
+                                      </div>
+                                      <button
+                                        data-testid={`qbank-preview-lines-width-${q.id}-btn`}
+                                        type="button"
+                                        onClick={() => onQuickEditQuestion(q.id, { answerLineWidthPct: nextWidth })}
+                                        className="px-2 py-0.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-teal-50 hover:border-teal-300 text-slate-700 font-semibold cursor-pointer"
+                                        title="Đổi chiều dài dòng chấm (50% / 75% / 100%)"
+                                      >
+                                        Dài: {widthPct}%
+                                      </button>
+                                      <button
+                                        data-testid={`qbank-preview-lines-spacing-${q.id}-btn`}
+                                        type="button"
+                                        onClick={() => onQuickEditQuestion(q.id, { answerLineSpacing: nextSpacing })}
+                                        className="px-2 py-0.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-teal-50 hover:border-teal-300 text-slate-700 font-semibold cursor-pointer"
+                                        title="Đổi độ giãn dòng (Khít / Vừa / Rộng)"
+                                      >
+                                        Giãn: {spacingLbl}
+                                      </button>
+                                    </div>
+                                  )}
+                                  {(q.sampleAnswer || (q.essayRubric && q.essayRubric.length > 0)) && (
+                                    <div className="text-[11px] bg-rose-50/60 border border-rose-200 rounded-lg p-2.5 space-y-1 no-print">
+                                      <div className="font-bold text-rose-800">Hướng dẫn chấm Tự luận (Chỉ hiển thị cho Giảng viên):</div>
+                                      {q.sampleAnswer && (
+                                        <div className="text-slate-700 whitespace-pre-wrap">
+                                          <MathRenderer content={q.sampleAnswer} />
+                                        </div>
+                                      )}
+                                      {q.essayRubric && q.essayRubric.length > 0 && (
+                                        <div className="pt-1 flex flex-wrap gap-1.5">
+                                          {q.essayRubric.map((rb, rIdx) => (
+                                            <span key={rIdx} className="px-2 py-0.5 rounded bg-white border border-rose-200 text-rose-800 font-semibold">
+                                              {rb.step} ({rb.score}đ)
+                                            </span>
+                                          ))}
+                                        </div>
+                                      )}
+                                    </div>
+                                  )}
                                 </div>
-                                {(q.sampleAnswer || (q.essayRubric && q.essayRubric.length > 0)) && (
-                                  <div className="text-[11px] bg-rose-50/60 border border-rose-200 rounded-lg p-2.5 space-y-1 no-print">
-                                    <div className="font-bold text-rose-800">Hướng dẫn chấm Tự luận (Chỉ hiển thị cho Giảng viên):</div>
-                                    {q.sampleAnswer && (
-                                      <div className="text-slate-700 whitespace-pre-wrap">
-                                        <MathRenderer content={q.sampleAnswer} />
-                                      </div>
-                                    )}
-                                    {q.essayRubric && q.essayRubric.length > 0 && (
-                                      <div className="pt-1 flex flex-wrap gap-1.5">
-                                        {q.essayRubric.map((rb, rIdx) => (
-                                          <span key={rIdx} className="px-2 py-0.5 rounded bg-white border border-rose-200 text-rose-800 font-semibold">
-                                            {rb.step} ({rb.score}đ)
-                                          </span>
-                                        ))}
-                                      </div>
-                                    )}
+                              );
+                            })() : ((q.questionType === 'SHORT_ANSWER' || q.questionType === 'GROUP_PASSAGE') && qMode !== 'MCQ_OMR') ? (() => {
+                              const { lines, spacing, widthPct } = resolveEssayLineConfig({
+                                ...q,
+                                answerLines: q.answerLines !== undefined ? q.answerLines : 1,
+                              });
+                              const rowH = spacing === 'compact' ? 'h-3.5' : spacing === 'wide' ? 'h-7' : 'h-5';
+                              const nextWidth = widthPct <= 55 ? 75 : widthPct <= 85 ? 100 : 50;
+                              return (
+                                <div className="pl-2 pt-1 space-y-1.5">
+                                  {qMode === 'OMR_2025' ? (
+                                    <div className="text-xs text-slate-700 pt-1">
+                                      {isEn ? 'Numeric answer (max 4 chars): [___][___][___][___]' : 'Điền kết quả số (tối đa 4 ký tự): [___][___][___][___]'}
+                                    </div>
+                                  ) : (
+                                    <div className="space-y-1.5 pt-1">
+                                      {lines <= 1 ? (
+                                        <div className="text-xs text-slate-700 flex items-end gap-1.5">
+                                          <span className="shrink-0">{isEn ? 'Answer:' : 'Đáp án / Trả lời:'}</span>
+                                          <span
+                                            style={{ width: `${Math.min(widthPct, 82)}%` }}
+                                            className="inline-block border-b border-dotted border-slate-500 h-4"
+                                          />
+                                        </div>
+                                      ) : (
+                                        <div className="space-y-1">
+                                          <div className="text-xs text-slate-600 font-medium">{isEn ? 'Answer:' : 'Đáp án / Trả lời:'}</div>
+                                          {Array.from({ length: lines }).map((_, lIdx) => (
+                                            <div
+                                              key={lIdx}
+                                              style={{ width: `${widthPct}%` }}
+                                              className={`border-b border-dotted border-slate-400 ${rowH}`}
+                                            />
+                                          ))}
+                                        </div>
+                                      )}
+                                      {onQuickEditQuestion && (
+                                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] no-print">
+                                          <span className="text-slate-500 font-medium">Chỗ điền:</span>
+                                          <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 overflow-hidden">
+                                            <button
+                                              data-testid={`qbank-preview-lines-dec-${q.id}-btn`}
+                                              type="button"
+                                              onClick={() => onQuickEditQuestion(q.id, { answerLines: Math.max(1, lines - 1) })}
+                                              className="px-2 py-0.5 hover:bg-slate-200 font-bold text-slate-700 cursor-pointer"
+                                            >
+                                              −
+                                            </button>
+                                            <span className="px-2 py-0.5 font-mono font-bold text-slate-800 bg-white border-x border-slate-200">
+                                              {lines} dòng
+                                            </span>
+                                            <button
+                                              data-testid={`qbank-preview-lines-inc-${q.id}-btn`}
+                                              type="button"
+                                              onClick={() => onQuickEditQuestion(q.id, { answerLines: Math.min(20, lines + 1) })}
+                                              className="px-2 py-0.5 hover:bg-slate-200 font-bold text-slate-700 cursor-pointer"
+                                            >
+                                              +
+                                            </button>
+                                          </div>
+                                          <button
+                                            data-testid={`qbank-preview-lines-width-${q.id}-btn`}
+                                            type="button"
+                                            onClick={() => onQuickEditQuestion(q.id, { answerLineWidthPct: nextWidth })}
+                                            className="px-2 py-0.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-teal-50 text-slate-700 font-semibold cursor-pointer"
+                                          >
+                                            Dài: {widthPct}%
+                                          </button>
+                                        </div>
+                                      )}
+                                    </div>
+                                  )}
+                                  <div className="text-[11px] text-slate-700 bg-amber-50/70 border border-amber-200 rounded-lg px-2.5 py-1.5 flex items-center gap-2 no-print">
+                                    <span className="font-bold text-amber-800">{isEn ? 'Answer key (Lecturer):' : 'Đáp án chuẩn (GV):'}</span>
+                                    <span className="font-mono bg-white px-2 py-0.5 rounded border border-amber-300 font-bold text-slate-900">
+                                      {q.shortAnswer !== null && q.shortAnswer !== undefined && String(q.shortAnswer).toLowerCase() !== 'null'
+                                        ? String(q.shortAnswer)
+                                        : q.sampleAnswer || (isEn ? 'See explanation' : 'Xem giải thích')}
+                                    </span>
                                   </div>
-                                )}
-                              </div>
-                            ) : ((q.questionType === 'SHORT_ANSWER' || q.questionType === 'GROUP_PASSAGE') && qMode !== 'MCQ_OMR') ? (
-                              <div className="pl-2 pt-1 space-y-1.5">
-                                <div className="text-xs text-slate-700 pt-1">
-                                  {qMode === 'OMR_2025'
-                                    ? (isEn ? 'Numeric answer (max 4 chars): [___][___][___][___]' : 'Điền kết quả số (tối đa 4 ký tự): [___][___][___][___]')
-                                    : (isEn ? 'Answer: ......................................................................................' : 'Đáp án / Trả lời: ......................................................................................')}
                                 </div>
-                                <div className="text-[11px] text-slate-700 bg-amber-50/70 border border-amber-200 rounded-lg px-2.5 py-1.5 flex items-center gap-2 no-print">
-                                  <span className="font-bold text-amber-800">{isEn ? 'Answer key (Lecturer):' : 'Đáp án chuẩn (GV):'}</span>
-                                  <span className="font-mono bg-white px-2 py-0.5 rounded border border-amber-300 font-bold text-slate-900">
-                                    {q.shortAnswer !== null && q.shortAnswer !== undefined && String(q.shortAnswer).toLowerCase() !== 'null'
-                                      ? String(q.shortAnswer)
-                                      : q.sampleAnswer || (isEn ? 'See explanation' : 'Xem giải thích')}
-                                  </span>
-                                </div>
-                              </div>
-                            ) : qMode === 'MCQ_OMR' ? (
-                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pl-2 pt-1">
+                              );
+                            })() : qMode === 'MCQ_OMR' ? (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-2 pl-2 pt-1">
                                 {(() => {
                                   const labels = ['A', 'B', 'C', 'D', 'E', 'F'];
                                   let opts = Array.isArray(q.options) && q.options.length > 0
@@ -1232,7 +1537,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                     <div key={`${opt.id}-${oIdx}`} className="text-xs sm:text-sm text-slate-800 flex items-start gap-1">
                                       <span className="font-bold shrink-0">{opt.label}.</span>
                                       <span className="flex-1">
-                                        <MathRenderer content={opt.text} />
+                                        <MathRenderer content={opt.text} inline />
                                       </span>
                                     </div>
                                   ));
@@ -1326,6 +1631,212 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
           )}
         </div>
       </div>
+
+      {/* Offscreen Multi-Code & Optional Answer Key Print Source (renders KaTeX for selected print codes) */}
+      {printConfig && printConfig.codes.length > 0 && (
+        <div id="quizgen-multi-print-source" className="hidden" aria-hidden="true">
+          {printConfig.codes.map((pCode, cIdx) => {
+            const rawList = printConfig.variants[pCode] || activeVariantQuestions;
+            const part = partitionExamQuestions(rawList, examStandard);
+            const scopedQs =
+              exportPartScope === 'omr'
+                ? part.omrQuestions
+                : exportPartScope === 'written'
+                ? part.writtenQuestions
+                : part.orderedQuestions;
+            const pOmrCnt = part.omrQuestions.length;
+            const showMixed = part.hasMixedParts && exportPartScope === 'all';
+            return (
+              <div key={pCode} className={cIdx > 0 ? 'page-break-always space-y-6' : 'space-y-6'}>
+                <div className="border-2 border-slate-800 p-4 rounded-lg exam-header-box">
+                  <div className="grid grid-cols-2 gap-4 text-center border-b border-slate-300 pb-3">
+                    <div className="space-y-0.5">
+                      <p className="text-[11px] font-bold uppercase text-slate-700">
+                        {universityName || 'TRƯỜNG ĐẠI HỌC GIAO THÔNG VẬN TẢI TP.HCM'}
+                      </p>
+                      <p className="text-xs font-extrabold uppercase text-slate-900">
+                        {facultyName || 'KHOA CÔNG NGHỆ THÔNG TIN'}
+                      </p>
+                    </div>
+                    <div className="space-y-0.5">
+                      <p className="text-xs font-extrabold uppercase text-slate-900">{displayPaperTitle}</p>
+                      <p className="text-[11px] font-semibold text-slate-700">
+                        {isEn ? 'Subject:' : 'Học phần:'} <span className="font-bold text-slate-900">{subjectName}</span>
+                      </p>
+                      <p className="text-[11px] text-slate-600">
+                        {isEn ? `Time allowed: ${examDuration} minutes` : `Thời gian làm bài: ${examDuration} phút`}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="pt-3 flex items-center justify-between gap-2 text-xs text-slate-700">
+                    <div>
+                      {isEn
+                        ? 'Student Name: .......................................................... Student ID: ..........................'
+                        : 'Họ và tên sinh viên: .......................................................... MSSV: ..........................'}
+                    </div>
+                    <div className="px-3 py-1 border-2 border-slate-900 font-extrabold text-slate-900 uppercase">
+                      {isEn ? 'TEST CODE:' : 'MÃ ĐỀ:'} {pCode}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-5 pt-2">
+                  {scopedQs.map((q, qIdx) => {
+                    const qMode = resolveQuestionAnswerMode(q, examStandard);
+                    const isW = qMode === 'WRITTEN';
+                    const prevQ = qIdx > 0 ? scopedQs[qIdx - 1] : null;
+                    const prevMode = prevQ ? resolveQuestionAnswerMode(prevQ, examStandard) : null;
+                    const isP1 = qIdx === 0 && !isW && showMixed;
+                    const isP2 = isW && (qIdx === 0 || prevMode !== 'WRITTEN') && showMixed;
+                    const num =
+                      exportPartScope === 'written'
+                        ? qIdx + 1
+                        : getPartAwareQuestionNumber(qIdx, pOmrCnt, isW, partNumberingMode);
+                    const secNorm = normalizeSectionHeaderForExam(q.sectionTitle, showMixed, effectiveLang);
+                    const showSec =
+                      Boolean(secNorm) &&
+                      (!prevQ ||
+                        normalizeSectionHeaderForExam(prevQ.sectionTitle, showMixed, effectiveLang) !== secNorm ||
+                        isP1 ||
+                        isP2);
+                    const showPas = q.passageData && (!prevQ || prevQ.passageData?.id !== q.passageData.id);
+                    const essayCfg = resolveEssayLineConfig(q);
+                    const saCfg = resolveEssayLineConfig({ ...q, answerLines: q.answerLines !== undefined ? q.answerLines : 1 });
+                    const rowH = (sp: string) => (sp === 'compact' ? 'h-3.5' : sp === 'wide' ? 'h-7' : 'h-5');
+                    return (
+                      <React.Fragment key={`${pCode}-${q.id}`}>
+                        {isP1 && (
+                          <div className="px-3.5 py-2 rounded-lg bg-blue-50/80 border-2 border-blue-800 text-blue-950 font-extrabold text-xs sm:text-sm uppercase">
+                            {isEn
+                              ? `PART I: OBJECTIVE MULTIPLE CHOICE (${part.hasOmr2025 ? '2025 STANDARD' : 'OMR SHEET A–B–C–D'})`
+                              : `PHẦN I: TRẮC NGHIỆM KHÁCH QUAN (${part.hasOmr2025 ? 'CHUẨN BỘ GD&ĐT 2025' : 'TÔ PHIẾU OMR A–B–C–D'})`}
+                          </div>
+                        )}
+                        {isP2 && (
+                          <div className="mt-6 px-3.5 py-2 rounded-lg bg-amber-50/90 border-2 border-amber-800 text-amber-950 font-extrabold text-xs sm:text-sm uppercase">
+                            {isEn ? 'PART II: WRITTEN & CONSTRUCTED RESPONSE' : 'PHẦN II: TỰ LUẬN & LÀM BÀI TRỰC TIẾP TRÊN GIẤY'}
+                          </div>
+                        )}
+                        {showSec && secNorm && (
+                          <div className="pt-3 pb-1.5 border-b-2 border-slate-800">
+                            <h4 className="text-xs sm:text-sm font-extrabold text-slate-900 uppercase">{secNorm}</h4>
+                          </div>
+                        )}
+                        {showPas && q.passageData && (
+                          <div className="my-3 p-3.5 rounded-xl border border-slate-300 bg-white text-xs text-slate-800 space-y-2">
+                            <div className="font-bold text-purple-900 uppercase">
+                              {q.passageData.title || (isEn ? 'Shared Reading Passage / Context' : 'Bài đọc / Tình huống dùng chung')}
+                            </div>
+                            <div className="leading-relaxed whitespace-pre-wrap"><MathRenderer content={q.passageData.content} /></div>
+                            {q.passageData.imageUrl && (
+                              <div className="text-center pt-1">
+                                <img src={resolveImageUrl(q.passageData.imageUrl)} alt="diagram" className="max-h-48 mx-auto rounded border border-slate-200" />
+                              </div>
+                            )}
+                          </div>
+                        )}
+                        <div className="space-y-2 text-sm text-slate-900 exam-question-item">
+                          <div className="font-semibold leading-relaxed">
+                            <span className="font-extrabold mr-1">{isEn ? `Question ${num}:` : `Câu ${num}:`}</span>
+                            <MathRenderer content={q.question} inline />
+                          </div>
+                          {q.imageUrl && (
+                            <div className="text-center my-1.5">
+                              <img src={resolveImageUrl(q.imageUrl)} alt={q.imageCaption || 'figure'} className="max-h-56 mx-auto rounded border border-slate-200" />
+                            </div>
+                          )}
+                          {q.statements && q.statements.length > 0 && (
+                            <div className="space-y-1.5 pl-2 pt-1">
+                              {q.statements.map((st, sIdx) => (
+                                <div key={st.id || sIdx} className="text-xs sm:text-sm text-slate-800 flex items-start justify-between gap-2 border-b border-slate-100 pb-1">
+                                  <div><span className="font-bold">{st.label || String.fromCharCode(97 + sIdx)})</span> <MathRenderer content={st.text} inline /></div>
+                                  {qMode === 'WRITTEN' && <span className="text-[11px] font-semibold shrink-0">{isEn ? '[ ] True  [ ] False' : '[ ] Đúng  [ ] Sai'}</span>}
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                          {(q.questionType === 'ESSAY' || (q.questionType === 'MULTIPLE_RESPONSE' && qMode === 'WRITTEN')) ? (
+                            <div className="pl-2 pt-1 space-y-1.5">
+                              {Array.from({ length: essayCfg.lines }).map((_, lIdx) => (
+                                <div key={lIdx} style={{ width: `${essayCfg.widthPct}%` }} className={`border-b border-dotted border-slate-400 ${rowH(essayCfg.spacing)}`} />
+                              ))}
+                            </div>
+                          ) : (q.questionType === 'SHORT_ANSWER' || q.questionType === 'GROUP_PASSAGE') && qMode !== 'MCQ_OMR' ? (
+                            <div className="pl-2 pt-1 space-y-1.5 text-xs text-slate-700">
+                              {qMode === 'OMR_2025' ? (
+                                <div>{isEn ? 'Numeric answer (max 4 chars): [___][___][___][___]' : 'Điền kết quả số (tối đa 4 ký tự): [___][___][___][___]'}</div>
+                              ) : saCfg.lines <= 1 ? (
+                                <div className="flex items-end gap-1.5">
+                                  <span>{isEn ? 'Answer:' : 'Đáp án / Trả lời:'}</span>
+                                  <span style={{ width: `${Math.min(saCfg.widthPct, 82)}%` }} className="inline-block border-b border-dotted border-slate-500 h-4" />
+                                </div>
+                              ) : (
+                                Array.from({ length: saCfg.lines }).map((_, lIdx) => (
+                                  <div key={lIdx} style={{ width: `${saCfg.widthPct}%` }} className={`border-b border-dotted border-slate-400 ${rowH(saCfg.spacing)}`} />
+                                ))
+                              )}
+                            </div>
+                          ) : qMode === 'MCQ_OMR' && q.options ? (
+                            <div className="grid grid-cols-2 gap-2 pl-2 pt-1">
+                              {q.options.map((opt, oIdx) => (
+                                <div key={`${opt.id}-${oIdx}`} className="text-xs sm:text-sm text-slate-800 flex items-start gap-1">
+                                  <span className="font-bold shrink-0">{opt.label}.</span>
+                                  <span className="flex-1"><MathRenderer content={formatTrueFalseOptionForLang(opt.text, !isEn)} inline /></span>
+                                </div>
+                              ))}
+                            </div>
+                          ) : null}
+                        </div>
+                      </React.Fragment>
+                    );
+                  })}
+                </div>
+
+                <div className="pt-4 border-t border-slate-200 text-center text-xs font-bold text-slate-500 uppercase exam-footer-note">
+                  {isEn ? '— END OF EXAM (No reference materials permitted) —' : '— HẾT (Sinh viên không được sử dụng tài liệu) —'}
+                </div>
+
+                {printConfig.includeAnswerKey && (
+                  <div className="page-break-always space-y-4 pt-2">
+                    <h3 className="text-center text-sm font-extrabold uppercase text-slate-900 border-b-2 border-slate-900 pb-2">
+                      {isEn ? `ANSWER KEY - TEST CODE ${pCode}` : `BẢNG ĐÁP ÁN CHUẨN - MÃ ĐỀ ${pCode}`}
+                    </h3>
+                    <div className="grid grid-cols-4 gap-2 text-xs">
+                      {scopedQs.map((q, qIdx) => {
+                        const isW = resolveQuestionAnswerMode(q, examStandard) === 'WRITTEN';
+                        const num = exportPartScope === 'written' ? qIdx + 1 : getPartAwareQuestionNumber(qIdx, pOmrCnt, isW, partNumberingMode);
+                        return (
+                          <div key={qIdx} className="p-2 border border-slate-300 rounded text-center">
+                            <strong>{isEn ? 'Q' : 'Câu '}{num}:</strong> {q.correctLabel}
+                          </div>
+                        );
+                      })}
+                    </div>
+                    {printConfig.includeExplanation && (
+                      <div className="space-y-2 pt-2 text-xs text-slate-800">
+                        <h4 className="font-extrabold uppercase border-b border-slate-300 pb-1">
+                          {isEn ? 'DETAILED EXPLANATIONS' : 'HƯỚNG DẪN GIẢI CHI TIẾT'}
+                        </h4>
+                        {scopedQs.map((q, qIdx) => {
+                          if (!q.explanation && !q.sampleAnswer) return null;
+                          const isW = resolveQuestionAnswerMode(q, examStandard) === 'WRITTEN';
+                          const num = exportPartScope === 'written' ? qIdx + 1 : getPartAwareQuestionNumber(qIdx, pOmrCnt, isW, partNumberingMode);
+                          return (
+                            <div key={qIdx} className="leading-relaxed">
+                              <strong>{isEn ? `Question ${num}` : `Câu ${num}`} ({q.correctLabel}):</strong>{' '}
+                              <MathRenderer content={q.sampleAnswer || q.explanation || ''} inline />
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 };

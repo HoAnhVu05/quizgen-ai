@@ -178,6 +178,35 @@ export function saveUserAvatarSync(email: string, avatarUrl: string): void {
 }
 
 /**
+ * Xóa avatar tùy chỉnh theo email để quay về avatar chữ cái mặc định và phát sự kiện đồng bộ toàn hệ thống
+ */
+export function clearUserAvatarSync(email?: string | null): void {
+  if (!email) return;
+  try {
+    const cleanEmail = email.trim().toLowerCase();
+    MEMORY_AVATAR_CACHE.delete(cleanEmail);
+    try {
+      const rawMap = JSON.parse(localStorage.getItem('quizgen_user_avatars') || '{}');
+      if (rawMap && typeof rawMap === 'object' && !Array.isArray(rawMap) && cleanEmail in rawMap) {
+        delete rawMap[cleanEmail];
+        localStorage.setItem('quizgen_user_avatars', serializeSafeStorageObject(rawMap));
+      }
+    } catch {
+      // Bỏ qua lỗi quota localStorage
+    }
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('quizgen:avatar-updated', {
+          detail: { email: cleanEmail, avatarUrl: '' },
+        })
+      );
+    }
+  } catch (err) {
+    console.error('Lỗi xóa avatar đồng bộ:', err);
+  }
+}
+
+/**
  * Nạp toàn bộ danh mục Avatar của tất cả người dùng trong hệ thống từ backend
  * Đảm bảo mọi tài khoản (dù mới đăng nhập trên trình duyệt khác) đều nhìn thấy đúng avatar của đồng nghiệp
  */

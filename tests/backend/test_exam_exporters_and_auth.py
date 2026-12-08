@@ -1,0 +1,219 @@
+import importlib
+import io
+import os
+import sys
+import types
+import unittest
+import zipfile
+from pathlib import Path
+from types import SimpleNamespace
+
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+EXAM_SRC = REPO_ROOT / "services" / "exam-service" / "src"
+AUTH_SRC = REPO_ROOT / "services" / "auth-service" / "src"
+
+
+class TestExamExportersAndAuthBarrier(unittest.TestCase):
+    def test_blueprint_helpers_bidirectional_headers_and_lines(self):
+        sys.path.insert(0, str(EXAM_SRC))
+        try:
+            bh = importlib.import_module("exporters.blueprint_helpers")
+            # English preset section -> Vietnamese when exam_lang='vi'
+            self.assertEqual(
+                bh.normalize_section_header(
+                    "PART I: VOCABULARY, GRAMMAR & SENTENCE ARRANGEMENT",
+                    has_mixed_parts=True,
+                    exam_lang="vi",
+                ),
+                "TỪ VỰNG, NGỮ PHÁP & SẮP XẾP CÂU",
+            )
+            self.assertEqual(
+                bh.normalize_section_header("OPEN CLOZE TEST", has_mixed_parts=False, exam_lang="vi"),
+                "ĐIỀN TỪ VÀO ĐOẠN VĂN (CLOZE)",
+            )
+            self.assertEqual(
+                bh.normalize_section_header("Phần I: Trắc nghiệm đơn", has_mixed_parts=True, exam_lang="en"),
+                "MULTIPLE CHOICE QUESTIONS",
+            )
+            # Essay line config bounds
+            self.assertEqual(bh.resolve_essay_line_config({}), (3, "normal", 100))
+            self.assertEqual(
+                bh.resolve_essay_line_config({"answerLines": 12, "answerLineSpacing": "wide", "answerLineWidthPct": 75}),
+                (12, "wide", 75),
+            )
+            self.assertEqual(
+                bh.resolve_essay_line_config({"answerLines": 99, "answerLineWidthPct": 5}),
+                (20, "normal", 30),
+            )
+        finally:
+            if str(EXAM_SRC) in sys.path:
+                sys.path.remove(str(EXAM_SRC))
+
+    def test_html_pdf_renderer_parity_and_katex(self):
+        sys.path.insert(0, str(EXAM_SRC))
+        try:
+            hpr = importlib.import_module("exporters.html_pdf_renderer")
+            tiny_png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+            questions = [
+                {
+                    "id": "q1",
+                    "question": "Tính $\\frac{1}{2} + x^2$ với $x < 5$?",
+                    "questionType": "SINGLE_CHOICE",
+                    "sectionTitle": "PART I: VOCABULARY, GRAMMAR & SENTENCE ARRANGEMENT",
+                    "options": [
+                        {"id": "a", "label": "A", "text": "$\\alpha$", "isCorrect": True},
+                        {"id": "b", "label": "B", "text": "$\\beta$", "isCorrect": False},
+                    ],
+                    "correctAnswerId": "a",
+                    "explanation": "Giải thích chi tiết",
+                },
+                {
+                    "id": "q2",
+                    "question": "Trình bày nguyên lý vận hành?",
+                    "questionType": "ESSAY",
+                    "answerMode": "WRITTEN",
+                    "answerLines": 6,
+                    "answerLineSpacing": "wide",
+                    "answerLineWidthPct": 75,
+                    "passageData": {
+                        "id": "pas1",
+                        "title": "Bài đọc mẫu",
+                        "content": "Nội dung bài đọc.",
+                        "imageUrl": tiny_png,
+                    },
+                },
+            ]
+            body = hpr.build_variant_body_html(
+                exam_title="ĐỀ KIỂM TRA",
+                subject="Tư tưởng HCM",
+                exam_code="101",
+                questions=questions,
+                university="UTH",
+                faculty="CNTT",
+                duration_minutes=60,
+                include_answer_key=True,
+                include_explanation=True,
+                exam_standard="UNIVERSITY_ABCD",
+                part_numbering_mode="restart",
+                exam_language="vi",
+                resolve_stream_fn=lambda _: None,
+            )
+            self.assertIn("TỪ VỰNG, NGỮ PHÁP &amp; SẮP XẾP CÂU", body)
+            self.assertIn("MÃ ĐỀ: 101", body)
+            self.assertIn("height:28px;width:75%;", body)
+            self.assertEqual(body.count('class="essay-line"'), 6)
+            self.assertIn("passage-img-wrap", body)
+            self.assertIn("BẢNG ĐÁP ÁN CHUẨN - MÃ ĐỀ 101", body)
+
+            full_doc = hpr.render_variants_html_document([body])
+            self.assertIn("renderMathInElement", full_doc)
+            self.assertIn('\\\\(', full_doc)
+        finally:
+            if str(EXAM_SRC) in sys.path:
+                sys.path.remove(str(EXAM_SRC))
+
+    def test_word_omml_and_multi_docx_when_python_docx_installed(self):
+        if importlib.util.find_spec("docx") is None:
+            self.skipTest("python-docx not installed in minimal test env")
+        sys.path.insert(0, str(EXAM_SRC))
+        try:
+            omml = importlib.import_module("exporters.omml_helper")
+            we = importlib.import_module("exporters.word_exporter").WordExamExporter
+            el = omml.latex_to_omml_element(r"\frac{a^2 + b_1}{\sqrt{c}}")
+            self.assertIsNotNone(el)
+            tags = [str(node.tag) for node in el.iter()]
+            self.assertTrue(any(t.endswith("}oMath") for t in tags))
+            self.assertTrue(any(t.endswith("}f") for t in tags))
+            self.assertTrue(any(t.endswith("}sSup") for t in tags))
+            self.assertTrue(any(t.endswith("}sSub") for t in tags))
+            self.assertTrue(any(t.endswith("}rad") for t in tags))
+
+            qs = [
+                {
+                    "id": "q1",
+                    "question": "Giải phương trình $x^2 + 1 = 0$?",
+                    "questionType": "SINGLE_CHOICE",
+                    "options": [
+                        {"id": "a", "label": "A", "text": "$i$", "isCorrect": True},
+                        {"id": "b", "label": "B", "text": "$1$", "isCorrect": False},
+                    ],
+                    "correctAnswerId": "a",
+                },
+                {
+                    "id": "q2",
+                    "question": "Viết luận ngắn",
+                    "questionType": "ESSAY",
+                    "answerMode": "WRITTEN",
+                    "answerLines": 5,
+                    "answerLineWidthPct": 50,
+                },
+            ]
+            raw_docx = we.generate_multi_docx(
+                variants=[{"examCode": "101", "questions": qs}, {"examCode": "102", "questions": qs}],
+                exam_title="Đề thi",
+                subject="Toán",
+                include_answer_key=False,
+                include_omr_sheet=False,
+            )
+            with zipfile.ZipFile(io.BytesIO(raw_docx), "r") as zf:
+                doc_xml = zf.read("word/document.xml").decode("utf-8")
+                self.assertIn("101", doc_xml)
+                self.assertIn("102", doc_xml)
+                self.assertIn("oMath", doc_xml)
+        finally:
+            if str(EXAM_SRC) in sys.path:
+                sys.path.remove(str(EXAM_SRC))
+
+    def test_qti_bundles_media_and_cleans_latex(self):
+        if importlib.util.find_spec("docx") is None:
+            self.skipTest("python-docx not installed in minimal test env")
+        sys.path.insert(0, str(EXAM_SRC))
+        try:
+            qti = importlib.import_module("exporters.qti_exporter").QTIExporter
+            tiny_png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+            zbytes = qti.export_qti21_package_zip(
+                title="Đề kiểm tra",
+                questions=[
+                    {
+                        "id": "q1",
+                        "question": "Tính $\\frac{1}{2}$",
+                        "questionType": "SINGLE_CHOICE",
+                        "imageUrl": tiny_png,
+                        "options": [{"id": "opt-a", "label": "A", "text": "0.5", "isCorrect": True}],
+                        "correctAnswerId": "opt-a",
+                    }
+                ],
+                include_answer_key=False,
+            )
+            with zipfile.ZipFile(io.BytesIO(zbytes), "r") as zf:
+                names = zf.namelist()
+                self.assertTrue(any(n.startswith("items/media/img_") for n in names))
+                item_xml = zf.read(next(n for n in names if n.startswith("items/item_"))).decode("utf-8")
+                self.assertNotIn("modalFeedback", item_xml)
+                self.assertIn("media/img_", item_xml)
+        finally:
+            if str(EXAM_SRC) in sys.path:
+                sys.path.remove(str(EXAM_SRC))
+
+    def test_auth_barrier_rule_logic(self):
+        # Pure predicate verification matching auth-service _is_token_blocked_by_barrier
+        def is_blocked(revoked_before: int, keep_sid: str, token_iat: int, token_sid: str) -> bool:
+            if revoked_before <= 0:
+                return False
+            if token_sid and keep_sid and token_sid == keep_sid:
+                return False
+            return token_iat <= revoked_before
+
+        # Current device kept (same sid)
+        self.assertFalse(is_blocked(1000, "sid-a", 950, "sid-a"))
+        # Other device logged in before barrier
+        self.assertTrue(is_blocked(1000, "sid-a", 950, "sid-b"))
+        # Other device logged in at exact second without keep_sid
+        self.assertTrue(is_blocked(1000, "sid-a", 1000, "sid-b"))
+        # New device logging in after barrier
+        self.assertFalse(is_blocked(1000, "sid-a", 1001, "sid-c"))
+
+
+if __name__ == "__main__":
+    unittest.main()

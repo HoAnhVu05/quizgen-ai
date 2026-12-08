@@ -195,6 +195,11 @@ export function cleanExtractedChunkPreview(text: string): string {
     '$1$2$3'
   );
 
+  // Thu gọn khoảng trắng thừa quanh dấu câu tiếng Việt bị PDF tách rời (vd: " , " -> ", ", "( văn bản )" -> "(văn bản)")
+  result = result.replace(/\s+([,.;:!?])/g, '$1');
+  result = result.replace(/\(\s+/g, '(').replace(/\s+\)/g, ')');
+  result = result.replace(/([a-zA-Zà-ỹÀ-ỸđĐ])-\s*\n\s*([a-zA-Zà-ỹÀ-ỸđĐ])/g, '$1$2');
+
   // Thu gọn nhiều khoảng trắng liên tiếp
   result = result.replace(/[ \t]{2,}/g, ' ');
   return result.trim();

@@ -1,7 +1,7 @@
 import React from 'react';
 import { UserCheck, AlertCircle, X } from 'lucide-react';
 import type { QGroup } from '../../types';
-import { initials } from './qgroupHelpers';
+import { UserAvatar } from '../common/UserAvatar';
 
 interface TransferOwnerModalProps {
   isOpen: boolean;
@@ -82,9 +82,13 @@ export const TransferOwnerModal: React.FC<TransferOwnerModalProps> = ({
                     }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-6 h-6 rounded-md bg-slate-700 text-white font-bold text-[10px] flex items-center justify-center shrink-0">
-                        {initials(email)}
-                      </div>
+                      <UserAvatar
+                        email={email}
+                        name={email.split('@')[0]}
+                        size="xs"
+                        rounded="rounded-md"
+                        className="shrink-0"
+                      />
                       <span className="truncate">{email}</span>
                     </div>
                     <input

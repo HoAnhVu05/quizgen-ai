@@ -970,6 +970,17 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
           onTransferOwnershipToMember={(em) => management.handleOpenTransferOwnership((detailsGroup || activeGroup)!, em)}
           onSaveSettings={(n, d, ds, jp) => void adminActions.handleSaveGroupSettings((detailsGroup || activeGroup)!, n, d, ds, jp)}
           onDisbandGroup={() => { setIsChannelDetailsOpen(false); void management.handleDisbandGroup((detailsGroup || activeGroup)!); }}
+          friendsList={qgroups
+            .filter((g) => g.isDirect && !g.isUnfriended)
+            .map((g) => {
+              const info = resolveChatDisplayInfo(g, myEmail);
+              const partnerEmail =
+                (g.directPartnerEmail || '').toLowerCase() === myEmail.toLowerCase()
+                  ? g.ownerEmail || ''
+                  : g.directPartnerEmail || '';
+              return { email: partnerEmail, name: info.displayName, avatarUrl: info.avatarUrl };
+            })
+            .filter((f) => Boolean(f.email))}
         />
       )}
       {isChannelSettingsOpen && activeGroup && (

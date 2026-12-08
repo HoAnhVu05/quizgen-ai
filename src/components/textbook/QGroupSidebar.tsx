@@ -124,8 +124,10 @@ export const QGroupSidebar: React.FC<QGroupSidebarProps> = ({
             {groupSearchQuery && (
               <button
                 data-testid="tbqgroup-sidebar-search-clear-btn"
+                type="button"
                 onClick={() => setGroupSearchQuery('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                title="Xóa tìm kiếm"
               >
                 <X className="w-3 h-3" />
               </button>

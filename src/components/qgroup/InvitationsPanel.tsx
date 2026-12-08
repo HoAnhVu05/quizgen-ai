@@ -9,6 +9,7 @@ import {
   Clock,
 } from 'lucide-react';
 import { FriendRequest, QGroupInvitation } from '../../types';
+import { UserAvatar } from '../common/UserAvatar';
 
 const initials = (name: string) =>
   String(name || 'QG')
@@ -112,9 +113,13 @@ export const InvitationsPanel: React.FC<InvitationsPanelProps> = ({
                   className="p-3 bg-white rounded-xl border border-slate-200 shadow-2xs space-y-2.5"
                 >
                   <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-lg bg-slate-700 text-white font-bold text-xs flex items-center justify-center shrink-0">
-                      {initials(req.senderName || req.senderEmail)}
-                    </div>
+                    <UserAvatar
+                      email={req.senderEmail}
+                      name={req.senderName || req.senderEmail}
+                      size="sm"
+                      rounded="rounded-lg"
+                      className="shrink-0"
+                    />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
                         <h4 className="text-xs font-bold text-slate-900 truncate">
@@ -229,9 +234,13 @@ export const InvitationsPanel: React.FC<InvitationsPanelProps> = ({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-8 h-8 rounded-lg bg-slate-700 text-white font-bold text-xs flex items-center justify-center shrink-0">
-                        {initials(req.targetEmail || req.recipientEmail || '')}
-                      </div>
+                      <UserAvatar
+                        email={req.targetEmail || req.recipientEmail || ''}
+                        name={req.targetEmail || req.recipientEmail || ''}
+                        size="sm"
+                        rounded="rounded-lg"
+                        className="shrink-0"
+                      />
                       <div className="min-w-0">
                         <p className="text-xs font-semibold text-slate-900 truncate">
                           {req.targetEmail || req.recipientEmail}
