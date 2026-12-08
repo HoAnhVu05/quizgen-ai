@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import apiClient, { API_BASE } from '../../services/apiClient';
 import { compressImageFile } from '../../utils/imageCompressor';
 import type { UserSubscriptionInfo } from '../../types';
 
@@ -8,6 +7,9 @@ export interface SelectedAttachmentItem {
   id: string;
   name: string;
   size: string;
+  rawBytes?: number;
+  rawFile?: File;
+  localPreviewUrl?: string;
   fileUrl?: string;
   fileType?: string;
   totalPages?: number;
@@ -26,137 +28,127 @@ interface UseQGroupAttachmentsParams {
 }
 
 export function useQGroupAttachments({
-  subscriptionInfo,
   onShowToast,
 }: UseQGroupAttachmentsParams) {
   const [selectedAttachments, setSelectedAttachments] = useState<SelectedAttachmentItem[]>([]);
   const [isUploadingAttachment, setIsUploadingAttachment] = useState(false);
   const [uploadProgressText, setUploadProgressText] = useState('');
 
-  const userPlanCode = (subscriptionInfo?.plan_code || 'FREE').toUpperCase();
-  const isProUser = userPlanCode.includes('PRO') || userPlanCode.includes('VIP') || userPlanCode.includes('PLUS');
-  const isEnterpriseUser = userPlanCode.includes('DEPT') || userPlanCode.includes('ENTERPRISE') || userPlanCode.includes('SCHOOL');
-
+  // Đồng bộ tuyệt đối với giới hạn 25MB/tệp của Backend để tối ưu RAM Gateway (512MB) & Document Service
   const MAX_ATTACHMENTS_COUNT = 5;
-  const MAX_SINGLE_FILE_SIZE_MB = isEnterpriseUser ? 100 : isProUser ? 50 : 25;
+  const MAX_SINGLE_FILE_SIZE_MB = 25;
   const MAX_SINGLE_FILE_SIZE = MAX_SINGLE_FILE_SIZE_MB * 1024 * 1024;
-  const MAX_TOTAL_BATCH_SIZE_MB = isEnterpriseUser ? 200 : isProUser ? 100 : 50;
+  const MAX_TOTAL_BATCH_SIZE_MB = 50;
   const MAX_TOTAL_BATCH_SIZE = MAX_TOTAL_BATCH_SIZE_MB * 1024 * 1024;
 
   const handleFilesSelect = async (rawFiles: File[]) => {
     if (!rawFiles || rawFiles.length === 0) return;
 
-    const files: File[] = [];
-    for (const f of rawFiles) {
-      if (f.type.startsWith('image/')) {
-        try {
-          const compressed = await compressImageFile(f);
-          files.push(compressed);
-        } catch {
-          files.push(f);
-        }
-      } else {
-        files.push(f);
-      }
-    }
-
-    if (selectedAttachments.length + files.length > MAX_ATTACHMENTS_COUNT) {
+    const availableSlots = MAX_ATTACHMENTS_COUNT - selectedAttachments.length;
+    if (availableSlots <= 0) {
       onShowToast(
         'warning',
         'Quá số lượng tệp cho phép',
-        `Chỉ được đính kèm tối đa ${MAX_ATTACHMENTS_COUNT} tệp trong 1 tin nhắn. Hiện tại bạn đã chọn ${selectedAttachments.length} tệp.`
+        `Chỉ được đính kèm tối đa ${MAX_ATTACHMENTS_COUNT} tệp trong 1 lượt gửi.`
       );
       return;
     }
 
-    for (const f of files) {
-      if (f.size > MAX_SINGLE_FILE_SIZE) {
-        const mb = (f.size / (1024 * 1024)).toFixed(1);
-        onShowToast(
-          'error',
-          `Tệp vượt quá giới hạn ${MAX_SINGLE_FILE_SIZE_MB}MB`,
-          `Tệp "${f.name}" (${mb}MB) vượt quá dung lượng tối đa cho phép là ${MAX_SINGLE_FILE_SIZE_MB}MB của gói ${userPlanCode}.`
-        );
-        return;
-      }
-    }
-
-    const totalNewSize = files.reduce((acc, f) => acc + f.size, 0);
-    if (totalNewSize > MAX_TOTAL_BATCH_SIZE) {
-      const mbTotal = (totalNewSize / (1024 * 1024)).toFixed(1);
+    if (rawFiles.length > availableSlots) {
       onShowToast(
-        'error',
-        'Tổng dung lượng quá lớn',
-        `Tổng dung lượng các tệp tải lên là ${mbTotal}MB, vượt quá mức tối đa ${MAX_TOTAL_BATCH_SIZE_MB}MB mỗi đợt của gói ${userPlanCode}.`
+        'warning',
+        'Quá số lượng tệp cho phép',
+        `Chỉ được đính kèm tối đa ${MAX_ATTACHMENTS_COUNT} tệp. Hiện đã chọn ${selectedAttachments.length} tệp.`
       );
       return;
     }
 
     setIsUploadingAttachment(true);
-    let successCount = 0;
+    setUploadProgressText('Đang chuẩn bị và tối ưu ảnh...');
     try {
-      for (let i = 0; i < files.length; i++) {
-        const file = files[i];
+      const processedFiles: File[] = [];
+      for (const f of rawFiles) {
+        if (f.type.startsWith('image/')) {
+          try {
+            const compressed = await compressImageFile(f);
+            processedFiles.push(compressed);
+          } catch {
+            processedFiles.push(f);
+          }
+        } else {
+          processedFiles.push(f);
+        }
+      }
+
+      const validFiles: File[] = [];
+      const oversizedNames: string[] = [];
+      for (const f of processedFiles) {
+        if (f.size > MAX_SINGLE_FILE_SIZE) {
+          const mb = (f.size / (1024 * 1024)).toFixed(1);
+          oversizedNames.push(`${f.name} (${mb}MB)`);
+        } else {
+          validFiles.push(f);
+        }
+      }
+
+      if (oversizedNames.length > 0) {
+        onShowToast(
+          'error',
+          `Vượt quá giới hạn ${MAX_SINGLE_FILE_SIZE_MB}MB`,
+          `Không thể gắn: ${oversizedNames.join(', ')} (tối đa ${MAX_SINGLE_FILE_SIZE_MB}MB mỗi tệp).`
+        );
+      }
+
+      if (validFiles.length === 0) return;
+
+      const existingBytes = selectedAttachments.reduce((acc, a) => acc + (a.rawBytes || 0), 0);
+      let runningBytes = existingBytes;
+      const acceptedFiles: File[] = [];
+      const overflowNames: string[] = [];
+
+      for (const f of validFiles) {
+        if (runningBytes + f.size > MAX_TOTAL_BATCH_SIZE) {
+          overflowNames.push(f.name);
+        } else {
+          runningBytes += f.size;
+          acceptedFiles.push(f);
+        }
+      }
+
+      if (overflowNames.length > 0) {
+        onShowToast(
+          'warning',
+          `Vượt tổng dung lượng ${MAX_TOTAL_BATCH_SIZE_MB}MB/đợt`,
+          `Đã bỏ qua: ${overflowNames.join(', ')} để đảm bảo tốc độ gửi.`
+        );
+      }
+
+      if (acceptedFiles.length === 0) return;
+
+      const nextItems: SelectedAttachmentItem[] = acceptedFiles.map((file) => {
         const isImage = file.type.startsWith('image/');
         const isVideo = file.type.startsWith('video/');
         const isAudio = file.type.startsWith('audio/');
         const type = isImage ? 'image' : isVideo ? 'video' : isAudio ? 'audio' : 'file';
-
         const formattedSize =
           file.size > 1024 * 1024
             ? `${(file.size / (1024 * 1024)).toFixed(1)} MB`
-            : `${Math.round(file.size / 1024)} KB`;
+            : `${Math.max(1, Math.round(file.size / 1024))} KB`;
+        const localUrl = typeof URL !== 'undefined' ? URL.createObjectURL(file) : undefined;
+        return {
+          type,
+          id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          name: file.name,
+          size: formattedSize,
+          rawBytes: file.size,
+          rawFile: file,
+          localPreviewUrl: localUrl,
+          fileUrl: localUrl,
+          fileType: file.type || 'application/octet-stream',
+        };
+      });
 
-        setUploadProgressText(`Đang tải (${i + 1}/${files.length}): ${file.name} (${formattedSize})...`);
-
-        const formData = new FormData();
-        formData.append('file', file);
-        const resp = await apiClient.fetch(`${API_BASE}/documents/qgroups/upload-attachment`, {
-          method: 'POST',
-          body: formData,
-        });
-
-        let res: any = null;
-        try {
-          res = await resp.json();
-        } catch {
-          const rawText = await resp.text().catch(() => '');
-          throw new Error(
-            resp.status === 413
-              ? `Tệp "${file.name}" vượt quá dung lượng cho phép của máy chủ.`
-              : `Máy chủ phản hồi mã ${resp.status}: ${rawText.slice(0, 80) || 'Lỗi tải tệp'}`
-          );
-        }
-
-        if (!resp.ok) {
-          throw new Error(res?.detail || `Lỗi tải tệp ${file.name} (Mã ${resp.status})`);
-        }
-
-        if (res && res.fileUrl) {
-          const newAtt: SelectedAttachmentItem = {
-            type: (res.type || type) as 'textbook' | 'file' | 'image' | 'video' | 'audio',
-            id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-            name: res.name || file.name,
-            size: res.size || formattedSize,
-            fileUrl: res.fileUrl,
-            fileType: res.fileType || file.type,
-          };
-          setSelectedAttachments((prev) => [...prev, newAtt]);
-          successCount++;
-        } else {
-          throw new Error(res?.detail || `Không thể tải lên tệp ${file.name}`);
-        }
-      }
-
-      onShowToast(
-        'success',
-        'Đã tải tệp lên thành công',
-        files.length === 1
-          ? `${files[0].name}`
-          : `Đã gắn thành công ${successCount}/${files.length} tệp vào tin nhắn.`
-      );
-    } catch (err: any) {
-      onShowToast('error', 'Lỗi tải tệp', err?.message || 'Không thể tải tệp lên máy chủ.');
+      setSelectedAttachments((prev) => [...prev, ...nextItems]);
     } finally {
       setIsUploadingAttachment(false);
       setUploadProgressText('');
@@ -170,22 +162,31 @@ export function useQGroupAttachments({
   const handleComposerPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     const items = e.clipboardData?.items;
     if (!items) return;
+    const pastedFiles: File[] = [];
+    const stamp = new Date().toLocaleTimeString('vi-VN').replace(/:/g, '-');
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
       if (item.type.indexOf('image') !== -1) {
         const blob = item.getAsFile();
         if (blob) {
-          e.preventDefault();
-          const file = new File(
-            [blob],
-            `screenshot-${new Date().toLocaleTimeString('vi-VN').replace(/:/g, '-')}.png`,
-            { type: blob.type }
+          pastedFiles.push(
+            new File([blob], `screenshot-${stamp}-${pastedFiles.length + 1}.png`, {
+              type: blob.type || 'image/png',
+            })
           );
-          void handleFileSelect(file);
-          onShowToast('info', 'Đã dán ảnh', 'Ảnh chụp màn hình đã được đính kèm.');
-          break;
         }
       }
+    }
+    if (pastedFiles.length > 0) {
+      e.preventDefault();
+      void handleFilesSelect(pastedFiles);
+      onShowToast(
+        'info',
+        'Đã dán ảnh',
+        pastedFiles.length === 1
+          ? 'Ảnh chụp màn hình đã được đính kèm.'
+          : `Đã đính kèm ${pastedFiles.length} ảnh chụp màn hình.`
+      );
     }
   };
 

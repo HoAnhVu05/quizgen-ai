@@ -299,23 +299,34 @@ export class QuantaForumWorkflows {
   }
 
   /**
-   * MỞ HỘP THOẠI HỒ SƠ CÁ NHÂN & ĐỔI ẢNH ĐẠI DIỆN
+   * MỞ HỘP THOẠI HỒ SƠ CÁ NHÂN (ĐỔI ẢNH ĐẠI DIỆN HOẶC TAB BẢO MẬT / ĐỔI MẬT KHẨU)
    */
-  public static async executeOpenProfile(onUpdate?: WorkflowStepCallback): Promise<boolean> {
+  public static async executeOpenProfile(
+    onUpdate?: WorkflowStepCallback,
+    opts?: { tab?: 'profile' | 'security' }
+  ): Promise<boolean> {
+    const wantSecurity = opts?.tab === 'security';
     const steps: WorkflowLiveStep[] = [
       { id: '1', label: 'Mở cửa sổ Hồ sơ cá nhân', status: 'running' },
-      { id: '2', label: 'Định vị nút "Thay đổi ảnh / Tải ảnh lên"', status: 'pending' },
+      {
+        id: '2',
+        label: wantSecurity
+          ? 'Mở tab "Bảo mật" để đổi mật khẩu'
+          : 'Định vị nút "Thay đổi ảnh / Tải ảnh lên"',
+        status: 'pending',
+      },
     ];
     onUpdate?.([...steps]);
 
-    const uploadSelectors =
-      '[data-testid="profile-avatar-upload-btn"], [data-testid="sidebar-profile-avatar-upload-btn"], [data-testid="sidebar-profile-avatar-cam-btn"]';
+    const targetSelectors = wantSecurity
+      ? '[data-testid="profile-tab-security-btn"]'
+      : '[data-testid="profile-avatar-upload-btn"], [data-testid="sidebar-profile-avatar-upload-btn"], [data-testid="sidebar-profile-avatar-cam-btn"]';
 
-    const existingUpload = Array.from(document.querySelectorAll<HTMLElement>(uploadSelectors)).find((el) =>
+    const existingTarget = Array.from(document.querySelectorAll<HTMLElement>(targetSelectors)).find((el) =>
       QuantaDOMOperator.isVisible(el)
     );
 
-    if (!existingUpload) {
+    if (!existingTarget) {
       // Nếu Sidebar đang đóng trên màn mobile/tablet, tự mở Mobile Menu trước rồi mới tìm sidebar-profile-btn
       const sidebarBtn = document.querySelector<HTMLElement>('[data-testid="sidebar-profile-btn"]');
       if (!sidebarBtn || !QuantaDOMOperator.isVisible(sidebarBtn)) {
@@ -359,20 +370,28 @@ export class QuantaForumWorkflows {
     steps[1].status = 'running';
     onUpdate?.([...steps]);
 
-    const { element: uploadBtn, reason } = await QuantaNetworkMonitor.waitForCondition(
+    const { element: targetEl, reason } = await QuantaNetworkMonitor.waitForCondition(
       () =>
-        Array.from(document.querySelectorAll<HTMLElement>(uploadSelectors)).find((el) =>
+        Array.from(document.querySelectorAll<HTMLElement>(targetSelectors)).find((el) =>
           QuantaDOMOperator.isVisible(el)
         ) || null,
-      { timeoutMs: 4000, label: 'nút Tải ảnh đại diện' }
+      {
+        timeoutMs: 4000,
+        label: wantSecurity ? 'tab Bảo mật trong Hồ sơ' : 'nút Tải ảnh đại diện',
+      }
     );
-    if (!uploadBtn) {
-      steps[1].label = reason || 'Không thấy nút tải ảnh đại diện.';
+    if (!targetEl) {
+      steps[1].label =
+        reason || (wantSecurity ? 'Không thấy tab Bảo mật.' : 'Không thấy nút tải ảnh đại diện.');
       steps[1].status = 'failed';
       onUpdate?.([...steps]);
       return false;
     }
-    await QuantaDOMOperator.highlight(uploadBtn, 450);
+    if (wantSecurity) {
+      await QuantaDOMOperator.click(targetEl, { label: 'Tab Bảo mật' });
+    } else {
+      await QuantaDOMOperator.highlight(targetEl, 450);
+    }
     steps[1].status = 'done';
     onUpdate?.([...steps]);
     return true;

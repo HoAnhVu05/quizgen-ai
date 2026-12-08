@@ -26,7 +26,8 @@ import { TextbookPickerModal } from './qgroup/TextbookPickerModal';
 import { ChatMessageStream } from './qgroup/ChatMessageStream';
 import { TransferOwnerModal } from './qgroup/TransferOwnerModal';
 import { isExcludedAdminAccount, resolveChatDisplayInfo } from './qgroup/chatUtils';
-import { initials } from './qgroup/qgroupHelpers';
+import { initials, upsertMessageInGroups } from './qgroup/qgroupHelpers';
+import { deliverOptimisticQGroupMessage, getPendingRawFile } from './qgroup/qgroupDelivery';
 import { openUserProfile } from '../utils/userProfileModalHelper';
 import { downloadFileSafely } from '../utils/fileDownloadHelper';
 import { saveUserAvatarSync } from '../utils/avatarHelper';
@@ -143,6 +144,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
     qgroups,
     setQgroups,
     applyGroups,
+    updateGroups,
     syncGroupsToBackend,
     fetchQGroups,
     sortedGroups,
@@ -200,8 +202,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
   // Voice recording hook
   const voice = useVoiceRecorder({
     activeGroup,
-    qgroups,
-    applyGroups,
+    updateGroups,
     myEmail,
     myName,
     currentUser,
@@ -563,7 +564,12 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
       if (saved) {
         const parsed = JSON.parse(saved);
         if (parsed.text) setChatInput(parsed.text);
-        if (Array.isArray(parsed.attachments)) attachments.setSelectedAttachments(parsed.attachments);
+        if (Array.isArray(parsed.attachments)) {
+          const validSavedAtts = parsed.attachments.filter(
+            (a: any) => a?.fileUrl && !String(a.fileUrl).startsWith('blob:')
+          );
+          if (validSavedAtts.length > 0) attachments.setSelectedAttachments(validSavedAtts);
+        }
       }
     } catch {}
   }, [selectedGroupId, myEmail]);
@@ -572,8 +578,11 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
     if (!selectedGroupId) return;
     try {
       const key = `quizgen_draft_${myEmail}_${selectedGroupId}`;
-      if (chatInput || attachments.selectedAttachments.length > 0) {
-        sessionStorage.setItem(key, JSON.stringify({ text: chatInput, attachments: attachments.selectedAttachments }));
+      const persistableAtts = attachments.selectedAttachments
+        .filter((a) => a.fileUrl && !a.fileUrl.startsWith('blob:'))
+        .map(({ rawFile: _rf, localPreviewUrl: _lp, rawBytes: _rb, ...rest }) => rest);
+      if (chatInput || persistableAtts.length > 0) {
+        sessionStorage.setItem(key, JSON.stringify({ text: chatInput, attachments: persistableAtts }));
       } else {
         sessionStorage.removeItem(key);
       }
@@ -648,60 +657,104 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
       return;
     }
     const now = Date.now();
-    const newMessages: QGroupMessage[] = [];
+    const pendingItems: Array<{ msg: QGroupMessage; rawFile?: File }> = [];
     const timeStr = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
     const replyPayload = messagesHook.replyingToMessage
       ? { id: messagesHook.replyingToMessage.id, senderName: messagesHook.replyingToMessage.senderName, text: (messagesHook.replyingToMessage.text || 'Tệp đính kèm').slice(0, 80) }
       : undefined;
 
     if (chatInput.trim()) {
-      newMessages.push({
-        id: `msg-${now}`,
-        senderEmail: myEmail,
-        senderName: myName,
-        senderTitle: currentUser?.academicTitle || 'GV',
-        senderAvatarUrl: currentUser?.avatarUrl || '',
-        avatarColor: 'bg-slate-700',
-        text: chatInput.trim(),
-        replyTo: replyPayload,
-        timestamp: timeStr,
-        readBy: [myEmail],
+      pendingItems.push({
+        msg: {
+          id: `msg-${now}`,
+          senderEmail: myEmail,
+          senderName: myName,
+          senderTitle: currentUser?.academicTitle || 'GV',
+          senderAvatarUrl: currentUser?.avatarUrl || '',
+          avatarColor: 'bg-slate-700',
+          text: chatInput.trim(),
+          replyTo: replyPayload,
+          timestamp: timeStr,
+          readBy: [myEmail],
+          deliveryStatus: 'sending',
+          _clientSentAt: now,
+        },
       });
     }
     attachments.selectedAttachments.forEach((att, idx) => {
-      newMessages.push({
-        id: `msg-${now + (chatInput.trim() ? idx + 1 : idx)}`,
-        senderEmail: myEmail,
-        senderName: myName,
-        senderTitle: currentUser?.academicTitle || 'GV',
-        senderAvatarUrl: currentUser?.avatarUrl || '',
-        avatarColor: 'bg-slate-700',
-        text: '',
-        attachment: att as any,
-        attachments: [att as any],
-        replyTo: !chatInput.trim() && idx === 0 ? replyPayload : undefined,
-        timestamp: timeStr,
-        readBy: [myEmail],
+      const { rawFile, rawBytes: _rb, ...cleanAtt } = att as any;
+      const hasRawUpload = Boolean(rawFile);
+      pendingItems.push({
+        rawFile,
+        msg: {
+          id: `msg-${now + (chatInput.trim() ? idx + 1 : idx)}`,
+          senderEmail: myEmail,
+          senderName: myName,
+          senderTitle: currentUser?.academicTitle || 'GV',
+          senderAvatarUrl: currentUser?.avatarUrl || '',
+          avatarColor: 'bg-slate-700',
+          text: '',
+          attachment: cleanAtt,
+          attachments: [cleanAtt],
+          replyTo: !chatInput.trim() && idx === 0 ? replyPayload : undefined,
+          timestamp: timeStr,
+          readBy: [myEmail],
+          deliveryStatus: hasRawUpload ? 'uploading' : 'sending',
+          uploadProgress: hasRawUpload ? 0 : undefined,
+          _clientSentAt: now,
+        },
       });
     });
 
-    const updated = qgroups.map((g) => (g.id === activeGroup.id ? { ...g, updatedAt: now, messages: [...(g.messages || []), ...newMessages] } : g));
-    applyGroups(updated);
-    void syncGroupsToBackend(updated);
+    const groupId = activeGroup.id;
+    const targetId = activeGroup.id || activeGroup.code;
+    updateGroups((prev) => {
+      let next = prev;
+      for (const item of pendingItems) {
+        next = upsertMessageInGroups(next, groupId, item.msg, now);
+      }
+      return next;
+    });
     setChatInput('');
     attachments.setSelectedAttachments([]);
     messagesHook.setReplyingToMessage(null);
     setTimeout(() => chatEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 60);
 
-    const targetId = activeGroup.id || activeGroup.code;
-    newMessages.forEach((m) => {
-      apiClient.fetch(`${API_BASE}/documents/qgroups/${encodeURIComponent(targetId)}/messages`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(m),
-      }).catch(() => {});
+    pendingItems.forEach((item) => {
+      void deliverOptimisticQGroupMessage({
+        targetGroupId: targetId,
+        msg: item.msg,
+        rawFile: item.rawFile,
+        updateGroups,
+        onShowToast,
+      });
     });
   };
+
+  const handleRetryMessage = useCallback(
+    (failedMsg: QGroupMessage) => {
+      if (!activeGroup) return;
+      const targetId = activeGroup.id || activeGroup.code;
+      const rawFile = getPendingRawFile(failedMsg.id);
+      const resetMsg: QGroupMessage = {
+        ...failedMsg,
+        deliveryStatus: rawFile ? 'uploading' : 'sending',
+        uploadProgress: rawFile ? 0 : undefined,
+        uploadStage: undefined,
+        deliveryError: undefined,
+        _clientSentAt: Date.now(),
+      };
+      updateGroups((prev) => upsertMessageInGroups(prev, activeGroup.id, resetMsg));
+      void deliverOptimisticQGroupMessage({
+        targetGroupId: targetId,
+        msg: resetMsg,
+        rawFile,
+        updateGroups,
+        onShowToast,
+      });
+    },
+    [activeGroup, updateGroups, onShowToast]
+  );
 
   return (
     <div className="flex-1 flex h-full overflow-hidden bg-[#f7f9fb] select-none" onClick={() => setMenuGroupId(null)}>
@@ -815,6 +868,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
               handleTogglePinMessage={messagesHook.handleTogglePinMessage}
               handleDeleteMessage={messagesHook.handleDeleteMessage}
               handleToggleReaction={messagesHook.handleToggleReaction}
+              handleRetryMessage={handleRetryMessage}
               setPreviewMediaUrl={setPreviewMediaUrl}
               setPreviewFile={setPreviewFile}
               onNavigate={onNavigate}

@@ -225,9 +225,9 @@ def load_authoritative_recent_history(
                         if len(acts) > 6:
                             act_tags.append(f"+{len(acts) - 6} hành động")
                         if act_tags:
-                            txt += f"\n[Hệ thống đã phát {len(acts)} hành động: {', '.join(act_tags)}]"
+                            txt += f"\n(Ghi chú ngữ cảnh nội bộ — KHÔNG chép lại ra câu trả lời: đã gọi {', '.join(act_tags)})"
                     elif claim_ui_re.search(txt):
-                        txt += "\n[Lưu ý hệ thống: Lượt trên có 0 lệnh Bàn tay ảo / action được thực thi]"
+                        txt += "\n(Ghi chú ngữ cảnh nội bộ — KHÔNG chép lại: lượt trên có 0 action được thực thi)"
                 history_out.append({"role": role_val, "content": txt})
             return history_out
     except Exception:

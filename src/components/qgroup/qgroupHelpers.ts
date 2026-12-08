@@ -161,3 +161,110 @@ export const getFileIcon = (fileName: string) => {
   }
   return React.createElement(FileIcon, { className: 'w-5 h-5 text-slate-600' });
 };
+
+const stripTransientAttFields = (att?: any) => {
+  if (!att || typeof att !== 'object') return att;
+  const { localPreviewUrl: _lp, rawFile: _rf, rawBytes: _rb, ...rest } = att;
+  return rest;
+};
+
+/**
+ * Loại bỏ các trường trạng thái tạm (blob preview, tiến độ gửi...) trước khi gửi lên backend hoặc lưu localStorage.
+ */
+export const sanitizeMessageForServer = (msg: QGroupMessage): QGroupMessage => {
+  const {
+    deliveryStatus: _ds,
+    uploadProgress: _up,
+    uploadStage: _us,
+    deliveryError: _de,
+    _clientSentAt: _cs,
+    ...rest
+  } = msg;
+  return {
+    ...rest,
+    attachment: msg.attachment ? stripTransientAttFields(msg.attachment) : undefined,
+    attachments: Array.isArray(msg.attachments)
+      ? msg.attachments.map(stripTransientAttFields)
+      : undefined,
+  };
+};
+
+export const sanitizeGroupForStorage = (group: QGroup): QGroup => ({
+  ...group,
+  messages: (group.messages || []).map((m) => ({
+    ...m,
+    attachment: m.attachment ? stripTransientAttFields(m.attachment) : undefined,
+    attachments: Array.isArray(m.attachments)
+      ? m.attachments.map(stripTransientAttFields)
+      : undefined,
+  })),
+});
+
+export const upsertMessageInGroups = (
+  groups: QGroup[],
+  groupId: string,
+  msg: QGroupMessage,
+  nowMs = Date.now()
+): QGroup[] =>
+  groups.map((g) => {
+    if (g.id !== groupId && g.code !== groupId) return g;
+    const msgs = g.messages || [];
+    const idx = msgs.findIndex((m) => m.id === msg.id);
+    const nextMsgs =
+      idx >= 0 ? msgs.map((m, i) => (i === idx ? msg : m)) : [...msgs, msg];
+    return {
+      ...g,
+      updatedAt: Math.max(Number(g.updatedAt) || 0, nowMs),
+      messages: nextMsgs,
+    };
+  });
+
+/**
+ * Hợp nhất tin nhắn từ server với các tin nhắn lạc quan đang gửi / gửi lỗi hoặc vừa gửi xong trên máy khách,
+ * đồng thời giữ nguyên localPreviewUrl đang phát mượt trên phiên hiện tại.
+ */
+export const mergeServerAndLocalMessages = (
+  remoteMsgs: QGroupMessage[],
+  localMsgs: QGroupMessage[] = [],
+  nowMs = Date.now()
+): QGroupMessage[] => {
+  const localById = new Map<string, QGroupMessage>();
+  for (const lm of localMsgs) {
+    if (lm?.id) localById.set(lm.id, lm);
+  }
+
+  const mergedRemote = remoteMsgs.map((rm) => {
+    const lm = rm.id ? localById.get(rm.id) : undefined;
+    if (!lm) return rm;
+    const preservePreviewAtt = (rAtt: any, lAtt: any) =>
+      rAtt && lAtt?.localPreviewUrl
+        ? { ...rAtt, localPreviewUrl: lAtt.localPreviewUrl }
+        : rAtt;
+    return {
+      ...rm,
+      deliveryStatus: lm.deliveryStatus === 'sent' ? ('sent' as const) : rm.deliveryStatus,
+      attachment: preservePreviewAtt(rm.attachment, lm.attachment),
+      attachments: Array.isArray(rm.attachments)
+        ? rm.attachments.map((ra, idx) =>
+            preservePreviewAtt(ra, Array.isArray(lm.attachments) ? lm.attachments[idx] : undefined)
+          )
+        : rm.attachments,
+    };
+  });
+
+  const remoteIds = new Set(mergedRemote.map((m) => m.id).filter(Boolean));
+  const pendingLocal = localMsgs.filter((lm) => {
+    if (!lm?.id || remoteIds.has(lm.id)) return false;
+    if (
+      lm.deliveryStatus === 'preparing' ||
+      lm.deliveryStatus === 'uploading' ||
+      lm.deliveryStatus === 'sending' ||
+      lm.deliveryStatus === 'failed'
+    ) {
+      return true;
+    }
+    return Boolean(lm._clientSentAt && nowMs - lm._clientSentAt < 12000);
+  });
+
+  return [...mergedRemote, ...pendingLocal];
+};

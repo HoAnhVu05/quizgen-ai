@@ -1,13 +1,14 @@
 import asyncio
 import os
 import re
+import shutil
 import time
 import json
 import uuid
 import logging
 from datetime import datetime
 from pathlib import Path
-from typing import List, Dict, Optional, Any
+from typing import List, Dict, Optional, Any, Tuple
 
 from fastapi import APIRouter, File, HTTPException, UploadFile, Depends, Query, status, Body, Request
 from fastapi.responses import FileResponse
@@ -37,33 +38,147 @@ from ..storage_helpers import (
 logger = logging.getLogger("document-service")
 router = APIRouter()
 
+MAX_CHAT_ATTACHMENT_BYTES = 25 * 1024 * 1024
+_VIDEO_MIN_COMPRESS_BYTES = 3 * 1024 * 1024
+_VIDEO_COMPRESS_SEMS: Dict[int, asyncio.Semaphore] = {}
+
+
+def _get_video_compress_sem() -> asyncio.Semaphore:
+    loop = asyncio.get_running_loop()
+    key = id(loop)
+    sem = _VIDEO_COMPRESS_SEMS.get(key)
+    if sem is None:
+        sem = asyncio.Semaphore(1)
+        _VIDEO_COMPRESS_SEMS[key] = sem
+    return sem
+
+
+async def _maybe_compress_video(
+    disk_path: Path,
+    disk_name: str,
+    orig_name: str,
+    content_type: str,
+    orig_size: int,
+) -> Tuple[Path, str, str, str, int]:
+    """
+    Nén tối ưu video ở Backend bằng ffmpeg (H.264 CRF 23 + faststart, tối đa 1080p),
+    tuần tự qua Semaphore(1) để giữ RAM an toàn; tự fallback giữ nguyên file gốc nếu không có ffmpeg hoặc không nhẹ hơn.
+    """
+    if orig_size <= _VIDEO_MIN_COMPRESS_BYTES or not shutil.which("ffmpeg"):
+        return disk_path, disk_name, orig_name, content_type, orig_size
+
+    out_name = f"{disk_path.stem}_opt.mp4"
+    out_path = disk_path.with_name(out_name)
+
+    async with _get_video_compress_sem():
+        proc = None
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                "ffmpeg",
+                "-y",
+                "-i",
+                str(disk_path),
+                "-c:v",
+                "libx264",
+                "-preset",
+                "veryfast",
+                "-crf",
+                "23",
+                "-vf",
+                "scale='min(1920,iw)':'min(1080,ih)':force_original_aspect_ratio=decrease,scale=trunc(iw/2)*2:trunc(ih/2)*2",
+                "-pix_fmt",
+                "yuv420p",
+                "-c:a",
+                "aac",
+                "-b:a",
+                "128k",
+                "-movflags",
+                "+faststart",
+                "-threads",
+                "2",
+                str(out_path),
+                stdout=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            _, stderr_bytes = await asyncio.wait_for(proc.communicate(), timeout=120.0)
+            if proc.returncode == 0 and out_path.exists():
+                opt_size = out_path.stat().st_size
+                if 0 < opt_size < int(orig_size * 0.92):
+                    await asyncio.to_thread(disk_path.unlink, missing_ok=True)
+                    base_orig = os.path.splitext(orig_name)[0] or "video"
+                    return out_path, out_name, f"{base_orig}.mp4", "video/mp4", opt_size
+            else:
+                err_tail = (stderr_bytes or b"").decode("utf-8", errors="ignore")[-200:]
+                logger.warning(f"ffmpeg compress skipped ({proc.returncode}): {err_tail}")
+        except asyncio.TimeoutError:
+            logger.warning(f"ffmpeg compress timed out for {disk_name}, keeping raw upload")
+            if proc and proc.returncode is None:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+        except Exception as exc:
+            logger.warning(f"ffmpeg compress fallback for {disk_name}: {exc}")
+
+        if out_path.exists():
+            await asyncio.to_thread(out_path.unlink, missing_ok=True)
+
+    return disk_path, disk_name, orig_name, content_type, orig_size
+
+
+def _write_upload_chunk_sync(fh: Any, chunk: bytes) -> None:
+    fh.write(chunk)
+
+
 @router.post("/documents/qgroups/upload-attachment")
 @router.post("/qgroups/upload-attachment")
 async def upload_qgroup_attachment(file: UploadFile = File(...)):
+    orig_name = file.filename or "file"
+    safe_base = "".join(c if (c.isalnum() or c in "._-") else "_" for c in orig_name)
+    safe_base = re.sub(r'_+', '_', safe_base).strip('._')
+    if not safe_base:
+        safe_base = "attachment"
+    disk_name = f"{uuid.uuid4().hex[:8]}_{safe_base}"
+    disk_path = QGROUP_ATTACHMENTS_DIR / disk_name
+
+    size_bytes = 0
     try:
-        content = await file.read()
-        if len(content) > 25 * 1024 * 1024:
-            raise HTTPException(
-                status_code=413,
-                detail=f"Dung lượng tệp vượt quá giới hạn tối đa 25MB ({len(content) / (1024*1024):.1f} MB)."
+        def _open_wb():
+            return disk_path.open("wb")
+
+        fh = await asyncio.to_thread(_open_wb)
+        try:
+            while True:
+                chunk = await file.read(1024 * 1024)
+                if not chunk:
+                    break
+                size_bytes += len(chunk)
+                if size_bytes > MAX_CHAT_ATTACHMENT_BYTES:
+                    raise HTTPException(
+                        status_code=413,
+                        detail=f"Dung lượng tệp vượt quá giới hạn tối đa 25MB ({size_bytes / (1024*1024):.1f} MB).",
+                    )
+                await asyncio.to_thread(_write_upload_chunk_sync, fh, chunk)
+        finally:
+            await asyncio.to_thread(fh.close)
+
+        content_type = file.content_type or "application/octet-stream"
+        is_image = content_type.startswith("image/")
+        is_video = content_type.startswith("video/")
+        is_audio = content_type.startswith("audio/")
+
+        if is_video:
+            disk_path, disk_name, orig_name, content_type, size_bytes = await _maybe_compress_video(
+                disk_path, disk_name, orig_name, content_type, size_bytes
             )
-        orig_name = file.filename or "file"
-        safe_base = "".join(c if (c.isalnum() or c in "._-") else "_" for c in orig_name)
-        safe_base = re.sub(r'_+', '_', safe_base).strip('._')
-        if not safe_base:
-            safe_base = "attachment"
-        disk_name = f"{uuid.uuid4().hex[:8]}_{safe_base}"
-        disk_path = QGROUP_ATTACHMENTS_DIR / disk_name
-        await asyncio.to_thread(disk_path.write_bytes, content)
-        
-        size_bytes = len(content)
-        formatted_size = f"{size_bytes / (1024 * 1024):.1f} MB" if size_bytes > 1024 * 1024 else f"{round(size_bytes / 1024)} KB"
-        
-        is_image = (file.content_type or "").startswith("image/")
-        is_video = (file.content_type or "").startswith("video/")
-        is_audio = (file.content_type or "").startswith("audio/")
+
+        formatted_size = (
+            f"{size_bytes / (1024 * 1024):.1f} MB"
+            if size_bytes > 1024 * 1024
+            else f"{max(1, round(size_bytes / 1024))} KB"
+        )
         att_type = "image" if is_image else "video" if is_video else "audio" if is_audio else "file"
-        
+
         file_url = f"/api/v1/documents/qgroups/attachments/{disk_name}"
         return {
             "status": "success",
@@ -71,9 +186,15 @@ async def upload_qgroup_attachment(file: UploadFile = File(...)):
             "name": orig_name,
             "size": formatted_size,
             "type": att_type,
-            "fileType": file.content_type or "application/octet-stream",
+            "fileType": content_type,
         }
+    except HTTPException:
+        if disk_path.exists():
+            await asyncio.to_thread(disk_path.unlink, missing_ok=True)
+        raise
     except Exception as e:
+        if disk_path.exists():
+            await asyncio.to_thread(disk_path.unlink, missing_ok=True)
         logger.error(f"Error uploading qgroup attachment: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -98,6 +219,9 @@ async def get_qgroup_attachment(filename: str, download: bool = False):
         ".mp3": "audio/mpeg",
         ".m4a": "audio/aac",
         ".aac": "audio/aac",
+        ".mp4": "video/mp4",
+        ".mov": "video/quicktime",
+        ".mkv": "video/x-matroska",
     }
     ext = file_path.suffix.lower()
     if ext in AUDIO_EXT_MAP:

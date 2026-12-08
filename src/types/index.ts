@@ -280,7 +280,15 @@ export interface QGroupAttachment {
   duration?: number;
   waveform?: number[];
   authorName?: string;
+  localPreviewUrl?: string;
 }
+
+export type QGroupMessageDeliveryStatus =
+  | 'preparing'
+  | 'uploading'
+  | 'sending'
+  | 'sent'
+  | 'failed';
 
 export interface QGroupMessage {
   id: string;
@@ -295,6 +303,11 @@ export interface QGroupMessage {
   isPinned?: boolean;
   isEdited?: boolean;
   isRecalled?: boolean;
+  deliveryStatus?: QGroupMessageDeliveryStatus;
+  uploadProgress?: number;
+  uploadStage?: string;
+  deliveryError?: string;
+  _clientSentAt?: number;
   replyTo?: {
     id: string;
     senderName: string;

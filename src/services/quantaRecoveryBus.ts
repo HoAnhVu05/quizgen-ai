@@ -273,12 +273,27 @@ class QuantaRecoveryBus {
       } catch {}
     });
 
-    // 2. Quyết định có đánh thức Quanta AI lên phân tích & chỉ đường không
+    // 2. Quyết định có đánh thức Quanta AI lên phân tích & chỉ đường không:
+    // CHỈ tự động mở & chạy recovery khi đang có activeTask của chính Quanta (hoặc direct driver failure),
+    // KHÔNG tự mở Quanta / chạy lại quy trình khi người dùng tự thao tác tay ở màn khác.
     const isDirectDriverFailure = incident.source === 'virtual_hands' || incident.source === 'wait_for';
     const isCriticalDomainError =
       incident.source === 'textbook_upload' || incident.source === 'exam_generation';
 
-    if (!isDirectDriverFailure && !isCriticalDomainError && (!this.activeTask || incident.source === 'api_error')) {
+    if (!this.activeTask && !isDirectDriverFailure) {
+      if (isCriticalDomainError) {
+        this.notifyProactiveNudge({
+          source: 'api_error',
+          title: incident.operationLabel || 'Thao tác gặp sự cố',
+          detail: incident.errorMessage,
+          endpoint: incident.endpoint,
+          httpStatus: incident.httpStatus,
+        });
+      }
+      return;
+    }
+
+    if (!isDirectDriverFailure && !isCriticalDomainError && incident.source === 'api_error') {
       return;
     }
 

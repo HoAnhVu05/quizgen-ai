@@ -1,17 +1,17 @@
 import { useState, useRef } from 'react';
 import type { QGroup, QGroupMessage, UserProfile } from '../../types';
-import apiClient, { API_BASE } from '../../services/apiClient';
 import {
   getOptimalAudioDeviceId,
   cycleToNextMicrophone,
   setPreferredAudioDeviceId,
 } from '../../utils/audioDeviceManager';
 import { convertBlobToUniversalWav } from '../../utils/audioWavEncoder';
+import { upsertMessageInGroups } from './qgroupHelpers';
+import { deliverOptimisticQGroupMessage } from './qgroupDelivery';
 
 interface UseVoiceRecorderParams {
   activeGroup: QGroup | null;
-  qgroups: QGroup[];
-  applyGroups: (groups: QGroup[]) => void;
+  updateGroups: (updater: (prev: QGroup[]) => QGroup[]) => void;
   myEmail: string;
   myName: string;
   currentUser?: UserProfile | null;
@@ -26,8 +26,7 @@ interface UseVoiceRecorderParams {
 
 export function useVoiceRecorder({
   activeGroup,
-  qgroups,
-  applyGroups,
+  updateGroups,
   myEmail,
   myName,
   currentUser,
@@ -151,7 +150,14 @@ export function useVoiceRecorder({
         }
       }
 
-      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      let recorder: MediaRecorder;
+      try {
+        recorder = mimeType
+          ? new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 48000 })
+          : new MediaRecorder(stream, { audioBitsPerSecond: 48000 });
+      } catch {
+        recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      }
       mediaRecorderRef.current = recorder;
       audioChunksRef.current = [];
 
@@ -263,71 +269,89 @@ export function useVoiceRecorder({
         return;
       }
 
+      if (!activeGroup) return;
+
+      const targetGroupId = activeGroup.id || activeGroup.code;
+      const now = Date.now();
+      const lowerMime = actualMime.toLowerCase();
+      const canUseNativeCompressed =
+        lowerMime.includes('opus') ||
+        lowerMime.includes('webm') ||
+        lowerMime.includes('mp4') ||
+        lowerMime.includes('aac') ||
+        lowerMime.includes('ogg') ||
+        lowerMime.includes('mpeg') ||
+        lowerMime.includes('mp3');
+
+      const resolveExtFromMime = (m: string) => {
+        if (m.includes('mp4') || m.includes('m4a')) return 'm4a';
+        if (m.includes('aac')) return 'aac';
+        if (m.includes('ogg')) return 'ogg';
+        if (m.includes('mpeg') || m.includes('mp3')) return 'mp3';
+        if (m.includes('wav')) return 'wav';
+        return 'webm';
+      };
+
       try {
-        onShowToast('info', 'Đang gửi ghi âm...', `Thời lượng: ${formatDuration(duration)}`);
-        const converted = await convertBlobToUniversalWav(audioBlob, actualMime);
-        const audioFile = new File([converted.blob], `voice_${Date.now()}.${converted.ext}`, {
-          type: converted.mime,
-        });
-        const formData = new FormData();
-        formData.append('file', audioFile);
+        let uploadBlob: Blob = audioBlob;
+        let uploadExt = resolveExtFromMime(lowerMime);
+        let uploadMime = actualMime;
 
-        const res = await apiClient
-          .fetch(`${API_BASE}/documents/qgroups/upload-attachment`, {
-            method: 'POST',
-            body: formData,
-          })
-          .then((r) => r.json());
-
-        if (res && res.fileUrl && activeGroup) {
-          const now = Date.now();
-          const newMsg: QGroupMessage = {
-            id: `msg-${now}`,
-            senderEmail: myEmail,
-            senderName: myName,
-            senderTitle: currentUser?.academicTitle || 'GV',
-            senderAvatarUrl: currentUser?.avatarUrl || '',
-            avatarColor: 'bg-slate-700',
-            text: `🎙️ Tin nhắn thoại (${formatDuration(duration)})`,
-            timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-            isPinned: false,
-            readBy: [myEmail],
-            reactions: {},
-            attachment: {
-              type: 'audio',
-              id: `att-${now}`,
-              name: `Ghi âm (${formatDuration(duration)})`,
-              fileUrl: res.fileUrl,
-              size: res.size || `${Math.round(audioBlob.size / 1024)} KB`,
-              duration: duration,
-              waveform: finalWaveform,
-            },
-          };
-
-          const updated = qgroups.map((g) =>
-            g.id === activeGroup.id
-              ? { ...g, updatedAt: now, messages: [...(g.messages || []), newMsg] }
-              : g
-          );
-          applyGroups(updated);
-          setTimeout(() => chatEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 60);
-
-          const targetId = activeGroup.id || activeGroup.code;
-          apiClient
-            .fetch(
-              `${API_BASE}/documents/qgroups/${encodeURIComponent(targetId)}/messages`,
-              {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(newMsg),
-              }
-            )
-            .catch(() => {});
-
-          onShowToast('success', 'Đã gửi tin nhắn thoại', `Thời lượng: ${formatDuration(duration)}`);
-        } else {
-          throw new Error(res?.detail || 'Không thể lưu bản ghi âm');
+        if (!canUseNativeCompressed) {
+          const converted = await convertBlobToUniversalWav(audioBlob, actualMime);
+          uploadBlob = converted.blob;
+          uploadExt = converted.ext;
+          uploadMime = converted.mime;
         }
+
+        const audioFile = new File([uploadBlob], `voice_${now}.${uploadExt}`, {
+          type: uploadMime,
+        });
+        const localUrl = typeof URL !== 'undefined' ? URL.createObjectURL(audioFile) : '';
+        const formattedSize =
+          audioFile.size > 1024 * 1024
+            ? `${(audioFile.size / (1024 * 1024)).toFixed(1)} MB`
+            : `${Math.max(1, Math.round(audioFile.size / 1024))} KB`;
+
+        const newMsg: QGroupMessage = {
+          id: `msg-${now}`,
+          senderEmail: myEmail,
+          senderName: myName,
+          senderTitle: currentUser?.academicTitle || 'GV',
+          senderAvatarUrl: currentUser?.avatarUrl || '',
+          avatarColor: 'bg-slate-700',
+          text: `🎙️ Tin nhắn thoại (${formatDuration(duration)})`,
+          timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+          isPinned: false,
+          readBy: [myEmail],
+          reactions: {},
+          deliveryStatus: 'uploading',
+          uploadProgress: 0,
+          _clientSentAt: now,
+          attachment: {
+            type: 'audio',
+            id: `att-${now}`,
+            name: `Ghi âm (${formatDuration(duration)})`,
+            fileUrl: localUrl,
+            localPreviewUrl: localUrl,
+            fileType: uploadMime,
+            size: formattedSize,
+            duration: duration,
+            waveform: finalWaveform,
+          },
+        };
+
+        // Hiện ngay bong bóng tin nhắn thoại trên khung chat người gửi
+        updateGroups((prev) => upsertMessageInGroups(prev, activeGroup.id, newMsg, now));
+        setTimeout(() => chatEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 60);
+
+        await deliverOptimisticQGroupMessage({
+          targetGroupId,
+          msg: newMsg,
+          rawFile: audioFile,
+          updateGroups,
+          onShowToast,
+        });
       } catch (err: any) {
         console.error('Error uploading voice recording:', err);
         onShowToast('error', 'Lỗi gửi tin nhắn thoại', err?.message || 'Không thể tải lên đoạn ghi âm.');

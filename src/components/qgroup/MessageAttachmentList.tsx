@@ -5,6 +5,7 @@ import { AudioMessagePlayer } from '../AudioMessagePlayer';
 import { getFileIcon } from './qgroupHelpers';
 import { downloadFileSafely } from '../../utils/fileDownloadHelper';
 import { resolveApiUrl } from '../../services/apiClient';
+import { CircularUploadProgress } from './CircularUploadProgress';
 
 interface MessageAttachmentListProps {
   msg: QGroupMessage;
@@ -34,11 +35,15 @@ export const MessageAttachmentList: React.FC<MessageAttachmentListProps> = ({
       {items.map((attItem, attIdx) => {
         if (!attItem) return null;
         const attKey = attItem.id || `${msg.id}-att-${attIdx}`;
-        const resolvedUrl = attItem.fileUrl
-          ? attItem.fileUrl.startsWith('blob:') || attItem.fileUrl.startsWith('data:')
-            ? attItem.fileUrl
-            : resolveApiUrl(attItem.fileUrl)
+        const rawSourceUrl = attItem.localPreviewUrl || attItem.fileUrl || '';
+        const resolvedUrl = rawSourceUrl
+          ? rawSourceUrl.startsWith('blob:') || rawSourceUrl.startsWith('data:')
+            ? rawSourceUrl
+            : resolveApiUrl(rawSourceUrl)
           : '';
+        const isUploading =
+          msg.deliveryStatus === 'uploading' || msg.deliveryStatus === 'preparing';
+        const uploadPct = msg.uploadProgress ?? 5;
         return (
           <div key={attKey}>
             {attItem.type === 'image' && resolvedUrl ? (
@@ -56,37 +61,64 @@ export const MessageAttachmentList: React.FC<MessageAttachmentListProps> = ({
                     }
                   }}
                 />
-                <div className="absolute top-2 right-2 hidden group-hover:flex items-center bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-xl shadow-lg px-1.5 py-1 gap-1 z-20 animate-fade-in">
-                  <button
-                    data-testid={`qgroup-att-download-image-btn-${attKey}`}
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      void downloadFileSafely(attItem.name || 'image.png', resolvedUrl, onShowToast);
-                    }}
-                    className="w-6 h-6 rounded hover:bg-slate-100 text-slate-500 hover:text-slate-800 flex items-center justify-center text-xs cursor-pointer transition-colors"
-                    title="Tải ảnh về máy"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+                {isUploading && (
+                  <CircularUploadProgress
+                    progress={uploadPct}
+                    variant="overlay"
+                    stage={msg.uploadStage}
+                  />
+                )}
+                {!isUploading && (
+                  <div className="absolute top-2 right-2 hidden group-hover:flex items-center bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-xl shadow-lg px-1.5 py-1 gap-1 z-20 animate-fade-in">
+                    <button
+                      data-testid={`qgroup-att-download-image-btn-${attKey}`}
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void downloadFileSafely(attItem.name || 'image.png', resolvedUrl, onShowToast);
+                      }}
+                      className="w-6 h-6 rounded hover:bg-slate-100 text-slate-500 hover:text-slate-800 flex items-center justify-center text-xs cursor-pointer transition-colors"
+                      title="Tải ảnh về máy"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
               </div>
             ) : attItem.type === 'video' && resolvedUrl ? (
-              <div className="rounded-2xl overflow-hidden border border-slate-200 bg-black shadow-2xs">
-                <video src={resolvedUrl} controls className="max-h-72 w-full" />
+              <div className="relative rounded-2xl overflow-hidden border border-slate-200 bg-black shadow-2xs">
+                <div className="relative">
+                  <video src={resolvedUrl} controls className="max-h-72 w-full" />
+                  {isUploading && (
+                    <CircularUploadProgress
+                      progress={uploadPct}
+                      variant="overlay"
+                      stage={msg.uploadStage}
+                    />
+                  )}
+                </div>
                 <div className="p-2.5 flex items-center justify-between text-xs bg-slate-900 text-white">
                   <span className="truncate font-medium text-xs max-w-[200px]">{attItem.name}</span>
                   <span className="text-[10px] text-slate-400">{attItem.size}</span>
                 </div>
               </div>
             ) : attItem.type === 'audio' && resolvedUrl ? (
-              <div className="max-w-sm">
-                <AudioMessagePlayer attachment={{ ...attItem, fileUrl: resolvedUrl }} onShowToast={onShowToast} />
+              <div className="max-w-sm flex items-center gap-2">
+                <div className="flex-1 min-w-0">
+                  <AudioMessagePlayer attachment={{ ...attItem, fileUrl: resolvedUrl }} onShowToast={onShowToast} />
+                </div>
+                {isUploading && (
+                  <CircularUploadProgress
+                    progress={uploadPct}
+                    variant="inline"
+                    stage={msg.uploadStage}
+                  />
+                )}
               </div>
             ) : attItem.type === 'file' ? (
               <div
                 onClick={() => {
-                  if (resolvedUrl) {
+                  if (resolvedUrl && !isUploading) {
                     setPreviewFile({
                       url: resolvedUrl,
                       name: attItem.name,
@@ -96,22 +128,32 @@ export const MessageAttachmentList: React.FC<MessageAttachmentListProps> = ({
                   }
                 }}
                 className="p-3 rounded-2xl bg-white border border-slate-200 hover:border-teal-500 hover:shadow-xs flex items-center justify-between gap-3 cursor-pointer group transition-all"
-                title={`Bấm để mở xem tệp ${attItem.name}`}
+                title={isUploading ? 'Đang tải tệp lên...' : `Bấm để mở xem tệp ${attItem.name}`}
               >
                 <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <div className="w-10 h-10 rounded-xl bg-slate-100 group-hover:bg-teal-50 flex items-center justify-center text-slate-700 group-hover:text-teal-700 transition-colors shrink-0">
-                    {getFileIcon(attItem.name)}
-                  </div>
+                  {isUploading ? (
+                    <div className="w-10 h-10 rounded-xl bg-teal-50/70 flex items-center justify-center shrink-0">
+                      <CircularUploadProgress
+                        progress={uploadPct}
+                        variant="inline"
+                        stage={msg.uploadStage}
+                      />
+                    </div>
+                  ) : (
+                    <div className="w-10 h-10 rounded-xl bg-slate-100 group-hover:bg-teal-50 flex items-center justify-center text-slate-700 group-hover:text-teal-700 transition-colors shrink-0">
+                      {getFileIcon(attItem.name)}
+                    </div>
+                  )}
                   <div className="min-w-0 flex-1">
                     <p className="text-xs font-bold text-slate-900 group-hover:text-teal-700 truncate transition-colors">
                       {attItem.name}
                     </p>
                     <p className="text-[10px] text-slate-500 font-medium">
-                      {attItem.size} • Bấm để xem tệp
+                      {attItem.size} • {isUploading ? `Đang tải lên (${uploadPct}%)` : 'Bấm để xem tệp'}
                     </p>
                   </div>
                 </div>
-                {resolvedUrl && (
+                {resolvedUrl && !isUploading && (
                   <div className="flex items-center gap-1 shrink-0 bg-slate-50 border border-slate-200/80 rounded-lg p-0.5">
                     <button
                       data-testid={`qgroup-att-download-file-btn-${attKey}`}

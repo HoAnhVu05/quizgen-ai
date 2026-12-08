@@ -1204,8 +1204,19 @@ export const QuantaMarkdownRenderer: React.FC<QuantaMarkdownRendererProps> = ({
           .map((a) => {
             const d = a?.data || {};
             const p = d.payload || {};
+            const friendlyActionNames: Record<string, string> = {
+              open_profile: 'Hồ sơ cá nhân',
+              open_pricing: 'Bảng giá gói',
+              open_billing: 'Lịch sử thanh toán',
+              toggle_particles: 'Hiệu ứng hạt nền',
+            };
             return String(
-              p.targetName || d.targetName || d.targetScreen || d.actionType || 'thao tác'
+              p.targetName ||
+                d.targetName ||
+                friendlyActionNames[d.actionType] ||
+                d.targetScreen ||
+                d.actionType ||
+                'thao tác'
             ).trim();
           })
           .filter(Boolean);

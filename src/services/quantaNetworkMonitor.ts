@@ -17,6 +17,7 @@ export interface SmartWaitOptions {
   stallTimeoutMs?: number;
   abortOnIncident?: boolean;
   abortIncidentSources?: IncidentSource[];
+  shouldAbort?: () => string | null;
   label?: string;
   onStatus?: (message: string, kind: 'waiting' | 'slow' | 'offline') => void;
 }
@@ -95,6 +96,11 @@ export class QuantaNetworkMonitor {
         if (settled) return;
         if (quantaRecoveryBus.isAborted()) {
           handleAbort();
+          return;
+        }
+        const customAbort = options.shouldAbort?.();
+        if (customAbort) {
+          finish(null, customAbort, false);
           return;
         }
         const found = resolver();

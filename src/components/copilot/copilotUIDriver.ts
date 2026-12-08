@@ -362,8 +362,16 @@ async function executeSingleVirtualHandAction(
   }
 
   if (actionType === 'open_profile') {
+    const wantSecurity =
+      payload.tab === 'security' ||
+      /(?:mật\s*khẩu|đổi\s*mk|bảo\s*mật)/i.test(text);
     return await QuantaForumWorkflows.executeOpenProfile(
-      makeStepReporter('Bàn tay ảo: Mở Hồ sơ & Đổi Avatar', isMultiStep, ctx)
+      makeStepReporter(
+        wantSecurity ? 'Bàn tay ảo: Mở Hồ sơ & Bảo mật' : 'Bàn tay ảo: Mở Hồ sơ & Đổi Avatar',
+        isMultiStep,
+        ctx
+      ),
+      { tab: wantSecurity ? 'security' : 'profile' }
     );
   }
 
@@ -805,6 +813,17 @@ export async function executeVirtualHandActions({
         }
 
         if (!ok) {
+          const isUserLeftScreen = stepError.startsWith('__USER_LEFT_SCREEN__:');
+          if (isUserLeftScreen) {
+            const cleanReason = stepError.replace('__USER_LEFT_SCREEN__:', '').trim();
+            if (isMulti) {
+              outerSteps[i].status = 'failed';
+              outerSteps[i].label = cleanReason;
+              dispatchAbortedWorkflowUpdate('Bàn tay ảo: Chuỗi hành động đa bước', [...outerSteps]);
+            }
+            failedCount += 1;
+            break;
+          }
           failedCount += 1;
           const actType = (virtualHandsActs[i]?.data as any)?.actionType;
           const latestInc = quantaRecoveryBus.getLatestIncident();

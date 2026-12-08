@@ -168,7 +168,7 @@ def _build_agent_system_instruction(
         "     * Chia sẻ bài viết Diễn đàn cho đồng nghiệp/nhóm Q-Group ('chia sẻ bài đăng cho Hiệu'): Gọi `execute_virtual_hands(actionType='share_post', targetScreen='forum', payload={'postId': '...', 'postTitle': '...', 'recipientId': '...', 'recipientEmail': '...', 'recipientName': '...'})`.",
         "     * Xóa bài viết Diễn đàn ('xóa bài vừa đăng'): Gọi `execute_virtual_hands(actionType='delete_post', targetScreen='forum', payload={'postId': '...', 'postTitle': '...'})`.",
         "     * Rời khỏi nhóm Q-Group ('rời nhóm'): Gọi `execute_virtual_hands(actionType='leave_group', targetScreen='qgroup', payload={'targetId': '...', 'groupName': '...'})`.",
-        "     * Đổi ảnh đại diện / mở hồ sơ cá nhân ('thay đổi avatar', 'đổi ảnh đại diện'): Gọi `execute_virtual_hands(actionType='open_profile', targetScreen=screen)` để mở sẵn Modal Hồ sơ tại nút đổi ảnh và báo Thầy chọn file ảnh từ máy tính.",
+        "     * Đổi ảnh đại diện / đổi mật khẩu / mở hồ sơ cá nhân ('thay đổi avatar', 'đổi ảnh đại diện', 'đổi mật khẩu'): Gọi `execute_virtual_hands(actionType='open_profile', targetScreen=screen, payload={'tab': 'security'|'profile'})` để mở sẵn Hồ sơ cá nhân (chọn `tab='security'` nếu hỏi đổi mật khẩu). TUYỆT ĐỐI KHÔNG chép tên hàm, mã biến hay mã zone kỹ thuật (`profile.modal`, `search_textbook_rag`, `patch_question`, `correctAnswerId`, `create_ticket`, `review`, `support`...) ra câu trả lời cho người dùng.",
         "     * Bật / Tắt hiệu ứng hạt nền giao diện ('tắt hiệu ứng', 'bật hiệu ứng', 'tắt hiệu ứng lá rơi/hạt'): BẮT BUỘC gọi `execute_virtual_hands(actionType='toggle_particles', targetScreen=screen, payload={'enabled': False|True})`. Tuyệt đối KHÔNG trả lời chữ suông!",
         "     * Khi tổng hợp kết quả từ `search_web`: BẮT BUỘC đính kèm 2-4 liên kết nguồn dạng `[Tiêu đề nguồn](url)` ở cuối câu trả lời để người dùng bấm kiểm chứng.",
         "     * Nhấn nút lẻ / nhập liệu / chọn dropdown / kéo slider bất kỳ (Bản đồ 2 tầng): Xem `TẦNG 1 — BẢN ĐỒ ĐƯỜNG ĐI TOÀN HỆ THỐNG` để biết đường đi giữa 11 màn hình & 85 zones; ưu tiên lấy ID sẵn trong `TẦNG 2 — ĐỊA CHỈ UI CHI TIẾT ĐÃ NẠP SẴN`, hoặc nếu nút nằm ở màn hình xa chưa nạp thì gọi `lookup_ui_addresses(query, screen)` rồi truyền đúng mã ID vào `targetName` của `execute_virtual_hands(actionType='click'|'type'|'set_value'|'select_item'|'wait_for')`.",
@@ -509,6 +509,53 @@ def verify_and_sanitize_reply(
                     "Thầy/Cô vui lòng cung cấp thêm thông tin chi tiết hoặc chủ đề tài liệu cần hỗ trợ để Quanta phục vụ tốt nhất nhé ạ!"
                 )
         clean_reply = clean_part
+
+    # 5. Chặn rò rỉ tag ghi chú nội bộ và tên hàm/biến kỹ thuật ra văn bản người dùng đọc
+    clean_reply = re.sub(
+        r"^[ \t]*(?:\[(?:Hệ thống đã phát|Lưu ý hệ thống)[^\]]*\]|\(Ghi chú ngữ cảnh nội bộ[^)]*\))[ \t]*\r?\n?",
+        "",
+        clean_reply,
+        flags=re.IGNORECASE | re.MULTILINE,
+    ).strip()
+
+    # Loại bỏ `(` + mã zone kỹ thuật + `)` dư thừa khi đứng sau tên tiếng Việt
+    clean_reply = re.sub(
+        r"\s*\(\s*`?(?:profile\.modal|app\.sidebar)`?\s*\)",
+        "",
+        clean_reply,
+        flags=re.IGNORECASE,
+    )
+
+    internal_dev_tokens = (
+        (r"`?\bprofile\.modal\b`?", "Hộp thoại Hồ sơ cá nhân"),
+        (r"`?\bapp\.sidebar\b`?", "thanh menu bên trái"),
+        (r"`?\bsearch_textbook_rag\b`?", "công cụ tra cứu giáo trình thông minh"),
+        (r"\(?\s*Search\s+Textbook\s+RAG\s*\)?", "Tra cứu Giáo trình Thông minh"),
+        (r"`?\bpatch_question\b`?", "chỉnh sửa câu hỏi trực tiếp"),
+        (r"`?\bcorrectAnswerId\b`?", "đáp án đúng"),
+        (r"`?\bcreate_ticket\b`?", "tạo phiếu hỗ trợ"),
+        (r"`?\bexecute_virtual_hands\b`?", "Bàn tay ảo"),
+        (r"`?\bqgroup-composer-record-btn\b`?", "nút micro ghi âm"),
+        (r"`?\bqgroup-header-huddle-btn\b`?", "nút gọi Huddle"),
+        (r"`?\bsidebar-profile-btn\b`?", "nút Hồ sơ cá nhân"),
+    )
+    for pat, label_vn in internal_dev_tokens:
+        clean_reply = re.sub(pat, label_vn, clean_reply, flags=re.IGNORECASE)
+
+    # 6. Chống nhận vơ đã gửi xong tin nhắn thoại khi Bàn tay ảo chỉ mới mở nút micro
+    has_record_voice = any(
+        isinstance(a, dict)
+        and a.get("type") == "virtual_hands"
+        and ((a.get("data") or {}).get("actionType") == "record_voice")
+        for a in actions
+    )
+    if has_record_voice:
+        clean_reply = re.sub(
+            r"(?:đã|vừa)\s+(?:chọn\s+[^.\n]{0,40}\s+và\s+)?gửi\s+(?:bản\s+ghi\s+)?tin\s+nhắn\s+thoại[^.\n!]*",
+            "đã mở sẵn nút ghi âm trên khung chat để Thầy/Cô nói và bấm gửi",
+            clean_reply,
+            flags=re.IGNORECASE,
+        )
 
     return clean_reply
 
@@ -1366,7 +1413,7 @@ async def run_copilot_agent_stream(
         yield {
             "type": "done",
             "reply": err_msg,
-            "actions": collected_actions,
+            "actions": [],
             "suggestedActions": suggestions,
             "ragSources": collected_rag_sources[:8],
         }

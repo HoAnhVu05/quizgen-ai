@@ -620,6 +620,81 @@ class ApiClient {
     }
     return (await res.json()) as T;
   }
+
+  /**
+   * Tải FormData lên máy chủ bằng XMLHttpRequest để theo dõi tiến độ thực tế (0-100%),
+   * tự động gắn JWT/headers và tự refresh token 1 lần nếu gặp 401.
+   */
+  public async uploadWithProgress(
+    endpoint: string,
+    formData: FormData,
+    onProgress?: (percent: number) => void
+  ): Promise<Response> {
+    const rawUrl = endpoint.startsWith('http') ? endpoint : `${API_BASE}${endpoint}`;
+    const safeUrl = validateTrustedApiInput(rawUrl);
+    if (typeof safeUrl !== 'string') {
+      throw new Error('URL tải tệp không hợp lệ.');
+    }
+
+    const executeXhr = (bearerToken: string | null): Promise<Response> =>
+      new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', safeUrl, true);
+        if (bearerToken) {
+          xhr.setRequestHeader('Authorization', `Bearer ${bearerToken}`);
+        }
+        try {
+          const userStr = localStorage.getItem('quizgen_user') || sessionStorage.getItem('quizgen_user');
+          if (userStr) {
+            const u = JSON.parse(userStr);
+            if (u?.email) xhr.setRequestHeader('X-User-Email', u.email);
+            if (u?.id) xhr.setRequestHeader('X-User-Id', u.id);
+            if (u?.role) xhr.setRequestHeader('X-User-Role', u.role);
+          }
+        } catch {}
+
+        xhr.upload.onprogress = (ev) => {
+          if (ev.lengthComputable && ev.total > 0) {
+            const pct = Math.min(95, Math.max(1, Math.round((ev.loaded / ev.total) * 95)));
+            onProgress?.(pct);
+          }
+        };
+
+        xhr.onload = () => {
+          onProgress?.(100);
+          const contentType = xhr.getResponseHeader('content-type') || 'application/json';
+          resolve(
+            new Response(xhr.responseText || '', {
+              status: xhr.status || 500,
+              statusText: xhr.statusText || '',
+              headers: { 'Content-Type': contentType },
+            })
+          );
+        };
+        xhr.onerror = () => reject(new Error('Lỗi kết nối mạng khi tải tệp lên máy chủ.'));
+        xhr.ontimeout = () => reject(new Error('Quá thời gian tải tệp lên máy chủ.'));
+        xhr.timeout = 240000;
+        xhr.send(formData);
+      });
+
+    let token = this.getAccessToken();
+    if (token && token.startsWith('mock-jwt-') && !isMockAuthAllowedClient()) {
+      this.notifyAuthRevoked('Phiên đăng nhập cũ (mock token) bị vô hiệu hóa ở môi trường Production. Vui lòng đăng nhập lại.');
+      return new Response(
+        JSON.stringify({ detail: 'Mock token bị vô hiệu hóa ở môi trường Production.' }),
+        { status: 401, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    let res = await executeXhr(token);
+    if (res.status === 401) {
+      const refreshed = await this.refreshAccessToken();
+      if (refreshed) {
+        res = await executeXhr(refreshed);
+      }
+    }
+    return res;
+  }
 }
 
 export const apiClient = new ApiClient();

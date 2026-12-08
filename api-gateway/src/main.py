@@ -409,8 +409,9 @@ _HOP_BY_HOP_HEADERS = {
 async def proxy_request(service_url: str, path: str, request: Request, timeout: float = 300.0) -> Response:
     client = get_shared_proxy_client()
     url = httpx.URL(f"{service_url.rstrip('/')}{path}", query=request.url.query.encode("utf-8"))
-    body = await request.body()
-    
+    is_multipart_upload = "multipart/form-data" in (request.headers.get("content-type") or "").lower()
+    body = request.stream() if is_multipart_upload else await request.body()
+
     headers = dict(request.headers)
     headers.pop("host", None)
     verify_and_inject_jwt(request, headers)

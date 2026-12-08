@@ -1,0 +1,159 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  mergeServerAndLocalMessages,
+  sanitizeMessageForServer,
+  upsertMessageInGroups,
+} from '../../src/components/qgroup/qgroupHelpers';
+import { quantaRecoveryBus } from '../../src/services/quantaRecoveryBus';
+import type { QGroup, QGroupMessage } from '../../src/types';
+
+describe('Q-Group optimistic merge & Quanta recovery guard', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    quantaRecoveryBus.resetRecoveryAttempts();
+  });
+
+  it('preserves in-flight optimistic messages and localPreviewUrl during server sync merge', () => {
+    const localBlobMsg: QGroupMessage = {
+      id: 'msg-100',
+      senderEmail: 'gv@uth.edu.vn',
+      senderName: 'GV',
+      text: 'Đang tải video',
+      timestamp: '14:20',
+      deliveryStatus: 'uploading',
+      uploadProgress: 60,
+      _clientSentAt: 1_000_000,
+      attachment: {
+        type: 'video',
+        id: 'att-100',
+        name: 'clip.mp4',
+        fileUrl: 'blob:http://localhost/clip-100',
+        localPreviewUrl: 'blob:http://localhost/clip-100',
+      },
+    };
+    const uploadedDoneLocal: QGroupMessage = {
+      id: 'msg-099',
+      senderEmail: 'gv@uth.edu.vn',
+      senderName: 'GV',
+      text: '',
+      timestamp: '14:19',
+      deliveryStatus: 'sent',
+      _clientSentAt: 999_000,
+      attachment: {
+        type: 'video',
+        id: 'att-099',
+        name: 'old.mp4',
+        fileUrl: '/api/v1/documents/qgroups/attachments/abc_old.mp4',
+        localPreviewUrl: 'blob:http://localhost/old-099',
+      },
+    };
+    const serverEchoed: QGroupMessage = {
+      id: 'msg-099',
+      senderEmail: 'gv@uth.edu.vn',
+      senderName: 'GV',
+      text: '',
+      timestamp: '14:19',
+      attachment: {
+        type: 'video',
+        id: 'att-099',
+        name: 'old.mp4',
+        fileUrl: '/api/v1/documents/qgroups/attachments/abc_old.mp4',
+      },
+    };
+
+    const merged = mergeServerAndLocalMessages(
+      [serverEchoed],
+      [uploadedDoneLocal, localBlobMsg],
+      1_001_000
+    );
+
+    expect(merged.map((m) => m.id)).toEqual(['msg-099', 'msg-100']);
+    expect(merged[0].deliveryStatus).toBe('sent');
+    expect(merged[0].attachment?.localPreviewUrl).toBe('blob:http://localhost/old-099');
+    expect(merged[1].deliveryStatus).toBe('uploading');
+    expect(merged[1].uploadProgress).toBe(60);
+  });
+
+  it('strips transient client fields and blob URLs before sending message to server', () => {
+    const dirty: QGroupMessage = {
+      id: 'msg-200',
+      senderEmail: 'gv@uth.edu.vn',
+      senderName: 'GV',
+      text: 'Hello',
+      timestamp: '14:25',
+      deliveryStatus: 'sending',
+      uploadProgress: 100,
+      uploadStage: 'Xong',
+      _clientSentAt: 12345,
+      attachment: {
+        type: 'image',
+        id: 'att-200',
+        name: 'pic.webp',
+        fileUrl: '/api/v1/documents/qgroups/attachments/abc_pic.webp',
+        localPreviewUrl: 'blob:http://localhost/pic-200',
+      },
+    };
+
+    const clean = sanitizeMessageForServer(dirty);
+    expect((clean as any).deliveryStatus).toBeUndefined();
+    expect((clean as any).uploadProgress).toBeUndefined();
+    expect((clean as any)._clientSentAt).toBeUndefined();
+    expect(clean.attachment?.localPreviewUrl).toBeUndefined();
+    expect(clean.attachment?.fileUrl).toBe('/api/v1/documents/qgroups/attachments/abc_pic.webp');
+
+    const baseGroup: QGroup = {
+      id: 'qg-1',
+      code: 'QG1',
+      name: 'Nhóm 1',
+      department: 'CNTT',
+      description: '',
+      ownerEmail: 'gv@uth.edu.vn',
+      ownerName: 'GV',
+      joinPolicy: 'open',
+      memberCount: 1,
+      members: ['gv@uth.edu.vn'],
+      pendingRequests: [],
+      messages: [dirty],
+    };
+    const updated = upsertMessageInGroups([baseGroup], 'qg-1', { ...dirty, deliveryStatus: 'sent' });
+    expect(updated[0].messages).toHaveLength(1);
+    expect(updated[0].messages[0].deliveryStatus).toBe('sent');
+  });
+
+  it('does NOT auto-wake Quanta copilot for manual errors when no active Quanta task is running', () => {
+    const wakeEvents: any[] = [];
+    const nudgeEvents: any[] = [];
+    const onWake = (e: Event) => wakeEvents.push((e as CustomEvent).detail);
+    const onNudge = (e: Event) => nudgeEvents.push((e as CustomEvent).detail);
+
+    window.addEventListener('quanta:recovery-wake', onWake);
+    window.addEventListener('quanta:proactive-help-nudge', onNudge);
+
+    try {
+      // Manual failure outside active Quanta task -> must NOT auto-open copilot or send recovery prompt
+      quantaRecoveryBus.reportIncident({
+        source: 'exam_generation',
+        operationLabel: 'Sinh đề thủ công',
+        errorMessage: 'Không tìm thấy nội dung văn bản',
+        httpStatus: 400,
+      });
+      expect(wakeEvents).toHaveLength(0);
+      expect(nudgeEvents).toHaveLength(1);
+
+      // Active Quanta task failure -> SHOULD wake Quanta to recover
+      const tid = quantaRecoveryBus.beginTask('Sinh 10 câu Chương 1');
+      quantaRecoveryBus.reportIncident({
+        source: 'exam_generation',
+        operationLabel: 'Sinh đề tự động',
+        errorMessage: 'Không tìm thấy nội dung văn bản',
+        httpStatus: 400,
+      });
+      quantaRecoveryBus.endTask(tid);
+      expect(wakeEvents).toHaveLength(1);
+      expect(wakeEvents[0].autoOpenCopilot).toBe(true);
+    } finally {
+      window.removeEventListener('quanta:recovery-wake', onWake);
+      window.removeEventListener('quanta:proactive-help-nudge', onNudge);
+    }
+  });
+});

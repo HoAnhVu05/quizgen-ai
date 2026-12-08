@@ -702,6 +702,7 @@ export class QuantaTreeRunner {
     // 0 = chạy thoải mái chừng nào hệ thống/DOM còn tiến triển; chỉ dừng nếu lỗi hoặc đứng hình thực sự
     const timeoutMs = Number.isFinite(rawTimeout) && rawTimeout > 0 ? Math.max(1000, rawTimeout) : 0;
     const waitLabel = opts.text || opts.selector || opts.waitZone || opts.waitScreen || 'Trạng thái giao diện';
+    const initialScreen = quantaUIDispatcher.getSnapshot()?.global?.currentScreen;
     const { element, reason, incidentTriggered } = await QuantaNetworkMonitor.waitForCondition(
       () => {
         if (opts.waitScreen) {
@@ -731,6 +732,14 @@ export class QuantaTreeRunner {
         timeoutMs,
         stallTimeoutMs: opts.stallTimeoutMs ?? 90000,
         abortOnIncident: true,
+        shouldAbort: () => {
+          if (!opts.waitScreen || !initialScreen) return null;
+          const curScreen = quantaUIDispatcher.getSnapshot()?.global?.currentScreen;
+          if (curScreen && curScreen !== initialScreen && curScreen !== opts.waitScreen) {
+            return `__USER_LEFT_SCREEN__:Đã dừng chờ "${waitLabel}" vì màn hình đã chuyển sang "${curScreen}".`;
+          }
+          return null;
+        },
         label: waitLabel,
         onStatus: opts.onStatus,
       }

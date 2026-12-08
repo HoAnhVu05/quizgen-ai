@@ -9,6 +9,8 @@ import {
   flattenGroups,
   dedupMessages,
   getGroupSortTime,
+  mergeServerAndLocalMessages,
+  sanitizeGroupForStorage,
 } from './qgroupHelpers';
 import { isGroupMuted, isConversationPinned } from '../../utils/notificationPrefs';
 import { saveUserAvatarSync } from '../../utils/avatarHelper';
@@ -92,7 +94,7 @@ export function useQGroupSync({
     } catch {}
   }, []);
 
-  const applyGroups = useCallback(
+  const persistCleanGroups = useCallback(
     (groups: QGroup[]) => {
       const bl = getBlacklist(myEmail);
       const filtered = groups.filter((g) => !bl.has(g.id) && !bl.has(g.code));
@@ -100,12 +102,30 @@ export function useQGroupSync({
         ...g,
         updatedAt: getGroupSortTime(g),
       }));
-      setQgroups(cleanList);
       try {
-        localStorage.setItem('quizgen_qgroups', JSON.stringify(cleanList));
+        localStorage.setItem(
+          'quizgen_qgroups',
+          JSON.stringify(cleanList.map(sanitizeGroupForStorage))
+        );
       } catch {}
+      return cleanList;
     },
     [myEmail]
+  );
+
+  const applyGroups = useCallback(
+    (groups: QGroup[]) => {
+      const cleanList = persistCleanGroups(groups);
+      setQgroups(cleanList);
+    },
+    [persistCleanGroups]
+  );
+
+  const updateGroups = useCallback(
+    (updater: (prev: QGroup[]) => QGroup[]) => {
+      setQgroups((prev) => persistCleanGroups(updater(prev)));
+    },
+    [persistCleanGroups]
   );
 
   const fetchQGroups = useCallback(async () => {
@@ -239,7 +259,24 @@ export function useQGroupSync({
         prevMsgCount.current[g.id] = msgs.length;
       });
 
-      applyGroups(deduped);
+      updateGroups((prevGroups) => {
+        const nowMs = Date.now();
+        const nextList = deduped.map((rg) => {
+          const localMatch = prevGroups.find((lg) => lg.id === rg.id || lg.code === rg.code);
+          if (!localMatch) return rg;
+          const mergedMsgs = mergeServerAndLocalMessages(
+            rg.messages || [],
+            localMatch.messages || [],
+            nowMs
+          );
+          return {
+            ...rg,
+            messages: mergedMsgs,
+            updatedAt: getGroupSortTime({ ...rg, messages: mergedMsgs }),
+          };
+        });
+        return nextList;
+      });
     } catch {}
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [myEmail, myName, selectedGroupId, applyGroups, playBeep, playMentionChime, onShowToast]);
@@ -295,6 +332,7 @@ export function useQGroupSync({
     qgroups,
     setQgroups,
     applyGroups,
+    updateGroups,
     syncGroupsToBackend,
     fetchQGroups,
     sortedGroups,

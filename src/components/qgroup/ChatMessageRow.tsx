@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pin, Reply, Undo2, Copy, Pencil, Trash2 } from 'lucide-react';
+import { Pin, Reply, Undo2, Copy, Pencil, Trash2, Check, AlertCircle, RotateCw } from 'lucide-react';
 import type { QGroup, QGroupMessage, ScreenId, UserProfile } from '../../types';
 import { UserAvatar } from '../common/UserAvatar';
 import { FormattedMessageText } from './FormattedMessageText';
@@ -27,6 +27,7 @@ export interface ChatMessageRowProps {
   handleTogglePinMessage: (msgId: string) => void;
   handleDeleteMessage: (msgId: string) => void;
   handleToggleReaction: (msgId: string, emoji: string) => void;
+  handleRetryMessage?: (msg: QGroupMessage) => void;
   setPreviewMediaUrl: (media: { url: string; name: string } | null) => void;
   setPreviewFile: (file: any) => void;
   onNavigate: (screen: ScreenId) => void;
@@ -58,6 +59,7 @@ export const ChatMessageRow: React.FC<ChatMessageRowProps> = ({
   handleTogglePinMessage,
   handleDeleteMessage,
   handleToggleReaction,
+  handleRetryMessage,
   setPreviewMediaUrl,
   setPreviewFile,
   onNavigate,
@@ -261,6 +263,43 @@ export const ChatMessageRow: React.FC<ChatMessageRowProps> = ({
                 </button>
               );
             })}
+          </div>
+        )}
+
+        {/* Trạng thái gửi tin nhỏ gọn mảnh bên dưới */}
+        {isMe && !msg.isRecalled && !msg.isSystem && msg.deliveryStatus && (
+          <div className="mt-0.5 flex items-center gap-1.5 text-[10px] leading-none text-slate-400 select-none">
+            {msg.deliveryStatus === 'preparing' && <span>Đang chuẩn bị...</span>}
+            {msg.deliveryStatus === 'uploading' && (
+              <span className="text-teal-600 font-medium">
+                {msg.uploadStage || `Đang gửi (${msg.uploadProgress ?? 0}%)`}
+              </span>
+            )}
+            {msg.deliveryStatus === 'sending' && <span>Đang gửi...</span>}
+            {msg.deliveryStatus === 'sent' && (
+              <span className="inline-flex items-center gap-0.5 text-slate-400">
+                <Check className="w-2.5 h-2.5 text-teal-600" />
+                <span>Đã gửi</span>
+              </span>
+            )}
+            {msg.deliveryStatus === 'failed' && (
+              <span className="inline-flex items-center gap-1.5 text-rose-600">
+                <AlertCircle className="w-2.5 h-2.5 shrink-0" />
+                <span>Gửi thất bại</span>
+                {handleRetryMessage && (
+                  <button
+                    data-testid={`qgroup-msg-retry-btn-${msg.id}`}
+                    type="button"
+                    onClick={() => handleRetryMessage(msg)}
+                    className="inline-flex items-center gap-0.5 font-semibold underline hover:text-rose-700 cursor-pointer"
+                    title={msg.deliveryError || 'Thử gửi lại tin nhắn'}
+                  >
+                    <RotateCw className="w-2.5 h-2.5" />
+                    <span>Thử lại</span>
+                  </button>
+                )}
+              </span>
+            )}
           </div>
         )}
       </div>

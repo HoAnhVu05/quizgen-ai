@@ -7,7 +7,7 @@
 export interface CompressOptions {
   maxWidth?: number;
   maxHeight?: number;
-  quality?: number; // 0.1 to 1.0 (default 0.82)
+  quality?: number; // 0.1 to 1.0 (default 0.86)
   minSizeToCompress?: number; // bytes (default 300KB)
 }
 
@@ -16,9 +16,9 @@ export async function compressImageFile(
   options: CompressOptions = {}
 ): Promise<File> {
   const {
-    maxWidth = 1600,
-    maxHeight = 1600,
-    quality = 0.82,
+    maxWidth = 1920,
+    maxHeight = 1920,
+    quality = 0.86,
     minSizeToCompress = 300 * 1024, // 300KB
   } = options;
 
@@ -86,23 +86,45 @@ export async function compressImageFile(
       (imageSource as ImageBitmap).close();
     }
 
-    // Xuất sang JPEG Blob
-    const blob: Blob | null = await new Promise((resolve) => {
-      canvas.toBlob((b) => resolve(b), 'image/jpeg', quality);
+    // Xuất sang WebP cho ảnh PNG (giữ trong suốt & chữ nét), JPEG cho ảnh chụp
+    const preferWebp = file.type === 'image/png' || file.type === 'image/webp';
+    const targetMime = preferWebp ? 'image/webp' : 'image/jpeg';
+    if (!preferWebp) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'destination-over';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, targetWidth, targetHeight);
+      ctx.restore();
+    }
+
+    let outMime = targetMime;
+    let blob: Blob | null = await new Promise((resolve) => {
+      canvas.toBlob((b) => resolve(b), targetMime, quality);
     });
+    if ((!blob || blob.size === 0) && preferWebp) {
+      outMime = 'image/jpeg';
+      ctx.save();
+      ctx.globalCompositeOperation = 'destination-over';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, targetWidth, targetHeight);
+      ctx.restore();
+      blob = await new Promise((resolve) => {
+        canvas.toBlob((b) => resolve(b), 'image/jpeg', quality);
+      });
+    }
 
     if (!blob || blob.size >= file.size) {
       // Nếu nén xong mà dung lượng không giảm, giữ nguyên file gốc
       return file;
     }
 
-    // Đổi phần mở rộng thành .jpg nếu cần
     const originalName = file.name;
     const baseName = originalName.replace(/\.[^/.]+$/, '');
-    const newName = `${baseName}.jpg`;
+    const ext = outMime === 'image/webp' ? 'webp' : 'jpg';
+    const newName = `${baseName}.${ext}`;
 
     return new File([blob], newName, {
-      type: 'image/jpeg',
+      type: outMime,
       lastModified: Date.now(),
     });
   } catch (error) {
