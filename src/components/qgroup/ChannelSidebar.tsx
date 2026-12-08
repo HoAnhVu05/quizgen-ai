@@ -8,14 +8,15 @@ import {
   ChevronDown,
   ChevronRight,
   Users,
-  Eye,
   EyeOff,
+  RotateCcw,
 } from 'lucide-react';
 import type { QGroup, FriendRequest, QGroupInvitation } from '../../types';
 import { getCanonicalHuddleRoomId } from '../../utils/huddleRoomId';
 import { ConversationItem } from './ConversationItem';
 import { InvitationsPanel } from './InvitationsPanel';
 import { deduplicateDMsAndChannels, isGroupHidden, resolveChatDisplayInfo } from './chatUtils';
+import { UserAvatar } from '../common/UserAvatar';
 
 export interface ChannelSidebarProps {
   sortedGroups: QGroup[];
@@ -105,20 +106,11 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
     return cleanGroups.filter((g) => !isGroupHidden(g, myEmail, hiddenGroupIds));
   }, [cleanGroups, hiddenGroupIds, myEmail]);
 
-  // Nhóm đang bị ẩn vào thư mục riêng
+  // Nhóm đang bị ẩn vào thư mục riêng (giữ trạng thái thu gọn mặc định, người dùng tự mở khi cần)
   const hiddenGroups = useMemo(() => {
     if (!hiddenGroupIds || hiddenGroupIds.size === 0) return [];
     return cleanGroups.filter((g) => isGroupHidden(g, myEmail, hiddenGroupIds));
   }, [cleanGroups, hiddenGroupIds, myEmail]);
-
-  // Tự mở danh sách Đã ẩn ngay khi có cuộc trò chuyện bị ẩn mới xuất hiện
-  const prevHiddenCountRef = React.useRef(hiddenGroups.length);
-  React.useEffect(() => {
-    if (hiddenGroups.length > prevHiddenCountRef.current) {
-      setIsHiddenOpen(true);
-    }
-    prevHiddenCountRef.current = hiddenGroups.length;
-  }, [hiddenGroups.length]);
 
   const channelGroups = useMemo(
     () => visibleGroups.filter((g) => !g.isDirect),
@@ -386,68 +378,76 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
                 )}
               </div>
 
-              {/* SECTION 3: CUỘC TRÒ CHUYỆN ĐÃ ẨN (Luôn hiển thị để dễ mở/bỏ ẩn) */}
-              <div className="pt-2 border-t border-slate-200/60">
-                <div className="flex items-center justify-between px-3 py-1 text-slate-500 hover:text-slate-800 select-none">
-                  <button
-                    data-testid="qgroup-sidebar-toggle-hidden-btn"
-                    type="button"
-                    onClick={() => setIsHiddenOpen((prev) => !prev)}
-                    className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
-                  >
-                    {isHiddenOpen ? (
-                      <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
-                    ) : (
-                      <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
-                    )}
-                    <EyeOff className="w-3.5 h-3.5" />
-                    <span>Cuộc trò chuyện đã ẩn ({hiddenGroups.length})</span>
-                  </button>
-                </div>
+              {/* SECTION 3: CUỘC TRÒ CHUYỆN ĐÃ ẨN (Chỉ hiện khi có mục ẩn, thu gọn mặc định & hiển thị phẳng đồng nhất) */}
+              {hiddenGroups.length > 0 && (
+                <div className="pt-2 border-t border-slate-200/60">
+                  <div className="flex items-center justify-between px-3 py-1 text-slate-500 hover:text-slate-800 select-none">
+                    <button
+                      data-testid="qgroup-sidebar-toggle-hidden-btn"
+                      type="button"
+                      onClick={() => setIsHiddenOpen((prev) => !prev)}
+                      className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
+                    >
+                      {isHiddenOpen ? (
+                        <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
+                      ) : (
+                        <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
+                      )}
+                      <EyeOff className="w-3.5 h-3.5" />
+                      <span>Cuộc trò chuyện đã ẩn ({hiddenGroups.length})</span>
+                    </button>
+                  </div>
 
-                {isHiddenOpen && (
-                  <div className="space-y-1 mt-1 px-1.5">
-                    {hiddenGroups.length === 0 ? (
-                      <p className="px-2.5 py-1.5 text-[11px] text-slate-400 italic">
-                        Chưa có nhóm hoặc bạn bè nào đang ẩn. Bấm ⋮ ở kênh/chat → Ẩn để đưa vào đây.
-                      </p>
-                    ) : (
-                      hiddenGroups.map((g) => {
+                  {isHiddenOpen && (
+                    <div className="space-y-0.5 mt-0.5">
+                      {hiddenGroups.map((g) => {
                         const info = resolveChatDisplayInfo(g, myEmail);
+                        const isSelected = g.id === selectedGroupId;
                         return (
                           <div
                             key={g.id}
                             data-group-id={g.id}
-                            className="flex items-center justify-between p-2 rounded-lg bg-white border border-slate-200 hover:border-slate-300 text-xs shadow-2xs"
+                            onClick={() => onSelectGroup(g.id)}
+                            className={`group relative flex items-center justify-between px-3 py-1.5 mx-1.5 rounded-lg cursor-pointer transition-all select-none ${
+                              isSelected
+                                ? 'bg-slate-200/90 text-slate-900 font-bold'
+                                : 'text-slate-600 font-medium hover:bg-slate-100 hover:text-slate-900'
+                            }`}
                           >
-                            <div
-                              className="min-w-0 flex-1 cursor-pointer pr-2"
-                              onClick={() => onSelectGroup(g.id)}
-                            >
-                              <p className="font-semibold text-slate-800 truncate text-xs">
-                                {info.displayName}
-                              </p>
-                              <p className="text-[10px] text-slate-400">
-                                {g.isDirect ? 'Tin nhắn 1-1' : 'Kênh chuyên môn'}
-                              </p>
+                            <div className="flex items-center gap-2.5 min-w-0 flex-1 pr-2">
+                              {g.isDirect ? (
+                                <UserAvatar
+                                  avatarUrl={info.avatarUrl}
+                                  name={info.displayName}
+                                  email={info.partnerEmail}
+                                  size="xs"
+                                  rounded="rounded-md"
+                                  className="w-5 h-5 text-[9px] shrink-0 opacity-85"
+                                />
+                              ) : (
+                                <Hash className="w-4 h-4 shrink-0 text-slate-400" />
+                              )}
+                              <span className="text-xs truncate">{info.displayName}</span>
                             </div>
                             <button
                               data-testid={`qgroup-unhide-group-btn-${g.id}`}
                               type="button"
-                              onClick={() => onUnhideGroup && onUnhideGroup(g.id)}
-                              className="px-2 py-1 rounded bg-teal-50 hover:bg-teal-100 text-[#008689] font-semibold text-[10px] flex items-center gap-1 cursor-pointer shrink-0 border border-teal-200/60"
-                              title="Hiện lại cuộc trò chuyện này trong danh sách"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (onUnhideGroup) onUnhideGroup(g.id);
+                              }}
+                              className="w-6 h-6 rounded hover:bg-slate-200/80 text-slate-400 hover:text-[#008689] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                              title="Hiện lại cuộc trò chuyện"
                             >
-                              <Eye className="w-3 h-3" />
-                              <span>Hiện lại</span>
+                              <RotateCcw className="w-3.5 h-3.5" />
                             </button>
                           </div>
                         );
-                      })
-                    )}
-                  </div>
-                )}
-              </div>
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </div>

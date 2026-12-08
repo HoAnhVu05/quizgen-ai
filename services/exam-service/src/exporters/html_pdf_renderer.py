@@ -112,27 +112,43 @@ def build_variant_body_html(
     part_numbering_mode: str,
     exam_language: Optional[str],
     resolve_stream_fn,
+    paper_meta: Optional[Dict[str, Any]] = None,
 ) -> str:
+    meta = paper_meta if isinstance(paper_meta, dict) else {}
+    preserve_order = bool(meta.get("customSectionOrder") or meta.get("custom_section_order"))
+    show_points = bool(meta.get("showPoints") or meta.get("show_points"))
     exam_lang = detect_exam_language(questions, subject, exam_title, explicit_lang=exam_language)
     is_en = exam_lang == "en"
 
-    omr_qs, _, ordered_qs, has_mixed_parts, has_omr_2025 = partition_exam_questions(questions, exam_standard)
+    omr_qs, _, ordered_qs, has_mixed_parts, has_omr_2025 = partition_exam_questions(
+        questions, exam_standard, preserve_order=preserve_order
+    )
     omr_count = len(omr_qs)
+    custom_stu_name = str(meta.get("studentNameLabel") or "").strip()
+    custom_stu_id = str(meta.get("studentIdLabel") or "").strip()
+    custom_code_lbl = str(meta.get("codeLabel") or "").strip()
+    custom_footer = str(meta.get("footerNote") or "").strip()
+    custom_p1 = str(meta.get("part1Title") or "").strip()
+    custom_p2 = str(meta.get("part2Title") or "").strip()
 
     if is_en:
         header_right_title = "STANDARDIZED MULTI-PART EXAM" if has_mixed_parts else "EXAMINATION PAPER"
         subj_html = f'Subject: <strong>{_esc_text(subject or "Untitled Subject")}</strong>'
         dur_html = f'Time allowed: <strong>{duration_minutes} minutes</strong> (Excluding distribution time)'
-        student_row_left = "Student Name: .......................................................... &nbsp;&nbsp; Student ID: .........................."
-        code_box = f"TEST CODE: {_esc_text(exam_code)}"
-        end_note = "— END OF EXAM (No reference materials permitted) —"
+        s_name = _esc_text(custom_stu_name or "Student Name:")
+        s_id = _esc_text(custom_stu_id or "Student ID:")
+        student_row_left = f"{s_name} .......................................................... &nbsp;&nbsp; {s_id} .........................."
+        code_box = f"{_esc_text(custom_code_lbl or 'TEST CODE:')} {_esc_text(exam_code)}"
+        end_note = custom_footer or "— END OF EXAM (No reference materials permitted) —"
     else:
         header_right_title = "ĐỀ THI ĐA PHẦN CHUẨN HÓA" if has_mixed_parts else "ĐỀ THI KẾT THÚC HỌC PHẦN"
         subj_html = f'Học phần: <strong>{_esc_text(subject or "Chưa đặt tên học phần")}</strong>'
         dur_html = f'Thời gian làm bài: <strong>{duration_minutes} phút</strong> (Không kể thời gian phát đề)'
-        student_row_left = "Họ và tên sinh viên: .......................................................... &nbsp;&nbsp; MSSV: .........................."
-        code_box = f"MÃ ĐỀ: {_esc_text(exam_code)}"
-        end_note = "— HẾT (Sinh viên không được sử dụng tài liệu) —"
+        s_name = _esc_text(custom_stu_name or "Họ và tên sinh viên:")
+        s_id = _esc_text(custom_stu_id or "MSSV:")
+        student_row_left = f"{s_name} .......................................................... &nbsp;&nbsp; {s_id} .........................."
+        code_box = f"{_esc_text(custom_code_lbl or 'MÃ ĐỀ:')} {_esc_text(exam_code)}"
+        end_note = custom_footer or "— HẾT (Sinh viên không được sử dụng tài liệu) —"
 
     blocks: List[str] = [
         f"""
@@ -167,20 +183,24 @@ def build_variant_body_html(
         q_type = get_question_type(q)
         q_mode = resolve_answer_mode(q, exam_standard)
         is_written = q_mode == "WRITTEN"
-        display_num = get_part_aware_question_number(idx, omr_count, is_written, part_numbering_mode)
+        display_num = (
+            idx
+            if (preserve_order or part_numbering_mode == "continuous")
+            else get_part_aware_question_number(idx, omr_count, is_written, part_numbering_mode)
+        )
 
-        if has_mixed_parts and not is_written and not printed_part_i:
+        if has_mixed_parts and not preserve_order and not is_written and not printed_part_i:
             printed_part_i = True
-            p1_txt = (
+            p1_txt = custom_p1 or (
                 f"PART I: OBJECTIVE MULTIPLE CHOICE ({'2025 STANDARD' if has_omr_2025 else 'OMR SHEET A–B–C–D'})"
                 if is_en
                 else f"PHẦN I: TRẮC NGHIỆM KHÁCH QUAN ({'CHUẨN BỘ GD&ĐT 2025' if has_omr_2025 else 'TÔ PHIẾU OMR A–B–C–D'})"
             )
             blocks.append(f'<div class="part-banner part-i">{_esc_text(p1_txt)}</div>')
             last_section_title = None
-        elif has_mixed_parts and is_written and not printed_part_ii:
+        elif has_mixed_parts and not preserve_order and is_written and not printed_part_ii:
             printed_part_ii = True
-            p2_txt = "PART II: WRITTEN & CONSTRUCTED RESPONSE" if is_en else "PHẦN II: TỰ LUẬN & LÀM BÀI TRỰC TIẾP TRÊN GIẤY"
+            p2_txt = custom_p2 or ("PART II: WRITTEN & CONSTRUCTED RESPONSE" if is_en else "PHẦN II: TỰ LUẬN & LÀM BÀI TRỰC TIẾP TRÊN GIẤY")
             blocks.append(f'<div class="part-banner part-ii">{_esc_text(p2_txt)}</div>')
             last_section_title = None
 
@@ -212,9 +232,15 @@ def build_variant_body_html(
 
         # Thân câu hỏi + hình ảnh
         raw_q_text = q.get("question") or q.get("question_text") or ""
+        q_pts = q.get("points")
+        pts_html = ""
+        if show_points and q_pts is not None and float(q_pts or 0) > 0:
+            pts_val = f"{float(q_pts):g}"
+            pts_lbl = f"({pts_val} pts)" if is_en else f"({pts_val} điểm)"
+            pts_html = f' <span style="font-size:9pt;color:#0f766e;font-weight:700;">{_esc_text(pts_lbl)}</span>'
         q_prefix = f"Question {display_num}:" if is_en else f"Câu {display_num}:"
         q_inner: List[str] = [
-            f'<div class="q-stem"><span class="q-num">{_esc_text(q_prefix)}</span> <span>{_format_prose_html(raw_q_text)}</span></div>'
+            f'<div class="q-stem"><span class="q-num">{_esc_text(q_prefix)}</span>{pts_html} <span>{_format_prose_html(raw_q_text)}</span></div>'
         ]
 
         img_ref = (

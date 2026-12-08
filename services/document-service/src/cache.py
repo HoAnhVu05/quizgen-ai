@@ -283,7 +283,20 @@ class RedisCacheClient:
         remaining = max(0, limit - count)
         return allowed, remaining
 
-# Singleton instance
+    def check_ai_rate_limit(
+        self,
+        user_id: str,
+        limit: int = 10,
+        window_seconds: int = 60
+    ) -> Tuple[bool, int]:
+        """Kiểm tra giới hạn tần suất cho các thao tác AI / gửi email theo user_id."""
+        return self.check_rate_limit(
+            user_id=user_id,
+            limit=limit,
+            window_seconds=window_seconds,
+            action="ai:generate",
+        )
+
     def reset_ai_rate_limit(self, user_id: str) -> bool:
         key = f"ratelimit:ai:generate:{user_id}"
         try:
@@ -295,4 +308,5 @@ class RedisCacheClient:
             del self._memory_store[key]
         return True
 
+# Singleton instance
 cache = RedisCacheClient()

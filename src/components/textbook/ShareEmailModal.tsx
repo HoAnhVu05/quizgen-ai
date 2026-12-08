@@ -25,6 +25,8 @@ import {
   removeVietnameseTones,
 } from '../forum/forumTypesAndData';
 import { normalizeVietnameseLegacyFont } from '../../utils/vietnameseFontUtils';
+import { UserAvatar } from '../common/UserAvatar';
+import { resolveChatDisplayInfo } from '../qgroup/chatUtils';
 
 export interface ShareEmailModalProps {
   isOpen: boolean;
@@ -415,15 +417,19 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
                 ) : (
                   filteredRecipients.map((g) => {
                     const isSel = selectedGroupId === String(g.id);
-                    const cleanLabel = getCleanChatName(g, myName, myEmail);
                     const isDm = Boolean(g.isDirect || g.type === 'direct');
+                    const chatInfo = resolveChatDisplayInfo(g, myEmail);
+                    const cleanLabel = isDm
+                      ? chatInfo.displayName || getCleanChatName(g, myName, myEmail)
+                      : getCleanChatName(g, myName, myEmail);
+                    const partnerEmail = (chatInfo.partnerEmail || g.directPartnerEmail || '').toLowerCase();
 
                     return (
                       <div
                         key={g.id}
                         data-testid="textbook-share-qgroup-recipient-item"
                         data-group-id={g.id}
-                        data-partner-email={(g.directPartnerEmail || '').toLowerCase()}
+                        data-partner-email={partnerEmail}
                         onClick={() => setSelectedGroupId(String(g.id))}
                         className={`p-2.5 rounded-xl cursor-pointer flex items-center justify-between transition-all border ${
                           isSel
@@ -432,22 +438,31 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
                         }`}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <div
-                            className={`w-7 h-7 rounded-lg font-bold text-[10px] flex items-center justify-center shrink-0 ${
-                              isSel
-                                ? 'bg-white/20 text-white'
-                                : isDm
-                                ? 'bg-indigo-100 text-indigo-700'
-                                : 'bg-teal-100 text-[#008689]'
-                            }`}
-                          >
-                            {isDm ? cleanLabel.slice(0, 2).toUpperCase() : '#'}
-                          </div>
+                          {isDm ? (
+                            <UserAvatar
+                              avatarUrl={chatInfo.avatarUrl}
+                              name={cleanLabel}
+                              email={partnerEmail}
+                              size="sm"
+                              rounded="rounded-lg"
+                              className="w-7 h-7 text-[10px] shrink-0"
+                            />
+                          ) : (
+                            <div
+                              className={`w-7 h-7 rounded-lg font-bold text-[11px] flex items-center justify-center shrink-0 ${
+                                isSel
+                                  ? 'bg-white/20 text-white'
+                                  : 'bg-teal-100 text-[#008689]'
+                              }`}
+                            >
+                              #
+                            </div>
+                          )}
                           <div className="min-w-0">
                             <span className="font-bold truncate block text-xs">{cleanLabel}</span>
                             <span className={`text-[10px] ${isSel ? 'text-teal-100' : 'text-slate-400'}`}>
                               {isDm
-                                ? `Tin nhắn riêng 1-1${g.directPartnerEmail ? ` • ${g.directPartnerEmail}` : ''}`
+                                ? `Tin nhắn riêng 1-1${partnerEmail ? ` • ${partnerEmail}` : ''}`
                                 : `${g.memberCount || (Array.isArray(g.members) ? g.members.length : 2)} thành viên${g.department ? ` • ${g.department}` : ''}`}
                             </span>
                           </div>

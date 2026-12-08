@@ -1662,5 +1662,7 @@ async def share_document_via_email(
             file_path=target_path,
         )
         return {"status": "success", **result}
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Không thể gửi email qua SMTP: {str(exc)}")
+        raise HTTPException(status_code=502, detail=f"Không thể gửi email qua SMTP: {str(exc)}")

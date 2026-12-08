@@ -10,12 +10,14 @@ import {
   Scale,
   Plus,
   Trash2,
+  Sliders,
 } from 'lucide-react';
 import MathRenderer from '../MathRenderer';
 import { LatexFormulaToolbar } from '../LatexFormulaToolbar';
 import { repairLatexControlChars } from '../../utils/vietnameseFontUtils';
-import { BloomLevel } from '../../types';
-import { ExamStandardMode, PartNumberingMode } from '../../types/examBlueprint';
+import { BloomLevel, Question } from '../../types';
+import { AnswerMode, ExamStandardMode, PartNumberingMode, QuestionType } from '../../types/examBlueprint';
+import { CustomExamPaperConfig, DEFAULT_CUSTOM_PAPER_CONFIG } from '../../types/examPaperConfig';
 import {
   detectExamLanguage,
   ExamLanguage,
@@ -26,118 +28,21 @@ import {
   resolveEssayLineConfig,
   resolveQuestionAnswerMode,
 } from '../../utils/examPartitionUtils';
+import {
+  computeExamPointsSummary,
+  convertQuestionType,
+  getAnswerModeShortLabel,
+  getAvailableAnswerModesForType,
+  QUESTION_TYPE_OPTIONS,
+} from '../../utils/questionConversionUtils';
 import { ExamVariantQuestion } from './types';
 import { DynamicOmrPreview } from './DynamicOmrPreview';
 import { resolveImageUrl } from '../../services/apiClient';
 import { InteractiveExamImage } from '../common/InteractiveExamImage';
 import { QuestionMediaEditor } from '../common/QuestionMediaEditor';
+import { EssayLinesControl } from '../common/EssayLinesControl';
 
 const BLOOM_LEVEL_OPTIONS: BloomLevel[] = ['Nhận biết', 'Thông hiểu', 'Vận dụng', 'Phân tích'];
-
-interface EssayLinesControlProps {
-  questionId: string;
-  label: string;
-  minLines: number;
-  lines: number;
-  widthPct: number;
-  spacing: 'compact' | 'normal' | 'wide';
-  showSpacing?: boolean;
-  onChange: (patch: { answerLines?: number; answerLineWidthPct?: number; answerLineSpacing?: 'compact' | 'normal' | 'wide' }) => void;
-}
-
-const EssayLinesControl: React.FC<EssayLinesControlProps> = ({
-  questionId,
-  label,
-  minLines,
-  lines,
-  widthPct,
-  spacing,
-  showSpacing = true,
-  onChange,
-}) => {
-  const [draftCount, setDraftCount] = React.useState<string>(String(lines));
-  React.useEffect(() => {
-    setDraftCount(String(lines));
-  }, [lines]);
-
-  const nextWidth = widthPct <= 55 ? 75 : widthPct <= 85 ? 100 : 50;
-  const nextSpacing = spacing === 'compact' ? 'normal' : spacing === 'normal' ? 'wide' : 'compact';
-  const spacingLbl = spacing === 'compact' ? 'Khít' : spacing === 'wide' ? 'Rộng' : 'Vừa';
-
-  const commitCount = (raw: string) => {
-    const parsed = Number.parseInt(raw, 10);
-    const clamped = Number.isFinite(parsed) ? Math.max(minLines, Math.min(20, parsed)) : lines;
-    setDraftCount(String(clamped));
-    if (clamped !== lines) onChange({ answerLines: clamped });
-  };
-
-  return (
-    <div className="flex flex-wrap items-center gap-1.5 text-[11px] no-print">
-      <span className="text-slate-500 font-medium">{label}:</span>
-      <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 overflow-hidden">
-        <button
-          data-testid={`qbank-preview-lines-dec-${questionId}-btn`}
-          type="button"
-          onClick={() => onChange({ answerLines: Math.max(minLines, lines - 1) })}
-          className="px-2 py-0.5 hover:bg-slate-200 font-bold text-slate-700 cursor-pointer"
-          title="Giảm bớt 1 dòng chấm"
-        >
-          −
-        </button>
-        <input
-          data-testid={`qbank-preview-lines-count-${questionId}-input`}
-          type="number"
-          min={minLines}
-          max={20}
-          value={draftCount}
-          onChange={(e) => {
-            const raw = e.target.value;
-            setDraftCount(raw);
-            const parsed = Number.parseInt(raw, 10);
-            if (raw.trim() !== '' && Number.isFinite(parsed)) {
-              onChange({ answerLines: Math.max(minLines, Math.min(20, parsed)) });
-            }
-          }}
-          onBlur={() => commitCount(draftCount)}
-          title="Nhập trực tiếp số dòng kẻ chấm (0–20 dòng)"
-          className="w-11 py-0.5 text-center font-mono font-bold text-slate-800 bg-white border-x border-slate-200 focus:outline-none focus:bg-teal-50/40"
-        />
-        <span className="px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 bg-white border-r border-slate-200">
-          dòng
-        </span>
-        <button
-          data-testid={`qbank-preview-lines-inc-${questionId}-btn`}
-          type="button"
-          onClick={() => onChange({ answerLines: Math.min(20, lines + 1) })}
-          className="px-2 py-0.5 hover:bg-slate-200 font-bold text-slate-700 cursor-pointer"
-          title="Thêm 1 dòng chấm"
-        >
-          +
-        </button>
-      </div>
-      <button
-        data-testid={`qbank-preview-lines-width-${questionId}-btn`}
-        type="button"
-        onClick={() => onChange({ answerLineWidthPct: nextWidth })}
-        className="px-2 py-0.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-teal-50 hover:border-teal-300 text-slate-700 font-semibold cursor-pointer"
-        title="Đổi chiều dài dòng chấm (50% / 75% / 100%)"
-      >
-        Dài: {widthPct}%
-      </button>
-      {showSpacing && (
-        <button
-          data-testid={`qbank-preview-lines-spacing-${questionId}-btn`}
-          type="button"
-          onClick={() => onChange({ answerLineSpacing: nextSpacing })}
-          className="px-2 py-0.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-teal-50 hover:border-teal-300 text-slate-700 font-semibold cursor-pointer"
-          title="Đổi độ giãn dòng (Khít / Vừa / Rộng)"
-        >
-          Giãn: {spacingLbl}
-        </button>
-      )}
-    </div>
-  );
-};
 
 interface PaperPreviewViewProps {
   activeExamCode: string;
@@ -169,6 +74,10 @@ interface PaperPreviewViewProps {
   onExportPartScopeChange?: (scope: 'all' | 'omr' | 'written') => void;
   examLanguageMode?: 'auto' | ExamLanguage;
   onExamLanguageModeChange?: (mode: 'auto' | ExamLanguage) => void;
+  customPaperConfig?: CustomExamPaperConfig;
+  onQuickPaperConfigChange?: (patch: Partial<CustomExamPaperConfig>) => void;
+  onOpenStructureModal?: (focusSectionKey?: string | null) => void;
+  onAddQuestion?: () => void;
 }
 
 export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
@@ -196,10 +105,20 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
   onExportPartScopeChange,
   examLanguageMode = 'auto',
   onExamLanguageModeChange,
+  customPaperConfig = DEFAULT_CUSTOM_PAPER_CONFIG,
+  onQuickPaperConfigChange,
+  onOpenStructureModal,
+  onAddQuestion,
 }) => {
   const [brokenImageIds, setBrokenImageIds] = useState<Record<string, boolean>>({});
   const [editingQId, setEditingQId] = useState<string | null>(null);
   const [editText, setEditText] = useState('');
+  const [editQuestionType, setEditQuestionType] = useState<QuestionType>('SINGLE_CHOICE');
+  const [editAnswerMode, setEditAnswerMode] = useState<AnswerMode>('MCQ_OMR');
+  const [editSectionTitle, setEditSectionTitle] = useState('');
+  const [editPoints, setEditPoints] = useState<string>('');
+  const [editingPartBanner, setEditingPartBanner] = useState<'part1' | 'part2' | null>(null);
+  const [draftPartBannerText, setDraftPartBannerText] = useState('');
   const [editOptions, setEditOptions] = useState<
     Array<{ id: string; label: string; text: string; isCorrect: boolean }>
   >([]);
@@ -252,6 +171,10 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
     setEditingQId(q.id);
     setActiveFocusField('stem');
     setEditText(repairLatexControlChars(q.question));
+    setEditQuestionType((q.questionType as QuestionType) || 'SINGLE_CHOICE');
+    setEditAnswerMode(resolveQuestionAnswerMode(q, examStandard));
+    setEditSectionTitle(q.sectionTitle || '');
+    setEditPoints(q.points !== undefined && q.points > 0 ? String(q.points) : '');
     const labels = ['A', 'B', 'C', 'D'];
     let opts = q.options && q.options.length > 0
       ? q.options.map((o, idx) => ({
@@ -311,21 +234,80 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
     setEditAnswerLineWidthPct(lineCfg.widthPct);
   };
 
+  const handleSwitchInlineTypeOrMode = (q: ExamVariantQuestion, nextType: QuestionType, nextMode?: AnswerMode) => {
+    const converted = convertQuestionType(
+      {
+        ...(q as unknown as Question),
+        question: editText,
+        explanation: editExplanation,
+        options: editOptions,
+        correctAnswerId: editCorrectId,
+        correctAnswerIds: editCorrectIds,
+        statements: editStatements,
+        shortAnswer: editShortAnswer,
+        matchingPairs: editMatchingPairs,
+        sampleAnswer: editSampleAnswer,
+        essayRubric: editEssayRubric,
+        answerLines: editAnswerLines,
+        answerLineSpacing: editAnswerLineSpacing,
+        answerLineWidthPct: editAnswerLineWidthPct,
+        questionType: editQuestionType,
+        answerMode: editAnswerMode,
+      },
+      nextType,
+      nextMode
+    );
+    setEditQuestionType(converted.questionType || nextType);
+    setEditAnswerMode(converted.answerMode || resolveQuestionAnswerMode(converted, examStandard));
+    if (Array.isArray(converted.options)) {
+      const cIds = new Set(converted.correctAnswerIds || (converted.correctAnswerId ? [converted.correctAnswerId] : []));
+      setEditOptions(
+        converted.options.map((o) => ({
+          ...o,
+          isCorrect: cIds.has(o.id),
+        }))
+      );
+      setEditCorrectId(converted.correctAnswerId || converted.options[0]?.id || '');
+      setEditCorrectIds(Array.from(cIds));
+    }
+    if (Array.isArray(converted.statements) && converted.statements.length > 0) {
+      setEditStatements(converted.statements.map((s) => ({ ...s })));
+    }
+    if (converted.shortAnswer !== undefined) {
+      setEditShortAnswer(String(converted.shortAnswer));
+    }
+    if (Array.isArray(converted.matchingPairs)) {
+      setEditMatchingPairs(converted.matchingPairs.map((p) => ({ ...p })));
+    }
+    if (converted.sampleAnswer !== undefined) {
+      setEditSampleAnswer(converted.sampleAnswer);
+    }
+    if (Array.isArray(converted.essayRubric)) {
+      setEditEssayRubric(converted.essayRubric.map((r) => ({ ...r })));
+    }
+    if (converted.answerLines !== undefined) setEditAnswerLines(converted.answerLines);
+    if (converted.answerLineSpacing) setEditAnswerLineSpacing(converted.answerLineSpacing);
+    if (converted.answerLineWidthPct) setEditAnswerLineWidthPct(converted.answerLineWidthPct);
+  };
+
   const handleSaveEdit = (q: ExamVariantQuestion) => {
     if (!onQuickEditQuestion) return;
-    const qMode = resolveQuestionAnswerMode(q, examStandard);
-    const isTf =
-      q.questionType === 'TRUE_FALSE_GROUP' ||
-      Boolean(q.statements && q.statements.length > 0);
-    const isShort = q.questionType === 'SHORT_ANSWER' || (q.questionType === 'GROUP_PASSAGE' && qMode === 'WRITTEN');
+    const qMode = editAnswerMode;
+    const isTf = editQuestionType === 'TRUE_FALSE_GROUP' && editStatements.length > 0;
+    const isShort = editQuestionType === 'SHORT_ANSWER' || (editQuestionType === 'GROUP_PASSAGE' && qMode === 'WRITTEN');
     const isPassage = Boolean(q.passageData);
-    const isMultiple = qMode === 'MCQ_OMR' && (q.questionType === 'MULTIPLE_RESPONSE' || editCorrectIds.length > 1);
+    const isMultiple = qMode === 'MCQ_OMR' && (editQuestionType === 'MULTIPLE_RESPONSE' || editCorrectIds.length > 1);
     const cleanImgUrl = editHasImage && editImageUrl.trim() ? editImageUrl.trim() : '';
+    const parsedPts = editPoints.trim() ? Number.parseFloat(editPoints) : NaN;
 
     const payload: any = {
       question: editText,
       explanation: editExplanation,
       bloomLevel: editBloom,
+      questionType: editQuestionType,
+      answerMode: editAnswerMode,
+      sectionTitle: editSectionTitle.trim() || q.sectionTitle,
+      points: Number.isFinite(parsedPts) && parsedPts >= 0 ? Math.round(parsedPts * 100) / 100 : undefined,
       hasImage: Boolean(cleanImgUrl),
       imageUrl: cleanImgUrl || undefined,
       image_url: cleanImgUrl || undefined,
@@ -357,26 +339,26 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
       payload.shortAnswer = editShortAnswer.trim();
     }
 
-    if (q.questionType === 'MATCHING') {
+    if (editQuestionType === 'MATCHING') {
       payload.matchingPairs = editMatchingPairs;
     }
 
-    if (q.questionType === 'ESSAY') {
+    if (editQuestionType === 'ESSAY') {
       payload.sampleAnswer = editSampleAnswer;
       payload.essayRubric = editEssayRubric.filter((r) => r.step.trim().length > 0);
     }
 
     if (
-      q.questionType === 'ESSAY' ||
+      editQuestionType === 'ESSAY' ||
       isShort ||
-      (q.questionType === 'MULTIPLE_RESPONSE' && resolveQuestionAnswerMode(q, examStandard) === 'WRITTEN')
+      (editQuestionType === 'MULTIPLE_RESPONSE' && qMode === 'WRITTEN')
     ) {
       payload.answerLines = Math.max(0, Math.min(20, editAnswerLines));
       payload.answerLineSpacing = editAnswerLineSpacing;
       payload.answerLineWidthPct = Math.max(30, Math.min(100, editAnswerLineWidthPct));
     }
 
-    if (resolveQuestionAnswerMode(q, examStandard) === 'MCQ_OMR' && editOptions && editOptions.length > 0) {
+    if (qMode === 'MCQ_OMR' && editOptions && editOptions.length > 0) {
       const labels = ['A', 'B', 'C', 'D', 'E', 'F'];
       payload.options = editOptions.map((o, idx) => ({
         id: o.id || `opt-${idx}`,
@@ -396,7 +378,12 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
     onQuickEditQuestion(q.id, payload);
     setEditingQId(null);
   };
-  const partitionedPreview = partitionExamQuestions<ExamVariantQuestion>(activeVariantQuestions, examStandard);
+  const preserveOrder = Boolean(customPaperConfig?.customSectionOrder);
+  const partitionedPreview = partitionExamQuestions<ExamVariantQuestion>(
+    activeVariantQuestions,
+    examStandard,
+    preserveOrder
+  );
   const omrCountPreview = partitionedPreview.omrQuestions.length;
   const writtenCountPreview = partitionedPreview.writtenQuestions.length;
   const scopedVariantQuestions =
@@ -405,6 +392,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
       : exportPartScope === 'written'
       ? partitionedPreview.writtenQuestions
       : partitionedPreview.orderedQuestions;
+  const pointsSummary = computeExamPointsSummary(scopedVariantQuestions);
   const effectiveLang: ExamLanguage =
     examLanguageMode === 'auto'
       ? detectExamLanguage(activeVariantQuestions, subjectName, examTitle)
@@ -547,6 +535,32 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                   </strong>
                 </button>
               )}
+
+              {onOpenStructureModal && (
+                <button
+                  data-testid="qbank-preview-open-structure-btn"
+                  type="button"
+                  onClick={() => onOpenStructureModal(null)}
+                  className="px-2.5 py-1 rounded-lg border border-teal-300 bg-teal-50/70 hover:bg-teal-100 font-bold text-[#006d70] inline-flex items-center gap-1 cursor-pointer"
+                  title="Quản lý cấu trúc các Phần, chuyển dạng cả Phần, đổi thứ tự, thang điểm & khung đề"
+                >
+                  <Sliders className="w-3 h-3" />
+                  <span>Cấu trúc Phần &amp; Điểm{pointsSummary.hasExplicitPoints ? ` (${pointsSummary.totalPoints}đ)` : ''}</span>
+                </button>
+              )}
+
+              {onAddQuestion && (
+                <button
+                  data-testid="qbank-preview-add-question-btn"
+                  type="button"
+                  onClick={onAddQuestion}
+                  className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:border-[#008689] font-semibold text-slate-700 inline-flex items-center gap-1 cursor-pointer"
+                  title="Thêm 1 câu hỏi mới trực tiếp vào đề thi"
+                >
+                  <Plus className="w-3 h-3 text-[#008689]" />
+                  <span>Thêm câu</span>
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -588,20 +602,14 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
 
             <div className="pt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700">
               <div>
-                {isEn ? (
-                  <>
-                    Student Name: ..........................................................
-                    Student ID: ..........................
-                  </>
-                ) : (
-                  <>
-                    Họ và tên sinh viên: ..........................................................
-                    MSSV: ..........................
-                  </>
-                )}
+                {customPaperConfig?.studentNameLabel?.trim() ||
+                  (isEn ? 'Student Name:' : 'Họ và tên sinh viên:')}{' '}
+                ..........................................................{' '}
+                {customPaperConfig?.studentIdLabel?.trim() || (isEn ? 'Student ID:' : 'MSSV:')}{' '}
+                ..........................
               </div>
               <div className="px-3 py-1 border-2 border-slate-900 font-extrabold text-slate-900 uppercase">
-                {isEn ? 'TEST CODE:' : 'MÃ ĐỀ:'} {activeExamCode}
+                {(customPaperConfig?.codeLabel?.trim() || (isEn ? 'TEST CODE:' : 'MÃ ĐỀ:'))} {activeExamCode}
               </div>
             </div>
           </div>
@@ -629,11 +637,14 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                   const isWrittenQ = qMode === 'WRITTEN';
                   const prevQ = index > 0 ? scopedVariantQuestions[index - 1] : null;
                   const prevMode = prevQ ? resolveQuestionAnswerMode(prevQ, examStandard) : null;
-                  const showMixedPartsBanner = partitionedPreview.hasMixedParts && exportPartScope === 'all';
+                  const showMixedPartsBanner =
+                    partitionedPreview.hasMixedParts && exportPartScope === 'all' && !preserveOrder;
                   const isPartIStart = index === 0 && !isWrittenQ && showMixedPartsBanner;
                   const isPartIIStart = isWrittenQ && (index === 0 || prevMode !== 'WRITTEN') && showMixedPartsBanner;
                   const displayNum =
                     exportPartScope === 'written'
+                      ? index + 1
+                      : preserveOrder || partNumberingMode === 'continuous'
                       ? index + 1
                       : getPartAwareQuestionNumber(index, omrCountPreview, isWrittenQ, partNumberingMode);
 
@@ -653,29 +664,113 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                     q.passageData &&
                     (!prevQ || prevQ.passageData?.id !== q.passageData.id);
                   const isInlineEditing = editingQId === q.id;
+                  const defaultPart1Text = isEn
+                    ? `PART I: OBJECTIVE MULTIPLE CHOICE (${partitionedPreview.hasOmr2025 ? '2025 STANDARD' : 'OMR SHEET A–B–C–D'})`
+                    : `PHẦN I: TRẮC NGHIỆM KHÁCH QUAN (${partitionedPreview.hasOmr2025 ? 'CHUẨN BỘ GD&ĐT 2025' : 'TÔ PHIẾU OMR A–B–C–D'})`;
+                  const defaultPart2Text = isEn
+                    ? 'PART II: WRITTEN & CONSTRUCTED RESPONSE'
+                    : 'PHẦN II: TỰ LUẬN & LÀM BÀI TRỰC TIẾP TRÊN GIẤY';
+                  const part1DisplayText = customPaperConfig?.part1Title?.trim() || defaultPart1Text;
+                  const part2DisplayText = customPaperConfig?.part2Title?.trim() || defaultPart2Text;
 
                   return (
                     <React.Fragment key={`${activeExamCode}-${q.id}`}>
-                      {/* Top-Level Part Separator Banner (PHẦN I: TRẮC NGHIỆM OMR | PHẦN II: TỰ LUẬN & ĐIỀN GIẤY) */}
+                      {/* Top-Level Part Separator Banner (PHẦN I / PHẦN II — cho phép sửa trực tiếp) */}
                       {isPartIStart && (
-                        <div className="px-3.5 py-2 rounded-lg bg-blue-50/80 border-2 border-blue-800 text-blue-950 font-extrabold text-xs sm:text-sm uppercase tracking-wide">
-                          {isEn
-                            ? `PART I: OBJECTIVE MULTIPLE CHOICE (${partitionedPreview.hasOmr2025 ? '2025 STANDARD' : 'OMR SHEET A–B–C–D'})`
-                            : `PHẦN I: TRẮC NGHIỆM KHÁCH QUAN (${partitionedPreview.hasOmr2025 ? 'CHUẨN BỘ GD&ĐT 2025' : 'TÔ PHIẾU OMR A–B–C–D'})`}
+                        <div className="px-3.5 py-2 rounded-lg bg-blue-50/80 border-2 border-blue-800 text-blue-950 font-extrabold text-xs sm:text-sm uppercase tracking-wide flex items-center justify-between gap-2 group/p1">
+                          {editingPartBanner === 'part1' ? (
+                            <div className="flex items-center gap-2 flex-1 no-print">
+                              <input
+                                data-testid="qbank-preview-edit-part1-input"
+                                type="text"
+                                value={draftPartBannerText}
+                                onChange={(e) => setDraftPartBannerText(e.target.value)}
+                                className="flex-1 px-2 py-1 rounded border border-blue-400 bg-white text-slate-900 text-xs font-bold"
+                                autoFocus
+                              />
+                              <button
+                                data-testid="qbank-preview-save-part1-btn"
+                                type="button"
+                                onClick={() => {
+                                  onQuickPaperConfigChange?.({ part1Title: draftPartBannerText.trim() });
+                                  setEditingPartBanner(null);
+                                }}
+                                className="px-2.5 py-1 rounded bg-blue-700 text-white text-xs font-bold cursor-pointer"
+                              >
+                                Lưu
+                              </button>
+                            </div>
+                          ) : (
+                            <>
+                              <span>{part1DisplayText}</span>
+                              {onQuickPaperConfigChange && (
+                                <button
+                                  data-testid="qbank-preview-edit-part1-btn"
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingPartBanner('part1');
+                                    setDraftPartBannerText(part1DisplayText);
+                                  }}
+                                  className="opacity-60 group-hover/p1:opacity-100 p-1 rounded hover:bg-blue-100 text-blue-800 no-print cursor-pointer"
+                                  title="Sửa tiêu đề banner Phần I"
+                                >
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </>
+                          )}
                         </div>
                       )}
                       {isPartIIStart && (
-                        <div className="mt-6 px-3.5 py-2 rounded-lg bg-amber-50/90 border-2 border-amber-800 text-amber-950 font-extrabold text-xs sm:text-sm uppercase tracking-wide print:break-before-auto">
-                          {isEn
-                            ? 'PART II: WRITTEN & CONSTRUCTED RESPONSE'
-                            : 'PHẦN II: TỰ LUẬN & LÀM BÀI TRỰC TIẾP TRÊN GIẤY'}
+                        <div className="mt-6 px-3.5 py-2 rounded-lg bg-amber-50/90 border-2 border-amber-800 text-amber-950 font-extrabold text-xs sm:text-sm uppercase tracking-wide print:break-before-auto flex items-center justify-between gap-2 group/p2">
+                          {editingPartBanner === 'part2' ? (
+                            <div className="flex items-center gap-2 flex-1 no-print">
+                              <input
+                                data-testid="qbank-preview-edit-part2-input"
+                                type="text"
+                                value={draftPartBannerText}
+                                onChange={(e) => setDraftPartBannerText(e.target.value)}
+                                className="flex-1 px-2 py-1 rounded border border-amber-500 bg-white text-slate-900 text-xs font-bold"
+                                autoFocus
+                              />
+                              <button
+                                data-testid="qbank-preview-save-part2-btn"
+                                type="button"
+                                onClick={() => {
+                                  onQuickPaperConfigChange?.({ part2Title: draftPartBannerText.trim() });
+                                  setEditingPartBanner(null);
+                                }}
+                                className="px-2.5 py-1 rounded bg-amber-700 text-white text-xs font-bold cursor-pointer"
+                              >
+                                Lưu
+                              </button>
+                            </div>
+                          ) : (
+                            <>
+                              <span>{part2DisplayText}</span>
+                              {onQuickPaperConfigChange && (
+                                <button
+                                  data-testid="qbank-preview-edit-part2-btn"
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingPartBanner('part2');
+                                    setDraftPartBannerText(part2DisplayText);
+                                  }}
+                                  className="opacity-60 group-hover/p2:opacity-100 p-1 rounded hover:bg-amber-100 text-amber-800 no-print cursor-pointer"
+                                  title="Sửa tiêu đề banner Phần II"
+                                >
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </>
+                          )}
                         </div>
                       )}
 
-                      {/* Section Header Banner (Sub-section Title — hỗ trợ chỉnh sửa trực tiếp EN/VI) */}
+                      {/* Section Header Banner (Sub-section Title — hỗ trợ chỉnh sửa trực tiếp EN/VI + mở Chỉnh Phần) */}
                       {isFirstOfSection && normalizedSecTitle && (() => {
-                        const sectionRawKey = q.sectionTitle || normalizedSecTitle;
-                        const isSectionEditing = editingSectionKey === sectionRawKey;
+                        const sectionRawKey = (q.sectionTitle || '').trim() || '__EMPTY_SECTION__';
+                        const isSectionEditing = editingSectionKey === `${sectionRawKey}::${q.id}`;
                         return (
                           <div className="pt-3 pb-1.5 border-b-2 border-slate-800 flex items-center justify-between gap-2 group/sec">
                             {isSectionEditing ? (
@@ -724,21 +819,35 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                 <h4 className="text-xs sm:text-sm font-extrabold text-slate-900 uppercase tracking-wide">
                                   {normalizedSecTitle}
                                 </h4>
-                                {onRenameSectionTitle && (
-                                  <button
-                                    data-testid={`qbank-preview-edit-section-${q.id}-btn`}
-                                    type="button"
-                                    onClick={() => {
-                                      setEditingSectionKey(sectionRawKey);
-                                      setDraftSectionTitle(normalizedSecTitle);
-                                    }}
-                                    className="opacity-65 group-hover/sec:opacity-100 inline-flex items-center gap-1 px-2 py-0.5 rounded hover:bg-teal-50 text-slate-500 hover:text-teal-700 text-[11px] font-medium transition-all no-print cursor-pointer shrink-0"
-                                    title="Đổi tên tiêu đề phần này (hỗ trợ Việt hóa / tùy chỉnh tự do)"
-                                  >
-                                    <Edit3 className="w-3 h-3" />
-                                    <span className="hidden sm:inline">Đổi tên phần</span>
-                                  </button>
-                                )}
+                                <div className="flex items-center gap-1 no-print shrink-0">
+                                  {onRenameSectionTitle && (
+                                    <button
+                                      data-testid={`qbank-preview-edit-section-${q.id}-btn`}
+                                      type="button"
+                                      onClick={() => {
+                                        setEditingSectionKey(`${sectionRawKey}::${q.id}`);
+                                        setDraftSectionTitle(q.sectionTitle?.trim() || normalizedSecTitle);
+                                      }}
+                                      className="opacity-65 group-hover/sec:opacity-100 inline-flex items-center gap-1 px-2 py-0.5 rounded hover:bg-teal-50 text-slate-500 hover:text-teal-700 text-[11px] font-medium transition-all cursor-pointer"
+                                      title="Đổi tên tiêu đề phần này"
+                                    >
+                                      <Edit3 className="w-3 h-3" />
+                                      <span className="hidden sm:inline">Đổi tên phần</span>
+                                    </button>
+                                  )}
+                                  {onOpenStructureModal && (
+                                    <button
+                                      data-testid={`qbank-preview-edit-section-batch-${q.id}-btn`}
+                                      type="button"
+                                      onClick={() => onOpenStructureModal(sectionRawKey)}
+                                      className="opacity-65 group-hover/sec:opacity-100 inline-flex items-center gap-1 px-2 py-0.5 rounded hover:bg-teal-50 text-[#008689] text-[11px] font-bold transition-all cursor-pointer"
+                                      title="Chuyển dạng cả Phần, đổi thứ tự hoặc gán điểm cho Phần này"
+                                    >
+                                      <Sliders className="w-3 h-3" />
+                                      <span className="hidden sm:inline">Chỉnh Phần</span>
+                                    </button>
+                                  )}
+                                </div>
                               </>
                             )}
                           </div>
@@ -779,21 +888,78 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                 <Edit3 className="w-3.5 h-3.5 text-teal-600" />
                                 Chỉnh sửa toàn diện câu {index + 1}
                               </span>
-                              <div className="flex items-center gap-2">
-                                <span className="text-[11px] font-semibold text-slate-600">Bloom:</span>
+                              <div className="flex flex-wrap items-center gap-2">
                                 <select
-                                  data-testid={`qbank-preview-edit-bloom-${q.id}-select`}
-                                  value={editBloom}
-                                  onChange={(e) => setEditBloom(e.target.value as BloomLevel)}
-                                  className="px-2 py-0.5 rounded border border-teal-300 bg-white text-[11px] font-semibold text-slate-700 focus:outline-none focus:border-teal-500"
+                                  data-testid={`qbank-preview-edit-qtype-${q.id}-select`}
+                                  value={editQuestionType}
+                                  onChange={(e) =>
+                                    handleSwitchInlineTypeOrMode(q, e.target.value as QuestionType)
+                                  }
+                                  title="Đổi dạng câu hỏi ngay tại đây"
+                                  className="px-2 py-0.5 rounded border border-teal-300 bg-white text-[11px] font-bold text-[#006d70] focus:outline-none focus:border-teal-500"
                                 >
-                                  {BLOOM_LEVEL_OPTIONS.map((lvl) => (
-                                    <option key={lvl} value={lvl}>
-                                      {lvl}
+                                  {QUESTION_TYPE_OPTIONS.map((opt) => (
+                                    <option key={opt.value} value={opt.value}>
+                                      {opt.shortLabel}
                                     </option>
                                   ))}
                                 </select>
+                                <select
+                                  data-testid={`qbank-preview-edit-amode-${q.id}-select`}
+                                  value={editAnswerMode}
+                                  onChange={(e) =>
+                                    handleSwitchInlineTypeOrMode(q, editQuestionType, e.target.value as AnswerMode)
+                                  }
+                                  title="Đổi hình thức trả lời (Tô OMR / Tự luận giấy / Bộ GD 2025)"
+                                  className="px-2 py-0.5 rounded border border-teal-300 bg-white text-[11px] font-semibold text-slate-700 focus:outline-none focus:border-teal-500"
+                                >
+                                  {getAvailableAnswerModesForType(editQuestionType).map((m) => (
+                                    <option key={m} value={m}>
+                                      {getAnswerModeShortLabel(m)}
+                                    </option>
+                                  ))}
+                                </select>
+                                <div className="flex items-center gap-1">
+                                  <span className="text-[11px] font-semibold text-slate-600">Điểm:</span>
+                                  <input
+                                    data-testid={`qbank-preview-edit-points-${q.id}-input`}
+                                    type="number"
+                                    step="0.25"
+                                    min={0}
+                                    placeholder="0"
+                                    value={editPoints}
+                                    onChange={(e) => setEditPoints(e.target.value)}
+                                    className="w-14 px-1.5 py-0.5 rounded border border-teal-300 bg-white text-[11px] font-bold text-slate-700"
+                                  />
+                                </div>
+                                <div className="flex items-center gap-1">
+                                  <span className="text-[11px] font-semibold text-slate-600">Bloom:</span>
+                                  <select
+                                    data-testid={`qbank-preview-edit-bloom-${q.id}-select`}
+                                    value={editBloom}
+                                    onChange={(e) => setEditBloom(e.target.value as BloomLevel)}
+                                    className="px-2 py-0.5 rounded border border-teal-300 bg-white text-[11px] font-semibold text-slate-700 focus:outline-none focus:border-teal-500"
+                                  >
+                                    {BLOOM_LEVEL_OPTIONS.map((lvl) => (
+                                      <option key={lvl} value={lvl}>
+                                        {lvl}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
                               </div>
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              <span className="text-[11px] font-semibold text-slate-600 shrink-0">Thuộc Phần:</span>
+                              <input
+                                data-testid={`qbank-preview-edit-section-${q.id}-input`}
+                                type="text"
+                                value={editSectionTitle}
+                                onChange={(e) => setEditSectionTitle(e.target.value)}
+                                placeholder="Tên phần chứa câu hỏi này (để trống = giữ phần mặc định)..."
+                                className="flex-1 px-2 py-1 text-xs border border-slate-200 rounded bg-white text-slate-800 focus:outline-none focus:border-teal-500"
+                              />
                             </div>
 
                             {/* Passage Editor if question has passageData */}
@@ -861,7 +1027,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                             />
 
                             {/* True / False Statements Editor */}
-                            {(q.questionType === 'TRUE_FALSE_GROUP' || (q.statements && q.statements.length > 0)) ? (
+                            {editQuestionType === 'TRUE_FALSE_GROUP' && editAnswerMode !== 'MCQ_OMR' ? (
                               <div className="space-y-2 pt-1">
                                 <label className="text-[11px] font-bold text-slate-700 flex items-center gap-1">
                                   <Scale className="w-3.5 h-3.5 text-emerald-600" /> Các nhận định đánh giá Đúng / Sai:
@@ -918,10 +1084,10 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                   </div>
                                 ))}
                               </div>
-                            ) : ((q.questionType === 'SHORT_ANSWER' || (q.questionType === 'GROUP_PASSAGE' && qMode === 'WRITTEN')) && qMode !== 'MCQ_OMR') ? (
+                            ) : ((editQuestionType === 'SHORT_ANSWER' || (editQuestionType === 'GROUP_PASSAGE' && editAnswerMode === 'WRITTEN')) && editAnswerMode !== 'MCQ_OMR') ? (
                               <div className="space-y-1 pt-1">
                                 <label className="text-[11px] font-bold text-slate-700">
-                                  {qMode === 'OMR_2025' ? 'Đáp án điền số (Bộ GD 2025):' : 'Đáp án Tự luận ngắn / Điền tay:'}
+                                  {editAnswerMode === 'OMR_2025' ? 'Đáp án điền số (Bộ GD 2025):' : 'Đáp án Tự luận ngắn / Điền tay:'}
                                 </label>
                                 <input
                                   data-testid={`qbank-preview-edit-short-ans-${q.id}-input`}
@@ -931,7 +1097,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                   placeholder="Nhập giá trị hoặc từ/câu đáp án chính xác..."
                                   className="w-full p-2 text-xs border border-slate-300 rounded bg-white text-slate-800 focus:outline-none focus:border-teal-500 font-mono font-bold"
                                 />
-                                {qMode !== 'OMR_2025' && (
+                                {editAnswerMode !== 'OMR_2025' && (
                                   <div className="grid grid-cols-3 gap-2 pt-1.5 text-[11px]">
                                     <label className="space-y-0.5">
                                       <span className="font-semibold text-slate-600 block">Số dòng chấm (0-20):</span>
@@ -974,7 +1140,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                   </div>
                                 )}
                               </div>
-                            ) : q.questionType === 'MATCHING' ? (
+                            ) : editQuestionType === 'MATCHING' && editAnswerMode !== 'MCQ_OMR' ? (
                               <div className="space-y-2 pt-1">
                                 <label className="text-[11px] font-bold text-cyan-800">Các cặp Ghép đôi (Cột A ↔ Cột B):</label>
                                 {editMatchingPairs.map((pair, pIdx) => (
@@ -1006,7 +1172,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                   </div>
                                 ))}
                               </div>
-                            ) : q.questionType === 'ESSAY' ? (
+                            ) : editQuestionType === 'ESSAY' ? (
                               <div className="space-y-2.5 pt-1">
                                 <div className="space-y-1">
                                   <label className="text-[11px] font-bold text-rose-800">Bài giải mẫu / Hướng dẫn chấm Tự luận:</label>
@@ -1128,9 +1294,9 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                 </div>
                               </div>
                             ) : (
-                              /* Options Editor for SINGLE_CHOICE / MULTIPLE_RESPONSE */
+                              /* Options Editor for SINGLE_CHOICE / MULTIPLE_RESPONSE / MCQ_OMR */
                               (() => {
-                                const isMultiple = q.questionType === 'MULTIPLE_RESPONSE' || editCorrectIds.length > 1;
+                                const isMultiple = editQuestionType === 'MULTIPLE_RESPONSE' || editCorrectIds.length > 1;
                                 return (
                                   <div className="space-y-2 pt-1">
                                     <div className="flex items-center justify-between">
@@ -1297,6 +1463,11 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                           <div className="font-semibold leading-relaxed flex items-start justify-between gap-2">
                             <div className="flex-1">
                               <span className="font-extrabold mr-1">{isEn ? `Question ${displayNum}:` : `Câu ${displayNum}:`}</span>
+                              {customPaperConfig?.showPoints && q.points !== undefined && Number(q.points) > 0 && (
+                                <span className="mr-1.5 text-xs font-bold text-teal-700">
+                                  ({q.points} {isEn ? 'pts' : 'điểm'})
+                                </span>
+                              )}
                               <MathRenderer content={q.question} inline />
                             </div>
                             {onQuickEditQuestion && (
@@ -1598,9 +1769,10 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
               </div>
 
               <div className="pt-4 border-t border-slate-200 text-center text-xs font-bold text-slate-500 uppercase exam-footer-note">
-                {isEn
-                  ? '— END OF EXAM (No reference materials permitted) —'
-                  : '— HẾT (Sinh viên không được sử dụng tài liệu) —'}
+                {customPaperConfig?.footerNote?.trim() ||
+                  (isEn
+                    ? '— END OF EXAM (No reference materials permitted) —'
+                    : '— HẾT (Sinh viên không được sử dụng tài liệu) —')}
               </div>
             </>
           )}
@@ -1682,7 +1854,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
         <div id="quizgen-multi-print-source" className="hidden" aria-hidden="true">
           {printConfig.codes.map((pCode, cIdx) => {
             const rawList = printConfig.variants[pCode] || activeVariantQuestions;
-            const part = partitionExamQuestions(rawList, examStandard);
+            const part = partitionExamQuestions(rawList, examStandard, preserveOrder);
             const scopedQs =
               exportPartScope === 'omr'
                 ? part.omrQuestions
@@ -1690,7 +1862,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                 ? part.writtenQuestions
                 : part.orderedQuestions;
             const pOmrCnt = part.omrQuestions.length;
-            const showMixed = part.hasMixedParts && exportPartScope === 'all';
+            const showMixed = part.hasMixedParts && exportPartScope === 'all' && !preserveOrder;
             return (
               <div key={pCode} className={cIdx > 0 ? 'page-break-always space-y-6' : 'space-y-6'}>
                 <div className="border-2 border-slate-800 p-4 rounded-lg exam-header-box">
@@ -1715,12 +1887,14 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                   </div>
                   <div className="pt-3 flex items-center justify-between gap-2 text-xs text-slate-700">
                     <div>
-                      {isEn
-                        ? 'Student Name: .......................................................... Student ID: ..........................'
-                        : 'Họ và tên sinh viên: .......................................................... MSSV: ..........................'}
+                      {customPaperConfig?.studentNameLabel?.trim() ||
+                        (isEn ? 'Student Name:' : 'Họ và tên sinh viên:')}{' '}
+                      ..........................................................{' '}
+                      {customPaperConfig?.studentIdLabel?.trim() || (isEn ? 'Student ID:' : 'MSSV:')}{' '}
+                      ..........................
                     </div>
                     <div className="px-3 py-1 border-2 border-slate-900 font-extrabold text-slate-900 uppercase">
-                      {isEn ? 'TEST CODE:' : 'MÃ ĐỀ:'} {pCode}
+                      {(customPaperConfig?.codeLabel?.trim() || (isEn ? 'TEST CODE:' : 'MÃ ĐỀ:'))} {pCode}
                     </div>
                   </div>
                 </div>
@@ -1734,7 +1908,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                     const isP1 = qIdx === 0 && !isW && showMixed;
                     const isP2 = isW && (qIdx === 0 || prevMode !== 'WRITTEN') && showMixed;
                     const num =
-                      exportPartScope === 'written'
+                      exportPartScope === 'written' || preserveOrder || partNumberingMode === 'continuous'
                         ? qIdx + 1
                         : getPartAwareQuestionNumber(qIdx, pOmrCnt, isW, partNumberingMode);
                     const secNorm = normalizeSectionHeaderForExam(q.sectionTitle, showMixed, effectiveLang);
@@ -1752,14 +1926,16 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                       <React.Fragment key={`${pCode}-${q.id}`}>
                         {isP1 && (
                           <div className="px-3.5 py-2 rounded-lg bg-blue-50/80 border-2 border-blue-800 text-blue-950 font-extrabold text-xs sm:text-sm uppercase">
-                            {isEn
-                              ? `PART I: OBJECTIVE MULTIPLE CHOICE (${part.hasOmr2025 ? '2025 STANDARD' : 'OMR SHEET A–B–C–D'})`
-                              : `PHẦN I: TRẮC NGHIỆM KHÁCH QUAN (${part.hasOmr2025 ? 'CHUẨN BỘ GD&ĐT 2025' : 'TÔ PHIẾU OMR A–B–C–D'})`}
+                            {customPaperConfig?.part1Title?.trim() ||
+                              (isEn
+                                ? `PART I: OBJECTIVE MULTIPLE CHOICE (${part.hasOmr2025 ? '2025 STANDARD' : 'OMR SHEET A–B–C–D'})`
+                                : `PHẦN I: TRẮC NGHIỆM KHÁCH QUAN (${part.hasOmr2025 ? 'CHUẨN BỘ GD&ĐT 2025' : 'TÔ PHIẾU OMR A–B–C–D'})`)}
                           </div>
                         )}
                         {isP2 && (
                           <div className="mt-6 px-3.5 py-2 rounded-lg bg-amber-50/90 border-2 border-amber-800 text-amber-950 font-extrabold text-xs sm:text-sm uppercase">
-                            {isEn ? 'PART II: WRITTEN & CONSTRUCTED RESPONSE' : 'PHẦN II: TỰ LUẬN & LÀM BÀI TRỰC TIẾP TRÊN GIẤY'}
+                            {customPaperConfig?.part2Title?.trim() ||
+                              (isEn ? 'PART II: WRITTEN & CONSTRUCTED RESPONSE' : 'PHẦN II: TỰ LUẬN & LÀM BÀI TRỰC TIẾP TRÊN GIẤY')}
                           </div>
                         )}
                         {showSec && secNorm && (
@@ -1783,6 +1959,11 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                         <div className="space-y-2 text-sm text-slate-900 exam-question-item">
                           <div className="font-semibold leading-relaxed">
                             <span className="font-extrabold mr-1">{isEn ? `Question ${num}:` : `Câu ${num}:`}</span>
+                            {customPaperConfig?.showPoints && q.points !== undefined && Number(q.points) > 0 && (
+                              <span className="mr-1.5 text-xs font-bold text-teal-700">
+                                ({q.points} {isEn ? 'pts' : 'điểm'})
+                              </span>
+                            )}
                             <MathRenderer content={q.question} inline />
                           </div>
                           {q.imageUrl && (
@@ -1838,7 +2019,8 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                 </div>
 
                 <div className="pt-4 border-t border-slate-200 text-center text-xs font-bold text-slate-500 uppercase exam-footer-note">
-                  {isEn ? '— END OF EXAM (No reference materials permitted) —' : '— HẾT (Sinh viên không được sử dụng tài liệu) —'}
+                  {customPaperConfig?.footerNote?.trim() ||
+                    (isEn ? '— END OF EXAM (No reference materials permitted) —' : '— HẾT (Sinh viên không được sử dụng tài liệu) —')}
                 </div>
 
                 {printConfig.includeAnswerKey && (

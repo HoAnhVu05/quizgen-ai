@@ -182,6 +182,7 @@ export interface Question {
   sectionId?: string;
   sectionTitle?: string;
   sectionOrder?: number;
+  points?: number;
   passageData?: {
     id: string;
     title: string;
@@ -218,6 +219,7 @@ export interface Question {
 }
 
 export * from './examBlueprint';
+export * from './examPaperConfig';
 
 export interface TextbookFile {
   id: string;

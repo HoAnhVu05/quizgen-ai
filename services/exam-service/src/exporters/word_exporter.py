@@ -558,12 +558,25 @@ class WordExamExporter:
         exam_standard: Optional[str],
         part_numbering_mode: str,
         exam_language: Optional[str],
+        paper_meta: Optional[Dict[str, Any]] = None,
     ) -> None:
+        meta = paper_meta if isinstance(paper_meta, dict) else {}
+        preserve_order = bool(meta.get("customSectionOrder") or meta.get("custom_section_order"))
+        show_points = bool(meta.get("showPoints") or meta.get("show_points"))
+        custom_stu_name = str(meta.get("studentNameLabel") or "").strip()
+        custom_stu_id = str(meta.get("studentIdLabel") or "").strip()
+        custom_code_lbl = str(meta.get("codeLabel") or "").strip()
+        custom_footer = str(meta.get("footerNote") or "").strip()
+        custom_p1 = str(meta.get("part1Title") or "").strip()
+        custom_p2 = str(meta.get("part2Title") or "").strip()
+
         exam_lang = detect_exam_language(questions, subject, exam_title, explicit_lang=exam_language)
         is_en = exam_lang == "en"
 
-        # Phân tách dứt khoát Phần I (OMR) & Phần II (Tự luận/Giấy)
-        omr_qs, written_qs, ordered_qs, has_mixed_parts, has_omr_2025 = partition_exam_questions(questions, exam_standard)
+        # Phân tách hoặc giữ nguyên thứ tự Phần tùy biến theo paper_meta
+        omr_qs, written_qs, ordered_qs, has_mixed_parts, has_omr_2025 = partition_exam_questions(
+            questions, exam_standard, preserve_order=preserve_order
+        )
         omr_count = len(omr_qs)
 
         # Khung Header 2 hàng x 2 cột có viền giống Preview Bước 4
@@ -621,10 +634,10 @@ class WordExamExporter:
         p_bl = c_bl.paragraphs[0]
         p_bl.paragraph_format.space_before = Pt(2)
         p_bl.paragraph_format.space_after = Pt(0)
+        s_name = custom_stu_name or ("Student Name:" if is_en else "Họ và tên sinh viên:")
+        s_id = custom_stu_id or ("ID:" if is_en else "MSSV:")
         r_stu = p_bl.add_run(
-            "Student Name: ........................................................   ID: ........................"
-            if is_en
-            else "Họ và tên sinh viên: ..................................................   MSSV: ......................"
+            f"{s_name} ........................................................   {s_id} ........................"
         )
         r_stu.font.size = Pt(9.5)
 
@@ -633,7 +646,8 @@ class WordExamExporter:
         p_br.paragraph_format.space_before = Pt(2)
         p_br.paragraph_format.space_after = Pt(0)
         cls._set_cell_background(c_br, "F8FAFC")
-        r_code = p_br.add_run(f"{'TEST CODE' if is_en else 'MÃ ĐỀ'}: {exam_code}")
+        code_pfx = custom_code_lbl or ("TEST CODE:" if is_en else "MÃ ĐỀ:")
+        r_code = p_br.add_run(f"{code_pfx.rstrip()} {exam_code}")
         r_code.bold = True
         r_code.font.size = Pt(10.5)
 
@@ -648,9 +662,13 @@ class WordExamExporter:
             q_type = get_question_type(q)
             q_mode = resolve_answer_mode(q, exam_standard)
             is_written = q_mode == "WRITTEN"
-            display_num = get_part_aware_question_number(idx, omr_count, is_written, part_numbering_mode)
+            display_num = (
+                idx
+                if (preserve_order or part_numbering_mode == "continuous")
+                else get_part_aware_question_number(idx, omr_count, is_written, part_numbering_mode)
+            )
 
-            if has_mixed_parts and not is_written and not printed_part_i:
+            if has_mixed_parts and not preserve_order and not is_written and not printed_part_i:
                 printed_part_i = True
                 doc.add_paragraph().paragraph_format.space_after = Pt(2)
                 b_tbl = doc.add_table(rows=1, cols=1)
@@ -664,7 +682,7 @@ class WordExamExporter:
                 p_part = b_cell.paragraphs[0]
                 p_part.paragraph_format.space_before = Pt(0)
                 p_part.paragraph_format.space_after = Pt(0)
-                part_i_txt = (
+                part_i_txt = custom_p1 or (
                     f"PART I: OBJECTIVE MULTIPLE CHOICE ({'2025 STANDARD' if has_omr_2025 else 'OMR SHEET A–B–C–D'})"
                     if is_en
                     else f"PHẦN I: TRẮC NGHIỆM KHÁCH QUAN ({'CHUẨN BỘ GD&ĐT 2025' if has_omr_2025 else 'TÔ PHIẾU OMR A–B–C–D'})"
@@ -674,7 +692,7 @@ class WordExamExporter:
                 r_part.font.size = Pt(10.5)
                 r_part.font.color.rgb = RGBColor(23, 37, 84)
                 last_section_title = None
-            elif has_mixed_parts and is_written and not printed_part_ii:
+            elif has_mixed_parts and not preserve_order and is_written and not printed_part_ii:
                 printed_part_ii = True
                 doc.add_paragraph().paragraph_format.space_after = Pt(4)
                 b_tbl = doc.add_table(rows=1, cols=1)
@@ -688,11 +706,12 @@ class WordExamExporter:
                 p_part = b_cell.paragraphs[0]
                 p_part.paragraph_format.space_before = Pt(0)
                 p_part.paragraph_format.space_after = Pt(0)
-                r_part = p_part.add_run(
+                part_ii_txt = custom_p2 or (
                     "PART II: WRITTEN & CONSTRUCTED RESPONSE"
                     if is_en
                     else "PHẦN II: TỰ LUẬN & LÀM BÀI TRỰC TIẾP TRÊN GIẤY"
                 )
+                r_part = p_part.add_run(part_ii_txt)
                 r_part.bold = True
                 r_part.font.size = Pt(10.5)
                 r_part.font.color.rgb = RGBColor(69, 26, 3)
@@ -767,6 +786,13 @@ class WordExamExporter:
             r_num = p_q.add_run(f"Question {display_num}: " if is_en else f"Câu {display_num}: ")
             r_num.bold = True
             r_num.font.size = Pt(10.5)
+            q_pts = q.get("points")
+            if show_points and q_pts is not None and float(q_pts or 0) > 0:
+                pts_val = f"{float(q_pts):g}"
+                r_pts = p_q.add_run(f"({pts_val} {'pts' if is_en else 'điểm'}) ")
+                r_pts.bold = True
+                r_pts.font.size = Pt(9.5)
+                r_pts.font.color.rgb = RGBColor(15, 118, 110)
             raw_q_text = q.get("question") or q.get("question_text") or ""
             add_formatted_math_runs(p_q, str(raw_q_text), font_size_pt=10.5)
 
@@ -904,9 +930,12 @@ class WordExamExporter:
         p_end.alignment = WD_ALIGN_PARAGRAPH.CENTER
         p_end.paragraph_format.space_before = Pt(10)
         r_end = p_end.add_run(
-            "— END OF EXAM (No reference materials permitted) —"
-            if is_en
-            else "— HẾT (Sinh viên không được sử dụng tài liệu) —"
+            custom_footer
+            or (
+                "— END OF EXAM (No reference materials permitted) —"
+                if is_en
+                else "— HẾT (Sinh viên không được sử dụng tài liệu) —"
+            )
         )
         r_end.bold = True
         r_end.font.size = Pt(9.5)
@@ -1024,6 +1053,7 @@ class WordExamExporter:
         exam_standard: Optional[str] = None,
         part_numbering_mode: str = "restart",
         exam_language: Optional[str] = None,
+        paper_meta: Optional[Dict[str, Any]] = None,
     ) -> bytes:
         return cls.generate_multi_docx(
             variants=[{"examCode": exam_code, "questions": questions}],
@@ -1038,6 +1068,7 @@ class WordExamExporter:
             exam_standard=exam_standard,
             part_numbering_mode=part_numbering_mode,
             exam_language=exam_language,
+            paper_meta=paper_meta,
         )
 
     @classmethod
@@ -1055,6 +1086,7 @@ class WordExamExporter:
         exam_standard: Optional[str] = None,
         part_numbering_mode: str = "restart",
         exam_language: Optional[str] = None,
+        paper_meta: Optional[Dict[str, Any]] = None,
     ) -> bytes:
         doc = Document()
         for section in doc.sections:
@@ -1085,6 +1117,7 @@ class WordExamExporter:
                 exam_standard=exam_standard,
                 part_numbering_mode=part_numbering_mode,
                 exam_language=exam_language,
+                paper_meta=paper_meta,
             )
 
         buffer = io.BytesIO()

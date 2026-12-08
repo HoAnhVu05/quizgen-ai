@@ -99,7 +99,8 @@ export interface PartitionedExamResult<T extends QuestionLike> {
  */
 export function partitionExamQuestions<T extends QuestionLike>(
   questions: T[],
-  fallbackStandard?: ExamStandardMode
+  fallbackStandard?: ExamStandardMode,
+  preserveOrder: boolean = false
 ): PartitionedExamResult<T> {
   const omrQuestions: T[] = [];
   const writtenQuestions: T[] = [];
@@ -118,7 +119,7 @@ export function partitionExamQuestions<T extends QuestionLike>(
   return {
     omrQuestions,
     writtenQuestions,
-    orderedQuestions: [...omrQuestions, ...writtenQuestions],
+    orderedQuestions: preserveOrder ? [...(questions || [])] : [...omrQuestions, ...writtenQuestions],
     hasMixedParts: omrQuestions.length > 0 && writtenQuestions.length > 0,
     hasOmr2025,
   };

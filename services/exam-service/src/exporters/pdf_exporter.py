@@ -1704,6 +1704,7 @@ class PDFExamExporter:
         exam_standard: Optional[str],
         part_numbering_mode: str,
         exam_language: Optional[str],
+        paper_meta: Optional[Dict[str, Any]] = None,
     ) -> Optional[bytes]:
         body_html = build_variant_body_html(
             exam_title=exam_title,
@@ -1719,13 +1720,15 @@ class PDFExamExporter:
             part_numbering_mode=part_numbering_mode,
             exam_language=exam_language,
             resolve_stream_fn=_resolve_image_stream,
+            paper_meta=paper_meta,
         )
         full_html = render_variants_html_document([body_html])
         exam_bytes = render_html_to_pdf_bytes_chromium(full_html)
         if not exam_bytes:
             return None
 
-        _, _, ordered_qs, _, _ = partition_exam_questions(questions, exam_standard)
+        preserve_order = bool((paper_meta or {}).get("customSectionOrder") or (paper_meta or {}).get("custom_section_order")) if isinstance(paper_meta, dict) else False
+        _, _, ordered_qs, _, _ = partition_exam_questions(questions, exam_standard, preserve_order=preserve_order)
         if include_omr_sheet and has_machine_scorable_omr(ordered_qs, exam_standard):
             try:
                 omr_bytes = cls.generate_omr_50_pdf(
@@ -1757,6 +1760,7 @@ class PDFExamExporter:
         exam_standard: Optional[str] = None,
         part_numbering_mode: str = "restart",
         exam_language: Optional[str] = None,
+        paper_meta: Optional[Dict[str, Any]] = None,
     ) -> bytes:
         chunks: List[bytes] = []
         for variant in variants:
@@ -1779,6 +1783,7 @@ class PDFExamExporter:
                     exam_standard=exam_standard,
                     part_numbering_mode=part_numbering_mode,
                     exam_language=exam_language,
+                    paper_meta=paper_meta,
                 )
             )
         if not chunks:
@@ -1805,6 +1810,7 @@ class PDFExamExporter:
         exam_standard: Optional[str] = None,
         part_numbering_mode: str = "restart",
         exam_language: Optional[str] = None,
+        paper_meta: Optional[Dict[str, Any]] = None,
     ) -> bytes:
         chromium_pdf = cls._generate_single_chromium_pdf(
             exam_title=exam_title,
@@ -1820,6 +1826,7 @@ class PDFExamExporter:
             exam_standard=exam_standard,
             part_numbering_mode=part_numbering_mode,
             exam_language=exam_language,
+            paper_meta=paper_meta,
         )
         if chromium_pdf:
             return chromium_pdf

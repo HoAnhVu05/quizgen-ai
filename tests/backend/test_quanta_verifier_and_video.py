@@ -315,3 +315,33 @@ class TestQuantaVerifierAndQGroupUpload(unittest.TestCase):
             _, out_name2, _, _, sz2 = asyncio.run(_run_no_ffmpeg())
             self.assertEqual(out_name2, "b_dummy.mp4")
             self.assertEqual(sz2, 10 * 1024 * 1024)
+
+    def test_document_font_engine_mixed_tcvn3_and_cache_rate_limit(self):
+        import importlib.util
+        doc_src = Path(__file__).resolve().parents[2] / "services" / "document-service" / "src"
+
+        fe_spec = importlib.util.spec_from_file_location("doc_font_engine", doc_src / "font_engine.py")
+        fe_mod = importlib.util.module_from_spec(fe_spec)
+        fe_spec.loader.exec_module(fe_mod)
+        E = fe_mod.UniversalFontEngine
+
+        self.assertEqual(
+            E.normalize_vietnamese_text("2 H×nh 2.1: Hµm biÕn phøc lµ ¸nh x¹ tõ mÆt ph¼ng"),
+            "2 Hình 2.1: Hàm biến phức là ánh xạ từ mặt phẳng",
+        )
+        self.assertEqual(
+            E.normalize_vietnamese_text("2.37a sĩ cã s¬ ®å tÝn hiÖu t\xad¬ng ®\xad¬ng cho trong h×nh 2.37."),
+            "2.37a sĩ có sơ đồ tín hiệu tương đương cho trong hình 2.37.",
+        )
+        self.assertEqual(
+            E.normalize_vietnamese_text("Bước sóng 5 μm và 2 × 3 = 6"),
+            "Bước sóng 5 μm và 2 × 3 = 6",
+        )
+
+        cache_spec = importlib.util.spec_from_file_location("doc_cache", doc_src / "cache.py")
+        cache_mod = importlib.util.module_from_spec(cache_spec)
+        cache_spec.loader.exec_module(cache_mod)
+        c = cache_mod.RedisCacheClient()
+        allowed, rem = c.check_ai_rate_limit(user_id="share_email:test-u1", limit=2, window_seconds=60)
+        self.assertTrue(allowed)
+        self.assertEqual(rem, 1)

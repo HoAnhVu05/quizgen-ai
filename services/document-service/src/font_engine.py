@@ -189,53 +189,83 @@ class UniversalFontEngine:
                 text = text.replace(lig, repl)
         return text
 
+    # Chỉ dùng ký tự Unicode tiếng Việt > U+00FF (không giao với Latin-1/TCVN3) để bảo vệ từ Unicode có sẵn
+    _UNICODE_VI_RE = re.compile(
+        r'[\u0102\u0103\u0110\u0111\u0128\u0129\u0168\u0169\u01a0\u01a1\u01af\u01b0\u1ea0-\u1ef9]'
+    )
+    _TCVN3_STRONG_CHAR_RE = re.compile(
+        r'[®§¸¶·¹¨»¾¼½Æ©ª«¬¡¢£¤¥¦ø÷þßÐÑØÞÝÜÕÖÓÔÒÇÈÉËÌÎÏåæëîïñû]'
+        r'|(?:[a-zA-Z\xa1-\xfe®§][\xad\u2212\xd7\xb5\u03bc])'
+        r'|(?:[\xad\u2212\xd7\xb5\u03bc][a-zA-Z\xa1-\xfe®§])'
+    )
+    _UNIT_WORD_RE = re.compile(r'^(?:μ|µ)?(?:m|s|g|A|V|F|l|L|m[23]?|kg|cm|mm|nm|km)$')
+
+    @classmethod
+    def _is_unicode_vi_word(cls, token: str) -> bool:
+        return bool(cls._UNICODE_VI_RE.search(token))
+
+    @classmethod
+    def _has_strong_tcvn3_token(cls, token: str) -> bool:
+        if not token or cls._is_unicode_vi_word(token):
+            return False
+        if cls._UNIT_WORD_RE.match(token):
+            return False
+        return bool(cls._TCVN3_STRONG_CHAR_RE.search(token))
+
+    @classmethod
+    def _convert_tcvn3_token(cls, token: str) -> str:
+        # Bảo vệ từ đã là Unicode tiếng Việt (Mục, Nguyễn, sĩ, Hình...)
+        if not token or cls._is_unicode_vi_word(token):
+            return token
+        if cls._UNIT_WORD_RE.match(token):
+            return token
+        # Bảo vệ từ chứa nguyên âm Latin-1 chỉ trùng với tiếng Pháp/tên riêng nếu không chứa dấu TCVN3
+        token = re.sub(r'([a-zA-Z\xa1-\xfe®§])[\xad\u2212\u0096]', r'\1ư', token)
+        token = re.sub(r'[\xad\u2212\u0096]([a-zA-Z\xa1-\xfe®§])', r'ư\1', token)
+        return "".join(cls.TCVN3_MAP.get(ch, ch) for ch in token)
+
     @classmethod
     def is_tcvn3(cls, text: str) -> bool:
-        """Kiểm tra xem văn bản có chứa các dấu hiệu đặc trưng của bảng mã TCVN3 / ABC không"""
+        """Kiểm tra xem văn bản có chứa bất kỳ dòng/từ nào mang dấu hiệu TCVN3 / ABC không (hỗ trợ văn bản trộn lẫn Unicode + TCVN3)."""
         if not text:
             return False
-        # Nếu văn bản đã là Unicode tiếng Việt hợp lệ (có chữ ngoài ASCII/Latin-1 như ư, ơ, ệ, ờ, ỳ...) thì KHÔNG phải TCVN3
-        if re.search(r'[ăâêôơưđàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]', text, re.IGNORECASE):
-            # Ngoại trừ trường hợp hiếm lẫn 1 vài chữ Unicode + nhiều cụm TCVN3 rõ rệt
-            tcvn_explicit = ('®¹i', '®−îc', 'c−¬ng', 'gi¶ng', 'truyÒn', 'chiÕt', 'ViÖn', 'Tr−êng', 'Bµi gi¶ng', 'VËt lý')
-            if not any(m in text for m in tcvn_explicit):
-                return False
-        # Các mẫu từ đặc trưng chỉ có trong TCVN3
-        tcvn_markers = (
-            '®¹i', '®−îc', 'c−¬ng', 'gi¶ng', 's¸ng', '¸nh', 'kh«ng', 'nguån',
-            'ch©n', 'thêi', '®iÓm', 'truyÒn', 'cña', 'gi÷a', 'chiÕt', 'ViÖn',
-            '§H', 'Bμi', 'Tr−êng', '§ç', 'h−íng', 'd−íi', 't−¬ng', 'l−îng',
-            '®−êng', '®o¹n', 'nguyªn', 'vËt lý', 'VËt lý'
-        )
-        if any(m in text for m in tcvn_markers):
-            return True
-        # Đếm số lượng ký tự đặc trưng TCVN3
-        tcvn_chars = '®§¸¶¹¨»¾¼Æ©ÊÇÈÉËªÕÒÓÔÖÝ×ØÞßãáä«èåæçé¬íêëîóïñôøõö÷ùúûü'
-        count = sum(1 for ch in text if ch in tcvn_chars)
-        return count >= 5
+        for line in text.splitlines():
+            tokens = re.findall(r'[^\s,.;:!?()\[\]{}"\'/]+', line)
+            if any(cls._has_strong_tcvn3_token(tok) for tok in tokens):
+                return True
+        return False
 
     @classmethod
     def convert_tcvn3(cls, text: str) -> str:
-        """Chuyển đổi bảng mã TCVN3 (.VnTime, .VnArial) sang Unicode UTF-8 chuẩn"""
+        """Chuyển đổi bảng mã TCVN3 (.VnTime, .VnArial) sang Unicode UTF-8 chuẩn theo từng dòng/từ, không làm hỏng từ Unicode có sẵn."""
         if not text:
             return ""
 
         # Bảo vệ đơn vị đo lường micrômét (μm) và biến số micro
-        # Thay thế tạm bằng placeholder
-        text = re.sub(r'(\d+)\s*μm\b', r'\1__MICRON_UNIT__', text)
+        text = re.sub(r'(\d+)(\s*)μm\b', r'\1\2__MICRON_UNIT__', text)
         text = re.sub(r'\bμm\b', '__MICRON_UNIT__', text)
 
-        # Xử lý ký tự gạch nối / dấu trừ U+2212 dùng cho chữ 'ư' trong PDF font TCVN3
-        # ví dụ: c−¬ng -> cương, Tr−êng -> Trường, ®−êng -> đường, ®−îc -> được
-        text = re.sub(r'([a-zA-Z\xa1-\xfe®§])\u2212', r'\1ư', text)
-        text = re.sub(r'\u2212([a-zA-Z\xa1-\xfe®§])', r'ư\1', text)
+        out_lines = []
+        for line in text.splitlines(keepends=True):
+            parts = re.split(r'(\s+|[,.;:!?()\[\]{}"\'/]+)', line)
+            line_has_strong = any(cls._has_strong_tcvn3_token(p) for p in parts if p)
+            if not line_has_strong:
+                out_lines.append(line)
+                continue
 
-        res = []
-        for ch in text:
-            res.append(cls.TCVN3_MAP.get(ch, ch))
-        converted = "".join(res)
+            converted_parts = []
+            for p in parts:
+                if not p or re.match(r'^[\s,.;:!?()\[\]{}"\'/]+$', p):
+                    converted_parts.append(p)
+                elif cls._is_unicode_vi_word(p):
+                    converted_parts.append(p)
+                elif cls._has_strong_tcvn3_token(p) or any(ch in cls.TCVN3_MAP for ch in p):
+                    converted_parts.append(cls._convert_tcvn3_token(p))
+                else:
+                    converted_parts.append(p)
+            out_lines.append("".join(converted_parts))
 
-        # Khôi phục đơn vị micrômét
+        converted = "".join(out_lines)
         converted = converted.replace('__MICRON_UNIT__', 'μm')
         return converted
 

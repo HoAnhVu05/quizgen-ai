@@ -1,5 +1,6 @@
 import { Question } from '../../types';
 import { ExamStandardMode } from '../../types/examBlueprint';
+import { ShuffleMode } from '../../types/examPaperConfig';
 import { partitionExamQuestions, resolveQuestionAnswerMode } from '../../utils/examPartitionUtils';
 import { ExamVariantQuestion, shuffleWithSeed } from './types';
 
@@ -9,26 +10,39 @@ function isClozePassage(q: Question): boolean {
   return /\(\d+\)\s*_{2,}|_{3,}\s*\(\d+\)/.test(q.passageData.content || '');
 }
 
+export interface BuildExamVariantsOptions {
+  preserveSectionOrder?: boolean;
+  shuffleMode?: ShuffleMode;
+}
+
 export function buildExamVariants(
   availableCodes: string[],
   targetExamQuestions: Question[],
   shuffleCounter: number,
-  examStandard?: ExamStandardMode
+  examStandard?: ExamStandardMode,
+  options?: BuildExamVariantsOptions
 ): Record<string, ExamVariantQuestion[]> {
   const labels = ['A', 'B', 'C', 'D', 'E', 'F'];
   const map: Record<string, ExamVariantQuestion[]> = {};
-  const partitionedInput = partitionExamQuestions(targetExamQuestions, examStandard).orderedQuestions;
+  const preserveSectionOrder = Boolean(options?.preserveSectionOrder);
+  const shuffleMode: ShuffleMode = options?.shuffleMode || 'shuffle_all';
+  const partitionedInput = partitionExamQuestions(
+    targetExamQuestions,
+    examStandard,
+    preserveSectionOrder
+  ).orderedQuestions;
 
   availableCodes.forEach((code, cIdx) => {
     const baseSeed = Number(code) * 31 + shuffleCounter * 97 + cIdx * 17;
 
-    // 1. Nhóm theo Khối (OMR vs Written) + Phần thi (Section) để luôn giữ ranh giới Phần I (OMR) trước Phần II (Tự luận)
+    // 1. Nhóm theo Phần thi (chỉ tách khối OMR/Written nếu KHÔNG bật custom section order)
     const sectionGroups: Array<{ key: string; questions: Question[] }> = [];
     const sectionIndexMap = new Map<string, number>();
 
     partitionedInput.forEach((q) => {
       const partBucket = resolveQuestionAnswerMode(q, examStandard) === 'WRITTEN' ? 'WRITTEN' : 'OMR';
-      const secKey = `${partBucket}::${q.sectionId || q.sectionTitle || '__default__'}`;
+      const secIdent = q.sectionId || q.sectionTitle || '__default__';
+      const secKey = preserveSectionOrder ? secIdent : `${partBucket}::${secIdent}`;
       const existingIdx = sectionIndexMap.get(secKey);
       if (existingIdx !== undefined) {
         sectionGroups[existingIdx].questions.push(q);
@@ -58,11 +72,13 @@ export function buildExamVariants(
       });
       if (currentCluster.length > 0) clusters.push(currentCluster);
 
-      const shuffledClusters = shuffleWithSeed(clusters, baseSeed + secIdx * 41);
-      shuffledClusters.forEach((cl, clIdx) => {
+      const orderedClusters =
+        shuffleMode === 'shuffle_all'
+          ? shuffleWithSeed(clusters, baseSeed + secIdx * 41)
+          : clusters;
+      orderedClusters.forEach((cl, clIdx) => {
         if (cl.length > 1 && cl[0]?.passageData) {
-          // Nếu là đoạn văn đục lỗ (Cloze Test (1)..(N)), giữ nguyên thứ tự câu con theo đúng vị trí chỗ trống
-          if (isClozePassage(cl[0])) {
+          if (isClozePassage(cl[0]) || shuffleMode !== 'shuffle_all') {
             shuffledQs.push(...cl);
           } else {
             shuffledQs.push(...shuffleWithSeed(cl, baseSeed + secIdx * 41 + clIdx * 7));
@@ -107,7 +123,12 @@ export function buildExamVariants(
         }) || Boolean(opt?.isCorrect);
       };
 
-      const shuffledOpts = shuffleWithSeed(rawOpts, baseSeed + qIdx * 13).map((opt, oIdx) => ({
+      const orderedRawOpts =
+        shuffleMode === 'keep_order'
+          ? rawOpts
+          : shuffleWithSeed(rawOpts, baseSeed + qIdx * 13);
+
+      const shuffledOpts = orderedRawOpts.map((opt, oIdx) => ({
         id: opt.id || `opt-${oIdx}`,
         label: labels[oIdx] || opt.label || String.fromCharCode(65 + oIdx),
         text:
@@ -145,7 +166,10 @@ export function buildExamVariants(
           text: pair.rightText,
           origIndex: pIdx,
         }));
-        const mixedRight = shuffleWithSeed(indexedRight, baseSeed + qIdx * 19);
+        const mixedRight =
+          shuffleMode === 'keep_order'
+            ? indexedRight
+            : shuffleWithSeed(indexedRight, baseSeed + qIdx * 19);
         shuffledMatchingRight = mixedRight.map((item, rIdx) => ({
           label: labels[rIdx] || String.fromCharCode(65 + rIdx),
           text: item.text,
@@ -204,6 +228,7 @@ export function buildExamVariants(
         sampleAnswer: q.sampleAnswer,
         essayRubric: q.essayRubric,
         sectionTitle: q.sectionTitle,
+        points: q.points,
         answerLines: q.answerLines,
         answerLineSpacing: q.answerLineSpacing,
         answerLineWidthPct: q.answerLineWidthPct,

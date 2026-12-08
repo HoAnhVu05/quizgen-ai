@@ -19,6 +19,7 @@ interface GenerationHistoryDrawerProps {
   history: GenerationHistoryRecord[];
   onRestoreConfig: (record: GenerationHistoryRecord) => void;
   onApplyQuestions: (questions: Question[]) => void;
+  onOpenInStudio?: (questions: Question[]) => void;
   onDeleteRecord: (id: string) => void;
   onNavigateToGenerate: () => void;
 }
@@ -27,6 +28,7 @@ export const GenerationHistoryDrawer: React.FC<GenerationHistoryDrawerProps> = (
   history,
   onRestoreConfig,
   onApplyQuestions,
+  onOpenInStudio,
   onDeleteRecord,
   onNavigateToGenerate,
 }) => {
@@ -291,17 +293,32 @@ export const GenerationHistoryDrawer: React.FC<GenerationHistoryDrawerProps> = (
               </button>
 
               {previewRecord.questions && previewRecord.questions.length > 0 ? (
-                <button
-                  data-testid="aigen-history-preview-apply-btn"
-                  onClick={() => {
-                    onApplyQuestions(previewRecord.questions);
-                    setPreviewRecord(null);
-                  }}
-                  className="px-4 py-2 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white font-bold text-xs flex items-center gap-1.5 shadow-sm cursor-pointer"
-                >
-                  <ArrowRight className="w-3.5 h-3.5" />
-                  Nạp bộ câu hỏi này vào Bước 3 (Kiểm duyệt)
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    data-testid="aigen-history-preview-apply-btn"
+                    onClick={() => {
+                      onApplyQuestions(previewRecord.questions);
+                      setPreviewRecord(null);
+                    }}
+                    className="px-4 py-2 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white font-bold text-xs flex items-center gap-1.5 shadow-sm cursor-pointer"
+                  >
+                    <ArrowRight className="w-3.5 h-3.5" />
+                    Nạp vào Bước 3 (Kiểm duyệt)
+                  </button>
+                  {onOpenInStudio && (
+                    <button
+                      data-testid="aigen-history-preview-apply-bank-btn"
+                      onClick={() => {
+                        onOpenInStudio(previewRecord.questions);
+                        setPreviewRecord(null);
+                      }}
+                      className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm cursor-pointer"
+                    >
+                      <ArrowRight className="w-3.5 h-3.5" />
+                      Sang thẳng Studio Bước 4
+                    </button>
+                  )}
+                </div>
               ) : (
                 <button
                   data-testid="aigen-history-preview-restore-btn"

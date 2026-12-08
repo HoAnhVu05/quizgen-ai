@@ -556,6 +556,14 @@
       "openTriggerId": "qbank-header-export-pdf-btn",
       "openCheckSelector": "[data-testid=\"qbank-export-modal\"]"
     },
+    "qbank.section_structure": {
+      "screen": "bank",
+      "parentZone": "qbank.paper_preview",
+      "label": "Hộp thoại Quản lý Cấu trúc Phần thi, Chuyển dạng & Khung Đề",
+      "containerSelector": "[data-testid=\"qbank-structure-modal\"]",
+      "openTriggerId": "qbank-preview-open-structure-btn",
+      "openCheckSelector": "[data-testid=\"qbank-structure-modal\"]"
+    },
     "profile.revoke_confirm_modal": {
       "screen": "*",
       "parentZone": "profile.modal",
@@ -11481,6 +11489,343 @@
       "type": "button",
       "selector": "[data-testid=\"qgroup-details-add-lookedup-btn\"]",
       "file": "src/components/qgroup/ChannelDetailsModal.tsx"
+    },
+    "aigen-history-preview-apply-bank-btn": {
+      "zone": "aigen.history_preview_modal",
+      "label": "Nút nạp thẳng bộ câu hỏi từ lịch sử vào Studio Đề thi Bước 4",
+      "type": "button",
+      "selector": "[data-testid=\"aigen-history-preview-apply-bank-btn\"]",
+      "file": "src/components/aigen/GenerationHistoryDrawer.tsx"
+    },
+    "qbank-preview-open-structure-btn": {
+      "zone": "qbank.paper_preview",
+      "label": "Nút mở hộp thoại quản lý cấu trúc các phần thi, chuyển dạng và thang điểm",
+      "type": "modal_trigger",
+      "selector": "[data-testid=\"qbank-preview-open-structure-btn\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx"
+    },
+    "qbank-preview-add-question-btn": {
+      "zone": "qbank.paper_preview",
+      "label": "Nút thêm một câu hỏi mới trực tiếp vào tờ đề thi ở Bước 4",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-preview-add-question-btn\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx"
+    },
+    "qbank-preview-edit-part1-input": {
+      "zone": "qbank.paper_preview",
+      "label": "Ô nhập sửa tiêu đề banner Phần I trắc nghiệm trên tờ đề",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"qbank-preview-edit-part1-input\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx"
+    },
+    "qbank-preview-save-part1-btn": {
+      "zone": "qbank.paper_preview",
+      "label": "Nút lưu tiêu đề banner Phần I mới",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-preview-save-part1-btn\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx"
+    },
+    "qbank-preview-edit-part1-btn": {
+      "zone": "qbank.paper_preview",
+      "label": "Nút bật sửa tiêu đề banner Phần I trên tờ đề A4",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-preview-edit-part1-btn\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx"
+    },
+    "qbank-preview-edit-part2-input": {
+      "zone": "qbank.paper_preview",
+      "label": "Ô nhập sửa tiêu đề banner Phần II tự luận trên tờ đề",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"qbank-preview-edit-part2-input\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx"
+    },
+    "qbank-preview-save-part2-btn": {
+      "zone": "qbank.paper_preview",
+      "label": "Nút lưu tiêu đề banner Phần II mới",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-preview-save-part2-btn\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx"
+    },
+    "qbank-preview-edit-part2-btn": {
+      "zone": "qbank.paper_preview",
+      "label": "Nút bật sửa tiêu đề banner Phần II trên tờ đề A4",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-preview-edit-part2-btn\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx"
+    },
+    "qbank-preview-edit-section-batch-btn": {
+      "zone": "qbank.paper_preview",
+      "label": "Nút mở chỉnh sửa hàng loạt và chuyển dạng cho cả Phần đang xem",
+      "type": "dynamic_item",
+      "selector": "[data-testid^=\"qbank-preview-edit-section-batch-\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx",
+      "isDynamic": true
+    },
+    "qbank-preview-edit-qtype-select": {
+      "zone": "qbank.paper_preview",
+      "label": "Ô chọn đổi dạng câu hỏi khi đang sửa nhanh trên tờ đề Bước 4",
+      "type": "select",
+      "selector": "[data-testid^=\"qbank-preview-edit-qtype-\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx",
+      "isDynamic": true
+    },
+    "qbank-preview-edit-amode-select": {
+      "zone": "qbank.paper_preview",
+      "label": "Ô chọn đổi hình thức trả lời khi đang sửa câu hỏi Bước 4",
+      "type": "select",
+      "selector": "[data-testid^=\"qbank-preview-edit-amode-\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx",
+      "isDynamic": true
+    },
+    "qbank-preview-edit-points-input": {
+      "zone": "qbank.paper_preview",
+      "label": "Ô nhập điểm số cho câu hỏi khi đang sửa nhanh Bước 4",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid^=\"qbank-preview-edit-points-\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx",
+      "isDynamic": true
+    },
+    "qbank-preview-edit-section-input": {
+      "zone": "qbank.paper_preview",
+      "label": "Ô nhập gán hoặc đổi tên Phần chứa câu hỏi khi sửa nhanh Bước 4",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid^=\"qbank-preview-edit-section-\"]",
+      "file": "src/components/questionbank/PaperPreviewView.tsx",
+      "isDynamic": true
+    },
+    "qbank-detail-qtype-select": {
+      "zone": "qbank.question_detail_modal",
+      "label": "Ô chọn đổi loại câu hỏi trong hộp thoại chi tiết câu hỏi",
+      "type": "select",
+      "selector": "[data-testid=\"qbank-detail-qtype-select\"]",
+      "file": "src/components/questionbank/QuestionDetailModal.tsx"
+    },
+    "qbank-detail-amode-select": {
+      "zone": "qbank.question_detail_modal",
+      "label": "Ô chọn đổi hình thức trả lời trong hộp thoại chi tiết câu hỏi",
+      "type": "select",
+      "selector": "[data-testid=\"qbank-detail-amode-select\"]",
+      "file": "src/components/questionbank/QuestionDetailModal.tsx"
+    },
+    "qbank-detail-bloom-select": {
+      "zone": "qbank.question_detail_modal",
+      "label": "Ô chọn đổi mức độ Bloom trong hộp thoại chi tiết câu hỏi",
+      "type": "select",
+      "selector": "[data-testid=\"qbank-detail-bloom-select\"]",
+      "file": "src/components/questionbank/QuestionDetailModal.tsx"
+    },
+    "qbank-detail-points-input": {
+      "zone": "qbank.question_detail_modal",
+      "label": "Ô nhập điểm số cho câu hỏi trong hộp thoại chi tiết",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"qbank-detail-points-input\"]",
+      "file": "src/components/questionbank/QuestionDetailModal.tsx"
+    },
+    "qbank-structure-modal": {
+      "zone": "qbank.section_structure",
+      "label": "Hộp thoại quản lý cấu trúc phần thi, chuyển dạng và khung đề Bước 4",
+      "type": "modal_trigger",
+      "selector": "[data-testid=\"qbank-structure-modal\"]",
+      "file": "src/components/questionbank/SectionStructureModal.tsx"
+    },
+    "qbank-structure-close-x-btn": {
+      "zone": "qbank.section_structure",
+      "label": "Nút đóng hộp thoại quản lý cấu trúc phần thi",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-structure-close-x-btn\"]",
+      "file": "src/components/questionbank/SectionStructureModal.tsx"
+    },
+    "qbank-structure-tab-sections-btn": {
+      "zone": "qbank.section_structure",
+      "label": "Thẻ chuyển sang danh sách các Phần và câu hỏi để chỉnh sửa",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-structure-tab-sections-btn\"]",
+      "file": "src/components/questionbank/SectionStructureModal.tsx"
+    },
+    "qbank-structure-tab-layout-btn": {
+      "zone": "qbank.section_structure",
+      "label": "Thẻ chuyển sang cấu hình khung đề, chế độ trộn mã và điểm số",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-structure-tab-layout-btn\"]",
+      "file": "src/components/questionbank/SectionStructureModal.tsx"
+    },
+    "qbank-struct-new-sec-name-input": {
+      "zone": "qbank.section_structure",
+      "label": "Ô nhập tên Phần thi mới cần thêm vào đề thi",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"qbank-struct-new-sec-name-input\"]",
+      "file": "src/components/questionbank/SectionStructureModal.tsx"
+    },
+    "qbank-struct-new-sec-type-select": {
+      "zone": "qbank.section_structure",
+      "label": "Ô chọn dạng câu hỏi mặc định cho Phần thi mới",
+      "type": "select",
+      "selector": "[data-testid=\"qbank-struct-new-sec-type-select\"]",
+      "file": "src/components/questionbank/SectionStructureModal.tsx"
+    },
+    "qbank-struct-add-section-btn": {
+      "zone": "qbank.section_structure",
+      "label": "Nút tạo thêm một Phần thi mới kèm câu hỏi mẫu",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-struct-add-section-btn\"]",
+      "file": "src/components/questionbank/SectionStructureModal.tsx"
+    },
+    "qbank-struct-order-auto-btn": {
+      "zone": "qbank.section_structure",
+      "label": "Nút chọn tự động gom phần trắc nghiệm OMR đứng trước phần tự luận",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-struct-order-auto-btn\"]",
+      "file": "src/components/questionbank/SectionStructureModal.tsx"
+    },
+    "qbank-struct-order-custom-btn": {
+      "zone": "qbank.section_structure",
+      "label": "Nút chọn giữ nguyên thứ tự các Phần do giảng viên tự sắp xếp",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-struct-order-custom-btn\"]",
+      "file": "src/components/questionbank/SectionStructureModal.tsx"
+    },
+    "qbank-struct-shuffle-mode-select": {
+      "zone": "qbank.section_structure",
+      "label": "Ô chọn chế độ đảo câu hỏi và phương án khi sinh nhiều mã đề",
+      "type": "select",
+      "selector": "[data-testid=\"qbank-struct-shuffle-mode-select\"]",
+      "file": "src/components/questionbank/SectionStructureModal.tsx"
+    },
+    "qbank-struct-standard-select": {
+      "zone": "qbank.section_structure",
+      "label": "Ô chọn chuẩn định dạng đề thi và phiếu OMR ngay tại Bước 4",
+      "type": "select",
+      "selector": "[data-testid=\"qbank-struct-standard-select\"]",
+      "file": "src/components/questionbank/SectionStructureModal.tsx"
+    },
+    "qbank-struct-show-points-checkbox": {
+      "zone": "qbank.section_structure",
+      "label": "Ô tích bật hoặc tắt hiển thị điểm bên cạnh mỗi câu hỏi",
+      "type": "checkbox",
+      "selector": "[data-testid=\"qbank-struct-show-points-checkbox\"]",
+      "file": "src/components/questionbank/SectionStructureModal.tsx"
+    },
+    "qbank-struct-equal-10pts-btn": {
+      "zone": "qbank.section_structure",
+      "label": "Nút tự động chia đều tổng thang 10 điểm cho toàn bộ câu hỏi",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-struct-equal-10pts-btn\"]",
+      "file": "src/components/questionbank/SectionStructureModal.tsx"
+    },
+    "qbank-struct-part1-title-input": {
+      "zone": "qbank.section_structure",
+      "label": "Ô nhập tùy biến tiêu đề banner Phần I trên tờ đề và file xuất",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"qbank-struct-part1-title-input\"]",
+      "file": "src/components/questionbank/SectionStructureModal.tsx"
+    },
+    "qbank-struct-part2-title-input": {
+      "zone": "qbank.section_structure",
+      "label": "Ô nhập tùy biến tiêu đề banner Phần II trên tờ đề và file xuất",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"qbank-struct-part2-title-input\"]",
+      "file": "src/components/questionbank/SectionStructureModal.tsx"
+    },
+    "qbank-struct-stu-name-input": {
+      "zone": "qbank.section_structure",
+      "label": "Ô nhập tùy biến nhãn Họ và tên sinh viên ở khung tiêu đề đề thi",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"qbank-struct-stu-name-input\"]",
+      "file": "src/components/questionbank/SectionStructureModal.tsx"
+    },
+    "qbank-struct-stu-id-input": {
+      "zone": "qbank.section_structure",
+      "label": "Ô nhập tùy biến nhãn mã số sinh viên ở khung tiêu đề đề thi",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"qbank-struct-stu-id-input\"]",
+      "file": "src/components/questionbank/SectionStructureModal.tsx"
+    },
+    "qbank-struct-code-label-input": {
+      "zone": "qbank.section_structure",
+      "label": "Ô nhập tùy biến nhãn hộp Mã đề ở khung tiêu đề đề thi",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"qbank-struct-code-label-input\"]",
+      "file": "src/components/questionbank/SectionStructureModal.tsx"
+    },
+    "qbank-struct-footer-note-input": {
+      "zone": "qbank.section_structure",
+      "label": "Ô nhập ghi chú cuối tờ đề thi (Footer) khi in hoặc xuất PDF Word",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"qbank-struct-footer-note-input\"]",
+      "file": "src/components/questionbank/SectionStructureModal.tsx"
+    },
+    "qbank-structure-done-btn": {
+      "zone": "qbank.section_structure",
+      "label": "Nút hoàn tất và đóng hộp thoại quản lý cấu trúc đề thi",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-structure-done-btn\"]",
+      "file": "src/components/questionbank/SectionStructureModal.tsx"
+    },
+    "qbank-struct-sec-dynamic-controls": {
+      "zone": "qbank.section_structure",
+      "label": "Các nút điều khiển đổi tên, di chuyển và chuyển dạng cho từng Phần thi",
+      "type": "dynamic_item",
+      "selector": "[data-testid^=\"qbank-struct-sec-\"]",
+      "file": "src/components/questionbank/SectionStructureModal.tsx",
+      "isDynamic": true
+    },
+    "qbank-struct-q-dynamic-controls": {
+      "zone": "qbank.section_structure",
+      "label": "Các nút sắp xếp thứ tự từng câu hỏi lên xuống bên trong Phần thi",
+      "type": "dynamic_item",
+      "selector": "[data-testid^=\"qbank-struct-q-\"]",
+      "file": "src/components/questionbank/SectionStructureModal.tsx",
+      "isDynamic": true
+    },
+    "review-editor-qtype-select": {
+      "zone": "review.main",
+      "label": "Ô chọn đổi dạng câu hỏi trong Không gian Rà soát Bước 3",
+      "type": "select",
+      "selector": "[data-testid=\"review-editor-qtype-select\"]",
+      "file": "src/components/ReviewWorkspaceScreen.tsx"
+    },
+    "review-editor-amode-select": {
+      "zone": "review.main",
+      "label": "Ô chọn đổi hình thức trả lời trong Không gian Rà soát Bước 3",
+      "type": "select",
+      "selector": "[data-testid=\"review-editor-amode-select\"]",
+      "file": "src/components/ReviewWorkspaceScreen.tsx"
+    },
+    "review-editor-points-input": {
+      "zone": "review.main",
+      "label": "Ô nhập điểm số cho câu hỏi đang rà soát tại Bước 3",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"review-editor-points-input\"]",
+      "file": "src/components/ReviewWorkspaceScreen.tsx"
+    },
+    "review-editor-section-input": {
+      "zone": "review.main",
+      "label": "Ô nhập tên Phần chứa câu hỏi đang chỉnh sửa tại Bước 3",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"review-editor-section-input\"]",
+      "file": "src/components/ReviewWorkspaceScreen.tsx"
+    },
+    "review-lines-dynamic-controls": {
+      "zone": "review.main",
+      "label": "Thanh điều chỉnh số dòng kẻ chấm tự luận trực tiếp ở Bước 3",
+      "type": "dynamic_item",
+      "selector": "[data-testid^=\"review-lines-\"]",
+      "file": "src/components/common/EssayLinesControl.tsx",
+      "isDynamic": true
     }
   }
 }

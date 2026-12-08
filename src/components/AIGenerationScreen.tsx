@@ -1844,6 +1844,15 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
             );
             onNavigate('review');
           }}
+          onOpenInStudio={(questions) => {
+            onGenerateSuccess(questions);
+            onShowToast(
+              'success',
+              'Đã mở Studio Đề thi (Bước 4)',
+              `Đã nạp thẳng ${questions.length} câu hỏi vào Studio tùy biến & xuất bản.`
+            );
+            onNavigate('bank');
+          }}
           onDeleteRecord={deleteHistoryRecord}
           onNavigateToGenerate={() => setActiveMainTab('generate')}
         />

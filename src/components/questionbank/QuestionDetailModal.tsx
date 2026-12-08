@@ -13,7 +13,14 @@ import {
   HelpCircle,
 } from 'lucide-react';
 import { Question, BloomLevel } from '../../types';
+import { AnswerMode, QuestionType } from '../../types/examBlueprint';
 import { formatTrueFalseOptionForLang, isQuestionVietnamese, resolveQuestionAnswerMode } from '../../utils/examPartitionUtils';
+import {
+  convertQuestionType,
+  getAnswerModeShortLabel,
+  getAvailableAnswerModesForType,
+  QUESTION_TYPE_OPTIONS,
+} from '../../utils/questionConversionUtils';
 import { resolveImageUrl } from '../../services/apiClient';
 import MathRenderer from '../MathRenderer';
 
@@ -34,6 +41,10 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
   const [isEditing, setIsEditing] = useState(false);
   const [editedText, setEditedText] = useState('');
   const [editedExplanation, setEditedExplanation] = useState('');
+  const [editedType, setEditedType] = useState<QuestionType>('SINGLE_CHOICE');
+  const [editedMode, setEditedMode] = useState<AnswerMode>('MCQ_OMR');
+  const [editedBloom, setEditedBloom] = useState<BloomLevel>('Thông hiểu');
+  const [editedPoints, setEditedPoints] = useState<string>('');
 
   if (!isOpen || !question) return null;
 
@@ -53,16 +64,28 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
   const handleStartEdit = () => {
     setEditedText(question.question);
     setEditedExplanation(question.explanation || '');
+    const initType = (question.questionType as QuestionType) || 'SINGLE_CHOICE';
+    setEditedType(initType);
+    setEditedMode(resolveQuestionAnswerMode(question));
+    setEditedBloom(question.bloomLevel || 'Thông hiểu');
+    setEditedPoints(question.points !== undefined && question.points > 0 ? String(question.points) : '');
     setIsEditing(true);
   };
 
   const handleSave = () => {
     if (onSave) {
-      onSave({
-        ...question,
-        question: editedText.trim() || question.question,
-        explanation: editedExplanation.trim() || question.explanation,
-      });
+      const converted = convertQuestionType(
+        {
+          ...question,
+          question: editedText.trim() || question.question,
+          explanation: editedExplanation.trim() || question.explanation,
+          bloomLevel: editedBloom,
+          points: editedPoints.trim() ? Math.max(0, Number(editedPoints) || 0) : undefined,
+        },
+        editedType,
+        editedMode
+      );
+      onSave(converted);
     }
     setIsEditing(false);
   };
@@ -147,13 +170,76 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
             </div>
 
             {isEditing ? (
-              <textarea
-                data-testid="qbank-detail-question-textarea"
-                rows={3}
-                value={editedText}
-                onChange={(e) => setEditedText(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm font-semibold text-slate-900 outline-none focus:border-[#008689]"
-              />
+              <div className="space-y-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                  <div>
+                    <label className="text-[10px] font-bold text-slate-500 block mb-0.5">Loại câu hỏi:</label>
+                    <select
+                      data-testid="qbank-detail-qtype-select"
+                      value={editedType}
+                      onChange={(e) => {
+                        const nt = e.target.value as QuestionType;
+                        setEditedType(nt);
+                        const allowed = getAvailableAnswerModesForType(nt);
+                        if (!allowed.includes(editedMode)) setEditedMode(allowed[0]);
+                      }}
+                      className="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold"
+                    >
+                      {QUESTION_TYPE_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>{opt.shortLabel}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-slate-500 block mb-0.5">Hình thức trả lời:</label>
+                    <select
+                      data-testid="qbank-detail-amode-select"
+                      value={editedMode}
+                      onChange={(e) => setEditedMode(e.target.value as AnswerMode)}
+                      className="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold"
+                    >
+                      {getAvailableAnswerModesForType(editedType).map((m) => (
+                        <option key={m} value={m}>{getAnswerModeShortLabel(m)}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <div>
+                      <label className="text-[10px] font-bold text-slate-500 block mb-0.5">Bloom:</label>
+                      <select
+                        data-testid="qbank-detail-bloom-select"
+                        value={editedBloom}
+                        onChange={(e) => setEditedBloom(e.target.value as BloomLevel)}
+                        className="w-full px-1.5 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold"
+                      >
+                        {(['Nhận biết', 'Thông hiểu', 'Vận dụng', 'Phân tích'] as BloomLevel[]).map((b) => (
+                          <option key={b} value={b}>{b}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-bold text-slate-500 block mb-0.5">Điểm:</label>
+                      <input
+                        data-testid="qbank-detail-points-input"
+                        type="number"
+                        step="0.25"
+                        min={0}
+                        placeholder="Tùy chọn"
+                        value={editedPoints}
+                        onChange={(e) => setEditedPoints(e.target.value)}
+                        className="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold"
+                      />
+                    </div>
+                  </div>
+                </div>
+                <textarea
+                  data-testid="qbank-detail-question-textarea"
+                  rows={3}
+                  value={editedText}
+                  onChange={(e) => setEditedText(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-sm font-semibold text-slate-900 outline-none focus:border-[#008689]"
+                />
+              </div>
             ) : (
               <div className="bg-slate-50/70 border border-slate-200/80 rounded-2xl p-4 text-sm font-semibold text-slate-900 leading-relaxed whitespace-pre-wrap">
                 <MathRenderer content={question.question} />

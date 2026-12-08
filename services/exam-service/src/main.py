@@ -1242,6 +1242,7 @@ def unified_export(
     exam_standard = (req.config or {}).get("examStandard") or (req.config or {}).get("exam_standard")
     part_numbering_mode = (req.config or {}).get("partNumberingMode") or (req.config or {}).get("part_numbering_mode") or "restart"
     exam_language = (req.config or {}).get("examLanguage") or (req.config or {}).get("exam_language")
+    paper_meta = (req.config or {}).get("customPaperConfig") or (req.config or {}).get("paperMeta") or {}
     selected_codes = req.get_selected_codes()
     merge_mode = req.get_merge_mode()
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -1317,6 +1318,7 @@ def unified_export(
                         exam_standard=exam_standard,
                         part_numbering_mode=part_numbering_mode,
                         exam_language=exam_language,
+                        paper_meta=paper_meta,
                     )
                     zf.writestr(f"De_Thi_MaDe_{v_code}.pdf", v_pdf)
             zip_buf.seek(0)
@@ -1340,6 +1342,7 @@ def unified_export(
             exam_standard=exam_standard,
             part_numbering_mode=part_numbering_mode,
             exam_language=exam_language,
+            paper_meta=paper_meta,
         )
         filename = f"De_Thi_{code_label}_{timestamp}.pdf"
         return Response(
@@ -1413,6 +1416,7 @@ def unified_export(
                         exam_standard=exam_standard,
                         part_numbering_mode=part_numbering_mode,
                         exam_language=exam_language,
+                        paper_meta=paper_meta,
                     )
                     zf.writestr(f"De_Thi_MaDe_{v_code}.docx", v_docx)
             zip_buf.seek(0)
@@ -1436,6 +1440,7 @@ def unified_export(
             exam_standard=exam_standard,
             part_numbering_mode=part_numbering_mode,
             exam_language=exam_language,
+            paper_meta=paper_meta,
         )
         filename = f"De_Thi_{code_label}_{timestamp}.docx"
         return Response(

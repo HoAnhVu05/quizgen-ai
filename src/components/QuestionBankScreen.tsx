@@ -1,12 +1,15 @@
 import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { Question, BloomLevel, UserProfile } from '../types';
 import { ExamStandardMode, PartNumberingMode } from '../types/examBlueprint';
+import { CustomExamPaperConfig, DEFAULT_CUSTOM_PAPER_CONFIG } from '../types/examPaperConfig';
 import {
   detectExamLanguage,
   ExamLanguage,
+  normalizeSectionHeaderForExam,
   partitionExamQuestions,
   resolveQuestionAnswerMode,
 } from '../utils/examPartitionUtils';
+import { createBlankQuestion } from '../utils/questionConversionUtils';
 import apiClient, { API_BASE } from '../services/apiClient';
 import { ImageLightboxModal } from './ImageLightboxModal';
 import { cleanMathForPlainText } from '../utils/vietnameseFontUtils';
@@ -22,6 +25,7 @@ import {
   ExamAnalyticsView,
   SavedExamsModal,
   QuestionDetailModal,
+  SectionStructureModal,
   buildExamVariants,
   ExamVariantQuestion,
 } from './questionbank';
@@ -167,6 +171,18 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
     } catch {}
     return 'auto';
   });
+  const [customPaperConfig, setCustomPaperConfig] = useState<CustomExamPaperConfig>(() => {
+    try {
+      const raw = localStorage.getItem(activeExamMetaKey);
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (parsed?.customPaperConfig && typeof parsed.customPaperConfig === 'object') {
+        return { ...DEFAULT_CUSTOM_PAPER_CONFIG, ...parsed.customPaperConfig };
+      }
+    } catch {}
+    return { ...DEFAULT_CUSTOM_PAPER_CONFIG };
+  });
+  const [isStructureModalOpen, setIsStructureModalOpen] = useState(false);
+  const [focusSectionKey, setFocusSectionKey] = useState<string | null>(null);
   const [examCodeCount, setExamCodeCount] = useState<number>(4);
   const availableCodes = useMemo(() => {
     const count = Math.max(1, Math.min(8, examCodeCount));
@@ -526,11 +542,12 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
           partNumberingMode,
           includeOmrDefault: includeOmrSheet,
           examLanguageMode,
+          customPaperConfig,
         })
       );
       window.dispatchEvent(new CustomEvent('quizgen:exam-meta-changed'));
     } catch {}
-  }, [examTitle, subjectName, facultyName, universityName, examDuration, examCodeCount, examStandard, partNumberingMode, includeOmrSheet, examLanguageMode, activeExamMetaKey]);
+  }, [examTitle, subjectName, facultyName, universityName, examDuration, examCodeCount, examStandard, partNumberingMode, includeOmrSheet, examLanguageMode, customPaperConfig, activeExamMetaKey]);
 
   useEffect(() => {
     setInternalLoadedQuestions(null);
@@ -589,10 +606,14 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
     return activeSelected.length > 0 ? activeSelected : filteredQuestions;
   }, [filteredQuestions, selectedIds]);
 
-  // Generate shuffled exam variants with dynamic codes (101..10N), preserving Part I/II separation, Section boundaries & Cloze order
+  // Generate shuffled exam variants with dynamic codes (101..10N), preserving Part/Section structure & configured shuffle mode
   const examVariants = useMemo(
-    () => buildExamVariants(availableCodes, targetExamQuestions, shuffleCounter, examStandard),
-    [availableCodes, targetExamQuestions, shuffleCounter, examStandard]
+    () =>
+      buildExamVariants(availableCodes, targetExamQuestions, shuffleCounter, examStandard, {
+        preserveSectionOrder: customPaperConfig.customSectionOrder,
+        shuffleMode: customPaperConfig.shuffleMode,
+      }),
+    [availableCodes, targetExamQuestions, shuffleCounter, examStandard, customPaperConfig.customSectionOrder, customPaperConfig.shuffleMode]
   );
 
   const activeVariantQuestions = examVariants[activeExamCode] || [];
@@ -697,9 +718,20 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
       internalLoadedQuestions && internalLoadedQuestions.length > 0
         ? internalLoadedQuestions
         : questions;
+    const effectiveLang =
+      examLanguageMode === 'auto'
+        ? detectExamLanguage(base, subjectName, examTitle)
+        : examLanguageMode;
+    const isMixed = partitionExamQuestions(base, examStandard, customPaperConfig.customSectionOrder).hasMixedParts;
+    const normalizedOld = normalizeSectionHeaderForExam(oldSectionTitle, isMixed, effectiveLang);
     const updated = base.map((q) => {
       const rawSec = (q.sectionTitle || '').trim();
-      if (rawSec === oldSectionTitle || (!rawSec && oldSectionTitle === rawSec)) {
+      const qNorm = normalizeSectionHeaderForExam(q.sectionTitle, isMixed, effectiveLang);
+      const matched =
+        (oldSectionTitle === '__EMPTY_SECTION__' && !rawSec) ||
+        rawSec === oldSectionTitle ||
+        (normalizedOld && qNorm === normalizedOld);
+      if (matched) {
         return { ...q, sectionTitle: cleanNew };
       }
       return q;
@@ -709,6 +741,31 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
       onLoadQuestions(updated);
     }
     onShowToast('success', 'Đã đổi tên tiêu đề phần', `Tiêu đề phần mới: "${cleanNew}" đã áp dụng cho toàn bộ mã đề.`);
+  };
+
+  const handleApplyStructuredQuestions = (updated: Question[], toastMsg?: string) => {
+    setInternalLoadedQuestions(updated);
+    if (onLoadQuestions) {
+      onLoadQuestions(updated);
+    }
+    if (toastMsg) {
+      onShowToast('success', 'Đã cập nhật cấu trúc đề thi', toastMsg);
+    }
+  };
+
+  const handleAddQuestionInStudio = () => {
+    const base =
+      internalLoadedQuestions && internalLoadedQuestions.length > 0
+        ? internalLoadedQuestions
+        : questions;
+    const lastSecTitle = base[base.length - 1]?.sectionTitle;
+    const blankQ = createBlankQuestion({
+      sectionTitle: lastSecTitle,
+      questionType: 'SINGLE_CHOICE',
+      subjectName: resolvedSubjectName,
+    });
+    const next = [...base, blankQ];
+    handleApplyStructuredQuestions(next, 'Đã thêm 1 câu hỏi mới ở cuối đề. Bấm "Sửa" trên câu vừa thêm để biên tập.');
   };
 
   const handleDeleteQuestion = (questionId: string) => {
@@ -872,7 +929,11 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
           : targetExamQuestions[0]?.textbookName?.replace(/\.[^/.]+$/, '') || 'Chưa đặt tên học phần');
 
       const scopeFilter = (list: ExamVariantQuestion[]) => {
-        const partitioned = partitionExamQuestions(list as unknown as Question[], examStandard);
+        const partitioned = partitionExamQuestions(
+          list as unknown as Question[],
+          examStandard,
+          customPaperConfig.customSectionOrder
+        );
         return exportPartScope === 'omr'
           ? partitioned.omrQuestions
           : exportPartScope === 'written'
@@ -944,6 +1005,7 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
             examLanguage: examLanguageMode === 'auto'
               ? detectExamLanguage(primaryQuestions, currentSubject, examTitle)
               : examLanguageMode,
+            customPaperConfig,
             shuffleQuestions: false,
             shuffleOptions: false,
             includeAnswerKey: cfg.includeAnswerKey,
@@ -1064,6 +1126,13 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
           onExportPartScopeChange={setExportPartScope}
           examLanguageMode={examLanguageMode}
           onExamLanguageModeChange={setExamLanguageMode}
+          customPaperConfig={customPaperConfig}
+          onQuickPaperConfigChange={(patch) => setCustomPaperConfig((prev) => ({ ...prev, ...patch }))}
+          onOpenStructureModal={(secKey) => {
+            setFocusSectionKey(secKey || null);
+            setIsStructureModalOpen(true);
+          }}
+          onAddQuestion={handleAddQuestionInStudio}
         />
       )}
 
@@ -1128,6 +1197,20 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
         onLoadExam={handleLoadSavedExam}
         onDeleteExam={handleDeleteSavedExam}
         onQuickExportExam={handleQuickExportSavedExam}
+      />
+
+      {/* MODAL: QUẢN LÝ CẤU TRÚC PHẦN, CHUYỂN DẠNG & KHUNG ĐỀ */}
+      <SectionStructureModal
+        isOpen={isStructureModalOpen}
+        onClose={() => setIsStructureModalOpen(false)}
+        questions={effectivePool}
+        onApplyQuestions={handleApplyStructuredQuestions}
+        examStandard={examStandard}
+        onExamStandardChange={(std) => setExamStandard(std)}
+        paperConfig={customPaperConfig}
+        onPaperConfigChange={setCustomPaperConfig}
+        subjectName={resolvedSubjectName}
+        initialFocusSectionKey={focusSectionKey}
       />
 
       {/* MODAL: XEM NỘI DUNG TRỰC TIẾP CÂU HỎI & CĂN CỨ RAG */}

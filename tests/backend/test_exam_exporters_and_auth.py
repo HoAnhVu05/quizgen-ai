@@ -252,6 +252,68 @@ class TestExamExportersAndAuthBarrier(unittest.TestCase):
                     sys.modules.pop(k, None)
             sys.modules.update(prev_src)
 
+    def test_custom_section_order_points_and_footer_in_html_renderer(self):
+        sys.path.insert(0, str(EXAM_SRC))
+        try:
+            bh = importlib.import_module("exporters.blueprint_helpers")
+            hpr = importlib.import_module("exporters.html_pdf_renderer")
+
+            essay_q = {
+                "id": "q-es",
+                "question": "Trình bày định lý?",
+                "questionType": "ESSAY",
+                "answerMode": "WRITTEN",
+                "sectionTitle": "PHẦN TỰ LUẬN ĐẦU TIÊN",
+                "points": 3.5,
+            }
+            mcq_q = {
+                "id": "q-mc",
+                "question": "Chọn đáp án đúng?",
+                "questionType": "SINGLE_CHOICE",
+                "answerMode": "MCQ_OMR",
+                "sectionTitle": "PHẦN TRẮC NGHIỆM SAU",
+                "points": 1.5,
+                "options": [
+                    {"id": "opt-a", "label": "A", "text": "Đáp án A", "isCorrect": True},
+                    {"id": "opt-b", "label": "B", "text": "Đáp án B", "isCorrect": False},
+                ],
+                "correctAnswerId": "opt-a",
+            }
+            _, _, ordered_default, _, _ = bh.partition_exam_questions([essay_q, mcq_q], preserve_order=False)
+            self.assertEqual([q["id"] for q in ordered_default], ["q-mc", "q-es"])
+
+            _, _, ordered_custom, _, _ = bh.partition_exam_questions([essay_q, mcq_q], preserve_order=True)
+            self.assertEqual([q["id"] for q in ordered_custom], ["q-es", "q-mc"])
+
+            html = hpr.build_variant_body_html(
+                exam_title="Đề thi thử",
+                subject="Toán học",
+                exam_code="101",
+                questions=[essay_q, mcq_q],
+                university="UTH",
+                faculty="CNTT",
+                duration_minutes=60,
+                include_answer_key=False,
+                include_explanation=False,
+                exam_standard="UNIVERSITY_ABCD",
+                part_numbering_mode="restart",
+                exam_language="vi",
+                resolve_stream_fn=lambda _: None,
+                paper_meta={
+                    "customSectionOrder": True,
+                    "showPoints": True,
+                    "footerNote": "— HẾT (Được sử dụng tài liệu giấy) —",
+                    "codeLabel": "SỐ MÃ:",
+                },
+            )
+            self.assertLess(html.find("Trình bày định lý?"), html.find("Chọn đáp án đúng?"))
+            self.assertIn("(3.5 điểm)", html)
+            self.assertIn("Được sử dụng tài liệu giấy", html)
+            self.assertIn("SỐ MÃ: 101", html)
+        finally:
+            if str(EXAM_SRC) in sys.path:
+                sys.path.remove(str(EXAM_SRC))
+
 
 if __name__ == "__main__":
     unittest.main()

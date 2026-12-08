@@ -7,3 +7,4 @@ export * from './QuestionListView';
 export * from './ExamAnalyticsView';
 export * from './SavedExamsModal';
 export * from './QuestionDetailModal';
+export * from './SectionStructureModal';

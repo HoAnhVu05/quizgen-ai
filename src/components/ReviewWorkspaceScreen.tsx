@@ -34,6 +34,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { Question, BloomLevel, ScreenId, UserProfile, QuestionStatus } from '../types';
+import { AnswerMode, QuestionType } from '../types/examBlueprint';
 import {
   formatTrueFalseOptionForLang,
   getAnswerModeMeta,
@@ -41,8 +42,16 @@ import {
   isOmrScannableQuestion,
   isQuestionVietnamese,
   partitionExamQuestions,
+  resolveEssayLineConfig,
   resolveQuestionAnswerMode,
 } from '../utils/examPartitionUtils';
+import {
+  convertQuestionType,
+  getAnswerModeShortLabel,
+  getAvailableAnswerModesForType,
+  QUESTION_TYPE_OPTIONS,
+} from '../utils/questionConversionUtils';
+import { EssayLinesControl } from './common/EssayLinesControl';
 import { InteractiveExamImage } from './common/InteractiveExamImage';
 import { MultiTypeReviewEditor, PassageReviewBanner } from './review/MultiTypeReviewEditor';
 import MathRenderer from './MathRenderer';
@@ -263,6 +272,10 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
   const [editMatchingPairs, setEditMatchingPairs] = useState<NonNullable<Question['matchingPairs']>>([]);
   const [editSampleAnswer, setEditSampleAnswer] = useState('');
   const [editEssayRubric, setEditEssayRubric] = useState<NonNullable<Question['essayRubric']>>([]);
+  const [editQuestionType, setEditQuestionType] = useState<QuestionType>('SINGLE_CHOICE');
+  const [editAnswerMode, setEditAnswerMode] = useState<AnswerMode>('MCQ_OMR');
+  const [editSectionTitle, setEditSectionTitle] = useState('');
+  const [editPoints, setEditPoints] = useState('');
   const [activeFocusedField, setActiveFocusedField] = useState<'stem' | 'explanation' | string>('stem');
   const [genAudit, setGenAudit] = useState<{
     requestedCount: number;
@@ -495,6 +508,14 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
       setEditMatchingPairs((activeQuestion.matchingPairs || []).map((p) => ({ ...p })));
       setEditSampleAnswer(activeQuestion.sampleAnswer || '');
       setEditEssayRubric((activeQuestion.essayRubric || []).map((r) => ({ ...r })));
+      setEditQuestionType((activeQuestion.questionType as QuestionType) || 'SINGLE_CHOICE');
+      setEditAnswerMode(resolveQuestionAnswerMode(activeQuestion));
+      setEditSectionTitle(activeQuestion.sectionTitle || '');
+      setEditPoints(
+        activeQuestion.points !== undefined && Number(activeQuestion.points) > 0
+          ? String(activeQuestion.points)
+          : ''
+      );
       setIsEditing(restoredDraft);
       if (restoredDraft) {
         onShowToast?.(
@@ -657,6 +678,41 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
     }
   };
 
+  const handleSwitchReviewTypeOrMode = (nextType: QuestionType, nextMode?: AnswerMode) => {
+    if (!activeQuestion) return;
+    const converted = convertQuestionType(
+      {
+        ...activeQuestion,
+        question: editStem,
+        explanation: editExplanation,
+        options: editOptions,
+        correctAnswerId: editCorrectId,
+        correctAnswerIds: editCorrectIds,
+        statements: editStatements,
+        shortAnswer: editShortAnswer,
+        matchingPairs: editMatchingPairs,
+        sampleAnswer: editSampleAnswer,
+        essayRubric: editEssayRubric,
+        questionType: editQuestionType,
+        answerMode: editAnswerMode,
+      },
+      nextType,
+      nextMode
+    );
+    setEditQuestionType(converted.questionType || nextType);
+    setEditAnswerMode(converted.answerMode || resolveQuestionAnswerMode(converted));
+    if (Array.isArray(converted.options)) {
+      setEditOptions(converted.options);
+      setEditCorrectId(converted.correctAnswerId || converted.options[0]?.id || '');
+      setEditCorrectIds(converted.correctAnswerIds || (converted.correctAnswerId ? [converted.correctAnswerId] : []));
+    }
+    if (Array.isArray(converted.statements)) setEditStatements(converted.statements);
+    if (converted.shortAnswer !== undefined) setEditShortAnswer(String(converted.shortAnswer));
+    if (Array.isArray(converted.matchingPairs)) setEditMatchingPairs(converted.matchingPairs);
+    if (converted.sampleAnswer !== undefined) setEditSampleAnswer(converted.sampleAnswer);
+    if (Array.isArray(converted.essayRubric)) setEditEssayRubric(converted.essayRubric);
+  };
+
   const handleSaveEdit = () => {
     if (!activeQuestion) return;
     const hasFormula =
@@ -665,14 +721,19 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
       editOptions.some((o) => o.text.includes('$')) ||
       !!activeQuestion.hasFormula;
 
-    const qType = activeQuestion.questionType || 'SINGLE_CHOICE';
+    const qType = editQuestionType || activeQuestion.questionType || 'SINGLE_CHOICE';
+    const parsedPts = editPoints.trim() ? Number.parseFloat(editPoints) : NaN;
     onUpdateQuestion({
       ...activeQuestion,
+      questionType: qType,
+      answerMode: editAnswerMode,
+      sectionTitle: editSectionTitle.trim() || activeQuestion.sectionTitle,
+      points: Number.isFinite(parsedPts) && parsedPts >= 0 ? Math.round(parsedPts * 100) / 100 : undefined,
       question: editStem,
       options: editOptions,
       correctAnswerId: qType === 'MULTIPLE_RESPONSE' ? (editCorrectIds[0] || editCorrectId) : editCorrectId,
       correctAnswerIds: qType === 'MULTIPLE_RESPONSE' ? editCorrectIds : activeQuestion.correctAnswerIds,
-      statements: qType === 'TRUE_FALSE_GROUP' || editStatements.length > 0 ? editStatements : activeQuestion.statements,
+      statements: qType === 'TRUE_FALSE_GROUP' ? editStatements : activeQuestion.statements,
       shortAnswer: qType === 'SHORT_ANSWER' ? editShortAnswer : activeQuestion.shortAnswer,
       matchingPairs: qType === 'MATCHING' ? editMatchingPairs : activeQuestion.matchingPairs,
       sampleAnswer: qType === 'ESSAY' ? editSampleAnswer : activeQuestion.sampleAnswer,
@@ -1256,8 +1317,37 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                   )}
 
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-semibold text-slate-600">Mức độ Bloom:</span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-semibold text-slate-600">Loại câu:</span>
+                      <select
+                        data-testid="review-editor-qtype-select"
+                        value={editQuestionType}
+                        onChange={(e) => handleSwitchReviewTypeOrMode(e.target.value as QuestionType)}
+                        className="px-2 py-1 rounded border border-teal-300 bg-white text-xs font-bold text-[#006d70]"
+                      >
+                        {QUESTION_TYPE_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.shortLabel}
+                          </option>
+                        ))}
+                      </select>
+
+                      <select
+                        data-testid="review-editor-amode-select"
+                        value={editAnswerMode}
+                        onChange={(e) =>
+                          handleSwitchReviewTypeOrMode(editQuestionType, e.target.value as AnswerMode)
+                        }
+                        className="px-2 py-1 rounded border border-slate-300 bg-white text-xs font-semibold text-slate-700"
+                      >
+                        {getAvailableAnswerModesForType(editQuestionType).map((m) => (
+                          <option key={m} value={m}>
+                            {getAnswerModeShortLabel(m)}
+                          </option>
+                        ))}
+                      </select>
+
+                      <span className="text-xs font-semibold text-slate-600">Bloom:</span>
                       <select
                         data-testid="review-editor-bloom-select"
                         value={editBloom}
@@ -1270,6 +1360,18 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                           </option>
                         ))}
                       </select>
+
+                      <span className="text-xs font-semibold text-slate-600">Điểm:</span>
+                      <input
+                        data-testid="review-editor-points-input"
+                        type="number"
+                        step="0.25"
+                        min={0}
+                        placeholder="0"
+                        value={editPoints}
+                        onChange={(e) => setEditPoints(e.target.value)}
+                        className="w-16 px-2 py-1 rounded border border-slate-300 bg-white text-xs font-bold text-slate-700"
+                      />
                     </div>
 
                     {/* Compact Media Attachment Trigger */}
@@ -1597,26 +1699,61 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
               )}
             </div>
 
+            {isEditing && (
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-slate-600 shrink-0">Thuộc Phần:</span>
+                <input
+                  data-testid="review-editor-section-input"
+                  type="text"
+                  value={editSectionTitle}
+                  onChange={(e) => setEditSectionTitle(e.target.value)}
+                  placeholder="Tên Phần chứa câu hỏi này..."
+                  className="flex-1 px-2.5 py-1 rounded border border-slate-300 bg-white text-xs font-medium text-slate-700 focus:outline-none focus:border-[#008689]"
+                />
+              </div>
+            )}
+
             {/* Options or Multi-Type Body */}
             {(() => {
-              const activeMode = resolveQuestionAnswerMode(activeQuestion);
-              const qType = activeQuestion.questionType || 'SINGLE_CHOICE';
+              const effectiveQ = isEditing
+                ? {
+                    ...activeQuestion,
+                    questionType: editQuestionType,
+                    answerMode: editAnswerMode,
+                    statements: editStatements,
+                    options: editOptions,
+                  }
+                : activeQuestion;
+              const activeMode = resolveQuestionAnswerMode(effectiveQ);
+              const qType = effectiveQ.questionType || 'SINGLE_CHOICE';
               const showMultiTypeBody =
-                qType === 'TRUE_FALSE_GROUP' ||
+                (qType === 'TRUE_FALSE_GROUP' && activeMode !== 'MCQ_OMR') ||
                 qType === 'MULTIPLE_RESPONSE' ||
-                qType === 'MATCHING' ||
+                (qType === 'MATCHING' && activeMode !== 'MCQ_OMR') ||
                 qType === 'ESSAY' ||
                 (qType === 'SHORT_ANSWER' && activeMode !== 'MCQ_OMR') ||
-                (qType === 'GROUP_PASSAGE' && activeMode === 'WRITTEN') ||
-                Boolean(activeQuestion.statements && activeQuestion.statements.length > 0);
+                (qType === 'GROUP_PASSAGE' && activeMode === 'WRITTEN');
               const showAbcdOptionsBody =
                 qType === 'SINGLE_CHOICE' ||
                 (activeMode === 'MCQ_OMR' && qType !== 'MULTIPLE_RESPONSE');
+              const showWrittenLines =
+                qType === 'ESSAY' ||
+                (qType === 'MULTIPLE_RESPONSE' && activeMode === 'WRITTEN') ||
+                ((qType === 'SHORT_ANSWER' || qType === 'GROUP_PASSAGE') && activeMode === 'WRITTEN');
+              const lineCfg = resolveEssayLineConfig({
+                ...activeQuestion,
+                answerLines:
+                  activeQuestion.answerLines !== undefined
+                    ? activeQuestion.answerLines
+                    : qType === 'ESSAY'
+                    ? 3
+                    : 1,
+              });
               return (
                 <>
                   {showMultiTypeBody && (
                     <MultiTypeReviewEditor
-                      question={activeQuestion}
+                      question={effectiveQ}
                       isEditing={isEditing}
                       editStatements={editStatements}
                       onChangeStatements={setEditStatements}
@@ -1707,6 +1844,43 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                           </div>
                         );
                       })}
+                    </div>
+                  )}
+                  {showWrittenLines && (
+                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                      <EssayLinesControl
+                        questionId={activeQuestion.id}
+                        label={qType === 'ESSAY' ? 'Khoảng trống trả lời trên giấy' : 'Số dòng điền câu trả lời'}
+                        minLines={qType === 'ESSAY' ? 0 : 1}
+                        lines={lineCfg.lines}
+                        widthPct={lineCfg.widthPct}
+                        spacing={lineCfg.spacing}
+                        showSpacing={qType === 'ESSAY'}
+                        testIdPrefix="review-lines"
+                        onChange={(patch) =>
+                          onUpdateQuestion({
+                            ...activeQuestion,
+                            ...patch,
+                          })
+                        }
+                      />
+                      {lineCfg.lines > 0 && (
+                        <div className="space-y-1.5 pt-1">
+                          {Array.from({ length: Math.min(lineCfg.lines, 8) }).map((_, lIdx) => (
+                            <div
+                              key={lIdx}
+                              style={{ width: `${lineCfg.widthPct}%` }}
+                              className={`border-b border-dotted border-slate-400 ${
+                                lineCfg.spacing === 'compact'
+                                  ? 'h-3'
+                                  : lineCfg.spacing === 'wide'
+                                  ? 'h-6'
+                                  : 'h-4'
+                              }`}
+                            />
+                          ))}
+                        </div>
+                      )}
                     </div>
                   )}
                 </>

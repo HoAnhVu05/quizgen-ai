@@ -128,6 +128,54 @@ export function repairBrokenCmapVietnamese(text: string): string {
   return res;
 }
 
+const TCVN3_CHAR_MAP = new Map<string, string>(TCVN3_PAIRS);
+const TCVN3_STRONG_TOKEN_RE = /(?:[®§¸¶·¹¨»¾¼½Æ©ª«¬¡¢£¤¥¦ø÷þßÐÑØÞÝÜÕÖÓÔÒÇÈÉËÌÎÏåæëîïñû]|(?:[a-zA-Z\xa1-\xfe®§][\u00ad\u2212\xd7\xb5\u03bc])|(?:[\u00ad\u2212\xd7\xb5\u03bc][a-zA-Z\xa1-\xfe®§]))/;
+const UNICODE_EXT_ONLY_RE = /[\u0102\u0103\u0110\u0111\u0128\u0129\u0168\u0169\u01a0\u01a1\u01af\u01b0\u1ea0-\u1ef9]/;
+
+function isStrongTcvn3Token(tok: string): boolean {
+  if (!tok || UNICODE_EXT_ONLY_RE.test(tok)) return false;
+  if (/^(?:μ|µ)?(?:m|s|g|A|V|F|l|L|m[23]?|kg|cm|mm|nm|km)$/.test(tok)) return false;
+  return TCVN3_STRONG_TOKEN_RE.test(tok);
+}
+
+function convertTcvn3Token(tok: string): string {
+  if (!tok || UNICODE_EXT_ONLY_RE.test(tok)) return tok;
+  let fixed = tok
+    .replace(/([a-zA-Z\xa1-\xfe®§])[\u00ad\u2212]/g, '$1ư')
+    .replace(/[\u00ad\u2212]([a-zA-Z\xa1-\xfe®§])/g, 'ư$1');
+  let out = '';
+  for (const ch of fixed) {
+    out += TCVN3_CHAR_MAP.get(ch) ?? ch;
+  }
+  return out;
+}
+
+function convertTcvn3ByLine(text: string): string {
+  if (!text) return '';
+  const protectedMicron = text
+    .replace(/(\d+)(\s*)μm\b/g, '$1$2__MICRON_UNIT__')
+    .replace(/\bμm\b/g, '__MICRON_UNIT__');
+  const lines = protectedMicron.split(/(\r?\n)/);
+  const out = lines.map((line) => {
+    if (line === '\n' || line === '\r\n' || !line) return line;
+    const parts = line.split(/(\s+|[,.;:!?()[\]{}"'/]+)/);
+    const hasStrong = parts.some((p) => Boolean(p) && isStrongTcvn3Token(p));
+    if (!hasStrong) return line;
+    return parts
+      .map((p) => {
+        if (!p || /^[\s,.;:!?()[\]{}"'/]+$/.test(p) || UNICODE_EXT_ONLY_RE.test(p)) {
+          return p;
+        }
+        if (isStrongTcvn3Token(p) || Array.from(p).some((ch) => TCVN3_CHAR_MAP.has(ch))) {
+          return convertTcvn3Token(p);
+        }
+        return p;
+      })
+      .join('');
+  });
+  return out.join('').replace(/__MICRON_UNIT__/g, 'μm');
+}
+
 /**
  * Chuẩn hóa các chuỗi văn bản hoặc tiêu đề chương mục bị lỗi mã font VNI-Windows/TCVN3 sang Unicode chuẩn.
  */
@@ -150,12 +198,10 @@ export function normalizeVietnameseLegacyFont(text: string): string {
         result = result.split(pattern).join(replacement);
       }
     }
-  } else if (/[®§¸¶¹¨»¾¼Æ©ÊÇÈÉËªÕÒÓÔÖ]/.test(result) && !/[ăâêôơưđàáảãạ]/i.test(result)) {
-    for (const [pattern, replacement] of TCVN3_PAIRS) {
-      if (result.includes(pattern)) {
-        result = result.split(pattern).join(replacement);
-      }
-    }
+  }
+  // 1a. Chuyển đổi TCVN3 theo từng dòng/từ (kể cả khi dòng trộn lẫn Unicode + TCVN3 như "Mục 1... H×nh 2.1... sĩ cã s¬ ®å...")
+  if (TCVN3_STRONG_TOKEN_RE.test(result)) {
+    result = convertTcvn3ByLine(result);
   }
 
   // 1b. Khôi phục văn bản PDF bị lệch bảng CMap (liờn hợp, trờn, cỏc, khụng, hỳt...)

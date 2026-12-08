@@ -77,6 +77,7 @@ export interface ExamVariantQuestion {
     score: number;
   }>;
   sectionTitle?: string;
+  points?: number;
 }
 
 export const BLOOM_ORDER: BloomLevel[] = ['Nhận biết', 'Thông hiểu', 'Vận dụng', 'Phân tích'];

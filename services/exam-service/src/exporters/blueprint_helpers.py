@@ -273,8 +273,9 @@ def resolve_answer_mode(q: Dict[str, Any], fallback_standard: Optional[str] = No
 def partition_exam_questions(
     questions: List[Dict[str, Any]],
     fallback_standard: Optional[str] = None,
+    preserve_order: bool = False,
 ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]], bool, bool]:
-    """Tách đề thi hỗn hợp thành Khối OMR (Phần I) đứng trước Khối Tự luận/Giấy (Phần II)."""
+    """Tách đề thi hỗn hợp thành Khối OMR (Phần I) & Khối Tự luận/Giấy (Phần II), tôn trọng preserve_order nếu bật."""
     omr_qs: List[Dict[str, Any]] = []
     written_qs: List[Dict[str, Any]] = []
     has_omr_2025 = False
@@ -286,7 +287,7 @@ def partition_exam_questions(
             omr_qs.append(q)
         else:
             written_qs.append(q)
-    ordered = omr_qs + written_qs
+    ordered = list(questions or []) if preserve_order else (omr_qs + written_qs)
     has_mixed = len(omr_qs) > 0 and len(written_qs) > 0
     return omr_qs, written_qs, ordered, has_mixed, has_omr_2025
 
