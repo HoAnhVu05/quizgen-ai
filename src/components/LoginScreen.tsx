@@ -1573,7 +1573,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
 
           <div className="lg:col-span-5 flex flex-col order-1 lg:order-2">
             {/* Login Card */}
-            <div className="w-full h-full flex-1 flex flex-col justify-start bg-white rounded-2xl border border-slate-200/90 shadow-md px-4 py-5 sm:p-7 lg:pt-16 space-y-4 sm:space-y-5 transition-all duration-300">
+            <div className="w-full h-full flex-1 flex flex-col justify-start lg:justify-between bg-white rounded-2xl border border-slate-200/90 shadow-md px-4 py-5 sm:p-7 space-y-4 sm:space-y-5 transition-all duration-300">
               <div className="text-center pb-1 space-y-2.5">
                 <div className="flex items-center justify-center gap-2.5">
                   <img
@@ -1625,7 +1625,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+            <form onSubmit={handleSubmit} className="space-y-4 lg:space-y-5" noValidate>
               {/* Email Field */}
               <div className="space-y-1.5">
                 <label htmlFor="login-email" className="block text-xs font-semibold text-slate-700">

@@ -485,7 +485,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
 
           <div className="lg:col-span-5 flex flex-col order-1 lg:order-2">
             {/* Card */}
-            <div className="w-full h-full flex-1 flex flex-col justify-start rounded-2xl border border-slate-200/90 bg-white shadow-md px-4 py-5 sm:p-7 lg:pt-16 space-y-4 transition-all duration-300">
+            <div className="w-full h-full flex-1 flex flex-col justify-start lg:justify-between rounded-2xl border border-slate-200/90 bg-white shadow-md px-4 py-5 sm:p-7 space-y-4 transition-all duration-300">
               <div className="text-center pb-1 space-y-2">
                 <div className="flex items-center justify-center gap-2.5">
                   <img
