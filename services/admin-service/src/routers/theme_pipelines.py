@@ -36,6 +36,7 @@ from ..shared import (
     VerifyPinRequest,
     CreateAuditLogRequest,
     UpdateThemeRequest,
+    UpdateBrandingRequest,
     GrantPlanRequest,
 )
 
@@ -98,6 +99,9 @@ def get_current_theme(db: Session = Depends(get_db)):
     time_row = db.execute(select(AdminConfigDB).filter_by(key="system_theme_updated_at")).scalar_one_or_none()
     updated_at = time_row.value if time_row else datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
 
+    brand_logo_row = db.execute(select(AdminConfigDB).filter_by(key="system_brand_logo_url")).scalar_one_or_none()
+    quanta_logo_row = db.execute(select(AdminConfigDB).filter_by(key="system_quanta_logo_url")).scalar_one_or_none()
+
     info = THEME_INFO_MAP.get(theme_id, THEME_INFO_MAP["default"])
 
     return {
@@ -107,8 +111,67 @@ def get_current_theme(db: Session = Depends(get_db)):
         "badge": info["badge"],
         "primaryColor": info["primary"],
         "secondaryColor": info["secondary"],
+        "brandLogoUrl": brand_logo_row.value if brand_logo_row else "",
+        "quantaLogoUrl": quanta_logo_row.value if quanta_logo_row else "",
         "updatedAt": updated_at,
         "updatedBy": actor
+    }
+
+
+def _validate_logo_value(val: Optional[str], field_name: str) -> Optional[str]:
+    if val is None:
+        return None
+    cleaned = val.strip()
+    if not cleaned:
+        return ""
+    if len(cleaned) > 3_000_000:
+        raise HTTPException(status_code=400, detail=f"{field_name} vượt quá kích thước cho phép (tối đa ~2MB).")
+    if not (
+        cleaned.startswith("data:image/")
+        or cleaned.startswith("/")
+        or cleaned.startswith("https://")
+        or cleaned.startswith("http://")
+    ):
+        raise HTTPException(status_code=400, detail=f"{field_name} không đúng định dạng ảnh hợp lệ.")
+    return cleaned
+
+
+@router.put("/theme/branding", dependencies=[Depends(get_current_admin)])
+@router.post("/theme/branding", dependencies=[Depends(get_current_admin)])
+def update_system_branding(req: UpdateBrandingRequest, db: Session = Depends(get_db)):
+    """Quản trị viên cập nhật Logo Web và Logo Quanta AI toàn hệ thống (giữ nguyên nền trong suốt)."""
+    clean_actor = (req.actor_email or "quizgen.ai.team@gmail.com").strip().lower()
+    brand_val = _validate_logo_value(req.brand_logo_url, "Logo Web")
+    quanta_val = _validate_logo_value(req.quanta_logo_url, "Logo Quanta AI")
+
+    if brand_val is not None:
+        row = db.execute(select(AdminConfigDB).filter_by(key="system_brand_logo_url")).scalar_one_or_none()
+        if not row:
+            db.add(AdminConfigDB(key="system_brand_logo_url", value=brand_val, description="Logo thương hiệu Web toàn hệ thống"))
+        else:
+            row.value = brand_val
+
+    if quanta_val is not None:
+        row = db.execute(select(AdminConfigDB).filter_by(key="system_quanta_logo_url")).scalar_one_or_none()
+        if not row:
+            db.add(AdminConfigDB(key="system_quanta_logo_url", value=quanta_val, description="Logo trợ lý Quanta AI toàn hệ thống"))
+        else:
+            row.value = quanta_val
+
+    db.add(AdminAuditLogDB(
+        actor_email=clean_actor,
+        action="ADMIN_UPDATE_BRANDING_LOGOS",
+        detail="Quản trị viên cập nhật cấu hình Logo Web / Logo Quanta AI toàn hệ thống.",
+        severity="info",
+    ))
+    db.commit()
+
+    current_brand = db.execute(select(AdminConfigDB).filter_by(key="system_brand_logo_url")).scalar_one_or_none()
+    current_quanta = db.execute(select(AdminConfigDB).filter_by(key="system_quanta_logo_url")).scalar_one_or_none()
+    return {
+        "status": "success",
+        "brandLogoUrl": current_brand.value if current_brand else "",
+        "quantaLogoUrl": current_quanta.value if current_quanta else "",
     }
 
 @router.put("/theme/current", dependencies=[Depends(get_current_admin)])

@@ -92,7 +92,7 @@ const STRICT_EMAIL_REGEX =
   /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$/;
 
 export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNavigateLogin }) => {
-  const { currentTheme, activeThemeId } = useTheme();
+  const { currentTheme, activeThemeId, brandLogoUrl } = useTheme();
   const [form, setForm] = useState<RegisterForm>({
     fullName: '',
     academicTitle: 'TS.',
@@ -500,7 +500,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
               <div className="relative z-10 text-center pb-1 space-y-2">
                 <div className="flex items-center justify-center gap-2.5">
                   <img
-                    src="/logo.png"
+                    src={brandLogoUrl || '/logo.png'}
                     alt="QuizGen AI Logo"
                     className="w-10 h-10 object-contain shrink-0"
                   />

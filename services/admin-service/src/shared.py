@@ -148,6 +148,11 @@ class UpdateThemeRequest(BaseModel):
     theme_id: str
     actor_email: Optional[str] = None
 
+class UpdateBrandingRequest(BaseModel):
+    brand_logo_url: Optional[str] = None
+    quanta_logo_url: Optional[str] = None
+    actor_email: Optional[str] = None
+
 class GrantPlanRequest(BaseModel):
     plan_tier: str = "pro"  # 'free' | 'standard' | 'pro' | 'enterprise'
     duration_days: int = 30  # 0 means permanent

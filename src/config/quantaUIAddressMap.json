@@ -10460,6 +10460,48 @@
       "selector": "[data-testid=\"admin-themes-particles-toggle-btn\"]",
       "file": "src/components/admin/AdminThemesTab.tsx"
     },
+    "admin-themes-brand-logo-input": {
+      "zone": "admin.themes",
+      "label": "Ô chọn tệp ảnh Logo Website để thay đổi thương hiệu toàn hệ thống",
+      "type": "input",
+      "selector": "[data-testid=\"admin-themes-brand-logo-input\"]",
+      "file": "src/components/admin/AdminBrandingLogosCard.tsx"
+    },
+    "admin-themes-brand-logo-upload-btn": {
+      "zone": "admin.themes",
+      "label": "Nút tải lên Logo Website mới trong mục Giao diện hệ thống Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-themes-brand-logo-upload-btn\"]",
+      "file": "src/components/admin/AdminBrandingLogosCard.tsx"
+    },
+    "admin-themes-brand-logo-reset-btn": {
+      "zone": "admin.themes",
+      "label": "Nút khôi phục Logo Website về mặc định ban đầu",
+      "type": "button",
+      "selector": "[data-testid=\"admin-themes-brand-logo-reset-btn\"]",
+      "file": "src/components/admin/AdminBrandingLogosCard.tsx"
+    },
+    "admin-themes-quanta-logo-input": {
+      "zone": "admin.themes",
+      "label": "Ô chọn tệp ảnh Logo Trợ lý Quanta AI để thay đổi biểu tượng Quanta",
+      "type": "input",
+      "selector": "[data-testid=\"admin-themes-quanta-logo-input\"]",
+      "file": "src/components/admin/AdminBrandingLogosCard.tsx"
+    },
+    "admin-themes-quanta-logo-upload-btn": {
+      "zone": "admin.themes",
+      "label": "Nút tải lên Logo Trợ lý Quanta AI mới trong mục Giao diện hệ thống Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-themes-quanta-logo-upload-btn\"]",
+      "file": "src/components/admin/AdminBrandingLogosCard.tsx"
+    },
+    "admin-themes-quanta-logo-reset-btn": {
+      "zone": "admin.themes",
+      "label": "Nút khôi phục biểu tượng Trợ lý Quanta AI về mặc định ban đầu",
+      "type": "button",
+      "selector": "[data-testid=\"admin-themes-quanta-logo-reset-btn\"]",
+      "file": "src/components/admin/AdminBrandingLogosCard.tsx"
+    },
     "admin-themes-activate-card-btn": {
       "zone": "admin.themes",
       "label": "Nút kích hoạt ngay chủ đề giao diện lễ hội hoặc theo mùa cho toàn trường",
