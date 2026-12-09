@@ -268,10 +268,13 @@ class DocumentParser:
             joined = re.sub(r"[ \t]+", " ", joined).strip()
 
         ev_after = VietnameseLexicalScorer.assess_text(joined)
-        needs_forced_ocr = bool(ev_after.get("needs_ocr")) or int(ev_after.get("broken_tokens", 0) or 0) >= 3
-        # Nếu là trang dùng Type3 bitmap mà vẫn còn lỗi thiếu glyph (dù dưới ngưỡng chung), ưu tiên OCR
-        if not needs_forced_ocr and type3_char_count >= 25 and int(ev_after.get("broken_tokens", 0) or 0) >= 2:
-            needs_forced_ocr = True
+        if ev_after.get("is_foreign_or_ascii"):
+            needs_forced_ocr = False
+        else:
+            needs_forced_ocr = bool(ev_after.get("needs_ocr")) or int(ev_after.get("broken_tokens", 0) or 0) >= 3
+            # Nếu là trang dùng Type3 bitmap mà vẫn còn lỗi thiếu glyph (dù dưới ngưỡng chung), ưu tiên OCR
+            if not needs_forced_ocr and type3_char_count >= 25 and int(ev_after.get("broken_tokens", 0) or 0) >= 2:
+                needs_forced_ocr = True
         return joined, needs_forced_ocr
 
     @classmethod
@@ -366,22 +369,22 @@ class DocumentParser:
             if max(w_p / max(h_p, 1), h_p / max(w_p, 1)) > 6.5:
                 return True
 
-            # Downsample nhẹ nếu ảnh quá lớn để phân tích cực nhanh
-            sample = pil_img if max(w_p, h_p) <= 260 else pil_img.resize((min(w_p, 260), min(h_p, 260)))
+            # Downsample nhanh xuống 80x80 để kiểm tra mã vạch/đơn sắc nhanh gấp 10x, không làm nghẽn GIL
+            sample = pil_img if max(w_p, h_p) <= 80 else pil_img.resize((min(w_p, 80), min(h_p, 80)))
             sw, sh = sample.size
             raw = sample.tobytes()
 
             total_px = sw * sh
             color_sum = 0
-            for idx in range(0, len(raw), 3):
+            for idx in range(0, len(raw), 6):
                 r, g, b = raw[idx], raw[idx + 1], raw[idx + 2]
                 color_sum += abs(r - g) + abs(g - b)
-            color_spread = color_sum / max(1, total_px)
+            color_spread = (color_sum * 2) / max(1, total_px)
 
             # Phân tích dải giữa (25%..75% chiều cao) tìm đặc trưng mã vạch sọc dọc đơn sắc
             y0 = max(0, int(sh * 0.25))
             y1 = min(sh, int(sh * 0.75))
-            if y1 - y0 >= 6 and sw >= 10:
+            if y1 - y0 >= 4 and sw >= 8:
                 flips = 0
                 flip_denom = 0
                 vdiff_sum = 0
@@ -449,6 +452,7 @@ class DocumentParser:
         extract_images_dir: Any = None,
         document_id: str = "doc",
         force_ai_vision: bool = False,
+        progress_cb: Any = None,
     ) -> List[Dict[str, Any]]:
         """
         Bóc tách từng trang PDF, làm sạch và áp dụng bộ lọc Header/Footer lặp lại.
@@ -489,15 +493,26 @@ class DocumentParser:
                 pass
 
             corrupted_page_indices: List[int] = []
+            xref_skip_cache: Dict[int, bool] = {}
+            total_doc_pages = max(1, len(doc))
             for page_idx, page in enumerate(doc):
                 clean_text, span_needs_ocr = DocumentParser._extract_pdf_page_span_aware(page)
                 lines = [l.strip() for l in clean_text.split("\n") if l.strip()]
                 raw_pages_lines.append(lines)
                 page_assess = VietnameseLexicalScorer.assess_text(clean_text)
-                if span_needs_ocr or page_assess.get("needs_ocr") or int(page_assess.get("broken_tokens", 0) or 0) >= 3:
+                if not page_assess.get("is_foreign_or_ascii") and (
+                    span_needs_ocr or page_assess.get("needs_ocr") or int(page_assess.get("broken_tokens", 0) or 0) >= 3
+                ):
                     corrupted_page_indices.append(page_idx)
 
-                # Trích xuất hình ảnh/sơ đồ từ trang
+                if progress_cb and (page_idx % 40 == 0):
+                    try:
+                        pct = 25 + int((page_idx / total_doc_pages) * 14)
+                        progress_cb(pct, f"parsing_page_{page_idx + 1}_{total_doc_pages}")
+                    except Exception:
+                        pass
+
+                # Trích xuất hình ảnh/sơ đồ từ trang (cache xref lặp lại để không giải mã logo/nền hàng trăm lần)
                 page_imgs = []
                 try:
                     image_list = page.get_images(full=True)
@@ -506,6 +521,8 @@ class DocumentParser:
                         if img_count >= 5:  # Tối đa 5 hình/trang để tối ưu tài nguyên
                             break
                         xref = img_info[0]
+                        if xref_skip_cache.get(xref) is True:
+                            continue
                         base_image = doc.extract_image(xref)
                         w = base_image.get("width", 0)
                         h = base_image.get("height", 0)
@@ -513,14 +530,17 @@ class DocumentParser:
                         ext = base_image.get("ext", "png")
 
                         # Lọc bỏ icon, bullet nhỏ, dải màu trang trí, mã vạch ISBN/EAN và logo trang bìa
-                        if not DocumentParser._is_non_diagram_image(
+                        is_non_diag = DocumentParser._is_non_diagram_image(
                             img_bytes=img_bytes,
                             width=w,
                             height=h,
                             page_idx=page_idx,
                             total_pages=len(doc),
                             page_text=clean_text,
-                        ):
+                        )
+                        if is_non_diag:
+                            xref_skip_cache[xref] = True
+                        else:
                             img_count += 1
                             filename = f"{document_id}_p{page_idx+1}_img{img_count}.{ext}"
                             saved_path = None
@@ -550,6 +570,7 @@ class DocumentParser:
                     doc,
                     DocumentParser._clean_ocr_text,
                     force_ai_vision=force_ai_vision,
+                    progress_cb=progress_cb,
                 )
                 if sum(sum(len(l) for l in lines) for lines in ocr_pages_lines) > 50:
                     raw_pages_lines = ocr_pages_lines
@@ -560,6 +581,7 @@ class DocumentParser:
                     DocumentParser._clean_ocr_text,
                     corrupted_page_indices,
                     force_ai_vision=force_ai_vision,
+                    progress_cb=progress_cb,
                 )
                 for p_idx, new_lines in repaired_map.items():
                     candidate_txt = "\n".join(new_lines)

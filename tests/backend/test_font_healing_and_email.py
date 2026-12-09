@@ -227,7 +227,19 @@ class TestFontHealingAndShareEmail(unittest.TestCase):
         tcvn_res = E.normalize_vietnamese_text("Bµi gi¶ng Kinh tÕ l-îng - Ng-êi biªn so¹n")
         self.assertEqual(tcvn_res, "Bài giảng Kinh tế lượng - Người biên soạn")
 
-        # 4. 0-Token OCR default guard (Gemini Vision stays OFF unless explicitly enabled)
+        # 4. Pure English textbook with dd/periods/apostrophes (additional, Java., WILEY.COM, industry's) MUST NEVER mangle or trigger OCR
+        en_technical = (
+            "Operating System Concepts. In addition, Java. WILEY.COM addressed additional requirements "
+            "for embedded standalone harddisk roundrobin scheduling and industry's standard APIs."
+        )
+        en_norm = E.normalize_vietnamese_text(en_technical)
+        self.assertEqual(en_norm, en_technical)
+        en_eval = S.assess_text(en_norm)
+        self.assertTrue(en_eval["is_foreign_or_ascii"])
+        self.assertFalse(en_eval["needs_ocr"])
+        self.assertEqual(en_eval["broken_tokens"], 0)
+
+        # 5. 0-Token OCR default guard (Gemini Vision stays OFF unless explicitly enabled)
         import os
         prev_flag = os.environ.pop("ENABLE_GEMINI_VISION_OCR", None)
         try:

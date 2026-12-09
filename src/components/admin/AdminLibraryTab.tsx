@@ -291,7 +291,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
   const handleReprocessSingleDoc = async (doc: TextbookFile) => {
     setReprocessingDocId(doc.id);
     try {
-      await apiClient.post<any>(`/documents/${doc.id}/reprocess?mode=unified&background=true`, {});
+      await apiClient.post<any>(`/documents/${doc.id}/reprocess?mode=unified&force_reparse=true&background=true`, {});
       setDocuments((prev) =>
         prev.map((d) =>
           d.id === doc.id ? { ...d, status: 'extracting', progress: 15, errorMessage: undefined } : d
@@ -333,7 +333,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
   const handleTriggerSingleUnifiedRow = async (doc: TextbookFile) => {
     setReprocessingDocId(doc.id);
     try {
-      await apiClient.post<any>(`/documents/${doc.id}/reprocess?mode=unified&background=true`, {});
+      await apiClient.post<any>(`/documents/${doc.id}/reprocess?mode=unified&force_reparse=true&background=true`, {});
       setDocuments((prev) =>
         prev.map((d) =>
           d.id === doc.id

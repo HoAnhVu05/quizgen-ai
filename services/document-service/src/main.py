@@ -298,6 +298,11 @@ def process_document_pipeline(
         # Pha 1: Bóc tách văn bản
         cache.set_upload_progress(document_id, progress=25, status="extracting", stage="parsing_file")
         _update_doc_progress(document_id, progress=25, status="extracting")
+        def _parse_progress(pct: int, stage: str) -> None:
+            safe_pct = max(25, min(48, int(pct)))
+            cache.set_upload_progress(document_id, progress=safe_pct, status="extracting", stage=stage)
+            _update_doc_progress(document_id, progress=safe_pct, status="extracting")
+
         try:
             if ext == "pdf":
                 pages = DocumentParser.parse_pdf(
@@ -305,6 +310,7 @@ def process_document_pipeline(
                     extract_images_dir=EXTRACTED_IMAGES_DIR,
                     document_id=document_id,
                     force_ai_vision=force_ai_vision,
+                    progress_cb=_parse_progress,
                 )
             else:
                 pages = DocumentParser.parse_docx(content)
@@ -497,7 +503,7 @@ def _get_system_max_upload_mb() -> Optional[int]:
 
 
 @app.get("/health")
-def health():
+async def health():
     """Kiểm tra sức khỏe dịch vụ và thông số cấu hình"""
     sys_max = _get_system_max_upload_mb()
     return {
@@ -1797,10 +1803,16 @@ def _reprocess_single_document_sync(
     db: Session,
     mode: str = "unified",
     force_ai_vision: bool = False,
+    force_reparse: bool = False,
 ) -> Dict[str, Any]:
+    from .batch_reprocess import _has_vertical_type3_fragmentation
     from .vietnamese_lexical_scorer import VietnameseLexicalScorer
 
-    clean_mode = "rag" if mode == "rag" else ("font" if mode == "font" else "unified")
+    clean_mode = (
+        "force_reparse"
+        if mode == "force_reparse"
+        else ("rag" if mode == "rag" else ("font" if mode == "font" else "unified"))
+    )
     doc = db.execute(select(DocumentDB).filter_by(id=doc_id)).scalar_one_or_none()
     if not doc:
         raise ValueError(f"Không tìm thấy tài liệu {doc_id}")
@@ -1808,6 +1820,18 @@ def _reprocess_single_document_sync(
     old_chunks = db.query(DocumentChunkDB).filter_by(document_id=doc_id).order_by(DocumentChunkDB.page_number).all()
     sample_before = "\n".join((c.text_snippet or "") for c in old_chunks)
     before_eval = VietnameseLexicalScorer.assess_text(sample_before)
+    has_legacy_artifact = bool(
+        re.search(r"THễNG|CễNG|HểA|TRèNH|NểI|THệY|ễN|ađ(?:ed|itional|ress)", sample_before)
+    )
+    is_db_already_clean = bool(
+        old_chunks
+        and doc.status == "ready"
+        and int(doc.total_pages or 0) > 0
+        and not before_eval.get("needs_ocr")
+        and int(before_eval.get("broken_tokens", 0) or 0) < 4
+        and not _has_vertical_type3_fragmentation(sample_before)
+        and not has_legacy_artifact
+    )
 
     phys_path = _resolve_doc_physical_path(doc)
     ext = "pdf" if (doc.name or phys_path or "").lower().endswith(".pdf") else "docx"
@@ -1862,7 +1886,14 @@ def _reprocess_single_document_sync(
             "afterCorruptedRatio": after_eval_fast.get("corrupted_ratio", 0.0),
         }
 
-    # Luôn ưu tiên bóc tách lại từ tệp gốc trên đĩa (Span-Aware + Tesseract 0-Token) để khôi phục cả trường hợp DB từng bị lưu sai trước đó
+    # Trong chế độ đồng bộ hàng loạt, nếu toàn bộ DB chunks của cuốn đã đạt chuẩn 100% -> chỉ đồng bộ lại ChromaDB RAG (<1s), tránh bóc tách thừa hàng trăm trang PDF
+    if is_db_already_clean and not force_reparse and not force_ai_vision and clean_mode != "force_reparse":
+        res_fast = _run_chunk_cleanup_fallback()
+        if res_fast is not None:
+            res_fast["mode"] = "fast_clean_rag_sync"
+            return res_fast
+
+    # Tài liệu có lỗi font/Type3/0 trang/cũ hoặc được yêu cầu bóc tách lại trực tiếp -> chạy full pipeline từ file gốc
     if phys_path:
         process_document_pipeline(
             doc.id,
@@ -1899,6 +1930,7 @@ async def reprocess_document_font_and_rag(
     document_id: str,
     mode: str = Query("unified"),
     force_ai_vision: bool = Query(False),
+    force_reparse: bool = Query(False),
     background: bool = Query(False),
     user_info: Optional[Dict] = Depends(get_optional_user_info),
     db: Session = Depends(get_db),
@@ -1920,7 +1952,11 @@ async def reprocess_document_font_and_rag(
     if not doc:
         raise HTTPException(status_code=404, detail="Không tìm thấy tài liệu giáo trình.")
 
-    clean_mode = "rag" if mode == "rag" else ("font" if mode == "font" else "unified")
+    clean_mode = (
+        "force_reparse"
+        if mode == "force_reparse"
+        else ("rag" if mode == "rag" else ("font" if mode == "font" else "unified"))
+    )
     if background:
         doc.status = "extracting"
         doc.progress = 15
@@ -1931,7 +1967,13 @@ async def reprocess_document_font_and_rag(
         def _bg_job() -> None:
             bg_db = SessionLocal()
             try:
-                _reprocess_single_document_sync(document_id, bg_db, clean_mode, force_ai_vision=force_ai_vision)
+                _reprocess_single_document_sync(
+                    document_id,
+                    bg_db,
+                    clean_mode,
+                    force_ai_vision=force_ai_vision,
+                    force_reparse=force_reparse,
+                )
             except Exception as bg_err:
                 logger.error(f"[Reprocess BG] {document_id} ({clean_mode}) failed: {bg_err}")
                 _mark_doc_error(document_id, str(bg_err), stage=f"reprocess_{clean_mode}_error")
@@ -1942,7 +1984,14 @@ async def reprocess_document_font_and_rag(
         return {"status": "started", "document_id": document_id, "mode": clean_mode, "progress": 15}
 
     try:
-        stats = await asyncio.to_thread(_reprocess_single_document_sync, document_id, db, clean_mode, force_ai_vision)
+        stats = await asyncio.to_thread(
+            _reprocess_single_document_sync,
+            document_id,
+            db,
+            clean_mode,
+            force_ai_vision,
+            force_reparse,
+        )
         return {"status": "success", **stats}
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Không thể xử lý lại tài liệu: {str(exc)}")

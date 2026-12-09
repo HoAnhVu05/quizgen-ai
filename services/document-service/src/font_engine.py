@@ -381,9 +381,14 @@ class UniversalFontEngine:
 
     @classmethod
     def is_viqr(cls, text: str) -> bool:
-        """Kiểm tra xem văn bản có phải dạng gõ thô VIQR không"""
-        viqr_patterns = [r'\b\w*[aeou]\^[\'`?~.]\w*\b', r'\b\w*[aou]\+[\'`?~.]\w*\b', r'\b\w*dd\w+\b', r'\bd-\w+\b']
-        return any(bool(re.search(p, text, re.IGNORECASE)) for p in viqr_patterns)
+        """
+        Kiểm tra văn bản có thực sự là bảng gõ thô VIQR hay không.
+        KHÔNG bắt 'dd' hay dấu '.'/''' đơn thuần để tránh phá hỏng tài liệu tiếng Anh (additional, Java., WILEY.COM...).
+        """
+        if not text:
+            return False
+        viqr_matches = re.findall(r'\b[A-Za-z]*(?:[aeo]\^[`\'?~.]|[ou]\+[`\'?~.]|a\([`\'?~.])[A-Za-z]*\b', text, re.IGNORECASE)
+        return len(viqr_matches) >= 4
 
     @classmethod
     def convert_viqr(cls, text: str) -> str:

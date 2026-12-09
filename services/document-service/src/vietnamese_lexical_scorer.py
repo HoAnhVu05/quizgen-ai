@@ -114,8 +114,10 @@ def _is_valid_vietnamese_syllable(word: str) -> bool:
         return True
     if len(word) > 9:
         return False
-    # Chặn trường hợp viết hoa giữa chữ thường đặc trưng của TCVN3 / lệch CMap (vd: tÕ, TrÇn, hÊt, Giíi -> hÊt)
+    # Chặn trường hợp viết hoa-thường lẫn lộn đặc trưng của TCVN3 / lệch CMap (tÕ, TrÇn, hÊt, TRèNH, NểI)
     if _MIXED_CASE_ACCENT_RE.search(word):
+        return False
+    if word[0].isupper() and any(c.islower() for c in word) and any(c.isupper() for c in word[1:]):
         return False
     base, tone_count, has_alien = _strip_tone_only(word)
     if has_alien or tone_count > 1:
@@ -256,12 +258,25 @@ class VietnameseLexicalScorer:
                 "sample_broken": [],
             }
 
-        if suspect_count < 3 or (suspect_count / max(1, total_tokens) < 0.03 and broken_count < 3):
+        if suspect_count < 3 or (suspect_count / max(1, total_tokens) < 0.04 and broken_count < 12):
             return {
                 "is_foreign_or_ascii": True,
                 "total_tokens": total_tokens,
                 "suspect_tokens": suspect_count,
-                "broken_tokens": broken_count,
+                "broken_tokens": 0,
+                "corrupted_ratio": 0.0,
+                "needs_ocr": False,
+                "sample_broken": [],
+            }
+
+        # Nếu tài liệu chủ yếu là ngoại ngữ (>92% từ không dấu) nhưng có lác đác tên riêng/ligature và hầu như không có âm tiết Việt hợp lệ -> bypass
+        valid_vn_count = suspect_count - broken_count
+        if total_tokens >= 80 and (suspect_count / max(1, total_tokens) < 0.08) and valid_vn_count < 4 and broken_count < 15:
+            return {
+                "is_foreign_or_ascii": True,
+                "total_tokens": total_tokens,
+                "suspect_tokens": suspect_count,
+                "broken_tokens": 0,
                 "corrupted_ratio": 0.0,
                 "needs_ocr": False,
                 "sample_broken": [],
