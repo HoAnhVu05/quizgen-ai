@@ -1010,19 +1010,31 @@ async def chat_copilot_stream_endpoint(
 @app.get("/ai/chat/history")
 def get_copilot_chat_history(
     limit: int = 100,
+    before: Optional[str] = None,
     user_id: Optional[str] = Depends(get_optional_user_id),
     x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
     db: Session = Depends(get_db),
 ):
-    """Lấy lịch sử hội thoại Quanta đã đồng bộ trên CSDL backend."""
+    """Lấy lịch sử hội thoại Quanta đã đồng bộ trên CSDL backend (hỗ trợ phân trang theo mốc createdAt)."""
     effective_user_id = _resolve_chat_user_id(user_id, x_user_email)
-    rows = (
-        db.query(CopilotChatMessageDB)
-        .filter(CopilotChatMessageDB.user_id == effective_user_id)
-        .order_by(CopilotChatMessageDB.created_at.desc())
-        .limit(min(max(1, limit), 200))
+    cap = min(max(1, limit), 200)
+    query = db.query(CopilotChatMessageDB).filter(CopilotChatMessageDB.user_id == effective_user_id)
+    if before:
+        try:
+            clean_before = before.strip().replace("Z", "+00:00")
+            before_dt = datetime.fromisoformat(clean_before)
+            if before_dt.tzinfo is not None:
+                before_dt = before_dt.astimezone(timezone.utc).replace(tzinfo=None)
+            query = query.filter(CopilotChatMessageDB.created_at < before_dt)
+        except Exception:
+            pass
+    raw_rows = (
+        query.order_by(CopilotChatMessageDB.created_at.desc())
+        .limit(cap + 1)
         .all()
     )
+    has_more = len(raw_rows) > cap
+    rows = raw_rows[:cap]
     rows.reverse()
     def _format_created_at(dt: Optional[datetime]) -> tuple[str, Optional[str]]:
         if not dt:
@@ -1052,6 +1064,7 @@ def get_copilot_chat_history(
     return {
         "success": True,
         "userId": effective_user_id,
+        "hasMore": has_more,
         "messages": formatted_messages,
     }
 

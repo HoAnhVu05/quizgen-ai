@@ -65,6 +65,7 @@ TOOL_STATUS_LABELS: Dict[str, str] = {
     "get_user_plan_and_quota": "Đang kiểm tra gói cước & hạn mức...",
     "get_qgroup_and_forum_summary": "Đang kiểm tra hoạt động Q-Group & Diễn đàn...",
     "lookup_qgroup_contacts": "Đang tra cứu danh bạ bạn bè & nhóm Q-Group...",
+    "search_system_lecturers": "Đang tra cứu danh bạ giảng viên toàn hệ thống...",
     "list_friend_requests": "Đang kiểm tra lời mời kết bạn & lời mời vào nhóm...",
     "get_qgroup_messages": "Đang đọc tin nhắn trò chuyện trong Q-Group...",
     "list_forum_posts": "Đang tra cứu danh sách bài viết Diễn đàn...",
@@ -183,7 +184,7 @@ def get_copilot_tool_declarations() -> genai.protos.Tool:
                     "keyword": _s("Từ khóa tìm kiếm trong nội dung câu hỏi"),
                     "bloom_level": _s("Lọc theo mức độ Bloom: Nhận biết, Thông hiểu, Vận dụng, Vận dụng cao"),
                     "document_id": _s("Lọc theo ID giáo trình (tùy chọn)"),
-                    "limit": _i("Số câu hỏi tối đa trả về (mặc định 10)"),
+                    "limit": _i("Số câu hỏi tối đa trả về (mặc định 10, tối đa 50)"),
                 }
             ),
         ),
@@ -311,12 +312,23 @@ def get_copilot_tool_declarations() -> genai.protos.Tool:
             name="lookup_qgroup_contacts",
             description=(
                 "TRA CỨU DANH BẠ Q-GROUP (Read Tool): Tìm bạn bè 1-1 và nhóm chuyên môn thật trong tài khoản người dùng theo tên hoặc email. "
-                "BẮT BUỘC gọi công cụ này TRƯỚC KHI unfriend, call_huddle, send_qgroup_message, leave_group hoặc share_post nếu chưa biết chắc chắn targetId/email duy nhất, "
+                "BẮT BUỘC gọi công cụ này TRƯỚC KHI unfriend, call_huddle, send_qgroup_message, send_qgroup_exam, leave_group hoặc share_post nếu chưa biết chắc chắn targetId/email duy nhất, "
                 "đặc biệt để phát hiện trường hợp trùng tên (ví dụ 2 người tên Hiệu) và hỏi lại người dùng."
             ),
             parameters=_obj({
                 "query": _s("Từ khóa tên hoặc email bạn bè/nhóm cần tìm (để trống để liệt kê danh bạ gần đây)"),
             }),
+        ),
+        FuncDecl(
+            name="search_system_lecturers",
+            description=(
+                "TRA CỨU GIẢNG VIÊN TOÀN HỆ THỐNG (Read Tool): Tìm tài khoản giảng viên có thật trong hệ thống theo họ tên, học vị, khoa/bộ môn hoặc email "
+                "(kể cả người CHƯA kết bạn Q-Group). Chỉ trả về thông tin công khai (tên, email, khoa, trạng thái kết bạn) để hỗ trợ tìm kiếm hoặc gửi lời mời kết bạn."
+            ),
+            parameters=_obj({
+                "query": _s("Tên giảng viên, từ khóa khoa/bộ môn hoặc email cần tìm"),
+                "limit": _i("Số lượng kết quả tối đa (mặc định 10, tối đa 15)"),
+            }, required=["query"]),
         ),
         FuncDecl(
             name="list_friend_requests",
@@ -468,7 +480,7 @@ def get_copilot_tool_declarations() -> genai.protos.Tool:
                 "sinh đề Bước 2 (exam_generation), thao tác duyệt câu hỏi ở màn Review (review_workspace_action), "
                 "mở xem/xuất/xóa/lọc đề trong Ngân hàng đề (manage_question_bank), "
                 "mở xem trước hoặc xóa giáo trình trong Thư viện (open_document_preview, delete_document), "
-                "nhắn tin tới bạn bè/nhóm Q-Group (send_qgroup_message), gửi hoặc chấp nhận/từ chối lời mời kết bạn (send_friend_request, respond_friend_request), "
+                "nhắn tin tới bạn bè/nhóm Q-Group (send_qgroup_message), xuất và gửi kèm tệp đề thi đã lưu vào Q-Group (send_qgroup_exam), gửi hoặc chấp nhận/từ chối lời mời kết bạn (send_friend_request, respond_friend_request), "
                 "tạo nhóm học thuật Q-Group mới (create_qgroup), hủy kết bạn (unfriend), rời khỏi nhóm (leave_group), "
                 "gọi Huddle Q-Group (call_huddle), bật ghi âm tin nhắn thoại Q-Group (record_voice), đăng bài diễn đàn (post_forum), chỉnh sửa bài diễn đàn (edit_post), "
                 "xóa bài viết diễn đàn (delete_post), thả tim & bình luận bài viết (like_comment_post), "
@@ -485,7 +497,7 @@ def get_copilot_tool_declarations() -> genai.protos.Tool:
                     "intentSummary": _s("Tóm tắt hành động hiển thị cho người dùng (vd: 'Nhắn tin cho Hiệu Hồ', 'Chấp nhận lời mời kết bạn', 'Duyệt câu hỏi ở Review')"),
                     "actionType": _s(
                         "Loại hành vi: 'exam_generation', 'review_workspace_action', 'manage_question_bank', "
-                        "'open_document_preview', 'delete_document', 'send_qgroup_message', 'broadcast_qgroup_message', "
+                        "'open_document_preview', 'delete_document', 'send_qgroup_message', 'send_qgroup_exam', 'broadcast_qgroup_message', "
                         "'send_friend_request', 'respond_friend_request', "
                         "'create_qgroup', 'unfriend', 'leave_group', 'call_huddle', 'record_voice', 'post_forum', 'edit_post', 'delete_post', "
                         "'like_comment_post', 'share_post', 'open_profile', 'open_pricing', 'open_billing', 'open_support_tab', 'toggle_particles', "

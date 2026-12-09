@@ -59,6 +59,8 @@ export function useCopilotChat({
   const [streamingBotMsgId, setStreamingBotMsgId] = useState<string | null>(null);
   const [pendingAttachments, setPendingAttachments] = useState<ChatAttachment[]>([]);
   const [academicMemory, setAcademicMemory] = useState<any>(null);
+  const [hasMoreHistory, setHasMoreHistory] = useState(false);
+  const [isLoadingOlder, setIsLoadingOlder] = useState(false);
   const abortControllerRef = useRef<AbortController | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const isLoadingRef = useRef(false);
@@ -113,6 +115,7 @@ export function useCopilotChat({
         const data = await res.json();
         if (isLoadingRef.current || lastLocalMutationAtRef.current > fetchStartedAt || (isCancelled && isCancelled())) return;
         hasHydratedRef.current = true;
+        setHasMoreHistory(Boolean(data?.hasMore));
         const serverMsgs: ChatMessage[] = Array.isArray(data?.messages) ? data.messages : [];
         if (serverMsgs.length > 0) {
           const badgePattern =
@@ -203,12 +206,52 @@ export function useCopilotChat({
 
             const { userHonorific: h, screenLabel: s, activeBookName: b } = welcomeContextRef.current;
             const welcome = DEFAULT_WELCOME_MESSAGE(h, s, b);
+            if (newNonWelcome.length > 0) {
+              welcome.timestamp = '';
+            }
             return [welcome, ...newNonWelcome];
           });
         }
       }
     } catch {}
   }, []);
+
+  const handleLoadOlderHistory = useCallback(async () => {
+    if (isLoadingOlder || isLoadingRef.current) return;
+    const oldestDated = messages.find((m) => !m.id.startsWith('welcome') && m.createdAt);
+    if (!oldestDated?.createdAt) {
+      setHasMoreHistory(false);
+      return;
+    }
+    setIsLoadingOlder(true);
+    try {
+      const res = await apiClient.fetch(
+        `${API_BASE}/ai/chat/history?limit=100&before=${encodeURIComponent(oldestDated.createdAt)}`,
+        { method: 'GET' }
+      );
+      if (res.ok) {
+        const data = await res.json();
+        setHasMoreHistory(Boolean(data?.hasMore));
+        const olderMsgs: ChatMessage[] = Array.isArray(data?.messages) ? data.messages : [];
+        if (olderMsgs.length > 0) {
+          setMessages((prev) => {
+            const existingIds = new Set(prev.map((p) => p.id));
+            const uniqueOlder = olderMsgs.filter((o) => !existingIds.has(o.id));
+            if (uniqueOlder.length === 0) return prev;
+            const welcomeIdx = prev.findIndex((m) => m.id.startsWith('welcome'));
+            if (welcomeIdx >= 0) {
+              const welcomeMsg = { ...prev[welcomeIdx], timestamp: '' };
+              const rest = prev.filter((_, idx) => idx !== welcomeIdx);
+              return [welcomeMsg, ...uniqueOlder, ...rest];
+            }
+            return [...uniqueOlder, ...prev];
+          });
+        }
+      }
+    } catch {} finally {
+      setIsLoadingOlder(false);
+    }
+  }, [isLoadingOlder, messages]);
 
   useEffect(() => {
     let cancelled = false;
@@ -721,8 +764,11 @@ export function useCopilotChat({
     pendingAttachments,
     setPendingAttachments,
     academicMemory,
+    hasMoreHistory,
+    isLoadingOlder,
     textareaRef,
     loadAcademicMemory,
+    handleLoadOlderHistory,
     handleResetAcademicMemory,
     handleAddChatFiles,
     handleStopStreaming,

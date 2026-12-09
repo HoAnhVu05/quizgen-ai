@@ -413,12 +413,20 @@
       "openCheckSelector": "[data-testid=\"docpreview-office-modal\"]"
     },
     "snipper.modal": {
-      "screen": "*",
-      "parentZone": null,
+      "screen": "review",
+      "parentZone": "review.attach_menu",
       "label": "Hộp thoại Cắt hình minh họa & công thức từ giáo trình (PDF Snipper)",
       "containerSelector": "[data-testid=\"snipper-modal\"]",
-      "openTriggerId": null,
+      "openTriggerId": "review-editor-snipper-btn",
       "openCheckSelector": "[data-testid=\"snipper-modal\"]"
+    },
+    "review.attach_menu": {
+      "screen": "review",
+      "parentZone": "latex.toolbar",
+      "label": "Menu chọn nguồn đính kèm sơ đồ hoặc cắt hình từ giáo trình Bước 3",
+      "containerSelector": "[data-testid=\"review-editor-snipper-btn\"]",
+      "openTriggerId": "review-editor-attach-toggle-btn",
+      "openCheckSelector": "[data-testid=\"review-editor-snipper-btn\"]"
     },
     "aigen.history_drawer": {
       "screen": "generate",
@@ -2972,6 +2980,13 @@
       "type": "button",
       "selector": "[data-testid=\"maintenance-copilot-close-btn\"]",
       "file": "src/components/AIChatCopilot.tsx"
+    },
+    "copilot-load-older-btn": {
+      "zone": "copilot.panel",
+      "label": "Nút tải thêm tin nhắn cũ hơn trong lịch sử trò chuyện Quanta",
+      "type": "button",
+      "selector": "[data-testid=\"copilot-load-older-btn\"]",
+      "file": "src/components/copilot/CopilotMessageList.tsx"
     },
     "maintenance-forum-back-btn": {
       "zone": "app.global_ui",

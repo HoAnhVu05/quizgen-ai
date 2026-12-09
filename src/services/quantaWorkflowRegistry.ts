@@ -729,7 +729,7 @@ export class QuantaWorkflowRegistry {
    * Context-Aware: Nếu đang ở Bước 2 rồi thì bỏ qua bước chuyển bước
    */
   public static async executeExamGeneration(
-    params: { bookName?: string; chapterTitle?: string; count?: number },
+    params: { bookName?: string; chapterTitle?: string; count?: number; bloomRatio?: any; pedagogicalPrompt?: string },
     onUpdate?: WorkflowStepCallback
   ): Promise<boolean> {
     const isAlreadyAtStep2 = !!(
@@ -1006,7 +1006,7 @@ export class QuantaWorkflowRegistry {
           await QuantaDOMOperator.click(toggleAllBtn, { label: 'Chọn tất cả chương' });
         }
       }
-      if (typeof params.count === 'number' && params.count > 0) {
+      if (typeof params.count === 'number' && params.count > 0 || params.bloomRatio) {
         const bloomModeBtn = document.querySelector<HTMLElement>('[data-testid="aigen-config-mode-bloom-btn"]');
         if (bloomModeBtn && QuantaDOMOperator.isVisible(bloomModeBtn)) {
           const isAlreadyBloom = bloomModeBtn.className.includes('text-[#008689]');
@@ -1015,19 +1015,86 @@ export class QuantaWorkflowRegistry {
             await new Promise((r) => setTimeout(r, this.getStepDelay(200)));
           }
         }
-        let totalInput = document.querySelector<HTMLInputElement>('[data-testid="aigen-config-single-bloom-total-input"]');
-        if (!totalInput || !QuantaDOMOperator.isVisible(totalInput)) {
-          const switchInputModeBtn = document.querySelector<HTMLElement>('[data-testid="aigen-config-single-bloom-mode-btn"]');
-          if (switchInputModeBtn && QuantaDOMOperator.isVisible(switchInputModeBtn)) {
-            await QuantaDOMOperator.click(switchInputModeBtn, { label: 'Chuyển chế độ nhập %' });
-            totalInput = (await QuantaDOMOperator.waitForElement(
-              '[data-testid="aigen-config-single-bloom-total-input"]',
-              { timeoutMs: 1500 }
-            )) as HTMLInputElement | null;
-          }
+
+        let parsedBloom: Record<string, number> | null = null;
+        if (params.bloomRatio) {
+          try {
+            const rawObj = typeof params.bloomRatio === 'string' ? JSON.parse(params.bloomRatio) : params.bloomRatio;
+            if (rawObj && typeof rawObj === 'object') {
+              const nb = Number(rawObj.nhanBiet ?? rawObj.know ?? rawObj.remember ?? 0) || 0;
+              const th = Number(rawObj.thongHieu ?? rawObj.understand ?? 0) || 0;
+              const vd = Number(rawObj.vanDung ?? rawObj.apply ?? 0) || 0;
+              const pt = Number(rawObj.phanTich ?? rawObj.analyze ?? rawObj.vanDungCao ?? 0) || 0;
+              if (nb + th + vd + pt > 0) {
+                parsedBloom = { nhanBiet: nb, thongHieu: th, vanDung: vd, phanTich: pt };
+              }
+            }
+          } catch {}
         }
-        if (totalInput && QuantaDOMOperator.isVisible(totalInput) && !QuantaDOMOperator.isElementDisabled(totalInput)) {
-          await QuantaDOMOperator.humanType(totalInput, String(params.count), { mode: 'replace' });
+
+        const sliderKeys: Array<['nhanBiet' | 'thongHieu' | 'vanDung' | 'phanTich', string, string]> = [
+          ['nhanBiet', 'aigen-config-bloom-nhanbiet-slider', 'aigen-config-single-bloom-pct-nhanbiet-input'],
+          ['thongHieu', 'aigen-config-bloom-thonghieu-slider', 'aigen-config-single-bloom-pct-thonghieu-input'],
+          ['vanDung', 'aigen-config-bloom-vandung-slider', 'aigen-config-single-bloom-pct-vandung-input'],
+          ['phanTich', 'aigen-config-bloom-phantich-slider', 'aigen-config-single-bloom-pct-phantich-input'],
+        ];
+        const totalTarget = Number(params.count || 0) || (parsedBloom ? parsedBloom.nhanBiet + parsedBloom.thongHieu + parsedBloom.vanDung + parsedBloom.phanTich : 0);
+
+        if (parsedBloom && totalTarget > 0) {
+          const rawSum = parsedBloom.nhanBiet + parsedBloom.thongHieu + parsedBloom.vanDung + parsedBloom.phanTich;
+          // Chuyển thành số câu cụ thể cho từng mức khi rawSum khớp totalTarget (hoặc hiểu là tỉ lệ %)
+          const counts = { ...parsedBloom };
+          if (rawSum !== totalTarget) {
+            counts.nhanBiet = Math.round((totalTarget * parsedBloom.nhanBiet) / rawSum);
+            counts.thongHieu = Math.round((totalTarget * parsedBloom.thongHieu) / rawSum);
+            counts.vanDung = Math.round((totalTarget * parsedBloom.vanDung) / rawSum);
+            counts.phanTich = Math.max(0, totalTarget - counts.nhanBiet - counts.thongHieu - counts.vanDung);
+          }
+          const canUseSliders =
+            counts.nhanBiet <= 20 && counts.thongHieu <= 20 && counts.vanDung <= 20 && counts.phanTich <= 20 &&
+            !!document.querySelector('[data-testid="aigen-config-bloom-nhanbiet-slider"]');
+          const bloomOpts: TreeExecOptions = {
+            onStatus: (msg) => {
+              steps[currentIdx].label = msg;
+              onUpdate?.([...steps]);
+            },
+          };
+          if (canUseSliders) {
+            for (const [k, sliderId] of sliderKeys) {
+              await QuantaTreeRunner.setAddressValue(sliderId, String(counts[k]), bloomOpts);
+            }
+          } else {
+            let totalInput = document.querySelector<HTMLInputElement>('[data-testid="aigen-config-single-bloom-total-input"]');
+            if (!totalInput || !QuantaDOMOperator.isVisible(totalInput)) {
+              const switchInputModeBtn = document.querySelector<HTMLElement>('[data-testid="aigen-config-single-bloom-mode-btn"]');
+              if (switchInputModeBtn && QuantaDOMOperator.isVisible(switchInputModeBtn)) {
+                await QuantaDOMOperator.click(switchInputModeBtn, { label: 'Chuyển chế độ nhập %' });
+                totalInput = (await QuantaDOMOperator.waitForElement('[data-testid="aigen-config-single-bloom-total-input"]', { timeoutMs: 1500 })) as HTMLInputElement | null;
+              }
+            }
+            if (totalInput && QuantaDOMOperator.isVisible(totalInput) && !QuantaDOMOperator.isElementDisabled(totalInput)) {
+              await QuantaDOMOperator.humanType(totalInput, String(totalTarget), { mode: 'replace' });
+            }
+            for (const [k, , pctId] of sliderKeys) {
+              const pctVal = Math.round((counts[k] / totalTarget) * 100);
+              await QuantaTreeRunner.setAddressValue(pctId, String(pctVal), bloomOpts);
+            }
+          }
+        } else if (typeof params.count === 'number' && params.count > 0) {
+          let totalInput = document.querySelector<HTMLInputElement>('[data-testid="aigen-config-single-bloom-total-input"]');
+          if (!totalInput || !QuantaDOMOperator.isVisible(totalInput)) {
+            const switchInputModeBtn = document.querySelector<HTMLElement>('[data-testid="aigen-config-single-bloom-mode-btn"]');
+            if (switchInputModeBtn && QuantaDOMOperator.isVisible(switchInputModeBtn)) {
+              await QuantaDOMOperator.click(switchInputModeBtn, { label: 'Chuyển chế độ nhập %' });
+              totalInput = (await QuantaDOMOperator.waitForElement(
+                '[data-testid="aigen-config-single-bloom-total-input"]',
+                { timeoutMs: 1500 }
+              )) as HTMLInputElement | null;
+            }
+          }
+          if (totalInput && QuantaDOMOperator.isVisible(totalInput) && !QuantaDOMOperator.isElementDisabled(totalInput)) {
+            await QuantaDOMOperator.humanType(totalInput, String(params.count), { mode: 'replace' });
+          }
         }
       }
       steps[currentIdx].status = 'done';

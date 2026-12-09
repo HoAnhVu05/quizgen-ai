@@ -10,6 +10,8 @@ import {
   resolveChatDisplayInfo,
 } from '../../src/components/qgroup/chatUtils';
 import { getCleanChatName } from '../../src/components/forum/forumTypesAndData';
+import { formatMessageTimestamp } from '../../src/components/copilot/CopilotMessageList';
+import { resolveSafeBankExamTitle } from '../../src/components/copilot/copilotUIDriver';
 import { quantaRecoveryBus } from '../../src/services/quantaRecoveryBus';
 import type { QGroup, QGroupMessage } from '../../src/types';
 
@@ -212,5 +214,30 @@ describe('Q-Group optimistic merge & Quanta recovery guard', () => {
     const infoForPhien = resolveChatDisplayInfo(dmFromPhien, 'phien.nguyen@uth.edu.vn');
     expect(infoForPhien.displayName).toBe('Bích Đặng Bảo Hân');
     expect(infoForPhien.partnerEmail).toBe('han.bich@uth.edu.vn');
+  });
+
+  it('ignores screen labels as examTitle in manage_question_bank and formats createdAt with date', () => {
+    expect(resolveSafeBankExamTitle(undefined, 'Bước 4: Đóng gói & Xuất Đề thi')).toBeUndefined();
+    expect(resolveSafeBankExamTitle(undefined, 'Ngân hàng đề thi')).toBeUndefined();
+    expect(resolveSafeBankExamTitle(undefined, 'Đề thi Giải tích 1')).toBe('Đề thi Giải tích 1');
+    expect(resolveSafeBankExamTitle('Đề gốc', 'Bước 4: Đóng gói & Xuất Đề thi')).toBe('Đề gốc');
+
+    const formatted = formatMessageTimestamp({
+      id: 'm1',
+      role: 'assistant',
+      content: 'ok',
+      timestamp: '09:15',
+      createdAt: '2026-12-08T02:15:00Z',
+    });
+    expect(formatted).toContain('08/12');
+    expect(formatted).toContain('09:15');
+    expect(
+      formatMessageTimestamp({
+        id: 'm2',
+        role: 'assistant',
+        content: 'welcome',
+        timestamp: '',
+      })
+    ).toBe('');
   });
 });

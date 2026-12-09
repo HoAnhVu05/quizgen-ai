@@ -12,6 +12,7 @@ import { QuantaDOMOperator } from './quantaDOMOperator';
 import { QuantaNetworkMonitor } from './quantaNetworkMonitor';
 import { quantaUIDispatcher } from './quantaUIDispatcher';
 import { WorkflowLiveStep, WorkflowStepCallback } from './quantaWorkflowRegistry';
+import apiClient, { API_BASE } from './apiClient';
 
 export class QuantaLecturerWorkflows {
   public static async executeSendQGroupMessage(
@@ -84,6 +85,154 @@ export class QuantaLecturerWorkflows {
       },
       { timeoutMs: 2500, label: 'xác nhận tin nhắn đã gửi' }
     );
+    steps[2].status = 'done';
+    onUpdate?.([...steps]);
+    return true;
+  }
+
+  /**
+   * Xuất đề thi đã lưu thành tệp thật (.docx/.pdf) và đính kèm gửi trực tiếp vào phòng chat Q-Group.
+   */
+  public static async executeSendQGroupExam(
+    params: {
+      targetId?: string;
+      targetEmail?: string;
+      targetName?: string;
+      examId?: string;
+      examTitle?: string;
+      examSubject?: string;
+      format?: string;
+      questions?: any[];
+      message?: string;
+    },
+    onUpdate?: WorkflowStepCallback
+  ): Promise<boolean> {
+    const steps: WorkflowLiveStep[] = [
+      { id: '1', label: `Mở hội thoại Q-Group: ${params.targetName || params.targetEmail || params.targetId || 'mục tiêu'}`, status: 'running' },
+      { id: '2', label: `Đóng gói tệp đề "${params.examTitle || 'Đề thi'}" và đính kèm vào khung chat`, status: 'pending' },
+      { id: '3', label: 'Gửi tệp đề thi sang Q-Group', status: 'pending' },
+    ];
+    onUpdate?.([...steps]);
+
+    const makeOpts = (idx: number): TreeExecOptions => ({
+      targetGroupId: params.targetId,
+      targetPartnerEmail: params.targetEmail,
+      targetGroupName: params.targetName,
+      onStatus: (msg) => {
+        steps[idx].label = msg;
+        onUpdate?.([...steps]);
+      },
+    });
+
+    const step1 = await QuantaTreeRunner.ensureZoneOpen('qgroup.chat_header', makeOpts(0));
+    if (!step1.ok) {
+      steps[0].label = step1.error || steps[0].label;
+      steps[0].status = 'failed';
+      onUpdate?.([...steps]);
+      return false;
+    }
+    steps[0].status = 'done';
+    steps[1].status = 'running';
+    onUpdate?.([...steps]);
+
+    const qs = Array.isArray(params.questions) ? params.questions : [];
+    if (qs.length === 0) {
+      steps[1].label = 'Bộ đề thi chưa có câu hỏi để tạo tệp đính kèm.';
+      steps[1].status = 'failed';
+      onUpdate?.([...steps]);
+      return false;
+    }
+
+    const fmt = (params.format || 'docx').toLowerCase() === 'pdf' ? 'pdf' : 'docx';
+    const examTitle = params.examTitle || params.examSubject || 'De_Thi_QuizGen_AI';
+    try {
+      const endpoint = fmt === 'pdf' ? `${API_BASE}/exams/export` : `${API_BASE}/ai/chat/export-docx`;
+      const bodyPayload =
+        fmt === 'pdf'
+          ? {
+              examTitle,
+              title: examTitle,
+              subjectName: params.examSubject || examTitle,
+              subject: params.examSubject || examTitle,
+              format: 'pdf',
+              questions: qs,
+              includeAnswerKey: true,
+            }
+          : { title: examTitle, questions: qs };
+      const resp = await apiClient.fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(bodyPayload),
+      });
+      if (!resp.ok) {
+        throw new Error(`Không thể xuất tệp đề (${resp.status}).`);
+      }
+      const blob = await resp.blob();
+      const safeNameBase =
+        examTitle
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/[^a-zA-Z0-9_-]+/g, '_')
+          .replace(/^_+|_+$/g, '')
+          .slice(0, 60) || 'De_Thi_QuizGen_AI';
+      const mimeType =
+        fmt === 'pdf'
+          ? 'application/pdf'
+          : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+      const file = new File([blob], `${safeNameBase}.${fmt}`, { type: mimeType });
+
+      const fileInput = document.querySelector<HTMLInputElement>('[data-testid="qgroup-composer-file-input"]');
+      if (!fileInput || typeof DataTransfer === 'undefined') {
+        throw new Error('Không tìm thấy ô đính kèm tệp trong khung chat Q-Group.');
+      }
+      const dt = new DataTransfer();
+      dt.items.add(file);
+      fileInput.files = dt.files;
+      fileInput.dispatchEvent(new Event('change', { bubbles: true }));
+
+      await QuantaNetworkMonitor.waitForCondition(
+        () => document.querySelector<HTMLElement>('[data-testid^="qgroup-composer-remove-att-btn-"]'),
+        { timeoutMs: 2500, label: 'xác nhận tệp đề đã đính kèm' }
+      );
+    } catch (err: any) {
+      steps[1].label = err?.message || 'Lỗi tạo hoặc đính kèm tệp đề thi.';
+      steps[1].status = 'failed';
+      onUpdate?.([...steps]);
+      return false;
+    }
+
+    if (params.message && params.message.trim()) {
+      const typed = await QuantaTreeRunner.typeAddress('qgroup-composer-message-input', params.message.trim(), {
+        ...makeOpts(1),
+        mode: 'replace',
+      });
+      if (!typed.ok) {
+        steps[1].label = typed.error || steps[1].label;
+        steps[1].status = 'failed';
+        onUpdate?.([...steps]);
+        return false;
+      }
+    }
+
+    steps[1].status = 'done';
+    steps[2].status = 'running';
+    onUpdate?.([...steps]);
+
+    await QuantaNetworkMonitor.waitForCondition(
+      () => {
+        const b = document.querySelector<HTMLElement>('[data-testid="qgroup-composer-send-btn"]');
+        return b && QuantaDOMOperator.isVisible(b) && !QuantaDOMOperator.isElementDisabled(b) ? b : null;
+      },
+      { timeoutMs: 2000, label: 'nút Gửi tệp đề' }
+    );
+
+    const step3 = await QuantaTreeRunner.clickAddress('qgroup-composer-send-btn', makeOpts(2));
+    if (!step3.ok) {
+      steps[2].label = step3.error || steps[2].label;
+      steps[2].status = 'failed';
+      onUpdate?.([...steps]);
+      return false;
+    }
     steps[2].status = 'done';
     onUpdate?.([...steps]);
     return true;
