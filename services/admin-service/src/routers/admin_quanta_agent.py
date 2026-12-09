@@ -919,22 +919,39 @@ async def _run_admin_react_agent(
         "   - **Sửa/Khóa/Mở/Xóa nhóm hoặc quản lý thành viên/tin nhắn Q-Group:** dùng `moderate_qgroup` với `action`: `update`, `lock`, `unlock`, `delete`, `add_member`, `remove_member`, `make_admin`, `remove_admin`, `transfer_owner`, `approve_request`, `reject_request`, `send_message`, `pin_message`, `unpin_message`, `delete_message`.\n"
         "   - **Đăng bài/Sửa/Ghim/Ẩn/Khóa bình luận/Xóa bài/Bình luận/Xóa bình luận Diễn đàn:** dùng `create_forum_post` hoặc `moderate_forum` (`action`: `create`, `update`, `pin`, `unpin`, `hide`, `unhide`, `lock_comments`, `unlock_comments`, `delete`, `comment`, `delete_comment`).\n"
         "   - **Đóng/Mở toàn bộ phân hệ Diễn đàn hoặc Q-Group:** dùng `toggle_feature` với `{\"feature\":\"forum_enabled\"|\"qgroup_enabled\",\"enabled\":true|false}`.\n"
-        "6. CHỐNG ẢO GIÁC TUYỆT ĐỐI: Nếu Read Tool hoặc `execute_virtual_hands` báo KHÔNG tìm thấy user/đơn/ticket/nhóm/bài viết, PHẢI nói thật là không tìm thấy và liệt kê danh sách thực có sẵn — CẤM nói đã làm xong khi không có dữ liệu thật.\n"
+        "6. CHỐNG ẢO GIÁC & TRẢ LỜI ĐÚNG TRỌNG TÂM TUYỆT ĐỐI:\n"
+        "   - LUÔN trả lời ĐÚNG CÂU HỎI / YÊU CẦU HIỆN TẠI của Admin (nói A trả lời đúng A, KHÔNG tự ý lan man sang thống kê user/đơn hàng nếu Admin không hỏi).\n"
+        "   - Nếu câu hỏi là hỏi đáp kiến thức, giải thích tính năng hoặc hướng dẫn quy trình Admin, trả lời trực tiếp, ngắn gọn, chính xác.\n"
+        "   - Nếu Read Tool hoặc `execute_virtual_hands` báo KHÔNG tìm thấy user/đơn/ticket/nhóm/bài viết, PHẢI nói thật là không tìm thấy và liệt kê danh sách thực có sẵn — CẤM nói đã làm xong khi không có dữ liệu thật.\n"
         "7. Trả lời bằng tiếng Việt Markdown gọn, rõ ý. Nếu Admin chỉ định 1 tab mục tiêu (vd 'cấp gói' ở `users`, 'xử lý phiếu' ở `support`, 'tạo nhóm' ở `qgroup`), KHÔNG chuyển sang tab khác ở bước cuối làm mất màn hình thao tác.\n"
         f"Tab Admin đang mở: {active_tab}."
     )
 
+    # Build strictly alternating user -> model turns so Gemini never returns HTTP 400 on history
     contents: List[Dict[str, Any]] = []
     for hm in history_msgs[-8:]:
-        contents.append({"role": "user" if hm.role == "user" else "model", "parts": [{"text": hm.content[:800]}]})
-    contents.append({"role": "user", "parts": [{"text": clean_msg}]})
+        txt = (hm.content or "").strip()
+        if not txt:
+            continue
+        role = "user" if hm.role == "user" else "model"
+        if not contents and role == "model":
+            continue
+        if contents and contents[-1]["role"] == role:
+            prev_txt = contents[-1]["parts"][0]["text"]
+            contents[-1]["parts"][0]["text"] = f"{prev_txt}\n{txt[:600]}"[:1200]
+        else:
+            contents.append({"role": role, "parts": [{"text": txt[:800]}]})
+    if contents and contents[-1]["role"] == "user":
+        contents[-1]["parts"][0]["text"] = clean_msg
+    else:
+        contents.append({"role": "user", "parts": [{"text": clean_msg}]})
 
     tools_payload = [{"functionDeclarations": _build_admin_tool_declarations()}]
     collected_actions: List[Dict[str, Any]] = []
     t0 = time.perf_counter()
     used_model = ""
 
-    async with httpx.AsyncClient(timeout=15.0) as client:
+    async with httpx.AsyncClient(timeout=25.0) as client:
         for _step in range(MAX_AGENT_STEPS):
             step_resp: Optional[Dict[str, Any]] = None
             req_body = {
@@ -953,6 +970,15 @@ async def _run_admin_react_agent(
                             step_resp = r.json()
                             used_model = model
                             break
+                        if r.status_code == 400 and len(contents) > 1 and _step == 0:
+                            # Retry once without conversation history if old turns caused 400
+                            contents = [{"role": "user", "parts": [{"text": clean_msg}]}]
+                            req_body["contents"] = contents
+                            r_retry = await client.post(url, json=req_body)
+                            if r_retry.status_code == 200:
+                                step_resp = r_retry.json()
+                                used_model = model
+                                break
                         if r.status_code in (400, 404):
                             break
                     except Exception:
@@ -1198,7 +1224,16 @@ async def admin_quanta_chat(req: AdminQuantaChatRequest, db: Session = Depends(g
         return {"status": "error", "reply": "Vui lòng nhập yêu cầu quản trị.", "actions": [], "suggestedActions": []}
 
     clean_email = (req.admin_email or "quizgen.ai.team@gmail.com").strip().lower()
-    recent_rows = db.execute(select(AdminCopilotMessageDB).filter(AdminCopilotMessageDB.admin_email == clean_email).order_by(desc(AdminCopilotMessageDB.created_at)).limit(8)).scalars().all()
+    recent_rows = (
+        db.execute(
+            select(AdminCopilotMessageDB)
+            .filter(AdminCopilotMessageDB.admin_email == clean_email)
+            .order_by(desc(AdminCopilotMessageDB.created_at), desc(AdminCopilotMessageDB.id))
+            .limit(8)
+        )
+        .scalars()
+        .all()
+    )
     recent_rows.reverse()
 
     reply_txt, actions, follow_ups, rec_tab, used_model, latency_ms = await _run_admin_react_agent(
@@ -1225,10 +1260,12 @@ async def admin_quanta_chat(req: AdminQuantaChatRequest, db: Session = Depends(g
                     if exec_err:
                         reply_txt = f"Chưa thể thực thi thao tác Diễn đàn/Q-Group: {exec_err}"
         else:
-            users_cnt = len(_tool_lookup_admin_users("")["users"])
-            pending_cnt = _tool_lookup_pending_orders()["pendingCount"]
-            reply_txt = f"Hiện hệ thống có **{users_cnt} tài khoản** và **{pending_cnt} đơn VietQR chờ duyệt**. Admin cần em trỏ hay xử lý mục nào ạ?"
-            follow_ups = ["Kiểm tra 9 dịch vụ", "Trỏ tới cài đặt giờ cao điểm"]
+            reply_txt = (
+                f"Quanta Admin hiện chưa kết nối được với mô hình AI để trả lời trực tiếp câu hỏi: *\"{clean_msg[:120]}\"* "
+                "(có thể do khóa Gemini API hết quota hoặc mạng tạm gián đoạn).\n\n"
+                "Admin có thể thử gửi lại sau vài giây hoặc nêu lệnh thao tác trực tiếp (ví dụ: *\"kiểm tra 9 dịch vụ\"*, *\"duyệt đơn QR\"*, *\"xử lý phiếu #...\"*)."
+            )
+            follow_ups = ["Thử lại câu hỏi vừa rồi", "Kiểm tra 9 dịch vụ"]
 
     u_row = AdminCopilotMessageDB(admin_email=clean_email, role="user", content=clean_msg)
     a_row = AdminCopilotMessageDB(
