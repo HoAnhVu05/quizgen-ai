@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -14,6 +14,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import { AdminPaginationBar } from './AdminPaginationBar';
 
 export interface AdminPipelineTabProps {
   pipelineTasks: any[];
@@ -42,6 +43,12 @@ export const AdminPipelineTab: React.FC<AdminPipelineTabProps> = ({
   const [pipelineFilterType, setPipelineFilterType] = useState<'all' | 'document' | 'exam'>('all');
   const [pipelineFilterStatus, setPipelineFilterStatus] = useState<'all' | 'running' | 'ready' | 'error' | 'stalled'>('all');
   const [selectedTaskForLog, setSelectedTaskForLog] = useState<any | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [pipelineSearchQuery, pipelineFilterType, pipelineFilterStatus]);
 
         const filteredTasks = pipelineTasks.filter((t) => {
           const matchSearch =
@@ -249,7 +256,12 @@ export const AdminPipelineTab: React.FC<AdminPipelineTabProps> = ({
                         </td>
                       </tr>
                     ) : (
-                      filteredTasks.map((t) => {
+                      filteredTasks
+                        .slice(
+                          (Math.min(currentPage, Math.max(1, Math.ceil(filteredTasks.length / pageSize))) - 1) * pageSize,
+                          Math.min(currentPage, Math.max(1, Math.ceil(filteredTasks.length / pageSize))) * pageSize
+                        )
+                        .map((t) => {
                         const isRunning = t.status === 'extracting' || t.status === 'embedding' || t.status === 'uploading' || t.status === 'generating';
                         const isErr = t.status === 'error';
                         const isReady = t.status === 'ready';
@@ -408,6 +420,15 @@ export const AdminPipelineTab: React.FC<AdminPipelineTabProps> = ({
                   </tbody>
                 </table>
               </div>
+              <AdminPaginationBar
+                totalItems={filteredTasks.length}
+                currentPage={Math.min(currentPage, Math.max(1, Math.ceil(filteredTasks.length / pageSize)))}
+                pageSize={pageSize}
+                onPageChange={setCurrentPage}
+                onPageSizeChange={setPageSize}
+                itemLabel="tác vụ"
+                testIdPrefix="admin-pipeline"
+              />
             </div>
 
             {/* Diagnostic Log Modal */}

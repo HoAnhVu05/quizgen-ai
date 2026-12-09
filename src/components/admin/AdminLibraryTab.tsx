@@ -33,6 +33,7 @@ import { normalizeVietnameseLegacyFont } from '../../utils/vietnameseFontUtils';
 import { normalizeValidUniversity } from '../textbook/universityUtils';
 import { DonutChartCard, LollipopChartCard } from './AdminMiniCharts';
 import { AdminModerationPanel } from './AdminModerationPanel';
+import { AdminPaginationBar } from './AdminPaginationBar';
 
 interface BatchProgressItem {
   id: string;
@@ -95,6 +96,12 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
   const [majorFilter, setMajorFilter] = useState<string>('all');
   const [universityFilter, setUniversityFilter] = useState<string>('all');
   const [facultyFilter, setFacultyFilter] = useState<string>('all');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search, scopeFilter, majorFilter, universityFilter, facultyFilter]);
 
   // Batch Font Healing + RAG Re-index progress state
   const [batchStatus, setBatchStatus] = useState<BatchReprocessStatus | null>(null);
@@ -899,7 +906,12 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                   </td>
                 </tr>
               ) : (
-                filteredDocs.map((doc) => (
+                filteredDocs
+                  .slice(
+                    (Math.min(currentPage, Math.max(1, Math.ceil(filteredDocs.length / pageSize))) - 1) * pageSize,
+                    Math.min(currentPage, Math.max(1, Math.ceil(filteredDocs.length / pageSize))) * pageSize
+                  )
+                  .map((doc) => (
                   <tr key={doc.id} className="hover:bg-slate-50/70 transition-colors">
                     <td className="py-3 px-4">
                       <div className="flex items-center gap-3">
@@ -1137,6 +1149,15 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
             </tbody>
           </table>
         </div>
+        <AdminPaginationBar
+          totalItems={filteredDocs.length}
+          currentPage={Math.min(currentPage, Math.max(1, Math.ceil(filteredDocs.length / pageSize)))}
+          pageSize={pageSize}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={setPageSize}
+          itemLabel="giáo trình"
+          testIdPrefix="admin-library"
+        />
       </div>
 
       {/* Edit Metadata Modal */}
