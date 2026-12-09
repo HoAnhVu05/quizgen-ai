@@ -4,7 +4,12 @@ import {
   sanitizeMessageForServer,
   upsertMessageInGroups,
 } from '../../src/components/qgroup/qgroupHelpers';
-import { getGroupHideTokens, isGroupHidden } from '../../src/components/qgroup/chatUtils';
+import {
+  getGroupHideTokens,
+  isGroupHidden,
+  resolveChatDisplayInfo,
+} from '../../src/components/qgroup/chatUtils';
+import { getCleanChatName } from '../../src/components/forum/forumTypesAndData';
 import { quantaRecoveryBus } from '../../src/services/quantaRecoveryBus';
 import type { QGroup, QGroupMessage } from '../../src/types';
 
@@ -179,5 +184,33 @@ describe('Q-Group optimistic merge & Quanta recovery guard', () => {
     expect(isGroupHidden(dm1, 'me@uth.edu.vn', hiddenSet)).toBe(true);
     expect(isGroupHidden(dmDuplicateSamePartner, 'me@uth.edu.vn', hiddenSet)).toBe(true);
     expect(isGroupHidden({ ...dm1, id: 'grp-1', code: 'G1', isDirect: false }, 'me@uth.edu.vn', hiddenSet)).toBe(false);
+  });
+
+  it('resolves 1-1 DM partner name and email accurately for both creator and recipient in Forum share modal', () => {
+    const dmFromPhien: QGroup = {
+      id: 'dm-phien-han',
+      code: 'DM-1',
+      name: 'Bích Đặng Bảo Hân',
+      isDirect: true,
+      ownerEmail: 'phien.nguyen@uth.edu.vn',
+      ownerName: 'Nguyễn Thị Phiên',
+      directPartnerEmail: 'han.bich@uth.edu.vn',
+      directPartnerName: 'Bích Đặng Bảo Hân',
+      members: ['phien.nguyen@uth.edu.vn', 'han.bich@uth.edu.vn'],
+      messages: [],
+      createdAt: '2026-12-09',
+    };
+
+    // Người nhận (Bảo Hân) phải thấy tên + email của người đối thoại (Nguyễn Thị Phiên), không phải tên chính mình
+    expect(getCleanChatName(dmFromPhien, 'Bích Đặng Bảo Hân', 'han.bich@uth.edu.vn')).toBe('Nguyễn Thị Phiên');
+    const infoForHan = resolveChatDisplayInfo(dmFromPhien, 'han.bich@uth.edu.vn');
+    expect(infoForHan.displayName).toBe('Nguyễn Thị Phiên');
+    expect(infoForHan.partnerEmail).toBe('phien.nguyen@uth.edu.vn');
+
+    // Người tạo (Nguyễn Thị Phiên) vẫn thấy tên + email đối tác là Bích Đặng Bảo Hân
+    expect(getCleanChatName(dmFromPhien, 'Nguyễn Thị Phiên', 'phien.nguyen@uth.edu.vn')).toBe('Bích Đặng Bảo Hân');
+    const infoForPhien = resolveChatDisplayInfo(dmFromPhien, 'phien.nguyen@uth.edu.vn');
+    expect(infoForPhien.displayName).toBe('Bích Đặng Bảo Hân');
+    expect(infoForPhien.partnerEmail).toBe('han.bich@uth.edu.vn');
   });
 });

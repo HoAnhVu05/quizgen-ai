@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   Lock,
   Reply,
@@ -120,6 +120,32 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   const [isEmojiPickerOpen, setIsEmojiPickerOpen] = React.useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const emojiWrapperRef = useRef<HTMLDivElement>(null);
+  const chatInputRef = useRef(chatInput);
+  chatInputRef.current = chatInput;
+
+  useEffect(() => {
+    if (!isEmojiPickerOpen) return;
+    const handleOutsideClick = (ev: MouseEvent) => {
+      if (emojiWrapperRef.current && !emojiWrapperRef.current.contains(ev.target as Node)) {
+        setIsEmojiPickerOpen(false);
+      }
+    };
+    const handleEsc = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') setIsEmojiPickerOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [isEmojiPickerOpen]);
+
+  const handleSendAndClosePicker = () => {
+    setIsEmojiPickerOpen(false);
+    onSend();
+  };
 
   // Normalize attachments list from either selectedAttachments or legacy selectedAttachment
   const attachmentsList: SelectedAttachment[] = React.useMemo(() => {
@@ -326,7 +352,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
             }
             if (e.key === 'Enter' && !e.shiftKey) {
               e.preventDefault();
-              onSend();
+              handleSendAndClosePicker();
             }
           }}
           placeholder={placeholder}
@@ -438,14 +464,14 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
                 </button>
 
                 {/* 3. NÚT EMOJI */}
-                <div className="relative">
+                <div className="relative" ref={emojiWrapperRef}>
                   <button
                     data-testid="qgroup-composer-emoji-btn"
                     type="button"
                     onClick={(e) => {
                       e.preventDefault();
                       e.stopPropagation();
-                      setIsEmojiPickerOpen(!isEmojiPickerOpen);
+                      setIsEmojiPickerOpen((prev) => !prev);
                     }}
                     className={`p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors ${
                       isEmojiPickerOpen ? 'bg-slate-200 text-slate-900' : ''
@@ -458,8 +484,9 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
                   {isEmojiPickerOpen && (
                     <SlackEmojiPicker
                       onSelect={(emoji) => {
-                        onChatInputChange(chatInput + emoji);
-                        setIsEmojiPickerOpen(false);
+                        const nextVal = `${chatInputRef.current}${emoji}`;
+                        chatInputRef.current = nextVal;
+                        onChatInputChange(nextVal);
                         textareaRef.current?.focus();
                       }}
                       onClose={() => setIsEmojiPickerOpen(false)}
@@ -503,7 +530,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
               <button
                 data-testid="qgroup-composer-send-btn"
                 type="button"
-                onClick={onSend}
+                onClick={handleSendAndClosePicker}
                 disabled={!hasContentToSend || isUploading}
                 className={`px-3 py-1.5 rounded-xl font-semibold text-xs flex items-center gap-1.5 transition-colors ${
                   hasContentToSend && !isUploading

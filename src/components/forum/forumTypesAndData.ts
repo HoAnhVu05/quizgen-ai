@@ -1,3 +1,5 @@
+import { resolveChatDisplayInfo } from '../qgroup/chatUtils';
+
 export interface ForumPost {
   id: string;
   title: string;
@@ -97,27 +99,53 @@ export const formatTimeAgo = (dateStr: string) => {
   return `${date.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' })} lúc ${timeStr}`;
 };
 
-// Làm sạch tên cuộc trò chuyện 1-1 (bỏ tên chính mình, chỉ hiển thị đối tác)
+// Làm sạch tên cuộc trò chuyện 1-1 (bỏ tên chính mình, hiển thị đúng đối tác ở cả 2 phía)
 export const getCleanChatName = (g: any, myName: string, myEmail: string) => {
-  if (g.directPartnerName) {
-    return g.directPartnerName;
-  }
-  if (g.isDirect || g.type === 'direct') {
+  if (!g) return 'Cuộc trò chuyện';
+  const isDm = Boolean(g.isDirect || g.type === 'direct');
+  if (isDm) {
+    const resolved = resolveChatDisplayInfo(g, myEmail || '');
+    const cleanMyName = (myName || '').trim().toLowerCase();
+    const resolvedName = (resolved.displayName || '').trim();
+    const resolvedNorm = resolvedName.toLowerCase();
+    const isSameAsMe =
+      Boolean(cleanMyName) &&
+      Boolean(resolvedNorm) &&
+      (resolvedNorm === cleanMyName ||
+        resolvedNorm.includes(cleanMyName) ||
+        cleanMyName.includes(resolvedNorm));
+
+    if (
+      resolvedName &&
+      resolvedName !== 'Người dùng' &&
+      (!isSameAsMe || Boolean(g.ownerEmail || g.directPartnerEmail))
+    ) {
+      return resolvedName;
+    }
+
     if (g.name && g.name.includes(' & ')) {
       const parts = g.name.split(' & ').map((s: string) => s.trim());
       const partner = parts.find(
         (p: string) =>
-          !p.toLowerCase().includes(myName.toLowerCase()) &&
-          !myName.toLowerCase().includes(p.toLowerCase())
+          !cleanMyName ||
+          (!p.toLowerCase().includes(cleanMyName) && !cleanMyName.includes(p.toLowerCase()))
       );
       if (partner) return partner;
     }
+
     if (g.members && Array.isArray(g.members)) {
-      const other = g.members.find((m: string) => m.toLowerCase() !== myEmail.toLowerCase());
+      const other = g.members.find((m: string) => m.toLowerCase() !== (myEmail || '').toLowerCase());
       if (other) return other.split('@')[0];
     }
+
+    if (g.directPartnerName && g.directPartnerName.trim().toLowerCase() !== cleanMyName) {
+      return g.directPartnerName;
+    }
+    if (g.ownerName && g.ownerName.trim().toLowerCase() !== cleanMyName) {
+      return g.ownerName;
+    }
   }
-  return g.name || 'Cuộc trò chuyện';
+  return g.name || g.directPartnerName || 'Cuộc trò chuyện';
 };
 
 export const getPostSortTimeMs = (post: Partial<ForumPost> | any): number => {
