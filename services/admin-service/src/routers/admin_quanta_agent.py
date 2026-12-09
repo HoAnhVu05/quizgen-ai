@@ -55,6 +55,19 @@ def _read_json_list_safe(path: str) -> List[Dict[str, Any]]:
         return []
 
 
+def _json_safe(val: Any) -> Any:
+    """Recursively convert datetime / non-JSON types from Postgres rows into JSON-serializable values."""
+    if isinstance(val, datetime):
+        return val.isoformat()
+    if isinstance(val, dict):
+        return {str(k): _json_safe(v) for k, v in val.items()}
+    if isinstance(val, (list, tuple)):
+        return [_json_safe(v) for v in val]
+    if isinstance(val, (str, int, float, bool)) or val is None:
+        return val
+    return str(val)
+
+
 # ─── 7 READ TOOLS (chạy tự động trong ReAct loop) ────────────────────────────
 def _tool_lookup_admin_users(keyword: str = "") -> Dict[str, Any]:
     kw = (keyword or "").strip().lower()
@@ -1082,7 +1095,7 @@ async def _run_admin_react_agent(
                 else:
                     tool_out = {"error": f"Unknown tool {fname}"}
 
-                fn_resp_parts.append({"functionResponse": {"name": fname, "response": tool_out}})
+                fn_resp_parts.append({"functionResponse": {"name": fname, "response": _json_safe(tool_out)}})
 
             contents.append({"role": "user", "parts": fn_resp_parts})
 
