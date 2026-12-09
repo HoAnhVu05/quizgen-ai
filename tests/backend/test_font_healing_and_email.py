@@ -94,6 +94,10 @@ class TestFontHealingAndShareEmail(unittest.TestCase):
         self.assertIn('@app.post("/{document_id}/analyze-metadata")', main_py)
         self.assertIn('@app.get("/{document_id}/progress")', main_py)
         self.assertIn('if actor_role != "admin":', main_py)
+        self.assertLess(
+            main_py.index('@app.post("/documents/reprocess-corrupted/cancel")'),
+            main_py.index('@app.post("/documents/{document_id}/cancel")'),
+        )
 
         for mod in ("fastapi", "sqlalchemy", "pypdf", "docx"):
             try:

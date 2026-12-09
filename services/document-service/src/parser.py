@@ -4,9 +4,19 @@ import os
 import re
 import unicodedata
 from typing import List, Dict, Any, Optional, Callable
-from pypdf import PdfReader
-from pypdf.errors import PdfReadError, FileNotDecryptedError
-import docx
+
+try:
+    from pypdf import PdfReader
+    from pypdf.errors import PdfReadError, FileNotDecryptedError
+except ImportError:  # CI / môi trường nhẹ không cài pypdf khi test unit
+    PdfReader = None  # type: ignore[assignment]
+    PdfReadError = Exception  # type: ignore[assignment,misc]
+    FileNotDecryptedError = Exception  # type: ignore[assignment,misc]
+
+try:
+    import docx
+except ImportError:
+    docx = None  # type: ignore[assignment]
 
 try:
     from .font_engine import UniversalFontEngine
@@ -653,6 +663,8 @@ class DocumentParser:
                 if total_doc_pages > 80:
                     gc.collect()
         except ImportError:
+            if PdfReader is None:
+                raise ValueError("Thiếu thư viện đọc PDF (PyMuPDF/pypdf) trên máy chủ.")
             try:
                 reader = PdfReader(io.BytesIO(file_bytes))
             except PdfReadError as e:
@@ -712,6 +724,8 @@ class DocumentParser:
         Chuẩn hóa bảng biểu sang cú pháp Markdown table chuẩn (| Col 1 | Col 2 |).
         Phân cụm văn bản thành các khối trang giả lập (pseudo-pages) ~400 từ.
         """
+        if docx is None:
+            raise ValueError("Thiếu thư viện python-docx để đọc tệp Word.")
         try:
             doc = docx.Document(io.BytesIO(file_bytes))
         except Exception as e:

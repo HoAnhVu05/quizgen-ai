@@ -890,6 +890,102 @@ def retry_document_pipeline(
     }
 
 
+@app.post("/reprocess-corrupted/start")
+@app.post("/documents/reprocess-corrupted/start")
+async def start_batch_reprocess_corrupted_documents(
+    max_docs: int = Query(200, ge=1, le=500),
+    mode: str = Query("unified"),
+    scope: str = Query("corrupted"),
+    user_info: Optional[Dict] = Depends(get_optional_user_info),
+    db: Session = Depends(get_db),
+):
+    """Khởi chạy worker nền quét lỗi font + đồng bộ RAG toàn kho hoặc chỉ các cuốn lỗi kèm tiến trình live."""
+    from .batch_reprocess import (
+        collect_font_and_rag_candidates,
+        collect_rag_reindex_candidates,
+        start_batch_reprocess_job,
+    )
+
+    actor_role = ((user_info or {}).get("role") or "").strip().lower()
+    if actor_role != "admin":
+        raise HTTPException(status_code=403, detail="Chỉ quản trị viên mới có quyền quét sửa lỗi hàng loạt toàn hệ thống.")
+
+    clean_scope = "all" if (scope == "all" or mode == "rag") else "corrupted"
+    clean_mode = "rag" if mode == "rag" else "unified"
+    if clean_mode == "rag" and scope != "corrupted":
+        scanned_total, candidates = await asyncio.to_thread(
+            collect_rag_reindex_candidates,
+            db,
+            DocumentDB,
+            max_docs,
+        )
+    else:
+        scanned_total, candidates = await asyncio.to_thread(
+            collect_font_and_rag_candidates,
+            db,
+            DocumentDB,
+            DocumentChunkDB,
+            max_docs,
+            clean_scope,
+        )
+    return start_batch_reprocess_job(
+        candidates=candidates,
+        scanned_total=scanned_total,
+        cache_client=cache,
+        session_factory=SessionLocal,
+        reprocess_fn=_reprocess_single_document_sync,
+        mode=clean_mode,
+        scope=clean_scope,
+    )
+
+
+@app.post("/reprocess-rag/start")
+@app.post("/documents/reprocess-rag/start")
+async def start_batch_reprocess_rag(
+    max_docs: int = Query(200, ge=1, le=500),
+    user_info: Optional[Dict] = Depends(get_optional_user_info),
+    db: Session = Depends(get_db),
+):
+    """Khởi chạy worker nền chạy lại bóc tách & lập chỉ mục vector RAG toàn kho."""
+    return await start_batch_reprocess_corrupted_documents(
+        max_docs=max_docs,
+        mode="rag",
+        scope="all",
+        user_info=user_info,
+        db=db,
+    )
+
+
+@app.get("/reprocess-corrupted/status")
+@app.get("/documents/reprocess-corrupted/status")
+async def get_batch_reprocess_corrupted_status(
+    user_info: Optional[Dict] = Depends(get_optional_user_info),
+):
+    """Trả về trạng thái & % tiến trình quét sửa lỗi font toàn kho cho Admin."""
+    from .batch_reprocess import read_batch_reprocess_status
+
+    actor_role = ((user_info or {}).get("role") or "").strip().lower()
+    if actor_role != "admin":
+        raise HTTPException(status_code=403, detail="Chỉ quản trị viên mới có quyền xem tiến trình phục hồi font.")
+
+    return read_batch_reprocess_status(cache)
+
+
+@app.post("/reprocess-corrupted/cancel")
+@app.post("/documents/reprocess-corrupted/cancel")
+async def cancel_batch_reprocess_corrupted_documents(
+    user_info: Optional[Dict] = Depends(get_optional_user_info),
+):
+    """Dừng khẩn cấp tiến trình Quét Font & Đồng bộ RAG đang chạy và mở khóa UI cho Admin."""
+    from .batch_reprocess import cancel_batch_reprocess_job
+
+    actor_role = ((user_info or {}).get("role") or "").strip().lower()
+    if actor_role != "admin":
+        raise HTTPException(status_code=403, detail="Chỉ quản trị viên mới có quyền dừng tiến trình phục hồi font.")
+
+    return cancel_batch_reprocess_job(cache)
+
+
 @app.post("/documents/{document_id}/cancel")
 def cancel_document_pipeline(
     document_id: str,
@@ -1379,103 +1475,6 @@ async def upload_question_image(file: UploadFile = File(...)):
         "url": f"/api/v1/documents/images/{clean_name}",
         "isImage": True
     }
-
-
-
-@app.post("/reprocess-corrupted/start")
-@app.post("/documents/reprocess-corrupted/start")
-async def start_batch_reprocess_corrupted_documents(
-    max_docs: int = Query(200, ge=1, le=500),
-    mode: str = Query("unified"),
-    scope: str = Query("corrupted"),
-    user_info: Optional[Dict] = Depends(get_optional_user_info),
-    db: Session = Depends(get_db),
-):
-    """Khởi chạy worker nền quét lỗi font + đồng bộ RAG toàn kho hoặc chỉ các cuốn lỗi kèm tiến trình live."""
-    from .batch_reprocess import (
-        collect_font_and_rag_candidates,
-        collect_rag_reindex_candidates,
-        start_batch_reprocess_job,
-    )
-
-    actor_role = ((user_info or {}).get("role") or "").strip().lower()
-    if actor_role != "admin":
-        raise HTTPException(status_code=403, detail="Chỉ quản trị viên mới có quyền quét sửa lỗi hàng loạt toàn hệ thống.")
-
-    clean_scope = "all" if (scope == "all" or mode == "rag") else "corrupted"
-    clean_mode = "rag" if mode == "rag" else "unified"
-    if clean_mode == "rag" and scope != "corrupted":
-        scanned_total, candidates = await asyncio.to_thread(
-            collect_rag_reindex_candidates,
-            db,
-            DocumentDB,
-            max_docs,
-        )
-    else:
-        scanned_total, candidates = await asyncio.to_thread(
-            collect_font_and_rag_candidates,
-            db,
-            DocumentDB,
-            DocumentChunkDB,
-            max_docs,
-            clean_scope,
-        )
-    return start_batch_reprocess_job(
-        candidates=candidates,
-        scanned_total=scanned_total,
-        cache_client=cache,
-        session_factory=SessionLocal,
-        reprocess_fn=_reprocess_single_document_sync,
-        mode=clean_mode,
-        scope=clean_scope,
-    )
-
-
-@app.post("/reprocess-rag/start")
-@app.post("/documents/reprocess-rag/start")
-async def start_batch_reprocess_rag(
-    max_docs: int = Query(200, ge=1, le=500),
-    user_info: Optional[Dict] = Depends(get_optional_user_info),
-    db: Session = Depends(get_db),
-):
-    """Khởi chạy worker nền chạy lại bóc tách & lập chỉ mục vector RAG toàn kho."""
-    return await start_batch_reprocess_corrupted_documents(
-        max_docs=max_docs,
-        mode="rag",
-        scope="all",
-        user_info=user_info,
-        db=db,
-    )
-
-
-@app.get("/reprocess-corrupted/status")
-@app.get("/documents/reprocess-corrupted/status")
-async def get_batch_reprocess_corrupted_status(
-    user_info: Optional[Dict] = Depends(get_optional_user_info),
-):
-    """Trả về trạng thái & % tiến trình quét sửa lỗi font toàn kho cho Admin."""
-    from .batch_reprocess import read_batch_reprocess_status
-
-    actor_role = ((user_info or {}).get("role") or "").strip().lower()
-    if actor_role != "admin":
-        raise HTTPException(status_code=403, detail="Chỉ quản trị viên mới có quyền xem tiến trình phục hồi font.")
-
-    return read_batch_reprocess_status(cache)
-
-
-@app.post("/reprocess-corrupted/cancel")
-@app.post("/documents/reprocess-corrupted/cancel")
-async def cancel_batch_reprocess_corrupted_documents(
-    user_info: Optional[Dict] = Depends(get_optional_user_info),
-):
-    """Dừng khẩn cấp tiến trình Quét Font & Đồng bộ RAG đang chạy và mở khóa UI cho Admin."""
-    from .batch_reprocess import cancel_batch_reprocess_job
-
-    actor_role = ((user_info or {}).get("role") or "").strip().lower()
-    if actor_role != "admin":
-        raise HTTPException(status_code=403, detail="Chỉ quản trị viên mới có quyền dừng tiến trình phục hồi font.")
-
-    return cancel_batch_reprocess_job(cache)
 
 
 @app.get("/{document_id}")
