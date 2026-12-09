@@ -12,7 +12,7 @@ export interface AdminSubTabItem {
 }
 
 interface AdminSubTabBarProps {
-  sectionLabel: string;
+  sectionLabel?: string;
   items: AdminSubTabItem[];
 }
 
@@ -21,11 +21,20 @@ interface AdminSubTabBarProps {
  * giúp gom các màn hình liên quan vào đúng 1 không gian mà không trùng lặp ở Sidebar.
  */
 export const AdminSubTabBar: React.FC<AdminSubTabBarProps> = ({ sectionLabel, items }) => {
+  const hasLabel = Boolean(sectionLabel && sectionLabel.trim());
   return (
-    <div className="bg-white/90 border border-slate-200/90 rounded-2xl px-3.5 py-2 flex flex-wrap items-center justify-between gap-2.5 shadow-2xs">
-      <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 pl-1">
-        {sectionLabel}
-      </span>
+    <div
+      className={
+        hasLabel
+          ? 'bg-white/90 border border-slate-200/90 rounded-2xl px-3.5 py-2 flex flex-wrap items-center justify-between gap-2.5 shadow-2xs'
+          : 'flex flex-wrap items-center justify-end gap-2'
+      }
+    >
+      {hasLabel && (
+        <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 pl-1">
+          {sectionLabel}
+        </span>
+      )}
       <div className="flex flex-wrap items-center gap-1.5 bg-slate-100/90 p-1 rounded-xl border border-slate-200/70">
         {items.map((item) => {
           const Icon = item.icon;

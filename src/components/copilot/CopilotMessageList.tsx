@@ -91,7 +91,7 @@ export const CopilotMessageList: React.FC<CopilotMessageListProps> = ({
               <div
                 className={`p-3 rounded-2xl leading-relaxed shadow-sm relative group ${
                   isUser
-                    ? 'bg-[#008689] text-white rounded-tr-none whitespace-pre-wrap break-words'
+                    ? 'bg-[#008689] text-white rounded-tr-none whitespace-pre-wrap break-words pr-8'
                     : 'bg-white text-slate-800 border border-slate-200/80 rounded-tl-none'
                 }`}
               >
@@ -133,16 +133,20 @@ export const CopilotMessageList: React.FC<CopilotMessageListProps> = ({
                   />
                 )}
 
-                {!isUser && (
+                {Boolean((m.content || '').trim()) && (
                   <button
                     type="button"
                     data-testid={`copilot-msg-copy-btn-${m.id}`}
                     onClick={() => onCopy(m.id, m.content)}
-                    title="Sao chép câu trả lời"
-                    className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 p-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-600 transition-opacity"
+                    title={isUser ? 'Sao chép tin nhắn' : 'Sao chép câu trả lời'}
+                    className={`absolute top-2 right-2 opacity-0 group-hover:opacity-100 p-1 rounded transition-opacity cursor-pointer ${
+                      isUser
+                        ? 'bg-white/15 hover:bg-white/25 text-white'
+                        : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
+                    }`}
                   >
                     {copiedId === m.id ? (
-                      <Check className="w-3 h-3 text-emerald-600" />
+                      <Check className={`w-3 h-3 ${isUser ? 'text-emerald-200' : 'text-emerald-600'}`} />
                     ) : (
                       <Copy className="w-3 h-3" />
                     )}

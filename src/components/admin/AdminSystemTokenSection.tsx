@@ -14,6 +14,7 @@ import {
   DonutChartCard,
   HorizontalBarChartCard,
 } from './AdminMiniCharts';
+import { AdminPaginationBar } from './AdminPaginationBar';
 
 interface AdminSystemTokenSectionProps {
   actorEmail?: string;
@@ -36,6 +37,8 @@ export const AdminSystemTokenSection: React.FC<AdminSystemTokenSectionProps> = (
 }) => {
   const [data, setData] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   const loadOverview = async () => {
     setLoading(true);
@@ -53,6 +56,14 @@ export const AdminSystemTokenSection: React.FC<AdminSystemTokenSectionProps> = (
     void loadOverview();
   }, []);
 
+  const topUsersLength = (data?.topUsers || []).length;
+  useEffect(() => {
+    const totalPages = Math.max(1, Math.ceil(topUsersLength / pageSize));
+    if (currentPage > totalPages) {
+      setCurrentPage(1);
+    }
+  }, [topUsersLength, pageSize, currentPage]);
+
   if (loading && !data) {
     return (
       <div className="py-16 flex items-center justify-center gap-2 text-xs text-slate-500">
@@ -66,6 +77,12 @@ export const AdminSystemTokenSection: React.FC<AdminSystemTokenSectionProps> = (
   const byTier: any[] = data?.byTier || [];
   const topUsers: any[] = data?.topUsers || [];
   const dailyActivity: any[] = data?.dailyActivity || [];
+  const totalTokenPages = Math.max(1, Math.ceil(topUsers.length / pageSize));
+  const safeTokenPage = Math.min(currentPage, totalTokenPages);
+  const paginatedTopUsers = topUsers.slice(
+    (safeTokenPage - 1) * pageSize,
+    safeTokenPage * pageSize
+  );
 
   return (
     <div className="space-y-5">
@@ -218,7 +235,7 @@ export const AdminSystemTokenSection: React.FC<AdminSystemTokenSectionProps> = (
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
-              {topUsers.map((u) => (
+              {paginatedTopUsers.map((u) => (
                 <tr key={u.userId} className="hover:bg-slate-50/70 transition-colors">
                   <td className="py-2.5 px-4">
                     <div className="font-bold text-slate-800">{u.fullName}</div>
@@ -265,6 +282,15 @@ export const AdminSystemTokenSection: React.FC<AdminSystemTokenSectionProps> = (
             </tbody>
           </table>
         </div>
+        <AdminPaginationBar
+          totalItems={topUsers.length}
+          currentPage={safeTokenPage}
+          pageSize={pageSize}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={setPageSize}
+          itemLabel="tài khoản"
+          testIdPrefix="admin-tokens"
+        />
       </div>
     </div>
   );

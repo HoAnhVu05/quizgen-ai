@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { RefreshCw, Terminal } from 'lucide-react';
 import { SecurityAuditLog } from '../../types';
 import { formatVietnameseDateTime } from '../../utils/dateUtils';
+import { AdminPaginationBar } from './AdminPaginationBar';
 
 export interface AdminAuditTabProps {
   auditLogs: SecurityAuditLog[];
@@ -15,11 +16,24 @@ export const AdminAuditTab: React.FC<AdminAuditTabProps> = ({
   loadAllRealData,
 }) => {
   const [auditSeverityFilter, setAuditSeverityFilter] = useState<'all' | 'critical' | 'warning' | 'info'>('all');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [auditSeverityFilter]);
 
   const filteredAuditLogs = auditLogs.filter((l) => {
     if (auditSeverityFilter === 'all') return true;
     return l.severity === auditSeverityFilter;
   });
+
+  const totalAuditPages = Math.max(1, Math.ceil(filteredAuditLogs.length / pageSize));
+  const safeAuditPage = Math.min(currentPage, totalAuditPages);
+  const paginatedAuditLogs = filteredAuditLogs.slice(
+    (safeAuditPage - 1) * pageSize,
+    safeAuditPage * pageSize
+  );
 
   return (
         <div className="space-y-4">
@@ -97,7 +111,7 @@ export const AdminAuditTab: React.FC<AdminAuditTabProps> = ({
                       </td>
                     </tr>
                   ) : (
-                    filteredAuditLogs.map((log) => (
+                    paginatedAuditLogs.map((log) => (
                       <tr key={log.id} className="hover:bg-slate-50/70 transition-colors">
                         <td className="py-3 px-4 font-mono text-[11px] text-slate-500 whitespace-nowrap">
                           {formatVietnameseDateTime(log.timestamp)}
@@ -126,6 +140,15 @@ export const AdminAuditTab: React.FC<AdminAuditTabProps> = ({
                 </tbody>
               </table>
             </div>
+            <AdminPaginationBar
+              totalItems={filteredAuditLogs.length}
+              currentPage={safeAuditPage}
+              pageSize={pageSize}
+              onPageChange={setCurrentPage}
+              onPageSizeChange={setPageSize}
+              itemLabel="nhật ký"
+              testIdPrefix="admin-audit"
+            />
           </div>
         </div>
 

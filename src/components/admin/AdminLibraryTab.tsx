@@ -31,8 +31,10 @@ import { InspectChunksModal } from '../textbook/InspectChunksModal';
 import { DocumentPreviewModal } from '../DocumentPreviewModal';
 import { downloadFileSafely } from '../../utils/fileDownloadHelper';
 import { normalizeVietnameseLegacyFont } from '../../utils/vietnameseFontUtils';
+import { normalizeValidUniversity } from '../textbook/universityUtils';
 import { DonutChartCard, LollipopChartCard } from './AdminMiniCharts';
 import { AdminModerationPanel } from './AdminModerationPanel';
+import { AdminPaginationBar } from './AdminPaginationBar';
 
 interface BatchProgressItem {
   id: string;
@@ -95,6 +97,12 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
   const [majorFilter, setMajorFilter] = useState<string>('all');
   const [universityFilter, setUniversityFilter] = useState<string>('all');
   const [facultyFilter, setFacultyFilter] = useState<string>('all');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search, scopeFilter, majorFilter, universityFilter, facultyFilter]);
 
   // Batch Font Healing + RAG Re-index progress state
   const [batchStatus, setBatchStatus] = useState<BatchReprocessStatus | null>(null);
@@ -500,11 +508,13 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
     new Set(documents.map((d) => (d.faculty || '').trim()).filter(Boolean))
   ).sort((a, b) => a.localeCompare(b));
   const distinctUniversities = Array.from(
-    new Set(documents.map((d) => (d.university || '').trim()).filter(Boolean))
+    new Set(documents.map((d) => normalizeValidUniversity(d.university)).filter(Boolean))
   ).sort((a, b) => a.localeCompare(b));
+  const otherUniversityCount = documents.filter((d) => !normalizeValidUniversity(d.university)).length;
 
   const filteredDocs = documents.filter((d) => {
     const q = search.trim().toLowerCase();
+    const validUni = normalizeValidUniversity(d.university);
     const matchSearch =
       !q ||
       (d.name || '').toLowerCase().includes(q) ||
@@ -513,7 +523,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
       (d.subject || '').toLowerCase().includes(q) ||
       (d.major || '').toLowerCase().includes(q) ||
       (d.faculty || '').toLowerCase().includes(q) ||
-      (d.university || '').toLowerCase().includes(q) ||
+      validUni.toLowerCase().includes(q) ||
       (d.academicLevel || '').toLowerCase().includes(q);
 
     const matchScope =
@@ -525,7 +535,9 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
 
     const matchMajor = majorFilter === 'all' || (d.major || '').trim() === majorFilter;
     const matchFaculty = facultyFilter === 'all' || (d.faculty || '').trim() === facultyFilter;
-    const matchUniversity = universityFilter === 'all' || (d.university || '').trim() === universityFilter;
+    const matchUniversity =
+      universityFilter === 'all' ||
+      (universityFilter === '__other__' ? !validUni : validUni === universityFilter);
 
     return matchSearch && matchScope && matchMajor && matchFaculty && matchUniversity;
   });
@@ -925,6 +937,9 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
               {distinctUniversities.map((u) => (
                 <option key={u} value={u}>{u}</option>
               ))}
+              {otherUniversityCount > 0 && (
+                <option value="__other__">Khác ({otherUniversityCount})</option>
+              )}
             </select>
             {(majorFilter !== 'all' || facultyFilter !== 'all' || universityFilter !== 'all') && (
               <button
@@ -964,7 +979,12 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                   </td>
                 </tr>
               ) : (
-                filteredDocs.map((doc) => (
+                filteredDocs
+                  .slice(
+                    (Math.min(currentPage, Math.max(1, Math.ceil(filteredDocs.length / pageSize))) - 1) * pageSize,
+                    Math.min(currentPage, Math.max(1, Math.ceil(filteredDocs.length / pageSize))) * pageSize
+                  )
+                  .map((doc) => (
                   <tr key={doc.id} className="hover:bg-slate-50/70 transition-colors">
                     <td className="py-3 px-4">
                       <div className="flex items-center gap-3">
@@ -986,9 +1006,9 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                                 {doc.faculty}
                               </span>
                             )}
-                            {doc.university && (
-                              <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200/80 text-[10px] font-semibold truncate max-w-[200px]" title={doc.university}>
-                                {doc.university}
+                            {normalizeValidUniversity(doc.university) && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200/80 text-[10px] font-semibold truncate max-w-[200px]" title={normalizeValidUniversity(doc.university)}>
+                                {normalizeValidUniversity(doc.university)}
                               </span>
                             )}
                           </div>
@@ -1202,6 +1222,15 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
             </tbody>
           </table>
         </div>
+        <AdminPaginationBar
+          totalItems={filteredDocs.length}
+          currentPage={Math.min(currentPage, Math.max(1, Math.ceil(filteredDocs.length / pageSize)))}
+          pageSize={pageSize}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={setPageSize}
+          itemLabel="giáo trình"
+          testIdPrefix="admin-library"
+        />
       </div>
 
       {/* Edit Metadata Modal */}

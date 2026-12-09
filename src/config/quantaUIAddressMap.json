@@ -12098,13 +12098,6 @@
       "selector": "[data-testid=\"nav-admin-services-btn\"]",
       "file": "src/components/Sidebar.tsx"
     },
-    "admin-services-open-pipeline-btn": {
-      "zone": "admin.services",
-      "label": "Nút mở màn hình giám sát hàng đợi Tiến trình nền OCR và AI từ tab Hạ tầng",
-      "type": "button",
-      "selector": "[data-testid=\"admin-services-open-pipeline-btn\"]",
-      "file": "src/components/admin/AdminServicesTab.tsx"
-    },
     "admin-services-vm-refresh-btn": {
       "zone": "admin.services",
       "label": "Nút làm mới số liệu phần cứng CPU RAM và ổ đĩa của VM máy chủ",
@@ -12232,6 +12225,132 @@
       "type": "button",
       "selector": "[data-testid=\"admin-subtab-academic-moderation-btn\"]",
       "file": "src/components/AdminPortalScreen.tsx"
+    },
+    "admin-tokens-page-size-select": {
+      "zone": "admin.tokens",
+      "label": "Ô chọn số lượng tài khoản hiển thị mỗi trang trong bảng theo dõi Token",
+      "type": "select",
+      "selector": "[data-testid=\"admin-tokens-page-size-select\"]",
+      "file": "src/components/admin/AdminPaginationBar.tsx"
+    },
+    "admin-tokens-prev-page-btn": {
+      "zone": "admin.tokens",
+      "label": "Nút quay lại trang trước trong bảng theo dõi Token từng tài khoản",
+      "type": "button",
+      "selector": "[data-testid=\"admin-tokens-prev-page-btn\"]",
+      "file": "src/components/admin/AdminPaginationBar.tsx"
+    },
+    "admin-tokens-next-page-btn": {
+      "zone": "admin.tokens",
+      "label": "Nút chuyển sang trang tiếp theo trong bảng theo dõi Token từng tài khoản",
+      "type": "button",
+      "selector": "[data-testid=\"admin-tokens-next-page-btn\"]",
+      "file": "src/components/admin/AdminPaginationBar.tsx"
+    },
+    "admin-pipeline-page-size-select": {
+      "zone": "admin.pipeline",
+      "label": "Ô chọn số lượng tác vụ hiển thị mỗi trang trong ma trận tác vụ thời gian thực",
+      "type": "select",
+      "selector": "[data-testid=\"admin-pipeline-page-size-select\"]",
+      "file": "src/components/admin/AdminPaginationBar.tsx"
+    },
+    "admin-pipeline-prev-page-btn": {
+      "zone": "admin.pipeline",
+      "label": "Nút quay lại trang trước trong ma trận tác vụ thời gian thực",
+      "type": "button",
+      "selector": "[data-testid=\"admin-pipeline-prev-page-btn\"]",
+      "file": "src/components/admin/AdminPaginationBar.tsx"
+    },
+    "admin-pipeline-next-page-btn": {
+      "zone": "admin.pipeline",
+      "label": "Nút chuyển sang trang tiếp theo trong ma trận tác vụ thời gian thực",
+      "type": "button",
+      "selector": "[data-testid=\"admin-pipeline-next-page-btn\"]",
+      "file": "src/components/admin/AdminPaginationBar.tsx"
+    },
+    "admin-users-page-size-select": {
+      "zone": "admin.users",
+      "label": "Ô chọn số lượng người dùng hiển thị mỗi trang trong danh sách tài khoản hệ thống",
+      "type": "select",
+      "selector": "[data-testid=\"admin-users-page-size-select\"]",
+      "file": "src/components/admin/AdminPaginationBar.tsx"
+    },
+    "admin-users-prev-page-btn": {
+      "zone": "admin.users",
+      "label": "Nút quay lại trang trước trong danh sách người dùng hệ thống",
+      "type": "button",
+      "selector": "[data-testid=\"admin-users-prev-page-btn\"]",
+      "file": "src/components/admin/AdminPaginationBar.tsx"
+    },
+    "admin-users-next-page-btn": {
+      "zone": "admin.users",
+      "label": "Nút chuyển sang trang tiếp theo trong danh sách người dùng hệ thống",
+      "type": "button",
+      "selector": "[data-testid=\"admin-users-next-page-btn\"]",
+      "file": "src/components/admin/AdminPaginationBar.tsx"
+    },
+    "admin-audit-page-size-select": {
+      "zone": "admin.audit",
+      "label": "Ô chọn số lượng bản ghi hiển thị mỗi trang trong danh sách nhật ký an ninh",
+      "type": "select",
+      "selector": "[data-testid=\"admin-audit-page-size-select\"]",
+      "file": "src/components/admin/AdminPaginationBar.tsx"
+    },
+    "admin-audit-prev-page-btn": {
+      "zone": "admin.audit",
+      "label": "Nút quay lại trang trước trong danh sách nhật ký an ninh",
+      "type": "button",
+      "selector": "[data-testid=\"admin-audit-prev-page-btn\"]",
+      "file": "src/components/admin/AdminPaginationBar.tsx"
+    },
+    "admin-audit-next-page-btn": {
+      "zone": "admin.audit",
+      "label": "Nút chuyển sang trang tiếp theo trong danh sách nhật ký an ninh",
+      "type": "button",
+      "selector": "[data-testid=\"admin-audit-next-page-btn\"]",
+      "file": "src/components/admin/AdminPaginationBar.tsx"
+    },
+    "admin-exams-page-size-select": {
+      "zone": "admin.exams",
+      "label": "Ô chọn số lượng bộ đề hiển thị mỗi trang trong danh sách kho đề thi",
+      "type": "select",
+      "selector": "[data-testid=\"admin-exams-page-size-select\"]",
+      "file": "src/components/admin/AdminPaginationBar.tsx"
+    },
+    "admin-exams-prev-page-btn": {
+      "zone": "admin.exams",
+      "label": "Nút quay lại trang trước trong danh sách bộ đề thi",
+      "type": "button",
+      "selector": "[data-testid=\"admin-exams-prev-page-btn\"]",
+      "file": "src/components/admin/AdminPaginationBar.tsx"
+    },
+    "admin-exams-next-page-btn": {
+      "zone": "admin.exams",
+      "label": "Nút chuyển sang trang tiếp theo trong danh sách bộ đề thi",
+      "type": "button",
+      "selector": "[data-testid=\"admin-exams-next-page-btn\"]",
+      "file": "src/components/admin/AdminPaginationBar.tsx"
+    },
+    "admin-library-page-size-select": {
+      "zone": "admin.library",
+      "label": "Ô chọn số lượng giáo trình hiển thị mỗi trang trong bảng quản lý giáo trình",
+      "type": "select",
+      "selector": "[data-testid=\"admin-library-page-size-select\"]",
+      "file": "src/components/admin/AdminPaginationBar.tsx"
+    },
+    "admin-library-prev-page-btn": {
+      "zone": "admin.library",
+      "label": "Nút quay lại trang trước trong danh sách quản lý giáo trình đã đưa lên",
+      "type": "button",
+      "selector": "[data-testid=\"admin-library-prev-page-btn\"]",
+      "file": "src/components/admin/AdminPaginationBar.tsx"
+    },
+    "admin-library-next-page-btn": {
+      "zone": "admin.library",
+      "label": "Nút chuyển sang trang tiếp theo trong danh sách quản lý giáo trình đã đưa lên",
+      "type": "button",
+      "selector": "[data-testid=\"admin-library-next-page-btn\"]",
+      "file": "src/components/admin/AdminPaginationBar.tsx"
     }
   }
 }

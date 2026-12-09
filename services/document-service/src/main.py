@@ -27,7 +27,7 @@ from .database import engine, Base, get_db, SessionLocal
 from .models import DocumentDB, DocumentChapterDB, DocumentChunkDB
 from .parser import DocumentParser, DocumentProcessingCancelled
 from .chunker import TextChunker, EmptyChunksException
-from .metadata_extractor import extract_textbook_metadata_with_ai, _heuristic_extract_metadata
+from .metadata_extractor import extract_textbook_metadata_with_ai, _heuristic_extract_metadata, is_valid_university
 from .cache import cache
 from .auth import get_current_user_id, get_optional_user_id, get_optional_user_info
 
@@ -237,7 +237,16 @@ def startup_db():
                 doc.faculty = doc.faculty or meta.get("faculty") or None
                 doc.university = doc.university or meta.get("university") or None
                 doc.academic_level = doc.academic_level or meta.get("academicLevel") or None
-            if untagged:
+            # Clean any previously saved garbage university sentence fragments
+            dirty_unis = db.query(DocumentDB).filter(
+                DocumentDB.university.isnot(None), DocumentDB.university != ""
+            ).all()
+            cleaned_cnt = 0
+            for d_row in dirty_unis:
+                if not is_valid_university(d_row.university):
+                    d_row.university = None
+                    cleaned_cnt += 1
+            if untagged or cleaned_cnt:
                 db.commit()
         except Exception as bf_err:
             db.rollback()

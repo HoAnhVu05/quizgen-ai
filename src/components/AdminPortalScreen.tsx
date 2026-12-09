@@ -1047,7 +1047,6 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
       {(activeTab === 'services' || activeTab === 'pipeline_monitor') && (
         <div className="space-y-4">
           <AdminSubTabBar
-            sectionLabel="Hạ tầng & Tác vụ nền"
             items={[
               {
                 id: 'services',
