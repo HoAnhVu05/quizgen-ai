@@ -22,27 +22,145 @@ def _has_pkg(mod_name: str) -> bool:
         return False
 
 
+def _register_stub(mod_name: str, attrs: dict) -> types.ModuleType:
+    mod = types.ModuleType(mod_name)
+    for k, v in attrs.items():
+        setattr(mod, k, v)
+    return sys.modules.setdefault(mod_name, mod)
+
+
 def _stub_minimal_optional_deps() -> None:
     """Stub optional runtime deps only when missing (CI minimal Python env)."""
     if not _has_pkg("google.generativeai"):
-        google_pkg = sys.modules.get("google") or types.ModuleType("google")
-        genai_mod = types.ModuleType("google.generativeai")
-        genai_mod.configure = lambda **k: None  # type: ignore[attr-defined]
-        genai_mod.GenerativeModel = mock.MagicMock()  # type: ignore[attr-defined]
-        genai_mod.types = mock.MagicMock()  # type: ignore[attr-defined]
-        genai_mod.protos = mock.MagicMock()  # type: ignore[attr-defined]
-        google_pkg.generativeai = genai_mod  # type: ignore[attr-defined]
-        sys.modules.setdefault("google", google_pkg)
-        sys.modules.setdefault("google.generativeai", genai_mod)
+        genai_client = _register_stub("google.generativeai.client", {})
+        genai_types = _register_stub("google.generativeai.types", {})
+        genai_mod = _register_stub(
+            "google.generativeai",
+            {
+                "configure": lambda **k: None,
+                "GenerativeModel": mock.MagicMock(),
+                "types": mock.MagicMock(),
+                "protos": mock.MagicMock(),
+                "client": genai_client,
+            },
+        )
+        _register_stub("google", {"generativeai": genai_mod})
+        _ = genai_types
+
+    if not _has_pkg("PIL"):
+        pil_img = _register_stub("PIL.Image", {"Image": object})
+        _register_stub("PIL", {"Image": pil_img})
+
+    if not _has_pkg("defusedxml"):
+        import xml.etree.ElementTree as std_et
+
+        _register_stub("defusedxml", {"ElementTree": std_et})
+        sys.modules.setdefault("defusedxml.ElementTree", std_et)
+
     if not _has_pkg("httpx"):
-        httpx_mod = types.ModuleType("httpx")
-        httpx_mod.AsyncClient = mock.MagicMock()  # type: ignore[attr-defined]
-        httpx_mod.Client = mock.MagicMock()  # type: ignore[attr-defined]
-        sys.modules.setdefault("httpx", httpx_mod)
+        _register_stub(
+            "httpx",
+            {
+                "AsyncClient": mock.MagicMock(),
+                "Client": mock.MagicMock(),
+                "Timeout": lambda *a, **k: None,
+                "Limits": lambda *a, **k: None,
+                "HTTPError": Exception,
+                "RequestError": Exception,
+                "HTTPStatusError": Exception,
+                "get": mock.MagicMock(),
+                "post": mock.MagicMock(),
+            },
+        )
+
     if not _has_pkg("docx"):
-        docx_mod = types.ModuleType("docx")
-        docx_mod.Document = object  # type: ignore[attr-defined]
-        sys.modules.setdefault("docx", docx_mod)
+        d_shared = _register_stub("docx.shared", {"Inches": lambda *a, **k: None, "Pt": lambda *a, **k: None, "RGBColor": lambda *a, **k: None})
+        d_tbl = _register_stub("docx.enum.table", {"WD_TABLE_ALIGNMENT": mock.MagicMock()})
+        d_txt = _register_stub("docx.enum.text", {"WD_ALIGN_PARAGRAPH": mock.MagicMock()})
+        d_enum = _register_stub("docx.enum", {"table": d_tbl, "text": d_txt})
+        d_ns = _register_stub("docx.oxml.ns", {"nsdecls": lambda *a, **k: "", "qn": lambda t: t})
+        d_oxml = _register_stub("docx.oxml", {"parse_xml": lambda *a, **k: None, "ns": d_ns})
+        _register_stub("docx", {"Document": object, "shared": d_shared, "enum": d_enum, "oxml": d_oxml})
+
+    if not _has_pkg("pydantic"):
+        class _BaseModel:
+            def __init__(self, **kwargs):
+                for k, v in kwargs.items():
+                    setattr(self, k, v)
+
+        _register_stub("pydantic", {"BaseModel": _BaseModel, "Field": lambda *a, **k: None, "EmailStr": str})
+
+    if not _has_pkg("fastapi"):
+        class _StubHTTPException(Exception):
+            def __init__(self, status_code: int = 500, detail: str = ""):
+                super().__init__(detail)
+                self.status_code = status_code
+                self.detail = detail
+
+        class _StubRouterOrApp:
+            def __init__(self, *a, **k):
+                pass
+
+            def __getattr__(self, _name):
+                def _decorator(*a, **k):
+                    return lambda fn: fn
+                return _decorator
+
+        class _StubStatus:
+            HTTP_200_OK = 200
+            HTTP_201_CREATED = 201
+            HTTP_400_BAD_REQUEST = 400
+            HTTP_401_UNAUTHORIZED = 401
+            HTTP_403_FORBIDDEN = 403
+            HTTP_404_NOT_FOUND = 404
+            HTTP_413_REQUEST_ENTITY_TOO_LARGE = 413
+
+        import io as _io
+
+        class _StubUploadFile:
+            def __init__(self, file=None, filename: str = "", headers=None):
+                self.file = file or _io.BytesIO()
+                self.filename = filename
+                self.headers = headers or {}
+                self.content_type = (self.headers or {}).get("content-type", "")
+
+            async def read(self, size: int = -1) -> bytes:
+                return self.file.read(size)
+
+            async def seek(self, offset: int) -> None:
+                self.file.seek(offset)
+
+        _register_stub("fastapi.responses", {"StreamingResponse": object, "FileResponse": object, "Response": object})
+        _register_stub("fastapi.security", {"HTTPBearer": lambda *a, **k: None, "HTTPAuthorizationCredentials": object})
+        _register_stub(
+            "fastapi",
+            {
+                "FastAPI": _StubRouterOrApp,
+                "APIRouter": _StubRouterOrApp,
+                "HTTPException": _StubHTTPException,
+                "UploadFile": _StubUploadFile,
+                "Request": object,
+                "status": _StubStatus,
+                **{fn: (lambda *a, **k: None) for fn in ("File", "Form", "Depends", "Query", "Body", "Header", "Security")},
+            },
+        )
+
+    for pkg, attrs in {
+        "dotenv": {"load_dotenv": lambda *a, **k: False},
+        "certifi": {"where": lambda: ""},
+        "redis": {"Redis": mock.MagicMock(), "from_url": mock.MagicMock()},
+        "fitz": {"open": mock.MagicMock()},
+        "pypdf": {"PdfReader": mock.MagicMock(), "PdfWriter": mock.MagicMock()},
+        "json_repair": {"repair_json": lambda text, *a, **k: text},
+    }.items():
+        if not _has_pkg(pkg):
+            _register_stub(pkg, attrs)
+
+    if not (_has_pkg("python_multipart") or _has_pkg("multipart")):
+        mp_sub = _register_stub("python_multipart.multipart", {"parse_options_header": lambda val: (val, {})})
+        mp_mod = _register_stub("python_multipart", {"__version__": "0.0.9", "multipart": mp_sub})
+        sys.modules.setdefault("multipart", mp_mod)
+        sys.modules.setdefault("multipart.multipart", mp_sub)
 
 
 _stub_minimal_optional_deps()
