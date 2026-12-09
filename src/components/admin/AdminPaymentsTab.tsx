@@ -102,7 +102,20 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
 
   const handleCreatePlan = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newPlanDraft.code.trim() || !newPlanDraft.name.trim()) return;
+    const cleanCode = newPlanDraft.code.trim().toUpperCase();
+    const cleanName = newPlanDraft.name.trim();
+    if (!cleanCode || !cleanName) {
+      onShowToast?.('warning', 'Thiếu thông tin', 'Vui lòng nhập đầy đủ Mã gói (Code) và Tên hiển thị.');
+      return;
+    }
+    if (!/^[A-Z0-9_-]{2,40}$/.test(cleanCode)) {
+      onShowToast?.(
+        'error',
+        'Mã gói không hợp lệ',
+        'Mã gói chỉ chấp nhận chữ cái không dấu (A-Z), số (0-9), dấu gạch dưới (_) và gạch ngang (-), từ 2–40 ký tự.'
+      );
+      return;
+    }
     setIsCreatingPlan(true);
     try {
       const features = newPlanDraft.featuresText
@@ -759,13 +772,23 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                     <div>
                       <label className="block font-bold text-slate-700 mb-1">Mã gói (Code) (*)</label>
                       <input
+                        data-testid="admin-payments-create-plan-code-input"
                         type="text"
                         value={newPlanDraft.code}
                         onChange={(e) => setNewPlanDraft({ ...newPlanDraft, code: e.target.value.toUpperCase() })}
                         placeholder="VD: PRO_SEMESTER"
-                        className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#008689] outline-none font-mono font-bold text-slate-900"
+                        className={`w-full px-3 py-2 rounded-xl bg-slate-50 border focus:bg-white outline-none font-mono font-bold text-slate-900 ${
+                          newPlanDraft.code.trim() && !/^[A-Z0-9_-]{2,40}$/.test(newPlanDraft.code.trim())
+                            ? 'border-rose-400 focus:border-rose-500'
+                            : 'border-slate-200 focus:border-[#008689]'
+                        }`}
                         required
                       />
+                      {newPlanDraft.code.trim() && !/^[A-Z0-9_-]{2,40}$/.test(newPlanDraft.code.trim()) && (
+                        <p className="mt-1 text-[10px] font-semibold text-rose-600">
+                          Chỉ dùng chữ A-Z không dấu, số 0-9, dấu _ hoặc - (tối thiểu 2 ký tự).
+                        </p>
+                      )}
                     </div>
                     <div>
                       <label className="block font-bold text-slate-700 mb-1">Tên hiển thị (*)</label>

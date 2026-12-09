@@ -41,12 +41,14 @@ export const AdminPipelineTab: React.FC<AdminPipelineTabProps> = ({
   const [pipelineFilterStatus, setPipelineFilterStatus] = useState<'all' | 'running' | 'ready' | 'error' | 'stalled'>('all');
   const [selectedTaskForLog, setSelectedTaskForLog] = useState<any | null>(null);
 
+        const q = pipelineSearchQuery.trim().toLowerCase();
         const filteredTasks = pipelineTasks.filter((t) => {
           const matchSearch =
-            t.title.toLowerCase().includes(pipelineSearchQuery.toLowerCase()) ||
-            t.userName.toLowerCase().includes(pipelineSearchQuery.toLowerCase()) ||
-            t.userEmail.toLowerCase().includes(pipelineSearchQuery.toLowerCase()) ||
-            t.id.toLowerCase().includes(pipelineSearchQuery.toLowerCase());
+            !q ||
+            String(t?.title || '').toLowerCase().includes(q) ||
+            String(t?.userName || '').toLowerCase().includes(q) ||
+            String(t?.userEmail || '').toLowerCase().includes(q) ||
+            String(t?.id || '').toLowerCase().includes(q);
 
           const matchType =
             pipelineFilterType === 'all' || t.type === pipelineFilterType;
@@ -165,14 +167,26 @@ export const AdminPipelineTab: React.FC<AdminPipelineTabProps> = ({
             {/* Controls & Filter Bar */}
             <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div className="relative flex-1 max-w-md">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none" />
                 <input
+                  data-testid="admin-pipeline-search-input"
                   type="text"
                   value={pipelineSearchQuery}
                   onChange={(e) => setPipelineSearchQuery(e.target.value)}
                   placeholder="Tìm theo tên giảng viên, email hoặc tài liệu..."
-                  className="w-full pl-9 pr-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-[#008689] text-slate-800 placeholder-slate-400"
+                  className="w-full pl-9 pr-8 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-[#008689] text-slate-800 placeholder-slate-400"
                 />
+                {pipelineSearchQuery && (
+                  <button
+                    type="button"
+                    data-testid="admin-pipeline-search-clear-btn"
+                    onClick={() => setPipelineSearchQuery('')}
+                    className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+                    title="Xóa tìm kiếm"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-2">

@@ -419,10 +419,14 @@ def get_plans(include_all: bool = False):
 def create_plan(payload: PlanCreateRequest):
     """Tạo gói cước mới trong danh mục bảng giá (Dành cho Admin)."""
     import re
-    clean_code = re.sub(r"[^A-Z0-9_]", "_", (payload.code or "").strip().upper()).strip("_")
+    raw_code = (payload.code or "").strip().upper()
+    if not raw_code or not re.fullmatch(r"[A-Z0-9_-]{2,40}", raw_code):
+        raise HTTPException(
+            status_code=400,
+            detail="Mã gói chỉ chấp nhận chữ cái không dấu (A-Z), số (0-9), dấu gạch dưới (_) và gạch ngang (-), từ 2–40 ký tự.",
+        )
+    clean_code = raw_code
     clean_name = (payload.name or "").strip()
-    if not clean_code or len(clean_code) < 2:
-        raise HTTPException(status_code=400, detail="Mã gói không hợp lệ (tối thiểu 2 ký tự chữ/số).")
     if not clean_name:
         raise HTTPException(status_code=400, detail="Tên hiển thị gói cước không được để trống.")
     if payload.price_vnd < 0 or payload.duration_days < 0:
