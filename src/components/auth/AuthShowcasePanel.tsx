@@ -333,32 +333,28 @@ export const AuthShowcasePanel: React.FC<AuthShowcasePanelProps> = ({
                         onClick={handleToggleVideoPlay}
                         title={isVideoPaused ? 'Tiếp tục phát video' : 'Tạm dừng video'}
                         aria-label={isVideoPaused ? 'Tiếp tục phát video' : 'Tạm dừng video'}
-                        className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-950/75 hover:bg-slate-950/90 text-white text-[11px] font-bold backdrop-blur-xs border border-white/20 transition-colors cursor-pointer"
+                        className="absolute bottom-2 right-2 w-7 h-7 rounded-full inline-flex items-center justify-center bg-slate-950/65 hover:bg-slate-950/85 text-white backdrop-blur-xs border border-white/20 transition-colors cursor-pointer"
                       >
                         {isVideoPaused ? (
-                          <>
-                            <Play className="w-3.5 h-3.5" />
-                            <span>Phát tiếp</span>
-                          </>
+                          <Play className="w-3 h-3 translate-x-[0.5px]" />
                         ) : (
-                          <>
-                            <Pause className="w-3.5 h-3.5" />
-                            <span>Tạm dừng</span>
-                          </>
+                          <Pause className="w-3 h-3" />
                         )}
                       </button>
                     </>
                   ) : (
-                    <img
-                      src={tab.image}
-                      alt={tab.title}
-                      className="w-full h-full object-cover object-center"
-                    />
+                    <>
+                      <img
+                        src={tab.image}
+                        alt={tab.title}
+                        className="w-full h-full object-cover object-center"
+                      />
+                      <div className="absolute top-2.5 left-2.5 sm:top-3 sm:left-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/90 backdrop-blur-xs text-slate-800 text-[11px] font-bold shadow-xs border border-slate-200/70">
+                        <TabIcon className="w-3.5 h-3.5" />
+                        <span>{tab.badge}</span>
+                      </div>
+                    </>
                   )}
-                  <div className="absolute top-2.5 left-2.5 sm:top-3 sm:left-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/90 backdrop-blur-xs text-slate-800 text-[11px] font-bold shadow-xs border border-slate-200/70">
-                    <TabIcon className="w-3.5 h-3.5" />
-                    <span>{tab.badge}</span>
-                  </div>
                 </div>
 
                 <div className="space-y-1.5">
