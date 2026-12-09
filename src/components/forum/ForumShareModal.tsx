@@ -2,6 +2,9 @@ import React, { useState, useEffect } from 'react';
 import { Search, X, Check } from 'lucide-react';
 import { UserProfile } from '../../types';
 import apiClient, { API_BASE } from '../../services/apiClient';
+import { UserAvatar } from '../common/UserAvatar';
+import { deduplicateDMsAndChannels, resolveChatDisplayInfo } from '../qgroup/chatUtils';
+import { normalizeAllowlistedAscii } from '../../utils/safeStorageValue';
 import {
   ForumPost,
   getCleanChatName,
@@ -35,8 +38,11 @@ export const ForumShareModal: React.FC<ForumShareModalProps> = ({
   useEffect(() => {
     if (!post) return;
 
+    let cancelled = false;
     setShareNote('');
     setShareSearch('');
+
+    const mergeGroups = (raw: any[]) => deduplicateDMsAndChannels(raw);
 
     let available: any[] = [];
     try {
@@ -44,41 +50,66 @@ export const ForumShareModal: React.FC<ForumShareModalProps> = ({
       const local = localStorage.getItem(storageKey) || localStorage.getItem('quizgen_qgroups');
       if (local) {
         const parsed = JSON.parse(local);
-        if (Array.isArray(parsed) && parsed.length > 0) available = parsed;
+        if (Array.isArray(parsed) && parsed.length > 0) available = mergeGroups(parsed);
       }
     } catch {}
 
-    if (available.length === 0) {
-      apiClient
-        .fetch(`${API_BASE}/documents/qgroups`)
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data) => {
-          if (Array.isArray(data)) setShareTargetGroups(data);
-          else if (data?.groups) setShareTargetGroups(data.groups);
-        })
-        .catch(() => {});
+    if (available.length > 0) {
+      setShareTargetGroups(available);
+      setSelectedShareGroupId((prev) =>
+        prev && available.some((g) => g.id === prev) ? prev : available[0]?.id || ''
+      );
     }
 
-    if (available.length === 0) {
-      available = [
-        { id: 'grp-os', name: 'Bộ Môn Mạng & Hệ Điều Hành', memberCount: 12, isDirect: false },
-        { id: 'grp-llct', name: 'Tổ Bộ Môn Lý Luận Chính Trị', memberCount: 8, isDirect: false },
-        { id: 'grp-ktvm', name: 'Tổ Chuyên Môn Kinh Tế Vi Mô', memberCount: 15, isDirect: false },
-        { id: 'dm-hanbich', name: 'ThS. Hân Bích', directPartnerName: 'ThS. Hân Bích', isDirect: true },
-        { id: 'dm-tan', name: 'ThS. Nguyễn Văn Tân', directPartnerName: 'ThS. Nguyễn Văn Tân', isDirect: true },
-      ];
+    const qgroupsUrl = new URL(`${API_BASE}/documents/qgroups`, window.location.origin);
+    const safeMyEmail = normalizeAllowlistedAscii(myEmail || '', 160);
+    if (safeMyEmail) {
+      qgroupsUrl.searchParams.set('user_email', safeMyEmail);
     }
 
-    setShareTargetGroups(available);
-    setSelectedShareGroupId(available[0]?.id || '');
+    apiClient
+      .fetch(qgroupsUrl.toString())
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled) return;
+        const remote = Array.isArray(data) ? data : Array.isArray(data?.groups) ? data.groups : [];
+        if (remote.length > 0) {
+          const deduped = mergeGroups(remote);
+          setShareTargetGroups(deduped);
+          setSelectedShareGroupId((prev) =>
+            prev && deduped.some((g) => g.id === prev) ? prev : deduped[0]?.id || ''
+          );
+        } else if (available.length === 0) {
+          const fallback = [
+            { id: 'grp-os', name: 'Bộ Môn Mạng & Hệ Điều Hành', memberCount: 12, isDirect: false },
+            { id: 'grp-llct', name: 'Tổ Bộ Môn Lý Luận Chính Trị', memberCount: 8, isDirect: false },
+            { id: 'grp-ktvm', name: 'Tổ Chuyên Môn Kinh Tế Vi Mô', memberCount: 15, isDirect: false },
+            { id: 'dm-hanbich', name: 'ThS. Hân Bích', directPartnerName: 'ThS. Hân Bích', isDirect: true },
+            { id: 'dm-tan', name: 'ThS. Nguyễn Văn Tân', directPartnerName: 'ThS. Nguyễn Văn Tân', isDirect: true },
+          ];
+          setShareTargetGroups(fallback);
+          setSelectedShareGroupId(fallback[0].id);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
   }, [post, myEmail]);
 
   if (!post) return null;
 
   const filteredShareGroups = shareTargetGroups.filter((g) => {
-    const cleanLabel = getCleanChatName(g, myName, myEmail);
     if (!shareSearch.trim()) return true;
-    return removeVietnameseTones(cleanLabel).includes(removeVietnameseTones(shareSearch));
+    const chatInfo = resolveChatDisplayInfo(g, myEmail);
+    const cleanLabel = getCleanChatName(g, myName, myEmail);
+    const partnerEmail = String(chatInfo.partnerEmail || g.directPartnerEmail || '').toLowerCase();
+    const qNorm = removeVietnameseTones(shareSearch);
+    return (
+      removeVietnameseTones(cleanLabel).includes(qNorm) ||
+      partnerEmail.includes(shareSearch.trim().toLowerCase())
+    );
   });
 
   const handleSendShare = async () => {
@@ -194,8 +225,14 @@ export const ForumShareModal: React.FC<ForumShareModalProps> = ({
             ) : (
               filteredShareGroups.map((g) => {
                 const isSel = selectedShareGroupId === g.id;
-                const cleanName = getCleanChatName(g, myName, myEmail);
                 const isDm = Boolean(g.isDirect || g.type === 'direct');
+                const chatInfo = resolveChatDisplayInfo(g, myEmail);
+                const cleanName = isDm
+                  ? chatInfo.displayName || getCleanChatName(g, myName, myEmail)
+                  : getCleanChatName(g, myName, myEmail);
+                const partnerEmail = String(
+                  chatInfo.partnerEmail || g.directPartnerEmail || ''
+                ).toLowerCase();
 
                 return (
                   <div
@@ -203,7 +240,7 @@ export const ForumShareModal: React.FC<ForumShareModalProps> = ({
                     data-testid="forum-share-recipient-item"
                     data-share-recipient="true"
                     data-group-id={g.id}
-                    data-partner-email={(g.directPartnerEmail || '').toLowerCase()}
+                    data-partner-email={partnerEmail}
                     onClick={() => setSelectedShareGroupId(g.id)}
                     className={`p-2 rounded-lg cursor-pointer flex items-center justify-between transition-colors ${
                       isSel ? 'bg-slate-900 text-white' : 'hover:bg-slate-100 text-slate-700'
@@ -211,9 +248,14 @@ export const ForumShareModal: React.FC<ForumShareModalProps> = ({
                   >
                     <div className="flex items-center gap-2 truncate">
                       {isDm ? (
-                        <div className="w-6 h-6 rounded-md bg-indigo-100 text-indigo-700 font-bold text-[10px] flex items-center justify-center shrink-0">
-                          {cleanName.slice(0, 2).toUpperCase()}
-                        </div>
+                        <UserAvatar
+                          avatarUrl={chatInfo.avatarUrl}
+                          name={cleanName}
+                          email={partnerEmail}
+                          size="sm"
+                          rounded="rounded-lg"
+                          className="w-6 h-6 text-[10px] shrink-0"
+                        />
                       ) : (
                         <div className="w-6 h-6 rounded-md bg-teal-100 text-teal-700 font-bold text-[10px] flex items-center justify-center shrink-0">
                           #
@@ -221,8 +263,10 @@ export const ForumShareModal: React.FC<ForumShareModalProps> = ({
                       )}
                       <div className="truncate">
                         <span className="font-semibold truncate block">{cleanName}</span>
-                        <span className={`text-[10px] ${isSel ? 'text-slate-300' : 'text-slate-400'}`}>
-                          {isDm ? 'Tin nhắn riêng 1-1' : `${g.memberCount || 2} thành viên`}
+                        <span className={`text-[10px] truncate block ${isSel ? 'text-slate-300' : 'text-slate-400'}`}>
+                          {isDm
+                            ? `Tin nhắn riêng 1-1${partnerEmail ? ` • ${partnerEmail}` : ''}`
+                            : `${g.memberCount || (Array.isArray(g.members) ? g.members.length : 2)} thành viên`}
                         </span>
                       </div>
                     </div>

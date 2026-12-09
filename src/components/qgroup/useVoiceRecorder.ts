@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import type { QGroup, QGroupMessage, UserProfile } from '../../types';
 import {
   getOptimalAudioDeviceId,
@@ -47,6 +47,9 @@ export function useVoiceRecorder({
   const analyserRef = useRef<AnalyserNode | null>(null);
   const liveWaveformSamplesRef = useRef<number[]>([]);
   const animFrameRef = useRef<number | null>(null);
+  const activeGroupIdRef = useRef<string | null>(activeGroup?.id || activeGroup?.code || null);
+  const lastGroupIdRef = useRef<string | null>(activeGroup?.id || activeGroup?.code || null);
+  activeGroupIdRef.current = activeGroup?.id || activeGroup?.code || null;
 
   const formatDuration = (secs: number) => {
     const m = Math.floor(secs / 60);
@@ -54,9 +57,69 @@ export function useVoiceRecorder({
     return `${m < 10 ? '0' : ''}${m}:${s < 10 ? '0' : ''}${s}`;
   };
 
+  const teardownRecorder = useCallback(
+    (silentToast = false) => {
+      if (animFrameRef.current) {
+        cancelAnimationFrame(animFrameRef.current);
+        animFrameRef.current = null;
+      }
+      if (recordingTimerRef.current) {
+        clearInterval(recordingTimerRef.current);
+        recordingTimerRef.current = null;
+      }
+      const rec = mediaRecorderRef.current;
+      if (rec) {
+        // Ngắt handler trước khi stop để không tạo bản ghi trễ khi đổi nhóm hoặc unmount
+        rec.ondataavailable = null;
+        rec.onstop = null;
+        if (rec.state !== 'inactive') {
+          try {
+            rec.stop();
+          } catch {}
+        }
+        mediaRecorderRef.current = null;
+      }
+      if (audioContextRef.current && audioContextRef.current.state !== 'closed') {
+        audioContextRef.current.close().catch(() => {});
+        audioContextRef.current = null;
+      }
+      analyserRef.current = null;
+      analyserStreamRef.current?.getTracks().forEach((track) => track.stop());
+      analyserStreamRef.current = null;
+      mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
+      mediaStreamRef.current = null;
+      audioChunksRef.current = [];
+      liveWaveformSamplesRef.current = [];
+      setIsRecording(false);
+      setRecordingSeconds(0);
+      if (!silentToast) {
+        onShowToast('info', 'Đã hủy ghi âm', 'Đoạn ghi âm chưa được gửi.');
+      }
+    },
+    [onShowToast]
+  );
+
+  // Tự động tắt & dọn dẹp ghi âm khi chuyển sang nhóm chat hoặc DM khác
+  useEffect(() => {
+    const nextGroupId = activeGroup?.id || activeGroup?.code || null;
+    if (lastGroupIdRef.current !== null && lastGroupIdRef.current !== nextGroupId) {
+      teardownRecorder(true);
+    }
+    lastGroupIdRef.current = nextGroupId;
+  }, [activeGroup?.id, activeGroup?.code, teardownRecorder]);
+
+  // Dọn dẹp micro khi rời màn hình Q-Group
+  useEffect(() => {
+    return () => {
+      teardownRecorder(true);
+    };
+  }, [teardownRecorder]);
+
   const startVoiceRecording = async () => {
+    const startGroupId = activeGroup?.id || activeGroup?.code || null;
     try {
       const optimal = await getOptimalAudioDeviceId();
+      if (activeGroupIdRef.current !== startGroupId) return;
       if (optimal.label) {
         setActiveMicLabel(optimal.label);
       }
@@ -75,6 +138,10 @@ export function useVoiceRecorder({
         stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints });
       } catch {
         stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      }
+      if (activeGroupIdRef.current !== startGroupId) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
       }
       mediaStreamRef.current = stream;
 
@@ -185,33 +252,7 @@ export function useVoiceRecorder({
   };
 
   const cancelVoiceRecording = () => {
-    if (animFrameRef.current) {
-      cancelAnimationFrame(animFrameRef.current);
-      animFrameRef.current = null;
-    }
-    if (recordingTimerRef.current) {
-      clearInterval(recordingTimerRef.current);
-      recordingTimerRef.current = null;
-    }
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-      try {
-        mediaRecorderRef.current.stop();
-      } catch (e) {}
-    }
-    if (audioContextRef.current && audioContextRef.current.state !== 'closed') {
-      audioContextRef.current.close().catch(() => {});
-      audioContextRef.current = null;
-    }
-    analyserStreamRef.current?.getTracks().forEach((track) => track.stop());
-    analyserStreamRef.current = null;
-    mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
-    mediaStreamRef.current = null;
-    mediaRecorderRef.current = null;
-    audioChunksRef.current = [];
-    liveWaveformSamplesRef.current = [];
-    setIsRecording(false);
-    setRecordingSeconds(0);
-    onShowToast('info', 'Đã hủy ghi âm', 'Đoạn ghi âm chưa được gửi.');
+    teardownRecorder(false);
   };
 
   const stopAndSendVoiceRecording = () => {

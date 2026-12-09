@@ -974,6 +974,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
             />
             <div className="p-3 sm:px-4 sm:py-3 border-t border-slate-200 bg-white space-y-2" style={{ paddingBottom: viewportBottomOffset > 0 ? `${Math.max(12, viewportBottomOffset + 8)}px` : undefined }}>
               <ChatComposer
+                key={activeGroup.id}
                 isMemberOfChannel={Boolean(activeGroup.isDirect || isCurrentUserMember)}
                 isDirectChat={Boolean(activeGroup.isDirect)}
                 replyingToMessage={messagesHook.replyingToMessage}
@@ -996,7 +997,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
                 onCloseMention={() => { setIsMentionOpen(false); setMentionSearch(null); }}
                 onSend={handleSend}
                 onComposerPaste={attachments.handleComposerPaste}
-                placeholder={activeGroup.isDirect ? `Nhắn tin tới ${activeGroup.directPartnerName || activeGroup.name}...` : `Nhắn tin trong #${activeGroup.name}...`}
+                placeholder={activeGroup.isDirect ? `Nhắn tin tới ${activeInfo?.displayName || activeGroup.name}...` : `Nhắn tin trong #${activeGroup.name}...`}
                 isRecording={voice.isRecording}
                 recordingSeconds={voice.recordingSeconds}
                 liveMicLevels={voice.liveMicLevels}
