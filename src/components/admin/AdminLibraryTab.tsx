@@ -22,6 +22,7 @@ import {
   Cpu,
   AlertCircle,
   Clock,
+  Square,
 } from 'lucide-react';
 import { TextbookFile } from '../../types';
 import apiClient, { resolveApiUrl } from '../../services/apiClient';
@@ -36,7 +37,7 @@ import { AdminModerationPanel } from './AdminModerationPanel';
 interface BatchProgressItem {
   id: string;
   name: string;
-  status: 'pending' | 'running' | 'success' | 'error';
+  status: 'pending' | 'running' | 'success' | 'error' | 'cancelled';
   progress: number;
   stage: string;
   chunksCount?: number;
@@ -44,7 +45,7 @@ interface BatchProgressItem {
 }
 
 interface BatchReprocessStatus {
-  status: 'idle' | 'running' | 'completed';
+  status: 'idle' | 'running' | 'completed' | 'cancelled' | 'interrupted';
   mode?: 'font' | 'rag' | 'unified';
   scope?: 'corrupted' | 'all';
   running: boolean;
@@ -98,6 +99,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
   // Batch Font Healing + RAG Re-index progress state
   const [batchStatus, setBatchStatus] = useState<BatchReprocessStatus | null>(null);
   const [isStartingBatch, setIsStartingBatch] = useState(false);
+  const [isCancellingBatch, setIsCancellingBatch] = useState(false);
   const [showBatchBanner, setShowBatchBanner] = useState(false);
   const wasRunningRef = useRef(false);
 
@@ -180,21 +182,40 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
       if (data && data.status) {
         setBatchStatus(data);
         if (data.running) {
+          if (data.scope === 'all' || data.scope === 'corrupted') {
+            setBatchScope(data.scope);
+          }
           setShowBatchBanner(true);
           wasRunningRef.current = true;
-        } else if (wasRunningRef.current && data.status === 'completed') {
+        } else if (wasRunningRef.current && data.status !== 'idle') {
           wasRunningRef.current = false;
           setShowBatchBanner(true);
           void fetchAllDocs();
-          onShowToast?.(
-            data.failedCount > 0 && data.repairedCount === 0
-              ? 'error'
-              : data.repairedCount > 0
-              ? 'success'
-              : 'info',
-            'Hoàn tất Quét Font & Đồng bộ RAG',
-            `Đã rà soát ${data.scanned} giáo trình: thành công ${data.repairedCount}/${data.total}, lỗi ${data.failedCount}.`
-          );
+          if (data.status === 'cancelled') {
+            onShowToast?.(
+              'warning',
+              'Đã dừng Quét Font & Đồng bộ RAG',
+              `Đã hoàn tất ${data.repairedCount}/${data.total} giáo trình trước khi dừng.`
+            );
+          } else if (data.status === 'interrupted') {
+            onShowToast?.(
+              'warning',
+              'Tiến trình bị gián đoạn khi máy chủ khởi động lại',
+              'Hệ thống đã tự động mở khóa — bấm Quét Font & Đồng bộ RAG để chạy lại.'
+            );
+          } else {
+            onShowToast?.(
+              data.failedCount > 0 && data.repairedCount === 0
+                ? 'error'
+                : data.repairedCount > 0
+                ? 'success'
+                : 'info',
+              'Hoàn tất Quét Font & Đồng bộ RAG',
+              `Đã rà soát ${data.scanned} giáo trình: thành công ${data.repairedCount}/${data.total}, lỗi ${data.failedCount}.`
+            );
+          }
+        } else if (data.status === 'interrupted') {
+          setShowBatchBanner(true);
         }
         return data;
       }
@@ -217,32 +238,31 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
     return () => window.clearInterval(timer);
   }, [batchStatus?.running, fetchBatchStatus]);
 
-  const hasActiveDocJobs = documents.some(
-    (d) => d.status === 'uploading' || d.status === 'extracting' || d.status === 'embedding'
-  );
+  const activeDocIdsKey = documents
+    .filter((d) => d.status === 'uploading' || d.status === 'extracting' || d.status === 'embedding')
+    .map((d) => d.id)
+    .join(',');
 
   useEffect(() => {
-    if (!hasActiveDocJobs) return;
+    if (!activeDocIdsKey) return;
+    const activeIds = activeDocIdsKey.split(',').filter(Boolean);
     const timer = window.setInterval(async () => {
-      const pending = documents.filter(
-        (d) => d.status === 'uploading' || d.status === 'extracting' || d.status === 'embedding'
-      );
       let anyDone = false;
-      for (const doc of pending) {
+      for (const docId of activeIds) {
         try {
-          const prog = await apiClient.get<any>(`/documents/${doc.id}/progress`);
-          const nextStatus = prog?.status || doc.status;
-          const nextProgress = Number(prog?.progress ?? doc.progress ?? 0);
+          const prog = await apiClient.get<any>(`/documents/${docId}/progress`);
+          const nextStatus = prog?.status;
+          const nextProgress = Number(prog?.progress ?? 0);
           if (nextStatus === 'ready' || nextStatus === 'error') {
             anyDone = true;
           }
           setDocuments((prev) =>
             prev.map((item) =>
-              item.id === doc.id
+              item.id === docId
                 ? {
                     ...item,
-                    status: nextStatus,
-                    progress: nextProgress,
+                    status: nextStatus || item.status,
+                    progress: Number.isFinite(nextProgress) ? nextProgress : item.progress,
                     totalPages: Number(prog?.totalPages ?? item.totalPages ?? 0),
                     chaptersCount: Number(prog?.chaptersCount ?? item.chaptersCount ?? 0),
                     errorMessage: prog?.errorMessage || prog?.error_message || item.errorMessage,
@@ -259,7 +279,27 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
       }
     }, 1500);
     return () => window.clearInterval(timer);
-  }, [hasActiveDocJobs, documents, fetchAllDocs]);
+  }, [activeDocIdsKey, fetchAllDocs]);
+
+  const handleCancelBatchReprocess = async () => {
+    if (isCancellingBatch || !batchStatus?.running) return;
+    setIsCancellingBatch(true);
+    try {
+      const res = await apiClient.post<BatchReprocessStatus>('/documents/reprocess-corrupted/cancel', {});
+      setBatchStatus(res);
+      wasRunningRef.current = false;
+      void fetchAllDocs();
+      onShowToast?.(
+        'warning',
+        'Đã dừng Quét Font & Đồng bộ RAG',
+        'Tác vụ hàng loạt đã được dừng an toàn. Bạn có thể chạy lại bất cứ lúc nào.'
+      );
+    } catch (err: any) {
+      onShowToast?.('error', 'Không thể dừng tác vụ', err?.message || 'Vui lòng thử lại.');
+    } finally {
+      setIsCancellingBatch(false);
+    }
+  };
 
   const handleStartBatchReprocess = async (scopeOverride?: 'corrupted' | 'all') => {
     if (isStartingBatch || batchStatus?.running) return;
@@ -607,8 +647,10 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
           className={`rounded-2xl border p-4 shadow-2xs transition-all ${
             batchStatus.running
               ? 'bg-amber-50/70 border-amber-200 text-amber-950'
-              : batchStatus.failedCount > 0 && batchStatus.repairedCount === 0
+              : batchStatus.status === 'interrupted' || (batchStatus.failedCount > 0 && batchStatus.repairedCount === 0)
               ? 'bg-rose-50/80 border-rose-200 text-rose-950'
+              : batchStatus.status === 'cancelled'
+              ? 'bg-slate-50/90 border-slate-200 text-slate-900'
               : 'bg-emerald-50/70 border-emerald-200 text-emerald-950'
           }`}
         >
@@ -616,8 +658,10 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
             <div className="flex items-start gap-2.5">
               {batchStatus.running ? (
                 <Loader2 className="w-4 h-4 text-amber-600 animate-spin shrink-0 mt-0.5" />
-              ) : batchStatus.failedCount > 0 && batchStatus.repairedCount === 0 ? (
+              ) : batchStatus.status === 'interrupted' || (batchStatus.failedCount > 0 && batchStatus.repairedCount === 0) ? (
                 <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+              ) : batchStatus.status === 'cancelled' ? (
+                <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
               ) : (
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
               )}
@@ -625,6 +669,10 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                 <p className="text-xs font-extrabold">
                   {batchStatus.running
                     ? `Đang Quét Font & Đồng bộ RAG (${batchStatus.processed}/${batchStatus.total} giáo trình)`
+                    : batchStatus.status === 'interrupted'
+                    ? 'Tiến trình bị gián đoạn khi máy chủ khởi động lại — bấm Quét Font & Đồng bộ RAG để chạy lại'
+                    : batchStatus.status === 'cancelled'
+                    ? `Đã dừng Quét Font & Đồng bộ RAG (${batchStatus.repairedCount}/${batchStatus.total} giáo trình)`
                     : batchStatus.total === 0
                     ? `Hoàn tất rà soát ${batchStatus.scanned} giáo trình: toàn bộ đều đạt chuẩn`
                     : `Hoàn tất Quét Font & Đồng bộ RAG: ${batchStatus.repairedCount}/${batchStatus.total} giáo trình`}
@@ -645,6 +693,19 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
+              {batchStatus.running && (
+                <button
+                  type="button"
+                  data-testid="admin-library-batch-cancel-btn"
+                  disabled={isCancellingBatch}
+                  onClick={() => void handleCancelBatchReprocess()}
+                  title="Dừng ngay tiến trình đang chạy và mở khóa hàng đợi"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold transition-colors shadow-2xs cursor-pointer disabled:opacity-60"
+                >
+                  <Square className="w-3 h-3 fill-current" />
+                  <span>{isCancellingBatch ? 'Đang dừng...' : 'Dừng xử lý'}</span>
+                </button>
+              )}
               <span className="text-xs font-extrabold tabular-nums px-2 py-0.5 rounded-lg bg-white/80 border border-black/10">
                 {batchStatus.overallPercent}%
               </span>
@@ -667,6 +728,10 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
               className={`h-full rounded-full transition-all duration-300 ${
                 batchStatus.running
                   ? 'bg-gradient-to-r from-amber-500 to-orange-500'
+                  : batchStatus.status === 'interrupted'
+                  ? 'bg-gradient-to-r from-rose-500 to-amber-500'
+                  : batchStatus.status === 'cancelled'
+                  ? 'bg-gradient-to-r from-slate-400 to-slate-500'
                   : 'bg-gradient-to-r from-emerald-500 to-teal-600'
               }`}
               style={{ width: `${Math.max(4, Math.min(100, batchStatus.overallPercent || 0))}%` }}
@@ -710,8 +775,14 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                           <span className="text-[10px] text-slate-500 truncate max-w-[180px]" title={it.stage}>
                             {it.stage}
                           </span>
-                          <span className="font-mono font-bold text-[10.5px] text-slate-800 tabular-nums w-9 text-right">
-                            {it.status === 'pending' ? 'Chờ' : it.status === 'error' ? 'Lỗi' : `${pct}%`}
+                          <span className="font-mono font-bold text-[10.5px] text-slate-800 tabular-nums w-11 text-right">
+                            {it.status === 'pending'
+                              ? 'Chờ'
+                              : it.status === 'error'
+                              ? 'Lỗi'
+                              : it.status === 'cancelled'
+                              ? 'Đã dừng'
+                              : `${pct}%`}
                           </span>
                         </div>
                       </div>
@@ -722,6 +793,8 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                               ? 'bg-emerald-500'
                               : it.status === 'error'
                               ? 'bg-rose-500'
+                              : it.status === 'cancelled'
+                              ? 'bg-slate-400'
                               : it.status === 'running'
                               ? 'bg-amber-500'
                               : 'bg-slate-300'

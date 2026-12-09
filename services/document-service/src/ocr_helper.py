@@ -15,7 +15,7 @@ import shutil
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any, Callable, List
+from typing import Any, Callable, List, Optional
 
 logger = logging.getLogger("document-service.ocr")
 
@@ -218,16 +218,27 @@ def _split_ocr_pages(raw_txt: str, page_nums: List[int]) -> dict:
     return results
 
 
+def _resolve_ocr_time_budget(max_seconds: Optional[float] = None) -> float:
+    raw = max_seconds if max_seconds is not None else os.getenv("OCR_MAX_SECONDS_PER_DOC", "90")
+    try:
+        return float(raw)
+    except Exception:
+        return 90.0
+
+
 def ocr_pdf_pages(
     doc: Any,
     clean_fn: Callable[[str], str],
     page_indices: List[int],
     force_ai_vision: bool = False,
     progress_cb: Any = None,
+    cancel_check: Optional[Callable[[], bool]] = None,
+    max_seconds: Optional[float] = None,
 ) -> dict:
     """
     Chạy OCR phục hồi riêng cho các trang PDF bị lỗi CMap/font hoặc trang scan cụ thể.
-    Mặc định chạy 100% bằng Tesseract vie+eng nội bộ (0 token Gemini, giới hạn an toàn TESSERACT_MAX_OCR_PAGES=80).
+    Mặc định chạy 100% bằng Tesseract vie+eng nội bộ (0 token Gemini, giới hạn an toàn TESSERACT_MAX_OCR_PAGES=50
+    và ngân sách thời gian OCR_MAX_SECONDS_PER_DOC=90s mỗi tài liệu).
     """
     total_pages = len(doc)
     repaired: dict = {}
@@ -240,17 +251,36 @@ def ocr_pdf_pages(
     except ImportError:
         from vietnamese_lexical_scorer import VietnameseLexicalScorer as _OcrVLS
 
-    max_tess_pages = int(os.getenv("TESSERACT_MAX_OCR_PAGES", "80"))
+    max_tess_pages = int(os.getenv("TESSERACT_MAX_OCR_PAGES", "50"))
     tess_indices = (
         valid_indices
         if len(valid_indices) <= max_tess_pages
         else [valid_indices[i] for i in _select_page_indices(len(valid_indices), max_tess_pages)]
     )
 
+    start_mono = time.monotonic()
+    time_budget = _resolve_ocr_time_budget(max_seconds)
+    stopped_early = False
+
     remaining_indices: List[int] = []
     if _has_tesseract_binary():
         total_t = max(1, len(tess_indices))
         for count_idx, page_idx in enumerate(tess_indices, start=1):
+            if cancel_check and cancel_check():
+                logger.info("[OCR] Cancelled by request after %d/%d pages.", count_idx - 1, total_t)
+                stopped_early = True
+                break
+            if time_budget > 0 and (time.monotonic() - start_mono) >= time_budget:
+                logger.warning(
+                    "[OCR] Time budget %.1fs reached after %d/%d pages; keeping repaired pages.",
+                    time_budget,
+                    count_idx - 1,
+                    total_t,
+                )
+                stopped_early = True
+                break
+
+            is_clean = False
             try:
                 page = doc[page_idx]
                 clean_lines = _tesseract_ocr_page_with_preprocess(page, clean_fn, _OcrVLS)
@@ -258,22 +288,24 @@ def ocr_pdf_pages(
                     repaired[page_idx] = clean_lines
                     ocr_eval = _OcrVLS.assess_text("\n".join(clean_lines))
                     if not ocr_eval.get("needs_ocr") and float(ocr_eval.get("corrupted_ratio", 0.0) or 0.0) <= 0.25:
-                        continue
+                        is_clean = True
             except Exception:
                 pass
-            remaining_indices.append(page_idx)
-            if progress_cb and (count_idx % 4 == 0 or count_idx == total_t):
+            if not is_clean:
+                remaining_indices.append(page_idx)
+
+            if progress_cb and (count_idx == 1 or count_idx % 2 == 0 or count_idx == total_t):
                 try:
                     progress_cb(39 + int((count_idx / total_t) * 9), f"ocr_page_{count_idx}_{total_t}")
                 except Exception:
                     pass
             time.sleep(0.02)
-            if count_idx % 20 == 0:
+            if count_idx % 15 == 0:
                 gc.collect()
     else:
         remaining_indices = valid_indices
 
-    if not remaining_indices:
+    if stopped_early or not remaining_indices:
         return repaired
 
     if not is_gemini_vision_ocr_enabled(force_ai_vision=force_ai_vision):
@@ -338,10 +370,13 @@ def ocr_scanned_pdf(
     clean_fn: Callable[[str], str],
     force_ai_vision: bool = False,
     progress_cb: Any = None,
+    cancel_check: Optional[Callable[[], bool]] = None,
+    max_seconds: Optional[float] = None,
 ) -> List[List[str]]:
     """
     Extract text lines per page from a scanned PDF.
-    1) Uses PyMuPDF Tesseract (with Pillow preprocessing fallback) at 0 AI token cost.
+    1) Uses PyMuPDF Tesseract (with Pillow preprocessing fallback) at 0 AI token cost,
+       bounded by TESSERACT_MAX_OCR_PAGES=50 and OCR_MAX_SECONDS_PER_DOC=90s.
     2) Falls back to Gemini Vision OCR ONLY when enabled (ENABLE_GEMINI_VISION_OCR=true or force_ai_vision=True).
     """
     total_pages = len(doc)
@@ -352,24 +387,42 @@ def ocr_scanned_pdf(
     except ImportError:
         from vietnamese_lexical_scorer import VietnameseLexicalScorer as _OcrVLS
 
+    start_mono = time.monotonic()
+    time_budget = _resolve_ocr_time_budget(max_seconds)
+    stopped_early = False
+
     if _has_tesseract_binary():
-        max_tess_pages = int(os.getenv("TESSERACT_MAX_OCR_PAGES", "80"))
+        max_tess_pages = int(os.getenv("TESSERACT_MAX_OCR_PAGES", "50"))
         tess_indices = _select_page_indices(total_pages, max_tess_pages)
         total_t = max(1, len(tess_indices))
         for count_idx, page_idx in enumerate(tess_indices, start=1):
+            if cancel_check and cancel_check():
+                logger.info("[OCR] Scanned OCR cancelled by request after %d/%d pages.", count_idx - 1, total_t)
+                stopped_early = True
+                break
+            if time_budget > 0 and (time.monotonic() - start_mono) >= time_budget:
+                logger.warning(
+                    "[OCR] Scanned OCR time budget %.1fs reached after %d/%d pages; keeping parsed pages.",
+                    time_budget,
+                    count_idx - 1,
+                    total_t,
+                )
+                stopped_early = True
+                break
+
             try:
                 ocr_pages_lines[page_idx] = _tesseract_ocr_page_with_preprocess(doc[page_idx], clean_fn, _OcrVLS)
             except Exception:
                 pass
-            if progress_cb and (count_idx % 4 == 0 or count_idx == total_t):
+            if progress_cb and (count_idx == 1 or count_idx % 2 == 0 or count_idx == total_t):
                 try:
                     progress_cb(30 + int((count_idx / total_t) * 18), f"ocr_scanned_{count_idx}_{total_t}")
                 except Exception:
                     pass
             time.sleep(0.02)
-            if count_idx % 20 == 0:
+            if count_idx % 15 == 0:
                 gc.collect()
-        if sum(sum(len(l) for l in lines) for lines in ocr_pages_lines) > 50:
+        if stopped_early or sum(sum(len(l) for l in lines) for lines in ocr_pages_lines) > 50:
             return ocr_pages_lines
 
     if not is_gemini_vision_ocr_enabled(force_ai_vision=force_ai_vision):

@@ -328,9 +328,15 @@ async def get_live_pipelines_endpoint():
                                 embed_sec_sum += float(e_diff)
 
                 is_running = status_val in ["extracting", "embedding", "uploading"]
-                is_stalled = is_running and elapsed_sec is not None and elapsed_sec > 300
+                raw_idle_sec = (
+                    max(1, int((now_dt - (u_dt if (u_dt and u_dt >= c_dt) else c_dt)).total_seconds()))
+                    if (is_running and c_dt)
+                    else None
+                )
+                is_stalled = is_running and raw_idle_sec is not None and raw_idle_sec > 300
+                is_dead_zombie = is_running and raw_idle_sec is not None and raw_idle_sec > 1800
 
-                if is_running:
+                if is_running and not is_dead_zombie:
                     active_count += 1
                 elif status_val == "ready":
                     completed_count += 1
@@ -445,10 +451,17 @@ async def get_live_pipelines_endpoint():
                     req_cnt = int(jr["total_requested"] or 0)
                     gen_cnt = int(jr["total_generated"] or 0)
                     j_prog = min(95, int((gen_cnt / req_cnt) * 100)) if req_cnt > 0 else 50
-                    active_count += 1
                     stage_lbl = f"Đang sinh câu hỏi AI ({gen_cnt}/{req_cnt} câu)"
 
-                is_job_stalled = mapped_status == "generating" and j_elapsed is not None and j_elapsed > 300
+                raw_job_idle_sec = (
+                    max(1, int((now_dt - c_dt).total_seconds()))
+                    if (mapped_status == "generating" and c_dt)
+                    else None
+                )
+                is_job_stalled = mapped_status == "generating" and raw_job_idle_sec is not None and raw_job_idle_sec > 300
+                is_job_zombie = mapped_status == "generating" and raw_job_idle_sec is not None and raw_job_idle_sec > 1800
+                if mapped_status == "generating" and not is_job_zombie:
+                    active_count += 1
                 if is_job_stalled:
                     stalled_count += 1
 
@@ -505,39 +518,57 @@ async def get_live_pipelines_endpoint():
                 if raw_batch:
                     b_state = _bjson.loads(raw_batch)
                     if isinstance(b_state, dict) and b_state.get("running"):
-                        batch_active_count = 1
-                        active_count += 1
-                        documents_list.insert(0, {
-                            "id": "batch-font-rag",
-                            "type": "rag_batch",
-                            "userId": "admin",
-                            "userName": "Hệ thống Admin",
-                            "userEmail": "admin",
-                            "userRole": "admin",
-                            "userDept": "Quản trị hệ thống",
-                            "title": f"Quét Font & Đồng bộ RAG ({b_state.get('processed', 0)}/{b_state.get('total', 0)} cuốn)",
-                            "fileSize": f"{b_state.get('total', 0)} giáo trình",
-                            "totalPages": None,
-                            "chaptersCount": None,
-                            "status": "embedding",
-                            "progress": int(b_state.get("overallPercent") or 10),
-                            "stage": f"Đang xử lý: {b_state.get('currentDocName') or 'Khởi tạo...'}",
-                            "elapsedSeconds": max(1, int(time.time() - float(b_state.get("startedAt") or time.time()))),
-                            "isStalled": False,
-                            "errorMessage": None,
-                            "diagnosticNote": f"Hoàn tất {b_state.get('repairedCount', 0)} · Lỗi {b_state.get('failedCount', 0)}",
-                            "createdAt": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
-                            "updatedAt": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
-                        })
+                        hb_ts = float(b_state.get("lastHeartbeatAt") or b_state.get("startedAt") or 0)
+                        hb_age = time.time() - hb_ts if hb_ts > 0 else 999999.0
+                        if hb_ts > 0 and hb_age <= 180:
+                            batch_active_count = 1
+                            active_count += 1
+                            documents_list.insert(0, {
+                                "id": "batch-font-rag",
+                                "type": "rag_batch",
+                                "userId": "admin",
+                                "userName": "Hệ thống Admin",
+                                "userEmail": "admin",
+                                "userRole": "admin",
+                                "userDept": "Quản trị hệ thống",
+                                "title": f"Quét Font & Đồng bộ RAG ({b_state.get('processed', 0)}/{b_state.get('total', 0)} cuốn)",
+                                "fileSize": f"{b_state.get('total', 0)} giáo trình",
+                                "totalPages": None,
+                                "chaptersCount": None,
+                                "status": "embedding",
+                                "progress": int(b_state.get("overallPercent") or 10),
+                                "stage": f"Đang xử lý: {b_state.get('currentDocName') or 'Khởi tạo...'}",
+                                "elapsedSeconds": max(1, int(time.time() - float(b_state.get("startedAt") or time.time()))),
+                                "isStalled": False,
+                                "errorMessage": None,
+                                "diagnosticNote": f"Hoàn tất {b_state.get('repairedCount', 0)} · Lỗi {b_state.get('failedCount', 0)}",
+                                "createdAt": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
+                                "updatedAt": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
+                            })
                     break
             except Exception:
                 continue
     except Exception:
         pass
 
-    doc_ocr_active = sum(1 for t in documents_list if t.get("type") == "document" and t.get("status") in ("uploading", "extracting"))
-    rag_vec_active = batch_active_count + sum(1 for t in documents_list if t.get("type") == "document" and t.get("status") == "embedding")
-    exam_gen_active = sum(1 for t in documents_list if t.get("type") == "exam" and t.get("status") == "generating")
+    doc_ocr_active = sum(
+        1 for t in documents_list
+        if t.get("type") == "document"
+        and t.get("status") in ("uploading", "extracting")
+        and not (t.get("isStalled") and (t.get("elapsedSeconds") is None or int(t.get("elapsedSeconds") or 0) > 1800))
+    )
+    rag_vec_active = batch_active_count + sum(
+        1 for t in documents_list
+        if t.get("type") == "document"
+        and t.get("status") == "embedding"
+        and not (t.get("isStalled") and (t.get("elapsedSeconds") is None or int(t.get("elapsedSeconds") or 0) > 1800))
+    )
+    exam_gen_active = sum(
+        1 for t in documents_list
+        if t.get("type") == "exam"
+        and t.get("status") == "generating"
+        and not (t.get("isStalled") and (t.get("elapsedSeconds") is None or int(t.get("elapsedSeconds") or 0) > 1800))
+    )
 
     avg_parsing_vel = (
         f"{round(parse_pages_sum / parse_sec_sum, 1)} trang/s"
