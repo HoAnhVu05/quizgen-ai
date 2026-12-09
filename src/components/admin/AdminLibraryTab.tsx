@@ -30,6 +30,7 @@ import { InspectChunksModal } from '../textbook/InspectChunksModal';
 import { DocumentPreviewModal } from '../DocumentPreviewModal';
 import { downloadFileSafely } from '../../utils/fileDownloadHelper';
 import { normalizeVietnameseLegacyFont } from '../../utils/vietnameseFontUtils';
+import { normalizeValidUniversity } from '../textbook/universityUtils';
 import { DonutChartCard, LollipopChartCard } from './AdminMiniCharts';
 import { AdminModerationPanel } from './AdminModerationPanel';
 
@@ -460,11 +461,13 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
     new Set(documents.map((d) => (d.faculty || '').trim()).filter(Boolean))
   ).sort((a, b) => a.localeCompare(b));
   const distinctUniversities = Array.from(
-    new Set(documents.map((d) => (d.university || '').trim()).filter(Boolean))
+    new Set(documents.map((d) => normalizeValidUniversity(d.university)).filter(Boolean))
   ).sort((a, b) => a.localeCompare(b));
+  const otherUniversityCount = documents.filter((d) => !normalizeValidUniversity(d.university)).length;
 
   const filteredDocs = documents.filter((d) => {
     const q = search.trim().toLowerCase();
+    const validUni = normalizeValidUniversity(d.university);
     const matchSearch =
       !q ||
       (d.name || '').toLowerCase().includes(q) ||
@@ -473,7 +476,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
       (d.subject || '').toLowerCase().includes(q) ||
       (d.major || '').toLowerCase().includes(q) ||
       (d.faculty || '').toLowerCase().includes(q) ||
-      (d.university || '').toLowerCase().includes(q) ||
+      validUni.toLowerCase().includes(q) ||
       (d.academicLevel || '').toLowerCase().includes(q);
 
     const matchScope =
@@ -485,7 +488,9 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
 
     const matchMajor = majorFilter === 'all' || (d.major || '').trim() === majorFilter;
     const matchFaculty = facultyFilter === 'all' || (d.faculty || '').trim() === facultyFilter;
-    const matchUniversity = universityFilter === 'all' || (d.university || '').trim() === universityFilter;
+    const matchUniversity =
+      universityFilter === 'all' ||
+      (universityFilter === '__other__' ? !validUni : validUni === universityFilter);
 
     return matchSearch && matchScope && matchMajor && matchFaculty && matchUniversity;
   });
@@ -852,6 +857,9 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
               {distinctUniversities.map((u) => (
                 <option key={u} value={u}>{u}</option>
               ))}
+              {otherUniversityCount > 0 && (
+                <option value="__other__">Khác ({otherUniversityCount})</option>
+              )}
             </select>
             {(majorFilter !== 'all' || facultyFilter !== 'all' || universityFilter !== 'all') && (
               <button
@@ -913,9 +921,9 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                                 {doc.faculty}
                               </span>
                             )}
-                            {doc.university && (
-                              <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200/80 text-[10px] font-semibold truncate max-w-[200px]" title={doc.university}>
-                                {doc.university}
+                            {normalizeValidUniversity(doc.university) && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200/80 text-[10px] font-semibold truncate max-w-[200px]" title={normalizeValidUniversity(doc.university)}>
+                                {normalizeValidUniversity(doc.university)}
                               </span>
                             )}
                           </div>
