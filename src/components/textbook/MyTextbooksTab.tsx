@@ -283,27 +283,7 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
                         <div className="font-semibold text-slate-900">{book.name}</div>
                         <div className="text-[10px] text-slate-400 font-mono">
                           {book.size} • Tải lên: {book.uploadedAt}
-                          {book.authorName ? ` • ${book.authorName}` : ''}
                         </div>
-                        {(book.major || book.faculty || normalizeValidUniversity(book.university)) && (
-                          <div className="flex flex-wrap items-center gap-1 mt-1">
-                            {book.major && (
-                              <span className="px-1.5 py-0.5 rounded bg-teal-50 text-[#008689] border border-teal-200 text-[10px] font-semibold">
-                                {book.major}
-                              </span>
-                            )}
-                            {book.faculty && (
-                              <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-semibold">
-                                {book.faculty}
-                              </span>
-                            )}
-                            {normalizeValidUniversity(book.university) && (
-                              <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">
-                                {normalizeValidUniversity(book.university)}
-                              </span>
-                            )}
-                          </div>
-                        )}
                       </div>
                     </div>
                   </td>
