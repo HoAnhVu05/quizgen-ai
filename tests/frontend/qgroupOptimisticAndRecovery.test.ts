@@ -12,6 +12,7 @@ import {
 import { getCleanChatName } from '../../src/components/forum/forumTypesAndData';
 import { formatMessageTimestamp } from '../../src/components/copilot/CopilotMessageList';
 import { resolveSafeBankExamTitle } from '../../src/components/copilot/copilotUIDriver';
+import { sanitizeStaleWorkflowMessages } from '../../src/components/copilot/useCopilotChat';
 import { quantaRecoveryBus } from '../../src/services/quantaRecoveryBus';
 import type { QGroup, QGroupMessage } from '../../src/types';
 
@@ -239,5 +240,51 @@ describe('Q-Group optimistic merge & Quanta recovery guard', () => {
         timestamp: '',
       })
     ).toBe('');
+  });
+
+  it('strips stale running zombie workflow_live cards while keeping completed ones and assistant text', () => {
+    const cleaned = sanitizeStaleWorkflowMessages([
+      {
+        id: 'bot-1',
+        role: 'assistant',
+        content: 'Em đã kiểm tra lại mục lục giáo trình tb-049.',
+        timestamp: '16:15',
+        actions: [
+          {
+            type: 'workflow_live',
+            data: { workflowName: 'Bàn tay ảo: Chuỗi hành động đa bước', status: 'running', steps: [] },
+          },
+          { type: 'navigate', data: { screen: 'upload' } },
+        ],
+      },
+      {
+        id: 'workflow-1796829199',
+        role: 'assistant',
+        content: '',
+        timestamp: '16:16',
+        actions: [
+          {
+            type: 'workflow_live',
+            data: { workflowName: 'Bàn tay ảo: Chuỗi hành động đa bước', status: 'running', steps: [] },
+          },
+        ],
+      },
+      {
+        id: 'bot-2',
+        role: 'assistant',
+        content: 'Đã xuất đề xong.',
+        timestamp: '16:17',
+        actions: [
+          {
+            type: 'workflow_live',
+            data: { workflowName: 'Bàn tay ảo: Xuất Word', status: 'completed', steps: [] },
+          },
+        ],
+      },
+    ]);
+
+    expect(cleaned.map((m) => m.id)).toEqual(['bot-1', 'bot-2']);
+    expect(cleaned[0].actions?.map((a) => a.type)).toEqual(['navigate']);
+    expect(cleaned[1].actions?.[0].data?.status).toBe('completed');
   });
 });
