@@ -1588,9 +1588,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
               <div className="relative z-10 text-center pb-1 space-y-2.5">
                 <div className="flex items-center justify-center gap-2.5">
                   <img
-                    src="/logo.jpg"
+                    src="/logo.png"
                     alt="QuizGen AI Logo"
-                    className="w-10 h-10 rounded-xl shadow-xs object-cover border border-[#008689]/20"
+                    className="w-11 h-11 object-contain shrink-0"
                   />
                   <span
                     className="text-lg font-extrabold tracking-tight uppercase"

@@ -241,8 +241,15 @@ export function useQGroupActions({
 
   const handleSendFriendRequest = async (overrideEmail?: string) => {
     const email = (overrideEmail || lookup.friendLookedUpUser?.email || lookup.friendEmailInput).trim().toLowerCase();
-    if (!email || email === myEmail.toLowerCase()) {
-      onShowToast('warning', 'Không hợp lệ', 'Vui lòng nhập email giảng viên khác.');
+    const isValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+    if (!email || !isValidEmail || email === myEmail.toLowerCase()) {
+      onShowToast(
+        'warning',
+        'Không hợp lệ',
+        email === myEmail.toLowerCase()
+          ? 'Vui lòng nhập email giảng viên khác.'
+          : 'Vui lòng chọn đồng nghiệp từ danh sách gợi ý hoặc nhập đúng địa chỉ email.'
+      );
       return;
     }
     if (isExcludedAdminAccount(email, lookup.friendLookedUpUser?.fullName, lookup.friendLookedUpUser?.academicTitle)) {
