@@ -168,14 +168,17 @@ export const FriendModal: React.FC<FriendModalProps> = ({
                 }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
+                    e.preventDefault();
                     if (friendLookupStatus === 'found' && friendLookedUpUser) {
                       onQueueFriendInvite(friendLookedUpUser);
                     } else if (safeDropdown.length > 0) {
                       const topUser = safeDropdown[0];
                       onFriendEmailInputChange(topUser.email);
                       void onFriendLookup(topUser.email);
-                    } else if (friendEmailInput.trim()) {
+                    } else if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(friendEmailInput.trim())) {
                       void onSendFriendRequest();
+                    } else if (friendEmailInput.trim()) {
+                      void onFriendLookup(friendEmailInput);
                     }
                   }
                 }}

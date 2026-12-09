@@ -618,7 +618,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
     } catch {}
   }, [selectedGroupId, myEmail, chatInput, attachments.selectedAttachments]);
 
-  // Connected friends & dropdown suggestions
+  // Connected friends & full system colleague directory for search/suggestions
   const connectedFriends = useMemo(() => {
     const map = new Map<string, { email: string; name: string; title?: string; dept?: string }>();
     qgroups.forEach((g) => {
@@ -632,25 +632,94 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
     return Array.from(map.values());
   }, [qgroups, myEmail]);
 
-  const filterList = useCallback(
-    (qRaw: string, excludeEmails?: Set<string>) => {
+  const allColleagueDirectory = useMemo(() => {
+    const map = new Map<string, { email: string; name: string; title?: string; dept?: string }>();
+    connectedFriends.forEach((f) => {
+      map.set(f.email.toLowerCase(), f);
+    });
+    systemUsersList.forEach((u) => {
+      const em = (u.email || '').trim().toLowerCase();
+      if (!em || em === myEmail.toLowerCase() || isExcludedAdminAccount(em, u.fullName, u.academicTitle, u.role)) return;
+      if (!map.has(em)) {
+        map.set(em, {
+          email: em,
+          name: u.fullName || em.split('@')[0],
+          title: u.academicTitle || 'Giảng viên',
+          dept: u.department || 'Khoa CNTT',
+        });
+      }
+    });
+    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
+  }, [connectedFriends, systemUsersList, myEmail]);
+
+  const filterColleagues = useCallback(
+    (
+      sourceList: { email: string; name: string; title?: string; dept?: string }[],
+      qRaw: string,
+      excludeEmails?: Set<string>
+    ) => {
+      const normalizeText = (s: string) =>
+        s
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/đ/g, 'd')
+          .replace(/Đ/g, 'd')
+          .toLowerCase()
+          .trim();
+
       const cleanQ = qRaw.trim().toLowerCase().replace(/^@/, '');
-      return connectedFriends.filter((f) => {
+      const normQ = normalizeText(cleanQ);
+      const tokens = normQ.split(/\s+/).filter(Boolean);
+
+      const candidates = sourceList.filter((f) => {
         if (excludeEmails?.has(f.email.toLowerCase())) return false;
-        if (!cleanQ) return true;
-        return f.name.toLowerCase().includes(cleanQ) || f.email.toLowerCase().includes(cleanQ) || (f.dept && f.dept.toLowerCase().includes(cleanQ));
+        if (tokens.length === 0) return true;
+        const haystack = normalizeText(`${f.name} ${f.email} ${f.dept || ''} ${f.title || ''}`);
+        return tokens.every((tok) => haystack.includes(tok));
+      });
+
+      if (tokens.length === 0) return candidates;
+
+      const scoreMatch = (f: { email: string; name: string }) => {
+        const nameWords = normalizeText(f.name).split(/\s+/).filter(Boolean);
+        const lastWord = nameWords[nameWords.length - 1] || '';
+        let score = 0;
+        if (tokens.some((t) => lastWord === t)) score += 100;
+        else if (tokens.some((t) => nameWords.includes(t))) score += 70;
+        else if (tokens.some((t) => nameWords.some((w) => w.startsWith(t)))) score += 40;
+        if (f.email.toLowerCase().startsWith(cleanQ)) score += 30;
+        return score;
+      };
+
+      return [...candidates].sort((a, b) => {
+        const diff = scoreMatch(b) - scoreMatch(a);
+        return diff !== 0 ? diff : a.name.localeCompare(b.name);
       });
     },
-    [connectedFriends]
+    []
   );
 
-  const filteredFriends = useMemo(() => filterList(lookup.directAddMemberEmail), [filterList, lookup.directAddMemberEmail]);
-  const filteredColleaguesForFriend = useMemo(() => filterList(lookup.friendEmailInput), [filterList, lookup.friendEmailInput]);
-  const filteredColleaguesForNewGroup = useMemo(
-    () => filterList(lookup.createGroupMemberInput, new Set(lookup.createGroupSelectedMembers.map((m) => m.email.toLowerCase()))),
-    [filterList, lookup.createGroupMemberInput, lookup.createGroupSelectedMembers]
+  const filteredFriends = useMemo(
+    () => filterColleagues(connectedFriends, lookup.directAddMemberEmail),
+    [filterColleagues, connectedFriends, lookup.directAddMemberEmail]
   );
-  const suggestedFriendsDropdown = useMemo(() => (lookup.friendEmailInput.trim() ? filteredColleaguesForFriend.slice(0, 6) : []), [lookup.friendEmailInput, filteredColleaguesForFriend]);
+  const filteredColleaguesForFriend = useMemo(
+    () => filterColleagues(allColleagueDirectory, lookup.friendEmailInput),
+    [filterColleagues, allColleagueDirectory, lookup.friendEmailInput]
+  );
+  const filteredColleaguesForNewGroup = useMemo(
+    () =>
+      filterColleagues(
+        allColleagueDirectory,
+        lookup.createGroupMemberInput,
+        new Set(lookup.createGroupSelectedMembers.map((m) => m.email.toLowerCase()))
+      ),
+    [filterColleagues, allColleagueDirectory, lookup.createGroupMemberInput, lookup.createGroupSelectedMembers]
+  );
+  const suggestedFriendsDropdown = useMemo(
+    () => (lookup.friendEmailInput.trim() ? filteredColleaguesForFriend.slice(0, 8) : []),
+    [lookup.friendEmailInput, filteredColleaguesForFriend]
+  );
   const suggestedDirectAddDropdown = useMemo(() => (lookup.directAddMemberEmail.trim() ? filteredFriends.slice(0, 6) : []), [lookup.directAddMemberEmail, filteredFriends]);
   const suggestedCreateGroupDropdown = useMemo(() => (lookup.createGroupMemberInput.trim() ? filteredColleaguesForNewGroup.slice(0, 6) : []), [lookup.createGroupMemberInput, filteredColleaguesForNewGroup]);
 
