@@ -503,6 +503,9 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
                 <h2 className="text-base font-extrabold uppercase tracking-wide text-[#da1c2d]">
                   Tạo tài khoản mới
                 </h2>
+                <p className="text-[11px] text-slate-500">
+                  Đăng ký tài khoản Giảng viên
+                </p>
               </div>
 
             {!allowRegistration && (
@@ -526,21 +529,6 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
 
             {registerStep === 1 ? (
             <form onSubmit={handleRequestOtpStep} className="space-y-3.5" noValidate>
-              {/* Loại tài khoản: Giảng viên (Mặc định cho người dùng) */}
-              <div className="p-3 rounded-xl bg-[#e6f4f4] border border-[#008689]/30 flex items-center justify-between text-[#006d70]">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-7 h-7 rounded-lg bg-[#008689] text-white flex items-center justify-center shrink-0">
-                    <GraduationCap className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <p className="font-bold text-xs">Tài khoản Giảng viên Biên soạn & Xuất bản Đề thi</p>
-                  </div>
-                </div>
-                <span className="text-[10px] font-semibold bg-white/90 text-[#006d70] border border-[#008689]/20 px-2 py-0.5 rounded-md shrink-0">
-                  Mặc định
-                </span>
-              </div>
-
               {/* 2. Học vị & Họ tên */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-2.5">
                 <div className="space-y-1">
