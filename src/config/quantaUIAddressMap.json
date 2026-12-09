@@ -10446,6 +10446,20 @@
       "selector": "[data-testid=\"admin-themes-particles-toggle-btn\"]",
       "file": "src/components/admin/AdminThemesTab.tsx"
     },
+    "admin-themes-subtab-themes-btn": {
+      "zone": "admin.themes",
+      "label": "Tab con Chủ đề và Lễ hội theo mùa trong mục Giao diện hệ thống Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-themes-subtab-themes-btn\"]",
+      "file": "src/components/admin/AdminThemesTab.tsx"
+    },
+    "admin-themes-subtab-branding-btn": {
+      "zone": "admin.themes",
+      "label": "Tab con Đổi Logo Web và Logo Quanta trong mục Giao diện hệ thống Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-themes-subtab-branding-btn\"]",
+      "file": "src/components/admin/AdminThemesTab.tsx"
+    },
     "admin-themes-brand-logo-input": {
       "zone": "admin.themes",
       "label": "Ô chọn tệp ảnh Logo Website để thay đổi thương hiệu toàn hệ thống",
