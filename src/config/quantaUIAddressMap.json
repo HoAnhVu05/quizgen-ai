@@ -957,39 +957,53 @@
       "selector": "[data-testid=\"topheader-particle-toggle-btn\"]",
       "file": "src/components/TopHeader.tsx"
     },
+    "auth-showcase-video-toggle-btn": {
+      "zone": "auth.login",
+      "label": "Nút phát hoặc tạm dừng video giới thiệu 30 giây trên màn hình đăng nhập",
+      "type": "button",
+      "selector": "[data-testid=\"auth-showcase-video-toggle-btn\"]",
+      "file": "src/components/auth/AuthShowcasePanel.tsx"
+    },
     "auth-showcase-dot-1-btn": {
       "zone": "auth.login",
-      "label": "Chấm chuyển sang slide 1 giới thiệu AI Sinh Đề trên màn hình đăng nhập",
+      "label": "Chấm chuyển sang slide 1 xem video giới thiệu 30 giây QuizGen AI trên màn hình đăng nhập",
       "type": "button",
       "selector": "[data-testid=\"auth-showcase-dot-1-btn\"]",
       "file": "src/components/auth/AuthShowcasePanel.tsx"
     },
     "auth-showcase-dot-2-btn": {
       "zone": "auth.login",
-      "label": "Chấm chuyển sang slide 2 giới thiệu Giáo Trình RAG trên màn hình đăng nhập",
+      "label": "Chấm chuyển sang slide 2 giới thiệu AI Sinh Đề trên màn hình đăng nhập",
       "type": "button",
       "selector": "[data-testid=\"auth-showcase-dot-2-btn\"]",
       "file": "src/components/auth/AuthShowcasePanel.tsx"
     },
     "auth-showcase-dot-3-btn": {
       "zone": "auth.login",
-      "label": "Chấm chuyển sang slide 3 giới thiệu Kho và Xuất Đề trên màn hình đăng nhập",
+      "label": "Chấm chuyển sang slide 3 giới thiệu Giáo Trình RAG trên màn hình đăng nhập",
       "type": "button",
       "selector": "[data-testid=\"auth-showcase-dot-3-btn\"]",
       "file": "src/components/auth/AuthShowcasePanel.tsx"
     },
     "auth-showcase-dot-4-btn": {
       "zone": "auth.login",
-      "label": "Chấm chuyển sang slide 4 giới thiệu Q-Group và Diễn Đàn trên màn hình đăng nhập",
+      "label": "Chấm chuyển sang slide 4 giới thiệu Kho và Xuất Đề trên màn hình đăng nhập",
       "type": "button",
       "selector": "[data-testid=\"auth-showcase-dot-4-btn\"]",
       "file": "src/components/auth/AuthShowcasePanel.tsx"
     },
     "auth-showcase-dot-5-btn": {
       "zone": "auth.login",
-      "label": "Chấm chuyển sang slide 5 giới thiệu Quanta AI và Bảo Mật trên màn hình đăng nhập",
+      "label": "Chấm chuyển sang slide 5 giới thiệu Q-Group và Diễn Đàn trên màn hình đăng nhập",
       "type": "button",
       "selector": "[data-testid=\"auth-showcase-dot-5-btn\"]",
+      "file": "src/components/auth/AuthShowcasePanel.tsx"
+    },
+    "auth-showcase-dot-6-btn": {
+      "zone": "auth.login",
+      "label": "Chấm chuyển sang slide 6 giới thiệu Quanta AI và Bảo Mật trên màn hình đăng nhập",
+      "type": "button",
+      "selector": "[data-testid=\"auth-showcase-dot-6-btn\"]",
       "file": "src/components/auth/AuthShowcasePanel.tsx"
     },
     "sidebar-brand-home-btn": {

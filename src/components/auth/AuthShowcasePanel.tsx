@@ -6,6 +6,9 @@ import {
   Database,
   FileCheck2,
   Layers,
+  Pause,
+  Play,
+  PlayCircle,
   ShieldCheck,
   Sparkles,
   Users,
@@ -17,12 +20,29 @@ interface ShowcaseTabItem {
   title: string;
   description: string;
   image: string;
+  video?: string;
   icon: React.ComponentType<{ className?: string }>;
   highlights: { label: string; detail: string }[];
   footerNote: string;
 }
 
 const SHOWCASE_TABS: ShowcaseTabItem[] = [
+  {
+    id: 'video-intro',
+    badge: 'Video Giới thiệu · 30s',
+    title: 'Toàn Cảnh Hệ Sinh Thái QuizGen AI Trong 30 Giây',
+    description:
+      'Xem nhanh quy trình khép kín từ tải giáo trình PDF, cấu hình ma trận Bloom, đối soát minh chứng RAG đến xuất 8 mã đề A4 kèm phiếu OMR.',
+    image: '/showcase/ai-quiz.jpg',
+    video: '/showcase/quizgen-intro-30s.mp4',
+    icon: PlayCircle,
+    highlights: [
+      { label: 'Từ PDF đến đề thi trong 3 phút', detail: 'Tự động bóc tách vector RAG & cân bằng 4 cấp độ tư duy Bloom' },
+      { label: 'Đối soát minh chứng 2 chiều', detail: 'Trích dẫn chính xác số trang giáo trình gốc, nói không với AI bịa đặt' },
+      { label: 'Đảo 8 mã đề & Trợ lý Quanta AI', detail: 'Xuất Word, PDF A4 + OMR, QTI 2.1 và cộng tác Q-Group thời gian thực' },
+    ],
+    footerNote: 'Tự động chuyển sang 5 trang tính năng chi tiết sau khi hết video 30s',
+  },
   {
     id: 'ai-quiz',
     badge: 'Công nghệ AI Khảo thí',
@@ -160,17 +180,54 @@ export const AuthShowcasePanel: React.FC<AuthShowcasePanelProps> = ({
 }) => {
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
+  const [isVideoPaused, setIsVideoPaused] = useState(false);
   const touchStartXRef = useRef<number | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
 
+  const activeTab = SHOWCASE_TABS[activeIndex];
+  const isVideoTab = Boolean(activeTab.video);
+
+  // Sync video playback when entering/leaving the video tab
   useEffect(() => {
+    const vid = videoRef.current;
+    if (!vid) return;
+    if (isVideoTab) {
+      vid.currentTime = 0;
+      setIsVideoPaused(false);
+      void vid.play().catch(() => {
+        setIsVideoPaused(true);
+      });
+    } else {
+      vid.pause();
+    }
+  }, [isVideoTab, activeIndex]);
+
+  // Auto-advance: 5s for static slides; 30s (onEnded + 31.5s fallback) for video tab
+  useEffect(() => {
+    if (isVideoTab) {
+      if (isVideoPaused) return;
+      const fallbackTimer = window.setTimeout(() => {
+        setActiveIndex((prev) => (prev === 0 ? 1 : prev));
+      }, 31500);
+      return () => window.clearTimeout(fallbackTimer);
+    }
     if (isPaused) return;
     const timer = window.setInterval(() => {
       setActiveIndex((prev) => (prev + 1) % SHOWCASE_TABS.length);
     }, 5000);
     return () => window.clearInterval(timer);
-  }, [isPaused]);
+  }, [isPaused, isVideoTab, isVideoPaused]);
 
-  const activeTab = SHOWCASE_TABS[activeIndex];
+  const handleToggleVideoPlay = () => {
+    const vid = videoRef.current;
+    if (!vid) return;
+    if (vid.paused) {
+      void vid.play().then(() => setIsVideoPaused(false)).catch(() => {});
+    } else {
+      vid.pause();
+      setIsVideoPaused(true);
+    }
+  };
 
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     touchStartXRef.current = e.touches[0]?.clientX ?? null;
@@ -250,12 +307,54 @@ export const AuthShowcasePanel: React.FC<AuthShowcasePanelProps> = ({
             const TabIcon = tab.icon;
             return (
               <div key={tab.id} className="w-full shrink-0 flex flex-col justify-center space-y-3.5 sm:space-y-4">
-                <div className="relative w-full h-36 sm:h-48 rounded-xl overflow-hidden border border-slate-200/70 bg-white/70 shadow-xs">
-                  <img
-                    src={tab.image}
-                    alt={tab.title}
-                    className="w-full h-full object-cover object-center"
-                  />
+                <div
+                  className={`relative w-full rounded-xl overflow-hidden border border-slate-200/70 shadow-xs ${
+                    tab.video ? 'aspect-video bg-[#050B16]' : 'h-36 sm:h-48 bg-white/70'
+                  }`}
+                >
+                  {tab.video ? (
+                    <>
+                      <video
+                        ref={videoRef}
+                        src={tab.video}
+                        poster={tab.image}
+                        autoPlay
+                        muted
+                        playsInline
+                        preload="metadata"
+                        onEnded={() => {
+                          setActiveIndex((prev) => (prev + 1) % SHOWCASE_TABS.length);
+                        }}
+                        className="w-full h-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        data-testid="auth-showcase-video-toggle-btn"
+                        onClick={handleToggleVideoPlay}
+                        title={isVideoPaused ? 'Tiếp tục phát video' : 'Tạm dừng video'}
+                        aria-label={isVideoPaused ? 'Tiếp tục phát video' : 'Tạm dừng video'}
+                        className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-950/75 hover:bg-slate-950/90 text-white text-[11px] font-bold backdrop-blur-xs border border-white/20 transition-colors cursor-pointer"
+                      >
+                        {isVideoPaused ? (
+                          <>
+                            <Play className="w-3.5 h-3.5" />
+                            <span>Phát tiếp</span>
+                          </>
+                        ) : (
+                          <>
+                            <Pause className="w-3.5 h-3.5" />
+                            <span>Tạm dừng</span>
+                          </>
+                        )}
+                      </button>
+                    </>
+                  ) : (
+                    <img
+                      src={tab.image}
+                      alt={tab.title}
+                      className="w-full h-full object-cover object-center"
+                    />
+                  )}
                   <div className="absolute top-2.5 left-2.5 sm:top-3 sm:left-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/90 backdrop-blur-xs text-slate-800 text-[11px] font-bold shadow-xs border border-slate-200/70">
                     <TabIcon className="w-3.5 h-3.5" />
                     <span>{tab.badge}</span>
