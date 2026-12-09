@@ -433,27 +433,43 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Brand Header */}
       <div className="px-5 py-4 border-b border-[#E7EEF5] flex items-center space-x-3 bg-white/95 relative z-20">
-        <img
-          src="/logo.jpg"
-          alt="QuizGen AI Logo"
-          className="w-9 h-9 rounded-xl shadow-xs object-cover border border-[#008689]/20 shrink-0"
-        />
-        <div className="min-w-0">
-          <h1
-            className="font-extrabold text-sm tracking-tight leading-tight flex items-center gap-1.5 transition-colors"
-            style={{ color: activeThemeId === 'default' ? '#008F95' : currentTheme.colors.primary }}
-          >
-            <span>QuizGen AI</span>
-            {isSystemAdmin && (
-              <span className="text-[9px] px-1.5 py-0.5 rounded font-extrabold bg-rose-50 text-[#da1c2d] border border-rose-200 uppercase tracking-wider">
-                Admin
-              </span>
-            )}
-          </h1>
-          <p className="text-[11px] text-[#91A2B8] truncate mt-0.5">
-            {isSystemAdmin ? 'Quản trị Hệ thống' : 'Trợ lý Đề thi Giảng viên'}
-          </p>
-        </div>
+        <button
+          data-testid="sidebar-brand-home-btn"
+          type="button"
+          onClick={() => {
+            if (isSystemAdmin) {
+              onNavigate('admin_portal');
+              onAdminTabChange?.('overview');
+            } else {
+              onNavigate('dashboard');
+            }
+            onCloseMobile?.();
+          }}
+          title="Quay về trang chủ"
+          className="flex items-center space-x-3 flex-1 min-w-0 text-left rounded-xl hover:opacity-85 transition-opacity cursor-pointer"
+        >
+          <img
+            src="/logo.jpg"
+            alt="QuizGen AI Logo"
+            className="w-9 h-9 rounded-xl shadow-xs object-cover border border-[#008689]/20 shrink-0"
+          />
+          <div className="min-w-0">
+            <h1
+              className="font-extrabold text-sm tracking-tight leading-tight flex items-center gap-1.5 transition-colors"
+              style={{ color: activeThemeId === 'default' ? '#008F95' : currentTheme.colors.primary }}
+            >
+              <span>QuizGen AI</span>
+              {isSystemAdmin && (
+                <span className="text-[9px] px-1.5 py-0.5 rounded font-extrabold bg-rose-50 text-[#da1c2d] border border-rose-200 uppercase tracking-wider">
+                  Admin
+                </span>
+              )}
+            </h1>
+            <p className="text-[11px] text-[#91A2B8] truncate mt-0.5">
+              {isSystemAdmin ? 'Quản trị Hệ thống' : 'Trợ lý Đề thi Giảng viên'}
+            </p>
+          </div>
+        </button>
         {onCloseMobile && (
           <button
             type="button"

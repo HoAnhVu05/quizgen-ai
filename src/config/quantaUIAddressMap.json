@@ -957,6 +957,13 @@
       "selector": "[data-testid=\"topheader-particle-toggle-btn\"]",
       "file": "src/components/TopHeader.tsx"
     },
+    "sidebar-brand-home-btn": {
+      "zone": "app.sidebar",
+      "label": "Nút logo và tên QuizGen AI trên thanh bên để quay về trang chủ",
+      "type": "button",
+      "selector": "[data-testid=\"sidebar-brand-home-btn\"]",
+      "file": "src/components/Sidebar.tsx"
+    },
     "sidebar-billing-btn": {
       "zone": "app.sidebar",
       "label": "Nút xem gói cước và lịch sử thanh toán",
