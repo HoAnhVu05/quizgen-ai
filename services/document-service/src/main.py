@@ -9,7 +9,7 @@ import json
 import logging
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import List, Dict, Optional, Any
+from typing import Callable, List, Dict, Optional, Any
 import uuid
 from uuid import uuid4
 
@@ -25,7 +25,7 @@ import sqlite3
 
 from .database import engine, Base, get_db, SessionLocal
 from .models import DocumentDB, DocumentChapterDB, DocumentChunkDB
-from .parser import DocumentParser
+from .parser import DocumentParser, DocumentProcessingCancelled
 from .chunker import TextChunker, EmptyChunksException
 from .metadata_extractor import extract_textbook_metadata_with_ai, _heuristic_extract_metadata, is_valid_university
 from .cache import cache
@@ -173,6 +173,49 @@ def startup_db():
             except Exception:
                 pass
 
+        # Phục hồi tự động các tiến trình & tài liệu bị treo mồ côi khi container khởi động lại
+        try:
+            from .batch_reprocess import recover_orphaned_batch_state
+            recover_orphaned_batch_state(cache)
+        except Exception as br_err:
+            logger.warning(f"[DOCUMENT-SERVICE] Batch state recovery warning: {br_err}")
+
+        db_rec = SessionLocal()
+        try:
+            orphaned_docs = (
+                db_rec.query(DocumentDB)
+                .filter(DocumentDB.status.in_(["uploading", "extracting", "embedding"]))
+                .all()
+            )
+            recovered_count = 0
+            now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+            for o_doc in orphaned_docs:
+                chunk_cnt = db_rec.query(DocumentChunkDB).filter_by(document_id=o_doc.id).count()
+                if chunk_cnt > 0 and int(o_doc.total_pages or 0) > 0:
+                    o_doc.status = "ready"
+                    o_doc.progress = 100
+                    o_doc.error_message = None
+                else:
+                    o_doc.status = "error"
+                    o_doc.progress = 0
+                    o_doc.error_message = (
+                        "Tiến trình bị gián đoạn khi máy chủ khởi động lại — bấm biểu tượng cờ lê để xử lý lại."
+                    )
+                o_doc.updated_at = now_utc
+                try:
+                    cache.clear_document_cache(o_doc.id)
+                except Exception:
+                    pass
+                recovered_count += 1
+            if recovered_count > 0:
+                db_rec.commit()
+                logger.info(f"[DOCUMENT-SERVICE] Recovered {recovered_count} orphaned in-flight documents on startup.")
+        except Exception as rec_err:
+            db_rec.rollback()
+            logger.warning(f"[DOCUMENT-SERVICE] Orphaned doc recovery warning: {rec_err}")
+        finally:
+            db_rec.close()
+
         # Backfill heuristic academic metadata for existing documents missing major/subject
         db = SessionLocal()
         try:
@@ -278,6 +321,8 @@ def process_document_pipeline(
     ext: str,
     user_id: str,
     force_ai_vision: bool = False,
+    cancel_check: Optional[Callable[[], bool]] = None,
+    skip_ai_metadata: bool = False,
 ):
     """
     Quy trình xử lý tài liệu nền khép kín (End-to-End Background Threadpool Pipeline):
@@ -293,11 +338,40 @@ def process_document_pipeline(
         _mark_doc_error(document_id, "Tệp tài liệu vật lý không tồn tại trên máy chủ.", stage="file_missing")
         return
 
+    def _abort_if_cancelled() -> None:
+        if not (cancel_check and cancel_check()):
+            return
+        db_cancel = SessionLocal()
+        try:
+            c_doc = db_cancel.execute(select(DocumentDB).filter_by(id=document_id)).scalar_one_or_none()
+            if c_doc:
+                chunk_cnt = db_cancel.query(DocumentChunkDB).filter_by(document_id=document_id).count()
+                if chunk_cnt > 0 and int(c_doc.total_pages or 0) > 0:
+                    c_doc.status = "ready"
+                    c_doc.progress = 100
+                    c_doc.error_message = None
+                else:
+                    c_doc.status = "error"
+                    c_doc.progress = 0
+                    c_doc.error_message = "Đã dừng xử lý theo yêu cầu quản trị viên."
+                c_doc.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+                db_cancel.commit()
+        except Exception:
+            db_cancel.rollback()
+        finally:
+            db_cancel.close()
+        try:
+            cache.clear_document_cache(document_id)
+        except Exception:
+            pass
+        raise DocumentProcessingCancelled("Đã dừng xử lý theo yêu cầu quản trị viên")
+
     # Thông báo trạng thái xếp hàng điều phối an toàn
     cache.set_upload_progress(document_id, progress=15, status="extracting", stage="queued_pipeline")
 
     pipeline_semaphore.acquire()
     try:
+        _abort_if_cancelled()
         try:
             content = storage_file.read_bytes()
         except Exception as e:
@@ -307,6 +381,16 @@ def process_document_pipeline(
         # Pha 1: Bóc tách văn bản
         cache.set_upload_progress(document_id, progress=25, status="extracting", stage="parsing_file")
         _update_doc_progress(document_id, progress=25, status="extracting")
+        last_db_write = [time.monotonic()]
+
+        def _parse_progress(pct: int, stage: str) -> None:
+            safe_pct = max(25, min(48, int(pct)))
+            cache.set_upload_progress(document_id, progress=safe_pct, status="extracting", stage=stage)
+            now_m = time.monotonic()
+            if (now_m - last_db_write[0]) >= 3.0 or safe_pct >= 48:
+                last_db_write[0] = now_m
+                _update_doc_progress(document_id, progress=safe_pct, status="extracting")
+
         try:
             if ext == "pdf":
                 pages = DocumentParser.parse_pdf(
@@ -314,9 +398,14 @@ def process_document_pipeline(
                     extract_images_dir=EXTRACTED_IMAGES_DIR,
                     document_id=document_id,
                     force_ai_vision=force_ai_vision,
+                    progress_cb=_parse_progress,
+                    cancel_check=cancel_check,
                 )
             else:
                 pages = DocumentParser.parse_docx(content)
+        except DocumentProcessingCancelled:
+            _abort_if_cancelled()
+            raise
         except Exception as e:
             _mark_doc_error(document_id, f"Lỗi bóc tách nội dung: {str(e)}", stage="parsing_error")
             return
@@ -325,7 +414,9 @@ def process_document_pipeline(
             _mark_doc_error(document_id, "Tài liệu không có nội dung văn bản để bóc tách.", stage="empty_content")
             return
 
-        # Pha 1.5: AI đọc các trang đầu & đánh dấu Ngành, Khoa, Trường, Tác giả, Môn học
+        _abort_if_cancelled()
+
+        # Pha 1.5: Đánh dấu Ngành, Khoa, Trường, Tác giả, Môn học (bỏ qua gọi Gemini nếu reprocess hàng loạt hoặc đã gán nhãn)
         try:
             opening_sample = "\n".join(
                 str(p.get("text", "") if isinstance(p, dict) else getattr(p, "text", str(p)))
@@ -335,16 +426,33 @@ def process_document_pipeline(
             try:
                 _doc_row = _db_meta.execute(select(DocumentDB).filter_by(id=document_id)).scalar_one_or_none()
                 if _doc_row:
-                    ai_meta = extract_textbook_metadata_with_ai(
-                        filename=_doc_row.name or storage_file.name,
-                        sample_text=opening_sample,
-                        current_author=_doc_row.author_name,
+                    already_tagged = bool(
+                        _doc_row.major
+                        and _doc_row.subject
+                        and _doc_row.major != "Đa ngành / Đại cương"
                     )
-                    _doc_row.subject = ai_meta.get("subject") or _doc_row.subject
-                    _doc_row.major = ai_meta.get("major") or _doc_row.major
-                    _doc_row.faculty = ai_meta.get("faculty") or _doc_row.faculty
-                    _doc_row.university = ai_meta.get("university") or _doc_row.university
-                    _doc_row.academic_level = ai_meta.get("academicLevel") or _doc_row.academic_level
+                    if skip_ai_metadata or already_tagged:
+                        ai_meta = _heuristic_extract_metadata(_doc_row.name or storage_file.name, opening_sample)
+                        _doc_row.subject = _doc_row.subject or ai_meta.get("subject")
+                        _doc_row.major = (
+                            ai_meta.get("major")
+                            if (not _doc_row.major or _doc_row.major == "Đa ngành / Đại cương") and ai_meta.get("major")
+                            else _doc_row.major
+                        )
+                        _doc_row.faculty = _doc_row.faculty or ai_meta.get("faculty")
+                        _doc_row.university = _doc_row.university or ai_meta.get("university")
+                        _doc_row.academic_level = _doc_row.academic_level or ai_meta.get("academicLevel")
+                    else:
+                        ai_meta = extract_textbook_metadata_with_ai(
+                            filename=_doc_row.name or storage_file.name,
+                            sample_text=opening_sample,
+                            current_author=_doc_row.author_name,
+                        )
+                        _doc_row.subject = ai_meta.get("subject") or _doc_row.subject
+                        _doc_row.major = ai_meta.get("major") or _doc_row.major
+                        _doc_row.faculty = ai_meta.get("faculty") or _doc_row.faculty
+                        _doc_row.university = ai_meta.get("university") or _doc_row.university
+                        _doc_row.academic_level = ai_meta.get("academicLevel") or _doc_row.academic_level
                     if (
                         ai_meta.get("author")
                         and (not _doc_row.author_name or _doc_row.author_name.strip() == "Giảng viên UTH")
@@ -358,6 +466,8 @@ def process_document_pipeline(
                 _db_meta.close()
         except Exception as outer_meta_err:
             logger.warning(f"[DocumentService] Opening sample metadata warning: {outer_meta_err}")
+
+        _abort_if_cancelled()
 
         # Pha 2: Phân đoạn ngữ nghĩa
         cache.set_upload_progress(document_id, progress=50, status="extracting", stage="chunking", total_pages=len(pages))
@@ -374,6 +484,8 @@ def process_document_pipeline(
         if not chunks:
             _mark_doc_error(document_id, "Tài liệu không tạo ra đoạn trích (chunk) hợp lệ nào sau khi phân đoạn.", stage="empty_chunks")
             return
+
+        _abort_if_cancelled()
 
         # Pha 3: Lưu cấu trúc chương mục và các chunks vào CSDL
         cache.set_upload_progress(document_id, progress=70, status="embedding", stage="saving_metadata", total_pages=len(pages))
@@ -429,6 +541,7 @@ def process_document_pipeline(
                 db.close()
 
         # Pha 4: Chuyển tiếp các chunks sang RAG Service để lập chỉ mục vector (ChromaDB)
+        _abort_if_cancelled()
         cache.set_upload_progress(document_id, progress=85, status="embedding", stage="indexing_vectors", total_pages=len(pages), chapters_count=len(chapters_metadata))
         _update_doc_progress(document_id, progress=85, status="embedding")
 
@@ -441,6 +554,7 @@ def process_document_pipeline(
         last_rag_error = ""
 
         for attempt in range(1, max_retries + 1):
+            _abort_if_cancelled()
             try:
                 with httpx.Client(timeout=RAG_HTTP_TIMEOUT_SECONDS) as client:
                     res = client.post(
@@ -506,7 +620,7 @@ def _get_system_max_upload_mb() -> Optional[int]:
 
 
 @app.get("/health")
-def health():
+async def health():
     """Kiểm tra sức khỏe dịch vụ và thông số cấu hình"""
     sys_max = _get_system_max_upload_mb()
     return {
@@ -700,6 +814,20 @@ def get_document_progress(document_id: str, db: Session = Depends(get_db)):
             "chapters_count": doc.chapters_count,
             "errorMessage": None
         }
+    if doc.status == "error":
+        return {
+            "documentId": doc.id,
+            "document_id": doc.id,
+            "progress": 0,
+            "status": "error",
+            "stage": "error",
+            "totalPages": doc.total_pages,
+            "total_pages": doc.total_pages,
+            "chaptersCount": doc.chapters_count,
+            "chapters_count": doc.chapters_count,
+            "errorMessage": doc.error_message,
+            "error_message": doc.error_message,
+        }
     cached = cache.get_upload_progress(document_id)
     if cached and cached.get("status") != "error":
         return {
@@ -769,6 +897,102 @@ def retry_document_pipeline(
         "message": f"Đã kích hoạt tái xử lý giáo trình '{doc.name}' thành công.",
         "document_id": doc.id
     }
+
+
+@app.post("/reprocess-corrupted/start")
+@app.post("/documents/reprocess-corrupted/start")
+async def start_batch_reprocess_corrupted_documents(
+    max_docs: int = Query(200, ge=1, le=500),
+    mode: str = Query("unified"),
+    scope: str = Query("corrupted"),
+    user_info: Optional[Dict] = Depends(get_optional_user_info),
+    db: Session = Depends(get_db),
+):
+    """Khởi chạy worker nền quét lỗi font + đồng bộ RAG toàn kho hoặc chỉ các cuốn lỗi kèm tiến trình live."""
+    from .batch_reprocess import (
+        collect_font_and_rag_candidates,
+        collect_rag_reindex_candidates,
+        start_batch_reprocess_job,
+    )
+
+    actor_role = ((user_info or {}).get("role") or "").strip().lower()
+    if actor_role != "admin":
+        raise HTTPException(status_code=403, detail="Chỉ quản trị viên mới có quyền quét sửa lỗi hàng loạt toàn hệ thống.")
+
+    clean_scope = "all" if (scope == "all" or mode == "rag") else "corrupted"
+    clean_mode = "rag" if mode == "rag" else "unified"
+    if clean_mode == "rag" and scope != "corrupted":
+        scanned_total, candidates = await asyncio.to_thread(
+            collect_rag_reindex_candidates,
+            db,
+            DocumentDB,
+            max_docs,
+        )
+    else:
+        scanned_total, candidates = await asyncio.to_thread(
+            collect_font_and_rag_candidates,
+            db,
+            DocumentDB,
+            DocumentChunkDB,
+            max_docs,
+            clean_scope,
+        )
+    return start_batch_reprocess_job(
+        candidates=candidates,
+        scanned_total=scanned_total,
+        cache_client=cache,
+        session_factory=SessionLocal,
+        reprocess_fn=_reprocess_single_document_sync,
+        mode=clean_mode,
+        scope=clean_scope,
+    )
+
+
+@app.post("/reprocess-rag/start")
+@app.post("/documents/reprocess-rag/start")
+async def start_batch_reprocess_rag(
+    max_docs: int = Query(200, ge=1, le=500),
+    user_info: Optional[Dict] = Depends(get_optional_user_info),
+    db: Session = Depends(get_db),
+):
+    """Khởi chạy worker nền chạy lại bóc tách & lập chỉ mục vector RAG toàn kho."""
+    return await start_batch_reprocess_corrupted_documents(
+        max_docs=max_docs,
+        mode="rag",
+        scope="all",
+        user_info=user_info,
+        db=db,
+    )
+
+
+@app.get("/reprocess-corrupted/status")
+@app.get("/documents/reprocess-corrupted/status")
+async def get_batch_reprocess_corrupted_status(
+    user_info: Optional[Dict] = Depends(get_optional_user_info),
+):
+    """Trả về trạng thái & % tiến trình quét sửa lỗi font toàn kho cho Admin."""
+    from .batch_reprocess import read_batch_reprocess_status
+
+    actor_role = ((user_info or {}).get("role") or "").strip().lower()
+    if actor_role != "admin":
+        raise HTTPException(status_code=403, detail="Chỉ quản trị viên mới có quyền xem tiến trình phục hồi font.")
+
+    return read_batch_reprocess_status(cache)
+
+
+@app.post("/reprocess-corrupted/cancel")
+@app.post("/documents/reprocess-corrupted/cancel")
+async def cancel_batch_reprocess_corrupted_documents(
+    user_info: Optional[Dict] = Depends(get_optional_user_info),
+):
+    """Dừng khẩn cấp tiến trình Quét Font & Đồng bộ RAG đang chạy và mở khóa UI cho Admin."""
+    from .batch_reprocess import cancel_batch_reprocess_job
+
+    actor_role = ((user_info or {}).get("role") or "").strip().lower()
+    if actor_role != "admin":
+        raise HTTPException(status_code=403, detail="Chỉ quản trị viên mới có quyền dừng tiến trình phục hồi font.")
+
+    return cancel_batch_reprocess_job(cache)
 
 
 @app.post("/documents/{document_id}/cancel")
@@ -1262,88 +1486,6 @@ async def upload_question_image(file: UploadFile = File(...)):
     }
 
 
-
-@app.post("/reprocess-corrupted/start")
-@app.post("/documents/reprocess-corrupted/start")
-async def start_batch_reprocess_corrupted_documents(
-    max_docs: int = Query(200, ge=1, le=500),
-    mode: str = Query("unified"),
-    scope: str = Query("corrupted"),
-    user_info: Optional[Dict] = Depends(get_optional_user_info),
-    db: Session = Depends(get_db),
-):
-    """Khởi chạy worker nền quét lỗi font + đồng bộ RAG toàn kho hoặc chỉ các cuốn lỗi kèm tiến trình live."""
-    from .batch_reprocess import (
-        collect_font_and_rag_candidates,
-        collect_rag_reindex_candidates,
-        start_batch_reprocess_job,
-    )
-
-    actor_role = ((user_info or {}).get("role") or "").strip().lower()
-    if actor_role != "admin":
-        raise HTTPException(status_code=403, detail="Chỉ quản trị viên mới có quyền quét sửa lỗi hàng loạt toàn hệ thống.")
-
-    clean_scope = "all" if (scope == "all" or mode == "rag") else "corrupted"
-    clean_mode = "rag" if mode == "rag" else "unified"
-    if clean_mode == "rag" and scope != "corrupted":
-        scanned_total, candidates = await asyncio.to_thread(
-            collect_rag_reindex_candidates,
-            db,
-            DocumentDB,
-            max_docs,
-        )
-    else:
-        scanned_total, candidates = await asyncio.to_thread(
-            collect_font_and_rag_candidates,
-            db,
-            DocumentDB,
-            DocumentChunkDB,
-            max_docs,
-            clean_scope,
-        )
-    return start_batch_reprocess_job(
-        candidates=candidates,
-        scanned_total=scanned_total,
-        cache_client=cache,
-        session_factory=SessionLocal,
-        reprocess_fn=_reprocess_single_document_sync,
-        mode=clean_mode,
-        scope=clean_scope,
-    )
-
-
-@app.post("/reprocess-rag/start")
-@app.post("/documents/reprocess-rag/start")
-async def start_batch_reprocess_rag(
-    max_docs: int = Query(200, ge=1, le=500),
-    user_info: Optional[Dict] = Depends(get_optional_user_info),
-    db: Session = Depends(get_db),
-):
-    """Khởi chạy worker nền chạy lại bóc tách & lập chỉ mục vector RAG toàn kho."""
-    return await start_batch_reprocess_corrupted_documents(
-        max_docs=max_docs,
-        mode="rag",
-        scope="all",
-        user_info=user_info,
-        db=db,
-    )
-
-
-@app.get("/reprocess-corrupted/status")
-@app.get("/documents/reprocess-corrupted/status")
-async def get_batch_reprocess_corrupted_status(
-    user_info: Optional[Dict] = Depends(get_optional_user_info),
-):
-    """Trả về trạng thái & % tiến trình quét sửa lỗi font toàn kho cho Admin."""
-    from .batch_reprocess import read_batch_reprocess_status
-
-    actor_role = ((user_info or {}).get("role") or "").strip().lower()
-    if actor_role != "admin":
-        raise HTTPException(status_code=403, detail="Chỉ quản trị viên mới có quyền xem tiến trình phục hồi font.")
-
-    return read_batch_reprocess_status(cache)
-
-
 @app.get("/{document_id}")
 @app.get("/documents/{document_id}")
 def get_document(document_id: str, db: Session = Depends(get_db)):
@@ -1806,10 +1948,17 @@ def _reprocess_single_document_sync(
     db: Session,
     mode: str = "unified",
     force_ai_vision: bool = False,
+    force_reparse: bool = False,
+    cancel_check: Optional[Callable[[], bool]] = None,
 ) -> Dict[str, Any]:
+    from .batch_reprocess import _has_vertical_type3_fragmentation
     from .vietnamese_lexical_scorer import VietnameseLexicalScorer
 
-    clean_mode = "rag" if mode == "rag" else ("font" if mode == "font" else "unified")
+    clean_mode = (
+        "force_reparse"
+        if mode == "force_reparse"
+        else ("rag" if mode == "rag" else ("font" if mode == "font" else "unified"))
+    )
     doc = db.execute(select(DocumentDB).filter_by(id=doc_id)).scalar_one_or_none()
     if not doc:
         raise ValueError(f"Không tìm thấy tài liệu {doc_id}")
@@ -1817,6 +1966,18 @@ def _reprocess_single_document_sync(
     old_chunks = db.query(DocumentChunkDB).filter_by(document_id=doc_id).order_by(DocumentChunkDB.page_number).all()
     sample_before = "\n".join((c.text_snippet or "") for c in old_chunks)
     before_eval = VietnameseLexicalScorer.assess_text(sample_before)
+    has_legacy_artifact = bool(
+        re.search(r"THễNG|CễNG|HểA|TRèNH|NểI|THệY|ễN|ađ(?:ed|itional|ress)", sample_before)
+    )
+    is_db_already_clean = bool(
+        old_chunks
+        and doc.status == "ready"
+        and int(doc.total_pages or 0) > 0
+        and not before_eval.get("needs_ocr")
+        and int(before_eval.get("broken_tokens", 0) or 0) < 4
+        and not _has_vertical_type3_fragmentation(sample_before)
+        and not has_legacy_artifact
+    )
 
     phys_path = _resolve_doc_physical_path(doc)
     ext = "pdf" if (doc.name or phys_path or "").lower().endswith(".pdf") else "docx"
@@ -1871,7 +2032,14 @@ def _reprocess_single_document_sync(
             "afterCorruptedRatio": after_eval_fast.get("corrupted_ratio", 0.0),
         }
 
-    # Luôn ưu tiên bóc tách lại từ tệp gốc trên đĩa (Span-Aware + Tesseract 0-Token) để khôi phục cả trường hợp DB từng bị lưu sai trước đó
+    # Trong chế độ đồng bộ hàng loạt, nếu toàn bộ DB chunks của cuốn đã đạt chuẩn 100% -> chỉ đồng bộ lại ChromaDB RAG (<1s), tránh bóc tách thừa hàng trăm trang PDF
+    if is_db_already_clean and not force_reparse and not force_ai_vision and clean_mode != "force_reparse":
+        res_fast = _run_chunk_cleanup_fallback()
+        if res_fast is not None:
+            res_fast["mode"] = "fast_clean_rag_sync"
+            return res_fast
+
+    # Tài liệu có lỗi font/Type3/0 trang/cũ hoặc được yêu cầu bóc tách lại trực tiếp -> chạy full pipeline từ file gốc
     if phys_path:
         process_document_pipeline(
             doc.id,
@@ -1880,12 +2048,16 @@ def _reprocess_single_document_sync(
             ext,
             doc.user_id or "system",
             force_ai_vision=force_ai_vision,
+            cancel_check=cancel_check,
+            skip_ai_metadata=True,
         )
         db.expire_all()
+        updated_doc = db.execute(select(DocumentDB).filter_by(id=doc_id)).scalar_one_or_none()
+        if updated_doc and updated_doc.status == "error":
+            raise RuntimeError(updated_doc.error_message or "Không thể xử lý lại tài liệu.")
         updated_chunks = db.query(DocumentChunkDB).filter_by(document_id=doc_id).order_by(DocumentChunkDB.page_number).all()
         sample_after = "\n".join((c.text_snippet or "") for c in updated_chunks)
         after_eval = VietnameseLexicalScorer.assess_text(sample_after)
-        updated_doc = db.execute(select(DocumentDB).filter_by(id=doc_id)).scalar_one_or_none()
         return {
             "document_id": doc_id,
             "mode": "vision_ai_reprocess" if force_ai_vision else f"deep_{clean_mode}_reprocess",
@@ -1908,6 +2080,7 @@ async def reprocess_document_font_and_rag(
     document_id: str,
     mode: str = Query("unified"),
     force_ai_vision: bool = Query(False),
+    force_reparse: bool = Query(False),
     background: bool = Query(False),
     user_info: Optional[Dict] = Depends(get_optional_user_info),
     db: Session = Depends(get_db),
@@ -1929,7 +2102,11 @@ async def reprocess_document_font_and_rag(
     if not doc:
         raise HTTPException(status_code=404, detail="Không tìm thấy tài liệu giáo trình.")
 
-    clean_mode = "rag" if mode == "rag" else ("font" if mode == "font" else "unified")
+    clean_mode = (
+        "force_reparse"
+        if mode == "force_reparse"
+        else ("rag" if mode == "rag" else ("font" if mode == "font" else "unified"))
+    )
     if background:
         doc.status = "extracting"
         doc.progress = 15
@@ -1940,7 +2117,13 @@ async def reprocess_document_font_and_rag(
         def _bg_job() -> None:
             bg_db = SessionLocal()
             try:
-                _reprocess_single_document_sync(document_id, bg_db, clean_mode, force_ai_vision=force_ai_vision)
+                _reprocess_single_document_sync(
+                    document_id,
+                    bg_db,
+                    clean_mode,
+                    force_ai_vision=force_ai_vision,
+                    force_reparse=force_reparse,
+                )
             except Exception as bg_err:
                 logger.error(f"[Reprocess BG] {document_id} ({clean_mode}) failed: {bg_err}")
                 _mark_doc_error(document_id, str(bg_err), stage=f"reprocess_{clean_mode}_error")
@@ -1951,7 +2134,14 @@ async def reprocess_document_font_and_rag(
         return {"status": "started", "document_id": document_id, "mode": clean_mode, "progress": 15}
 
     try:
-        stats = await asyncio.to_thread(_reprocess_single_document_sync, document_id, db, clean_mode, force_ai_vision)
+        stats = await asyncio.to_thread(
+            _reprocess_single_document_sync,
+            document_id,
+            db,
+            clean_mode,
+            force_ai_vision,
+            force_reparse,
+        )
         return {"status": "success", **stats}
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Không thể xử lý lại tài liệu: {str(exc)}")

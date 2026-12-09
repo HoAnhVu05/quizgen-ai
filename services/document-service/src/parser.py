@@ -1,10 +1,22 @@
+import gc
 import io
+import os
 import re
 import unicodedata
-from typing import List, Dict, Any
-from pypdf import PdfReader
-from pypdf.errors import PdfReadError, FileNotDecryptedError
-import docx
+from typing import List, Dict, Any, Optional, Callable
+
+try:
+    from pypdf import PdfReader
+    from pypdf.errors import PdfReadError, FileNotDecryptedError
+except ImportError:  # CI / môi trường nhẹ không cài pypdf khi test unit
+    PdfReader = None  # type: ignore[assignment]
+    PdfReadError = Exception  # type: ignore[assignment,misc]
+    FileNotDecryptedError = Exception  # type: ignore[assignment,misc]
+
+try:
+    import docx
+except ImportError:
+    docx = None  # type: ignore[assignment]
 
 try:
     from .font_engine import UniversalFontEngine
@@ -14,6 +26,11 @@ except ImportError:
     from font_engine import UniversalFontEngine
     from ocr_helper import ocr_scanned_pdf, ocr_pdf_pages
     from vietnamese_lexical_scorer import VietnameseLexicalScorer
+
+
+class DocumentProcessingCancelled(Exception):
+    """Ném ra khi tác vụ xử lý hoặc tái bóc tách tài liệu bị dừng theo yêu cầu quản trị viên."""
+    pass
 
 
 class DocumentParser:
@@ -189,6 +206,16 @@ class DocumentParser:
                 assembled.append(line_str)
         return assembled
 
+    @staticmethod
+    def _assess_needs_ocr(joined_text: str, type3_char_count: int = 0) -> bool:
+        ev_after = VietnameseLexicalScorer.assess_text(joined_text)
+        if ev_after.get("is_foreign_or_ascii"):
+            return False
+        needs_forced_ocr = bool(ev_after.get("needs_ocr")) or int(ev_after.get("broken_tokens", 0) or 0) >= 3
+        if not needs_forced_ocr and type3_char_count >= 25 and int(ev_after.get("broken_tokens", 0) or 0) >= 2:
+            needs_forced_ocr = True
+        return needs_forced_ocr
+
     @classmethod
     def _extract_pdf_page_span_aware(cls, page: Any) -> tuple:
         """
@@ -204,6 +231,7 @@ class DocumentParser:
 
         raw_spans: List[tuple] = []
         type3_char_count = 0
+        dense_page = False
 
         for block in page_dict.get("blocks", []):
             if block.get("type", 0) != 0:
@@ -223,6 +251,22 @@ class DocumentParser:
                         type3_char_count += len(decoded_txt.strip())
                     if decoded_txt.strip():
                         raw_spans.append((y_mid, y0, x0, x1, sp_h, decoded_txt))
+                        if len(raw_spans) > 600:
+                            dense_page = True
+                            break
+                if dense_page:
+                    break
+            if dense_page:
+                break
+
+        if dense_page:
+            fallback_raw = ""
+            try:
+                fallback_raw = page.get_text("text") or ""
+            except Exception:
+                pass
+            joined = cls._clean_text(fallback_raw)
+            return joined, cls._assess_needs_ocr(joined, type3_char_count=type3_char_count)
 
         if not raw_spans:
             fallback_raw = ""
@@ -233,7 +277,6 @@ class DocumentParser:
             return cls._clean_text(fallback_raw), False
 
         # Phát hiện bố cục 2 cột báo cáo/giáo trình để đọc hết cột trái trước cột phải
-        mid_x = page_width * 0.50
         left_spans = [sp for sp in raw_spans if sp[3] <= page_width * 0.49]
         right_spans = [sp for sp in raw_spans if sp[2] >= page_width * 0.51]
         crossing_spans = [sp for sp in raw_spans if sp[2] < page_width * 0.46 and sp[3] > page_width * 0.54]
@@ -267,12 +310,7 @@ class DocumentParser:
             joined = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", joined)
             joined = re.sub(r"[ \t]+", " ", joined).strip()
 
-        ev_after = VietnameseLexicalScorer.assess_text(joined)
-        needs_forced_ocr = bool(ev_after.get("needs_ocr")) or int(ev_after.get("broken_tokens", 0) or 0) >= 3
-        # Nếu là trang dùng Type3 bitmap mà vẫn còn lỗi thiếu glyph (dù dưới ngưỡng chung), ưu tiên OCR
-        if not needs_forced_ocr and type3_char_count >= 25 and int(ev_after.get("broken_tokens", 0) or 0) >= 2:
-            needs_forced_ocr = True
-        return joined, needs_forced_ocr
+        return joined, cls._assess_needs_ocr(joined, type3_char_count=type3_char_count)
 
     @classmethod
     def _clean_text(cls, text: str) -> str:
@@ -366,22 +404,22 @@ class DocumentParser:
             if max(w_p / max(h_p, 1), h_p / max(w_p, 1)) > 6.5:
                 return True
 
-            # Downsample nhẹ nếu ảnh quá lớn để phân tích cực nhanh
-            sample = pil_img if max(w_p, h_p) <= 260 else pil_img.resize((min(w_p, 260), min(h_p, 260)))
+            # Downsample nhanh xuống 80x80 để kiểm tra mã vạch/đơn sắc nhanh gấp 10x, không làm nghẽn GIL
+            sample = pil_img if max(w_p, h_p) <= 80 else pil_img.resize((min(w_p, 80), min(h_p, 80)))
             sw, sh = sample.size
             raw = sample.tobytes()
 
             total_px = sw * sh
             color_sum = 0
-            for idx in range(0, len(raw), 3):
+            for idx in range(0, len(raw), 6):
                 r, g, b = raw[idx], raw[idx + 1], raw[idx + 2]
                 color_sum += abs(r - g) + abs(g - b)
-            color_spread = color_sum / max(1, total_px)
+            color_spread = (color_sum * 2) / max(1, total_px)
 
             # Phân tích dải giữa (25%..75% chiều cao) tìm đặc trưng mã vạch sọc dọc đơn sắc
             y0 = max(0, int(sh * 0.25))
             y1 = min(sh, int(sh * 0.75))
-            if y1 - y0 >= 6 and sw >= 10:
+            if y1 - y0 >= 4 and sw >= 8:
                 flips = 0
                 flip_denom = 0
                 vdiff_sum = 0
@@ -449,6 +487,8 @@ class DocumentParser:
         extract_images_dir: Any = None,
         document_id: str = "doc",
         force_ai_vision: bool = False,
+        progress_cb: Any = None,
+        cancel_check: Optional[Callable[[], bool]] = None,
     ) -> List[Dict[str, Any]]:
         """
         Bóc tách từng trang PDF, làm sạch và áp dụng bộ lọc Header/Footer lặp lại.
@@ -462,128 +502,169 @@ class DocumentParser:
         try:
             import fitz
             from pathlib import Path
-            doc = fitz.open(stream=file_bytes, filetype="pdf")
-            if doc.is_encrypted:
-                if not doc.authenticate(""):
-                    raise ValueError("Tài liệu PDF được bảo vệ bằng mật khẩu. Vui lòng mở khóa trước khi tải lên.")
-            
-            # Đảm bảo thư mục lưu ảnh tồn tại nếu được chỉ định
-            img_dir_path = None
-            if extract_images_dir:
-                img_dir_path = Path(extract_images_dir)
-                img_dir_path.mkdir(parents=True, exist_ok=True)
-
-            # [SCRUM-145] Trích xuất mục lục bookmarks (doc.get_toc()) từ tệp PDF
+            doc = None
+            total_doc_pages = 0
             try:
-                raw_toc = doc.get_toc(simple=True) or []
-                for item in raw_toc:
-                    if len(item) >= 3 and item[1] and str(item[1]).strip():
-                        clean_toc_title = DocumentParser.convert_legacy_vietnamese_fonts(DocumentParser._clean_text(str(item[1]).strip()))
-                        if clean_toc_title:
-                            toc_bookmarks.append({
-                                "level": int(item[0]),
-                                "title": clean_toc_title,
-                                "page": int(item[2])
-                            })
-            except Exception as toc_err:
-                pass
+                doc = fitz.open(stream=file_bytes, filetype="pdf")
+                if doc.is_encrypted:
+                    if not doc.authenticate(""):
+                        raise ValueError("Tài liệu PDF được bảo vệ bằng mật khẩu. Vui lòng mở khóa trước khi tải lên.")
 
-            corrupted_page_indices: List[int] = []
-            for page_idx, page in enumerate(doc):
-                clean_text, span_needs_ocr = DocumentParser._extract_pdf_page_span_aware(page)
-                lines = [l.strip() for l in clean_text.split("\n") if l.strip()]
-                raw_pages_lines.append(lines)
-                page_assess = VietnameseLexicalScorer.assess_text(clean_text)
-                if span_needs_ocr or page_assess.get("needs_ocr") or int(page_assess.get("broken_tokens", 0) or 0) >= 3:
-                    corrupted_page_indices.append(page_idx)
+                # Đảm bảo thư mục lưu ảnh tồn tại nếu được chỉ định
+                img_dir_path = None
+                if extract_images_dir:
+                    img_dir_path = Path(extract_images_dir)
+                    img_dir_path.mkdir(parents=True, exist_ok=True)
 
-                # Trích xuất hình ảnh/sơ đồ từ trang
-                page_imgs = []
+                # [SCRUM-145] Trích xuất mục lục bookmarks (doc.get_toc()) từ tệp PDF
                 try:
-                    image_list = page.get_images(full=True)
-                    img_count = 0
-                    for img_idx, img_info in enumerate(image_list):
-                        if img_count >= 5:  # Tối đa 5 hình/trang để tối ưu tài nguyên
-                            break
-                        xref = img_info[0]
-                        base_image = doc.extract_image(xref)
-                        w = base_image.get("width", 0)
-                        h = base_image.get("height", 0)
-                        img_bytes = base_image.get("image")
-                        ext = base_image.get("ext", "png")
-
-                        # Lọc bỏ icon, bullet nhỏ, dải màu trang trí, mã vạch ISBN/EAN và logo trang bìa
-                        if not DocumentParser._is_non_diagram_image(
-                            img_bytes=img_bytes,
-                            width=w,
-                            height=h,
-                            page_idx=page_idx,
-                            total_pages=len(doc),
-                            page_text=clean_text,
-                        ):
-                            img_count += 1
-                            filename = f"{document_id}_p{page_idx+1}_img{img_count}.{ext}"
-                            saved_path = None
-                            if img_dir_path:
-                                target_file = img_dir_path / filename
-                                target_file.write_bytes(img_bytes)
-                                saved_path = str(target_file)
-
-                            page_imgs.append({
-                                "id": f"img-{document_id}-p{page_idx+1}-{img_count}",
-                                "url": f"/api/v1/documents/images/{filename}",
-                                "path": saved_path,
-                                "page": page_idx + 1,
-                                "page_number": page_idx + 1,
-                                "width": w,
-                                "height": h,
-                                "caption": DocumentParser._extract_caption_from_page_text(clean_text, page_idx + 1, img_count)
-                            })
+                    raw_toc = doc.get_toc(simple=True) or []
+                    for item in raw_toc:
+                        if len(item) >= 3 and item[1] and str(item[1]).strip():
+                            clean_toc_title = DocumentParser.convert_legacy_vietnamese_fonts(DocumentParser._clean_text(str(item[1]).strip()))
+                            if clean_toc_title:
+                                toc_bookmarks.append({
+                                    "level": int(item[0]),
+                                    "title": clean_toc_title,
+                                    "page": int(item[2])
+                                })
                 except Exception:
                     pass
-                raw_pages_images.append(page_imgs)
 
-            # [SCRUM-145] Scanned PDF OCR Fallback: PyMuPDF Tesseract (0 token) -> Gemini Vision OCR (chỉ khi bật)
-            total_raw_chars = sum(sum(len(l) for l in lines) for lines in raw_pages_lines)
-            if total_raw_chars < 50 and len(doc) > 0:
-                ocr_pages_lines = ocr_scanned_pdf(
-                    doc,
-                    DocumentParser._clean_ocr_text,
-                    force_ai_vision=force_ai_vision,
-                )
-                if sum(sum(len(l) for l in lines) for lines in ocr_pages_lines) > 50:
-                    raw_pages_lines = ocr_pages_lines
-            elif corrupted_page_indices and len(doc) > 0:
-                # Tầng 3: Tự động phục hồi riêng các trang PDF có text nhưng bị lệch bảng ToUnicode CMap / Type3 (như Giải tích 1)
-                repaired_map = ocr_pdf_pages(
-                    doc,
-                    DocumentParser._clean_ocr_text,
-                    corrupted_page_indices,
-                    force_ai_vision=force_ai_vision,
-                )
-                for p_idx, new_lines in repaired_map.items():
-                    candidate_txt = "\n".join(new_lines)
-                    old_txt = "\n".join(raw_pages_lines[p_idx])
-                    old_eval = VietnameseLexicalScorer.assess_text(old_txt)
-                    old_ratio = float(old_eval.get("corrupted_ratio", 1.0) or 0.0)
-                    old_broken = int(old_eval.get("broken_tokens", 0) or 0)
-                    new_eval = VietnameseLexicalScorer.assess_text(candidate_txt)
-                    new_ratio = float(new_eval.get("corrupted_ratio", 1.0) or 0.0)
-                    new_broken = int(new_eval.get("broken_tokens", 0) or 0)
-                    if new_lines and (
-                        new_ratio < old_ratio
-                        or new_broken < old_broken
-                        or not new_eval.get("needs_ocr")
-                    ):
-                        raw_pages_lines[p_idx] = new_lines
-                # Nếu bookmark TOC cũng bị lệch CMap nặng -> bỏ TOC hỏng để chunker đọc tiêu đề từ văn bản sạch sau OCR
-                if toc_bookmarks:
-                    toc_joined = " ".join(b.get("title", "") for b in toc_bookmarks)
-                    if VietnameseLexicalScorer.assess_text(toc_joined).get("needs_ocr"):
-                        toc_bookmarks = []
+                corrupted_page_indices: List[int] = []
+                xref_skip_cache: Dict[int, bool] = {}
+                total_doc_pages = max(1, len(doc))
+                progress_step = max(1, min(15, total_doc_pages // 10))
+                total_extracted_imgs = 0
+                max_doc_images = int(os.getenv("MAX_EXTRACTED_IMAGES_PER_DOC", "120"))
 
-            doc.close()
+                for page_idx, page in enumerate(doc):
+                    if cancel_check and cancel_check():
+                        raise DocumentProcessingCancelled("Đã dừng xử lý theo yêu cầu quản trị viên")
+
+                    clean_text, span_needs_ocr = DocumentParser._extract_pdf_page_span_aware(page)
+                    lines = [l.strip() for l in clean_text.split("\n") if l.strip()]
+                    raw_pages_lines.append(lines)
+                    if span_needs_ocr:
+                        corrupted_page_indices.append(page_idx)
+
+                    if progress_cb and (page_idx % progress_step == 0 or page_idx == total_doc_pages - 1):
+                        try:
+                            pct = 25 + int(((page_idx + 1) / total_doc_pages) * 14)
+                            progress_cb(pct, f"parsing_page_{page_idx + 1}_{total_doc_pages}")
+                        except Exception:
+                            pass
+
+                    # Trích xuất hình ảnh/sơ đồ từ trang (cache xref lặp lại & giới hạn tổng ảnh mỗi giáo trình)
+                    page_imgs = []
+                    if total_extracted_imgs < max_doc_images:
+                        try:
+                            image_list = page.get_images(full=True)
+                            img_count = 0
+                            for _img_idx, img_info in enumerate(image_list):
+                                if img_count >= 5 or total_extracted_imgs >= max_doc_images:
+                                    break
+                                xref = img_info[0]
+                                if xref_skip_cache.get(xref) is True:
+                                    continue
+                                base_image = doc.extract_image(xref)
+                                w = base_image.get("width", 0)
+                                h = base_image.get("height", 0)
+                                img_bytes = base_image.get("image")
+                                ext = base_image.get("ext", "png")
+
+                                # Lọc bỏ icon, bullet nhỏ, dải màu trang trí, mã vạch ISBN/EAN và logo trang bìa
+                                is_non_diag = DocumentParser._is_non_diagram_image(
+                                    img_bytes=img_bytes,
+                                    width=w,
+                                    height=h,
+                                    page_idx=page_idx,
+                                    total_pages=len(doc),
+                                    page_text=clean_text,
+                                )
+                                if is_non_diag:
+                                    xref_skip_cache[xref] = True
+                                else:
+                                    img_count += 1
+                                    total_extracted_imgs += 1
+                                    filename = f"{document_id}_p{page_idx+1}_img{img_count}.{ext}"
+                                    saved_path = None
+                                    if img_dir_path:
+                                        target_file = img_dir_path / filename
+                                        target_file.write_bytes(img_bytes)
+                                        saved_path = str(target_file)
+
+                                    page_imgs.append({
+                                        "id": f"img-{document_id}-p{page_idx+1}-{img_count}",
+                                        "url": f"/api/v1/documents/images/{filename}",
+                                        "path": saved_path,
+                                        "page": page_idx + 1,
+                                        "page_number": page_idx + 1,
+                                        "width": w,
+                                        "height": h,
+                                        "caption": DocumentParser._extract_caption_from_page_text(clean_text, page_idx + 1, img_count)
+                                    })
+                        except Exception:
+                            pass
+                    raw_pages_images.append(page_imgs)
+
+                # [SCRUM-145] Scanned PDF OCR Fallback: PyMuPDF Tesseract (0 token) -> Gemini Vision OCR (chỉ khi bật)
+                total_raw_chars = sum(sum(len(l) for l in lines) for lines in raw_pages_lines)
+                if total_raw_chars < 50 and len(doc) > 0:
+                    ocr_pages_lines = ocr_scanned_pdf(
+                        doc,
+                        DocumentParser._clean_ocr_text,
+                        force_ai_vision=force_ai_vision,
+                        progress_cb=progress_cb,
+                        cancel_check=cancel_check,
+                    )
+                    if cancel_check and cancel_check():
+                        raise DocumentProcessingCancelled("Đã dừng xử lý theo yêu cầu quản trị viên")
+                    if sum(sum(len(l) for l in lines) for lines in ocr_pages_lines) > 50:
+                        raw_pages_lines = ocr_pages_lines
+                elif corrupted_page_indices and len(doc) > 0:
+                    # Tầng 3: Tự động phục hồi riêng các trang PDF có text nhưng bị lệch bảng ToUnicode CMap / Type3 (như Giải tích 1)
+                    repaired_map = ocr_pdf_pages(
+                        doc,
+                        DocumentParser._clean_ocr_text,
+                        corrupted_page_indices,
+                        force_ai_vision=force_ai_vision,
+                        progress_cb=progress_cb,
+                        cancel_check=cancel_check,
+                    )
+                    if cancel_check and cancel_check():
+                        raise DocumentProcessingCancelled("Đã dừng xử lý theo yêu cầu quản trị viên")
+                    for p_idx, new_lines in repaired_map.items():
+                        candidate_txt = "\n".join(new_lines)
+                        old_txt = "\n".join(raw_pages_lines[p_idx])
+                        old_eval = VietnameseLexicalScorer.assess_text(old_txt)
+                        old_ratio = float(old_eval.get("corrupted_ratio", 1.0) or 0.0)
+                        old_broken = int(old_eval.get("broken_tokens", 0) or 0)
+                        new_eval = VietnameseLexicalScorer.assess_text(candidate_txt)
+                        new_ratio = float(new_eval.get("corrupted_ratio", 1.0) or 0.0)
+                        new_broken = int(new_eval.get("broken_tokens", 0) or 0)
+                        if new_lines and (
+                            new_ratio < old_ratio
+                            or new_broken < old_broken
+                            or not new_eval.get("needs_ocr")
+                        ):
+                            raw_pages_lines[p_idx] = new_lines
+                    # Nếu bookmark TOC cũng bị lệch CMap nặng -> bỏ TOC hỏng để chunker đọc tiêu đề từ văn bản sạch sau OCR
+                    if toc_bookmarks:
+                        toc_joined = " ".join(b.get("title", "") for b in toc_bookmarks)
+                        if VietnameseLexicalScorer.assess_text(toc_joined).get("needs_ocr"):
+                            toc_bookmarks = []
+            finally:
+                if doc is not None:
+                    try:
+                        doc.close()
+                    except Exception:
+                        pass
+                if total_doc_pages > 80:
+                    gc.collect()
         except ImportError:
+            if PdfReader is None:
+                raise ValueError("Thiếu thư viện đọc PDF (PyMuPDF/pypdf) trên máy chủ.")
             try:
                 reader = PdfReader(io.BytesIO(file_bytes))
             except PdfReadError as e:
@@ -643,6 +724,8 @@ class DocumentParser:
         Chuẩn hóa bảng biểu sang cú pháp Markdown table chuẩn (| Col 1 | Col 2 |).
         Phân cụm văn bản thành các khối trang giả lập (pseudo-pages) ~400 từ.
         """
+        if docx is None:
+            raise ValueError("Thiếu thư viện python-docx để đọc tệp Word.")
         try:
             doc = docx.Document(io.BytesIO(file_bytes))
         except Exception as e:

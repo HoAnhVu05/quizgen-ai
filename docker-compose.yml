@@ -81,7 +81,7 @@ services:
     restart: always
     expose:
       - "8002"
-    mem_limit: 1024m
+    mem_limit: 2048m
     environment:
       - ENVIRONMENT=${ENVIRONMENT:-production}
       - ALLOW_MOCK_AUTH=${ALLOW_MOCK_AUTH:-false}
@@ -93,6 +93,8 @@ services:
       - RAG_SERVICE_URL=http://rag-service:8003
       - DOCUMENT_STORAGE_DIR=/app/data/uploads
       - OMP_THREAD_LIMIT=1
+      - TESSERACT_MAX_OCR_PAGES=${TESSERACT_MAX_OCR_PAGES:-50}
+      - OCR_MAX_SECONDS_PER_DOC=${OCR_MAX_SECONDS_PER_DOC:-90}
       - ENABLE_GEMINI_VISION_OCR=${ENABLE_GEMINI_VISION_OCR:-false}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - GEMINI_API_KEYS=${GEMINI_API_KEYS:-}

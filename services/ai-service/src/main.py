@@ -97,17 +97,34 @@ def startup_db():
         Base.metadata.create_all(bind=engine)
         ensure_ai_memory_schema(engine)
         db = SessionLocal()
-        # Seed default Bloom presets
-        existing = db.execute(select(BloomPresetDB).filter_by(id="preset-giua-ky")).scalar_one_or_none()
-        if not existing:
-            presets = [
-                BloomPresetDB(id="preset-giua-ky", name="Đề thi Giữa kỳ", description="40% Nhận biết, 40% Thông hiểu, 20% Vận dụng", nhan_biet_pct=40, thong_hieu_pct=40, van_dung_pct=20, phan_tich_pct=0, is_default=True),
-                BloomPresetDB(id="preset-cuoi-ky", name="Đề thi Cuối kỳ", description="30% Nhận biết, 40% Thông hiểu, 20% Vận dụng, 10% Phân tích", nhan_biet_pct=30, thong_hieu_pct=40, van_dung_pct=20, phan_tich_pct=10, is_default=False),
-                BloomPresetDB(id="preset-quiz-15p", name="Kiểm tra 15 phút", description="70% Nhận biết, 30% Thông hiểu", nhan_biet_pct=70, thong_hieu_pct=30, van_dung_pct=0, phan_tich_pct=0, is_default=False),
-            ]
-            db.add_all(presets)
-            db.commit()
-        db.close()
+        try:
+            # Seed default Bloom presets
+            existing = db.execute(select(BloomPresetDB).filter_by(id="preset-giua-ky")).scalar_one_or_none()
+            if not existing:
+                presets = [
+                    BloomPresetDB(id="preset-giua-ky", name="Đề thi Giữa kỳ", description="40% Nhận biết, 40% Thông hiểu, 20% Vận dụng", nhan_biet_pct=40, thong_hieu_pct=40, van_dung_pct=20, phan_tich_pct=0, is_default=True),
+                    BloomPresetDB(id="preset-cuoi-ky", name="Đề thi Cuối kỳ", description="30% Nhận biết, 40% Thông hiểu, 20% Vận dụng, 10% Phân tích", nhan_biet_pct=30, thong_hieu_pct=40, van_dung_pct=20, phan_tich_pct=10, is_default=False),
+                    BloomPresetDB(id="preset-quiz-15p", name="Kiểm tra 15 phút", description="70% Nhận biết, 30% Thông hiểu", nhan_biet_pct=70, thong_hieu_pct=30, van_dung_pct=0, phan_tich_pct=0, is_default=False),
+                ]
+                db.add_all(presets)
+                db.commit()
+
+            # Đánh dấu các tác vụ sinh câu hỏi còn dang dở trước khi container khởi động lại là failed để không treo VM Telemetry
+            orphaned_jobs = (
+                db.query(AIGenerationJobDB)
+                .filter(AIGenerationJobDB.status.in_(["queued", "processing", "running", "pending"]))
+                .all()
+            )
+            if orphaned_jobs:
+                now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+                for job in orphaned_jobs:
+                    job.status = "failed"
+                    job.error_message = job.error_message or "Tác vụ bị gián đoạn khi máy chủ khởi động lại."
+                    job.completed_at = now_utc
+                db.commit()
+                logger.info(f"[AI-SERVICE] Recovered {len(orphaned_jobs)} orphaned generation_jobs on startup.")
+        finally:
+            db.close()
     except Exception as e:
         print(f"[AI-SERVICE] DB Startup Warning: {e}")
 

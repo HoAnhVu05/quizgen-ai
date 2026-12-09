@@ -94,6 +94,10 @@ class TestFontHealingAndShareEmail(unittest.TestCase):
         self.assertIn('@app.post("/{document_id}/analyze-metadata")', main_py)
         self.assertIn('@app.get("/{document_id}/progress")', main_py)
         self.assertIn('if actor_role != "admin":', main_py)
+        self.assertLess(
+            main_py.index('@app.post("/documents/reprocess-corrupted/cancel")'),
+            main_py.index('@app.post("/documents/{document_id}/cancel")'),
+        )
 
         for mod in ("fastapi", "sqlalchemy", "pypdf", "docx"):
             try:
@@ -227,7 +231,19 @@ class TestFontHealingAndShareEmail(unittest.TestCase):
         tcvn_res = E.normalize_vietnamese_text("Bµi gi¶ng Kinh tÕ l-îng - Ng-êi biªn so¹n")
         self.assertEqual(tcvn_res, "Bài giảng Kinh tế lượng - Người biên soạn")
 
-        # 4. 0-Token OCR default guard (Gemini Vision stays OFF unless explicitly enabled)
+        # 4. Pure English textbook with dd/periods/apostrophes (additional, Java., WILEY.COM, industry's) MUST NEVER mangle or trigger OCR
+        en_technical = (
+            "Operating System Concepts. In addition, Java. WILEY.COM addressed additional requirements "
+            "for embedded standalone harddisk roundrobin scheduling and industry's standard APIs."
+        )
+        en_norm = E.normalize_vietnamese_text(en_technical)
+        self.assertEqual(en_norm, en_technical)
+        en_eval = S.assess_text(en_norm)
+        self.assertTrue(en_eval["is_foreign_or_ascii"])
+        self.assertFalse(en_eval["needs_ocr"])
+        self.assertEqual(en_eval["broken_tokens"], 0)
+
+        # 5. 0-Token OCR default guard (Gemini Vision stays OFF unless explicitly enabled)
         import os
         prev_flag = os.environ.pop("ENABLE_GEMINI_VISION_OCR", None)
         try:
@@ -236,6 +252,154 @@ class TestFontHealingAndShareEmail(unittest.TestCase):
         finally:
             if prev_flag is not None:
                 os.environ["ENABLE_GEMINI_VISION_OCR"] = prev_flag
+
+    def test_orphaned_batch_recovery_and_cancel_job(self):
+        import threading
+        import time
+
+        batch_mod = importlib.import_module("src.batch_reprocess")
+
+        class _FakeCache:
+            def __init__(self):
+                self.store = {}
+
+            def set_json_state(self, key, payload, ttl=7200):
+                self.store[key] = dict(payload)
+                return True
+
+            def get_json_state(self, key):
+                val = self.store.get(key)
+                return dict(val) if isinstance(val, dict) else None
+
+            def get_upload_progress(self, doc_id):
+                return None
+
+        class _DummyDb:
+            def close(self):
+                return None
+
+        fake_cache = _FakeCache()
+        # 1. Seed a stale zombie state from a dead container restart
+        fake_cache.set_json_state(
+            batch_mod.BATCH_REPROCESS_STATE_KEY,
+            {
+                "status": "running",
+                "running": True,
+                "workerInstanceId": "dead-old-container",
+                "runId": "old-run",
+                "scanned": 84,
+                "total": 2,
+                "processed": 0,
+                "repairedCount": 0,
+                "failedCount": 0,
+                "currentDocId": "doc-z1",
+                "currentDocName": "14-1.pdf",
+                "startedAt": time.time() - 1800,
+                "lastHeartbeatAt": time.time() - 1800,
+                "items": [
+                    {"id": "doc-z1", "name": "14-1.pdf", "status": "running", "progress": 25, "stage": "parsing_file"},
+                    {"id": "doc-z2", "name": "next.pdf", "status": "pending", "progress": 0, "stage": "Đang chờ"},
+                ],
+            },
+        )
+
+        recovered = batch_mod.read_batch_reprocess_status(fake_cache)
+        self.assertFalse(recovered["running"])
+        self.assertEqual(recovered["status"], "interrupted")
+        self.assertEqual(recovered["items"][0]["status"], "error")
+        self.assertEqual(recovered["items"][0]["error"], "interrupted_by_restart")
+
+        # 2. Verify a new job can immediately start and be cancelled cleanly mid-flight
+        started_ev = threading.Event()
+
+        def _slow_reprocess(doc_id, _db, _mode="unified", cancel_check=None):
+            started_ev.set()
+            deadline = time.time() + 2.0
+            while time.time() < deadline:
+                if cancel_check and cancel_check():
+                    raise batch_mod.BatchCancelledError("cancelled")
+                time.sleep(0.01)
+            return {"document_id": doc_id, "chunksCount": 5}
+
+        running_state = batch_mod.start_batch_reprocess_job(
+            candidates=[
+                {"id": "doc-a", "name": "DocA.pdf"},
+                {"id": "doc-b", "name": "DocB.pdf"},
+                {"id": "doc-c", "name": "DocC.pdf"},
+            ],
+            scanned_total=10,
+            cache_client=fake_cache,
+            session_factory=_DummyDb,
+            reprocess_fn=_slow_reprocess,
+        )
+        self.assertTrue(running_state["running"])
+        self.assertTrue(started_ev.wait(timeout=2.0))
+
+        cancelled = batch_mod.cancel_batch_reprocess_job(fake_cache)
+        self.assertFalse(cancelled["running"])
+        self.assertEqual(cancelled["status"], "cancelled")
+        self.assertEqual(cancelled["failedCount"], 0)
+        self.assertTrue(all(it["status"] == "cancelled" for it in cancelled["items"]))
+
+        if batch_mod._ACTIVE_WORKER_THREAD is not None:
+            batch_mod._ACTIVE_WORKER_THREAD.join(timeout=2.0)
+        final_after_join = batch_mod.read_batch_reprocess_status(fake_cache)
+        self.assertFalse(final_after_join["running"])
+        self.assertEqual(final_after_join["status"], "cancelled")
+
+    def test_ocr_time_budget_and_dense_span_pdf_guard(self):
+        import time
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        ocr_mod = importlib.import_module("src.ocr_helper")
+        parser_mod = importlib.import_module("src.parser")
+
+        fake_doc = [object() for _ in range(6)]
+        progress_events = []
+
+        def _slow_clean_ocr(_page, _clean_fn, _assess):
+            time.sleep(0.03)
+            return ["Chương 1: Giới thiệu tổng quan về giải tích hàm nhiều biến"]
+
+        with (
+            patch.object(ocr_mod, "_has_tesseract_binary", return_value=True),
+            patch.object(ocr_mod, "_tesseract_ocr_page_with_preprocess", side_effect=_slow_clean_ocr),
+        ):
+            repaired = ocr_mod.ocr_pdf_pages(
+                fake_doc,
+                clean_fn=lambda s: s,
+                page_indices=[0, 1, 2, 3, 4, 5],
+                progress_cb=lambda pct, st: progress_events.append((pct, st)),
+                max_seconds=0.08,
+            )
+
+        self.assertGreaterEqual(len(repaired), 1)
+        self.assertLess(len(repaired), 6)
+        self.assertTrue(len(progress_events) >= 1)
+
+        dense_spans = [
+            {"text": f"sp{i}", "bbox": (float(i), 10.0, float(i + 4), 20.0), "size": 10.0, "font": "TimesNewRoman"}
+            for i in range(650)
+        ]
+
+        class _DensePage:
+            rect = SimpleNamespace(width=595.0)
+
+            def get_text(self, mode="text"):
+                if mode == "dict":
+                    return {"blocks": [{"type": 0, "lines": [{"spans": dense_spans}]}]}
+                return "Bài giảng Giải tích hàm một biến số cho sinh viên kỹ thuật."
+
+        with patch.object(
+            parser_mod.DocumentParser,
+            "_cluster_spans_into_lines",
+            side_effect=AssertionError("Dense page must bypass O(N log N) clustering"),
+        ):
+            cleaned, needs_ocr = parser_mod.DocumentParser._extract_pdf_page_span_aware(_DensePage())
+
+        self.assertIn("Bài giảng Giải tích hàm một biến số", cleaned)
+        self.assertFalse(needs_ocr)
 
 
 if __name__ == "__main__":
