@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Check,
   CheckCircle2,
+  Image as ImageIcon,
   Palette,
   RefreshCw,
   ShieldCheck,
@@ -32,6 +33,8 @@ export const AdminThemesTab: React.FC<AdminThemesTabProps> = ({
   activatingThemeId,
   handleActivateTheme,
 }) => {
+  const [activeSubTab, setActiveSubTab] = useState<'themes' | 'branding'>('themes');
+
   return (
         <div className="space-y-6">
           {/* Header Banner */}
@@ -85,9 +88,40 @@ export const AdminThemesTab: React.FC<AdminThemesTabProps> = ({
             </div>
           </div>
 
-          {/* Brand & Quanta Logo Customization */}
-          <AdminBrandingLogosCard />
+          {/* Sub-tabs inside Giao diện hệ thống */}
+          <div className="inline-flex items-center gap-1.5 bg-white border border-slate-200 p-1.5 rounded-2xl shadow-2xs">
+            <button
+              data-testid="admin-themes-subtab-themes-btn"
+              type="button"
+              onClick={() => setActiveSubTab('themes')}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                activeSubTab === 'themes'
+                  ? 'bg-[#008689] text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+              }`}
+            >
+              <Palette className="w-3.5 h-3.5" />
+              <span>Chủ đề &amp; Lễ hội theo mùa</span>
+            </button>
+            <button
+              data-testid="admin-themes-subtab-branding-btn"
+              type="button"
+              onClick={() => setActiveSubTab('branding')}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                activeSubTab === 'branding'
+                  ? 'bg-[#008689] text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+              }`}
+            >
+              <ImageIcon className="w-3.5 h-3.5" />
+              <span>Đổi Logo Web &amp; Logo Quanta</span>
+            </button>
+          </div>
 
+          {activeSubTab === 'branding' ? (
+            <AdminBrandingLogosCard />
+          ) : (
+            <>
           {/* Active Theme Highlight Spotlight */}
           <div
             className="rounded-2xl p-5 border shadow-xs relative overflow-hidden transition-all duration-300"
@@ -304,6 +338,8 @@ export const AdminThemesTab: React.FC<AdminThemesTabProps> = ({
               CSDL: admin.db • Table: admin_configs
             </div>
           </div>
+            </>
+          )}
         </div>
 
   );
