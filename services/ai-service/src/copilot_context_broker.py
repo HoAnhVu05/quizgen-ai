@@ -36,6 +36,7 @@ DOCS_DB_PATH = os.path.join(SERVICES_ROOT, "document-service/data/documents.db")
 EXAM_DB_PATH = os.path.join(SERVICES_ROOT, "exam-service/data/exam.db")
 ADMIN_DB_PATH = os.path.join(SERVICES_ROOT, "admin-service/data/admin.db")
 AUTH_DB_PATH = os.path.join(SERVICES_ROOT, "auth-service/data/auth.db")
+PAYMENT_DB_PATH = os.path.join(SERVICES_ROOT, "payment-service/data/payment.db")
 _DEFAULT_UI_MAP = os.path.abspath(os.path.join(SERVICES_ROOT, "..", "src/config/quantaUIAddressMap.json"))
 _DOCKER_UI_MAP = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "config/quantaUIAddressMap.json"))
 ADDRESS_MAP_PATH = _DEFAULT_UI_MAP if os.path.exists(_DEFAULT_UI_MAP) else _DOCKER_UI_MAP
@@ -735,6 +736,38 @@ def build_proactive_ui_context(
     if sys_rag_block:
         sections.append(sys_rag_block)
 
+    ui_snap = ctx.get("uiSnapshot") if isinstance(ctx.get("uiSnapshot"), dict) else {}
+    snap_glob = ui_snap.get("global") if isinstance(ui_snap.get("global"), dict) else {}
+
+    if re.search(r"\b(?:qti|lms|canvas|moodle)\b|xuất\s*gói", message or "", re.IGNORECASE):
+        flags = snap_glob.get("featureFlags") if isinstance(snap_glob.get("featureFlags"), dict) else _get_system_feature_flags()
+        qti_flag = flags.get("qti_export_enabled")
+        qti_enabled_str = "ĐANG TẠM BẢO TRÌ (tắt bởi Admin)" if qti_flag is False else "ĐANG BẬT BÌNH THƯỜNG"
+        total_qs_ui = snap_glob.get("totalQuestions")
+        plan_tier = "UNKNOWN"
+        allow_qti = True
+        if user_email and _has_backing_store(AUTH_DB_PATH):
+            u_rows = _broker_db_query(AUTH_DB_PATH, "SELECT plan_tier FROM users WHERE LOWER(email) = ? LIMIT 1", (user_email,))
+            if u_rows and u_rows[0].get("plan_tier"):
+                plan_tier = str(u_rows[0]["plan_tier"]).upper()
+                if _has_backing_store(PAYMENT_DB_PATH):
+                    p_rows = _broker_db_query(PAYMENT_DB_PATH, "SELECT allow_qti_export FROM plans WHERE UPPER(code) = ? LIMIT 1", (plan_tier,))
+                    if p_rows and p_rows[0].get("allow_qti_export") is not None:
+                        allow_qti = bool(p_rows[0]["allow_qti_export"])
+        sections.append(
+            "TRẠNG THÁI THẬT XUẤT GÓI LMS (QTI 2.1) TỪ HỆ THỐNG (0-TOKEN):\n"
+            f"  * Cờ hệ thống `qti_export_enabled`: {qti_enabled_str}\n"
+            f"  * Gói cước tài khoản ({plan_tier}): {'Được phép xuất QTI 2.1' if allow_qti else 'Bị giới hạn theo gói cước'}\n"
+            f"  * Số câu hỏi hiện đang nạp trên Bước 4 (UI): {total_qs_ui if isinstance(total_qs_ui, int) else 'chưa rõ (nếu = 0 thì nút Xuất Gói LMS sẽ tự disable tới khi nạp đề/câu hỏi)'}\n"
+            "  * Quy tắc chuẩn: Hệ thống hỗ trợ xuất IMS QTI 2.1 (.zip). TUYỆT ĐỐI KHÔNG tự bịa lỗi 'nâng cấp QTI v2.2' hay 'bug đang chờ vá' nếu các cờ trên đều đang bật bình thường!"
+        )
+
+    if re.search(r"gói\s*cước|hạn\s*mức|\bquota\b|bao\s*nhiêu\s*(?:token|câu)|còn\s*lại\s*trong\s*tháng", message or "", re.IGNORECASE):
+        sections.append(
+            "CHỈ DẪN BẮT BUỘC VỀ GÓI CƯỚC & QUOTA: Câu hỏi đang hỏi gói cước / hạn mức / token hoặc câu hỏi còn lại — "
+            "BẮT BUỘC gọi `get_user_plan_and_quota()`, TUYỆT ĐỐI KHÔNG gọi nhầm `get_my_support_tickets()`."
+        )
+
     need_qgroup = screen == "qgroup" or bool(_QGROUP_INTENT_RE.search(message or "")) or bool(_CONFIRM_SHORT_RE.match(message or ""))
     need_forum = screen == "forum" or bool(_FORUM_INTENT_RE.search(message or ""))
 
@@ -837,6 +870,14 @@ def validate_virtual_hands_call(
             "respond_friend_request", "create_qgroup", "leave_group", "call_huddle", "record_voice"
         )
         is_payment_act = action_type in ("open_pricing",)
+        is_qti_act = (
+            "qti" in action_type.lower()
+            or "qti" in str(target_name or "").lower()
+            or (
+                action_type == "manage_question_bank"
+                and str((payload or {}).get("format") or "").strip().lower() in ("qti", "zip")
+            )
+        )
         if is_forum_act and flags.get("forum_enabled") is False:
             return {
                 "error": "MODULE_IN_MAINTENANCE",
@@ -854,6 +895,12 @@ def validate_virtual_hands_call(
                 "error": "MODULE_IN_MAINTENANCE",
                 "module": "payments",
                 "hint": "Phân hệ Thanh toán & Gói cước hiện đang BẢO TRÌ theo cấu hình Quản trị viên. Hãy báo thẳng cho Thầy/Cô biết.",
+            }
+        if is_qti_act and flags.get("qti_export_enabled") is False:
+            return {
+                "error": "MODULE_IN_MAINTENANCE",
+                "module": "qti_export",
+                "hint": "Tính năng Xuất Gói LMS (QTI 2.1) hiện đang TẠM BẢO TRÌ theo cấu hình Quản trị viên. Hãy báo thẳng sự thật cho Thầy/Cô biết.",
             }
 
     ui_target_err = validate_low_level_ui_target(
@@ -951,7 +998,7 @@ def validate_virtual_hands_call(
                     "hint": "targetId bạn bè không tồn tại trong danh bạ Q-Group hiện tại của Thầy/Cô. Hãy kiểm tra lại bằng `lookup_qgroup_contacts` và báo trung thực.",
                 }
 
-    if action_type in ("call_huddle", "record_voice", "share_post", "send_qgroup_message") and user_email:
+    if action_type in ("call_huddle", "record_voice", "share_post", "send_qgroup_message", "send_qgroup_exam") and user_email:
         _normalize_qgroup_target_payload(user_email, action_type, payload)
         recent_fr = ctx.get("_recentQGroupFriend")
         id_key = "recipientId" if action_type == "share_post" else "targetId"
@@ -1228,7 +1275,10 @@ def validate_virtual_hands_call(
                 "hint": "`payload.bankAction` phải là một trong: 'view', 'export', 'delete', 'filter', 'reshuffle'.",
             }
         ex_id = str(payload.get("examId") or "").strip()
-        ex_title = str(payload.get("examTitle") or target_name or "").strip()
+        ex_title = str(payload.get("examTitle") or "").strip()
+        if not ex_title and target_name:
+            if not re.match(r"^(?:bước\s*\d|ngân\s*hàng|đóng\s*gói|kho\s*đề)", target_name.strip(), re.IGNORECASE):
+                ex_title = target_name.strip()
         if b_act == "delete" and not (ex_id or ex_title):
             return {
                 "error": "MISSING_EXAM_TARGET",

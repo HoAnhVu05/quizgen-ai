@@ -29,6 +29,16 @@ function cleanTargetName(rawName: string): string {
     .trim();
 }
 
+export function resolveSafeBankExamTitle(explicitExamTitle?: string, rawTargetLabel?: string): string | undefined {
+  const cleanExplicit = String(explicitExamTitle || '').trim();
+  if (cleanExplicit) return cleanExplicit;
+  const cleanTarget = String(rawTargetLabel || '').trim();
+  if (cleanTarget && !/^(?:bước\s*\d|ngân\s*hàng|đóng\s*gói|kho\s*đề)/i.test(cleanTarget)) {
+    return cleanTarget;
+  }
+  return undefined;
+}
+
 function dispatchWorkflowUpdate(workflowName: string, steps: WorkflowLiveStep[]): void {
   const currentRunning = steps.find((s) => s.status === 'running');
   const currentFailed = steps.find((s) => s.status === 'failed');
@@ -416,6 +426,25 @@ async function executeSingleVirtualHandAction(
     return ok;
   }
 
+  if (actionType === 'send_qgroup_exam') {
+    const ok = await QuantaLecturerWorkflows.executeSendQGroupExam(
+      {
+        targetId: payload.targetId || data.targetId,
+        targetEmail: payload.targetEmail || data.targetEmail,
+        targetName: payload.targetName || data.targetName || data.target,
+        examId: payload.examId || data.examId,
+        examTitle: payload.examTitle || data.examTitle,
+        examSubject: payload.examSubject,
+        format: payload.format,
+        questions: payload.questions,
+        message: payload.message || payload.text || payload.content,
+      },
+      makeStepReporter('Bàn tay ảo: Gửi tệp đề thi sang Q-Group', isMultiStep, ctx)
+    );
+    if (ok) onScreenChange('qgroup');
+    return ok;
+  }
+
   if (actionType === 'send_friend_request') {
     const ok = await QuantaLecturerWorkflows.executeSendFriendRequest(
       { targetEmail: payload.targetEmail || data.targetEmail, targetName: payload.targetName || data.targetName },
@@ -467,11 +496,12 @@ async function executeSingleVirtualHandAction(
   }
 
   if (actionType === 'manage_question_bank') {
+    const safeExamTitle = resolveSafeBankExamTitle(payload.examTitle, data.targetName);
     const ok = await QuantaLecturerWorkflows.executeQuestionBankAction(
       {
         bankAction: payload.bankAction || data.bankAction,
         examId: payload.examId || data.examId,
-        examTitle: payload.examTitle || data.targetName,
+        examTitle: safeExamTitle,
         format: payload.format,
         keyword: payload.keyword || data.keyword,
       },
@@ -554,7 +584,13 @@ async function executeSingleVirtualHandAction(
       (rawTargetName && !/^(?:generate-exam-start-btn|aigen-|bước\s*2)/i.test(rawTargetName) ? rawTargetName : undefined);
     const resolvedCount = Number(payload.questionCount ?? payload.count ?? payload.numQuestions ?? 0) || undefined;
     const ok = await QuantaWorkflowRegistry.executeExamGeneration(
-      { bookName: resolvedBookName, chapterTitle: payload.chapterTitle, count: resolvedCount },
+      {
+        bookName: resolvedBookName,
+        chapterTitle: payload.chapterTitle,
+        count: resolvedCount,
+        bloomRatio: payload.bloomRatio,
+        pedagogicalPrompt: payload.pedagogicalPrompt,
+      },
       makeStepReporter('Bàn tay ảo: Tạo đề thi Khảo thí', isMultiStep, ctx)
     );
     if (ok) onScreenChange('generate');

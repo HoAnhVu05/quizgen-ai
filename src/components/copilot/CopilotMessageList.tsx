@@ -29,6 +29,9 @@ interface CopilotMessageListProps {
   streamStatus: string;
   streamingBotMsgId?: string | null;
   copiedId: string | null;
+  hasMoreHistory?: boolean;
+  isLoadingOlder?: boolean;
+  onLoadOlderHistory?: () => void;
   onScroll?: () => void;
   onMediaLoad?: () => void;
   onCopy: (id: string, text: string) => void;
@@ -40,6 +43,20 @@ interface CopilotMessageListProps {
   onImportExam: (data: ImportExamActionData, targetScreen?: ScreenId) => Promise<boolean> | void;
 }
 
+export const formatMessageTimestamp = (m: ChatMessage): string => {
+  if (m.createdAt) {
+    const parsed = new Date(m.createdAt);
+    if (!Number.isNaN(parsed.getTime())) {
+      const dd = String(parsed.getDate()).padStart(2, '0');
+      const mm = String(parsed.getMonth() + 1).padStart(2, '0');
+      const dateStr = `${dd}/${mm}`;
+      const timeStr = m.timestamp || parsed.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+      return `${dateStr} · ${timeStr}`;
+    }
+  }
+  return m.timestamp || '';
+};
+
 export const CopilotMessageList: React.FC<CopilotMessageListProps> = ({
   chatContainerRef,
   messagesEndRef,
@@ -48,6 +65,9 @@ export const CopilotMessageList: React.FC<CopilotMessageListProps> = ({
   streamStatus,
   streamingBotMsgId = null,
   copiedId,
+  hasMoreHistory = false,
+  isLoadingOlder = false,
+  onLoadOlderHistory,
   onScroll,
   onMediaLoad,
   onCopy,
@@ -77,6 +97,19 @@ export const CopilotMessageList: React.FC<CopilotMessageListProps> = ({
       onScroll={onScroll}
       className="flex-1 p-3.5 overflow-y-auto space-y-3 bg-[#f8fafc] text-xs"
     >
+      {hasMoreHistory && onLoadOlderHistory && (
+        <div className="flex justify-center pb-1">
+          <button
+            type="button"
+            data-testid="copilot-load-older-btn"
+            disabled={isLoadingOlder || isLoading}
+            onClick={onLoadOlderHistory}
+            className="px-3 py-1 rounded-full bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 text-[11px] font-medium shadow-2xs transition-colors disabled:opacity-50 cursor-pointer"
+          >
+            {isLoadingOlder ? 'Đang tải tin cũ hơn...' : 'Tải tin nhắn cũ hơn'}
+          </button>
+        </div>
+      )}
       {messages.map((m, mIdx) => {
         const isUser = m.role === 'user';
         return (
@@ -178,9 +211,11 @@ export const CopilotMessageList: React.FC<CopilotMessageListProps> = ({
                 </div>
               )}
 
-              <div className={`text-[10px] text-slate-400 px-1 ${isUser ? 'text-right' : 'text-left'}`}>
-                {m.timestamp}
-              </div>
+              {Boolean(formatMessageTimestamp(m)) && (
+                <div className={`text-[10px] text-slate-400 px-1 ${isUser ? 'text-right' : 'text-left'}`}>
+                  {formatMessageTimestamp(m)}
+                </div>
+              )}
 
               {!isUser && mIdx === lastAssistantIdx && m.suggestedActions && m.suggestedActions.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 pt-1">

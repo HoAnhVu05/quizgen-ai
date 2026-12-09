@@ -98,8 +98,11 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
     pendingAttachments,
     setPendingAttachments,
     academicMemory,
+    hasMoreHistory,
+    isLoadingOlder,
     textareaRef,
     loadAcademicMemory,
+    handleLoadOlderHistory,
     handleResetAcademicMemory,
     handleAddChatFiles,
     handleStopStreaming,
@@ -357,6 +360,9 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
                 streamStatus={streamStatus}
                 streamingBotMsgId={streamingBotMsgId}
                 copiedId={copiedId}
+                hasMoreHistory={hasMoreHistory}
+                isLoadingOlder={isLoadingOlder}
+                onLoadOlderHistory={() => void handleLoadOlderHistory()}
                 onScroll={handleChatScroll}
                 onMediaLoad={() => {
                   if (!isUserScrolledUpRef.current) scrollToBottom('auto');

@@ -350,6 +350,15 @@ def validate_low_level_ui_target(
             }
         return None
 
+    if action_type == "select_item":
+        if clean_target and re.match(r"^(?:bước\s*\d|tổng\s*quan|ngân\s*hàng|diễn\s*đàn)", clean_target, re.IGNORECASE):
+            return {
+                "error": "INVALID_SELECT_ITEM_TARGET",
+                "targetName": clean_target,
+                "hint": f"'{clean_target}' là tên màn hình, không phải selector hay loại thẻ dữ liệu (`doc`/`exam`/`group`/`post`/`question`) cho `select_item`. Nếu muốn chuyển màn hình hãy dùng `actionType='navigate'`.",
+            }
+        return None
+
     if action_type not in ("click", "type", "set_value"):
         return None
 
@@ -393,6 +402,25 @@ def validate_low_level_ui_target(
                 f"ID '{clean_target}' KHÔNG tồn tại trong quantaUIAddressMap.json. "
                 f"Các ID gần nhất: {sug_desc}. "
                 "Hãy gọi `lookup_ui_addresses(query=...)` hoặc `search_system_knowledge(...)` để xác minh tính năng thực tế trước khi điều khiển Bàn tay ảo."
+            ),
+        }
+
+    elem_def = elements.get(clean_target) or {}
+    elem_zone_id = str(elem_def.get("zone") or "")
+    elem_zone_def = zones.get(elem_zone_id) or {}
+    if (
+        action_type == "click"
+        and elem_zone_id.endswith(".modal")
+        and not elem_zone_def.get("openTriggerId")
+        and not elem_zone_def.get("parentZone")
+    ):
+        return {
+            "error": "MODAL_NOT_DIRECTLY_CLICKABLE",
+            "targetName": clean_target,
+            "zone": elem_zone_id,
+            "hint": (
+                f"Phần tử '{clean_target}' nằm bên trong hộp thoại '{elem_zone_id}' vốn không thể bấm trực tiếp khi hộp thoại chưa mở. "
+                "Hãy gọi `lookup_ui_addresses` để tìm nút mở hộp thoại cha hoặc điều hướng tới màn hình chứa chức năng đó trước."
             ),
         }
 
