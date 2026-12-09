@@ -11,10 +11,19 @@ interface ThemeContextValue {
   isLoadingTheme: boolean;
   themeLastUpdated: string | null;
   themeUpdatedBy: string | null;
+  brandLogoUrl: string;
+  quantaLogoUrl: string;
+  updateBrandingLogos: (
+    payload: { brandLogoUrl?: string; quantaLogoUrl?: string },
+    actorEmail?: string
+  ) => Promise<boolean>;
 }
 
 const STORAGE_THEME_KEY = 'quizgen_system_theme';
 const STORAGE_PARTICLES_KEY = 'quizgen_show_particles';
+const STORAGE_BRAND_LOGO_KEY = 'quizgen_brand_logo_url';
+const STORAGE_QUANTA_LOGO_KEY = 'quizgen_quanta_logo_url';
+const DEFAULT_BRAND_LOGO = '/logo.png';
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
@@ -41,6 +50,23 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   });
 
+  const [brandLogoUrl, setBrandLogoUrl] = useState<string>(() => {
+    try {
+      const cached = localStorage.getItem(STORAGE_BRAND_LOGO_KEY);
+      return cached && cached.trim() ? cached : DEFAULT_BRAND_LOGO;
+    } catch {
+      return DEFAULT_BRAND_LOGO;
+    }
+  });
+
+  const [quantaLogoUrl, setQuantaLogoUrl] = useState<string>(() => {
+    try {
+      return localStorage.getItem(STORAGE_QUANTA_LOGO_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
+
   const [isLoadingTheme, setIsLoadingTheme] = useState<boolean>(false);
   const [themeLastUpdated, setThemeLastUpdated] = useState<string | null>(null);
   const [themeUpdatedBy, setThemeUpdatedBy] = useState<string | null>(null);
@@ -60,6 +86,23 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, [activeThemeId, currentTheme]);
 
+  // Sync browser tab favicon & apple-touch-icon dynamically with brandLogoUrl
+  useEffect(() => {
+    try {
+      const targetIcon = brandLogoUrl && brandLogoUrl !== DEFAULT_BRAND_LOGO ? brandLogoUrl : '/favicon.png';
+      const iconLink = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+      if (iconLink) {
+        iconLink.href = targetIcon;
+      }
+      const touchLink = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]');
+      if (touchLink) {
+        touchLink.href = brandLogoUrl && brandLogoUrl !== DEFAULT_BRAND_LOGO ? brandLogoUrl : '/apple-touch-icon.png';
+      }
+    } catch {
+      // ignore
+    }
+  }, [brandLogoUrl]);
+
   // Apply theme change locally & persist
   const applyThemeLocally = useCallback((themeId: SystemThemeId, updatedBy?: string, updatedAt?: string) => {
     if (themeId in SYSTEM_THEMES) {
@@ -74,6 +117,31 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, []);
 
+  const applyBrandingLocally = useCallback((nextBrand?: string, nextQuanta?: string) => {
+    if (typeof nextBrand === 'string') {
+      const resolved = nextBrand.trim() || DEFAULT_BRAND_LOGO;
+      setBrandLogoUrl(resolved);
+      try {
+        if (nextBrand.trim()) {
+          localStorage.setItem(STORAGE_BRAND_LOGO_KEY, resolved);
+        } else {
+          localStorage.removeItem(STORAGE_BRAND_LOGO_KEY);
+        }
+      } catch {}
+    }
+    if (typeof nextQuanta === 'string') {
+      const resolvedQ = nextQuanta.trim();
+      setQuantaLogoUrl(resolvedQ);
+      try {
+        if (resolvedQ) {
+          localStorage.setItem(STORAGE_QUANTA_LOGO_KEY, resolvedQ);
+        } else {
+          localStorage.removeItem(STORAGE_QUANTA_LOGO_KEY);
+        }
+      } catch {}
+    }
+  }, []);
+
   // ─── 1. REAL-TIME BROADCAST ENGINE (< 10ms cross-tab sync) ───────────────
   useEffect(() => {
     let channel: BroadcastChannel | null = null;
@@ -83,6 +151,8 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         channel.onmessage = (event) => {
           if (event.data && event.data.type === 'THEME_CHANGED' && event.data.themeId) {
             applyThemeLocally(event.data.themeId, event.data.updatedBy, event.data.updatedAt);
+          } else if (event.data && event.data.type === 'BRANDING_CHANGED') {
+            applyBrandingLocally(event.data.brandLogoUrl, event.data.quantaLogoUrl);
           }
         };
       }
@@ -93,6 +163,10 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const handleStorageEvent = (e: StorageEvent) => {
       if (e.key === STORAGE_THEME_KEY && e.newValue && e.newValue in SYSTEM_THEMES) {
         applyThemeLocally(e.newValue as SystemThemeId);
+      } else if (e.key === STORAGE_BRAND_LOGO_KEY) {
+        setBrandLogoUrl(e.newValue || DEFAULT_BRAND_LOGO);
+      } else if (e.key === STORAGE_QUANTA_LOGO_KEY) {
+        setQuantaLogoUrl(e.newValue || '');
       }
     };
     window.addEventListener('storage', handleStorageEvent);
@@ -101,7 +175,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (channel) channel.close();
       window.removeEventListener('storage', handleStorageEvent);
     };
-  }, [applyThemeLocally]);
+  }, [applyThemeLocally, applyBrandingLocally]);
 
   const isFetchingThemeRef = useRef(false);
 
@@ -116,13 +190,19 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         if (data && data.activeTheme && data.activeTheme in SYSTEM_THEMES) {
           applyThemeLocally(data.activeTheme, data.updatedBy, data.updatedAt);
         }
+        if (data && typeof data.brandLogoUrl === 'string') {
+          applyBrandingLocally(data.brandLogoUrl, undefined);
+        }
+        if (data && typeof data.quantaLogoUrl === 'string') {
+          applyBrandingLocally(undefined, data.quantaLogoUrl);
+        }
       }
     } catch {
       // Fallback silently to cached theme
     } finally {
       isFetchingThemeRef.current = false;
     }
-  }, [applyThemeLocally]);
+  }, [applyThemeLocally, applyBrandingLocally]);
 
   useEffect(() => {
     void fetchCurrentThemeFromBackend();
@@ -189,6 +269,44 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return success;
   }, [applyThemeLocally]);
 
+  const updateBrandingLogos = useCallback(
+    async (
+      payload: { brandLogoUrl?: string; quantaLogoUrl?: string },
+      actorEmail?: string
+    ): Promise<boolean> => {
+      const cleanActor = actorEmail || 'quizgen.ai.team@gmail.com';
+      applyBrandingLocally(payload.brandLogoUrl, payload.quantaLogoUrl);
+
+      try {
+        if (typeof BroadcastChannel !== 'undefined') {
+          const channel = new BroadcastChannel('quizgen_theme_channel');
+          channel.postMessage({
+            type: 'BRANDING_CHANGED',
+            brandLogoUrl: payload.brandLogoUrl,
+            quantaLogoUrl: payload.quantaLogoUrl,
+          });
+          channel.close();
+        }
+      } catch {}
+
+      try {
+        const res = await apiClient.fetch(`${API_BASE}/theme/branding`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            brand_logo_url: payload.brandLogoUrl,
+            quanta_logo_url: payload.quantaLogoUrl,
+            actor_email: cleanActor,
+          }),
+        });
+        return Boolean(res && res.ok);
+      } catch {
+        return false;
+      }
+    },
+    [applyBrandingLocally]
+  );
+
   // Toggle ambient particles
   const toggleParticles = useCallback(() => {
     setShowParticles((prev) => {
@@ -227,7 +345,10 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         toggleParticles,
         isLoadingTheme,
         themeLastUpdated,
-        themeUpdatedBy
+        themeUpdatedBy,
+        brandLogoUrl,
+        quantaLogoUrl,
+        updateBrandingLogos,
       }}
     >
       {children}

@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { Question } from '../../types';
 import { QuantaDOMOperator } from '../../services/quantaDOMOperator';
+import { useTheme } from '../../context/ThemeContext';
 
 const RobotArmIcon: React.FC<{ className?: string }> = ({ className = 'w-3.5 h-3.5' }) => (
   <svg
@@ -70,6 +71,7 @@ export const CopilotHeader: React.FC<CopilotHeaderProps> = ({
   onClose,
   onDismissQuestion,
 }) => {
+  const { quantaLogoUrl } = useTheme();
   const [isVisualMode, setIsVisualMode] = useState<boolean>(() => QuantaDOMOperator.isVisualMode());
 
   useEffect(() => {
@@ -99,8 +101,16 @@ export const CopilotHeader: React.FC<CopilotHeaderProps> = ({
     <>
       <div className="bg-gradient-to-r from-[#008689] via-[#007678] to-[#006062] px-4 py-3 text-white flex items-center justify-between shadow-sm select-none">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-xl bg-white/15 backdrop-blur-sm flex items-center justify-center border border-white/20 shrink-0">
-            <Sparkles className="w-4 h-4 text-emerald-300" />
+          <div
+            className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 overflow-hidden ${
+              quantaLogoUrl ? 'bg-transparent' : 'bg-white/15 backdrop-blur-sm border border-white/20'
+            }`}
+          >
+            {quantaLogoUrl ? (
+              <img src={quantaLogoUrl} alt="Quanta AI" className="w-full h-full object-contain" />
+            ) : (
+              <Sparkles className="w-4 h-4 text-emerald-300" />
+            )}
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">

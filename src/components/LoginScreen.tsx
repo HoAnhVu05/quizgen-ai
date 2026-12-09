@@ -260,7 +260,7 @@ const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_DURATION_SECONDS = 60;
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateRegister }) => {
-  const { currentTheme, activeThemeId } = useTheme();
+  const { currentTheme, activeThemeId, brandLogoUrl } = useTheme();
   const [selectedRole, setSelectedRole] = useState<UserRole>('lecturer');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -1588,7 +1588,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
               <div className="relative z-10 text-center pb-1 space-y-2.5">
                 <div className="flex items-center justify-center gap-2.5">
                   <img
-                    src="/logo.png"
+                    src={brandLogoUrl || '/logo.png'}
                     alt="QuizGen AI Logo"
                     className="w-11 h-11 object-contain shrink-0"
                   />

@@ -9,6 +9,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { SYSTEM_THEMES, SystemThemeId } from '../../types/theme';
+import { AdminBrandingLogosCard } from './AdminBrandingLogosCard';
 
 export interface AdminThemesTabProps {
   currentTheme: any;
@@ -83,6 +84,9 @@ export const AdminThemesTab: React.FC<AdminThemesTabProps> = ({
               </div>
             </div>
           </div>
+
+          {/* Brand & Quanta Logo Customization */}
+          <AdminBrandingLogosCard />
 
           {/* Active Theme Highlight Spotlight */}
           <div
