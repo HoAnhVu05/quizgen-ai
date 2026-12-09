@@ -172,7 +172,7 @@ class TestFontHealingAndShareEmail(unittest.TestCase):
         self.assertEqual(final_state["failedCount"], 0)
         self.assertEqual(final_state["overallPercent"], 100)
         self.assertEqual(len(final_state.get("items") or []), 2)
-        self.assertTrue(all(it["status"] == "success" and it["progress"] == 100 for it in final_state["items"]))
+        self.assertTrue(all(it["status"] == "success" and it["progress"] == 100 and it["chunksCount"] == 12 for it in final_state["items"]))
 
     def test_glued_vietnamese_syllable_splitter_and_engineering_heading_fix(self):
         vls_mod = importlib.import_module("src.vietnamese_lexical_scorer")
@@ -188,6 +188,54 @@ class TestFontHealingAndShareEmail(unittest.TestCase):
         self.assertIn("số tích", cleaned)
         self.assertIn("nhờ vào", cleaned)
         self.assertEqual(S.split_glued_vietnamese_words("English terminology with PyTorch and FastAPI"), "English terminology with PyTorch and FastAPI")
+
+    def test_unicode_protection_zero_onset_vni_pua_and_zero_token_ocr_defaults(self):
+        vls_mod = importlib.import_module("src.vietnamese_lexical_scorer")
+        fe_mod = importlib.import_module("src.font_engine")
+        ocr_mod = importlib.import_module("src.ocr_helper")
+        S = vls_mod.VietnameseLexicalScorer
+        E = fe_mod.UniversalFontEngine
+
+        # 1. Clean uppercase Unicode MUST NEVER be mangled by TCVN3 converter (Ô->ễ, Ó->ể, Ì->è)
+        clean_titles = (
+            "BỘ THÔNG TIN VÀ TRUYỀN THÔNG\n"
+            "HỌC VIỆN CÔNG NGHỆ BƯU CHÍNH VIỄN THÔNG\n"
+            "HÓA ĐẠI CƯƠNG - CHÍNH TRỊ - TÍCH PHÂN - NỘI DUNG - TRÌNH ĐỘ"
+        )
+        normalized_clean = E.normalize_vietnamese_text(clean_titles)
+        self.assertEqual(normalized_clean, clean_titles)
+        self.assertNotIn("THễNG", normalized_clean)
+        self.assertNotIn("CễNG", normalized_clean)
+        self.assertNotIn("HểA", normalized_clean)
+
+        # 2. Zero-onset vowel syllables & Vietnamese academic acronyms must NOT be flagged broken
+        zero_onset_text = (
+            "Ý tưởng ở đây ứng với ảnh hưởng yếu ớt của ít nhiều đơn vị. "
+            "HĐQT, TMĐT, VNĐ, BGDĐT đều ấn định ủy quyền ổn định."
+        )
+        zero_ev = S.assess_text(zero_onset_text)
+        self.assertEqual(zero_ev["broken_tokens"], 0)
+        self.assertFalse(zero_ev["needs_ocr"])
+
+        # 3. Legacy PUA Ƣ/ƣ, VNI-Windows (öô/ñò), and TCVN3 with mixed hyphen (-/ư) decode accurately
+        pua_res = E.normalize_vietnamese_text("CHƢƠNG 1: TRƢỜNG ĐẠI HỌC có nhiều ngƣời đƣợc chọn.")
+        self.assertEqual(pua_res, "CHƯƠNG 1: TRƯỜNG ĐẠI HỌC có nhiều người được chọn.")
+
+        vni_res = E.convert_vni("Töông taùc löôïng döôùi ñoä cao nhö tính cuûa noù", is_vni_font_span=True)
+        self.assertEqual(vni_res, "Tương tác lượng dưới độ cao như tính của nó")
+
+        tcvn_res = E.normalize_vietnamese_text("Bµi gi¶ng Kinh tÕ l-îng - Ng-êi biªn so¹n")
+        self.assertEqual(tcvn_res, "Bài giảng Kinh tế lượng - Người biên soạn")
+
+        # 4. 0-Token OCR default guard (Gemini Vision stays OFF unless explicitly enabled)
+        import os
+        prev_flag = os.environ.pop("ENABLE_GEMINI_VISION_OCR", None)
+        try:
+            self.assertFalse(ocr_mod.is_gemini_vision_ocr_enabled(force_ai_vision=False))
+            self.assertTrue(ocr_mod.is_gemini_vision_ocr_enabled(force_ai_vision=True))
+        finally:
+            if prev_flag is not None:
+                os.environ["ENABLE_GEMINI_VISION_OCR"] = prev_flag
 
 
 if __name__ == "__main__":

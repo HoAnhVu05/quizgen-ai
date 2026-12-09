@@ -12114,17 +12114,17 @@
     },
     "admin-library-reindex-row-dynamic-btn": {
       "zone": "admin.library",
-      "label": "Các nút chạy lại bóc tách và đồng bộ chỉ mục RAG cho từng giáo trình riêng lẻ trong bảng Admin",
+      "label": "Nút sửa lỗi font, chạy OCR và đồng bộ lại RAG cho từng giáo trình riêng lẻ trong bảng Admin",
       "type": "dynamic_item",
       "selector": "[data-testid^=\"admin-library-reindex-\"]",
       "file": "src/components/admin/AdminLibraryTab.tsx",
       "isDynamic": true
     },
-    "admin-library-font-row-dynamic-btn": {
+    "admin-library-original-row-dynamic-btn": {
       "zone": "admin.library",
-      "label": "Các nút quét sửa lỗi font tiếng Việt kèm OCR và đồng bộ RAG cho từng giáo trình riêng lẻ trong bảng Admin",
+      "label": "Nút mở xem trực tiếp tệp giáo trình gốc PDF hoặc Word cho từng giáo trình trong bảng Admin",
       "type": "dynamic_item",
-      "selector": "[data-testid^=\"admin-library-font-\"]",
+      "selector": "[data-testid^=\"admin-library-original-\"]",
       "file": "src/components/admin/AdminLibraryTab.tsx",
       "isDynamic": true
     },

@@ -14,8 +14,9 @@ import re
 import unicodedata
 from typing import Any, Dict, List, Tuple
 
-# Khoảng ký tự TCVN3 / VNI hay lọt vào text Unicode khi font cũ bị lỗi bóc tách
-_MOJIBAKE_CHAR_SET = set("×¬¸Õ¶µ¹»¼½¾ÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÖØÙÚÛÜÝÞß\ufffd")
+# Khoảng ký tự TCVN3 / PUA hay lọt vào text Unicode khi font cũ bị lỗi bóc tách
+# KHÔNG đưa nguyên âm hoa tiếng Việt hợp lệ (È É Ê Ì Í Ò Ó Ô Õ Ù Ú Ý) vào đây để tránh báo động giả!
+_MOJIBAKE_CHAR_SET = set("×¬¸¶µ¹»¼½¾ÆÇÐÑØÞß\ufffd\u01a2\u01a3")
 
 # Tổ hợp thanh điệu tiếng Việt (combining marks trong NFD)
 _COMBINING_TONE_MARKS = {
@@ -67,7 +68,17 @@ _VALID_RHYMES = {
 }
 
 _CJK_RE = re.compile(r"[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]")
-_WORD_TOKEN_RE = re.compile(r"[A-Za-zÀ-ỹ\u1ea0-\u1ef9®×¬¸Õ¶µ¹»¼½¾ÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÖØÙÚÛÜÝÞß\ufffd]+")
+_IPA_RE = re.compile(r"[əɪʊɛɔæʌɑɜɒʃʒθðŋ]")
+_SCIENCE_LOANWORDS = {"hyđrô", "hiđrô", "electrôn", "prôtôn", "nơtrôn", "ête", "brôm", "crôm", "klô", "amôniac", "silic", "pôlime", "isô", "xiclô", "pêrôxit"}
+_WORD_TOKEN_RE = re.compile(r"[A-Za-zÀ-ỹ\u01a2\u01a3\u1ea0-\u1ef9®§×¬¸Õ¶µ¹»¼½¾ÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÖØÙÚÛÜÝÞß\ufffd]+")
+_VN_START_VOWELS = set("aăâeêioôơuưy")
+# CHÚ Ý: Khối U+1EA0..U+1EF9 xen kẽ Hoa-Thường từng cặp (Ạ=1EA0, ạ=1EA1...), KHÔNG được viết dải [Ạ-Ỹ]!
+_UPPER_ACCENT_CHARS = (
+    "ÀÁÂÃÈÉÊÌÍÒÓÔÕÙÚÝĂĐĨŨƠƯ"
+    "ẠẢẤẦẨẪẬẮẰẲẴẶẸẺẼẾỀỂỄỆỈỊỌỎỐỒỔỖỘỚỜỞỠỢỤỦỨỪỬỮỰỲỴỶỸ"
+)
+_LOWER_ANY_CHARS = "a-zàáâãèéêìíòóôõùúýăđĩũơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ"
+_MIXED_CASE_ACCENT_RE = re.compile(rf"[{_LOWER_ANY_CHARS}][{_UPPER_ACCENT_CHARS}]")
 
 
 def _strip_tone_only(word: str) -> Tuple[str, int, bool]:
@@ -97,18 +108,27 @@ def _strip_tone_only(word: str) -> Tuple[str, int, bool]:
 
 def _is_valid_vietnamese_syllable(word: str) -> bool:
     """Kiểm tra 1 từ có phải âm tiết tiếng Việt hợp lệ hay không."""
-    if not word or len(word) > 9:
+    if not word or len(word) > 12:
+        return False
+    if word.lower() in _SCIENCE_LOANWORDS:
+        return True
+    if len(word) > 9:
+        return False
+    # Chặn trường hợp viết hoa giữa chữ thường đặc trưng của TCVN3 / lệch CMap (vd: tÕ, TrÇn, hÊt, Giíi -> hÊt)
+    if _MIXED_CASE_ACCENT_RE.search(word):
         return False
     base, tone_count, has_alien = _strip_tone_only(word)
     if has_alien or tone_count > 1:
         return False
 
-    # Tách onset dài nhất trước
+    # Tách onset dài nhất trước (hỗ trợ cả âm tiết bắt đầu bằng nguyên âm: ở, ứng, yếu, ảnh, ít, ý...)
     onset = ""
     if base.startswith("ngh"):
         onset = "ngh"
     elif base.startswith(("ch", "gh", "gi", "kh", "ng", "nh", "ph", "qu", "th", "tr")):
         onset = base[:2]
+    elif base[0] in _VN_START_VOWELS:
+        onset = ""
     elif base[0] in _VALID_ONSETS:
         onset = base[0]
     else:
@@ -116,12 +136,12 @@ def _is_valid_vietnamese_syllable(word: str) -> bool:
 
     rhyme = base[len(onset):]
     if not rhyme:
-        # "gi" đứng một mình hoặc chữ viết tắt? "gi" có âm "gì", "giữ" -> với "gì" base="gi" -> thực ra "gi" + "i" hợp nhất
+        # "gi" (gì) là phụ âm+âm hợp nhất; nguyên âm đơn phải có ít nhất 1 ký tự trong base
         return onset == "gi"
     if rhyme in _VALID_RHYMES:
         return True
     # Xử lý từ "gi" khi gộp "i": VD "giữ" -> onset="gi", rhyme="ư"; "giá" -> onset="gi", rhyme="a";
-    # nhưng "giêng" -> onset="gi", rhyme="êng" hoặc onset="g", rhyme="iêng"
+    # "giêng" -> onset="gi", rhyme="êng" hoặc onset="g", rhyme="iêng"
     if onset == "gi" and ("i" + rhyme) in _VALID_RHYMES:
         return True
     # "quốc" -> onset="qu", rhyme="ôc" (đã gộp u vào qu)
@@ -130,9 +150,16 @@ def _is_valid_vietnamese_syllable(word: str) -> bool:
     return False
 
 
+def is_valid_vietnamese_syllable(word: str) -> bool:
+    """Public helper kiểm tra âm tiết tiếng Việt hợp lệ cho FontEngine & Parser."""
+    return _is_valid_vietnamese_syllable(word)
+
+
 def _has_vietnamese_marker(word: str) -> bool:
     """Từ có chứa dấu thanh/mũ tiếng Việt hoặc ký tự vỡ CMap/TCVN3 khả nghi."""
-    return any((ch in _VN_SPECIFIC_LETTERS or ch in _MOJIBAKE_CHAR_SET) for ch in word.lower())
+    return any((ch in _VN_SPECIFIC_LETTERS or ch in _MOJIBAKE_CHAR_SET) for ch in word.lower()) or bool(
+        _MIXED_CASE_ACCENT_RE.search(word)
+    )
 
 
 class VietnameseLexicalScorer:
@@ -176,14 +203,41 @@ class VietnameseLexicalScorer:
             }
 
         cjk_chars = len(_CJK_RE.findall(text))
+        ipa_chars = len(_IPA_RE.findall(text))
         vn_marked_tokens: List[str] = []
         broken_list: List[str] = []
+
+        if ipa_chars >= 6 and ipa_chars >= max(6, total_tokens // 15):
+            return {
+                "is_foreign_or_ascii": True,
+                "total_tokens": total_tokens,
+                "suspect_tokens": 0,
+                "broken_tokens": 0,
+                "corrupted_ratio": 0.0,
+                "needs_ocr": False,
+                "sample_broken": [],
+            }
 
         for tok in tokens:
             if not _has_vietnamese_marker(tok):
                 continue
+            # Bỏ qua từ viết tắt in hoa học thuật (HĐQT, TMĐT, BGDĐT, VNĐ, ĐH, QĐ...) không chứa ký tự mojibake
+            if (
+                tok.isupper()
+                and 2 <= len(tok) <= 7
+                and not any(ch in _MOJIBAKE_CHAR_SET for ch in tok.lower())
+                and not any(ch in "ÈÉÊÌÍÒÓÔÕÙÚÝ" for ch in tok)
+            ):
+                # Chấp nhận viết tắt chỉ gồm phụ âm / nguyên âm hoa ngắn (nhưng vẫn kiểm tra từ đầy đủ như THễNG, CễNG)
+                if not any(ch in "ĂÂÊÔƠƯÀÁẢÃẠẰẮẲẴẶẦẤẨẪẬÈÉẺẼẸỀẾỂỄỆÌÍỈĨỊÒÓỎÕỌỒỐỔỖỘỜỚỞỠỢÙÚỦŨỤỪỨỬỮỰỲÝỶỸỴ" and sum(1 for c in tok if c in "AEIOUYÀÁẢÃẠÂẦẤẨẪẬĂẰẮẲẴẶÈÉẺẼẸÊỀẾỂỄỆÌÍỈĨỊÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢÙÚỦŨỤƯỪỨỬỮỰỲÝỶỸỴ") >= 1 and len(tok) >= 4 for ch in tok):
+                    continue
             vn_marked_tokens.append(tok)
             if not _is_valid_vietnamese_syllable(tok):
+                # Với viết tắt 100% chữ hoa hợp lệ kiểu HĐQT, TMĐT, KPCĐ, VNĐ (gồm toàn phụ âm ghép + tối đa 1 chữ Đ/Ư/Ơ ở giữa viết tắt): không tính là lỗi
+                if tok.isupper() and len(tok) <= 7 and not any(ch in _MOJIBAKE_CHAR_SET for ch in tok.lower()) and not re.search(r'[A-Z][ễểềệệ]', tok):
+                    if sum(1 for c in tok.lower() if c in "aăâeêioôơuưyàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ") <= 1:
+                        vn_marked_tokens.pop()
+                        continue
                 broken_list.append(tok)
 
         suspect_count = len(vn_marked_tokens)
@@ -215,9 +269,11 @@ class VietnameseLexicalScorer:
 
         # Bảo vệ thêm cho văn bản tiếng Pháp/Đức/Tây Ban Nha (không có ă, ơ, ư, đ, dấu hỏi/nặng và không chứa ký tự vỡ TCVN3)
         nfd_joined = unicodedata.normalize("NFD", "".join(vn_marked_tokens).lower())
-        has_distinctive_vn_or_mojibake = any(
-            ch in nfd_joined for ch in "\u0306\u031b\u0309\u0323đ"
-        ) or any(ch in _MOJIBAKE_CHAR_SET for ch in nfd_joined)
+        has_distinctive_vn_or_mojibake = (
+            any(ch in nfd_joined for ch in "\u0306\u031b\u0309\u0323đ")
+            or any(ch in _MOJIBAKE_CHAR_SET for ch in nfd_joined)
+            or any(_MIXED_CASE_ACCENT_RE.search(t) for t in vn_marked_tokens)
+        )
         if not has_distinctive_vn_or_mojibake:
             # Văn bản ngoại ngữ thuần (tiếng Pháp 'résumé', tiếng Tây Ban Nha, tiếng Đức...) -> bypass 100%
             return {
@@ -291,10 +347,41 @@ class VietnameseLexicalScorer:
                 len(tok) < 4
                 or len(tok) > 22
                 or not _has_vietnamese_marker(tok)
-                or any(ch in _MOJIBAKE_CHAR_SET for ch in tok)
+                or any(ch in _MOJIBAKE_CHAR_SET for ch in tok.lower())
                 or _is_valid_vietnamese_syllable(tok)
             ):
                 return tok
             return VietnameseLexicalScorer._best_syllable_split(tok)
 
         return _WORD_TOKEN_RE.sub(_repl, text)
+
+    _POST_OCR_BIGRAMS: Tuple[Tuple[re.Pattern, str], ...] = (
+        (re.compile(r"\b([Ss])è\s+(phức|thực|hữu\s+tỷ|nguyên|tự\s+nhiên)\b"), r"\1ố \2"),
+        (re.compile(r"\b([Ss]ố)\s+phứ\b"), r"\1 phức"),
+        (re.compile(r"\b([Ss]ố)\s+thù\b"), r"\1 thực"),
+        (re.compile(r"\b([Dd]ãy|[Hh]àm|[Cc]hỉ|[Hh]ệ)\s+sè\b"), r"\1 số"),
+        (re.compile(r"\b([Cc]ông)\s+thứ\b"), r"\1 thức"),
+        (re.compile(r"\b([Đđ]a)\s+thứ\b"), r"\1 thức"),
+        (re.compile(r"\b([Gg]iới\s+hạn)\s+ña\b"), r"\1 của"),
+        (re.compile(r"\b([Pp]hương)\s+trinh\b"), r"\1 trình"),
+        (re.compile(r"\b([Tt]rình)\s+độ\b"), r"\1 độ"),
+        (re.compile(r"\b([Hh]ội)\s+tụ\b"), r"\1 tụ"),
+        (re.compile(r"\b([Bb]ị)\s+hặn\b"), r"\1 chặn"),
+        (re.compile(r"\b([Nn]gược|[Kk]hác|[Tt]hực|[Pp]hức)\s+ña\b"), r"\1 của"),
+        # Sửa lỗi thiếu dấu móc ơ->ư trong vần ươ có âm cuối (truờng -> trường, phuơng -> phương, ĐUỜNG -> ĐƯỜNG)
+        (re.compile(r"\b(ph|tr|ch|ngh|nh|kh|ng|th|đ|Đ|c|d|h|l|m|n|s|t|v|x|PH|TR|Đ)u([ơờớởỡợƠỜỚỞỠỢ])(c|i|m|n|ng|p|t|C|I|M|N|NG|P|T)\b"), r"\1ư\2\3"),
+    )
+
+    @staticmethod
+    def repair_post_ocr_and_type3_vietnamese(text: str) -> str:
+        """
+        Vá hậu kỳ các cặp từ tiếng Việt bị rớt glyph cuối (c/b) hoặc rớt dấu nhẹ sau OCR/Type3.
+        Chỉ kích hoạt trên ngữ cảnh cặp từ tiếng Việt học thuật chắc chắn, giữ nguyên văn bản ngoại ngữ.
+        """
+        if not text:
+            return ""
+        res = text.replace("\u01a2", "Ư").replace("\u01a3", "ư")
+        res = re.sub(r"\bÐ([aăâeêioôơuưyàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ])", r"Đ\1", res)
+        for pat, rep in VietnameseLexicalScorer._POST_OCR_BIGRAMS:
+            res = pat.sub(rep, res)
+        return res

@@ -6,6 +6,8 @@ renders scanned PDF pages to compressed JPEGs and extracts faithful academic tex
 via Gemini Vision (with multi-key rotation and page batching).
 """
 
+import gc
+import io
 import logging
 import os
 import re
@@ -15,6 +17,9 @@ from pathlib import Path
 from typing import Any, Callable, List
 
 logger = logging.getLogger("document-service.ocr")
+
+# Giới hạn 1 luồng OpenMP cho mỗi tiến trình Tesseract để tránh quá tải RAM/CPU trong container 1GB
+os.environ.setdefault("OMP_THREAD_LIMIT", "1")
 
 try:
     from dotenv import load_dotenv
@@ -29,6 +34,94 @@ except Exception:
 def _load_gemini_keys() -> List[str]:
     raw = os.getenv("GEMINI_API_KEYS", "") or os.getenv("GEMINI_API_KEY", "")
     return [k.strip() for k in raw.split(",") if k.strip()]
+
+
+def is_gemini_vision_ocr_enabled(force_ai_vision: bool = False) -> bool:
+    """Chỉ kích hoạt Gemini Vision OCR khi được bật rõ ràng (mặc định TẮT để tốn 0 token AI)."""
+    if force_ai_vision:
+        return True
+    return os.getenv("ENABLE_GEMINI_VISION_OCR", "false").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _enhance_page_png_for_ocr(page: Any, dpi: int = 240) -> bytes:
+    """Render trang PDF sang PNG xám tăng độ tương phản & làm nét cạnh chữ bằng Pillow (0 token)."""
+    pix = page.get_pixmap(dpi=dpi, alpha=False)
+    try:
+        raw_png = pix.tobytes("png")
+    finally:
+        pix = None
+
+    try:
+        from PIL import Image, ImageFilter, ImageOps
+
+        img = Image.open(io.BytesIO(raw_png)).convert("L")
+        img = ImageOps.autocontrast(img, cutoff=1)
+        img = img.filter(ImageFilter.SHARPEN)
+        out = io.BytesIO()
+        img.save(out, format="PNG")
+        return out.getvalue()
+    except Exception:
+        return raw_png
+
+
+def _tesseract_ocr_page_with_preprocess(page: Any, clean_fn: Callable[[str], str], assess_cls: Any) -> List[str]:
+    """
+    Chạy Tesseract vie+eng (0 token) theo 2 lượt:
+    - Lượt 1: DPI 200 trực tiếp từ trang PDF.
+    - Lượt 2 (chỉ khi lượt 1 còn lỗi cao): DPI 240 + Pillow autocontrast/sharpen cho trang scan mờ.
+    """
+    best_lines: List[str] = []
+    best_score = (999999, 1.0)
+
+    try:
+        textpage = page.get_textpage_ocr(flags=0, language="vie+eng", dpi=200)
+        ocr_text = page.get_text("text", textpage=textpage) or ""
+        lines = [clean_fn(l) for l in ocr_text.split("\n") if l.strip()]
+        clean_lines = [l for l in lines if l]
+        if clean_lines:
+            ev = assess_cls.assess_text("\n".join(clean_lines))
+            score = (int(ev.get("broken_tokens", 0) or 0), float(ev.get("corrupted_ratio", 1.0) or 0.0))
+            best_lines = clean_lines
+            best_score = score
+            if not ev.get("needs_ocr") and score[0] < 3:
+                return best_lines
+    except Exception:
+        pass
+
+    # Lượt 2 với ảnh tiền xử lý Pillow nếu lượt 1 còn nhiều từ nghi lỗi hoặc quá ít chữ
+    if not best_lines or best_score[0] >= 3 or best_score[1] > 0.12:
+        img_doc = None
+        try:
+            import fitz
+
+            enhanced_png = _enhance_page_png_for_ocr(page, dpi=240)
+            img_doc = fitz.open()
+            rect = page.rect
+            img_page = img_doc.new_page(width=rect.width, height=rect.height)
+            img_page.insert_image(img_page.rect, stream=enhanced_png)
+            textpage2 = img_page.get_textpage_ocr(flags=0, language="vie+eng", dpi=240)
+            ocr_text2 = img_page.get_text("text", textpage=textpage2) or ""
+            lines2 = [clean_fn(l) for l in ocr_text2.split("\n") if l.strip()]
+            clean_lines2 = [l for l in lines2 if l]
+            if clean_lines2:
+                ev2 = assess_cls.assess_text("\n".join(clean_lines2))
+                score2 = (int(ev2.get("broken_tokens", 0) or 0), float(ev2.get("corrupted_ratio", 1.0) or 0.0))
+                if not best_lines or (score2[1], score2[0], -sum(len(x) for x in clean_lines2)) < (
+                    best_score[1],
+                    best_score[0],
+                    -sum(len(x) for x in best_lines),
+                ):
+                    best_lines = clean_lines2
+        except Exception:
+            pass
+        finally:
+            if img_doc is not None:
+                try:
+                    img_doc.close()
+                except Exception:
+                    pass
+
+    return best_lines
 
 
 def _has_tesseract_binary() -> bool:
@@ -126,9 +219,12 @@ def ocr_pdf_pages(
     doc: Any,
     clean_fn: Callable[[str], str],
     page_indices: List[int],
+    force_ai_vision: bool = False,
 ) -> dict:
     """
     Chạy OCR phục hồi riêng cho các trang PDF bị lỗi CMap/font hoặc trang scan cụ thể.
+    Mặc định chạy 100% bằng Tesseract vie+eng nội bộ (0 token Gemini) trên toàn bộ trang lỗi.
+    Chỉ gọi Gemini Vision khi được bật rõ ràng (ENABLE_GEMINI_VISION_OCR=true hoặc force_ai_vision=True).
     Trả về dict {page_idx: List[str]} với các dòng văn bản sạch của từng trang.
     """
     total_pages = len(doc)
@@ -137,38 +233,45 @@ def ocr_pdf_pages(
     if not valid_indices:
         return repaired
 
+    try:
+        from .vietnamese_lexical_scorer import VietnameseLexicalScorer as _OcrVLS
+    except ImportError:
+        from vietnamese_lexical_scorer import VietnameseLexicalScorer as _OcrVLS
+
     remaining_indices: List[int] = []
     if _has_tesseract_binary():
-        try:
-            from .vietnamese_lexical_scorer import VietnameseLexicalScorer as _OcrVLS
-        except ImportError:
-            from vietnamese_lexical_scorer import VietnameseLexicalScorer as _OcrVLS
-        for page_idx in valid_indices:
+        for count_idx, page_idx in enumerate(valid_indices, start=1):
             try:
                 page = doc[page_idx]
-                textpage = page.get_textpage_ocr(flags=0, language="vie+eng", dpi=150)
-                ocr_text = page.get_text("text", textpage=textpage) or ""
-                lines = [clean_fn(l) for l in ocr_text.split("\n") if l.strip()]
-                clean_lines = [l for l in lines if l]
+                clean_lines = _tesseract_ocr_page_with_preprocess(page, clean_fn, _OcrVLS)
                 if clean_lines:
-                    ocr_eval = _OcrVLS.assess_text("\n".join(clean_lines))
-                    if not ocr_eval.get("needs_ocr") and int(ocr_eval.get("broken_tokens", 0) or 0) < 3:
-                        repaired[page_idx] = clean_lines
-                        continue
-                    # Giữ tạm kết quả Tesseract tốt nhất phòng khi không có API key fallback
                     repaired[page_idx] = clean_lines
+                    ocr_eval = _OcrVLS.assess_text("\n".join(clean_lines))
+                    if not ocr_eval.get("needs_ocr") and float(ocr_eval.get("corrupted_ratio", 0.0) or 0.0) <= 0.25:
+                        continue
             except Exception:
                 pass
             remaining_indices.append(page_idx)
+            if count_idx % 25 == 0:
+                gc.collect()
     else:
         remaining_indices = valid_indices
 
     if not remaining_indices:
         return repaired
 
+    if not is_gemini_vision_ocr_enabled(force_ai_vision=force_ai_vision):
+        logger.info(
+            "[OCR] 0-Token mode active: completed Tesseract OCR (%s/%s pages); skipping Gemini Vision for %s complex pages.",
+            len(repaired),
+            len(valid_indices),
+            len(remaining_indices),
+        )
+        return repaired
+
     api_keys = _load_gemini_keys()
     if not api_keys:
-        logger.warning("[OCR] No Tesseract binary and no GEMINI_API_KEY configured for CMap repair OCR.")
+        logger.warning("[OCR] No GEMINI_API_KEY configured for optional Vision OCR.")
         return repaired
 
     max_ocr_pages = int(os.getenv("CMAP_REPAIR_MAX_OCR_PAGES", os.getenv("SCANNED_PDF_MAX_OCR_PAGES", "60")))
@@ -184,6 +287,7 @@ def ocr_pdf_pages(
             pix = doc[p_idx].get_pixmap(dpi=135, alpha=False)
             jpeg_bytes = pix.tobytes("jpeg", jpg_quality=82)
             rendered_pages.append((p_idx + 1, jpeg_bytes))
+            pix = None
         except Exception as err:
             logger.warning("[OCR] Failed to rasterize CMap-broken page %s: %s", p_idx + 1, err)
 
@@ -216,26 +320,35 @@ def ocr_pdf_pages(
 def ocr_scanned_pdf(
     doc: Any,
     clean_fn: Callable[[str], str],
+    force_ai_vision: bool = False,
 ) -> List[List[str]]:
     """
     Extract text lines per page from a scanned PDF.
-    1) Uses PyMuPDF Tesseract if installed.
-    2) Falls back to Gemini Vision OCR when Tesseract is unavailable.
+    1) Uses PyMuPDF Tesseract (with Pillow preprocessing fallback) at 0 AI token cost.
+    2) Falls back to Gemini Vision OCR ONLY when enabled (ENABLE_GEMINI_VISION_OCR=true or force_ai_vision=True).
     """
     total_pages = len(doc)
     ocr_pages_lines: List[List[str]] = [[] for _ in range(total_pages)]
 
+    try:
+        from .vietnamese_lexical_scorer import VietnameseLexicalScorer as _OcrVLS
+    except ImportError:
+        from vietnamese_lexical_scorer import VietnameseLexicalScorer as _OcrVLS
+
     if _has_tesseract_binary():
         for page_idx, page in enumerate(doc):
             try:
-                textpage = page.get_textpage_ocr(flags=0, language="vie+eng", dpi=150)
-                ocr_text = page.get_text("text", textpage=textpage) or ""
-                lines = [clean_fn(l) for l in ocr_text.split("\n") if l.strip()]
-                ocr_pages_lines[page_idx] = [l for l in lines if l]
+                ocr_pages_lines[page_idx] = _tesseract_ocr_page_with_preprocess(page, clean_fn, _OcrVLS)
             except Exception:
                 continue
+            if (page_idx + 1) % 25 == 0:
+                gc.collect()
         if sum(sum(len(l) for l in lines) for lines in ocr_pages_lines) > 50:
             return ocr_pages_lines
+
+    if not is_gemini_vision_ocr_enabled(force_ai_vision=force_ai_vision):
+        logger.info("[OCR] 0-Token mode active: skipping Gemini Vision fallback for scanned PDF.")
+        return ocr_pages_lines
 
     api_keys = _load_gemini_keys()
     if not api_keys:

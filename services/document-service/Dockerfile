@@ -2,10 +2,12 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
-# Cài ffmpeg để nén tối ưu video Q-Group (H.264 CRF 23 + faststart) giữ an toàn bộ nhớ
+# Cài ffmpeg (nén video Q-Group) + tesseract-ocr tiếng Việt (OCR 0-token nội bộ trên CPU cho PDF scan/Type3)
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg \
+    && apt-get install -y --no-install-recommends ffmpeg tesseract-ocr tesseract-ocr-vie \
     && rm -rf /var/lib/apt/lists/*
+
+ENV OMP_THREAD_LIMIT=1
 
 COPY services/document-service/requirements.lock .
 RUN pip install --no-cache-dir --default-timeout=1000 --retries 5 --require-hashes --only-binary :all: -r requirements.lock

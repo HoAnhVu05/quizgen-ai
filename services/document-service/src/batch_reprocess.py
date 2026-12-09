@@ -52,6 +52,29 @@ def collect_rag_reindex_candidates(
     return len(all_docs), ordered
 
 
+def _sample_spread_chunks(chunks: List[Any], limit: int = 24) -> List[Any]:
+    """Lấy mẫu rải đều đầu-giữa-cuối tài liệu để không bỏ sót trang/chương sau bị lỗi font."""
+    total = len(chunks)
+    if total <= limit:
+        return chunks
+    head = chunks[:8]
+    tail = chunks[-6:]
+    mid_pool = chunks[8:-6]
+    mid_slots = max(1, limit - len(head) - len(tail))
+    step = len(mid_pool) / mid_slots
+    mids = [mid_pool[min(len(mid_pool) - 1, int(k * step))] for k in range(mid_slots)]
+    return head + mids + tail
+
+
+def _has_vertical_type3_fragmentation(text: str) -> bool:
+    """Phát hiện đoạn trích bị PDF Type3 vỡ từng chữ thành hàng dọc (vd: 'M\\nô\\nlô\\nLêi\\nnãi\\n®Çu')."""
+    lines = [ln.strip() for ln in (text or "").splitlines() if ln.strip()]
+    if len(lines) < 30:
+        return False
+    short_lines = sum(1 for ln in lines if len(ln) <= 12)
+    return (short_lines / len(lines)) >= 0.72
+
+
 def collect_font_and_rag_candidates(
     db: Any,
     doc_model: Any,
@@ -71,10 +94,15 @@ def collect_font_and_rag_candidates(
             getattr(doc, "status", "") == "error"
             or int(getattr(doc, "total_pages", 0) or 0) == 0
         )
-        chunks = db.query(chunk_model).filter_by(document_id=doc.id).limit(10).all()
-        sample = "\n".join((c.text_snippet or "") for c in chunks)
+        chunks = db.query(chunk_model).filter_by(document_id=doc.id).order_by(chunk_model.page_number).all()
+        sampled = _sample_spread_chunks(chunks, limit=24)
+        sample = "\n".join((c.text_snippet or "") for c in sampled)
         ev = VietnameseLexicalScorer.assess_text(sample) if sample.strip() else {"needs_ocr": True, "broken_tokens": 0}
-        is_font_corrupted = bool(ev.get("needs_ocr") or ev.get("broken_tokens", 0) >= 6)
+        is_font_corrupted = bool(
+            ev.get("needs_ocr")
+            or int(ev.get("broken_tokens", 0) or 0) >= 4
+            or _has_vertical_type3_fragmentation(sample)
+        )
 
         if is_broken_status or is_font_corrupted:
             priority.append(entry)
@@ -243,7 +271,7 @@ def start_batch_reprocess_job(
                         res = reprocess_fn(doc_id, db, clean_mode)
                     except TypeError:
                         res = reprocess_fn(doc_id, db)
-                    chunks_cnt = int((res or {}).get("chunks_count", 0) or 0)
+                    chunks_cnt = int((res or {}).get("chunksCount") or (res or {}).get("chunks_count") or 0)
                     results.append({**res, "name": item["name"], "status": "success"})
                     state["repairedCount"] = int(state.get("repairedCount", 0)) + 1
                     items_live[idx]["status"] = "success"

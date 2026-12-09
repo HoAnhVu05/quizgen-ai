@@ -122,6 +122,10 @@ class UniversalFontEngine:
         ('YÙ', 'Ý'), ('YØ', 'Ỳ'), ('YÛ', 'Ỷ'), ('YÕ', 'Ỹ'),
 
         # Chữ thường 2 ký tự ghép VNI
+        ('öôù', 'ướ'), ('öôø', 'ườ'), ('öôû', 'ưở'), ('öôõ', 'ưỡ'), ('öôï', 'ượ'), ('öô', 'ươ'),
+        ('ÖÔÙ', 'ƯỚ'), ('ÖÔØ', 'ƯỜ'), ('ÖÔÛ', 'ƯỞ'), ('ÖÔÕ', 'ƯỠ'), ('ÖÔÏ', 'ƯỢ'), ('ÖÔ', 'ƯƠ'),
+        ('ÖÔÁ', 'ƯỚ'), ('ÖÔÀ', 'ƯỜ'), ('ÖÔẢ', 'ƯỞ'), ('ÖÔÃ', 'ƯỠ'), ('ÖÔẠ', 'ƯỢ'),
+        ('öôù', 'ướ'), ('öôá', 'ướ'), ('öôà', 'ườ'), ('öôả', 'ưở'), ('öôã', 'ưỡ'), ('öôạ', 'ượ'),
         ('aù', 'á'), ('aø', 'à'), ('aû', 'ả'), ('aõ', 'ã'), ('aï', 'ạ'),
         ('aê', 'ă'), ('aé', 'ắ'), ('aè', 'ằ'), ('aú', 'ẳ'), ('aü', 'ẵ'), ('aë', 'ặ'),
         ('aâ', 'â'), ('aá', 'ấ'), ('aà', 'ầ'), ('aå', 'ẩ'), ('aã', 'ẫ'), ('aä', 'ậ'),
@@ -189,40 +193,90 @@ class UniversalFontEngine:
                 text = text.replace(lig, repl)
         return text
 
-    # Chỉ dùng ký tự Unicode tiếng Việt > U+00FF (không giao với Latin-1/TCVN3) để bảo vệ từ Unicode có sẵn
+    # Chỉ các ký tự Unicode tiếng Việt > U+00FF (chắc chắn là Unicode chuẩn, không trùng Latin-1)
     _UNICODE_VI_RE = re.compile(
         r'[\u0102\u0103\u0110\u0111\u0128\u0129\u0168\u0169\u01a0\u01a1\u01af\u01b0\u1ea0-\u1ef9]'
     )
+    # Các ký tự Latin-1 có thể là chữ Việt Unicode chuẩn (À-Ý à-ý) — chỉ bảo vệ khi tạo thành âm tiết Việt hợp lệ
+    _LATIN1_VI_RE = re.compile(r'[ÀÁÂÈÉÊÌÍÒÓÔÕÙÚÝàáâèéêìíòóôõùúý]')
+    # Chỉ đưa ký tự TCVN3 ĐỘC QUYỀN vào bộ kích hoạt (KHÔNG đưa Ô Ó Ò Õ È É Ì Í Ý viết hoa vào để tránh tự phá Unicode sạch)
     _TCVN3_STRONG_CHAR_RE = re.compile(
-        r'[®§¸¶·¹¨»¾¼½Æ©ª«¬¡¢£¤¥¦ø÷þßÐÑØÞÝÜÕÖÓÔÒÇÈÉËÌÎÏåæëîïñû]'
-        r'|(?:[a-zA-Z\xa1-\xfe®§][\xad\u2212\xd7\xb5\u03bc])'
-        r'|(?:[\xad\u2212\xd7\xb5\u03bc][a-zA-Z\xa1-\xfe®§])'
+        r'[®§¸¶·¹¨»¾¼½Æ©ª«¬¡¢£¤¥¦ø÷þßÑØÞÜÖÇËÎÏåæëîïñû]'
+        r'|(?:[a-z][ÕÓÔÒÈÉÊÌÍÝ])'
+        r'|(?:[a-zA-Z\xa1-\xfe®§][-\xad\u2212\xd7\xb5\u03bc])'
+        r'|(?:[-\xad\u2212\xd7\xb5\u03bc][a-zA-Z\xa1-\xfe®§])'
     )
+    _TCVN3_MIXED_HYPHEN_CHECK_RE = re.compile(r'[®§¸¶·¹¨»¾¼½Æ©ª«¬¡¢£¤¥¦ø÷þßÐÑØÞÜÕÖÇËÎÏåæëîïñû]')
     _UNIT_WORD_RE = re.compile(r'^(?:μ|µ)?(?:m|s|g|A|V|F|l|L|m[23]?|kg|cm|mm|nm|km)$')
 
     @classmethod
+    def _is_valid_vn_syllable(cls, token: str) -> bool:
+        try:
+            try:
+                from .vietnamese_lexical_scorer import is_valid_vietnamese_syllable
+            except ImportError:
+                from vietnamese_lexical_scorer import is_valid_vietnamese_syllable
+            return is_valid_vietnamese_syllable(token)
+        except Exception:
+            return False
+
+    @classmethod
     def _is_unicode_vi_word(cls, token: str) -> bool:
-        return bool(cls._UNICODE_VI_RE.search(token))
+        if not token:
+            return False
+        if cls._UNICODE_VI_RE.search(token):
+            return True
+        # Nếu là từ chứa dấu Latin-1 (THÔNG, HÓA, CHÍNH, TRÌNH, GÕ...) và hợp âm tiết Việt, không có dấu hiệu TCVN3 -> là Unicode chuẩn!
+        if cls._LATIN1_VI_RE.search(token) and not cls._TCVN3_STRONG_CHAR_RE.search(token):
+            return cls._is_valid_vn_syllable(token)
+        return False
 
     @classmethod
     def _has_strong_tcvn3_token(cls, token: str) -> bool:
-        if not token or cls._is_unicode_vi_word(token):
+        if not token or cls._UNIT_WORD_RE.match(token):
             return False
-        if cls._UNIT_WORD_RE.match(token):
+        if cls._UNICODE_VI_RE.search(token):
+            return False
+        # Tránh nhầm từ gạch nối ASCII tiếng Anh/Việt sạch (vd: re-index, e-mail) thành TCVN3 nếu không có ký tự TCVN3 thật
+        if '-' in token and not cls._TCVN3_MIXED_HYPHEN_CHECK_RE.search(token):
+            return bool(re.search(r'[®§¸¶·¹¨»¾¼½Æ©ª«¬¡¢£¤¥¦ø÷þßÐÑØÞÜÖÇËÎÏåæëîïñû]', token))
+        if cls._is_unicode_vi_word(token):
             return False
         return bool(cls._TCVN3_STRONG_CHAR_RE.search(token))
 
     @classmethod
-    def _convert_tcvn3_token(cls, token: str) -> str:
-        # Bảo vệ từ đã là Unicode tiếng Việt (Mục, Nguyễn, sĩ, Hình...)
-        if not token or cls._is_unicode_vi_word(token):
+    def _convert_tcvn3_token(cls, token: str, force_span: bool = False) -> str:
+        if not token or cls._UNIT_WORD_RE.match(token):
             return token
-        if cls._UNIT_WORD_RE.match(token):
+        if not force_span and cls._is_unicode_vi_word(token):
             return token
-        # Bảo vệ từ chứa nguyên âm Latin-1 chỉ trùng với tiếng Pháp/tên riêng nếu không chứa dấu TCVN3
-        token = re.sub(r'([a-zA-Z\xa1-\xfe®§])[\xad\u2212\u0096]', r'\1ư', token)
-        token = re.sub(r'[\xad\u2212\u0096]([a-zA-Z\xa1-\xfe®§])', r'ư\1', token)
-        return "".join(cls.TCVN3_MAP.get(ch, ch) for ch in token)
+        # Xử lý mất glyph 'ư' biến thành gạch nối / soft hyphen / dấu trừ toán học khi đi cạnh ký tự TCVN3
+        if force_span or cls._TCVN3_MIXED_HYPHEN_CHECK_RE.search(token) or re.search(r'[\xad\u2212\u0096]', token):
+            token = re.sub(r'([a-zA-Z\xa1-\xfe®§])[-\xad\u2212\u0096]', r'\1ư', token)
+            token = re.sub(r'[-\xad\u2212\u0096]([a-zA-Z\xa1-\xfe®§])', r'ư\1', token)
+        letters_only = [c for c in token if c.isalpha()]
+        is_all_caps = len(letters_only) >= 2 and all(c.isupper() or c in '¡¢£¤¥¦§' for c in letters_only)
+        mapped = "".join(cls.TCVN3_MAP.get(ch, ch) for ch in token)
+        if is_all_caps:
+            mapped = mapped.upper()
+        return mapped
+
+    @classmethod
+    def convert_tcvn3_span(cls, text: str) -> str:
+        """Chuyển đổi bắt buộc 1 span PDF đã xác định chắc chắn dùng font .Vn* / TCVN3."""
+        if not text:
+            return ""
+        text = text.replace("\u01a2", "Ư").replace("\u01a3", "ư")
+        parts = re.split(r'(\s+|[,.;:!?()\[\]{}"\'/]+)', text)
+        out = []
+        for p in parts:
+            if not p or re.match(r'^[\s,.;:!?()\[\]{}"\'/]+$', p):
+                out.append(p)
+            elif cls._UNICODE_VI_RE.search(p):
+                out.append(p)
+            else:
+                out.append(cls._convert_tcvn3_token(p, force_span=True))
+        return "".join(out)
 
     @classmethod
     def is_tcvn3(cls, text: str) -> bool:
@@ -253,13 +307,18 @@ class UniversalFontEngine:
                 out_lines.append(line)
                 continue
 
+            line_has_ext_unicode = any(bool(p and cls._UNICODE_VI_RE.search(p)) for p in parts)
             converted_parts = []
             for p in parts:
                 if not p or re.match(r'^[\s,.;:!?()\[\]{}"\'/]+$', p):
                     converted_parts.append(p)
-                elif cls._is_unicode_vi_word(p):
+                elif cls._UNICODE_VI_RE.search(p):
                     converted_parts.append(p)
-                elif cls._has_strong_tcvn3_token(p) or any(ch in cls.TCVN3_MAP for ch in p):
+                elif line_has_ext_unicode and cls._is_unicode_vi_word(p):
+                    converted_parts.append(p)
+                elif not line_has_ext_unicode and (cls._has_strong_tcvn3_token(p) or any(ch in cls.TCVN3_MAP for ch in p)):
+                    converted_parts.append(cls._convert_tcvn3_token(p, force_span=True))
+                elif cls._has_strong_tcvn3_token(p) or (any(ch in cls.TCVN3_MAP for ch in p) and not cls._is_unicode_vi_word(p)):
                     converted_parts.append(cls._convert_tcvn3_token(p))
                 else:
                     converted_parts.append(p)
@@ -272,17 +331,25 @@ class UniversalFontEngine:
     @classmethod
     def is_vni(cls, text: str) -> bool:
         """Kiểm tra văn bản có phải bảng mã VNI-Windows không"""
+        if not text:
+            return False
         vni_markers = (
             'CHUYE', 'VÒ', 'CHÒU', 'DAÀM', 'UOÁN', 'EÅ', 'EẢ',
             'aù', 'aø', 'aû', 'aõ', 'aï', 'eù', 'eø', 'eû', 'eõ', 'eï',
             'où', 'oø', 'oû', 'oõ', 'oï', 'uù', 'uø', 'uû', 'uõ', 'uï',
+            'aâ', 'aá', 'aà', 'aå', 'aã', 'aä', 'aê', 'aé', 'aè',
+            'eâ', 'eá', 'eà', 'eå', 'eã', 'eä',
+            'oâ', 'oá', 'oà', 'oå', 'oã', 'oä',
+            'öù', 'öø', 'öû', 'öõ', 'öï', 'öô', 'ôù', 'ôø', 'ôû', 'ôõ', 'ôï',
+            'ñoä', 'ñöô', 'ñieä', 'ñieàu', 'ñaàu', 'ñoà', 'ñònh',
             'AÙ', 'AØ', 'AÛ', 'AÕ', 'AÏ', 'EÙ', 'EØ', 'EÛ', 'EÕ', 'EÏ',
-            'OÙ', 'OØ', 'OÛ', 'OÕ', 'OÏ', 'UÙ', 'UØ', 'UÛ', 'UÕ', 'UÏ'
+            'OÙ', 'OØ', 'OÛ', 'OÕ', 'OÏ', 'UÙ', 'UØ', 'UÛ', 'UÕ', 'UÏ',
+            'AÁ', 'AÀ', 'EÁ', 'EÀ', 'OÁ', 'OÀ', 'ÖÁ', 'ÖÙ',
         )
         return any(m in text for m in vni_markers)
 
     @classmethod
-    def convert_vni(cls, text: str) -> str:
+    def convert_vni(cls, text: str, is_vni_font_span: bool = False) -> str:
         """Chuyển đổi bảng mã VNI-Windows sang Unicode UTF-8"""
         if not text:
             return ""
@@ -292,9 +359,24 @@ class UniversalFontEngine:
         text = re.sub(r'\bUOÁN\b', 'UỐN', text)
         text = re.sub(r'\bCHUYEÅN\b|\bCHUYEẢN\b', 'CHUYỂN', text)
 
+        # Quan trọng: đổi ò->ị, ó->ĩ (trong VNI gốc) TRƯỚC khi VNI_WINDOWS_MAP tạo ra ò/ó mới từ oø/où!
+        is_vni_ctx = is_vni_font_span or cls.is_vni(text)
+        if is_vni_ctx or any(ch in text for ch in ('ö', 'Ö', 'ñ', 'Ñ')):
+            text = re.sub(r'(?<![oO])ò', 'ị', text)
+            text = re.sub(r'(?<![oO])Ò', 'Ị', text)
+            if is_vni_font_span:
+                text = re.sub(r'(?<![oO])ó', 'ĩ', text)
+                text = re.sub(r'(?<![oO])Ó', 'Ĩ', text)
+
         for old, new in cls.VNI_WINDOWS_MAP:
             if old in text:
                 text = text.replace(old, new)
+        # Xử lý tổ hợp ö + nguyên âm ơ đã dựng sẵn (trường hợp trộn span VNI + Unicode: löợng -> lượng, döới -> dưới, töông -> tương)
+        text = text.replace('Öơ', 'Ươ').replace('Öờ', 'Ườ').replace('Öớ', 'Ướ').replace('Öở', 'Ưở').replace('Öỡ', 'Ưỡ').replace('Öợ', 'Ượ')
+        text = text.replace('öơ', 'ươ').replace('öờ', 'ườ').replace('öớ', 'ướ').replace('öở', 'ưở').replace('öỡ', 'ưỡ').replace('öợ', 'ượ')
+        text = text.replace('ÖƠ', 'ƯƠ').replace('ÖỜ', 'ƯỜ').replace('ÖỚ', 'ƯỚ').replace('ÖỞ', 'ƯỞ').replace('ÖỠ', 'ƯỠ').replace('ÖỢ', 'ƯỢ')
+        if is_vni_ctx or any(ch in text for ch in ('ö', 'Ö', 'ñ', 'Ñ')):
+            text = text.replace('ö', 'ư').replace('Ö', 'Ư').replace('ñ', 'đ').replace('Ñ', 'Đ')
         return text
 
     @classmethod
@@ -372,15 +454,26 @@ class UniversalFontEngine:
         if not text:
             return ""
 
-        # 1. Khử ligature PDF
+        # 1. Khử ligature PDF và ký tự Unicode PUA cũ Ƣ/ƣ -> Ư/ư
         text = cls.clean_pdf_ligatures(text)
+        text = text.replace("\u01a2", "Ư").replace("\u01a3", "ư")
 
-        # 2. Phát hiện & chuyển đổi bảng mã cũ
-        if cls.is_tcvn3(text):
-            text = cls.convert_tcvn3(text)
+        # 2. Phát hiện & chuyển đổi bảng mã cũ (kiểm tra VNI theo từng dòng trước để tránh TCVN3 ăn nhầm ký tự ï/ä/ö của VNI!)
+        if cls.is_vni(text) and cls.is_tcvn3(text):
+            fixed_lines = []
+            for ln in text.splitlines(keepends=True):
+                if cls.is_vni(ln):
+                    fixed_lines.append(cls.convert_vni(ln))
+                elif cls.is_tcvn3(ln):
+                    fixed_lines.append(cls.convert_tcvn3(ln))
+                else:
+                    fixed_lines.append(ln)
+            text = "".join(fixed_lines)
         elif cls.is_vni(text):
             text = cls.convert_vni(text)
-        elif cls.is_viqr(text):
+        elif cls.is_tcvn3(text):
+            text = cls.convert_tcvn3(text)
+        if cls.is_viqr(text):
             text = cls.convert_viqr(text)
 
         # 2b. Khôi phục văn bản từ PDF có bảng CMap bị lệch ký tự (liờn -> liên, cỏc -> các, khụng -> không...)
@@ -397,13 +490,14 @@ class UniversalFontEngine:
         # 3. Chuẩn hóa dạng dựng sẵn Unicode NFC
         text = unicodedata.normalize("NFC", text)
 
-        # 3b. Tách các âm tiết tiếng Việt bị dính liền do kerning PDF (vụcủa, độvõng, thứnhất, sốtích, nhờvào...)
+        # 3b. Tách các âm tiết tiếng Việt bị dính liền do kerning PDF & vá hậu kỳ ngữ cảnh Type3/OCR
         try:
             try:
                 from .vietnamese_lexical_scorer import VietnameseLexicalScorer as _VLS
             except ImportError:
                 from vietnamese_lexical_scorer import VietnameseLexicalScorer as _VLS
             text = _VLS.split_glued_vietnamese_words(text)
+            text = _VLS.repair_post_ocr_and_type3_vietnamese(text)
         except Exception:
             pass
 

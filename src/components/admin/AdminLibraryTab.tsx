@@ -27,6 +27,9 @@ import { TextbookFile } from '../../types';
 import apiClient, { resolveApiUrl } from '../../services/apiClient';
 import { formatVietnameseDateTime } from '../../utils/dateUtils';
 import { InspectChunksModal } from '../textbook/InspectChunksModal';
+import { DocumentPreviewModal } from '../DocumentPreviewModal';
+import { downloadFileSafely } from '../../utils/fileDownloadHelper';
+import { normalizeVietnameseLegacyFont } from '../../utils/vietnameseFontUtils';
 import { DonutChartCard, LollipopChartCard } from './AdminMiniCharts';
 import { AdminModerationPanel } from './AdminModerationPanel';
 
@@ -103,6 +106,27 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
   const [inspectingChunks, setInspectingChunks] = useState<string[]>([]);
   const [isFetchingChunks, setIsFetchingChunks] = useState(false);
   const [reprocessingDocId, setReprocessingDocId] = useState<string | null>(null);
+  const [originalPreviewFile, setOriginalPreviewFile] = useState<{
+    url: string;
+    name: string;
+    size?: string;
+    type: string;
+  } | null>(null);
+
+  const handleViewOriginalDocument = (doc: TextbookFile) => {
+    if (!doc?.id) return;
+    const docName = normalizeVietnameseLegacyFont(doc.name || 'Tai_lieu_giao_trinh.pdf');
+    const lower = docName.toLowerCase();
+    const isWord = lower.endsWith('.docx') || lower.endsWith('.doc');
+    const isPdf = lower.endsWith('.pdf');
+    const docUrl = resolveApiUrl(`/api/v1/documents/${doc.id}/download?inline=true`);
+    setOriginalPreviewFile({
+      url: docUrl,
+      name: docName,
+      size: doc.size || (doc.totalPages ? `${doc.totalPages} trang` : undefined),
+      type: isPdf ? 'pdf' : isWord ? 'docx' : 'file',
+    });
+  };
 
   const handleOpenPreview = async (doc: TextbookFile) => {
     setPreviewDoc(doc);
@@ -267,7 +291,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
   const handleReprocessSingleDoc = async (doc: TextbookFile) => {
     setReprocessingDocId(doc.id);
     try {
-      await apiClient.post<any>(`/documents/${doc.id}/reprocess?mode=font&background=true`, {});
+      await apiClient.post<any>(`/documents/${doc.id}/reprocess?mode=unified&background=true`, {});
       setDocuments((prev) =>
         prev.map((d) =>
           d.id === doc.id ? { ...d, status: 'extracting', progress: 15, errorMessage: undefined } : d
@@ -275,7 +299,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
       );
       onShowToast?.(
         'info',
-        'Đang quét font & phục hồi OCR + RAG',
+        'Đang sửa Font / OCR & Đồng bộ RAG',
         `Đang chạy lại bóc tách sạch & cập nhật vector cho "${doc.name}". Vui lòng đợi vài giây...`
       );
       // Poll tới khi xong để làm mới ngay trích đoạn trong modal nếu đang mở
@@ -306,10 +330,10 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
     }
   };
 
-  const handleTriggerSingleFontRow = async (doc: TextbookFile) => {
+  const handleTriggerSingleUnifiedRow = async (doc: TextbookFile) => {
     setReprocessingDocId(doc.id);
     try {
-      await apiClient.post<any>(`/documents/${doc.id}/reprocess?mode=font&background=true`, {});
+      await apiClient.post<any>(`/documents/${doc.id}/reprocess?mode=unified&background=true`, {});
       setDocuments((prev) =>
         prev.map((d) =>
           d.id === doc.id
@@ -319,34 +343,11 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
       );
       onShowToast?.(
         'info',
-        'Đang quét & sửa lỗi font + RAG',
-        `Đang chạy sửa font/OCR và đồng bộ RAG cho "${doc.name}". Tiến độ cập nhật trực tiếp trên hàng.`
+        'Đang sửa Font / OCR & Đồng bộ RAG',
+        `Đang bóc tách lại theo font + chạy OCR (0 token) & đồng bộ vector RAG cho "${doc.name}". Thanh tiến độ cập nhật trực tiếp trên hàng.`
       );
     } catch (err: any) {
-      onShowToast?.('error', 'Không thể sửa lỗi font', err?.message || 'Vui lòng thử lại sau.');
-    } finally {
-      setReprocessingDocId(null);
-    }
-  };
-
-  const handleTriggerSingleRag = async (doc: TextbookFile) => {
-    setReprocessingDocId(doc.id);
-    try {
-      await apiClient.post<any>(`/documents/${doc.id}/reprocess?mode=rag&background=true`, {});
-      setDocuments((prev) =>
-        prev.map((d) =>
-          d.id === doc.id
-            ? { ...d, status: 'extracting', progress: 15, errorMessage: undefined }
-            : d
-        )
-      );
-      onShowToast?.(
-        'info',
-        'Đang chạy lại RAG cho giáo trình',
-        `Đang bóc tách & lập chỉ mục vector lại cho "${doc.name}". Thanh tiến độ sẽ cập nhật trực tiếp trên hàng.`
-      );
-    } catch (err: any) {
-      onShowToast?.('error', 'Không thể chạy lại RAG', err?.message || 'Vui lòng thử lại sau.');
+      onShowToast?.('error', 'Không thể xử lý lại giáo trình', err?.message || 'Vui lòng thử lại sau.');
     } finally {
       setReprocessingDocId(null);
     }
@@ -1048,6 +1049,16 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
 
                         <button
                           type="button"
+                          data-testid={`admin-library-original-${doc.id}-btn`}
+                          onClick={() => handleViewOriginalDocument(doc)}
+                          title="Xem trực tiếp giáo trình gốc (PDF / Word)"
+                          className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-cyan-700 hover:bg-cyan-50 transition-colors cursor-pointer"
+                        >
+                          <FileText className="w-3.5 h-3.5" />
+                        </button>
+
+                        <button
+                          type="button"
                           data-testid={`admin-library-analyze-${doc.id}-btn`}
                           onClick={() => handleAnalyzeMetadata(doc)}
                           disabled={analyzingId === doc.id}
@@ -1059,41 +1070,22 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
 
                         <button
                           type="button"
-                          data-testid={`admin-library-font-${doc.id}-btn`}
-                          onClick={() => void handleTriggerSingleFontRow(doc)}
+                          data-testid={`admin-library-reindex-${doc.id}-btn`}
+                          onClick={() => void handleTriggerSingleUnifiedRow(doc)}
                           disabled={
                             reprocessingDocId === doc.id ||
                             doc.status === 'extracting' ||
                             doc.status === 'embedding'
                           }
-                          title="Quét & Sửa lỗi font tiếng Việt (kèm OCR) + Đồng bộ RAG cho riêng tệp này"
+                          title="Sửa lỗi font / chạy OCR (0 token) & Đồng bộ lại RAG cho riêng giáo trình này"
                           className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-amber-600 hover:bg-amber-50 transition-colors disabled:opacity-40 cursor-pointer"
                         >
                           <Wrench
                             className={`w-3.5 h-3.5 ${
-                              reprocessingDocId === doc.id ? 'animate-spin text-amber-600' : ''
-                            }`}
-                          />
-                        </button>
-
-                        <button
-                          type="button"
-                          data-testid={`admin-library-reindex-${doc.id}-btn`}
-                          onClick={() => void handleTriggerSingleRag(doc)}
-                          disabled={
-                            reprocessingDocId === doc.id ||
-                            doc.status === 'extracting' ||
-                            doc.status === 'embedding'
-                          }
-                          title="Chạy lại bóc tách & lập chỉ mục vector RAG cho riêng giáo trình này (hiển thị tiến độ trực tiếp)"
-                          className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-[#008689] hover:bg-teal-50 transition-colors disabled:opacity-40 cursor-pointer"
-                        >
-                          <Cpu
-                            className={`w-3.5 h-3.5 ${
                               reprocessingDocId === doc.id ||
                               doc.status === 'extracting' ||
                               doc.status === 'embedding'
-                                ? 'animate-spin text-[#008689]'
+                                ? 'animate-spin text-amber-600'
                                 : ''
                             }`}
                           />
@@ -1330,9 +1322,31 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
           onClose={() => setPreviewDoc(null)}
           isFetchingChunks={isFetchingChunks}
           inspectingChunks={inspectingChunks}
+          onViewOriginal={handleViewOriginalDocument}
           isAdmin
           onReprocessFont={handleReprocessSingleDoc}
           isReprocessingFont={reprocessingDocId === previewDoc.id}
+        />
+      )}
+
+      {/* Original Textbook Inline Viewer Modal */}
+      {originalPreviewFile && (
+        <DocumentPreviewModal
+          isOpen={Boolean(originalPreviewFile)}
+          fileUrl={originalPreviewFile.url}
+          fileName={originalPreviewFile.name}
+          fileSize={originalPreviewFile.size}
+          fileType={originalPreviewFile.type}
+          onClose={() => setOriginalPreviewFile(null)}
+          onDownload={() => {
+            if (originalPreviewFile) {
+              void downloadFileSafely(
+                originalPreviewFile.name,
+                originalPreviewFile.url,
+                onShowToast
+              );
+            }
+          }}
         />
       )}
         </>

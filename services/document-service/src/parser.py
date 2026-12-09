@@ -78,6 +78,203 @@ class DocumentParser:
         return UniversalFontEngine.normalize_vietnamese_text(text)
 
     @classmethod
+    def _clean_ocr_text(cls, text: str) -> str:
+        """
+        Làm sạch văn bản Unicode mới nhận từ OCR (Tesseract / Gemini Vision):
+        CHỈ chuẩn hóa NFC, khử ligature, tách từ dính và vá lỗi hậu kỳ — KHÔNG chạy ngược convert_tcvn3().
+        """
+        if not text:
+            return ""
+        cleaned = UniversalFontEngine.clean_pdf_ligatures(text)
+        cleaned = cleaned.replace("\u01a2", "Ư").replace("\u01a3", "ư")
+        cleaned = unicodedata.normalize("NFC", cleaned)
+        cleaned = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", cleaned)
+        cleaned = cleaned.replace("\r\n", "\n").replace("\r", "\n")
+        raw_eval = VietnameseLexicalScorer.assess_text(cleaned)
+        if not (raw_eval.get("is_foreign_or_ascii") and raw_eval.get("broken_tokens", 0) == 0):
+            cleaned = VietnameseLexicalScorer.split_glued_vietnamese_words(cleaned)
+            cleaned = VietnameseLexicalScorer.repair_post_ocr_and_type3_vietnamese(cleaned)
+        cleaned = re.sub(r"[ \t]+", " ", cleaned)
+        return cleaned.strip()
+
+    @staticmethod
+    def _decode_span_by_font(raw_text: str, font_name: str) -> tuple:
+        """
+        Giải mã từng span dựa vào tên font PDF thực tế:
+        - Font VNI-* -> convert_vni
+        - Font .Vn* / VnTime / TCVN -> convert_tcvn3_span
+        - Font Unnamed-T3 / Type3 -> convert_tcvn3_span + đánh dấu needs_type3_check
+        - Font Unicode chuẩn (Times New Roman, Arial, Calibri, CMR...) -> bảo toàn nguyên vẹn!
+        """
+        txt = UniversalFontEngine.clean_pdf_ligatures(raw_text or "").replace("\u01a2", "Ư").replace("\u01a3", "ư")
+        if not txt.strip():
+            return txt, False
+
+        fn = (font_name or "").strip().lower()
+        if "wingdings" in fn or "webdings" in fn:
+            cleaned = re.sub(r"[\uf000-\uf0ff]", "•", txt)
+            return cleaned, False
+
+        if "vni" in fn:
+            return UniversalFontEngine.convert_vni(txt, is_vni_font_span=True), False
+
+        if (
+            fn.startswith(".vn")
+            or "+.vn" in fn
+            or "vntime" in fn
+            or "vnarial" in fn
+            or "vnavant" in fn
+            or "vnhelvet" in fn
+            or "vnbahamas" in fn
+            or "tcvn" in fn
+        ):
+            return UniversalFontEngine.convert_tcvn3_span(txt), False
+
+        if fn == "" or "unnamed-t3" in fn or "type3" in fn:
+            if UniversalFontEngine.is_tcvn3(txt) or any(ch in txt for ch in ("µ", "¶", "·", "¸", "¹", "»", "¼", "½", "¾", "Æ", "Ç", "È", "É", "Ê", "Ë", "®", "§", "¬", "«", "ª", "¨", "©", "ø", "÷", "þ", "ß", "Ð", "Ñ", "Ø", "Þ", "í", "è", "ê", "ñ", "î", "ï", "ó", "õ", "ö", "ù", "û", "ü", "ý", "\xad")):
+                return UniversalFontEngine.convert_tcvn3_span(txt), True
+            return txt, True
+
+        return txt, False
+
+    @staticmethod
+    def _cluster_spans_into_lines(spans: List[tuple]) -> List[str]:
+        """Gom các span cùng tọa độ y_mid và sắp xếp theo x0 từ trái sang phải để không rớt dòng từng chữ."""
+        if not spans:
+            return []
+        ordered = sorted(spans, key=lambda sp: (sp[0], sp[2]))
+        lines: List[List[tuple]] = []
+        current: List[tuple] = []
+        cur_y = 0.0
+        cur_tol = 3.5
+
+        for sp in ordered:
+            y_mid, y0, x0, x1, sp_h, decoded_txt = sp
+            eff_h = min(sp_h, 16.0)
+            if not current:
+                current = [sp]
+                cur_y = y_mid
+                cur_tol = min(7.5, max(3.0, eff_h * 0.42))
+            elif abs(y_mid - cur_y) <= max(cur_tol, min(7.5, eff_h * 0.42)):
+                current.append(sp)
+            else:
+                lines.append(current)
+                current = [sp]
+                cur_y = y_mid
+                cur_tol = min(7.5, max(3.0, eff_h * 0.42))
+        if current:
+            lines.append(current)
+
+        assembled: List[str] = []
+        for group in lines:
+            group.sort(key=lambda sp: sp[2])
+            parts: List[str] = []
+            prev_x1 = None
+            prev_h = 10.0
+            for _, _, x0, x1, sp_h, decoded_txt in group:
+                if not parts:
+                    parts.append(decoded_txt)
+                else:
+                    prev_txt = parts[-1]
+                    gap = x0 - (prev_x1 if prev_x1 is not None else x0)
+                    space_tol = max(1.4, min(prev_h, sp_h) * 0.16)
+                    already_spaced = prev_txt.endswith((" ", "\t")) or decoded_txt.startswith((" ", "\t", ".", ",", ";", ":", "!", "?", ")", "]"))
+                    if not already_spaced and gap > space_tol:
+                        parts.append(" ")
+                    parts.append(decoded_txt)
+                prev_x1 = max(x1, x0)
+                prev_h = sp_h if sp_h > 0 else prev_h
+            line_str = re.sub(r"[ \t]{2,}", " ", "".join(parts)).strip()
+            if line_str:
+                assembled.append(line_str)
+        return assembled
+
+    @classmethod
+    def _extract_pdf_page_span_aware(cls, page: Any) -> tuple:
+        """
+        Trích xuất từng trang PDF theo metadata font của từng span và tọa độ (y, x).
+        Trả về (clean_text, needs_forced_ocr).
+        """
+        try:
+            page_dict = page.get_text("dict") or {}
+            page_width = float(page.rect.width or 595.0)
+        except Exception:
+            page_dict = {}
+            page_width = 595.0
+
+        raw_spans: List[tuple] = []
+        type3_char_count = 0
+
+        for block in page_dict.get("blocks", []):
+            if block.get("type", 0) != 0:
+                continue
+            for line in block.get("lines", []):
+                for span in line.get("spans", []):
+                    raw_s = span.get("text") or ""
+                    if not raw_s.strip():
+                        continue
+                    bbox = span.get("bbox") or (0.0, 0.0, 0.0, 0.0)
+                    x0, y0, x1, y1 = float(bbox[0]), float(bbox[1]), float(bbox[2]), float(bbox[3])
+                    font_size = float(span.get("size") or 0.0)
+                    sp_h = max(y1 - y0, font_size, 8.0)
+                    y_mid = (y0 + y1) / 2.0
+                    decoded_txt, is_type3 = cls._decode_span_by_font(raw_s, span.get("font") or "")
+                    if is_type3:
+                        type3_char_count += len(decoded_txt.strip())
+                    if decoded_txt.strip():
+                        raw_spans.append((y_mid, y0, x0, x1, sp_h, decoded_txt))
+
+        if not raw_spans:
+            fallback_raw = ""
+            try:
+                fallback_raw = page.get_text() or ""
+            except Exception:
+                pass
+            return cls._clean_text(fallback_raw), False
+
+        # Phát hiện bố cục 2 cột báo cáo/giáo trình để đọc hết cột trái trước cột phải
+        mid_x = page_width * 0.50
+        left_spans = [sp for sp in raw_spans if sp[3] <= page_width * 0.49]
+        right_spans = [sp for sp in raw_spans if sp[2] >= page_width * 0.51]
+        crossing_spans = [sp for sp in raw_spans if sp[2] < page_width * 0.46 and sp[3] > page_width * 0.54]
+        is_two_column = (
+            len(left_spans) >= 8
+            and len(right_spans) >= 8
+            and len(crossing_spans) <= max(2, len(raw_spans) // 12)
+        )
+
+        if is_two_column:
+            other_spans = [sp for sp in raw_spans if sp not in left_spans and sp not in right_spans]
+            lines = (
+                cls._cluster_spans_into_lines(left_spans)
+                + cls._cluster_spans_into_lines(right_spans)
+                + cls._cluster_spans_into_lines(other_spans)
+            )
+        else:
+            lines = cls._cluster_spans_into_lines(raw_spans)
+
+        joined = "\n".join(lines)
+        # Chỉ áp dụng normalize bổ sung nếu vẫn còn dấu hiệu legacy font lẫn (ví dụ font VNI nhưng bị nhúng tên Arial)
+        if UniversalFontEngine.is_vni(joined) or UniversalFontEngine.is_tcvn3(joined) or UniversalFontEngine.is_viqr(joined):
+            joined = UniversalFontEngine.normalize_vietnamese_text(joined)
+        else:
+            joined = UniversalFontEngine.repair_broken_cmap_vietnamese(joined)
+            joined = unicodedata.normalize("NFC", joined)
+            ev = VietnameseLexicalScorer.assess_text(joined)
+            if not (ev.get("is_foreign_or_ascii") and ev.get("broken_tokens", 0) == 0):
+                joined = VietnameseLexicalScorer.split_glued_vietnamese_words(joined)
+                joined = VietnameseLexicalScorer.repair_post_ocr_and_type3_vietnamese(joined)
+            joined = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", joined)
+            joined = re.sub(r"[ \t]+", " ", joined).strip()
+
+        ev_after = VietnameseLexicalScorer.assess_text(joined)
+        needs_forced_ocr = bool(ev_after.get("needs_ocr")) or int(ev_after.get("broken_tokens", 0) or 0) >= 3
+        # Nếu là trang dùng Type3 bitmap mà vẫn còn lỗi thiếu glyph (dù dưới ngưỡng chung), ưu tiên OCR
+        if not needs_forced_ocr and type3_char_count >= 25 and int(ev_after.get("broken_tokens", 0) or 0) >= 2:
+            needs_forced_ocr = True
+        return joined, needs_forced_ocr
+
+    @classmethod
     def _clean_text(cls, text: str) -> str:
         """
         Làm sạch ký tự điều khiển, chuẩn hóa Unicode NFC và áp dụng Tầng 0–2:
@@ -247,7 +444,12 @@ class DocumentParser:
         return f"Hình sơ đồ / minh họa trang {page_num}"
 
     @staticmethod
-    def parse_pdf(file_bytes: bytes, extract_images_dir: Any = None, document_id: str = "doc") -> List[Dict[str, Any]]:
+    def parse_pdf(
+        file_bytes: bytes,
+        extract_images_dir: Any = None,
+        document_id: str = "doc",
+        force_ai_vision: bool = False,
+    ) -> List[Dict[str, Any]]:
         """
         Bóc tách từng trang PDF, làm sạch và áp dụng bộ lọc Header/Footer lặp lại.
         Sử dụng bộ tăng tốc PyMuPDF (fitz C++) cho tốc độ 300+ trang/giây, tự động fallback sang pypdf.
@@ -288,15 +490,11 @@ class DocumentParser:
 
             corrupted_page_indices: List[int] = []
             for page_idx, page in enumerate(doc):
-                try:
-                    raw_text = page.get_text() or ""
-                except Exception:
-                    raw_text = ""
-                clean_text = DocumentParser._clean_text(raw_text)
+                clean_text, span_needs_ocr = DocumentParser._extract_pdf_page_span_aware(page)
                 lines = [l.strip() for l in clean_text.split("\n") if l.strip()]
                 raw_pages_lines.append(lines)
                 page_assess = VietnameseLexicalScorer.assess_text(clean_text)
-                if page_assess.get("needs_ocr") or int(page_assess.get("broken_tokens", 0) or 0) >= 3:
+                if span_needs_ocr or page_assess.get("needs_ocr") or int(page_assess.get("broken_tokens", 0) or 0) >= 3:
                     corrupted_page_indices.append(page_idx)
 
                 # Trích xuất hình ảnh/sơ đồ từ trang
@@ -345,21 +543,38 @@ class DocumentParser:
                     pass
                 raw_pages_images.append(page_imgs)
 
-            # [SCRUM-145] Scanned PDF OCR Fallback: PyMuPDF Tesseract (nếu có) -> Gemini Vision OCR
+            # [SCRUM-145] Scanned PDF OCR Fallback: PyMuPDF Tesseract (0 token) -> Gemini Vision OCR (chỉ khi bật)
             total_raw_chars = sum(sum(len(l) for l in lines) for lines in raw_pages_lines)
             if total_raw_chars < 50 and len(doc) > 0:
-                ocr_pages_lines = ocr_scanned_pdf(doc, DocumentParser._clean_text)
+                ocr_pages_lines = ocr_scanned_pdf(
+                    doc,
+                    DocumentParser._clean_ocr_text,
+                    force_ai_vision=force_ai_vision,
+                )
                 if sum(sum(len(l) for l in lines) for lines in ocr_pages_lines) > 50:
                     raw_pages_lines = ocr_pages_lines
             elif corrupted_page_indices and len(doc) > 0:
-                # Tầng 3: Tự động phục hồi riêng các trang PDF có text nhưng bị lệch bảng ToUnicode CMap (như HH2-1.pdf)
-                repaired_map = ocr_pdf_pages(doc, DocumentParser._clean_text, corrupted_page_indices)
+                # Tầng 3: Tự động phục hồi riêng các trang PDF có text nhưng bị lệch bảng ToUnicode CMap / Type3 (như Giải tích 1)
+                repaired_map = ocr_pdf_pages(
+                    doc,
+                    DocumentParser._clean_ocr_text,
+                    corrupted_page_indices,
+                    force_ai_vision=force_ai_vision,
+                )
                 for p_idx, new_lines in repaired_map.items():
                     candidate_txt = "\n".join(new_lines)
                     old_txt = "\n".join(raw_pages_lines[p_idx])
-                    old_ratio = VietnameseLexicalScorer.assess_text(old_txt).get("corrupted_ratio", 1.0)
+                    old_eval = VietnameseLexicalScorer.assess_text(old_txt)
+                    old_ratio = float(old_eval.get("corrupted_ratio", 1.0) or 0.0)
+                    old_broken = int(old_eval.get("broken_tokens", 0) or 0)
                     new_eval = VietnameseLexicalScorer.assess_text(candidate_txt)
-                    if new_lines and (new_eval.get("corrupted_ratio", 1.0) < old_ratio or not new_eval.get("needs_ocr")):
+                    new_ratio = float(new_eval.get("corrupted_ratio", 1.0) or 0.0)
+                    new_broken = int(new_eval.get("broken_tokens", 0) or 0)
+                    if new_lines and (
+                        new_ratio < old_ratio
+                        or new_broken < old_broken
+                        or not new_eval.get("needs_ocr")
+                    ):
                         raw_pages_lines[p_idx] = new_lines
                 # Nếu bookmark TOC cũng bị lệch CMap nặng -> bỏ TOC hỏng để chunker đọc tiêu đề từ văn bản sạch sau OCR
                 if toc_bookmarks:

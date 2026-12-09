@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  assessVietnameseFontCorruption,
   cleanMathForPlainText,
   normalizeVietnameseLegacyFont,
   repairLatexControlChars,
@@ -30,5 +31,23 @@ describe('vietnameseFontUtils', () => {
   it('converts LaTeX formulas into readable Unicode plain text', () => {
     const out = cleanMathForPlainText('$\\frac{a}{b} \\leq \\sqrt{c}$');
     expect(out).toBe('(a)/(b) ≤ √(c)');
+  });
+
+  it('protects clean uppercase Unicode and avoids false positives on CHÍNH / TÍCH / THÔNG', () => {
+    const cleanTitles =
+      'BỘ THÔNG TIN VÀ TRUYỀN THÔNG\nHỌC VIỆN CÔNG NGHỆ BƯU CHÍNH VIỄN THÔNG\nHÓA ĐẠI CƯƠNG - TÍCH PHÂN';
+    expect(normalizeVietnameseLegacyFont(cleanTitles)).toBe(cleanTitles);
+
+    const cleanReport = assessVietnameseFontCorruption([cleanTitles]);
+    expect(cleanReport.isCorrupted).toBe(false);
+    expect(cleanReport.brokenCount).toBe(0);
+
+    const puaFixed = normalizeVietnameseLegacyFont('CHƢƠNG 1: TRƢỜNG ĐẠI HỌC ngƣời đƣợc');
+    expect(puaFixed).toBe('CHƯƠNG 1: TRƯỜNG ĐẠI HỌC người được');
+
+    const realBroken = assessVietnameseFontCorruption([
+      'Mụ lô Lêi ®Çu Sè phø hÊt nhÊt CHƢƠNG ngƣời đƣợc',
+    ]);
+    expect(realBroken.isCorrupted).toBe(true);
   });
 });

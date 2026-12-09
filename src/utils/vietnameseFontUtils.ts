@@ -25,6 +25,10 @@ const VNI_PAIRS: [string, string][] = [
   ['YÙ', 'Ý'], ['YØ', 'Ỳ'], ['YÛ', 'Ỷ'], ['YÕ', 'Ỹ'],
 
   // Chữ thường 2 ký tự ghép VNI
+  ['öôù', 'ướ'], ['öôø', 'ườ'], ['öôû', 'ưở'], ['öôõ', 'ưỡ'], ['öôï', 'ượ'], ['öô', 'ươ'],
+  ['ÖÔÙ', 'ƯỚ'], ['ÖÔØ', 'ƯỜ'], ['ÖÔÛ', 'ƯỞ'], ['ÖÔÕ', 'ƯỠ'], ['ÖÔÏ', 'ƯỢ'], ['ÖÔ', 'ƯƠ'],
+  ['Öơ', 'Ươ'], ['Öờ', 'Ườ'], ['Öớ', 'Ướ'], ['Öở', 'Ưở'], ['Öỡ', 'Ưỡ'], ['Öợ', 'Ượ'],
+  ['öơ', 'ươ'], ['öờ', 'ườ'], ['öớ', 'ướ'], ['öở', 'ưở'], ['öỡ', 'ưỡ'], ['öợ', 'ượ'],
   ['aù', 'á'], ['aø', 'à'], ['aû', 'ả'], ['aõ', 'ã'], ['aï', 'ạ'],
   ['aê', 'ă'], ['aé', 'ắ'], ['aè', 'ằ'], ['aú', 'ẳ'], ['aü', 'ẵ'], ['aë', 'ặ'],
   ['aâ', 'â'], ['aá', 'ấ'], ['aà', 'ầ'], ['aå', 'ẩ'], ['aã', 'ẫ'], ['aä', 'ậ'],
@@ -129,25 +133,36 @@ export function repairBrokenCmapVietnamese(text: string): string {
 }
 
 const TCVN3_CHAR_MAP = new Map<string, string>(TCVN3_PAIRS);
-const TCVN3_STRONG_TOKEN_RE = /(?:[®§¸¶·¹¨»¾¼½Æ©ª«¬¡¢£¤¥¦ø÷þßÐÑØÞÝÜÕÖÓÔÒÇÈÉËÌÎÏåæëîïñû]|(?:[a-zA-Z\xa1-\xfe®§][\u00ad\u2212\xd7\xb5\u03bc])|(?:[\u00ad\u2212\xd7\xb5\u03bc][a-zA-Z\xa1-\xfe®§]))/;
+// Chỉ đưa ký tự TCVN3 ĐỘC QUYỀN và trường hợp chữ thường ghép chữ hoa (tÕ, Hµ...) vào trigger; KHÔNG đưa Ô Ó Ò È É Ì Í Ý viết hoa
+const TCVN3_STRONG_TOKEN_RE = /(?:[®§¸¶·¹¨»¾¼½Æ©ª«¬¡¢£¤¥¦ø÷þßÐÑØÞÜÖÇËÎÏåæëîïñû]|(?:[a-z][ÕÓÔÒÈÉÌÍÝ])|(?:[a-zA-Z\xa1-\xfe®§][\u00ad\u2212\xd7\xb5\u03bc])|(?:[\u00ad\u2212\xd7\xb5\u03bc][a-zA-Z\xa1-\xfe®§]))/;
+const TCVN3_ANY_EXCLUSIVE_RE = /[®§¸¶·¹¨»¾¼½Æ©ª«¬¡¢£¤¥¦ø÷þßÐÑØÞÜÕÖÇËÎÏåæëîïñû]/;
 const UNICODE_EXT_ONLY_RE = /[\u0102\u0103\u0110\u0111\u0128\u0129\u0168\u0169\u01a0\u01a1\u01af\u01b0\u1ea0-\u1ef9]/;
+const MIXED_CASE_ACCENT_UI_RE = /[a-zàáâãèéêìíòóôõùúýăđĩũơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ][ÀÁÂÃÈÉÊÌÍÒÓÔÕÙÚÝĂĐĨŨƠƯẠẢẤẦẨẪẬẮẰẲẴẶẸẺẼẾỀỂỄỆỈỊỌỎỐỒỔỖỘỚỜỞỠỢỤỦỨỪỬỮỰỲỴỶỸ]/;
+const LATIN1_VN_VOWEL_UI_RE = /[ÀÁÂÈÉÊÌÍÒÓÔÕÙÚÝàáâèéêìíòóôõùúý]/;
 
 function isStrongTcvn3Token(tok: string): boolean {
   if (!tok || UNICODE_EXT_ONLY_RE.test(tok)) return false;
   if (/^(?:μ|µ)?(?:m|s|g|A|V|F|l|L|m[23]?|kg|cm|mm|nm|km)$/.test(tok)) return false;
+  if ('-' === tok || (tok.includes('-') && !TCVN3_ANY_EXCLUSIVE_RE.test(tok))) return false;
   return TCVN3_STRONG_TOKEN_RE.test(tok);
 }
 
-function convertTcvn3Token(tok: string): string {
+function convertTcvn3Token(tok: string, forceSpan = false): string {
   if (!tok || UNICODE_EXT_ONLY_RE.test(tok)) return tok;
-  let fixed = tok
-    .replace(/([a-zA-Z\xa1-\xfe®§])[\u00ad\u2212]/g, '$1ư')
-    .replace(/[\u00ad\u2212]([a-zA-Z\xa1-\xfe®§])/g, 'ư$1');
+  if (!forceSpan && LATIN1_VN_VOWEL_UI_RE.test(tok) && !TCVN3_STRONG_TOKEN_RE.test(tok)) return tok;
+  let fixed = tok;
+  if (forceSpan || TCVN3_ANY_EXCLUSIVE_RE.test(tok) || /[\u00ad\u2212]/.test(tok)) {
+    fixed = fixed
+      .replace(/([a-zA-Z\xa1-\xfe®§])[-\u00ad\u2212]/g, '$1ư')
+      .replace(/[-\u00ad\u2212]([a-zA-Z\xa1-\xfe®§])/g, 'ư$1');
+  }
+  const letters = Array.from(fixed).filter((ch) => /[A-Za-zÀ-ỹ\xa1-\xfe®§]/.test(ch));
+  const isAllCaps = letters.length >= 2 && letters.every((ch) => ch === ch.toUpperCase() || '¡¢£¤¥¦§'.includes(ch));
   let out = '';
   for (const ch of fixed) {
     out += TCVN3_CHAR_MAP.get(ch) ?? ch;
   }
-  return out;
+  return isAllCaps ? out.toUpperCase() : out;
 }
 
 function convertTcvn3ByLine(text: string): string {
@@ -161,13 +176,20 @@ function convertTcvn3ByLine(text: string): string {
     const parts = line.split(/(\s+|[,.;:!?()[\]{}"'/]+)/);
     const hasStrong = parts.some((p) => Boolean(p) && isStrongTcvn3Token(p));
     if (!hasStrong) return line;
+    const lineHasExtUnicode = parts.some((p) => Boolean(p) && UNICODE_EXT_ONLY_RE.test(p));
     return parts
       .map((p) => {
         if (!p || /^[\s,.;:!?()[\]{}"'/]+$/.test(p) || UNICODE_EXT_ONLY_RE.test(p)) {
           return p;
         }
+        if (lineHasExtUnicode && LATIN1_VN_VOWEL_UI_RE.test(p) && !TCVN3_STRONG_TOKEN_RE.test(p)) {
+          return p;
+        }
+        if (!lineHasExtUnicode && (isStrongTcvn3Token(p) || Array.from(p).some((ch) => TCVN3_CHAR_MAP.has(ch)))) {
+          return convertTcvn3Token(p, true);
+        }
         if (isStrongTcvn3Token(p) || Array.from(p).some((ch) => TCVN3_CHAR_MAP.has(ch))) {
-          return convertTcvn3Token(p);
+          return convertTcvn3Token(p, false);
         }
         return p;
       })
@@ -177,15 +199,37 @@ function convertTcvn3ByLine(text: string): string {
 }
 
 /**
- * Chuẩn hóa các chuỗi văn bản hoặc tiêu đề chương mục bị lỗi mã font VNI-Windows/TCVN3 sang Unicode chuẩn.
+ * Chuẩn hóa các chuỗi văn bản hoặc tiêu đề chương mục bị lỗi mã font VNI-Windows/TCVN3/PUA sang Unicode chuẩn.
  */
 export function normalizeVietnameseLegacyFont(text: string): string {
   if (!text) return '';
-  let result = repairLatexControlChars(text);
+  let result = repairLatexControlChars(text)
+    .replace(/\u01a2/g, 'Ư')
+    .replace(/\u01a3/g, 'ư');
 
-  // 1. Kiểm tra dấu hiệu chuỗi chứa mã ký tự VNI đặc trưng
-  const hasVniSign = /(?:CHUYE|VÒ|CHÒU|DAÀM|UOÁN|EÅ|EẢ|[a-z][ùøûõï]|[A-Z][ÙØÛÕÏ])/;
-  if (hasVniSign.test(result)) {
+  // 1. Kiểm tra dấu hiệu VNI trước để tránh TCVN3 ăn nhầm ký tự ï/ä/ö của VNI!
+  const hasVniSign = /(?:CHUYE|VÒ|CHÒU|DAÀM|UOÁN|EÅ|EẢ|[aAeEoOuU][ùøûõï]|a[âáàåãäêéèúüë]|e[âáàåãä]|o[âáàåãä]|ö[ùøûõïô]|ô[ùøûõï]|ño|ñö|ñi|[A-Z][ÙØÛÕÏ])/;
+  if (hasVniSign.test(result) && TCVN3_STRONG_TOKEN_RE.test(result)) {
+    result = result
+      .split(/(\r?\n)/)
+      .map((ln) => {
+        if (ln === '\n' || ln === '\r\n' || !ln) return ln;
+        if (hasVniSign.test(ln)) {
+          let s = ln
+            .replace(/\bVÒ\b/g, 'VỊ')
+            .replace(/\bCHÒU\b/g, 'CHỊU')
+            .replace(/\bDAÀM\b/g, 'DẦM')
+            .replace(/\bUOÁN\b/g, 'UỐN')
+            .replace(/\bCHUYEÅN\b|\bCHUYEẢN\b/g, 'CHUYỂN');
+          for (const [pattern, replacement] of VNI_PAIRS) {
+            if (s.includes(pattern)) s = s.split(pattern).join(replacement);
+          }
+          return s;
+        }
+        return TCVN3_STRONG_TOKEN_RE.test(ln) ? convertTcvn3ByLine(ln) : ln;
+      })
+      .join('');
+  } else if (hasVniSign.test(result)) {
     // Thay thế từ đơn độc lập
     result = result.replace(/\bVÒ\b/g, 'VỊ');
     result = result.replace(/\bCHÒU\b/g, 'CHỊU');
@@ -198,9 +242,7 @@ export function normalizeVietnameseLegacyFont(text: string): string {
         result = result.split(pattern).join(replacement);
       }
     }
-  }
-  // 1a. Chuyển đổi TCVN3 theo từng dòng/từ (kể cả khi dòng trộn lẫn Unicode + TCVN3 như "Mục 1... H×nh 2.1... sĩ cã s¬ ®å...")
-  if (TCVN3_STRONG_TOKEN_RE.test(result)) {
+  } else if (TCVN3_STRONG_TOKEN_RE.test(result)) {
     result = convertTcvn3ByLine(result);
   }
 
@@ -308,12 +350,14 @@ export function cleanMathForPlainText(text: string): string {
 }
 
 const COMBINING_TONE_RE = /[\u0300\u0301\u0303\u0309\u0323]/g;
-const MOJIBAKE_OR_BROKEN_WORD_RE = /[×¬¸Õ¶µ¹»¼½¾ÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÖØÙÚÛÜÝÞß\ufffd□]/;
+// Chỉ đánh dấu ký tự vỡ thực sự (TCVN3/PUA/replacement), TUYỆT ĐỐI KHÔNG đưa È É Ê Ì Í Ò Ó Ô Õ Ù Ú Ý vào để tránh báo nhầm CHÍNH, TÍCH, THÔNG!
+const MOJIBAKE_OR_BROKEN_WORD_RE = /[×¬¸¶µ¹»¼½¾ÆÇÐÑØÞß\ufffd□\u01a2\u01a3]/;
 const VN_VOWEL_WITH_TONE_RE = /[àáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]/i;
+const GLUED_SYLLABLE_SIGN_RE = /(?:của|võng|nhất|tích|vào|được|trình|hành|nội)$/i;
 
 /**
  * Kiểm tra nhanh danh sách đoạn trích (chunks) trên UI xem có dấu hiệu lỗi font/lệch CMap tiếng Việt không.
- * Tự động bỏ qua văn bản ngoại ngữ/ASCII chuẩn để tránh báo động giả.
+ * Tự động bỏ qua từ in hoa tiếng Việt hợp lệ (CHÍNH, TÍCH, THÔNG) và văn bản ngoại ngữ/ASCII chuẩn.
  */
 export function assessVietnameseFontCorruption(chunks: string[]): {
   isCorrupted: boolean;
@@ -323,21 +367,22 @@ export function assessVietnameseFontCorruption(chunks: string[]): {
   if (!chunks || chunks.length === 0) {
     return { isCorrupted: false, brokenCount: 0, sampleWords: [] };
   }
-  const combined = chunks.slice(0, 12).join(' ');
-  const tokens = combined.match(/[A-Za-zÀ-ỹ\u1ea0-\u1ef9®×¬¸Õ¶µ¹»¼½¾ÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÖØÙÚÛÜÝÞß\ufffd□]+/g) || [];
+  const combined = chunks.slice(0, 16).join(' ');
+  const tokens = combined.match(/[A-Za-zÀ-ỹ\u01a2\u01a3\u1ea0-\u1ef9®×¬¸Õ¶µ¹»¼½¾ÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÖØÙÚÛÜÝÞß\ufffd□]+/g) || [];
   let brokenCount = 0;
   let vnCount = 0;
   const samples: string[] = [];
 
   for (const tok of tokens) {
-    const hasMojibake = MOJIBAKE_OR_BROKEN_WORD_RE.test(tok);
+    const hasMojibake = MOJIBAKE_OR_BROKEN_WORD_RE.test(tok) || MIXED_CASE_ACCENT_UI_RE.test(tok);
     const hasVn = VN_VOWEL_WITH_TONE_RE.test(tok) || /[ăâêôơưđ]/i.test(tok);
     if (!hasMojibake && !hasVn) continue;
     vnCount++;
     const nfd = tok.normalize('NFD');
     const toneMatches = nfd.match(COMBINING_TONE_RE);
     const hasImpossiblePair = /(?:a[ụựứ]|e[ọồờự]|o[ụự]|u[ảủự]|i[ọự]|ự[uư]|ụ[ự]|ể[aă])/i.test(tok);
-    if (hasMojibake || (toneMatches && toneMatches.length >= 2) || hasImpossiblePair) {
+    const hasGlued = tok.length >= 6 && hasVn && GLUED_SYLLABLE_SIGN_RE.test(tok) && !/^(?:của|võng|nhất|tích|vào|được|trình|hành|nội)$/i.test(tok);
+    if (hasMojibake || (toneMatches && toneMatches.length >= 2) || hasImpossiblePair || hasGlued) {
       brokenCount++;
       if (samples.length < 5 && !samples.includes(tok)) samples.push(tok);
     }
