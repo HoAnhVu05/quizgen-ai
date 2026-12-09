@@ -27,7 +27,6 @@ import {
 import { UserProfile, UserRole } from '../types';
 import apiClient, { isMockAuthAllowedClient } from '../services/apiClient';
 import { useTheme } from '../context/ThemeContext';
-import { ThemeLogoBadge } from './ThemeStickers';
 import { AuthShowcasePanel } from './auth/AuthShowcasePanel';
 import { saveUserAvatarSync } from '../utils/avatarHelper';
 import {
@@ -1577,14 +1576,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
             <div className="w-full h-full flex-1 flex flex-col justify-between bg-white rounded-2xl border border-slate-200/90 shadow-md p-5 sm:p-7 space-y-4 sm:space-y-5 transition-all duration-300">
               <div className="text-center border-b border-slate-100 pb-4 space-y-2.5">
                 <div className="flex items-center justify-center gap-2.5">
-                  <div className="relative inline-block">
-                    <img
-                      src="/logo.jpg"
-                      alt="QuizGen AI Logo"
-                      className="w-10 h-10 rounded-xl shadow-xs object-cover border border-[#008689]/20"
-                    />
-                    <ThemeLogoBadge themeId={activeThemeId} />
-                  </div>
+                  <img
+                    src="/logo.jpg"
+                    alt="QuizGen AI Logo"
+                    className="w-10 h-10 rounded-xl shadow-xs object-cover border border-[#008689]/20"
+                  />
                   <span
                     className="text-lg font-extrabold tracking-tight uppercase"
                     style={{ color: currentTheme.colors.primary }}

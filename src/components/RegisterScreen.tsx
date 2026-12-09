@@ -31,7 +31,6 @@ import {
 } from '../utils/securitySanitizer';
 import { normalizeAllowlistedAscii } from '../utils/safeStorageValue';
 import { useTheme } from '../context/ThemeContext';
-import { ThemeLogoBadge } from './ThemeStickers';
 import { AuthShowcasePanel } from './auth/AuthShowcasePanel';
 import {
   fetchPublicSystemConfig,
@@ -489,14 +488,11 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
             <div className="w-full h-full flex-1 flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white shadow-md p-5 sm:p-7 space-y-4 transition-all duration-300">
               <div className="text-center border-b border-slate-100 pb-3.5 space-y-2">
                 <div className="flex items-center justify-center gap-2.5">
-                  <div className="relative inline-block">
-                    <img
-                      src="/logo.jpg"
-                      alt="QuizGen AI Logo"
-                      className="w-9 h-9 rounded-xl shadow-xs object-cover border border-[#008689]/20"
-                    />
-                    <ThemeLogoBadge themeId={activeThemeId} />
-                  </div>
+                  <img
+                    src="/logo.jpg"
+                    alt="QuizGen AI Logo"
+                    className="w-9 h-9 rounded-xl shadow-xs object-cover border border-[#008689]/20"
+                  />
                   <span
                     className="text-lg font-extrabold tracking-tight uppercase"
                     style={{ color: currentTheme.colors.primary }}
