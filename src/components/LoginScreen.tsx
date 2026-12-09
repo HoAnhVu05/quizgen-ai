@@ -27,7 +27,7 @@ import {
 import { UserProfile, UserRole } from '../types';
 import apiClient, { isMockAuthAllowedClient } from '../services/apiClient';
 import { useTheme } from '../context/ThemeContext';
-import { AuthShowcasePanel } from './auth/AuthShowcasePanel';
+import { AuthSeasonalCardWave, AuthShowcasePanel } from './auth/AuthShowcasePanel';
 import { saveUserAvatarSync } from '../utils/avatarHelper';
 import {
   safeSerializeForStorage,
@@ -1567,14 +1567,25 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
           <div className="lg:col-span-7 flex order-2 lg:order-1">
             <AuthShowcasePanel
               accentColor={currentTheme.colors.primary}
+              secondaryColor={currentTheme.colors.accent}
               seasonLabel={activeThemeId !== 'default' ? currentTheme.seasonLabel : undefined}
             />
           </div>
 
           <div className="lg:col-span-5 flex flex-col order-1 lg:order-2">
             {/* Login Card */}
-            <div className="w-full h-full flex-1 flex flex-col justify-start lg:justify-between bg-white rounded-2xl border border-slate-200/90 shadow-md px-4 py-5 sm:p-7 space-y-4 sm:space-y-5 transition-all duration-300">
-              <div className="text-center pb-1 space-y-2.5">
+            <div
+              className="relative overflow-hidden w-full h-full flex-1 flex flex-col justify-start lg:justify-between bg-white/90 backdrop-blur-md rounded-2xl border px-4 py-5 sm:p-7 space-y-4 sm:space-y-5 transition-all duration-500 [&>*:not([aria-hidden='true'])]:relative [&>*:not([aria-hidden='true'])]:z-10"
+              style={{
+                borderColor: `${currentTheme.colors.primary}30`,
+                boxShadow: `0 12px 34px -14px ${currentTheme.colors.primary}35`,
+              }}
+            >
+              <AuthSeasonalCardWave
+                primaryColor={currentTheme.colors.primary}
+                accentColor={currentTheme.colors.accent}
+              />
+              <div className="relative z-10 text-center pb-1 space-y-2.5">
                 <div className="flex items-center justify-center gap-2.5">
                   <img
                     src="/logo.jpg"

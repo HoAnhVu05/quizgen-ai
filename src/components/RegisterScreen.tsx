@@ -31,7 +31,7 @@ import {
 } from '../utils/securitySanitizer';
 import { normalizeAllowlistedAscii } from '../utils/safeStorageValue';
 import { useTheme } from '../context/ThemeContext';
-import { AuthShowcasePanel } from './auth/AuthShowcasePanel';
+import { AuthSeasonalCardWave, AuthShowcasePanel } from './auth/AuthShowcasePanel';
 import {
   fetchPublicSystemConfig,
   getCachedSystemConfig,
@@ -479,14 +479,25 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
           <div className="lg:col-span-7 flex order-2 lg:order-1">
             <AuthShowcasePanel
               accentColor={currentTheme.colors.primary}
+              secondaryColor={currentTheme.colors.accent}
               seasonLabel={activeThemeId !== 'default' ? currentTheme.seasonLabel : undefined}
             />
           </div>
 
           <div className="lg:col-span-5 flex flex-col order-1 lg:order-2">
             {/* Card */}
-            <div className="w-full h-full flex-1 flex flex-col justify-start lg:justify-between rounded-2xl border border-slate-200/90 bg-white shadow-md px-4 py-5 sm:p-7 space-y-4 transition-all duration-300">
-              <div className="text-center pb-1 space-y-2">
+            <div
+              className="relative overflow-hidden w-full h-full flex-1 flex flex-col justify-start lg:justify-between rounded-2xl border bg-white/90 backdrop-blur-md px-4 py-5 sm:p-7 space-y-4 transition-all duration-500 [&>*:not([aria-hidden='true'])]:relative [&>*:not([aria-hidden='true'])]:z-10"
+              style={{
+                borderColor: `${currentTheme.colors.primary}30`,
+                boxShadow: `0 12px 34px -14px ${currentTheme.colors.primary}35`,
+              }}
+            >
+              <AuthSeasonalCardWave
+                primaryColor={currentTheme.colors.primary}
+                accentColor={currentTheme.colors.accent}
+              />
+              <div className="relative z-10 text-center pb-1 space-y-2">
                 <div className="flex items-center justify-center gap-2.5">
                   <img
                     src="/logo.jpg"

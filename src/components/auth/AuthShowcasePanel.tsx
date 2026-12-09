@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
   Bot,
@@ -100,17 +100,67 @@ const SHOWCASE_TABS: ShowcaseTabItem[] = [
   },
 ];
 
+/** Subtle layered wavy seasonal tint shared across both Auth cards. */
+export const AuthSeasonalCardWave: React.FC<{
+  primaryColor?: string;
+  accentColor?: string;
+}> = ({ primaryColor = '#008689', accentColor = '#0ea5e9' }) => (
+  <div className="pointer-events-none select-none absolute inset-0 overflow-hidden z-0" aria-hidden="true">
+    <div
+      className="absolute inset-0 transition-all duration-500"
+      style={{
+        background: `linear-gradient(145deg, ${primaryColor}10 0%, rgba(255,255,255,0.92) 42%, rgba(255,255,255,0.96) 64%, ${accentColor}12 100%)`,
+      }}
+    />
+    <svg
+      viewBox="0 0 600 160"
+      preserveAspectRatio="none"
+      className="absolute top-0 left-0 w-full h-28 opacity-70 transition-all duration-500"
+    >
+      <path
+        d="M0,48 C130,96 240,8 390,54 C495,86 555,44 600,26 L600,0 L0,0 Z"
+        fill={primaryColor}
+        fillOpacity="0.09"
+      />
+      <path
+        d="M0,28 C160,74 300,-6 450,38 C525,60 570,34 600,18 L600,0 L0,0 Z"
+        fill={accentColor}
+        fillOpacity="0.08"
+      />
+    </svg>
+    <svg
+      viewBox="0 0 600 160"
+      preserveAspectRatio="none"
+      className="absolute bottom-0 left-0 w-full h-28 opacity-75 transition-all duration-500"
+    >
+      <path
+        d="M0,118 C145,68 275,148 425,98 C515,68 565,102 600,122 L600,160 L0,160 Z"
+        fill={primaryColor}
+        fillOpacity="0.09"
+      />
+      <path
+        d="M0,134 C180,92 315,156 470,112 C535,94 575,116 600,132 L600,160 L0,160 Z"
+        fill={accentColor}
+        fillOpacity="0.08"
+      />
+    </svg>
+  </div>
+);
+
 export interface AuthShowcasePanelProps {
   accentColor?: string;
+  secondaryColor?: string;
   seasonLabel?: string;
 }
 
 export const AuthShowcasePanel: React.FC<AuthShowcasePanelProps> = ({
   accentColor = '#008689',
+  secondaryColor = '#0ea5e9',
   seasonLabel,
 }) => {
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
+  const touchStartXRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (isPaused) return;
@@ -121,19 +171,46 @@ export const AuthShowcasePanel: React.FC<AuthShowcasePanelProps> = ({
   }, [isPaused]);
 
   const activeTab = SHOWCASE_TABS[activeIndex];
-  const ActiveIcon = activeTab.icon;
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    touchStartXRef.current = e.touches[0]?.clientX ?? null;
+    setIsPaused(true);
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    const startX = touchStartXRef.current;
+    const endX = e.changedTouches[0]?.clientX ?? null;
+    if (startX !== null && endX !== null) {
+      const delta = endX - startX;
+      if (delta <= -40) {
+        setActiveIndex((prev) => (prev + 1) % SHOWCASE_TABS.length);
+      } else if (delta >= 40) {
+        setActiveIndex((prev) => (prev - 1 + SHOWCASE_TABS.length) % SHOWCASE_TABS.length);
+      }
+    }
+    touchStartXRef.current = null;
+    setIsPaused(false);
+  };
 
   return (
     <div
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
-      className="w-full h-full bg-white/95 backdrop-blur-sm rounded-2xl border border-slate-200/90 shadow-md p-4 sm:p-7 flex flex-col justify-between gap-3.5 sm:gap-4 transition-all duration-300"
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
+      className="relative overflow-hidden w-full h-full bg-white/90 backdrop-blur-md rounded-2xl border p-4 sm:p-7 flex flex-col justify-between gap-3.5 sm:gap-4 transition-all duration-500"
+      style={{
+        borderColor: `${accentColor}30`,
+        boxShadow: `0 12px 34px -14px ${accentColor}35`,
+      }}
     >
+      <AuthSeasonalCardWave primaryColor={accentColor} accentColor={secondaryColor} />
+
       {/* Top Header */}
-      <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+      <div className="relative z-10 flex items-center justify-between gap-2 pb-3 border-b border-slate-200/70">
         <div className="flex items-center gap-2.5 min-w-0">
           <div
-            className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center text-white shadow-xs shrink-0"
+            className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center text-white shadow-xs shrink-0 transition-colors duration-300"
             style={{ backgroundColor: accentColor }}
           >
             <Layers className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
@@ -149,10 +226,10 @@ export const AuthShowcasePanel: React.FC<AuthShowcasePanelProps> = ({
         </div>
 
         <span
-          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border shrink-0"
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border shrink-0 transition-colors duration-300"
           style={{
-            backgroundColor: `${accentColor}12`,
-            borderColor: `${accentColor}35`,
+            backgroundColor: `${accentColor}14`,
+            borderColor: `${accentColor}38`,
             color: accentColor,
           }}
         >
@@ -163,54 +240,66 @@ export const AuthShowcasePanel: React.FC<AuthShowcasePanelProps> = ({
         </span>
       </div>
 
-      {/* Active Slide Content with Illustration */}
-      <div key={activeTab.id} className="flex-1 flex flex-col justify-center space-y-3.5 sm:space-y-4 animate-in fade-in duration-300">
-        <div className="relative w-full h-36 sm:h-48 rounded-xl overflow-hidden border border-slate-100 bg-slate-50 shadow-xs">
-          <img
-            src={activeTab.image}
-            alt={activeTab.title}
-            className="w-full h-full object-cover object-center"
-          />
-          <div className="absolute top-2.5 left-2.5 sm:top-3 sm:left-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/90 backdrop-blur-xs text-slate-800 text-[11px] font-bold shadow-xs border border-slate-200/70">
-            <ActiveIcon className="w-3.5 h-3.5" />
-            <span>{activeTab.badge}</span>
-          </div>
-        </div>
+      {/* Horizontal Sliding Carousel Track */}
+      <div className="relative z-10 flex-1 overflow-hidden flex items-center">
+        <div
+          className="flex w-full transition-transform duration-500 ease-out"
+          style={{ transform: `translateX(-${activeIndex * 100}%)` }}
+        >
+          {SHOWCASE_TABS.map((tab) => {
+            const TabIcon = tab.icon;
+            return (
+              <div key={tab.id} className="w-full shrink-0 flex flex-col justify-center space-y-3.5 sm:space-y-4">
+                <div className="relative w-full h-36 sm:h-48 rounded-xl overflow-hidden border border-slate-200/70 bg-white/70 shadow-xs">
+                  <img
+                    src={tab.image}
+                    alt={tab.title}
+                    className="w-full h-full object-cover object-center"
+                  />
+                  <div className="absolute top-2.5 left-2.5 sm:top-3 sm:left-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/90 backdrop-blur-xs text-slate-800 text-[11px] font-bold shadow-xs border border-slate-200/70">
+                    <TabIcon className="w-3.5 h-3.5" />
+                    <span>{tab.badge}</span>
+                  </div>
+                </div>
 
-        <div className="space-y-1.5">
-          <h3 className="text-base sm:text-lg font-extrabold text-slate-900 leading-snug">
-            {activeTab.title}
-          </h3>
-          <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-            {activeTab.description}
-          </p>
-        </div>
+                <div className="space-y-1.5">
+                  <h3 className="text-base sm:text-lg font-extrabold text-slate-900 leading-snug">
+                    {tab.title}
+                  </h3>
+                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                    {tab.description}
+                  </p>
+                </div>
 
-        <div className="space-y-2">
-          {activeTab.highlights.map((item) => (
-            <div
-              key={item.label}
-              className="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-50/90 border border-slate-100 hover:border-slate-200 transition-colors"
-            >
-              <CheckCircle2
-                className="w-4 h-4 shrink-0 mt-0.5"
-                style={{ color: accentColor }}
-              />
-              <div className="min-w-0">
-                <div className="text-xs font-bold text-slate-800">{item.label}</div>
-                <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">
-                  {item.detail}
+                <div className="space-y-2">
+                  {tab.highlights.map((item) => (
+                    <div
+                      key={item.label}
+                      className="flex items-start gap-2.5 p-2.5 rounded-xl bg-white/80 border border-slate-200/70 hover:border-slate-300/80 transition-colors"
+                    >
+                      <CheckCircle2
+                        className="w-4 h-4 shrink-0 mt-0.5 transition-colors duration-300"
+                        style={{ color: accentColor }}
+                      />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-slate-800">{item.label}</div>
+                        <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                          {item.detail}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 
       {/* Bottom Clickable Dots & Footer Note */}
-      <div className="pt-3 border-t border-slate-100 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3">
+      <div className="relative z-10 pt-3 border-t border-slate-200/70 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3">
         <div className="flex items-center gap-2 text-[11px] font-medium text-slate-500">
-          <Database className="w-3.5 h-3.5 shrink-0" style={{ color: accentColor }} />
+          <Database className="w-3.5 h-3.5 shrink-0 transition-colors duration-300" style={{ color: accentColor }} />
           <span>{activeTab.footerNote}</span>
         </div>
 
