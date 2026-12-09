@@ -120,46 +120,30 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
     runningTasks.filter((t) => t.type === 'exam' && t.status === 'generating').length;
 
   return (
-        <div className="space-y-5">
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-xs">
-            <div>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                  <Server className="w-4 h-4 text-[#008689]" />
-                  <span>Hạ tầng VM &amp; Cụm {servicesStatus.length} Microservices</span>
-                </h3>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-semibold text-emerald-700 whitespace-nowrap tabular-nums">
-                  <span className="relative flex h-2 w-2 shrink-0">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-                  </span>
-                  <span>Thời gian thực{servicesLastUpdated ? ` • ${servicesLastUpdated}` : ''}</span>
+        <div className="space-y-4">
+          <div className="bg-white border border-slate-200 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <Server className="w-4 h-4 text-[#008689]" />
+                <span>Hạ tầng VM &amp; {servicesStatus.length} Microservices</span>
+              </h3>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-semibold text-emerald-700 whitespace-nowrap tabular-nums">
+                <span className="relative flex h-2 w-2 shrink-0">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
                 </span>
-              </div>
-              <p className="text-xs text-slate-500 mt-1">
-                Theo dõi trực tiếp tài nguyên máy chủ (CPU, RAM, Ổ đĩa) cùng độ trễ API Gateway &amp; cụm dịch vụ cổng 8000–8008.
-              </p>
+                <span>Thời gian thực{servicesLastUpdated ? ` • ${servicesLastUpdated}` : ''}</span>
+              </span>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
-              {onOpenPipelineMonitor && (
-                <button
-                  type="button"
-                  data-testid="admin-services-open-pipeline-btn"
-                  onClick={onOpenPipelineMonitor}
-                  className="flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-colors cursor-pointer"
-                >
-                  <Workflow className="w-3.5 h-3.5 text-[#008689]" />
-                  <span>Tiến trình nền (OCR/AI)</span>
-                </button>
-              )}
               {onRefreshVmMetrics && (
                 <button
                   type="button"
                   data-testid="admin-services-vm-refresh-btn"
                   onClick={onRefreshVmMetrics}
                   disabled={isFetchingVmMetrics}
-                  className="flex items-center gap-1.5 px-3 py-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-colors cursor-pointer disabled:opacity-50"
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-colors cursor-pointer disabled:opacity-50"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 text-[#008689] ${isFetchingVmMetrics ? 'animate-spin' : ''}`} />
                   <span>Làm mới VM</span>
@@ -170,7 +154,7 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
                 data-testid="admin-services-ping-all-btn"
                 onClick={handlePingServices}
                 disabled={isCheckingServices}
-                className="flex items-center gap-2 px-4 py-2 bg-[#008689] hover:bg-[#006f72] text-white font-bold text-xs rounded-xl transition-all shadow-xs shrink-0 cursor-pointer"
+                className="flex items-center gap-1.5 px-3.5 py-1.5 bg-[#008689] hover:bg-[#006f72] text-white font-bold text-xs rounded-xl transition-all shadow-xs shrink-0 cursor-pointer"
               >
                 <Zap className="w-3.5 h-3.5" />
                 <span>Ping Kiểm tra {servicesStatus.length} Cổng</span>

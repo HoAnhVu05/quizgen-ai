@@ -12091,13 +12091,6 @@
       "selector": "[data-testid=\"nav-admin-services-btn\"]",
       "file": "src/components/Sidebar.tsx"
     },
-    "admin-services-open-pipeline-btn": {
-      "zone": "admin.services",
-      "label": "Nút mở màn hình giám sát hàng đợi Tiến trình nền OCR và AI từ tab Hạ tầng",
-      "type": "button",
-      "selector": "[data-testid=\"admin-services-open-pipeline-btn\"]",
-      "file": "src/components/admin/AdminServicesTab.tsx"
-    },
     "admin-services-vm-refresh-btn": {
       "zone": "admin.services",
       "label": "Nút làm mới số liệu phần cứng CPU RAM và ổ đĩa của VM máy chủ",
