@@ -73,6 +73,7 @@ _GARBAGE_UNI_PHRASES = (
     "là điều",
     "nên chỉ",
     "và cao đẳng",
+    "cao đẳng",
     "trên cả nước",
     "thiết kế vào",
     "ngành ",
@@ -84,6 +85,15 @@ _GARBAGE_UNI_PHRASES = (
     "tính độc lập",
     "khai phá",
     "cần thiết",
+    "khảo thí",
+    "chuẩn hóa",
+    "chương trình",
+    "giáo trình",
+    "bài giảng",
+    "tài liệu",
+    "học phần",
+    "môn học",
+    "đại cương",
 )
 
 
@@ -94,6 +104,8 @@ def is_valid_university(val: Optional[str]) -> bool:
     if re.match(r"^(đại học|học viện|trường)\s", s):
         return False
     low = s.lower()
+    if re.match(r"^(?:trường\s+)?đại\s+học\s+(?:và|của|cho|là|trong|theo|trên|nên|các|một|những|năm|tại|với|để)\b", low):
+        return False
     if any(p in low for p in _GARBAGE_UNI_PHRASES):
         return False
     if re.search(r"\s+(của|và|nên|đã|vào|cho|tại|theo|như|là)$", low):
