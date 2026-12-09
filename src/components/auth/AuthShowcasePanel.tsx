@@ -36,11 +36,7 @@ const SHOWCASE_TABS: ShowcaseTabItem[] = [
     image: '/showcase/ai-quiz.jpg',
     video: '/showcase/quizgen-intro-30s.mp4',
     icon: PlayCircle,
-    highlights: [
-      { label: 'Từ PDF đến đề thi trong 3 phút', detail: 'Tự động bóc tách vector RAG & cân bằng 4 cấp độ tư duy Bloom' },
-      { label: 'Đối soát minh chứng 2 chiều', detail: 'Trích dẫn chính xác số trang giáo trình gốc, nói không với AI bịa đặt' },
-      { label: 'Đảo 8 mã đề & Trợ lý Quanta AI', detail: 'Xuất Word, PDF A4 + OMR, QTI 2.1 và cộng tác Q-Group thời gian thực' },
-    ],
+    highlights: [],
     footerNote: 'Tự động chuyển sang 5 trang tính năng chi tiết sau khi hết video 30s',
   },
   {
@@ -366,25 +362,27 @@ export const AuthShowcasePanel: React.FC<AuthShowcasePanelProps> = ({
                   </p>
                 </div>
 
-                <div className="space-y-2">
-                  {tab.highlights.map((item) => (
-                    <div
-                      key={item.label}
-                      className="flex items-start gap-2.5 p-2.5 rounded-xl bg-white/80 border border-slate-200/70 hover:border-slate-300/80 transition-colors"
-                    >
-                      <CheckCircle2
-                        className="w-4 h-4 shrink-0 mt-0.5 transition-colors duration-300"
-                        style={{ color: accentColor }}
-                      />
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold text-slate-800">{item.label}</div>
-                        <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">
-                          {item.detail}
+                {tab.highlights.length > 0 && (
+                  <div className="space-y-2">
+                    {tab.highlights.map((item) => (
+                      <div
+                        key={item.label}
+                        className="flex items-start gap-2.5 p-2.5 rounded-xl bg-white/80 border border-slate-200/70 hover:border-slate-300/80 transition-colors"
+                      >
+                        <CheckCircle2
+                          className="w-4 h-4 shrink-0 mt-0.5 transition-colors duration-300"
+                          style={{ color: accentColor }}
+                        />
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-slate-800">{item.label}</div>
+                          <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                            {item.detail}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                )}
               </div>
             );
           })}
