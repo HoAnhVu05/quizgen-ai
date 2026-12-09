@@ -10530,6 +10530,13 @@
       "selector": "[data-testid=\"admin-themes-quanta-logo-reset-btn\"]",
       "file": "src/components/admin/AdminBrandingLogosCard.tsx"
     },
+    "admin-themes-quanta-logo-size-range": {
+      "zone": "admin.themes",
+      "label": "Thanh trượt chỉnh kích cỡ biểu tượng Trợ lý Quanta AI sau khi tải ảnh",
+      "type": "range",
+      "selector": "[data-testid=\"admin-themes-quanta-logo-size-range\"]",
+      "file": "src/components/admin/AdminBrandingLogosCard.tsx"
+    },
     "admin-themes-activate-card-btn": {
       "zone": "admin.themes",
       "label": "Nút kích hoạt ngay chủ đề giao diện lễ hội hoặc theo mùa cho toàn trường",

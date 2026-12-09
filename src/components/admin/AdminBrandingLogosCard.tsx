@@ -5,7 +5,7 @@ import { useTheme } from '../../context/ThemeContext';
 const MAX_LOGO_BYTES = 1_500_000;
 
 export const AdminBrandingLogosCard: React.FC = () => {
-  const { brandLogoUrl, quantaLogoUrl, updateBrandingLogos, currentTheme } = useTheme();
+  const { brandLogoUrl, quantaLogoUrl, quantaLogoSize, updateBrandingLogos, currentTheme } = useTheme();
   const brandInputRef = useRef<HTMLInputElement>(null);
   const quantaInputRef = useRef<HTMLInputElement>(null);
   const [savingTarget, setSavingTarget] = useState<'brand' | 'quanta' | null>(null);
@@ -54,7 +54,7 @@ export const AdminBrandingLogosCard: React.FC = () => {
     setSavingTarget(target);
     setStatusMsg(null);
     const ok = await updateBrandingLogos(
-      target === 'brand' ? { brandLogoUrl: '' } : { quantaLogoUrl: '' }
+      target === 'brand' ? { brandLogoUrl: '' } : { quantaLogoUrl: '', quantaLogoSize: 56 }
     );
     setSavingTarget(null);
     setStatusMsg(
@@ -196,7 +196,7 @@ export const AdminBrandingLogosCard: React.FC = () => {
               <button
                 data-testid="admin-themes-quanta-logo-reset-btn"
                 type="button"
-                disabled={savingTarget === 'quanta' || !quantaLogoUrl}
+                disabled={savingTarget === 'quanta' || (!quantaLogoUrl && quantaLogoSize === 56)}
                 onClick={() => void handleReset('quanta')}
                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
               >
@@ -204,6 +204,29 @@ export const AdminBrandingLogosCard: React.FC = () => {
                 <span>Mặc định</span>
               </button>
             </div>
+
+            {quantaLogoUrl && (
+              <div className="pt-2 border-t border-slate-200/70 space-y-1">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-semibold text-slate-600">Kích cỡ biểu tượng Quanta</span>
+                  <span className="font-mono font-bold text-[#008689]">{quantaLogoSize}px</span>
+                </div>
+                <input
+                  data-testid="admin-themes-quanta-logo-size-range"
+                  type="range"
+                  min={36}
+                  max={88}
+                  step={2}
+                  value={quantaLogoSize}
+                  onChange={(e) => {
+                    const nextSize = Number(e.target.value);
+                    void updateBrandingLogos({ quantaLogoSize: nextSize });
+                  }}
+                  style={{ accentColor: currentTheme.colors.primary }}
+                  className="w-full h-1.5 bg-slate-200 rounded-lg cursor-pointer"
+                />
+              </div>
+            )}
           </div>
         </div>
       </div>

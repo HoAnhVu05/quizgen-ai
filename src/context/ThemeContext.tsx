@@ -13,8 +13,9 @@ interface ThemeContextValue {
   themeUpdatedBy: string | null;
   brandLogoUrl: string;
   quantaLogoUrl: string;
+  quantaLogoSize: number;
   updateBrandingLogos: (
-    payload: { brandLogoUrl?: string; quantaLogoUrl?: string },
+    payload: { brandLogoUrl?: string; quantaLogoUrl?: string; quantaLogoSize?: number },
     actorEmail?: string
   ) => Promise<boolean>;
 }
@@ -23,7 +24,9 @@ const STORAGE_THEME_KEY = 'quizgen_system_theme';
 const STORAGE_PARTICLES_KEY = 'quizgen_show_particles';
 const STORAGE_BRAND_LOGO_KEY = 'quizgen_brand_logo_url';
 const STORAGE_QUANTA_LOGO_KEY = 'quizgen_quanta_logo_url';
+const STORAGE_QUANTA_SIZE_KEY = 'quizgen_quanta_logo_size';
 const DEFAULT_BRAND_LOGO = '/logo.png';
+const DEFAULT_QUANTA_SIZE = 56;
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
@@ -64,6 +67,15 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return localStorage.getItem(STORAGE_QUANTA_LOGO_KEY) || '';
     } catch {
       return '';
+    }
+  });
+
+  const [quantaLogoSize, setQuantaLogoSize] = useState<number>(() => {
+    try {
+      const raw = Number(localStorage.getItem(STORAGE_QUANTA_SIZE_KEY));
+      return Number.isFinite(raw) && raw >= 32 && raw <= 96 ? raw : DEFAULT_QUANTA_SIZE;
+    } catch {
+      return DEFAULT_QUANTA_SIZE;
     }
   });
 
@@ -117,7 +129,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, []);
 
-  const applyBrandingLocally = useCallback((nextBrand?: string, nextQuanta?: string) => {
+  const applyBrandingLocally = useCallback((nextBrand?: string, nextQuanta?: string, nextQuantaSize?: number) => {
     if (typeof nextBrand === 'string') {
       const resolved = nextBrand.trim() || DEFAULT_BRAND_LOGO;
       setBrandLogoUrl(resolved);
@@ -140,6 +152,13 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         }
       } catch {}
     }
+    if (typeof nextQuantaSize === 'number' && Number.isFinite(nextQuantaSize)) {
+      const clamped = Math.max(32, Math.min(96, Math.round(nextQuantaSize)));
+      setQuantaLogoSize(clamped);
+      try {
+        localStorage.setItem(STORAGE_QUANTA_SIZE_KEY, String(clamped));
+      } catch {}
+    }
   }, []);
 
   // ─── 1. REAL-TIME BROADCAST ENGINE (< 10ms cross-tab sync) ───────────────
@@ -152,7 +171,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           if (event.data && event.data.type === 'THEME_CHANGED' && event.data.themeId) {
             applyThemeLocally(event.data.themeId, event.data.updatedBy, event.data.updatedAt);
           } else if (event.data && event.data.type === 'BRANDING_CHANGED') {
-            applyBrandingLocally(event.data.brandLogoUrl, event.data.quantaLogoUrl);
+            applyBrandingLocally(event.data.brandLogoUrl, event.data.quantaLogoUrl, event.data.quantaLogoSize);
           }
         };
       }
@@ -167,6 +186,11 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setBrandLogoUrl(e.newValue || DEFAULT_BRAND_LOGO);
       } else if (e.key === STORAGE_QUANTA_LOGO_KEY) {
         setQuantaLogoUrl(e.newValue || '');
+      } else if (e.key === STORAGE_QUANTA_SIZE_KEY) {
+        const parsed = Number(e.newValue);
+        if (Number.isFinite(parsed) && parsed >= 32 && parsed <= 96) {
+          setQuantaLogoSize(parsed);
+        }
       }
     };
     window.addEventListener('storage', handleStorageEvent);
@@ -191,10 +215,13 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           applyThemeLocally(data.activeTheme, data.updatedBy, data.updatedAt);
         }
         if (data && typeof data.brandLogoUrl === 'string') {
-          applyBrandingLocally(data.brandLogoUrl, undefined);
+          applyBrandingLocally(data.brandLogoUrl, undefined, undefined);
         }
         if (data && typeof data.quantaLogoUrl === 'string') {
-          applyBrandingLocally(undefined, data.quantaLogoUrl);
+          applyBrandingLocally(undefined, data.quantaLogoUrl, undefined);
+        }
+        if (data && typeof data.quantaLogoSize === 'number') {
+          applyBrandingLocally(undefined, undefined, data.quantaLogoSize);
         }
       }
     } catch {
@@ -271,11 +298,11 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const updateBrandingLogos = useCallback(
     async (
-      payload: { brandLogoUrl?: string; quantaLogoUrl?: string },
+      payload: { brandLogoUrl?: string; quantaLogoUrl?: string; quantaLogoSize?: number },
       actorEmail?: string
     ): Promise<boolean> => {
       const cleanActor = actorEmail || 'quizgen.ai.team@gmail.com';
-      applyBrandingLocally(payload.brandLogoUrl, payload.quantaLogoUrl);
+      applyBrandingLocally(payload.brandLogoUrl, payload.quantaLogoUrl, payload.quantaLogoSize);
 
       try {
         if (typeof BroadcastChannel !== 'undefined') {
@@ -284,6 +311,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             type: 'BRANDING_CHANGED',
             brandLogoUrl: payload.brandLogoUrl,
             quantaLogoUrl: payload.quantaLogoUrl,
+            quantaLogoSize: payload.quantaLogoSize,
           });
           channel.close();
         }
@@ -296,6 +324,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           body: JSON.stringify({
             brand_logo_url: payload.brandLogoUrl,
             quanta_logo_url: payload.quantaLogoUrl,
+            quanta_logo_size: payload.quantaLogoSize,
             actor_email: cleanActor,
           }),
         });
@@ -348,6 +377,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         themeUpdatedBy,
         brandLogoUrl,
         quantaLogoUrl,
+        quantaLogoSize,
         updateBrandingLogos,
       }}
     >

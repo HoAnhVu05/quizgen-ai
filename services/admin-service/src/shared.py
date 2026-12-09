@@ -151,6 +151,7 @@ class UpdateThemeRequest(BaseModel):
 class UpdateBrandingRequest(BaseModel):
     brand_logo_url: Optional[str] = None
     quanta_logo_url: Optional[str] = None
+    quanta_logo_size: Optional[int] = None
     actor_email: Optional[str] = None
 
 class GrantPlanRequest(BaseModel):
