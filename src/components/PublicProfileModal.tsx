@@ -273,53 +273,76 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center backdrop-blur-sm bg-slate-900/60 p-3 sm:p-4 animate-fade-in">
-      <div className="bg-white rounded-3xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center backdrop-blur-sm bg-slate-900/55 p-3 sm:p-4 animate-fade-in"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white rounded-3xl max-w-2xl w-full border border-slate-200/90 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Cover Banner */}
-        <div className="h-32 bg-gradient-to-r from-purple-600 via-indigo-600 to-teal-600 relative shrink-0">
+        <div className="h-28 sm:h-32 bg-gradient-to-br from-[#008689] via-[#0d6e7a] to-[#142B45] relative shrink-0 overflow-hidden">
+          <svg
+            viewBox="0 0 600 140"
+            preserveAspectRatio="none"
+            className="absolute inset-0 w-full h-full opacity-20 pointer-events-none"
+            aria-hidden="true"
+          >
+            <path
+              d="M0,96 C150,140 280,35 440,86 C520,112 568,85 600,68 L600,140 L0,140 Z"
+              fill="#ffffff"
+            />
+            <circle cx="520" cy="24" r="70" fill="#ffffff" fillOpacity="0.22" />
+            <circle cx="95" cy="18" r="46" fill="#ffffff" fillOpacity="0.14" />
+          </svg>
           <button
             type="button"
             data-testid="public-profile-close-btn"
             onClick={onClose}
-            className="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-black/30 hover:bg-black/50 text-white flex items-center justify-center transition-colors cursor-pointer"
+            className="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md text-white flex items-center justify-center transition-colors cursor-pointer border border-white/20"
+            title="Đóng"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Header with Avatar & Basic Info */}
-        <div className="px-6 pb-4 border-b border-slate-100 relative bg-white shrink-0">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 -mt-12 mb-3">
-            <div className="flex items-end gap-3.5">
-              <div className="w-24 h-24 rounded-3xl bg-white p-1 shadow-lg shrink-0">
+        <div className="px-5 sm:px-6 pb-4 border-b border-slate-100 relative bg-white shrink-0">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 -mt-11 sm:-mt-12 mb-3.5">
+            <div className="flex items-end gap-3.5 min-w-0">
+              <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-white p-1 shadow-lg ring-1 ring-slate-200/70 shrink-0">
                 <UserAvatar
                   avatarUrl={isMe ? currentUser?.avatarUrl : profile.avatarUrl}
                   name={profile.fullName}
                   email={profile.email}
                   size="2xl"
-                  rounded="rounded-2xl"
-                  className="w-full h-full shadow-inner"
+                  rounded="rounded-xl"
+                  className="w-full h-full"
                 />
               </div>
-              <div className="pb-1 min-w-0">
+              <div className="pb-0.5 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h3 className="text-lg font-extrabold text-slate-900 tracking-tight truncate">
+                  <h3 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight truncate">
                     {profile.academicTitle ? `${profile.academicTitle} ` : ''}{profile.fullName}
                   </h3>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-50 text-teal-700 border border-teal-200">
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-50 text-[#008689] border border-teal-200/80">
                     Giảng viên
                   </span>
                 </div>
-                <p className="text-xs text-slate-500 font-mono mt-0.5">{profile.email}</p>
+                <p className="text-xs text-slate-500 font-mono mt-0.5 truncate">{profile.email}</p>
+                {profile.department && (
+                  <p className="text-[11px] text-slate-400 truncate mt-0.5">{profile.department}</p>
+                )}
               </div>
             </div>
 
-            {/* Actions for other users: Toàn bộ là nút bấm trực tiếp nổi bật, KHÔNG để trong 3 chấm */}
+            {/* Actions for other users */}
             {!isMe && (
-              <div className="flex items-center gap-2 shrink-0 self-end sm:self-center flex-wrap justify-end">
+              <div className="flex items-center gap-2 shrink-0 self-start sm:self-end flex-wrap">
                 {isFriend ? (
                   <>
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 font-bold text-xs border border-emerald-200">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 font-bold text-xs border border-emerald-200">
                       <UserCheck className="w-3.5 h-3.5 text-emerald-600" />
                       Đồng nghiệp
                     </span>
@@ -327,7 +350,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                       type="button"
                       data-testid="public-profile-unfriend-btn"
                       onClick={handleUnfriendAction}
-                      className="px-3.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold flex items-center gap-1.5 border border-rose-200 hover:border-rose-300 transition-all cursor-pointer shadow-2xs"
+                      className="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold flex items-center gap-1.5 border border-rose-200 transition-colors cursor-pointer"
                       title="Hủy kết nối đồng nghiệp với người này"
                     >
                       <UserMinus className="w-3.5 h-3.5 text-rose-600" />
@@ -336,7 +359,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                   </>
                 ) : hasSentRequest ? (
                   <>
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 text-amber-800 font-medium text-xs border border-amber-200">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 text-amber-800 font-semibold text-xs border border-amber-200">
                       <Clock className="w-3.5 h-3.5 text-amber-600" />
                       Đã gửi lời mời
                     </span>
@@ -344,10 +367,10 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                       type="button"
                       data-testid="public-profile-cancel-request-btn"
                       onClick={handleCancelFriendRequestAction}
-                      className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-700 text-xs font-bold flex items-center gap-1.5 border border-slate-200 hover:border-rose-200 transition-all cursor-pointer"
+                      className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-700 text-xs font-bold flex items-center gap-1.5 border border-slate-200 hover:border-rose-200 transition-colors cursor-pointer"
                       title="Thu hồi lời mời kết bạn"
                     >
-                      <UserX className="w-3.5 h-3.5 text-slate-500 hover:text-rose-600" />
+                      <UserX className="w-3.5 h-3.5" />
                       Hủy lời mời
                     </button>
                   </>
@@ -356,7 +379,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                     type="button"
                     data-testid="public-profile-add-friend-btn"
                     onClick={handleSendFriendAction}
-                    className="px-4 py-1.5 rounded-xl bg-gradient-to-r from-teal-600 to-indigo-600 hover:from-teal-700 hover:to-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-md hover:shadow-lg transition-all cursor-pointer"
+                    className="px-3.5 py-1.5 rounded-xl bg-[#008689] hover:bg-[#006d70] text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
                     title="Gửi lời mời kết bạn đồng nghiệp"
                   >
                     <UserPlus className="w-3.5 h-3.5" />
@@ -368,9 +391,9 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                   type="button"
                   data-testid="public-profile-chat-btn"
                   onClick={handleStartChatAction}
-                  className="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+                  className="px-3.5 py-1.5 rounded-xl bg-[#142B45] hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
                 >
-                  <Send className="w-3.5 h-3.5 text-teal-400" />
+                  <Send className="w-3.5 h-3.5 text-teal-300" />
                   Nhắn tin
                 </button>
               </div>
@@ -379,21 +402,21 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
 
           {/* Bio snippet */}
           {profile.bio && (
-            <p className="text-xs text-slate-600 leading-relaxed bg-slate-50/70 p-3 rounded-2xl border border-slate-100">
+            <p className="text-xs text-slate-600 leading-relaxed bg-slate-50/80 px-3.5 py-2.5 rounded-xl border border-slate-100 border-l-3 border-l-[#008689]">
               {profile.bio}
             </p>
           )}
 
-          {/* Navigation Tabs */}
-          <div className="flex items-center gap-2 mt-4">
+          {/* Segmented Navigation Tabs */}
+          <div className="grid grid-cols-3 gap-1 bg-slate-100/90 p-1 rounded-xl mt-3.5">
             <button
               type="button"
               data-testid="public-profile-tab-info-btn"
               onClick={() => setActiveTab('info')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer truncate ${
                 activeTab === 'info'
-                  ? 'bg-purple-600 text-white shadow-2xs'
-                  : 'text-slate-600 hover:bg-slate-100'
+                  ? 'bg-white text-[#008689] shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               Hồ sơ công khai
@@ -402,71 +425,92 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
               type="button"
               data-testid="public-profile-tab-textbooks-btn"
               onClick={() => setActiveTab('textbooks')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 ${
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer truncate ${
                 activeTab === 'textbooks'
-                  ? 'bg-purple-600 text-white shadow-2xs'
-                  : 'text-slate-600 hover:bg-slate-100'
+                  ? 'bg-white text-[#008689] shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <BookOpen className="w-3.5 h-3.5" />
-              <span>Giáo trình công khai ({profile.sharedTextbooks.length})</span>
+              <BookOpen className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Giáo trình ({profile.sharedTextbooks.length})</span>
             </button>
             <button
               type="button"
               data-testid="public-profile-tab-posts-btn"
               onClick={() => setActiveTab('posts')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 ${
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer truncate ${
                 activeTab === 'posts'
-                  ? 'bg-purple-600 text-white shadow-2xs'
-                  : 'text-slate-600 hover:bg-slate-100'
+                  ? 'bg-white text-[#008689] shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <MessageSquare className="w-3.5 h-3.5" />
-              <span>Bài viết Diễn đàn ({profile.forumPosts.length})</span>
+              <MessageSquare className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Bài viết ({profile.forumPosts.length})</span>
             </button>
           </div>
         </div>
 
         {/* Tab Body Content */}
-        <div className="p-6 overflow-y-auto space-y-4 flex-1">
+        <div className="p-5 sm:p-6 overflow-y-auto space-y-3.5 flex-1 min-h-[260px] bg-slate-50/40">
           {activeTab === 'info' && (
-            <div className="space-y-4">
+            <div className="space-y-3.5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 space-y-1">
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 flex items-center gap-1">
-                    <Building2 className="w-3 h-3 text-purple-600" />
-                    Đơn vị công tác
-                  </span>
-                  <p className="text-xs font-bold text-slate-800">{profile.faculty || 'Đại học Giao thông Vận tải TP.HCM'}</p>
-                  <p className="text-[11px] text-slate-500">{profile.department}</p>
+                <div className="p-3.5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex items-start gap-3">
+                  <div className="w-8 h-8 rounded-xl bg-teal-50 text-[#008689] flex items-center justify-center shrink-0">
+                    <Building2 className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0 space-y-0.5">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Đơn vị công tác
+                    </span>
+                    <p className="text-xs font-bold text-slate-800 leading-snug">
+                      {profile.faculty || 'Đại học Giao thông Vận tải TP.HCM'}
+                    </p>
+                    <p className="text-[11px] text-slate-500 leading-snug">{profile.department}</p>
+                  </div>
                 </div>
 
-                <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 space-y-1">
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 flex items-center gap-1">
-                    <MapPin className="w-3 h-3 text-indigo-600" />
-                    Phòng làm việc / Lab
-                  </span>
-                  <p className="text-xs font-bold text-slate-800">{profile.office || 'P. A2-304'}</p>
-                  <p className="text-[11px] text-slate-500">Cơ sở 1 (Số 2, Võ Oanh, P.25, Bình Thạnh)</p>
+                <div className="p-3.5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex items-start gap-3">
+                  <div className="w-8 h-8 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
+                    <MapPin className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0 space-y-0.5">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Phòng làm việc / Lab
+                    </span>
+                    <p className="text-xs font-bold text-slate-800 leading-snug">{profile.office || 'P. A2-304'}</p>
+                    <p className="text-[11px] text-slate-500 leading-snug">Cơ sở 1 (Số 2, Võ Oanh, P.25, Bình Thạnh)</p>
+                  </div>
                 </div>
               </div>
 
               {profile.subjects && (
-                <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 space-y-1.5">
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 flex items-center gap-1">
-                    <BookOpen className="w-3 h-3 text-teal-600" />
-                    Học phần & Môn học phụ trách chính
+                <div className="p-3.5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-2">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                    <BookOpen className="w-3.5 h-3.5 text-[#008689]" />
+                    Học phần &amp; Môn học phụ trách chính
                   </span>
-                  <p className="text-xs text-slate-700 leading-relaxed font-medium">
-                    {profile.subjects}
-                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {profile.subjects
+                      .split(',')
+                      .map((subj) => subj.trim())
+                      .filter(Boolean)
+                      .map((subj) => (
+                        <span
+                          key={subj}
+                          className="px-2.5 py-1 rounded-lg bg-teal-50/70 text-[#006d70] border border-teal-200/60 text-[11px] font-semibold"
+                        >
+                          {subj}
+                        </span>
+                      ))}
+                  </div>
                 </div>
               )}
 
               {profile.researchFocus && (
-                <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 space-y-1.5">
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 flex items-center gap-1">
-                    <Sparkles className="w-3 h-3 text-amber-500" />
+                <div className="p-3.5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-1.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-500" />
                     Hướng nghiên cứu chuyên sâu
                   </span>
                   <p className="text-xs text-slate-700 leading-relaxed font-medium">
@@ -475,28 +519,28 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                 </div>
               )}
 
-              <div className="p-3 rounded-2xl bg-amber-50/60 border border-amber-200/60 text-[11px] text-amber-800 flex items-center gap-2">
-                <Lock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+              <div className="px-3.5 py-2.5 rounded-xl bg-slate-100/80 border border-slate-200/70 text-[11px] text-slate-500 flex items-center gap-2">
+                <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                 <span>
-                  Các tài liệu, đề thi và thông tin cá nhân ở chế độ Riêng tư (Private) sẽ không bao giờ hiển thị trên trang cá nhân này.
+                  Tài liệu, đề thi và thông tin ở chế độ Riêng tư (Private) luôn được ẩn khỏi hồ sơ công khai.
                 </span>
               </div>
             </div>
           )}
 
           {activeTab === 'textbooks' && (
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               {profile.sharedTextbooks.length === 0 ? (
-                <div className="p-10 text-center text-slate-400 space-y-2">
-                  <BookOpen className="w-10 h-10 mx-auto text-slate-300" />
+                <div className="p-10 text-center text-slate-400 space-y-2 bg-white rounded-2xl border border-dashed border-slate-200">
+                  <BookOpen className="w-9 h-9 mx-auto text-slate-300" />
                   <p className="text-xs font-bold text-slate-600">Chưa có giáo trình công khai nào</p>
-                  <p className="text-[11px]">Người dùng này chưa chia sẻ tài liệu nào lên Thư viện dùng chung.</p>
+                  <p className="text-[11px]">Giảng viên này chưa chia sẻ tài liệu lên Thư viện dùng chung.</p>
                 </div>
               ) : (
                 profile.sharedTextbooks.map((book) => (
                   <div
                     key={book.id}
-                    className="p-3.5 rounded-2xl border border-slate-200 bg-white hover:border-purple-300 transition-all flex items-center justify-between gap-3 shadow-2xs"
+                    className="p-3.5 rounded-2xl border border-slate-200/80 bg-white hover:border-[#008689]/40 hover:shadow-xs transition-all flex items-center justify-between gap-3"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="w-9 h-9 rounded-xl bg-teal-50 text-[#008689] flex items-center justify-center shrink-0">
@@ -510,7 +554,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                       </div>
                     </div>
 
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-teal-50 text-teal-700 border border-teal-200 shrink-0">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-teal-50 text-[#008689] border border-teal-200/80 shrink-0">
                       <Globe className="w-3 h-3" />
                       Công khai
                     </span>
@@ -521,10 +565,10 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
           )}
 
           {activeTab === 'posts' && (
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               {profile.forumPosts.length === 0 ? (
-                <div className="p-10 text-center text-slate-400 space-y-2">
-                  <MessageSquare className="w-10 h-10 mx-auto text-slate-300" />
+                <div className="p-10 text-center text-slate-400 space-y-2 bg-white rounded-2xl border border-dashed border-slate-200">
+                  <MessageSquare className="w-9 h-9 mx-auto text-slate-300" />
                   <p className="text-xs font-bold text-slate-600">Chưa có bài viết thảo luận nào</p>
                   <p className="text-[11px]">Giảng viên này chưa đăng bài viết nào trên Diễn đàn Học thuật.</p>
                 </div>
@@ -532,11 +576,11 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                 profile.forumPosts.map((post) => (
                   <div
                     key={post.id}
-                    className="p-4 rounded-2xl border border-slate-200 bg-white hover:border-purple-300 transition-all space-y-2 shadow-2xs"
+                    className="p-4 rounded-2xl border border-slate-200/80 bg-white hover:border-[#008689]/40 hover:shadow-xs transition-all space-y-2"
                   >
                     <h4 className="text-xs font-bold text-slate-900 leading-snug">{post.title}</h4>
                     <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">{post.content}</p>
-                    <div className="flex items-center gap-4 text-[11px] text-slate-400 pt-1 border-t border-slate-100">
+                    <div className="flex items-center gap-4 text-[11px] text-slate-400 pt-1.5 border-t border-slate-100">
                       <span>{post.createdAt}</span>
                       <span className="flex items-center gap-1 text-rose-500">
                         <Heart className="w-3 h-3 fill-rose-500" /> {post.likesCount}
@@ -553,7 +597,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
         </div>
 
         {/* Modal Footer */}
-        <div className="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
+        <div className="px-5 sm:px-6 py-3.5 bg-white border-t border-slate-100 flex items-center justify-between shrink-0">
           <span className="text-[11px] text-slate-400">
             Hồ sơ học thuật chuẩn hóa QuizGen AI
           </span>
@@ -561,7 +605,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
             type="button"
             data-testid="public-profile-footer-close-btn"
             onClick={onClose}
-            className="px-4 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-bold transition-colors"
+            className="px-4 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors cursor-pointer"
           >
             Đóng
           </button>
