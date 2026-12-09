@@ -16,6 +16,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { TextbookFile } from '../../types';
+import { normalizeValidUniversity } from './universityUtils';
 
 export interface UploadProgressState {
   fileName: string;
@@ -80,14 +81,25 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
     [filteredMyBooks]
   );
   const distinctUniversities = useMemo(
-    () => Array.from(new Set(filteredMyBooks.map((b) => (b.university || '').trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b)),
+    () =>
+      Array.from(
+        new Set(filteredMyBooks.map((b) => normalizeValidUniversity(b.university)).filter(Boolean))
+      ).sort((a, b) => a.localeCompare(b)),
+    [filteredMyBooks]
+  );
+  const otherUniversityCount = useMemo(
+    () => filteredMyBooks.filter((b) => !normalizeValidUniversity(b.university)).length,
     [filteredMyBooks]
   );
   const visibleMyBooks = useMemo(
     () =>
       filteredMyBooks.filter((b) => {
         if (majorFilter !== 'all' && (b.major || '').trim() !== majorFilter) return false;
-        if (universityFilter !== 'all' && (b.university || '').trim() !== universityFilter) return false;
+        if (universityFilter === '__other__') {
+          if (normalizeValidUniversity(b.university)) return false;
+        } else if (universityFilter !== 'all' && normalizeValidUniversity(b.university) !== universityFilter) {
+          return false;
+        }
         return true;
       }),
     [filteredMyBooks, majorFilter, universityFilter]
@@ -218,6 +230,9 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
               {distinctUniversities.map((u) => (
                 <option key={u} value={u}>{u}</option>
               ))}
+              {otherUniversityCount > 0 && (
+                <option value="__other__">Khác ({otherUniversityCount})</option>
+              )}
             </select>
             <div className="relative w-full sm:w-auto">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
@@ -270,7 +285,7 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
                           {book.size} • Tải lên: {book.uploadedAt}
                           {book.authorName ? ` • ${book.authorName}` : ''}
                         </div>
-                        {(book.major || book.faculty || book.university) && (
+                        {(book.major || book.faculty || normalizeValidUniversity(book.university)) && (
                           <div className="flex flex-wrap items-center gap-1 mt-1">
                             {book.major && (
                               <span className="px-1.5 py-0.5 rounded bg-teal-50 text-[#008689] border border-teal-200 text-[10px] font-semibold">
@@ -282,9 +297,9 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
                                 {book.faculty}
                               </span>
                             )}
-                            {book.university && (
+                            {normalizeValidUniversity(book.university) && (
                               <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">
-                                {book.university}
+                                {normalizeValidUniversity(book.university)}
                               </span>
                             )}
                           </div>
