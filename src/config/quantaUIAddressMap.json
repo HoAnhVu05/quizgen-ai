@@ -8369,6 +8369,20 @@
       "selector": "[data-testid=\"admin-quick-theme-particles-btn\"]",
       "file": "src/components/admin/QuickThemeModal.tsx"
     },
+    "admin-quick-theme-tab-themes-btn": {
+      "zone": "admin.quick_theme_modal",
+      "label": "Tab Chủ đề và Lễ hội trong cửa sổ Giao diện Hệ thống",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quick-theme-tab-themes-btn\"]",
+      "file": "src/components/admin/QuickThemeModal.tsx"
+    },
+    "admin-quick-theme-tab-branding-btn": {
+      "zone": "admin.quick_theme_modal",
+      "label": "Tab Đổi Logo Web và Logo Quanta trong cửa sổ Giao diện Hệ thống",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quick-theme-tab-branding-btn\"]",
+      "file": "src/components/admin/QuickThemeModal.tsx"
+    },
     "admin-quick-theme-close-btn": {
       "zone": "admin.quick_theme_modal",
       "label": "Đóng popup giao diện hệ thống",
