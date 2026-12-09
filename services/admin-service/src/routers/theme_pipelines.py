@@ -101,6 +101,11 @@ def get_current_theme(db: Session = Depends(get_db)):
 
     brand_logo_row = db.execute(select(AdminConfigDB).filter_by(key="system_brand_logo_url")).scalar_one_or_none()
     quanta_logo_row = db.execute(select(AdminConfigDB).filter_by(key="system_quanta_logo_url")).scalar_one_or_none()
+    quanta_size_row = db.execute(select(AdminConfigDB).filter_by(key="system_quanta_logo_size")).scalar_one_or_none()
+    try:
+        quanta_logo_size = max(32, min(96, int(quanta_size_row.value))) if quanta_size_row and quanta_size_row.value else 56
+    except ValueError:
+        quanta_logo_size = 56
 
     info = THEME_INFO_MAP.get(theme_id, THEME_INFO_MAP["default"])
 
@@ -113,6 +118,7 @@ def get_current_theme(db: Session = Depends(get_db)):
         "secondaryColor": info["secondary"],
         "brandLogoUrl": brand_logo_row.value if brand_logo_row else "",
         "quantaLogoUrl": quanta_logo_row.value if quanta_logo_row else "",
+        "quantaLogoSize": quanta_logo_size,
         "updatedAt": updated_at,
         "updatedBy": actor
     }
@@ -158,6 +164,14 @@ def update_system_branding(req: UpdateBrandingRequest, db: Session = Depends(get
         else:
             row.value = quanta_val
 
+    if req.quanta_logo_size is not None:
+        clamped_size = str(max(32, min(96, int(req.quanta_logo_size))))
+        row = db.execute(select(AdminConfigDB).filter_by(key="system_quanta_logo_size")).scalar_one_or_none()
+        if not row:
+            db.add(AdminConfigDB(key="system_quanta_logo_size", value=clamped_size, description="Kích thước nút logo Quanta AI (px)"))
+        else:
+            row.value = clamped_size
+
     db.add(AdminAuditLogDB(
         actor_email=clean_actor,
         action="ADMIN_UPDATE_BRANDING_LOGOS",
@@ -168,10 +182,16 @@ def update_system_branding(req: UpdateBrandingRequest, db: Session = Depends(get
 
     current_brand = db.execute(select(AdminConfigDB).filter_by(key="system_brand_logo_url")).scalar_one_or_none()
     current_quanta = db.execute(select(AdminConfigDB).filter_by(key="system_quanta_logo_url")).scalar_one_or_none()
+    current_size = db.execute(select(AdminConfigDB).filter_by(key="system_quanta_logo_size")).scalar_one_or_none()
+    try:
+        resolved_size = max(32, min(96, int(current_size.value))) if current_size and current_size.value else 56
+    except ValueError:
+        resolved_size = 56
     return {
         "status": "success",
         "brandLogoUrl": current_brand.value if current_brand else "",
         "quantaLogoUrl": current_quanta.value if current_quanta else "",
+        "quantaLogoSize": resolved_size,
     }
 
 @router.put("/theme/current", dependencies=[Depends(get_current_admin)])

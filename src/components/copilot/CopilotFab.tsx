@@ -30,12 +30,16 @@ export const CopilotFab: React.FC<CopilotFabProps> = ({
   onDismissNudge,
   onPointerDown,
 }) => {
-  const { quantaLogoUrl } = useTheme();
+  const { quantaLogoUrl, quantaLogoSize } = useTheme();
+  const customFabStyle: React.CSSProperties =
+    quantaLogoUrl && !isMaintenanceMode
+      ? { ...fabStyle, width: `${quantaLogoSize}px`, height: `${quantaLogoSize}px` }
+      : fabStyle;
   return (
     <div
       ref={fabElementRef}
       onPointerDown={onPointerDown}
-      style={fabStyle}
+      style={customFabStyle}
       className={`fixed z-[255] w-12 h-12 sm:w-14 sm:h-14 select-none group transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
         isCurrentlyDragging ? 'cursor-grabbing scale-105' : 'cursor-grab'
       } ${isOpen ? 'scale-0 opacity-0 pointer-events-none' : 'scale-100 opacity-100 pointer-events-auto'}`}
@@ -116,7 +120,7 @@ export const CopilotFab: React.FC<CopilotFabProps> = ({
             : 'bg-gradient-to-tr from-[#008689] to-[#00b4b8] shadow-xl hover:shadow-2xl'
         }`}
       >
-        {!isCurrentlyDragging && !quantaLogoUrl && (
+        {!isCurrentlyDragging && (
           <div
             className={`absolute inset-0 rounded-full opacity-25 animate-ping pointer-events-none ${
               isMaintenanceMode ? 'bg-amber-500' : 'bg-[#008689]'
