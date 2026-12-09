@@ -173,7 +173,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   unreadQGroupCount = 0,
   subscriptionInfo = null,
 }) => {
-  const { currentTheme, activeThemeId } = useTheme();
+  const { currentTheme, activeThemeId, brandLogoUrl } = useTheme();
   const activeRole: UserRole = currentUser?.role || 'lecturer';
   const isSystemAdmin = activeRole === 'admin';
   const [sysConfig, setSysConfig] = useState<SystemOperationalConfig>(() => getCachedSystemConfig());
@@ -449,7 +449,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           className="flex items-center space-x-3 flex-1 min-w-0 text-left rounded-xl hover:opacity-85 transition-opacity cursor-pointer"
         >
           <img
-            src="/logo.png"
+            src={brandLogoUrl || '/logo.png'}
             alt="QuizGen AI Logo"
             className="w-10 h-10 object-contain shrink-0"
           />

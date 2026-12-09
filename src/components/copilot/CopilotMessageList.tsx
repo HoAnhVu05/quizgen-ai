@@ -1,5 +1,6 @@
 import React from 'react';
 import { Bot, User, Copy, Check, BookOpen, FileText } from 'lucide-react';
+import { useTheme } from '../../context/ThemeContext';
 import { ScreenId } from '../../types';
 import {
   QuantaMarkdownRenderer,
@@ -57,6 +58,7 @@ export const CopilotMessageList: React.FC<CopilotMessageListProps> = ({
   onPatchQuestion,
   onImportExam,
 }) => {
+  const { quantaLogoUrl } = useTheme();
   let lastAssistantIdx = -1;
   for (let i = messages.length - 1; i >= 0; i--) {
     if (messages[i].role === 'assistant') {
@@ -80,11 +82,17 @@ export const CopilotMessageList: React.FC<CopilotMessageListProps> = ({
         return (
           <div key={m.id} className={`flex gap-2 items-start ${isUser ? 'flex-row-reverse' : 'flex-row'}`}>
             <div
-              className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 text-white text-[10px] ${
-                isUser ? 'bg-slate-700' : 'bg-[#008689]'
+              className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 text-white text-[10px] overflow-hidden ${
+                isUser ? 'bg-slate-700' : quantaLogoUrl ? 'bg-transparent' : 'bg-[#008689]'
               }`}
             >
-              {isUser ? <User className="w-3.5 h-3.5" /> : <Bot className="w-3.5 h-3.5" />}
+              {isUser ? (
+                <User className="w-3.5 h-3.5" />
+              ) : quantaLogoUrl ? (
+                <img src={quantaLogoUrl} alt="Quanta" className="w-full h-full object-contain" />
+              ) : (
+                <Bot className="w-3.5 h-3.5" />
+              )}
             </div>
 
             <div className={`max-w-[85%] space-y-1.5 ${isUser ? 'items-end' : 'items-start'}`}>
@@ -197,8 +205,16 @@ export const CopilotMessageList: React.FC<CopilotMessageListProps> = ({
 
       {isLoading && !streamingBubbleHasContent && (
         <div className="flex gap-2 items-start">
-          <div className="w-6 h-6 rounded-full bg-[#008689] flex items-center justify-center shrink-0 text-white">
-            <Bot className="w-3.5 h-3.5" />
+          <div
+            className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 text-white overflow-hidden ${
+              quantaLogoUrl ? 'bg-transparent' : 'bg-[#008689]'
+            }`}
+          >
+            {quantaLogoUrl ? (
+              <img src={quantaLogoUrl} alt="Quanta" className="w-full h-full object-contain" />
+            ) : (
+              <Bot className="w-3.5 h-3.5" />
+            )}
           </div>
           <div className="px-3.5 py-2.5 rounded-2xl rounded-tl-none bg-white border border-slate-200 shadow-sm flex items-center gap-1.5 text-slate-500 text-xs">
             <span>{streamStatus || 'Quanta đang tra cứu tài liệu & suy nghĩ'}</span>

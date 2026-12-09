@@ -11,6 +11,7 @@ import {
   Sparkles,
   AlertCircle
 } from 'lucide-react';
+import { useTheme } from '../../context/ThemeContext';
 
 export interface PlatformMetricsPayload {
   metric_type?: string;
@@ -42,6 +43,7 @@ export interface WorkflowLiveStepPayload {
 }
 
 export const QuantaMetricCard: React.FC<{ data: PlatformMetricsPayload | any }> = ({ data }) => {
+  const { quantaLogoUrl } = useTheme();
   const payload: PlatformMetricsPayload = data?.payload || data || {};
   const docs = payload.documents;
   const users = payload.users;
@@ -58,7 +60,11 @@ export const QuantaMetricCard: React.FC<{ data: PlatformMetricsPayload | any }> 
             <h4 className="text-xs font-bold text-slate-800 tracking-tight flex items-center gap-1.5">
               Quản gia Số liệu QuizGen AI
               <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-teal-100 text-teal-800">
-                <Sparkles className="h-2.5 w-2.5 text-teal-600 animate-pulse" />
+                {quantaLogoUrl ? (
+                  <img src={quantaLogoUrl} alt="Quanta" className="h-3 w-3 object-contain" />
+                ) : (
+                  <Sparkles className="h-2.5 w-2.5 text-teal-600 animate-pulse" />
+                )}
                 Thời gian thực
               </span>
             </h4>

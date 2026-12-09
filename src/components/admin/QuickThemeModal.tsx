@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Palette, Sparkles, Check, Loader2, Wand2 } from 'lucide-react';
+import { X, Palette, Sparkles, Check, Loader2, Wand2, Image as ImageIcon } from 'lucide-react';
 import { SYSTEM_THEMES, SystemThemeId } from '../../types/theme';
 import { useTheme } from '../../context/ThemeContext';
+import { AdminBrandingLogosCard } from './AdminBrandingLogosCard';
 
 interface QuickThemeModalProps {
   isOpen: boolean;
@@ -17,6 +18,7 @@ export const QuickThemeModal: React.FC<QuickThemeModalProps> = ({
 }) => {
   const { currentTheme, activeThemeId, setTheme, showParticles, toggleParticles } = useTheme();
   const [activatingId, setActivatingId] = useState<string | null>(null);
+  const [activeSubTab, setActiveSubTab] = useState<'themes' | 'branding'>('themes');
 
   useEffect(() => {
     if (!isOpen) return;
@@ -117,7 +119,42 @@ export const QuickThemeModal: React.FC<QuickThemeModalProps> = ({
           </div>
         </div>
 
-        {/* Visual Seasonal Cards Grid */}
+        {/* Sub-tab Switcher: Chủ đề & Logo */}
+        <div className="px-5 sm:px-6 py-2.5 border-b border-slate-100 bg-white flex items-center gap-2 shrink-0">
+          <button
+            data-testid="admin-quick-theme-tab-themes-btn"
+            type="button"
+            onClick={() => setActiveSubTab('themes')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              activeSubTab === 'themes'
+                ? 'bg-[#008689] text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+            }`}
+          >
+            <Palette className="w-3.5 h-3.5" />
+            <span>Chủ đề &amp; Lễ hội</span>
+          </button>
+          <button
+            data-testid="admin-quick-theme-tab-branding-btn"
+            type="button"
+            onClick={() => setActiveSubTab('branding')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              activeSubTab === 'branding'
+                ? 'bg-[#008689] text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+            }`}
+          >
+            <ImageIcon className="w-3.5 h-3.5" />
+            <span>Đổi Logo Web &amp; Logo Quanta</span>
+          </button>
+        </div>
+
+        {activeSubTab === 'branding' ? (
+          <div className="p-4 sm:p-5 overflow-y-auto flex-1 bg-slate-50/70">
+            <AdminBrandingLogosCard />
+          </div>
+        ) : (
+        /* Visual Seasonal Cards Grid */
         <div className="p-4 sm:p-5 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-3.5 flex-1 bg-slate-50/70">
           {themeList.map((t) => {
             const isSelected = t.id === activeThemeId;
@@ -226,6 +263,7 @@ export const QuickThemeModal: React.FC<QuickThemeModalProps> = ({
             );
           })}
         </div>
+        )}
 
         {/* Footer */}
         <div className="px-5 sm:px-6 py-3.5 border-t border-slate-100 bg-white flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
