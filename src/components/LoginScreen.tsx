@@ -1654,11 +1654,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                       setErrors((p) => ({ ...p, email: undefined, general: undefined }));
                     }}
                     placeholder="giangvien@truong.edu.vn"
-                    className={`w-full bg-slate-50 border rounded-xl pl-10 pr-4 py-2.5 text-sm text-slate-900 placeholder-slate-400 outline-none transition-all focus:bg-white focus:ring-2 focus:ring-[#008689]/20 ${
-                      errors.email
-                        ? 'border-[#da1c2d] focus:border-[#da1c2d]'
-                        : 'border-slate-200 focus:border-[#008689]'
-                    }`}
+                    style={{
+                      backgroundColor: `${currentTheme.colors.primary}12`,
+                      borderColor: errors.email ? '#da1c2d' : `${currentTheme.colors.primary}33`,
+                    }}
+                    className="w-full border rounded-xl pl-10 pr-4 py-2.5 text-sm text-slate-900 placeholder-slate-400 outline-none transition-all focus:bg-white focus:ring-2 focus:ring-slate-900/10"
                   />
                 </div>
                 {errors.email && (
@@ -1687,7 +1687,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                       setShowForgotNewPass(false);
                       setShowForgotModal(true);
                     }}
-                    className="text-xs text-[#008689] hover:underline font-medium"
+                    style={{ color: currentTheme.colors.primary }}
+                    className="text-xs hover:underline font-medium"
                   >
                     Quên mật khẩu?
                   </button>
@@ -1704,11 +1705,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                       setErrors((p) => ({ ...p, password: undefined, general: undefined }));
                     }}
                     placeholder="••••••••"
-                    className={`w-full bg-slate-50 border rounded-xl pl-10 pr-10 py-2.5 text-sm text-slate-900 placeholder-slate-400 outline-none transition-all focus:bg-white focus:ring-2 focus:ring-[#008689]/20 ${
-                      errors.password
-                        ? 'border-[#da1c2d] focus:border-[#da1c2d]'
-                        : 'border-slate-200 focus:border-[#008689]'
-                    }`}
+                    style={{
+                      backgroundColor: `${currentTheme.colors.primary}12`,
+                      borderColor: errors.password ? '#da1c2d' : `${currentTheme.colors.primary}33`,
+                    }}
+                    className="w-full border rounded-xl pl-10 pr-10 py-2.5 text-sm text-slate-900 placeholder-slate-400 outline-none transition-all focus:bg-white focus:ring-2 focus:ring-slate-900/10"
                   />
                   <button
                     type="button"
@@ -1734,7 +1735,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                     checked={rememberMe}
                     disabled={isLocked}
                     onChange={(e) => setRememberMe(e.target.checked)}
-                    className="w-4 h-4 rounded border-slate-300 text-[#008689] accent-[#008689] cursor-pointer"
+                    style={{ accentColor: currentTheme.colors.primary }}
+                    className="w-4 h-4 rounded border-slate-300 cursor-pointer"
                   />
                   <span>Ghi nhớ đăng nhập</span>
                 </label>
@@ -1746,7 +1748,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                 data-testid="login-submit-btn"
                 type="submit"
                 disabled={isLoading || isLocked}
-                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-bold text-sm text-white bg-[#008689] hover:bg-[#006d70] transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                style={{ backgroundColor: currentTheme.colors.primary }}
+                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-bold text-sm text-white hover:brightness-95 transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
                 {isLoading ? (
                   <>
@@ -1838,7 +1841,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                 id="go-to-register-btn"
                 data-testid="login-go-register-btn"
                 onClick={onNavigateRegister}
-                className="text-[#008689] font-bold hover:underline"
+                style={{ color: currentTheme.colors.primary }}
+                className="font-bold hover:underline"
               >
                 Đăng ký tài khoản
               </button>

@@ -539,7 +539,17 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
             )}
 
             {registerStep === 1 ? (
-            <form onSubmit={handleRequestOtpStep} className="space-y-3.5" noValidate>
+            <form
+              onSubmit={handleRequestOtpStep}
+              style={
+                {
+                  '--auth-input-bg': `${currentTheme.colors.primary}12`,
+                  '--auth-input-border': `${currentTheme.colors.primary}33`,
+                } as React.CSSProperties
+              }
+              className="space-y-3.5 [&_input:not([type='checkbox'])]:bg-[var(--auth-input-bg)] [&_input:not([type='checkbox'])]:border-[var(--auth-input-border)] [&_select]:bg-[var(--auth-input-bg)] [&_select]:border-[var(--auth-input-border)]"
+              noValidate
+            >
               {/* 2. Học vị & Họ tên */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-2.5">
                 <div className="space-y-1">
@@ -854,10 +864,11 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
                   type="checkbox"
                   checked={agreedToTerms}
                   onChange={(e) => setAgreedToTerms(e.target.checked)}
-                  className="w-4 h-4 rounded border-slate-300 text-[#008689] accent-[#008689] cursor-pointer shrink-0"
+                  style={{ accentColor: currentTheme.colors.primary }}
+                  className="w-4 h-4 rounded border-slate-300 cursor-pointer shrink-0"
                 />
                 <span className="text-xs text-slate-600">
-                  Tôi đồng ý tuân thủ <strong className="text-[#008689]">Quy chế Khảo thí & Bảo mật Đề thi</strong>.
+                  Tôi đồng ý tuân thủ <strong style={{ color: currentTheme.colors.primary }}>Quy chế Khảo thí & Bảo mật Đề thi</strong>.
                 </span>
               </label>
 
@@ -867,7 +878,8 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
                 data-testid="register-submit-btn"
                 type="submit"
                 disabled={!allowRegistration || isLoading || !agreedToTerms || !isPasswordSecure}
-                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-bold text-sm text-white bg-[#008689] hover:bg-[#006d70] transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                style={{ backgroundColor: currentTheme.colors.primary }}
+                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-bold text-sm text-white hover:brightness-95 transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
                 {isLoading ? (
                   <>
@@ -939,7 +951,8 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
                 data-testid="register-verify-submit-btn"
                 type="submit"
                 disabled={!allowRegistration || isLoading || registerOtp.trim().length !== 6}
-                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-bold text-sm text-white bg-[#008689] hover:bg-[#006d70] transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                style={{ backgroundColor: currentTheme.colors.primary }}
+                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-bold text-sm text-white hover:brightness-95 transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
                 {isLoading ? (
                   <>
@@ -963,7 +976,8 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
                 id="go-to-login-btn"
                 data-testid="register-go-login-btn"
                 onClick={onNavigateLogin}
-                className="text-[#008689] font-bold hover:underline"
+                style={{ color: currentTheme.colors.primary }}
+                className="font-bold hover:underline"
               >
                 Đăng nhập
               </button>
