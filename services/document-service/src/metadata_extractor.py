@@ -67,22 +67,73 @@ def _clean_val(val: Optional[str], max_len: int = 150) -> str:
     return s[:max_len]
 
 
+_GARBAGE_UNI_PHRASES = (
+    "dành cho",
+    "của học viện",
+    "là điều",
+    "nên chỉ",
+    "và cao đẳng",
+    "cao đẳng",
+    "trên cả nước",
+    "thiết kế vào",
+    "ngành ",
+    "phương pháp",
+    "mô hình",
+    "nhằm ",
+    "sinh viên",
+    "có nhiều",
+    "tính độc lập",
+    "khai phá",
+    "cần thiết",
+    "khảo thí",
+    "chuẩn hóa",
+    "chương trình",
+    "giáo trình",
+    "bài giảng",
+    "tài liệu",
+    "học phần",
+    "môn học",
+    "đại cương",
+)
+
+
+def is_valid_university(val: Optional[str]) -> bool:
+    s = _clean_val(val, 180)
+    if not s or len(s) < 3 or len(s) > 90:
+        return False
+    if re.match(r"^(đại học|học viện|trường)\s", s):
+        return False
+    low = s.lower()
+    if re.match(r"^(?:trường\s+)?đại\s+học\s+(?:và|của|cho|là|trong|theo|trên|nên|các|một|những|năm|tại|với|để)\b", low):
+        return False
+    if any(p in low for p in _GARBAGE_UNI_PHRASES):
+        return False
+    if re.search(r"\s+(của|và|nên|đã|vào|cho|tại|theo|như|là)$", low):
+        return False
+    if len(s.split()) > 14:
+        return False
+    return True
+
+
 def _heuristic_extract_metadata(filename: str, sample_text: str) -> Dict[str, str]:
     combined = f"{filename}\n{sample_text[:5000]}"
     lower = combined.lower()
 
     university = ""
     uni_patterns = [
-        r"(Trường\s+Đại\s+học\s+[^\n,;|()]{3,75})",
-        r"(Đại\s+học\s+[^\n,;|()]{3,65})",
-        r"(Học\s+viện\s+[^\n,;|()]{3,65})",
-        r"(University\s+of\s+[^\n,;|()]{3,65})",
+        r"(?:^|\n)\s*(Trường\s+Đại\s+học\s+[A-ZÀ-ỸĐ][^\n,;|().]{2,70})",
+        r"(?:^|\n)\s*(TRƯỜNG\s+ĐẠI\s+HỌC\s+[^\n,;|().]{2,70})",
+        r"(?:^|\n)\s*(Học\s+viện\s+[A-ZÀ-ỸĐ][^\n,;|().]{2,60})",
+        r"(?:^|\n)\s*(University\s+of\s+[A-Z][^\n,;|().]{2,60})",
+        r"([A-Z][A-Za-zÀ-Ỹà-ỹ\s]{2,45}\s+University)",
     ]
     for pat in uni_patterns:
-        m = re.search(pat, combined, re.IGNORECASE)
+        m = re.search(pat, combined)
         if m:
-            university = _clean_val(m.group(1), 180)
-            break
+            candidate = _clean_val(m.group(1), 180)
+            if is_valid_university(candidate):
+                university = candidate
+                break
     if not university and ("uth" in lower or "giao thông vận tải" in lower):
         university = "Trường ĐH Giao thông Vận tải TP.HCM (UTH)"
 
@@ -208,11 +259,12 @@ def extract_textbook_metadata_with_ai(
             if not isinstance(parsed, dict):
                 continue
 
+            ai_uni = _clean_val(parsed.get("university"), 180)
             return {
                 "subject": _clean_val(parsed.get("subject"), 140) or heuristic["subject"],
                 "major": _clean_val(parsed.get("major"), 140) or heuristic["major"],
                 "faculty": _clean_val(parsed.get("faculty"), 140) or heuristic["faculty"],
-                "university": _clean_val(parsed.get("university"), 180) or heuristic["university"],
+                "university": (ai_uni if is_valid_university(ai_uni) else "") or heuristic["university"],
                 "author": _clean_val(parsed.get("author"), 100) or heuristic["author"],
                 "academicLevel": _clean_val(parsed.get("academicLevel"), 60) or heuristic["academicLevel"],
             }

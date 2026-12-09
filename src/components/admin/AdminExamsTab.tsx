@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import {
   Database,
   Search,
@@ -15,6 +15,7 @@ import { ExamComplianceData, AdminExamItem } from './adminTypes';
 import { formatVietnameseDateTime } from '../../utils/dateUtils';
 import { AdminExamPreviewModal } from './AdminExamPreviewModal';
 import { AreaTrendChartCard, LollipopChartCard, RadarBloomCard } from './AdminMiniCharts';
+import { AdminPaginationBar } from './AdminPaginationBar';
 import { apiClient, API_BASE } from '../../services/apiClient';
 
 export interface AdminExamsTabProps {
@@ -38,6 +39,12 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedExamForPreview, setSelectedExamForPreview] = useState<AdminExamItem | null>(null);
   const [downloadingExamId, setDownloadingExamId] = useState<string | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm]);
 
   const examsList = complianceData?.recentApprovals || [];
 
@@ -53,6 +60,13 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
         (e.faculty && e.faculty.toLowerCase().includes(term))
     );
   }, [examsList, searchTerm]);
+
+  const totalExamPages = Math.max(1, Math.ceil(filteredExams.length / pageSize));
+  const safeExamPage = Math.min(currentPage, totalExamPages);
+  const paginatedExams = filteredExams.slice(
+    (safeExamPage - 1) * pageSize,
+    safeExamPage * pageSize
+  );
 
   const handleDownloadSingle = async (examId: string, courseName: string, format: 'docx' | 'pdf' | 'zip') => {
     setDownloadingExamId(`${examId}-${format}`);
@@ -231,7 +245,7 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
                   </td>
                 </tr>
               ) : (
-                filteredExams.map((ex) => (
+                paginatedExams.map((ex) => (
                   <tr key={ex.examId} className="hover:bg-slate-50/70 transition-colors">
                     <td className="py-3 px-4">
                       <div className="font-mono font-semibold text-slate-900">{ex.examId}</div>
@@ -323,6 +337,15 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
             </tbody>
           </table>
         </div>
+        <AdminPaginationBar
+          totalItems={filteredExams.length}
+          currentPage={safeExamPage}
+          pageSize={pageSize}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={setPageSize}
+          itemLabel="bộ đề"
+          testIdPrefix="admin-exams"
+        />
       </div>
 
       {/* Exam Preview Modal */}

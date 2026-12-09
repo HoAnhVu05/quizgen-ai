@@ -9,10 +9,9 @@ import {
   Filter,
   Share2,
   Zap,
-  ArrowRight,
 } from 'lucide-react';
 import { TextbookFile, UserProfile } from '../../types';
-import { TextbookHodBadge } from './TextbookHodBadge';
+import { normalizeValidUniversity } from './universityUtils';
 
 export interface LibraryTextbooksTabProps {
   librarySearchQuery: string;
@@ -52,7 +51,14 @@ export const LibraryTextbooksTab: React.FC<LibraryTextbooksTabProps> = ({
     [filteredLibraryBooks]
   );
   const distinctUniversities = useMemo(
-    () => Array.from(new Set(filteredLibraryBooks.map((b) => (b.university || '').trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b)),
+    () =>
+      Array.from(
+        new Set(filteredLibraryBooks.map((b) => normalizeValidUniversity(b.university)).filter(Boolean))
+      ).sort((a, b) => a.localeCompare(b)),
+    [filteredLibraryBooks]
+  );
+  const otherUniversityCount = useMemo(
+    () => filteredLibraryBooks.filter((b) => !normalizeValidUniversity(b.university)).length,
     [filteredLibraryBooks]
   );
 
@@ -61,7 +67,11 @@ export const LibraryTextbooksTab: React.FC<LibraryTextbooksTabProps> = ({
       filteredLibraryBooks.filter((b) => {
         if (majorFilter !== 'all' && (b.major || '').trim() !== majorFilter) return false;
         if (facultyFilter !== 'all' && (b.faculty || '').trim() !== facultyFilter) return false;
-        if (universityFilter !== 'all' && (b.university || '').trim() !== universityFilter) return false;
+        if (universityFilter === '__other__') {
+          if (normalizeValidUniversity(b.university)) return false;
+        } else if (universityFilter !== 'all' && normalizeValidUniversity(b.university) !== universityFilter) {
+          return false;
+        }
         return true;
       }),
     [filteredLibraryBooks, majorFilter, facultyFilter, universityFilter]
@@ -140,6 +150,9 @@ export const LibraryTextbooksTab: React.FC<LibraryTextbooksTabProps> = ({
             {distinctUniversities.map((u) => (
               <option key={u} value={u}>{u}</option>
             ))}
+            {otherUniversityCount > 0 && (
+              <option value="__other__">Khác ({otherUniversityCount})</option>
+            )}
           </select>
           {(majorFilter !== 'all' || facultyFilter !== 'all' || universityFilter !== 'all') && (
             <button
@@ -194,7 +207,7 @@ export const LibraryTextbooksTab: React.FC<LibraryTextbooksTabProps> = ({
                     <Building2 className="w-3 h-3" />
                     Đóng góp bởi: {book.authorName || 'Bộ môn Chuyên ngành'}
                   </p>
-                  {(book.major || book.faculty || book.university) && (
+                  {(book.major || book.faculty || normalizeValidUniversity(book.university)) && (
                     <div className="flex flex-wrap items-center gap-1 mt-2">
                       {book.major && (
                         <span className="px-2 py-0.5 rounded-md bg-teal-50 text-[#008689] border border-teal-200 text-[10px] font-bold">
@@ -206,22 +219,13 @@ export const LibraryTextbooksTab: React.FC<LibraryTextbooksTabProps> = ({
                           {book.faculty}
                         </span>
                       )}
-                      {book.university && (
-                        <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold truncate max-w-full" title={book.university}>
-                          {book.university}
+                      {normalizeValidUniversity(book.university) && (
+                        <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold truncate max-w-full" title={normalizeValidUniversity(book.university)}>
+                          {normalizeValidUniversity(book.university)}
                         </span>
                       )}
                     </div>
                   )}
-                </div>
-
-                <div className="pt-1">
-                  <TextbookHodBadge
-                    textbook={book}
-                    currentUser={currentUser}
-                    onStatusChange={onStatusChange}
-                    onShowToast={onShowToast}
-                  />
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100 text-[11px] text-slate-500 font-mono">
@@ -232,27 +236,25 @@ export const LibraryTextbooksTab: React.FC<LibraryTextbooksTabProps> = ({
                 </div>
               </div>
 
-              <div className="pt-3 border-t border-slate-100 flex items-center gap-1.5 flex-wrap">
+              <div className="pt-2.5 border-t border-slate-100 flex items-center gap-1.5">
                 <button
                   data-testid={`textbook-library-inspect-btn-${book.id}`}
                   data-doc-id={book.id}
                   onClick={() => void handleInspectChunks(book)}
-                  className="px-2.5 py-2 rounded-xl border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-50 text-xs font-bold transition-all cursor-pointer flex items-center gap-1"
+                  className="w-8 h-8 rounded-lg border border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer inline-flex items-center justify-center shrink-0"
                   title="Xem trích đoạn RAG đã bóc tách"
                 >
                   <Eye className="w-3.5 h-3.5" />
-                  <span>Trích đoạn</span>
                 </button>
 
                 <button
                   data-testid={`textbook-library-view-original-btn-${book.id}`}
                   data-doc-id={book.id}
                   onClick={() => handleViewOriginalDocument(book)}
-                  className="px-2.5 py-2 rounded-xl border border-teal-200 bg-teal-50/70 text-[#008689] hover:bg-teal-100 text-xs font-bold transition-all cursor-pointer flex items-center gap-1"
+                  className="w-8 h-8 rounded-lg border border-teal-200 bg-teal-50/60 text-[#008689] hover:bg-teal-100 transition-colors cursor-pointer inline-flex items-center justify-center shrink-0"
                   title="Xem file giáo trình gốc (PDF/Word)"
                 >
                   <FileText className="w-3.5 h-3.5" />
-                  <span>File gốc</span>
                 </button>
 
                 {onShareBook && (
@@ -260,7 +262,7 @@ export const LibraryTextbooksTab: React.FC<LibraryTextbooksTabProps> = ({
                     data-testid={`textbook-library-share-btn-${book.id}`}
                     data-doc-id={book.id}
                     onClick={() => onShareBook(book)}
-                    className="px-2.5 py-2 rounded-xl border border-slate-200 text-slate-600 hover:text-indigo-700 hover:bg-indigo-50 hover:border-indigo-200 text-xs font-bold transition-all cursor-pointer flex items-center gap-1"
+                    className="w-8 h-8 rounded-lg border border-slate-200 text-slate-500 hover:text-indigo-700 hover:bg-indigo-50 hover:border-indigo-200 transition-colors cursor-pointer inline-flex items-center justify-center shrink-0"
                     title="Chia sẻ qua Q-Group, Diễn đàn hoặc Email"
                   >
                     <Share2 className="w-3.5 h-3.5" />
@@ -271,11 +273,11 @@ export const LibraryTextbooksTab: React.FC<LibraryTextbooksTabProps> = ({
                   data-testid={`textbook-library-use-btn-${book.id}`}
                   data-doc-id={book.id}
                   onClick={() => handleUseBook(book)}
-                  className="flex-1 px-3 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-bold shadow-xs hover:scale-[1.01] transition-all cursor-pointer flex items-center justify-center gap-1.5"
+                  className="ml-auto px-3 py-1.5 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-[11px] font-bold shadow-xs transition-all cursor-pointer inline-flex items-center justify-center gap-1 whitespace-nowrap"
+                  title="Dùng giáo trình này để sinh đề thi AI"
                 >
-                  <Zap className="w-3.5 h-3.5 text-amber-200 fill-amber-200" />
-                  <span>Dùng Sinh Đề</span>
-                  <ArrowRight className="w-3 h-3" />
+                  <Zap className="w-3.5 h-3.5 text-amber-200 fill-amber-200 shrink-0" />
+                  <span>Sinh đề</span>
                 </button>
               </div>
             </div>

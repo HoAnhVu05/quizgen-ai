@@ -29,6 +29,7 @@ import apiClient from '../../services/apiClient';
 import { openUserProfile } from '../../utils/userProfileModalHelper';
 import { UserAvatar } from '../common/UserAvatar';
 import { RadialRingsCard, SemiGaugeCard, VerticalBarChartCard } from './AdminMiniCharts';
+import { AdminPaginationBar } from './AdminPaginationBar';
 
 export interface AdminUsersTabProps {
   usersList: UserProfile[];
@@ -71,6 +72,12 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<'all' | 'admin' | 'lecturer' | 'head_of_department'>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'locked' | 'deleted'>('all');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, roleFilter, statusFilter]);
   const [grantPlanUser, setGrantPlanUser] = useState<UserProfile | null>(null);
   const [resetPasswordUser, setResetPasswordUser] = useState<UserProfile | null>(null);
   const [softDeleteTarget, setSoftDeleteTarget] = useState<UserProfile | null>(null);
@@ -185,6 +192,13 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
         : userStatus === statusFilter;
     return matchSearch && matchRole && matchStatus;
   });
+
+  const totalUserPages = Math.max(1, Math.ceil(filteredUsers.length / pageSize));
+  const safeUserPage = Math.min(currentPage, totalUserPages);
+  const paginatedUsers = filteredUsers.slice(
+    (safeUserPage - 1) * pageSize,
+    safeUserPage * pageSize
+  );
 
   const handleConfirmSoftDelete = async (target: UserProfile, reason: string) => {
     setIsSoftDeleting(true);
@@ -686,7 +700,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                       </td>
                     </tr>
                   ) : (
-                    filteredUsers.map((u) => {
+                    paginatedUsers.map((u) => {
                       const isSuperAdmin = u.email.toLowerCase() === 'quizgen.ai.team@gmail.com';
                       const isDeleted = u.status === 'deleted';
                       const isLocked = !isDeleted && u.status === 'locked';
@@ -967,6 +981,15 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                 </tbody>
               </table>
             </div>
+            <AdminPaginationBar
+              totalItems={filteredUsers.length}
+              currentPage={safeUserPage}
+              pageSize={pageSize}
+              onPageChange={setCurrentPage}
+              onPageSizeChange={setPageSize}
+              itemLabel="người dùng"
+              testIdPrefix="admin-users"
+            />
           </div>
 
           {grantPlanUser && (
