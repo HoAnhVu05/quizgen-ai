@@ -195,12 +195,12 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
   const rawMaxVal = Math.max(0, ...values);
   const maxVal = computeNiceYAxisMax(rawMaxVal);
 
-  const w = 780;
-  const h = 224;
-  const padLeft = 44;
-  const padRight = 18;
-  const padTop = 14;
-  const padBottom = 26;
+  const w = 760;
+  const h = 380;
+  const padLeft = 28;
+  const padRight = 10;
+  const padTop = 8;
+  const padBottom = 20;
   const plotW = w - padLeft - padRight;
   const plotH = h - padTop - padBottom;
   const baselineY = h - padBottom;
@@ -703,7 +703,7 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
 
       {/* Row 2: System Trend Chart (2/3) + Separated Dept & Plan Concentration Card (1/3) */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
-        <div className="lg:col-span-2 bg-white border border-[#E5EDF5] rounded-[22px] p-5 shadow-[0_4px_18px_rgba(25,70,100,0.04)] flex flex-col justify-between space-y-3">
+        <div className="lg:col-span-2 bg-white border border-[#E5EDF5] rounded-[22px] p-5 shadow-[0_4px_18px_rgba(25,70,100,0.04)] flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-bold text-[#142B45] flex items-center gap-2">
@@ -734,7 +734,7 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
             </div>
           </div>
 
-          <div className="w-full flex-1 flex items-center">
+          <div className="w-full flex-1 flex items-stretch">
             <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-auto overflow-visible" aria-label={`Biểu đồ xu hướng ${chartsData.range}`}>
               <defs>
                 <linearGradient id="adminTrendGrad" x1="0" y1="0" x2="0" y2="1">
