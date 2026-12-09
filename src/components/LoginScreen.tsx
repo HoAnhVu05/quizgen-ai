@@ -1562,14 +1562,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
         </div>
       )}
 
-      {/* Dynamic Seasonal Top Accent Bar */}
-      <div
-        className="h-1.5 w-full shrink-0 transition-all duration-300"
-        style={{
-          background: `linear-gradient(90deg, ${currentTheme.colors.primary}, ${currentTheme.colors.accent}, ${currentTheme.colors.primary})`
-        }}
-      />
-
       {/* Two-Column Equal-Height Container: Showcase Left + Login Card Right */}
       <div className="flex-1 flex items-center justify-center px-4 sm:px-6 py-8 relative z-10">
         <div className="w-full max-w-6xl grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
@@ -1581,52 +1573,34 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
           </div>
 
           <div className="lg:col-span-5 flex flex-col order-1 lg:order-2">
-            <div className="w-full h-full flex flex-col space-y-5">
-              {/* Clean Brand Header with Seasonal Accessories */}
-              <div className="text-center space-y-1.5 shrink-0">
-                <div className="relative inline-block mx-auto mb-1">
-                  <img
-                    src="/logo.jpg"
-                    alt="QuizGen AI Logo"
-                    className="w-14 h-14 rounded-2xl shadow-md object-cover border border-[#008689]/20"
-                  />
-                  <ThemeLogoBadge themeId={activeThemeId} />
-                </div>
-                <h1 className="text-xl font-extrabold text-[#008689] tracking-tight uppercase">
-                  QuizGen AI
-                </h1>
-                <p className="text-xs text-slate-500">
-                  Nền tảng Khởi tạo Đề thi Học thuật & Khảo thí Trực tuyến
-                </p>
-
-                {/* Festive Greeting Banner if not default theme */}
-                {activeThemeId !== 'default' && (
-                  <div
-                    className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold border shadow-xs animate-in fade-in duration-300 mt-1"
-                    style={{
-                      backgroundColor: `${currentTheme.colors.primary}15`,
-                      borderColor: `${currentTheme.colors.primary}40`,
-                      color: currentTheme.colors.primary
-                    }}
-                  >
-                    <span>{currentTheme.seasonLabel}</span>
+            {/* Login Card */}
+            <div className="w-full h-full flex-1 flex flex-col justify-between bg-white rounded-2xl border border-slate-200/90 shadow-md p-5 sm:p-7 space-y-4 sm:space-y-5 transition-all duration-300">
+              <div className="text-center border-b border-slate-100 pb-4 space-y-2.5">
+                <div className="flex items-center justify-center gap-2.5">
+                  <div className="relative inline-block">
+                    <img
+                      src="/logo.jpg"
+                      alt="QuizGen AI Logo"
+                      className="w-10 h-10 rounded-xl shadow-xs object-cover border border-[#008689]/20"
+                    />
+                    <ThemeLogoBadge themeId={activeThemeId} />
                   </div>
-                )}
+                  <span
+                    className="text-lg font-extrabold tracking-tight uppercase"
+                    style={{ color: currentTheme.colors.primary }}
+                  >
+                    QuizGen AI
+                  </span>
+                </div>
+                <div>
+                  <h2 className="text-base font-extrabold uppercase tracking-wide text-[#da1c2d]">
+                    Đăng nhập hệ thống
+                  </h2>
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    Cổng xác thực tập trung tự động nhận diện Giảng viên &amp; Quản trị viên (2FA)
+                  </p>
+                </div>
               </div>
-
-              {/* Login Card */}
-              <div
-                className="flex-1 flex flex-col justify-between bg-white rounded-2xl border border-slate-200/90 border-t-4 shadow-md p-4 sm:p-7 space-y-4 sm:space-y-5 transition-all duration-300"
-                style={{ borderTopColor: currentTheme.colors.primary }}
-              >
-            <div className="text-center border-b border-slate-100 pb-3.5">
-              <h2 className="text-base font-extrabold uppercase tracking-wide text-[#da1c2d]">
-                Đăng nhập hệ thống
-              </h2>
-              <p className="text-[11px] text-slate-500 mt-1">
-                Cổng xác thực tập trung tự động nhận diện Giảng viên & Quản trị viên (2FA)
-              </p>
-            </div>
 
             {/* Alerts */}
             {isLocked && (
@@ -1863,15 +1837,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
               </button>
             </div>
           </div>
-            </div>
           </div>
         </div>
       </div>
-
-      {/* Minimal Footer */}
-      <footer className="py-3 text-center text-[11px] text-slate-400">
-        © 2026 QuizGen AI
-      </footer>
 
       {/* Forgot Password Modal (2-Step OTP & Password Reset) */}
       {showForgotModal && (

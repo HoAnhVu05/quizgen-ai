@@ -475,14 +475,6 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
         </div>
       )}
 
-      {/* Dynamic Seasonal Top Accent Bar */}
-      <div
-        className="h-1.5 w-full shrink-0 transition-all duration-300"
-        style={{
-          background: `linear-gradient(90deg, ${currentTheme.colors.primary}, ${currentTheme.colors.accent}, ${currentTheme.colors.primary})`
-        }}
-      />
-
       <div className="flex-1 flex items-center justify-center px-4 sm:px-6 py-8 relative z-10">
         <div className="w-full max-w-6xl grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
           <div className="lg:col-span-7 flex order-2 lg:order-1">
@@ -493,49 +485,29 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
           </div>
 
           <div className="lg:col-span-5 flex flex-col order-1 lg:order-2">
-            <div className="w-full h-full flex flex-col space-y-5">
-              {/* Clean Brand Header with Seasonal Accessories */}
-              <div className="text-center space-y-1.5 shrink-0">
-                <div className="relative inline-block mx-auto mb-1">
-                  <img
-                    src="/logo.jpg"
-                    alt="QuizGen AI Logo"
-                    className="w-12 h-12 rounded-2xl shadow-md object-cover border border-[#008689]/20"
-                  />
-                  <ThemeLogoBadge themeId={activeThemeId} />
-                </div>
-                <h1 className="text-lg font-extrabold text-[#008689] tracking-tight uppercase">
-                  QuizGen AI
-                </h1>
-                <p className="text-xs text-slate-500">
-                  Đăng ký tài khoản Giảng viên & Cán bộ Khảo thí
-                </p>
-
-                {/* Festive Greeting Banner if not default theme */}
-                {activeThemeId !== 'default' && (
-                  <div
-                    className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold border shadow-xs animate-in fade-in duration-300 mt-1"
-                    style={{
-                      backgroundColor: `${currentTheme.colors.primary}15`,
-                      borderColor: `${currentTheme.colors.primary}40`,
-                      color: currentTheme.colors.primary
-                    }}
-                  >
-                    <span>{currentTheme.seasonLabel}</span>
+            {/* Card */}
+            <div className="w-full h-full flex-1 flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white shadow-md p-5 sm:p-7 space-y-4 transition-all duration-300">
+              <div className="text-center border-b border-slate-100 pb-3.5 space-y-2">
+                <div className="flex items-center justify-center gap-2.5">
+                  <div className="relative inline-block">
+                    <img
+                      src="/logo.jpg"
+                      alt="QuizGen AI Logo"
+                      className="w-9 h-9 rounded-xl shadow-xs object-cover border border-[#008689]/20"
+                    />
+                    <ThemeLogoBadge themeId={activeThemeId} />
                   </div>
-                )}
+                  <span
+                    className="text-lg font-extrabold tracking-tight uppercase"
+                    style={{ color: currentTheme.colors.primary }}
+                  >
+                    QuizGen AI
+                  </span>
+                </div>
+                <h2 className="text-base font-extrabold uppercase tracking-wide text-[#da1c2d]">
+                  Tạo tài khoản mới
+                </h2>
               </div>
-
-              {/* Card */}
-              <div
-                className="flex-1 flex flex-col justify-between rounded-2xl border border-slate-200/90 border-t-4 bg-white shadow-md p-4 sm:p-7 space-y-4 transition-all duration-300"
-                style={{ borderTopColor: currentTheme.colors.primary }}
-              >
-            <div className="text-center border-b border-slate-100 pb-3">
-              <h2 className="text-base font-extrabold uppercase tracking-wide text-[#da1c2d]">
-                Tạo tài khoản mới
-              </h2>
-            </div>
 
             {!allowRegistration && (
               <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-300 text-rose-800 text-xs font-semibold flex items-start gap-2.5">
@@ -1002,14 +974,9 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
               </button>
             </div>
           </div>
-            </div>
           </div>
         </div>
       </div>
-
-      <footer className="py-3 text-center text-[11px] text-slate-400">
-        © 2026 QuizGen AI
-      </footer>
     </div>
   );
 };

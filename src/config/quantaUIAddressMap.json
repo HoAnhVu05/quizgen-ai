@@ -957,39 +957,39 @@
       "selector": "[data-testid=\"topheader-particle-toggle-btn\"]",
       "file": "src/components/TopHeader.tsx"
     },
-    "auth-showcase-tab-1-btn": {
+    "auth-showcase-dot-1-btn": {
       "zone": "auth.login",
-      "label": "Tab giới thiệu tính năng AI Sinh Đề trên màn hình đăng nhập và đăng ký",
+      "label": "Chấm chuyển sang slide 1 giới thiệu AI Sinh Đề trên màn hình đăng nhập",
       "type": "button",
-      "selector": "[data-testid=\"auth-showcase-tab-1-btn\"]",
+      "selector": "[data-testid=\"auth-showcase-dot-1-btn\"]",
       "file": "src/components/auth/AuthShowcasePanel.tsx"
     },
-    "auth-showcase-tab-2-btn": {
+    "auth-showcase-dot-2-btn": {
       "zone": "auth.login",
-      "label": "Tab giới thiệu kho Giáo Trình RAG trên màn hình đăng nhập và đăng ký",
+      "label": "Chấm chuyển sang slide 2 giới thiệu Giáo Trình RAG trên màn hình đăng nhập",
       "type": "button",
-      "selector": "[data-testid=\"auth-showcase-tab-2-btn\"]",
+      "selector": "[data-testid=\"auth-showcase-dot-2-btn\"]",
       "file": "src/components/auth/AuthShowcasePanel.tsx"
     },
-    "auth-showcase-tab-3-btn": {
+    "auth-showcase-dot-3-btn": {
       "zone": "auth.login",
-      "label": "Tab giới thiệu Kho và Xuất Đề trên màn hình đăng nhập và đăng ký",
+      "label": "Chấm chuyển sang slide 3 giới thiệu Kho và Xuất Đề trên màn hình đăng nhập",
       "type": "button",
-      "selector": "[data-testid=\"auth-showcase-tab-3-btn\"]",
+      "selector": "[data-testid=\"auth-showcase-dot-3-btn\"]",
       "file": "src/components/auth/AuthShowcasePanel.tsx"
     },
-    "auth-showcase-tab-4-btn": {
+    "auth-showcase-dot-4-btn": {
       "zone": "auth.login",
-      "label": "Tab giới thiệu Q-Group và Diễn Đàn trên màn hình đăng nhập và đăng ký",
+      "label": "Chấm chuyển sang slide 4 giới thiệu Q-Group và Diễn Đàn trên màn hình đăng nhập",
       "type": "button",
-      "selector": "[data-testid=\"auth-showcase-tab-4-btn\"]",
+      "selector": "[data-testid=\"auth-showcase-dot-4-btn\"]",
       "file": "src/components/auth/AuthShowcasePanel.tsx"
     },
-    "auth-showcase-tab-5-btn": {
+    "auth-showcase-dot-5-btn": {
       "zone": "auth.login",
-      "label": "Tab giới thiệu Quanta AI và Bảo Mật trên màn hình đăng nhập và đăng ký",
+      "label": "Chấm chuyển sang slide 5 giới thiệu Quanta AI và Bảo Mật trên màn hình đăng nhập",
       "type": "button",
-      "selector": "[data-testid=\"auth-showcase-tab-5-btn\"]",
+      "selector": "[data-testid=\"auth-showcase-dot-5-btn\"]",
       "file": "src/components/auth/AuthShowcasePanel.tsx"
     },
     "sidebar-brand-home-btn": {
