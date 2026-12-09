@@ -27,7 +27,7 @@ import {
 import { UserProfile, UserRole } from '../types';
 import apiClient, { isMockAuthAllowedClient } from '../services/apiClient';
 import { useTheme } from '../context/ThemeContext';
-import { ThemeLogoBadge } from './ThemeStickers';
+import { AuthSeasonalCardWave, AuthShowcasePanel } from './auth/AuthShowcasePanel';
 import { saveUserAvatarSync } from '../utils/avatarHelper';
 import {
   safeSerializeForStorage,
@@ -1543,80 +1543,71 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
   };
 
   return (
-    <div className="w-full min-h-full bg-[#f4f7f9] text-slate-800 flex flex-col justify-between selection:bg-[#008689]/20 selection:text-[#006d70] relative overflow-hidden">
-      {/* Minimalist Atmospheric Seasonal Background matching Popup Cards */}
-      {activeThemeId !== 'default' && currentTheme?.cardImage && (
+    <div className="w-full min-h-full bg-[#f4f7f9] text-slate-800 flex flex-col justify-between selection:bg-[#008689]/20 selection:text-[#006d70] relative overflow-x-hidden">
+      {/* Crisp Seasonal Background */}
+      {currentTheme?.cardImage && (
         <div className="fixed inset-0 pointer-events-none select-none z-0 overflow-hidden" aria-hidden="true">
           <img
             src={currentTheme.cardImage}
             alt=""
-            className="w-full h-full object-cover object-center opacity-20 scale-105"
+            className="w-full h-full object-cover object-center opacity-75"
           />
           <div
             className="absolute inset-0"
             style={{
-              background: 'radial-gradient(circle at center, rgba(244,247,249,0.90) 0%, rgba(244,247,249,0.68) 65%, rgba(244,247,249,0.48) 100%)',
+              background: 'radial-gradient(circle at center, rgba(244,247,249,0.28) 0%, rgba(244,247,249,0.16) 65%, rgba(244,247,249,0.08) 100%)',
             }}
           />
         </div>
       )}
 
-      {/* Dynamic Seasonal Top Accent Bar */}
-      <div
-        className="h-1.5 w-full shrink-0 transition-all duration-300"
-        style={{
-          background: `linear-gradient(90deg, ${currentTheme.colors.primary}, ${currentTheme.colors.accent}, ${currentTheme.colors.primary})`
-        }}
-      />
-
-      {/* Centered Minimal Login Container */}
-      <div className="flex-1 flex items-center justify-center px-4 py-8 relative z-10">
-        <div className="w-full max-w-md space-y-5">
-          {/* Clean Brand Header with Seasonal Accessories */}
-          <div className="text-center space-y-1.5">
-            <div className="relative inline-block mx-auto mb-1">
-              <img
-                src="/logo.jpg"
-                alt="QuizGen AI Logo"
-                className="w-14 h-14 rounded-2xl shadow-md object-cover border border-[#008689]/20"
-              />
-              <ThemeLogoBadge themeId={activeThemeId} />
-            </div>
-            <h1 className="text-xl font-extrabold text-[#008689] tracking-tight uppercase">
-              QuizGen AI
-            </h1>
-            <p className="text-xs text-slate-500">
-              Nền tảng Khởi tạo Đề thi Học thuật & Khảo thí Trực tuyến
-            </p>
-
-            {/* Festive Greeting Banner if not default theme */}
-            {activeThemeId !== 'default' && (
-              <div
-                className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold border shadow-xs animate-in fade-in duration-300 mt-1"
-                style={{
-                  backgroundColor: `${currentTheme.colors.primary}15`,
-                  borderColor: `${currentTheme.colors.primary}40`,
-                  color: currentTheme.colors.primary
-                }}
-              >
-                <span>{currentTheme.seasonLabel}</span>
-              </div>
-            )}
+      {/* Two-Column Equal-Height Container: Showcase Left + Login Card Right */}
+      <div className="flex-1 flex items-center justify-center px-3 sm:px-6 py-4 sm:py-8 relative z-10">
+        <div className="w-full max-w-6xl grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-stretch">
+          <div className="lg:col-span-7 flex order-2 lg:order-1">
+            <AuthShowcasePanel
+              accentColor={currentTheme.colors.primary}
+              secondaryColor={currentTheme.colors.accent}
+              seasonLabel={activeThemeId !== 'default' ? currentTheme.seasonLabel : undefined}
+            />
           </div>
 
-          {/* Login Card */}
-          <div
-            className="bg-white rounded-2xl border border-slate-200/90 border-t-4 shadow-sm p-4 sm:p-7 space-y-4 sm:space-y-5 transition-all duration-300"
-            style={{ borderTopColor: currentTheme.colors.primary }}
-          >
-            <div className="text-center border-b border-slate-100 pb-3.5">
-              <h2 className="text-base font-extrabold uppercase tracking-wide text-[#da1c2d]">
-                Đăng nhập hệ thống
-              </h2>
-              <p className="text-[11px] text-slate-500 mt-1">
-                Cổng xác thực tập trung tự động nhận diện Giảng viên & Quản trị viên (2FA)
-              </p>
-            </div>
+          <div className="lg:col-span-5 flex flex-col order-1 lg:order-2">
+            {/* Login Card */}
+            <div
+              className="relative overflow-hidden w-full h-full flex-1 flex flex-col justify-start lg:justify-between bg-white/90 backdrop-blur-md rounded-2xl border px-4 py-5 sm:p-7 space-y-4 sm:space-y-5 transition-all duration-500 [&>*:not([aria-hidden='true'])]:relative [&>*:not([aria-hidden='true'])]:z-10"
+              style={{
+                borderColor: `${currentTheme.colors.primary}30`,
+                boxShadow: `0 12px 34px -14px ${currentTheme.colors.primary}35`,
+              }}
+            >
+              <AuthSeasonalCardWave
+                primaryColor={currentTheme.colors.primary}
+                accentColor={currentTheme.colors.accent}
+              />
+              <div className="relative z-10 text-center pb-1 space-y-2.5">
+                <div className="flex items-center justify-center gap-2.5">
+                  <img
+                    src="/logo.jpg"
+                    alt="QuizGen AI Logo"
+                    className="w-10 h-10 rounded-xl shadow-xs object-cover border border-[#008689]/20"
+                  />
+                  <span
+                    className="text-lg font-extrabold tracking-tight uppercase"
+                    style={{ color: currentTheme.colors.primary }}
+                  >
+                    QuizGen AI
+                  </span>
+                </div>
+                <div>
+                  <h2 className="text-base font-extrabold uppercase tracking-wide text-[#da1c2d]">
+                    Đăng nhập hệ thống
+                  </h2>
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    Cổng xác thực tập trung tự động nhận diện Giảng viên &amp; Quản trị viên (2FA)
+                  </p>
+                </div>
+              </div>
 
             {/* Alerts */}
             {isLocked && (
@@ -1645,7 +1636,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+            <form onSubmit={handleSubmit} className="space-y-4 lg:space-y-5" noValidate>
               {/* Email Field */}
               <div className="space-y-1.5">
                 <label htmlFor="login-email" className="block text-xs font-semibold text-slate-700">
@@ -1663,11 +1654,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                       setErrors((p) => ({ ...p, email: undefined, general: undefined }));
                     }}
                     placeholder="giangvien@truong.edu.vn"
-                    className={`w-full bg-slate-50 border rounded-xl pl-10 pr-4 py-2.5 text-sm text-slate-900 placeholder-slate-400 outline-none transition-all focus:bg-white focus:ring-2 focus:ring-[#008689]/20 ${
-                      errors.email
-                        ? 'border-[#da1c2d] focus:border-[#da1c2d]'
-                        : 'border-slate-200 focus:border-[#008689]'
-                    }`}
+                    style={{
+                      backgroundColor: `${currentTheme.colors.primary}12`,
+                      borderColor: errors.email ? '#da1c2d' : `${currentTheme.colors.primary}33`,
+                    }}
+                    className="w-full border rounded-xl pl-10 pr-4 py-2.5 text-sm text-slate-900 placeholder-slate-400 outline-none transition-all focus:bg-white focus:ring-2 focus:ring-slate-900/10"
                   />
                 </div>
                 {errors.email && (
@@ -1696,7 +1687,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                       setShowForgotNewPass(false);
                       setShowForgotModal(true);
                     }}
-                    className="text-xs text-[#008689] hover:underline font-medium"
+                    style={{ color: currentTheme.colors.primary }}
+                    className="text-xs hover:underline font-medium"
                   >
                     Quên mật khẩu?
                   </button>
@@ -1713,11 +1705,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                       setErrors((p) => ({ ...p, password: undefined, general: undefined }));
                     }}
                     placeholder="••••••••"
-                    className={`w-full bg-slate-50 border rounded-xl pl-10 pr-10 py-2.5 text-sm text-slate-900 placeholder-slate-400 outline-none transition-all focus:bg-white focus:ring-2 focus:ring-[#008689]/20 ${
-                      errors.password
-                        ? 'border-[#da1c2d] focus:border-[#da1c2d]'
-                        : 'border-slate-200 focus:border-[#008689]'
-                    }`}
+                    style={{
+                      backgroundColor: `${currentTheme.colors.primary}12`,
+                      borderColor: errors.password ? '#da1c2d' : `${currentTheme.colors.primary}33`,
+                    }}
+                    className="w-full border rounded-xl pl-10 pr-10 py-2.5 text-sm text-slate-900 placeholder-slate-400 outline-none transition-all focus:bg-white focus:ring-2 focus:ring-slate-900/10"
                   />
                   <button
                     type="button"
@@ -1743,7 +1735,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                     checked={rememberMe}
                     disabled={isLocked}
                     onChange={(e) => setRememberMe(e.target.checked)}
-                    className="w-4 h-4 rounded border-slate-300 text-[#008689] accent-[#008689] cursor-pointer"
+                    style={{ accentColor: currentTheme.colors.primary }}
+                    className="w-4 h-4 rounded border-slate-300 cursor-pointer"
                   />
                   <span>Ghi nhớ đăng nhập</span>
                 </label>
@@ -1755,7 +1748,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                 data-testid="login-submit-btn"
                 type="submit"
                 disabled={isLoading || isLocked}
-                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-bold text-sm text-white bg-[#008689] hover:bg-[#006d70] transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                style={{ backgroundColor: currentTheme.colors.primary }}
+                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-bold text-sm text-white hover:brightness-95 transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
                 {isLoading ? (
                   <>
@@ -1847,19 +1841,16 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                 id="go-to-register-btn"
                 data-testid="login-go-register-btn"
                 onClick={onNavigateRegister}
-                className="text-[#008689] font-bold hover:underline"
+                style={{ color: currentTheme.colors.primary }}
+                className="font-bold hover:underline"
               >
                 Đăng ký tài khoản
               </button>
             </div>
           </div>
+          </div>
         </div>
       </div>
-
-      {/* Minimal Footer */}
-      <footer className="py-3 text-center text-[11px] text-slate-400">
-        © 2026 QuizGen AI
-      </footer>
 
       {/* Forgot Password Modal (2-Step OTP & Password Reset) */}
       {showForgotModal && (

@@ -957,6 +957,48 @@
       "selector": "[data-testid=\"topheader-particle-toggle-btn\"]",
       "file": "src/components/TopHeader.tsx"
     },
+    "auth-showcase-dot-1-btn": {
+      "zone": "auth.login",
+      "label": "Chấm chuyển sang slide 1 giới thiệu AI Sinh Đề trên màn hình đăng nhập",
+      "type": "button",
+      "selector": "[data-testid=\"auth-showcase-dot-1-btn\"]",
+      "file": "src/components/auth/AuthShowcasePanel.tsx"
+    },
+    "auth-showcase-dot-2-btn": {
+      "zone": "auth.login",
+      "label": "Chấm chuyển sang slide 2 giới thiệu Giáo Trình RAG trên màn hình đăng nhập",
+      "type": "button",
+      "selector": "[data-testid=\"auth-showcase-dot-2-btn\"]",
+      "file": "src/components/auth/AuthShowcasePanel.tsx"
+    },
+    "auth-showcase-dot-3-btn": {
+      "zone": "auth.login",
+      "label": "Chấm chuyển sang slide 3 giới thiệu Kho và Xuất Đề trên màn hình đăng nhập",
+      "type": "button",
+      "selector": "[data-testid=\"auth-showcase-dot-3-btn\"]",
+      "file": "src/components/auth/AuthShowcasePanel.tsx"
+    },
+    "auth-showcase-dot-4-btn": {
+      "zone": "auth.login",
+      "label": "Chấm chuyển sang slide 4 giới thiệu Q-Group và Diễn Đàn trên màn hình đăng nhập",
+      "type": "button",
+      "selector": "[data-testid=\"auth-showcase-dot-4-btn\"]",
+      "file": "src/components/auth/AuthShowcasePanel.tsx"
+    },
+    "auth-showcase-dot-5-btn": {
+      "zone": "auth.login",
+      "label": "Chấm chuyển sang slide 5 giới thiệu Quanta AI và Bảo Mật trên màn hình đăng nhập",
+      "type": "button",
+      "selector": "[data-testid=\"auth-showcase-dot-5-btn\"]",
+      "file": "src/components/auth/AuthShowcasePanel.tsx"
+    },
+    "sidebar-brand-home-btn": {
+      "zone": "app.sidebar",
+      "label": "Nút logo và tên QuizGen AI trên thanh bên để quay về trang chủ",
+      "type": "button",
+      "selector": "[data-testid=\"sidebar-brand-home-btn\"]",
+      "file": "src/components/Sidebar.tsx"
+    },
     "sidebar-billing-btn": {
       "zone": "app.sidebar",
       "label": "Nút xem gói cước và lịch sử thanh toán",

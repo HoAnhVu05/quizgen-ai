@@ -31,7 +31,7 @@ import {
 } from '../utils/securitySanitizer';
 import { normalizeAllowlistedAscii } from '../utils/safeStorageValue';
 import { useTheme } from '../context/ThemeContext';
-import { ThemeLogoBadge } from './ThemeStickers';
+import { AuthSeasonalCardWave, AuthShowcasePanel } from './auth/AuthShowcasePanel';
 import {
   fetchPublicSystemConfig,
   getCachedSystemConfig,
@@ -456,76 +456,68 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
   };
 
   return (
-    <div className="w-full min-h-full bg-[#f4f7f9] text-slate-800 flex flex-col justify-between selection:bg-[#008689]/20 selection:text-[#006d70] relative overflow-hidden">
-      {/* Minimalist Atmospheric Seasonal Background matching Popup Cards */}
-      {activeThemeId !== 'default' && currentTheme?.cardImage && (
+    <div className="w-full min-h-full bg-[#f4f7f9] text-slate-800 flex flex-col justify-between selection:bg-[#008689]/20 selection:text-[#006d70] relative overflow-x-hidden">
+      {/* Crisp Seasonal Background */}
+      {currentTheme?.cardImage && (
         <div className="fixed inset-0 pointer-events-none select-none z-0 overflow-hidden" aria-hidden="true">
           <img
             src={currentTheme.cardImage}
             alt=""
-            className="w-full h-full object-cover object-center opacity-20 scale-105"
+            className="w-full h-full object-cover object-center opacity-75"
           />
           <div
             className="absolute inset-0"
             style={{
-              background: 'radial-gradient(circle at center, rgba(244,247,249,0.90) 0%, rgba(244,247,249,0.68) 65%, rgba(244,247,249,0.48) 100%)',
+              background: 'radial-gradient(circle at center, rgba(244,247,249,0.28) 0%, rgba(244,247,249,0.16) 65%, rgba(244,247,249,0.08) 100%)',
             }}
           />
         </div>
       )}
 
-      {/* Dynamic Seasonal Top Accent Bar */}
-      <div
-        className="h-1.5 w-full shrink-0 transition-all duration-300"
-        style={{
-          background: `linear-gradient(90deg, ${currentTheme.colors.primary}, ${currentTheme.colors.accent}, ${currentTheme.colors.primary})`
-        }}
-      />
-
-      <div className="flex-1 flex items-center justify-center px-4 py-8 relative z-10">
-        <div className="w-full max-w-lg space-y-5">
-          {/* Clean Brand Header with Seasonal Accessories */}
-          <div className="text-center space-y-1.5">
-            <div className="relative inline-block mx-auto mb-1">
-              <img
-                src="/logo.jpg"
-                alt="QuizGen AI Logo"
-                className="w-12 h-12 rounded-2xl shadow-md object-cover border border-[#008689]/20"
-              />
-              <ThemeLogoBadge themeId={activeThemeId} />
-            </div>
-            <h1 className="text-lg font-extrabold text-[#008689] tracking-tight uppercase">
-              QuizGen AI
-            </h1>
-            <p className="text-xs text-slate-500">
-              Đăng ký tài khoản Giảng viên & Cán bộ Khảo thí
-            </p>
-
-            {/* Festive Greeting Banner if not default theme */}
-            {activeThemeId !== 'default' && (
-              <div
-                className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold border shadow-xs animate-in fade-in duration-300 mt-1"
-                style={{
-                  backgroundColor: `${currentTheme.colors.primary}15`,
-                  borderColor: `${currentTheme.colors.primary}40`,
-                  color: currentTheme.colors.primary
-                }}
-              >
-                <span>{currentTheme.seasonLabel}</span>
-              </div>
-            )}
+      <div className="flex-1 flex items-center justify-center px-3 sm:px-6 py-4 sm:py-8 relative z-10">
+        <div className="w-full max-w-6xl grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-stretch">
+          <div className="lg:col-span-7 flex order-2 lg:order-1">
+            <AuthShowcasePanel
+              accentColor={currentTheme.colors.primary}
+              secondaryColor={currentTheme.colors.accent}
+              seasonLabel={activeThemeId !== 'default' ? currentTheme.seasonLabel : undefined}
+            />
           </div>
 
-          {/* Card */}
-          <div
-            className="rounded-2xl border border-slate-200/90 border-t-4 bg-white shadow-sm p-4 sm:p-7 space-y-4 transition-all duration-300"
-            style={{ borderTopColor: currentTheme.colors.primary }}
-          >
-            <div className="text-center border-b border-slate-100 pb-3">
-              <h2 className="text-base font-extrabold uppercase tracking-wide text-[#da1c2d]">
-                Tạo tài khoản mới
-              </h2>
-            </div>
+          <div className="lg:col-span-5 flex flex-col order-1 lg:order-2">
+            {/* Card */}
+            <div
+              className="relative overflow-hidden w-full h-full flex-1 flex flex-col justify-start lg:justify-between rounded-2xl border bg-white/90 backdrop-blur-md px-4 py-5 sm:p-7 space-y-4 transition-all duration-500 [&>*:not([aria-hidden='true'])]:relative [&>*:not([aria-hidden='true'])]:z-10"
+              style={{
+                borderColor: `${currentTheme.colors.primary}30`,
+                boxShadow: `0 12px 34px -14px ${currentTheme.colors.primary}35`,
+              }}
+            >
+              <AuthSeasonalCardWave
+                primaryColor={currentTheme.colors.primary}
+                accentColor={currentTheme.colors.accent}
+              />
+              <div className="relative z-10 text-center pb-1 space-y-2">
+                <div className="flex items-center justify-center gap-2.5">
+                  <img
+                    src="/logo.jpg"
+                    alt="QuizGen AI Logo"
+                    className="w-9 h-9 rounded-xl shadow-xs object-cover border border-[#008689]/20"
+                  />
+                  <span
+                    className="text-lg font-extrabold tracking-tight uppercase"
+                    style={{ color: currentTheme.colors.primary }}
+                  >
+                    QuizGen AI
+                  </span>
+                </div>
+                <h2 className="text-base font-extrabold uppercase tracking-wide text-[#da1c2d]">
+                  Tạo tài khoản mới
+                </h2>
+                <p className="text-[11px] text-slate-500">
+                  Đăng ký tài khoản Giảng viên
+                </p>
+              </div>
 
             {!allowRegistration && (
               <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-300 text-rose-800 text-xs font-semibold flex items-start gap-2.5">
@@ -547,22 +539,17 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
             )}
 
             {registerStep === 1 ? (
-            <form onSubmit={handleRequestOtpStep} className="space-y-3.5" noValidate>
-              {/* Loại tài khoản: Giảng viên (Mặc định cho người dùng) */}
-              <div className="p-3 rounded-xl bg-[#e6f4f4] border border-[#008689]/30 flex items-center justify-between text-[#006d70]">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-7 h-7 rounded-lg bg-[#008689] text-white flex items-center justify-center shrink-0">
-                    <GraduationCap className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <p className="font-bold text-xs">Tài khoản Giảng viên Biên soạn & Xuất bản Đề thi</p>
-                  </div>
-                </div>
-                <span className="text-[10px] font-semibold bg-white/90 text-[#006d70] border border-[#008689]/20 px-2 py-0.5 rounded-md shrink-0">
-                  Mặc định
-                </span>
-              </div>
-
+            <form
+              onSubmit={handleRequestOtpStep}
+              style={
+                {
+                  '--auth-input-bg': `${currentTheme.colors.primary}12`,
+                  '--auth-input-border': `${currentTheme.colors.primary}33`,
+                } as React.CSSProperties
+              }
+              className="space-y-3.5 [&_input:not([type='checkbox'])]:bg-[var(--auth-input-bg)] [&_input:not([type='checkbox'])]:border-[var(--auth-input-border)] [&_select]:bg-[var(--auth-input-bg)] [&_select]:border-[var(--auth-input-border)]"
+              noValidate
+            >
               {/* 2. Học vị & Họ tên */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-2.5">
                 <div className="space-y-1">
@@ -877,10 +864,11 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
                   type="checkbox"
                   checked={agreedToTerms}
                   onChange={(e) => setAgreedToTerms(e.target.checked)}
-                  className="w-4 h-4 rounded border-slate-300 text-[#008689] accent-[#008689] cursor-pointer shrink-0"
+                  style={{ accentColor: currentTheme.colors.primary }}
+                  className="w-4 h-4 rounded border-slate-300 cursor-pointer shrink-0"
                 />
                 <span className="text-xs text-slate-600">
-                  Tôi đồng ý tuân thủ <strong className="text-[#008689]">Quy chế Khảo thí & Bảo mật Đề thi</strong>.
+                  Tôi đồng ý tuân thủ <strong style={{ color: currentTheme.colors.primary }}>Quy chế Khảo thí & Bảo mật Đề thi</strong>.
                 </span>
               </label>
 
@@ -890,7 +878,8 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
                 data-testid="register-submit-btn"
                 type="submit"
                 disabled={!allowRegistration || isLoading || !agreedToTerms || !isPasswordSecure}
-                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-bold text-sm text-white bg-[#008689] hover:bg-[#006d70] transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                style={{ backgroundColor: currentTheme.colors.primary }}
+                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-bold text-sm text-white hover:brightness-95 transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
                 {isLoading ? (
                   <>
@@ -962,7 +951,8 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
                 data-testid="register-verify-submit-btn"
                 type="submit"
                 disabled={!allowRegistration || isLoading || registerOtp.trim().length !== 6}
-                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-bold text-sm text-white bg-[#008689] hover:bg-[#006d70] transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                style={{ backgroundColor: currentTheme.colors.primary }}
+                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-bold text-sm text-white hover:brightness-95 transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
                 {isLoading ? (
                   <>
@@ -986,18 +976,16 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
                 id="go-to-login-btn"
                 data-testid="register-go-login-btn"
                 onClick={onNavigateLogin}
-                className="text-[#008689] font-bold hover:underline"
+                style={{ color: currentTheme.colors.primary }}
+                className="font-bold hover:underline"
               >
                 Đăng nhập
               </button>
             </div>
           </div>
+          </div>
         </div>
       </div>
-
-      <footer className="py-3 text-center text-[11px] text-slate-400">
-        © 2026 QuizGen AI
-      </footer>
     </div>
   );
 };

@@ -195,12 +195,12 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
   const rawMaxVal = Math.max(0, ...values);
   const maxVal = computeNiceYAxisMax(rawMaxVal);
 
-  const w = 560;
-  const h = 186;
-  const padLeft = 52;
-  const padRight = 14;
-  const padTop = 14;
-  const padBottom = 16;
+  const w = 760;
+  const h = 380;
+  const padLeft = 28;
+  const padRight = 10;
+  const padTop = 8;
+  const padBottom = 20;
   const plotW = w - padLeft - padRight;
   const plotH = h - padTop - padBottom;
   const baselineY = h - padBottom;
@@ -395,126 +395,7 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
         </div>
       </div>
 
-      {/* Row 1: Trend Chart (2/3) + 5-Step Conversion Funnel (1/3) */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="lg:col-span-2 bg-white border border-[#E5EDF5] rounded-[22px] p-5 shadow-[0_4px_18px_rgba(25,70,100,0.04)] flex flex-col justify-between space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-bold text-[#142B45] flex items-center gap-2">
-                <TrendingUp className="w-4 h-4 text-[#008689]" />
-                <span>Biểu đồ Xu hướng Hoạt động Hệ thống ({chartsData.range})</span>
-              </h3>
-              <p className="text-[11px] text-slate-500">Tổng lượt tương tác, sinh câu hỏi, tác vụ AI và doanh thu</p>
-            </div>
-            <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
-              {[
-                { id: 'totalActions' as const, label: 'Tổng hoạt động', testId: 'admin-charts-metric-actions-btn' },
-                { id: 'questions' as const, label: 'Câu hỏi', testId: 'admin-charts-metric-questions-btn' },
-                { id: 'aiJobs' as const, label: 'Tác vụ AI', testId: 'admin-charts-metric-tokens-btn' },
-                { id: 'revenueVnd' as const, label: 'Doanh thu', testId: 'admin-charts-metric-revenue-btn' },
-              ].map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  data-testid={m.testId}
-                  onClick={() => setTrendMetric(m.id)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
-                    trendMetric === m.id ? 'bg-white text-[#008689] shadow-2xs' : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {m.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="w-full">
-            <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-auto max-h-48 overflow-visible" aria-label={`Biểu đồ xu hướng ${chartsData.range}`}>
-              <defs>
-                <linearGradient id="adminTrendGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#008689" stopOpacity="0.28" />
-                  <stop offset="100%" stopColor="#008689" stopOpacity="0.02" />
-                </linearGradient>
-              </defs>
-              {Y_AXIS_RATIOS.map((ratio) => {
-                const gy = baselineY - ratio * plotH;
-                const tickVal = Math.round(ratio * maxVal);
-                return (
-                  <g key={ratio}>
-                    <line
-                      x1={padLeft}
-                      y1={gy}
-                      x2={w - padRight}
-                      y2={gy}
-                      stroke={ratio === 0 ? '#cbd5e1' : '#e2e8f0'}
-                      strokeDasharray={ratio === 0 ? undefined : '3 3'}
-                      strokeWidth="1"
-                    />
-                    <line x1={padLeft - 4} y1={gy} x2={padLeft} y2={gy} stroke="#94a3b8" strokeWidth="1" />
-                    <text
-                      x={padLeft - 8}
-                      y={gy}
-                      textAnchor="end"
-                      dominantBaseline="middle"
-                      fill="#64748b"
-                      fontSize="11"
-                      fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-                      fontWeight="600"
-                    >
-                      {formatYAxisTick(tickVal)}
-                    </text>
-                  </g>
-                );
-              })}
-              <line x1={padLeft} y1={padTop} x2={padLeft} y2={baselineY} stroke="#cbd5e1" strokeWidth="1.2" />
-              {areaPath && <path d={areaPath} fill="url(#adminTrendGrad)" />}
-              {linePath && <path d={linePath} fill="none" stroke="#008689" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />}
-              {points.map((p, i) => (
-                <circle key={i} cx={p.x} cy={p.y} r="3.5" fill="#ffffff" stroke="#008689" strokeWidth="2">
-                  <title>{`${p.label}: ${p.v.toLocaleString('vi-VN')}`}</title>
-                </circle>
-              ))}
-            </svg>
-            <div className="flex items-center justify-between text-[10px] font-mono text-slate-400 pl-[9.3%] pr-[2.5%] mt-1">
-              {series.filter((_, idx) => series.length <= 12 || idx % Math.ceil(series.length / 7) === 0 || idx === series.length - 1).map((d) => (
-                <span key={d.date}>{d.label}</span>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* 5-Stage Conversion Funnel */}
-        <div className="bg-white border border-[#E5EDF5] rounded-[22px] p-5 shadow-[0_4px_18px_rgba(25,70,100,0.04)] space-y-3.5">
-          <div>
-            <h3 className="text-sm font-bold text-[#142B45] flex items-center gap-2">
-              <Filter className="w-4 h-4 text-sky-600" />
-              <span>Phễu Chuyển Đổi 5 Bước</span>
-            </h3>
-            <p className="text-[11px] text-slate-500">Hành trình từ Giáo trình → Mã đề xuất bản</p>
-          </div>
-          <div className="space-y-2.5">
-            {(chartsData.funnel || []).map((f, idx) => {
-              const pct = Math.max(10, Math.round((f.count / funnelMax) * 100));
-              const colors = ['bg-sky-500', 'bg-teal-500', 'bg-[#008689]', 'bg-indigo-500', 'bg-emerald-500'];
-              return (
-                <div key={f.stage} className="space-y-1">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="font-semibold text-slate-700 truncate">{f.stage}</span>
-                    <span className="font-mono font-bold text-slate-900">
-                      {f.count.toLocaleString('vi-VN')} <span className="text-slate-400 font-normal">{f.unit}</span>
-                    </span>
-                  </div>
-                  <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
-                    <div className={`h-full rounded-full transition-all duration-500 ${colors[idx % colors.length]}`} style={{ width: `${pct}%` }} />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-
-      {/* Row 2: Expandable Heatmap (Week / Month / Year, UTC+7) + Separated Dept & Plan Concentration Card */}
+      {/* Row 1: Expandable Heatmap (2/3) + 5-Step Conversion Funnel (1/3) */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
         <div className="lg:col-span-2 bg-white border border-[#E5EDF5] rounded-[22px] p-5 shadow-[0_4px_18px_rgba(25,70,100,0.04)] flex flex-col justify-between gap-3.5 overflow-hidden">
           <div className="flex flex-wrap items-start justify-between gap-2 shrink-0">
@@ -609,9 +490,9 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
           </div>
 
           {heatMode === 'week' && (
-            <div className="flex-1 flex flex-col overflow-x-auto overflow-y-hidden py-1">
-              <div className="w-full min-w-[520px] flex-1 flex flex-col gap-2">
-                <div className="grid grid-cols-[38px_repeat(24,minmax(0,1fr))] gap-1 text-[10px] font-mono text-slate-400 text-center items-center shrink-0">
+            <div className="flex-1 flex flex-col overflow-x-auto overflow-y-hidden py-0.5">
+              <div className="w-full min-w-[520px] flex-1 flex flex-col gap-1.5">
+                <div className="grid grid-cols-[44px_repeat(24,minmax(0,1fr))] gap-1 text-[10px] font-mono text-slate-400 text-center items-center shrink-0">
                   <span />
                   {Array.from({ length: 24 }, (_, hIdx) => (
                     <span key={hIdx}>{hIdx % 3 === 0 ? `${hIdx}h` : ''}</span>
@@ -619,7 +500,7 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
                 </div>
                 <div className="flex-1 grid grid-rows-7 gap-1.5">
                   {(chartsData.heatmap.days || []).map((dayLabel, dIdx) => (
-                    <div key={dayLabel} className="grid grid-cols-[38px_repeat(24,minmax(0,1fr))] gap-1 items-stretch">
+                    <div key={dayLabel} className="grid grid-cols-[44px_repeat(24,minmax(0,1fr))] gap-1 items-stretch">
                       <span className="text-[11px] font-semibold text-slate-600 flex items-center">{dayLabel}</span>
                       {(heatMatrix[dIdx] || []).map((val, hIdx) => {
                         const cellKey = `w-${dIdx}-${hIdx}`;
@@ -642,7 +523,7 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
                               setHoveredHeatText(labelText);
                             }}
                             title={labelText}
-                            className={`w-full h-full min-h-[26px] rounded-[5px] ${cellColor} transition-colors duration-100 cursor-pointer ${
+                            className={`w-full h-full min-h-[24px] rounded-[5px] ${cellColor} transition-colors duration-100 cursor-pointer ${
                               isHovered ? 'ring-2 ring-inset ring-[#142B45]/45 brightness-95' : 'hover:brightness-95'
                             }`}
                           />
@@ -786,6 +667,140 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
               <span className="w-3.5 h-3.5 rounded-[3px] bg-teal-900" />
               <span className="text-[10px] text-slate-400">Nhiều</span>
             </div>
+          </div>
+        </div>
+
+        {/* 5-Stage Conversion Funnel */}
+        <div className="bg-white border border-[#E5EDF5] rounded-[22px] p-5 shadow-[0_4px_18px_rgba(25,70,100,0.04)] flex flex-col justify-between space-y-3.5">
+          <div>
+            <h3 className="text-sm font-bold text-[#142B45] flex items-center gap-2">
+              <Filter className="w-4 h-4 text-sky-600" />
+              <span>Phễu Chuyển Đổi 5 Bước</span>
+            </h3>
+            <p className="text-[11px] text-slate-500">Hành trình từ Giáo trình → Mã đề xuất bản</p>
+          </div>
+          <div className="space-y-3 my-auto">
+            {(chartsData.funnel || []).map((f, idx) => {
+              const pct = Math.max(10, Math.round((f.count / funnelMax) * 100));
+              const colors = ['bg-sky-500', 'bg-teal-500', 'bg-[#008689]', 'bg-indigo-500', 'bg-emerald-500'];
+              return (
+                <div key={f.stage} className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-semibold text-slate-700 truncate">{f.stage}</span>
+                    <span className="font-mono font-bold text-slate-900">
+                      {f.count.toLocaleString('vi-VN')} <span className="text-slate-400 font-normal">{f.unit}</span>
+                    </span>
+                  </div>
+                  <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
+                    <div className={`h-full rounded-full transition-all duration-500 ${colors[idx % colors.length]}`} style={{ width: `${pct}%` }} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Row 2: System Trend Chart (2/3) + Separated Dept & Plan Concentration Card (1/3) */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
+        <div className="lg:col-span-2 bg-white border border-[#E5EDF5] rounded-[22px] p-5 shadow-[0_4px_18px_rgba(25,70,100,0.04)] flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-[#142B45] flex items-center gap-2">
+                <TrendingUp className="w-4 h-4 text-[#008689]" />
+                <span>Biểu đồ Xu hướng Hoạt động Hệ thống ({chartsData.range})</span>
+              </h3>
+              <p className="text-[11px] text-slate-500">Tổng lượt tương tác, sinh câu hỏi, tác vụ AI và doanh thu</p>
+            </div>
+            <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+              {[
+                { id: 'totalActions' as const, label: 'Tổng hoạt động', testId: 'admin-charts-metric-actions-btn' },
+                { id: 'questions' as const, label: 'Câu hỏi', testId: 'admin-charts-metric-questions-btn' },
+                { id: 'aiJobs' as const, label: 'Tác vụ AI', testId: 'admin-charts-metric-tokens-btn' },
+                { id: 'revenueVnd' as const, label: 'Doanh thu', testId: 'admin-charts-metric-revenue-btn' },
+              ].map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  data-testid={m.testId}
+                  onClick={() => setTrendMetric(m.id)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                    trendMetric === m.id ? 'bg-white text-[#008689] shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="w-full flex-1 flex items-stretch">
+            <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-auto overflow-visible" aria-label={`Biểu đồ xu hướng ${chartsData.range}`}>
+              <defs>
+                <linearGradient id="adminTrendGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#008689" stopOpacity="0.28" />
+                  <stop offset="100%" stopColor="#008689" stopOpacity="0.02" />
+                </linearGradient>
+              </defs>
+              {Y_AXIS_RATIOS.map((ratio) => {
+                const gy = baselineY - ratio * plotH;
+                const tickVal = Math.round(ratio * maxVal);
+                return (
+                  <g key={ratio}>
+                    <line
+                      x1={padLeft}
+                      y1={gy}
+                      x2={w - padRight}
+                      y2={gy}
+                      stroke={ratio === 0 ? '#cbd5e1' : '#e2e8f0'}
+                      strokeDasharray={ratio === 0 ? undefined : '3 3'}
+                      strokeWidth="1"
+                    />
+                    <line x1={padLeft - 4} y1={gy} x2={padLeft} y2={gy} stroke="#94a3b8" strokeWidth="1" />
+                    <text
+                      x={padLeft - 8}
+                      y={gy}
+                      textAnchor="end"
+                      dominantBaseline="middle"
+                      fill="#64748b"
+                      fontSize="11"
+                      fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+                      fontWeight="600"
+                    >
+                      {formatYAxisTick(tickVal)}
+                    </text>
+                  </g>
+                );
+              })}
+              <line x1={padLeft} y1={padTop} x2={padLeft} y2={baselineY} stroke="#cbd5e1" strokeWidth="1.2" />
+              {areaPath && <path d={areaPath} fill="url(#adminTrendGrad)" />}
+              {linePath && <path d={linePath} fill="none" stroke="#008689" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />}
+              {points.map((p, i) => (
+                <circle key={i} cx={p.x} cy={p.y} r="3.5" fill="#ffffff" stroke="#008689" strokeWidth="2">
+                  <title>{`${p.label}: ${p.v.toLocaleString('vi-VN')}`}</title>
+                </circle>
+              ))}
+              {points.map((p, idx) => {
+                const showTick =
+                  points.length <= 12 ||
+                  idx % Math.ceil(points.length / 7) === 0 ||
+                  idx === points.length - 1;
+                if (!showTick) return null;
+                return (
+                  <text
+                    key={`${p.label}-${idx}`}
+                    x={p.x}
+                    y={h - 6}
+                    textAnchor="middle"
+                    fill="#94a3b8"
+                    fontSize="10.5"
+                    fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+                  >
+                    {p.label}
+                  </text>
+                );
+              })}
+            </svg>
           </div>
         </div>
 
