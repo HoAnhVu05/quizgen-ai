@@ -1543,7 +1543,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
   };
 
   return (
-    <div className="w-full min-h-full bg-[#f4f7f9] text-slate-800 flex flex-col justify-between selection:bg-[#008689]/20 selection:text-[#006d70] relative overflow-hidden">
+    <div className="w-full min-h-full bg-[#f4f7f9] text-slate-800 flex flex-col justify-between selection:bg-[#008689]/20 selection:text-[#006d70] relative overflow-x-hidden">
       {/* Crisp Seasonal Background */}
       {currentTheme?.cardImage && (
         <div className="fixed inset-0 pointer-events-none select-none z-0 overflow-hidden" aria-hidden="true">
@@ -1562,8 +1562,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
       )}
 
       {/* Two-Column Equal-Height Container: Showcase Left + Login Card Right */}
-      <div className="flex-1 flex items-center justify-center px-4 sm:px-6 py-8 relative z-10">
-        <div className="w-full max-w-6xl grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+      <div className="flex-1 flex items-center justify-center px-3 sm:px-6 py-4 sm:py-8 relative z-10">
+        <div className="w-full max-w-6xl grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-stretch">
           <div className="lg:col-span-7 flex order-2 lg:order-1">
             <AuthShowcasePanel
               accentColor={currentTheme.colors.primary}
@@ -1573,7 +1573,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
 
           <div className="lg:col-span-5 flex flex-col order-1 lg:order-2">
             {/* Login Card */}
-            <div className="w-full h-full flex-1 flex flex-col justify-start bg-white rounded-2xl border border-slate-200/90 shadow-md px-5 pb-6 pt-14 sm:px-7 sm:pb-7 sm:pt-16 space-y-5 transition-all duration-300">
+            <div className="w-full h-full flex-1 flex flex-col justify-start bg-white rounded-2xl border border-slate-200/90 shadow-md px-4 py-5 sm:p-7 lg:pt-16 space-y-4 sm:space-y-5 transition-all duration-300">
               <div className="text-center pb-1 space-y-2.5">
                 <div className="flex items-center justify-center gap-2.5">
                   <img

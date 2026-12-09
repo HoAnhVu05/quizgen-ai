@@ -127,29 +127,29 @@ export const AuthShowcasePanel: React.FC<AuthShowcasePanelProps> = ({
     <div
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
-      className="w-full h-full bg-white/95 backdrop-blur-sm rounded-2xl border border-slate-200/90 shadow-md p-5 sm:p-7 flex flex-col justify-between gap-4 transition-all duration-300"
+      className="w-full h-full bg-white/95 backdrop-blur-sm rounded-2xl border border-slate-200/90 shadow-md p-4 sm:p-7 flex flex-col justify-between gap-3.5 sm:gap-4 transition-all duration-300"
     >
       {/* Top Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-3.5 border-b border-slate-100">
-        <div className="flex items-center gap-2.5">
+      <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+        <div className="flex items-center gap-2.5 min-w-0">
           <div
-            className="w-9 h-9 rounded-xl flex items-center justify-center text-white shadow-xs shrink-0"
+            className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center text-white shadow-xs shrink-0"
             style={{ backgroundColor: accentColor }}
           >
-            <Layers className="w-4.5 h-4.5" />
+            <Layers className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
           </div>
-          <div>
-            <h2 className="text-sm font-extrabold uppercase tracking-wide text-slate-800">
+          <div className="min-w-0">
+            <h2 className="text-xs sm:text-sm font-extrabold uppercase tracking-wide text-slate-800 truncate">
               Giới thiệu QuizGen AI
             </h2>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[11px] text-slate-500 truncate">
               {seasonLabel ? `${seasonLabel} • ` : ''}Hệ sinh thái Khảo thí &amp; Sinh đề thông minh
             </p>
           </div>
         </div>
 
         <span
-          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border"
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border shrink-0"
           style={{
             backgroundColor: `${accentColor}12`,
             borderColor: `${accentColor}35`,
@@ -164,14 +164,14 @@ export const AuthShowcasePanel: React.FC<AuthShowcasePanelProps> = ({
       </div>
 
       {/* Active Slide Content with Illustration */}
-      <div key={activeTab.id} className="flex-1 flex flex-col justify-center space-y-4 animate-in fade-in duration-300">
-        <div className="relative w-full h-44 sm:h-48 rounded-xl overflow-hidden border border-slate-100 bg-slate-50 shadow-xs">
+      <div key={activeTab.id} className="flex-1 flex flex-col justify-center space-y-3.5 sm:space-y-4 animate-in fade-in duration-300">
+        <div className="relative w-full h-36 sm:h-48 rounded-xl overflow-hidden border border-slate-100 bg-slate-50 shadow-xs">
           <img
             src={activeTab.image}
             alt={activeTab.title}
             className="w-full h-full object-cover object-center"
           />
-          <div className="absolute top-3 left-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/90 backdrop-blur-xs text-slate-800 text-[11px] font-bold shadow-xs border border-slate-200/70">
+          <div className="absolute top-2.5 left-2.5 sm:top-3 sm:left-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/90 backdrop-blur-xs text-slate-800 text-[11px] font-bold shadow-xs border border-slate-200/70">
             <ActiveIcon className="w-3.5 h-3.5" />
             <span>{activeTab.badge}</span>
           </div>
@@ -208,13 +208,13 @@ export const AuthShowcasePanel: React.FC<AuthShowcasePanelProps> = ({
       </div>
 
       {/* Bottom Clickable Dots & Footer Note */}
-      <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+      <div className="pt-3 border-t border-slate-100 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3">
         <div className="flex items-center gap-2 text-[11px] font-medium text-slate-500">
           <Database className="w-3.5 h-3.5 shrink-0" style={{ color: accentColor }} />
           <span>{activeTab.footerNote}</span>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center justify-center sm:justify-end gap-2 sm:gap-1.5">
           {SHOWCASE_TABS.map((tab, idx) => {
             const isActive = idx === activeIndex;
             return (
@@ -225,8 +225,8 @@ export const AuthShowcasePanel: React.FC<AuthShowcasePanelProps> = ({
                 onClick={() => setActiveIndex(idx)}
                 title={tab.title}
                 aria-label={tab.title}
-                className={`h-2 rounded-full transition-all duration-300 cursor-pointer ${
-                  isActive ? 'w-6' : 'w-2 bg-slate-200 hover:bg-slate-300'
+                className={`h-2.5 sm:h-2 rounded-full transition-all duration-300 cursor-pointer ${
+                  isActive ? 'w-7 sm:w-6' : 'w-2.5 sm:w-2 bg-slate-200 hover:bg-slate-300'
                 }`}
                 style={isActive ? { backgroundColor: accentColor } : undefined}
               />
