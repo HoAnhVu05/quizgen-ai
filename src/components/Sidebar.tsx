@@ -449,9 +449,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
           className="flex items-center space-x-3 flex-1 min-w-0 text-left rounded-xl hover:opacity-85 transition-opacity cursor-pointer"
         >
           <img
-            src="/logo.jpg"
+            src="/logo.png"
             alt="QuizGen AI Logo"
-            className="w-9 h-9 rounded-xl shadow-xs object-cover border border-[#008689]/20 shrink-0"
+            className="w-10 h-10 object-contain shrink-0"
           />
           <div className="min-w-0">
             <h1
