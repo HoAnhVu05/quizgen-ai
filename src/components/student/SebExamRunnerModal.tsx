@@ -24,7 +24,7 @@ export interface SebAttemptPayload {
   questions: Array<{
     id: string;
     content: string;
-    options: string[];
+    options: Array<string | { id?: string; label?: string; text?: string }>;
     type?: string;
     difficulty?: string;
   }>;
@@ -443,13 +443,21 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
 
               <div className="space-y-2.5">
                 {(currentQuestion.options || []).map((opt, oIdx) => {
-                  const chosen = answersMap[currentQuestion.id] === opt;
+                  const optText =
+                    typeof opt === 'string'
+                      ? opt
+                      : String(opt?.text ?? opt?.label ?? opt?.id ?? '');
+                  const optLabel =
+                    typeof opt === 'object' && opt?.label
+                      ? String(opt.label)
+                      : String.fromCharCode(65 + oIdx);
+                  const chosen = answersMap[currentQuestion.id] === optText;
                   return (
                     <button
                       key={oIdx}
                       type="button"
                       data-testid="seb-option-btn"
-                      onClick={() => handleSelectAnswer(currentQuestion.id, opt)}
+                      onClick={() => handleSelectAnswer(currentQuestion.id, optText)}
                       className={`w-full p-3.5 rounded-xl border text-left text-xs sm:text-sm transition-all cursor-pointer flex items-center gap-3 ${
                         chosen
                           ? 'border-[#008689] bg-teal-50 font-bold text-teal-950 shadow-2xs'
@@ -463,9 +471,9 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
                             : 'bg-white border-slate-300 text-slate-500'
                         }`}
                       >
-                        {String.fromCharCode(65 + oIdx)}
+                        {optLabel}
                       </span>
-                      <span className="flex-1">{opt}</span>
+                      <span className="flex-1">{optText}</span>
                     </button>
                   );
                 })}

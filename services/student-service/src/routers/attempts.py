@@ -15,13 +15,38 @@ from .assignments import compute_assignment_window_status, _iso_z
 router = APIRouter(prefix="/student", tags=["StudentAttempts"])
 
 
+def _normalize_options(raw_options: Any) -> List[str]:
+    if not isinstance(raw_options, list):
+        return []
+    out: List[str] = []
+    for o in raw_options:
+        if isinstance(o, dict):
+            txt = o.get("text") if o.get("text") is not None else (o.get("label") or o.get("id") or "")
+            out.append(str(txt))
+        else:
+            out.append(str(o))
+    return out
+
+
+def _resolve_correct_answer(q: Dict[str, Any]) -> str:
+    direct = str(q.get("correctAnswer") or q.get("answer") or q.get("shortAnswer") or "").strip()
+    if direct:
+        return direct
+    cid = str(q.get("correctAnswerId") or "").strip()
+    if cid and isinstance(q.get("options"), list):
+        for o in q["options"]:
+            if isinstance(o, dict) and str(o.get("id") or "").strip() == cid:
+                return str(o.get("text") if o.get("text") is not None else (o.get("label") or cid)).strip()
+    return ""
+
+
 def _strip_answer_fields(q: Dict[str, Any], idx: int) -> Dict[str, Any]:
     return {
         "id": str(q.get("id") or f"q-{idx}"),
-        "type": q.get("type") or "multiple_choice",
-        "content": q.get("content") or q.get("question") or "",
-        "options": q.get("options") or [],
-        "difficulty": q.get("difficulty") or "",
+        "type": q.get("type") or q.get("questionType") or "multiple_choice",
+        "content": str(q.get("content") or q.get("question") or ""),
+        "options": _normalize_options(q.get("options")),
+        "difficulty": str(q.get("difficulty") or q.get("bloomLevel") or ""),
     }
 
 
@@ -39,19 +64,19 @@ def _grade_attempt(questions: List[Dict[str, Any]], ans_map: Dict[str, str]) -> 
     review_items: List[Dict[str, Any]] = []
     for idx, q in enumerate(questions):
         qid = str(q.get("id") or f"q-{idx}")
-        correct_ans = str(q.get("correctAnswer") or q.get("answer") or "").strip()
+        correct_ans = _resolve_correct_answer(q)
         chosen = str(ans_map.get(qid) or "").strip()
         is_correct = bool(correct_ans and chosen.lower() == correct_ans.lower())
         if is_correct:
             correct_count += 1
         review_items.append({
             "questionId": qid,
-            "content": q.get("content") or q.get("question") or "",
-            "options": q.get("options") or [],
+            "content": str(q.get("content") or q.get("question") or ""),
+            "options": _normalize_options(q.get("options")),
             "chosenAnswer": chosen,
             "correctAnswer": correct_ans,
             "isCorrect": is_correct,
-            "explanation": q.get("explanation") or q.get("solution") or "",
+            "explanation": str(q.get("explanation") or q.get("solution") or ""),
         })
     total = len(questions)
     score = round((correct_count / total) * 10.0, 2) if total > 0 else 0.0
