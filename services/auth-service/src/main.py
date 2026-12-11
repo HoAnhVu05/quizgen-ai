@@ -838,8 +838,16 @@ def update_profile(
         try:
             payload = jwt.decode(raw_token, SECRET_KEY, algorithms=[ALGORITHM])
             token_email = (payload.get("sub") or payload.get("email") or "").strip().lower()
+            req_email = (profile_in.email or "").strip().lower()
+            if req_email and token_email and req_email != token_email:
+                raise HTTPException(
+                    status_code=403,
+                    detail="EMAIL_TOKEN_MISMATCH: Email cập nhật không khớp với tài khoản đang đăng nhập.",
+                )
             if token_email:
                 user = db.query(UserDB).filter(func.lower(UserDB.email) == token_email).first()
+        except HTTPException:
+            raise
         except Exception:
             pass
 

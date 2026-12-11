@@ -23,7 +23,7 @@ import { SupportCenterScreen } from './components/SupportCenterScreen';
 import { StudentPortalScreen } from './components/student/StudentPortalScreen';
 import { LecturerStudyGroupsScreen } from './components/lecturer/LecturerStudyGroupsScreen';
 import { ScreenId, AuthScreenId, UserProfile, UserRole, Question, QuestionStatus, ToastMessage, UserSubscriptionInfo, OrderData, QGroup } from './types';
-import apiClient, { API_BASE, isMockAuthAllowedClient } from './services/apiClient';
+import apiClient, { API_BASE, decodeJwtEmailClient, isMockAuthAllowedClient } from './services/apiClient';
 import { realtimeClient, RealtimeEvent } from './services/realtimeClient';
 import { normalizeAllowlistedAscii, sanitizeStorageProfile, serializeSafeStorageObject } from './utils/safeStorageValue';
 import { quantaRecoveryBus } from './services/quantaRecoveryBus';
@@ -289,6 +289,11 @@ const AppContent: React.FC = () => {
   // Tự động đẩy avatar hiện tại của user lên database backend nếu có (tránh gửi lặp và gửi đủ full_name)
   useEffect(() => {
     if (!isAuthenticated || !currentUser?.email || !currentUser?.avatarUrl) return;
+    const tokenEmail = decodeJwtEmailClient(apiClient.getAccessToken());
+    if (tokenEmail && tokenEmail !== currentUser.email.trim().toLowerCase()) {
+      console.warn('[AUTH] Bỏ qua đồng bộ avatar vì JWT trong storage thuộc tài khoản khác:', tokenEmail);
+      return;
+    }
     const syncKey = `${currentUser.email}|${currentUser.avatarUrl}`;
     if (lastSyncedAvatarKeyRef.current === syncKey) return;
     lastSyncedAvatarKeyRef.current = syncKey;
@@ -959,6 +964,19 @@ const AppContent: React.FC = () => {
           } else {
             const latestUser = currentUserRef.current;
             const latestScreen = currentScreenRef.current;
+            if (
+              data.email &&
+              latestUser?.email &&
+              String(data.email).trim().toLowerCase() !== latestUser.email.trim().toLowerCase()
+            ) {
+              console.warn(
+                '[AUTH] Phát hiện lệch phiên giữa /auth/me và tab hiện tại — bỏ qua cập nhật chéo tài khoản:',
+                data.email,
+                '!=',
+                latestUser.email
+              );
+              return;
+            }
             // 1. Đồng bộ thay đổi vai trò (Role)
             if (data.email !== 'lecturer@quizgen.ai' && data.role && latestUser && data.role !== latestUser.role) {
               const newRole = data.role as UserRole;
@@ -976,7 +994,13 @@ const AppContent: React.FC = () => {
               };
               currentUserRef.current = updatedUser;
               setCurrentUser(updatedUser);
-              localStorage.setItem('quizgen_user', JSON.stringify(updatedUser));
+              sessionStorage.setItem('quizgen_user', JSON.stringify(updatedUser));
+              if (
+                localStorage.getItem('quizgen_remember_me') === 'true' &&
+                sessionStorage.getItem('quizgen_remember_me') !== 'false'
+              ) {
+                localStorage.setItem('quizgen_user', JSON.stringify(updatedUser));
+              }
               if (newRole === 'student') {
                 setStudentTab('overview');
                 setCurrentScreen('dashboard');
@@ -1019,7 +1043,13 @@ const AppContent: React.FC = () => {
               };
               currentUserRef.current = updatedUser;
               setCurrentUser(updatedUser);
-              localStorage.setItem('quizgen_user', JSON.stringify(updatedUser));
+              sessionStorage.setItem('quizgen_user', JSON.stringify(updatedUser));
+              if (
+                localStorage.getItem('quizgen_remember_me') === 'true' &&
+                sessionStorage.getItem('quizgen_remember_me') !== 'false'
+              ) {
+                localStorage.setItem('quizgen_user', JSON.stringify(updatedUser));
+              }
               void fetchSubscription(userAfterRole.id);
 
               const notifiedKey = `quizgen_notified_tier_${userAfterRole.id}`;
@@ -1934,8 +1964,13 @@ const AppContent: React.FC = () => {
       updatedUser as unknown as Record<string, unknown>
     );
     setCurrentUser(updatedUser);
-    localStorage.setItem('quizgen_user', serializedUser);
     sessionStorage.setItem('quizgen_user', serializedUser);
+    if (
+      localStorage.getItem('quizgen_remember_me') === 'true' &&
+      sessionStorage.getItem('quizgen_remember_me') !== 'false'
+    ) {
+      localStorage.setItem('quizgen_user', serializedUser);
+    }
 
     if (updatedUser.email) {
       if (nextAvatar) {

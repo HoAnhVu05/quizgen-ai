@@ -1,9 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
+import apiClient, {
   AUTH_SERVER_UNAVAILABLE_MSG,
   buildApiUrl,
+  decodeJwtEmailClient,
   formatAuthNetworkErrorMessage,
   isMockAuthAllowedClient,
   resolveApiUrl,
@@ -153,5 +154,30 @@ describe('Cross-origin API & Production Auth Guard', () => {
     expect(formatAuthNetworkErrorMessage('Tài khoản Google chưa xác minh email hợp lệ.')).toBe(
       'Tài khoản Google chưa xác minh email hợp lệ.'
     );
+  });
+
+  it('prefers per-tab sessionStorage tokens over localStorage and decodes JWT email safely', () => {
+    sessionStorage.clear();
+    localStorage.clear();
+    const hdr = btoa(JSON.stringify({ alg: 'HS256' }));
+    const payAdmin = btoa(JSON.stringify({ sub: 'quizgen.ai.team@gmail.com', role: 'admin' }));
+    const payUser = btoa(JSON.stringify({ sub: 'nguyencuongpy2005@gmail.com', role: 'lecturer' }));
+    const tokAdmin = `${hdr}.${payAdmin}.sig`;
+    const tokUser = `${hdr}.${payUser}.sig`;
+
+    localStorage.setItem('quizgen_auth_token', tokAdmin);
+    sessionStorage.setItem('quizgen_auth_token', tokUser);
+
+    expect(apiClient.getAccessToken()).toBe(tokUser);
+    expect(decodeJwtEmailClient(apiClient.getAccessToken())).toBe('nguyencuongpy2005@gmail.com');
+
+    // Tab-only setTokens(..., false) must not overwrite localStorage
+    sessionStorage.clear();
+    localStorage.setItem('quizgen_auth_token', tokAdmin);
+    apiClient.setTokens(tokUser, 'rf-tab-only', false);
+    expect(sessionStorage.getItem('quizgen_auth_token')).toBe(tokUser);
+    expect(localStorage.getItem('quizgen_auth_token')).toBe(tokAdmin);
+    sessionStorage.clear();
+    localStorage.clear();
   });
 });

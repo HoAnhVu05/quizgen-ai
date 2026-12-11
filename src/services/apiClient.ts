@@ -160,6 +160,22 @@ export function resolveImageUrl(rawUrl?: string | null): string {
   return `${baseNormalized}/${cleanPath.replace(/^\/+/, '')}`;
 }
 
+export function decodeJwtEmailClient(rawToken?: string | null): string {
+  try {
+    const clean = String(rawToken || '').trim();
+    if (!clean || clean.startsWith('mock-jwt-')) return '';
+    const parts = clean.split('.');
+    if (parts.length !== 3) return '';
+    const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const pad = '='.repeat((4 - (b64.length % 4)) % 4);
+    const jsonStr = atob(b64 + pad);
+    const payload = JSON.parse(jsonStr);
+    return String(payload?.sub || payload?.email || '').trim().toLowerCase();
+  } catch {
+    return '';
+  }
+}
+
 class ApiClient {
   private isRefreshing = false;
   private refreshPromise: Promise<string | null> | null = null;
@@ -179,10 +195,10 @@ class ApiClient {
   public getAccessToken(): string | null {
     try {
       return (
-        localStorage.getItem('quizgen_auth_token') ||
-        localStorage.getItem('quizgen_token') ||
         sessionStorage.getItem('quizgen_auth_token') ||
-        sessionStorage.getItem('quizgen_token')
+        sessionStorage.getItem('quizgen_token') ||
+        localStorage.getItem('quizgen_auth_token') ||
+        localStorage.getItem('quizgen_token')
       );
     } catch {
       return null;
@@ -192,25 +208,29 @@ class ApiClient {
   public getRefreshToken(): string | null {
     try {
       return (
-        localStorage.getItem('quizgen_refresh_token') ||
-        sessionStorage.getItem('quizgen_refresh_token')
+        sessionStorage.getItem('quizgen_refresh_token') ||
+        localStorage.getItem('quizgen_refresh_token')
       );
     } catch {
       return null;
     }
   }
 
-  public setTokens(accessToken: string, refreshToken?: string | null): void {
+  public setTokens(accessToken: string, refreshToken?: string | null, persistLocal = true): void {
     try {
       if (accessToken) {
-        localStorage.setItem('quizgen_auth_token', accessToken);
-        localStorage.setItem('quizgen_token', accessToken);
         sessionStorage.setItem('quizgen_auth_token', accessToken);
         sessionStorage.setItem('quizgen_token', accessToken);
+        if (persistLocal) {
+          localStorage.setItem('quizgen_auth_token', accessToken);
+          localStorage.setItem('quizgen_token', accessToken);
+        }
       }
       if (refreshToken) {
-        localStorage.setItem('quizgen_refresh_token', refreshToken);
         sessionStorage.setItem('quizgen_refresh_token', refreshToken);
+        if (persistLocal) {
+          localStorage.setItem('quizgen_refresh_token', refreshToken);
+        }
       }
     } catch (e) {
       console.warn('[API Client] Không thể lưu token:', e);
@@ -345,13 +365,18 @@ class ApiClient {
         if (res.ok) {
           const data: TokenPayload = await res.json();
           if (data.access_token) {
-            this.setTokens(data.access_token, data.refresh_token || refreshToken);
+            const shouldPersistLocal =
+              sessionStorage.getItem('quizgen_remember_me') !== 'false' &&
+              localStorage.getItem('quizgen_remember_me') === 'true';
+            this.setTokens(data.access_token, data.refresh_token || refreshToken, shouldPersistLocal);
             if (data.user) {
-              const currentSaved = localStorage.getItem('quizgen_user') || sessionStorage.getItem('quizgen_user');
+              const currentSaved = sessionStorage.getItem('quizgen_user') || localStorage.getItem('quizgen_user');
               const prev = currentSaved ? JSON.parse(currentSaved) : {};
               const merged = JSON.stringify({ ...prev, ...data.user });
-              if (localStorage.getItem('quizgen_user')) localStorage.setItem('quizgen_user', merged);
               if (sessionStorage.getItem('quizgen_user')) sessionStorage.setItem('quizgen_user', merged);
+              if (shouldPersistLocal && localStorage.getItem('quizgen_user')) {
+                localStorage.setItem('quizgen_user', merged);
+              }
             }
             return data.access_token;
           }
@@ -421,7 +446,7 @@ class ApiClient {
     }
 
     try {
-      const userStr = localStorage.getItem('quizgen_user') || sessionStorage.getItem('quizgen_user');
+      const userStr = sessionStorage.getItem('quizgen_user') || localStorage.getItem('quizgen_user');
       if (userStr) {
         const u = JSON.parse(userStr);
         if (u?.email && !headers.has('X-User-Email')) {
