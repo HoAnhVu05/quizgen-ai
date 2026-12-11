@@ -15,6 +15,7 @@ export interface SystemUserSummary {
 
 interface UseQGroupLookupParams {
   myEmail: string;
+  isStudent?: boolean;
   qgroups: QGroup[];
   activeGroup: QGroup | null;
   systemUsersList: SystemUserSummary[];
@@ -30,6 +31,7 @@ interface UseQGroupLookupParams {
 
 export function useQGroupLookup({
   myEmail,
+  isStudent = false,
   qgroups,
   activeGroup,
   systemUsersList,
@@ -63,9 +65,16 @@ export function useQGroupLookup({
         return null;
       }
 
+      const isRoleCompatible = (role?: string) => {
+        const cleanRole = (role || '').trim().toLowerCase();
+        if (!cleanRole) return true;
+        return isStudent ? cleanRole === 'student' : cleanRole !== 'student';
+      };
+
       const dynamicUser = systemUsersList.find(
         (u) =>
-          !isExcludedAdminAccount(u.email, u.fullName, u.academicTitle) &&
+          !isExcludedAdminAccount(u.email, u.fullName, u.academicTitle, u.role) &&
+          isRoleCompatible(u.role) &&
           (u.email.toLowerCase() === clean ||
             u.email.toLowerCase().split('@')[0] === clean ||
             u.fullName.toLowerCase() === clean)
@@ -74,49 +83,55 @@ export function useQGroupLookup({
         return {
           email: dynamicUser.email,
           fullName: dynamicUser.fullName,
-          academicTitle: dynamicUser.academicTitle || 'ThS.',
+          academicTitle: dynamicUser.academicTitle || (isStudent ? 'Sinh viên' : 'ThS.'),
           department: dynamicUser.department || 'Khoa Công nghệ Thông tin',
           university: dynamicUser.university || 'Trường Đại học Giao thông Vận tải TP.HCM (UTH)',
-          role: dynamicUser.role || 'lecturer',
+          role: dynamicUser.role || (isStudent ? 'student' : 'lecturer'),
         };
       }
 
-      const localRegistered: Record<string, { fullName: string; academicTitle: string; department: string }> = {
-        'mr.av1222005@gmail.com': { fullName: 'Vũ đẹp chai', academicTitle: 'KS.', department: 'Khoa Công nghệ Thông tin' },
-        'avanimechannel@gmail.com': { fullName: 'Vũ Anh', academicTitle: 'ThS.', department: 'Khoa Công nghệ Thông tin' },
-        'hieuhieu22112005@gmail.com': { fullName: 'Hieu Huynh', academicTitle: 'ThS.', department: 'Khoa Công nghệ Thông tin' },
-        'daipqps37469@gmail.com': { fullName: 'Đại Phạm Quang', academicTitle: 'ThS.', department: 'Khoa Công nghệ Thông tin' },
-        'vuha3608@ut.edu.vn': { fullName: 'Vũ Hồ Anh', academicTitle: 'ThS.', department: 'Khoa Công nghệ Thông tin' },
-        'nguyentann0804@gmail.com': { fullName: 'Nguyễn Văn Tân', academicTitle: 'TS.', department: 'Khoa Công nghệ Thông tin' },
-        'ducngo.180305@gmail.com': { fullName: 'Ngô Phạm Công Đức', academicTitle: 'TS.', department: 'Khoa Công nghệ Thông tin' },
-        'lieuthanhau@gmail.com': { fullName: 'Liêu Thanh Hậu', academicTitle: 'ThS.', department: 'Khoa Công nghệ Thông tin' },
-        'anhvu12022005@gmail.com': { fullName: 'Anhvu12022005', academicTitle: 'ThS.', department: 'Khoa Công nghệ Thông tin' },
-        'hod.cntt@uth.edu.vn': { fullName: 'PGS. TS. Trưởng Khoa CNTT', academicTitle: 'PGS. TS.', department: 'Khoa Công nghệ Thông tin' },
-        'gv.kinhte@uth.edu.vn': { fullName: 'TS. Giảng viên Kinh tế', academicTitle: 'TS.', department: 'Khoa Kinh tế Vận tải' },
-      };
+      if (!isStudent) {
+        const localRegistered: Record<string, { fullName: string; academicTitle: string; department: string }> = {
+          'mr.av1222005@gmail.com': { fullName: 'Vũ đẹp chai', academicTitle: 'KS.', department: 'Khoa Công nghệ Thông tin' },
+          'avanimechannel@gmail.com': { fullName: 'Vũ Anh', academicTitle: 'ThS.', department: 'Khoa Công nghệ Thông tin' },
+          'hieuhieu22112005@gmail.com': { fullName: 'Hieu Huynh', academicTitle: 'ThS.', department: 'Khoa Công nghệ Thông tin' },
+          'daipqps37469@gmail.com': { fullName: 'Đại Phạm Quang', academicTitle: 'ThS.', department: 'Khoa Công nghệ Thông tin' },
+          'vuha3608@ut.edu.vn': { fullName: 'Vũ Hồ Anh', academicTitle: 'ThS.', department: 'Khoa Công nghệ Thông tin' },
+          'nguyentann0804@gmail.com': { fullName: 'Nguyễn Văn Tân', academicTitle: 'TS.', department: 'Khoa Công nghệ Thông tin' },
+          'ducngo.180305@gmail.com': { fullName: 'Ngô Phạm Công Đức', academicTitle: 'TS.', department: 'Khoa Công nghệ Thông tin' },
+          'lieuthanhau@gmail.com': { fullName: 'Liêu Thanh Hậu', academicTitle: 'ThS.', department: 'Khoa Công nghệ Thông tin' },
+          'anhvu12022005@gmail.com': { fullName: 'Anhvu12022005', academicTitle: 'ThS.', department: 'Khoa Công nghệ Thông tin' },
+          'hod.cntt@uth.edu.vn': { fullName: 'PGS. TS. Trưởng Khoa CNTT', academicTitle: 'PGS. TS.', department: 'Khoa Công nghệ Thông tin' },
+          'gv.kinhte@uth.edu.vn': { fullName: 'TS. Giảng viên Kinh tế', academicTitle: 'TS.', department: 'Khoa Kinh tế Vận tải' },
+        };
 
-      for (const [em, info] of Object.entries(localRegistered)) {
-        if (!isExcludedAdminAccount(em, info.fullName, info.academicTitle)) {
-          if (em.toLowerCase() === clean || em.toLowerCase().split('@')[0] === clean || info.fullName.toLowerCase() === clean) {
-            return {
-              email: em,
-              fullName: info.fullName,
-              academicTitle: info.academicTitle,
-              department: info.department,
-              university: 'Trường Đại học Giao thông Vận tải TP.HCM (UTH)',
-              role: 'lecturer',
-            };
+        for (const [em, info] of Object.entries(localRegistered)) {
+          if (!isExcludedAdminAccount(em, info.fullName, info.academicTitle)) {
+            if (em.toLowerCase() === clean || em.toLowerCase().split('@')[0] === clean || info.fullName.toLowerCase() === clean) {
+              return {
+                email: em,
+                fullName: info.fullName,
+                academicTitle: info.academicTitle,
+                department: info.department,
+                university: 'Trường Đại học Giao thông Vận tải TP.HCM (UTH)',
+                role: 'lecturer',
+              };
+            }
           }
         }
       }
 
+      const roleFilterParam = isStudent ? 'student' : 'staff';
       if (clean.includes('@') && clean.includes('.')) {
         try {
           const res = await apiClient.fetch(`${API_BASE}/auth/users/lookup?email=${encodeURIComponent(clean)}`);
           if (res.ok) {
             const data = await res.json();
             if (data.exists && data.user) {
-              if (isExcludedAdminAccount(data.user.email, data.user.fullName, data.user.academicTitle, data.user.role)) {
+              if (
+                isExcludedAdminAccount(data.user.email, data.user.fullName, data.user.academicTitle, data.user.role) ||
+                !isRoleCompatible(data.user.role)
+              ) {
                 return null;
               }
               return data.user as SystemUserSummary;
@@ -125,11 +140,13 @@ export function useQGroupLookup({
         } catch {}
       } else {
         try {
-          const res = await apiClient.fetch(`${API_BASE}/auth/users/search?q=${encodeURIComponent(clean)}`);
+          const res = await apiClient.fetch(`${API_BASE}/auth/users/search?q=${encodeURIComponent(clean)}&role=${roleFilterParam}`);
           if (res.ok) {
             const list = await res.json();
             if (Array.isArray(list) && list.length > 0) {
-              const safeList = list.filter((u: any) => !isExcludedAdminAccount(u.email, u.fullName, u.academicTitle, u.role));
+              const safeList = list.filter(
+                (u: any) => !isExcludedAdminAccount(u.email, u.fullName, u.academicTitle, u.role) && isRoleCompatible(u.role)
+              );
               const matched =
                 safeList.find(
                   (u: any) =>
@@ -156,16 +173,16 @@ export function useQGroupLookup({
         return {
           email: targetMember || clean,
           fullName: (targetMember || clean).split('@')[0],
-          academicTitle: 'Giảng viên',
+          academicTitle: isStudent ? 'Sinh viên' : 'Giảng viên',
           department: foundInGroups.department || 'Khoa Chuyên Ngành',
           university: 'Trường Đại học Giao thông Vận tải TP.HCM (UTH)',
-          role: 'lecturer',
+          role: isStudent ? 'student' : 'lecturer',
         };
       }
 
       return null;
     },
-    [qgroups, systemUsersList]
+    [isStudent, qgroups, systemUsersList]
   );
 
   const handleLookupUser = useCallback(

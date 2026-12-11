@@ -184,16 +184,16 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
               data-testid="qgroup-add-friend-btn"
               onClick={onOpenAddFriend}
               className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center transition-colors cursor-pointer"
-              title="Thêm đồng nghiệp mới"
+              title={isStudent ? 'Tìm & kết nối bạn học cùng hệ thống' : 'Thêm đồng nghiệp mới'}
             >
               <UserPlus className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"
               data-testid="qgroup-create-group-btn"
-              onClick={onOpenCreateGroup}
+              onClick={isStudent && onOpenCreateStudyGroup ? onOpenCreateStudyGroup : onOpenCreateGroup}
               className="w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-800 text-white flex items-center justify-center transition-colors shadow-xs cursor-pointer"
-              title="Tạo kênh mới hoặc Nhập mã"
+              title={isStudent ? 'Tham gia Lớp học tập mới' : 'Tạo kênh mới hoặc Nhập mã'}
             >
               <Plus className="w-3.5 h-3.5" />
             </button>
@@ -208,7 +208,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
             data-testid="qgroup-search-input"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Tìm kiếm kênh hoặc đồng nghiệp..."
+            placeholder={isStudent ? 'Tìm kiếm lớp học hoặc bạn bè...' : 'Tìm kiếm kênh hoặc đồng nghiệp...'}
             className="w-full pl-8 pr-3 py-1.5 bg-slate-100 hover:bg-slate-200/70 focus:bg-white border border-transparent focus:border-slate-400 rounded-lg text-xs text-slate-800 placeholder-slate-400 outline-none transition-all"
           />
         </div>

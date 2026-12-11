@@ -258,7 +258,12 @@ const AppContent: React.FC = () => {
   }, [currentUser?.id]);
 
   useEffect(() => {
-    if (!currentUser?.id) return;
+    if (!currentUser?.id || currentUser.role === 'student' || currentUser.role === 'admin') {
+      if (currentUser?.role === 'student' || currentUser?.role === 'admin') {
+        setSubscriptionInfo(null);
+      }
+      return;
+    }
     void fetchSubscription(currentUser.id);
     const refreshOnEvent = () => {
       if (document.visibilityState !== 'hidden') {
@@ -271,7 +276,7 @@ const AppContent: React.FC = () => {
       window.removeEventListener('focus', refreshOnEvent);
       window.removeEventListener('quizgen:token-quota-exceeded', refreshOnEvent);
     };
-  }, [currentUser?.id, fetchSubscription]);
+  }, [currentUser?.id, currentUser?.role, fetchSubscription]);
 
   // Đồng bộ Avatar toàn hệ thống từ backend (chỉ chạy sau khi đã đăng nhập, tránh nghẽn ở màn hình Login)
   useEffect(() => {
@@ -1395,7 +1400,12 @@ const AppContent: React.FC = () => {
                       () => {
                         sessionStorage.setItem('qgroup_selected_group_id', g.id);
                         sessionStorage.setItem('quizgen_direct_open_chat', 'true');
-                        setCurrentScreen('qgroup');
+                        if (currentUser?.role === 'student') {
+                          setStudentTab('groups');
+                          setCurrentScreen('dashboard');
+                        } else {
+                          setCurrentScreen('qgroup');
+                        }
                         setIsMobileMenuOpen(false);
                         window.dispatchEvent(new CustomEvent('quizgen:open-group', { detail: { groupId: g.id } }));
                       }
@@ -1592,9 +1602,9 @@ const AppContent: React.FC = () => {
     });
     return unbind;
   }, [handleShowToast]);
-  // Đồng bộ câu hỏi & cấu hình đề xuyên trình duyệt qua Backend DB
+  // Đồng bộ câu hỏi & cấu hình đề xuyên trình duyệt qua Backend DB (chỉ dành cho luồng Giảng viên / HoD)
   useEffect(() => {
-    if (!isAuthenticated || !currentUser?.id) {
+    if (!isAuthenticated || !currentUser?.id || currentUser.role === 'student' || currentUser.role === 'admin') {
       hasInitialWorkspaceSyncedRef.current = null;
       return;
     }
@@ -1833,6 +1843,14 @@ const AppContent: React.FC = () => {
         'Xác thực 2FA Thành công — Mở Cổng Admin',
         `Chào mừng Quản trị viên ${user.fullName} vào Trung tâm Quản trị Hệ thống!`
       );
+    } else if (user.role === 'student') {
+      setStudentTab('overview');
+      setCurrentScreen('dashboard');
+      handleShowToast(
+        'success',
+        'Đăng nhập thành công',
+        `Chào mừng ${user.fullName} đến với Cổng Học sinh / Sinh viên QuizGen AI!`
+      );
     } else {
       setCurrentScreen(
         savedScreen &&
@@ -1854,11 +1872,20 @@ const AppContent: React.FC = () => {
     setCurrentUser(user);
     setIsAuthenticated(true);
     setCurrentScreen('dashboard');
-    handleShowToast(
-      'success',
-      'Đăng ký tài khoản Giảng viên thành công',
-      `Chào mừng ${user.fullName} đã gia nhập hệ thống QuizGen AI!`
-    );
+    if (user.role === 'student') {
+      setStudentTab('overview');
+      handleShowToast(
+        'success',
+        'Đăng ký tài khoản Sinh viên thành công',
+        `Chào mừng ${user.fullName} gia nhập Cổng Ôn tập & Thi thử QuizGen AI!`
+      );
+    } else {
+      handleShowToast(
+        'success',
+        'Đăng ký tài khoản Giảng viên thành công',
+        `Chào mừng ${user.fullName} đã gia nhập hệ thống QuizGen AI!`
+      );
+    }
   };
 
   const handleLogout = async () => {

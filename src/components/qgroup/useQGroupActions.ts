@@ -436,23 +436,10 @@ export function useQGroupActions({
       onShowToast('warning', 'Chưa nhập mã', 'Vui lòng nhập mã phòng học thuật hoặc mã lớp học tập.');
       return;
     }
+    const isStudentRole = currentUser?.role === 'student';
     try {
-      const res = await apiClient
-        .fetch(`${API_BASE}/documents/qgroups/${encodeURIComponent(c)}/join-by-code`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            userEmail: myEmail,
-            userName: myName,
-            userTitle: currentUser?.academicTitle || 'ThS.',
-          }),
-        })
-        .then(async (r) => {
-          if (r.status === 404) return { status: 'not_found', message: `Không tìm thấy nhóm với mã ${c}.` };
-          return r.json();
-        });
-
-      if (res.status === 'not_found') {
+      // Tách rõ luồng: Sinh viên chỉ tham gia Lớp học tập (Study Group); Giảng viên/HoD chỉ tham gia Kênh học thuật Q-Group
+      if (isStudentRole) {
         const sgRes = await apiClient.fetch(`${API_BASE}/student/groups/join`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -475,7 +462,31 @@ export function useQGroupActions({
           onShowToast('success', 'Tham gia lớp học tập', sgData.message || `Đã vào lớp ${sgData.group.name}!`);
           return;
         }
-        onShowToast('warning', 'Không tìm thấy lớp', sgData?.detail || `Không tìm thấy nhóm hoặc lớp học tập với mã ${c}.`);
+        onShowToast('warning', 'Không tìm thấy lớp', sgData?.detail || `Không tìm thấy Lớp học tập dành cho Sinh viên với mã ${c}.`);
+        return;
+      }
+
+      const res = await apiClient
+        .fetch(`${API_BASE}/documents/qgroups/${encodeURIComponent(c)}/join-by-code`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userEmail: myEmail,
+            userName: myName,
+            userTitle: currentUser?.academicTitle || 'ThS.',
+          }),
+        })
+        .then(async (r) => {
+          if (r.status === 404) return { status: 'not_found', message: `Không tìm thấy kênh học thuật Giảng viên với mã ${c}.` };
+          return r.json();
+        });
+
+      if (res.status === 'not_found') {
+        onShowToast(
+          'warning',
+          'Không tìm thấy kênh học thuật',
+          `Không tìm thấy kênh Giảng viên với mã ${c}. Lưu ý: Mã Lớp học tập (Study Group) chỉ dành cho tài khoản Học sinh / Sinh viên tham gia.`
+        );
         return;
       }
 

@@ -2028,8 +2028,13 @@ def lookup_user_by_email(email: str = Query(...), db: Session = Depends(get_db))
 
 @app.get("/users/search")
 @app.get("/auth/users/search")
-def search_users(q: str = Query("", min_length=0), db: Session = Depends(get_db)):
-    """Tìm kiếm nhanh người dùng theo từ khóa bất kỳ (email, tên, học vị, khoa) để autocomplete và gợi ý tức thì"""
+def search_users(
+    q: str = Query("", min_length=0),
+    role: Optional[str] = Query(None, description="Lọc vai trò: staff (lecturer/hod), student, hoặc all"),
+    x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
+    db: Session = Depends(get_db),
+):
+    """Tìm kiếm nhanh người dùng theo từ khóa và tách biệt danh bạ Giảng viên vs Học sinh/Sinh viên"""
     clean_q = q.strip().lower()
     stmt = select(UserDB)
     if clean_q:
@@ -2040,8 +2045,17 @@ def search_users(q: str = Query("", min_length=0), db: Session = Depends(get_db)
                 func.lower(UserDB.department).like(f"%{clean_q}%"),
             )
         )
-    users = db.execute(stmt.limit(50)).scalars().all()
-    # Ẩn hoàn toàn tài khoản Quản trị viên hệ thống khỏi gợi ý đồng nghiệp/kết bạn
+    users = db.execute(stmt.limit(80)).scalars().all()
+
+    role_filter = (role or "").strip().lower()
+    if not role_filter and x_user_role:
+        caller_role = x_user_role.strip().lower()
+        if caller_role == "student":
+            role_filter = "student"
+        elif caller_role in ("lecturer", "head_of_department"):
+            role_filter = "staff"
+
+    # Ẩn hoàn toàn tài khoản Quản trị viên hệ thống và tách danh bạ theo luồng vai trò
     filtered_users = [
         u for u in users
         if getattr(u, "status", "active") != "deleted"
@@ -2049,6 +2063,11 @@ def search_users(q: str = Query("", min_length=0), db: Session = Depends(get_db)
         and (u.role or "").lower() not in ["admin", "super_admin"]
         and "admin" not in u.email.lower()
         and "ban quản trị" not in (u.full_name or "").lower()
+        and (
+            role_filter in ("", "all")
+            or (role_filter == "staff" and (u.role or "lecturer").lower() in ("lecturer", "head_of_department"))
+            or (role_filter == "student" and (u.role or "").lower() == "student")
+        )
     ]
     return [
         {
