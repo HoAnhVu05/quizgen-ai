@@ -12,6 +12,7 @@ import {
   FolderArchive,
   Loader2,
   Megaphone,
+  Monitor,
   Pin,
   PinOff,
   Plus,
@@ -25,6 +26,7 @@ import {
 import { apiClient, API_BASE } from '../../services/apiClient';
 import { Question, UserProfile } from '../../types';
 import { formatOpenCountdown } from '../../utils/countdownUtils';
+import { AssignmentLiveMonitorModal } from './AssignmentLiveMonitorModal';
 
 export interface StudyExamOption {
   id: string;
@@ -105,6 +107,7 @@ export const LecturerStudyGroupsScreen: React.FC<LecturerStudyGroupsScreenProps>
   const [sortBy, setSortBy] = useState<'pinned_updated' | 'name_asc' | 'member_count' | 'pending_first'>('pinned_updated');
   const [selectedGroupId, setSelectedGroupId] = useState<string>(embeddedGroupId || '');
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [monitorTarget, setMonitorTarget] = useState<{ id: string; title: string } | null>(null);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
@@ -716,15 +719,24 @@ export const LecturerStudyGroupsScreen: React.FC<LecturerStudyGroupsScreenProps>
                                   </div>
                                 </div>
 
-                                <div className="flex items-center gap-1.5 shrink-0">
+                                <div className="flex items-center gap-1 shrink-0">
+                                  <button
+                                    type="button"
+                                    data-testid="lecturer-sg-live-monitor-btn"
+                                    onClick={() => setMonitorTarget({ id: a.id, title: a.title })}
+                                    title="Giám sát sinh viên đang làm bài & cảnh báo out web"
+                                    className="w-8 h-8 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 inline-flex items-center justify-center cursor-pointer"
+                                  >
+                                    <Monitor className="w-4 h-4" />
+                                  </button>
                                   <button
                                     type="button"
                                     data-testid="lecturer-sg-view-analytics-btn"
                                     onClick={() => void handleViewAnalytics(a.id)}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold cursor-pointer"
+                                    title="Xem bảng điểm & thống kê câu sai"
+                                    className="w-8 h-8 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 inline-flex items-center justify-center cursor-pointer"
                                   >
-                                    <BarChart3 className="w-3.5 h-3.5" />
-                                    <span>Bảng điểm &amp; Câu sai</span>
+                                    <BarChart3 className="w-4 h-4" />
                                   </button>
                                 </div>
                               </div>
@@ -1218,6 +1230,12 @@ export const LecturerStudyGroupsScreen: React.FC<LecturerStudyGroupsScreenProps>
           </div>
         </div>
       )}
+
+      <AssignmentLiveMonitorModal
+        assignmentId={monitorTarget?.id || null}
+        assignmentTitle={monitorTarget?.title}
+        onClose={() => setMonitorTarget(null)}
+      />
     </div>
   );
 };

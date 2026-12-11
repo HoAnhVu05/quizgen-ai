@@ -65,7 +65,11 @@ class StartAttemptReq(BaseModel):
 
 
 class SaveAttemptReq(BaseModel):
-    answers: Dict[str, str]
+    answers: Optional[Dict[str, str]] = None
+    current_question_index: Optional[int] = None
+    flagged_ids: Optional[List[str]] = None
+    out_count: Optional[int] = None
+    violation_event: Optional[Dict[str, Any]] = None
 
 
 class SubmitAttemptReq(BaseModel):
@@ -182,9 +186,110 @@ def save_attempt_progress(attempt_id: str, req: SaveAttemptReq, db: Session = De
         raise HTTPException(status_code=404, detail="Không tìm thấy phiên làm bài.")
     if att.status != "in_progress":
         return {"status": "already_submitted"}
-    att.answers_json = json.dumps(req.answers or {}, ensure_ascii=False)
+
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    if req.answers is not None:
+        att.answers_json = json.dumps(req.answers, ensure_ascii=False)
+    if req.current_question_index is not None and req.current_question_index >= 1:
+        att.current_question_index = int(req.current_question_index)
+    if req.flagged_ids is not None:
+        att.flagged_json = json.dumps(req.flagged_ids, ensure_ascii=False)
+    if req.out_count is not None:
+        att.out_count = max(int(att.out_count or 0), int(req.out_count))
+    if req.violation_event:
+        att.out_count = max(int(att.out_count or 0) + (0 if req.out_count is not None else 1), int(req.out_count or 0))
+        att.last_out_at = now
+        try:
+            logs = json.loads(att.violation_logs_json or "[]")
+        except Exception:
+            logs = []
+        logs.append({
+            "type": str(req.violation_event.get("type") or "tab_blur"),
+            "detail": str(req.violation_event.get("detail") or "Rời khỏi màn hình làm bài"),
+            "questionIndex": int(req.violation_event.get("questionIndex") or att.current_question_index or 1),
+            "at": _iso_z(now),
+        })
+        att.violation_logs_json = json.dumps(logs[-50:], ensure_ascii=False)
+
+    att.updated_at = now
     db.commit()
-    return {"status": "success"}
+    return {"status": "success", "outCount": int(att.out_count or 0)}
+
+
+@router.get("/assignments/{assignment_id}/live-monitor")
+def live_monitor_assignment(assignment_id: str, db: Session = Depends(get_db)):
+    """Giảng viên theo dõi tiến độ làm bài và cảnh báo thoát trang (SEB monitor) theo thời gian thực."""
+    a = db.execute(select(StudyAssignmentDB).filter_by(id=assignment_id)).scalar_one_or_none()
+    if not a:
+        raise HTTPException(status_code=404, detail="Không tìm thấy bài kiểm tra.")
+
+    attempts = db.execute(
+        select(StudentAttemptDB)
+        .filter_by(assignment_id=assignment_id)
+        .order_by(desc(StudentAttemptDB.updated_at), desc(StudentAttemptDB.started_at))
+    ).scalars().all()
+
+    students = []
+    active_count = 0
+    submitted_count = 0
+    warning_count = 0
+    for att in attempts:
+        try:
+            ans_map = json.loads(att.answers_json or "{}")
+        except Exception:
+            ans_map = {}
+        try:
+            flagged = json.loads(att.flagged_json or "[]")
+        except Exception:
+            flagged = []
+        try:
+            logs = json.loads(att.violation_logs_json or "[]")
+        except Exception:
+            logs = []
+
+        out_cnt = int(att.out_count or 0)
+        if att.status == "in_progress":
+            active_count += 1
+        else:
+            submitted_count += 1
+        if out_cnt > 0:
+            warning_count += 1
+
+        students.append({
+            "attemptId": att.id,
+            "studentName": att.student_name or att.student_email.split("@")[0],
+            "studentEmail": att.student_email,
+            "attemptNumber": att.attempt_number,
+            "status": att.status,
+            "currentQuestionIndex": int(att.current_question_index or 1),
+            "answeredCount": len([v for v in ans_map.values() if str(v).strip()]),
+            "totalQuestions": int(att.total_questions or 0),
+            "flaggedCount": len(flagged),
+            "outCount": out_cnt,
+            "hasWarning": out_cnt > 0,
+            "lastOutAt": _iso_z(att.last_out_at),
+            "violations": logs[-10:],
+            "score": att.score,
+            "startedAt": _iso_z(att.started_at),
+            "updatedAt": _iso_z(att.updated_at or att.started_at),
+        })
+
+    return {
+        "status": "success",
+        "assignment": {
+            "id": a.id,
+            "title": a.title,
+            "mode": a.mode,
+            "durationMinutes": a.duration_minutes,
+        },
+        "summary": {
+            "total": len(students),
+            "activeCount": active_count,
+            "submittedCount": submitted_count,
+            "warningCount": warning_count,
+        },
+        "students": students,
+    }
 
 
 @router.post("/attempts/{attempt_id}/submit")

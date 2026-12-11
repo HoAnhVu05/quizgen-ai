@@ -3,6 +3,7 @@ import {
   BookOpen,
   CheckCircle2,
   Clock,
+  Eye,
   Megaphone,
   Play,
   Plus,
@@ -14,6 +15,7 @@ import {
 import { apiClient, API_BASE } from '../../services/apiClient';
 import { UserProfile } from '../../types';
 import { formatOpenCountdown } from '../../utils/countdownUtils';
+import { SebAttemptPayload, SebExamRunnerModal } from './SebExamRunnerModal';
 
 export interface StudentStudyGroupItem {
   id: string;
@@ -56,11 +58,8 @@ export const StudentStudyGroupWorkspace: React.FC<StudentStudyGroupWorkspaceProp
   const [joinCode, setJoinCode] = useState('');
   const [joining, setJoining] = useState(false);
 
-  // Active exam runner
-  const [activeAttempt, setActiveAttempt] = useState<any | null>(null);
-  const [answersMap, setAnswersMap] = useState<Record<string, string>>({});
-  const [secondsLeft, setSecondsLeft] = useState<number>(0);
-  const [submitting, setSubmitting] = useState(false);
+  // Active SEB exam runner (chỉ bật khi nhấn vào nút Làm bài)
+  const [activeAttempt, setActiveAttempt] = useState<SebAttemptPayload | null>(null);
 
   // Review mode
   const [reviewData, setReviewData] = useState<any | null>(null);
@@ -130,107 +129,34 @@ export const StudentStudyGroupWorkspace: React.FC<StudentStudyGroupWorkspaceProp
   };
 
   const handleStartAssignment = async (assignmentId: string) => {
-    const res = await apiClient.fetch(`${API_BASE}/student/attempts/start`, {
+    const res = await apiClient.fetch(`${API_BASE}/student/assignments/${encodeURIComponent(assignmentId)}/start`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        assignment_id: assignmentId,
         student_id: currentUser.id,
         student_email: currentUser.email,
         student_name: currentUser.fullName,
       }),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
+    if (!res.ok || !data?.attempt) {
       onShowToast?.('warning', 'Chưa thể làm bài', data?.detail || 'Vui lòng thử lại.');
       return;
     }
-    const initAnswers: Record<string, string> = {};
-    if (Array.isArray(data.savedAnswers)) {
-      data.savedAnswers.forEach((a: any) => {
-        if (a?.questionId && a?.selectedAnswer) initAnswers[a.questionId] = a.selectedAnswer;
-      });
-    }
-    setAnswersMap(initAnswers);
-    setActiveAttempt(data);
-    setSecondsLeft(Math.max(60, (data.durationMinutes || 45) * 60));
+    setActiveAttempt(data.attempt as SebAttemptPayload);
     setReviewData(null);
-  };
-
-  const handleSelectOption = (questionId: string, selectedAnswer: string) => {
-    setAnswersMap((prev) => ({ ...prev, [questionId]: selectedAnswer }));
-    if (activeAttempt?.attemptId) {
-      void apiClient
-        .fetch(`${API_BASE}/student/attempts/${encodeURIComponent(activeAttempt.attemptId)}/save`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ answers: [{ questionId, selectedAnswer }] }),
-        })
-        .catch(() => {});
-    }
   };
 
   const handleOpenReview = useCallback(async (attemptId: string) => {
     const res = await apiClient.fetch(`${API_BASE}/student/attempts/${encodeURIComponent(attemptId)}/review`);
     if (res.ok) {
-      setReviewData(await res.json());
+      const data = await res.json();
+      setReviewData(data?.review || data);
       setReviewFilter('all');
     } else {
       onShowToast?.('warning', 'Không thể xem chi tiết', 'Chưa có dữ liệu bài làm.');
     }
   }, [onShowToast]);
-
-  const handleSubmitAttempt = useCallback(
-    async (autoSubmitted = false) => {
-      if (!activeAttempt?.attemptId || submitting) return;
-      setSubmitting(true);
-      try {
-        const answers = Object.entries(answersMap).map(([questionId, selectedAnswer]) => ({
-          questionId,
-          selectedAnswer,
-        }));
-        const res = await apiClient.fetch(
-          `${API_BASE}/student/attempts/${encodeURIComponent(activeAttempt.attemptId)}/submit`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ answers, auto_submitted: autoSubmitted }),
-          }
-        );
-        const data = await res.json().catch(() => ({}));
-        if (res.ok) {
-          const attId = activeAttempt.attemptId;
-          setActiveAttempt(null);
-          onShowToast?.('success', 'Đã nộp bài', `Điểm của bạn: ${data.score}/10`);
-          if (selectedGroup?.id) void loadGroupDetails(selectedGroup.id);
-          await handleOpenReview(attId);
-        }
-      } finally {
-        setSubmitting(false);
-      }
-    },
-    [activeAttempt, answersMap, submitting, selectedGroup?.id, loadGroupDetails, handleOpenReview, onShowToast]
-  );
-
-  useEffect(() => {
-    if (!activeAttempt || secondsLeft <= 0) return;
-    const t = window.setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          void handleSubmitAttempt(true);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => window.clearInterval(t);
-  }, [activeAttempt, secondsLeft, handleSubmitAttempt]);
-
-  const formatTimer = (sec: number) => {
-    const m = Math.floor(sec / 60);
-    const s = sec % 60;
-    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-  };
 
   return (
     <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-[#f7f9fb] space-y-4">
@@ -249,62 +175,15 @@ export const StudentStudyGroupWorkspace: React.FC<StudentStudyGroupWorkspaceProp
       )}
 
       {activeAttempt ? (
-        <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-100 bg-slate-50 flex flex-wrap items-center justify-between gap-3 sticky top-0">
-            <div>
-              <h2 className="text-base font-extrabold text-slate-900">{activeAttempt.title}</h2>
-              <p className="text-xs text-slate-500">
-                {activeAttempt.mode === 'mock_exam' ? 'Chế độ Thi thử' : 'Chế độ Ôn tập'} · Đã chọn{' '}
-                {Object.keys(answersMap).length}/{activeAttempt.questions?.length || 0} câu
-              </p>
-            </div>
-            <div className="flex items-center gap-3">
-              <div className="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 font-mono text-sm font-extrabold flex items-center gap-1.5">
-                <Clock className="w-4 h-4" />
-                <span>{formatTimer(secondsLeft)}</span>
-              </div>
-              <button
-                type="button"
-                data-testid="student-sg-exam-submit-btn"
-                disabled={submitting}
-                onClick={() => void handleSubmitAttempt(false)}
-                className="px-4 py-2 rounded-xl bg-[#008689] hover:bg-[#007375] text-white text-xs font-bold shadow-xs cursor-pointer disabled:opacity-50"
-              >
-                {submitting ? 'Đang nộp...' : 'Nộp bài'}
-              </button>
-            </div>
-          </div>
-
-          <div className="p-5 space-y-5">
-            {(activeAttempt.questions || []).map((q: any, idx: number) => (
-              <div key={q.id} className="p-4 rounded-2xl border border-slate-200 bg-slate-50/40 space-y-2.5">
-                <div className="text-xs font-bold text-slate-900">
-                  Câu {idx + 1}: {q.content}
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {(q.options || []).map((opt: string, oIdx: number) => {
-                    const chosen = answersMap[q.id] === opt;
-                    return (
-                      <button
-                        key={oIdx}
-                        type="button"
-                        data-testid="student-sg-exam-option-btn"
-                        onClick={() => handleSelectOption(q.id, opt)}
-                        className={`p-3 rounded-xl border text-left text-xs transition-all cursor-pointer ${
-                          chosen
-                            ? 'border-[#008689] bg-teal-50 font-bold text-teal-900'
-                            : 'border-slate-200 bg-white hover:border-slate-300 text-slate-700'
-                        }`}
-                      >
-                        {opt}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+        <SebExamRunnerModal
+          attempt={activeAttempt}
+          onSubmitted={async (attId) => {
+            setActiveAttempt(null);
+            if (selectedGroup?.id) void loadGroupDetails(selectedGroup.id);
+            await handleOpenReview(attId);
+          }}
+          onShowToast={onShowToast}
+        />
       ) : reviewData ? (
         <div className="space-y-4">
           <div className="bg-white border border-slate-200 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4 shadow-xs">
@@ -380,7 +259,7 @@ export const StudentStudyGroupWorkspace: React.FC<StudentStudyGroupWorkspaceProp
                         <div>
                           <span className="text-slate-500">Bạn chọn: </span>
                           <strong className={it.isCorrect ? 'text-emerald-700' : 'text-rose-700'}>
-                            {it.studentAnswer || '(Bỏ trống)'}
+                            {it.chosenAnswer || it.studentAnswer || '(Bỏ trống)'}
                           </strong>
                         </div>
                         {!it.isCorrect && (
@@ -484,15 +363,16 @@ export const StudentStudyGroupWorkspace: React.FC<StudentStudyGroupWorkspaceProp
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-2 shrink-0">
+                        <div className="flex items-center gap-1.5 shrink-0">
                           {lastAtt && lastAtt.status !== 'in_progress' && (
                             <button
                               type="button"
                               data-testid="student-sg-assignment-review-btn"
                               onClick={() => void handleOpenReview(lastAtt.id)}
-                              className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer"
+                              title="Xem điểm và chi tiết câu sai"
+                              className="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 inline-flex items-center justify-center cursor-pointer"
                             >
-                              Xem điểm &amp; Câu sai
+                              <Eye className="w-4 h-4" />
                             </button>
                           )}
                           {effectiveStatus === 'open' && (
@@ -500,10 +380,10 @@ export const StudentStudyGroupWorkspace: React.FC<StudentStudyGroupWorkspaceProp
                               type="button"
                               data-testid="student-sg-assignment-start-btn"
                               onClick={() => void handleStartAssignment(a.id)}
-                              className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl bg-[#008689] hover:bg-[#007375] text-white text-xs font-bold cursor-pointer"
+                              title="Bắt đầu làm bài (Chế độ khóa màn hình thi SEB)"
+                              className="w-8 h-8 rounded-lg bg-[#008689] hover:bg-[#007375] text-white inline-flex items-center justify-center cursor-pointer"
                             >
-                              <Play className="w-3.5 h-3.5" />
-                              <span>Làm bài</span>
+                              <Play className="w-4 h-4" />
                             </button>
                           )}
                         </div>

@@ -93,6 +93,12 @@ class StudentAttemptDB(Base):
     started_at = Column(DateTime, default=_utc_now)
     submitted_at = Column(DateTime, nullable=True)
     duration_seconds = Column(Integer, nullable=False, default=0)
+    current_question_index = Column(Integer, nullable=False, default=1)
+    flagged_json = Column(Text, nullable=False, default="[]")
+    out_count = Column(Integer, nullable=False, default=0)
+    last_out_at = Column(DateTime, nullable=True)
+    violation_logs_json = Column(Text, nullable=False, default="[]")
+    updated_at = Column(DateTime, default=_utc_now)
 
 
 class StudentAiMessageDB(Base):

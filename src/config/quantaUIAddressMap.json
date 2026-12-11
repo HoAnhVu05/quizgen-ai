@@ -6571,6 +6571,132 @@
       "selector": "[data-testid=\"student-sg-join-public-btn\"]",
       "file": "src/components/student/StudentStudyGroupWorkspace.tsx"
     },
+    "lecturer-sg-live-monitor-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút icon mở màn hình giám sát sinh viên đang làm bài và cảnh báo thoát trang",
+      "type": "button",
+      "selector": "[data-testid=\"lecturer-sg-live-monitor-btn\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx"
+    },
+    "lecturer-live-monitor-modal": {
+      "zone": "qgroup.sidebar",
+      "label": "Hộp thoại giám sát tiến độ làm bài và số lần thoát trang của sinh viên",
+      "type": "container",
+      "selector": "[data-testid=\"lecturer-live-monitor-modal\"]",
+      "file": "src/components/lecturer/AssignmentLiveMonitorModal.tsx"
+    },
+    "lecturer-monitor-refresh-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút icon làm mới dữ liệu giám sát sinh viên đang làm bài",
+      "type": "button",
+      "selector": "[data-testid=\"lecturer-monitor-refresh-btn\"]",
+      "file": "src/components/lecturer/AssignmentLiveMonitorModal.tsx"
+    },
+    "lecturer-monitor-close-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút icon đóng hộp thoại giám sát làm bài trực tiếp",
+      "type": "button",
+      "selector": "[data-testid=\"lecturer-monitor-close-btn\"]",
+      "file": "src/components/lecturer/AssignmentLiveMonitorModal.tsx"
+    },
+    "seb-exam-runner-overlay": {
+      "zone": "qgroup.sidebar",
+      "label": "Giao diện làm bài thi khóa toàn màn hình chuẩn Safe Exam Browser",
+      "type": "container",
+      "selector": "[data-testid=\"seb-exam-runner-overlay\"]",
+      "file": "src/components/student/SebExamRunnerModal.tsx"
+    },
+    "seb-fullscreen-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút icon bật lại chế độ toàn màn hình khóa thi SEB",
+      "type": "button",
+      "selector": "[data-testid=\"seb-fullscreen-btn\"]",
+      "file": "src/components/student/SebExamRunnerModal.tsx"
+    },
+    "seb-open-submit-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút icon mở hộp thoại xác nhận nộp bài thi SEB",
+      "type": "button",
+      "selector": "[data-testid=\"seb-open-submit-btn\"]",
+      "file": "src/components/student/SebExamRunnerModal.tsx"
+    },
+    "seb-filter-unanswered-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút icon lọc chỉ hiển thị các câu chưa làm đang bôi đỏ",
+      "type": "button",
+      "selector": "[data-testid=\"seb-filter-unanswered-btn\"]",
+      "file": "src/components/student/SebExamRunnerModal.tsx"
+    },
+    "seb-nav-question-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút số thứ tự câu hỏi trong bảng điều hướng bài thi SEB",
+      "type": "button",
+      "selector": "[data-testid=\"seb-nav-question-btn\"]",
+      "file": "src/components/student/SebExamRunnerModal.tsx"
+    },
+    "seb-flag-question-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút icon gắn cờ hoặc bỏ cờ xem lại câu hỏi trong bài thi SEB",
+      "type": "button",
+      "selector": "[data-testid=\"seb-flag-question-btn\"]",
+      "file": "src/components/student/SebExamRunnerModal.tsx"
+    },
+    "seb-option-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút chọn phương án trả lời câu hỏi trắc nghiệm trong bài thi SEB",
+      "type": "button",
+      "selector": "[data-testid=\"seb-option-btn\"]",
+      "file": "src/components/student/SebExamRunnerModal.tsx"
+    },
+    "seb-prev-question-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút icon chuyển về câu hỏi trước trong bài thi SEB",
+      "type": "button",
+      "selector": "[data-testid=\"seb-prev-question-btn\"]",
+      "file": "src/components/student/SebExamRunnerModal.tsx"
+    },
+    "seb-next-question-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút icon chuyển sang câu hỏi tiếp theo trong bài thi SEB",
+      "type": "button",
+      "selector": "[data-testid=\"seb-next-question-btn\"]",
+      "file": "src/components/student/SebExamRunnerModal.tsx"
+    },
+    "seb-violation-lock-modal": {
+      "zone": "qgroup.sidebar",
+      "label": "Hộp thoại khóa cảnh báo vi phạm khi sinh viên thoát khỏi màn hình thi SEB",
+      "type": "container",
+      "selector": "[data-testid=\"seb-violation-lock-modal\"]",
+      "file": "src/components/student/SebExamRunnerModal.tsx"
+    },
+    "seb-resume-lock-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút icon quay lại chế độ toàn màn hình để tiếp tục làm bài thi",
+      "type": "button",
+      "selector": "[data-testid=\"seb-resume-lock-btn\"]",
+      "file": "src/components/student/SebExamRunnerModal.tsx"
+    },
+    "seb-confirm-submit-modal": {
+      "zone": "qgroup.sidebar",
+      "label": "Hộp thoại xác nhận nộp bài thi SEB hiển thị số câu chưa làm và gắn cờ",
+      "type": "container",
+      "selector": "[data-testid=\"seb-confirm-submit-modal\"]",
+      "file": "src/components/student/SebExamRunnerModal.tsx"
+    },
+    "seb-confirm-cancel-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút icon hủy nộp bài để quay lại làm tiếp bài thi",
+      "type": "button",
+      "selector": "[data-testid=\"seb-confirm-cancel-btn\"]",
+      "file": "src/components/student/SebExamRunnerModal.tsx"
+    },
+    "seb-confirm-submit-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút icon xác nhận nộp bài thi lên hệ thống",
+      "type": "button",
+      "selector": "[data-testid=\"seb-confirm-submit-btn\"]",
+      "file": "src/components/student/SebExamRunnerModal.tsx"
+    },
     "qgroup-sidebar-create-channel-btn": {
       "zone": "qgroup.sidebar",
       "label": "Nút dấu cộng tạo kênh chuyên môn mới ở tiêu đề mục Kênh",

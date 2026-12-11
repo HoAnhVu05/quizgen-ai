@@ -2,11 +2,38 @@ import os
 from datetime import datetime, timezone
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
 
 from .database import Base, engine
 from .routers import assignments, attempts, groups, student_ai
 
 Base.metadata.create_all(bind=engine)
+
+
+def _ensure_attempt_columns():
+    cols = [
+        ("current_question_index", "INTEGER NOT NULL DEFAULT 1"),
+        ("flagged_json", "TEXT NOT NULL DEFAULT '[]'"),
+        ("out_count", "INTEGER NOT NULL DEFAULT 0"),
+        ("last_out_at", "TIMESTAMP NULL"),
+        ("violation_logs_json", "TEXT NOT NULL DEFAULT '[]'"),
+        ("updated_at", "TIMESTAMP NULL"),
+    ]
+    try:
+        with engine.begin() as conn:
+            for col_name, col_def in cols:
+                try:
+                    conn.execute(text(f"ALTER TABLE student_attempts ADD COLUMN IF NOT EXISTS {col_name} {col_def}"))
+                except Exception:
+                    try:
+                        conn.execute(text(f"ALTER TABLE student_attempts ADD COLUMN {col_name} {col_def}"))
+                    except Exception:
+                        pass
+    except Exception:
+        pass
+
+
+_ensure_attempt_columns()
 
 app = FastAPI(
     title="QuizGen AI - Student Service",
