@@ -3,6 +3,7 @@ import { Bot, Loader2, Send, Sparkles, Trash2, X } from 'lucide-react';
 import { apiClient, API_BASE } from '../../services/apiClient';
 import { useTheme } from '../../context/ThemeContext';
 import { UserProfile } from '../../types';
+import { QuantaMarkdownRenderer } from '../QuantaMarkdownRenderer';
 
 interface StudentAiMsg {
   id: string | number;
@@ -228,13 +229,13 @@ export const StudentCopilot: React.FC<{ currentUser: UserProfile }> = ({ current
             {messages.map((m) => (
               <div key={m.id} className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'}`}>
                 <div
-                  className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-wrap ${
+                  className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
                     m.role === 'user'
-                      ? 'bg-[#008689] text-white'
+                      ? 'bg-[#008689] text-white whitespace-pre-wrap'
                       : 'bg-white border border-slate-200 text-slate-800 shadow-2xs'
                   }`}
                 >
-                  {m.content}
+                  {m.role === 'user' ? m.content : <QuantaMarkdownRenderer content={m.content} />}
                   {m.visualAid?.steps && m.visualAid.steps.length > 0 && (
                     <div className="mt-2 pt-2 border-t border-slate-100 space-y-1">
                       <span className="text-[10px] font-bold text-[#008689] uppercase block">
@@ -242,7 +243,7 @@ export const StudentCopilot: React.FC<{ currentUser: UserProfile }> = ({ current
                       </span>
                       {m.visualAid.steps.map((st, i) => (
                         <div key={i} className="text-[11px] bg-teal-50/70 text-slate-700 px-2 py-1 rounded-lg">
-                          • {st}
+                          <QuantaMarkdownRenderer content={`• ${st}`} />
                         </div>
                       ))}
                     </div>
