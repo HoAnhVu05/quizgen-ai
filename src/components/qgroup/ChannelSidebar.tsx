@@ -124,9 +124,14 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
     return cleanGroups.filter((g) => isGroupHidden(g, myEmail, hiddenGroupIds));
   }, [cleanGroups, hiddenGroupIds, myEmail]);
 
+  const studyGroupIds = useMemo(
+    () => new Set((studyGroups || []).map((sg) => sg.id)),
+    [studyGroups]
+  );
+
   const channelGroups = useMemo(
-    () => visibleGroups.filter((g) => !g.isDirect),
-    [visibleGroups]
+    () => visibleGroups.filter((g) => !g.isDirect && !studyGroupIds.has(g.id) && !(g as any).isStudyChannel),
+    [visibleGroups, studyGroupIds]
   );
 
   const directGroups = useMemo(

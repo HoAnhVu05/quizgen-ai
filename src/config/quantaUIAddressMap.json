@@ -6479,6 +6479,20 @@
       "selector": "[data-testid=\"qgroup-study-mobile-back-btn\"]",
       "file": "src/components/QGroupScreen.tsx"
     },
+    "qgroup-study-right-chat-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút chuyển sang tab Thảo luận lớp dùng ô chat Q-Group trong Kênh học tập",
+      "type": "button",
+      "selector": "[data-testid=\"qgroup-study-right-chat-btn\"]",
+      "file": "src/components/QGroupScreen.tsx"
+    },
+    "qgroup-study-right-assignments-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút chuyển sang tab Bài Ôn tập và Thi thử trong Kênh học tập",
+      "type": "button",
+      "selector": "[data-testid=\"qgroup-study-right-assignments-btn\"]",
+      "file": "src/components/QGroupScreen.tsx"
+    },
     "qgroup-student-mobile-back-btn": {
       "zone": "qgroup.sidebar",
       "label": "Nút quay lại danh sách kênh trên điện thoại trong giao diện Học sinh Sinh viên",

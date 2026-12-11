@@ -3,7 +3,7 @@
  * Refactored cleanly into modular sub-components and custom hooks in ./qgroup/
  */
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react';
-import { MessageCircle } from 'lucide-react';
+import { BookOpen, MessageCircle } from 'lucide-react';
 import type { QGroup, QGroupMessage, ScreenId, UserProfile, UserSubscriptionInfo } from '../types';
 import apiClient, { API_BASE } from '../services/apiClient';
 import { realtimeClient, RealtimeEvent } from '../services/realtimeClient';
@@ -187,7 +187,69 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
   const [studyGroups, setStudyGroups] = useState<Array<StudyGroupItem & StudentStudyGroupItem>>([]);
   const [publicStudyGroups, setPublicStudyGroups] = useState<StudentStudyGroupItem[]>([]);
   const [selectedStudyGroupId, setSelectedStudyGroupId] = useState<string>('');
+  const [studyRightTab, setStudyRightTab] = useState<'chat' | 'assignments'>('chat');
   const [openCreateStudyModal, setOpenCreateStudyModal] = useState(false);
+
+  const ensureStudyGroupChatChannel = useCallback(
+    (sg: StudyGroupItem & StudentStudyGroupItem) => {
+      if (!sg?.id || !myEmail) return;
+      const existing = qgroups.find((g) => g.id === sg.id);
+      const lecturerEm = (sg.lecturerEmail || '').trim().toLowerCase();
+      const baseMembers = Array.from(
+        new Set([
+          ...(existing?.members || []).map((m) => String(m).trim().toLowerCase()),
+          myEmail,
+          ...(lecturerEm ? [lecturerEm] : []),
+        ].filter(Boolean))
+      );
+
+      if (existing && baseMembers.length === (existing.members || []).length) {
+        return;
+      }
+
+      const nextGroup: QGroup & { isStudyChannel?: boolean } = existing
+        ? {
+            ...existing,
+            name: sg.name || existing.name,
+            members: baseMembers,
+            isStudyChannel: true,
+          }
+        : {
+            id: sg.id,
+            code: sg.joinCode || sg.id,
+            name: sg.name,
+            department: sg.subject || 'Kênh học tập',
+            description: sg.subject || 'Kênh thảo luận lớp học tập HS/SV',
+            joinPolicy: 'open',
+            memberCount: sg.memberCount || baseMembers.length,
+            pendingRequests: [],
+            isDirect: false,
+            isStudyChannel: true,
+            ownerEmail: lecturerEm || myEmail,
+            ownerName: sg.lecturerName || myName,
+            members: baseMembers,
+            messages: [],
+            updatedAt: Date.now(),
+          };
+
+      setQgroups((prev) => {
+        const idx = prev.findIndex((g) => g.id === nextGroup.id);
+        const updated = idx >= 0 ? prev.map((g, i) => (i === idx ? nextGroup : g)) : [nextGroup, ...prev];
+        try {
+          localStorage.setItem(`quizgen_qgroups_${myEmail}`, JSON.stringify(updated));
+        } catch {}
+        return updated;
+      });
+      void apiClient
+        .fetch(`${API_BASE}/documents/qgroups`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(nextGroup),
+        })
+        .catch(() => {});
+    },
+    [qgroups, myEmail, myName, setQgroups]
+  );
 
   const fetchStudyGroups = useCallback(async () => {
     if (!myEmail) return;
@@ -928,14 +990,19 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
           selectedStudyGroupId={selectedStudyGroupId}
           isStudent={isStudent}
           onSelectStudyGroup={(sgId) => {
-            setSelectedGroupId('');
+            const targetSg = studyGroups.find((sg) => sg.id === sgId);
+            if (targetSg) ensureStudyGroupChatChannel(targetSg);
+            setSelectedGroupId(sgId);
             setSelectedStudyGroupId(sgId);
+            setStudyRightTab('chat');
             setShowMobileChat(true);
+            markGroupAsRead(sgId);
             setMenuGroupId(null);
           }}
           onOpenCreateStudyGroup={() => {
             setSelectedGroupId('');
             setOpenCreateStudyModal(true);
+            setStudyRightTab('assignments');
             setShowMobileChat(true);
           }}
           onToggleMenu={(groupId, e) => { e.stopPropagation(); setMenuGroupId((p) => (p === groupId ? null : groupId)); }}
@@ -955,7 +1022,57 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
       </div>
 
       <div className={`flex-1 flex-col h-full overflow-hidden bg-white ${showMobileChat ? 'flex' : 'hidden md:flex'}`}>
-        {(selectedStudyGroupId || openCreateStudyModal) ? (
+        {(selectedStudyGroupId || openCreateStudyModal) && (
+          <div className="px-4 py-2 border-b border-slate-200 bg-slate-50/90 flex items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                data-testid="qgroup-study-right-chat-btn"
+                onClick={() => {
+                  const targetSg = studyGroups.find((sg) => sg.id === selectedStudyGroupId);
+                  if (targetSg) ensureStudyGroupChatChannel(targetSg);
+                  if (selectedStudyGroupId) setSelectedGroupId(selectedStudyGroupId);
+                  setStudyRightTab('chat');
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition-colors ${
+                  studyRightTab === 'chat' && !openCreateStudyModal
+                    ? 'bg-[#008689] text-white shadow-2xs'
+                    : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                <span>Thảo luận lớp (Chat)</span>
+              </button>
+              <button
+                type="button"
+                data-testid="qgroup-study-right-assignments-btn"
+                onClick={() => setStudyRightTab('assignments')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition-colors ${
+                  studyRightTab === 'assignments' || openCreateStudyModal
+                    ? 'bg-[#008689] text-white shadow-2xs'
+                    : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                <BookOpen className="w-3.5 h-3.5" />
+                <span>Bài Ôn tập &amp; Thi thử</span>
+              </button>
+            </div>
+            <button
+              type="button"
+              data-testid="qgroup-study-mobile-back-btn"
+              onClick={() => {
+                setShowMobileChat(false);
+                setSelectedStudyGroupId('');
+                setSelectedGroupId('');
+              }}
+              className="md:hidden text-xs font-bold text-[#008689] cursor-pointer"
+            >
+              ← Kênh
+            </button>
+          </div>
+        )}
+
+        {(selectedStudyGroupId || openCreateStudyModal) && (studyRightTab === 'assignments' || openCreateStudyModal) ? (
           isStudent ? (
             <StudentStudyGroupWorkspace
               currentUser={currentUser!}
@@ -965,31 +1082,13 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
               onCloseJoinModal={() => setOpenCreateStudyModal(false)}
               onGroupsUpdated={fetchStudyGroups}
               onSelectGroupId={(gid) => {
-                setSelectedGroupId('');
+                setSelectedGroupId(gid);
                 setSelectedStudyGroupId(gid);
-              }}
-              onBackMobile={() => {
-                setShowMobileChat(false);
-                setSelectedStudyGroupId('');
               }}
               onShowToast={onShowToast}
             />
           ) : (
             <div className="flex-1 flex flex-col h-full overflow-hidden">
-              <div className="px-4 py-2.5 border-b border-slate-200 bg-white flex items-center justify-between gap-2 md:hidden">
-                <button
-                  type="button"
-                  data-testid="qgroup-study-mobile-back-btn"
-                  onClick={() => {
-                    setShowMobileChat(false);
-                    setSelectedStudyGroupId('');
-                  }}
-                  className="text-xs font-bold text-[#008689] cursor-pointer"
-                >
-                  ← Danh sách kênh
-                </button>
-                <span className="text-xs font-bold text-slate-700 truncate"># Kênh học tập</span>
-              </div>
               <LecturerStudyGroupsScreen
                 currentUser={currentUser!}
                 embeddedGroupId={selectedStudyGroupId || studyGroups[0]?.id || '__new__'}
