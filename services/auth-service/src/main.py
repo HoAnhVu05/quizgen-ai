@@ -556,6 +556,7 @@ def _ai_verify_lecturer_proof(
         f"- Tên tệp minh chứng: {proof_name or 'Không có'}\n"
         f"- Ghi chú xác minh: {proof_note or 'Không có'}\n\n"
         "TIÊU CHÍ DUYỆT:\n"
+        "- LƯU Ý QUAN TRỌNG: Giảng viên hoàn toàn có thể đăng ký bằng email cá nhân (như @gmail.com, @yahoo.com...), KHÔNG bắt buộc phải dùng email trường! Hãy đánh giá dựa trên tệp minh chứng và thông tin công tác.\n"
         "- Trả về credible=true (confidence >= 0.75) nếu tệp đính kèm là thẻ Giảng viên/Cán bộ, quyết định công tác, hợp đồng giảng dạy, trang hồ sơ giảng viên của trường, hoặc email tên miền giáo dục chính thức khớp thông tin.\n"
         "- Trả về credible=false nếu ảnh mờ không đọc được, là thẻ Sinh viên/Học sinh, ảnh ngẫu nhiên/meme, hoặc thiếu minh chứng rõ ràng.\n"
         'Chỉ trả JSON thuần đúng định dạng: {"credible": true/false, "confidence": 0.0-1.0, "reason": "Giải thích ngắn tiếng Việt"}'
@@ -1333,21 +1334,23 @@ def login_with_google(req_data: GoogleAuthRequest, db: Session = Depends(get_db)
         )
 
     user = db.execute(select(UserDB).filter_by(email=email)).scalar_one_or_none()
+    needs_role_selection = False
     if not user:
-        requested_role = req_data.role if req_data.role in ("lecturer", "head_of_department", "admin") else "lecturer"
+        needs_role_selection = True
         user = UserDB(
             id=f"usr-gg-{uuid.uuid4().hex[:8]}",
             email=email,
             full_name=full_name,
-            academic_title=req_data.academic_title or "ThS.",
-            university=req_data.university or "Trường Đại học Giao thông Vận tải TP.HCM (UTH)",
-            department=req_data.department or "Khoa Công nghệ Thông tin",
+            academic_title="",
+            university="",
+            department="",
             password_hash=hash_password(uuid.uuid4().hex),
-            role=requested_role,
+            role="student",
             is_active=True,
             auth_provider="google",
             avatar_url=avatar_url or "",
-            status="active",
+            status="pending_role_selection",
+            verification_status="pending_role",
             plan_tier="FREE",
             created_at=datetime.now(timezone.utc).replace(tzinfo=None)
         )
@@ -1355,7 +1358,10 @@ def login_with_google(req_data: GoogleAuthRequest, db: Session = Depends(get_db)
         db.commit()
         db.refresh(user)
     else:
-        check_user_lock_or_raise(user, db)
+        if getattr(user, "status", None) == "pending_role_selection":
+            needs_role_selection = True
+        else:
+            check_user_lock_or_raise(user, db)
         # Nếu tài khoản đã tồn tại và đang hoạt động: Luôn tự động đồng bộ avatar mới nhất nếu có
         needs_commit = False
         if avatar_url and (not user.avatar_url or user.avatar_url.startswith("https://lh3.googleusercontent.com") or avatar_url.startswith("data:image")):
@@ -1369,7 +1375,8 @@ def login_with_google(req_data: GoogleAuthRequest, db: Session = Depends(get_db)
             db.commit()
             db.refresh(user)
 
-    check_user_lock_or_raise(user, db)
+    if not needs_role_selection:
+        check_user_lock_or_raise(user, db)
 
     sid = uuid.uuid4().hex[:16]
     access_token = create_access_token(user, session_id=sid)
@@ -1394,6 +1401,127 @@ def login_with_google(req_data: GoogleAuthRequest, db: Session = Depends(get_db)
         "expires_in": ACCESS_TOKEN_EXPIRE_MINUTES * 60,
         "auth_provider": "google",
         "google_verified": True,
+        "needs_role_selection": needs_role_selection,
+        "user": serialize_user(user),
+    }
+
+
+class GoogleCompleteRoleRequest(BaseModel):
+    email: str
+    role: str = "student"  # student | lecturer
+    full_name: Optional[str] = ""
+    student_code: Optional[str] = ""
+    academic_title: Optional[str] = ""
+    university: Optional[str] = ""
+    department: Optional[str] = ""
+    proof_file_data: Optional[str] = None
+    proof_file_name: Optional[str] = None
+    proof_note: Optional[str] = ""
+
+
+@app.post("/google/complete-role")
+@app.post("/auth/google/complete-role")
+def complete_google_role(req_data: GoogleCompleteRoleRequest, db: Session = Depends(get_db)):
+    """Hoàn tất chọn vai trò (HS/SV hoặc Giảng viên kèm minh chứng) khi đăng nhập Google lần đầu."""
+    clean_email = (req_data.email or "").strip().lower()
+    user = db.execute(select(UserDB).filter_by(email=clean_email)).scalar_one_or_none()
+    if not user:
+        raise HTTPException(status_code=404, detail="Không tìm thấy tài khoản Google cần hoàn tất hồ sơ.")
+
+    role = "lecturer" if (req_data.role or "").strip().lower() == "lecturer" else "student"
+    if req_data.full_name and req_data.full_name.strip():
+        user.full_name = req_data.full_name.strip()
+
+    if role == "student":
+        user.role = "student"
+        user.status = "active"
+        user.verification_status = "approved"
+        user.is_active = True
+        user.academic_title = "Sinh viên"
+        user.staff_id = (req_data.student_code or "").strip()
+        if req_data.university and req_data.university.strip():
+            user.university = req_data.university.strip()
+        if req_data.department and req_data.department.strip():
+            user.department = req_data.department.strip()
+        user.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        db.commit()
+        db.refresh(user)
+    else:
+        proof_data = (req_data.proof_file_data or "").strip()
+        proof_name = (req_data.proof_file_name or "").strip()
+        proof_note = (req_data.proof_note or "").strip()
+        if not proof_data and len(proof_note) < 5:
+            raise HTTPException(
+                status_code=400,
+                detail="Vui lòng tải lên ảnh/PDF minh chứng Giảng viên hoặc nhập thông tin xác minh công tác.",
+            )
+        if proof_data and len(proof_data) > 7_500_000:
+            raise HTTPException(status_code=400, detail="Tệp minh chứng vượt quá dung lượng tối đa (~5MB).")
+
+        user.role = "lecturer"
+        user.academic_title = (req_data.academic_title or "ThS.").strip()
+        user.university = (req_data.university or "").strip()
+        user.department = (req_data.department or "Khoa Công nghệ Thông tin").strip()
+        user.proof_file_url = proof_data or None
+        user.proof_file_name = proof_name or None
+
+        ai_review = _ai_verify_lecturer_proof(
+            full_name=user.full_name or clean_email.split("@")[0],
+            email=clean_email,
+            university=user.university,
+            department=user.department,
+            proof_note=proof_note,
+            proof_name=proof_name,
+            proof_data=proof_data,
+        )
+        conf_pct = int(round(float(ai_review.get("confidence") or 0.0) * 100))
+        if ai_review.get("credible") and float(ai_review.get("confidence") or 0.0) >= 0.72:
+            user.status = "active"
+            user.verification_status = "approved"
+            user.is_active = True
+            user.reviewed_by = "quanta-ai-verifier"
+            user.reviewed_at = datetime.now(timezone.utc).replace(tzinfo=None)
+            user.proof_note = f"{proof_note}\n[Quanta AI Tự Động Duyệt ({conf_pct}%): {ai_review.get('reason')}]".strip()
+            user.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+            db.commit()
+            db.refresh(user)
+        else:
+            user.status = "pending_approval"
+            user.verification_status = "pending"
+            user.proof_note = f"{proof_note}\n[Quanta AI Chuyển Admin Duyệt ({conf_pct}%): {ai_review.get('reason')}]".strip()
+            user.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+            for tok in db.execute(select(UserTokenDB).filter_by(user_id=user.id, revoked=False)).scalars().all():
+                tok.revoked = True
+            db.commit()
+            return {
+                "status": "pending_approval",
+                "pending_approval": True,
+                "ai_review": ai_review,
+                "message": f"Đã gửi minh chứng Giảng viên ({ai_review.get('reason')}). Tài khoản tạm đăng xuất cho đến khi được duyệt.",
+                "user": serialize_user(user),
+            }
+
+    sid = uuid.uuid4().hex[:16]
+    access_token = create_access_token(user, session_id=sid)
+    refresh_token, refresh_exp = create_refresh_token(user, session_id=sid)
+    token_hash = hashlib.sha256(refresh_token.encode()).hexdigest()
+    db.add(UserTokenDB(
+        id=f"tok-{uuid.uuid4().hex[:12]}",
+        user_id=user.id,
+        token_hash=token_hash,
+        token_type="refresh",
+        session_id=sid,
+        device_info="google_oauth2",
+        expires_at=refresh_exp,
+        revoked=False,
+    ))
+    db.commit()
+    return {
+        "status": "success",
+        "access_token": access_token,
+        "refresh_token": refresh_token,
+        "token_type": "bearer",
+        "expires_in": ACCESS_TOKEN_EXPIRE_MINUTES * 60,
         "user": serialize_user(user),
     }
 

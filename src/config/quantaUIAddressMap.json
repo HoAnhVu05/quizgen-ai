@@ -13281,6 +13281,58 @@
       "type": "button",
       "selector": "[data-testid=\"student-history-review-btn\"]",
       "file": "src/components/student/StudentPortalScreen.tsx"
+    },
+    "login-onboarding-role-student-btn": {
+      "zone": "auth.login",
+      "label": "Nút chọn vai trò Học sinh Sinh viên khi đăng nhập Google lần đầu",
+      "type": "button",
+      "selector": "[data-testid=\"login-onboarding-role-student-btn\"]",
+      "file": "src/components/LoginScreen.tsx"
+    },
+    "login-onboarding-role-lecturer-btn": {
+      "zone": "auth.login",
+      "label": "Nút chọn vai trò Giảng viên khi đăng nhập Google lần đầu",
+      "type": "button",
+      "selector": "[data-testid=\"login-onboarding-role-lecturer-btn\"]",
+      "file": "src/components/LoginScreen.tsx"
+    },
+    "login-onboarding-student-code-input": {
+      "zone": "auth.login",
+      "label": "Ô nhập mã học sinh hoặc sinh viên khi đăng nhập Google lần đầu",
+      "type": "input",
+      "selector": "[data-testid=\"login-onboarding-student-code-input\"]",
+      "file": "src/components/LoginScreen.tsx",
+      "inputMode": "replace"
+    },
+    "login-onboarding-university-input": {
+      "zone": "auth.login",
+      "label": "Ô nhập tên trường công tác của Giảng viên đăng nhập Google",
+      "type": "input",
+      "selector": "[data-testid=\"login-onboarding-university-input\"]",
+      "file": "src/components/LoginScreen.tsx",
+      "inputMode": "replace"
+    },
+    "login-onboarding-proof-file-input": {
+      "zone": "auth.login",
+      "label": "Ô chọn tệp ảnh hoặc PDF minh chứng Giảng viên khi đăng nhập Google",
+      "type": "input",
+      "selector": "[data-testid=\"login-onboarding-proof-file-input\"]",
+      "file": "src/components/LoginScreen.tsx"
+    },
+    "login-onboarding-proof-upload-btn": {
+      "zone": "auth.login",
+      "label": "Nút tải lên ảnh hoặc PDF minh chứng Giảng viên khi đăng nhập Google",
+      "type": "button",
+      "selector": "[data-testid=\"login-onboarding-proof-upload-btn\"]",
+      "file": "src/components/LoginScreen.tsx"
+    },
+    "login-onboarding-proof-note-textarea": {
+      "zone": "auth.login",
+      "label": "Ô nhập ghi chú xác minh Giảng viên khi đăng nhập Google lần đầu",
+      "type": "textarea",
+      "selector": "[data-testid=\"login-onboarding-proof-note-textarea\"]",
+      "file": "src/components/LoginScreen.tsx",
+      "inputMode": "replace"
     }
   }
 }

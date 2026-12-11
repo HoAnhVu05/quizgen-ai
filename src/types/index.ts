@@ -29,7 +29,7 @@ export interface UserProfile {
   researchFocus?: string;
   phone?: string;
   authProvider?: 'local' | 'google';
-  status?: 'active' | 'locked' | 'deleted' | 'pending_approval' | 'rejected';
+  status?: 'active' | 'locked' | 'deleted' | 'pending_approval' | 'pending_role_selection' | 'rejected';
   verificationStatus?: 'approved' | 'pending' | 'rejected';
   lockType?: 'temporary' | 'permanent';
   lockReason?: string;
