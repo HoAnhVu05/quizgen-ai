@@ -306,3 +306,75 @@ class StudentServiceSecurityTests(unittest.TestCase):
             else:
                 os.environ["DATABASE_URL"] = prev_env
             tmp_exam.cleanup()
+
+    def test_co_lecturer_join_parity_and_isolated_study_group_chat(self) -> None:
+        exp = int(time.time()) + 3600
+        lec2_hdr = {
+            "Authorization": "Bearer " + _make_jwt(
+                {"id": "lec-2", "email": "gvb@uth.edu.vn", "role": "lecturer", "exp": exp},
+                self.secret,
+            )
+        }
+        outsider_stu_hdr = {
+            "Authorization": "Bearer " + _make_jwt(
+                {"id": "stu-out", "email": "outsider@uth.edu.vn", "role": "student", "exp": exp},
+                self.secret,
+            )
+        }
+
+        # 1. GV A tạo lớp học tập
+        rg = self.client.post(
+            "/student/groups",
+            json={"lecturer_id": "lec-1", "lecturer_email": "gv@uth.edu.vn", "name": "Mạng Máy Tính K24", "join_policy": "auto"},
+            headers=self.lecturer_hdr,
+        )
+        self.assertEqual(rg.status_code, 200)
+        grp = rg.json()["group"]
+
+        # 2. GV B tham gia qua join-as-lecturer -> xuất hiện trong /lecturer với myMemberRole='co_lecturer', KHÔNG vào /my student
+        rj = self.client.post(
+            "/student/groups/join-as-lecturer",
+            json={"join_code": grp["joinCode"], "lecturer_id": "lec-2", "lecturer_email": "gvb@uth.edu.vn", "lecturer_name": "GV B"},
+            headers=lec2_hdr,
+        )
+        self.assertEqual(rj.status_code, 200)
+        self.assertEqual(rj.json()["memberRole"], "co_lecturer")
+
+        r_lec2_list = self.client.get("/student/groups/lecturer?lecturer_email=gvb@uth.edu.vn", headers=lec2_hdr)
+        self.assertEqual(r_lec2_list.status_code, 200)
+        matched = [g for g in r_lec2_list.json()["groups"] if g["id"] == grp["id"]]
+        self.assertEqual(len(matched), 1)
+        self.assertEqual(matched[0]["myMemberRole"], "co_lecturer")
+
+        r_lec2_as_stu = self.client.get("/student/groups/my?student_email=gvb@uth.edu.vn", headers=lec2_hdr)
+        self.assertEqual(r_lec2_as_stu.status_code, 200)
+        self.assertFalse(any(g["id"] == grp["id"] for g in r_lec2_as_stu.json()["groups"]))
+
+        # 3. GV B có quyền giao bài và chat bình thường, nhưng KHÔNG thể xóa nhóm gốc của GV A (403)
+        ra = self.client.post(
+            "/student/assignments",
+            json={
+                "group_id": grp["id"],
+                "lecturer_email": "gvb@uth.edu.vn",
+                "title": "Bài tập GV B giao",
+                "mode": "practice",
+                "questions": [{"id": "q1", "question": "2+2=?", "options": ["3", "4"], "correctAnswer": "4"}],
+            },
+            headers=lec2_hdr,
+        )
+        self.assertEqual(ra.status_code, 200)
+        self.assertEqual(self.client.delete(f"/student/groups/{grp['id']}", headers=lec2_hdr).status_code, 403)
+
+        # 4. Thảo luận lớp nằm gọn trong student-service (/student/groups/{id}/messages); người ngoài bị chặn 403
+        self.assertEqual(self.client.get(f"/student/groups/{grp['id']}/messages", headers=outsider_stu_hdr).status_code, 403)
+        rm = self.client.post(
+            f"/student/groups/{grp['id']}/messages",
+            json={"text": "Chào các em, tuần này làm bài kiểm tra nhé.", "sender_name": "GV B"},
+            headers=lec2_hdr,
+        )
+        self.assertEqual(rm.status_code, 200)
+        self.assertEqual(rm.json()["message"]["senderRole"], "co_lecturer")
+
+        msgs = self.client.get(f"/student/groups/{grp['id']}/messages", headers=lec2_hdr)
+        self.assertEqual(msgs.status_code, 200)
+        self.assertGreaterEqual(len(msgs.json()["messages"]), 2)

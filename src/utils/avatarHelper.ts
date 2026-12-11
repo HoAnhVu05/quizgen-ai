@@ -39,12 +39,21 @@ export function getAvatarGradient(identifier?: string | null): string {
  * Tự động loại bỏ học hàm học vị (TS, ThS, PGS, GS, KS, KTS, Admin...)
  */
 export function getInitials(name?: string | null, email?: string | null): string {
+  const cleanEmail = (email || '').trim().toLowerCase();
   let cleanName = (name || '').trim();
 
-  // Loại bỏ các tiền tố học hàm học vị phổ biến
+  // Loại bỏ các tiền tố học hàm học vị phổ biến (kể cả ghép nhiều tiền tố như "ThS. Ban Quản trị ...")
   cleanName = cleanName
-    .replace(/^(PGS\.?\s*TS\.?|GS\.?\s*TS\.?|TS\.?|ThS\.?|KS\.?|KTS\.?|Admin|Ban Quản trị)\s+/i, '')
+    .replace(/^(?:(?:PGS\.?\s*TS\.?|GS\.?\s*TS\.?|TS\.?|ThS\.?|KS\.?|KTS\.?|Admin|Ban Quản trị)\s+)+/i, '')
     .trim();
+
+  if (
+    cleanEmail === 'quizgen.ai.team@gmail.com' ||
+    /^quizgen\s*ai$/i.test(cleanName) ||
+    /^ban\s+quản\s+trị(?:\s+quizgen\s*ai)?$/i.test((name || '').trim())
+  ) {
+    return 'Q';
+  }
 
   if (cleanName) {
     const parts = cleanName.split(/\s+/).filter(Boolean);

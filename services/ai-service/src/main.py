@@ -799,6 +799,7 @@ def _save_chat_turn(
     suggested_actions: Optional[List[str]],
     rag_sources: Optional[List[Dict[str, Any]]],
     context: Dict[str, Any],
+    trace_id: Optional[str] = None,
 ) -> None:
     try:
         now = datetime.now(timezone.utc).replace(tzinfo=None)
@@ -826,6 +827,7 @@ def _save_chat_turn(
             rag_sources=rag_sources or [],
             screen=context.get("currentScreen"),
             document_id=context.get("documentId") or context.get("document_id"),
+            trace_id=trace_id,
             created_at=now + timedelta(milliseconds=1),
         )
         db.add(u_msg)
@@ -881,7 +883,8 @@ async def chat_copilot_endpoint(
     rag_sources = result.get("ragSources", [])
     usage = result.get("usage") or {}
 
-    _save_chat_turn(db, effective_user_id, message, attachments, reply_text, actions, suggestions, rag_sources, context)
+    assigned_trace_id = f"tr-{uuid4().hex[:14]}"
+    _save_chat_turn(db, effective_user_id, message, attachments, reply_text, actions, suggestions, rag_sources, context, trace_id=assigned_trace_id)
     _learn_from_interaction(db, effective_user_id, message, context, actions)
     _spawn_background_task(update_rolling_conversation_summary(effective_user_id, generator))
     trace_id = record_observatory_turn(
@@ -891,6 +894,7 @@ async def chat_copilot_endpoint(
         message=message,
         context=context,
         final_event=result,
+        trace_id=assigned_trace_id,
     )
     record_ai_token_usage(
         db=db,
@@ -1001,6 +1005,7 @@ async def chat_copilot_stream_endpoint(
                             sugg_list,
                             rag_list,
                             context,
+                            trace_id=assigned_trace_id,
                         )
                         _learn_from_interaction(
                             save_db,
@@ -1081,22 +1086,50 @@ def get_copilot_chat_history(
         iso_str = utc_dt.replace(tzinfo=None).isoformat() + "Z"
         return vn_dt.strftime("%H:%M"), iso_str
 
+    candidate_trace_ids: List[str] = []
+    for r in rows:
+        if r.role == "assistant":
+            if getattr(r, "trace_id", None):
+                candidate_trace_ids.append(str(r.trace_id))
+            candidate_trace_ids.append(f"hist-{r.id}"[:80])
+
+    trace_meta: Dict[str, str] = {}
+    if candidate_trace_ids:
+        try:
+            from .models import QuantaTurnTraceDB
+            trace_rows = (
+                db.query(QuantaTurnTraceDB.id, QuantaTurnTraceDB.user_feedback)
+                .filter(QuantaTurnTraceDB.id.in_(list(set(candidate_trace_ids))))
+                .all()
+            )
+            trace_meta = {str(t_id): str(t_fb or "") for t_id, t_fb in trace_rows}
+        except Exception:
+            trace_meta = {}
+
     formatted_messages = []
     for r in rows:
         ts, created_at_iso = _format_created_at(r.created_at)
-        formatted_messages.append(
-            {
-                "id": r.id,
-                "role": r.role,
-                "content": verify_and_sanitize_reply(r.content, r.actions or [], "") if r.role == "assistant" else r.content,
-                "attachments": r.attachments or [],
-                "actions": r.actions or [],
-                "suggestedActions": r.suggested_actions or [],
-                "ragSources": r.rag_sources or [],
-                "timestamp": ts,
-                "createdAt": created_at_iso,
-            }
-        )
+        item_payload: Dict[str, Any] = {
+            "id": r.id,
+            "role": r.role,
+            "content": verify_and_sanitize_reply(r.content, r.actions or [], "") if r.role == "assistant" else r.content,
+            "attachments": r.attachments or [],
+            "actions": r.actions or [],
+            "suggestedActions": r.suggested_actions or [],
+            "ragSources": r.rag_sources or [],
+            "timestamp": ts,
+            "createdAt": created_at_iso,
+        }
+        if r.role == "assistant":
+            direct_tid = str(getattr(r, "trace_id", "") or "").strip()
+            hist_tid = f"hist-{r.id}"[:80]
+            resolved_tid = direct_tid if direct_tid else (hist_tid if hist_tid in trace_meta else "")
+            if resolved_tid:
+                item_payload["traceId"] = resolved_tid
+                fb_val = trace_meta.get(resolved_tid, "")
+                if fb_val in ("up", "down"):
+                    item_payload["userFeedback"] = fb_val
+        formatted_messages.append(item_payload)
 
     return {
         "success": True,

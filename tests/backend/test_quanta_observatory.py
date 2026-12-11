@@ -293,8 +293,89 @@ class TestQuantaObservatoryAndGate(unittest.TestCase):
             self.assertEqual(fail_map["hist-msg-a-2"]["failCategory"], "tool_error")
             self.assertIn("hist-msg-a-3", fail_map)
             self.assertEqual(fail_map["hist-msg-a-3"]["failCategory"], "user_rejected")
+
+            # Thêm 2 tin nhắn mới sau backfill đầu -> lần backfill thứ 2 phải chèn đúng 2 ca mới
+            db.add_all(
+                [
+                    CopilotChatMessageDB(
+                        id="msg-u-5",
+                        user_id="usr-hist-1",
+                        role="user",
+                        content="Cho tôi xem danh sách gói",
+                        screen="dashboard",
+                        created_at=t0 + timedelta(seconds=200),
+                    ),
+                    CopilotChatMessageDB(
+                        id="msg-a-5",
+                        user_id="usr-hist-1",
+                        role="assistant",
+                        content="Dạ thầy đang dùng gói Pro.",
+                        screen="dashboard",
+                        created_at=t0 + timedelta(seconds=202),
+                    ),
+                ]
+            )
+            db.commit()
+            self.assertEqual(obs.backfill_traces_from_history(db), 1)
         finally:
             db.close()
+
+    def test_seed_syncs_new_changelog_and_routing_miss_checks_args_sig(self):
+        from src.models import QuantaEvolutionReleaseDB
+
+        db = self.Session()
+        try:
+            # Giả lập DB đã có v2.1 thiếu overallPassRatePct (như bản cũ)
+            db.add(
+                QuantaEvolutionReleaseDB(
+                    id="rel-v2.1-observatory",
+                    version="v2.1",
+                    title="Quanta AI Observatory",
+                    summary="Old partial metrics",
+                    metrics={"toolCountAll": 26},
+                    gate_status="PASSED",
+                )
+            )
+            db.commit()
+
+            obs._seed_releases_if_empty(db)
+            rels = {r.version: r for r in db.query(QuantaEvolutionReleaseDB).all()}
+            self.assertIn("v2.2", rels)
+            self.assertIn("overallPassRatePct", rels["v2.1"].metrics)
+            self.assertEqual(rels["v2.1"].metrics.get("toolCountAll"), 26)
+        finally:
+            db.close()
+
+        # 2 lần click các element khác nhau (argsSig khác nhau) KHÔNG bị đánh routing_miss
+        ev_distinct = obs.evaluate_quanta_turn(
+            "Mở tab rồi bấm lưu",
+            "Đã bấm lần lượt 2 nút thành công.",
+            routing={"domains": ["docs_generate"], "routeMode": "semantic_e5"},
+            telemetry={
+                "calledTools": [
+                    {"name": "click_ui_element", "argsSig": "nav-library-btn", "ok": True},
+                    {"name": "click_ui_element", "argsSig": "library-save-btn", "ok": True},
+                ]
+            },
+        )
+        self.assertEqual(ev_distinct["verdict"], "PASS")
+        self.assertEqual(ev_distinct["failCategory"], "")
+
+        # 3 lần gọi lặp lại hệt cùng (name, argsSig) -> bắt lỗi routing_miss / tool loop
+        ev_loop = obs.evaluate_quanta_turn(
+            "Bấm giúp tôi",
+            "Đang thử lại.",
+            routing={"domains": ["docs_generate"], "routeMode": "semantic_e5"},
+            telemetry={
+                "calledTools": [
+                    {"name": "click_ui_element", "argsSig": "same-btn", "ok": True},
+                    {"name": "click_ui_element", "argsSig": "same-btn", "ok": True},
+                    {"name": "click_ui_element", "argsSig": "same-btn", "ok": True},
+                ]
+            },
+        )
+        self.assertNotEqual(ev_loop["verdict"], "PASS")
+        self.assertEqual(ev_loop["failCategory"], "routing_miss")
 
 
 if __name__ == "__main__":

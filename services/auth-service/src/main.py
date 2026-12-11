@@ -39,6 +39,7 @@ from sqlalchemy import select, or_, func
 from .database import engine, Base, get_db
 from .models import (
     UserDB,
+    UserRoleProfileDB,
     UserTokenDB,
     PasswordResetTokenDB,
     UniversityDB,
@@ -49,7 +50,8 @@ from .models import (
     RefreshTokenRequest,
     UniversityResponse,
     FacultyResponse,
-    UpdateProfileRequest
+    UpdateProfileRequest,
+    get_portal_scope_for_role,
 )
 from .cache import cache
 
@@ -83,32 +85,180 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
         return False
 
 
-def serialize_user(user: UserDB) -> dict:
-    """Chuẩn hóa dữ liệu người dùng và xác định trạng thái hoàn thiện hồ sơ (profile_completed)"""
+PROFILE_COPY_FIELDS = (
+    "full_name",
+    "academic_title",
+    "staff_id",
+    "academic_position",
+    "university",
+    "faculty",
+    "department",
+    "phone_number",
+    "office_room",
+    "primary_subjects",
+    "research_interests",
+    "bio",
+    "avatar_url",
+)
+
+
+def _get_role_profile(db: Optional[Session], user: UserDB, portal_scope: Optional[str] = None) -> Optional[UserRoleProfileDB]:
+    """Đọc hồ sơ theo tư cách (chỉ đọc, không tự tạo hồ sơ cho tư cách còn lại)."""
+    if db is None or not getattr(user, "id", None):
+        return None
+    scope = portal_scope or get_portal_scope_for_role(getattr(user, "role", "lecturer"))
+    try:
+        return (
+            db.execute(
+                select(UserRoleProfileDB).filter_by(user_id=user.id, portal_scope=scope)
+            )
+            .scalars()
+            .first()
+        )
+    except Exception:
+        return None
+
+
+def _ensure_role_profile(
+    db: Optional[Session],
+    user: UserDB,
+    portal_scope: Optional[str] = None,
+    *,
+    commit: bool = False,
+) -> Optional[UserRoleProfileDB]:
+    """Khởi tạo lười (Lazy Creation) đúng 1 hồ sơ tương ứng tư cách được cấp; hồ sơ còn lại luôn độc lập."""
+    if db is None or not getattr(user, "id", None):
+        return None
+    scope = portal_scope or get_portal_scope_for_role(getattr(user, "role", "lecturer"))
+    existing = _get_role_profile(db, user, scope)
+    if existing:
+        return existing
+
+    try:
+        other_profiles = (
+            db.execute(select(UserRoleProfileDB).filter_by(user_id=user.id))
+            .scalars()
+            .all()
+        )
+    except Exception:
+        return None
+
+    is_first_profile = len(other_profiles) == 0
+    if is_first_profile:
+        scoped_uid = user.id
+        profile_kwargs = {f: getattr(user, f, None) for f in PROFILE_COPY_FIELDS}
+    else:
+        suffix = "__stu" if scope == "student" else "__staff"
+        scoped_uid = f"{user.id}{suffix}"[:64]
+        profile_kwargs = {
+            "full_name": (user.full_name or "").strip(),
+            "academic_title": "Sinh viên" if scope == "student" else "TS.",
+            "staff_id": "",
+            "academic_position": "",
+            "university": (user.university or "").strip(),
+            "faculty": "",
+            "department": "",
+            "phone_number": "",
+            "office_room": "",
+            "primary_subjects": "",
+            "research_interests": "",
+            "bio": "",
+            "avatar_url": "",
+        }
+
+    prof = UserRoleProfileDB(
+        id=f"prof-{user.id}-{scope}"[:64],
+        user_id=user.id,
+        portal_scope=scope,
+        scoped_user_id=scoped_uid,
+        full_name=profile_kwargs.get("full_name") or "",
+        academic_title=profile_kwargs.get("academic_title") or "",
+        staff_id=profile_kwargs.get("staff_id") or "",
+        academic_position=profile_kwargs.get("academic_position") or "",
+        university=profile_kwargs.get("university") or "",
+        faculty=profile_kwargs.get("faculty") or "",
+        department=profile_kwargs.get("department") or "",
+        phone_number=profile_kwargs.get("phone_number") or "",
+        office_room=profile_kwargs.get("office_room") or "",
+        primary_subjects=profile_kwargs.get("primary_subjects") or "",
+        research_interests=profile_kwargs.get("research_interests") or "",
+        bio=profile_kwargs.get("bio") or "",
+        avatar_url=profile_kwargs.get("avatar_url") or "",
+        created_at=datetime.now(timezone.utc).replace(tzinfo=None),
+        updated_at=datetime.now(timezone.utc).replace(tzinfo=None),
+    )
+    db.add(prof)
+    db.flush()
+    if commit:
+        db.commit()
+        db.refresh(prof)
+    return prof
+
+
+def _apply_profile_to_user_mirror(user: UserDB, profile: UserRoleProfileDB) -> None:
+    """Đồng bộ cột hiển thị trên users khớp với hồ sơ tư cách đang kích hoạt (chỉ để các truy vấn cũ đọc đúng)."""
+    for f in PROFILE_COPY_FIELDS:
+        setattr(user, f, getattr(profile, f, None))
+
+
+def _resolve_user_from_token_payload(db: Session, payload: dict) -> Optional[UserDB]:
+    account_id = str(payload.get("account_id") or "").strip()
+    if account_id:
+        u = db.execute(select(UserDB).filter_by(id=account_id)).scalar_one_or_none()
+        if u:
+            return u
+    email_or_sub = str(payload.get("email") or payload.get("sub") or "").strip().lower()
+    if email_or_sub and "@" in email_or_sub:
+        u = db.execute(select(UserDB).filter(func.lower(UserDB.email) == email_or_sub)).scalar_one_or_none()
+        if u:
+            return u
+    uid = str(payload.get("id") or payload.get("user_id") or "").strip()
+    if uid:
+        u = db.execute(select(UserDB).filter_by(id=uid)).scalar_one_or_none()
+        if u:
+            return u
+        prof = db.execute(select(UserRoleProfileDB).filter_by(scoped_user_id=uid)).scalar_one_or_none()
+        if prof:
+            return db.execute(select(UserDB).filter_by(id=prof.user_id)).scalar_one_or_none()
+    return None
+
+
+def serialize_user(user: UserDB, db: Optional[Session] = None) -> dict:
+    """Chuẩn hóa dữ liệu người dùng theo đúng hồ sơ của tư cách hiện hành (staff vs student)."""
+    active_scope = get_portal_scope_for_role(getattr(user, "role", "lecturer"))
+    profile = _ensure_role_profile(db, user, active_scope, commit=True) if db is not None else None
+    src = profile if profile is not None else user
+    effective_id = profile.scoped_user_id if profile is not None else user.id
+
+    full_name = getattr(src, "full_name", None) or ""
+    university = getattr(src, "university", None) or ""
+    department = getattr(src, "department", None) or ""
     has_info = bool(
-        user.full_name and 
-        user.full_name.strip() and 
-        user.full_name.strip() != "Chưa cập nhật" and 
-        user.university and 
-        user.university.strip() and 
-        user.department and 
-        user.department.strip()
+        full_name and
+        full_name.strip() and
+        full_name.strip() != "Chưa cập nhật" and
+        university and
+        university.strip() and
+        department and
+        department.strip()
     )
     return {
-        "id": user.id,
+        "id": effective_id,
+        "account_id": user.id,
+        "portal_scope": active_scope,
         "email": user.email,
-        "full_name": user.full_name or "",
-        "academic_title": user.academic_title if getattr(user, "academic_title", None) is not None else "",
-        "staff_id": getattr(user, "staff_id", None) or "",
-        "academic_position": getattr(user, "academic_position", None) or "",
-        "university": user.university or "",
-        "faculty": getattr(user, "faculty", None) or "",
-        "department": user.department or "",
-        "phone_number": getattr(user, "phone_number", None) or "",
-        "office_room": getattr(user, "office_room", None) or "",
-        "primary_subjects": getattr(user, "primary_subjects", None) or "",
-        "research_interests": getattr(user, "research_interests", None) or "",
-        "bio": getattr(user, "bio", None) or "",
+        "full_name": full_name,
+        "academic_title": getattr(src, "academic_title", None) if getattr(src, "academic_title", None) is not None else "",
+        "staff_id": getattr(src, "staff_id", None) or "",
+        "academic_position": getattr(src, "academic_position", None) or "",
+        "university": university,
+        "faculty": getattr(src, "faculty", None) or "",
+        "department": department,
+        "phone_number": getattr(src, "phone_number", None) or "",
+        "office_room": getattr(src, "office_room", None) or "",
+        "primary_subjects": getattr(src, "primary_subjects", None) or "",
+        "research_interests": getattr(src, "research_interests", None) or "",
+        "bio": getattr(src, "bio", None) or "",
         "role": user.role or "lecturer",
         "auth_provider": getattr(user, "auth_provider", None) or "local",
         "is_active": user.is_active if user.is_active is not None else True,
@@ -122,7 +272,7 @@ def serialize_user(user: UserDB) -> dict:
         "plan_expires_at": getattr(user, "plan_expires_at", None),
         "custom_quota_exams": getattr(user, "custom_quota_exams", None),
         "custom_quota_storage_mb": getattr(user, "custom_quota_storage_mb", None),
-        "avatar_url": getattr(user, "avatar_url", None) or "",
+        "avatar_url": getattr(src, "avatar_url", None) or "",
         "profile_completed": has_info,
         "created_at": user.created_at or datetime.now(timezone.utc).replace(tzinfo=None)
     }
@@ -141,17 +291,28 @@ def _is_token_blocked_by_barrier(user: UserDB, payload: dict) -> bool:
     return token_iat <= revoked_before
 
 
-def create_access_token(user: UserDB, session_id: Optional[str] = None) -> str:
-    """Tạo Access Token JWT có hạn dùng ngắn (30 phút) gắn mã phiên (sid)"""
+def create_access_token(
+    user: UserDB,
+    session_id: Optional[str] = None,
+    db: Optional[Session] = None,
+    profile: Optional[UserRoleProfileDB] = None,
+) -> str:
+    """Tạo Access Token JWT có hạn dùng ngắn gắn mã phiên (sid) và định danh hồ sơ theo tư cách (scoped_user_id)."""
     revoked_before = int(getattr(user, "session_revoked_before", 0) or 0)
     now_ts = max(int(time.time()), revoked_before + 1 if revoked_before > 0 else 0)
     expire = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    active_scope = get_portal_scope_for_role(getattr(user, "role", "lecturer"))
+    resolved_prof = profile or (_ensure_role_profile(db, user, active_scope, commit=True) if db is not None else None)
+    scoped_id = resolved_prof.scoped_user_id if resolved_prof is not None else user.id
+    display_name = (resolved_prof.full_name if resolved_prof is not None else user.full_name) or ""
     to_encode = {
         "sub": user.email,
-        "id": user.id,
+        "id": scoped_id,
+        "account_id": user.id,
+        "portal_scope": active_scope,
         "email": user.email,
         "role": user.role,
-        "full_name": user.full_name,
+        "full_name": display_name,
         "token_type": "access",
         "sid": session_id or uuid.uuid4().hex[:16],
         "iat": now_ts,
@@ -160,14 +321,24 @@ def create_access_token(user: UserDB, session_id: Optional[str] = None) -> str:
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
 
-def create_refresh_token(user: UserDB, session_id: Optional[str] = None) -> Tuple[str, datetime]:
-    """Tạo Refresh Token JWT có hạn dùng dài (7 ngày) phục vụ tái cấp token tự động"""
+def create_refresh_token(
+    user: UserDB,
+    session_id: Optional[str] = None,
+    db: Optional[Session] = None,
+    profile: Optional[UserRoleProfileDB] = None,
+) -> Tuple[str, datetime]:
+    """Tạo Refresh Token JWT có hạn dùng dài phục vụ tái cấp token tự động."""
     revoked_before = int(getattr(user, "session_revoked_before", 0) or 0)
     now_ts = max(int(time.time()), revoked_before + 1 if revoked_before > 0 else 0)
     expire = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
+    active_scope = get_portal_scope_for_role(getattr(user, "role", "lecturer"))
+    resolved_prof = profile or (_ensure_role_profile(db, user, active_scope, commit=True) if db is not None else None)
+    scoped_id = resolved_prof.scoped_user_id if resolved_prof is not None else user.id
     to_encode = {
         "sub": user.email,
-        "id": user.id,
+        "id": scoped_id,
+        "account_id": user.id,
+        "portal_scope": active_scope,
         "email": user.email,
         "role": user.role,
         "token_type": "refresh",
@@ -596,25 +767,11 @@ def _ai_verify_lecturer_proof(
         except Exception as exc:
             print(f"[AUTH-SERVICE AI VERIFY] Gemini fallback: {exc}")
 
-    # Deterministic fallback when offline / no API key
-    has_substantial_file = len(proof_data) > 16_000
-    has_detailed_note = len(proof_note) >= 15
-    if is_edu_domain and (has_substantial_file or has_detailed_note):
-        return {
-            "credible": True,
-            "confidence": 0.82,
-            "reason": "Email tên miền giáo dục hợp lệ kèm thông tin xác minh đầy đủ.",
-        }
-    if has_substantial_file and has_detailed_note:
-        return {
-            "credible": True,
-            "confidence": 0.76,
-            "reason": "Có tệp minh chứng công tác và ghi chú xác minh hợp lệ.",
-        }
+    # Deterministic fallback when offline / no API key: never auto-approve purely by file size
     return {
         "credible": False,
         "confidence": 0.45,
-        "reason": "Cần Quản trị viên kiểm tra trực tiếp tệp minh chứng trước khi kích hoạt.",
+        "reason": "Quanta AI chưa thể xác minh tự động trực tuyến; chuyển Ban Quản Trị kiểm tra tệp minh chứng trước khi kích hoạt.",
     }
 
 
@@ -686,16 +843,11 @@ def register(user_in: LecturerCreate, db: Session = Depends(get_db)):
             proof_data=proof_data,
         )
         conf_pct = int(round(float(ai_review.get("confidence") or 0.0) * 100))
-        if ai_review.get("credible") and float(ai_review.get("confidence") or 0.0) >= 0.72:
-            is_pending_lecturer = False
-            reviewed_by = "quanta-ai-verifier"
-            reviewed_at = datetime.now(timezone.utc).replace(tzinfo=None)
-            tag = f"[Quanta AI Tự Động Duyệt ({conf_pct}%): {ai_review.get('reason')}]"
-            final_proof_note = f"{proof_note}\n{tag}".strip()
-        else:
-            is_pending_lecturer = True
-            tag = f"[Quanta AI Chuyển Admin Duyệt ({conf_pct}%): {ai_review.get('reason')}]"
-            final_proof_note = f"{proof_note}\n{tag}".strip()
+        # Quanta AI chỉ đóng vai trò Sơ loại & Gợi ý; quyền kích hoạt Giảng viên do Ban Quản trị duyệt
+        is_pending_lecturer = True
+        verdict_tag = "Đề xuất duyệt" if ai_review.get("credible") else "Cần kiểm tra kỹ"
+        tag = f"[Quanta AI Sơ loại — {verdict_tag} ({conf_pct}%): {ai_review.get('reason')}]"
+        final_proof_note = f"{proof_note}\n{tag}".strip()
 
     new_user = UserDB(
         id=user_id,
@@ -718,6 +870,9 @@ def register(user_in: LecturerCreate, db: Session = Depends(get_db)):
         created_at=datetime.now(timezone.utc).replace(tzinfo=None)
     )
     db.add(new_user)
+    db.flush()
+    # Khởi tạo lười duy nhất hồ sơ tương ứng tư cách đăng ký (student không bao giờ tạo hồ sơ staff)
+    active_prof = _ensure_role_profile(db, new_user, get_portal_scope_for_role(role))
     db.commit()
     db.refresh(new_user)
 
@@ -726,13 +881,13 @@ def register(user_in: LecturerCreate, db: Session = Depends(get_db)):
             "status": "pending_approval",
             "pending_approval": True,
             "ai_review": ai_review,
-            "message": f"Quanta AI đã tiếp nhận hồ sơ và chuyển Ban Quản Trị kiểm tra thêm: {ai_review.get('reason') if ai_review else ''}",
-            "user": serialize_user(new_user),
+            "message": f"Quanta AI đã tiếp nhận hồ sơ sơ loại và chuyển Ban Quản Trị phê duyệt: {ai_review.get('reason') if ai_review else ''}",
+            "user": serialize_user(new_user, db=db),
         }
 
     sid = uuid.uuid4().hex[:16]
-    access_token = create_access_token(new_user, session_id=sid)
-    refresh_token, refresh_exp = create_refresh_token(new_user, session_id=sid)
+    access_token = create_access_token(new_user, session_id=sid, db=db, profile=active_prof)
+    refresh_token, refresh_exp = create_refresh_token(new_user, session_id=sid, db=db, profile=active_prof)
     token_hash = hashlib.sha256(refresh_token.encode()).hexdigest()
     db.add(UserTokenDB(
         id=f"tok-{uuid.uuid4().hex[:12]}",
@@ -746,7 +901,7 @@ def register(user_in: LecturerCreate, db: Session = Depends(get_db)):
     ))
     db.commit()
 
-    user_data = serialize_user(new_user)
+    user_data = serialize_user(new_user, db=db)
     return {
         **user_data,
         "access_token": access_token,
@@ -781,9 +936,10 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
             detail="Email hoặc mật khẩu không chính xác."
         )
 
+    active_prof = _ensure_role_profile(db, user, get_portal_scope_for_role(user.role), commit=True)
     sid = uuid.uuid4().hex[:16]
-    access_token = create_access_token(user, session_id=sid)
-    refresh_token, refresh_exp = create_refresh_token(user, session_id=sid)
+    access_token = create_access_token(user, session_id=sid, db=db, profile=active_prof)
+    refresh_token, refresh_exp = create_refresh_token(user, session_id=sid, db=db, profile=active_prof)
 
     # Lưu vết refresh token vào bảng user_tokens
     token_hash = hashlib.sha256(refresh_token.encode()).hexdigest()
@@ -805,7 +961,7 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
         "refresh_token": refresh_token,
         "token_type": "bearer",
         "expires_in": ACCESS_TOKEN_EXPIRE_MINUTES * 60,
-        "user": serialize_user(user)
+        "user": serialize_user(user, db=db)
     }
 
 
@@ -837,15 +993,14 @@ def update_profile(
             raise HTTPException(status_code=401, detail="Phiên làm việc đã kết thúc (Token đã bị thu hồi).")
         try:
             payload = jwt.decode(raw_token, SECRET_KEY, algorithms=[ALGORITHM])
-            token_email = (payload.get("sub") or payload.get("email") or "").strip().lower()
+            token_email = (payload.get("email") or payload.get("sub") or "").strip().lower()
             req_email = (profile_in.email or "").strip().lower()
             if req_email and token_email and req_email != token_email:
                 raise HTTPException(
                     status_code=403,
                     detail="EMAIL_TOKEN_MISMATCH: Email cập nhật không khớp với tài khoản đang đăng nhập.",
                 )
-            if token_email:
-                user = db.query(UserDB).filter(func.lower(UserDB.email) == token_email).first()
+            user = _resolve_user_from_token_payload(db, payload)
         except HTTPException:
             raise
         except Exception:
@@ -855,41 +1010,53 @@ def update_profile(
         raise HTTPException(status_code=401, detail="Yêu cầu tiêu đề Authorization (Bearer JWT) hợp lệ để cập nhật hồ sơ.")
 
     try:
+        active_scope = get_portal_scope_for_role(user.role)
+        active_prof = _ensure_role_profile(db, user, active_scope)
         if profile_in.full_name is not None and profile_in.full_name.strip():
-            user.full_name = profile_in.full_name.strip()
+            active_prof.full_name = profile_in.full_name.strip()
         if profile_in.academic_title is not None:
-            user.academic_title = profile_in.academic_title.strip()
+            active_prof.academic_title = profile_in.academic_title.strip()
         if profile_in.staff_id is not None:
-            user.staff_id = profile_in.staff_id.strip()
+            active_prof.staff_id = profile_in.staff_id.strip()
         if profile_in.academic_position is not None:
-            user.academic_position = profile_in.academic_position.strip()
+            active_prof.academic_position = profile_in.academic_position.strip()
         if profile_in.university is not None:
-            user.university = profile_in.university.strip()
+            active_prof.university = profile_in.university.strip()
         if profile_in.faculty is not None:
-            user.faculty = profile_in.faculty.strip()
+            active_prof.faculty = profile_in.faculty.strip()
         if profile_in.department is not None:
-            user.department = profile_in.department.strip()
+            active_prof.department = profile_in.department.strip()
         if profile_in.phone_number is not None:
-            user.phone_number = profile_in.phone_number.strip()
+            active_prof.phone_number = profile_in.phone_number.strip()
         if profile_in.office_room is not None:
-            user.office_room = profile_in.office_room.strip()
+            active_prof.office_room = profile_in.office_room.strip()
         if profile_in.primary_subjects is not None:
-            user.primary_subjects = profile_in.primary_subjects.strip()
+            active_prof.primary_subjects = profile_in.primary_subjects.strip()
         if profile_in.research_interests is not None:
-            user.research_interests = profile_in.research_interests.strip()
+            active_prof.research_interests = profile_in.research_interests.strip()
         if profile_in.bio is not None:
-            user.bio = profile_in.bio.strip()
-        # Không cho phép tự leo thang role thành admin qua PUT /profile
-        if profile_in.role and profile_in.role.strip().lower() in ("lecturer", "head_of_department") and user.role not in ("admin", "super_admin"):
-            user.role = profile_in.role.strip()
+            active_prof.bio = profile_in.bio.strip()
         if profile_in.avatar_url is not None:
-            user.avatar_url = profile_in.avatar_url.strip()
-        user.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+            active_prof.avatar_url = profile_in.avatar_url.strip()
+        now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+        active_prof.updated_at = now_utc
+
+        # Không cho phép tự leo thang role qua PUT /profile (Student không thể tự lên Lecturer; Admin đổi vai trò trong Admin Portal)
+        if (
+            profile_in.role
+            and profile_in.role.strip().lower() in ("lecturer", "head_of_department")
+            and (user.role or "").lower() in ("lecturer", "head_of_department")
+        ):
+            user.role = profile_in.role.strip().lower()
+
+        # Chỉ đồng bộ các trường hiển thị lên users cho tư cách đang kích hoạt; hồ sơ của tư cách còn lại vẫn giữ nguyên 100%
+        _apply_profile_to_user_mirror(user, active_prof)
+        user.updated_at = now_utc
 
         db.commit()
         db.refresh(user)
-        logger.info(f"[AUTH PROFILE UPDATED] User {user.email} -> {user.academic_title} {user.full_name}")
-        return serialize_user(user)
+        logger.info(f"[AUTH PROFILE UPDATED] User {user.email} ({active_scope}) -> {active_prof.academic_title} {active_prof.full_name}")
+        return serialize_user(user, db=db)
     except HTTPException:
         raise
     except Exception as e:
@@ -966,8 +1133,7 @@ def refresh_token_endpoint(
                 detail="Mã xác thực gửi lên không phải Refresh Token hợp lệ."
             )
 
-        email = payload.get("sub") or payload.get("email")
-        user = db.execute(select(UserDB).filter_by(email=email)).scalar_one_or_none()
+        user = _resolve_user_from_token_payload(db, payload)
         if not user:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
@@ -980,10 +1146,11 @@ def refresh_token_endpoint(
                 detail="SESSION_REVOKED: Phiên đăng nhập đã bị đăng xuất từ thiết bị khác."
             )
 
-        # Cấp cặp Token mới giữ nguyên mã phiên sid
+        # Cấp cặp Token mới giữ nguyên mã phiên sid và đúng hồ sơ của tư cách hiện hành
         sid = str(payload.get("sid") or uuid.uuid4().hex[:16])
-        new_access = create_access_token(user, session_id=sid)
-        new_refresh, new_exp = create_refresh_token(user, session_id=sid)
+        active_prof = _ensure_role_profile(db, user, get_portal_scope_for_role(user.role), commit=True)
+        new_access = create_access_token(user, session_id=sid, db=db, profile=active_prof)
+        new_refresh, new_exp = create_refresh_token(user, session_id=sid, db=db, profile=active_prof)
 
         # Vô hiệu hóa refresh token cũ (Token Rotation)
         if token_record:
@@ -1010,7 +1177,7 @@ def refresh_token_endpoint(
             "refresh_token": new_refresh,
             "token_type": "bearer",
             "expires_in": ACCESS_TOKEN_EXPIRE_MINUTES * 60,
-            "user": serialize_user(user)
+            "user": serialize_user(user, db=db)
         }
     except jwt.ExpiredSignatureError:
         raise HTTPException(
@@ -1166,12 +1333,7 @@ def get_me(
         try:
             payload = jwt.decode(raw_token, SECRET_KEY, algorithms=[ALGORITHM])
             decoded_payload = payload
-            email: str = payload.get("sub") or payload.get("email")
-            uid: str = payload.get("id") or payload.get("user_id")
-            if email:
-                user = db.execute(select(UserDB).filter(func.lower(UserDB.email) == email.strip().lower())).scalar_one_or_none()
-            if not user and uid:
-                user = db.execute(select(UserDB).filter_by(id=uid)).scalar_one_or_none()
+            user = _resolve_user_from_token_payload(db, payload)
         except jwt.ExpiredSignatureError:
             raise HTTPException(status_code=401, detail="Token đã hết hạn. Vui lòng đăng nhập lại.")
         except Exception:
@@ -1217,7 +1379,7 @@ def get_me(
         )
 
     check_user_lock_or_raise(user, db)
-    return serialize_user(user)
+    return serialize_user(user, db=db)
 
 
 @app.get("/universities", response_model=List[UniversityResponse])
@@ -1370,34 +1532,41 @@ def login_with_google(req_data: GoogleAuthRequest, db: Session = Depends(get_db)
             needs_role_selection = True
         else:
             check_user_lock_or_raise(user, db)
-        # Nếu tài khoản đã tồn tại và đang hoạt động: đồng bộ avatar mới nhất trừ khi người dùng đã chủ động xóa về mặc định (updated_at != None & avatar_url == "")
+        # Nếu tài khoản đã tồn tại và đang hoạt động: đồng bộ vào đúng hồ sơ tư cách hiện hành
+        active_prof = _ensure_role_profile(db, user, get_portal_scope_for_role(user.role)) if not needs_role_selection else None
+        target_rec = active_prof if active_prof is not None else user
         needs_commit = False
-        user_explicitly_cleared_avatar = (user.avatar_url == "" and user.updated_at is not None)
+        user_explicitly_cleared_avatar = (target_rec.avatar_url == "" and target_rec.updated_at is not None)
         if (
             avatar_url
             and not user_explicitly_cleared_avatar
             and (
-                not user.avatar_url
-                or user.avatar_url.startswith("https://lh3.googleusercontent.com")
+                not target_rec.avatar_url
+                or target_rec.avatar_url.startswith("https://lh3.googleusercontent.com")
                 or avatar_url.startswith("data:image")
             )
         ):
-            user.avatar_url = avatar_url
+            target_rec.avatar_url = avatar_url
             needs_commit = True
-        if full_name and (not user.full_name or user.full_name.startswith("usr-") or "@" in user.full_name):
-            user.full_name = full_name
+        if full_name and (not target_rec.full_name or target_rec.full_name.startswith("usr-") or "@" in target_rec.full_name):
+            target_rec.full_name = full_name
             needs_commit = True
         if needs_commit:
-            user.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+            now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+            target_rec.updated_at = now_utc
+            if active_prof is not None:
+                _apply_profile_to_user_mirror(user, active_prof)
+                user.updated_at = now_utc
             db.commit()
             db.refresh(user)
 
     if not needs_role_selection:
         check_user_lock_or_raise(user, db)
 
+    active_prof = _ensure_role_profile(db, user, get_portal_scope_for_role(user.role), commit=True) if not needs_role_selection else None
     sid = uuid.uuid4().hex[:16]
-    access_token = create_access_token(user, session_id=sid)
-    refresh_token, refresh_exp = create_refresh_token(user, session_id=sid)
+    access_token = create_access_token(user, session_id=sid, db=db, profile=active_prof)
+    refresh_token, refresh_exp = create_refresh_token(user, session_id=sid, db=db, profile=active_prof)
     token_hash = hashlib.sha256(refresh_token.encode()).hexdigest()
     db.add(UserTokenDB(
         id=f"tok-{uuid.uuid4().hex[:12]}",
@@ -1419,7 +1588,7 @@ def login_with_google(req_data: GoogleAuthRequest, db: Session = Depends(get_db)
         "auth_provider": "google",
         "google_verified": True,
         "needs_role_selection": needs_role_selection,
-        "user": serialize_user(user),
+        "user": serialize_user(user, db=db) if not needs_role_selection else serialize_user(user),
     }
 
 
@@ -1461,6 +1630,7 @@ def complete_google_role(req_data: GoogleCompleteRoleRequest, db: Session = Depe
         if req_data.department and req_data.department.strip():
             user.department = req_data.department.strip()
         user.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        _ensure_role_profile(db, user, "student")
         db.commit()
         db.refresh(user)
     else:
@@ -1492,35 +1662,28 @@ def complete_google_role(req_data: GoogleCompleteRoleRequest, db: Session = Depe
             proof_data=proof_data,
         )
         conf_pct = int(round(float(ai_review.get("confidence") or 0.0) * 100))
-        if ai_review.get("credible") and float(ai_review.get("confidence") or 0.0) >= 0.72:
-            user.status = "active"
-            user.verification_status = "approved"
-            user.is_active = True
-            user.reviewed_by = "quanta-ai-verifier"
-            user.reviewed_at = datetime.now(timezone.utc).replace(tzinfo=None)
-            user.proof_note = f"{proof_note}\n[Quanta AI Tự Động Duyệt ({conf_pct}%): {ai_review.get('reason')}]".strip()
-            user.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
-            db.commit()
-            db.refresh(user)
-        else:
-            user.status = "pending_approval"
-            user.verification_status = "pending"
-            user.proof_note = f"{proof_note}\n[Quanta AI Chuyển Admin Duyệt ({conf_pct}%): {ai_review.get('reason')}]".strip()
-            user.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
-            for tok in db.execute(select(UserTokenDB).filter_by(user_id=user.id, revoked=False)).scalars().all():
-                tok.revoked = True
-            db.commit()
-            return {
-                "status": "pending_approval",
-                "pending_approval": True,
-                "ai_review": ai_review,
-                "message": f"Đã gửi minh chứng Giảng viên ({ai_review.get('reason')}). Tài khoản tạm đăng xuất cho đến khi được duyệt.",
-                "user": serialize_user(user),
-            }
+        # Quanta AI chỉ đóng vai trò Sơ loại & Gợi ý; quyền kích hoạt Giảng viên do Ban Quản trị duyệt
+        verdict_tag = "Đề xuất duyệt" if ai_review.get("credible") else "Cần kiểm tra kỹ"
+        user.status = "pending_approval"
+        user.verification_status = "pending"
+        user.proof_note = f"{proof_note}\n[Quanta AI Sơ loại — {verdict_tag} ({conf_pct}%): {ai_review.get('reason')}]".strip()
+        user.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        _ensure_role_profile(db, user, "staff")
+        for tok in db.execute(select(UserTokenDB).filter_by(user_id=user.id, revoked=False)).scalars().all():
+            tok.revoked = True
+        db.commit()
+        return {
+            "status": "pending_approval",
+            "pending_approval": True,
+            "ai_review": ai_review,
+            "message": f"Quanta AI đã sơ loại minh chứng và chuyển Ban Quản Trị duyệt trước khi kích hoạt: {ai_review.get('reason')}",
+            "user": serialize_user(user, db=db),
+        }
 
+    active_prof = _ensure_role_profile(db, user, get_portal_scope_for_role(user.role), commit=True)
     sid = uuid.uuid4().hex[:16]
-    access_token = create_access_token(user, session_id=sid)
-    refresh_token, refresh_exp = create_refresh_token(user, session_id=sid)
+    access_token = create_access_token(user, session_id=sid, db=db, profile=active_prof)
+    refresh_token, refresh_exp = create_refresh_token(user, session_id=sid, db=db, profile=active_prof)
     token_hash = hashlib.sha256(refresh_token.encode()).hexdigest()
     db.add(UserTokenDB(
         id=f"tok-{uuid.uuid4().hex[:12]}",
@@ -1539,7 +1702,7 @@ def complete_google_role(req_data: GoogleCompleteRoleRequest, db: Session = Depe
         "refresh_token": refresh_token,
         "token_type": "bearer",
         "expires_in": ACCESS_TOKEN_EXPIRE_MINUTES * 60,
-        "user": serialize_user(user),
+        "user": serialize_user(user, db=db),
     }
 
 
@@ -1969,35 +2132,51 @@ def admin_reset_user_password(user_id: str, req_data: AdminDirectResetPasswordRe
 
 @app.get("/users/lookup")
 @app.get("/auth/users/lookup")
-def lookup_user_by_email(email: str = Query(...), db: Session = Depends(get_db)):
-    """Tra cứu người dùng theo email để xác minh tài khoản đã đăng ký và hiển thị thẻ thông tin"""
+def lookup_user_by_email(
+    email: str = Query(...),
+    role: Optional[str] = Query(None),
+    x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
+    db: Session = Depends(get_db),
+):
+    """Tra cứu người dùng theo email, tách bạch danh bạ Giảng viên vs Học sinh/Sinh viên."""
     clean_email = email.strip().lower()
-    user = db.execute(select(UserDB).filter_by(email=clean_email)).scalar_one_or_none()
+    caller_role = (role or x_user_role or "").strip().lower()
+    user = db.execute(select(UserDB).filter(func.lower(UserDB.email) == clean_email)).scalar_one_or_none()
     if user:
         if getattr(user, "status", None) == "deleted":
             return {
                 "exists": False,
                 "message": "Tài khoản này đã bị đưa vào Thùng rác lưu trữ."
             }
+        u_role = (user.role or "lecturer").strip().lower()
+        if caller_role in ("lecturer", "head_of_department") and u_role == "student":
+            return {
+                "exists": False,
+                "is_student": True,
+                "message": "Email này thuộc tài khoản Học sinh / Sinh viên, không nằm trong danh bạ Giảng viên."
+            }
+        prof = _get_role_profile(db, user, get_portal_scope_for_role(u_role))
+        src = prof if prof is not None else user
+        effective_id = prof.scoped_user_id if prof is not None else user.id
         return {
             "exists": True,
             "user": {
-                "id": user.id,
+                "id": effective_id,
                 "email": user.email,
-                "fullName": user.full_name or "Giảng viên UTH",
-                "academicTitle": user.academic_title if getattr(user, "academic_title", None) is not None else "",
-                "staffId": getattr(user, "staff_id", None) or "",
-                "academicPosition": getattr(user, "academic_position", None) or "",
-                "faculty": getattr(user, "faculty", None) or "",
-                "department": user.department or "Khoa Công nghệ Thông tin",
-                "university": user.university or "Trường Đại học Giao thông Vận tải TP.HCM (UTH)",
-                "officeRoom": getattr(user, "office_room", None) or "",
-                "primarySubjects": getattr(user, "primary_subjects", None) or "",
-                "researchInterests": getattr(user, "research_interests", None) or "",
-                "bio": getattr(user, "bio", None) or "",
+                "fullName": (getattr(src, "full_name", None) or "").strip() or ("Sinh viên" if u_role == "student" else "Giảng viên UTH"),
+                "academicTitle": getattr(src, "academic_title", None) if getattr(src, "academic_title", None) is not None else "",
+                "staffId": getattr(src, "staff_id", None) or "",
+                "academicPosition": getattr(src, "academic_position", None) or "",
+                "faculty": getattr(src, "faculty", None) or "",
+                "department": (getattr(src, "department", None) or "").strip() or "Khoa Công nghệ Thông tin",
+                "university": (getattr(src, "university", None) or "").strip() or "Trường Đại học Giao thông Vận tải TP.HCM (UTH)",
+                "officeRoom": getattr(src, "office_room", None) or "",
+                "primarySubjects": getattr(src, "primary_subjects", None) or "",
+                "researchInterests": getattr(src, "research_interests", None) or "",
+                "bio": getattr(src, "bio", None) or "",
                 "role": user.role,
-                "avatar_url": getattr(user, "avatar_url", None) or "",
-                "avatarUrl": getattr(user, "avatar_url", None) or "",
+                "avatar_url": getattr(src, "avatar_url", None) or "",
+                "avatarUrl": getattr(src, "avatar_url", None) or "",
                 "is_active": user.is_active
             }
         }

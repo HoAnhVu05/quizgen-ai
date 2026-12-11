@@ -154,7 +154,16 @@ export function deduplicateDMsAndChannels(groups: QGroup[]): QGroup[] {
 
   for (const g of groups) {
     if (!g) continue;
-    const isDM = Boolean(g.isDirect) || (g.id && g.id.startsWith('dm-')) || Boolean(g.directPartnerEmail);
+    const gid = String(g.id || '').trim().toLowerCase();
+    const gcode = String(g.code || '').trim().toUpperCase();
+    const isExplicitChannel =
+      gid.startsWith('qg-') ||
+      gid.startsWith('sgrp-') ||
+      gcode.startsWith('QGRP-') ||
+      Boolean((g as any).isStudyChannel);
+    const isDM =
+      !isExplicitChannel &&
+      (gid.startsWith('dm-') || Boolean(g.isDirect) || g.type === 'direct');
     if (isDM) {
       const raw = g.members || [g.ownerEmail, g.directPartnerEmail];
       const participants = Array.from(
@@ -189,7 +198,19 @@ export function deduplicateDMsAndChannels(groups: QGroup[]): QGroup[] {
       const key = (g.code || g.id || '').trim();
       if (!key || seenChannels.has(key)) continue;
       seenChannels.add(key);
-      result.push({ ...g, messages: flattenGroupMessages(g.messages || []) });
+      const cleanChannel: QGroup = {
+        ...g,
+        isDirect: false,
+        messages: flattenGroupMessages(g.messages || []),
+      };
+      delete (cleanChannel as any).directPartnerEmail;
+      delete (cleanChannel as any).directPartnerName;
+      delete (cleanChannel as any).directPartnerAvatarUrl;
+      if (gid.startsWith('qg-') || gcode.startsWith('QGRP-')) {
+        delete (cleanChannel as any).isStudyChannel;
+        delete (cleanChannel as any).isUnfriended;
+      }
+      result.push(cleanChannel);
     }
   }
 

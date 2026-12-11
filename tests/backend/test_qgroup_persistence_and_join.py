@@ -157,6 +157,66 @@ class TestQGroupPersistenceAndMembership(unittest.TestCase):
             self.assertEqual(fetched[0]["memberCount"], len(store[0]["members"]))
             self.assertIn("sv4@uth.edu.vn", fetched[0]["members"])
 
+    def test_enforce_group_kind_invariants_and_lecturer_study_channel_filter(self):
+        qgroups_mod = _load_qgroups_module()
+        fn = qgroups_mod.enforce_group_kind_invariants
+
+        # 1. Kênh học thuật (qg-*) bị corrupt thành isDirect=True phải được chữa lành hoàn toàn
+        corrupted_qg = fn(
+            {
+                "id": "qg-1794974234661",
+                "code": "QGRP-CS101",
+                "name": "Nhóm Cơ sở Dữ liệu",
+                "ownerEmail": "avanimechannel@gmail.com",
+                "isDirect": True,
+                "type": "direct",
+                "directPartnerEmail": "nguyencuongpy2005@gmail.com",
+                "directPartnerName": "Cường",
+                "isUnfriended": True,
+                "isStudyChannel": True,
+                "members": ["avanimechannel@gmail.com", "nguyencuongpy2005@gmail.com"],
+            }
+        )
+        self.assertFalse(corrupted_qg["isDirect"])
+        self.assertNotIn("directPartnerEmail", corrupted_qg)
+        self.assertNotIn("isUnfriended", corrupted_qg)
+        self.assertNotIn("isStudyChannel", corrupted_qg)
+        self.assertEqual(corrupted_qg["memberCount"], 2)
+
+        # 2. Kênh học tập sinh viên (sgrp-*) luôn giữ isStudyChannel=True & isDirect=False
+        study_grp = fn(
+            {
+                "id": "sgrp-a45efb7ba1",
+                "code": "UW2EEJ",
+                "ownerEmail": "tan@ut.edu.vn",
+                "isDirect": True,
+                "members": ["tan@ut.edu.vn", "sv1@ut.edu.vn"],
+            }
+        )
+        self.assertFalse(study_grp["isDirect"])
+        self.assertTrue(study_grp["isStudyChannel"])
+
+        # 3. Chat 1-1 (dm-*) giữ isDirect=True và tối đa 2 thành viên
+        dm_grp = fn(
+            {
+                "id": "dm-a-b",
+                "ownerEmail": "a@ut.edu.vn",
+                "directPartnerEmail": "b@ut.edu.vn",
+                "members": ["a@ut.edu.vn", "b@ut.edu.vn", "intruder@ut.edu.vn"],
+            }
+        )
+        self.assertTrue(dm_grp["isDirect"])
+        self.assertEqual(sorted(dm_grp["members"]), ["a@ut.edu.vn", "b@ut.edu.vn"])
+
+        # 4. Giảng viên không phải chủ phòng sẽ bị lọc sgrp-* ở get_qgroups khi có X-User-Role=lecturer
+        mixed_store = [corrupted_qg, study_grp]
+        with mock.patch.object(qgroups_mod, "load_server_qgroups", side_effect=lambda: copy.deepcopy(mixed_store)):
+            res_lec = qgroups_mod.get_qgroups(
+                email="avanimechannel@gmail.com",
+                request=_FakeRequest(headers={"x-user-role": "lecturer"}),
+            )
+            self.assertEqual([g["id"] for g in res_lec], ["qg-1794974234661"])
+
 
 if __name__ == "__main__":
     unittest.main()

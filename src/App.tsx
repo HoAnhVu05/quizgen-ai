@@ -982,6 +982,50 @@ const AppContent: React.FC = () => {
               );
               return;
             }
+            // 0. Đồng bộ hồ sơ & avatar chuẩn từ auth.db để tránh lệch cache giữa nhiều tab
+            const serverAvatar =
+              data.avatar_url !== undefined
+                ? data.avatar_url || ''
+                : data.avatarUrl !== undefined
+                ? data.avatarUrl || ''
+                : latestUser?.avatarUrl || '';
+            const serverFullName = data.full_name || data.fullName || latestUser?.fullName || '';
+            const serverTitle =
+              data.academic_title !== undefined
+                ? data.academic_title || ''
+                : data.academicTitle !== undefined
+                ? data.academicTitle || ''
+                : latestUser?.academicTitle || '';
+            if (
+              latestUser &&
+              (serverAvatar !== (latestUser.avatarUrl || '') ||
+                (serverFullName && serverFullName !== latestUser.fullName) ||
+                serverTitle !== (latestUser.academicTitle || ''))
+            ) {
+              const syncedProfile: UserProfile = {
+                ...latestUser,
+                avatarUrl: serverAvatar,
+                fullName: serverFullName || latestUser.fullName,
+                academicTitle: serverTitle,
+              };
+              currentUserRef.current = syncedProfile;
+              setCurrentUser(syncedProfile);
+              sessionStorage.setItem('quizgen_user', JSON.stringify(syncedProfile));
+              if (
+                localStorage.getItem('quizgen_remember_me') === 'true' &&
+                sessionStorage.getItem('quizgen_remember_me') !== 'false'
+              ) {
+                localStorage.setItem('quizgen_user', JSON.stringify(syncedProfile));
+              }
+              if (syncedProfile.email) {
+                if (serverAvatar) {
+                  saveUserAvatarSync(syncedProfile.email, serverAvatar);
+                } else {
+                  clearUserAvatarSync(syncedProfile.email);
+                }
+              }
+            }
+
             // 1. Đồng bộ thay đổi vai trò (Role)
             if (data.email !== 'lecturer@quizgen.ai' && data.role && latestUser && data.role !== latestUser.role) {
               const newRole = data.role as UserRole;
@@ -1370,6 +1414,12 @@ const AppContent: React.FC = () => {
             let totalUnreadGroups = 0;
 
             for (const g of groups) {
+              const gid = String(g.id || '').trim().toLowerCase();
+              const isStudyChan = Boolean((g as any).isStudyChannel) || gid.startsWith('sgrp-');
+              const ownerEm = String(g.ownerEmail || '').toLowerCase().trim();
+              if (isStudyChan && currentUser?.role !== 'student' && ownerEm !== myEmail) {
+                continue;
+              }
               const msgs: any[] = Array.isArray(g.messages) ? g.messages : [];
               const hasUnread = msgs.some((m) => {
                 if (!m || m.isSystem) return false;
@@ -2047,7 +2097,7 @@ const AppContent: React.FC = () => {
       } catch {}
 
       try {
-        await apiClient.fetch(`${API_BASE}/auth/profile`, {
+        const res = await apiClient.fetch(`${API_BASE}/auth/profile`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -2067,6 +2117,17 @@ const AppContent: React.FC = () => {
             avatar_url: nextAvatar,
           }),
         });
+        if (res && !res.ok) {
+          const errJson = await res.json().catch(() => ({}));
+          if (res.status === 403 || res.status === 401) {
+            handleShowToast(
+              'warning',
+              'Phiên tab khác tài khoản',
+              errJson?.detail || 'Trình duyệt vừa đăng nhập tài khoản khác ở tab khác. Hãy tải lại tab này để đồng bộ đúng phiên trước khi lưu hồ sơ.'
+            );
+            return;
+          }
+        }
       } catch {}
     }
 

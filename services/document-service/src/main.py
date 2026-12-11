@@ -1052,9 +1052,11 @@ def list_documents(
                 query = query.filter(DocumentDB.user_id == clean_user_id)
         else:
             target_uids = [effective_user_id] if effective_user_id else []
-            # Tra cứu thêm user_id từ auth.db theo email nếu có để không bị mất tài liệu
+            # Tra cứu thêm user_id theo phạm vi cổng (không gộp hồ sơ staff khi đang đăng nhập tư cách student)
             lookup_email = clean_email or (current_user_info.get("email") if current_user_info else None)
-            if lookup_email:
+            caller_role_l = str((current_user_info or {}).get("role") or "").strip().lower()
+            is_student_scope = caller_role_l == "student" or str(effective_user_id or "").endswith("__stu")
+            if lookup_email and not is_student_scope:
                 try:
                     import sys as _sys
                     _repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
@@ -1064,9 +1066,9 @@ def list_documents(
                     conn = open_db_connection(AUTH_DB_PATH, search_path="auth,public", readonly=True, timeout=3.0)
                     if conn:
                         cursor = conn.cursor()
-                        cursor.execute("SELECT id FROM users WHERE LOWER(email) = LOWER(?)", (lookup_email.strip(),))
+                        cursor.execute("SELECT id, role FROM users WHERE LOWER(email) = LOWER(?)", (lookup_email.strip(),))
                         row = cursor.fetchone()
-                        if row and row[0] and row[0] not in target_uids:
+                        if row and row[0] and str(row[1] or "").lower() != "student" and row[0] not in target_uids:
                             target_uids.append(row[0])
                         conn.close()
                 except Exception:
@@ -1081,7 +1083,9 @@ def list_documents(
         if not is_admin:
             target_uids = [effective_user_id] if effective_user_id else []
             lookup_email = clean_email or (current_user_info.get("email") if current_user_info else None)
-            if lookup_email:
+            caller_role_l = str((current_user_info or {}).get("role") or "").strip().lower()
+            is_student_scope = caller_role_l == "student" or str(effective_user_id or "").endswith("__stu")
+            if lookup_email and not is_student_scope:
                 try:
                     import sys as _sys
                     _repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
@@ -1091,9 +1095,9 @@ def list_documents(
                     conn = open_db_connection(AUTH_DB_PATH, search_path="auth,public", readonly=True, timeout=3.0)
                     if conn:
                         cursor = conn.cursor()
-                        cursor.execute("SELECT id FROM users WHERE LOWER(email) = LOWER(?)", (lookup_email.strip(),))
+                        cursor.execute("SELECT id, role FROM users WHERE LOWER(email) = LOWER(?)", (lookup_email.strip(),))
                         row = cursor.fetchone()
-                        if row and row[0] and row[0] not in target_uids:
+                        if row and row[0] and str(row[1] or "").lower() != "student" and row[0] not in target_uids:
                             target_uids.append(row[0])
                         conn.close()
                 except Exception:

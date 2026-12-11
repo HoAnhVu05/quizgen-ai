@@ -71,9 +71,10 @@ export const GroupInviteLinkModal: React.FC<GroupInviteLinkModalProps> = ({
   const isDirectJoin = policy === 'open' || policy === 'auto';
   const isClosed = policy === 'closed' || policy === 'invite_only';
   const isStudentRole = currentUser?.role === 'student';
+  const isStaffRole = currentUser?.role === 'lecturer' || currentUser?.role === 'head_of_department';
   const roleMismatchMsg =
-    target.kind === 'study' && !isStudentRole
-      ? 'Đây là liên kết mời dành riêng cho Học sinh / Sinh viên vào Lớp học tập. Tài khoản Giảng viên / Trưởng bộ môn không tự ghi danh làm Sinh viên — hãy quản lý lớp trong mục Kênh học tập.'
+    target.kind === 'study' && !isStudentRole && !isStaffRole
+      ? 'Chỉ tài khoản Học sinh / Sinh viên hoặc Giảng viên mới có thể tham gia Lớp học tập này.'
       : target.kind === 'qgroup' && isStudentRole
       ? 'Đây là kênh học thuật nội bộ dành cho Giảng viên / Trưởng bộ môn. Tài khoản Sinh viên chỉ tham gia qua liên kết Lớp học tập (Study Group).'
       : '';
@@ -87,15 +88,24 @@ export const GroupInviteLinkModal: React.FC<GroupInviteLinkModalProps> = ({
     setJoining(true);
     try {
       if (target.kind === 'study') {
-        const res = await apiClient.fetch(`${API_BASE}/student/groups/join`, {
+        const endpoint = isStaffRole ? `${API_BASE}/student/groups/join-as-lecturer` : `${API_BASE}/student/groups/join`;
+        const payload = isStaffRole
+          ? {
+              join_code: groupInfo.joinCode || target.code,
+              lecturer_id: currentUser.id,
+              lecturer_email: currentUser.email,
+              lecturer_name: currentUser.fullName,
+            }
+          : {
+              join_code: groupInfo.joinCode || target.code,
+              student_id: currentUser.id,
+              student_email: currentUser.email,
+              student_name: currentUser.fullName,
+            };
+        const res = await apiClient.fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            join_code: groupInfo.joinCode || target.code,
-            student_id: currentUser.id,
-            student_email: currentUser.email,
-            student_name: currentUser.fullName,
-          }),
+          body: JSON.stringify(payload),
         });
         const data = await res.json().catch(() => ({}));
         if (res.ok) {

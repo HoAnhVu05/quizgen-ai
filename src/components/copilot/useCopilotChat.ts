@@ -175,7 +175,11 @@ export function useCopilotChat({
               );
               if (localMatch) {
                 matchedLocalIds.add(localMatch.id);
-                let nextMsg = sMsg;
+                let nextMsg: ChatMessage = {
+                  ...sMsg,
+                  traceId: sMsg.traceId || localMatch.traceId,
+                  userFeedback: sMsg.userFeedback || localMatch.userFeedback,
+                };
                 const badgeMatch = (localMatch.content || '').match(badgePattern);
                 if (badgeMatch && !(sMsg.content || '').includes(badgeMatch[0].trim())) {
                   nextMsg = { ...nextMsg, content: `${sMsg.content}${badgeMatch[0]}` };
@@ -233,6 +237,8 @@ export function useCopilotChat({
                 return (
                   pm.id === nm.id &&
                   pm.content === nm.content &&
+                  pm.traceId === nm.traceId &&
+                  pm.userFeedback === nm.userFeedback &&
                   JSON.stringify(pm.actions || []) === JSON.stringify(nm.actions || [])
                 );
               })

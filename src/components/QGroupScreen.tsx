@@ -334,14 +334,14 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
       const detail = (ev as CustomEvent)?.detail;
       void fetchStudyGroups();
       if (detail?.group?.id && detail?.membershipStatus !== 'pending') {
-        ensureStudyGroupChatChannel(detail.group);
         setSelectedStudyGroupId(detail.group.id);
-        setSelectedGroupId(detail.group.id);
+        setSelectedGroupId('');
+        setOpenCreateStudyModal(false);
       }
     };
     window.addEventListener('quizgen:study-groups-refresh', onStudyRefresh);
     return () => window.removeEventListener('quizgen:study-groups-refresh', onStudyRefresh);
-  }, [fetchStudyGroups, ensureStudyGroupChatChannel, setSelectedGroupId]);
+  }, [fetchStudyGroups, setSelectedGroupId]);
 
   const isCurrentUserMember = useMemo(() => {
     if (!activeGroup) return false;
@@ -1055,10 +1055,8 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
           selectedStudyGroupId={selectedStudyGroupId}
           isStudent={isStudent}
           onSelectStudyGroup={(sgId) => {
-            const targetSg = studyGroups.find((sg) => sg.id === sgId);
-            if (targetSg) ensureStudyGroupChatChannel(targetSg);
             setOpenCreateStudyModal(false);
-            setSelectedGroupId(sgId);
+            setSelectedGroupId('');
             setSelectedStudyGroupId(sgId);
             setShowMobileChat(true);
             markGroupAsRead(sgId);
@@ -1086,7 +1084,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
       </div>
 
       <div className={`flex-1 flex-col h-full overflow-hidden bg-white ${showMobileChat ? 'flex' : 'hidden md:flex'}`}>
-        {openCreateStudyModal ? (
+        {(openCreateStudyModal || (Boolean(selectedStudyGroupId) && !selectedGroupId)) ? (
           isStudent ? (
             <StudentStudyGroupWorkspace
               currentUser={currentUser!}
@@ -1096,9 +1094,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
               onCloseJoinModal={() => setOpenCreateStudyModal(false)}
               onGroupsUpdated={fetchStudyGroups}
               onSelectGroupId={(gid) => {
-                const targetSg = studyGroups.find((sg) => sg.id === gid);
-                if (targetSg) ensureStudyGroupChatChannel(targetSg);
-                setSelectedGroupId(gid);
+                setSelectedGroupId('');
                 setSelectedStudyGroupId(gid);
               }}
               onShowToast={onShowToast}

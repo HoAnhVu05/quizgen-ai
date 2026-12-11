@@ -84,6 +84,208 @@ def _ensure_user_columns(conn):
             except Exception:
                 pass
 
+    try:
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS user_role_profiles (
+                id VARCHAR(64) PRIMARY KEY,
+                user_id VARCHAR(50) NOT NULL,
+                portal_scope VARCHAR(20) NOT NULL,
+                scoped_user_id VARCHAR(64) UNIQUE NOT NULL,
+                full_name VARCHAR(100) NOT NULL DEFAULT '',
+                academic_title VARCHAR(20) DEFAULT '',
+                staff_id VARCHAR(60) DEFAULT '',
+                academic_position VARCHAR(120) DEFAULT '',
+                university VARCHAR(150) NOT NULL DEFAULT '',
+                faculty VARCHAR(160) DEFAULT '',
+                department VARCHAR(150) NOT NULL DEFAULT '',
+                phone_number VARCHAR(32) DEFAULT '',
+                office_room VARCHAR(80) DEFAULT '',
+                primary_subjects VARCHAR(240) DEFAULT '',
+                research_interests VARCHAR(300) DEFAULT '',
+                bio TEXT DEFAULT '',
+                avatar_url TEXT,
+                created_at TIMESTAMP,
+                updated_at TIMESTAMP
+            )"""
+        )
+        conn.commit()
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+
+
+_ROLE_PROFILE_FIELDS = (
+    "full_name",
+    "academic_title",
+    "staff_id",
+    "academic_position",
+    "university",
+    "faculty",
+    "department",
+    "phone_number",
+    "office_room",
+    "primary_subjects",
+    "research_interests",
+    "bio",
+    "avatar_url",
+)
+
+
+def _sync_role_profiles_on_switch(conn, user_id: str, old_role: str, new_role: str, now_str: str) -> None:
+    """Bảo toàn hồ sơ tư cách cũ và nạp/khởi tạo lười hồ sơ tư cách mới hoàn toàn độc lập."""
+    _ensure_user_columns(conn)
+    old_scope = "student" if (old_role or "").strip().lower() == "student" else "staff"
+    new_scope = "student" if (new_role or "").strip().lower() == "student" else "staff"
+
+    row = conn.execute(
+        "SELECT id, full_name, academic_title, staff_id, academic_position, university, faculty, department, "
+        "phone_number, office_room, primary_subjects, research_interests, bio, avatar_url "
+        "FROM users WHERE id = ?",
+        (user_id,),
+    ).fetchone()
+    if not row:
+        return
+
+    # 1. Lưu snapshot hồ sơ của tư cách cũ trước khi chuyển
+    old_prof = conn.execute(
+        "SELECT id FROM user_role_profiles WHERE user_id = ? AND portal_scope = ?",
+        (user_id, old_scope),
+    ).fetchone()
+    if old_prof:
+        conn.execute(
+            "UPDATE user_role_profiles SET full_name=?, academic_title=?, staff_id=?, academic_position=?, "
+            "university=?, faculty=?, department=?, phone_number=?, office_room=?, primary_subjects=?, "
+            "research_interests=?, bio=?, avatar_url=?, updated_at=? WHERE id=?",
+            (
+                row["full_name"] or "",
+                row["academic_title"] or "",
+                row["staff_id"] or "",
+                row["academic_position"] or "",
+                row["university"] or "",
+                row["faculty"] or "",
+                row["department"] or "",
+                row["phone_number"] or "",
+                row["office_room"] or "",
+                row["primary_subjects"] or "",
+                row["research_interests"] or "",
+                row["bio"] or "",
+                row["avatar_url"] or "",
+                now_str,
+                old_prof["id"],
+            ),
+        )
+    else:
+        conn.execute(
+            "INSERT INTO user_role_profiles (id, user_id, portal_scope, scoped_user_id, full_name, academic_title, "
+            "staff_id, academic_position, university, faculty, department, phone_number, office_room, "
+            "primary_subjects, research_interests, bio, avatar_url, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                f"prof-{user_id}-{old_scope}"[:64],
+                user_id,
+                old_scope,
+                user_id,
+                row["full_name"] or "",
+                row["academic_title"] or "",
+                row["staff_id"] or "",
+                row["academic_position"] or "",
+                row["university"] or "",
+                row["faculty"] or "",
+                row["department"] or "",
+                row["phone_number"] or "",
+                row["office_room"] or "",
+                row["primary_subjects"] or "",
+                row["research_interests"] or "",
+                row["bio"] or "",
+                row["avatar_url"] or "",
+                now_str,
+                now_str,
+            ),
+        )
+
+    if old_scope == new_scope:
+        return
+
+    # 2. Nạp hoặc khởi tạo lười hồ sơ tư cách mới với scoped_user_id tách biệt hoàn toàn
+    new_prof = conn.execute(
+        "SELECT full_name, academic_title, staff_id, academic_position, university, faculty, department, "
+        "phone_number, office_room, primary_subjects, research_interests, bio, avatar_url "
+        "FROM user_role_profiles WHERE user_id = ? AND portal_scope = ?",
+        (user_id, new_scope),
+    ).fetchone()
+    if new_prof:
+        target_vals = dict(new_prof)
+    else:
+        suffix = "__stu" if new_scope == "student" else "__staff"
+        target_vals = {
+            "full_name": row["full_name"] or "",
+            "academic_title": "Sinh viên" if new_scope == "student" else "TS.",
+            "staff_id": "",
+            "academic_position": "",
+            "university": row["university"] or "",
+            "faculty": "",
+            "department": "",
+            "phone_number": "",
+            "office_room": "",
+            "primary_subjects": "",
+            "research_interests": "",
+            "bio": "",
+            "avatar_url": "",
+        }
+        conn.execute(
+            "INSERT INTO user_role_profiles (id, user_id, portal_scope, scoped_user_id, full_name, academic_title, "
+            "staff_id, academic_position, university, faculty, department, phone_number, office_room, "
+            "primary_subjects, research_interests, bio, avatar_url, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                f"prof-{user_id}-{new_scope}"[:64],
+                user_id,
+                new_scope,
+                f"{user_id}{suffix}"[:64],
+                target_vals["full_name"],
+                target_vals["academic_title"],
+                "",
+                "",
+                target_vals["university"],
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                now_str,
+                now_str,
+            ),
+        )
+
+    # 3. Chiếu hồ sơ mới lên users để giao diện và truy vấn tương thích ngược hiển thị đúng tư cách mới
+    conn.execute(
+        "UPDATE users SET full_name=?, academic_title=?, staff_id=?, academic_position=?, university=?, "
+        "faculty=?, department=?, phone_number=?, office_room=?, primary_subjects=?, research_interests=?, "
+        "bio=?, avatar_url=?, updated_at=? WHERE id=?",
+        (
+            target_vals.get("full_name") or "",
+            target_vals.get("academic_title") or "",
+            target_vals.get("staff_id") or "",
+            target_vals.get("academic_position") or "",
+            target_vals.get("university") or "",
+            target_vals.get("faculty") or "",
+            target_vals.get("department") or "",
+            target_vals.get("phone_number") or "",
+            target_vals.get("office_room") or "",
+            target_vals.get("primary_subjects") or "",
+            target_vals.get("research_interests") or "",
+            target_vals.get("bio") or "",
+            target_vals.get("avatar_url") or "",
+            now_str,
+            user_id,
+        ),
+    )
+
 
 def _auto_unlock_expired_users(conn) -> None:
     """Tự động mở khóa các tài khoản tạm khóa đã hết hạn trong auth.db (so sánh chuẩn UTC)."""
@@ -521,7 +723,12 @@ def update_user_role_endpoint(user_id: str, req: UpdateUserRoleRequest, db: Sess
 
         old_role = user["role"]
         now_str = datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
-        conn.execute("UPDATE users SET role = ?, updated_at = ? WHERE id = ?", (req.role, now_str, user_id))
+        _sync_role_profiles_on_switch(conn, user_id, old_role, req.role, now_str)
+        revoke_ts = int(time.time())
+        conn.execute(
+            "UPDATE users SET role = ?, session_revoked_before = ?, updated_at = ? WHERE id = ?",
+            (req.role, revoke_ts, now_str, user_id),
+        )
         conn.commit()
 
     db.add(AdminAuditLogDB(
@@ -564,6 +771,7 @@ def review_lecturer_proof(user_id: str, req: Dict[str, Any], db: Session = Depen
                    WHERE id = ?""",
                 (clean_actor, now_str, now_str, user_id),
             )
+            _sync_role_profiles_on_switch(conn, user_id, user["role"] or "lecturer", "lecturer", now_str)
         else:
             if not reason:
                 reason = "Minh chứng chưa rõ ràng hoặc chưa hợp lệ."

@@ -231,37 +231,33 @@ export const CopilotMessageList: React.FC<CopilotMessageListProps> = ({
                   <span>{formatMessageTimestamp(m)}</span>
                   {!isUser && m.traceId && m.id !== streamingBotMsgId && (
                     <span
-                      className={`inline-flex items-center gap-1 transition-opacity duration-150 ${
-                        activeVote
-                          ? 'opacity-100'
-                          : 'opacity-0 pointer-events-none group-hover/msg:opacity-100 group-hover/msg:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto'
-                      }`}
+                      className="inline-flex items-center gap-1 transition-opacity duration-150 opacity-0 pointer-events-none group-hover/msg:opacity-100 group-hover/msg:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto"
                     >
                       <button
                         type="button"
                         data-testid={`copilot-msg-thumbs-up-btn-${m.id}`}
                         onClick={() => submitMessageFeedback(m, 'up')}
                         title="Câu trả lời chính xác, hữu ích"
-                        className={`p-1 rounded transition-colors cursor-pointer ${
-                          (feedbackVotes[m.id] || m.userFeedback) === 'up'
-                            ? 'text-emerald-600 bg-emerald-50'
-                            : 'text-slate-400 hover:text-emerald-600 hover:bg-slate-100'
+                        className={`p-1 rounded-md border transition-all cursor-pointer ${
+                          activeVote === 'up'
+                            ? 'bg-emerald-500 text-white border-emerald-600 shadow-[0_2px_8px_rgba(16,185,129,0.35)] scale-105'
+                            : 'bg-white/90 border-slate-200/80 text-slate-400 hover:text-emerald-600 hover:border-emerald-300 hover:bg-emerald-50'
                         }`}
                       >
-                        <ThumbsUp className="w-3 h-3" />
+                        <ThumbsUp className={`w-3 h-3 ${activeVote === 'up' ? 'fill-current' : ''}`} />
                       </button>
                       <button
                         type="button"
                         data-testid={`copilot-msg-thumbs-down-btn-${m.id}`}
                         onClick={() => submitMessageFeedback(m, 'down')}
                         title="Báo cáo câu trả lời chưa đạt để cải thiện Quanta"
-                        className={`p-1 rounded transition-colors cursor-pointer ${
-                          (feedbackVotes[m.id] || m.userFeedback) === 'down'
-                            ? 'text-rose-600 bg-rose-50'
-                            : 'text-slate-400 hover:text-rose-600 hover:bg-slate-100'
+                        className={`p-1 rounded-md border transition-all cursor-pointer ${
+                          activeVote === 'down'
+                            ? 'bg-rose-500 text-white border-rose-600 shadow-[0_2px_8px_rgba(244,63,94,0.35)] scale-105'
+                            : 'bg-white/90 border-slate-200/80 text-slate-400 hover:text-rose-600 hover:border-rose-300 hover:bg-rose-50'
                         }`}
                       >
-                        <ThumbsDown className="w-3 h-3" />
+                        <ThumbsDown className={`w-3 h-3 ${activeVote === 'down' ? 'fill-current' : ''}`} />
                       </button>
                     </span>
                   )}

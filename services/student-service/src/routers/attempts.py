@@ -8,12 +8,20 @@ from pydantic import BaseModel
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
-from ..auth import assert_email_owner, require_actor, require_staff_actor
+from ..auth import assert_email_owner, assert_group_owner, require_actor, require_staff_actor
 from ..database import get_db
 from ..models import StudentAttemptDB, StudyAssignmentDB, StudyGroupDB, StudyGroupMemberDB
 from .assignments import compute_assignment_window_status, _iso_z
 
 router = APIRouter(prefix="/student", tags=["StudentAttempts"])
+
+
+def _assert_assignment_staff_access(actor: Dict[str, str], a: StudyAssignmentDB, db: Session) -> None:
+    grp = db.execute(select(StudyGroupDB).filter_by(id=a.group_id)).scalar_one_or_none() if a.group_id else None
+    if grp:
+        assert_group_owner(actor, grp, db)
+    else:
+        assert_email_owner(actor, a.lecturer_email)
 
 
 def _normalize_options(raw_options: Any) -> List[str]:
@@ -282,7 +290,7 @@ def live_monitor_assignment(
     a = db.execute(select(StudyAssignmentDB).filter_by(id=assignment_id)).scalar_one_or_none()
     if not a:
         raise HTTPException(status_code=404, detail="Không tìm thấy bài kiểm tra.")
-    assert_email_owner(actor, a.lecturer_email)
+    _assert_assignment_staff_access(actor, a, db)
 
     attempts = db.execute(
         select(StudentAttemptDB)
@@ -365,7 +373,7 @@ def lock_student_attempt(
         raise HTTPException(status_code=404, detail="Không tìm thấy phiên làm bài.")
     a = db.execute(select(StudyAssignmentDB).filter_by(id=att.assignment_id)).scalar_one_or_none()
     if a:
-        assert_email_owner(actor, a.lecturer_email)
+        _assert_assignment_staff_access(actor, a, db)
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     if a:
         try:
@@ -470,7 +478,7 @@ def review_attempt(
 
     is_privileged = (actor.get("role") or "").strip().lower() in ("lecturer", "head_of_department", "admin")
     if is_privileged:
-        assert_email_owner(actor, a.lecturer_email)
+        _assert_assignment_staff_access(actor, a, db)
     else:
         assert_email_owner(actor, att.student_email)
 

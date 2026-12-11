@@ -1313,6 +1313,7 @@ async def run_copilot_agent_stream(
                 err_code = str(res_obj.get("error") or "") if isinstance(res_obj, dict) else ""
                 tool_trace_events.append({
                     "name": tool_name,
+                    "argsSig": str(sig)[:120],
                     "ok": not bool(err_code),
                     "errorCode": err_code[:80] if err_code else "",
                     "latencyMs": tool_ms,

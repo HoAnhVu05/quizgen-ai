@@ -29,6 +29,14 @@ def _ensure_attempt_columns():
                         conn.execute(text(f"ALTER TABLE student_attempts ADD COLUMN {col_name} {col_def}"))
                     except Exception:
                         pass
+            for col_name, col_def in [("member_role", "VARCHAR(24) NOT NULL DEFAULT 'student'")]:
+                try:
+                    conn.execute(text(f"ALTER TABLE study_group_members ADD COLUMN IF NOT EXISTS {col_name} {col_def}"))
+                except Exception:
+                    try:
+                        conn.execute(text(f"ALTER TABLE study_group_members ADD COLUMN {col_name} {col_def}"))
+                    except Exception:
+                        pass
     except Exception:
         pass
 

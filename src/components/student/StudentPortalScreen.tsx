@@ -21,8 +21,8 @@ import { UserProfile } from '../../types';
 import { SupportCenterScreen } from '../SupportCenterScreen';
 import { StudentCopilot } from './StudentCopilot';
 import { formatOpenCountdown } from '../../utils/countdownUtils';
-import { QGroupScreen } from '../QGroupScreen';
 import { SebAttemptPayload, SebExamRunnerModal } from './SebExamRunnerModal';
+import { StudyGroupChatPanel } from './StudyGroupChatPanel';
 
 interface StudentPortalScreenProps {
   currentUser: UserProfile;
@@ -53,6 +53,7 @@ export const StudentPortalScreen: React.FC<StudentPortalScreenProps> = ({
 
   // Selected group & assignments
   const [selectedGroupId, setSelectedGroupId] = useState<string>('');
+  const [groupInnerTab, setGroupInnerTab] = useState<'assignments' | 'chat'>('assignments');
   const [assignments, setAssignments] = useState<any[]>([]);
   const [announcements, setAnnouncements] = useState<any[]>([]);
 
@@ -193,19 +194,6 @@ export const StudentPortalScreen: React.FC<StudentPortalScreenProps> = ({
     if (reviewFilter === 'correct') return Boolean(it.isCorrect);
     return true;
   });
-
-  if (!activeAttempt && !reviewData && activeTab === 'groups') {
-    return (
-      <div className="flex-1 flex flex-col h-full overflow-hidden relative">
-        <QGroupScreen
-          currentUser={currentUser}
-          onNavigate={() => {}}
-          onShowToast={onShowToast || (() => {})}
-        />
-        <StudentCopilot currentUser={currentUser} />
-      </div>
-    );
-  }
 
   return (
     <div className="flex-1 overflow-y-auto p-4 sm:p-6">
@@ -487,11 +475,43 @@ export const StudentPortalScreen: React.FC<StudentPortalScreenProps> = ({
               )}
 
               <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
-                <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
-                  <BookOpen className="w-4 h-4 text-[#008689]" />
-                  <span>Bài Ôn tập &amp; Thi thử trong nhóm</span>
-                </h3>
-                {assignments.length === 0 ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      data-testid="student-groups-subtab-assignments-btn"
+                      onClick={() => setGroupInnerTab('assignments')}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
+                        groupInnerTab === 'assignments' ? 'bg-[#008689] text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      }`}
+                    >
+                      Bài Ôn tập &amp; Thi thử ({assignments.length})
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="student-groups-subtab-chat-btn"
+                      onClick={() => setGroupInnerTab('chat')}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
+                        groupInnerTab === 'chat' ? 'bg-[#008689] text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      }`}
+                    >
+                      Thảo luận lớp
+                    </button>
+                  </div>
+                </div>
+                {groupInnerTab === 'chat' ? (
+                  selectedGroupId ? (
+                    <StudyGroupChatPanel
+                      groupId={selectedGroupId}
+                      groupName={myGroups.find((g) => g.id === selectedGroupId)?.name}
+                      currentUser={currentUser}
+                      onSelectAssignment={() => setGroupInnerTab('assignments')}
+                      onShowToast={onShowToast}
+                    />
+                  ) : (
+                    <p className="text-xs text-slate-400">Chọn một nhóm học tập bên trái để tham gia thảo luận.</p>
+                  )
+                ) : assignments.length === 0 ? (
                   <p className="text-xs text-slate-400">Chưa có bài giao nào trong nhóm này.</p>
                 ) : (
                   assignments.map((a) => {

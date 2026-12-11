@@ -83,6 +83,11 @@
       "gateStatus": "PASSED",
       "createdAt": "2026-12-11T07:48:00Z",
       "metrics": {
+        "overallPassRatePct": 96.67,
+        "ragHybridR5Pct": 78.33,
+        "ragCrossLingualR5Pct": 83.33,
+        "avgRoutedSystemPromptChars": 11491.3,
+        "ramPeak300ChunksMb": 608.94,
         "massFuzzIterations": 1000000,
         "massFuzzCrashes": 0,
         "massFuzzVerifierCatchPct": 100.0,
@@ -101,6 +106,29 @@
         "1.000.000 lượt Fuzz Router/Verifier/VirtualHandsGuard/Observatory đạt 0 crash (86.74s, delta RAM +2.06 MB)",
         "Phát hiện Verifier cũ chỉ bắt 62% mã rò rỉ (sót aigen-*, profile-*, data-testid trần) qua cả 1M Fuzz và 4/65 ca Live Gemini",
         "Vá verify_and_sanitize_reply bắt 100% leak fuzz (125k/125k), phủ 1.620/1.626 ID giao diện, re-check Live Gemini 4/4 sạch leak"
+      ]
+    },
+    {
+      "id": "rel-v2-2",
+      "version": "v2.2",
+      "title": "Tách luồng SV/GV, Lưu bền vững Feedback & Nâng chuẩn Observatory",
+      "summary": "Tách triệt để dữ liệu & phân quyền Sinh viên vs Giảng viên/HoD (RBAC đề thi, chống IDOR, bất biến kênh qg-*/sgrp-*/dm-*), lưu bền vững traceId & userFeedback vào lịch sử chat, tự đồng bộ Sổ Tiến Hóa từ changelog và giảm cảnh báo nhầm routing_miss theo argsSig.",
+      "commitRef": "scrum-230-plus",
+      "jiraRefs": ["SCRUM-228", "SCRUM-229", "SCRUM-230"],
+      "gateStatus": "PASSED",
+      "createdAt": "2026-12-11T17:45:00Z",
+      "metrics": {
+        "overallPassRatePct": 97.5,
+        "ragHybridR5Pct": 94.44,
+        "ragCrossLingualR5Pct": 83.33,
+        "avgRoutedSystemPromptChars": 11491.3,
+        "ramPeak300ChunksMb": 608.94
+      },
+      "fixedIssues": [
+        "Tách luồng Student Service & khóa RBAC 403/IDOR ở Exam Service và Study Group",
+        "Bảo vệ bất biến kênh học thuật Q-Group (qg-* không thể biến thành DM 1-1)",
+        "Lưu và trả về traceId + userFeedback qua /ai/chat/history, giữ hover-only mượt và nổi bật nút đã chọn",
+        "Nâng chuẩn routing_miss theo chữ ký tham số argsSig và tự đồng bộ Sổ Tiến Hóa đa phiên bản"
       ]
     }
   ]

@@ -126,6 +126,72 @@ def get_system_avatar_map() -> dict:
     return {}
 
 
+def _clean_email_list(raw_items: Any, *extra_emails: Optional[str]) -> list[str]:
+    seen: set[str] = set()
+    out: list[str] = []
+    for item in [*(raw_items or []), *extra_emails]:
+        clean = str(item or "").strip().lower()
+        if clean and clean != "system" and clean not in seen:
+            seen.add(clean)
+            out.append(clean)
+    return out
+
+
+def enforce_group_kind_invariants(group: Any) -> Any:
+    """Bảo vệ bất biến phân loại phòng: qg-* luôn là Kênh học thuật, sgrp-* luôn là Kênh học tập, dm-* mới là chat 1-1."""
+    if not isinstance(group, dict):
+        return group
+    gid = str(group.get("id") or "").strip().lower()
+    gcode = str(group.get("code") or "").strip().upper()
+    is_study_id = gid.startswith("sgrp-")
+    is_academic_channel = gid.startswith("qg-") or gcode.startswith("QGRP-")
+
+    if is_academic_channel:
+        group["isDirect"] = False
+        if group.get("type") == "direct":
+            group["type"] = "group"
+        for k in (
+            "directPartnerEmail",
+            "directPartnerName",
+            "directPartnerAvatarUrl",
+            "isStudyChannel",
+            "isUnfriended",
+            "unfriendedAt",
+            "unfriendedBy",
+        ):
+            group.pop(k, None)
+        norm_mems = _clean_email_list(group.get("members"), group.get("ownerEmail"))
+        group["members"] = norm_mems
+        group["memberCount"] = len(norm_mems)
+    elif is_study_id or group.get("isStudyChannel"):
+        group["isDirect"] = False
+        group["isStudyChannel"] = True
+        if group.get("type") == "direct":
+            group["type"] = "group"
+        for k in (
+            "directPartnerEmail",
+            "directPartnerName",
+            "directPartnerAvatarUrl",
+            "isUnfriended",
+            "unfriendedAt",
+            "unfriendedBy",
+        ):
+            group.pop(k, None)
+        norm_mems = _clean_email_list(group.get("members"), group.get("ownerEmail"))
+        group["members"] = norm_mems
+        group["memberCount"] = len(norm_mems)
+    elif gid.startswith("dm-") or group.get("isDirect") or group.get("type") == "direct":
+        group["isDirect"] = True
+        owner = str(group.get("ownerEmail") or "").strip().lower()
+        partner = str(group.get("directPartnerEmail") or "").strip().lower()
+        dm_mems = _clean_email_list([], owner, partner)
+        if not dm_mems:
+            dm_mems = _clean_email_list(group.get("members"))[:2]
+        group["members"] = dm_mems
+        group["memberCount"] = len(dm_mems)
+    return group
+
+
 def deduplicate_qgroups(groups: list) -> list:
     unique = []
     seen_channel_keys = set()
@@ -134,9 +200,13 @@ def deduplicate_qgroups(groups: list) -> list:
     for g in groups:
         if not isinstance(g, dict):
             continue
-        
+        enforce_group_kind_invariants(g)
+        gid = str(g.get("id") or "").strip().lower()
+        gcode = str(g.get("code") or "").strip().upper()
+        is_explicit_channel = gid.startswith("qg-") or gid.startswith("sgrp-") or gcode.startswith("QGRP-") or bool(g.get("isStudyChannel"))
+
         # Xử lý gộp Tin nhắn trực tiếp 1-1: Mỗi cặp người dùng chỉ có duy nhất 1 phòng DM
-        if g.get("isDirect"):
+        if not is_explicit_channel and (bool(g.get("isDirect")) or gid.startswith("dm-")):
             raw_members = g.get("members") or [g.get("ownerEmail"), g.get("directPartnerEmail")]
             clean_members = sorted(list(set(str(m).strip().lower() for m in raw_members if m)))
             if not clean_members:
@@ -239,6 +309,15 @@ def _augment_qgroups_with_study_groups(groups: list) -> list:
                 "SELECT group_id, LOWER(TRIM(student_email)), status "
                 "FROM student.study_group_members WHERE student_email IS NOT NULL"
             ).fetchall()
+            user_roles: dict[str, str] = {}
+            try:
+                role_rows = conn.execute(
+                    "SELECT LOWER(TRIM(email)), LOWER(TRIM(COALESCE(role, 'lecturer'))) "
+                    "FROM auth.users WHERE email IS NOT NULL"
+                ).fetchall()
+                user_roles = {str(r[0]): str(r[1]) for r in role_rows if r and r[0]}
+            except Exception:
+                user_roles = {}
             approved_by_sg: dict[str, set[str]] = {}
             removed_by_sg: dict[str, set[str]] = {}
             for row in mem_rows:
@@ -246,6 +325,10 @@ def _augment_qgroups_with_study_groups(groups: list) -> list:
                 em = str(row[1] or "").strip().lower()
                 st = str(row[2] or "").strip().lower()
                 if not gid_m or not em:
+                    continue
+                role_em = user_roles.get(em, "student")
+                if role_em in ("lecturer", "head_of_department", "admin", "super_admin"):
+                    removed_by_sg.setdefault(gid_m, set()).add(em)
                     continue
                 if st == "approved":
                     approved_by_sg.setdefault(gid_m, set()).add(em)
@@ -379,7 +462,8 @@ def load_server_qgroups() -> list:
         if is_pg():
             data = read_social(str(QGROUPS_FILE), default_items=DEFAULT_QGROUPS)
             base = deduplicate_qgroups(data) if isinstance(data, list) and len(data) > 0 else list(DEFAULT_QGROUPS)
-            return deduplicate_qgroups(_augment_qgroups_with_study_groups(base))
+            # Tách bạch 100% DB Q-Group Giảng viên khỏi student.study_groups (không trộn sgrp-* từ student-service)
+            return deduplicate_qgroups(base)
         if not QGROUPS_FILE.exists():
             save_server_qgroups(DEFAULT_QGROUPS)
             return DEFAULT_QGROUPS
