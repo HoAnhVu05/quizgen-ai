@@ -246,19 +246,11 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
 
     // 2. Kiểm tra Email
     if (!trimmedEmail) {
-      newErrors.email = 'Vui lòng nhập email học thuật / công tác.';
+      newErrors.email = 'Vui lòng nhập email để nhận mã OTP.';
     } else if (!STRICT_EMAIL_REGEX.test(trimmedEmail)) {
-      newErrors.email = 'Định dạng email không hợp lệ (ví dụ: canbo@vnu.edu.vn).';
+      newErrors.email = 'Định dạng email không hợp lệ (ví dụ: ten@gmail.com).';
     } else if (checkEmailAlreadyExists(trimmedEmail)) {
       newErrors.email = 'Email này đã tồn tại trong hệ thống. Vui lòng chuyển sang Đăng nhập.';
-    }
-
-    // 3. Kiểm tra Trường & Khoa
-    if (!form.university) {
-      newErrors.university = 'Vui lòng chọn cơ sở đào tạo / trường đại học.';
-    }
-    if (!form.faculty) {
-      newErrors.faculty = 'Vui lòng chọn khoa hoặc đơn vị công tác.';
     }
 
     // 4. Kiểm tra Mật khẩu chặt chẽ
@@ -416,11 +408,19 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
       setErrors({ general: 'Mã OTP chưa hợp lệ. Vui lòng xác minh lại.' });
       return;
     }
-    if (form.role === 'lecturer' && !proofFileData && proofNote.trim().length < 5) {
-      setErrors({
-        general: 'Với vai trò Giảng viên, vui lòng tải lên ảnh/PDF minh chứng công tác hoặc nhập thông tin xác minh.',
-      });
-      return;
+    if (form.role === 'lecturer') {
+      if (!form.university.trim() || !form.faculty.trim()) {
+        setErrors({
+          general: 'Với vai trò Giảng viên, vui lòng chọn Trường đại học và Khoa / Đơn vị công tác.',
+        });
+        return;
+      }
+      if (!proofFileData && proofNote.trim().length < 5) {
+        setErrors({
+          general: 'Với vai trò Giảng viên, vui lòng tải lên ảnh/PDF minh chứng công tác hoặc nhập thông tin xác minh.',
+        });
+        return;
+      }
     }
 
     setIsLoading(true);
@@ -595,7 +595,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
                   Tạo tài khoản mới
                 </h2>
                 <p className="text-[11px] text-slate-500">
-                  Đăng ký tài khoản Giảng viên
+                  Đăng ký tài khoản Học sinh / Sinh viên &amp; Giảng viên
                 </p>
               </div>
 
@@ -630,48 +630,30 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
               className="space-y-3.5 [&_input:not([type='checkbox'])]:bg-[var(--auth-input-bg)] [&_input:not([type='checkbox'])]:border-[var(--auth-input-border)] [&_select]:bg-[var(--auth-input-bg)] [&_select]:border-[var(--auth-input-border)]"
               noValidate
             >
-              {/* 2. Học vị & Họ tên */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-2.5">
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700">Học vị / Học hàm</label>
-                  <select
-                    data-testid="register-academic-title-select"
-                    value={form.academicTitle}
-                    onChange={(e) => setField('academicTitle', e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2.5 text-xs text-slate-900 outline-none focus:bg-white focus:border-[#008689] cursor-pointer"
-                  >
-                    {ACADEMIC_TITLES.map((t) => (
-                      <option key={t.value} value={t.value} className="bg-white text-slate-900">
-                        {t.label}
-                      </option>
-                    ))}
-                  </select>
+              {/* 1. Họ và tên */}
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-700">Họ và tên</label>
+                <div className="relative">
+                  <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    data-testid="register-fullname-input"
+                    type="text"
+                    value={form.fullName}
+                    onChange={(e) => setField('fullName', e.target.value)}
+                    placeholder="Nguyễn Văn An"
+                    className={`w-full bg-slate-50 border rounded-xl pl-9 pr-3 py-2.5 text-xs text-slate-900 placeholder-slate-400 outline-none transition-all focus:bg-white ${
+                      errors.fullName ? 'border-[#da1c2d]' : 'border-slate-200 focus:border-[#008689]'
+                    }`}
+                  />
                 </div>
-
-                <div className="sm:col-span-2 space-y-1">
-                  <label className="text-xs font-semibold text-slate-700">Họ và tên</label>
-                  <div className="relative">
-                    <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      data-testid="register-fullname-input"
-                      type="text"
-                      value={form.fullName}
-                      onChange={(e) => setField('fullName', e.target.value)}
-                      placeholder="Nguyễn Văn An"
-                      className={`w-full bg-slate-50 border rounded-xl pl-9 pr-3 py-2.5 text-xs text-slate-900 placeholder-slate-400 outline-none transition-all focus:bg-white ${
-                        errors.fullName ? 'border-[#da1c2d]' : 'border-slate-200 focus:border-[#008689]'
-                      }`}
-                    />
-                  </div>
-                  {errors.fullName && (
-                    <p className="text-[11px] text-[#da1c2d]">{errors.fullName}</p>
-                  )}
-                </div>
+                {errors.fullName && (
+                  <p className="text-[11px] text-[#da1c2d]">{errors.fullName}</p>
+                )}
               </div>
 
-              {/* 3. Email */}
+              {/* 2. Email */}
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-700">Email công tác</label>
+                <label className="text-xs font-semibold text-slate-700">Email tài khoản</label>
                 <div className="relative">
                   <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
@@ -679,7 +661,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
                     type="email"
                     value={form.email}
                     onChange={(e) => setField('email', e.target.value)}
-                    placeholder="giangvien@ut.edu.vn"
+                    placeholder="ten@gmail.com hoặc email@truong.edu.vn"
                     className={`w-full bg-slate-50 border rounded-xl pl-9 pr-3 py-2.5 text-xs text-slate-900 placeholder-slate-400 outline-none transition-all focus:bg-white ${
                       errors.email ? 'border-[#da1c2d]' : 'border-slate-200 focus:border-[#008689]'
                     }`}
@@ -688,168 +670,6 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
                 {errors.email && (
                   <p className="text-[11px] text-[#da1c2d]">{errors.email}</p>
                 )}
-              </div>
-
-              {/* 4. Trường & Khoa - Tự động gợi ý & cập nhật theo khoa */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {/* Trường đại học - Searchable Combobox */}
-                <div className="space-y-1 relative" ref={univDropdownRef}>
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-semibold text-slate-700">Trường đại học</label>
-                    <span className="text-[10px] text-slate-400">Gõ tên để lọc</span>
-                  </div>
-                  <div className="relative">
-                    <School className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 z-10" />
-                    <input
-                      data-testid="register-university-input"
-                      type="text"
-                      value={form.university}
-                      onFocus={() => setIsUnivDropdownOpen(true)}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setField('university', val);
-                        setIsUnivDropdownOpen(true);
-                        const newFaculties = getFacultiesForUniversity(val);
-                        if (!newFaculties.includes(form.faculty)) {
-                          setField('faculty', newFaculties[0] || 'Khoa Công nghệ Thông tin');
-                        }
-                      }}
-                      placeholder="Nhập hoặc tìm tên trường..."
-                      className={`w-full bg-slate-50 border rounded-xl pl-9 pr-7 py-2.5 text-xs text-slate-900 placeholder-slate-400 outline-none transition-all focus:bg-white ${
-                        errors.university ? 'border-[#da1c2d]' : 'border-slate-200 focus:border-[#008689]'
-                      }`}
-                    />
-                    <button
-                      type="button"
-                      data-testid="register-univ-dropdown-btn"
-                      onClick={() => setIsUnivDropdownOpen((prev) => !prev)}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
-                    >
-                      <ChevronDown className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                  {errors.university && (
-                    <p className="text-[11px] text-[#da1c2d]">{errors.university}</p>
-                  )}
-
-                  {/* Dropdown danh sách gợi ý trường đại học */}
-                  {isUnivDropdownOpen && (
-                    <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-xl max-h-52 overflow-y-auto z-50 py-1 divide-y divide-slate-50 animate-fadeIn">
-                      {filteredUniversities.length > 0 ? (
-                        filteredUniversities.map((u, uIdx) => {
-                          const isSelected = form.university === u.name;
-                          return (
-                            <button
-                              key={u.id}
-                              type="button"
-                              data-testid={`register-univ-opt-btn-${u.id || uIdx}`}
-                              onClick={() => {
-                                setField('university', u.name);
-                                setIsUnivDropdownOpen(false);
-                                const newFaculties = u.faculties;
-                                setField('faculty', newFaculties[0] || 'Khoa Công nghệ Thông tin');
-                                setIsCustomFaculty(false);
-                              }}
-                              className={`w-full px-3 py-2 text-left text-xs transition-colors flex items-center justify-between hover:bg-[#e6f4f4]/60 cursor-pointer ${
-                                isSelected ? 'bg-[#e6f4f4] text-[#006d70] font-bold' : 'text-slate-800'
-                              }`}
-                            >
-                              <div className="min-w-0 pr-2">
-                                <p className="truncate font-semibold text-xs">{u.name}</p>
-                                <p className="text-[10px] text-slate-400 font-normal">
-                                  {u.faculties.length} khoa / đơn vị
-                                </p>
-                              </div>
-                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 shrink-0">
-                                {u.shortName}
-                              </span>
-                            </button>
-                          );
-                        })
-                      ) : (
-                        <div className="px-3 py-2.5 text-xs text-slate-500 text-center">
-                          <p className="font-semibold text-slate-700">Dùng: "{form.university}"</p>
-                          <p className="text-[10px] text-slate-400 mt-0.5">
-                            Trường chưa có trong danh mục mẫu, bạn vẫn có thể tiếp tục.
-                          </p>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                {/* Khoa / Đơn vị theo trường */}
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-semibold text-slate-700">Khoa / Đơn vị</label>
-                    <button
-                      type="button"
-                      data-testid="register-custom-faculty-toggle-btn"
-                      onClick={() => {
-                        setIsCustomFaculty(!isCustomFaculty);
-                        if (!isCustomFaculty) {
-                          setCustomFacultyText('');
-                        }
-                      }}
-                      className="text-[10px] text-[#008689] hover:underline font-medium cursor-pointer"
-                    >
-                      {isCustomFaculty ? '← Chọn từ danh sách' : '+ Nhập khoa khác'}
-                    </button>
-                  </div>
-
-                  {isCustomFaculty ? (
-                    <div className="relative">
-                      <Building2 className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                      <input
-                        data-testid="register-custom-faculty-input"
-                        type="text"
-                        value={customFacultyText}
-                        onChange={(e) => {
-                          setCustomFacultyText(e.target.value);
-                          setField('faculty', e.target.value);
-                        }}
-                        placeholder="Nhập tên Khoa / Viện / Bộ môn..."
-                        className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-2.5 text-xs text-slate-900 placeholder-slate-400 outline-none focus:bg-white focus:border-[#008689]"
-                        autoFocus
-                      />
-                    </div>
-                  ) : (
-                    <div className="relative">
-                      <Building2 className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      <select
-                        data-testid="register-faculty-select"
-                        value={form.faculty}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          if (val === '__custom__') {
-                            setIsCustomFaculty(true);
-                            setCustomFacultyText('');
-                          } else {
-                            setField('faculty', val);
-                          }
-                        }}
-                        className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-2.5 text-xs text-slate-900 outline-none focus:bg-white focus:border-[#008689] cursor-pointer truncate"
-                      >
-                        {!form.faculty && (
-                          <option value="" disabled className="text-slate-400">
-                            -- Chọn Khoa / Đơn vị --
-                          </option>
-                        )}
-                        {currentFaculties.map((f) => (
-                          <option key={f} value={f} className="bg-white text-slate-900">
-                            {f}
-                          </option>
-                        ))}
-                        <option value="__custom__" className="text-[#008689] font-bold">
-                          + Nhập Khoa / Đơn vị khác...
-                        </option>
-                      </select>
-                    </div>
-                  )}
-                  {errors.faculty && (
-                    <p className="text-[11px] text-[#da1c2d]">{errors.faculty}</p>
-                  )}
-                </div>
               </div>
 
               {/* 5. Mật khẩu & Xác nhận */}
@@ -1126,11 +946,125 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
                   <div className="flex items-start gap-2 text-amber-900">
                     <FileCheck className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                     <div className="text-xs">
-                      <p className="font-bold">Hộp nộp minh chứng Giảng viên (bắt buộc)</p>
+                      <p className="font-bold">Thông tin đơn vị &amp; Minh chứng Giảng viên</p>
                       <p className="text-[11px] text-amber-800 mt-0.5">
-                        Tải lên ảnh thẻ Giảng viên, quyết định công tác hoặc PDF xác nhận để Admin phê duyệt trước khi đăng nhập.
+                        Quanta AI sẽ tự động đọc và phê duyệt ngay nếu minh chứng hợp lệ, hoặc chuyển Ban Quản Trị duyệt.
                       </p>
                     </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <select
+                      data-testid="register-academic-title-select"
+                      value={form.academicTitle}
+                      onChange={(e) => setField('academicTitle', e.target.value)}
+                      className="w-full bg-white border border-amber-200 rounded-xl px-2.5 py-2 text-xs text-slate-900 outline-none focus:border-[#008689]"
+                    >
+                      {ACADEMIC_TITLES.map((t) => (
+                        <option key={t.value} value={t.value}>
+                          {t.label}
+                        </option>
+                      ))}
+                    </select>
+
+                    <div className="sm:col-span-2 relative" ref={univDropdownRef}>
+                      <div className="relative">
+                        <School className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 z-10" />
+                        <input
+                          data-testid="register-university-input"
+                          type="text"
+                          value={form.university}
+                          onFocus={() => setIsUnivDropdownOpen(true)}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setField('university', val);
+                            setIsUnivDropdownOpen(true);
+                            const newFaculties = getFacultiesForUniversity(val);
+                            if (!newFaculties.includes(form.faculty)) {
+                              setField('faculty', newFaculties[0] || 'Khoa Công nghệ Thông tin');
+                            }
+                          }}
+                          placeholder="Trường đại học / Đơn vị..."
+                          className="w-full bg-white border border-amber-200 rounded-xl pl-8 pr-7 py-2 text-xs text-slate-900 outline-none focus:border-[#008689]"
+                        />
+                        <button
+                          type="button"
+                          data-testid="register-univ-dropdown-btn"
+                          onClick={() => setIsUnivDropdownOpen((prev) => !prev)}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
+                        >
+                          <ChevronDown className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      {isUnivDropdownOpen && (
+                        <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-xl max-h-44 overflow-y-auto z-50 py-1 divide-y divide-slate-50">
+                          {filteredUniversities.map((u, uIdx) => (
+                            <button
+                              key={u.id}
+                              type="button"
+                              data-testid={`register-univ-opt-btn-${u.id || uIdx}`}
+                              onClick={() => {
+                                setField('university', u.name);
+                                setIsUnivDropdownOpen(false);
+                                setField('faculty', u.faculties[0] || 'Khoa Công nghệ Thông tin');
+                                setIsCustomFaculty(false);
+                              }}
+                              className="w-full px-3 py-1.5 text-left text-xs hover:bg-teal-50 flex items-center justify-between cursor-pointer"
+                            >
+                              <span className="truncate font-semibold text-slate-800">{u.name}</span>
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 shrink-0">
+                                {u.shortName}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    {isCustomFaculty ? (
+                      <input
+                        data-testid="register-custom-faculty-input"
+                        type="text"
+                        value={customFacultyText}
+                        onChange={(e) => {
+                          setCustomFacultyText(e.target.value);
+                          setField('faculty', e.target.value);
+                        }}
+                        placeholder="Nhập tên Khoa / Viện / Bộ môn..."
+                        className="flex-1 bg-white border border-amber-200 rounded-xl px-3 py-2 text-xs text-slate-900 outline-none focus:border-[#008689]"
+                      />
+                    ) : (
+                      <select
+                        data-testid="register-faculty-select"
+                        value={form.faculty}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          if (val === '__custom__') {
+                            setIsCustomFaculty(true);
+                            setCustomFacultyText('');
+                          } else {
+                            setField('faculty', val);
+                          }
+                        }}
+                        className="flex-1 bg-white border border-amber-200 rounded-xl px-3 py-2 text-xs text-slate-900 outline-none focus:border-[#008689]"
+                      >
+                        {!form.faculty && <option value="">-- Chọn Khoa / Đơn vị --</option>}
+                        {currentFaculties.map((f) => (
+                          <option key={f} value={f}>{f}</option>
+                        ))}
+                        <option value="__custom__">+ Nhập Khoa / Đơn vị khác...</option>
+                      </select>
+                    )}
+                    <button
+                      type="button"
+                      data-testid="register-custom-faculty-toggle-btn"
+                      onClick={() => setIsCustomFaculty(!isCustomFaculty)}
+                      className="text-[11px] text-[#008689] font-bold hover:underline shrink-0 cursor-pointer"
+                    >
+                      {isCustomFaculty ? 'Chọn DS' : '+ Nhập khác'}
+                    </button>
                   </div>
 
                   <input
