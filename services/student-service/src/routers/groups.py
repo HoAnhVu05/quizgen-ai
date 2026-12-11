@@ -1,3 +1,4 @@
+import json
 import random
 import string
 import uuid
@@ -5,18 +6,26 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
-from sqlalchemy import desc, select
+from sqlalchemy import desc, or_, select
 from sqlalchemy.orm import Session
 
 from ..auth import (
     assert_email_owner,
+    assert_group_member_or_staff,
     assert_group_owner,
     require_actor,
     require_admin_or_internal,
     require_staff_actor,
 )
 from ..database import get_db
-from ..models import StudentAttemptDB, StudyAssignmentDB, StudyGroupAnnouncementDB, StudyGroupDB, StudyGroupMemberDB
+from ..models import (
+    StudentAttemptDB,
+    StudyAssignmentDB,
+    StudyGroupAnnouncementDB,
+    StudyGroupDB,
+    StudyGroupMemberDB,
+    StudyGroupMessageDB,
+)
 
 router = APIRouter(prefix="/student/groups", tags=["StudyGroups"])
 
@@ -73,13 +82,21 @@ def _to_vn_iso(dt: Optional[datetime]) -> Optional[str]:
 
 def _serialize_group(g: StudyGroupDB, db: Session, student_email: Optional[str] = None) -> Dict[str, Any]:
     members = db.execute(select(StudyGroupMemberDB).filter_by(group_id=g.id)).scalars().all()
-    approved_count = sum(1 for m in members if m.status == "approved")
-    pending_count = sum(1 for m in members if m.status == "pending")
+    student_members = [m for m in members if (getattr(m, "member_role", "student") or "student") == "student"]
+    co_lecturers = [m for m in members if (getattr(m, "member_role", "student") or "student") == "co_lecturer" and m.status == "approved"]
+    approved_count = sum(1 for m in student_members if m.status == "approved")
+    pending_count = sum(1 for m in student_members if m.status == "pending")
     my_status = None
+    my_member_role = None
     if student_email:
         clean_s = student_email.strip().lower()
-        me = next((m for m in members if m.student_email.lower() == clean_s), None)
-        my_status = me.status if me else None
+        if clean_s == (g.lecturer_email or "").strip().lower():
+            my_status = "approved"
+            my_member_role = "owner"
+        else:
+            me = next((m for m in members if m.student_email.lower() == clean_s), None)
+            my_status = me.status if me else None
+            my_member_role = (getattr(me, "member_role", "student") or "student") if me else None
     return {
         "id": g.id,
         "lecturerId": g.lecturer_id,
@@ -95,8 +112,10 @@ def _serialize_group(g: StudyGroupDB, db: Session, student_email: Optional[str] 
         "isPinned": bool(g.is_pinned),
         "isArchived": bool(g.is_archived),
         "memberCount": approved_count,
+        "coLecturerCount": len(co_lecturers),
         "pendingCount": pending_count,
         "myStatus": my_status,
+        "myMemberRole": my_member_role,
         "createdAt": _to_vn_iso(g.created_at),
         "updatedAt": _to_vn_iso(g.updated_at),
     }
@@ -146,6 +165,27 @@ class AnnouncementReq(BaseModel):
     is_pinned: Optional[bool] = True
 
 
+class JoinAsLecturerReq(BaseModel):
+    join_code: str
+    lecturer_id: Optional[str] = ""
+    lecturer_email: Optional[str] = ""
+    lecturer_name: Optional[str] = ""
+
+
+class InviteLecturerReq(BaseModel):
+    lecturer_email: str
+    lecturer_name: Optional[str] = ""
+    lecturer_id: Optional[str] = ""
+
+
+class StudyGroupMessageReq(BaseModel):
+    text: Optional[str] = ""
+    sender_name: Optional[str] = ""
+    sender_title: Optional[str] = ""
+    sender_avatar_url: Optional[str] = ""
+    attachment: Optional[Dict[str, Any]] = None
+
+
 @router.post("")
 def create_study_group(
     req: CreateGroupReq,
@@ -193,10 +233,25 @@ def list_lecturer_groups(
     db: Session = Depends(get_db),
 ):
     assert_email_owner(actor, lecturer_email)
-    rows = db.execute(
-        select(StudyGroupDB).filter_by(lecturer_email=lecturer_email.strip().lower())
+    clean_lec = (actor.get("email") or lecturer_email).strip().lower()
+    co_group_ids = db.execute(
+        select(StudyGroupMemberDB.group_id).filter_by(
+            student_email=clean_lec,
+            member_role="co_lecturer",
+            status="approved",
+        )
     ).scalars().all()
-    items = [_serialize_group(g, db) for g in rows]
+    if co_group_ids:
+        rows = db.execute(
+            select(StudyGroupDB).filter(
+                or_(StudyGroupDB.lecturer_email == clean_lec, StudyGroupDB.id.in_(list(set(co_group_ids))))
+            )
+        ).scalars().all()
+    else:
+        rows = db.execute(
+            select(StudyGroupDB).filter_by(lecturer_email=clean_lec)
+        ).scalars().all()
+    items = [_serialize_group(g, db, clean_lec) for g in rows]
     if archived is not None:
         items = [x for x in items if x["isArchived"] is archived]
     q = search.strip().lower()
@@ -227,7 +282,7 @@ def update_study_group(
     g = db.execute(select(StudyGroupDB).filter_by(id=group_id)).scalar_one_or_none()
     if not g:
         raise HTTPException(status_code=404, detail="Không tìm thấy nhóm học tập.")
-    assert_group_owner(actor, g)
+    assert_group_owner(actor, g, db)
     if req.name is not None and req.name.strip():
         g.name = req.name.strip()
     if req.subject is not None:
@@ -261,7 +316,7 @@ def delete_study_group(
     g = db.execute(select(StudyGroupDB).filter_by(id=group_id)).scalar_one_or_none()
     if not g:
         raise HTTPException(status_code=404, detail="Không tìm thấy nhóm học tập.")
-    assert_group_owner(actor, g)
+    assert_group_owner(actor, g, db, require_primary_owner=True)
     db.delete(g)
     db.commit()
     return {"status": "success", "message": "Đã xóa nhóm học tập."}
@@ -378,6 +433,7 @@ def join_study_group(
         student_email=clean_email,
         student_name=(req.student_name or clean_email.split("@")[0]).strip(),
         student_code=(req.student_code or "").strip(),
+        member_role="student",
         status=m_status,
     )
     db.add(m)
@@ -388,6 +444,115 @@ def join_study_group(
         "membershipStatus": m_status,
         "message": "Đã gửi yêu cầu tham gia — chờ Giảng viên duyệt." if m_status == "pending" else f"Đã tham gia nhóm {g.name}!",
         "group": _serialize_group(g, db, clean_email),
+    }
+
+
+@router.post("/join-as-lecturer")
+def join_study_group_as_lecturer(
+    req: JoinAsLecturerReq,
+    actor: Dict[str, str] = Depends(require_staff_actor),
+    db: Session = Depends(get_db),
+):
+    """Giảng viên B tham gia nhóm học tập qua link mời / mã lớp của Giảng viên A với tư cách đồng giảng dạy (co_lecturer)."""
+    raw = (req.join_code or "").strip()
+    code = _extract_join_code(raw)
+    g = db.execute(select(StudyGroupDB).filter_by(join_code=code)).scalar_one_or_none()
+    if not g and raw:
+        g = db.execute(select(StudyGroupDB).filter_by(id=raw)).scalar_one_or_none()
+    if not g or g.is_archived:
+        raise HTTPException(status_code=404, detail="Mã lớp không tồn tại hoặc nhóm đã đóng lưu trữ.")
+
+    clean_email = (actor.get("email") or req.lecturer_email or "").strip().lower()
+    if not clean_email:
+        raise HTTPException(status_code=400, detail="Không xác định được email Giảng viên.")
+
+    if clean_email == (g.lecturer_email or "").strip().lower():
+        return {
+            "status": "success",
+            "memberRole": "owner",
+            "message": f"Bạn là Giảng viên phụ trách chính của nhóm {g.name}.",
+            "group": _serialize_group(g, db, clean_email),
+        }
+
+    existing = db.execute(
+        select(StudyGroupMemberDB).filter_by(group_id=g.id, student_email=clean_email)
+    ).scalar_one_or_none()
+    if existing:
+        existing.member_role = "co_lecturer"
+        existing.status = "approved"
+        existing.student_id = (actor.get("user_id") or req.lecturer_id or existing.student_id or "").strip()
+        existing.student_name = (req.lecturer_name or existing.student_name or clean_email.split("@")[0]).strip()
+        db.commit()
+    else:
+        db.add(
+            StudyGroupMemberDB(
+                id=f"sgm-{uuid.uuid4().hex[:10]}",
+                group_id=g.id,
+                student_id=(actor.get("user_id") or req.lecturer_id or "").strip(),
+                student_email=clean_email,
+                student_name=(req.lecturer_name or clean_email.split("@")[0]).strip(),
+                student_code="GV",
+                member_role="co_lecturer",
+                status="approved",
+            )
+        )
+        db.commit()
+
+    _emit_study_group_realtime(db, g.id, g.lecturer_email, extra_emails=[clean_email], actor_email=clean_email)
+    return {
+        "status": "success",
+        "memberRole": "co_lecturer",
+        "message": f"Đã tham gia nhóm {g.name} với vai trò Giảng viên đồng giảng dạy.",
+        "group": _serialize_group(g, db, clean_email),
+    }
+
+
+@router.post("/{group_id}/invite-lecturer")
+def invite_co_lecturer_to_group(
+    group_id: str,
+    req: InviteLecturerReq,
+    actor: Dict[str, str] = Depends(require_staff_actor),
+    db: Session = Depends(get_db),
+):
+    """Giảng viên A mời trực tiếp Giảng viên B vào nhóm học tập với đầy đủ quyền giảng viên."""
+    g = db.execute(select(StudyGroupDB).filter_by(id=group_id)).scalar_one_or_none()
+    if not g:
+        raise HTTPException(status_code=404, detail="Không tìm thấy nhóm học tập.")
+    assert_group_owner(actor, g, db)
+
+    target_email = (req.lecturer_email or "").strip().lower()
+    if not target_email or "@" not in target_email:
+        raise HTTPException(status_code=400, detail="Email Giảng viên không hợp lệ.")
+    if target_email == (g.lecturer_email or "").strip().lower():
+        return {"status": "success", "message": "Giảng viên này đang là chủ nhóm.", "group": _serialize_group(g, db)}
+
+    existing = db.execute(
+        select(StudyGroupMemberDB).filter_by(group_id=g.id, student_email=target_email)
+    ).scalar_one_or_none()
+    if existing:
+        existing.member_role = "co_lecturer"
+        existing.status = "approved"
+        existing.student_id = (req.lecturer_id or existing.student_id or "").strip()
+        existing.student_name = (req.lecturer_name or existing.student_name or target_email.split("@")[0]).strip()
+    else:
+        db.add(
+            StudyGroupMemberDB(
+                id=f"sgm-{uuid.uuid4().hex[:10]}",
+                group_id=g.id,
+                student_id=(req.lecturer_id or "").strip(),
+                student_email=target_email,
+                student_name=(req.lecturer_name or target_email.split("@")[0]).strip(),
+                student_code="GV",
+                member_role="co_lecturer",
+                status="approved",
+            )
+        )
+    db.commit()
+    _emit_study_group_realtime(db, g.id, g.lecturer_email, extra_emails=[target_email], actor_email=actor.get("email"))
+    return {
+        "status": "success",
+        "message": f"Đã thêm {target_email} làm Giảng viên đồng giảng dạy của lớp {g.name}.",
+        "group": _serialize_group(g, db),
     }
 
 
@@ -402,7 +567,11 @@ def list_my_student_groups(
     memberships = db.execute(
         select(StudyGroupMemberDB).filter_by(student_email=clean_email)
     ).scalars().all()
-    active_ids = [m.group_id for m in memberships if m.status in ("approved", "pending")]
+    active_ids = [
+        m.group_id
+        for m in memberships
+        if m.status in ("approved", "pending") and (getattr(m, "member_role", "student") or "student") == "student"
+    ]
     if not active_ids:
         return {"status": "success", "groups": []}
     groups = db.execute(select(StudyGroupDB).filter(StudyGroupDB.id.in_(active_ids))).scalars().all()
@@ -441,7 +610,7 @@ def list_group_members(
 ):
     g = db.execute(select(StudyGroupDB).filter_by(id=group_id)).scalar_one_or_none()
     if g:
-        assert_group_owner(actor, g)
+        assert_group_owner(actor, g, db)
     rows = db.execute(
         select(StudyGroupMemberDB).filter_by(group_id=group_id).order_by(desc(StudyGroupMemberDB.joined_at))
     ).scalars().all()
@@ -454,6 +623,7 @@ def list_group_members(
                 "studentEmail": m.student_email,
                 "studentName": m.student_name,
                 "studentCode": m.student_code,
+                "memberRole": getattr(m, "member_role", "student") or "student",
                 "status": m.status,
                 "joinedAt": _to_vn_iso(m.joined_at),
             }
@@ -473,7 +643,7 @@ def act_on_group_member(
     g = db.execute(select(StudyGroupDB).filter_by(id=group_id)).scalar_one_or_none()
     if not g:
         raise HTTPException(status_code=404, detail="Không tìm thấy nhóm học tập.")
-    assert_group_owner(actor, g)
+    assert_group_owner(actor, g, db)
     act = (req.action or "").strip().lower()
     if act == "approve_all":
         pendings = db.execute(
@@ -539,7 +709,7 @@ def create_group_announcement(
     g = db.execute(select(StudyGroupDB).filter_by(id=group_id)).scalar_one_or_none()
     if not g:
         raise HTTPException(status_code=404, detail="Không tìm thấy nhóm học tập.")
-    assert_group_owner(actor, g)
+    assert_group_owner(actor, g, db)
     if not (req.title or "").strip():
         raise HTTPException(status_code=400, detail="Tiêu đề thông báo không được để trống.")
     ann = StudyGroupAnnouncementDB(
@@ -554,3 +724,178 @@ def create_group_announcement(
     db.add(ann)
     db.commit()
     return {"status": "success", "id": ann.id}
+
+
+def _serialize_study_message(m: StudyGroupMessageDB) -> Dict[str, Any]:
+    att = None
+    if m.attachment_json:
+        try:
+            att = json.loads(m.attachment_json)
+        except Exception:
+            att = None
+    dt = m.created_at
+    ts_str = ""
+    if dt:
+        try:
+            ts_str = (dt + timedelta(hours=7)).strftime("%H:%M")
+        except Exception:
+            ts_str = ""
+    return {
+        "id": m.id,
+        "groupId": m.group_id,
+        "senderId": m.sender_id,
+        "senderEmail": m.sender_email,
+        "senderName": m.sender_name or m.sender_email.split("@")[0],
+        "senderTitle": m.sender_title or "",
+        "senderRole": m.sender_role or "student",
+        "senderAvatarUrl": m.sender_avatar_url or "",
+        "text": m.text or "",
+        "attachment": att,
+        "isPinned": bool(m.is_pinned),
+        "timestamp": ts_str,
+        "createdAt": _to_vn_iso(m.created_at),
+    }
+
+
+@router.get("/{group_id}/messages")
+def list_study_group_messages(
+    group_id: str,
+    limit: int = Query(150, ge=1, le=500),
+    actor: Dict[str, str] = Depends(require_actor),
+    db: Session = Depends(get_db),
+):
+    """Lấy luồng chat tách biệt hoàn toàn bên trong student.study_group_messages (không đọc social.qgroups)."""
+    g = db.execute(select(StudyGroupDB).filter_by(id=group_id)).scalar_one_or_none()
+    if not g:
+        raise HTTPException(status_code=404, detail="Không tìm thấy nhóm học tập.")
+    my_role_in_group = assert_group_member_or_staff(actor, g, db)
+
+    rows = db.execute(
+        select(StudyGroupMessageDB)
+        .filter_by(group_id=group_id)
+        .order_by(StudyGroupMessageDB.created_at.asc())
+        .limit(limit)
+    ).scalars().all()
+    items = [_serialize_study_message(r) for r in rows]
+
+    # Nếu nhóm học tập cũ chưa có chat trong study_group_messages nhưng đã có bài giao -> dựng thẻ bài giao làm mốc thảo luận ban đầu
+    if not items:
+        asg_rows = db.execute(
+            select(StudyAssignmentDB)
+            .filter_by(group_id=group_id)
+            .order_by(StudyAssignmentDB.created_at.asc())
+        ).scalars().all()
+        for a in asg_rows:
+            try:
+                q_count = len(json.loads(a.questions_snapshot_json or "[]"))
+            except Exception:
+                q_count = 0
+            ts_str = (a.created_at + timedelta(hours=7)).strftime("%H:%M") if a.created_at else ""
+            items.append({
+                "id": f"sgm-asg-{a.id}",
+                "groupId": group_id,
+                "senderId": g.lecturer_id or "",
+                "senderEmail": a.lecturer_email or g.lecturer_email,
+                "senderName": g.lecturerName if hasattr(g, "lecturerName") else (g.lecturer_name or "Giảng viên"),
+                "senderTitle": "Giảng viên",
+                "senderRole": "owner_lecturer",
+                "senderAvatarUrl": "",
+                "text": f"📚 Đã giao bài {'thi thử' if a.mode == 'mock_exam' else 'luyện tập'}: {a.title} ({q_count} câu · {a.duration_minutes or 30} phút)",
+                "attachment": {
+                    "type": "study_assignment",
+                    "id": a.id,
+                    "name": a.title,
+                    "mode": a.mode,
+                    "durationMinutes": int(a.duration_minutes or 30),
+                    "questionCount": q_count,
+                },
+                "isPinned": False,
+                "timestamp": ts_str,
+                "createdAt": _to_vn_iso(a.created_at),
+            })
+
+    return {
+        "status": "success",
+        "myMemberRole": my_role_in_group,
+        "messages": items,
+    }
+
+
+@router.post("/{group_id}/messages")
+def send_study_group_message(
+    group_id: str,
+    req: StudyGroupMessageReq,
+    actor: Dict[str, str] = Depends(require_actor),
+    db: Session = Depends(get_db),
+):
+    """Gửi tin nhắn thảo luận vào student.study_group_messages."""
+    g = db.execute(select(StudyGroupDB).filter_by(id=group_id)).scalar_one_or_none()
+    if not g:
+        raise HTTPException(status_code=404, detail="Không tìm thấy nhóm học tập.")
+    member_role = assert_group_member_or_staff(actor, g, db)
+
+    clean_text = (req.text or "").strip()
+    if not clean_text and not req.attachment:
+        raise HTTPException(status_code=400, detail="Nội dung tin nhắn không được để trống.")
+
+    clean_email = (actor.get("email") or "").strip().lower()
+    default_title = "Giảng viên" if member_role in ("owner_lecturer", "co_lecturer", "admin") else "Sinh viên"
+    msg = StudyGroupMessageDB(
+        id=f"sgmsg-{uuid.uuid4().hex[:12]}",
+        group_id=group_id,
+        sender_id=(actor.get("user_id") or "").strip(),
+        sender_email=clean_email,
+        sender_name=(req.sender_name or clean_email.split("@")[0] or default_title).strip(),
+        sender_title=(req.sender_title or default_title).strip(),
+        sender_role=member_role,
+        sender_avatar_url=(req.sender_avatar_url or "").strip(),
+        text=clean_text,
+        attachment_json=json.dumps(req.attachment, ensure_ascii=False) if req.attachment else None,
+        is_pinned=False,
+    )
+    db.add(msg)
+    db.commit()
+    db.refresh(msg)
+    _emit_study_group_realtime(db, g.id, g.lecturer_email, actor_email=clean_email)
+    return {"status": "success", "message": _serialize_study_message(msg)}
+
+
+@router.post("/{group_id}/messages/{message_id}/pin")
+def toggle_pin_study_message(
+    group_id: str,
+    message_id: str,
+    actor: Dict[str, str] = Depends(require_staff_actor),
+    db: Session = Depends(get_db),
+):
+    g = db.execute(select(StudyGroupDB).filter_by(id=group_id)).scalar_one_or_none()
+    if not g:
+        raise HTTPException(status_code=404, detail="Không tìm thấy nhóm học tập.")
+    assert_group_owner(actor, g, db)
+    msg = db.execute(select(StudyGroupMessageDB).filter_by(id=message_id, group_id=group_id)).scalar_one_or_none()
+    if not msg:
+        raise HTTPException(status_code=404, detail="Không tìm thấy tin nhắn.")
+    msg.is_pinned = not bool(msg.is_pinned)
+    db.commit()
+    return {"status": "success", "isPinned": bool(msg.is_pinned)}
+
+
+@router.delete("/{group_id}/messages/{message_id}")
+def delete_study_message(
+    group_id: str,
+    message_id: str,
+    actor: Dict[str, str] = Depends(require_actor),
+    db: Session = Depends(get_db),
+):
+    g = db.execute(select(StudyGroupDB).filter_by(id=group_id)).scalar_one_or_none()
+    if not g:
+        raise HTTPException(status_code=404, detail="Không tìm thấy nhóm học tập.")
+    member_role = assert_group_member_or_staff(actor, g, db)
+    msg = db.execute(select(StudyGroupMessageDB).filter_by(id=message_id, group_id=group_id)).scalar_one_or_none()
+    if not msg:
+        raise HTTPException(status_code=404, detail="Không tìm thấy tin nhắn.")
+    actor_email = (actor.get("email") or "").strip().lower()
+    if member_role not in ("owner_lecturer", "co_lecturer", "admin") and msg.sender_email.lower() != actor_email:
+        raise HTTPException(status_code=403, detail="Bạn chỉ có thể thu hồi tin nhắn của chính mình.")
+    db.delete(msg)
+    db.commit()
+    return {"status": "success"}

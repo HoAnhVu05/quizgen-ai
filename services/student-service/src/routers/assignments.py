@@ -4,13 +4,13 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
-from sqlalchemy import desc, select
+from sqlalchemy import desc, or_, select
 from sqlalchemy.orm import Session
 
 from .groups import _emit_study_group_realtime
 from ..auth import assert_email_owner, assert_group_owner, require_actor, require_staff_actor
 from ..database import get_db
-from ..models import StudentAttemptDB, StudyAssignmentDB, StudyGroupDB, StudyGroupMemberDB
+from ..models import StudentAttemptDB, StudyAssignmentDB, StudyGroupDB, StudyGroupMemberDB, StudyGroupMessageDB
 
 router = APIRouter(prefix="/student/assignments", tags=["StudyAssignments"])
 
@@ -144,10 +144,11 @@ def create_study_assignments(
         grp = db.execute(select(StudyGroupDB).filter_by(id=gid)).scalar_one_or_none()
         if not grp:
             continue
-        assert_group_owner(actor, grp)
+        assert_group_owner(actor, grp, db)
         owner_email = (actor.get("email") or grp.lecturer_email or req.lecturer_email).strip().lower()
+        asg_id = f"asg-{uuid.uuid4().hex[:10]}"
         item = StudyAssignmentDB(
-            id=f"asg-{uuid.uuid4().hex[:10]}",
+            id=asg_id,
             group_id=gid,
             lecturer_email=owner_email,
             exam_id=(req.exam_id or "").strip(),
@@ -164,6 +165,28 @@ def create_study_assignments(
             allow_ai_hint=bool(req.allow_ai_hint),
         )
         db.add(item)
+        # Ghi thẻ bài giao trực tiếp vào student.study_group_messages (tách bạch khỏi document-service)
+        db.add(
+            StudyGroupMessageDB(
+                id=f"sgmsg-{uuid.uuid4().hex[:12]}",
+                group_id=gid,
+                sender_id=(actor.get("user_id") or "").strip(),
+                sender_email=owner_email,
+                sender_name=grp.lecturer_name or owner_email.split("@")[0],
+                sender_title="Giảng viên",
+                sender_role="owner_lecturer" if owner_email == (grp.lecturer_email or "").strip().lower() else "co_lecturer",
+                text=f"📚 Đã giao bài {'thi thử' if is_mock else 'luyện tập'}: {req.title.strip()} ({len(req.questions)} câu · {dur_mins} phút)",
+                attachment_json=json.dumps({
+                    "type": "study_assignment",
+                    "id": asg_id,
+                    "name": req.title.strip(),
+                    "mode": "mock_exam" if is_mock else "practice",
+                    "durationMinutes": dur_mins,
+                    "questionCount": len(req.questions),
+                }, ensure_ascii=False),
+                is_pinned=False,
+            )
+        )
         created.append(_serialize_assignment(item, db))
     db.commit()
     for c_asg in created:
@@ -185,9 +208,23 @@ def get_lecturer_seb_alerts(
     """Lấy danh sách cảnh báo thoát web (SEB) tích lũy cho Giảng viên nắm quyền bài thi."""
     assert_email_owner(actor, lecturer_email)
     clean_email = (actor.get("email") or lecturer_email).strip().lower()
-    asg_rows = db.execute(
-        select(StudyAssignmentDB).filter_by(lecturer_email=clean_email)
+    co_group_ids = db.execute(
+        select(StudyGroupMemberDB.group_id).filter_by(
+            student_email=clean_email,
+            member_role="co_lecturer",
+            status="approved",
+        )
     ).scalars().all()
+    if co_group_ids:
+        asg_rows = db.execute(
+            select(StudyAssignmentDB).filter(
+                or_(StudyAssignmentDB.lecturer_email == clean_email, StudyAssignmentDB.group_id.in_(list(set(co_group_ids))))
+            )
+        ).scalars().all()
+    else:
+        asg_rows = db.execute(
+            select(StudyAssignmentDB).filter_by(lecturer_email=clean_email)
+        ).scalars().all()
     if not asg_rows:
         return {"status": "success", "alerts": []}
 
@@ -259,6 +296,14 @@ class ToggleCloseReq(BaseModel):
     action: str = "close"  # close | reopen
 
 
+def _assert_assignment_staff(actor: Dict[str, str], a: StudyAssignmentDB, db: Session) -> None:
+    grp = db.execute(select(StudyGroupDB).filter_by(id=a.group_id)).scalar_one_or_none() if a.group_id else None
+    if grp:
+        assert_group_owner(actor, grp, db)
+    else:
+        assert_email_owner(actor, a.lecturer_email)
+
+
 @router.post("/{assignment_id}/toggle-close")
 def toggle_close_assignment(
     assignment_id: str,
@@ -269,7 +314,7 @@ def toggle_close_assignment(
     a = db.execute(select(StudyAssignmentDB).filter_by(id=assignment_id)).scalar_one_or_none()
     if not a:
         raise HTTPException(status_code=404, detail="Không tìm thấy bài giao.")
-    assert_email_owner(actor, a.lecturer_email)
+    _assert_assignment_staff(actor, a, db)
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     if req.action == "reopen":
         if a.mode == "mock_exam":
@@ -296,7 +341,7 @@ def delete_assignment(
     a = db.execute(select(StudyAssignmentDB).filter_by(id=assignment_id)).scalar_one_or_none()
     if not a:
         raise HTTPException(status_code=404, detail="Không tìm thấy bài giao.")
-    assert_email_owner(actor, a.lecturer_email)
+    _assert_assignment_staff(actor, a, db)
     db.delete(a)
     db.commit()
     return {"status": "success", "message": "Đã xóa bài giao."}
@@ -311,7 +356,7 @@ def get_assignment_analytics(
     a = db.execute(select(StudyAssignmentDB).filter_by(id=assignment_id)).scalar_one_or_none()
     if not a:
         raise HTTPException(status_code=404, detail="Không tìm thấy bài giao.")
-    assert_email_owner(actor, a.lecturer_email)
+    _assert_assignment_staff(actor, a, db)
     try:
         questions = json.loads(a.questions_snapshot_json or "[]")
     except Exception:

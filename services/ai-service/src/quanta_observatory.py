@@ -118,15 +118,22 @@ def ensure_observatory_schema(engine: Any = None) -> None:
     try:
         QuantaTurnTraceDB.__table__.create(bind=target, checkfirst=True)
         QuantaEvolutionReleaseDB.__table__.create(bind=target, checkfirst=True)
+        with target.begin() as conn:
+            dialect = str(getattr(target.dialect, "name", "") or "").lower()
+            if dialect == "postgresql":
+                conn.execute(text("ALTER TABLE ai.copilot_messages ADD COLUMN IF NOT EXISTS trace_id VARCHAR(80)"))
+            else:
+                cols = {str(r[1]) for r in conn.execute(text("PRAGMA table_info(copilot_messages)")).fetchall()}
+                if cols and "trace_id" not in cols:
+                    conn.execute(text("ALTER TABLE copilot_messages ADD COLUMN trace_id VARCHAR(80)"))
         _SCHEMA_READY = True
     except Exception as exc:
         print(f"[OBSERVATORY] Schema ensure warning: {exc}")
 
 
 def _seed_releases_if_empty(db: Session) -> None:
+    """Đồng bộ không phá hủy các mốc nâng cấp mới từ `docs/quanta_evolution/changelog.json` vào DB."""
     ensure_observatory_schema()
-    if db.query(QuantaEvolutionReleaseDB).count() > 0:
-        return
     evo_dir = _resolve_evo_dir()
     if not evo_dir:
         return
@@ -135,12 +142,19 @@ def _seed_releases_if_empty(db: Session) -> None:
         return
     try:
         data = json.loads(changelog_file.read_text(encoding="utf-8"))
+        changed = False
         for item in data.get("releases") or []:
             ver = str(item.get("version") or "").strip()
             if not ver:
                 continue
             exists = db.query(QuantaEvolutionReleaseDB).filter(QuantaEvolutionReleaseDB.version == ver).first()
             if exists:
+                cur_metrics = dict(exists.metrics or {})
+                new_metrics = item.get("metrics") or {}
+                merged_metrics = {**new_metrics, **cur_metrics}
+                if len(merged_metrics) > len(cur_metrics):
+                    exists.metrics = merged_metrics
+                    changed = True
                 continue
             db.add(
                 QuantaEvolutionReleaseDB(
@@ -155,10 +169,12 @@ def _seed_releases_if_empty(db: Session) -> None:
                     gate_status=str(item.get("gateStatus") or "PASSED"),
                 )
             )
-        db.commit()
+            changed = True
+        if changed:
+            db.commit()
     except Exception as exc:
         db.rollback()
-        print(f"[OBSERVATORY] Seed changelog warning: {exc}")
+        print(f"[OBSERVATORY] Sync changelog warning: {exc}")
 
 
 def evaluate_quanta_turn(
@@ -214,13 +230,33 @@ def evaluate_quanta_turn(
             fail_cat = "verifier_sanitized"
         notes.append("Verifier phải cắt vá câu trả lời (rò mã nội bộ hoặc link chưa xác thực)")
 
-    tool_name_counts = Counter(str(c.get("name") or "") for c in called if isinstance(c, dict))
-    max_repeat = max(tool_name_counts.values(), default=0)
-    if max_repeat >= 3:
+    sig_counts = Counter(
+        (str(c.get("name") or ""), str(c.get("argsSig") or ""))
+        for c in called
+        if isinstance(c, dict) and c.get("argsSig")
+    )
+    has_sig_events = bool(sig_counts)
+    if has_sig_events:
+        max_repeat = max(sig_counts.values(), default=0)
+    else:
+        tool_name_counts = Counter(str(c.get("name") or "") for c in called if isinstance(c, dict))
+        max_repeat = max(tool_name_counts.values(), default=0)
+    failed_repeat = max(
+        Counter(
+            (str(c.get("name") or ""), str(c.get("errorCode") or ""))
+            for c in called
+            if isinstance(c, dict) and not c.get("ok", True)
+        ).values(),
+        default=0,
+    )
+    if max_repeat >= 3 or failed_repeat >= 2:
         score -= 25
         if not fail_cat:
             fail_cat = "routing_miss"
-        notes.append(f"Lặp lại một tool {max_repeat} lần liên tiếp")
+        if failed_repeat >= 2:
+            notes.append(f"Lặp lại lệnh lỗi cùng mã {failed_repeat} lần liên tiếp")
+        else:
+            notes.append(f"Lặp lại một lời gọi tool y hệt {max_repeat} lần liên tiếp")
 
     is_historical_clean_answer = (
         bool(t.get("historicalBackfill"))
@@ -460,13 +496,12 @@ def backfill_traces_from_history(db: Session, max_messages: int = 10000) -> int:
     ensure_observatory_schema()
     with _BACKFILL_LOCK:
         try:
-            asst_cnt = db.query(CopilotChatMessageDB).filter(CopilotChatMessageDB.role == "assistant").count()
-            if asst_cnt == 0:
+            asst_ids = {
+                str(r[0])
+                for r in db.query(CopilotChatMessageDB.id).filter(CopilotChatMessageDB.role == "assistant").all()
+            }
+            if not asst_ids:
                 return 0
-            hist_cnt = db.query(QuantaTurnTraceDB).filter(QuantaTurnTraceDB.id.like("hist-%")).count()
-            if hist_cnt >= asst_cnt:
-                return 0
-
             existing_rows = db.query(
                 QuantaTurnTraceDB.id,
                 QuantaTurnTraceDB.user_id,
@@ -474,6 +509,9 @@ def backfill_traces_from_history(db: Session, max_messages: int = 10000) -> int:
                 QuantaTurnTraceDB.created_at,
             ).all()
             existing_ids = {str(r[0]) for r in existing_rows}
+            expected_hist_ids = {f"hist-{aid}"[:80] for aid in asst_ids}
+            if expected_hist_ids.issubset(existing_ids):
+                return 0
             live_signatures = {
                 (str(r[1]), re.sub(r"\s+", " ", str(r[2] or "")).strip()[:120], (r[3] or _utc_now()).strftime("%Y%m%d%H%M"))
                 for r in existing_rows

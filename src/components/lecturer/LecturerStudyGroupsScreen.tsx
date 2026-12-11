@@ -27,6 +27,7 @@ import { apiClient, API_BASE } from '../../services/apiClient';
 import { Question, UserProfile } from '../../types';
 import { formatOpenCountdown } from '../../utils/countdownUtils';
 import { AssignmentLiveMonitorModal } from './AssignmentLiveMonitorModal';
+import { StudyGroupChatPanel } from '../student/StudyGroupChatPanel';
 
 export interface StudyExamOption {
   id: string;
@@ -51,7 +52,9 @@ export interface StudyGroupItem {
   isPinned: boolean;
   isArchived: boolean;
   memberCount: number;
+  coLecturerCount?: number;
   pendingCount: number;
+  myMemberRole?: 'owner' | 'co_lecturer' | 'student' | null;
   createdAt?: string;
 }
 
@@ -60,6 +63,7 @@ interface StudyGroupMember {
   studentEmail: string;
   studentName: string;
   studentCode: string;
+  memberRole?: 'student' | 'co_lecturer';
   status: 'pending' | 'approved' | 'rejected' | 'removed';
   joinedAt?: string;
 }
@@ -119,7 +123,11 @@ export const LecturerStudyGroupsScreen: React.FC<LecturerStudyGroupsScreenProps>
       setSelectedGroupId(embeddedGroupId);
     }
   }, [embeddedGroupId]);
-  const [innerTab, setInnerTab] = useState<'assignments' | 'members' | 'announcements'>('assignments');
+  const [innerTab, setInnerTab] = useState<'assignments' | 'chat' | 'members' | 'announcements'>('assignments');
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [invitingLecturer, setInvitingLecturer] = useState(false);
+  const [joinCoCode, setJoinCoCode] = useState('');
+  const [joiningCo, setJoiningCo] = useState(false);
 
   // Create modal
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -318,6 +326,63 @@ export const LecturerStudyGroupsScreen: React.FC<LecturerStudyGroupsScreenProps>
     if (res.ok) {
       onShowToast?.('success', 'Đã cập nhật thành viên', action === 'approve_all' ? 'Đã duyệt toàn bộ yêu cầu.' : 'Thành công.');
       await Promise.all([loadGroupDetails(selectedGroupId), loadGroups()]);
+    }
+  };
+
+  const handleInviteCoLecturer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const email = inviteEmail.trim().toLowerCase();
+    if (!selectedGroupId || !email) return;
+    setInvitingLecturer(true);
+    try {
+      const res = await apiClient.fetch(
+        `${API_BASE}/student/groups/${encodeURIComponent(selectedGroupId)}/invite-lecturer`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ lecturer_email: email }),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setInviteEmail('');
+        onShowToast?.('success', 'Đã mời Giảng viên đồng giảng dạy', data?.message || `Đã thêm ${email} vào lớp.`);
+        await Promise.all([loadGroupDetails(selectedGroupId), loadGroups()]);
+      } else {
+        onShowToast?.('warning', 'Không thể mời giảng viên', data?.detail || 'Vui lòng kiểm tra lại email.');
+      }
+    } finally {
+      setInvitingLecturer(false);
+    }
+  };
+
+  const handleJoinAsCoLecturer = async () => {
+    const code = joinCoCode.trim();
+    if (!code) return;
+    setJoiningCo(true);
+    try {
+      const res = await apiClient.fetch(`${API_BASE}/student/groups/join-as-lecturer`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          join_code: code,
+          lecturer_id: currentUser.id,
+          lecturer_email: currentUser.email,
+          lecturer_name: currentUser.fullName,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setJoinCoCode('');
+        closeCreateModal();
+        onShowToast?.('success', 'Tham gia nhóm đồng giảng dạy', data?.message || 'Đã vào lớp với quyền Giảng viên.');
+        await loadGroups();
+        if (data?.group?.id) setSelectedGroupId(data.group.id);
+      } else {
+        onShowToast?.('warning', 'Không thể tham gia lớp', data?.detail || 'Mã lớp không hợp lệ.');
+      }
+    } finally {
+      setJoiningCo(false);
     }
   };
 
@@ -582,6 +647,11 @@ export const LecturerStudyGroupsScreen: React.FC<LecturerStudyGroupsScreenProps>
                     <span className="px-2.5 py-0.5 rounded-lg bg-[#008689]/10 text-[#008689] font-mono text-xs font-extrabold">
                       Mã lớp: {selectedGroup.joinCode}
                     </span>
+                    {selectedGroup.myMemberRole === 'co_lecturer' && (
+                      <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                        Đồng giảng viên
+                      </span>
+                    )}
                   </div>
                   <p className="text-xs text-slate-500 mt-0.5">
                     {selectedGroup.subject} · {selectedGroup.semester} · Chế độ vào:{' '}
@@ -655,6 +725,16 @@ export const LecturerStudyGroupsScreen: React.FC<LecturerStudyGroupsScreenProps>
                 </button>
                 <button
                   type="button"
+                  data-testid="lecturer-sg-tab-chat-btn"
+                  onClick={() => setInnerTab('chat')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer whitespace-nowrap ${
+                    innerTab === 'chat' ? 'bg-[#008689] text-white' : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  Thảo luận lớp
+                </button>
+                <button
+                  type="button"
                   data-testid="lecturer-sg-tab-members-btn"
                   onClick={() => setInnerTab('members')}
                   className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer whitespace-nowrap ${
@@ -677,6 +757,17 @@ export const LecturerStudyGroupsScreen: React.FC<LecturerStudyGroupsScreenProps>
 
               {/* Tab Content */}
               <div className="p-4 sm:p-5">
+                {innerTab === 'chat' && (
+                  <StudyGroupChatPanel
+                    groupId={selectedGroup.id}
+                    groupName={selectedGroup.name}
+                    currentUser={currentUser}
+                    isStaff
+                    onSelectAssignment={() => setInnerTab('assignments')}
+                    onShowToast={onShowToast}
+                  />
+                )}
+
                 {innerTab === 'assignments' && (
                   <div className="space-y-3">
                     <div className="flex items-center justify-between gap-2">
@@ -796,6 +887,25 @@ export const LecturerStudyGroupsScreen: React.FC<LecturerStudyGroupsScreenProps>
 
                 {innerTab === 'members' && (
                   <div className="space-y-3">
+                    <form onSubmit={handleInviteCoLecturer} className="p-3 rounded-xl bg-teal-50/50 border border-teal-200/80 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                      <input
+                        type="email"
+                        data-testid="lecturer-sg-invite-email-input"
+                        value={inviteEmail}
+                        onChange={(e) => setInviteEmail(e.target.value)}
+                        placeholder="Mời Giảng viên B đồng giảng dạy (nhập email GV)..."
+                        className="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs outline-none focus:border-[#008689]"
+                      />
+                      <button
+                        type="submit"
+                        data-testid="lecturer-sg-invite-submit-btn"
+                        disabled={invitingLecturer || !inviteEmail.trim()}
+                        className="px-3.5 py-2 rounded-xl bg-[#008689] hover:bg-[#007375] text-white text-xs font-bold cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                      >
+                        {invitingLecturer ? 'Đang thêm...' : 'Mời Đồng Giảng Viên'}
+                      </button>
+                    </form>
+
                     {selectedGroup.pendingCount > 0 && (
                       <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-2">
                         <span className="text-xs font-bold text-amber-900">
@@ -821,8 +931,13 @@ export const LecturerStudyGroupsScreen: React.FC<LecturerStudyGroupsScreenProps>
                         {members.map((m) => (
                           <div key={m.id} className="p-3 flex items-center justify-between gap-2 bg-white text-xs">
                             <div>
-                              <div className="font-bold text-slate-900">
-                                {m.studentName} {m.studentCode ? `(${m.studentCode})` : ''}
+                              <div className="font-bold text-slate-900 flex items-center gap-1.5 flex-wrap">
+                                <span>{m.studentName} {m.studentCode && m.memberRole !== 'co_lecturer' ? `(${m.studentCode})` : ''}</span>
+                                {m.memberRole === 'co_lecturer' && (
+                                  <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                                    Đồng giảng viên
+                                  </span>
+                                )}
                               </div>
                               <div className="text-[11px] text-slate-500">{m.studentEmail}</div>
                             </div>
@@ -1006,6 +1121,30 @@ export const LecturerStudyGroupsScreen: React.FC<LecturerStudyGroupsScreenProps>
                 {creating ? <Loader2 className="w-3.5 h-3.5 animate-spin inline mr-1" /> : null}
                 Tạo nhóm
               </button>
+            </div>
+            <div className="pt-3 border-t border-slate-100 space-y-2">
+              <div className="text-[11px] font-bold text-slate-600">
+                Hoặc nhập mã lớp / link mời để đồng giảng dạy cùng Giảng viên khác:
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  data-testid="lecturer-sg-join-co-code-input"
+                  value={joinCoCode}
+                  onChange={(e) => setJoinCoCode(e.target.value)}
+                  placeholder="Nhập mã lớp (VD: 9X79NP)..."
+                  className="flex-1 px-3 py-2 rounded-xl border border-slate-200 font-mono text-xs outline-none focus:border-[#008689]"
+                />
+                <button
+                  type="button"
+                  data-testid="lecturer-sg-join-co-submit-btn"
+                  disabled={joiningCo || !joinCoCode.trim()}
+                  onClick={() => void handleJoinAsCoLecturer()}
+                  className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                >
+                  {joiningCo ? 'Đang vào...' : 'Tham gia GV'}
+                </button>
+              </div>
             </div>
           </form>
         </div>

@@ -164,7 +164,13 @@ def assert_email_owner(actor: Dict[str, str], target_email: Optional[str]) -> No
         )
 
 
-def assert_group_owner(actor: Dict[str, str], group: Any) -> None:
+def assert_group_owner(
+    actor: Dict[str, str],
+    group: Any,
+    db: Any = None,
+    *,
+    require_primary_owner: bool = False,
+) -> None:
     if actor.get("role") == "admin":
         return
     actor_email = (actor.get("email") or "").strip().lower()
@@ -173,7 +179,59 @@ def assert_group_owner(actor: Dict[str, str], group: Any) -> None:
     owner_uid = str(getattr(group, "lecturer_id", "") or "").strip()
     if (actor_email and owner_email and actor_email == owner_email) or (actor_uid and owner_uid and actor_uid == owner_uid):
         return
+    if not require_primary_owner and db is not None and actor_email and (actor.get("role") or "").strip().lower() in ("lecturer", "head_of_department"):
+        try:
+            from sqlalchemy import select as _sa_select
+            from .models import StudyGroupMemberDB
+
+            co = db.execute(
+                _sa_select(StudyGroupMemberDB).filter_by(
+                    group_id=getattr(group, "id", ""),
+                    student_email=actor_email,
+                    member_role="co_lecturer",
+                    status="approved",
+                )
+            ).scalar_one_or_none()
+            if co:
+                return
+        except Exception:
+            pass
     raise HTTPException(
         status_code=status.HTTP_403_FORBIDDEN,
         detail="Bạn không phải giảng viên phụ trách nhóm học tập này.",
+    )
+
+
+def assert_group_member_or_staff(actor: Dict[str, str], group: Any, db: Any) -> str:
+    """Xác minh người gọi thuộc nhóm học tập với tư cách chủ nhóm, đồng giảng viên hoặc sinh viên đã duyệt."""
+    if actor.get("role") == "admin":
+        return "admin"
+    actor_email = (actor.get("email") or "").strip().lower()
+    actor_uid = (actor.get("user_id") or "").strip()
+    actor_role = (actor.get("role") or "").strip().lower()
+    owner_email = str(getattr(group, "lecturer_email", "") or "").strip().lower()
+    owner_uid = str(getattr(group, "lecturer_id", "") or "").strip()
+    if (actor_email and owner_email and actor_email == owner_email) or (actor_uid and owner_uid and actor_uid == owner_uid):
+        return "owner_lecturer"
+    from sqlalchemy import select as _sa_select
+    from .models import StudyGroupMemberDB
+
+    mem = db.execute(
+        _sa_select(StudyGroupMemberDB).filter_by(
+            group_id=getattr(group, "id", ""),
+            student_email=actor_email,
+            status="approved",
+        )
+    ).scalar_one_or_none()
+    if mem:
+        if (getattr(mem, "member_role", "student") or "student") == "co_lecturer":
+            if actor_role in ("lecturer", "head_of_department"):
+                return "co_lecturer"
+        elif actor_role == "student" or not actor_role:
+            return "student"
+        elif actor_role in ("lecturer", "head_of_department") and getattr(mem, "member_role", "student") == "co_lecturer":
+            return "co_lecturer"
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Bạn chưa là thành viên được duyệt trong nhóm học tập này.",
     )

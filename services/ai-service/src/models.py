@@ -79,6 +79,7 @@ class CopilotChatMessageDB(Base):
     rag_sources = Column(JSON, nullable=True)
     screen = Column(String(50), nullable=True)
     document_id = Column(String(80), nullable=True)
+    trace_id = Column(String(80), nullable=True, index=True)
     created_at = Column(DateTime, default=_utc_now, index=True)
 
 

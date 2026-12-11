@@ -36,8 +36,28 @@ class StudyGroupMemberDB(Base):
     student_email = Column(String(120), nullable=False, index=True)
     student_name = Column(String(120), nullable=False, default="")
     student_code = Column(String(40), nullable=False, default="")
+    member_role = Column(String(24), nullable=False, default="student")  # student | co_lecturer
     status = Column(String(24), nullable=False, default="approved")  # pending | approved | rejected | removed
     joined_at = Column(DateTime, default=_utc_now)
+
+
+class StudyGroupMessageDB(Base):
+    """Bảng thảo luận tách biệt hoàn toàn bên trong schema student (không lưu chung social.qgroups)."""
+    __tablename__ = "study_group_messages"
+
+    id = Column(String(64), primary_key=True, index=True)
+    group_id = Column(String(64), ForeignKey("study_groups.id", ondelete="CASCADE"), nullable=False, index=True)
+    sender_id = Column(String(64), nullable=False, default="")
+    sender_email = Column(String(120), nullable=False, index=True)
+    sender_name = Column(String(120), nullable=False, default="")
+    sender_title = Column(String(80), nullable=False, default="")
+    sender_role = Column(String(24), nullable=False, default="student")  # owner_lecturer | co_lecturer | student
+    sender_avatar_url = Column(Text, nullable=True)
+    text = Column(Text, nullable=False, default="")
+    attachment_json = Column(Text, nullable=True)
+    is_pinned = Column(Boolean, default=False)
+    created_at = Column(DateTime, default=_utc_now)
+    updated_at = Column(DateTime, default=_utc_now, onupdate=_utc_now)
 
 
 class StudyGroupAnnouncementDB(Base):

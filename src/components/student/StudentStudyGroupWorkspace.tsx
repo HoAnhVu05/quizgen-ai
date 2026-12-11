@@ -16,6 +16,7 @@ import { apiClient, API_BASE } from '../../services/apiClient';
 import { UserProfile } from '../../types';
 import { formatOpenCountdown } from '../../utils/countdownUtils';
 import { SebAttemptPayload, SebExamRunnerModal } from './SebExamRunnerModal';
+import { StudyGroupChatPanel } from './StudyGroupChatPanel';
 
 export interface StudentStudyGroupItem {
   id: string;
@@ -52,7 +53,7 @@ export const StudentStudyGroupWorkspace: React.FC<StudentStudyGroupWorkspaceProp
   onBackMobile,
   onShowToast,
 }) => {
-  const [innerTab, setInnerTab] = useState<'assignments' | 'announcements'>('assignments');
+  const [innerTab, setInnerTab] = useState<'assignments' | 'chat' | 'announcements'>('assignments');
   const [assignments, setAssignments] = useState<any[]>([]);
   const [announcements, setAnnouncements] = useState<any[]>([]);
   const [joinCode, setJoinCode] = useState('');
@@ -320,6 +321,16 @@ export const StudentStudyGroupWorkspace: React.FC<StudentStudyGroupWorkspaceProp
             </button>
             <button
               type="button"
+              data-testid="student-sg-tab-chat-btn"
+              onClick={() => setInnerTab('chat')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer whitespace-nowrap ${
+                innerTab === 'chat' ? 'bg-[#008689] text-white' : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              Thảo luận lớp
+            </button>
+            <button
+              type="button"
               data-testid="student-sg-tab-announcements-btn"
               onClick={() => setInnerTab('announcements')}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer whitespace-nowrap ${
@@ -331,7 +342,15 @@ export const StudentStudyGroupWorkspace: React.FC<StudentStudyGroupWorkspaceProp
           </div>
 
           <div className="p-4 sm:p-5 space-y-3">
-            {innerTab === 'assignments' ? (
+            {innerTab === 'chat' ? (
+              <StudyGroupChatPanel
+                groupId={selectedGroup.id}
+                groupName={selectedGroup.name}
+                currentUser={currentUser}
+                onSelectAssignment={() => setInnerTab('assignments')}
+                onShowToast={onShowToast}
+              />
+            ) : innerTab === 'assignments' ? (
               assignments.length === 0 ? (
                 <div className="p-8 rounded-xl border border-dashed border-slate-200 text-center text-xs text-slate-400">
                   Chưa có bài ôn tập hoặc thi thử nào trong lớp này.

@@ -552,6 +552,38 @@ export const AreaTrendChartCard: React.FC<{
             {primary.line && (
               <path d={primary.line} fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" />
             )}
+            {primary.coords.length === 1 && (
+              <g>
+                <line
+                  x1={padLeft}
+                  y1={primary.coords[0].y}
+                  x2={w - padRight}
+                  y2={primary.coords[0].y}
+                  stroke={color}
+                  strokeWidth="1.5"
+                  strokeDasharray="4 4"
+                  strokeOpacity="0.45"
+                />
+                <rect
+                  x={primary.coords[0].x + 10}
+                  y={Math.max(padTop, primary.coords[0].y - 11)}
+                  width={Math.max(46, `${primary.coords[0].v.toLocaleString('vi-VN')} lượt`.length * 6.2)}
+                  height="18"
+                  rx="6"
+                  fill="#0f172a"
+                  fillOpacity="0.88"
+                />
+                <text
+                  x={primary.coords[0].x + 16}
+                  y={Math.max(padTop, primary.coords[0].y - 11) + 12}
+                  fill="#ffffff"
+                  fontSize="9"
+                  fontWeight="700"
+                >
+                  {primary.coords[0].v.toLocaleString('vi-VN')} lượt
+                </text>
+              </g>
+            )}
             {secondary?.line && (
               <path
                 d={secondary.line}

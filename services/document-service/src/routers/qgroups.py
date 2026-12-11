@@ -28,6 +28,7 @@ from ..storage_helpers import (
     collect_group_target_emails,
     load_server_qgroups,
     save_server_qgroups,
+    enforce_group_kind_invariants,
     load_server_invitations,
     save_server_invitations,
     load_friend_requests,
@@ -281,7 +282,10 @@ def _merge_group_non_destructive(existing: Dict[str, Any], incoming: Dict[str, A
     merged = {**existing, **incoming}
     owner_email = str(incoming.get("ownerEmail") or existing.get("ownerEmail") or "").strip().lower()
     partner_email = str(incoming.get("directPartnerEmail") or existing.get("directPartnerEmail") or "").strip().lower()
-    if existing.get("isDirect") or incoming.get("isDirect"):
+    gid_lower = str(merged.get("id") or "").strip().lower()
+    gcode_upper = str(merged.get("code") or "").strip().upper()
+    is_channel = gid_lower.startswith("qg-") or gid_lower.startswith("sgrp-") or gcode_upper.startswith("QGRP-") or bool(existing.get("isStudyChannel"))
+    if not is_channel and (existing.get("isDirect") or incoming.get("isDirect")):
         merged_members = _normalize_members(existing.get("members"), *(incoming.get("members") or []), owner_email, partner_email)
     else:
         merged_members = _normalize_members(existing.get("members"), *(incoming.get("members") or []), owner_email)
@@ -299,7 +303,7 @@ def _merge_group_non_destructive(existing: Dict[str, Any], incoming: Dict[str, A
                     req_map[rkey] = r
         merged["pendingRequests"] = list(req_map.values())
     merged["updatedAt"] = max(int(existing.get("updatedAt") or 0), int(incoming.get("updatedAt") or 0), int(time.time() * 1000))
-    return merged
+    return enforce_group_kind_invariants(merged)
 
 
 def _find_group(groups: list, group_id: str) -> Optional[Dict[str, Any]]:
@@ -321,16 +325,26 @@ def _find_group(groups: list, group_id: str) -> Optional[Dict[str, Any]]:
 def get_qgroups(email: Optional[str] = Query(None), request: Request = None):
     groups = load_server_qgroups()
     user_email = email
-    if not user_email and request:
-        user_email = request.headers.get("x-user-email")
+    caller_role = ""
+    if request:
+        if not user_email:
+            user_email = request.headers.get("x-user-email")
+        caller_role = str(request.headers.get("x-user-role") or "").strip().lower()
     filtered = groups
     if user_email:
         clean = user_email.strip().lower()
         filtered = [
             g for g in groups
-            if clean == (g.get("ownerEmail") or "").strip().lower()
-            or clean == (g.get("directPartnerEmail") or "").strip().lower()
-            or clean in [str(m).strip().lower() for m in g.get("members", [])]
+            if (
+                clean == (g.get("ownerEmail") or "").strip().lower()
+                or clean == (g.get("directPartnerEmail") or "").strip().lower()
+                or clean in [str(m).strip().lower() for m in g.get("members", [])]
+            )
+            and not (
+                (bool(g.get("isStudyChannel")) or str(g.get("id") or "").strip().lower().startswith("sgrp-"))
+                and caller_role in ("lecturer", "head_of_department", "admin", "super_admin")
+                and clean != (g.get("ownerEmail") or "").strip().lower()
+            )
         ]
 
     # Luôn đồng bộ avatar mới nhất từ hệ thống (kể cả khi người dùng đổi hoặc gỡ ảnh đại diện)

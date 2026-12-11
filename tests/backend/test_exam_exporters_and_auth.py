@@ -256,6 +256,91 @@ class TestExamExportersAndAuthBarrier(unittest.TestCase):
                     sys.modules.pop(k, None)
             sys.modules.update(prev_src)
 
+    def test_dual_role_profile_isolation_and_no_offline_lecturer_auto_approve(self):
+        if not (_has_pkg("fastapi") and _has_pkg("sqlalchemy") and _has_pkg("bcrypt") and (_has_pkg("jwt") or _has_pkg("jose"))):
+            self.skipTest("fastapi/sqlalchemy/bcrypt/jwt required")
+        auth_root = str(REPO_ROOT / "services" / "auth-service")
+        prev_src = {k: v for k, v in sys.modules.items() if k == "src" or k.startswith("src.")}
+        for k in list(prev_src.keys()):
+            sys.modules.pop(k, None)
+        sys.path.insert(0, auth_root)
+        try:
+            auth_models = importlib.import_module("src.models")
+            auth_main = importlib.import_module("src.main")
+            from sqlalchemy import create_engine, select
+            from sqlalchemy.orm import sessionmaker
+
+            # 1. Offline fallback minh chứng Giảng viên KHÔNG bao giờ tự duyệt chỉ theo độ dài file
+            with unittest.mock.patch.dict(os.environ, {"GEMINI_API_KEY": "", "GOOGLE_API_KEY": ""}, clear=False):
+                ai_res = auth_main._ai_verify_lecturer_proof(
+                    full_name="Nguyễn Văn B",
+                    email="nv_b@ut.edu.vn",
+                    university="UTH",
+                    department="CNTT",
+                    proof_note="Minh chứng rất dài để test offline fallback",
+                    proof_name="the.png",
+                    proof_data="data:image/png;base64," + ("A" * 20000),
+                )
+            self.assertFalse(ai_res["credible"])
+
+            # 2. Lazy creation + tách biệt hoàn toàn hồ sơ staff vs student trên cùng 1 email
+            eng = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
+            auth_models.Base.metadata.create_all(bind=eng)
+            LocalSess = sessionmaker(bind=eng)
+            db = LocalSess()
+            try:
+                u = auth_models.UserDB(
+                    id="usr-stu-test1",
+                    email="dualuser@ut.edu.vn",
+                    password_hash=auth_main.hash_password("Pass@1234"),
+                    full_name="Sinh Viên Một",
+                    academic_title="Sinh viên",
+                    university="UTH",
+                    department="CNTT",
+                    role="student",
+                    avatar_url="https://example.com/stu.png",
+                )
+                db.add(u)
+                db.commit()
+
+                # Đăng ký student chỉ sinh hồ sơ 'student', không có hồ sơ 'staff'
+                s_ser = auth_main.serialize_user(u, db=db)
+                self.assertEqual(s_ser["id"], "usr-stu-test1")
+                self.assertEqual(s_ser["portal_scope"], "student")
+                profs_before = db.execute(select(auth_models.UserRoleProfileDB).filter_by(user_id=u.id)).scalars().all()
+                self.assertEqual([p.portal_scope for p in profs_before], ["student"])
+
+                # Khi Admin đổi role sang lecturer -> sinh hồ sơ 'staff' tách biệt với scoped_user_id riêng & tên/avatar độc lập
+                u.role = "lecturer"
+                db.commit()
+                l_ser = auth_main.serialize_user(u, db=db)
+                self.assertEqual(l_ser["portal_scope"], "staff")
+                self.assertEqual(l_ser["id"], "usr-stu-test1__staff")
+                self.assertEqual(l_ser["avatar_url"], "")
+
+                # Sửa tên ở vai trò Giảng viên KHÔNG chạm vào hồ sơ Sinh viên cũ
+                staff_prof = auth_main._get_role_profile(db, u, "staff")
+                staff_prof.full_name = "TS. Giảng Viên Một"
+                staff_prof.avatar_url = "https://example.com/gv.png"
+                db.commit()
+
+                u.role = "student"
+                db.commit()
+                back_to_stu = auth_main.serialize_user(u, db=db)
+                self.assertEqual(back_to_stu["id"], "usr-stu-test1")
+                self.assertEqual(back_to_stu["full_name"], "Sinh Viên Một")
+                self.assertEqual(back_to_stu["avatar_url"], "https://example.com/stu.png")
+            finally:
+                db.close()
+                eng.dispose()
+        finally:
+            if sys.path and sys.path[0] == auth_root:
+                sys.path.remove(auth_root)
+            for k in list(sys.modules.keys()):
+                if k == "src" or k.startswith("src."):
+                    sys.modules.pop(k, None)
+            sys.modules.update(prev_src)
+
     def test_custom_section_order_points_and_footer_in_html_renderer(self):
         sys.path.insert(0, str(EXAM_SRC))
         try:

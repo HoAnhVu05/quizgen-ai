@@ -11,6 +11,7 @@ import {
   BookOpen,
   Key,
   RotateCw,
+  RotateCcw,
   Save,
   Check,
   Phone,
@@ -20,7 +21,6 @@ import {
   FileText,
   Camera,
   Upload,
-  Trash2,
   Laptop,
   LogOut,
 } from 'lucide-react';
@@ -409,12 +409,13 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                         onClick={() => {
                           setDraftAvatarUrl('');
                           onUpdateProfile({ avatarUrl: '' });
-                          onShowToast('info', 'Đã đặt lại mặc định', 'Ảnh đại diện đã được gỡ và hiển thị mặc định theo tên viết tắt.');
+                          onShowToast('info', 'Đã đặt lại mặc định', 'Ảnh đại diện đã được gỡ và hiển thị mặc định theo chữ viết tắt.');
                         }}
-                        className="p-2 rounded-xl border border-rose-200 bg-rose-50/50 hover:bg-rose-100 text-rose-600 text-xs transition-colors cursor-pointer"
-                        title="Xóa ảnh tùy chỉnh, quay về avatar mặc định theo tên"
+                        className="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer"
+                        title="Xóa ảnh tùy chỉnh, quay về avatar chữ cái mặc định"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Mặc định</span>
                       </button>
                     )}
                   </div>

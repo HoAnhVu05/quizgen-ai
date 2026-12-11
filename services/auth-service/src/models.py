@@ -6,12 +6,17 @@ def _utc_now():
 
 from typing import Optional, List
 from pydantic import BaseModel, EmailStr
-from sqlalchemy import Column, String, Boolean, DateTime, ForeignKey, Text, Integer
+from sqlalchemy import Column, String, Boolean, DateTime, ForeignKey, Text, Integer, UniqueConstraint
 from sqlalchemy.orm import relationship
 from .database import Base, DATABASE_URL
 
 # Xác định schema PostgreSQL nếu dùng PostgreSQL
 SCHEMA_NAME = "auth" if DATABASE_URL.startswith("postgresql") else None
+
+
+def get_portal_scope_for_role(role: Optional[str]) -> str:
+    """Chuẩn hóa phạm vi cổng theo vai trò hiện hành: 'student' vs 'staff' (lecturer/hod/admin)."""
+    return "student" if (role or "").strip().lower() == "student" else "staff"
 
 # ====================================================================
 # SQLALCHEMY ORM MODELS
@@ -98,6 +103,43 @@ class UserDB(Base):
     updated_at = Column(DateTime, default=_utc_now, onupdate=_utc_now)
 
     tokens = relationship("UserTokenDB", back_populates="user", cascade="all, delete-orphan")
+    role_profiles = relationship("UserRoleProfileDB", back_populates="user", cascade="all, delete-orphan")
+
+
+class UserRoleProfileDB(Base):
+    """Hồ sơ tách biệt theo tư cách (staff vs student) gắn dưới 1 tài khoản đăng nhập chung email/mật khẩu."""
+    __tablename__ = "user_role_profiles"
+    __table_args__ = (
+        UniqueConstraint("user_id", "portal_scope", name="uq_user_role_profile_scope"),
+        {"schema": SCHEMA_NAME} if SCHEMA_NAME else {},
+    )
+
+    id = Column(String(64), primary_key=True)
+    user_id = Column(
+        String(50),
+        ForeignKey(f"{SCHEMA_NAME}.users.id" if SCHEMA_NAME else "users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    portal_scope = Column(String(20), nullable=False, index=True)  # staff | student
+    scoped_user_id = Column(String(64), unique=True, nullable=False, index=True)
+    full_name = Column(String(100), nullable=False, default="")
+    academic_title = Column(String(20), default="")
+    staff_id = Column(String(60), nullable=True, default="")
+    academic_position = Column(String(120), nullable=True, default="")
+    university = Column(String(150), nullable=False, default="")
+    faculty = Column(String(160), nullable=True, default="")
+    department = Column(String(150), nullable=False, default="")
+    phone_number = Column(String(32), nullable=True, default="")
+    office_room = Column(String(80), nullable=True, default="")
+    primary_subjects = Column(String(240), nullable=True, default="")
+    research_interests = Column(String(300), nullable=True, default="")
+    bio = Column(Text, nullable=True, default="")
+    avatar_url = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=_utc_now)
+    updated_at = Column(DateTime, default=_utc_now, onupdate=_utc_now)
+
+    user = relationship("UserDB", back_populates="role_profiles")
 
 
 class PasswordResetTokenDB(Base):
@@ -205,6 +247,8 @@ class UpdateProfileRequest(BaseModel):
 
 class LecturerResponse(BaseModel):
     id: str
+    account_id: Optional[str] = None
+    portal_scope: Optional[str] = None
     email: EmailStr
     full_name: str = ""
     academic_title: Optional[str] = ""

@@ -69,7 +69,11 @@ async def unfriend_endpoint(request: Request):
     try:
         groups = load_server_qgroups()
         def is_dm_match(g):
-            if not (g.get("isDirect") or g.get("type") == "direct"):
+            gid = str(g.get("id") or "").strip().lower()
+            gcode = str(g.get("code") or "").strip().upper()
+            if gid.startswith("qg-") or gid.startswith("sgrp-") or gcode.startswith("QGRP-") or g.get("isStudyChannel"):
+                return False
+            if not (g.get("isDirect") or g.get("type") == "direct" or gid.startswith("dm-")):
                 return False
             owner = str(g.get("ownerEmail", "")).strip().lower()
             partner = str(g.get("directPartnerEmail", "")).strip().lower()
@@ -78,9 +82,7 @@ async def unfriend_endpoint(request: Request):
                 return True
             if {my_email, target_email}.issubset(mems):
                 return True
-            has_my = my_email in mems or my_email in (owner, partner)
-            has_target = target_email in mems or target_email in (owner, partner)
-            return has_my and has_target
+            return False
 
         now_ms = int(time.time() * 1000)
         for g in groups:

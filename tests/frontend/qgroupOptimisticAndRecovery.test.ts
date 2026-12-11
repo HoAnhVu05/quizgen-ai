@@ -5,10 +5,12 @@ import {
   upsertMessageInGroups,
 } from '../../src/components/qgroup/qgroupHelpers';
 import {
+  deduplicateDMsAndChannels,
   getGroupHideTokens,
   isGroupHidden,
   resolveChatDisplayInfo,
 } from '../../src/components/qgroup/chatUtils';
+import { getInitials } from '../../src/utils/avatarHelper';
 import { getCleanChatName } from '../../src/components/forum/forumTypesAndData';
 import { formatMessageTimestamp } from '../../src/components/copilot/CopilotMessageList';
 import { resolveSafeBankExamTitle } from '../../src/components/copilot/copilotUIDriver';
@@ -286,5 +288,47 @@ describe('Q-Group optimistic merge & Quanta recovery guard', () => {
     expect(cleaned.map((m) => m.id)).toEqual(['bot-1', 'bot-2']);
     expect(cleaned[0].actions?.map((a) => a.type)).toEqual(['navigate']);
     expect(cleaned[1].actions?.[0].data?.status).toBe('completed');
+  });
+
+  it('keeps qg-* academic channels out of DM deduplication and resolves QuizGen Admin initial as Q', () => {
+    const groups: QGroup[] = [
+      {
+        id: 'qg-1794974234661',
+        code: 'QGRP-01',
+        name: 'Kênh Bộ môn AI',
+        ownerEmail: 'avanimechannel@gmail.com',
+        ownerName: 'Hồ Anh Vũ',
+        joinPolicy: 'open',
+        members: ['avanimechannel@gmail.com', 'nguyencuongpy2005@gmail.com'],
+        memberCount: 2,
+        messages: [],
+        isDirect: true,
+        directPartnerEmail: 'nguyencuongpy2005@gmail.com',
+        isStudyChannel: true,
+      },
+      {
+        id: 'dm-avanime-cuong',
+        code: 'DM-1',
+        name: 'Nguyễn Cường',
+        ownerEmail: 'avanimechannel@gmail.com',
+        ownerName: 'Hồ Anh Vũ',
+        joinPolicy: 'open',
+        members: ['avanimechannel@gmail.com', 'nguyencuongpy2005@gmail.com'],
+        memberCount: 2,
+        messages: [],
+        isDirect: true,
+        directPartnerEmail: 'nguyencuongpy2005@gmail.com',
+      },
+    ];
+
+    const deduped = deduplicateDMsAndChannels(groups);
+    expect(deduped).toHaveLength(2);
+    const channel = deduped.find((g) => g.id === 'qg-1794974234661');
+    expect(channel?.isDirect).toBe(false);
+    expect(channel?.directPartnerEmail).toBeUndefined();
+    expect(channel?.isStudyChannel).toBeUndefined();
+
+    expect(getInitials('Ban Quản trị QuizGen AI', 'quizgen.ai.team@gmail.com')).toBe('Q');
+    expect(getInitials('ThS. Ban Quản trị QuizGen AI')).toBe('Q');
   });
 });
