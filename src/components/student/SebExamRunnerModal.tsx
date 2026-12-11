@@ -199,9 +199,14 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
               await document.exitFullscreen().catch(() => {});
             }
           } catch {}
+          const canScore = data?.result?.canViewScore !== false && (data?.result?.score ?? data?.score) !== null;
           const score = data?.result?.score ?? data?.score ?? 0;
-          onShowToast?.('success', 'Đã nộp bài thi', `Điểm số của bạn: ${score}/10`);
-          onSubmitted(attempt.id, score);
+          onShowToast?.(
+            'success',
+            'Đã nộp bài thi',
+            canScore ? `Điểm số của bạn: ${score}/10` : 'Bài thi đã được ghi nhận (điểm đang được Giảng viên khóa).'
+          );
+          onSubmitted(attempt.id, canScore ? score : 0);
         } else {
           isFinishedRef.current = false;
           onShowToast?.('error', 'Lỗi nộp bài', data?.detail || 'Vui lòng thử lại.');

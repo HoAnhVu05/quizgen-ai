@@ -3,16 +3,21 @@ import {
   ArrowLeft,
   BarChart3,
   CheckCircle2,
+  Download,
   Eye,
+  FileText,
   History,
   Loader2,
+  Lock,
   Monitor,
   Play,
+  Unlock,
   X,
   XCircle,
 } from 'lucide-react';
 import { apiClient, API_BASE } from '../../services/apiClient';
 import { UserProfile } from '../../types';
+import { exportScoresToPdf, exportScoresToWord } from '../../utils/scoreExportUtils';
 
 interface StudyHistoryModalProps {
   isOpen: boolean;
@@ -87,7 +92,9 @@ export const StudyHistoryModal: React.FC<StudyHistoryModalProps> = ({
   };
 
   const handleOpenAttemptReview = async (attemptId: string, studentName?: string) => {
-    const res = await apiClient.fetch(`${API_BASE}/student/attempts/${encodeURIComponent(attemptId)}/review`);
+    const res = await apiClient.fetch(
+      `${API_BASE}/student/attempts/${encodeURIComponent(attemptId)}/review?viewer_role=${isStudent ? 'student' : 'lecturer'}`
+    );
     if (res.ok) {
       const data = await res.json();
       setReviewData(data?.review || data);
@@ -95,6 +102,20 @@ export const StudyHistoryModal: React.FC<StudyHistoryModalProps> = ({
       setReviewFilter('all');
     } else {
       onShowToast?.('warning', 'Không thể xem', 'Không tìm thấy chi tiết bài làm.');
+    }
+  };
+
+  const handleToggleCloseAssignment = async (assignmentId: string, isClosed: boolean) => {
+    const res = await apiClient.fetch(`${API_BASE}/student/assignments/${encodeURIComponent(assignmentId)}/toggle-close`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: isClosed ? 'reopen' : 'close' }),
+    });
+    if (res.ok) {
+      onShowToast?.('success', isClosed ? 'Đã mở lại đề' : 'Đã đóng đề', isClosed ? 'Sinh viên có thể tiếp tục làm bài.' : 'Đề đã được khóa không nhận thêm bài làm.');
+      await loadAssignments();
+    } else {
+      onShowToast?.('error', 'Lỗi', 'Không thể thay đổi trạng thái đóng/mở đề.');
     }
   };
 
@@ -172,16 +193,24 @@ export const StudyHistoryModal: React.FC<StudyHistoryModalProps> = ({
                 <div>
                   <div className="font-extrabold text-slate-900 text-sm">{reviewData.title}</div>
                   <div className="text-slate-600 mt-0.5">
-                    Đúng {reviewData.correctCount}/{reviewData.totalQuestions} câu
+                    {isStudent && reviewData.canViewScore === false
+                      ? 'Điểm số đang được Giảng viên khóa'
+                      : `Đúng ${reviewData.correctCount}/${reviewData.totalQuestions} câu`}
                   </div>
                 </div>
-                <div className="px-4 py-1.5 rounded-xl bg-white border border-teal-200 text-center">
-                  <div className="text-[10px] font-bold text-teal-700 uppercase">Điểm</div>
-                  <div className="text-xl font-black text-[#008689]">{reviewData.score}</div>
-                </div>
+                {!(isStudent && reviewData.canViewScore === false) && (
+                  <div className="px-4 py-1.5 rounded-xl bg-white border border-teal-200 text-center">
+                    <div className="text-[10px] font-bold text-teal-700 uppercase">Điểm</div>
+                    <div className="text-xl font-black text-[#008689]">{reviewData.score}</div>
+                  </div>
+                )}
               </div>
 
-              {!reviewData.canViewSolutions && isStudent ? (
+              {isStudent && reviewData.canViewScore === false ? (
+                <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900">
+                  Điểm số và đáp án chi tiết của bài kiểm tra này đang được Giảng viên khóa.
+                </div>
+              ) : !reviewData.canViewSolutions && isStudent ? (
                 <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900">
                   Giảng viên đang ẩn đáp án chi tiết (chỉ hiển thị điểm hoặc mở sau khi đóng đề).
                 </div>
@@ -263,6 +292,51 @@ export const StudyHistoryModal: React.FC<StudyHistoryModalProps> = ({
               const avgScr = analyticsData.summary?.avgScore ?? analyticsData.averageScore ?? 0;
               return (
             <div className="space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="font-extrabold text-slate-900 text-sm">
+                  {analyticsData.assignment?.title || 'Bảng điểm lớp'}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    data-testid="study-history-export-word-btn"
+                    onClick={() =>
+                      exportScoresToWord({
+                        title: analyticsData.assignment?.title || 'Bảng điểm lớp',
+                        groupName,
+                        totalSubmitted: totalSub,
+                        avgScore: avgScr,
+                        maxScore: analyticsData.summary?.maxScore,
+                        minScore: analyticsData.summary?.minScore,
+                        rows: submissionList,
+                      })
+                    }
+                    title="Xuất bảng điểm sang file Word"
+                    className="w-8 h-8 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 inline-flex items-center justify-center cursor-pointer"
+                  >
+                    <FileText className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="study-history-export-pdf-btn"
+                    onClick={() =>
+                      exportScoresToPdf({
+                        title: analyticsData.assignment?.title || 'Bảng điểm lớp',
+                        groupName,
+                        totalSubmitted: totalSub,
+                        avgScore: avgScr,
+                        maxScore: analyticsData.summary?.maxScore,
+                        minScore: analyticsData.summary?.minScore,
+                        rows: submissionList,
+                      })
+                    }
+                    title="Xuất bảng điểm sang file PDF"
+                    className="w-8 h-8 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 inline-flex items-center justify-center cursor-pointer"
+                  >
+                    <Download className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
               <div className="grid grid-cols-3 gap-3">
                 <div className="p-3 rounded-xl bg-teal-50 border border-teal-200">
                   <div className="text-[11px] font-bold text-teal-700">Lượt đã nộp</div>
@@ -385,8 +459,10 @@ export const StudyHistoryModal: React.FC<StudyHistoryModalProps> = ({
                         </div>
                         <div className="text-[11px] text-slate-500">
                           {a.questionCount} câu · {a.durationMinutes} phút
-                          {isStudent && latest?.score !== undefined && latest?.score !== null
-                            ? ` · Điểm của bạn: ${latest.score} đ`
+                          {isStudent && latest
+                            ? latest.canViewScore === false || latest.score === null || latest.score === undefined
+                              ? ' · Điểm đang khóa'
+                              : ` · Điểm của bạn: ${latest.score} đ`
                             : ''}
                         </div>
                       </div>
@@ -441,6 +517,19 @@ export const StudyHistoryModal: React.FC<StudyHistoryModalProps> = ({
                               className="w-8 h-8 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 inline-flex items-center justify-center cursor-pointer"
                             >
                               <BarChart3 className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              data-testid="study-history-toggle-close-btn"
+                              onClick={() => void handleToggleCloseAssignment(a.id, a.windowStatus === 'closed')}
+                              title={a.windowStatus === 'closed' ? 'Mở lại đề thi' : 'Đóng đề ngay (khóa không cho làm bài)'}
+                              className={`w-8 h-8 rounded-lg inline-flex items-center justify-center cursor-pointer ${
+                                a.windowStatus === 'closed'
+                                  ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700'
+                                  : 'bg-rose-50 hover:bg-rose-100 text-rose-600'
+                              }`}
+                            >
+                              {a.windowStatus === 'closed' ? <Unlock className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
                             </button>
                           </>
                         )}

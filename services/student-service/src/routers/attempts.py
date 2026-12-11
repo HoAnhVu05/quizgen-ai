@@ -50,8 +50,12 @@ def _strip_answer_fields(q: Dict[str, Any], idx: int) -> Dict[str, Any]:
     }
 
 
+def _can_view_score(a: StudyAssignmentDB) -> bool:
+    return a.result_policy != "hidden"
+
+
 def _can_view_solutions(a: StudyAssignmentDB) -> bool:
-    if a.result_policy == "score_only":
+    if a.result_policy in ("score_only", "hidden"):
         return False
     if a.result_policy == "after_close":
         now = datetime.now(timezone.utc).replace(tzinfo=None)
@@ -345,15 +349,17 @@ def submit_attempt(attempt_id: str, req: SubmitAttemptReq, db: Session = Depends
         att.duration_seconds = max(0, int((now - att.started_at).total_seconds()))
     db.commit()
 
+    can_score = _can_view_score(a)
     can_view = _can_view_solutions(a)
     return {
         "status": "success",
         "result": {
             "attemptId": att.id,
-            "score": att.score,
-            "correctCount": att.correct_count,
+            "score": att.score if can_score else None,
+            "correctCount": att.correct_count if can_score else None,
             "totalQuestions": att.total_questions,
             "durationSeconds": att.duration_seconds,
+            "canViewScore": can_score,
             "canViewSolutions": can_view,
             "resultPolicy": a.result_policy,
             "reviewItems": review_items if can_view else [],
@@ -362,7 +368,11 @@ def submit_attempt(attempt_id: str, req: SubmitAttemptReq, db: Session = Depends
 
 
 @router.get("/attempts/{attempt_id}/review")
-def review_attempt(attempt_id: str, db: Session = Depends(get_db)):
+def review_attempt(
+    attempt_id: str,
+    viewer_role: str = Query("student"),
+    db: Session = Depends(get_db),
+):
     att = db.execute(select(StudentAttemptDB).filter_by(id=attempt_id)).scalar_one_or_none()
     if not att:
         raise HTTPException(status_code=404, detail="Không tìm thấy bài làm.")
@@ -377,18 +387,21 @@ def review_attempt(attempt_id: str, db: Session = Depends(get_db)):
         questions, ans_map = [], {}
 
     _, _, review_items = _grade_attempt(questions, ans_map)
-    can_view = _can_view_solutions(a)
+    is_privileged = (viewer_role or "").strip().lower() in ("lecturer", "admin")
+    can_score = True if is_privileged else _can_view_score(a)
+    can_view = True if is_privileged else _can_view_solutions(a)
     return {
         "status": "success",
         "review": {
             "attemptId": att.id,
             "assignmentId": a.id,
             "title": a.title,
-            "score": att.score,
-            "correctCount": att.correct_count,
+            "score": att.score if can_score else None,
+            "correctCount": att.correct_count if can_score else None,
             "totalQuestions": att.total_questions,
             "durationSeconds": att.duration_seconds,
             "submittedAt": _iso_z(att.submitted_at),
+            "canViewScore": can_score,
             "canViewSolutions": can_view,
             "resultPolicy": a.result_policy,
             "items": review_items if can_view else [],
@@ -415,6 +428,7 @@ def list_my_attempts(student_email: str = Query(...), db: Session = Depends(get_
         if r.status == "in_progress":
             continue
         a = asg_map.get(r.assignment_id)
+        can_score = _can_view_score(a) if a else True
         out.append({
             "attemptId": r.id,
             "assignmentId": r.assignment_id,
@@ -422,11 +436,12 @@ def list_my_attempts(student_email: str = Query(...), db: Session = Depends(get_
             "title": a.title if a else "Bài ôn tập / Thi thử",
             "mode": a.mode if a else "practice",
             "attemptNumber": r.attempt_number,
-            "score": r.score,
-            "correctCount": r.correct_count,
+            "score": r.score if can_score else None,
+            "correctCount": r.correct_count if can_score else None,
             "totalQuestions": r.total_questions,
             "durationSeconds": r.duration_seconds,
             "submittedAt": _iso_z(r.submitted_at),
+            "canViewScore": can_score,
             "canViewSolutions": _can_view_solutions(a) if a else True,
         })
     return {"status": "success", "attempts": out}

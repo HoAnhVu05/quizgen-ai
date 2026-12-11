@@ -9944,6 +9944,48 @@
       "selector": "[data-testid=\"admin-study-assignment-delete-cancel-btn\"]",
       "file": "src/components/admin/AdminQGroupTab.tsx"
     },
+    "admin-study-assignment-toggle-close-btn": {
+      "zone": "admin.qgroup",
+      "label": "Nút đóng hoặc mở lại bài thi trong kênh học tập Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-study-assignment-toggle-close-btn\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx"
+    },
+    "study-inspect-export-word-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút xuất bảng điểm bài kiểm tra ra file Word",
+      "type": "button",
+      "selector": "[data-testid=\"study-inspect-export-word-btn\"]",
+      "file": "src/components/common/StudyAssignmentInspectPanel.tsx"
+    },
+    "study-inspect-export-pdf-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút xuất bảng điểm bài kiểm tra ra file PDF",
+      "type": "button",
+      "selector": "[data-testid=\"study-inspect-export-pdf-btn\"]",
+      "file": "src/components/common/StudyAssignmentInspectPanel.tsx"
+    },
+    "study-history-export-word-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút xuất bảng điểm lịch sử làm bài ra file Word",
+      "type": "button",
+      "selector": "[data-testid=\"study-history-export-word-btn\"]",
+      "file": "src/components/qgroup/StudyHistoryModal.tsx"
+    },
+    "study-history-export-pdf-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút xuất bảng điểm lịch sử làm bài ra file PDF",
+      "type": "button",
+      "selector": "[data-testid=\"study-history-export-pdf-btn\"]",
+      "file": "src/components/qgroup/StudyHistoryModal.tsx"
+    },
+    "study-history-toggle-close-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút đóng hoặc mở lại đề ôn tập thi thử trong lịch sử lớp",
+      "type": "button",
+      "selector": "[data-testid=\"study-history-toggle-close-btn\"]",
+      "file": "src/components/qgroup/StudyHistoryModal.tsx"
+    },
     "study-inspect-back-btn": {
       "zone": "qgroup.sidebar",
       "label": "Nút quay lại danh sách bài thi của nhóm học tập",

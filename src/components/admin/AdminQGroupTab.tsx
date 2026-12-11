@@ -219,6 +219,23 @@ export const AdminQGroupTab: React.FC<AdminQGroupTabProps> = ({
     }
   };
 
+  const handleToggleCloseStudyAssignment = async (assignmentId: string, isClosed: boolean) => {
+    setBusyKey(`study-asg-close-${assignmentId}`);
+    try {
+      const res = await apiClient.fetch(`${API_BASE}/student/assignments/${encodeURIComponent(assignmentId)}/toggle-close`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: isClosed ? 'reopen' : 'close' }),
+      });
+      if (res.ok) {
+        onShowToast?.('success', isClosed ? 'Đã mở lại đề' : 'Đã đóng đề', isClosed ? 'Thí sinh có thể tiếp tục làm bài.' : 'Đã khóa đề không nhận bài làm mới.');
+        if (selectedStudyId) await loadStudyGroupAssignments(selectedStudyId);
+      }
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
   useEffect(() => {
     if (selectedGroup) {
       setEditName(String(selectedGroup.name || ''));
@@ -815,6 +832,19 @@ export const AdminQGroupTab: React.FC<AdminQGroupTabProps> = ({
                                 className="w-8 h-8 rounded-lg border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 inline-flex items-center justify-center cursor-pointer"
                               >
                                 <Monitor className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                data-testid="admin-study-assignment-toggle-close-btn"
+                                onClick={() => void handleToggleCloseStudyAssignment(asg.id, asg.windowStatus === 'closed')}
+                                title={asg.windowStatus === 'closed' ? 'Mở lại đề thi' : 'Đóng đề ngay'}
+                                className={`w-8 h-8 rounded-lg border inline-flex items-center justify-center cursor-pointer ${
+                                  asg.windowStatus === 'closed'
+                                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                                    : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                                }`}
+                              >
+                                {asg.windowStatus === 'closed' ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
                               </button>
                               {confirmDeleteAssignmentId === asg.id ? (
                                 <div className="inline-flex items-center gap-1 bg-rose-50 px-1.5 py-0.5 rounded-lg border border-rose-200">

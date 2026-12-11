@@ -3,8 +3,10 @@ import {
   ArrowLeft,
   BarChart3,
   CheckCircle2,
+  Download,
   Eye,
   FileCheck2,
+  FileText,
   Loader2,
   Monitor,
   RefreshCw,
@@ -12,6 +14,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { apiClient, API_BASE } from '../../services/apiClient';
+import { exportScoresToPdf, exportScoresToWord } from '../../utils/scoreExportUtils';
 
 export type StudyInspectTab = 'submissions' | 'seb_warnings' | 'overview';
 
@@ -67,7 +70,9 @@ export const StudyAssignmentInspectPanel: React.FC<StudyAssignmentInspectPanelPr
   }, [fetchAll]);
 
   const handleOpenAttemptReview = async (attemptId: string, studentName?: string) => {
-    const res = await apiClient.fetch(`${API_BASE}/student/attempts/${encodeURIComponent(attemptId)}/review`);
+    const res = await apiClient.fetch(
+      `${API_BASE}/student/attempts/${encodeURIComponent(attemptId)}/review?viewer_role=lecturer`
+    );
     if (res.ok) {
       const data = await res.json();
       setReviewData(data?.review || data);
@@ -196,15 +201,53 @@ export const StudyAssignmentInspectPanel: React.FC<StudyAssignmentInspectPanelPr
           <div className="font-extrabold text-slate-900 truncate">{resolvedTitle}</div>
         </div>
 
-        <button
-          type="button"
-          data-testid="study-inspect-refresh-btn"
-          onClick={() => void fetchAll(false)}
-          title="Làm mới số liệu"
-          className="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 inline-flex items-center justify-center cursor-pointer shrink-0"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-        </button>
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            data-testid="study-inspect-export-word-btn"
+            onClick={() =>
+              exportScoresToWord({
+                title: resolvedTitle,
+                totalSubmitted,
+                avgScore,
+                maxScore,
+                minScore,
+                rows: submissions,
+              })
+            }
+            title="Xuất bảng điểm ra file Word"
+            className="w-8 h-8 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 inline-flex items-center justify-center cursor-pointer"
+          >
+            <FileText className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            data-testid="study-inspect-export-pdf-btn"
+            onClick={() =>
+              exportScoresToPdf({
+                title: resolvedTitle,
+                totalSubmitted,
+                avgScore,
+                maxScore,
+                minScore,
+                rows: submissions,
+              })
+            }
+            title="Xuất bảng điểm ra file PDF"
+            className="w-8 h-8 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 inline-flex items-center justify-center cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            data-testid="study-inspect-refresh-btn"
+            onClick={() => void fetchAll(false)}
+            title="Làm mới số liệu"
+            className="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 inline-flex items-center justify-center cursor-pointer shrink-0"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+          </button>
+        </div>
       </div>
 
       {/* 3 Separated Tabs: Lượt nộp bài | Cảnh báo SEB | Tổng quan & Thống kê */}

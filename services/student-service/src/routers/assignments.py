@@ -1,6 +1,6 @@
 import json
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
@@ -49,6 +49,7 @@ def _serialize_assignment(a: StudyAssignmentDB, db: Session, student_email: Opti
     except Exception:
         qs = []
     win_status = compute_assignment_window_status(a)
+    can_view_score = a.result_policy != "hidden"
     my_attempts: List[Dict[str, Any]] = []
     if student_email:
         rows = db.execute(
@@ -56,13 +57,16 @@ def _serialize_assignment(a: StudyAssignmentDB, db: Session, student_email: Opti
             .filter_by(assignment_id=a.id, student_email=student_email.strip().lower())
             .order_by(desc(StudentAttemptDB.attempt_number))
         ).scalars().all()
+        is_owner_lecturer = student_email.strip().lower() == (a.lecturer_email or "").strip().lower()
+        show_score = can_view_score or is_owner_lecturer
         for r in rows:
             my_attempts.append({
                 "id": r.id,
                 "attemptNumber": r.attempt_number,
                 "status": r.status,
-                "score": r.score,
-                "correctCount": r.correct_count,
+                "score": r.score if show_score else None,
+                "correctCount": r.correct_count if show_score else None,
+                "canViewScore": show_score,
                 "totalQuestions": r.total_questions,
                 "submittedAt": _iso_z(r.submitted_at),
             })
@@ -118,9 +122,15 @@ def create_study_assignments(req: CreateAssignmentReq, db: Session = Depends(get
         raise HTTPException(status_code=400, detail="Đề thi chưa có câu hỏi nào.")
 
     open_dt = _parse_iso_utc(req.open_at)
-    close_dt = _parse_iso_utc(req.close_at)
-    if open_dt and close_dt and close_dt <= open_dt:
-        raise HTTPException(status_code=400, detail="Thời gian đóng bài phải sau thời gian mở bài.")
+    dur_mins = max(1, min(300, int(req.duration_minutes or 30)))
+    is_mock = req.mode == "mock_exam"
+    if is_mock:
+        base_open = open_dt or datetime.now(timezone.utc).replace(tzinfo=None)
+        close_dt = base_open + timedelta(minutes=dur_mins)
+    else:
+        close_dt = _parse_iso_utc(req.close_at)
+        if open_dt and close_dt and close_dt <= open_dt:
+            raise HTTPException(status_code=400, detail="Thời gian đóng bài phải sau thời gian mở bài.")
 
     snap_json = json.dumps(req.questions, ensure_ascii=False)
     created: List[Dict[str, Any]] = []
@@ -134,15 +144,15 @@ def create_study_assignments(req: CreateAssignmentReq, db: Session = Depends(get
             lecturer_email=req.lecturer_email.strip().lower(),
             exam_id=(req.exam_id or "").strip(),
             title=req.title.strip(),
-            mode="mock_exam" if req.mode == "mock_exam" else "practice",
+            mode="mock_exam" if is_mock else "practice",
             questions_snapshot_json=snap_json,
             open_at=open_dt,
             close_at=close_dt,
-            duration_minutes=max(1, min(300, int(req.duration_minutes or 30))),
+            duration_minutes=dur_mins,
             max_attempts=max(0, int(req.max_attempts or 0)),
             shuffle_questions=bool(req.shuffle_questions),
             shuffle_options=bool(req.shuffle_options),
-            result_policy=req.result_policy if req.result_policy in ("after_submit", "after_close", "score_only") else "after_submit",
+            result_policy=req.result_policy if req.result_policy in ("after_submit", "after_close", "score_only", "hidden") else "after_submit",
             allow_ai_hint=bool(req.allow_ai_hint),
         )
         db.add(item)
@@ -165,6 +175,32 @@ def list_group_assignments(
     return {
         "status": "success",
         "assignments": [_serialize_assignment(a, db, student_email or None) for a in rows],
+    }
+
+
+class ToggleCloseReq(BaseModel):
+    action: str = "close"  # close | reopen
+
+
+@router.post("/{assignment_id}/toggle-close")
+def toggle_close_assignment(assignment_id: str, req: ToggleCloseReq, db: Session = Depends(get_db)):
+    a = db.execute(select(StudyAssignmentDB).filter_by(id=assignment_id)).scalar_one_or_none()
+    if not a:
+        raise HTTPException(status_code=404, detail="Không tìm thấy bài giao.")
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    if req.action == "reopen":
+        if a.mode == "mock_exam":
+            a.close_at = now + timedelta(minutes=int(a.duration_minutes or 30))
+        else:
+            a.close_at = None
+    else:
+        a.close_at = now
+    db.commit()
+    db.refresh(a)
+    return {
+        "status": "success",
+        "windowStatus": compute_assignment_window_status(a),
+        "closeAt": _iso_z(a.close_at),
     }
 
 

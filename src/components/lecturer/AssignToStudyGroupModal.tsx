@@ -38,7 +38,7 @@ export const AssignToStudyGroupModal: React.FC<AssignToStudyGroupModalProps> = (
   const [openAt, setOpenAt] = useState('');
   const [closeAt, setCloseAt] = useState('');
   const [durationMinutes, setDurationMinutes] = useState(45);
-  const [resultPolicy, setResultPolicy] = useState<'after_submit' | 'after_close' | 'score_only'>('after_submit');
+  const [resultPolicy, setResultPolicy] = useState<'after_submit' | 'after_close' | 'score_only' | 'hidden'>('after_submit');
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -82,7 +82,7 @@ export const AssignToStudyGroupModal: React.FC<AssignToStudyGroupModalProps> = (
     setSubmitting(true);
     try {
       const openIso = openAt ? new Date(openAt).toISOString() : null;
-      const closeIso = closeAt ? new Date(closeAt).toISOString() : null;
+      const closeIso = mode === 'mock_exam' ? null : closeAt ? new Date(closeAt).toISOString() : null;
 
       const res = await apiClient.fetch(`${API_BASE}/student/assignments`, {
         method: 'POST',
@@ -281,14 +281,27 @@ export const AssignToStudyGroupModal: React.FC<AssignToStudyGroupModalProps> = (
               />
             </div>
             <div>
-              <label className="block text-[11px] font-bold text-slate-700 mb-1">Giờ đóng đề (tùy chọn)</label>
-              <input
-                type="datetime-local"
-                data-testid="assign-study-close-at-input"
-                value={closeAt}
-                onChange={(e) => setCloseAt(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-slate-800 focus:outline-none focus:border-[#008689]"
-              />
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                {mode === 'mock_exam' ? 'Giờ đóng đề (Tự động)' : 'Giờ đóng đề (tùy chọn)'}
+              </label>
+              {mode === 'mock_exam' ? (
+                <div className="px-3 py-2 rounded-xl border border-indigo-200 bg-indigo-50/70 text-[11px] font-semibold text-indigo-800">
+                  Tự động đóng sau <strong>{durationMinutes} phút</strong> kể từ lúc mở đề.
+                </div>
+              ) : (
+                <>
+                  <input
+                    type="datetime-local"
+                    data-testid="assign-study-close-at-input"
+                    value={closeAt}
+                    onChange={(e) => setCloseAt(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-slate-800 focus:outline-none focus:border-[#008689]"
+                  />
+                  <p className="text-[10px] text-slate-400 mt-1">
+                    Để trống nếu muốn tự bấm Đóng đề thủ công bất kỳ lúc nào.
+                  </p>
+                </>
+              )}
             </div>
           </div>
 
@@ -316,6 +329,7 @@ export const AssignToStudyGroupModal: React.FC<AssignToStudyGroupModalProps> = (
                 <option value="after_submit">Hiện điểm &amp; câu sai ngay</option>
                 <option value="after_close">Chỉ hiện câu sai sau khi đóng đề</option>
                 <option value="score_only">Chỉ hiện điểm số</option>
+                <option value="hidden">Khóa xem điểm &amp; đáp án (Chỉ GV/Admin xem)</option>
               </select>
             </div>
           </div>
