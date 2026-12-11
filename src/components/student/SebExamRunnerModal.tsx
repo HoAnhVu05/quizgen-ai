@@ -55,15 +55,21 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
 
   const isFinishedRef = useRef(false);
   const lastViolationTsRef = useRef(0);
+  const mountTimeRef = useRef(Date.now());
+  const wasFullscreenRef = useRef(false);
   const answersRef = useRef(answersMap);
   const flaggedRef = useRef(flaggedIds);
   const currentIdxRef = useRef(currentIdx);
   const outCountRef = useRef(outCount);
+  const onSubmittedRef = useRef(onSubmitted);
+  const onShowToastRef = useRef(onShowToast);
 
   answersRef.current = answersMap;
   flaggedRef.current = flaggedIds;
   currentIdxRef.current = currentIdx;
   outCountRef.current = outCount;
+  onSubmittedRef.current = onSubmitted;
+  onShowToastRef.current = onShowToast;
 
   const questions = attempt.questions || [];
   const currentQuestion = questions[currentIdx];
@@ -101,25 +107,27 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
               await document.exitFullscreen().catch(() => {});
             }
           } catch {}
-          onShowToast?.(
+          onShowToastRef.current?.(
             'error',
             'Bài thi đã bị khóa',
             data?.detail || 'Quản trị viên đã khóa bài thi của bạn do vi phạm quy chế SEB.'
           );
-          onSubmitted(attempt.id, 0);
+          onSubmittedRef.current(attempt.id, 0);
         }
       } catch {}
     },
-    [attempt.id, onShowToast, onSubmitted]
+    [attempt.id]
   );
 
   // Enter fullscreen & block copy/shortcuts/tab-switch like Safe Exam Browser
   useEffect(() => {
+    mountTimeRef.current = Date.now();
     requestSebFullscreen();
 
     const triggerViolation = (type: string, detail: string) => {
       if (isFinishedRef.current) return;
       const now = Date.now();
+      if (now - mountTimeRef.current < 1500) return;
       if (now - lastViolationTsRef.current < 1500) return;
       lastViolationTsRef.current = now;
 
@@ -144,7 +152,9 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
     };
 
     const onFullscreenChange = () => {
-      if (!document.fullscreenElement && !isFinishedRef.current) {
+      if (document.fullscreenElement) {
+        wasFullscreenRef.current = true;
+      } else if (wasFullscreenRef.current && !isFinishedRef.current) {
         triggerViolation('fullscreen_exit', 'Thoát chế độ toàn màn hình khóa thi (SEB)');
       }
     };
