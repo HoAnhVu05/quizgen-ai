@@ -1,16 +1,18 @@
 import React from 'react';
 import { Monitor, X } from 'lucide-react';
-import { StudyAssignmentInspectPanel } from '../common/StudyAssignmentInspectPanel';
+import { StudyAssignmentInspectPanel, StudyInspectTab } from '../common/StudyAssignmentInspectPanel';
 
 interface AssignmentLiveMonitorModalProps {
   assignmentId: string | null;
   assignmentTitle?: string;
+  initialTab?: StudyInspectTab;
   onClose: () => void;
 }
 
 export const AssignmentLiveMonitorModal: React.FC<AssignmentLiveMonitorModalProps> = ({
   assignmentId,
   assignmentTitle,
+  initialTab = 'overview',
   onClose,
 }) => {
   if (!assignmentId) return null;
@@ -55,7 +57,7 @@ export const AssignmentLiveMonitorModal: React.FC<AssignmentLiveMonitorModalProp
           <StudyAssignmentInspectPanel
             assignmentId={assignmentId}
             assignmentTitle={assignmentTitle}
-            initialTab="overview"
+            initialTab={initialTab}
           />
         </div>
       </div>

@@ -33,7 +33,7 @@ export interface ChatMessageRowProps {
   setPreviewFile: (file: any) => void;
   isStudent?: boolean;
   onStartStudyAssignment?: (assignmentId: string) => void;
-  onOpenStudyMonitor?: (assignmentId: string, title: string) => void;
+  onOpenStudyMonitor?: (assignmentId: string, title: string, tab?: 'submissions' | 'seb_warnings' | 'overview') => void;
   onOpenStudyHistory?: () => void;
   onNavigate: (screen: ScreenId) => void;
   onShowToast: (

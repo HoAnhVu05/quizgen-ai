@@ -17,7 +17,7 @@ interface StudyAssignmentChatCardProps {
   assignment: StudyAssignmentCardData;
   isStudent: boolean;
   onStartAssignment?: (assignmentId: string) => void;
-  onOpenMonitor?: (assignmentId: string, title: string) => void;
+  onOpenMonitor?: (assignmentId: string, title: string, tab?: 'submissions' | 'seb_warnings' | 'overview') => void;
   onOpenHistory?: () => void;
 }
 
@@ -107,26 +107,26 @@ export const StudyAssignmentChatCard: React.FC<StudyAssignmentChatCardProps> = (
           ) : (
             <>
               {onOpenMonitor && (
-                <button
-                  type="button"
-                  data-testid="qgroup-chat-monitor-assignment-btn"
-                  onClick={() => onOpenMonitor(assignment.assignmentId, assignment.title)}
-                  title="Giám sát sinh viên đang làm bài & cảnh báo out web"
-                  className="w-8 h-8 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 inline-flex items-center justify-center cursor-pointer"
-                >
-                  <Monitor className="w-4 h-4" />
-                </button>
-              )}
-              {onOpenHistory && (
-                <button
-                  type="button"
-                  data-testid="qgroup-chat-analytics-assignment-btn"
-                  onClick={onOpenHistory}
-                  title="Xem bảng điểm & lịch sử làm bài của lớp"
-                  className="w-8 h-8 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 inline-flex items-center justify-center cursor-pointer"
-                >
-                  <BarChart3 className="w-4 h-4" />
-                </button>
+                <>
+                  <button
+                    type="button"
+                    data-testid="qgroup-chat-monitor-assignment-btn"
+                    onClick={() => onOpenMonitor(assignment.assignmentId, assignment.title, 'submissions')}
+                    title="Theo dõi lượt nộp bài & cảnh báo SEB"
+                    className="w-8 h-8 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 inline-flex items-center justify-center cursor-pointer"
+                  >
+                    <Monitor className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="qgroup-chat-analytics-assignment-btn"
+                    onClick={() => onOpenMonitor(assignment.assignmentId, assignment.title, 'overview')}
+                    title="Tổng quan & Thống kê chi tiết bài kiểm tra"
+                    className="w-8 h-8 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 inline-flex items-center justify-center cursor-pointer"
+                  >
+                    <BarChart3 className="w-4 h-4" />
+                  </button>
+                </>
               )}
             </>
           )}

@@ -815,9 +815,9 @@ export const AdminQGroupTab: React.FC<AdminQGroupTabProps> = ({
                                 type="button"
                                 data-testid="admin-study-assignment-analytics-btn"
                                 onClick={() =>
-                                  setInspectAssignment({ id: asg.id, title: asg.title, tab: 'submissions' })
+                                  setInspectAssignment({ id: asg.id, title: asg.title, tab: 'overview' })
                                 }
-                                title="Xem lượt nộp bài & bài làm thí sinh"
+                                title="Tổng quan & Thống kê chi tiết bài kiểm tra"
                                 className="w-8 h-8 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 inline-flex items-center justify-center cursor-pointer"
                               >
                                 <BarChart3 className="w-3.5 h-3.5" />
@@ -826,9 +826,9 @@ export const AdminQGroupTab: React.FC<AdminQGroupTabProps> = ({
                                 type="button"
                                 data-testid="admin-study-assignment-monitor-btn"
                                 onClick={() =>
-                                  setInspectAssignment({ id: asg.id, title: asg.title, tab: 'overview' })
+                                  setInspectAssignment({ id: asg.id, title: asg.title, tab: 'submissions' })
                                 }
-                                title="Thống kê chi tiết, tổng quan & cảnh báo SEB"
+                                title="Theo dõi lượt nộp bài & cảnh báo SEB"
                                 className="w-8 h-8 rounded-lg border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 inline-flex items-center justify-center cursor-pointer"
                               >
                                 <Monitor className="w-3.5 h-3.5" />

@@ -193,7 +193,11 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
   const [openCreateStudyModal, setOpenCreateStudyModal] = useState(false);
   const [isStudyHistoryOpen, setIsStudyHistoryOpen] = useState(false);
   const [sebAttempt, setSebAttempt] = useState<SebAttemptPayload | null>(null);
-  const [liveMonitorTarget, setLiveMonitorTarget] = useState<{ id: string; title: string } | null>(null);
+  const [liveMonitorTarget, setLiveMonitorTarget] = useState<{
+    id: string;
+    title: string;
+    tab?: 'submissions' | 'seb_warnings' | 'overview';
+  } | null>(null);
 
   const handleStartSebAssignment = useCallback(
     async (assignmentId: string) => {
@@ -1181,7 +1185,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
               setPreviewFile={setPreviewFile}
               isStudent={isStudent}
               onStartStudyAssignment={handleStartSebAssignment}
-              onOpenStudyMonitor={(id, title) => setLiveMonitorTarget({ id, title })}
+              onOpenStudyMonitor={(id, title, tab) => setLiveMonitorTarget({ id, title, tab })}
               onOpenStudyHistory={() => setIsStudyHistoryOpen(true)}
               onNavigate={onNavigate}
               onShowToast={onShowToast}
@@ -1432,6 +1436,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
       <AssignmentLiveMonitorModal
         assignmentId={liveMonitorTarget?.id || null}
         assignmentTitle={liveMonitorTarget?.title}
+        initialTab={liveMonitorTarget?.tab || 'overview'}
         onClose={() => setLiveMonitorTarget(null)}
       />
     </div>
