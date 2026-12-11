@@ -9902,6 +9902,48 @@
       "selector": "[data-testid=\"admin-study-group-delete-cancel-btn\"]",
       "file": "src/components/admin/AdminQGroupTab.tsx"
     },
+    "admin-study-assignment-back-btn": {
+      "zone": "admin.qgroup",
+      "label": "Nút quay lại danh sách bài thi trong kênh học tập Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-study-assignment-back-btn\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx"
+    },
+    "admin-study-assignment-analytics-btn": {
+      "zone": "admin.qgroup",
+      "label": "Nút xem bảng điểm và bài nộp của bài thi trong kênh học tập Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-study-assignment-analytics-btn\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx"
+    },
+    "admin-study-assignment-monitor-btn": {
+      "zone": "admin.qgroup",
+      "label": "Nút giám sát thi SEB thời gian thực của bài thi trong kênh học tập Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-study-assignment-monitor-btn\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx"
+    },
+    "admin-study-assignment-delete-btn": {
+      "zone": "admin.qgroup",
+      "label": "Nút mở xác nhận xóa bài thi khỏi kênh học tập Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-study-assignment-delete-btn\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx"
+    },
+    "admin-study-assignment-delete-confirm-btn": {
+      "zone": "admin.qgroup",
+      "label": "Nút xác nhận xóa vĩnh viễn bài thi khỏi kênh học tập Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-study-assignment-delete-confirm-btn\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx"
+    },
+    "admin-study-assignment-delete-cancel-btn": {
+      "zone": "admin.qgroup",
+      "label": "Nút hủy thao tác xóa bài thi khỏi kênh học tập Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-study-assignment-delete-cancel-btn\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx"
+    },
     "admin-qgroup-tab-messages-btn": {
       "zone": "admin.qgroup",
       "label": "Tab con xem Tin nhắn nhóm trong chi tiết hội nhóm Q-Group Admin",
