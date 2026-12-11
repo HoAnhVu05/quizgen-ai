@@ -527,9 +527,9 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
           {/* Sleek Border-Light Directory Card */}
           <div className="bg-white border border-slate-200/80 rounded-2xl shadow-2xs overflow-hidden">
             {/* Minimal Single-Row Filter Bar */}
-            <div className="px-4 py-3 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="px-4 py-3 border-b border-slate-100 flex flex-col xl:flex-row xl:items-center justify-between gap-2">
               {/* Left: Search Input */}
-              <div className="relative w-full lg:w-72">
+              <div className="relative w-full xl:w-52 2xl:w-64 shrink-0">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
@@ -553,8 +553,8 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
               </div>
 
               {/* Right: Subtle Role Filter + Status Filter */}
-              <div className="flex items-center gap-2 flex-wrap">
-                <div className="inline-flex items-center gap-0.5 bg-slate-100/80 p-0.5 rounded-xl">
+              <div className="flex items-center gap-1.5 flex-wrap xl:flex-nowrap overflow-x-auto">
+                <div className="inline-flex items-center gap-0.5 bg-slate-100/80 p-0.5 rounded-xl shrink-0">
                   {[
                     { id: 'all', label: 'Tất cả' },
                     { id: 'lecturer', label: 'Giảng viên' },
@@ -569,7 +569,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                         type="button"
                         data-testid={`admin-users-role-${pill.id}-btn`}
                         onClick={() => setRoleFilter(pill.id as any)}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
+                        className={`px-2 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-all cursor-pointer ${
                           active
                             ? 'bg-white text-slate-900 shadow-2xs'
                             : 'text-slate-500 hover:text-slate-800'
@@ -581,7 +581,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                   })}
                 </div>
 
-                <div className="inline-flex items-center gap-0.5 bg-slate-100/80 p-0.5 rounded-xl">
+                <div className="inline-flex items-center gap-0.5 bg-slate-100/80 p-0.5 rounded-xl shrink-0">
                   {[
                     { id: 'all', label: 'Mọi TT', dot: '' },
                     { id: 'active', label: 'Hoạt động', dot: 'bg-emerald-500' },
@@ -597,7 +597,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                         setStatusFilter(st.id as any);
                         setSelectedUserIds(new Set());
                       }}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
+                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-all cursor-pointer ${
                         statusFilter === st.id
                           ? 'bg-white text-slate-900 shadow-2xs'
                           : 'text-slate-500 hover:text-slate-800'
