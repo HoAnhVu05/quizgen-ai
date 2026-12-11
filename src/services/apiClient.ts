@@ -29,6 +29,28 @@ export function isMockAuthAllowedClient(): boolean {
   return host === 'localhost' || host === '127.0.0.1';
 }
 
+export const AUTH_SERVER_UNAVAILABLE_MSG =
+  'Máy chủ xác thực hiện không phản hồi hoặc đang bảo trì. Vui lòng thử lại sau giây lát.';
+
+/**
+ * Chuẩn hóa lỗi mạng thô từ trình duyệt ("Failed to fetch", HTTP 5xx/530 Cloudflare...)
+ * thành thông báo tiếng Việt thân thiện cho người dùng màn hình đăng nhập.
+ */
+export function formatAuthNetworkErrorMessage(
+  rawMessage?: string,
+  fallback = AUTH_SERVER_UNAVAILABLE_MSG
+): string {
+  const clean = String(rawMessage || '').trim();
+  if (!clean) return fallback;
+  if (
+    /^(?:failed to fetch|load failed|networkerror|network request failed|the internet connection appears to be offline|http\s*5\d{2})$/i.test(clean) ||
+    /failed to fetch|err_connection|econnrefused|networkerror when attempting to fetch|timeout|http\s*(?:500|502|503|504|530)/i.test(clean)
+  ) {
+    return AUTH_SERVER_UNAVAILABLE_MSG;
+  }
+  return clean;
+}
+
 /**
  * Chuẩn hóa URL API đầy đủ theo VITE_API_BASE_URL (hỗ trợ cả Same-Origin '/api/v1'
  * lẫn Subdomain Cloudflare/Azure như 'https://api.quizgenai.hoanhvu.id.vn/api/v1').

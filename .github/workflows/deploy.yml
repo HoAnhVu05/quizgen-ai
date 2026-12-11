@@ -102,6 +102,8 @@ jobs:
             dockerfile: services/payment-service/Dockerfile
           - service: support-service
             dockerfile: services/support-service/Dockerfile
+          - service: student-service
+            dockerfile: services/student-service/Dockerfile
     steps:
       - uses: actions/checkout@v4
 

@@ -50,6 +50,7 @@ interface TopHeaderProps {
   onToggleMobileMenu?: () => void;
   onOpenProfileModal?: () => void;
   unreadQGroupCount?: number;
+  studentTab?: 'overview' | 'groups' | 'history' | 'support';
 }
 
 interface NavCommand {
@@ -89,9 +90,11 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   onOpenProfileModal,
   onShowToast,
   unreadQGroupCount,
+  studentTab = 'overview',
 }) => {
   const { currentTheme, activeThemeId, showParticles, toggleParticles } = useTheme();
   const isAdmin = currentUser?.role === 'admin';
+  const isStudent = currentUser?.role === 'student';
   const isAdminScreen = currentScreen === 'admin_portal';
   const showAdminHeader = isAdmin || isAdminScreen;
   const [searchValue, setSearchValue] = useState('');
@@ -267,6 +270,40 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   };
 
   const getScreenMeta = (screen: ScreenId) => {
+    if (isStudent) {
+      const effectiveStudentTab = screen === 'support' ? 'support' : studentTab;
+      if (effectiveStudentTab === 'groups') {
+        return {
+          label: 'Nhóm Học tập & Phòng Thi thử',
+          shortLabel: 'Nhóm học tập',
+          icon: Users,
+          iconStyle: 'bg-teal-50 text-[#008689] border-teal-200',
+        };
+      }
+      if (effectiveStudentTab === 'history') {
+        return {
+          label: 'Lịch sử Làm bài, Điểm số & Xem lại Câu sai',
+          shortLabel: 'Lịch sử & Điểm',
+          icon: BookOpen,
+          iconStyle: 'bg-indigo-50 text-indigo-600 border-indigo-200',
+        };
+      }
+      if (effectiveStudentTab === 'support') {
+        return {
+          label: 'Trung tâm Hỗ trợ Kỹ thuật Học sinh / Sinh viên',
+          shortLabel: 'Hỗ trợ',
+          icon: LifeBuoy,
+          iconStyle: 'bg-emerald-50 text-emerald-600 border-emerald-200',
+        };
+      }
+      return {
+        label: 'Tổng quan Học tập & Ôn luyện (Miễn phí 100%)',
+        shortLabel: 'Tổng quan Học tập',
+        icon: LayoutDashboard,
+        iconStyle: 'bg-teal-50 text-[#008689] border-teal-200',
+      };
+    }
+
     switch (screen) {
       case 'admin_portal':
         return {
@@ -343,7 +380,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
 
   const userDisplayName = currentUser?.academicTitle
     ? `${currentUser.academicTitle} ${currentUser.fullName}`
-    : currentUser?.fullName || 'Giảng viên UTH';
+    : currentUser?.fullName || (isStudent ? 'Học sinh / Sinh viên' : 'Giảng viên UTH');
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -419,7 +456,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
       </div>
 
       {/* Middle: Spotlight Trigger Button on Header */}
-      {!showAdminHeader && (
+      {!showAdminHeader && !isStudent && (
         <div className="flex items-center mx-1 lg:mx-3 shrink-0">
           {/* Ô tìm kiếm đầy đủ trên màn hình rộng */}
           <button
@@ -754,7 +791,12 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             </button>
 
             {/* Subscription Plan Badge (Compact Crown + Plan Name) */}
-            {(() => {
+            {isStudent ? (
+              <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <Sparkles className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <span>Miễn phí 100%</span>
+              </span>
+            ) : (() => {
               const rawCode = String(subscriptionInfo?.plan_code || 'FREE').toUpperCase();
               const isPaidPlan = Boolean(
                 subscriptionInfo && (!subscriptionInfo.is_free && rawCode !== 'FREE')

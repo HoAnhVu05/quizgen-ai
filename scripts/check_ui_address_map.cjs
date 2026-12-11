@@ -212,9 +212,18 @@ function main() {
     }
   }
 
-  // 2. Validate zones parent pointers, openTriggerId, and screen IDs
+  // 2. Validate zones parent pointers, cycle freedom, openTriggerId, modal chain, and screen IDs
   const ALLOWED_SCREENS = new Set([
-    '*', 'login', 'register', 'dashboard', 'upload', 'generate', 'review', 'bank', 'qgroup', 'forum', 'support', 'admin_portal',
+    '*', 'login', 'register', 'dashboard', 'upload', 'generate', 'review', 'bank', 'qgroup', 'study_groups', 'forum', 'support', 'admin_portal', 'student_portal',
+  ]);
+  const DYNAMIC_MODALS = new Set([
+    'public_profile.modal',
+    'lightbox.modal',
+    'docpreview.image_modal',
+    'docpreview.excel_modal',
+    'docpreview.pdf_modal',
+    'docpreview.quicklook_modal',
+    'diagram.modal',
   ]);
   for (const [zoneId, zoneDef] of Object.entries(zones)) {
     if (zoneDef.screen && !ALLOWED_SCREENS.has(zoneDef.screen)) {
@@ -228,6 +237,28 @@ function main() {
     if (zoneDef.openTriggerId && !elements[zoneDef.openTriggerId]) {
       console.error(`[ERROR] Zone "${zoneId}" tham chiếu openTriggerId chưa đăng ký: "${zoneDef.openTriggerId}"`);
       errors++;
+    }
+    // Kiểm tra chống vòng lặp vô hạn trong chuỗi parentZone -> ... -> root
+    if (zoneDef.parentZone) {
+      const seen = new Set([zoneId]);
+      let cur = zoneDef.parentZone;
+      while (cur && zones[cur]) {
+        if (seen.has(cur)) {
+          console.error(`[ERROR] Phát hiện vòng lặp parentZone tại zone "${zoneId}" -> "${cur}"`);
+          errors++;
+          break;
+        }
+        seen.add(cur);
+        cur = zones[cur].parentZone;
+      }
+    }
+    // Mọi modal mới đều phải khai báo parentZone để gắn đúng nhánh cây (hoặc dynamicOpen: true nếu là overlay mở toàn cục)
+    const isModalZone = zoneId.endsWith('.modal') || zoneId.endsWith('_modal');
+    if (isModalZone && !DYNAMIC_MODALS.has(zoneId) && !zoneDef.dynamicOpen) {
+      if (!zoneDef.parentZone) {
+        console.error(`[ERROR] Modal "${zoneId}" thiếu parentZone (hoặc dynamicOpen: true nếu là overlay độc lập).`);
+        errors++;
+      }
     }
   }
 

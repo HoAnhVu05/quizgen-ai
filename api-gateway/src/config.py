@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     ADMIN_SERVICE_URL: str = "http://127.0.0.1:8006"
     PAYMENT_SERVICE_URL: str = "http://127.0.0.1:8007"
     SUPPORT_SERVICE_URL: str = "http://127.0.0.1:8008"
+    STUDENT_SERVICE_URL: str = "http://127.0.0.1:8009"
 
     class Config:
         env_file = ".env"

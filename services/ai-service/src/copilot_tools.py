@@ -5,7 +5,7 @@ Quanta Copilot Native Function Calling Tool Declarations (24 Tools: 17 Read + 7 
 - Write/Action Tools (7 công cụ - trả về Thẻ Xác Nhận Tương Tác hoặc kích hoạt Bàn tay ảo)
 """
 
-from typing import Dict, List, Optional
+from typing import Dict, Iterable, List, Optional
 import google.generativeai as genai
 
 T = genai.protos.Type
@@ -101,8 +101,8 @@ def _arr(item: Schema, desc: str = "") -> Schema:
     return Schema(type=T.ARRAY, items=item, description=desc)
 
 
-def get_copilot_tool_declarations() -> genai.protos.Tool:
-    """Trả về genai.protos.Tool chứa toàn bộ 28 công cụ (22 Read + 6 Action) cho Quanta Agentic ReAct loop."""
+def get_copilot_tool_declarations(allowed_tools: Optional[Iterable[str]] = None) -> genai.protos.Tool:
+    """Trả về genai.protos.Tool chứa toàn bộ 30 công cụ (hoặc tập con lọc theo Balanced Intent Router)."""
     question_item_schema = _obj(
         {
             "question": _s("Nội dung câu hỏi trắc nghiệm (dùng LaTeX $...$ nếu có công thức)"),
@@ -562,4 +562,10 @@ def get_copilot_tool_declarations() -> genai.protos.Tool:
             ),
         ),
     ]
+    if allowed_tools is not None:
+        allow_set = {str(x).strip() for x in allowed_tools if str(x).strip()}
+        if allow_set:
+            filtered = [fd for fd in decls if fd.name in allow_set]
+            if filtered:
+                decls = filtered
     return genai.protos.Tool(function_declarations=decls)

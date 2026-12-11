@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   GraduationCap,
   Mail,
@@ -25,7 +25,10 @@ import {
   Settings,
 } from 'lucide-react';
 import { UserProfile, UserRole } from '../types';
-import apiClient, { isMockAuthAllowedClient } from '../services/apiClient';
+import apiClient, {
+  formatAuthNetworkErrorMessage,
+  isMockAuthAllowedClient,
+} from '../services/apiClient';
 import { useTheme } from '../context/ThemeContext';
 import { AuthSeasonalCardWave, AuthShowcasePanel } from './auth/AuthShowcasePanel';
 import { saveUserAvatarSync } from '../utils/avatarHelper';
@@ -378,9 +381,18 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
   const [googlePopupBlocked, setGooglePopupBlocked] = useState(false);
   const [copiedOrigin, setCopiedOrigin] = useState(false);
 
-  // ─── Google Post-Login Profile & Academic Title Modal ─────────────────────
+  // ─── Google Post-Login Profile & Role Onboarding Modal ────────────────────
   const [showGoogleOnboardingModal, setShowGoogleOnboardingModal] = useState(false);
   const [pendingGoogleUser, setPendingGoogleUser] = useState<UserProfile | null>(null);
+  const [googleNeedsRoleSelection, setGoogleNeedsRoleSelection] = useState(false);
+  const [googleRoleDraft, setGoogleRoleDraft] = useState<'student' | 'lecturer'>('student');
+  const [googleStudentCodeDraft, setGoogleStudentCodeDraft] = useState('');
+  const [googleUniversityDraft, setGoogleUniversityDraft] = useState('');
+  const [googleProofFileName, setGoogleProofFileName] = useState('');
+  const [googleProofFileData, setGoogleProofFileData] = useState('');
+  const [googleProofNote, setGoogleProofNote] = useState('');
+  const [googleOnboardingSubmitting, setGoogleOnboardingSubmitting] = useState(false);
+  const googleProofInputRef = useRef<HTMLInputElement>(null);
   const [googleFullNameDraft, setGoogleFullNameDraft] = useState('');
   const [googleAcademicTitleDraft, setGoogleAcademicTitleDraft] = useState('');
   const [googleDepartmentDraft, setGoogleDepartmentDraft] = useState('Khoa Công nghệ Thông tin');
@@ -547,8 +559,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
               };
             }
           }
+        } else if (res.status >= 500 || res.status === 530) {
+          backendFailed = true;
         } else {
-          // Backend từ chối xác thực
+          // Backend từ chối xác thực (4xx)
           const errData = await res.json().catch(() => ({}));
           const errMsg = errData.detail || 'Email hoặc mật khẩu không chính xác.';
 
@@ -581,7 +595,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
         if (!isMockAuthAllowedClient()) {
           setIsLoading(false);
           setErrors({
-            general: 'Không thể kết nối máy chủ xác thực. Vui lòng thử lại sau giây lát.',
+            general: formatAuthNetworkErrorMessage(),
           });
           return;
         }
@@ -757,7 +771,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
       }
     } catch (err: any) {
       setIsLoading(false);
-      setErrors({ general: err.message || 'Lỗi không xác định khi xác thực tài khoản.' });
+      setErrors({ general: formatAuthNetworkErrorMessage(err?.message) });
     }
   };
 
@@ -973,8 +987,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
           }),
         });
 
+        let serverNeedsRoleSelection = false;
         if (res.ok) {
           const data = await res.json();
+          serverNeedsRoleSelection = Boolean(data.needs_role_selection || data.user?.status === 'pending_role_selection');
+          setGoogleNeedsRoleSelection(serverNeedsRoleSelection);
           if (data.access_token) {
             realJwtToken = data.access_token;
             apiClient.setTokens(
@@ -988,21 +1005,32 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
           const u = data.user || {};
           const userEmail = String(u.email || '').toLowerCase();
           const isProjectAdmin = userEmail === 'quizgen.ai.team@gmail.com';
-          const resolvedRole: UserRole = isProjectAdmin ? 'admin' : ((u.role as UserRole) || targetRole);
+          const resolvedRole: UserRole = isProjectAdmin ? 'admin' : ((u.role as UserRole) || 'student');
 
           authenticatedUser = {
             id: u.id || `gg-${Date.now().toString(36)}`,
             fullName: isProjectAdmin ? 'Ban Quản trị QuizGen AI' : (u.full_name || 'Người dùng Google'),
             email: userEmail,
             academicTitle: isProjectAdmin ? 'Admin' : (u.academic_title ?? ''),
-            department: isProjectAdmin ? 'Ban Quản trị Hệ thống QuizGen AI' : (u.department || roleObj.defaultDept),
-            faculty: isProjectAdmin ? 'Ban Quản trị Hệ thống QuizGen AI' : (u.department || roleObj.defaultDept),
-            university: 'Trường Đại học Giao thông Vận tải TP.HCM (UTH)',
+            department: isProjectAdmin ? 'Ban Quản trị Hệ thống QuizGen AI' : (u.department || ''),
+            faculty: isProjectAdmin ? 'Ban Quản trị Hệ thống QuizGen AI' : (u.department || ''),
+            university: u.university || '',
             role: resolvedRole,
-            roleLabel: resolvedRole === 'admin' ? 'Quản trị Hệ thống' : (resolvedRole === 'head_of_department' ? 'Trưởng bộ môn' : 'Giảng viên'),
+            roleLabel:
+              resolvedRole === 'admin'
+                ? 'Quản trị Hệ thống'
+                : resolvedRole === 'student'
+                ? 'Học sinh / Sinh viên'
+                : resolvedRole === 'head_of_department'
+                ? 'Trưởng bộ môn'
+                : 'Giảng viên',
+            status: u.status || 'active',
             avatarUrl: u.avatar_url || '',
             authProvider: 'google',
           };
+        } else if (res.status === 403) {
+          const errJson = await res.json().catch(() => ({}));
+          throw new Error(errJson?.detail || 'Tài khoản đang chờ duyệt minh chứng hoặc đã bị khóa.');
         } else {
           console.warn('[Google OAuth] Máy chủ phản hồi mã', res.status, '- chuyển sang tự động xác thực trực tiếp với Google UserInfo API từ trình duyệt...');
           backendOffline = true;
@@ -1097,17 +1125,19 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
             }
           } else {
             const errJson = await syncRes.json().catch(() => ({}));
-            syncErrDetail = String(errJson?.detail || `HTTP ${syncRes.status}`);
+            const rawDetail = String(errJson?.detail || `HTTP ${syncRes.status}`);
+            syncErrDetail =
+              syncRes.status >= 500 || syncRes.status === 530
+                ? formatAuthNetworkErrorMessage(rawDetail)
+                : rawDetail;
           }
         } catch (netErr: any) {
-          syncErrDetail = String(netErr?.message || '');
+          syncErrDetail = formatAuthNetworkErrorMessage(netErr?.message);
         }
 
         if (!realJwtToken) {
           if (!isMockAuthAllowedClient()) {
-            throw new Error(
-              syncErrDetail || 'Không thể cấp JWT phiên đăng nhập Google từ máy chủ Production. Vui lòng thử lại.'
-            );
+            throw new Error(formatAuthNetworkErrorMessage(syncErrDetail));
           }
           const mockAccess = `mock-jwt-${realUserId}-${Date.now()}`;
           const mockRefresh = `mock-jwt-refresh-${realRole}-${Date.now()}`;
@@ -1127,8 +1157,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
             savedProfile = profiles[authenticatedUser.email.toLowerCase()] || null;
           } catch {}
 
-          // Nếu đã có học vị xác nhận từ trước (trong auth.db hoặc localStorage), đăng nhập trực tiếp không hỏi lại
-          if (savedProfile || (authenticatedUser.academicTitle && authenticatedUser.academicTitle.trim() !== '')) {
+          const mustSelectRole = authenticatedUser.status === 'pending_role_selection';
+          // Nếu đã có học vị/vai trò xác nhận từ trước, đăng nhập trực tiếp không hỏi lại
+          if (!mustSelectRole && (savedProfile || (authenticatedUser.academicTitle && authenticatedUser.academicTitle.trim() !== ''))) {
             const mergedUser: UserProfile = {
               ...authenticatedUser,
               fullName: savedProfile?.fullName || authenticatedUser.fullName,
@@ -1145,11 +1176,17 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
             saveUserSession(mergedUser, gToken, rememberMe);
             onLogin(mergedUser);
           } else {
-            // Chưa từng xác nhận học vị -> Mở mục hỏi học vị & xác nhận họ tên ngay
+            // Chưa từng xác nhận vai trò/học vị -> Mở popup chọn HS/SV hoặc Giảng viên (kèm minh chứng)
             setPendingGoogleUser(authenticatedUser);
             setGoogleFullNameDraft(authenticatedUser.fullName);
+            setGoogleRoleDraft('student');
+            setGoogleStudentCodeDraft('');
+            setGoogleUniversityDraft(authenticatedUser.university || '');
             setGoogleAcademicTitleDraft('ThS.');
             setGoogleDepartmentDraft(authenticatedUser.department || 'Khoa Công nghệ Thông tin');
+            setGoogleProofFileName('');
+            setGoogleProofFileData('');
+            setGoogleProofNote('');
             setGoogleOnboardingError('');
             setShowGoogleOnboardingModal(true);
           }
@@ -1165,7 +1202,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
         }
       }
     } catch (err: any) {
-      setGoogleError(err?.message || 'Xác thực Google OAuth 2.0 thất bại.');
+      setGoogleError(formatAuthNetworkErrorMessage(err?.message, 'Xác thực Google OAuth 2.0 thất bại.'));
     } finally {
       setGoogleLoading(false);
     }
@@ -1344,15 +1381,85 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
       return;
     }
 
-    const finalTitle = skipTitle ? '' : googleAcademicTitleDraft.trim();
+    const finalRole: UserRole = googleNeedsRoleSelection || pendingGoogleUser.status === 'pending_role_selection'
+      ? googleRoleDraft
+      : pendingGoogleUser.role;
+    const finalTitle = finalRole === 'student' ? 'Sinh viên' : (skipTitle ? '' : googleAcademicTitleDraft.trim());
     const finalDept = googleDepartmentDraft.trim() || pendingGoogleUser.department || 'Khoa Công nghệ Thông tin';
+
+    if (finalRole === 'lecturer' && (googleNeedsRoleSelection || pendingGoogleUser.status === 'pending_role_selection')) {
+      if (!googleProofFileData && googleProofNote.trim().length < 5) {
+        setGoogleOnboardingError('Với vai trò Giảng viên, vui lòng tải lên ảnh/PDF minh chứng hoặc ghi chú xác minh công tác.');
+        return;
+      }
+    }
+
+    setGoogleOnboardingSubmitting(true);
+    setGoogleOnboardingError('');
+    try {
+      const API_BASE = (import.meta as any).env?.VITE_API_BASE_URL || '/api/v1';
+      if (googleNeedsRoleSelection || pendingGoogleUser.status === 'pending_role_selection') {
+        const res = await fetch(`${API_BASE}/auth/google/complete-role`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: pendingGoogleUser.email,
+            role: finalRole,
+            full_name: finalName,
+            student_code: googleStudentCodeDraft.trim(),
+            academic_title: finalTitle,
+            university: googleUniversityDraft.trim(),
+            department: finalDept,
+            proof_file_data: finalRole === 'lecturer' ? googleProofFileData : undefined,
+            proof_file_name: finalRole === 'lecturer' ? googleProofFileName : undefined,
+            proof_note: finalRole === 'lecturer' ? googleProofNote.trim() : undefined,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setGoogleOnboardingError(data?.detail || 'Không thể hoàn tất đăng ký vai trò.');
+          return;
+        }
+        if (data.pending_approval || data.status === 'pending_approval') {
+          // Tự động đăng xuất và quay về màn hình đăng nhập chờ duyệt
+          apiClient.clearAuth();
+          localStorage.removeItem('quizgen_token');
+          localStorage.removeItem('quizgen_auth_token');
+          localStorage.removeItem('quizgen_user');
+          sessionStorage.removeItem('quizgen_user');
+          setShowGoogleOnboardingModal(false);
+          setPendingGoogleUser(null);
+          setGoogleError(
+            data.message ||
+              'Đã gửi minh chứng Giảng viên. Tài khoản tạm đăng xuất cho đến khi được Quanta AI / Admin phê duyệt.'
+          );
+          return;
+        }
+        if (data.access_token) {
+          apiClient.setTokens(data.access_token, data.refresh_token || null);
+          localStorage.setItem('quizgen_token', data.access_token);
+          localStorage.setItem('quizgen_auth_token', data.access_token);
+        }
+      }
+    } finally {
+      setGoogleOnboardingSubmitting(false);
+    }
 
     const finalizedUser: UserProfile = {
       ...pendingGoogleUser,
+      role: finalRole,
+      roleLabel:
+        finalRole === 'student'
+          ? 'Học sinh / Sinh viên'
+          : finalRole === 'head_of_department'
+          ? 'Trưởng bộ môn'
+          : 'Giảng viên',
       fullName: finalName,
       academicTitle: finalTitle,
+      university: googleUniversityDraft.trim() || pendingGoogleUser.university,
       department: finalDept,
       faculty: finalDept,
+      status: 'active',
     };
 
     try {
@@ -2486,6 +2593,65 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
               }}
               className="space-y-4"
             >
+              {/* Chọn vai trò lần đầu đăng nhập Google */}
+              {(googleNeedsRoleSelection || pendingGoogleUser.status === 'pending_role_selection') && (
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-bold text-slate-700">
+                    Bạn đăng ký sử dụng với vai trò nào?
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      data-testid="login-onboarding-role-student-btn"
+                      onClick={() => {
+                        setGoogleRoleDraft('student');
+                        setGoogleOnboardingError('');
+                      }}
+                      className={`p-2.5 rounded-xl border-2 text-left transition-all cursor-pointer ${
+                        googleRoleDraft === 'student'
+                          ? 'border-[#008689] bg-teal-50/80'
+                          : 'border-slate-200 bg-white'
+                      }`}
+                    >
+                      <div className="text-xs font-extrabold text-slate-900">Học sinh / Sinh viên</div>
+                      <div className="text-[10px] text-emerald-700 font-semibold mt-0.5">Miễn phí 100% · Vào ngay</div>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="login-onboarding-role-lecturer-btn"
+                      onClick={() => {
+                        setGoogleRoleDraft('lecturer');
+                        setGoogleOnboardingError('');
+                      }}
+                      className={`p-2.5 rounded-xl border-2 text-left transition-all cursor-pointer ${
+                        googleRoleDraft === 'lecturer'
+                          ? 'border-[#008689] bg-teal-50/80'
+                          : 'border-slate-200 bg-white'
+                      }`}
+                    >
+                      <div className="text-xs font-extrabold text-slate-900">Giảng viên</div>
+                      <div className="text-[10px] text-amber-700 font-semibold mt-0.5">Nộp minh chứng · Duyệt AI</div>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {googleRoleDraft === 'student' && (googleNeedsRoleSelection || pendingGoogleUser.status === 'pending_role_selection') ? (
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-bold text-slate-700">
+                    Mã Học sinh / Sinh viên (tùy chọn)
+                  </label>
+                  <input
+                    data-testid="login-onboarding-student-code-input"
+                    type="text"
+                    value={googleStudentCodeDraft}
+                    onChange={(e) => setGoogleStudentCodeDraft(e.target.value)}
+                    placeholder="VD: 2251120001"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#008689] text-xs text-slate-900 outline-none"
+                  />
+                </div>
+              ) : (
+                <>
               {/* Chọn Học vị */}
               <div className="space-y-1.5">
                 <label className="block text-xs font-bold text-slate-700">
@@ -2520,6 +2686,61 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                   })}
                 </div>
               </div>
+
+              {(googleNeedsRoleSelection || pendingGoogleUser.status === 'pending_role_selection') && (
+                <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200 space-y-2">
+                  <div className="text-[11px] text-amber-900 font-semibold">
+                    Minh chứng Giảng viên (hỗ trợ cả email cá nhân @gmail.com — Quanta AI tự động duyệt nếu hợp lệ)
+                  </div>
+                  <input
+                    data-testid="login-onboarding-university-input"
+                    type="text"
+                    value={googleUniversityDraft}
+                    onChange={(e) => setGoogleUniversityDraft(e.target.value)}
+                    placeholder="Trường đang công tác..."
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-amber-200 text-xs text-slate-900 outline-none"
+                  />
+                  <input
+                    ref={googleProofInputRef}
+                    data-testid="login-onboarding-proof-file-input"
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,application/pdf"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!f) return;
+                      const reader = new FileReader();
+                      reader.onload = () => {
+                        if (typeof reader.result === 'string') {
+                          setGoogleProofFileData(reader.result);
+                          setGoogleProofFileName(f.name);
+                          setGoogleOnboardingError('');
+                        }
+                      };
+                      reader.readAsDataURL(f);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    data-testid="login-onboarding-proof-upload-btn"
+                    onClick={() => googleProofInputRef.current?.click()}
+                    className="w-full py-2 px-3 rounded-xl bg-white border border-dashed border-amber-400 text-xs font-bold text-amber-900 cursor-pointer"
+                  >
+                    {googleProofFileName ? `Đã chọn: ${googleProofFileName}` : 'Tải lên ảnh / PDF minh chứng Giảng viên'}
+                  </button>
+                  <textarea
+                    data-testid="login-onboarding-proof-note-textarea"
+                    rows={2}
+                    value={googleProofNote}
+                    onChange={(e) => setGoogleProofNote(e.target.value)}
+                    placeholder="Ghi chú xác minh (Mã cán bộ, Bộ môn...)"
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-amber-200 text-xs text-slate-900 outline-none"
+                  />
+                </div>
+              )}
+                </>
+              )}
 
               {/* Xác nhận Họ và Tên chuẩn Việt Nam */}
               <div className="space-y-1.5">
@@ -2590,9 +2811,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                 <button
                   type="submit"
                   data-testid="login-onboarding-submit-btn"
-                  className="flex-1 py-2.5 px-4 rounded-xl font-bold text-xs text-white bg-[#008689] hover:bg-[#006d70] transition-colors flex items-center justify-center gap-2 shadow-sm"
+                  disabled={googleOnboardingSubmitting}
+                  className="flex-1 py-2.5 px-4 rounded-xl font-bold text-xs text-white bg-[#008689] hover:bg-[#006d70] transition-colors flex items-center justify-center gap-2 shadow-sm disabled:opacity-50"
                 >
-                  <span>Xác nhận & Vào hệ thống</span>
+                  <span>{googleOnboardingSubmitting ? 'Đang xác minh...' : 'Xác nhận & Vào hệ thống'}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>

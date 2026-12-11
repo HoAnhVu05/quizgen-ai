@@ -1,0 +1,207 @@
+import base64
+import hashlib
+import hmac
+import importlib.util
+import json
+import os
+import sys
+import tempfile
+import time
+import types
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+STUDENT_SRC = REPO_ROOT / "services" / "student-service" / "src"
+
+
+def _has_pkg(mod_name: str) -> bool:
+    try:
+        return importlib.util.find_spec(mod_name) is not None
+    except Exception:
+        return False
+
+
+def _make_jwt(payload: dict, secret: str) -> str:
+    hdr = base64.urlsafe_b64encode(json.dumps({"alg": "HS256", "typ": "JWT"}).encode()).decode().rstrip("=")
+    bdy = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode().rstrip("=")
+    sig = base64.urlsafe_b64encode(
+        hmac.new(secret.encode("utf-8"), f"{hdr}.{bdy}".encode("utf-8"), hashlib.sha256).digest()
+    ).decode().rstrip("=")
+    return f"{hdr}.{bdy}.{sig}"
+
+
+@unittest.skipUnless(_has_pkg("fastapi") and _has_pkg("sqlalchemy") and _has_pkg("httpx"), "fastapi/sqlalchemy/httpx required")
+class StudentServiceSecurityTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls._tmp = tempfile.TemporaryDirectory()
+        db_file = Path(cls._tmp.name) / "student_test.db"
+        cls._prev_db = os.environ.get("DATABASE_URL")
+        cls._prev_sec = os.environ.get("INTERNAL_GATEWAY_SECRET")
+        cls._prev_jwt = os.environ.get("SECRET_KEY")
+
+        os.environ["DATABASE_URL"] = f"sqlite:///{db_file.as_posix()}"
+        os.environ["INTERNAL_GATEWAY_SECRET"] = "test-gateway-secret-123"
+        os.environ["SECRET_KEY"] = "test-jwt-secret-key"
+
+        pkg = types.ModuleType("student_svc")
+        pkg.__path__ = [str(STUDENT_SRC)]
+        pkg.__package__ = "student_svc"
+        sys.modules["student_svc"] = pkg
+
+        import student_svc.database as student_db  # type: ignore
+        import student_svc.main as student_main  # type: ignore
+        from fastapi.testclient import TestClient
+
+        cls.engine = student_db.engine
+        cls.app = student_main.app
+        cls.client = TestClient(cls.app)
+        cls.secret = "test-jwt-secret-key"
+
+        exp = int(time.time()) + 3600
+        cls.lecturer_hdr = {
+            "Authorization": "Bearer " + _make_jwt({"id": "lec-1", "email": "gv@uth.edu.vn", "role": "lecturer", "exp": exp}, cls.secret)
+        }
+        cls.student_hdr = {
+            "Authorization": "Bearer " + _make_jwt({"id": "stu-1", "email": "sv1@uth.edu.vn", "role": "student", "exp": exp}, cls.secret)
+        }
+        cls.student2_hdr = {
+            "Authorization": "Bearer " + _make_jwt({"id": "stu-2", "email": "sv2@uth.edu.vn", "role": "student", "exp": exp}, cls.secret)
+        }
+        cls.admin_hdr = {
+            "Authorization": "Bearer " + _make_jwt({"id": "adm-1", "email": "admin@uth.edu.vn", "role": "admin", "exp": exp}, cls.secret)
+        }
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        try:
+            cls.client.close()
+        except Exception:
+            pass
+        try:
+            cls.engine.dispose()
+        except Exception:
+            pass
+        for k in list(sys.modules.keys()):
+            if k == "student_svc" or k.startswith("student_svc."):
+                sys.modules.pop(k, None)
+        if cls._prev_db is None:
+            os.environ.pop("DATABASE_URL", None)
+        else:
+            os.environ["DATABASE_URL"] = cls._prev_db
+        if cls._prev_sec is None:
+            os.environ.pop("INTERNAL_GATEWAY_SECRET", None)
+        else:
+            os.environ["INTERNAL_GATEWAY_SECRET"] = cls._prev_sec
+        if cls._prev_jwt is None:
+            os.environ.pop("SECRET_KEY", None)
+        else:
+            os.environ["SECRET_KEY"] = cls._prev_jwt
+        cls._tmp.cleanup()
+
+    def test_anonymous_and_empty_gateway_secret_rejected_401(self) -> None:
+        # Anonymous direct call -> 401
+        r1 = self.client.get("/student/groups/admin/overview")
+        self.assertEqual(r1.status_code, 401)
+
+        # Gateway secret WITHOUT authenticated user claim must STILL be rejected (401)!
+        r2 = self.client.get(
+            "/student/groups/admin/overview",
+            headers={"X-Internal-Gateway-Secret": "test-gateway-secret-123"},
+        )
+        self.assertEqual(r2.status_code, 401)
+
+        r3 = self.client.post(
+            "/student/ai/chat",
+            json={"student_email": "sv1@uth.edu.vn", "message": "giải bài"},
+            headers={"X-Internal-Gateway-Secret": "test-gateway-secret-123"},
+        )
+        self.assertEqual(r3.status_code, 401)
+
+    def test_rbac_ownership_and_anti_spoiler_review_guard(self) -> None:
+        # 1. Student cannot create a study group or read admin overview
+        r_stu_create = self.client.post(
+            "/student/groups",
+            json={"lecturer_id": "stu-1", "lecturer_email": "sv1@uth.edu.vn", "name": "Fake"},
+            headers=self.student_hdr,
+        )
+        self.assertEqual(r_stu_create.status_code, 403)
+        self.assertEqual(self.client.get("/student/groups/admin/overview", headers=self.student_hdr).status_code, 403)
+
+        # 2. Lecturer creates group & hidden-solution assignment
+        rg = self.client.post(
+            "/student/groups",
+            json={"lecturer_id": "lec-1", "lecturer_email": "gv@uth.edu.vn", "name": "K12 Toán", "join_policy": "auto"},
+            headers=self.lecturer_hdr,
+        )
+        self.assertEqual(rg.status_code, 200)
+        grp = rg.json()["group"]
+
+        ra = self.client.post(
+            "/student/assignments",
+            json={
+                "group_id": grp["id"],
+                "lecturer_email": "gv@uth.edu.vn",
+                "title": "Kiểm tra ẩn đáp án",
+                "mode": "practice",
+                "result_policy": "score_only",
+                "questions": [{"id": "q1", "question": "1+1=?", "options": ["1", "2"], "correctAnswer": "2"}],
+            },
+            headers=self.lecturer_hdr,
+        )
+        self.assertEqual(ra.status_code, 200)
+        asg_id = ra.json()["assignments"][0]["id"]
+
+        # 3. Student joins, starts, and submits
+        self.assertEqual(
+            self.client.post(
+                "/student/groups/join",
+                json={"join_code": grp["joinCode"], "student_id": "stu-1", "student_email": "sv1@uth.edu.vn"},
+                headers=self.student_hdr,
+            ).status_code,
+            200,
+        )
+        rs = self.client.post(
+            f"/student/assignments/{asg_id}/start",
+            json={"student_id": "stu-1", "student_email": "sv1@uth.edu.vn"},
+            headers=self.student_hdr,
+        )
+        self.assertEqual(rs.status_code, 200)
+        att_id = rs.json()["attempt"]["id"]
+
+        self.assertEqual(
+            self.client.post(
+                f"/student/attempts/{att_id}/submit",
+                json={"answers": {"q1": "2"}},
+                headers=self.student_hdr,
+            ).status_code,
+            200,
+        )
+
+        # 4. Student spoofing ?viewer_role=lecturer MUST STILL NOT see hidden solutions
+        rev = self.client.get(
+            f"/student/attempts/{att_id}/review?viewer_role=lecturer",
+            headers=self.student_hdr,
+        )
+        self.assertEqual(rev.status_code, 200)
+        self.assertFalse(rev.json()["review"]["canViewSolutions"])
+        self.assertEqual(rev.json()["review"]["items"], [])
+
+        # 5. Another student cannot read sv1's attempt review or AI history (IDOR -> 403)
+        self.assertEqual(
+            self.client.get(f"/student/attempts/{att_id}/review", headers=self.student2_hdr).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.get("/student/ai/history?student_email=sv1@uth.edu.vn", headers=self.student2_hdr).status_code,
+            403,
+        )
+
+        # 6. Admin internal service call & admin overview allowed
+        r_int = self.client.get(
+            "/student/groups/admin/overview",
+            headers={"X-Internal-Gateway-Secret": "test-gateway-secret-123", "X-Service-Caller": "admin-service"},
+        )
+        self.assertEqual(r_int.status_code, 200)
+        self.assertGreaterEqual(len(r_int.json()["groups"]), 1)

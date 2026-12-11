@@ -652,6 +652,9 @@ export function useCopilotChat({
               result.suggestions = data.suggestedActions || [];
               result.structuredActions = Array.isArray(data.actions) ? data.actions : [];
               result.ragSources = Array.isArray(data.ragSources) ? data.ragSources : [];
+              if (typeof data.traceId === 'string' && data.traceId) {
+                result.traceId = data.traceId;
+              }
             } else if (res.status === 429) {
               const errData = await res.json().catch(() => ({}));
               const q = errData?.detail && typeof errData.detail === 'object' ? errData.detail : null;
@@ -698,6 +701,7 @@ export function useCopilotChat({
               content: result.replyContent,
               actions: result.structuredActions,
               ragSources: result.ragSources,
+              traceId: result.traceId,
               timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
               suggestedActions: result.suggestions,
             },

@@ -2,7 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  AUTH_SERVER_UNAVAILABLE_MSG,
   buildApiUrl,
+  formatAuthNetworkErrorMessage,
   isMockAuthAllowedClient,
   resolveApiUrl,
 } from '../../src/services/apiClient';
@@ -139,5 +141,17 @@ describe('Cross-origin API & Production Auth Guard', () => {
     }
 
     expect(violations).toEqual([]);
+  });
+
+  it('maps raw browser fetch and Cloudflare 5xx errors to friendly Vietnamese auth maintenance copy', () => {
+    expect(formatAuthNetworkErrorMessage('Failed to fetch')).toBe(AUTH_SERVER_UNAVAILABLE_MSG);
+    expect(formatAuthNetworkErrorMessage('NetworkError when attempting to fetch resource.')).toBe(
+      AUTH_SERVER_UNAVAILABLE_MSG
+    );
+    expect(formatAuthNetworkErrorMessage('HTTP 502')).toBe(AUTH_SERVER_UNAVAILABLE_MSG);
+    expect(formatAuthNetworkErrorMessage('HTTP 530')).toBe(AUTH_SERVER_UNAVAILABLE_MSG);
+    expect(formatAuthNetworkErrorMessage('Tài khoản Google chưa xác minh email hợp lệ.')).toBe(
+      'Tài khoản Google chưa xác minh email hợp lệ.'
+    );
   });
 });

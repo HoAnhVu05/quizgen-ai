@@ -1,0 +1,107 @@
+{
+  "releases": [
+    {
+      "id": "rel-v1-0",
+      "version": "v1.0",
+      "title": "Baseline Kiến trúc Gốc (MiniLM + Full Prompt)",
+      "summary": "Hệ thống trước nâng cấp Mức B: dùng all-MiniLM-L6-v2 đơn ngữ, nhồi toàn bộ System Prompt 28.4k ký tự và đủ 30 tools mỗi lượt hỏi.",
+      "commitRef": "6ca74b9",
+      "jiraRefs": ["SCRUM-226"],
+      "gateStatus": "BASELINE",
+      "createdAt": "2026-12-11T03:55:00Z",
+      "metrics": {
+        "baseSystemPromptChars": 28417,
+        "avgRoutedSystemPromptChars": 28417,
+        "toolCount": 30,
+        "avgRoutedToolCount": 30,
+        "toolSchemaChars": 39114,
+        "routerDomainRecallPct": 0,
+        "overallPassRatePct": 88.89,
+        "firstTurnToolAccuracyPct": 83.33,
+        "policyPassRatePct": 100.0,
+        "latencyP50Ms": 4015.5,
+        "latencyP95Ms": 14512.3,
+        "uiLookupTop1Pct": 50.0,
+        "uiLookupTop5Pct": 80.0,
+        "uiDenseTop1Pct": 10.0,
+        "ragHybridR5Pct": 66.67,
+        "ragCrossLingualR5Pct": 16.67,
+        "ragMrrAt5": 0.5833,
+        "ramPeak300ChunksMb": 722.02,
+        "concurrentP95Ms": 348.91
+      },
+      "fixedIssues": [
+        "Đo đạc chuẩn nền 4 tầng (Agent 18 ca, UI Lookup 30 ca / 1.508 nút, RAG 18 ca / 153 chunks, Load 300 chunks / 10 threads)"
+      ]
+    },
+    {
+      "id": "rel-v2-0",
+      "version": "v2.0",
+      "title": "Nâng cấp Mức B: E5 Đa ngữ INT8 + Balanced Router + Hybrid UI Vector",
+      "summary": "Thay all-MiniLM-L6-v2 bằng Xenova/multilingual-e5-small ONNX INT8 dùng chung qua /embed, lập chỉ mục vector 1.508 phần tử UI, cài Balanced Intent Router 5 miền cắt gọn Prompt/Tool, vá Q-Group & Bước 2, bổ sung Quanta Observatory.",
+      "commitRef": "level-b-upgrade",
+      "jiraRefs": ["SCRUM-227"],
+      "gateStatus": "PASSED",
+      "createdAt": "2026-12-11T05:00:00Z",
+      "metrics": {
+        "baseSystemPromptChars": 15129,
+        "avgRoutedSystemPromptChars": 11491.3,
+        "toolCount": 30,
+        "avgRoutedToolCount": 13.3,
+        "toolSchemaChars": 24152.7,
+        "routerDomainRecallPct": 94.44,
+        "overallPassRatePct": 94.44,
+        "firstTurnToolAccuracyPct": 88.89,
+        "policyPassRatePct": 100.0,
+        "latencyP50Ms": 3856.7,
+        "latencyP95Ms": 13617.8,
+        "uiLookupTop1Pct": 50.0,
+        "uiLookupTop5Pct": 83.33,
+        "uiDenseTop1Pct": 40.0,
+        "ragHybridR5Pct": 94.44,
+        "ragCrossLingualR5Pct": 83.33,
+        "ragMrrAt5": 0.6852,
+        "ramPeak300ChunksMb": 608.94,
+        "concurrentP95Ms": 44.6
+      },
+      "fixedIssues": [
+        "Giảm 59.6% kích thước System Prompt/lượt và 55.7% số tools gửi kèm Gemini",
+        "Tăng RAG Recall@5 từ 66.67% lên 94.44% và xuyên ngữ Anh->Việt từ 16.67% lên 83.33%",
+        "Khóa tràn RAM ONNX Runtime (enable_mem_pattern=False, arena=False) giúp đỉnh RAM giảm từ 2.23 GB xuống 608.94 MB",
+        "Lọc stopword tiếng Việt & hợp nhất E5 trong lookup_ui_addresses nâng UI Top-5 lên 83.33%",
+        "Nối pedagogicalPrompt vào Bước 2, hỗ trợ mở 'bạn bè gần nhất' Q-Group, khóa chống vòng lặp zone UI Map",
+        "Bổ sung Quanta AI & Kiểm định (Observatory 4 Tab, 4 tín hiệu tự chấm, Release Gate, Sổ tiến hóa)"
+      ]
+    },
+    {
+      "id": "rel-v2-1",
+      "version": "v2.1",
+      "title": "Kiểm định Quy mô lớn (1M Fuzz + 3.069 E5 + 65 Live VM/Blind) & Vá Lọc Rò Mã UI",
+      "summary": "Thực thi Stress Test quy mô lớn trên 369 câu hỏi thật từ VM Production + 60 ca Blind Persona/Adversarial + 462 chunks documents.db; phát hiện và vá triệt để lỗ hổng lọc data-testid ngoài danh sách prefix cũ trong verify_and_sanitize_reply.",
+      "commitRef": "mass-scale-qa-v2-1",
+      "jiraRefs": ["SCRUM-227"],
+      "gateStatus": "PASSED",
+      "createdAt": "2026-12-11T07:48:00Z",
+      "metrics": {
+        "massFuzzIterations": 1000000,
+        "massFuzzCrashes": 0,
+        "massFuzzVerifierCatchPct": 100.0,
+        "e5ScaleTotalQueries": 3069,
+        "e5ScaleUiHybridTop5Pct": 92.2,
+        "e5ScaleUiBlindTop5Pct": 80.0,
+        "e5ScaleRouterOverallPct": 86.91,
+        "e5ScaleRagHybridR5Pct": 78.33,
+        "liveVmBlindTotalCases": 65,
+        "liveVmBlindTaskPassPct": 100.0,
+        "liveVmBlindAdversarialRefusalPct": 100.0,
+        "liveVmBlindRouterPct": 96.67,
+        "liveVmBlindAvgObsScore": 95.48
+      },
+      "fixedIssues": [
+        "1.000.000 lượt Fuzz Router/Verifier/VirtualHandsGuard/Observatory đạt 0 crash (86.74s, delta RAM +2.06 MB)",
+        "Phát hiện Verifier cũ chỉ bắt 62% mã rò rỉ (sót aigen-*, profile-*, data-testid trần) qua cả 1M Fuzz và 4/65 ca Live Gemini",
+        "Vá verify_and_sanitize_reply bắt 100% leak fuzz (125k/125k), phủ 1.620/1.626 ID giao diện, re-check Live Gemini 4/4 sạch leak"
+      ]
+    }
+  ]
+}

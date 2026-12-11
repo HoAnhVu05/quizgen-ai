@@ -1,10 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
+  BarChart3,
+  BookOpen,
   Check,
+  Clock,
   Crown,
   Loader2,
   Lock,
   MessageSquare,
+  Monitor,
   Pin,
   Plus,
   Power,
@@ -21,6 +26,7 @@ import {
 } from 'lucide-react';
 import apiClient, { API_BASE } from '../../services/apiClient';
 import { broadcastSystemConfig, getCachedSystemConfig } from '../../utils/systemConfig';
+import { StudyAssignmentInspectPanel, StudyInspectTab } from '../common/StudyAssignmentInspectPanel';
 
 export interface AdminQGroupTabProps {
   actorEmail?: string;
@@ -34,11 +40,22 @@ export const AdminQGroupTab: React.FC<AdminQGroupTabProps> = ({
   onShowToast,
 }) => {
   const [groups, setGroups] = useState<any[]>([]);
+  const [studyGroups, setStudyGroups] = useState<any[]>([]);
   const [qgroupEnabled, setQgroupEnabled] = useState(true);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<'all' | 'groups' | 'direct' | 'locked'>('all');
+  const [filter, setFilter] = useState<'all' | 'groups' | 'study' | 'direct' | 'locked'>('all');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedStudyId, setSelectedStudyId] = useState<string | null>(null);
+  const [confirmDeleteStudyId, setConfirmDeleteStudyId] = useState<string | null>(null);
+  const [studyAssignments, setStudyAssignments] = useState<any[]>([]);
+  const [loadingStudyAssignments, setLoadingStudyAssignments] = useState(false);
+  const [confirmDeleteAssignmentId, setConfirmDeleteAssignmentId] = useState<string | null>(null);
+  const [inspectAssignment, setInspectAssignment] = useState<{
+    id: string;
+    title: string;
+    tab: StudyInspectTab;
+  } | null>(null);
   const [workspaceTab, setWorkspaceTab] = useState<'messages' | 'members' | 'settings'>('messages');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -69,12 +86,17 @@ export const AdminQGroupTab: React.FC<AdminQGroupTabProps> = ({
       if (res.ok) {
         const data = await res.json();
         const list = Array.isArray(data.qgroups) ? data.qgroups : [];
+        const sList = Array.isArray(data.studyGroups) ? data.studyGroups : [];
         setGroups(list);
+        setStudyGroups(sList);
         if (data.systemFlags && typeof data.systemFlags.qgroup_enabled === 'boolean') {
           setQgroupEnabled(data.systemFlags.qgroup_enabled);
         }
         if (list.length > 0 && (!selectedId || !list.some((g: any) => g.id === selectedId))) {
           setSelectedId(list[0].id);
+        }
+        if (sList.length > 0 && (!selectedStudyId || !sList.some((sg: any) => sg.id === selectedStudyId))) {
+          setSelectedStudyId(sList[0].id);
         }
       }
     } finally {
@@ -93,6 +115,126 @@ export const AdminQGroupTab: React.FC<AdminQGroupTabProps> = ({
     () => groups.find((g) => g.id === selectedId) || null,
     [groups, selectedId]
   );
+
+  const selectedStudyGroup = useMemo(
+    () => studyGroups.find((sg) => sg.id === selectedStudyId) || null,
+    [studyGroups, selectedStudyId]
+  );
+
+  const filteredStudyGroups = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return studyGroups;
+    return studyGroups.filter(
+      (sg) =>
+        String(sg.name || '').toLowerCase().includes(q) ||
+        String(sg.joinCode || '').toLowerCase().includes(q) ||
+        String(sg.lecturerName || '').toLowerCase().includes(q) ||
+        String(sg.lecturerEmail || '').toLowerCase().includes(q) ||
+        String(sg.subject || '').toLowerCase().includes(q)
+    );
+  }, [studyGroups, search]);
+
+  const handleStudyGroupPolicy = async (groupId: string, joinPolicy: string) => {
+    setBusyKey(`study-policy-${groupId}`);
+    try {
+      const res = await apiClient.fetch(`${API_BASE}/student/groups/${encodeURIComponent(groupId)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ join_policy: joinPolicy }),
+      });
+      if (res.ok) {
+        onShowToast?.('success', 'Đã cập nhật nhóm học tập', `Chính sách tham gia đã chuyển sang "${joinPolicy}".`);
+        await loadData();
+      } else {
+        const d = await res.json().catch(() => ({}));
+        onShowToast?.('error', 'Không thể cập nhật', d?.detail || 'Lỗi cập nhật chính sách nhóm học tập.');
+      }
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleDeleteStudyGroup = async (groupId: string) => {
+    setBusyKey(`study-delete-${groupId}`);
+    try {
+      const res = await apiClient.fetch(`${API_BASE}/student/groups/${encodeURIComponent(groupId)}`, {
+        method: 'DELETE',
+      });
+      if (res.ok) {
+        onShowToast?.('success', 'Đã xóa nhóm học tập', 'Nhóm học tập và dữ liệu liên quan đã được xóa.');
+        setConfirmDeleteStudyId(null);
+        await loadData();
+      } else {
+        const d = await res.json().catch(() => ({}));
+        onShowToast?.('error', 'Không thể xóa nhóm', d?.detail || 'Lỗi xóa nhóm học tập.');
+      }
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const loadStudyGroupAssignments = async (groupId: string) => {
+    if (!groupId) return;
+    setLoadingStudyAssignments(true);
+    try {
+      const res = await apiClient.fetch(`${API_BASE}/student/assignments/group/${encodeURIComponent(groupId)}`);
+      if (res.ok) {
+        const d = await res.json();
+        setStudyAssignments(Array.isArray(d?.assignments) ? d.assignments : []);
+      } else {
+        setStudyAssignments([]);
+      }
+    } catch {
+      setStudyAssignments([]);
+    } finally {
+      setLoadingStudyAssignments(false);
+    }
+  };
+
+  useEffect(() => {
+    if (filter === 'study' && selectedStudyId) {
+      setInspectAssignment(null);
+      setConfirmDeleteAssignmentId(null);
+      void loadStudyGroupAssignments(selectedStudyId);
+    }
+  }, [filter, selectedStudyId]);
+
+  const handleDeleteStudyAssignment = async (assignmentId: string) => {
+    setBusyKey(`study-asg-delete-${assignmentId}`);
+    try {
+      const res = await apiClient.fetch(`${API_BASE}/student/assignments/${encodeURIComponent(assignmentId)}`, {
+        method: 'DELETE',
+      });
+      if (res.ok) {
+        onShowToast?.('success', 'Đã xóa bài thi', 'Bài ôn tập / thi thử đã được gỡ khỏi nhóm.');
+        setConfirmDeleteAssignmentId(null);
+        if (selectedStudyId) await loadStudyGroupAssignments(selectedStudyId);
+        await loadData();
+      } else {
+        const d = await res.json().catch(() => ({}));
+        onShowToast?.('error', 'Không thể xóa bài thi', d?.detail || 'Lỗi xóa bài thi.');
+      }
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleToggleCloseStudyAssignment = async (assignmentId: string, isClosed: boolean) => {
+    setBusyKey(`study-asg-close-${assignmentId}`);
+    try {
+      const res = await apiClient.fetch(`${API_BASE}/student/assignments/${encodeURIComponent(assignmentId)}/toggle-close`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: isClosed ? 'reopen' : 'close' }),
+      });
+      if (res.ok) {
+        onShowToast?.('success', isClosed ? 'Đã mở lại đề' : 'Đã đóng đề', isClosed ? 'Thí sinh có thể tiếp tục làm bài.' : 'Đã khóa đề không nhận bài làm mới.');
+        if (selectedStudyId) await loadStudyGroupAssignments(selectedStudyId);
+      }
+    } finally {
+      setBusyKey(null);
+    }
+  };
 
   useEffect(() => {
     if (selectedGroup) {
@@ -375,13 +517,25 @@ export const AdminQGroupTab: React.FC<AdminQGroupTabProps> = ({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Tìm tên nhóm, mã QG, email..."
-                className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:bg-white focus:border-[#008689]"
+                className="w-full pl-9 pr-8 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:bg-white focus:border-[#008689]"
               />
+              {search && (
+                <button
+                  data-testid="admin-qgroup-search-clear-btn"
+                  type="button"
+                  onClick={() => setSearch('')}
+                  title="Xóa nhanh từ khóa tìm kiếm"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
-            <div className="flex gap-1 bg-slate-100 p-0.5 rounded-xl text-[11px]">
+            <div className="flex flex-wrap gap-1 bg-slate-100 p-0.5 rounded-xl text-[11px]">
               {[
                 { id: 'all' as const, label: `Tất cả (${groups.length})` },
                 { id: 'groups' as const, label: 'Nhóm' },
+                { id: 'study' as const, label: `Học tập (${studyGroups.length})` },
                 { id: 'direct' as const, label: '1-1' },
                 { id: 'locked' as const, label: 'Đã khóa' },
               ].map((t) => (
@@ -390,7 +544,7 @@ export const AdminQGroupTab: React.FC<AdminQGroupTabProps> = ({
                   type="button"
                   data-testid={`admin-qgroup-filter-${t.id}-btn`}
                   onClick={() => setFilter(t.id)}
-                  className={`flex-1 py-1 rounded-lg font-bold transition-all cursor-pointer ${
+                  className={`flex-1 min-w-[54px] py-1 px-1.5 rounded-lg font-bold transition-all cursor-pointer whitespace-nowrap ${
                     filter === t.id ? 'bg-white text-[#008689] shadow-2xs' : 'text-slate-600'
                   }`}
                 >
@@ -406,6 +560,51 @@ export const AdminQGroupTab: React.FC<AdminQGroupTabProps> = ({
                 <Loader2 className="w-4 h-4 animate-spin text-[#008689]" />
                 <span>Đang tải Q-Group...</span>
               </div>
+            ) : filter === 'study' ? (
+              filteredStudyGroups.length === 0 ? (
+                <p className="py-12 text-center text-xs text-slate-400">Chưa có kênh học tập HS/SV nào phù hợp.</p>
+              ) : (
+                filteredStudyGroups.map((sg) => {
+                  const isSel = selectedStudyId === sg.id;
+                  return (
+                    <div
+                      key={sg.id}
+                      data-group-id={sg.id}
+                      onClick={() => setSelectedStudyId(sg.id)}
+                      className={`p-3.5 transition-colors cursor-pointer border-l-[3px] ${
+                        isSel ? 'bg-teal-50/60 border-l-[#008689]' : 'bg-white hover:bg-slate-50 border-l-transparent'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-slate-900 truncate flex items-center gap-1.5">
+                          <BookOpen className="w-3.5 h-3.5 text-[#008689] shrink-0" />
+                          <span className="truncate">{sg.name}</span>
+                        </span>
+                        <span className="text-[10px] font-mono text-slate-500 shrink-0">{sg.joinCode}</span>
+                      </div>
+                      <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                        GV: {sg.lecturerName || sg.lecturerEmail || '—'}
+                      </p>
+                      <div className="flex items-center justify-between gap-2 mt-2 text-[10px]">
+                        <div className="flex items-center gap-1">
+                          <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-bold">
+                            {sg.joinPolicy === 'auto' ? 'Tự động vào' : sg.joinPolicy === 'approval' ? 'Cần duyệt' : 'Đã đóng'}
+                          </span>
+                          {Number(sg.warningCount || 0) > 0 && (
+                            <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 font-bold inline-flex items-center gap-0.5">
+                              <AlertTriangle className="w-2.5 h-2.5" />
+                              {sg.warningCount} SEB
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-slate-500">
+                          {sg.memberCount || 0} SV • {sg.assignmentCount || 0} đề
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })
+              )
             ) : filteredGroups.length === 0 ? (
               <p className="py-12 text-center text-xs text-slate-400">Không có nhóm Q-Group nào phù hợp.</p>
             ) : (
@@ -444,7 +643,251 @@ export const AdminQGroupTab: React.FC<AdminQGroupTabProps> = ({
 
         {/* Right Control Workspace */}
         <div className="lg:col-span-8 flex flex-col bg-white">
-          {!selectedGroup ? (
+          {filter === 'study' ? (
+            !selectedStudyGroup ? (
+              <div className="flex-1 flex flex-col items-center justify-center p-10 text-center text-slate-400 text-xs">
+                <BookOpen className="w-8 h-8 mb-2 text-slate-300" />
+                <p>Chọn một kênh học tập HS/SV bên trái để giám sát thi thử, cảnh báo SEB và cấu hình tham gia.</p>
+              </div>
+            ) : (
+              <div className="flex flex-col flex-1">
+                <div className="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <h4 className="text-sm font-extrabold text-slate-900 truncate">{selectedStudyGroup.name}</h4>
+                      <span className="px-2 py-0.5 rounded bg-teal-50 text-[#008689] text-[10px] font-mono font-bold">
+                        {selectedStudyGroup.joinCode}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Giảng viên: <strong>{selectedStudyGroup.lecturerName || selectedStudyGroup.lecturerEmail || '—'}</strong>
+                      {selectedStudyGroup.subject ? ` • Môn: ${selectedStudyGroup.subject}` : ''}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <select
+                      data-testid="admin-study-group-policy-select"
+                      value={selectedStudyGroup.joinPolicy || 'auto'}
+                      disabled={busyKey === `study-policy-${selectedStudyGroup.id}`}
+                      onChange={(e) => void handleStudyGroupPolicy(selectedStudyGroup.id, e.target.value)}
+                      className="px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 bg-white cursor-pointer"
+                    >
+                      <option value="auto">Tự động vào (Auto)</option>
+                      <option value="approval">Cần duyệt</option>
+                      <option value="closed">Đóng tham gia</option>
+                    </select>
+                    {confirmDeleteStudyId === selectedStudyGroup.id ? (
+                      <div className="inline-flex items-center gap-1 bg-rose-50 px-2 py-1 rounded-xl border border-rose-200">
+                        <button
+                          type="button"
+                          data-testid="admin-study-group-delete-confirm-btn"
+                          disabled={busyKey === `study-delete-${selectedStudyGroup.id}`}
+                          onClick={() => void handleDeleteStudyGroup(selectedStudyGroup.id)}
+                          className="px-2 py-0.5 rounded-lg bg-rose-600 text-white text-[10px] font-bold cursor-pointer"
+                        >
+                          Xác nhận xóa
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="admin-study-group-delete-cancel-btn"
+                          onClick={() => setConfirmDeleteStudyId(null)}
+                          className="px-2 py-0.5 rounded-lg bg-white text-slate-600 text-[10px] font-bold border border-slate-200 cursor-pointer"
+                        >
+                          Hủy
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        data-testid="admin-study-group-delete-btn"
+                        onClick={() => setConfirmDeleteStudyId(selectedStudyGroup.id)}
+                        title="Xóa kênh học tập"
+                        className="p-2 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="p-5 space-y-4">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/70">
+                      <div className="text-[11px] font-semibold text-slate-500">Sinh viên tham gia</div>
+                      <div className="text-xl font-black text-slate-900 mt-1">{selectedStudyGroup.memberCount || 0}</div>
+                    </div>
+                    <div className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/70">
+                      <div className="text-[11px] font-semibold text-slate-500">Đề ôn tập / thi thử</div>
+                      <div className="text-xl font-black text-[#008689] mt-1">{selectedStudyGroup.assignmentCount || 0}</div>
+                    </div>
+                    <div className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/70">
+                      <div className="text-[11px] font-semibold text-slate-500">Lượt làm bài</div>
+                      <div className="text-xl font-black text-indigo-700 mt-1">{selectedStudyGroup.attemptCount || 0}</div>
+                    </div>
+                    <div className="p-3.5 rounded-2xl border border-rose-200 bg-rose-50/70">
+                      <div className="text-[11px] font-semibold text-rose-700">Cảnh báo SEB</div>
+                      <div className="text-xl font-black text-rose-700 mt-1">{selectedStudyGroup.warningCount || 0}</div>
+                    </div>
+                  </div>
+                  <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/50 text-xs text-slate-600 space-y-1">
+                    <div>
+                      <strong>Mã phòng tham gia:</strong> <span className="font-mono">{selectedStudyGroup.joinCode}</span>
+                    </div>
+                    <div>
+                      <strong>Mô tả:</strong> {selectedStudyGroup.description || 'Chưa có mô tả cho kênh học tập này.'}
+                    </div>
+                    <div>
+                      <strong>Trạng thái giám sát SEB:</strong>{' '}
+                      {Number(selectedStudyGroup.warningCount || 0) > 0
+                        ? `Có ${selectedStudyGroup.warningCount} lượt thí sinh chuyển tab / thoát toàn màn hình trong lúc làm bài.`
+                        : 'Chưa ghi nhận vi phạm chuyển tab hoặc thoát toàn màn hình.'}
+                    </div>
+                  </div>
+
+                  {/* Quản lý bài thi & ôn tập trong nhóm */}
+                  <div className="border border-slate-200 rounded-2xl overflow-hidden bg-white">
+                    <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
+                      <div className="text-xs font-extrabold text-slate-900">
+                        Bài thi & Ôn tập trong nhóm ({studyAssignments.length})
+                      </div>
+                    </div>
+
+                    {inspectAssignment ? (
+                      <StudyAssignmentInspectPanel
+                        assignmentId={inspectAssignment.id}
+                        assignmentTitle={inspectAssignment.title}
+                        initialTab={inspectAssignment.tab}
+                        mode={inspectAssignment.tab === 'overview' ? 'overview_only' : 'monitor_only'}
+                        isAdmin={true}
+                        onBack={() => setInspectAssignment(null)}
+                        onShowToast={onShowToast}
+                      />
+                    ) : loadingStudyAssignments ? (
+                      <div className="py-8 flex items-center justify-center gap-2 text-xs text-slate-500">
+                        <Loader2 className="w-4 h-4 animate-spin text-[#008689]" />
+                        <span>Đang tải danh sách bài thi...</span>
+                      </div>
+                    ) : studyAssignments.length === 0 ? (
+                      <div className="py-8 text-center text-xs text-slate-400">
+                        Nhóm này chưa có bài ôn tập hoặc thi thử nào.
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-slate-100 max-h-64 overflow-y-auto">
+                        {studyAssignments.map((asg: any) => (
+                          <div key={asg.id} className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/70">
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                    asg.mode === 'mock_exam'
+                                      ? 'bg-indigo-100 text-indigo-700'
+                                      : 'bg-teal-100 text-[#008689]'
+                                  }`}
+                                >
+                                  {asg.mode === 'mock_exam' ? 'Thi thử' : 'Ôn tập'}
+                                </span>
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                    asg.windowStatus === 'open'
+                                      ? 'bg-emerald-100 text-emerald-700'
+                                      : asg.windowStatus === 'upcoming'
+                                      ? 'bg-amber-100 text-amber-800'
+                                      : 'bg-slate-100 text-slate-600'
+                                  }`}
+                                >
+                                  {asg.windowStatus === 'open'
+                                    ? 'Đang mở'
+                                    : asg.windowStatus === 'upcoming'
+                                    ? 'Sắp mở'
+                                    : 'Đã đóng'}
+                                </span>
+                                <span className="text-xs font-bold text-slate-900 truncate">{asg.title}</span>
+                              </div>
+                              <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-2">
+                                <span>{asg.questionCount || 0} câu</span>
+                                <span>•</span>
+                                <span className="inline-flex items-center gap-1">
+                                  <Clock className="w-3 h-3" /> {asg.durationMinutes || 30} phút
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                data-testid="admin-study-assignment-analytics-btn"
+                                onClick={() =>
+                                  setInspectAssignment({ id: asg.id, title: asg.title, tab: 'overview' })
+                                }
+                                title="Tổng quan & Thống kê chi tiết bài kiểm tra"
+                                className="w-8 h-8 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 inline-flex items-center justify-center cursor-pointer"
+                              >
+                                <BarChart3 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                data-testid="admin-study-assignment-monitor-btn"
+                                onClick={() =>
+                                  setInspectAssignment({ id: asg.id, title: asg.title, tab: 'submissions' })
+                                }
+                                title="Theo dõi lượt nộp bài & cảnh báo SEB"
+                                className="w-8 h-8 rounded-lg border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 inline-flex items-center justify-center cursor-pointer"
+                              >
+                                <Monitor className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                data-testid="admin-study-assignment-toggle-close-btn"
+                                onClick={() => void handleToggleCloseStudyAssignment(asg.id, asg.windowStatus === 'closed')}
+                                title={asg.windowStatus === 'closed' ? 'Mở lại đề thi' : 'Đóng đề ngay'}
+                                className={`w-8 h-8 rounded-lg border inline-flex items-center justify-center cursor-pointer ${
+                                  asg.windowStatus === 'closed'
+                                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                                    : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                                }`}
+                              >
+                                {asg.windowStatus === 'closed' ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+                              </button>
+                              {confirmDeleteAssignmentId === asg.id ? (
+                                <div className="inline-flex items-center gap-1 bg-rose-50 px-1.5 py-0.5 rounded-lg border border-rose-200">
+                                  <button
+                                    type="button"
+                                    data-testid="admin-study-assignment-delete-confirm-btn"
+                                    onClick={() => void handleDeleteStudyAssignment(asg.id)}
+                                    className="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-bold cursor-pointer"
+                                  >
+                                    Xóa
+                                  </button>
+                                  <button
+                                    type="button"
+                                    data-testid="admin-study-assignment-delete-cancel-btn"
+                                    onClick={() => setConfirmDeleteAssignmentId(null)}
+                                    className="px-1.5 py-0.5 rounded bg-white text-slate-600 text-[10px] font-bold border border-slate-200 cursor-pointer"
+                                  >
+                                    Hủy
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  data-testid="admin-study-assignment-delete-btn"
+                                  onClick={() => setConfirmDeleteAssignmentId(asg.id)}
+                                  title="Xóa bài thi khỏi nhóm"
+                                  className="w-8 h-8 rounded-lg border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 inline-flex items-center justify-center cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )
+          ) : !selectedGroup ? (
             <div className="flex-1 flex flex-col items-center justify-center p-10 text-center text-slate-400 text-xs">
               <Users className="w-8 h-8 mb-2 text-slate-300" />
               <p>Chọn một nhóm Q-Group bên trái để quản lý tin nhắn, thành viên và phân quyền.</p>

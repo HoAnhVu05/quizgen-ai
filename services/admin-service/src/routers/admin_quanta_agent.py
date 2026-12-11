@@ -377,6 +377,7 @@ def _build_admin_tool_declarations() -> List[Dict[str, Any]]:
                             'hoặc Q-Group: {"action":"create","name":"Văn Tân","department":"Khoa CNTT","description":"...","joinPolicy":"open|approval|invite_only","members":["email1"]} '
                             '/ {"action":"update|lock|unlock|delete|add_member|remove_member|make_admin|remove_admin|transfer_owner|approve_request|reject_request|send_message|pin_message|unpin_message|delete_message","groupIdOrName":"...","email":"...","content":"...","isPinned":true,"messageId":"..."} '
                             'hoặc Diễn đàn: {"action":"create|update|pin|unpin|hide|unhide|lock_comments|unlock_comments|delete|comment|delete_comment","postIdOrTitle":"...","content":"...","tag":"...","isPinned":true,"commentId":"..."} '
+                            'hoặc Đổi hiệu ứng: {"themeId":"default|spring|summer|autumn|winter|victory_30_4|national_day_2_9"} '
                             'hoặc {"feature":"forum_enabled|qgroup_enabled","enabled":false}'
                         ),
                     },
@@ -385,6 +386,58 @@ def _build_admin_tool_declarations() -> List[Dict[str, Any]]:
             },
         },
     ]
+
+
+_ACTION_TYPE_ALIAS_MAP: Dict[str, Tuple[str, Optional[str]]] = {
+    "pin_post": ("moderate_forum", "pin"),
+    "pin_forum_post": ("moderate_forum", "pin"),
+    "forum_pin": ("moderate_forum", "pin"),
+    "unpin_post": ("moderate_forum", "unpin"),
+    "unpin_forum_post": ("moderate_forum", "unpin"),
+    "hide_post": ("moderate_forum", "hide"),
+    "hide_forum_post": ("moderate_forum", "hide"),
+    "unhide_post": ("moderate_forum", "unhide"),
+    "unhide_forum_post": ("moderate_forum", "unhide"),
+    "delete_post": ("moderate_forum", "delete"),
+    "delete_forum_post": ("moderate_forum", "delete"),
+    "edit_post": ("moderate_forum", "update"),
+    "edit_forum_post": ("moderate_forum", "update"),
+    "update_forum_post": ("moderate_forum", "update"),
+    "lock_forum_comments": ("moderate_forum", "lock_comments"),
+    "unlock_forum_comments": ("moderate_forum", "unlock_comments"),
+    "moderate_forum_post": ("moderate_forum", None),
+    "forum_action": ("moderate_forum", None),
+    "add_forum_comment": ("forum_comment", "comment"),
+    "reply_forum_post": ("forum_comment", "comment"),
+    "pin_qgroup_message": ("qgroup_message", "pin_message"),
+    "unpin_qgroup_message": ("qgroup_message", "unpin_message"),
+    "delete_qgroup_message": ("qgroup_message", "delete_message"),
+    "send_qgroup_message": ("qgroup_message", "send_message"),
+    "add_qgroup_member": ("qgroup_member", "add_member"),
+    "remove_qgroup_member": ("qgroup_member", "remove_member"),
+    "delete_qgroup": ("moderate_qgroup", "delete"),
+    "lock_qgroup": ("moderate_qgroup", "lock"),
+    "unlock_qgroup": ("moderate_qgroup", "unlock"),
+    "edit_qgroup": ("moderate_qgroup", "update"),
+    "update_qgroup": ("moderate_qgroup", "update"),
+    "update_user_role": ("change_user_role", None),
+    "set_user_role": ("change_user_role", None),
+    "grant_role": ("change_user_role", None),
+}
+
+
+def _normalize_admin_action_type(action_type: str, payload: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
+    norm = (action_type or "").strip()
+    if norm.startswith("admin_"):
+        norm = norm[len("admin_"):]
+    out_payload = dict(payload or {})
+    mapped = _ACTION_TYPE_ALIAS_MAP.get(norm.lower())
+    if mapped:
+        canonical_type, inferred_sub_act = mapped
+        if inferred_sub_act and not out_payload.get("action"):
+            out_payload["action"] = inferred_sub_act
+        return canonical_type, out_payload
+    return norm, out_payload
 
 
 def _validate_and_enrich_virtual_hand(
@@ -417,6 +470,44 @@ def _validate_and_enrich_virtual_hand(
         enriched["userIdOrEmail"] = exact["email"]
         enriched["userFullName"] = exact["fullName"]
         resolved_target = exact["email"]
+
+        if action_type == "change_user_role":
+            raw_role = str(enriched.get("role") or "lecturer").strip().lower()
+            role_aliases = {
+                "lecturer": "lecturer", "giảng viên": "lecturer", "giang vien": "lecturer",
+                "head_of_department": "head_of_department", "hod": "head_of_department",
+                "trưởng bộ môn": "head_of_department", "truong bo mon": "head_of_department",
+                "admin": "admin", "quản trị viên": "admin", "quan tri vien": "admin",
+            }
+            enriched["role"] = role_aliases.get(raw_role, "head_of_department" if "head" in raw_role or "trưởng" in raw_role else ("admin" if "admin" in raw_role else "lecturer"))
+
+    elif action_type == "activate_theme":
+        raw_theme = str(
+            enriched.get("themeId")
+            or enriched.get("theme_id")
+            or enriched.get("theme")
+            or enriched.get("id")
+            or resolved_target
+            or "default"
+        ).strip().lower()
+        theme_aliases = {
+            "default": "default", "mac dinh": "default", "mặc định": "default",
+            "spring": "spring", "tet": "spring", "tết": "spring", "mua xuan": "spring", "mùa xuân": "spring",
+            "summer": "summer", "mua ha": "summer", "mùa hạ": "summer", "mua he": "summer", "mùa hè": "summer",
+            "autumn": "autumn", "mua thu": "autumn", "mùa thu": "autumn", "thu": "autumn",
+            "winter": "winter", "mua dong": "winter", "mùa đông": "winter", "đông": "winter",
+            "victory_30_4": "victory_30_4", "30/4": "victory_30_4", "30-4": "victory_30_4",
+            "national_day_2_9": "national_day_2_9", "2/9": "national_day_2_9", "2-9": "national_day_2_9", "quốc khánh": "national_day_2_9",
+        }
+        canonical_theme = theme_aliases.get(raw_theme)
+        if not canonical_theme:
+            for k, v in theme_aliases.items():
+                if k in raw_theme:
+                    canonical_theme = v
+                    break
+        canonical_theme = canonical_theme or "default"
+        enriched["themeId"] = canonical_theme
+        resolved_target = canonical_theme
 
         if action_type == "grant_plan":
             raw_tier = str(enriched.get("planTier") or "PRO_MONTH").upper()
@@ -543,8 +634,10 @@ def _validate_and_enrich_virtual_hand(
         f_aliases = {
             "create_post": "create", "new_post": "create", "post": "create",
             "edit": "update", "edit_post": "update", "update_post": "update",
-            "pin_post": "pin", "unpin_post": "unpin", "hide_post": "hide", "unhide_post": "unhide",
-            "lock": "lock_comments", "unlock": "unlock_comments", "delete_post": "delete", "remove": "delete",
+            "pin_post": "pin", "ghim": "pin", "unpin_post": "unpin", "bỏ ghim": "unpin", "bo ghim": "unpin",
+            "hide_post": "hide", "ẩn": "hide", "an": "hide", "unhide_post": "unhide", "hiện": "unhide", "hien": "unhide",
+            "lock": "lock_comments", "khóa bình luận": "lock_comments", "unlock": "unlock_comments", "mở khóa bình luận": "unlock_comments",
+            "delete_post": "delete", "remove": "delete", "xóa": "delete", "xoa": "delete",
             "add_comment": "comment", "reply": "comment", "remove_comment": "delete_comment",
         }
         norm_act = f_aliases.get(raw_act, raw_act or "hide")
@@ -920,7 +1013,8 @@ async def _run_admin_react_agent(
         "NGUYÊN TẮC CỐT LÕI:\n"
         "1. Chỉ phục vụ nghiệp vụ Admin (cô lập hoàn toàn khỏi trợ lý giảng viên). Xưng 'Quanta' hoặc 'em', gọi người dùng là 'Admin' hoặc 'anh/chị'.\n"
         "2. Trước khi thao tác hoặc trả lời số liệu về user, đơn VietQR, ticket, gói cước, dịch vụ, BẮT BUỘC gọi Read Tool (`lookup_admin_users`, `lookup_pending_orders`, `lookup_support_tickets`, `inspect_support_ticket_detail`, `get_system_config_and_services`,...) để lấy dữ liệu thật.\n"
-        "3. Khi Admin ra lệnh thao tác (kể cả xóa user, xóa audit, xóa bài/nhóm/sách, duyệt đơn VietQR, cấp gói, khóa/mở khóa, bật/tắt cấu hình, trỏ nút...), GỌI NGAY tool `execute_virtual_hands(...)` để kích hoạt Bàn tay ảo trỏ & thao tác trên màn hình thật.\n"
+        "3. Khi Admin ra lệnh thao tác (kể cả xóa user, xóa audit, xóa bài/nhóm/sách, duyệt đơn VietQR, cấp gói, cấp/đổi quyền vai trò, khóa/mở khóa, bật/tắt cấu hình, trỏ nút...), BẮT BUỘC GỌI NGAY tool `execute_virtual_hands(...)` trong lượt này. TUYỆT ĐỐI CẤM nói 'Bàn tay ảo đã thực hiện/cấp quyền/khóa/mở/duyệt...' nếu bạn CHƯA gọi `execute_virtual_hands(...)`!\n"
+        "   - **Cấp/Đổi quyền vai trò user (`lecturer` | `head_of_department` | `admin`):** dùng `execute_virtual_hands(actionType='change_user_role', targetTab='users', targetName='<email>', payloadJson='{\"userEmail\":\"...\",\"role\":\"head_of_department|lecturer|admin\"}')`.\n"
         "4. **QUY TRÌNH XỬ LÝ PHIẾU HỖ TRỢ TỪ A–Z** (khi Admin nói kiểu `'xử lý phiếu số #...'`, `'giải quyết phiếu...'`, `'handle ticket...'`):\n"
         "   - Bước A: Gọi ngay `inspect_support_ticket_detail(ticket_id_or_code)` để đọc trọn vẹn mô tả sự cố, `error_context_json`, lịch sử tin nhắn, trạng thái tài khoản user và đơn VietQR liên quan (gọi thêm `get_system_config_and_services` nếu là lỗi dịch vụ/AI/xuất file).\n"
         "   - Bước B: Nếu phiếu có yêu cầu can thiệp kỹ thuật cụ thể & có chứng cứ hợp lệ (ví dụ user cần mở khóa, đồng bộ cấu hình, dọn cache...), thực thi trước bằng `execute_virtual_hands`.\n"
@@ -1053,6 +1147,8 @@ async def _run_admin_react_agent(
                         except Exception:
                             parsed_payload = {}
 
+                    action_type, parsed_payload = _normalize_admin_action_type(action_type, parsed_payload)
+
                     err_msg, enriched_payload, resolved_target = _validate_and_enrich_virtual_hand(
                         action_type, target_name, parsed_payload
                     )
@@ -1067,6 +1163,26 @@ async def _run_admin_react_agent(
                         err_msg, enriched_payload = _execute_community_server_side(
                             action_type, enriched_payload, db=db, admin_email=admin_email
                         )
+                    elif not err_msg and action_type == "change_user_role":
+                        try:
+                            from fastapi import HTTPException as FastHTTPException
+                            from .users import update_user_role_endpoint
+                            from ..shared import UpdateUserRoleRequest
+                            uid = str(enriched_payload.get("userId") or "").strip()
+                            new_role = str(enriched_payload.get("role") or "lecturer").strip().lower()
+                            if not uid:
+                                err_msg = "Thiếu userId hợp lệ để đổi vai trò."
+                            else:
+                                update_user_role_endpoint(
+                                    uid,
+                                    UpdateUserRoleRequest(role=new_role, actor_email=admin_email),
+                                    db=db,
+                                )
+                                enriched_payload["alreadyExecuted"] = True
+                        except FastHTTPException as he:
+                            err_msg = str(he.detail)
+                        except Exception as exc:
+                            err_msg = f"Lỗi cập nhật vai trò trên server: {exc}"
                     if err_msg:
                         tool_out = {"status": "error", "error": err_msg}
                     else:
@@ -1214,11 +1330,13 @@ def get_admin_quanta_history(admin_email: str = Query("quizgen.ai.team@gmail.com
                 follow_ups = json.loads(r.follow_ups_json)
         except Exception:
             pass
+        vn_dt = (r.created_at.replace(tzinfo=timezone.utc) + timedelta(hours=7)) if r.created_at else None
         messages.append({
             "id": r.id, "role": r.role, "content": r.content, "actions": actions,
             "suggestedActions": follow_ups, "recommendedTab": r.recommended_tab,
             "model": r.model, "latencyMs": r.latency_ms,
-            "timestamp": r.created_at.strftime("%H:%M") if r.created_at else "",
+            "createdAt": r.created_at.replace(tzinfo=timezone.utc).isoformat().replace("+00:00", "Z") if r.created_at else None,
+            "timestamp": vn_dt.strftime("%H:%M") if vn_dt else "",
         })
     return {"status": "success", "messages": messages}
 
@@ -1292,6 +1410,7 @@ async def admin_quanta_chat(req: AdminQuantaChatRequest, db: Session = Depends(g
     db.add(a_row)
     db.commit()
 
+    vn_now = (a_row.created_at.replace(tzinfo=timezone.utc) + timedelta(hours=7)) if a_row.created_at else (datetime.now(timezone.utc) + timedelta(hours=7))
     return {
         "status": "success",
         "id": a_row.id,
@@ -1302,4 +1421,6 @@ async def admin_quanta_chat(req: AdminQuantaChatRequest, db: Session = Depends(g
         "recommendedTab": rec_tab,
         "model": used_model,
         "latencyMs": latency_ms,
+        "createdAt": a_row.created_at.replace(tzinfo=timezone.utc).isoformat().replace("+00:00", "Z") if a_row.created_at else None,
+        "timestamp": vn_now.strftime("%H:%M"),
     }

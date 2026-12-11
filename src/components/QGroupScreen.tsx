@@ -3,7 +3,7 @@
  * Refactored cleanly into modular sub-components and custom hooks in ./qgroup/
  */
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react';
-import { MessageCircle } from 'lucide-react';
+import { BookOpen, MessageCircle } from 'lucide-react';
 import type { QGroup, QGroupMessage, ScreenId, UserProfile, UserSubscriptionInfo } from '../types';
 import apiClient, { API_BASE } from '../services/apiClient';
 import { realtimeClient, RealtimeEvent } from '../services/realtimeClient';
@@ -33,6 +33,11 @@ import { downloadFileSafely } from '../utils/fileDownloadHelper';
 import { saveUserAvatarSync } from '../utils/avatarHelper';
 
 import { useQGroupSync } from './qgroup/useQGroupSync';
+import { LecturerStudyGroupsScreen, StudyGroupItem } from './lecturer/LecturerStudyGroupsScreen';
+import { StudentStudyGroupWorkspace, StudentStudyGroupItem } from './student/StudentStudyGroupWorkspace';
+import { StudyHistoryModal } from './qgroup/StudyHistoryModal';
+import { SebAttemptPayload, SebExamRunnerModal } from './student/SebExamRunnerModal';
+import { AssignmentLiveMonitorModal } from './lecturer/AssignmentLiveMonitorModal';
 import { useQGroupInvitations } from './qgroup/useQGroupInvitations';
 import { useQGroupHuddle } from './qgroup/useQGroupHuddle';
 import { getCanonicalHuddleRoomId, type TargetHuddleSession } from '../utils/huddleRoomId';
@@ -69,7 +74,8 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
   onStartHuddle,
 }) => {
   const myEmail = useMemo(() => (currentUser?.email || '').trim().toLowerCase(), [currentUser?.email]);
-  const myName = currentUser?.fullName || 'Giảng viên';
+  const isStudent = currentUser?.role === 'student';
+  const myName = currentUser?.fullName || (isStudent ? 'Học sinh / Sinh viên' : 'Giảng viên');
 
   const [systemUsersList, setSystemUsersList] = useState<SystemUserSummary[]>([]);
   const [selectedGroupId, setSelectedGroupId] = useState<string>(() => {
@@ -179,6 +185,159 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
 
   const activeGroup = useMemo(() => qgroups.find((g) => g.id === selectedGroupId) || null, [qgroups, selectedGroupId]);
   const activeInfo = useMemo(() => (activeGroup ? resolveChatDisplayInfo(activeGroup, myEmail) : null), [activeGroup, myEmail]);
+
+  // # Kênh học tập (Lớp HS/SV tích hợp trực tiếp trong Q-Group cho cả Giảng viên & HS/SV)
+  const [studyGroups, setStudyGroups] = useState<Array<StudyGroupItem & StudentStudyGroupItem>>([]);
+  const [publicStudyGroups, setPublicStudyGroups] = useState<StudentStudyGroupItem[]>([]);
+  const [selectedStudyGroupId, setSelectedStudyGroupId] = useState<string>('');
+  const [openCreateStudyModal, setOpenCreateStudyModal] = useState(false);
+  const [isStudyHistoryOpen, setIsStudyHistoryOpen] = useState(false);
+  const [sebAttempt, setSebAttempt] = useState<SebAttemptPayload | null>(null);
+  const [liveMonitorTarget, setLiveMonitorTarget] = useState<{
+    id: string;
+    title: string;
+    tab?: 'submissions' | 'seb_warnings' | 'overview';
+  } | null>(null);
+
+  const handleStartSebAssignment = useCallback(
+    async (assignmentId: string) => {
+      if (!currentUser?.email) return;
+      try {
+        const res = await apiClient.fetch(
+          `${API_BASE}/student/assignments/${encodeURIComponent(assignmentId)}/start`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              student_id: currentUser.id,
+              student_email: currentUser.email,
+              student_name: currentUser.fullName,
+            }),
+          }
+        );
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data?.attempt) {
+          onShowToast('warning', 'Chưa thể làm bài', data?.detail || 'Vui lòng thử lại sau.');
+          return;
+        }
+        setSebAttempt(data.attempt as SebAttemptPayload);
+      } catch {
+        onShowToast('error', 'Lỗi kết nối', 'Không thể khởi tạo phiên làm bài thi.');
+      }
+    },
+    [currentUser, onShowToast]
+  );
+
+  const ensureStudyGroupChatChannel = useCallback(
+    (sg: StudyGroupItem & StudentStudyGroupItem) => {
+      if (!sg?.id || !myEmail) return;
+      const existing = qgroups.find((g) => g.id === sg.id);
+      const lecturerEm = (sg.lecturerEmail || '').trim().toLowerCase();
+      const baseMembers = Array.from(
+        new Set([
+          ...(existing?.members || []).map((m) => String(m).trim().toLowerCase()),
+          myEmail,
+          ...(lecturerEm ? [lecturerEm] : []),
+        ].filter(Boolean))
+      );
+
+      if (existing && baseMembers.length === (existing.members || []).length) {
+        return;
+      }
+
+      const nextGroup: QGroup & { isStudyChannel?: boolean } = existing
+        ? {
+            ...existing,
+            name: sg.name || existing.name,
+            members: baseMembers,
+            isStudyChannel: true,
+          }
+        : {
+            id: sg.id,
+            code: sg.joinCode || sg.id,
+            name: sg.name,
+            department: sg.subject || 'Kênh học tập',
+            description: sg.subject || 'Kênh thảo luận lớp học tập HS/SV',
+            joinPolicy: 'open',
+            memberCount: sg.memberCount || baseMembers.length,
+            pendingRequests: [],
+            isDirect: false,
+            isStudyChannel: true,
+            ownerEmail: lecturerEm || myEmail,
+            ownerName: sg.lecturerName || myName,
+            members: baseMembers,
+            messages: [],
+            updatedAt: Date.now(),
+          };
+
+      setQgroups((prev) => {
+        const idx = prev.findIndex((g) => g.id === nextGroup.id);
+        const updated = idx >= 0 ? prev.map((g, i) => (i === idx ? nextGroup : g)) : [nextGroup, ...prev];
+        try {
+          localStorage.setItem(`quizgen_qgroups_${myEmail}`, JSON.stringify(updated));
+        } catch {}
+        return updated;
+      });
+      void apiClient
+        .fetch(`${API_BASE}/documents/qgroups`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(nextGroup),
+        })
+        .catch(() => {});
+    },
+    [qgroups, myEmail, myName, setQgroups]
+  );
+
+  const fetchStudyGroups = useCallback(async () => {
+    if (!myEmail) return;
+    try {
+      if (isStudent) {
+        const [myRes, pubRes] = await Promise.all([
+          apiClient.fetch(`${API_BASE}/student/groups/my?student_email=${encodeURIComponent(myEmail)}`),
+          apiClient.fetch(`${API_BASE}/student/groups/public?student_email=${encodeURIComponent(myEmail)}`),
+        ]);
+        if (myRes.ok) {
+          const data = await myRes.json();
+          const list = Array.isArray(data?.groups) ? data.groups : [];
+          setStudyGroups(list);
+          if (list.length > 0 && !selectedStudyGroupId && !selectedGroupId) {
+            setSelectedStudyGroupId(list[0].id);
+          }
+        }
+        if (pubRes.ok) {
+          const pubData = await pubRes.json();
+          setPublicStudyGroups(Array.isArray(pubData?.groups) ? pubData.groups : []);
+        }
+      } else {
+        const res = await apiClient.fetch(
+          `${API_BASE}/student/groups/lecturer?lecturer_email=${encodeURIComponent(myEmail)}`
+        );
+        if (res.ok) {
+          const data = await res.json();
+          setStudyGroups(Array.isArray(data?.groups) ? data.groups : []);
+        }
+      }
+    } catch {}
+  }, [myEmail, isStudent, selectedStudyGroupId, selectedGroupId]);
+
+  useEffect(() => {
+    void fetchStudyGroups();
+  }, [fetchStudyGroups]);
+
+  useEffect(() => {
+    const onStudyRefresh = (ev: Event) => {
+      const detail = (ev as CustomEvent)?.detail;
+      void fetchStudyGroups();
+      if (detail?.group?.id && detail?.membershipStatus !== 'pending') {
+        ensureStudyGroupChatChannel(detail.group);
+        setSelectedStudyGroupId(detail.group.id);
+        setSelectedGroupId(detail.group.id);
+      }
+    };
+    window.addEventListener('quizgen:study-groups-refresh', onStudyRefresh);
+    return () => window.removeEventListener('quizgen:study-groups-refresh', onStudyRefresh);
+  }, [fetchStudyGroups, ensureStudyGroupChatChannel, setSelectedGroupId]);
 
   const isCurrentUserMember = useMemo(() => {
     if (!activeGroup) return false;
@@ -878,7 +1037,25 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
           onRejectGroup={invitations.handleRejectGroupInv}
           onOpenAddFriend={() => lookup.setIsAddFriendOpen(true)}
           onOpenCreateGroup={() => { setGroupModalTab('create'); actions.setIsCreateGroupOpen(true); }}
-          onSelectGroup={(groupId) => { setSelectedGroupId(groupId); setShowMobileChat(true); markGroupAsRead(groupId); setMenuGroupId(null); }}
+          onSelectGroup={(groupId) => { setSelectedStudyGroupId(''); setSelectedGroupId(groupId); setShowMobileChat(true); markGroupAsRead(groupId); setMenuGroupId(null); }}
+          studyGroups={studyGroups}
+          selectedStudyGroupId={selectedStudyGroupId}
+          isStudent={isStudent}
+          onSelectStudyGroup={(sgId) => {
+            const targetSg = studyGroups.find((sg) => sg.id === sgId);
+            if (targetSg) ensureStudyGroupChatChannel(targetSg);
+            setOpenCreateStudyModal(false);
+            setSelectedGroupId(sgId);
+            setSelectedStudyGroupId(sgId);
+            setShowMobileChat(true);
+            markGroupAsRead(sgId);
+            setMenuGroupId(null);
+          }}
+          onOpenCreateStudyGroup={() => {
+            setSelectedGroupId('');
+            setOpenCreateStudyModal(true);
+            setShowMobileChat(true);
+          }}
           onToggleMenu={(groupId, e) => { e.stopPropagation(); setMenuGroupId((p) => (p === groupId ? null : groupId)); }}
           onViewProfile={(g) => { const info = resolveChatDisplayInfo(g, myEmail); handleOpenUserProfile(info.partnerEmail, info.displayName); setMenuGroupId(null); }}
           onViewDetails={(g) => { setDetailsGroup(g); setChannelDetailsTab('about'); setIsChannelDetailsOpen(true); setMenuGroupId(null); }}
@@ -896,7 +1073,39 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
       </div>
 
       <div className={`flex-1 flex-col h-full overflow-hidden bg-white ${showMobileChat ? 'flex' : 'hidden md:flex'}`}>
-        {activeGroup && activeInfo ? (
+        {openCreateStudyModal ? (
+          isStudent ? (
+            <StudentStudyGroupWorkspace
+              currentUser={currentUser!}
+              selectedGroup={studyGroups.find((sg) => sg.id === selectedStudyGroupId) || null}
+              publicGroups={publicStudyGroups}
+              openJoinModal={openCreateStudyModal}
+              onCloseJoinModal={() => setOpenCreateStudyModal(false)}
+              onGroupsUpdated={fetchStudyGroups}
+              onSelectGroupId={(gid) => {
+                const targetSg = studyGroups.find((sg) => sg.id === gid);
+                if (targetSg) ensureStudyGroupChatChannel(targetSg);
+                setSelectedGroupId(gid);
+                setSelectedStudyGroupId(gid);
+              }}
+              onShowToast={onShowToast}
+            />
+          ) : (
+            <div className="flex-1 flex flex-col h-full overflow-hidden">
+              <LecturerStudyGroupsScreen
+                currentUser={currentUser!}
+                embeddedGroupId={selectedStudyGroupId || studyGroups[0]?.id || '__new__'}
+                externalOpenCreate={openCreateStudyModal}
+                onExternalCreateClose={() => {
+                  setOpenCreateStudyModal(false);
+                  void fetchStudyGroups();
+                }}
+                onGroupsLoaded={(list) => setStudyGroups(list as any)}
+                onShowToast={onShowToast}
+              />
+            </div>
+          )
+        ) : activeGroup && activeInfo ? (
           <>
             <ChatHeader
               activeGroup={activeGroup}
@@ -924,6 +1133,11 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
               onUnfriend={management.handleUnfriend}
               onDisbandGroup={management.handleDisbandGroup}
               onLeaveGroup={management.handleLeaveGroup}
+              onOpenStudyHistory={
+                selectedStudyGroupId || studyGroups.some((sg) => sg.id === activeGroup.id)
+                  ? () => setIsStudyHistoryOpen(true)
+                  : undefined
+              }
               onShowToast={onShowToast}
             />
             <ActiveHuddleBanner
@@ -969,6 +1183,10 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
               handleRetryMessage={handleRetryMessage}
               setPreviewMediaUrl={setPreviewMediaUrl}
               setPreviewFile={setPreviewFile}
+              isStudent={isStudent}
+              onStartStudyAssignment={handleStartSebAssignment}
+              onOpenStudyMonitor={(id, title, tab) => setLiveMonitorTarget({ id, title, tab })}
+              onOpenStudyHistory={() => setIsStudyHistoryOpen(true)}
               onNavigate={onNavigate}
               onShowToast={onShowToast}
             />
@@ -1185,6 +1403,43 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
       {previewMediaUrl && <MediaLightboxModal previewMedia={previewMediaUrl} onClose={() => setPreviewMediaUrl(null)} />}
       {activeGroup && <SharedMediaDrawer isOpen={isSharedMediaOpen} onClose={() => setIsSharedMediaOpen(false)} group={activeGroup} myEmail={myEmail} onSelectImage={(f) => setPreviewMediaUrl({ url: f.url, name: f.name })} onUseTextbookForExam={(n) => { onShowToast('success', 'Đã nạp giáo trình', `Đã chuyển ${n} vào sinh đề thi`); onNavigate('generate'); }} onShowToast={onShowToast} />}
       <TextbookPickerModal isOpen={isTextbookModalOpen} onClose={() => setIsTextbookModalOpen(false)} onSelectTextbook={(tb) => attachments.setSelectedAttachments((p) => [...p, { type: 'textbook', id: tb.id, name: tb.name, size: tb.size || '15.0 MB', totalPages: tb.totalPages, authorName: tb.authorName, fileUrl: tb.fileUrl }])} currentUser={currentUser} onNavigateUpload={() => onNavigate('upload')} onShowToast={onShowToast} />
+
+      {currentUser && (selectedStudyGroupId || activeGroup) && (
+        <StudyHistoryModal
+          isOpen={isStudyHistoryOpen}
+          onClose={() => setIsStudyHistoryOpen(false)}
+          groupId={selectedStudyGroupId || activeGroup?.id || ''}
+          groupName={
+            studyGroups.find((sg) => sg.id === (selectedStudyGroupId || activeGroup?.id))?.name ||
+            activeGroup?.name ||
+            'Lớp học tập'
+          }
+          currentUser={currentUser}
+          isStudent={isStudent}
+          onStartAssignment={handleStartSebAssignment}
+          onOpenMonitor={(id, title) => setLiveMonitorTarget({ id, title })}
+          onShowToast={onShowToast}
+        />
+      )}
+
+      {sebAttempt && (
+        <SebExamRunnerModal
+          attempt={sebAttempt}
+          onSubmitted={() => {
+            setSebAttempt(null);
+            setIsStudyHistoryOpen(true);
+          }}
+          onShowToast={onShowToast}
+        />
+      )}
+
+      <AssignmentLiveMonitorModal
+        assignmentId={liveMonitorTarget?.id || null}
+        assignmentTitle={liveMonitorTarget?.title}
+        initialTab={liveMonitorTarget?.tab || 'submissions'}
+        mode={liveMonitorTarget?.tab === 'overview' ? 'overview_only' : 'monitor_only'}
+        onClose={() => setLiveMonitorTarget(null)}
+      />
     </div>
   );
 };

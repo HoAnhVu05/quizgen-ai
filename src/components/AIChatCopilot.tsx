@@ -27,6 +27,9 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
 }) => {
   const { activeThemeId } = useTheme();
   const [isOpen, setIsOpen] = useState(false);
+  const [sebExamActive, setSebExamActive] = useState(
+    () => typeof document !== 'undefined' && document.body.dataset.sebExamActive === 'true'
+  );
   const [isMinimized, setIsMinimized] = useState(false);
   const [isWide, setIsWide] = useState(false);
   const [dodgeSide, setDodgeSide] = useState<'left' | 'right' | null>(null);
@@ -248,8 +251,19 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
     setTimeout(() => setCopiedId(null), 2000);
   };
 
+  useEffect(() => {
+    const onSebState = (ev: Event) => {
+      const active = Boolean((ev as CustomEvent)?.detail?.active);
+      setSebExamActive(active);
+      if (active) setIsOpen(false);
+    };
+    window.addEventListener('quizgen:seb-exam-state', onSebState);
+    return () => window.removeEventListener('quizgen:seb-exam-state', onSebState);
+  }, []);
+
   return (
     <>
+      {!sebExamActive && (
       <CopilotFab
         fabElementRef={fabElementRef}
         fabStyle={fabStyle}
@@ -272,6 +286,7 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
         onDismissNudge={() => setProactiveNudge(null)}
         onPointerDown={handlePointerDown}
       />
+      )}
 
       <div
         data-quanta-copilot-panel="true"

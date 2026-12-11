@@ -244,7 +244,7 @@ def query_system_knowledge_sync(
     if not clean_q:
         return {"query": "", "source": "none", "contexts": []}
 
-    cap = min(10, max(1, int(top_k or 4)))
+    cap = min(30, max(1, int(top_k or 4)))
     scr = (screen or "").strip()
     dtype = (doc_type or "").strip()
     cache_key = (clean_q.lower(), scr.lower(), dtype.lower(), cap)

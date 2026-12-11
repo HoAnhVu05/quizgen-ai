@@ -85,7 +85,8 @@ SERVICES_CONFIG = [
     {"name": "Exam Service", "port": 8005, "role": "Trộn 4 mã đề, Đóng gói xuất Word DOCX / PDF OMR", "technology": "FastAPI, python-docx, ReportLab"},
     {"name": "Admin Service", "port": 8006, "role": "Quản trị RBAC, Giám sát 9 Services & Khóa/Mở khóa tài khoản", "technology": "FastAPI, SQLite, SQLAlchemy"},
     {"name": "Payment Service", "port": 8007, "role": "Quản lý Gói cước, Sinh mã VietQR MB Bank & Kích hoạt tự động", "technology": "FastAPI, SQLite, PayOS SDK"},
-    {"name": "Support Service", "port": 8008, "role": "Quản trị Ticket Hỗ trợ, SLA Tracking & Cẩm nang FAQ", "technology": "FastAPI, SQLite WAL"}
+    {"name": "Support Service", "port": 8008, "role": "Quản trị Ticket Hỗ trợ, SLA Tracking & Cẩm nang FAQ", "technology": "FastAPI, SQLite WAL"},
+    {"name": "Student Service", "port": 8009, "role": "Quản lý Lớp học tập HS/SV, Thi thử SEB & Trợ lý AI Học tập", "technology": "FastAPI, PostgreSQL, Gemini"},
 ]
 
 _SERVICE_ENV_MAP = {
@@ -98,6 +99,7 @@ _SERVICE_ENV_MAP = {
     8006: ("ADMIN_SERVICE_URL", "http://admin-service:8006"),
     8007: ("PAYMENT_SERVICE_URL", "http://payment-service:8007"),
     8008: ("SUPPORT_SERVICE_URL", "http://support-service:8008"),
+    8009: ("STUDENT_SERVICE_URL", "http://student-service:8009"),
 }
 
 
@@ -152,6 +154,10 @@ class UpdateBrandingRequest(BaseModel):
     brand_logo_url: Optional[str] = None
     quanta_logo_url: Optional[str] = None
     quanta_logo_size: Optional[int] = None
+    actor_email: Optional[str] = None
+
+class UpdateShowcaseSlidesRequest(BaseModel):
+    slides: Optional[List[Dict[str, Any]]] = None
     actor_email: Optional[str] = None
 
 class GrantPlanRequest(BaseModel):

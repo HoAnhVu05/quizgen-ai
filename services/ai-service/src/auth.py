@@ -139,3 +139,45 @@ def get_optional_user_id(
         return get_current_user_id(credentials, authorization, x_user_id, x_internal_gateway_secret)
     except HTTPException:
         return None
+
+
+def require_admin_actor(
+    credentials: Optional[HTTPAuthorizationCredentials] = Security(security),
+    authorization: Optional[str] = Header(None, alias="Authorization"),
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
+    x_internal_gateway_secret: Optional[str] = Header(None, alias="X-Internal-Gateway-Secret"),
+) -> str:
+    """Xác thực quyền Quản trị viên (Admin) từ Gateway header tin cậy hoặc JWT `role == 'admin'`."""
+    if x_user_role and x_user_role.strip().lower() == "admin" and _is_trusted_gateway(x_internal_gateway_secret):
+        return (x_user_id or "admin").strip() or "admin"
+
+    token = None
+    if credentials and credentials.credentials:
+        token = credentials.credentials.strip()
+    elif authorization:
+        auth_str = authorization.strip()
+        token = auth_str[7:].strip() if auth_str.lower().startswith("bearer ") else auth_str
+
+    if not token:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Chỉ Quản trị viên hệ thống mới có quyền truy cập phân hệ Quanta Observatory.",
+        )
+
+    try:
+        payload = decode_jwt_token(token)
+        role = str(payload.get("role") or "").strip().lower()
+        if role != "admin":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Chỉ Quản trị viên hệ thống mới có quyền truy cập phân hệ Quanta Observatory.",
+            )
+        return str(payload.get("id") or payload.get("user_id") or payload.get("sub") or "admin")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Xác thực Admin thất bại: {exc}",
+        )

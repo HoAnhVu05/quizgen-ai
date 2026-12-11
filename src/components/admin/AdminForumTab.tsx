@@ -399,8 +399,19 @@ export const AdminForumTab: React.FC<AdminForumTabProps> = ({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Tìm nội dung, tác giả, email, tag..."
-                className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:bg-white focus:border-[#008689]"
+                className="w-full pl-9 pr-8 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:bg-white focus:border-[#008689]"
               />
+              {search && (
+                <button
+                  data-testid="admin-forum-search-clear-btn"
+                  type="button"
+                  onClick={() => setSearch('')}
+                  title="Xóa nhanh từ khóa tìm kiếm"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
             <div className="flex gap-1 bg-slate-100 p-0.5 rounded-xl text-[11px]">
               {[

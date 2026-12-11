@@ -2,7 +2,7 @@ import os
 import time
 import threading
 from datetime import datetime, timezone
-from typing import Dict, List, Optional, Any
+from typing import Dict, List, Literal, Optional, Any
 from uuid import uuid4
 
 from fastapi import Depends, FastAPI, HTTPException, Query, status
@@ -224,7 +224,7 @@ def index_chunks(
                 user_id=user_id,
                 collection_name=COLLECTION_NAME,
                 total_vectors=vector_count,
-                embedding_model="all-MiniLM-L6-v2",
+                embedding_model=vector_store.embedding_model_name,
                 dimension=384,
                 distance_metric="cosine",
                 status="ready",
@@ -233,6 +233,7 @@ def index_chunks(
             db.add(index_row)
         else:
             index_row.total_vectors = vector_count
+            index_row.embedding_model = vector_store.embedding_model_name
             if user_id:
                 index_row.user_id = user_id
             index_row.status = "ready"
@@ -603,7 +604,7 @@ def get_operational_diagnostics():
             "topChaptersCount": len(stats.get("top_chapters", []))
         },
         "embeddingEngine": {
-            "modelName": "all-MiniLM-L6-v2",
+            "modelName": vector_store.embedding_model_name,
             "persistentSessionActive": vector_store._embedding_model is not None,
             "queryCacheSize": len(vector_store._query_cache),
             "maxCacheSize": vector_store._max_cache_size,
@@ -624,7 +625,7 @@ class SyncSystemKnowledgeRequest(BaseModel):
 
 class QuerySystemKnowledgeRequest(BaseModel):
     query: str
-    top_k: int = Field(default=5, ge=1, le=15)
+    top_k: int = Field(default=5, ge=1, le=30)
     topK: Optional[int] = None
     screen: Optional[str] = None
     doc_type: Optional[str] = None
@@ -652,11 +653,40 @@ def sync_system_knowledge(req: Optional[SyncSystemKnowledgeRequest] = None):
     return result
 
 
+class EmbedTextsRequest(BaseModel):
+    texts: List[str] = Field(..., min_length=1, max_length=128)
+    mode: Literal["query", "passage"] = "query"
+
+
+@app.post("/embed")
+def embed_texts_endpoint(req: EmbedTextsRequest):
+    """Nhúng batch văn bản dùng chung ONNX session duy nhất của `rag-service` (cho Intent Router / microservices nội bộ)."""
+    start_t = time.perf_counter()
+    clean_texts = [str(t or "").strip() for t in req.texts if str(t or "").strip()]
+    if not clean_texts:
+        raise HTTPException(status_code=400, detail="texts không được để trống")
+
+    if req.mode == "query" and len(clean_texts) == 1:
+        embeddings = vector_store.embed_query(clean_texts[0])
+    else:
+        embeddings = vector_store.embed_texts(clean_texts, mode=req.mode)
+
+    latency_ms = round((time.perf_counter() - start_t) * 1000, 2)
+    return {
+        "status": "success",
+        "model": vector_store.embedding_model_name,
+        "dimension": len(embeddings[0]) if embeddings else 384,
+        "count": len(embeddings),
+        "latencyMs": latency_ms,
+        "embeddings": embeddings,
+    }
+
+
 @app.post("/system-knowledge/query")
 def query_system_knowledge(req: QuerySystemKnowledgeRequest):
     """Truy vấn tri thức toàn hệ thống (Closed-World Zone Passports + Product/SOP Docs)."""
     start_t = time.perf_counter()
-    k = min(15, max(1, req.topK or req.top_k or 5))
+    k = min(30, max(1, req.topK or req.top_k or 5))
     contexts = system_knowledge_store.query_knowledge(
         query_text=req.query,
         top_k=k,

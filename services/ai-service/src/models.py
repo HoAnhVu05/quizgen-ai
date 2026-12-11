@@ -114,6 +114,56 @@ class AITokenUsageLogDB(Base):
     created_at = Column(DateTime, default=_utc_now, index=True)
 
 
+class QuantaTurnTraceDB(Base):
+    __tablename__ = "quanta_turn_traces"
+    __table_args__ = {"schema": SCHEMA_NAME} if SCHEMA_NAME else ()
+
+    id = Column(String(80), primary_key=True, index=True)
+    user_id = Column(String(120), nullable=False, index=True)
+    user_email = Column(String(160), nullable=True, index=True)
+    screen = Column(String(50), nullable=True, index=True)
+    user_query = Column(Text, nullable=False)
+    assistant_reply = Column(Text, nullable=False)
+    route_mode = Column(String(40), nullable=True)
+    domains = Column(JSON, nullable=False, default=list)
+    tool_count = Column(Integer, default=0)
+    called_tools = Column(JSON, nullable=False, default=list)
+    tool_errors = Column(JSON, nullable=False, default=list)
+    action_types = Column(JSON, nullable=False, default=list)
+    latency_ms = Column(Integer, default=0)
+    prompt_tokens = Column(Integer, default=0)
+    completion_tokens = Column(Integer, default=0)
+    model_name = Column(String(80), nullable=True)
+    verifier_flags = Column(JSON, nullable=False, default=list)
+    incident_triggered = Column(Boolean, default=False)
+    auto_score = Column(Integer, default=100)
+    verdict = Column(String(20), nullable=False, default="PASS", index=True)  # PASS | SUSPECT | FAIL
+    fail_category = Column(String(50), nullable=False, default="", index=True)
+    diagnosis_note = Column(Text, nullable=True)
+    user_feedback = Column(String(20), nullable=False, default="")  # "" | up | down
+    feedback_reason = Column(String(255), nullable=True)
+    resolution_status = Column(String(30), nullable=False, default="OPEN", index=True)  # OPEN | FROZEN_GATE | FIXED | IGNORED
+    frozen_in_gate = Column(Boolean, default=False)
+    fixed_version = Column(String(40), nullable=True)
+    created_at = Column(DateTime, default=_utc_now, index=True)
+
+
+class QuantaEvolutionReleaseDB(Base):
+    __tablename__ = "quanta_evolution_releases"
+    __table_args__ = {"schema": SCHEMA_NAME} if SCHEMA_NAME else ()
+
+    id = Column(String(80), primary_key=True, index=True)
+    version = Column(String(40), nullable=False, unique=True, index=True)
+    title = Column(String(200), nullable=False)
+    summary = Column(Text, nullable=True)
+    commit_ref = Column(String(80), nullable=True)
+    jira_refs = Column(JSON, nullable=False, default=list)
+    metrics = Column(JSON, nullable=False, default=dict)
+    fixed_issues = Column(JSON, nullable=False, default=list)
+    gate_status = Column(String(30), nullable=False, default="PASSED")
+    created_at = Column(DateTime, default=_utc_now, index=True)
+
+
 # ====================================================================
 # PYDANTIC SCHEMAS
 # ====================================================================
