@@ -59,6 +59,8 @@ interface SidebarProps {
   onOpenProfileModal?: () => void;
   unreadQGroupCount?: number;
   subscriptionInfo?: UserSubscriptionInfo | null;
+  studentTab?: 'overview' | 'groups' | 'history' | 'support';
+  onStudentTabChange?: (tab: 'overview' | 'groups' | 'history' | 'support') => void;
 }
 
 interface NavItem {
@@ -181,10 +183,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onOpenProfileModal,
   unreadQGroupCount = 0,
   subscriptionInfo = null,
+  studentTab = 'overview',
+  onStudentTabChange,
 }) => {
   const { currentTheme, activeThemeId, brandLogoUrl } = useTheme();
   const activeRole: UserRole = currentUser?.role || 'lecturer';
   const isSystemAdmin = activeRole === 'admin';
+  const isStudent = activeRole === 'student';
   const [sysConfig, setSysConfig] = useState<SystemOperationalConfig>(() => getCachedSystemConfig());
 
   useEffect(() => {
@@ -373,13 +378,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
     },
   ], [pendingReviewCount]);
 
+  const studentNavItems = useMemo(
+    () => [
+      { id: 'overview' as const, label: 'Tổng quan Học tập', icon: LayoutDashboard },
+      { id: 'groups' as const, label: 'Nhóm Học tập & Thi thử', icon: Users },
+      { id: 'history' as const, label: 'Lịch sử & Xem lại', icon: Clock },
+      { id: 'support' as const, label: 'Hỗ trợ kỹ thuật', icon: LifeBuoy },
+    ],
+    []
+  );
+
   useEffect(() => {
     if (isSystemAdmin && currentScreen !== 'admin_portal') {
       onNavigate('admin_portal');
     } else if (!isSystemAdmin && currentScreen === 'admin_portal') {
       onNavigate('dashboard');
+    } else if (isStudent && currentScreen !== 'dashboard' && currentScreen !== 'support') {
+      onNavigate('dashboard');
     }
-  }, [isSystemAdmin, currentScreen, onNavigate]);
+  }, [isSystemAdmin, isStudent, currentScreen, onNavigate]);
 
   const getInitials = (name?: string, title?: string) => {
     if (title && title.includes('Admin')) return 'AD';
@@ -454,6 +471,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
             if (isSystemAdmin) {
               onNavigate('admin_portal');
               onAdminTabChange?.('overview');
+            } else if (isStudent) {
+              onStudentTabChange?.('overview');
+              onNavigate('dashboard');
             } else {
               onNavigate('dashboard');
             }
@@ -480,7 +500,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
               )}
             </h1>
             <p className="text-[11px] text-[#91A2B8] truncate mt-0.5">
-              {isSystemAdmin ? 'Quản trị Hệ thống' : 'Trợ lý Đề thi Giảng viên'}
+              {isSystemAdmin
+                ? 'Quản trị Hệ thống'
+                : isStudent
+                ? 'Cổng Học sinh / Sinh viên'
+                : 'Trợ lý Đề thi Giảng viên'}
             </p>
           </div>
         </button>
@@ -508,7 +532,63 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Navigation List */}
       <nav className="flex-1 py-3 px-3 space-y-1.5 overflow-y-auto relative z-10">
-        {isSystemAdmin ? (
+        {isStudent ? (
+          <>
+            {studentNavItems.map((item) => {
+              const Icon = item.icon;
+              const effectiveTab = currentScreen === 'support' ? 'support' : studentTab;
+              const isActive = effectiveTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  data-testid={`nav-student-${item.id}-btn`}
+                  onClick={() => {
+                    onStudentTabChange?.(item.id);
+                    onNavigate(item.id === 'support' ? 'support' : 'dashboard');
+                    onCloseMobile?.();
+                  }}
+                  style={
+                    isActive && activeThemeId !== 'default'
+                      ? { backgroundColor: `${currentTheme.colors.primary}15`, color: currentTheme.colors.primary }
+                      : undefined
+                  }
+                  className={`w-full group flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-left transition-all duration-200 cursor-pointer ${
+                    isActive
+                      ? activeThemeId === 'default'
+                        ? 'bg-[#dff5f4] text-[#007d80] font-bold shadow-2xs'
+                        : 'font-bold shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50 font-medium'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Icon
+                      className={`w-4 h-4 shrink-0 transition-colors ${
+                        isActive ? (activeThemeId === 'default' ? 'text-[#008689]' : 'text-current') : 'text-[#91A2B8] group-hover:text-[#526782]'
+                      }`}
+                    />
+                    <span
+                      className={`text-xs truncate block leading-snug ${
+                        isActive ? (activeThemeId === 'default' ? 'text-[#007d80] font-bold' : 'font-bold') : 'text-[#526782] group-hover:text-[#142B45] font-medium'
+                      }`}
+                    >
+                      {item.label}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+            <div className="mt-3 mx-1 p-3 rounded-2xl bg-emerald-50/70 border border-emerald-200/70 text-[11px] text-emerald-800 space-y-1">
+              <div className="font-extrabold flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <span>Gói Học tập Miễn phí 100%</span>
+              </div>
+              <p className="text-[10px] text-emerald-700 leading-relaxed">
+                Tham gia lớp học, ôn tập &amp; thi thử không giới hạn cùng trợ lý AI.
+              </p>
+            </div>
+          </>
+        ) : isSystemAdmin ? (
           filteredNavItems.map((item) => {
             const Icon = item.icon;
             const ADMIN_GROUP_TABS: Record<string, string[]> = {
@@ -774,18 +854,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <div className="flex items-center space-x-0.5 shrink-0">
             {currentUser && !isSystemAdmin && (
               <>
-                <button
-                  type="button"
-                  data-testid="sidebar-billing-btn"
-                  onClick={() => {
-                    onCloseMobile?.();
-                    void openProfileEditor();
-                  }}
-                  title="Xem gói cước & lịch sử mua"
-                  className="text-slate-400 hover:text-amber-600 transition-colors p-1.5 rounded-lg hover:bg-amber-50 cursor-pointer"
-                >
-                  <Crown className="w-3.5 h-3.5" />
-                </button>
+                {!isStudent && (
+                  <button
+                    type="button"
+                    data-testid="sidebar-billing-btn"
+                    onClick={() => {
+                      onCloseMobile?.();
+                      void openProfileEditor();
+                    }}
+                    title="Xem gói cước & lịch sử mua"
+                    className="text-slate-400 hover:text-amber-600 transition-colors p-1.5 rounded-lg hover:bg-amber-50 cursor-pointer"
+                  >
+                    <Crown className="w-3.5 h-3.5" />
+                  </button>
+                )}
                 <button
                   type="button"
                   data-testid="sidebar-profile-btn"

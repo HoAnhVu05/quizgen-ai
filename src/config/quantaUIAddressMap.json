@@ -1049,6 +1049,34 @@
       "selector": "[data-testid=\"sidebar-brand-home-btn\"]",
       "file": "src/components/Sidebar.tsx"
     },
+    "nav-student-overview-btn": {
+      "zone": "app.sidebar",
+      "label": "Mục điều hướng Tổng quan Học tập cho Học sinh Sinh viên",
+      "type": "button",
+      "selector": "[data-testid=\"nav-student-overview-btn\"]",
+      "file": "src/components/Sidebar.tsx"
+    },
+    "nav-student-groups-btn": {
+      "zone": "app.sidebar",
+      "label": "Mục điều hướng Nhóm Học tập và Thi thử cho Học sinh Sinh viên",
+      "type": "button",
+      "selector": "[data-testid=\"nav-student-groups-btn\"]",
+      "file": "src/components/Sidebar.tsx"
+    },
+    "nav-student-history-btn": {
+      "zone": "app.sidebar",
+      "label": "Mục điều hướng Lịch sử Làm bài và Xem lại Câu sai",
+      "type": "button",
+      "selector": "[data-testid=\"nav-student-history-btn\"]",
+      "file": "src/components/Sidebar.tsx"
+    },
+    "nav-student-support-btn": {
+      "zone": "app.sidebar",
+      "label": "Mục điều hướng Hỗ trợ kỹ thuật cho Học sinh Sinh viên",
+      "type": "button",
+      "selector": "[data-testid=\"nav-student-support-btn\"]",
+      "file": "src/components/Sidebar.tsx"
+    },
     "sidebar-billing-btn": {
       "zone": "app.sidebar",
       "label": "Nút xem gói cước và lịch sử thanh toán",

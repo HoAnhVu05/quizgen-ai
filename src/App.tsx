@@ -359,6 +359,7 @@ const AppContent: React.FC = () => {
       return 'overview';
     }
   });
+  const [studentTab, setStudentTab] = useState<'overview' | 'groups' | 'history' | 'support'>('overview');
 
   useEffect(() => {
     try {
@@ -2180,14 +2181,6 @@ const AppContent: React.FC = () => {
         </div>
       )}
 
-      {currentUser?.role === 'student' ? (
-        <StudentPortalScreen
-          currentUser={currentUser}
-          onLogout={handleLogout}
-          onShowToast={handleShowToast}
-        />
-      ) : (
-        <>
       {/* Persistent Academic Sidebar with User & Logout */}
       <Sidebar
         currentScreen={currentScreen}
@@ -2205,6 +2198,11 @@ const AppContent: React.FC = () => {
         onLogout={handleLogout}
         adminTab={adminTab}
         onAdminTabChange={setAdminTab}
+        studentTab={studentTab}
+        onStudentTabChange={(tab) => {
+          setStudentTab(tab);
+          setCurrentScreen(tab === 'support' ? 'support' : 'dashboard');
+        }}
         onUpdateProfile={handleUpdateUserProfile}
         onOpenPricingModal={() => setIsPricingModalOpen(true)}
         isMobileOpen={isMobileMenuOpen}
@@ -2242,6 +2240,7 @@ const AppContent: React.FC = () => {
             setIsMobileMenuOpen(false);
           }}
           onAdminTabChange={setAdminTab}
+          studentTab={studentTab}
           onRoleSwitch={handleRoleSwitch}
           onShowToast={handleShowToast}
           onToggleMobileMenu={() => setIsMobileMenuOpen((prev) => !prev)}
@@ -2261,6 +2260,19 @@ const AppContent: React.FC = () => {
         {/* Screen Content Viewport */}
         <div className="flex-1 flex flex-col overflow-hidden relative">
           <ErrorBoundary>
+            {currentUser?.role === 'student' ? (
+              <StudentPortalScreen
+                currentUser={currentUser}
+                activeTab={currentScreen === 'support' ? 'support' : studentTab}
+                onTabChange={(tab) => {
+                  setStudentTab(tab);
+                  setCurrentScreen(tab === 'support' ? 'support' : 'dashboard');
+                }}
+                onLogout={handleLogout}
+                onShowToast={handleShowToast}
+              />
+            ) : (
+            <>
             {currentScreen === 'admin_portal' && (
               <AdminPortalScreen
                 currentUser={currentUser}
@@ -2418,6 +2430,8 @@ const AppContent: React.FC = () => {
                 currentUser={currentUser}
                 onNavigateHome={() => setCurrentScreen('dashboard')}
               />
+            )}
+            </>
             )}
           </ErrorBoundary>
         </div>
@@ -2582,8 +2596,8 @@ const AppContent: React.FC = () => {
         />
       </ErrorBoundary>
 
-      {/* QuizGen Copilot: Trợ lý Khảo thí Học thuật AI (Chỉ chạy bên Giảng viên, cô lập 100% khỏi Admin) */}
-      {isAuthenticated && currentScreen !== 'admin_portal' && (
+      {/* QuizGen Copilot: Trợ lý Khảo thí Học thuật AI (Chỉ chạy bên Giảng viên, cô lập 100% khỏi Admin & HS/SV) */}
+      {isAuthenticated && currentScreen !== 'admin_portal' && currentUser?.role !== 'student' && (
         <AIChatCopilot
           currentScreen={currentScreen}
           currentUser={currentUser}
@@ -2595,8 +2609,6 @@ const AppContent: React.FC = () => {
           onUpdateQuestion={handleUpdateQuestion}
           onShowToast={handleShowToast}
         />
-      )}
-        </>
       )}
     </div>
   );
