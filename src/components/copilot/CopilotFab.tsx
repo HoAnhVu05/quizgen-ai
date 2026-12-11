@@ -122,7 +122,11 @@ export const CopilotFab: React.FC<CopilotFabProps> = ({
       >
         {!isCurrentlyDragging && (
           <div
-            className={`absolute inset-0 rounded-full opacity-25 animate-ping pointer-events-none ${
+            className={`absolute rounded-full opacity-25 animate-ping pointer-events-none ${
+              quantaLogoUrl && !isMaintenanceMode
+                ? 'w-12 h-12 sm:w-14 sm:h-14 left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2'
+                : 'inset-0'
+            } ${
               isMaintenanceMode ? 'bg-amber-500' : 'bg-[#008689]'
             }`}
           />

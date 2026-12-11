@@ -26,7 +26,7 @@ const STORAGE_BRAND_LOGO_KEY = 'quizgen_brand_logo_url';
 const STORAGE_QUANTA_LOGO_KEY = 'quizgen_quanta_logo_url';
 const STORAGE_QUANTA_SIZE_KEY = 'quizgen_quanta_logo_size';
 const DEFAULT_BRAND_LOGO = '/logo.png';
-const DEFAULT_QUANTA_SIZE = 56;
+const DEFAULT_QUANTA_SIZE = 72;
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
@@ -73,7 +73,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [quantaLogoSize, setQuantaLogoSize] = useState<number>(() => {
     try {
       const raw = Number(localStorage.getItem(STORAGE_QUANTA_SIZE_KEY));
-      return Number.isFinite(raw) && raw >= 32 && raw <= 96 ? raw : DEFAULT_QUANTA_SIZE;
+      return Number.isFinite(raw) && raw >= 32 && raw <= 112 ? raw : DEFAULT_QUANTA_SIZE;
     } catch {
       return DEFAULT_QUANTA_SIZE;
     }
@@ -153,7 +153,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       } catch {}
     }
     if (typeof nextQuantaSize === 'number' && Number.isFinite(nextQuantaSize)) {
-      const clamped = Math.max(32, Math.min(96, Math.round(nextQuantaSize)));
+      const clamped = Math.max(32, Math.min(112, Math.round(nextQuantaSize)));
       setQuantaLogoSize(clamped);
       try {
         localStorage.setItem(STORAGE_QUANTA_SIZE_KEY, String(clamped));
@@ -188,7 +188,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setQuantaLogoUrl(e.newValue || '');
       } else if (e.key === STORAGE_QUANTA_SIZE_KEY) {
         const parsed = Number(e.newValue);
-        if (Number.isFinite(parsed) && parsed >= 32 && parsed <= 96) {
+        if (Number.isFinite(parsed) && parsed >= 32 && parsed <= 112) {
           setQuantaLogoSize(parsed);
         }
       }
