@@ -35,6 +35,7 @@ import { ModuleMaintenanceNotice } from './components/common/ModuleMaintenanceNo
 import { TokenQuotaExceededModal, TokenQuotaExceededInfo } from './components/common/TokenQuotaExceededModal';
 import { IncomingHuddleModal, IncomingHuddleData } from './components/qgroup/IncomingHuddleModal';
 import { HuddleCallModal } from './components/qgroup/HuddleAndAiModals';
+import { GroupInviteLinkModal, InviteLinkTarget } from './components/qgroup/GroupInviteLinkModal';
 import { isGroupMuted } from './utils/notificationPrefs';
 import { ringtoneManager } from './utils/huddleRingtone';
 import { primeHuddleAudioOutput } from './components/qgroup/huddleAudioEngine';
@@ -360,6 +361,21 @@ const AppContent: React.FC = () => {
     }
   });
   const [studentTab, setStudentTab] = useState<'overview' | 'groups' | 'history' | 'support'>('overview');
+  const [inviteLinkTarget, setInviteLinkTarget] = useState<InviteLinkTarget | null>(null);
+
+  useEffect(() => {
+    if (!isAuthenticated || !currentUser) return;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const joinStudy = params.get('joinStudyGroup');
+      const joinQGroup = params.get('joinGroup');
+      if (joinStudy) {
+        setInviteLinkTarget({ kind: 'study', code: joinStudy });
+      } else if (joinQGroup) {
+        setInviteLinkTarget({ kind: 'qgroup', code: joinQGroup });
+      }
+    } catch {}
+  }, [isAuthenticated, currentUser]);
 
   useEffect(() => {
     try {
@@ -2617,6 +2633,34 @@ const AppContent: React.FC = () => {
           }}
         />
       </main>
+
+      <GroupInviteLinkModal
+        target={inviteLinkTarget}
+        currentUser={currentUser}
+        onClose={() => {
+          setInviteLinkTarget(null);
+          try {
+            const url = new URL(window.location.href);
+            url.searchParams.delete('joinStudyGroup');
+            url.searchParams.delete('joinGroup');
+            window.history.replaceState({}, '', `${url.pathname}${url.search}`);
+          } catch {}
+        }}
+        onJoined={(_kind, groupId) => {
+          if (groupId) {
+            try {
+              sessionStorage.setItem('qgroup_selected_group_id', groupId);
+              sessionStorage.setItem('quizgen_direct_open_chat', 'true');
+            } catch {}
+          }
+          if (currentUser?.role === 'student') {
+            setStudentTab('groups');
+          } else {
+            setCurrentScreen('qgroup');
+          }
+        }}
+        onShowToast={handleShowToast}
+      />
 
       {/* Quanta Bàn tay ảo: UI Action Dispatcher Bridge */}
       <ErrorBoundary>

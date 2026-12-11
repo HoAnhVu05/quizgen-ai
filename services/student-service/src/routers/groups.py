@@ -203,6 +203,21 @@ def delete_study_group(group_id: str, db: Session = Depends(get_db)):
     return {"status": "success", "message": "Đã xóa nhóm học tập."}
 
 
+@router.get("/preview/{join_code}")
+def preview_study_group(join_code: str, db: Session = Depends(get_db)):
+    code = (join_code or "").strip().upper()
+    g = db.execute(select(StudyGroupDB).filter_by(join_code=code)).scalar_one_or_none()
+    if not g:
+        g = db.execute(select(StudyGroupDB).filter_by(id=join_code.strip())).scalar_one_or_none()
+    if not g or g.is_archived:
+        raise HTTPException(status_code=404, detail="Lớp học tập không tồn tại hoặc đã lưu trữ.")
+    return {
+        "status": "success",
+        "kind": "study",
+        "group": _serialize_group(g, db),
+    }
+
+
 @router.post("/join")
 def join_study_group(req: JoinGroupReq, db: Session = Depends(get_db)):
     code = (req.join_code or "").strip().upper()

@@ -6872,6 +6872,41 @@
       "selector": "[data-testid=\"qgroup-menu-pin-btn\"]",
       "file": "src/components/qgroup/ChatHeader.tsx"
     },
+    "qgroup-menu-share-link-btn": {
+      "zone": "qgroup.header_menu",
+      "label": "Nút chia sẻ sao chép đường link mời tham gia nhóm trong menu 3 chấm",
+      "type": "button",
+      "selector": "[data-testid=\"qgroup-menu-share-link-btn\"]",
+      "file": "src/components/qgroup/ChatHeader.tsx"
+    },
+    "group-invite-link-modal": {
+      "zone": "qgroup.header_menu",
+      "label": "Hộp thoại xem thông tin nhóm và bấm tham gia khi mở link mời nhóm",
+      "type": "container",
+      "selector": "[data-testid=\"group-invite-link-modal\"]",
+      "file": "src/components/qgroup/GroupInviteLinkModal.tsx"
+    },
+    "group-invite-close-btn": {
+      "zone": "qgroup.header_menu",
+      "label": "Nút đóng hộp thoại lời mời tham gia nhóm",
+      "type": "button",
+      "selector": "[data-testid=\"group-invite-close-btn\"]",
+      "file": "src/components/qgroup/GroupInviteLinkModal.tsx"
+    },
+    "group-invite-cancel-btn": {
+      "zone": "qgroup.header_menu",
+      "label": "Nút hủy bỏ lời mời tham gia nhóm qua đường link",
+      "type": "button",
+      "selector": "[data-testid=\"group-invite-cancel-btn\"]",
+      "file": "src/components/qgroup/GroupInviteLinkModal.tsx"
+    },
+    "group-invite-join-btn": {
+      "zone": "qgroup.header_menu",
+      "label": "Nút xác nhận tham gia hoặc gửi yêu cầu tham gia nhóm từ link mời",
+      "type": "button",
+      "selector": "[data-testid=\"group-invite-join-btn\"]",
+      "file": "src/components/qgroup/GroupInviteLinkModal.tsx"
+    },
     "qgroup-menu-details-btn": {
       "zone": "qgroup.header_menu",
       "label": "Nút Xem trang cá nhân hoặc Chi tiết & Cài đặt kênh trong menu 3 chấm",

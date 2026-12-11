@@ -26,6 +26,7 @@ import {
   Menu,
   FolderArchive,
   History,
+  Link2,
 } from 'lucide-react';
 import { QGroup } from '../../types';
 import { isConversationPinned } from '../../utils/notificationPrefs';
@@ -368,6 +369,28 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
                   <Pin className={`w-3.5 h-3.5 ${isActivePinned ? 'fill-amber-500 text-amber-500' : 'text-slate-400'}`} />
                   <span>{isActivePinned ? 'Bỏ ghim hội thoại' : 'Ghim hội thoại lên đầu'}</span>
                 </button>
+
+                {!isDirectChat && (
+                  <button
+                    data-testid="qgroup-menu-share-link-btn"
+                    type="button"
+                    onClick={() => {
+                      setIsHeaderMenuOpen(false);
+                      const inviteUrl = new URL(window.location.origin);
+                      const isStudy = Boolean((activeGroup as any).isStudyChannel || onOpenStudyHistory);
+                      inviteUrl.searchParams.set(
+                        isStudy ? 'joinStudyGroup' : 'joinGroup',
+                        activeGroup.code || activeGroup.id
+                      );
+                      void navigator.clipboard?.writeText(inviteUrl.toString()).catch(() => {});
+                      onShowToast('success', 'Đã sao chép link mời nhóm', inviteUrl.toString());
+                    }}
+                    className="w-full px-3.5 py-2 text-left hover:bg-teal-50/60 flex items-center gap-2.5 text-[#008689] font-semibold cursor-pointer"
+                  >
+                    <Link2 className="w-3.5 h-3.5 text-[#008689]" />
+                    <span>Chia sẻ link nhóm</span>
+                  </button>
+                )}
 
                 <button
                   data-testid="qgroup-menu-details-btn"
