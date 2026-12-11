@@ -174,6 +174,9 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         localStorage.setItem(STORAGE_QUANTA_SIZE_KEY, String(clamped));
       } catch {}
     }
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('quizgen:branding-updated'));
+    }
   }, []);
 
   const applyShowcaseLocally = useCallback((slides: ShowcaseSlideConfig[] | null | undefined) => {
