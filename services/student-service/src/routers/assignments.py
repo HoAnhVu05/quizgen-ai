@@ -90,7 +90,8 @@ def _serialize_assignment(a: StudyAssignmentDB, db: Session, student_email: Opti
 
 
 class CreateAssignmentReq(BaseModel):
-    group_ids: List[str]
+    group_ids: List[str] = []
+    group_id: Optional[str] = None
     lecturer_email: str
     exam_id: Optional[str] = ""
     title: str
@@ -108,7 +109,10 @@ class CreateAssignmentReq(BaseModel):
 
 @router.post("")
 def create_study_assignments(req: CreateAssignmentReq, db: Session = Depends(get_db)):
-    if not req.group_ids:
+    target_group_ids = [g.strip() for g in (req.group_ids or []) if g and g.strip()]
+    if not target_group_ids and req.group_id and req.group_id.strip():
+        target_group_ids = [req.group_id.strip()]
+    if not target_group_ids:
         raise HTTPException(status_code=400, detail="Vui lòng chọn ít nhất 1 nhóm học tập để giao bài.")
     if not req.questions:
         raise HTTPException(status_code=400, detail="Đề thi chưa có câu hỏi nào.")
@@ -120,7 +124,7 @@ def create_study_assignments(req: CreateAssignmentReq, db: Session = Depends(get
 
     snap_json = json.dumps(req.questions, ensure_ascii=False)
     created: List[Dict[str, Any]] = []
-    for gid in req.group_ids:
+    for gid in target_group_ids:
         grp = db.execute(select(StudyGroupDB).filter_by(id=gid)).scalar_one_or_none()
         if not grp:
             continue

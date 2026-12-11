@@ -88,7 +88,7 @@ export const AssignToStudyGroupModal: React.FC<AssignToStudyGroupModalProps> = (
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          group_id: selectedGroupId,
+          group_ids: [selectedGroupId],
           lecturer_email: currentUser?.email || '',
           title: title.trim(),
           mode,
@@ -102,12 +102,18 @@ export const AssignToStudyGroupModal: React.FC<AssignToStudyGroupModalProps> = (
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        onShowToast?.('error', 'Không thể giao đề', data?.detail || 'Vui lòng thử lại sau.');
+        const rawDetail = data?.detail;
+        const errMsg = Array.isArray(rawDetail)
+          ? rawDetail.map((item: any) => item?.msg || JSON.stringify(item)).join('; ')
+          : typeof rawDetail === 'string'
+            ? rawDetail
+            : 'Vui lòng thử lại sau.';
+        onShowToast?.('error', 'Không thể giao đề', errMsg);
         return;
       }
 
       const targetGroup = groups.find((g) => g.id === selectedGroupId);
-      const createdAssignmentId = data?.assignment?.id || '';
+      const createdAssignmentId = data?.assignments?.[0]?.id || data?.assignment?.id || '';
       const openText = openAt
         ? `Giờ mở đề: ${new Date(openAt).toLocaleString('vi-VN')}.`
         : 'Đề đã mở ngay để làm bài.';
@@ -117,7 +123,8 @@ export const AssignToStudyGroupModal: React.FC<AssignToStudyGroupModalProps> = (
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            lecturer_email: currentUser?.email || '',
+            author_email: currentUser?.email || '',
+            author_name: currentUser?.fullName || 'Giảng viên',
             title: `Đề ${mode === 'mock_exam' ? 'Thi thử' : 'Ôn tập'} mới: ${title.trim()}`,
             content: `${questions.length} câu · Thời lượng ${durationMinutes} phút. ${openText}`,
           }),
