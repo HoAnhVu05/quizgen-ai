@@ -377,6 +377,7 @@ def _build_admin_tool_declarations() -> List[Dict[str, Any]]:
                             'hoặc Q-Group: {"action":"create","name":"Văn Tân","department":"Khoa CNTT","description":"...","joinPolicy":"open|approval|invite_only","members":["email1"]} '
                             '/ {"action":"update|lock|unlock|delete|add_member|remove_member|make_admin|remove_admin|transfer_owner|approve_request|reject_request|send_message|pin_message|unpin_message|delete_message","groupIdOrName":"...","email":"...","content":"...","isPinned":true,"messageId":"..."} '
                             'hoặc Diễn đàn: {"action":"create|update|pin|unpin|hide|unhide|lock_comments|unlock_comments|delete|comment|delete_comment","postIdOrTitle":"...","content":"...","tag":"...","isPinned":true,"commentId":"..."} '
+                            'hoặc Đổi hiệu ứng: {"themeId":"default|spring|summer|autumn|winter|victory_30_4|national_day_2_9"} '
                             'hoặc {"feature":"forum_enabled|qgroup_enabled","enabled":false}'
                         ),
                     },
@@ -417,6 +418,34 @@ def _validate_and_enrich_virtual_hand(
         enriched["userIdOrEmail"] = exact["email"]
         enriched["userFullName"] = exact["fullName"]
         resolved_target = exact["email"]
+
+    elif action_type == "activate_theme":
+        raw_theme = str(
+            enriched.get("themeId")
+            or enriched.get("theme_id")
+            or enriched.get("theme")
+            or enriched.get("id")
+            or resolved_target
+            or "default"
+        ).strip().lower()
+        theme_aliases = {
+            "default": "default", "mac dinh": "default", "mặc định": "default",
+            "spring": "spring", "tet": "spring", "tết": "spring", "mua xuan": "spring", "mùa xuân": "spring",
+            "summer": "summer", "mua ha": "summer", "mùa hạ": "summer", "mua he": "summer", "mùa hè": "summer",
+            "autumn": "autumn", "mua thu": "autumn", "mùa thu": "autumn", "thu": "autumn",
+            "winter": "winter", "mua dong": "winter", "mùa đông": "winter", "đông": "winter",
+            "victory_30_4": "victory_30_4", "30/4": "victory_30_4", "30-4": "victory_30_4",
+            "national_day_2_9": "national_day_2_9", "2/9": "national_day_2_9", "2-9": "national_day_2_9", "quốc khánh": "national_day_2_9",
+        }
+        canonical_theme = theme_aliases.get(raw_theme)
+        if not canonical_theme:
+            for k, v in theme_aliases.items():
+                if k in raw_theme:
+                    canonical_theme = v
+                    break
+        canonical_theme = canonical_theme or "default"
+        enriched["themeId"] = canonical_theme
+        resolved_target = canonical_theme
 
         if action_type == "grant_plan":
             raw_tier = str(enriched.get("planTier") or "PRO_MONTH").upper()
@@ -1214,11 +1243,13 @@ def get_admin_quanta_history(admin_email: str = Query("quizgen.ai.team@gmail.com
                 follow_ups = json.loads(r.follow_ups_json)
         except Exception:
             pass
+        vn_dt = (r.created_at.replace(tzinfo=timezone.utc) + timedelta(hours=7)) if r.created_at else None
         messages.append({
             "id": r.id, "role": r.role, "content": r.content, "actions": actions,
             "suggestedActions": follow_ups, "recommendedTab": r.recommended_tab,
             "model": r.model, "latencyMs": r.latency_ms,
-            "timestamp": r.created_at.strftime("%H:%M") if r.created_at else "",
+            "createdAt": r.created_at.replace(tzinfo=timezone.utc).isoformat().replace("+00:00", "Z") if r.created_at else None,
+            "timestamp": vn_dt.strftime("%H:%M") if vn_dt else "",
         })
     return {"status": "success", "messages": messages}
 
@@ -1292,6 +1323,7 @@ async def admin_quanta_chat(req: AdminQuantaChatRequest, db: Session = Depends(g
     db.add(a_row)
     db.commit()
 
+    vn_now = (a_row.created_at.replace(tzinfo=timezone.utc) + timedelta(hours=7)) if a_row.created_at else (datetime.now(timezone.utc) + timedelta(hours=7))
     return {
         "status": "success",
         "id": a_row.id,
@@ -1302,4 +1334,6 @@ async def admin_quanta_chat(req: AdminQuantaChatRequest, db: Session = Depends(g
         "recommendedTab": rec_tab,
         "model": used_model,
         "latencyMs": latency_ms,
+        "createdAt": a_row.created_at.replace(tzinfo=timezone.utc).isoformat().replace("+00:00", "Z") if a_row.created_at else None,
+        "timestamp": vn_now.strftime("%H:%M"),
     }

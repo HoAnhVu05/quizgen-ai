@@ -1100,7 +1100,40 @@ async function runSingleVirtualHand(act: any, callbacks?: AdminExecCallbacks): P
     }
 
     case 'activate_theme': {
-      await quantaUIDispatcher.dispatch({ type: 'ADMIN_ACTIVATE_THEME', payload: { themeId: String(p.themeId || 'default') } });
+      const rawTheme = String(
+        p.themeId || p.theme_id || p.theme || p.id || vh?.targetName || act?.data?.targetName || 'default'
+      )
+        .trim()
+        .toLowerCase();
+      const themeMap: Record<string, string> = {
+        default: 'default',
+        'mặc định': 'default',
+        'mac dinh': 'default',
+        spring: 'spring',
+        'tết': 'spring',
+        'mùa xuân': 'spring',
+        summer: 'summer',
+        'mùa hạ': 'summer',
+        'mùa hè': 'summer',
+        autumn: 'autumn',
+        'mùa thu': 'autumn',
+        winter: 'winter',
+        'mùa đông': 'winter',
+        victory_30_4: 'victory_30_4',
+        '30/4': 'victory_30_4',
+        '30-4': 'victory_30_4',
+        national_day_2_9: 'national_day_2_9',
+        '2/9': 'national_day_2_9',
+        '2-9': 'national_day_2_9',
+      };
+      const resolvedTheme =
+        themeMap[rawTheme] ||
+        Object.entries(themeMap).find(([k]) => rawTheme.includes(k))?.[1] ||
+        'default';
+      await quantaUIDispatcher.dispatch({
+        type: 'ADMIN_ACTIVATE_THEME',
+        payload: { themeId: resolvedTheme },
+      });
       return finishOk();
     }
 
