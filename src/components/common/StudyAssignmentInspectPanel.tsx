@@ -415,7 +415,7 @@ export const StudyAssignmentInspectPanel: React.FC<StudyAssignmentInspectPanelPr
                     <td className="py-2.5 px-3 font-black text-rose-600">{st.outCount} lần</td>
                     <td className="py-2.5 px-3 text-right">
                       <div className="inline-flex items-center gap-1 justify-end">
-                        {isAdmin && Number(st.outCount || 0) > 2 && st.status !== 'locked_by_admin' && (
+                        {Number(st.outCount || 0) > 2 && st.status !== 'locked_by_admin' && (
                           <button
                             type="button"
                             data-testid="admin-seb-lock-attempt-btn"
