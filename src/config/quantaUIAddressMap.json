@@ -10898,6 +10898,13 @@
       "selector": "[data-testid=\"admin-users-role-lecturer-btn\"]",
       "file": "src/components/admin/AdminUsersTab.tsx"
     },
+    "admin-users-role-student-btn": {
+      "zone": "admin.users",
+      "label": "Nút lọc danh bạ người dùng theo vai trò Học sinh Sinh viên",
+      "type": "button",
+      "selector": "[data-testid=\"admin-users-role-student-btn\"]",
+      "file": "src/components/admin/AdminUsersTab.tsx"
+    },
     "admin-users-role-head_of_department-btn": {
       "zone": "admin.users",
       "label": "Nút lọc danh bạ người dùng theo vai trò Trưởng bộ môn",

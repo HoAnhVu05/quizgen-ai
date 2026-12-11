@@ -17,6 +17,7 @@ import {
   Calendar,
   Sparkles,
   Layers,
+  FileCheck,
 } from 'lucide-react';
 import { UserProfile, UserRole } from '../../types';
 import { formatVietnameseDateTime } from '../../utils/dateUtils';
@@ -558,6 +559,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                     { id: 'all', label: 'Tất cả' },
                     { id: 'lecturer', label: 'Giảng viên' },
                     { id: 'head_of_department', label: 'Trưởng BM' },
+                    { id: 'student', label: 'HS / SV' },
                     { id: 'admin', label: 'Admin' },
                   ].map((pill) => {
                     const active = roleFilter === pill.id;
@@ -583,7 +585,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                   {[
                     { id: 'all', label: 'Mọi TT', dot: '' },
                     { id: 'active', label: 'Hoạt động', dot: 'bg-emerald-500' },
-                    { id: 'pending_approval', label: `Chờ duyệt GV (${pendingApprovalCount})`, dot: 'bg-sky-500' },
+                    { id: 'pending_approval', label: `Chờ duyệt (${pendingApprovalCount})`, dot: 'bg-sky-500' },
                     { id: 'locked', label: 'Đã khóa', dot: 'bg-rose-500' },
                     { id: 'deleted', label: `Thùng rác (${deletedUsersCount})`, dot: 'bg-amber-500' },
                   ].map((st) => (
@@ -723,6 +725,8 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                           ? 'bg-rose-500'
                           : u.role === 'head_of_department'
                           ? 'bg-indigo-500'
+                          : u.role === 'student'
+                          ? 'bg-sky-500'
                           : 'bg-[#008689]';
 
                       return (
@@ -801,7 +805,14 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                             {isDeleted ? (
                               <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
                                 <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
-                                {u.roleLabel || (u.role === 'head_of_department' ? 'Trưởng bộ môn' : u.role === 'admin' ? 'Quản trị viên' : 'Giảng viên')}
+                                {u.roleLabel ||
+                                  (u.role === 'head_of_department'
+                                    ? 'Trưởng bộ môn'
+                                    : u.role === 'admin'
+                                    ? 'Quản trị viên'
+                                    : u.role === 'student'
+                                    ? 'Học sinh / Sinh viên'
+                                    : 'Giảng viên')}
                               </span>
                             ) : isSuperAdmin ? (
                               <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-rose-700">
@@ -828,6 +839,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                                 >
                                   <option value="lecturer">Giảng viên</option>
                                   <option value="head_of_department">Trưởng bộ môn</option>
+                                  <option value="student">Học sinh / Sinh viên</option>
                                   {isCurrentRootAdmin ? (
                                     <option value="admin">Quản trị viên</option>
                                   ) : (
@@ -928,9 +940,9 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                                   data-testid="admin-user-review-proof-btn"
                                   onClick={() => setProofReviewUser(u)}
                                   title="Xem & duyệt minh chứng Giảng viên"
-                                  className="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold transition-colors cursor-pointer mr-1"
+                                  className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-amber-600 hover:text-amber-700 hover:bg-amber-50 transition-colors cursor-pointer"
                                 >
-                                  Duyệt GV
+                                  <FileCheck className="w-4 h-4" />
                                 </button>
                               )}
                               <button
@@ -946,7 +958,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
 
                               {/* Reset Pass / Lock / Soft Delete OR Restore / Permanent Delete from Trash */}
                               {isDeleted ? (
-                                <div className="flex items-center justify-end gap-1.5">
+                                <>
                                   {handleRestoreUser && (
                                     <button
                                       type="button"
@@ -954,10 +966,9 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                                       onClick={() => handleTriggerRestore(u)}
                                       disabled={restoringUserId === (u.id || u.email)}
                                       title="Khôi phục tài khoản cùng toàn bộ dữ liệu từ Thùng rác"
-                                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition-colors cursor-pointer disabled:opacity-50"
+                                      className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 transition-colors cursor-pointer disabled:opacity-50"
                                     >
-                                      <RotateCcw className="w-3.5 h-3.5 text-emerald-600" />
-                                      <span>{restoringUserId === (u.id || u.email) ? 'Đang khôi phục...' : 'Khôi phục'}</span>
+                                      <RotateCcw className={`w-4 h-4 ${restoringUserId === (u.id || u.email) ? 'animate-spin' : ''}`} />
                                     </button>
                                   )}
                                   {handlePermanentDeleteUser && !isSuperAdmin && (
@@ -966,13 +977,12 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                                       data-testid="admin-user-permanent-delete-btn"
                                       onClick={() => setPermanentDeleteTarget(u)}
                                       title="Xóa vĩnh viễn tài khoản khỏi database (cho phép đăng ký lại)"
-                                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition-colors cursor-pointer"
+                                      className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-rose-600 hover:text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer"
                                     >
-                                      <Trash2 className="w-3.5 h-3.5 text-rose-600" />
-                                      <span>Xóa luôn</span>
+                                      <Trash2 className="w-4 h-4" />
                                     </button>
                                   )}
-                                </div>
+                                </>
                               ) : (
                                 <>
                                   <button

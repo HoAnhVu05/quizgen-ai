@@ -380,7 +380,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
 
   const userDisplayName = currentUser?.academicTitle
     ? `${currentUser.academicTitle} ${currentUser.fullName}`
-    : currentUser?.fullName || 'Giảng viên UTH';
+    : currentUser?.fullName || (isStudent ? 'Học sinh / Sinh viên' : 'Giảng viên UTH');
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();

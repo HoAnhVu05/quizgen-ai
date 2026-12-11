@@ -846,7 +846,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 {displayName}
               </div>
               <div className="text-[10px] text-slate-400 truncate mt-0.5">
-                {currentUser?.department || (isSystemAdmin ? 'Quản trị hệ thống' : 'Khoa Công nghệ thông tin')}
+                {currentUser?.department ||
+                  (isSystemAdmin
+                    ? 'Quản trị hệ thống'
+                    : isStudent
+                    ? currentUser?.university || 'Học sinh / Sinh viên'
+                    : 'Khoa Công nghệ thông tin')}
               </div>
             </div>
           </div>
