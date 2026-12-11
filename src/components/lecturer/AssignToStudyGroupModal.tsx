@@ -154,6 +154,7 @@ export const AssignToStudyGroupModal: React.FC<AssignToStudyGroupModalProps> = (
         }),
       ]);
 
+      window.dispatchEvent(new CustomEvent('quanta:qgroup-sync'));
       onShowToast?.(
         'success',
         'Đã chuyển đề vào nhóm lớp',

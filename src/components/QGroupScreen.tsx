@@ -231,12 +231,12 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
   const ensureStudyGroupChatChannel = useCallback(
     (sg: StudyGroupItem & StudentStudyGroupItem) => {
       if (!sg?.id || !myEmail) return;
-      const existing = qgroups.find((g) => g.id === sg.id);
+      const existing = qgroups.find((g) => g.id === sg.id || (sg.joinCode && g.code === sg.joinCode));
       const lecturerEm = (sg.lecturerEmail || '').trim().toLowerCase();
       const baseMembers = Array.from(
         new Set([
           ...(existing?.members || []).map((m) => String(m).trim().toLowerCase()),
-          myEmail,
+          myEmail.toLowerCase(),
           ...(lecturerEm ? [lecturerEm] : []),
         ].filter(Boolean))
       );
@@ -245,48 +245,49 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
         return;
       }
 
-      const nextGroup: QGroup & { isStudyChannel?: boolean } = existing
-        ? {
-            ...existing,
-            name: sg.name || existing.name,
-            members: baseMembers,
-            isStudyChannel: true,
-          }
-        : {
-            id: sg.id,
-            code: sg.joinCode || sg.id,
-            name: sg.name,
-            department: sg.subject || 'Kênh học tập',
-            description: sg.subject || 'Kênh thảo luận lớp học tập HS/SV',
-            joinPolicy: 'open',
-            memberCount: sg.memberCount || baseMembers.length,
-            pendingRequests: [],
-            isDirect: false,
-            isStudyChannel: true,
-            ownerEmail: lecturerEm || myEmail,
-            ownerName: sg.lecturerName || myName,
-            members: baseMembers,
-            messages: [],
-            updatedAt: Date.now(),
-          };
+      if (existing) {
+        // Chỉ bổ sung thành viên thiếu ở client và kéo lại từ server, tuyệt đối không POST ghi đè toàn bộ nhóm
+        setQgroups((prev) =>
+          prev.map((g) => (g.id === existing.id ? { ...g, members: baseMembers, isStudyChannel: true } : g))
+        );
+        void fetchQGroups();
+        return;
+      }
+
+      const nextGroup: QGroup & { isStudyChannel?: boolean } = {
+        id: sg.id,
+        code: sg.joinCode || sg.id,
+        name: sg.name,
+        department: sg.subject || 'Kênh học tập',
+        description: sg.subject || 'Kênh thảo luận lớp học tập HS/SV',
+        joinPolicy: 'open',
+        memberCount: sg.memberCount || baseMembers.length,
+        pendingRequests: [],
+        isDirect: false,
+        isStudyChannel: true,
+        ownerEmail: lecturerEm || myEmail,
+        ownerName: sg.lecturerName || myName,
+        members: baseMembers,
+        messages: [],
+        updatedAt: Date.now(),
+      };
 
       setQgroups((prev) => {
         const idx = prev.findIndex((g) => g.id === nextGroup.id);
         const updated = idx >= 0 ? prev.map((g, i) => (i === idx ? nextGroup : g)) : [nextGroup, ...prev];
-        try {
-          localStorage.setItem(`quizgen_qgroups_${myEmail}`, JSON.stringify(updated));
-        } catch {}
         return updated;
       });
+      // Backend POST /documents/qgroups hiện đã hợp nhất không ghi đè & tự đồng bộ thành viên từ student-service
       void apiClient
         .fetch(`${API_BASE}/documents/qgroups`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(nextGroup),
         })
+        .then(() => fetchQGroups())
         .catch(() => {});
     },
-    [qgroups, myEmail, myName, setQgroups]
+    [qgroups, myEmail, myName, setQgroups, fetchQGroups]
   );
 
   const fetchStudyGroups = useCallback(async () => {
@@ -304,6 +305,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
           if (list.length > 0 && !selectedStudyGroupId && !selectedGroupId) {
             setSelectedStudyGroupId(list[0].id);
           }
+          void fetchQGroups();
         }
         if (pubRes.ok) {
           const pubData = await pubRes.json();
@@ -315,11 +317,13 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
         );
         if (res.ok) {
           const data = await res.json();
-          setStudyGroups(Array.isArray(data?.groups) ? data.groups : []);
+          const list = Array.isArray(data?.groups) ? data.groups : [];
+          setStudyGroups(list);
+          void fetchQGroups();
         }
       }
     } catch {}
-  }, [myEmail, isStudent, selectedStudyGroupId, selectedGroupId]);
+  }, [myEmail, isStudent, selectedStudyGroupId, selectedGroupId, fetchQGroups]);
 
   useEffect(() => {
     void fetchStudyGroups();
@@ -665,8 +669,11 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
         }
         return;
       }
-      if (evt.type === 'qgroup.message' || evt.type === 'qgroup.updated' || evt.type === 'qgroup.read') {
+      if (evt.type === 'qgroup.message' || evt.type === 'qgroup.read') {
         scheduleGroupsSync();
+      } else if (evt.type === 'qgroup.updated') {
+        scheduleGroupsSync();
+        void fetchStudyGroups();
       } else if (evt.type === 'invitation.updated') {
         scheduleInviteSync();
       } else if (evt.type === 'friend_request.updated') {
@@ -1268,28 +1275,33 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
           initials={initials}
         />
       )}
-      {isChannelDetailsOpen && (detailsGroup || activeGroup) && (
+      {isChannelDetailsOpen && (detailsGroup || activeGroup) && (() => {
+        const liveDetailsGroup = detailsGroup
+          ? qgroups.find((g) => g.id === detailsGroup.id) || detailsGroup
+          : activeGroup!;
+        return (
         <ChannelDetailsModal
-          group={(detailsGroup || activeGroup)!}
+          group={liveDetailsGroup}
           myEmail={myEmail}
           activeTab={channelDetailsTab}
           onTabChange={setChannelDetailsTab}
           inviteEmail={actions.inviteEmailInput}
           onInviteEmailChange={actions.setInviteEmailInput}
-          onInvite={() => void actions.handleInviteToGroup((detailsGroup || activeGroup)!)}
+          onInvite={() => void actions.handleInviteToGroup(liveDetailsGroup)}
           onClose={() => { setIsChannelDetailsOpen(false); setDetailsGroup(null); }}
-          onLeaveGroup={() => { setIsChannelDetailsOpen(false); void management.handleLeaveGroup((detailsGroup || activeGroup)!); }}
-          onDeleteChat={() => { setIsChannelDetailsOpen(false); handleHideGroup((detailsGroup || activeGroup)!); }}
+          onLeaveGroup={() => { setIsChannelDetailsOpen(false); void management.handleLeaveGroup(liveDetailsGroup); }}
+          onDeleteChat={() => { setIsChannelDetailsOpen(false); handleHideGroup(liveDetailsGroup); }}
           onUnfriend={(em, nm) => { setIsChannelDetailsOpen(false); management.handleUnfriend(em, nm); }}
-          onKickMember={(em, nm) => void adminActions.handleKickMember((detailsGroup || activeGroup)!, em, nm)}
-          onRespondJoinRequest={(rid, em, act) => void adminActions.handleRespondJoinRequest((detailsGroup || activeGroup)!, rid, em, act)}
+          onKickMember={(em, nm) => void adminActions.handleKickMember(liveDetailsGroup, em, nm)}
+          onRespondJoinRequest={(rid, em, act) => void adminActions.handleRespondJoinRequest(liveDetailsGroup, rid, em, act)}
           onOpenProfile={handleOpenUserProfile}
-          onTransferOwnershipToMember={(em) => management.handleOpenTransferOwnership((detailsGroup || activeGroup)!, em)}
-          onSaveSettings={(n, d, ds, jp) => void adminActions.handleSaveGroupSettings((detailsGroup || activeGroup)!, n, d, ds, jp)}
-          onDisbandGroup={() => { setIsChannelDetailsOpen(false); void management.handleDisbandGroup((detailsGroup || activeGroup)!); }}
+          onTransferOwnershipToMember={(em) => management.handleOpenTransferOwnership(liveDetailsGroup, em)}
+          onSaveSettings={(n, d, ds, jp) => void adminActions.handleSaveGroupSettings(liveDetailsGroup, n, d, ds, jp)}
+          onDisbandGroup={() => { setIsChannelDetailsOpen(false); void management.handleDisbandGroup(liveDetailsGroup); }}
           onAddUserDirect={actions.handleAddUserToActiveChannel}
           isMemberInvited={actions.isMemberInvitedToActiveChannel}
           isAddingMember={actions.isAddingMember}
+          directoryUsers={systemUsersList}
           friendsList={qgroups
             .filter((g) => g.isDirect && !g.isUnfriended)
             .map((g) => {
@@ -1308,7 +1320,8 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
             })
             .filter((f) => Boolean(f.email))}
         />
-      )}
+        );
+      })()}
       {isChannelSettingsOpen && activeGroup && (
         <ChannelSettingsModal
           group={activeGroup}

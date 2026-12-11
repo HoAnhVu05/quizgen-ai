@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
+from .groups import _emit_study_group_realtime
 from ..auth import assert_email_owner, assert_group_owner, require_actor, require_staff_actor
 from ..database import get_db
 from ..models import StudentAttemptDB, StudyAssignmentDB, StudyGroupDB, StudyGroupMemberDB
@@ -165,6 +166,13 @@ def create_study_assignments(
         db.add(item)
         created.append(_serialize_assignment(item, db))
     db.commit()
+    for c_asg in created:
+        _emit_study_group_realtime(
+            db,
+            c_asg["groupId"],
+            actor.get("email") or req.lecturer_email,
+            actor_email=actor.get("email"),
+        )
     return {"status": "success", "assignments": created}
 
 

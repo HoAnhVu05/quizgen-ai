@@ -322,8 +322,8 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
             </div>
           ) : (
             <div className="space-y-3">
-              {/* SECTION 1: KÊNH CHUYÊN MÔN (Ẩn với HS/SV) */}
-              {!isStudent && (
+              {/* SECTION 1: KÊNH CHUYÊN MÔN (Hiển thị với GV hoặc với HS/SV nếu đã tham gia ít nhất 1 kênh) */}
+              {(!isStudent || channelGroups.length > 0) && (
               <div>
                 <div className="flex items-center justify-between px-3 py-1 text-slate-500 hover:text-slate-800 select-none">
                   <button

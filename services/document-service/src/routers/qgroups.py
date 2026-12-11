@@ -18,6 +18,7 @@ from ..database import get_db, SessionLocal
 from ..models import DocumentDB
 from ..auth import get_current_user_id, get_optional_user_id, get_optional_user_info
 from ..storage_helpers import (
+    QGROUP_LOCK,
     STORAGE_DIR,
     QGROUP_ATTACHMENTS_DIR,
     FORUM_ATTACHMENTS_DIR,
@@ -243,6 +244,78 @@ async def get_qgroup_attachment(filename: str, download: bool = False):
     }
     return FileResponse(file_path, media_type=content_type, headers=headers)
 
+def _normalize_members(raw_members: Any, *extra_emails: Optional[str]) -> List[str]:
+    seen = set()
+    out: List[str] = []
+    for item in [*(raw_members or []), *extra_emails]:
+        clean = str(item or "").strip().lower()
+        if clean and clean != "system" and clean not in seen:
+            seen.add(clean)
+            out.append(clean)
+    return out
+
+
+def _merge_messages_preserve(existing_msgs: Any, incoming_msgs: Any) -> List[Dict[str, Any]]:
+    merged: List[Dict[str, Any]] = []
+    by_id: Dict[str, int] = {}
+    for m in [*(existing_msgs or []), *(incoming_msgs or [])]:
+        if not isinstance(m, dict):
+            continue
+        mid = str(m.get("id") or "").strip()
+        if mid and mid in by_id:
+            prev = merged[by_id[mid]]
+            merged_read = _normalize_members(prev.get("readBy"), *(m.get("readBy") or []))
+            combined = {**prev, **m}
+            if merged_read:
+                combined["readBy"] = merged_read
+            merged[by_id[mid]] = combined
+        else:
+            if mid:
+                by_id[mid] = len(merged)
+            merged.append(m)
+    return merged
+
+
+def _merge_group_non_destructive(existing: Dict[str, Any], incoming: Dict[str, Any]) -> Dict[str, Any]:
+    """Hợp nhất dữ liệu nhóm an toàn khi client sync: giữ nguyên tin nhắn, thành viên mới & pendingRequests trên server."""
+    merged = {**existing, **incoming}
+    owner_email = str(incoming.get("ownerEmail") or existing.get("ownerEmail") or "").strip().lower()
+    partner_email = str(incoming.get("directPartnerEmail") or existing.get("directPartnerEmail") or "").strip().lower()
+    if existing.get("isDirect") or incoming.get("isDirect"):
+        merged_members = _normalize_members(existing.get("members"), *(incoming.get("members") or []), owner_email, partner_email)
+    else:
+        merged_members = _normalize_members(existing.get("members"), *(incoming.get("members") or []), owner_email)
+    merged["members"] = merged_members
+    merged["memberCount"] = len(merged_members)
+    merged["messages"] = _merge_messages_preserve(existing.get("messages"), incoming.get("messages"))
+    existing_reqs = existing.get("pendingRequests") or []
+    incoming_reqs = incoming.get("pendingRequests") or []
+    if existing_reqs or incoming_reqs:
+        req_map: Dict[str, Dict[str, Any]] = {}
+        for r in [*existing_reqs, *incoming_reqs]:
+            if isinstance(r, dict):
+                rkey = str(r.get("email") or r.get("id") or "").strip().lower()
+                if rkey:
+                    req_map[rkey] = r
+        merged["pendingRequests"] = list(req_map.values())
+    merged["updatedAt"] = max(int(existing.get("updatedAt") or 0), int(incoming.get("updatedAt") or 0), int(time.time() * 1000))
+    return merged
+
+
+def _find_group(groups: list, group_id: str) -> Optional[Dict[str, Any]]:
+    raw_key = str(group_id or "").strip()
+    upper_key = raw_key.upper()
+    return next(
+        (
+            g
+            for g in groups
+            if str(g.get("id") or "").strip() == raw_key
+            or (upper_key and str(g.get("code") or "").strip().upper() == upper_key)
+        ),
+        None,
+    )
+
+
 @router.get("/qgroups")
 @router.get("/documents/qgroups")
 def get_qgroups(email: Optional[str] = Query(None), request: Request = None):
@@ -262,8 +335,12 @@ def get_qgroups(email: Optional[str] = Query(None), request: Request = None):
 
     # Luôn đồng bộ avatar mới nhất từ hệ thống (kể cả khi người dùng đổi hoặc gỡ ảnh đại diện)
     avatar_map = get_system_avatar_map()
-    if avatar_map:
-        for g in filtered:
+    for g in filtered:
+        if not g.get("isDirect"):
+            norm_mems = _normalize_members(g.get("members"), g.get("ownerEmail"))
+            g["members"] = norm_mems
+            g["memberCount"] = len(norm_mems)
+        if avatar_map:
             if g.get("isDirect"):
                 p_email = (g.get("directPartnerEmail") or "").strip().lower()
                 o_email = (g.get("ownerEmail") or "").strip().lower()
@@ -281,40 +358,52 @@ def get_qgroups(email: Optional[str] = Query(None), request: Request = None):
 @router.post("/documents/qgroups")
 async def save_qgroups_endpoint(request: Request):
     payload = await request.json()
-    if isinstance(payload, list):
+    with QGROUP_LOCK:
         current = load_server_qgroups()
-        current_map = {(g.get("id") or g.get("code")): g for g in current if (g.get("id") or g.get("code"))}
-        for g in payload:
-            gid = g.get("id") or g.get("code")
-            if gid:
-                current_map[gid] = g
+        current_by_id = {str(g.get("id") or ""): i for i, g in enumerate(current) if g.get("id")}
+        current_by_code = {str(g.get("code") or "").strip().upper(): i for i, g in enumerate(current) if g.get("code")}
+
+        def _upsert_one(item: Dict[str, Any]) -> None:
+            gid = str(item.get("id") or "").strip()
+            gcode = str(item.get("code") or "").strip().upper()
+            match_idx = current_by_id.get(gid) if gid else None
+            if match_idx is None and gcode:
+                match_idx = current_by_code.get(gcode)
+            if match_idx is not None:
+                merged = _merge_group_non_destructive(current[match_idx], item)
+                current[match_idx] = merged
             else:
-                current.append(g)
-        new_list = list(current_map.values())
-        save_server_qgroups(new_list)
-        return {"status": "success", "count": len(new_list), "data": new_list}
-    elif isinstance(payload, dict):
-        if "groups" in payload and isinstance(payload["groups"], list):
-            current = load_server_qgroups()
-            current_map = {(g.get("id") or g.get("code")): g for g in current if (g.get("id") or g.get("code"))}
-            for g in payload["groups"]:
-                gid = g.get("id") or g.get("code")
-                if gid:
-                    current_map[gid] = g
-                else:
-                    current.append(g)
-            new_list = list(current_map.values())
-            save_server_qgroups(new_list)
-            return {"status": "success", "count": len(new_list), "data": new_list}
-        else:
-            current = load_server_qgroups()
-            idx = next((i for i, g in enumerate(current) if g.get("id") == payload.get("id") or g.get("code") == payload.get("code")), -1)
-            if idx >= 0:
-                current[idx] = payload
-            else:
-                current.insert(0, payload)
+                owner = str(item.get("ownerEmail") or "").strip().lower()
+                item_copy = dict(item)
+                if not item_copy.get("isDirect"):
+                    item_copy["members"] = _normalize_members(item_copy.get("members"), owner)
+                    item_copy["memberCount"] = len(item_copy["members"])
+                current.insert(0, item_copy)
+
+        if isinstance(payload, list):
+            for g in payload:
+                if isinstance(g, dict):
+                    _upsert_one(g)
             save_server_qgroups(current)
-            return {"status": "success", "data": current}
+            return {"status": "success", "count": len(current), "data": current}
+        elif isinstance(payload, dict):
+            if "groups" in payload and isinstance(payload["groups"], list):
+                for g in payload["groups"]:
+                    if isinstance(g, dict):
+                        _upsert_one(g)
+                save_server_qgroups(current)
+                return {"status": "success", "count": len(current), "data": current}
+            else:
+                _upsert_one(payload)
+                targets = collect_group_target_emails(payload)
+                save_server_qgroups(
+                    current,
+                    event_type="qgroup.updated",
+                    event_payload={"groupId": payload.get("id") or payload.get("code")},
+                    target_emails=targets or None,
+                    actor_email=payload.get("ownerEmail"),
+                )
+                return {"status": "success", "data": current}
     return {"status": "error", "message": "Invalid payload format"}
 
 @router.post("/qgroups/{group_id}/messages")
@@ -330,10 +419,11 @@ async def add_qgroup_message(group_id: str, request: Request):
         if s_email in avatar_map:
             msg["senderAvatarUrl"] = avatar_map[s_email]
 
-    groups = load_server_qgroups()
-    now_ms = int(time.time() * 1000)
-    for g in groups:
-        if str(g.get("id")) == str(group_id) or str(g.get("code")) == str(group_id):
+    with QGROUP_LOCK:
+        groups = load_server_qgroups()
+        now_ms = int(time.time() * 1000)
+        g = _find_group(groups, group_id)
+        if g:
             is_admin = str(msg.get("senderRole") or request.headers.get("x-user-role") or "").strip().upper() == "ADMIN"
             if g.get("isLocked") and not is_admin:
                 raise HTTPException(status_code=403, detail="Nhóm này đang bị Quản trị viên tạm khóa nhắn tin.")
@@ -342,6 +432,12 @@ async def add_qgroup_message(group_id: str, request: Request):
             # Chống trùng lặp tin nhắn nếu msg_id đã tồn tại
             if msg_id and any(str(m.get("id")) == msg_id for m in g["messages"]):
                 return {"status": "success", "message": msg, "duplicate": True}
+            # Đảm bảo người gửi thuộc kênh học tập không bị lọt khỏi danh sách nhận realtime
+            s_em = str(msg.get("senderEmail") or "").strip().lower()
+            if s_em and s_em != "system" and s_em not in [str(m).strip().lower() for m in (g.get("members") or [])]:
+                if not g.get("isDirect"):
+                    g["members"] = _normalize_members(g.get("members"), g.get("ownerEmail"), s_em)
+                    g["memberCount"] = len(g["members"])
             g["messages"].append(msg)
             g["updatedAt"] = now_ms
             save_server_qgroups(
@@ -357,8 +453,7 @@ async def add_qgroup_message(group_id: str, request: Request):
                 actor_email=msg.get("senderEmail"),
             )
             return {"status": "success", "message": msg}
-    # Nếu chưa tìm thấy nhóm cụ thể, tạo hoặc lưu vào nhóm đầu tiên phù hợp
-    return {"status": "error", "message": "Không tìm thấy nhóm tương ứng"}
+    raise HTTPException(status_code=404, detail="Không tìm thấy nhóm tương ứng")
 
 @router.post("/qgroups/{group_id}/read")
 @router.post("/documents/qgroups/{group_id}/read")
@@ -567,92 +662,108 @@ async def join_qgroup_by_code(group_id: str, request: Request):
     user_email = (payload.get("userEmail") or "").strip().lower()
     user_name = payload.get("userName") or "Giảng viên"
     user_title = payload.get("userTitle") or "ThS."
-    
-    groups = load_server_qgroups()
-    target = next((g for g in groups if str(g.get("id")) == str(group_id) or str(g.get("code", "")).upper() == str(group_id).upper()), None)
-    if not target:
-        raise HTTPException(status_code=404, detail="Không tìm thấy nhóm tương ứng")
-    
-    members = target.get("members", [])
-    if any(m.lower() == user_email for m in members):
-        return {"status": "already_member", "message": "Bạn đã là thành viên của nhóm này", "group": target}
-    
-    policy = target.get("joinPolicy", "open")
-    now_ms = int(time.time() * 1000)
-    
-    if policy == "invite_only":
-        return {
-            "status": "invite_only",
-            "message": "Nhóm này đang đặt chế độ Riêng tư (Chỉ tham gia khi được Trưởng nhóm mời trực tiếp).",
-            "group": target
-        }
-    
-    if policy == "approval_required":
-        reqs = target.get("pendingRequests", [])
-        if any(r.get("email", "").lower() == user_email for r in reqs):
+    if not user_email:
+        raise HTTPException(status_code=400, detail="Thiếu userEmail để tham gia nhóm")
+
+    with QGROUP_LOCK:
+        groups = load_server_qgroups()
+        target = _find_group(groups, group_id)
+        if not target:
+            raise HTTPException(status_code=404, detail="Không tìm thấy nhóm tương ứng")
+
+        members = _normalize_members(target.get("members"), target.get("ownerEmail"))
+        target["members"] = members
+        target["memberCount"] = len(members)
+        if user_email in members:
+            return {"status": "already_member", "message": "Bạn đã là thành viên của nhóm này", "group": target}
+
+        policy = target.get("joinPolicy", "open")
+        now_ms = int(time.time() * 1000)
+
+        if policy == "invite_only":
             return {
-                "status": "pending_exists",
-                "message": "Bạn đã gửi yêu cầu tham gia trước đó. Vui lòng chờ Trưởng nhóm phê duyệt.",
+                "status": "invite_only",
+                "message": "Nhóm này đang đặt chế độ Riêng tư (Chỉ tham gia khi được Trưởng nhóm mời trực tiếp).",
                 "group": target
             }
-        req_id = f"req-{now_ms}"
-        req_item = {
-            "id": req_id,
-            "email": user_email,
-            "name": user_name,
-            "title": user_title,
-            "requestedAt": time.strftime("%H:%M %d/%m")
-        }
-        reqs.append(req_item)
-        target["pendingRequests"] = reqs
+
+        if policy == "approval_required":
+            reqs = target.get("pendingRequests", [])
+            if any(str(r.get("email") or "").strip().lower() == user_email for r in reqs):
+                return {
+                    "status": "pending_exists",
+                    "message": "Bạn đã gửi yêu cầu tham gia trước đó. Vui lòng chờ Trưởng nhóm phê duyệt.",
+                    "group": target
+                }
+            req_id = f"req-{now_ms}"
+            req_item = {
+                "id": req_id,
+                "email": user_email,
+                "name": user_name,
+                "title": user_title,
+                "requestedAt": time.strftime("%H:%M %d/%m")
+            }
+            reqs.append(req_item)
+            target["pendingRequests"] = reqs
+            target["updatedAt"] = now_ms
+
+            msgs = target.get("messages", [])
+            msgs.append({
+                "id": f"msg-req-{now_ms}",
+                "senderEmail": "system",
+                "senderName": "Hệ Thống Phê Duyệt",
+                "isSystem": True,
+                "isJoinRequest": True,
+                "joinRequestId": req_id,
+                "joinUserEmail": user_email,
+                "joinUserName": user_name,
+                "joinUserTitle": user_title,
+                "timestamp": time.strftime("%H:%M"),
+                "text": f"🔔 {user_title} {user_name} ({user_email}) vừa gửi yêu cầu tham gia phòng qua mã liên kết. Trưởng nhóm vui lòng xét duyệt.",
+            })
+            target["messages"] = msgs
+
+            save_server_qgroups(
+                groups,
+                event_type="qgroup.updated",
+                event_payload={"groupId": target.get("id") or group_id},
+                target_emails=collect_group_target_emails(target),
+                actor_email=user_email,
+            )
+            return {
+                "status": "pending_approval",
+                "message": f"Đã gửi yêu cầu tham gia tới Trưởng nhóm {target.get('ownerName', '')}! Vui lòng chờ phê duyệt.",
+                "group": target
+            }
+
+        # Policy == 'open'
+        members = _normalize_members(members, user_email)
+        target["members"] = members
+        target["memberCount"] = len(members)
         target["updatedAt"] = now_ms
 
-        # Tạo tin nhắn thông báo ra ngoài kênh chat cho Trưởng nhóm biết và duyệt
         msgs = target.get("messages", [])
         msgs.append({
-            "id": f"msg-req-{now_ms}",
+            "id": f"msg-{now_ms}",
             "senderEmail": "system",
-            "senderName": "Hệ Thống Phê Duyệt",
+            "senderName": "Hệ Thống Q-Group",
             "isSystem": True,
-            "isJoinRequest": True,
-            "joinRequestId": req_id,
-            "joinUserEmail": user_email,
-            "joinUserName": user_name,
-            "joinUserTitle": user_title,
             "timestamp": time.strftime("%H:%M"),
-            "text": f"🔔 {user_title} {user_name} ({user_email}) vừa gửi yêu cầu tham gia phòng qua mã liên kết. Trưởng nhóm vui lòng xét duyệt.",
+            "text": f"👋 {user_name} ({user_email}) đã tham gia nhóm qua mã phòng."
         })
         target["messages"] = msgs
-
-        save_server_qgroups(groups)
+        save_server_qgroups(
+            groups,
+            event_type="qgroup.updated",
+            event_payload={"groupId": target.get("id") or group_id},
+            target_emails=collect_group_target_emails(target),
+            actor_email=user_email,
+        )
         return {
-            "status": "pending_approval",
-            "message": f"Đã gửi yêu cầu tham gia tới Trưởng nhóm {target.get('ownerName', '')}! Vui lòng chờ phê duyệt.",
+            "status": "joined",
+            "message": f"Chào mừng bạn gia nhập nhóm {target.get('name', '')}!",
             "group": target
         }
-    
-    # Policy == 'open'
-    members.append(user_email)
-    target["members"] = members
-    target["memberCount"] = len(members)
-    target["updatedAt"] = now_ms
-    
-    msgs = target.get("messages", [])
-    msgs.append({
-        "id": f"msg-{now_ms}",
-        "senderEmail": "system",
-        "senderName": "Hệ Thống Q-Group",
-        "isSystem": True,
-        "timestamp": time.strftime("%H:%M"),
-        "text": f"👋 {user_name} ({user_email}) đã tham gia nhóm qua mã phòng."
-    })
-    target["messages"] = msgs
-    save_server_qgroups(groups)
-    return {
-        "status": "joined",
-        "message": f"Chào mừng bạn gia nhập nhóm {target.get('name', '')}!",
-        "group": target
-    }
 
 @router.post("/qgroups/{group_id}/respond-join-request")
 @router.post("/documents/qgroups/{group_id}/respond-join-request")
@@ -662,48 +773,60 @@ async def respond_join_request(group_id: str, request: Request):
     target_email = (payload.get("targetEmail") or "").strip().lower()
     action = payload.get("action")  # "approve" or "reject"
     admin_name = payload.get("adminName") or "Trưởng nhóm"
-    
-    groups = load_server_qgroups()
-    target = next((g for g in groups if str(g.get("id")) == str(group_id)), None)
-    if not target:
-        raise HTTPException(status_code=404, detail="Không tìm thấy nhóm")
-    
-    reqs = target.get("pendingRequests", [])
-    matched_req = next((r for r in reqs if r.get("id") == req_id or r.get("email", "").lower() == target_email), None)
-    if not matched_req:
-        return {"status": "error", "message": "Không tìm thấy yêu cầu tham gia"}
-    
-    target["pendingRequests"] = [r for r in reqs if r.get("id") != matched_req.get("id") and r.get("email", "").lower() != target_email]
-    now_ms = int(time.time() * 1000)
-    target["updatedAt"] = now_ms
-    
-    # Cập nhật trạng thái tin nhắn yêu cầu tham gia
-    msgs = target.get("messages", [])
-    for m in msgs:
-        if m.get("isJoinRequest") and (m.get("joinRequestId") == matched_req.get("id") or m.get("joinUserEmail", "").lower() == target_email):
-            m["isJoinRequestHandled"] = True
-            m["joinRequestStatus"] = action
-            m["text"] = f"{'✓ Đã phê duyệt' if action == 'approve' else '✕ Đã từ chối'} yêu cầu của {matched_req.get('name', target_email)} ({target_email}) gia nhập nhóm bởi {admin_name}."
 
-    if action == "approve":
-        members = target.get("members", [])
-        eff_email = matched_req.get("email", "").lower()
-        if eff_email and eff_email not in [m.lower() for m in members]:
-            members.append(eff_email)
+    with QGROUP_LOCK:
+        groups = load_server_qgroups()
+        target = _find_group(groups, group_id)
+        if not target:
+            raise HTTPException(status_code=404, detail="Không tìm thấy nhóm")
+
+        reqs = target.get("pendingRequests", [])
+        matched_req = next(
+            (r for r in reqs if r.get("id") == req_id or str(r.get("email") or "").strip().lower() == target_email),
+            None,
+        )
+        if not matched_req:
+            return {"status": "error", "message": "Không tìm thấy yêu cầu tham gia"}
+
+        eff_email = str(matched_req.get("email") or target_email).strip().lower()
+        target["pendingRequests"] = [
+            r for r in reqs
+            if r.get("id") != matched_req.get("id") and str(r.get("email") or "").strip().lower() != eff_email
+        ]
+        now_ms = int(time.time() * 1000)
+        target["updatedAt"] = now_ms
+
+        msgs = target.get("messages", [])
+        for m in msgs:
+            if m.get("isJoinRequest") and (m.get("joinRequestId") == matched_req.get("id") or str(m.get("joinUserEmail") or "").strip().lower() == eff_email):
+                m["isJoinRequestHandled"] = True
+                m["joinRequestStatus"] = action
+                m["text"] = f"{'✓ Đã phê duyệt' if action == 'approve' else '✕ Đã từ chối'} yêu cầu của {matched_req.get('name', eff_email)} ({eff_email}) gia nhập nhóm bởi {admin_name}."
+
+        if action == "approve":
+            members = _normalize_members(target.get("members"), target.get("ownerEmail"), eff_email)
             target["members"] = members
             target["memberCount"] = len(members)
-        
-        msgs.append({
-            "id": f"msg-{now_ms}",
-            "senderEmail": "system",
-            "senderName": "Hệ Thống Q-Group",
-            "isSystem": True,
-            "timestamp": time.strftime("%H:%M"),
-            "text": f"🎉 Trưởng nhóm {admin_name} đã phê duyệt cho {matched_req.get('name', 'Thành viên')} ({eff_email}) gia nhập nhóm!"
-        })
-    target["messages"] = msgs
-    save_server_qgroups(groups)
-    return {"status": "success", "action": action, "group": target}
+
+            msgs.append({
+                "id": f"msg-{now_ms}",
+                "senderEmail": "system",
+                "senderName": "Hệ Thống Q-Group",
+                "isSystem": True,
+                "timestamp": time.strftime("%H:%M"),
+                "text": f"🎉 Trưởng nhóm {admin_name} đã phê duyệt cho {matched_req.get('name', 'Thành viên')} ({eff_email}) gia nhập nhóm!"
+            })
+        target["messages"] = msgs
+        targets = collect_group_target_emails(target)
+        if eff_email and eff_email not in targets:
+            targets.append(eff_email)
+        save_server_qgroups(
+            groups,
+            event_type="qgroup.updated",
+            event_payload={"groupId": target.get("id") or group_id},
+            target_emails=targets,
+        )
+        return {"status": "success", "action": action, "group": target}
 
 @router.post("/qgroups/{group_id}/members")
 @router.post("/documents/qgroups/{group_id}/members")
@@ -714,35 +837,42 @@ async def add_qgroup_member(group_id: str, request: Request):
     inviter_name = payload.get("inviterName") or "Đồng nghiệp"
     client_group = payload.get("group")
 
-    groups = load_server_qgroups()
-    target = next((g for g in groups if str(g.get("id")) == str(group_id) or str(g.get("code")) == str(group_id)), None)
-    if not target and client_group and isinstance(client_group, dict):
-        target = client_group
-        groups.insert(0, target)
+    with QGROUP_LOCK:
+        groups = load_server_qgroups()
+        target = _find_group(groups, group_id)
+        if not target and client_group and isinstance(client_group, dict):
+            target = dict(client_group)
+            groups.insert(0, target)
 
-    if not target:
-        raise HTTPException(status_code=404, detail="Không tìm thấy nhóm")
+        if not target:
+            raise HTTPException(status_code=404, detail="Không tìm thấy nhóm")
 
-    members = target.get("members", [])
-    if new_email and new_email not in [str(m).strip().lower() for m in members]:
-        members.append(new_email)
-        target["members"] = members
-        target["memberCount"] = len(members)
-        now_ms = int(time.time() * 1000)
-        target["updatedAt"] = now_ms
-        msgs = target.get("messages", [])
-        msgs.append({
-            "id": f"msg-{now_ms}",
-            "senderEmail": "system",
-            "senderName": "Hệ Thống Q-Group",
-            "isSystem": True,
-            "timestamp": time.strftime("%H:%M"),
-            "text": f"🎉 {inviter_name} đã thêm {member_name} ({new_email}) vào kênh #{target.get('name', 'kênh')}."
-        })
-        target["messages"] = msgs
-        save_server_qgroups(groups)
+        members = _normalize_members(target.get("members"), target.get("ownerEmail"))
+        if new_email and new_email not in members:
+            members = _normalize_members(members, new_email)
+            target["members"] = members
+            target["memberCount"] = len(members)
+            now_ms = int(time.time() * 1000)
+            target["updatedAt"] = now_ms
+            msgs = target.get("messages", [])
+            msgs.append({
+                "id": f"msg-{now_ms}",
+                "senderEmail": "system",
+                "senderName": "Hệ Thống Q-Group",
+                "isSystem": True,
+                "timestamp": time.strftime("%H:%M"),
+                "text": f"🎉 {inviter_name} đã thêm {member_name} ({new_email}) vào kênh #{target.get('name', 'kênh')}."
+            })
+            target["messages"] = msgs
+            save_server_qgroups(
+                groups,
+                event_type="qgroup.updated",
+                event_payload={"groupId": target.get("id") or group_id},
+                target_emails=collect_group_target_emails(target),
+                actor_email=new_email,
+            )
 
-    return {"status": "success", "group": target}
+        return {"status": "success", "group": target}
 
 @router.patch("/qgroups/{group_id}")
 @router.patch("/documents/qgroups/{group_id}")
@@ -773,35 +903,44 @@ async def kick_qgroup_member(group_id: str, request: Request):
     target_email = (payload.get("targetEmail") or "").strip().lower()
     target_name = payload.get("targetName") or target_email
     admin_name = payload.get("adminName") or "Trưởng nhóm"
-    
-    groups = load_server_qgroups()
-    target = next((g for g in groups if str(g.get("id")) == str(group_id)), None)
-    if not target:
-        raise HTTPException(status_code=404, detail="Không tìm thấy nhóm")
-    
-    owner = (target.get("ownerEmail") or "").lower()
-    if target_email == owner:
-        return {"status": "error", "message": "Không thể loại Trưởng nhóm khỏi phòng"}
-    
-    members = target.get("members", [])
-    new_members = [m for m in members if m.lower() != target_email]
-    target["members"] = new_members
-    target["memberCount"] = len(new_members)
-    now_ms = int(time.time() * 1000)
-    target["updatedAt"] = now_ms
-    
-    msgs = target.get("messages", [])
-    msgs.append({
-        "id": f"msg-{now_ms}",
-        "senderEmail": "system",
-        "senderName": "Hệ Thống Q-Group",
-        "isSystem": True,
-        "timestamp": time.strftime("%H:%M"),
-        "text": f"⚠️ Trưởng nhóm {admin_name} đã loại {target_name} ({target_email}) khỏi nhóm."
-    })
-    target["messages"] = msgs
-    save_server_qgroups(groups)
-    return {"status": "success", "group": target}
+
+    with QGROUP_LOCK:
+        groups = load_server_qgroups()
+        target = _find_group(groups, group_id)
+        if not target:
+            raise HTTPException(status_code=404, detail="Không tìm thấy nhóm")
+
+        owner = (target.get("ownerEmail") or "").strip().lower()
+        if target_email == owner:
+            return {"status": "error", "message": "Không thể loại Trưởng nhóm khỏi phòng"}
+
+        members = target.get("members", [])
+        new_members = _normalize_members([m for m in members if str(m).strip().lower() != target_email], owner)
+        target["members"] = new_members
+        target["memberCount"] = len(new_members)
+        now_ms = int(time.time() * 1000)
+        target["updatedAt"] = now_ms
+
+        msgs = target.get("messages", [])
+        msgs.append({
+            "id": f"msg-{now_ms}",
+            "senderEmail": "system",
+            "senderName": "Hệ Thống Q-Group",
+            "isSystem": True,
+            "timestamp": time.strftime("%H:%M"),
+            "text": f"⚠️ Trưởng nhóm {admin_name} đã loại {target_name} ({target_email}) khỏi nhóm."
+        })
+        target["messages"] = msgs
+        targets = collect_group_target_emails(target)
+        if target_email and target_email not in targets:
+            targets.append(target_email)
+        save_server_qgroups(
+            groups,
+            event_type="qgroup.updated",
+            event_payload={"groupId": target.get("id") or group_id},
+            target_emails=targets,
+        )
+        return {"status": "success", "group": target}
 
 @router.post("/qgroups/{group_id}/transfer-owner")
 @router.post("/documents/qgroups/{group_id}/transfer-owner")
@@ -879,31 +1018,41 @@ async def leave_qgroup(group_id: str, request: Request):
     payload = await request.json()
     user_email = (payload.get("userEmail") or "").strip().lower()
     user_name = payload.get("userName") or user_email
-    
-    groups = load_server_qgroups()
-    target = next((g for g in groups if str(g.get("id")) == str(group_id)), None)
-    if not target:
-        raise HTTPException(status_code=404, detail="Không tìm thấy nhóm")
-    
-    members = target.get("members", [])
-    new_members = [m for m in members if m.lower() != user_email]
-    target["members"] = new_members
-    target["memberCount"] = len(new_members)
-    now_ms = int(time.time() * 1000)
-    target["updatedAt"] = now_ms
-    
-    msgs = target.get("messages", [])
-    msgs.append({
-        "id": f"msg-{now_ms}",
-        "senderEmail": "system",
-        "senderName": "Hệ Thống Q-Group",
-        "isSystem": True,
-        "timestamp": time.strftime("%H:%M"),
-        "text": f"🚪 {user_name} ({user_email}) đã rời khỏi nhóm."
-    })
-    target["messages"] = msgs
-    save_server_qgroups(groups)
-    return {"status": "success", "group": target}
+
+    with QGROUP_LOCK:
+        groups = load_server_qgroups()
+        target = _find_group(groups, group_id)
+        if not target:
+            raise HTTPException(status_code=404, detail="Không tìm thấy nhóm")
+
+        members = target.get("members", [])
+        new_members = [m for m in members if str(m).strip().lower() != user_email]
+        target["members"] = new_members
+        target["memberCount"] = len(new_members)
+        now_ms = int(time.time() * 1000)
+        target["updatedAt"] = now_ms
+
+        msgs = target.get("messages", [])
+        msgs.append({
+            "id": f"msg-{now_ms}",
+            "senderEmail": "system",
+            "senderName": "Hệ Thống Q-Group",
+            "isSystem": True,
+            "timestamp": time.strftime("%H:%M"),
+            "text": f"🚪 {user_name} ({user_email}) đã rời khỏi nhóm."
+        })
+        target["messages"] = msgs
+        targets = collect_group_target_emails(target)
+        if user_email and user_email not in targets:
+            targets.append(user_email)
+        save_server_qgroups(
+            groups,
+            event_type="qgroup.updated",
+            event_payload={"groupId": target.get("id") or group_id},
+            target_emails=targets,
+            actor_email=user_email,
+        )
+        return {"status": "success", "group": target}
 
 
 @router.post("/qgroups/{group_id}/settings")
@@ -1063,19 +1212,22 @@ async def respond_qgroup_invitation(inv_id: str, request: Request):
     )
 
     if action == "accept":
-        groups = load_server_qgroups()
-        target_group = next((g for g in groups if g.get("id") == target_inv.get("groupId")), None)
-        if target_group:
-            members = target_group.get("members", [])
-            eff_email = user_email or target_inv.get("targetEmail", "").lower()
-            if eff_email and eff_email not in [m.lower() for m in members]:
-                members.append(eff_email)
+        with QGROUP_LOCK:
+            groups = load_server_qgroups()
+            inv_gid = str(target_inv.get("groupId") or "").strip()
+            inv_code = str(target_inv.get("groupCode") or "").strip().upper()
+            target_group = _find_group(groups, inv_gid) or (_find_group(groups, inv_code) if inv_code else None)
+            if target_group:
+                eff_email = (user_email or target_inv.get("targetEmail") or "").strip().lower()
+                members = _normalize_members(target_group.get("members"), target_group.get("ownerEmail"), eff_email)
                 target_group["members"] = members
                 target_group["memberCount"] = len(members)
+                now_ms = int(time.time() * 1000)
+                target_group["updatedAt"] = now_ms
                 msgs = target_group.get("messages", [])
                 inviter_name = target_inv.get("inviterName") or "Trưởng nhóm"
                 msgs.append({
-                    "id": f"msg-{int(time.time()*1000)}",
+                    "id": f"msg-{now_ms}",
                     "senderEmail": "system",
                     "senderName": "Hệ Thống Q-Group",
                     "isSystem": True,
@@ -1083,7 +1235,13 @@ async def respond_qgroup_invitation(inv_id: str, request: Request):
                     "text": f"🎉 {user_name} ({eff_email}) đã chấp nhận lời mời của {inviter_name} và chính thức tham gia kênh #{target_group.get('name', 'kênh')}!"
                 })
                 target_group["messages"] = msgs
-                save_server_qgroups(groups)
+                save_server_qgroups(
+                    groups,
+                    event_type="qgroup.updated",
+                    event_payload={"groupId": target_group.get("id")},
+                    target_emails=collect_group_target_emails(target_group),
+                    actor_email=eff_email,
+                )
 
     return {"status": "success", "invitation": target_inv}
 

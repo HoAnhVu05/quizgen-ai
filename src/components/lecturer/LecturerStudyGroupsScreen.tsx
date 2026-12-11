@@ -352,6 +352,40 @@ export const LecturerStudyGroupsScreen: React.FC<LecturerStudyGroupsScreenProps>
         }),
       });
       if (res.ok) {
+        const createdData = await res.json().catch(() => ({}));
+        const createdAsg = createdData?.assignments?.[0];
+        const openAtIso = asgOpenAt ? new Date(asgOpenAt).toISOString() : null;
+        const closeAtIso = asgCloseAt ? new Date(asgCloseAt).toISOString() : null;
+        const openText = asgOpenAt
+          ? `Giờ mở đề: ${new Date(asgOpenAt).toLocaleString('vi-VN')}.`
+          : 'Đề đã mở ngay để làm bài.';
+        if (createdAsg?.id) {
+          void apiClient
+            .fetch(`${API_BASE}/documents/qgroups/${encodeURIComponent(selectedGroupId)}/messages`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                id: `msg-asg-${createdAsg.id}`,
+                senderEmail: (currentUser.email || '').toLowerCase(),
+                senderName: currentUser.fullName || 'Giảng viên',
+                senderTitle: currentUser.academicTitle || '',
+                text: `Đã giao bài ${asgMode === 'mock_exam' ? 'Thi thử' : 'Ôn tập'}: ${asgTitle.trim() || exam.title} (${exam.questions.length} câu · ${asgDuration} phút). ${openText}`,
+                timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+                studyAssignment: {
+                  assignmentId: createdAsg.id,
+                  groupId: selectedGroupId,
+                  title: asgTitle.trim() || exam.title,
+                  mode: asgMode,
+                  questionCount: exam.questions.length,
+                  durationMinutes: asgDuration,
+                  openAt: openAtIso,
+                  closeAt: closeAtIso,
+                },
+              }),
+            })
+            .catch(() => {});
+        }
+        window.dispatchEvent(new CustomEvent('quizgen:study-groups-refresh'));
         setShowAssignModal(false);
         setAsgTitle('');
         onShowToast?.('success', 'Đã giao bài cho nhóm', 'Sinh viên trong nhóm sẽ thấy bài theo lịch đã đặt.');
