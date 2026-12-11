@@ -18,12 +18,14 @@ try:
     from .copilot_system_rag import (
         expand_ui_search_tokens,
         format_system_knowledge_prefetch,
+        query_system_knowledge_sync,
         validate_low_level_ui_target,
     )
 except ImportError:
     from src.copilot_system_rag import (
         expand_ui_search_tokens,
         format_system_knowledge_prefetch,
+        query_system_knowledge_sync,
         validate_low_level_ui_target,
     )
 
@@ -590,20 +592,28 @@ def get_screen_ui_manifest(screen: str, message: str = "") -> str:
     return f"{header}\n{body}"
 
 
-def get_system_zone_map_summary() -> str:
-    """Tầng 1 Bản đồ hệ thống: Sơ đồ cây toàn bộ screens -> zones -> openTriggerId (siêu gọn ~1.5k tokens)."""
+def get_system_zone_map_summary(allowed_screens: Optional[set] = None) -> str:
+    """Tầng 1 Bản đồ hệ thống: Sơ đồ cây screens -> zones -> openTriggerId (hỗ trợ cắt gọn theo miền Router)."""
     amap = _get_address_map_cached()
     zones = amap.get("zones") or {}
     if not zones:
         return ""
 
+    filter_set = ({str(s).lower() for s in allowed_screens if s} | {"*"}) if allowed_screens else None
     by_screen: Dict[str, List[str]] = {}
     total_zones = 0
+    omitted_screens = 0
+    seen_omitted: set = set()
     for zid, zdef in zones.items():
         if zid.startswith("copilot.") or zid == "lightbox.modal":
             continue
-        total_zones += 1
         scr = str(zdef.get("screen") or "*")
+        if filter_set is not None and scr.lower() not in filter_set:
+            if scr not in seen_omitted:
+                seen_omitted.add(scr)
+                omitted_screens += 1
+            continue
+        total_zones += 1
         parent = zdef.get("parentZone") or ""
         trig = zdef.get("openTriggerId") or ""
         zlabel = str(zdef.get("label") or "").strip()
@@ -618,8 +628,9 @@ def get_system_zone_map_summary() -> str:
         desc = f":{zlabel}" if zlabel and not meta else ""
         by_screen.setdefault(scr, []).append(f"{zid}{meta}{desc}")
 
+    scope_note = f", đang lọc {len(by_screen)} màn hình trọng tâm" if omitted_screens > 0 else ""
     lines = [
-        f"TẦNG 1 — BẢN ĐỒ ĐƯỜNG ĐI TOÀN HỆ THỐNG ({len(by_screen)} màn hình, {total_zones} zones — nếu thao tác tới zone/màn hình chưa có nút ở Tầng 2, gọi `lookup_ui_addresses(query, screen)`):"
+        f"TẦNG 1 — BẢN ĐỒ ĐƯỜNG ĐI ({len(by_screen)} màn hình, {total_zones} zones{scope_note} — gọi `lookup_ui_addresses(query, screen)` nếu cần tìm nút ở màn khác):"
     ]
     preferred_order = ["dashboard", "upload", "generate", "review", "bank", "qgroup", "forum", "support", "*", "login", "register"]
     ordered_screens = [s for s in preferred_order if s in by_screen] + [s for s in sorted(by_screen) if s not in preferred_order]
@@ -628,18 +639,42 @@ def get_system_zone_map_summary() -> str:
     return "\n".join(lines)
 
 
+def _format_ui_element_entry(eid: str, edef: Dict[str, Any], zdef: Dict[str, Any], zscreen: str) -> Dict[str, Any]:
+    return {
+        "id": eid,
+        "screen": zscreen,
+        "zone": str(edef.get("zone") or ""),
+        "parentZone": zdef.get("parentZone"),
+        "openTriggerId": zdef.get("openTriggerId"),
+        "type": str(edef.get("type") or "button"),
+        "inputMode": edef.get("inputMode"),
+        "label": str(edef.get("label") or "").strip(),
+    }
+
+
+_UI_KEYWORD_STOPWORDS = {
+    "cua", "va", "voi", "cho", "trong", "ngoai", "khi", "de", "nay", "do", "toi", "minh",
+    "anh", "chi", "em", "thay", "co", "cac", "nhung", "dang", "da", "vua", "hien", "tu",
+    "ra", "vao", "len", "xuong", "lai", "hay", "thi", "la", "co", "khong", "duoc", "bam",
+    "nhan", "nut", "o", "cai", "muc", "giup", "truoc", "day", "nay", "nhe", "a", "nhu",
+}
+
+
 def lookup_ui_addresses(query: str = "", screen: str = "", limit: int = 30) -> Dict[str, Any]:
-    """Tầng 2 Kính lúp: Tra cứu toàn bộ các phần tử trong quantaUIAddressMap.json theo từ khóa & màn hình."""
+    """Tầng 2 Kính lúp Hybrid (multilingual-e5-small Vector + Keyword Synonym Fusion) trên quantaUIAddressMap.json."""
     amap = _get_address_map_cached()
     zones = amap.get("zones") or {}
     elements = amap.get("elements") or {}
     q = (query or "").strip()
     scr_filter = (screen or "").strip().lower()
     cap = min(50, max(1, int(limit or 30)))
-    q_tokens = expand_ui_search_tokens(q)
+    raw_q_tokens = expand_ui_search_tokens(q)
+    q_tokens = [t for t in raw_q_tokens if t not in _UI_KEYWORD_STOPWORDS] or raw_q_tokens
     q_norm = _strip_accents(q)
 
-    matches: List[tuple] = []
+    valid_entries: Dict[str, tuple] = {}
+    kw_scores: Dict[str, float] = {}
+
     for idx, (eid, edef) in enumerate(elements.items()):
         ezone = str(edef.get("zone") or "")
         etype = str(edef.get("type") or "button")
@@ -650,44 +685,74 @@ def lookup_ui_addresses(query: str = "", screen: str = "", limit: int = 30) -> D
         if scr_filter and zscreen.lower() != scr_filter:
             continue
 
+        valid_entries[eid] = (idx, edef, zdef, zscreen)
+        if not q_tokens:
+            kw_scores[eid] = 1.0
+            continue
+
         elabel = str(edef.get("label") or "").strip()
         hay_id = _strip_accents(eid)
         hay_zone = _strip_accents(ezone)
         hay_label = _strip_accents(elabel)
         hay_all = f"{hay_id} {hay_zone} {_strip_accents(zscreen)} {hay_label}"
 
-        if q_tokens:
-            hit_count = sum(1 for t in q_tokens if t in hay_all)
-            if hit_count == 0:
-                continue
-            score = hit_count * 10
-            if q_norm and (q_norm in hay_label or q_norm in hay_id):
-                score += 15
-            if hit_count == len(q_tokens):
-                score += 10
-        else:
-            score = 1
+        hit_count = sum(1 for t in q_tokens if t in hay_all)
+        if hit_count > 0:
+            cov = hit_count / max(1, len(q_tokens))
+            bonus = 0.25 if (q_norm and (q_norm in hay_label or q_norm in hay_id)) else 0.0
+            kw_scores[eid] = min(1.0, cov * 0.85 + bonus)
 
-        matches.append((
-            -score,
-            idx,
-            {
-                "id": eid,
-                "screen": zscreen,
-                "zone": ezone,
-                "parentZone": zdef.get("parentZone"),
-                "openTriggerId": zdef.get("openTriggerId"),
-                "type": etype,
-                "inputMode": edef.get("inputMode"),
-                "label": elabel,
-            },
-        ))
+    vec_scores: Dict[str, float] = {}
+    if len(q) >= 2:
+        try:
+            vec_res = query_system_knowledge_sync(
+                q,
+                top_k=max(20, min(30, cap * 2)),
+                screen=scr_filter or None,
+                doc_type="ui_element",
+                timeout_sec=0.55,
+            )
+            for item in (vec_res.get("contexts") or []):
+                if item.get("docType") != "ui_element":
+                    continue
+                eid = str(item.get("elementId") or "").strip()
+                if eid in valid_entries:
+                    vec_scores[eid] = max(vec_scores.get(eid, 0.0), float(item.get("relevanceScore") or 0.0) / 100.0)
+        except Exception:
+            vec_scores = {}
+
+    candidate_ids = set(kw_scores.keys()) | set(vec_scores.keys()) if q else set(valid_entries.keys())
+    matches: List[tuple] = []
+
+    for eid in candidate_ids:
+        entry = valid_entries.get(eid)
+        if not entry:
+            continue
+        idx, edef, zdef, zscreen = entry
+        if not q:
+            combined = 1.0
+        elif vec_scores:
+            v_raw = vec_scores.get(eid, 0.0)
+            v = max(0.0, min(1.0, (v_raw - 0.50) / 0.45)) if v_raw > 0.0 else 0.0
+            k = kw_scores.get(eid, 0.0)
+            if v > 0.0 and k > 0.0:
+                combined = 0.50 * v + 0.50 * k + 0.15
+            elif k > 0.0:
+                combined = 0.58 * k
+            else:
+                combined = 0.78 * v
+        else:
+            combined = kw_scores.get(eid, 0.0)
+
+        matches.append((-combined, idx, _format_ui_element_entry(eid, edef, zdef, zscreen)))
 
     matches.sort(key=lambda x: (x[0], x[1]))
     results = [item[2] for item in matches[:cap]]
     return {
         "query": q,
         "screen": scr_filter or None,
+        "searchMode": "hybrid_e5_keyword" if vec_scores else "keyword_fallback",
+        "vectorMatches": len(vec_scores),
         "totalMatches": len(matches),
         "returnedCount": len(results),
         "elements": results,
@@ -712,13 +777,14 @@ def build_proactive_ui_context(
     message: str,
     ctx: Dict[str, Any],
     history: Optional[List[Dict[str, Any]]] = None,
+    allowed_screens: Optional[set] = None,
 ) -> str:
     """Dọn sẵn tình báo hệ thống (0 token thừa) đưa vào System Instruction cho Gemini."""
     screen = str(ctx.get("currentScreen") or "dashboard")
     user_email = str(ctx.get("userEmail") or "").strip().lower()
     sections: List[str] = []
 
-    zone_map = get_system_zone_map_summary()
+    zone_map = get_system_zone_map_summary(allowed_screens=allowed_screens)
     if zone_map:
         sections.append(zone_map)
 
@@ -1015,6 +1081,14 @@ def validate_virtual_hands_call(
                     "targetId": payload[id_key],
                     "hint": "Đối tượng đích (bạn bè hoặc nhóm Q-Group) không tồn tại trong tài khoản của Thầy/Cô. Hãy báo trung thực và dùng `lookup_qgroup_contacts` kiểm tra lại.",
                 }
+        if not has_id and (not q_name or re.search(r"(?:bạn\s*(?:bè)?\s*gần\s*nhất|người\s*(?:nhắn\s*)?gần\s*nhất|gần\s*đây\s*nhất)", q_name or user_message or "", re.IGNORECASE)):
+            ent_all = get_user_qgroup_entities(user_email)
+            chosen_friend = recent_fr or ((ent_all.get("friends") or [None])[0])
+            if chosen_friend:
+                payload[id_key] = chosen_friend["id"]
+                payload[email_key] = chosen_friend["email"]
+                payload[name_key] = chosen_friend["name"]
+                has_id = True
         if not has_id and q_name:
             matches = find_matching_friends(user_email, q_name)
             if len(matches) >= 2:

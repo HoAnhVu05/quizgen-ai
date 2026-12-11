@@ -1097,6 +1097,15 @@ export class QuantaWorkflowRegistry {
           }
         }
       }
+      if (params.pedagogicalPrompt && params.pedagogicalPrompt.trim()) {
+        const promptBox = (await QuantaDOMOperator.waitForElement(
+          '[data-testid="aigen-prompt-textarea"]',
+          { timeoutMs: 2500 }
+        )) as HTMLTextAreaElement | null;
+        if (promptBox && QuantaDOMOperator.isVisible(promptBox) && !QuantaDOMOperator.isElementDisabled(promptBox)) {
+          await QuantaDOMOperator.humanType(promptBox, params.pedagogicalPrompt.trim(), { mode: 'replace' });
+        }
+      }
       steps[currentIdx].status = 'done';
       currentIdx++;
       steps[currentIdx].status = 'running';

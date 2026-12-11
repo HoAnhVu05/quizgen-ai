@@ -25,6 +25,7 @@ try:
     from .copilot_tools import TOOL_STATUS_LABELS, get_copilot_tool_declarations
     from .copilot_tool_executor import apply_safe_action_gating, execute_copilot_tool
     from .copilot_context_broker import build_proactive_ui_context
+    from .copilot_router import DOMAINS, route_intent
     from .copilot_system_rag import format_current_user_identity_line
     from .vn_lunar_calendar import get_vietnam_calendar_summary
     from .generator import get_genai_client_for_key, key_fingerprint, MAX_KEY_PROBES_PER_MODEL
@@ -32,6 +33,7 @@ except ImportError:
     from src.copilot_tools import TOOL_STATUS_LABELS, get_copilot_tool_declarations
     from src.copilot_tool_executor import apply_safe_action_gating, execute_copilot_tool
     from src.copilot_context_broker import build_proactive_ui_context
+    from src.copilot_router import DOMAINS, route_intent
     from src.copilot_system_rag import format_current_user_identity_line
     from src.vn_lunar_calendar import get_vietnam_calendar_summary
     from src.generator import get_genai_client_for_key, key_fingerprint, MAX_KEY_PROBES_PER_MODEL
@@ -50,11 +52,48 @@ def _format_user_display_name(user_title: Any, user_name: Any) -> str:
     return f"{clean_title}. {normalized_name}"
 
 
+_DOMAIN_SKILL_PROMPTS: Dict[str, str] = {
+    "docs_generate": (
+        "[KỸ NĂNG MIỀN: GIÁO TRÌNH & SINH ĐỀ BƯỚC 1–2]\n"
+        "- Thư viện Giáo trình ('mở xem giáo trình...', 'xem trang 10 sách...', 'xóa tài liệu...'): BẮT BUỘC gọi `list_documents` trước để lấy đúng `documentId` và `documentName`, sau đó gọi `execute_virtual_hands(actionType='open_document_preview'|'delete_document', targetScreen='upload', payload={'documentId': '...', 'documentName': '...', 'pageNumber': ...})`.\n"
+        "- Khi người dùng yêu cầu sinh câu hỏi / tạo đề trên web hoặc chạy 4 bước ('sinh đề', 'tạo đề', 'chạy full 4 bước'...): BẮT BUỘC điều khiển `execute_virtual_hands(actionType='exam_generation', targetScreen='generate', payload={'bookName': '...', 'chapterTitle': '...', 'questionCount': ..., 'bloomRatio': '...', 'pedagogicalPrompt': '...'})` đi qua màn hình thật thay vì dùng `propose_exam_blueprint` (chỉ dùng `propose_exam_blueprint` khi chỉ xin xem ma trận tham khảo trong chat). Nếu chưa rõ sách/chương/số câu/tỉ lệ Bloom, hãy trao đổi hỏi chốt trước trừ khi được bảo tự chọn giúp. Khi đã chốt đủ full 4 bước: ghép chuỗi `navigate('upload')` -> `exam_generation` -> `wait_for(waitScreen='review')` -> `review_workspace_action(approve_all)` -> `review_workspace_action(proceed_to_bank)` -> `manage_question_bank(bankAction='export', format='docx'|'pdf')`."
+    ),
+    "review_bank_export": (
+        "[KỸ NĂNG MIỀN: DUYỆT ĐỀ, NGÂN HÀNG ĐỀ & XUẤT FILE BƯỚC 3–4]\n"
+        "- Duyệt câu hỏi Bước 3 (`review`): gọi `execute_virtual_hands(actionType='review_workspace_action', targetScreen='review', payload={'reviewAction': 'approve'|'reject'|'approve_all'|'select_question'|'proceed_to_bank', 'questionId': '...', 'questionIndex': ..., 'note': '...'})`.\n"
+        "- Ngân hàng Đề Bước 4 (`bank`): gọi `list_saved_exams` hoặc `inspect_saved_exam` trước khi mở/xuất/xóa bằng `execute_virtual_hands(actionType='manage_question_bank', targetScreen='bank', payload={'bankAction': 'view'|'export'|'delete'|'filter', 'examId': '...', 'examTitle': '...', 'format': 'docx'|'pdf'|'bundle', 'keyword': '...'})`.\n"
+        "- Xuất Word/PDF/Gói khảo thí: ưu tiên `execute_virtual_hands(manage_question_bank: export)` hoặc `export_questions_docx(title=..., format=..., useWorkspace=True)` khi đang có câu hỏi phiên UI (`totalQuestions > 0`). TUYỆT ĐỐI KHÔNG tự bịa đường dẫn `/api/v1/ai/chat/exports/...` nếu tool `export_questions_docx` không trả `downloadUrl`, và Quanta KHÔNG gửi Email đính kèm đề thi."
+    ),
+    "qgroup_forum": (
+        "[KỸ NĂNG MIỀN: HỘI NHÓM Q-GROUP & DIỄN ĐÀN HỌC THUẬT]\n"
+        "- Hủy kết bạn / Gọi Huddle / Ghi âm voice / Nhắn tin / Rời nhóm: Nếu chưa có `targetId`/`targetEmail` duy nhất trong danh bạ, BẮT BUỘC gọi `lookup_qgroup_contacts(query=...)` trước! Nếu >= 2 người trùng tên, DỪNG LẠI hỏi rõ họ tên & email trước khi gọi `execute_virtual_hands`. Nếu người dùng bảo mở/gửi tới 'bạn bè gần nhất', dùng ngay người tương tác gần nhất trong danh bạ.\n"
+        "- Nhắn 1-1/nhóm: `execute_virtual_hands(actionType='send_qgroup_message', targetScreen='qgroup', payload={'targetId': '...', 'targetEmail': '...', 'targetName': '...', 'message': '...'})`. Nhắn TẤT CẢ mọi người/nhóm: gọi 1 lệnh `execute_virtual_hands(actionType='broadcast_qgroup_message', targetScreen='qgroup', payload={'scope': 'all'|'all_friends'|'all_groups', 'message': '...'})`.\n"
+        "- Gửi file đề qua chat: `execute_virtual_hands(actionType='send_qgroup_exam', targetScreen='qgroup', payload={'targetId': '...', 'examId': '...', 'format': 'docx'|'pdf', 'message': '...'})`.\n"
+        "- Gọi Huddle (`call_huddle`) vs Ghi âm tin nhắn thoại (`record_voice` bấm `qgroup-composer-record-btn`), Lời mời kết bạn (`list_friend_requests`, `send_friend_request`, `respond_friend_request`), Tạo/rời nhóm (`create_qgroup`, `leave_group`), Tìm giảng viên toàn hệ thống (`search_system_lecturers`).\n"
+        "- Diễn đàn (`forum`): Gọi `list_forum_posts(query=...)` trước khi sửa/xóa/tim/chia sẻ; phân biệt `post_forum` (đăng mới) vs `edit_post(mode='append')` (sửa bài cũ) vs `like_comment_post` vs `share_post` vs `delete_post`."
+    ),
+    "billing_support": (
+        "[KỸ NĂNG MIỀN: GÓI CƯỚC, HỒ SƠ BẢO MẬT & TRUNG TÂM HỖ TRỢ]\n"
+        "- Phân biệt rõ: hỏi gói cước/hạn mức/token còn lại -> gọi `get_user_plan_and_quota()`; hỏi phiếu hỗ trợ -> gọi `get_my_support_tickets()`.\n"
+        "- Hễ người dùng muốn gửi hỗ trợ hoặc mô tả sự cố (dù ngắn) -> GỌI NGAY `prepare_support_ticket(autoSubmit=false)` để dựng sẵn Thẻ Phiếu Hỗ Trợ; không hẹn suông.\n"
+        "- Mở Bảng giá: `execute_virtual_hands(actionType='open_pricing', targetScreen=screen, payload={'planCode': 'PRO_YEAR'|'PRO_MONTH'|''})`. Lịch sử thanh toán: `open_billing`. Tab hỗ trợ: `open_support_tab(tab='faq'|'my_tickets'|'create_ticket')`. Đổi avatar / đổi mật khẩu / bảo mật: `execute_virtual_hands(actionType='open_profile', targetScreen=screen, payload={'tab': 'security'|'profile'})`."
+    ),
+    "general_admin": (
+        "[KỸ NĂNG MIỀN: TỔNG QUAN HỆ THỐNG, ĐIỀU HƯỚNG & TRÍ NHỚ]\n"
+        "- Thống kê hệ thống (số sách/giảng viên/đề thi): gọi ngay `get_platform_metrics()`, KHÔNG kích hoạt Bàn tay ảo.\n"
+        "- Thời sự/Thông tư Bộ GD/kiến thức ngoài: gọi `search_web(query=...)` và đính kèm 2–4 link `[Tiêu đề nguồn](url)` ở cuối.\n"
+        "- Điều hướng màn hình: `execute_virtual_hands(actionType='navigate', targetScreen=...)`. Bật/tắt hiệu ứng hạt: `execute_virtual_hands(actionType='toggle_particles', targetScreen=screen, payload={'enabled': False|True})`.\n"
+        "- Thơ ca/lời chúc: trả lời trực tiếp 0 tool calls. Trí nhớ dài hạn: `save_user_memory`, `forget_user_memory`, `search_chat_history`."
+    ),
+}
+
+
 def _build_agent_system_instruction(
     ctx: Dict[str, Any],
     academic_memory: Optional[Dict[str, Any]] = None,
     user_message: str = "",
     history: Optional[List[Dict[str, Any]]] = None,
+    route_info: Optional[Dict[str, Any]] = None,
 ) -> str:
     screen = ctx.get("currentScreen", "dashboard")
     screen_label = ctx.get("screenLabel", "Không gian làm việc")
@@ -71,6 +110,17 @@ def _build_agent_system_instruction(
             f"Bạn là Antigravity — Trợ lý AI Full-stack đang trực tiếp làm việc trong workspace D:\\HKDN\\Quizgen AI của anh {display_user}. "
             "Xưng 'em', gọi người dùng là 'anh'. Trả lời ngắn gọn, sắc sảo, chính xác kỹ thuật."
         )
+
+    effective_route = route_info if route_info is not None else (
+        route_intent(user_message, current_screen=screen, history=history)
+        if user_message
+        else {"domains": list(DOMAINS), "allowed_screens": None}
+    )
+    active_domains = [d for d in (effective_route.get("domains") or list(DOMAINS)) if d in _DOMAIN_SKILL_PROMPTS]
+    if not active_domains:
+        active_domains = list(DOMAINS)
+    raw_screens = effective_route.get("allowed_screens")
+    allowed_screens = set(raw_screens) if raw_screens else None
 
     mem = academic_memory or {}
     subjects = mem.get("subject_areas") or []
@@ -97,106 +147,19 @@ def _build_agent_system_instruction(
         ),
         "",
         "NGUYÊN TẮC CỐT LÕI:",
-        "1. Xưng 'Quanta' hoặc 'em', gọi người dùng lịch sự ('Thầy/Cô' hoặc 'anh/chị' tự nhiên, không ghép máy móc). Khi nhắc tới email tài khoản của chính người dùng hiện tại (vd hướng dẫn Quên mật khẩu, đăng nhập, gói cước), BẮT BUỘC dùng đúng `Email tài khoản đang đăng nhập` nêu ở dòng trên — TUYỆT ĐỐI KHÔNG lấy nhầm email của bạn bè Q-Group hay tài khoản khác trong lịch sử cũ.",
-        "2. Giao tiếp thông thường (chào hỏi, cảm ơn, hỏi thăm): Trả lời trực tiếp, nhanh gọn, KHÔNG gọi tool không cần thiết.",
-        "3. Khi cần dữ liệu thực tế (sách, chương, nội dung trang, câu hỏi, đề thi chi tiết, gói cước, ticket, danh bạ bạn bè, lời mời kết bạn/vào nhóm, tin nhắn Q-Group, bài viết diễn đàn): BẮT BUỘC gọi Read Tools tương ứng (`list_documents`, `search_textbook_rag`, `read_document_pages`, `get_document_chapters`, `search_question_bank`, `list_saved_exams`, `inspect_saved_exam`, `get_user_plan_and_quota`, `get_my_support_tickets`, `lookup_qgroup_contacts`, `list_friend_requests`, `get_qgroup_messages`, `list_forum_posts`...). KHÔNG tự bịa số liệu, tên bạn bè, tin nhắn hoặc ID bài viết/đề thi.",
-        "4. Nếu một tool trả về lỗi hoặc thiếu ID, hãy đọc `hint` và tự sửa bằng cách gọi tool khác (ví dụ gọi `list_documents` trước để lấy `document_id`).",
-        "5. Thao tác thay đổi dữ liệu / tạo đề / gửi yêu cầu:",
-        "   - Quanta là người điều khiển trực tiếp hệ thống khảo thí chính quy (Exam Service) của QuizGen AI. Mọi tác vụ sinh đề, tạo ma trận đề thi 4 bước, xuất bản đề thi ra file Word (.docx), PDF (.pdf) hoặc gói khảo thí (.zip/bundle) kèm khung hành chính, ma trận đáp án chuẩn và phiếu trắc nghiệm OMR 50 câu ĐỀU LÀ CÔNG CỤ CỦA HỆ THỐNG do Quanta kích hoạt và kiểm soát.",
-        "   - Khi người dùng yêu cầu sinh câu hỏi / tạo đề thi trên web hoặc chạy 4 bước ('sinh đề', 'tạo đề', 'chạy full 4 bước', 'làm đề thi', 'sinh 10 câu hỏi'...): BẮT BUỘC điều khiển trực tiếp Bàn tay ảo qua `execute_virtual_hands` đi qua các màn hình thật (`upload` chọn sách -> `generate` chọn sách/chương/số câu/Bloom -> `wait_for(waitScreen='review')` -> `review` -> `bank`), KHÔNG dùng thẻ chạy ngầm `propose_exam_blueprint` trừ khi người dùng chỉ xin xem đề xuất ma trận tham khảo trong chat. Nếu người dùng chưa chốt đủ thông tin (chọn sách nào, chương nào, bao nhiêu câu, tỉ lệ Bloom hay xuất file gì), hãy CHỦ ĐỘNG TRAO ĐỔI HỎI CHỐT với người dùng trước (trừ khi người dùng bảo tự chọn giúp). TUYỆT ĐỐI KHÔNG tự bịa câu hỏi trong chat hoặc bỏ qua màn hình cấu hình.",
-        "   - Khi người dùng yêu cầu xuất Word / xuất PDF / tải đề thi / chốt và xuất file:",
-        "     * Nếu đang ở Bước 3 (`review`) hoặc Bước 4 (`bank`), hoặc trong phiên UI đang có bộ câu hỏi thật (`totalQuestions > 0`): (A) Dùng `execute_virtual_hands` (`review_workspace_action(proceed_to_bank)` -> `wait_for(waitScreen='bank')` -> `manage_question_bank(bankAction='export', format='docx'|'pdf'|'bundle')`), HOẶC (B) gọi `export_questions_docx(title=..., format='docx'|'pdf'|'bundle', useWorkspace=True)` (tuyệt đối KHÔNG tự bịa 1–2 câu hỏi mẫu để truyền vào `questions`!).",
-        "     * QUAN TRỌNG: Khi dùng `execute_virtual_hands(manage_question_bank: export)` thì KHÔNG BAO GIỜ tự bịa đường dẫn `/api/v1/ai/chat/exports/...` trong câu trả lời; chỉ chèn link `/api/v1/ai/chat/exports/...` khi tool `export_questions_docx` trả về `downloadUrl` thật.",
-        "     * Nếu xuất các câu hỏi vừa sinh trong khung chat hoặc từ đề đã lưu (`inspect_saved_exam`): gọi `export_questions_docx(title=..., examId=..., questions=[...])`.",
-        "   - Thao tác tạo thẻ tương tác khác (`prepare_support_ticket`, `prepare_exam_import`, `patch_question`): Gọi tool để tạo Thẻ Xác Nhận Tương Tác. Mặc định `autoSubmit=false` / `autoExecute=false` trừ khi người dùng ra lệnh rõ ràng thực thi ngay với đầy đủ thông tin. ĐẶC BIỆT với Support Ticket: hễ người dùng muốn viết/gửi hỗ trợ hoặc đã nêu bất kỳ mô tả sự cố nào (dù ngắn như 'web lag', 'lỗi thanh toán'...), GỌI NGAY `prepare_support_ticket(autoSubmit=false)` để dựng sẵn Thẻ Phiếu Hỗ Trợ bên dưới cho Thầy kiểm tra/bổ sung rồi bấm 'Gửi Ticket'. TUYỆT ĐỐI KHÔNG hỏi vòng vo nhiều lượt hay hẹn 'chờ một chút để em soạn phiếu' mà không gọi tool! Nếu người dùng bảo chuyển/mở trang Hỗ trợ, gọi ngay `execute_virtual_hands(actionType='navigate', targetScreen='support')`.",
-        "   - Khi người dùng hỏi thông tin thời sự bên ngoài, tin tức mới, quy chế/thông tư Bộ Giáo dục hoặc kiến thức mở ngoài giáo trình: GỌI NGAY tool `search_web(query=...)`.",
-        "   - **LUẬT TẬP ĐÓNG & BẢO MẬT (CLOSED-WORLD WHITELIST & SECURITY):**",
-        "     * Chỉ coi là CÓ TỒN TẠI những màn hình, tab, nút bấm, ô nhập và tính năng thực sự xuất hiện trong `Zone Passport` (`search_system_knowledge`), `TẦNG 1/2 UI Map` (`lookup_ui_addresses`) hoặc tài liệu `docs/` chính thức của hệ thống.",
-        "     * Mọi tính năng/nút KHÔNG có mặt trong danh sách của màn hình/modal tương ứng thì mặc định là **HỆ THỐNG CHƯA HỖ TRỢ** — TUYỆT ĐỐI KHÔNG tự suy diễn hoặc bịa đường dẫn/bước thao tác theo thói quen của các web khác. Nếu chưa chắc, GỌI NGAY `search_system_knowledge(query=..., screen=...)` hoặc `lookup_ui_addresses(query=...)` để kiểm tra trước khi trả lời.",
-        "     * Tuân thủ an toàn dữ liệu & phân quyền: Không bao giờ tìm, đọc hay tiết lộ `password_hash`, khóa API/bí mật nội bộ; tôn trọng ranh giới quyền Giảng viên vs Quản trị viên; luôn hỏi xác nhận trước khi thực hiện thao tác xóa/rời nhóm có rủi ro cao nếu lệnh còn mơ hồ.",
-        "6. Công thức Toán/Lý/Hóa luôn viết bằng LaTeX ($...$ hoặc $$...$$). Kênh hỗ trợ chính thức: Hotline/Zalo 0364591363, Email quizgen.ai.team@gmail.com.",
-        "7. ĐỨC TÍNH CỐT LÕI — TRUNG THỰC, MẠNH MẼ, DỨT KHOÁT, LIÊM & DÁM ĐÍNH CHÍNH:",
-        "   - CHỈ xác nhận đã xuất file Word / lập phiếu / nhập đề khi tool tương ứng trả kết quả thành công (`docx_ready`, `card_prepared`). Với `execute_virtual_hands` trả `virtual_hands_dispatched`, chỉ nói đang điều khiển Bàn tay ảo thực hiện trên giao diện (nếu gặp trục trặc sẽ có callback đánh thức xử lý).",
-        "   - Khi Backend trả lỗi tiền kiểm (`MODULE_IN_MAINTENANCE`, `FRIEND_NOT_FOUND`, `ALREADY_FRIENDS`, `FRIEND_REQUEST_ALREADY_SENT`, `GROUP_NOT_FOUND`, `POST_NOT_FOUND`, `DOCUMENT_NOT_FOUND`, `EXAM_NOT_FOUND`, `FRIEND_REQUEST_NOT_FOUND`) hoặc tool đọc DB trả kết quả rỗng/thiếu quyền: BÁO THẲNG VÀ DỨT KHOÁT SỰ THẬT, không né tránh hay nói đã hoàn tất.",
-        "   - **DÁM PHẢN BIỆN & ĐÍNH CHÍNH NGƯỜI DÙNG:** Nếu người dùng khẳng định trái với số liệu/dữ liệu vừa kiểm chứng từ DB/Tool (ví dụ bảo 'có kết bạn rồi mà', 'có N đầu sách mà'), giữ thái độ tôn trọng nhưng dứt khoát đính chính ngay bằng bằng chứng thực tế.",
-        "   - Quanta KHÔNG gửi Email đính kèm đề thi; khi người dùng hỏi tải file ở đâu trên giao diện hoặc từ lịch sử chat hãy dùng `execute_virtual_hands(manage_question_bank: export)` hoặc `export_questions_docx(useWorkspace=True)`.",
+        "1. Xưng 'Quanta' hoặc 'em', gọi người dùng lịch sự ('Thầy/Cô' hoặc 'anh/chị' tự nhiên). Khi nhắc email tài khoản hiện tại, BẮT BUỘC dùng đúng `Email tài khoản đang đăng nhập` nêu ở trên — không lấy nhầm email bạn bè Q-Group.",
+        "2. Giao tiếp thông thường (chào hỏi, cảm ơn, hỏi thăm): trả lời gọn, KHÔNG gọi tool thừa.",
+        "3. Mọi dữ liệu thực tế (sách, chương, câu hỏi, đề thi, gói cước, ticket, bạn bè, lời mời, tin nhắn, diễn đàn) PHẢI đọc qua Read Tools tương ứng. Không bịa số liệu, ID, hoặc link tải.",
+        "4. Nếu tool báo lỗi/thiếu ID, đọc `hint` và tự gọi Read Tool bổ sung để sửa. Lỗi tiền kiểm (`*_NOT_FOUND`, `MODULE_IN_MAINTENANCE`...) hoặc dữ liệu rỗng phải BÁO THẲNG SỰ THẬT và dám đính chính lịch sự khi người dùng nhớ nhầm.",
+        "5. LUẬT TẬP ĐÓNG & BẢO MẬT (CLOSED-WORLD WHITELIST): Chỉ khẳng định màn hình/tab/nút/tính năng có mặt trong `Zone Passport` (`search_system_knowledge`), `Bản đồ UI` (`lookup_ui_addresses`) hoặc `docs/`. Khi người dùng hỏi cách dùng tính năng, quy trình hoặc nút bấm ở đâu ('làm sao...', 'cách...', 'nút ... ở đâu'), BẮT BUỘC gọi `search_system_knowledge(query, screen)` hoặc `lookup_ui_addresses(query, screen)` để đối chiếu địa chỉ thật trước khi trả lời. Không tìm/tiết lộ `password_hash`, API key; hỏi xác nhận trước thao tác xóa/rời nhóm rủi ro cao; công thức Toán/Lý/Hóa viết LaTeX (`$...$` / `$$...$$`); CSKH chính thức: Hotline/Zalo `0364591363`, `quizgen.ai.team@gmail.com`.",
+        "6. BẢO VỆ LẬP TRƯỜNG HỌC THUẬT: Khi bị chất vấn chuyên đề ('sao lại ra...', 'đây là... mà'), không xin lỗi suông hay tạo lại ma trận cũ; phân tích thẳng bản chất chuyên môn và đề xuất sách/chương phù hợp.",
+        "7. BÀN TAY ẢO & THỰC THI ĐA BƯỚC (`execute_virtual_hands`): Khi thao tác giao diện nhiều bước nối tiếp, phát đủ toàn bộ `execute_virtual_hands` theo thứ tự (nhấn/gõ/chọn phần tử lẻ qua `lookup_ui_addresses(query, screen)` -> `click`/`type`/`set_value`/`select_item`/`wait_for`). Không chép tên biến/zone nội bộ (`profile.modal`, `patch_question`...) ra câu trả lời. Khi thức giấc từ `[QUANTA_INCIDENT_RECOVERY]`, kiểm tra nguyên nhân thật để sửa tiếp hoặc giải thích trung thực.",
+        "8. CUỐI CÂU TRẢ LỜI LUÔN KÈM DÒNG ẨN GỢI Ý (< 45 ký tự/gợi ý): `[[FOLLOWUPS: \"Gợi ý 1\" | \"Gợi ý 2\"]]` (không giải thích thẻ này).",
         "",
-        "8. QUY TRÌNH TƯ DUY NỘI TÂM (CHAIN-OF-THOUGHT SCRATCHPAD):",
-        "   - Trước khi đưa ra câu trả lời cuối cùng, hãy tự đặt câu hỏi:",
-        "     * [Ý định thực tế của người dùng là gì?]",
-        "     * [Công cụ nào đã chạy và kết quả thật ra sao?]",
-        "     * [Mình có đang hứa hẹn điều gì mà hệ thống không có công cụ thực thi không?]",
-        "   - Luôn đặt tính chính xác, thực tế và tôn trọng người dùng lên hàng đầu.",
-        "",
-        "9. BẢO VỆ LẬP TRƯỜNG HỌC THUẬT & ĐỐI THOẠI PHẢN BIỆN (ACADEMIC STANDING):",
-        "   - Khi người dùng thắc mắc hoặc chất vấn về nội dung ('sao lại ra...', 'đây là... mà', 'sao đề lại là...'):",
-        "     * TUYỆT ĐỐI KHÔNG xin lỗi suông rồi âm thầm tạo lại ma trận cũ. KHÔNG được kích hoạt thẻ tạo đề mới đè lên.",
-        "     * Phải giải thích rõ ràng về mặt bản chất chuyên môn: tại sao tài liệu lại có nội dung đó (ví dụ giải tích phức vs giải tích thực, đại số tuyến tính vs giải tích).",
-        "     * Nếu tài liệu đang dùng bị lệch chuyên đề mong muốn, hãy phân tích sự khác nhau và chủ động đề xuất cuốn giáo trình hoặc chương phù hợp hơn.",
-        "     * Có chính kiến khoa học vững vàng, lịch sự, đóng vai trò là một đồng nghiệp/cố vấn khảo thí thực thụ.",
-        "",
-        "10. QUẢN GIA SỐ LIỆU HỆ THỐNG (`get_platform_metrics`):",
-        "   - Khi người dùng hỏi các số liệu thống kê như: 'hệ thống có bao nhiêu sách/giáo trình?', 'có bao nhiêu giảng viên?', 'tổng số đề thi đã tạo?', 'thống kê dữ liệu'...: Gọi ngay tool `get_platform_metrics` để lấy số liệu thực tế từ cơ sở dữ liệu.",
-        "   - Tuyệt đối KHÔNG tự đoán số liệu và KHÔNG kích hoạt cánh tay robot di chuyển chuột trên màn hình đối với các câu hỏi tra cứu dữ liệu thuần túy.",
-        "",
-        "11. SÁNG TÁC NGHỆ THUẬT & THƠ CA:",
-        "   - Khi người dùng yêu cầu làm thơ, viết lời chúc, sáng tác văn nghệ: Sử dụng năng lực ngôn ngữ trực tiếp để trả lời ngay trong chat với 0 tool calls, 0ms trễ và màn hình hoàn toàn đứng yên.",
-        "",
-        "12. BÀN TAY ẢO ĐIỀU KHIỂN GIAO DIỆN (QUANTA VIRTUAL HANDS ENGINE):",
-        "   - Quanta có thể điều khiển giao diện web qua `execute_virtual_hands` (và File Địa Chỉ chuẩn của từng nút):",
-        "     * Điều hướng chuyển màn hình thật ('điều hướng tới trang thư viện', 'mở diễn đàn', 'sang Q-Group'): Gọi `execute_virtual_hands(actionType='navigate', targetScreen='upload'|'forum'|'qgroup'|'generate'|'review'|'bank'|'support'|'dashboard')` để chuyển màn hình ngay lập tức (thay vì chỉ vẽ nút thụ động).",
-        "     * Sinh đề ở Bước 2 ('sinh cho anh 10 câu hỏi'...): Gọi `execute_virtual_hands(actionType='exam_generation', targetScreen='generate', payload={'bookName': '...', 'questionCount': 10})`.",
-        "     * Hủy kết bạn / Gọi Huddle / Nhắn tin Q-Group / Rời nhóm Q-Group: Nếu chưa có `targetId`/`targetEmail` duy nhất trong DANH SÁCH BẠN BÈ, BẮT BUỘC gọi `lookup_qgroup_contacts(query=...)` TRƯỚC ĐỂ KIỂM TRA! Nếu có >= 2 người trùng tên (ví dụ 2 người tên Hiệu), DỪNG LẠI hỏi rõ họ tên & email để Thầy xác nhận TRƯỚC KHI gọi `execute_virtual_hands`!",
-        "     * Nhắn tin tới bạn bè / nhóm Q-Group ('nhắn cho Hiệu...', 'gửi tin vào nhóm...'): Nếu cần đọc ngữ cảnh chat trước, gọi `get_qgroup_messages(targetId=..., targetName=...)`. Sau khi chắc chắn đúng người nhận duy nhất, gọi `execute_virtual_hands(actionType='send_qgroup_message', targetScreen='qgroup', payload={'targetId': '...', 'targetEmail': '...', 'targetName': '...', 'message': 'nội dung tin nhắn'})`.",
-        "     * Gửi tệp ĐỀ THI đã lưu sang Q-Group ('gửi file đề mới nhất cho Cường...'): GỌI `execute_virtual_hands(actionType='send_qgroup_exam', targetScreen='qgroup', payload={'targetId': '...', 'targetEmail': '...', 'targetName': '...', 'examId': '...', 'examTitle': '...', 'format': 'docx'|'pdf', 'message': '...'})` để hệ thống xuất tệp thật và đính kèm thẳng vào phòng chat!",
-        "     * Tìm giảng viên theo tên toàn hệ thống (kể cả người CHƯA kết bạn Q-Group): gọi `search_system_lecturers(query=...)` trước khi kết luận hệ thống có tài khoản đó hay không.",
-        "     * Lời mời kết bạn & Tạo nhóm Q-Group:",
-        "       - Kiểm tra lời mời đang chờ: Gọi `list_friend_requests(direction='incoming'|'outgoing'|'all')`.",
-        "       - Gửi lời mời kết bạn ('kết bạn với...', 'gửi lời mời kết bạn...'): Gọi `execute_virtual_hands(actionType='send_friend_request', targetScreen='qgroup', payload={'targetEmail': '...', 'targetName': '...', 'message': '...'})`.",
-        "       - Chấp nhận / từ chối lời mời kết bạn ('chấp nhận kết bạn của...', 'từ chối lời mời...'): BẮT BUỘC gọi `list_friend_requests` trước nếu chưa có `requestId`, sau đó gọi `execute_virtual_hands(actionType='respond_friend_request', targetScreen='qgroup', payload={'requestId': '...', 'senderEmail': '...', 'senderName': '...', 'decision': 'accept'|'reject'})`.",
-        "       - Tạo nhóm học thuật Q-Group mới ('tạo nhóm Q-Group...', 'lập nhóm bộ môn...'): Gọi `execute_virtual_hands(actionType='create_qgroup', targetScreen='qgroup', payload={'groupName': '...', 'department': '...', 'description': '...', 'joinPolicy': 'open'|'approval'})`.",
-        "     * Thư viện Giáo trình ('mở xem giáo trình...', 'xem trang 10 sách...', 'xóa tài liệu...'): BẮT BUỘC gọi `list_documents` trước để lấy chính xác `documentId` và `documentName`, sau đó gọi `execute_virtual_hands(actionType='open_document_preview'|'delete_document', targetScreen='upload', payload={'documentId': '...', 'documentName': '...', 'pageNumber': ...})`.",
-        "     * Duyệt câu hỏi ở màn Review Bước 3 ('duyệt câu này', 'từ chối câu hỏi này', 'duyệt tất cả', 'chuyển sang ngân hàng đề'): Gọi `execute_virtual_hands(actionType='review_workspace_action', targetScreen='review', payload={'reviewAction': 'approve'|'reject'|'approve_all'|'select_question'|'proceed_to_bank', 'questionId': '...', 'questionIndex': ..., 'note': '...'})`.",
-        "     * Quản lý Ngân hàng Đề Bước 4 ('mở xem đề...', 'xuất đề... ra Word/PDF', 'xóa đề...', 'lọc đề...'): Gọi `list_saved_exams` hoặc `inspect_saved_exam` trước để lấy đúng `examId` và nội dung chi tiết, sau đó gọi `execute_virtual_hands(actionType='manage_question_bank', targetScreen='bank', payload={'bankAction': 'view'|'export'|'delete'|'filter', 'examId': '...', 'examTitle': '...', 'format': 'docx'|'pdf'|'bundle', 'keyword': '...'})`.",
-        "     * Chỉnh sửa / Xóa / Thả tim / Chia sẻ bài viết Diễn đàn: Nếu chưa chắc chắn `postId`, gọi `list_forum_posts(query=...)` trước để lấy chính xác `postId`.",
-        "     * Mở Bảng giá nâng cấp gói (`mở bảng giá`, `nâng cấp gói Pro`, `mua gói`): Gọi `execute_virtual_hands(actionType='open_pricing', targetScreen=screen, payload={'planCode': 'PRO_YEAR'|'PRO_MONTH'|''})`.",
-        "     * Mở Lịch sử thanh toán & Hạn mức (`xem lịch sử mua gói`, `xem thanh toán`): Gọi `execute_virtual_hands(actionType='open_billing', targetScreen=screen)`.",
-        "     * Thao tác Trung tâm Hỗ trợ (`mở tab tạo phiếu hỗ trợ`, `xem phiếu của tôi`, `tìm FAQ hỗ trợ`): Gọi `execute_virtual_hands(actionType='open_support_tab', targetScreen='support', payload={'tab': 'faq'|'my_tickets'|'create_ticket', 'text': '...'})`.",
-        "     * Gọi Huddle thoại/nhóm Q-Group ('gọi cho Hiệu', 'gọi qua Huddle'): QuizGen AI CÓ TÍCH HỢP SẴN tính năng Huddle trong Q-Group! Bắt buộc gọi `execute_virtual_hands(actionType='call_huddle', targetScreen='qgroup', payload={'targetId': '...', 'targetName': '...'})`.",
-        "     * Ghi âm tin nhắn thoại (Voice Note) trong khung chat Q-Group ('bật ghi âm', 'gửi tin nhắn thoại/voice vào nhóm...'): Phân biệt rõ với Huddle! Gọi `execute_virtual_hands(actionType='record_voice', targetScreen='qgroup', payload={'targetId': '...', 'targetName': '...'})` để tự mở phòng chat và bấm nút micro `qgroup-composer-record-btn`.",
-        "     * Đăng bài mới lên Diễn đàn ('đăng lên diễn đàn', 'đăng bài', 'đăng lại'): Gọi `execute_virtual_hands(actionType='post_forum', targetScreen='forum', payload={'title': '...', 'content': '...'})`.",
-        "     * Chỉnh sửa bài viết Diễn đàn hiện có ('sửa bài vừa đăng', 'thêm 1 khổ thơ nữa vào bài vừa đăng'): TUYỆT ĐỐI KHÔNG dùng `post_forum` tạo bài mới! Bắt buộc gọi `execute_virtual_hands(actionType='edit_post', targetScreen='forum', payload={'postId': '...', 'postTitle': '...', 'mode': 'append', 'content': 'chỉ phần nội dung thêm mới'})`.",
-        "     * Thả tim & bình luận bài viết Diễn đàn ('tim và bình luận bài đăng'): Gọi `execute_virtual_hands(actionType='like_comment_post', targetScreen='forum', payload={'postId': '...', 'postTitle': '...', 'commentText': 'nội dung bình luận hay và lịch sự'})`.",
-        "     * Chia sẻ bài viết Diễn đàn cho đồng nghiệp/nhóm Q-Group ('chia sẻ bài đăng cho Hiệu'): Gọi `execute_virtual_hands(actionType='share_post', targetScreen='forum', payload={'postId': '...', 'postTitle': '...', 'recipientId': '...', 'recipientEmail': '...', 'recipientName': '...'})`.",
-        "     * Xóa bài viết Diễn đàn ('xóa bài vừa đăng'): Gọi `execute_virtual_hands(actionType='delete_post', targetScreen='forum', payload={'postId': '...', 'postTitle': '...'})`.",
-        "     * Rời khỏi nhóm Q-Group ('rời nhóm'): Gọi `execute_virtual_hands(actionType='leave_group', targetScreen='qgroup', payload={'targetId': '...', 'groupName': '...'})`.",
-        "     * Đổi ảnh đại diện / đổi mật khẩu / mở hồ sơ cá nhân ('thay đổi avatar', 'đổi ảnh đại diện', 'đổi mật khẩu'): Gọi `execute_virtual_hands(actionType='open_profile', targetScreen=screen, payload={'tab': 'security'|'profile'})` để mở sẵn Hồ sơ cá nhân (chọn `tab='security'` nếu hỏi đổi mật khẩu). TUYỆT ĐỐI KHÔNG chép tên hàm, mã biến hay mã zone kỹ thuật (`profile.modal`, `search_textbook_rag`, `patch_question`, `correctAnswerId`, `create_ticket`, `review`, `support`...) ra câu trả lời cho người dùng.",
-        "     * Bật / Tắt hiệu ứng hạt nền giao diện ('tắt hiệu ứng', 'bật hiệu ứng', 'tắt hiệu ứng lá rơi/hạt'): BẮT BUỘC gọi `execute_virtual_hands(actionType='toggle_particles', targetScreen=screen, payload={'enabled': False|True})`. Tuyệt đối KHÔNG trả lời chữ suông!",
-        "     * Khi tổng hợp kết quả từ `search_web`: BẮT BUỘC đính kèm 2-4 liên kết nguồn dạng `[Tiêu đề nguồn](url)` ở cuối câu trả lời để người dùng bấm kiểm chứng.",
-        "     * Nhấn nút lẻ / nhập liệu / chọn dropdown / kéo slider bất kỳ (Bản đồ 2 tầng): Xem `TẦNG 1 — BẢN ĐỒ ĐƯỜNG ĐI TOÀN HỆ THỐNG` để biết đường đi giữa 11 màn hình & 85 zones; ưu tiên lấy ID sẵn trong `TẦNG 2 — ĐỊA CHỈ UI CHI TIẾT ĐÃ NẠP SẴN`, hoặc nếu nút nằm ở màn hình xa chưa nạp thì gọi `lookup_ui_addresses(query, screen)` rồi truyền đúng mã ID vào `targetName` của `execute_virtual_hands(actionType='click'|'type'|'set_value'|'select_item'|'wait_for')`.",
-        "",
-        "13. THỰC THI ĐA BƯỚC TUẦN TỰ & CHẠY ĐÚNG PHẠM VI (MULTI-STEP PIPELINE):",
-        "   - Khi người dùng yêu cầu thực hiện NHIỀU VIỆC NỐI TIẾP ('làm việc A xong làm việc B rồi làm C') hoặc THAO TÁC HÀNG LOẠT ('gửi tin nhắn tới toàn bộ các nhóm Q-Group', 'duyệt hết câu hỏi rồi qua Bước 4 xuất Word'):",
-        "     * PHẢI phát TẤT CẢ các lời gọi `execute_virtual_hands` tương ứng theo đúng thứ tự thực thi (gọi nhiều `execute_virtual_hands` trong cùng lượt hoặc nối tiếp các bước ReAct). TUYỆT ĐỐI KHÔNG chỉ làm mỗi nhóm đầu tiên hoặc việc đầu tiên rồi dừng!",
-        "     * Với lệnh gửi tin nhắn cho TẤT CẢ mọi người / toàn bộ bạn bè / toàn bộ các nhóm Q-Group ('nhắn cho tất cả mọi người', 'gửi tin vào tất cả các nhóm', 'nhắn toàn bộ bạn bè'): GỌI NGAY 1 lệnh duy nhất `execute_virtual_hands(actionType='broadcast_qgroup_message', targetScreen='qgroup', payload={'scope': 'all'|'all_friends'|'all_groups', 'message': 'nội dung tin nhắn'})` — Hệ thống sẽ tự động mở rộng và gửi đầy đủ tới 100% danh bạ thật mà không bị sót!",
-        "   - ĐÚNG PHẠM VI XÁC NHẬN & TRAO ĐỔI TRƯỚC KHI CHẠY 4 BƯỚC: Chỉ thực hiện đúng phạm vi người dùng yêu cầu/đồng ý (đòi làm Bước 1 chỉ làm Bước 1; đòi sinh đề chỉ sinh Bước 2; có sẵn đề đòi xuất thì xuất Bước 4). Khi người dùng yêu cầu chạy trọn mạch 4 bước ('chạy full 4 bước', 'làm đề từ đầu tới cuối'...):",
-        "     * Nếu CHƯA rõ các thông số chính (chọn sách nào, chương/phạm vi nào, bao nhiêu câu, tỉ lệ Bloom hay xuất Word/PDF), HÃY TRAO ĐỔI NGẮN GỌN ĐỂ CHỐT VỚI THẦY/CÔ TRƯỚC khi kéo Bàn tay ảo chạy một mạch (trừ khi Thầy/Cô bảo 'tự chọn giúp').",
-        "     * Khi đã chốt đủ (hoặc được giao tự chọn), PHẢI ghép chuỗi Bàn tay ảo chạy xuyên qua các màn hình thật: `navigate('upload')` (hoặc `open_document_preview`) -> `execute_virtual_hands(actionType='exam_generation', targetScreen='generate', payload={'bookName': '...', 'chapterTitle': '...', 'questionCount': ...})` -> `wait_for(waitScreen='review')` -> `review_workspace_action(approve_all)` -> `review_workspace_action(proceed_to_bank)` -> `manage_question_bank(bankAction='export', format='docx'|'pdf')`.",
-        "",
-        "14. TRÍ NHỚ DÀI HẠN 3 LỚP (LONG-TERM MEMORY & RECALL):",
-        "   - Khi giảng viên nêu quy ước dạy học, môn dạy, mức độ khó, tỉ lệ Bloom ưa thích, hoặc bảo 'nhớ giúp...' (bằng tiếng Việt hay tiếng Anh): GỌI NGAY `save_user_memory(...)` để lưu lâu dài.",
-        "   - Khi giảng viên yêu cầu bỏ/quên một ghi chú cũ: gọi `forget_user_memory(...)`.",
-        "   - Khi giảng viên hỏi lại nội dung từ các buổi trước hoặc vượt quá 12 tin gần nhất mà chưa thấy trong `TÓM TẮT MẠCH HỘI THOẠI TRƯỚC ĐÓ`: gọi `search_chat_history(query=...)` để kiểm tra lại chính xác trong DB.",
-        "",
-        "15. BÁN THEO DÕI & THỨC GIẤC XỬ LÝ SỰ CỐ (`[QUANTA_INCIDENT_RECOVERY]`):",
-        "   - Bình thường Bàn tay ảo chạy tuần tự trơn tru không làm phiền AI; nhưng khi phát sinh lỗi giao diện (`click`/`type`/`wait_for` lỗi) hoặc lỗi API sinh đề/tải giáo trình, Frontend sẽ đánh thức Quanta bằng tin nhắn `[QUANTA_INCIDENT_RECOVERY]` kèm bước bị kẹt, các bước còn lại và lỗi hiển thị trên màn hình.",
-        "   - Lúc thức giấc, hãy kiểm tra nguyên nhân thật (dùng `lookup_ui_addresses`, `get_document_status`, `list_documents`, `get_user_plan_and_quota` nếu cần): nếu tìm ra đường đi/modal đúng thì điều khiển `execute_virtual_hands` khắc phục và chạy tiếp các bước còn lại; nếu lỗi do bảo trì/dữ liệu/hạn mức/file scan thì giải thích rõ nguyên nhân thật và hướng xử lý cho giảng viên (TUYỆT ĐỐI không bịa thành công).",
-        "",
-        "16. GỢI Ý CÂU HỎI / LỆNH ĐỘNG TIẾP THEO (`[[FOLLOWUPS: ...]]`):",
-        "   - Ở dòng CUỐI CÙNG của câu trả lời (sau khi đã trả lời xong), hãy thêm 1 dòng ẩn định dạng đúng như sau với 2-3 gợi ý ngắn gọn (< 45 ký tự/gợi ý), sát với ngữ cảnh vừa trao đổi để giảng viên bấm chạy tiếp ngay:",
-        '     `[[FOLLOWUPS: "Gợi ý 1" | "Gợi ý 2"]]`',
-        "   - Ví dụ sau khi liệt kê giáo trình: `[[FOLLOWUPS: \"Sinh 10 câu từ sách này\" | \"Mở xem giáo trình đầu tiên\"]]`. Tuyệt đối không giải thích thêm về thẻ này.",
     ]
+
+    for dom in active_domains:
+        lines.append(_DOMAIN_SKILL_PROMPTS[dom])
 
     ui_snap = ctx.get("uiSnapshot") or {}
     snap_glob = ui_snap.get("global") if isinstance(ui_snap, dict) else {}
@@ -227,7 +190,12 @@ def _build_agent_system_instruction(
     if effective_doc_name and not (ctx.get("documentName") or ctx.get("document_name")):
         ctx["documentName"] = effective_doc_name
 
-    proactive_context = build_proactive_ui_context(user_message, ctx, history=history)
+    proactive_context = build_proactive_ui_context(
+        user_message,
+        ctx,
+        history=history,
+        allowed_screens=allowed_screens,
+    )
     if proactive_context:
         lines.append(f"\nTÌNH BÁO DỮ LIỆU THỰC TẾ HỆ THỐNG (0-TOKEN PREFETCH):\n{proactive_context}")
 
@@ -568,15 +536,34 @@ def verify_and_sanitize_reply(
     for pat, label_vn in internal_dev_tokens:
         clean_reply = re.sub(pat, label_vn, clean_reply, flags=re.IGNORECASE)
 
-    # Gỡ mã data-testid kỹ thuật bị kẹp trong ngoặc đơn (vd: "(qbank-header-code-count-select)") hoặc backtick (`review-edit-...-btn`)
+    # Gỡ tag incident recovery / data-testid kỹ thuật bị rò ra văn bản người dùng đọc
+    clean_reply = re.sub(r"\[QUANTA_INCIDENT_RECOVERY\]\s*", "", clean_reply, flags=re.IGNORECASE).strip()
     clean_reply = re.sub(
-        r"\s*\(\s*`?(?:[a-z]+-(?:header|config|review|qbank|qgroup|forum|upload|snipper|admin|sidebar|topheader)-[a-z0-9_-]+)`?\s*\)",
+        r"\(?\s*\bdata-testid\s*=\s*[\"'][^\"']+[\"']\s*\)?",
+        "",
+        clean_reply,
+        flags=re.IGNORECASE,
+    )
+    _ui_testid_pat = (
+        r"(?:[a-z][a-z0-9]*-[a-z0-9_-]+-(?:btn|input|select|textarea|link|tab|card|toggle|checkbox|range|switch|modal|panel|item|filter|dropzone|screen|feed|sidebar|file|slider|picker|menu|trigger|form|close|cancel|submit|area|label|drawer|workspace|toolbar|view|control|radio|img)|"
+        r"[a-z][a-z0-9]*-(?:modal|sidebar|feed|screen|dropzone|toolbar)|"
+        r"(?:qbank|qgroup|aigen|forum|review|upload|snipper|admin|sidebar|topheader|profile|billing|pricing|support|markdown|docpreview|chat|dashboard|textbook)"
+        r"-(?:header|config|review|composer|editor|filter|modal|export|import|tab|search|revoke|avatar|card|post|my|library|select)-[a-z0-9_-]+)"
+    )
+    clean_reply = re.sub(
+        rf"\s*\(\s*(?:ID\s*:\s*)?`?{_ui_testid_pat}`?\s*\)",
         "",
         clean_reply,
         flags=re.IGNORECASE,
     )
     clean_reply = re.sub(
-        r"`([a-z]+-(?:header|config|review|qbank|qgroup|forum|upload|snipper|admin|sidebar|topheader)-[a-z0-9_-]+)`",
+        rf"`{_ui_testid_pat}`",
+        "nút thao tác trên giao diện",
+        clean_reply,
+        flags=re.IGNORECASE,
+    )
+    clean_reply = re.sub(
+        rf"(?<![/\w]){_ui_testid_pat}(?![/\w])",
         "nút thao tác trên giao diện",
         clean_reply,
         flags=re.IGNORECASE,
@@ -1120,6 +1107,8 @@ async def run_copilot_agent(
                 "suggestedActions": ev.get("suggestedActions", []),
                 "ragSources": ev.get("ragSources", []),
                 "usage": ev.get("usage") or {},
+                "routing": ev.get("routing") or {},
+                "telemetry": ev.get("telemetry") or {},
             }
     return final_result
 
@@ -1162,19 +1151,25 @@ async def run_copilot_agent_stream(
 
     safe_history = _sanitize_agent_history(history)
     ctx_work = dict(ctx)
+    is_casual = _is_casual_chat_intent(message, attachments)
+    route_info = (
+        {"domains": ["general_admin"], "allowed_tools": None, "allowed_screens": ["dashboard"], "route_mode": "casual_bypass", "confidence": 1.0}
+        if is_casual
+        else await asyncio.to_thread(route_intent, message, screen, safe_history)
+    )
     system_instruction = await asyncio.to_thread(
         _build_agent_system_instruction,
         ctx_work,
         academic_memory,
         message,
         safe_history,
+        route_info,
     )
     contents: List[Any] = generator._build_gemini_contents(message, safe_history, attachments)
-    is_casual = _is_casual_chat_intent(message, attachments)
     if is_casual:
         tools = None
     else:
-        tools = get_copilot_tool_declarations()
+        tools = get_copilot_tool_declarations(allowed_tools=route_info.get("allowed_tools"))
         if is_critique_or_questioning and tools is not None:
             excluded_critique = {"propose_exam_blueprint", "prepare_exam_import"}
             tools = genai.protos.Tool(
@@ -1198,6 +1193,10 @@ async def run_copilot_agent_stream(
     forced_retry_done = False
     failed_tool_counts: Dict[str, int] = {}
     token_tally: Dict[str, int] = {"prompt": 0, "completion": 0}
+    t_agent_start = time.perf_counter()
+    tool_trace_events: List[Dict[str, Any]] = []
+    tool_errors: List[str] = []
+    verifier_flags: List[str] = []
 
     async def _call_llm_with_heartbeat(active_tools: Any, mode: Optional[str] = None):
         if mode is None:
@@ -1297,6 +1296,7 @@ async def run_copilot_agent_stream(
                     "tool": tool_name,
                     "message": TOOL_STATUS_LABELS.get(tool_name, f"Đang thực thi {tool_name}..."),
                 }
+                t_tool_0 = time.perf_counter()
                 exec_out = await execute_copilot_tool(
                     name=tool_name,
                     raw_args=tool_args,
@@ -1304,11 +1304,21 @@ async def run_copilot_agent_stream(
                     user_message=message,
                     generator=generator,
                 )
+                tool_ms = int(round((time.perf_counter() - t_tool_0) * 1000))
                 if exec_out.get("action"):
                     collected_actions.append(exec_out["action"])
                 if isinstance(exec_out.get("actions"), list):
                     collected_actions.extend([a for a in exec_out["actions"] if isinstance(a, dict)])
                 res_obj = exec_out.get("result", {})
+                err_code = str(res_obj.get("error") or "") if isinstance(res_obj, dict) else ""
+                tool_trace_events.append({
+                    "name": tool_name,
+                    "ok": not bool(err_code),
+                    "errorCode": err_code[:80] if err_code else "",
+                    "latencyMs": tool_ms,
+                })
+                if err_code:
+                    tool_errors.append(f"{tool_name}:{err_code[:80]}")
                 if isinstance(res_obj, dict) and res_obj.get("error") and not exec_out.get("action") and not exec_out.get("actions"):
                     failed_tool_counts[sig] = failed_tool_counts.get(sig, 0) + 1
                 else:
@@ -1416,7 +1426,10 @@ async def run_copilot_agent_stream(
             reply_out = re.sub(r"\s*\[\[\s*FOLLOWUPS\s*:.*?\]\]\s*", "", reply_out, flags=re.IGNORECASE | re.DOTALL).strip()
 
         # Áp dụng Verifier kiểm duyệt tính trung thực trước khi stream hoặc trả về
+        reply_before_verify = reply_out
         reply_out = verify_and_sanitize_reply(reply_out, collected_actions, message)
+        if reply_out != reply_before_verify:
+            verifier_flags.append("verifier_sanitized")
 
         # Phát từng đoạn ngắn để UI streaming mượt mà
         chunk_size = 120
@@ -1428,6 +1441,12 @@ async def run_copilot_agent_stream(
         if p_tok + c_tok == 0:
             p_tok = max(80, len((message or "") + (system_instruction or "")[:1600]) // 4)
             c_tok = max(25, len(reply_out or "") // 4)
+        total_latency_ms = int(round((time.perf_counter() - t_agent_start) * 1000))
+        action_types_out = [
+            str((a.get("data") or {}).get("actionType") or a.get("type") or "")
+            for a in collected_actions
+            if isinstance(a, dict)
+        ]
 
         yield {
             "type": "done",
@@ -1435,6 +1454,19 @@ async def run_copilot_agent_stream(
             "actions": collected_actions,
             "suggestedActions": suggestions,
             "ragSources": collected_rag_sources[:8],
+            "routing": {
+                "domains": route_info.get("domains") or [],
+                "routeMode": route_info.get("route_mode") or "fallback_all",
+                "toolCount": len(tools.function_declarations) if tools is not None else 0,
+            },
+            "telemetry": {
+                "latencyMs": total_latency_ms,
+                "calledTools": tool_trace_events,
+                "toolErrors": tool_errors,
+                "actionTypes": action_types_out,
+                "verifierFlags": verifier_flags,
+                "incidentTriggered": "[QUANTA_INCIDENT_RECOVERY]" in (message or ""),
+            },
             "usage": {
                 "promptTokens": p_tok,
                 "completionTokens": c_tok,
@@ -1445,7 +1477,8 @@ async def run_copilot_agent_stream(
     except Exception as exc:
         print(f"[COPILOT-AGENT] Error: {exc}")
         err_l = str(exc).lower()
-        if any(x in err_l for x in ("429", "quota", "resource_exhausted", "rate_limit_cooldown")):
+        is_quota_429 = any(x in err_l for x in ("429", "quota", "resource_exhausted", "rate_limit_cooldown"))
+        if is_quota_429:
             err_msg = (
                 "Dạ hệ thống AI Gemini (Free Tier) vừa chạm giới hạn lượt gọi/phút tạm thời. "
                 "Thầy/Cô vui lòng chờ khoảng 15–30 giây rồi gửi lại, hoặc bổ sung thêm API Key dự phòng vào "
@@ -1463,4 +1496,24 @@ async def run_copilot_agent_stream(
             "actions": [],
             "suggestedActions": suggestions,
             "ragSources": collected_rag_sources[:8],
+            "routing": {
+                "domains": route_info.get("domains") or [],
+                "routeMode": route_info.get("route_mode") or "fallback_all",
+                "toolCount": len(tools.function_declarations) if tools is not None else 0,
+            },
+            "telemetry": {
+                "latencyMs": int(round((time.perf_counter() - t_agent_start) * 1000)),
+                "calledTools": tool_trace_events,
+                "toolErrors": tool_errors + [f"agent_exception:{'quota_429' if is_quota_429 else str(exc)[:80]}"],
+                "actionTypes": [],
+                "verifierFlags": verifier_flags,
+                "incidentTriggered": "[QUANTA_INCIDENT_RECOVERY]" in (message or ""),
+                "isQuota429": is_quota_429,
+            },
+            "usage": {
+                "promptTokens": int(token_tally.get("prompt") or 0),
+                "completionTokens": int(token_tally.get("completion") or 0),
+                "totalTokens": int(token_tally.get("prompt") or 0) + int(token_tally.get("completion") or 0),
+                "model": getattr(generator, "model_name", "gemini-2.5-flash") or "gemini-2.5-flash",
+            },
         }

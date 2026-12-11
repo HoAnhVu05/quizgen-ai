@@ -129,6 +129,10 @@ export class QuantaTreeRunner {
 
     if (!opts.targetGroupName) return null;
     const query = opts.targetGroupName.trim();
+    if (/^(?:bạn\s*(?:bè)?\s*(?:gần\s*nhất|đầu\s*tiên|mới\s*nhất)|người\s*(?:nhắn\s*)?gần\s*nhất|nearest(?:\s*friend)?)$/i.test(query)) {
+      const firstDm = items.find((el) => Boolean((el.getAttribute('data-partner-email') || '').trim()));
+      return firstDm || items[0] || null;
+    }
 
     let best: HTMLElement | null = null;
     let bestScore = -1;
@@ -232,6 +236,8 @@ export class QuantaTreeRunner {
             alreadyInTarget = headerGroupId === opts.targetGroupId;
           } else if (opts.targetPartnerEmail) {
             alreadyInTarget = headerPartnerEmail === opts.targetPartnerEmail.trim().toLowerCase();
+          } else if (targetTitle && /^(?:bạn\s*(?:bè)?\s*(?:gần\s*nhất|đầu\s*tiên|mới\s*nhất)|người\s*(?:nhắn\s*)?gần\s*nhất|nearest(?:\s*friend)?)$/i.test(targetTitle)) {
+            alreadyInTarget = Boolean(headerPartnerEmail);
           } else if (targetTitle && headerTitleEl && QuantaDOMOperator.isVisible(headerTitleEl)) {
             alreadyInTarget = QuantaDOMOperator.matchTokenSet(targetTitle, headerTitleEl.innerText || '').matched;
           } else if (!targetTitle && headerTitleEl && QuantaDOMOperator.isVisible(headerTitleEl)) {

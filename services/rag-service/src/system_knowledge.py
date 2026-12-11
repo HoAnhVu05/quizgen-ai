@@ -197,6 +197,60 @@ def build_zone_passports(ui_map_path: Path) -> List[Dict[str, Any]]:
     return chunks
 
 
+def build_element_chunks(ui_map_path: Path) -> List[Dict[str, Any]]:
+    """
+    Lập chỉ mục vector riêng cho từng phần tử tương tác (`1 nút / ô nhập = 1 chunk`)
+    từ `quantaUIAddressMap.json` để phục vụ Hybrid UI Address Lookup chính xác.
+    """
+    data = json.loads(ui_map_path.read_text(encoding="utf-8"))
+    zones: Dict[str, Any] = data.get("zones") or {}
+    elements: Dict[str, Any] = data.get("elements") or {}
+
+    chunks: List[Dict[str, Any]] = []
+    for eid, edef in elements.items():
+        if not isinstance(edef, dict):
+            continue
+        ezone = str(edef.get("zone") or "").strip()
+        etype = str(edef.get("type") or "button").strip()
+        if not ezone or ezone.startswith("copilot.") or etype == "heading":
+            continue
+
+        zmeta = zones.get(ezone) or {}
+        zscreen = str(zmeta.get("screen") or ezone.split(".")[0] or "system").strip()
+        zlabel = str(zmeta.get("label") or ezone).strip()
+        parent_zone = str(zmeta.get("parentZone") or "").strip()
+        trigger_id = str(zmeta.get("openTriggerId") or "").strip()
+        label = str(edef.get("label") or eid).strip()
+        input_mode = str(edef.get("inputMode") or "").strip()
+
+        aliases = edef.get("aliases") or []
+        alias_line = f" | Từ khóa khác: {', '.join(str(a) for a in aliases)}" if isinstance(aliases, list) and aliases else ""
+        doc_text = (
+            f"{label}{alias_line}\n"
+            f"Màn hình: {zscreen} | Khu vực: {zlabel} ({ezone}) | Loại: {etype} | ID: {eid}"
+        )
+
+        chunks.append({
+            "id": f"elem::{eid}",
+            "text": doc_text,
+            "metadata": {
+                "doc_type": "ui_element",
+                "screen": zscreen,
+                "zone": ezone,
+                "source_file": "src/config/quantaUIAddressMap.json",
+                "heading": label[:120],
+                "element_id": str(eid),
+                "element_type": etype,
+                "parent_zone": parent_zone,
+                "open_trigger_id": trigger_id,
+                "input_mode": input_mode,
+                "element_count": 1,
+            },
+        })
+
+    return chunks
+
+
 def _split_markdown_sections(raw_text: str, source_name: str, screen: str) -> List[Dict[str, Any]]:
     """Tách file Markdown thành các chunk sạch theo tiêu đề ## / ###, giới hạn ~1100 ký tự/chunk."""
     lines = raw_text.splitlines()
@@ -327,8 +381,10 @@ def build_docs_chunks(docs_dir: Optional[Path], readme_path: Optional[Path]) -> 
     return chunks
 
 
-def compute_sources_fingerprint(paths: Dict[str, Optional[Path]]) -> str:
+def compute_sources_fingerprint(paths: Dict[str, Optional[Path]], embedding_model: str = "") -> str:
     h = hashlib.sha256()
+    if embedding_model:
+        h.update(f"model:{embedding_model}".encode("utf-8"))
     if paths.get("ui_map") and paths["ui_map"].is_file():
         st = paths["ui_map"].stat()
         h.update(f"ui_map:{st.st_size}:{int(st.st_mtime)}".encode("utf-8"))
@@ -387,7 +443,11 @@ class SystemKnowledgeStore:
             d_dir = docs_dir or resolved["docs_dir"]
             r_file = readme_path or resolved["readme"]
 
-            fp = compute_sources_fingerprint({"ui_map": ui_map, "docs_dir": d_dir, "readme": r_file})
+            embedding_model = str(getattr(self.rag_store, "embedding_model_name", "unknown"))
+            fp = compute_sources_fingerprint(
+                {"ui_map": ui_map, "docs_dir": d_dir, "readme": r_file},
+                embedding_model=embedding_model,
+            )
             try:
                 existing_count = self.collection.count()
             except Exception:
@@ -404,12 +464,16 @@ class SystemKnowledgeStore:
 
             chunks: List[Dict[str, Any]] = []
             zone_count = 0
+            elem_count = 0
             doc_count = 0
 
             if ui_map and ui_map.is_file():
                 z_chunks = build_zone_passports(ui_map)
                 chunks.extend(z_chunks)
                 zone_count = len(z_chunks)
+                e_chunks = build_element_chunks(ui_map)
+                chunks.extend(e_chunks)
+                elem_count = len(e_chunks)
 
             doc_chunks = build_docs_chunks(d_dir, r_file)
             chunks.extend(doc_chunks)
@@ -438,7 +502,11 @@ class SystemKnowledgeStore:
                 ids = [c["id"] for c in sl]
                 docs = [c["text"] for c in sl]
                 metas = [c["metadata"] for c in sl]
-                if getattr(self.rag_store, "_embedding_model", None) is not None:
+                if hasattr(self.rag_store, "embed_texts") and getattr(self.rag_store, "_embedding_model", None) is not None:
+                    with self.rag_store._embedding_lock:
+                        embs = self.rag_store.embed_texts(docs, mode="passage")
+                    self.collection.upsert(ids=ids, documents=docs, embeddings=embs, metadatas=metas)
+                elif getattr(self.rag_store, "_embedding_model", None) is not None:
                     with self.rag_store._embedding_lock:
                         embs = self.rag_store._embedding_model(docs)
                     self.collection.upsert(ids=ids, documents=docs, embeddings=embs, metadatas=metas)
@@ -451,13 +519,22 @@ class SystemKnowledgeStore:
                 "collection": self.collection_name,
                 "totalChunks": len(chunks),
                 "zonePassportChunks": zone_count,
+                "uiElementChunks": elem_count,
                 "productDocChunks": doc_count,
                 "sourceFilesCount": len(source_files),
+                "embeddingModel": embedding_model,
                 "fingerprint": fp,
                 "lastSyncAt": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
             }
             self._save_state(state)
-            logger.info("[SystemKnowledgeStore] Synced %s chunks (%s zone passports, %s doc chunks).", len(chunks), zone_count, doc_count)
+            logger.info(
+                "[SystemKnowledgeStore] Synced %s chunks (%s zone passports, %s UI elements, %s doc chunks, model=%s).",
+                len(chunks),
+                zone_count,
+                elem_count,
+                doc_count,
+                embedding_model,
+            )
             return state
 
     def query_knowledge(
@@ -485,11 +562,13 @@ class SystemKnowledgeStore:
         if total == 0:
             return []
 
-        where_filter: Optional[Dict[str, Any]] = None
-        if doc_type and doc_type.strip():
-            where_filter = {"doc_type": doc_type.strip()}
+        req_doc_type = (doc_type or "").strip()
+        if req_doc_type:
+            where_filter: Optional[Dict[str, Any]] = {"doc_type": req_doc_type}
+        else:
+            where_filter = {"doc_type": {"$in": ["zone_passport", "product_doc"]}}
 
-        fetch_k = min(total, max(top_k * 4, 24))
+        fetch_k = min(total, max(top_k * 5, 45)) if req_doc_type == "ui_element" else min(total, max(top_k * 4, 24))
         q_embs = self.rag_store.embed_query(clean_q)
         raw = self.collection.query(
             query_embeddings=q_embs,
@@ -514,7 +593,7 @@ class SystemKnowledgeStore:
             dist = dists[idx] if idx < len(dists) else 0.35
             dense_sim = max(0.0, 1.0 - float(dist))
 
-            text_norm = _strip_accents(f"{meta.get('zone', '')} {meta.get('heading', '')} {text}")
+            text_norm = _strip_accents(f"{meta.get('zone', '')} {meta.get('element_id', '')} {meta.get('heading', '')} {text}")
             if q_terms:
                 hit_count = sum(1 for t in q_terms if t in text_norm)
                 lex_score = min(1.0, (hit_count / len(q_terms)) + (0.25 if q_norm and q_norm in text_norm else 0.0))
@@ -522,10 +601,13 @@ class SystemKnowledgeStore:
                 lex_score = 0.0
 
             screen_bonus = 0.08 if scr_filter and str(meta.get("screen") or "").lower() == scr_filter else 0.0
-            zone_bonus = 0.04 if meta.get("doc_type") == "zone_passport" and hit_count_gt0(q_terms, text_norm) else 0.0
-            hybrid = min(1.0, (0.62 * dense_sim) + (0.38 * lex_score) + screen_bonus + zone_bonus)
+            if meta.get("doc_type") == "ui_element":
+                hybrid = min(1.0, (0.65 * dense_sim) + (0.35 * lex_score) + screen_bonus)
+            else:
+                zone_bonus = 0.04 if meta.get("doc_type") == "zone_passport" and hit_count_gt0(q_terms, text_norm) else 0.0
+                hybrid = min(1.0, (0.62 * dense_sim) + (0.38 * lex_score) + screen_bonus + zone_bonus)
 
-            scored.append({
+            item: Dict[str, Any] = {
                 "chunkId": cid,
                 "docType": meta.get("doc_type", "product_doc"),
                 "screen": meta.get("screen", ""),
@@ -536,7 +618,14 @@ class SystemKnowledgeStore:
                 "denseScore": round(dense_sim * 100, 2),
                 "lexicalScore": round(lex_score * 100, 2),
                 "text": text,
-            })
+            }
+            if meta.get("element_id"):
+                item["elementId"] = meta.get("element_id", "")
+                item["elementType"] = meta.get("element_type", "")
+                item["parentZone"] = meta.get("parent_zone", "")
+                item["openTriggerId"] = meta.get("open_trigger_id", "")
+                item["inputMode"] = meta.get("input_mode", "")
+            scored.append(item)
 
         scored.sort(key=lambda x: x["relevanceScore"], reverse=True)
         return scored[:top_k]
@@ -550,8 +639,10 @@ class SystemKnowledgeStore:
             "collection": self.collection_name,
             "totalChunks": count,
             "zonePassportChunks": self._last_state.get("zonePassportChunks", 0),
+            "uiElementChunks": self._last_state.get("uiElementChunks", 0),
             "productDocChunks": self._last_state.get("productDocChunks", 0),
             "sourceFilesCount": self._last_state.get("sourceFilesCount", 0),
+            "embeddingModel": self._last_state.get("embeddingModel", getattr(self.rag_store, "embedding_model_name", "unknown")),
             "fingerprint": self._last_state.get("fingerprint", ""),
             "lastSyncAt": self._last_state.get("lastSyncAt"),
         }

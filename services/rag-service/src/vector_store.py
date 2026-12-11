@@ -17,39 +17,13 @@ import logging
 import threading
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from functools import cached_property
 from typing import List, Dict, Any, Optional
 
 import chromadb
-from chromadb.utils.embedding_functions.onnx_mini_lm_l6_v2 import ONNXMiniLM_L6_V2
 from .cache import cache
+from .embedding_engine import AcceleratedONNXMiniLM, create_embedding_engine
 
 logger = logging.getLogger("quizgen.rag.vector_store")
-
-
-class AcceleratedONNXMiniLM(ONNXMiniLM_L6_V2):
-    """
-    ONNX Embedding Function tối ưu hóa đa nhân CPU an toàn phần cứng (Hardware-Safe Multi-core Acceleration):
-    - Tự động nhận diện số lõi phần cứng và khống chế an toàn (2-3 threads/job).
-    - Cấu hình ONNX Runtime SessionOptions: ORT_ENABLE_ALL, ORT_SEQUENTIAL để tránh nghẽn cache và quá nhiệt vi xử lý ("cháy máy").
-    """
-    @cached_property
-    def _session(self) -> Any:
-        self._download_model_if_not_exists()
-        so = self.ort.SessionOptions()
-        so.log_severity_level = 3
-        so.graph_optimization_level = self.ort.GraphOptimizationLevel.ORT_ENABLE_ALL
-        cpu_cores = os.cpu_count() or 4
-        # Giới hạn an toàn nhiệt: 2 đến 3 threads cho mỗi lượt nhúng
-        so.intra_op_num_threads = min(3, max(2, cpu_cores // 4))
-        so.inter_op_num_threads = 1
-        so.execution_mode = self.ort.ExecutionMode.ORT_SEQUENTIAL
-
-        return self.ort.InferenceSession(
-            os.path.join(self.DOWNLOAD_PATH, self.EXTRACTED_FOLDER_NAME, "model.onnx"),
-            providers=self._preferred_providers,
-            sess_options=so,
-        )
 
 
 class LexicalScorer:
@@ -128,7 +102,8 @@ class RAGVectorStore:
 
         # Persistent Embedding Model & Cache
         self._embedding_lock = threading.Lock()
-        self._embedding_model: Optional[AcceleratedONNXMiniLM] = None
+        self._embedding_model: Optional[Any] = None
+        self.embedding_model_name: str = "all-MiniLM-L6-v2"
         self._query_cache: Dict[str, List[float]] = {}
         self._max_cache_size = 2048
         self._last_metrics: Dict[str, Any] = {}
@@ -136,34 +111,44 @@ class RAGVectorStore:
         self._init_embedding_model()
 
     def _init_embedding_model(self):
-        """Khởi tạo và warm up persistent ONNX model tăng tốc 12 nhân CPU để loại bỏ cold-start latency"""
+        """Khởi tạo và warm up persistent ONNX model (mặc định multilingual-e5-small INT8, fallback MiniLM)"""
         try:
-            self._embedding_model = AcceleratedONNXMiniLM()
-            # Warm up session
-            _ = self._embedding_model(["warmup query"])
-            logger.info("[RAGVectorStore] Hardware-Accelerated ONNX MiniLM model initialized & warmed up successfully.")
+            self._embedding_model, self.embedding_model_name = create_embedding_engine()
+            logger.info("[RAGVectorStore] Persistent ONNX embedding model initialized: %s", self.embedding_model_name)
         except Exception as e:
-            logger.warning(f"[RAGVectorStore] Could not pre-warm Accelerated ONNX model: {e}")
+            logger.warning(f"[RAGVectorStore] Could not pre-warm ONNX embedding model: {e}")
             self._embedding_model = None
+            self.embedding_model_name = "all-MiniLM-L6-v2"
+
+    def embed_texts(self, texts: List[str], mode: str = "query") -> List[List[float]]:
+        """Nhúng batch văn bản dùng chung session ONNX duy nhất trong rag-service."""
+        clean_texts = [str(t or "").strip() for t in texts]
+        if not clean_texts:
+            return []
+        if self._embedding_model is not None:
+            if mode == "passage" and hasattr(self._embedding_model, "encode_passages"):
+                raw_embs = self._embedding_model.encode_passages(clean_texts)
+            elif mode != "passage" and hasattr(self._embedding_model, "encode_queries"):
+                raw_embs = self._embedding_model.encode_queries(clean_texts)
+            else:
+                raw_embs = self._embedding_model(clean_texts)
+        else:
+            from chromadb.api.types import DefaultEmbeddingFunction
+            raw_embs = DefaultEmbeddingFunction()(clean_texts)
+        return [v.tolist() if hasattr(v, "tolist") else list(v) for v in raw_embs]
 
     def embed_query(self, query_text: str) -> List[List[float]]:
         """
         Tính toán vector embedding cho chuỗi truy vấn với bộ nhớ đệm LRU:
         - Nếu đã có trong cache: phản hồi trong < 0.1ms
-        - Nếu chưa có: tính toán bằng persistent session (~20ms), nhanh hơn 10x so với tạo mới session
+        - Nếu chưa có: tính toán bằng persistent ONNX session (~20ms) với prefix `query:` (nếu là E5)
         """
-        cleaned = query_text.strip().lower()
+        cleaned = f"{self.embedding_model_name}:{query_text.strip().lower()}"
         with self._embedding_lock:
             if cleaned in self._query_cache:
                 return [self._query_cache[cleaned]]
 
-        if self._embedding_model is not None:
-            raw_embs = self._embedding_model([query_text])
-            emb = raw_embs[0].tolist() if hasattr(raw_embs[0], "tolist") else list(raw_embs[0])
-        else:
-            from chromadb.api.types import DefaultEmbeddingFunction
-            raw_embs = DefaultEmbeddingFunction()([query_text])
-            emb = raw_embs[0].tolist() if hasattr(raw_embs[0], "tolist") else list(raw_embs[0])
+        emb = self.embed_texts([query_text], mode="query")[0]
 
         with self._embedding_lock:
             if len(self._query_cache) >= self._max_cache_size:
@@ -209,12 +194,13 @@ class RAGVectorStore:
                     "document_id": document_id,
                     "page_number": c["page_number"],
                     "chapter": c["chapter"],
-                    "chunk_index": i + idx
+                    "chunk_index": i + idx,
+                    "embedding_model": self.embedding_model_name,
                 }
                 for idx, c in enumerate(batch_slice)
             ]
             if self._embedding_model is not None:
-                b_embeddings = self._embedding_model(b_docs)
+                b_embeddings = self.embed_texts(b_docs, mode="passage")
                 self.collection.upsert(
                     ids=b_ids,
                     documents=b_docs,
