@@ -19,6 +19,9 @@ interface StudentAiMsg {
 export const StudentCopilot: React.FC<{ currentUser: UserProfile }> = ({ currentUser }) => {
   const { quantaLogoUrl, quantaLogoSize, currentTheme } = useTheme();
   const [isOpen, setIsOpen] = useState(false);
+  const [sebExamActive, setSebExamActive] = useState(
+    () => typeof document !== 'undefined' && document.body.dataset.sebExamActive === 'true'
+  );
   const [messages, setMessages] = useState<StudentAiMsg[]>([]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -37,6 +40,16 @@ export const StudentCopilot: React.FC<{ currentUser: UserProfile }> = ({ current
       })
       .catch(() => {});
   }, [currentUser?.email]);
+
+  useEffect(() => {
+    const onSebState = (ev: Event) => {
+      const active = Boolean((ev as CustomEvent)?.detail?.active);
+      setSebExamActive(active);
+      if (active) setIsOpen(false);
+    };
+    window.addEventListener('quizgen:seb-exam-state', onSebState);
+    return () => window.removeEventListener('quizgen:seb-exam-state', onSebState);
+  }, []);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
@@ -125,6 +138,8 @@ export const StudentCopilot: React.FC<{ currentUser: UserProfile }> = ({ current
     setContextInfo({});
   };
 
+  if (sebExamActive) return null;
+
   return (
     <>
       {!isOpen && (
@@ -133,18 +148,26 @@ export const StudentCopilot: React.FC<{ currentUser: UserProfile }> = ({ current
           data-testid="student-ai-open-btn"
           onClick={() => setIsOpen(true)}
           style={quantaLogoUrl ? { width: `${quantaLogoSize}px`, height: `${quantaLogoSize}px` } : undefined}
-          className={`fixed bottom-5 right-5 z-[250] rounded-full flex items-center justify-center transition-transform hover:scale-105 cursor-pointer ${
+          className={`fixed bottom-5 right-5 z-[250] rounded-full flex items-center justify-center transition-transform hover:scale-105 cursor-pointer group ${
             quantaLogoUrl
               ? 'bg-transparent drop-shadow-[0_6px_14px_rgba(15,23,42,0.22)]'
               : 'w-14 h-14 bg-gradient-to-tr from-[#008689] to-[#00b4b8] text-white shadow-xl'
           }`}
           title="Hỏi đáp học tập miễn phí với Quanta Student AI"
         >
+          <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+            <div
+              className={`rounded-full opacity-25 animate-ping bg-[#008689] ${
+                quantaLogoUrl ? 'w-12 h-12 sm:w-14 sm:h-14' : 'w-full h-full'
+              }`}
+            />
+          </div>
           {quantaLogoUrl ? (
-            <img src={quantaLogoUrl} alt="Quanta Student" className="w-full h-full object-contain" />
+            <img src={quantaLogoUrl} alt="Quanta Student" className="w-full h-full object-contain relative z-10 pointer-events-none" />
           ) : (
-            <Sparkles className="w-6 h-6" />
+            <Sparkles className="w-6 h-6 relative z-10 pointer-events-none" />
           )}
+          <span className="absolute top-0 right-0 w-3 h-3 sm:w-3.5 sm:h-3.5 border-2 border-white rounded-full bg-emerald-400 z-20 pointer-events-none" />
         </button>
       )}
 

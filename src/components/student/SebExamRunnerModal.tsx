@@ -273,6 +273,15 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   };
 
+  useEffect(() => {
+    document.body.dataset.sebExamActive = 'true';
+    window.dispatchEvent(new CustomEvent('quizgen:seb-exam-state', { detail: { active: true } }));
+    return () => {
+      delete document.body.dataset.sebExamActive;
+      window.dispatchEvent(new CustomEvent('quizgen:seb-exam-state', { detail: { active: false } }));
+    };
+  }, []);
+
   return (
     <div
       data-testid="seb-exam-runner-overlay"
@@ -280,7 +289,7 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
       onCopy={(e) => e.preventDefault()}
       onCut={(e) => e.preventDefault()}
       onPaste={(e) => e.preventDefault()}
-      className="fixed inset-0 z-[250] bg-[#f1f5f9] flex flex-col select-none overflow-hidden"
+      className="fixed inset-0 z-[280] bg-[#f1f5f9] flex flex-col select-none overflow-hidden"
     >
       {/* Top Locked Exam Header */}
       <header className="bg-gradient-to-r from-slate-900 via-slate-900 to-[#0b383b] text-white shrink-0 shadow-md">
