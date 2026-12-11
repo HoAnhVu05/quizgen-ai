@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import apiClient, { API_BASE } from '../../services/apiClient';
 import { broadcastSystemConfig, getCachedSystemConfig } from '../../utils/systemConfig';
+import { StudyAssignmentInspectPanel, StudyInspectTab } from '../common/StudyAssignmentInspectPanel';
 
 export interface AdminQGroupTabProps {
   actorEmail?: string;
@@ -50,8 +51,11 @@ export const AdminQGroupTab: React.FC<AdminQGroupTabProps> = ({
   const [studyAssignments, setStudyAssignments] = useState<any[]>([]);
   const [loadingStudyAssignments, setLoadingStudyAssignments] = useState(false);
   const [confirmDeleteAssignmentId, setConfirmDeleteAssignmentId] = useState<string | null>(null);
-  const [studyAnalytics, setStudyAnalytics] = useState<any | null>(null);
-  const [studyMonitor, setStudyMonitor] = useState<any | null>(null);
+  const [inspectAssignment, setInspectAssignment] = useState<{
+    id: string;
+    title: string;
+    tab: StudyInspectTab;
+  } | null>(null);
   const [workspaceTab, setWorkspaceTab] = useState<'messages' | 'members' | 'settings'>('messages');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -189,42 +193,11 @@ export const AdminQGroupTab: React.FC<AdminQGroupTabProps> = ({
 
   useEffect(() => {
     if (filter === 'study' && selectedStudyId) {
-      setStudyAnalytics(null);
-      setStudyMonitor(null);
+      setInspectAssignment(null);
       setConfirmDeleteAssignmentId(null);
       void loadStudyGroupAssignments(selectedStudyId);
     }
   }, [filter, selectedStudyId]);
-
-  const handleViewStudyAnalytics = async (assignmentId: string) => {
-    setBusyKey(`study-asg-analytics-${assignmentId}`);
-    try {
-      const res = await apiClient.fetch(`${API_BASE}/student/assignments/${encodeURIComponent(assignmentId)}/analytics`);
-      if (res.ok) {
-        setStudyAnalytics(await res.json());
-        setStudyMonitor(null);
-      } else {
-        onShowToast?.('error', 'Lỗi', 'Không thể tải bảng điểm bài thi.');
-      }
-    } finally {
-      setBusyKey(null);
-    }
-  };
-
-  const handleViewStudyMonitor = async (assignmentId: string) => {
-    setBusyKey(`study-asg-monitor-${assignmentId}`);
-    try {
-      const res = await apiClient.fetch(`${API_BASE}/student/assignments/${encodeURIComponent(assignmentId)}/live-monitor`);
-      if (res.ok) {
-        setStudyMonitor(await res.json());
-        setStudyAnalytics(null);
-      } else {
-        onShowToast?.('error', 'Lỗi', 'Không thể tải dữ liệu giám sát SEB.');
-      }
-    } finally {
-      setBusyKey(null);
-    }
-  };
 
   const handleDeleteStudyAssignment = async (assignmentId: string) => {
     setBusyKey(`study-asg-delete-${assignmentId}`);
@@ -760,128 +733,16 @@ export const AdminQGroupTab: React.FC<AdminQGroupTabProps> = ({
                       <div className="text-xs font-extrabold text-slate-900">
                         Bài thi & Ôn tập trong nhóm ({studyAssignments.length})
                       </div>
-                      {(studyAnalytics || studyMonitor) && (
-                        <button
-                          type="button"
-                          data-testid="admin-study-assignment-back-btn"
-                          onClick={() => {
-                            setStudyAnalytics(null);
-                            setStudyMonitor(null);
-                          }}
-                          className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
-                        >
-                          Quay lại danh sách đề
-                        </button>
-                      )}
                     </div>
 
-                    {studyAnalytics ? (
-                      <div className="p-4 space-y-3 text-xs">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="font-extrabold text-slate-900">
-                            Bảng điểm: {studyAnalytics.assignment?.title}
-                          </div>
-                          <div className="text-[11px] text-slate-600">
-                            Đã nộp: <strong>{studyAnalytics.summary?.totalAttempts ?? studyAnalytics.submissionCount ?? 0}</strong> •
-                            Điểm TB: <strong className="text-[#008689]">{studyAnalytics.summary?.avgScore ?? studyAnalytics.averageScore ?? 0}</strong>
-                          </div>
-                        </div>
-                        <div className="border border-slate-200 rounded-xl overflow-hidden">
-                          <table className="w-full text-left border-collapse">
-                            <thead>
-                              <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase text-slate-500">
-                                <th className="py-2 px-3">Thí sinh</th>
-                                <th className="py-2 px-3">Đúng</th>
-                                <th className="py-2 px-3">Điểm</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100">
-                              {(studyAnalytics.submissions || studyAnalytics.studentScores || []).length === 0 ? (
-                                <tr>
-                                  <td colSpan={3} className="py-4 text-center text-slate-400">
-                                    Chưa có bài nộp nào.
-                                  </td>
-                                </tr>
-                              ) : (
-                                (studyAnalytics.submissions || studyAnalytics.studentScores || []).map((st: any) => (
-                                  <tr key={st.attemptId} className="hover:bg-slate-50">
-                                    <td className="py-2 px-3">
-                                      <div className="font-bold text-slate-900">{st.studentName || st.studentEmail}</div>
-                                      <div className="text-[10px] text-slate-500 font-mono">{st.studentEmail}</div>
-                                    </td>
-                                    <td className="py-2 px-3 font-mono text-slate-700">
-                                      {st.correctCount}/{st.totalQuestions}
-                                    </td>
-                                    <td className="py-2 px-3 font-black text-[#008689]">{st.score} đ</td>
-                                  </tr>
-                                ))
-                              )}
-                            </tbody>
-                          </table>
-                        </div>
-                      </div>
-                    ) : studyMonitor ? (
-                      <div className="p-4 space-y-3 text-xs">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="font-extrabold text-slate-900">
-                            Giám sát SEB: {studyMonitor.assignment?.title}
-                          </div>
-                          <div className="text-[11px] text-slate-600">
-                            Đang thi: <strong>{studyMonitor.summary?.activeCount || 0}</strong> • Đã nộp:{' '}
-                            <strong>{studyMonitor.summary?.submittedCount || 0}</strong> • Cảnh báo:{' '}
-                            <strong className="text-rose-600">{studyMonitor.summary?.warningCount || 0}</strong>
-                          </div>
-                        </div>
-                        <div className="border border-slate-200 rounded-xl overflow-hidden">
-                          <table className="w-full text-left border-collapse">
-                            <thead>
-                              <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase text-slate-500">
-                                <th className="py-2 px-3">Thí sinh</th>
-                                <th className="py-2 px-3">Trạng thái</th>
-                                <th className="py-2 px-3">Tiến độ</th>
-                                <th className="py-2 px-3">Out SEB</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100">
-                              {(studyMonitor.students || []).length === 0 ? (
-                                <tr>
-                                  <td colSpan={4} className="py-4 text-center text-slate-400">
-                                    Chưa có thí sinh nào mở đề thi này.
-                                  </td>
-                                </tr>
-                              ) : (
-                                (studyMonitor.students || []).map((st: any) => (
-                                  <tr key={st.attemptId} className={st.hasWarning ? 'bg-rose-50/50' : ''}>
-                                    <td className="py-2 px-3">
-                                      <div className="font-bold text-slate-900">{st.studentName}</div>
-                                      <div className="text-[10px] text-slate-500 font-mono">{st.studentEmail}</div>
-                                    </td>
-                                    <td className="py-2 px-3">
-                                      <span
-                                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                          st.status === 'in_progress'
-                                            ? 'bg-amber-100 text-amber-800'
-                                            : 'bg-emerald-100 text-emerald-700'
-                                        }`}
-                                      >
-                                        {st.status === 'in_progress' ? 'Đang làm' : `Đã nộp (${st.score ?? 0}đ)`}
-                                      </span>
-                                    </td>
-                                    <td className="py-2 px-3 font-mono text-slate-700">
-                                      Câu {st.currentQuestionIndex}/{st.totalQuestions} ({st.answeredCount} đã chọn)
-                                    </td>
-                                    <td className="py-2 px-3">
-                                      <span className={`font-black ${st.outCount > 0 ? 'text-rose-600' : 'text-slate-400'}`}>
-                                        {st.outCount} lần
-                                      </span>
-                                    </td>
-                                  </tr>
-                                ))
-                              )}
-                            </tbody>
-                          </table>
-                        </div>
-                      </div>
+                    {inspectAssignment ? (
+                      <StudyAssignmentInspectPanel
+                        assignmentId={inspectAssignment.id}
+                        assignmentTitle={inspectAssignment.title}
+                        initialTab={inspectAssignment.tab}
+                        onBack={() => setInspectAssignment(null)}
+                        onShowToast={onShowToast}
+                      />
                     ) : loadingStudyAssignments ? (
                       <div className="py-8 flex items-center justify-center gap-2 text-xs text-slate-500">
                         <Loader2 className="w-4 h-4 animate-spin text-[#008689]" />
@@ -936,8 +797,10 @@ export const AdminQGroupTab: React.FC<AdminQGroupTabProps> = ({
                               <button
                                 type="button"
                                 data-testid="admin-study-assignment-analytics-btn"
-                                onClick={() => void handleViewStudyAnalytics(asg.id)}
-                                title="Xem bảng điểm & bài nộp"
+                                onClick={() =>
+                                  setInspectAssignment({ id: asg.id, title: asg.title, tab: 'submissions' })
+                                }
+                                title="Xem lượt nộp bài & bài làm thí sinh"
                                 className="w-8 h-8 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 inline-flex items-center justify-center cursor-pointer"
                               >
                                 <BarChart3 className="w-3.5 h-3.5" />
@@ -945,8 +808,10 @@ export const AdminQGroupTab: React.FC<AdminQGroupTabProps> = ({
                               <button
                                 type="button"
                                 data-testid="admin-study-assignment-monitor-btn"
-                                onClick={() => void handleViewStudyMonitor(asg.id)}
-                                title="Giám sát thi SEB"
+                                onClick={() =>
+                                  setInspectAssignment({ id: asg.id, title: asg.title, tab: 'overview' })
+                                }
+                                title="Thống kê chi tiết, tổng quan & cảnh báo SEB"
                                 className="w-8 h-8 rounded-lg border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 inline-flex items-center justify-center cursor-pointer"
                               >
                                 <Monitor className="w-3.5 h-3.5" />

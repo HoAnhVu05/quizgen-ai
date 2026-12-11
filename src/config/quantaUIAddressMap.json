@@ -9944,6 +9944,83 @@
       "selector": "[data-testid=\"admin-study-assignment-delete-cancel-btn\"]",
       "file": "src/components/admin/AdminQGroupTab.tsx"
     },
+    "study-inspect-back-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút quay lại danh sách bài thi của nhóm học tập",
+      "type": "button",
+      "selector": "[data-testid=\"study-inspect-back-btn\"]",
+      "file": "src/components/common/StudyAssignmentInspectPanel.tsx"
+    },
+    "study-inspect-refresh-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút làm mới số liệu bài nộp và giám sát SEB của bài kiểm tra",
+      "type": "button",
+      "selector": "[data-testid=\"study-inspect-refresh-btn\"]",
+      "file": "src/components/common/StudyAssignmentInspectPanel.tsx"
+    },
+    "study-inspect-tab-submissions-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Tab xem danh sách lượt nộp bài của thí sinh trong bài kiểm tra",
+      "type": "button",
+      "selector": "[data-testid=\"study-inspect-tab-submissions-btn\"]",
+      "file": "src/components/common/StudyAssignmentInspectPanel.tsx"
+    },
+    "study-inspect-tab-seb-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Tab xem danh sách cảnh báo vi phạm SEB của bài kiểm tra",
+      "type": "button",
+      "selector": "[data-testid=\"study-inspect-tab-seb-btn\"]",
+      "file": "src/components/common/StudyAssignmentInspectPanel.tsx"
+    },
+    "study-inspect-tab-overview-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Tab xem tổng quan và thống kê chi tiết tình hình bài kiểm tra",
+      "type": "button",
+      "selector": "[data-testid=\"study-inspect-tab-overview-btn\"]",
+      "file": "src/components/common/StudyAssignmentInspectPanel.tsx"
+    },
+    "study-inspect-view-attempt-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút con mắt xem chi tiết bài làm của từng thí sinh đã nộp",
+      "type": "button",
+      "selector": "[data-testid=\"study-inspect-view-attempt-btn\"]",
+      "file": "src/components/common/StudyAssignmentInspectPanel.tsx"
+    },
+    "study-inspect-seb-view-attempt-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút con mắt xem chi tiết bài làm của thí sinh có cảnh báo SEB",
+      "type": "button",
+      "selector": "[data-testid=\"study-inspect-seb-view-attempt-btn\"]",
+      "file": "src/components/common/StudyAssignmentInspectPanel.tsx"
+    },
+    "study-inspect-review-back-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút quay lại danh sách lượt nộp từ màn hình xem bài làm thí sinh",
+      "type": "button",
+      "selector": "[data-testid=\"study-inspect-review-back-btn\"]",
+      "file": "src/components/common/StudyAssignmentInspectPanel.tsx"
+    },
+    "study-inspect-review-filter-all-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút lọc xem tất cả câu hỏi trong bài làm của thí sinh",
+      "type": "button",
+      "selector": "[data-testid=\"study-inspect-review-filter-all-btn\"]",
+      "file": "src/components/common/StudyAssignmentInspectPanel.tsx"
+    },
+    "study-inspect-review-filter-wrong-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút lọc xem các câu làm sai trong bài làm của thí sinh",
+      "type": "button",
+      "selector": "[data-testid=\"study-inspect-review-filter-wrong-btn\"]",
+      "file": "src/components/common/StudyAssignmentInspectPanel.tsx"
+    },
+    "study-inspect-review-filter-correct-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút lọc xem các câu làm đúng trong bài làm của thí sinh",
+      "type": "button",
+      "selector": "[data-testid=\"study-inspect-review-filter-correct-btn\"]",
+      "file": "src/components/common/StudyAssignmentInspectPanel.tsx"
+    },
     "admin-qgroup-tab-messages-btn": {
       "zone": "admin.qgroup",
       "label": "Tab con xem Tin nhắn nhóm trong chi tiết hội nhóm Q-Group Admin",
