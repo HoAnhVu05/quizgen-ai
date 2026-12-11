@@ -37,7 +37,8 @@ export const AssignToStudyGroupModal: React.FC<AssignToStudyGroupModalProps> = (
   const [mode, setMode] = useState<'practice' | 'mock_exam'>('mock_exam');
   const [openAt, setOpenAt] = useState('');
   const [closeAt, setCloseAt] = useState('');
-  const [durationMinutes, setDurationMinutes] = useState(45);
+  const [durationInput, setDurationInput] = useState('45');
+  const durationMinutes = Math.max(1, Math.min(300, Number(durationInput) || 45));
   const [resultPolicy, setResultPolicy] = useState<'after_submit' | 'after_close' | 'score_only' | 'hidden'>('after_submit');
   const [submitting, setSubmitting] = useState(false);
 
@@ -310,11 +311,24 @@ export const AssignToStudyGroupModal: React.FC<AssignToStudyGroupModalProps> = (
               <label className="block text-[11px] font-bold text-slate-700 mb-1">Thời lượng (phút)</label>
               <input
                 type="number"
-                min={5}
-                max={240}
+                min={1}
+                max={300}
                 data-testid="assign-study-duration-input"
-                value={durationMinutes}
-                onChange={(e) => setDurationMinutes(Number(e.target.value) || 45)}
+                value={durationInput}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === '' || /^\d{0,3}$/.test(val)) {
+                    setDurationInput(val);
+                  }
+                }}
+                onBlur={() => {
+                  const parsed = Number(durationInput);
+                  if (!durationInput || Number.isNaN(parsed) || parsed < 1) {
+                    setDurationInput('45');
+                  } else if (parsed > 300) {
+                    setDurationInput('300');
+                  }
+                }}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 text-slate-800 focus:outline-none focus:border-[#008689]"
               />
             </div>
