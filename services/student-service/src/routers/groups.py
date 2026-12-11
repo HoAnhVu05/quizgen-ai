@@ -222,12 +222,26 @@ def admin_study_groups_overview(db: Session = Depends(get_db)):
     return {"status": "success", "groups": items}
 
 
+from urllib.parse import parse_qs, urlparse
+
+def _extract_join_code(raw: str) -> str:
+    val = (raw or "").strip()
+    if val.lower().startswith("http://") or val.lower().startswith("https://"):
+        try:
+            qs = parse_qs(urlparse(val).query)
+            val = (qs.get("joinStudyGroup") or qs.get("joinGroup") or [val])[0]
+        except Exception:
+            pass
+    return val.strip().lstrip("#").strip().upper()
+
+
 @router.get("/preview/{join_code}")
 def preview_study_group(join_code: str, db: Session = Depends(get_db)):
-    code = (join_code or "").strip().upper()
+    raw = (join_code or "").strip()
+    code = _extract_join_code(raw)
     g = db.execute(select(StudyGroupDB).filter_by(join_code=code)).scalar_one_or_none()
-    if not g:
-        g = db.execute(select(StudyGroupDB).filter_by(id=join_code.strip())).scalar_one_or_none()
+    if not g and raw:
+        g = db.execute(select(StudyGroupDB).filter_by(id=raw)).scalar_one_or_none()
     if not g or g.is_archived:
         raise HTTPException(status_code=404, detail="Lớp học tập không tồn tại hoặc đã lưu trữ.")
     return {
@@ -239,8 +253,11 @@ def preview_study_group(join_code: str, db: Session = Depends(get_db)):
 
 @router.post("/join")
 def join_study_group(req: JoinGroupReq, db: Session = Depends(get_db)):
-    code = (req.join_code or "").strip().upper()
+    raw = (req.join_code or "").strip()
+    code = _extract_join_code(raw)
     g = db.execute(select(StudyGroupDB).filter_by(join_code=code)).scalar_one_or_none()
+    if not g and raw:
+        g = db.execute(select(StudyGroupDB).filter_by(id=raw)).scalar_one_or_none()
     if not g or g.is_archived:
         raise HTTPException(status_code=404, detail="Mã lớp không tồn tại hoặc nhóm đã đóng lưu trữ.")
     if g.join_policy == "closed":
@@ -310,7 +327,10 @@ def list_public_groups(search: str = Query(""), student_email: str = Query(""), 
     if q:
         items = [
             x for x in items
-            if q in x["name"].lower() or q in x["subject"].lower() or q in x["lecturerName"].lower()
+            if q in x["name"].lower()
+            or q in x["subject"].lower()
+            or q in x["lecturerName"].lower()
+            or q in (x.get("joinCode") or "").lower()
         ]
     return {"status": "success", "groups": items}
 

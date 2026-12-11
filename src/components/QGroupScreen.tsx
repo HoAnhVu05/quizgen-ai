@@ -321,6 +321,20 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
     void fetchStudyGroups();
   }, [fetchStudyGroups]);
 
+  useEffect(() => {
+    const onStudyRefresh = (ev: Event) => {
+      const detail = (ev as CustomEvent)?.detail;
+      void fetchStudyGroups();
+      if (detail?.group?.id && detail?.membershipStatus !== 'pending') {
+        ensureStudyGroupChatChannel(detail.group);
+        setSelectedStudyGroupId(detail.group.id);
+        setSelectedGroupId(detail.group.id);
+      }
+    };
+    window.addEventListener('quizgen:study-groups-refresh', onStudyRefresh);
+    return () => window.removeEventListener('quizgen:study-groups-refresh', onStudyRefresh);
+  }, [fetchStudyGroups, ensureStudyGroupChatChannel, setSelectedGroupId]);
+
   const isCurrentUserMember = useMemo(() => {
     if (!activeGroup) return false;
     const cleanMyEmail = myEmail.toLowerCase().trim();

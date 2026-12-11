@@ -571,25 +571,28 @@ export const CreateOrJoinGroupModal: React.FC<CreateOrJoinGroupModalProps> = ({
                   <span>Tham gia nhóm qua Mã phòng</span>
                 </span>
                 <p className="text-slate-600 text-[11px] leading-relaxed">
-                  Nhập mã phòng chuyên môn được đồng nghiệp hoặc Trưởng nhóm chia sẻ (ví dụ: <strong className="font-mono text-slate-800">QGRP-L6RUM</strong>).
+                  Nhập mã phòng chuyên môn (VD: <strong className="font-mono text-slate-800">QGRP-L6RUM</strong>), mã lớp học tập 6 ký tự (VD: <strong className="font-mono text-slate-800">9X79NP</strong>) hoặc dán link mời.
                 </p>
               </div>
 
               <div>
-                <label className="font-semibold text-slate-700">Mã phòng chuyên môn *</label>
+                <label className="font-semibold text-slate-700">Mã phòng / Mã lớp học tập *</label>
                 <div className="relative mt-1">
                   <Hash className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
                   <input
                     data-testid="qgroup-join-code-input"
                     type="text"
                     value={joinCodeInput}
-                    onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setJoinCodeInput(/^https?:\/\//i.test(val.trim()) ? val : val.toUpperCase());
+                    }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
                         void onJoinByCode(joinCodeInput);
                       }
                     }}
-                    placeholder="VD: QGRP-OS2026..."
+                    placeholder="VD: QGRP-OS2026, 9X79NP hoặc link mời..."
                     className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl outline-none focus:border-[#008689] focus:bg-white font-mono font-bold text-slate-800 placeholder-slate-400 text-xs tracking-wider"
                   />
                 </div>

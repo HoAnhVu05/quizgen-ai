@@ -99,7 +99,19 @@ export const StudentStudyGroupWorkspace: React.FC<StudentStudyGroupWorkspaceProp
   }, [selectedGroup?.id, loadGroupDetails]);
 
   const handleJoinByCode = async (codeOverride?: string) => {
-    const code = (codeOverride ?? joinCode).trim().toUpperCase();
+    let raw = (codeOverride ?? joinCode).trim();
+    if (/^https?:\/\//i.test(raw)) {
+      try {
+        const parsed = new URL(raw);
+        for (const [k, v] of parsed.searchParams.entries()) {
+          if (k.toLowerCase() === 'joinstudygroup' || k.toLowerCase() === 'joingroup') {
+            raw = v;
+            break;
+          }
+        }
+      } catch {}
+    }
+    const code = raw.replace(/^#+/, '').trim().toUpperCase();
     if (!code) return;
     setJoining(true);
     try {
@@ -461,8 +473,11 @@ export const StudentStudyGroupWorkspace: React.FC<StudentStudyGroupWorkspaceProp
                   data-testid="student-sg-join-code-input"
                   value={joinCode}
                   onChange={(e) => setJoinCode(e.target.value)}
-                  placeholder="Nhập mã lớp (VD: QG-8X2K)"
-                  className="flex-1 px-3 py-2 rounded-xl border border-slate-200 uppercase font-mono outline-none focus:border-[#008689]"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') void handleJoinByCode();
+                  }}
+                  placeholder="Nhập mã lớp (VD: 9X79NP) hoặc dán link mời..."
+                  className="flex-1 px-3 py-2 rounded-xl border border-slate-200 font-mono outline-none focus:border-[#008689]"
                 />
                 <button
                   type="button"

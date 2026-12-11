@@ -115,10 +115,15 @@ export const StudentPortalScreen: React.FC<StudentPortalScreenProps> = ({
     if (/^https?:\/\//i.test(raw)) {
       try {
         const parsed = new URL(raw);
-        raw = parsed.searchParams.get('joinStudyGroup') || parsed.searchParams.get('joinGroup') || raw;
+        for (const [k, v] of parsed.searchParams.entries()) {
+          if (k.toLowerCase() === 'joinstudygroup' || k.toLowerCase() === 'joingroup') {
+            raw = v;
+            break;
+          }
+        }
       } catch {}
     }
-    const code = raw.trim().toUpperCase();
+    const code = raw.replace(/^#+/, '').trim().toUpperCase();
     if (!code) return;
     setJoining(true);
     try {
@@ -360,9 +365,12 @@ export const StudentPortalScreen: React.FC<StudentPortalScreenProps> = ({
                   data-testid="student-overview-join-code-input"
                   type="text"
                   value={joinCode}
-                  onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                  placeholder="Nhập mã lớp 6 ký tự từ Giảng viên (VD: AB12CD)"
-                  className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-mono uppercase outline-none focus:border-[#008689]"
+                  onChange={(e) => setJoinCode(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') void handleJoinByCode();
+                  }}
+                  placeholder="Nhập mã lớp 6 ký tự (VD: 9X79NP) hoặc dán link mời..."
+                  className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-mono outline-none focus:border-[#008689]"
                 />
                 <button
                   type="button"
@@ -387,9 +395,12 @@ export const StudentPortalScreen: React.FC<StudentPortalScreenProps> = ({
                     data-testid="student-groups-join-code-input"
                     type="text"
                     value={joinCode}
-                    onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                    placeholder="Mã lớp..."
-                    className="flex-1 min-w-0 px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-mono uppercase outline-none focus:border-[#008689]"
+                    onChange={(e) => setJoinCode(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') void handleJoinByCode();
+                    }}
+                    placeholder="Mã lớp hoặc link mời..."
+                    className="flex-1 min-w-0 px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-mono outline-none focus:border-[#008689]"
                   />
                   <button
                     type="button"
