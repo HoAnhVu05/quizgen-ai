@@ -439,6 +439,131 @@ export const StudyAssignmentInspectPanel: React.FC<StudyAssignmentInspectPanelPr
             </div>
           </div>
 
+          {/* Biểu đồ dữ liệu thật: Phân bố thang điểm & Tỷ lệ đúng/sai */}
+          {(() => {
+            const buckets = [
+              { label: '0 - 2đ', min: 0, max: 2, color: 'bg-rose-500' },
+              { label: '2 - 4đ', min: 2, max: 4, color: 'bg-orange-500' },
+              { label: '4 - 6đ', min: 4, max: 6, color: 'bg-amber-500' },
+              { label: '6 - 8đ', min: 6, max: 8, color: 'bg-teal-500' },
+              { label: '8 - 10đ', min: 8, max: 10.001, color: 'bg-emerald-500' },
+            ].map((b) => {
+              const count = submissions.filter((s) => {
+                const sc = Number(s.score ?? 0);
+                return sc >= b.min && sc < b.max;
+              }).length;
+              return { ...b, count };
+            });
+            const maxBucketCount = Math.max(1, ...buckets.map((b) => b.count));
+
+            const totalCorrectSum = submissions.reduce((acc, s) => acc + Number(s.correctCount || 0), 0);
+            const totalQuestionSum = submissions.reduce((acc, s) => acc + Number(s.totalQuestions || 0), 0);
+            const totalWrongSum = Math.max(0, totalQuestionSum - totalCorrectSum);
+            const correctPct = totalQuestionSum > 0 ? Math.round((totalCorrectSum / totalQuestionSum) * 100) : 0;
+            const wrongPct = totalQuestionSum > 0 ? 100 - correctPct : 0;
+            const radius = 38;
+            const circumference = 2 * Math.PI * radius;
+            const correctStroke = totalQuestionSum > 0 ? (correctPct / 100) * circumference : 0;
+
+            return (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {/* Biểu đồ phân bố thang điểm */}
+                <div className="p-3.5 rounded-xl border border-slate-200 bg-white space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-slate-800 flex items-center gap-1.5">
+                      <BarChart3 className="w-3.5 h-3.5 text-[#008689]" />
+                      <span>Phân bố thang điểm (thực tế)</span>
+                    </span>
+                    <span className="text-[10px] font-semibold text-slate-500">{submissions.length} bài nộp</span>
+                  </div>
+                  {submissions.length === 0 ? (
+                    <div className="h-32 flex items-center justify-center text-slate-400 text-[11px]">
+                      Chưa có bài nộp để hiển thị phổ điểm.
+                    </div>
+                  ) : (
+                    <div className="h-36 pt-5 flex items-end justify-between gap-2">
+                      {buckets.map((b) => {
+                        const heightPct = b.count > 0 ? Math.max(12, Math.round((b.count / maxBucketCount) * 100)) : 4;
+                        return (
+                          <div key={b.label} className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
+                            <span className="text-[10px] font-black text-slate-700">{b.count}</span>
+                            <div className="w-full max-w-[36px] flex-1 flex items-end justify-center bg-slate-100 rounded-t-lg overflow-hidden">
+                              <div
+                                className={`w-full ${b.count > 0 ? b.color : 'bg-slate-200'} rounded-t-lg transition-all duration-300`}
+                                style={{ height: `${heightPct}%` }}
+                                title={`${b.label}: ${b.count} thí sinh`}
+                              />
+                            </div>
+                            <span className="text-[10px] font-bold text-slate-500">{b.label}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Biểu đồ tròn tỷ lệ câu đúng / sai */}
+                <div className="p-3.5 rounded-xl border border-slate-200 bg-white space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-slate-800 flex items-center gap-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>Tỷ lệ Câu đúng / Câu sai</span>
+                    </span>
+                    <span className="text-[10px] font-semibold text-slate-500">{totalQuestionSum} lượt câu</span>
+                  </div>
+                  {totalQuestionSum === 0 ? (
+                    <div className="h-32 flex items-center justify-center text-slate-400 text-[11px]">
+                      Chưa có dữ liệu trả lời câu hỏi.
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-around gap-4 py-1">
+                      <div className="relative w-24 h-24 shrink-0 flex items-center justify-center">
+                        <svg className="w-24 h-24 -rotate-90" viewBox="0 0 96 96">
+                          <circle
+                            cx="48"
+                            cy="48"
+                            r={radius}
+                            fill="transparent"
+                            stroke="#ffe4e6"
+                            strokeWidth="12"
+                          />
+                          <circle
+                            cx="48"
+                            cy="48"
+                            r={radius}
+                            fill="transparent"
+                            stroke="#10b981"
+                            strokeWidth="12"
+                            strokeDasharray={`${correctStroke} ${circumference}`}
+                            strokeLinecap="round"
+                          />
+                        </svg>
+                        <div className="absolute inset-0 flex flex-col items-center justify-center">
+                          <span className="text-sm font-black text-slate-900">{correctPct}%</span>
+                          <span className="text-[9px] font-bold text-slate-500">ĐÚNG</span>
+                        </div>
+                      </div>
+                      <div className="space-y-2 flex-1 text-[11px]">
+                        <div className="flex items-center justify-between p-2 rounded-lg bg-emerald-50 border border-emerald-200">
+                          <span className="font-bold text-emerald-800">Câu đúng</span>
+                          <span className="font-black text-emerald-700">
+                            {totalCorrectSum} ({correctPct}%)
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between p-2 rounded-lg bg-rose-50 border border-rose-200">
+                          <span className="font-bold text-rose-800">Câu sai</span>
+                          <span className="font-black text-rose-700">
+                            {totalWrongSum} ({wrongPct}%)
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+
           <div className="border border-slate-200 rounded-xl overflow-hidden">
             <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 font-bold text-slate-700 flex items-center gap-1.5">
               <Monitor className="w-3.5 h-3.5 text-[#008689]" />
@@ -497,13 +622,21 @@ export const StudyAssignmentInspectPanel: React.FC<StudyAssignmentInspectPanelPr
                 <BarChart3 className="w-3.5 h-3.5 text-rose-600" />
                 <span>Thống kê câu hay làm sai ({topWrong.length})</span>
               </div>
-              <div className="divide-y divide-slate-100 max-h-48 overflow-y-auto">
+              <div className="divide-y divide-slate-100 max-h-56 overflow-y-auto">
                 {topWrong.map((q: any, idx: number) => (
-                  <div key={q.questionId || idx} className="px-3 py-2 flex items-center justify-between gap-3">
-                    <span className="text-slate-700 line-clamp-1">{q.content}</span>
-                    <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 font-bold shrink-0">
-                      {q.wrongCount} sai ({q.wrongRate}%)
-                    </span>
+                  <div key={q.questionId || idx} className="px-3 py-2.5 space-y-1.5">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-slate-700 line-clamp-1 font-medium">{q.content}</span>
+                      <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 font-bold shrink-0">
+                        {q.wrongCount} sai ({q.wrongRate}%)
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-rose-500 rounded-full"
+                        style={{ width: `${Math.min(100, Math.max(4, Number(q.wrongRate || 0)))}%` }}
+                      />
+                    </div>
                   </div>
                 ))}
               </div>
