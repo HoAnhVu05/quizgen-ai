@@ -247,7 +247,34 @@ class StudentServiceSecurityTests(unittest.TestCase):
         exam_src = REPO_ROOT / "services" / "exam-service" / "src"
         tmp_exam = tempfile.TemporaryDirectory()
         prev_env = os.environ.get("DATABASE_URL")
+        injected_stubs = []
+
+        def _stub_mod(name: str, attrs: dict, is_pkg: bool = False) -> types.ModuleType:
+            mod = types.ModuleType(name)
+            if is_pkg:
+                mod.__path__ = []
+            for k, v in attrs.items():
+                setattr(mod, k, v)
+            sys.modules[name] = mod
+            injected_stubs.append(name)
+            return mod
+
         try:
+            # CI (SonarQube) installs sqlalchemy/fastapi/httpx without PDF/DOCX/PIL exporter deps
+            if not _has_pkg("PIL"):
+                img_mod = _stub_mod("PIL.Image", {"Image": object})
+                _stub_mod("PIL", {"Image": img_mod}, is_pkg=True)
+            if not _has_pkg("fpdf"):
+                _stub_mod("fpdf", {"FPDF": type("FPDF", (), {})})
+            if not _has_pkg("docx"):
+                shared_mod = _stub_mod("docx.shared", {"Inches": lambda x: x, "Pt": lambda x: x, "RGBColor": lambda *a: a})
+                enum_text = _stub_mod("docx.enum.text", {"WD_ALIGN_PARAGRAPH": types.SimpleNamespace(CENTER=1, LEFT=0, RIGHT=2)})
+                enum_tbl = _stub_mod("docx.enum.table", {"WD_TABLE_ALIGNMENT": types.SimpleNamespace(CENTER=1, LEFT=0, RIGHT=2)})
+                enum_mod = _stub_mod("docx.enum", {"text": enum_text, "table": enum_tbl}, is_pkg=True)
+                oxml_ns = _stub_mod("docx.oxml.ns", {"qn": lambda x: x, "nsdecls": lambda *a: ""})
+                oxml_mod = _stub_mod("docx.oxml", {"OxmlElement": lambda *a, **k: None, "parse_xml": lambda *a, **k: None, "ns": oxml_ns}, is_pkg=True)
+                _stub_mod("docx", {"Document": lambda *a, **k: None, "shared": shared_mod, "enum": enum_mod, "oxml": oxml_mod}, is_pkg=True)
+
             db_file = Path(tmp_exam.name) / "exam_role_test.db"
             os.environ["DATABASE_URL"] = f"sqlite:///{db_file.as_posix()}"
             epkg = types.ModuleType("exam_svc_test")
@@ -272,6 +299,8 @@ class StudentServiceSecurityTests(unittest.TestCase):
             for k in list(sys.modules.keys()):
                 if k == "exam_svc_test" or k.startswith("exam_svc_test."):
                     sys.modules.pop(k, None)
+            for mod_name in injected_stubs:
+                sys.modules.pop(mod_name, None)
             if prev_env is None:
                 os.environ.pop("DATABASE_URL", None)
             else:
