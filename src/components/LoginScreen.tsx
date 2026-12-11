@@ -25,7 +25,10 @@ import {
   Settings,
 } from 'lucide-react';
 import { UserProfile, UserRole } from '../types';
-import apiClient, { isMockAuthAllowedClient } from '../services/apiClient';
+import apiClient, {
+  formatAuthNetworkErrorMessage,
+  isMockAuthAllowedClient,
+} from '../services/apiClient';
 import { useTheme } from '../context/ThemeContext';
 import { AuthSeasonalCardWave, AuthShowcasePanel } from './auth/AuthShowcasePanel';
 import { saveUserAvatarSync } from '../utils/avatarHelper';
@@ -547,8 +550,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
               };
             }
           }
+        } else if (res.status >= 500 || res.status === 530) {
+          backendFailed = true;
         } else {
-          // Backend từ chối xác thực
+          // Backend từ chối xác thực (4xx)
           const errData = await res.json().catch(() => ({}));
           const errMsg = errData.detail || 'Email hoặc mật khẩu không chính xác.';
 
@@ -581,7 +586,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
         if (!isMockAuthAllowedClient()) {
           setIsLoading(false);
           setErrors({
-            general: 'Không thể kết nối máy chủ xác thực. Vui lòng thử lại sau giây lát.',
+            general: formatAuthNetworkErrorMessage(),
           });
           return;
         }
@@ -757,7 +762,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
       }
     } catch (err: any) {
       setIsLoading(false);
-      setErrors({ general: err.message || 'Lỗi không xác định khi xác thực tài khoản.' });
+      setErrors({ general: formatAuthNetworkErrorMessage(err?.message) });
     }
   };
 
@@ -1097,17 +1102,19 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
             }
           } else {
             const errJson = await syncRes.json().catch(() => ({}));
-            syncErrDetail = String(errJson?.detail || `HTTP ${syncRes.status}`);
+            const rawDetail = String(errJson?.detail || `HTTP ${syncRes.status}`);
+            syncErrDetail =
+              syncRes.status >= 500 || syncRes.status === 530
+                ? formatAuthNetworkErrorMessage(rawDetail)
+                : rawDetail;
           }
         } catch (netErr: any) {
-          syncErrDetail = String(netErr?.message || '');
+          syncErrDetail = formatAuthNetworkErrorMessage(netErr?.message);
         }
 
         if (!realJwtToken) {
           if (!isMockAuthAllowedClient()) {
-            throw new Error(
-              syncErrDetail || 'Không thể cấp JWT phiên đăng nhập Google từ máy chủ Production. Vui lòng thử lại.'
-            );
+            throw new Error(formatAuthNetworkErrorMessage(syncErrDetail));
           }
           const mockAccess = `mock-jwt-${realUserId}-${Date.now()}`;
           const mockRefresh = `mock-jwt-refresh-${realRole}-${Date.now()}`;
@@ -1165,7 +1172,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
         }
       }
     } catch (err: any) {
-      setGoogleError(err?.message || 'Xác thực Google OAuth 2.0 thất bại.');
+      setGoogleError(formatAuthNetworkErrorMessage(err?.message, 'Xác thực Google OAuth 2.0 thất bại.'));
     } finally {
       setGoogleLoading(false);
     }
