@@ -1054,10 +1054,7 @@ def delete_user_endpoint(
                     status_code=400,
                     detail="Chỉ có thể xóa vĩnh viễn tài khoản đã nằm trong Thùng rác."
                 )
-            user_email_lower = (user_email or "").strip().lower()
             conn.execute("DELETE FROM user_tokens WHERE user_id = ?", (user_id,))
-            if user_email_lower:
-                conn.execute("DELETE FROM email_otps WHERE LOWER(email) = ?", (user_email_lower,))
             conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
             conn.commit()
         else:
