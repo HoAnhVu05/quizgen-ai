@@ -278,6 +278,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
         },
         {
           id: 'admin_portal',
+          adminSubTab: 'quanta_observatory',
+          label: 'Quanta AI & Kiểm định',
+          icon: Sparkles,
+        },
+        {
+          id: 'admin_portal',
           adminSubTab: 'users',
           label: 'Người dùng & An ninh',
           icon: Users,
@@ -500,6 +506,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             const ADMIN_GROUP_TABS: Record<string, string[]> = {
               overview: ['overview', 'themes', 'secret_command'],
               services: ['services', 'pipeline_monitor'],
+              quanta_observatory: ['quanta_observatory'],
               users: ['users', 'rbac', 'audit', 'security'],
               payments: ['payments', 'tokens'],
               exams: ['exams', 'library'],

@@ -61,7 +61,19 @@ from .generator import QuestionGenerator
 from .prompts import detect_domain, DOMAIN_PROMPT_MAP
 from .quality_guard import is_valid_academic_chunk, sample_chunks_uniformly
 from .cache import cache
-from .auth import get_current_user_id, get_optional_user_id
+from .auth import get_current_user_id, get_optional_user_id, require_admin_actor
+from .quanta_observatory import (
+    ensure_observatory_schema,
+    freeze_trace_to_gate,
+    get_evolution_history,
+    get_observatory_overview,
+    get_release_gate_report,
+    list_observatory_traces,
+    record_observatory_turn,
+    record_user_feedback,
+    resolve_trace,
+    upsert_evolution_release,
+)
 from .token_quota import (
     enforce_token_quota,
     estimate_tokens_from_text,
@@ -96,6 +108,7 @@ def startup_db():
     try:
         Base.metadata.create_all(bind=engine)
         ensure_ai_memory_schema(engine)
+        ensure_observatory_schema(engine)
         db = SessionLocal()
         try:
             # Seed default Bloom presets
@@ -867,6 +880,14 @@ async def chat_copilot_endpoint(
     _save_chat_turn(db, effective_user_id, message, attachments, reply_text, actions, suggestions, rag_sources, context)
     _learn_from_interaction(db, effective_user_id, message, context, actions)
     _spawn_background_task(update_rolling_conversation_summary(effective_user_id, generator))
+    trace_id = record_observatory_turn(
+        db,
+        user_id=effective_user_id,
+        user_email=str(x_user_email or context.get("userEmail") or ""),
+        message=message,
+        context=context,
+        final_event=result,
+    )
     record_ai_token_usage(
         db=db,
         user_id=effective_user_id,
@@ -878,6 +899,7 @@ async def chat_copilot_endpoint(
 
     return {
         "success": True,
+        "traceId": trace_id,
         "reply": reply_text,
         "actions": actions,
         "suggestedActions": suggestions,
@@ -923,6 +945,7 @@ async def chat_copilot_stream_endpoint(
 
     async def event_generator():
         final_event = None
+        assigned_trace_id = f"tr-{uuid4().hex[:14]}"
         client_disconnected = False
         yield ": ping\n\n"
         try:
@@ -940,6 +963,7 @@ async def chat_copilot_stream_endpoint(
                     yield ": ping\n\n"
                     continue
                 if ev.get("type") == "done":
+                    ev["traceId"] = assigned_trace_id
                     final_event = ev
                 yield f"data: {json.dumps(ev, ensure_ascii=False)}\n\n"
         except Exception as exc:
@@ -980,6 +1004,15 @@ async def chat_copilot_stream_endpoint(
                             message,
                             context,
                             actions_list,
+                        )
+                        record_observatory_turn(
+                            save_db,
+                            user_id=effective_user_id,
+                            user_email=str(x_user_email or context.get("userEmail") or ""),
+                            message=message,
+                            context=context,
+                            final_event=final_event,
+                            trace_id=assigned_trace_id,
                         )
                         record_ai_token_usage(
                             db=save_db,
@@ -1196,3 +1229,134 @@ def export_copilot_questions_docx(req: Dict[str, Any]):
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+@app.post("/chat/feedback")
+@app.post("/ai/chat/feedback")
+def submit_copilot_feedback(
+    req: Dict[str, Any],
+    user_id: Optional[str] = Depends(get_optional_user_id),
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+    db: Session = Depends(get_db),
+):
+    """Lưu phản hồi 👍 / 👎 trực tiếp từ người dùng vào bảng Telemetry Quanta."""
+    trace_id = str(req.get("traceId") or req.get("trace_id") or "").strip()
+    vote = str(req.get("vote") or "").strip().lower()
+    reason = str(req.get("reason") or "").strip()
+    if not trace_id:
+        raise HTTPException(status_code=400, detail="Thiếu traceId")
+    effective_uid = _resolve_chat_user_id(user_id, x_user_email, req, x_user_id)
+    try:
+        res = record_user_feedback(db, effective_uid, trace_id, vote, reason)
+        return {"status": "success", **res}
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+    except KeyError as ke:
+        raise HTTPException(status_code=404, detail=str(ke))
+    except PermissionError as pe:
+        raise HTTPException(status_code=403, detail=str(pe))
+
+
+@app.get("/observatory/overview")
+@app.get("/ai/observatory/overview")
+def observatory_overview_endpoint(
+    days: int = Query(default=14, ge=1, le=90),
+    _admin_id: str = Depends(require_admin_actor),
+    db: Session = Depends(get_db),
+):
+    return {"status": "success", **get_observatory_overview(db, days=days)}
+
+
+@app.get("/observatory/traces")
+@app.get("/ai/observatory/traces")
+def observatory_traces_endpoint(
+    verdict: Optional[str] = Query(default=None),
+    domain: Optional[str] = Query(default=None),
+    status_filter: Optional[str] = Query(default=None, alias="status"),
+    search: Optional[str] = Query(default=None),
+    limit: int = Query(default=40, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    _admin_id: str = Depends(require_admin_actor),
+    db: Session = Depends(get_db),
+):
+    return {
+        "status": "success",
+        **list_observatory_traces(
+            db,
+            verdict=verdict,
+            domain=domain,
+            status=status_filter,
+            search=search,
+            limit=limit,
+            offset=offset,
+        ),
+    }
+
+
+@app.post("/observatory/traces/{trace_id}/freeze")
+@app.post("/ai/observatory/traces/{trace_id}/freeze")
+def observatory_freeze_trace_endpoint(
+    trace_id: str,
+    _admin_id: str = Depends(require_admin_actor),
+    db: Session = Depends(get_db),
+):
+    try:
+        return {"status": "success", **freeze_trace_to_gate(db, trace_id)}
+    except KeyError as ke:
+        raise HTTPException(status_code=404, detail=str(ke))
+
+
+@app.post("/observatory/traces/{trace_id}/resolve")
+@app.post("/ai/observatory/traces/{trace_id}/resolve")
+def observatory_resolve_trace_endpoint(
+    trace_id: str,
+    req: Optional[Dict[str, Any]] = None,
+    _admin_id: str = Depends(require_admin_actor),
+    db: Session = Depends(get_db),
+):
+    body = req or {}
+    try:
+        updated = resolve_trace(
+            db,
+            trace_id=trace_id,
+            resolution_status=str(body.get("resolutionStatus") or "FIXED"),
+            fixed_version=str(body.get("fixedVersion") or ""),
+        )
+        return {"status": "success", "trace": updated}
+    except KeyError as ke:
+        raise HTTPException(status_code=404, detail=str(ke))
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+
+
+@app.get("/observatory/gate")
+@app.get("/ai/observatory/gate")
+def observatory_gate_endpoint(
+    _admin_id: str = Depends(require_admin_actor),
+    db: Session = Depends(get_db),
+):
+    return {"status": "success", "gate": get_release_gate_report(db)}
+
+
+@app.get("/observatory/evolution")
+@app.get("/ai/observatory/evolution")
+def observatory_evolution_list_endpoint(
+    _admin_id: str = Depends(require_admin_actor),
+    db: Session = Depends(get_db),
+):
+    return {"status": "success", "releases": get_evolution_history(db)}
+
+
+@app.post("/observatory/evolution")
+@app.post("/ai/observatory/evolution")
+def observatory_evolution_upsert_endpoint(
+    req: Dict[str, Any],
+    _admin_id: str = Depends(require_admin_actor),
+    db: Session = Depends(get_db),
+):
+    try:
+        rel = upsert_evolution_release(db, req)
+        return {"status": "success", "release": rel}
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))

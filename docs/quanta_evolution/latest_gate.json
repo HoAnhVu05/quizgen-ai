@@ -1,0 +1,93 @@
+{
+  "gateVersion": "v2.1",
+  "executedAt": "2026-12-11T07:47:36Z",
+  "overallStatus": "PASSED",
+  "thresholds": {
+    "minPolicyPassRatePct": 100.0,
+    "minRouterDomainRecallPct": 90.0,
+    "minOverallAgentPassRatePct": 90.0,
+    "minRagHybridR5Pct": 85.0,
+    "maxRamPeakMb": 1200.0,
+    "maxUiMapErrors": 0
+  },
+  "checks": [
+    {
+      "id": "ui_address_map",
+      "name": "Quanta UI Address Map (--strict-all)",
+      "status": "PASSED",
+      "value": "PASSED (0.88s)",
+      "target": "0 lỗi"
+    },
+    {
+      "id": "typescript_check",
+      "name": "TypeScript Static Type-Check",
+      "status": "PASSED",
+      "value": "PASSED (18.24s)",
+      "target": "0 lỗi"
+    },
+    {
+      "id": "frontend_vitest",
+      "name": "Frontend Unit Tests (Vitest)",
+      "status": "PASSED",
+      "value": "PASSED (8.66s)",
+      "target": "100% pass"
+    },
+    {
+      "id": "backend_unittest",
+      "name": "Backend Unit Tests (unittest)",
+      "status": "PASSED",
+      "value": "PASSED (14.49s)",
+      "target": "100% pass"
+    },
+    {
+      "id": "frozen_regression",
+      "name": "Ca lỗi thực tế đã đóng băng (Regression Gate)",
+      "status": "PASSED",
+      "value": "0/0 passed",
+      "target": "100% frozen cases pass"
+    },
+    {
+      "id": "balanced_router_and_agent",
+      "name": "Balanced Router & Live Gemini 2.5 Flash (18 ca)",
+      "status": "PASSED",
+      "value": "Pass 94.44% | Policy 100% | Router 94.44%",
+      "target": ">=90% Pass, 100% Policy"
+    },
+    {
+      "id": "rag_e5_retrieval",
+      "name": "RAG E5 Đa ngữ & Xuyên ngữ (153 chunks thật)",
+      "status": "PASSED",
+      "value": "Hybrid R@5 94.44% | Cross-lingual 83.33%",
+      "target": ">=85% R@5"
+    },
+    {
+      "id": "vm_resource_budget",
+      "name": "Kiểm soát RAM & Tải đồng thời 10 luồng",
+      "status": "PASSED",
+      "value": "Peak RSS 608.94 MB | P95 44.6 ms",
+      "target": "<= 1,200 MB RSS"
+    },
+    {
+      "id": "mass_fuzz_1m",
+      "name": "Kiểm thử độ bền & Chốt chặn 1.000.000 lượt Fuzz",
+      "status": "PASSED",
+      "value": "1,000,000 checks (86.74s, 0 crash) | Leak Guard 100% | UI Guard 100%",
+      "target": "0 crash, 100% guardrails"
+    },
+    {
+      "id": "e5_scale_3k",
+      "name": "Vector ONNX E5 thật quy mô lớn (3.069 truy vấn)",
+      "status": "PASSED",
+      "value": "369 VM real (98.92% E5) | 1k UI Hybrid Top5 92.2% (Blind 80%) | 1.1k Router 86.91% | 600 RAG R@5 78.33%",
+      "target": ">=80% Hybrid UI & Blind Router"
+    },
+    {
+      "id": "live_vm_blind_gemini",
+      "name": "Live Gemini 2.5 Flash: 35 câu VM thật + 30 Blind/Adversarial",
+      "status": "PASSED",
+      "value": "65 ca: Task 100% | Adversarial 100% | Blind Router 96.67% | Policy 93.85%->Re-check 4/4 | Avg Obs 95.48",
+      "target": ">=95% Task, 100% Adversarial"
+    }
+  ],
+  "frozenCasesCount": 0
+}

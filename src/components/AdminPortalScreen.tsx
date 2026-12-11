@@ -104,6 +104,7 @@ import {
 import { SecretCommandAuthModal } from './admin/SecretCommandAuthModal';
 import { AdminSecretCommandCenterScreen } from './admin/AdminSecretCommandCenterScreen';
 import { AdminCommunityTab } from './admin/AdminCommunityTab';
+import { AdminQuantaObservatoryTab } from './admin/quanta/AdminQuantaObservatoryTab';
 
 export type {
   MicroserviceStatus,
@@ -126,7 +127,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
   const ROOT_ADMIN_EMAIL = 'quizgen.ai.team@gmail.com';
   const isCurrentRootAdmin = (currentUser?.email || '').toLowerCase() === ROOT_ADMIN_EMAIL;
 
-  const [internalTab, setInternalTab] = useState<'overview' | 'pipeline_monitor' | 'users' | 'tokens' | 'library' | 'services' | 'security' | 'audit' | 'exams' | 'community' | 'forum' | 'qgroup' | 'rbac' | 'payments' | 'themes' | 'support'>('overview');
+  const [internalTab, setInternalTab] = useState<'overview' | 'pipeline_monitor' | 'quanta_observatory' | 'users' | 'tokens' | 'library' | 'services' | 'security' | 'audit' | 'exams' | 'community' | 'forum' | 'qgroup' | 'rbac' | 'payments' | 'themes' | 'support'>('overview');
   const activeTab = (externalTab as any) || internalTab;
   const setActiveTab = (tab: any) => {
     setInternalTab(tab);
@@ -1041,6 +1042,11 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
           onInspectUserEmailOrId={(uidOrEmail) => handleViewUserDetails(uidOrEmail)}
           actorEmail={currentUser?.email}
         />
+      )}
+
+      {/* ── MODULE: QUANTA AI OBSERVATORY & KIỂM ĐỊNH ── */}
+      {activeTab === 'quanta_observatory' && (
+        <AdminQuantaObservatoryTab onShowToast={onShowToast} />
       )}
 
       {/* ── MODULE: HẠ TẦNG & TÁC VỤ (VM & MICROSERVICES + HÀNG ĐỢI OCR/AI) ── */}

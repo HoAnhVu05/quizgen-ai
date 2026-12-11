@@ -167,6 +167,7 @@ export interface StreamReplyResult {
   suggestions: string[];
   structuredActions: QuantaAction[];
   ragSources: any[];
+  traceId?: string;
   streamedSuccessfully: boolean;
   receivedAnyEvent: boolean;
   httpStatus?: number;
@@ -187,6 +188,7 @@ export const streamCopilotReply = async ({
   let suggestions: string[] = [];
   let structuredActions: QuantaAction[] = [];
   let ragSources: any[] = [];
+  let traceId: string | undefined;
   let streamedSuccessfully = false;
   let receivedAnyEvent = false;
 
@@ -292,6 +294,7 @@ export const streamCopilotReply = async ({
         structuredActions = Array.isArray(ev.actions) ? ev.actions : [];
         suggestions = Array.isArray(ev.suggestedActions) ? ev.suggestedActions : [];
         ragSources = Array.isArray(ev.ragSources) ? ev.ragSources : [];
+        traceId = typeof ev.traceId === 'string' && ev.traceId ? ev.traceId : traceId;
         streamedSuccessfully = true;
 
         if (!botBubbleCreated) {
@@ -305,6 +308,7 @@ export const streamCopilotReply = async ({
               actions: structuredActions,
               suggestedActions: suggestions,
               ragSources,
+              traceId,
               timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
             },
           ]);
@@ -312,7 +316,7 @@ export const streamCopilotReply = async ({
           setMessages((prev) =>
             prev.map((m) =>
               m.id === botMsgId
-                ? { ...m, content: replyContent, actions: structuredActions, suggestedActions: suggestions, ragSources }
+                ? { ...m, content: replyContent, actions: structuredActions, suggestedActions: suggestions, ragSources, traceId }
                 : m
             )
           );
@@ -322,6 +326,7 @@ export const streamCopilotReply = async ({
           suggestions,
           structuredActions,
           ragSources,
+          traceId,
           streamedSuccessfully: true,
           receivedAnyEvent: true,
           httpStatus,

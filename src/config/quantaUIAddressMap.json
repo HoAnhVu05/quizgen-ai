@@ -955,6 +955,22 @@
       "containerSelector": "[data-testid=\"admin-exam-preview-close-btn\"]",
       "openTriggerId": null,
       "openCheckSelector": "[data-testid=\"admin-exam-preview-close-btn\"]"
+    },
+    "admin.quanta_observatory": {
+      "screen": "admin_portal",
+      "parentZone": "admin.portal",
+      "label": "Phân hệ Quanta AI Observatory theo dõi Đạt/Gãy, Release Gate và Lịch sử tiến hóa",
+      "containerSelector": "[data-testid=\"admin-quanta-observatory-panel\"]",
+      "openTriggerId": "nav-admin-quanta_observatory-btn",
+      "openCheckSelector": "[data-testid=\"admin-quanta-observatory-panel\"]"
+    },
+    "admin.quanta_trace_modal": {
+      "screen": "admin_portal",
+      "parentZone": "admin.quanta_observatory",
+      "label": "Hộp thoại Waterfall soi chi tiết từng bước Router và tool của một lượt chat Quanta",
+      "containerSelector": "[data-testid=\"admin-obs-trace-modal\"]",
+      "openTriggerId": null,
+      "openCheckSelector": "[data-testid=\"admin-obs-trace-modal\"]"
     }
   },
   "elements": {
@@ -12499,6 +12515,151 @@
       "type": "button",
       "selector": "[data-testid=\"admin-library-next-page-btn\"]",
       "file": "src/components/admin/AdminPaginationBar.tsx"
+    },
+    "nav-admin-quanta_observatory-btn": {
+      "zone": "app.sidebar",
+      "label": "Mục thanh bên trái mở trang Quanta AI Observatory và Kiểm định chất lượng",
+      "type": "button",
+      "selector": "[data-testid=\"nav-admin-quanta_observatory-btn\"]",
+      "file": "src/components/Sidebar.tsx"
+    },
+    "admin-obs-days-select": {
+      "zone": "admin.quanta_observatory",
+      "label": "Ô chọn khoảng thời gian thống kê 7, 14 hoặc 30 ngày cho Quanta Observatory",
+      "type": "select",
+      "selector": "[data-testid=\"admin-obs-days-select\"]",
+      "file": "src/components/admin/quanta/AdminQuantaObservatoryTab.tsx"
+    },
+    "admin-obs-refresh-btn": {
+      "zone": "admin.quanta_observatory",
+      "label": "Nút làm mới số liệu KPI, biểu đồ và danh sách ca lỗi Quanta Observatory",
+      "type": "button",
+      "selector": "[data-testid=\"admin-obs-refresh-btn\"]",
+      "file": "src/components/admin/quanta/AdminQuantaObservatoryTab.tsx"
+    },
+    "admin-obs-subtab-overview-btn": {
+      "zone": "admin.quanta_observatory",
+      "label": "Tab Tổng quan và Biểu đồ sức khỏe Quanta AI Observatory",
+      "type": "button",
+      "selector": "[data-testid=\"admin-obs-subtab-overview-btn\"]",
+      "file": "src/components/admin/quanta/AdminQuantaObservatoryTab.tsx"
+    },
+    "admin-obs-subtab-traces-btn": {
+      "zone": "admin.quanta_observatory",
+      "label": "Tab Soi Ca Gãy và danh sách vết thực thi ReAct của Quanta",
+      "type": "button",
+      "selector": "[data-testid=\"admin-obs-subtab-traces-btn\"]",
+      "file": "src/components/admin/quanta/AdminQuantaObservatoryTab.tsx"
+    },
+    "admin-obs-subtab-gate-btn": {
+      "zone": "admin.quanta_observatory",
+      "label": "Tab Bài Test Kiểm Duyệt trước Deploy của Quanta Release Gate",
+      "type": "button",
+      "selector": "[data-testid=\"admin-obs-subtab-gate-btn\"]",
+      "file": "src/components/admin/quanta/AdminQuantaObservatoryTab.tsx"
+    },
+    "admin-obs-subtab-evolution-btn": {
+      "zone": "admin.quanta_observatory",
+      "label": "Tab Lịch sử Tiến hóa và so sánh các phiên bản nâng cấp Quanta",
+      "type": "button",
+      "selector": "[data-testid=\"admin-obs-subtab-evolution-btn\"]",
+      "file": "src/components/admin/quanta/AdminQuantaObservatoryTab.tsx"
+    },
+    "admin-obs-kpi-issues-btn": {
+      "zone": "admin.quanta_observatory",
+      "label": "Thẻ KPI Sự cố chuyển nhanh sang danh sách các ca Quanta gãy và nghi ngờ",
+      "type": "button",
+      "selector": "[data-testid=\"admin-obs-kpi-issues-btn\"]",
+      "file": "src/components/admin/quanta/QuantaOverviewCharts.tsx"
+    },
+    "admin-obs-trace-search-input": {
+      "zone": "admin.quanta_observatory",
+      "label": "Ô tìm kiếm lượt chat theo nội dung câu hỏi, email giảng viên hoặc lý do gãy",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"admin-obs-trace-search-input\"]",
+      "file": "src/components/admin/quanta/QuantaTraceList.tsx"
+    },
+    "admin-obs-trace-verdict-select": {
+      "zone": "admin.quanta_observatory",
+      "label": "Ô lọc trạng thái tự chấm PASS, SUSPECT hoặc FAIL của lượt chat Quanta",
+      "type": "select",
+      "selector": "[data-testid=\"admin-obs-trace-verdict-select\"]",
+      "file": "src/components/admin/quanta/QuantaTraceList.tsx"
+    },
+    "admin-obs-trace-domain-select": {
+      "zone": "admin.quanta_observatory",
+      "label": "Ô lọc lượt chat Quanta theo 5 miền nghiệp vụ của Balanced Intent Router",
+      "type": "select",
+      "selector": "[data-testid=\"admin-obs-trace-domain-select\"]",
+      "file": "src/components/admin/quanta/QuantaTraceList.tsx"
+    },
+    "admin-obs-trace-status-select": {
+      "zone": "admin.quanta_observatory",
+      "label": "Ô lọc tiến độ xử lý ca lỗi Chờ sửa, Đã ghim Gate hoặc Đã vá",
+      "type": "select",
+      "selector": "[data-testid=\"admin-obs-trace-status-select\"]",
+      "file": "src/components/admin/quanta/QuantaTraceList.tsx"
+    },
+    "admin-obs-trace-modal-close-btn": {
+      "zone": "admin.quanta_trace_modal",
+      "label": "Nút đóng hộp thoại soi chi tiết Waterfall của lượt chat Quanta",
+      "type": "button",
+      "selector": "[data-testid=\"admin-obs-trace-modal-close-btn\"]",
+      "file": "src/components/admin/quanta/QuantaTraceList.tsx"
+    },
+    "admin-obs-trace-freeze-btn": {
+      "zone": "admin.quanta_trace_modal",
+      "label": "Nút ghim ca lỗi Quanta vào Bài Test Kiểm Duyệt hồi quy",
+      "type": "button",
+      "selector": "[data-testid=\"admin-obs-trace-freeze-btn\"]",
+      "file": "src/components/admin/quanta/QuantaTraceList.tsx"
+    },
+    "admin-obs-trace-fixed-version-input": {
+      "zone": "admin.quanta_trace_modal",
+      "label": "Ô nhập mã phiên bản đã sửa lỗi Quanta trong hộp thoại Trace Waterfall",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"admin-obs-trace-fixed-version-input\"]",
+      "file": "src/components/admin/quanta/QuantaTraceList.tsx"
+    },
+    "admin-obs-trace-resolve-btn": {
+      "zone": "admin.quanta_trace_modal",
+      "label": "Nút xác nhận đã sửa xong ca lỗi Quanta gắn kèm phiên bản phát hành",
+      "type": "button",
+      "selector": "[data-testid=\"admin-obs-trace-resolve-btn\"]",
+      "file": "src/components/admin/quanta/QuantaTraceList.tsx"
+    },
+    "admin-obs-evo-version-input": {
+      "zone": "admin.quanta_observatory",
+      "label": "Ô nhập mã phiên bản nâng cấp Quanta mới trong Sổ Tiến Hóa",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"admin-obs-evo-version-input\"]",
+      "file": "src/components/admin/quanta/QuantaGateAndEvolutionView.tsx"
+    },
+    "admin-obs-evo-title-input": {
+      "zone": "admin.quanta_observatory",
+      "label": "Ô nhập tiêu đề bản nâng cấp Quanta trong tab Lịch sử Tiến hóa",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"admin-obs-evo-title-input\"]",
+      "file": "src/components/admin/quanta/QuantaGateAndEvolutionView.tsx"
+    },
+    "admin-obs-evo-summary-input": {
+      "zone": "admin.quanta_observatory",
+      "label": "Ô nhập tóm tắt các lỗi đã sửa và cải tiến hiệu năng của phiên bản mới",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"admin-obs-evo-summary-input\"]",
+      "file": "src/components/admin/quanta/QuantaGateAndEvolutionView.tsx"
+    },
+    "admin-obs-evo-save-btn": {
+      "zone": "admin.quanta_observatory",
+      "label": "Nút lưu mốc phiên bản nâng cấp mới vào Sổ Tiến Hóa Quanta",
+      "type": "button",
+      "selector": "[data-testid=\"admin-obs-evo-save-btn\"]",
+      "file": "src/components/admin/quanta/QuantaGateAndEvolutionView.tsx"
     }
   }
 }

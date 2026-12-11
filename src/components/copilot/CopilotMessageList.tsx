@@ -1,5 +1,5 @@
 import React from 'react';
-import { Bot, User, Copy, Check, BookOpen, FileText } from 'lucide-react';
+import { Bot, User, Copy, Check, BookOpen, FileText, ThumbsUp, ThumbsDown } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import { ScreenId } from '../../types';
 import {
@@ -10,7 +10,7 @@ import {
   ImportExamActionData,
 } from '../QuantaMarkdownRenderer';
 import { ChatMessage } from './types';
-import { API_BASE } from '../../services/apiClient';
+import { apiClient, API_BASE } from '../../services/apiClient';
 
 const resolveAttachmentSrc = (url?: string, data?: string): string | undefined => {
   if (url) {
@@ -79,6 +79,20 @@ export const CopilotMessageList: React.FC<CopilotMessageListProps> = ({
   onImportExam,
 }) => {
   const { quantaLogoUrl } = useTheme();
+  const [feedbackVotes, setFeedbackVotes] = React.useState<Record<string, 'up' | 'down'>>({});
+
+  const submitMessageFeedback = (msg: ChatMessage, vote: 'up' | 'down') => {
+    if (!msg.traceId) return;
+    setFeedbackVotes((prev) => ({ ...prev, [msg.id]: vote }));
+    void apiClient
+      .fetch(`${API_BASE}/ai/chat/feedback`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ traceId: msg.traceId, vote }),
+      })
+      .catch(() => {});
+  };
+
   let lastAssistantIdx = -1;
   for (let i = messages.length - 1; i >= 0; i--) {
     if (messages[i].role === 'assistant') {
@@ -112,8 +126,9 @@ export const CopilotMessageList: React.FC<CopilotMessageListProps> = ({
       )}
       {messages.map((m, mIdx) => {
         const isUser = m.role === 'user';
+        const activeVote = feedbackVotes[m.id] || m.userFeedback;
         return (
-          <div key={m.id} className={`flex gap-2 items-start ${isUser ? 'flex-row-reverse' : 'flex-row'}`}>
+          <div key={m.id} className={`group/msg flex gap-2 items-start ${isUser ? 'flex-row-reverse' : 'flex-row'}`}>
             <div
               className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 text-white text-[10px] overflow-hidden ${
                 isUser ? 'bg-slate-700' : quantaLogoUrl ? 'bg-transparent' : 'bg-[#008689]'
@@ -211,9 +226,45 @@ export const CopilotMessageList: React.FC<CopilotMessageListProps> = ({
                 </div>
               )}
 
-              {Boolean(formatMessageTimestamp(m)) && (
-                <div className={`text-[10px] text-slate-400 px-1 ${isUser ? 'text-right' : 'text-left'}`}>
-                  {formatMessageTimestamp(m)}
+              {(Boolean(formatMessageTimestamp(m)) || (!isUser && Boolean(m.traceId))) && (
+                <div className={`flex items-center gap-2 text-[10px] text-slate-400 px-1 ${isUser ? 'justify-end' : 'justify-between'}`}>
+                  <span>{formatMessageTimestamp(m)}</span>
+                  {!isUser && m.traceId && m.id !== streamingBotMsgId && (
+                    <span
+                      className={`inline-flex items-center gap-1 transition-opacity duration-150 ${
+                        activeVote
+                          ? 'opacity-100'
+                          : 'opacity-0 pointer-events-none group-hover/msg:opacity-100 group-hover/msg:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        data-testid={`copilot-msg-thumbs-up-btn-${m.id}`}
+                        onClick={() => submitMessageFeedback(m, 'up')}
+                        title="Câu trả lời chính xác, hữu ích"
+                        className={`p-1 rounded transition-colors cursor-pointer ${
+                          (feedbackVotes[m.id] || m.userFeedback) === 'up'
+                            ? 'text-emerald-600 bg-emerald-50'
+                            : 'text-slate-400 hover:text-emerald-600 hover:bg-slate-100'
+                        }`}
+                      >
+                        <ThumbsUp className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        data-testid={`copilot-msg-thumbs-down-btn-${m.id}`}
+                        onClick={() => submitMessageFeedback(m, 'down')}
+                        title="Báo cáo câu trả lời chưa đạt để cải thiện Quanta"
+                        className={`p-1 rounded transition-colors cursor-pointer ${
+                          (feedbackVotes[m.id] || m.userFeedback) === 'down'
+                            ? 'text-rose-600 bg-rose-50'
+                            : 'text-slate-400 hover:text-rose-600 hover:bg-slate-100'
+                        }`}
+                      >
+                        <ThumbsDown className="w-3 h-3" />
+                      </button>
+                    </span>
+                  )}
                 </div>
               )}
 

@@ -1,0 +1,667 @@
+# -*- coding: utf-8 -*-
+"""
+Quanta AI Quality Observatory, 4-Signal Auto-Evaluator, Release Gate & Evolution Ledger (`quanta_observatory.py`):
+- Lưu vết từng lượt hỏi Quanta (`quanta_turn_traces`) bất đồng bộ không làm chậm chat.
+- Chấm Đạt/Gãy tự động qua 4 tín hiệu: Execution Truth, Implicit User Signal, Explicit Feedback (👍/👎), Shadow Audit.
+- Quản lý Sổ Lịch Sử Tiến Hóa (`quanta_evolution_releases`) đồng bộ với `docs/quanta_evolution/changelog.json`.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+from collections import Counter
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+from uuid import uuid4
+
+from sqlalchemy import desc
+from sqlalchemy.orm import Session
+
+try:
+    from .database import Base, engine as default_engine
+    from .models import QuantaEvolutionReleaseDB, QuantaTurnTraceDB
+except ImportError:
+    from src.database import Base, engine as default_engine
+    from src.models import QuantaEvolutionReleaseDB, QuantaTurnTraceDB
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+_EVO_CANDIDATES = [
+    REPO_ROOT / "docs" / "quanta_evolution",
+    Path(__file__).resolve().parents[1] / "docs" / "quanta_evolution",
+]
+
+_SCHEMA_READY = False
+
+_IMPLICIT_NEGATIVE_RE = re.compile(
+    r"(?:vẫn\s*(?:bị\s*)?lỗi|còn\s*lỗi|nhầm\s*rồi|sai\s*rồi|không\s*phải\s*(?:cái\s*này|ý\s*này|nút\s*này)|"
+    r"đâu\s*(?:có\s*)?thấy|chẳng\s*thấy|làm\s*lại\s*đi|chưa\s*được|chưa\s*xong|kỳ\s*vậy|lỗi\s*nữa\s*rồi|^thua\b)",
+    re.IGNORECASE,
+)
+_IMPLICIT_POSITIVE_RE = re.compile(
+    r"(?:^(?:cảm\s*ơn|thanks?|ok|chuẩn\s*rồi|tốt\s*quá|được\s*rồi|ngon\s*rồi)\b|tuyệt\s*vời)",
+    re.IGNORECASE,
+)
+_FACTUAL_OR_ACTION_RE = re.compile(
+    r"(?:bao\s*nhiêu|mấy\s*(?:cuốn|quyển|câu|bài|lời\s*mời)|liệt\s*kê|kiểm\s*tra|tìm|mở\s+|chuyển\s*(?:sang|tới)|"
+    r"tạo\s*(?:đề|nhóm|phiếu)|sinh\s*(?:\d+\s*)?câu|xuất\s*(?:đề|word|pdf|qti)|gửi\s*(?:tin|đề|file)|xóa|sửa\s*bài)",
+    re.IGNORECASE,
+)
+
+FAIL_CATEGORY_LABELS: Dict[str, str] = {
+    "routing_miss": "Router chọn sai miền / lặp tool",
+    "ui_lookup_miss": "Tìm sai nút / ID giao diện (UI Map)",
+    "frontend_incident": "Bàn tay ảo bấm hụt trên Web (Incident Recovery)",
+    "tool_error": "Lỗi công cụ / Dữ liệu DB không khớp",
+    "quota_429": "Chạm giới hạn Quota Gemini (429)",
+    "verifier_sanitized": "Verifier phải chặn rò mã / link bịa",
+    "user_rejected": "Người dùng đánh giá Sai / Phản đối",
+    "empty_tool_miss": "Quanta bỏ qua Read Tool cần thiết",
+}
+
+DOMAIN_LABELS: Dict[str, str] = {
+    "docs_generate": "Giáo trình & Sinh đề (B1–B2)",
+    "review_bank_export": "Review & Ngân hàng Đề (B3–B4)",
+    "qgroup_forum": "Hội nhóm Q-Group & Diễn đàn",
+    "billing_support": "Gói cước, Hồ sơ & Hỗ trợ",
+    "general_admin": "Chung, Điều hướng & Admin",
+}
+
+
+def _resolve_evo_dir() -> Optional[Path]:
+    for cand in _EVO_CANDIDATES:
+        if cand.is_dir():
+            return cand
+    return None
+
+
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def ensure_observatory_schema(engine: Any = None) -> None:
+    global _SCHEMA_READY
+    target = engine or default_engine
+    try:
+        QuantaTurnTraceDB.__table__.create(bind=target, checkfirst=True)
+        QuantaEvolutionReleaseDB.__table__.create(bind=target, checkfirst=True)
+        _SCHEMA_READY = True
+    except Exception as exc:
+        print(f"[OBSERVATORY] Schema ensure warning: {exc}")
+
+
+def _seed_releases_if_empty(db: Session) -> None:
+    ensure_observatory_schema()
+    if db.query(QuantaEvolutionReleaseDB).count() > 0:
+        return
+    evo_dir = _resolve_evo_dir()
+    if not evo_dir:
+        return
+    changelog_file = evo_dir / "changelog.json"
+    if not changelog_file.is_file():
+        return
+    try:
+        data = json.loads(changelog_file.read_text(encoding="utf-8"))
+        for item in data.get("releases") or []:
+            ver = str(item.get("version") or "").strip()
+            if not ver:
+                continue
+            exists = db.query(QuantaEvolutionReleaseDB).filter(QuantaEvolutionReleaseDB.version == ver).first()
+            if exists:
+                continue
+            db.add(
+                QuantaEvolutionReleaseDB(
+                    id=str(item.get("id") or f"rel-{uuid4().hex[:8]}"),
+                    version=ver,
+                    title=str(item.get("title") or ver)[:200],
+                    summary=str(item.get("summary") or ""),
+                    commit_ref=str(item.get("commitRef") or "")[:80],
+                    jira_refs=item.get("jiraRefs") or [],
+                    metrics=item.get("metrics") or {},
+                    fixed_issues=item.get("fixedIssues") or [],
+                    gate_status=str(item.get("gateStatus") or "PASSED"),
+                )
+            )
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        print(f"[OBSERVATORY] Seed changelog warning: {exc}")
+
+
+def evaluate_quanta_turn(
+    user_query: str,
+    reply_text: str,
+    routing: Optional[Dict[str, Any]] = None,
+    telemetry: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Chấm điểm tự động lượt trả lời theo Tín hiệu 1 (Execution Truth)."""
+    r = routing or {}
+    t = telemetry or {}
+    called = t.get("calledTools") or []
+    tool_errors = [str(e) for e in (t.get("toolErrors") or []) if e]
+    verifier_flags = [str(f) for f in (t.get("verifierFlags") or []) if f]
+    incident_triggered = bool(t.get("incidentTriggered")) or ("[QUANTA_INCIDENT_RECOVERY]" in (user_query or ""))
+    is_429 = bool(t.get("isQuota429")) or any("quota_429" in e or "429" in e for e in tool_errors)
+    route_mode = str(r.get("routeMode") or "fallback_all")
+
+    score = 100
+    fail_cat = ""
+    notes: List[str] = []
+
+    if is_429:
+        score -= 70
+        fail_cat = "quota_429"
+        notes.append("Chạm giới hạn Quota Gemini (429)")
+
+    if incident_triggered:
+        score -= 55
+        if not fail_cat:
+            fail_cat = "frontend_incident"
+        notes.append("Bàn tay ảo trên trình duyệt gặp sự cố và kích hoạt Incident Recovery")
+
+    if any("UI_ELEMENT_NOT_FOUND" in e or "INVALID_UI_TARGET_IS_ZONE" in e for e in tool_errors):
+        score -= 45
+        if not fail_cat:
+            fail_cat = "ui_lookup_miss"
+        notes.append("Gọi nhầm ID nút hoặc tên Zone khi điều khiển UI")
+    elif any(e.startswith("agent_exception:") for e in tool_errors):
+        score -= 60
+        if not fail_cat:
+            fail_cat = "tool_error"
+        notes.append("Ngoại lệ trong vòng lặp Agentic ReAct")
+    elif tool_errors:
+        score -= 20
+        if not fail_cat:
+            fail_cat = "tool_error"
+        notes.append(f"Tool trả về mã kiểm soát: {', '.join(tool_errors[:2])}")
+
+    if verifier_flags:
+        score -= 25
+        if not fail_cat:
+            fail_cat = "verifier_sanitized"
+        notes.append("Verifier phải cắt vá câu trả lời (rò mã nội bộ hoặc link chưa xác thực)")
+
+    tool_name_counts = Counter(str(c.get("name") or "") for c in called if isinstance(c, dict))
+    max_repeat = max(tool_name_counts.values(), default=0)
+    if max_repeat >= 3:
+        score -= 25
+        if not fail_cat:
+            fail_cat = "routing_miss"
+        notes.append(f"Lặp lại một tool {max_repeat} lần liên tiếp")
+
+    if (
+        not called
+        and route_mode != "casual_bypass"
+        and _FACTUAL_OR_ACTION_RE.search(user_query or "")
+        and "giới hạn theo gói" not in (reply_text or "").lower()
+    ):
+        score -= 22
+        if not fail_cat:
+            fail_cat = "empty_tool_miss"
+        notes.append("Câu hỏi đòi hỏi dữ liệu/thao tác nhưng không gọi tool nào")
+
+    score = max(0, min(100, score))
+    if score < 60:
+        verdict = "FAIL"
+    elif score < 85:
+        verdict = "SUSPECT"
+    else:
+        verdict = "PASS"
+
+    return {
+        "autoScore": score,
+        "verdict": verdict,
+        "failCategory": fail_cat,
+        "diagnosisNote": "; ".join(notes) if notes else "Thực thi sạch, không phát hiện bất thường.",
+        "incidentTriggered": incident_triggered,
+    }
+
+
+def _apply_implicit_user_signal(db: Session, user_id: str, new_query: str) -> None:
+    """Tín hiệu 2: Nếu user phản đối hoặc gửi lại y hệt câu trước trong 120s, đánh FAIL lượt ngay trước."""
+    q_clean = re.sub(r"\s+", " ", (new_query or "")).strip()
+    if not q_clean:
+        return
+    prev = (
+        db.query(QuantaTurnTraceDB)
+        .filter(QuantaTurnTraceDB.user_id == user_id)
+        .order_by(desc(QuantaTurnTraceDB.created_at))
+        .first()
+    )
+    if not prev:
+        return
+
+    now = _utc_now()
+    age_sec = (now - (prev.created_at or now)).total_seconds()
+    if age_sec > 900:
+        return
+
+    if "[QUANTA_INCIDENT_RECOVERY]" in q_clean:
+        prev.incident_triggered = True
+        prev.auto_score = min(int(prev.auto_score or 100), 40)
+        prev.verdict = "FAIL"
+        prev.fail_category = prev.fail_category or "frontend_incident"
+        prev.diagnosis_note = f"{prev.diagnosis_note or ''} | Lượt kế tiếp Frontend báo Incident Recovery.".strip(" |")
+        return
+
+    prev_q_clean = re.sub(r"\s+", " ", str(prev.user_query or "")).strip().lower()
+    is_repeat = len(q_clean) >= 12 and q_clean.lower() == prev_q_clean and age_sec <= 120
+    if _IMPLICIT_NEGATIVE_RE.search(q_clean) or is_repeat:
+        if prev.user_feedback != "up":
+            prev.auto_score = min(int(prev.auto_score or 100), 25)
+            prev.verdict = "FAIL"
+            prev.fail_category = "user_rejected"
+            reason = "User lặp lại y nguyên câu hỏi sau <120s" if is_repeat else f"User phản hồi không đạt ở lượt sau: '{q_clean[:80]}'"
+            prev.diagnosis_note = f"{prev.diagnosis_note or ''} | {reason}".strip(" |")
+    elif _IMPLICIT_POSITIVE_RE.match(q_clean) and prev.verdict == "PASS":
+        prev.auto_score = min(100, max(int(prev.auto_score or 95), 98))
+
+
+def record_observatory_turn(
+    db: Session,
+    user_id: str,
+    user_email: str,
+    message: str,
+    context: Optional[Dict[str, Any]],
+    final_event: Dict[str, Any],
+    trace_id: Optional[str] = None,
+) -> Optional[str]:
+    ensure_observatory_schema()
+    tid = trace_id or f"tr-{uuid4().hex[:14]}"
+    try:
+        _apply_implicit_user_signal(db, user_id, message)
+        routing = final_event.get("routing") or {}
+        telemetry = final_event.get("telemetry") or {}
+        usage = final_event.get("usage") or {}
+        reply_text = str(final_event.get("reply") or "").strip()
+
+        ev = evaluate_quanta_turn(message, reply_text, routing=routing, telemetry=telemetry)
+        row = QuantaTurnTraceDB(
+            id=tid,
+            user_id=str(user_id),
+            user_email=str(user_email or (context or {}).get("userEmail") or "")[:160],
+            screen=str((context or {}).get("currentScreen") or "dashboard")[:50],
+            user_query=(message or "")[:4000],
+            assistant_reply=reply_text[:6000],
+            route_mode=str(routing.get("routeMode") or "fallback_all")[:40],
+            domains=routing.get("domains") or [],
+            tool_count=int(routing.get("toolCount") or 0),
+            called_tools=telemetry.get("calledTools") or [],
+            tool_errors=telemetry.get("toolErrors") or [],
+            action_types=telemetry.get("actionTypes") or [],
+            latency_ms=int(telemetry.get("latencyMs") or 0),
+            prompt_tokens=int(usage.get("promptTokens") or 0),
+            completion_tokens=int(usage.get("completionTokens") or 0),
+            model_name=str(usage.get("model") or "gemini-2.5-flash")[:80],
+            verifier_flags=telemetry.get("verifierFlags") or [],
+            incident_triggered=bool(ev["incidentTriggered"]),
+            auto_score=int(ev["autoScore"]),
+            verdict=str(ev["verdict"]),
+            fail_category=str(ev["failCategory"]),
+            diagnosis_note=str(ev["diagnosisNote"]),
+            resolution_status="OPEN",
+            created_at=_utc_now(),
+        )
+        db.add(row)
+        db.commit()
+        return tid
+    except Exception as exc:
+        db.rollback()
+        print(f"[OBSERVATORY] Record trace warning: {exc}")
+        return None
+
+
+def record_user_feedback(db: Session, user_id: str, trace_id: str, vote: str, reason: str = "") -> Dict[str, Any]:
+    ensure_observatory_schema()
+    clean_vote = (vote or "").strip().lower()
+    if clean_vote not in ("up", "down"):
+        raise ValueError("vote phải là 'up' hoặc 'down'")
+    row = db.query(QuantaTurnTraceDB).filter(QuantaTurnTraceDB.id == trace_id).first()
+    if not row:
+        raise KeyError("Không tìm thấy trace_id tương ứng")
+    if str(row.user_id) != str(user_id):
+        raise PermissionError("Không có quyền đánh giá lượt chat của tài khoản khác")
+
+    row.user_feedback = clean_vote
+    row.feedback_reason = (reason or "").strip()[:255]
+    if clean_vote == "down":
+        row.verdict = "FAIL"
+        row.fail_category = row.fail_category or "user_rejected"
+        row.auto_score = min(int(row.auto_score or 100), 20)
+        if row.feedback_reason:
+            row.diagnosis_note = f"{row.diagnosis_note or ''} | User bấm 👎 ({row.feedback_reason})".strip(" |")
+        else:
+            row.diagnosis_note = f"{row.diagnosis_note or ''} | User bấm 👎 đánh giá chưa đạt".strip(" |")
+    else:
+        if row.fail_category == "user_rejected" or row.verdict == "SUSPECT":
+            row.verdict = "PASS"
+            row.fail_category = ""
+            row.auto_score = max(int(row.auto_score or 85), 95)
+    db.commit()
+    return {"traceId": row.id, "userFeedback": row.user_feedback, "verdict": row.verdict}
+
+
+def _percentile_int(vals: List[int], pct: float) -> int:
+    if not vals:
+        return 0
+    s = sorted(vals)
+    idx = min(len(s) - 1, max(0, int(round((pct / 100.0) * (len(s) - 1)))))
+    return int(s[idx])
+
+
+def get_observatory_overview(db: Session, days: int = 14) -> Dict[str, Any]:
+    ensure_observatory_schema()
+    since = _utc_now() - timedelta(days=max(1, min(90, int(days or 14))))
+    rows: List[QuantaTurnTraceDB] = (
+        db.query(QuantaTurnTraceDB)
+        .filter(QuantaTurnTraceDB.created_at >= since)
+        .order_by(QuantaTurnTraceDB.created_at.asc())
+        .all()
+    )
+
+    total = len(rows)
+    pass_cnt = sum(1 for r in rows if r.verdict == "PASS")
+    suspect_cnt = sum(1 for r in rows if r.verdict == "SUSPECT")
+    fail_cnt = sum(1 for r in rows if r.verdict == "FAIL")
+    inc_cnt = sum(1 for r in rows if r.incident_triggered)
+    dislike_cnt = sum(1 for r in rows if r.user_feedback == "down")
+    open_fail_cnt = sum(1 for r in rows if r.verdict in ("FAIL", "SUSPECT") and r.resolution_status == "OPEN")
+    frozen_cnt = db.query(QuantaTurnTraceDB).filter(QuantaTurnTraceDB.frozen_in_gate.is_(True)).count()
+
+    lats = [int(r.latency_ms or 0) for r in rows if (r.latency_ms or 0) > 0]
+    toks = [int(r.prompt_tokens or 0) for r in rows if (r.prompt_tokens or 0) > 0]
+
+    by_day: Dict[str, Dict[str, int]] = {}
+    for r in rows:
+        d_key = (r.created_at or _utc_now()).strftime("%d/%m")
+        slot = by_day.setdefault(d_key, {"total": 0, "pass": 0, "suspect": 0, "fail": 0})
+        slot["total"] += 1
+        if r.verdict == "PASS":
+            slot["pass"] += 1
+        elif r.verdict == "SUSPECT":
+            slot["suspect"] += 1
+        else:
+            slot["fail"] += 1
+
+    daily_trend = [
+        {
+            "date": d,
+            "total": s["total"],
+            "pass": s["pass"],
+            "suspect": s["suspect"],
+            "fail": s["fail"],
+            "passRatePct": round(100.0 * s["pass"] / max(1, s["total"]), 1),
+        }
+        for d, s in by_day.items()
+    ]
+
+    cat_counts: Counter = Counter(r.fail_category for r in rows if r.fail_category)
+    failure_breakdown = [
+        {
+            "category": cat,
+            "label": FAIL_CATEGORY_LABELS.get(cat, cat),
+            "count": cnt,
+        }
+        for cat, cnt in cat_counts.most_common()
+    ]
+
+    dom_stats: Dict[str, Dict[str, int]] = {d: {"total": 0, "pass": 0, "fail": 0} for d in DOMAIN_LABELS}
+    for r in rows:
+        doms = r.domains if isinstance(r.domains, list) and r.domains else ["general_admin"]
+        primary = str(doms[0])
+        if primary not in dom_stats:
+            primary = "general_admin"
+        dom_stats[primary]["total"] += 1
+        if r.verdict == "PASS":
+            dom_stats[primary]["pass"] += 1
+        elif r.verdict == "FAIL":
+            dom_stats[primary]["fail"] += 1
+
+    domain_breakdown = [
+        {
+            "domain": d,
+            "label": DOMAIN_LABELS[d],
+            "total": st["total"],
+            "pass": st["pass"],
+            "fail": st["fail"],
+            "passRatePct": round(100.0 * st["pass"] / st["total"], 1) if st["total"] > 0 else None,
+        }
+        for d, st in dom_stats.items()
+    ]
+
+    return {
+        "windowDays": int(days),
+        "kpis": {
+            "totalTurns": total,
+            "passCount": pass_cnt,
+            "suspectCount": suspect_cnt,
+            "failCount": fail_cnt,
+            "passRatePct": round(100.0 * pass_cnt / total, 1) if total > 0 else 0.0,
+            "incidentCount": inc_cnt,
+            "dislikeCount": dislike_cnt,
+            "openIssuesCount": open_fail_cnt,
+            "frozenCasesCount": frozen_cnt,
+            "avgLatencyMs": int(round(sum(lats) / len(lats))) if lats else 0,
+            "p95LatencyMs": _percentile_int(lats, 95),
+            "avgPromptTokens": int(round(sum(toks) / len(toks))) if toks else 0,
+        },
+        "dailyTrend": daily_trend,
+        "failureBreakdown": failure_breakdown,
+        "domainBreakdown": domain_breakdown,
+    }
+
+
+def _serialize_trace(r: QuantaTurnTraceDB) -> Dict[str, Any]:
+    return {
+        "id": r.id,
+        "userId": r.user_id,
+        "userEmail": r.user_email or "",
+        "screen": r.screen or "dashboard",
+        "userQuery": r.user_query,
+        "assistantReply": r.assistant_reply,
+        "routeMode": r.route_mode or "fallback_all",
+        "domains": r.domains or [],
+        "toolCount": int(r.tool_count or 0),
+        "calledTools": r.called_tools or [],
+        "toolErrors": r.tool_errors or [],
+        "actionTypes": r.action_types or [],
+        "latencyMs": int(r.latency_ms or 0),
+        "promptTokens": int(r.prompt_tokens or 0),
+        "completionTokens": int(r.completion_tokens or 0),
+        "modelName": r.model_name or "",
+        "verifierFlags": r.verifier_flags or [],
+        "incidentTriggered": bool(r.incident_triggered),
+        "autoScore": int(r.auto_score or 0),
+        "verdict": r.verdict,
+        "failCategory": r.fail_category or "",
+        "failCategoryLabel": FAIL_CATEGORY_LABELS.get(r.fail_category or "", ""),
+        "diagnosisNote": r.diagnosis_note or "",
+        "userFeedback": r.user_feedback or "",
+        "feedbackReason": r.feedback_reason or "",
+        "resolutionStatus": r.resolution_status or "OPEN",
+        "frozenInGate": bool(r.frozen_in_gate),
+        "fixedVersion": r.fixed_version or "",
+        "createdAt": r.created_at.isoformat() if r.created_at else "",
+    }
+
+
+def list_observatory_traces(
+    db: Session,
+    verdict: Optional[str] = None,
+    domain: Optional[str] = None,
+    status: Optional[str] = None,
+    search: Optional[str] = None,
+    limit: int = 40,
+    offset: int = 0,
+) -> Dict[str, Any]:
+    ensure_observatory_schema()
+    q = db.query(QuantaTurnTraceDB)
+    if verdict and verdict.upper() in ("PASS", "SUSPECT", "FAIL"):
+        q = q.filter(QuantaTurnTraceDB.verdict == verdict.upper())
+    elif verdict and verdict.upper() == "ISSUES":
+        q = q.filter(QuantaTurnTraceDB.verdict.in_(["FAIL", "SUSPECT"]))
+    if status and status.upper() in ("OPEN", "FROZEN_GATE", "FIXED", "IGNORED"):
+        q = q.filter(QuantaTurnTraceDB.resolution_status == status.upper())
+    if search and search.strip():
+        like_pat = f"%{search.strip()}%"
+        q = q.filter(
+            (QuantaTurnTraceDB.user_query.ilike(like_pat))
+            | (QuantaTurnTraceDB.user_email.ilike(like_pat))
+            | (QuantaTurnTraceDB.diagnosis_note.ilike(like_pat))
+        )
+
+    rows = q.order_by(desc(QuantaTurnTraceDB.created_at)).limit(300).all()
+    if domain and domain.strip():
+        dom_f = domain.strip()
+        rows = [r for r in rows if isinstance(r.domains, list) and dom_f in r.domains]
+
+    total = len(rows)
+    cap = max(1, min(100, int(limit or 40)))
+    off = max(0, int(offset or 0))
+    return {
+        "total": total,
+        "items": [_serialize_trace(r) for r in rows[off : off + cap]],
+    }
+
+
+def freeze_trace_to_gate(db: Session, trace_id: str) -> Dict[str, Any]:
+    ensure_observatory_schema()
+    row = db.query(QuantaTurnTraceDB).filter(QuantaTurnTraceDB.id == trace_id).first()
+    if not row:
+        raise KeyError("Không tìm thấy trace_id")
+    row.frozen_in_gate = True
+    if row.resolution_status == "OPEN":
+        row.resolution_status = "FROZEN_GATE"
+    db.commit()
+
+    case_entry = {
+        "id": f"frozen-{row.id}",
+        "traceId": row.id,
+        "domain": (row.domains or ["general_admin"])[0],
+        "screen": row.screen or "dashboard",
+        "query": row.user_query,
+        "failCategory": row.fail_category or "",
+        "diagnosisNote": row.diagnosis_note or "",
+        "frozenAt": _utc_now().replace(microsecond=0).isoformat() + "Z",
+    }
+
+    evo_dir = _resolve_evo_dir()
+    if evo_dir:
+        try:
+            f_path = evo_dir / "frozen_cases.json"
+            existing = json.loads(f_path.read_text(encoding="utf-8")) if f_path.is_file() else {"frozenCases": []}
+            cases = existing.get("frozenCases") or []
+            if not any(c.get("traceId") == row.id for c in cases):
+                cases.append(case_entry)
+                f_path.write_text(json.dumps({"frozenCases": cases}, ensure_ascii=False, indent=2), encoding="utf-8")
+        except Exception as exc:
+            print(f"[OBSERVATORY] Could not write frozen_cases.json: {exc}")
+
+    return {"trace": _serialize_trace(row), "frozenCase": case_entry}
+
+
+def resolve_trace(db: Session, trace_id: str, resolution_status: str = "FIXED", fixed_version: str = "") -> Dict[str, Any]:
+    ensure_observatory_schema()
+    row = db.query(QuantaTurnTraceDB).filter(QuantaTurnTraceDB.id == trace_id).first()
+    if not row:
+        raise KeyError("Không tìm thấy trace_id")
+    clean_st = (resolution_status or "FIXED").strip().upper()
+    if clean_st not in ("OPEN", "FROZEN_GATE", "FIXED", "IGNORED"):
+        raise ValueError("Trạng thái resolutionStatus không hợp lệ")
+    row.resolution_status = clean_st
+    if fixed_version.strip():
+        row.fixed_version = fixed_version.strip()[:40]
+    db.commit()
+    return _serialize_trace(row)
+
+
+def get_release_gate_report(db: Session) -> Dict[str, Any]:
+    ensure_observatory_schema()
+    frozen_cnt = db.query(QuantaTurnTraceDB).filter(QuantaTurnTraceDB.frozen_in_gate.is_(True)).count()
+    evo_dir = _resolve_evo_dir()
+    report: Dict[str, Any] = {
+        "gateVersion": "v2.0",
+        "overallStatus": "PASSED",
+        "checks": [],
+        "thresholds": {},
+        "frozenCasesCount": frozen_cnt,
+    }
+    if evo_dir and (evo_dir / "latest_gate.json").is_file():
+        try:
+            parsed = json.loads((evo_dir / "latest_gate.json").read_text(encoding="utf-8"))
+            if isinstance(parsed, dict):
+                report.update(parsed)
+                report["frozenCasesCount"] = max(int(parsed.get("frozenCasesCount") or 0), frozen_cnt)
+        except Exception:
+            pass
+    return report
+
+
+def get_evolution_history(db: Session) -> List[Dict[str, Any]]:
+    _seed_releases_if_empty(db)
+    rows = db.query(QuantaEvolutionReleaseDB).order_by(QuantaEvolutionReleaseDB.created_at.asc()).all()
+    return [
+        {
+            "id": r.id,
+            "version": r.version,
+            "title": r.title,
+            "summary": r.summary or "",
+            "commitRef": r.commit_ref or "",
+            "jiraRefs": r.jira_refs or [],
+            "metrics": r.metrics or {},
+            "fixedIssues": r.fixed_issues or [],
+            "gateStatus": r.gate_status or "PASSED",
+            "createdAt": r.created_at.isoformat() if r.created_at else "",
+        }
+        for r in rows
+    ]
+
+
+def upsert_evolution_release(db: Session, payload: Dict[str, Any]) -> Dict[str, Any]:
+    _seed_releases_if_empty(db)
+    ver = str(payload.get("version") or "").strip()
+    title = str(payload.get("title") or "").strip()
+    if not ver or not title:
+        raise ValueError("version và title là bắt buộc")
+    row = db.query(QuantaEvolutionReleaseDB).filter(QuantaEvolutionReleaseDB.version == ver).first()
+    if not row:
+        row = QuantaEvolutionReleaseDB(
+            id=f"rel-{uuid4().hex[:8]}",
+            version=ver[:40],
+            title=title[:200],
+            summary=str(payload.get("summary") or ""),
+            commit_ref=str(payload.get("commitRef") or "")[:80],
+            jira_refs=payload.get("jiraRefs") or [],
+            metrics=payload.get("metrics") or {},
+            fixed_issues=payload.get("fixedIssues") or [],
+            gate_status=str(payload.get("gateStatus") or "PASSED"),
+        )
+        db.add(row)
+    else:
+        row.title = title[:200]
+        row.summary = str(payload.get("summary") or row.summary or "")
+        if payload.get("commitRef"):
+            row.commit_ref = str(payload["commitRef"])[:80]
+        if payload.get("jiraRefs") is not None:
+            row.jira_refs = payload["jiraRefs"]
+        if payload.get("metrics") is not None:
+            row.metrics = payload["metrics"]
+        if payload.get("fixedIssues") is not None:
+            row.fixed_issues = payload["fixedIssues"]
+        if payload.get("gateStatus"):
+            row.gate_status = str(payload["gateStatus"])
+    db.commit()
+    return {
+        "id": row.id,
+        "version": row.version,
+        "title": row.title,
+        "summary": row.summary or "",
+        "commitRef": row.commit_ref or "",
+        "jiraRefs": row.jira_refs or [],
+        "metrics": row.metrics or {},
+        "fixedIssues": row.fixed_issues or [],
+        "gateStatus": row.gate_status,
+        "createdAt": row.created_at.isoformat() if row.created_at else "",
+    }

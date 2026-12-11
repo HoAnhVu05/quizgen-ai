@@ -27,6 +27,8 @@ export interface ChatMessage {
   actions?: QuantaAction[];
   attachments?: ChatAttachment[];
   ragSources?: RagSourceItem[];
+  traceId?: string;
+  userFeedback?: 'up' | 'down';
 }
 
 export interface AIChatCopilotProps {
