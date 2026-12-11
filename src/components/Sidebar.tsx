@@ -809,6 +809,50 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
           </>
         )}
+
+        {activeRole !== 'admin' && (
+          <div className="pt-3 mt-2 border-t border-slate-100/90 flex items-center justify-center gap-2.5">
+            <a
+              data-testid="sidebar-social-tiktok-link"
+              href="https://www.tiktok.com/@quizgen.ai.team?_r=1&_t=ZS-9C6MLt0Fjxl"
+              target="_blank"
+              rel="noopener noreferrer"
+              title="TikTok QuizGen AI"
+              aria-label="TikTok QuizGen AI"
+              className="w-9 h-9 rounded-xl bg-slate-100/90 hover:bg-slate-900 text-slate-700 hover:text-white flex items-center justify-center transition-all shadow-2xs"
+            >
+              <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-2.88 2.5 2.89 2.89 0 0 1-2.89-2.89 2.89 2.89 0 0 1 2.89-2.89c.28 0 .54.04.79.1V9.01a6.33 6.33 0 0 0-.79-.05 6.34 6.34 0 0 0-6.34 6.34 6.34 6.34 0 0 0 6.34 6.34 6.34 6.34 0 0 0 6.33-6.34V8.69a8.18 8.18 0 0 0 4.78 1.52V6.76a4.85 4.85 0 0 1-1.01-.07z" />
+              </svg>
+            </a>
+            <a
+              data-testid="sidebar-social-facebook-link"
+              href="https://www.facebook.com/share/1DiSUsCpWQ/?mibextid=wwXIfr"
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Facebook QuizGen AI"
+              aria-label="Facebook QuizGen AI"
+              className="w-9 h-9 rounded-xl bg-blue-50 hover:bg-[#1877F2] text-[#1877F2] hover:text-white flex items-center justify-center transition-all shadow-2xs"
+            >
+              <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M22 12c0-5.52-4.48-10-10-10S2 6.48 2 12c0 4.99 3.66 9.13 8.44 9.88v-6.99H7.9v-2.89h2.54V9.8c0-2.51 1.49-3.89 3.78-3.89 1.09 0 2.24.2 2.24.2v2.46h-1.26c-1.24 0-1.63.77-1.63 1.56v1.87h2.78l-.44 2.89h-2.34v6.99C18.34 21.13 22 16.99 22 12z" />
+              </svg>
+            </a>
+            <a
+              data-testid="sidebar-social-youtube-link"
+              href="https://www.youtube.com/@QuizGenAI-r5f"
+              target="_blank"
+              rel="noopener noreferrer"
+              title="YouTube QuizGen AI"
+              aria-label="YouTube QuizGen AI"
+              className="w-9 h-9 rounded-xl bg-rose-50 hover:bg-[#FF0000] text-[#FF0000] hover:text-white flex items-center justify-center transition-all shadow-2xs"
+            >
+              <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M23.5 6.19a3.02 3.02 0 0 0-2.12-2.14C19.5 3.55 12 3.55 12 3.55s-7.5 0-9.38.5A3.02 3.02 0 0 0 .5 6.19C0 8.07 0 12 0 12s0 3.93.5 5.81a3.02 3.02 0 0 0 2.12 2.14c1.88.5 9.38.5 9.38.5s7.5 0 9.38-.5a3.02 3.02 0 0 0 2.12-2.14C24 15.93 24 12 24 12s0-3.93-.5-5.81zM9.55 15.57V8.43L15.82 12l-6.27 3.57z" />
+              </svg>
+            </a>
+          </div>
+        )}
       </nav>
 
       {/* Floating Profile Card at Bottom */}

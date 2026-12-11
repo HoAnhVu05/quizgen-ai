@@ -1049,6 +1049,27 @@
       "selector": "[data-testid=\"sidebar-brand-home-btn\"]",
       "file": "src/components/Sidebar.tsx"
     },
+    "sidebar-social-tiktok-link": {
+      "zone": "app.sidebar",
+      "label": "Nút icon mở kênh TikTok chính thức của Quanta QuizGen AI",
+      "type": "button",
+      "selector": "[data-testid=\"sidebar-social-tiktok-link\"]",
+      "file": "src/components/Sidebar.tsx"
+    },
+    "sidebar-social-facebook-link": {
+      "zone": "app.sidebar",
+      "label": "Nút icon mở trang Facebook chính thức của Quanta QuizGen AI",
+      "type": "button",
+      "selector": "[data-testid=\"sidebar-social-facebook-link\"]",
+      "file": "src/components/Sidebar.tsx"
+    },
+    "sidebar-social-youtube-link": {
+      "zone": "app.sidebar",
+      "label": "Nút icon mở kênh YouTube chính thức của Quanta QuizGen AI",
+      "type": "button",
+      "selector": "[data-testid=\"sidebar-social-youtube-link\"]",
+      "file": "src/components/Sidebar.tsx"
+    },
     "nav-student-overview-btn": {
       "zone": "app.sidebar",
       "label": "Mục điều hướng Tổng quan Học tập cho Học sinh Sinh viên",
