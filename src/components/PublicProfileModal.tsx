@@ -223,6 +223,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
             return {
               ...prev,
               fullName: u.fullName || prev.fullName,
+              role: (u.role || prev.role || 'lecturer').toLowerCase() as any,
               academicTitle: u.academicTitle || prev.academicTitle,
               department: u.department || prev.department,
               university: u.university || prev.university,
@@ -282,7 +283,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Cover Banner */}
-        <div className="h-28 sm:h-32 bg-gradient-to-br from-[#008689] via-[#0d6e7a] to-[#142B45] relative shrink-0 overflow-hidden">
+        <div className="h-24 sm:h-28 bg-gradient-to-br from-[#008689] via-[#0d6e7a] to-[#142B45] relative shrink-0 overflow-hidden">
           <svg
             viewBox="0 0 600 140"
             preserveAspectRatio="none"
@@ -309,49 +310,34 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
 
         {/* Header with Avatar & Basic Info */}
         <div className="px-5 sm:px-6 pb-4 border-b border-slate-100 relative bg-white shrink-0">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 -mt-11 sm:-mt-12 mb-3.5">
-            <div className="flex items-end gap-3.5 min-w-0">
-              <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-white p-1 shadow-lg ring-1 ring-slate-200/70 shrink-0">
-                <UserAvatar
-                  avatarUrl={isMe ? currentUser?.avatarUrl : profile.avatarUrl}
-                  name={profile.fullName}
-                  email={profile.email}
-                  size="2xl"
-                  rounded="rounded-xl"
-                  className="w-full h-full"
-                />
-              </div>
-              <div className="pb-0.5 min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h3 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight truncate">
-                    {profile.academicTitle ? `${profile.academicTitle} ` : ''}{profile.fullName}
-                  </h3>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-50 text-[#008689] border border-teal-200/80">
-                    Giảng viên
-                  </span>
-                </div>
-                <p className="text-xs text-slate-500 font-mono mt-0.5 truncate">{profile.email}</p>
-                {profile.department && (
-                  <p className="text-[11px] text-slate-400 truncate mt-0.5">{profile.department}</p>
-                )}
-              </div>
+          {/* Row 1: Overlapping Avatar on left + Action Buttons cleanly on right */}
+          <div className="flex flex-wrap items-end justify-between gap-3 -mt-10 sm:-mt-12">
+            <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-white p-1 shadow-lg ring-1 ring-slate-200/80 shrink-0">
+              <UserAvatar
+                avatarUrl={isMe ? currentUser?.avatarUrl : profile.avatarUrl}
+                name={profile.fullName}
+                email={profile.email}
+                size="2xl"
+                rounded="rounded-xl"
+                className="w-full h-full"
+              />
             </div>
 
             {/* Actions for other users */}
             {!isMe && (
-              <div className="flex items-center gap-2 shrink-0 self-start sm:self-end flex-wrap">
+              <div className="flex items-center gap-2 shrink-0 flex-wrap pt-2">
                 {isFriend ? (
                   <>
                     <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 font-bold text-xs border border-emerald-200">
                       <UserCheck className="w-3.5 h-3.5 text-emerald-600" />
-                      Đồng nghiệp
+                      {profile.role === 'student' ? 'Bạn bè' : 'Đồng nghiệp'}
                     </span>
                     <button
                       type="button"
                       data-testid="public-profile-unfriend-btn"
                       onClick={handleUnfriendAction}
                       className="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold flex items-center gap-1.5 border border-rose-200 transition-colors cursor-pointer"
-                      title="Hủy kết nối đồng nghiệp với người này"
+                      title="Hủy kết bạn với người này"
                     >
                       <UserMinus className="w-3.5 h-3.5 text-rose-600" />
                       Hủy kết bạn
@@ -380,7 +366,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                     data-testid="public-profile-add-friend-btn"
                     onClick={handleSendFriendAction}
                     className="px-3.5 py-1.5 rounded-xl bg-[#008689] hover:bg-[#006d70] text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
-                    title="Gửi lời mời kết bạn đồng nghiệp"
+                    title="Gửi lời mời kết bạn"
                   >
                     <UserPlus className="w-3.5 h-3.5" />
                     Kết bạn
@@ -398,6 +384,40 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                 </button>
               </div>
             )}
+          </div>
+
+          {/* Row 2: Full-width Name, Role Badge, Email & Department (100% on white background, no overlap) */}
+          <div className="mt-3 mb-3.5 space-y-1">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h3 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight break-words">
+                {profile.role !== 'student' && profile.academicTitle ? `${profile.academicTitle} ` : ''}
+                {profile.fullName}
+              </h3>
+              <span
+                className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${
+                  profile.role === 'student'
+                    ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                    : 'bg-teal-50 text-[#008689] border-teal-200/80'
+                }`}
+              >
+                {profile.role === 'student'
+                  ? 'Học sinh / Sinh viên'
+                  : profile.role === 'head_of_department'
+                  ? 'Trưởng bộ môn'
+                  : profile.role === 'admin'
+                  ? 'Quản trị viên'
+                  : 'Giảng viên'}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
+              <span className="font-mono break-all">{profile.email}</span>
+              {profile.department && (
+                <>
+                  <span className="text-slate-300">•</span>
+                  <span className="text-slate-600 font-medium">{profile.department}</span>
+                </>
+              )}
+            </div>
           </div>
 
           {/* Bio snippet */}
