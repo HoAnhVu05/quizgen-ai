@@ -1245,6 +1245,8 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
         onLoadExam={handleLoadSavedExam}
         onDeleteExam={handleDeleteSavedExam}
         onQuickExportExam={handleQuickExportSavedExam}
+        currentUser={currentUser}
+        onShowToast={onShowToast}
       />
 
       {/* MODAL: QUẢN LÝ CẤU TRÚC PHẦN, CHUYỂN DẠNG & KHUNG ĐỀ */}
