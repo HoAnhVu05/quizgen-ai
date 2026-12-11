@@ -222,28 +222,34 @@ def get_assignment_analytics(assignment_id: str, db: Session = Depends(get_db)):
             })
     top_wrong.sort(key=lambda x: -x["wrongCount"])
 
+    submissions_list = [
+        {
+            "attemptId": att.id,
+            "studentEmail": att.student_email,
+            "studentName": att.student_name or att.student_email.split("@")[0],
+            "attemptNumber": att.attempt_number,
+            "score": att.score,
+            "correctCount": att.correct_count,
+            "totalQuestions": att.total_questions,
+            "durationSeconds": att.duration_seconds,
+            "submittedAt": _iso_z(att.submitted_at),
+        }
+        for att in submitted
+    ]
+    avg_score = round(sum(scores) / len(scores), 2) if scores else 0.0
+
     return {
         "status": "success",
         "assignment": _serialize_assignment(a, db),
+        "submissionCount": len(submitted),
+        "averageScore": avg_score,
         "summary": {
             "totalAttempts": len(submitted),
-            "avgScore": round(sum(scores) / len(scores), 2) if scores else 0.0,
+            "avgScore": avg_score,
             "maxScore": round(max(scores), 2) if scores else 0.0,
             "minScore": round(min(scores), 2) if scores else 0.0,
         },
-        "submissions": [
-            {
-                "attemptId": att.id,
-                "studentEmail": att.student_email,
-                "studentName": att.student_name,
-                "attemptNumber": att.attempt_number,
-                "score": att.score,
-                "correctCount": att.correct_count,
-                "totalQuestions": att.total_questions,
-                "durationSeconds": att.duration_seconds,
-                "submittedAt": _iso_z(att.submitted_at),
-            }
-            for att in submitted
-        ],
+        "submissions": submissions_list,
+        "studentScores": submissions_list,
         "topWrongQuestions": top_wrong[:10],
     }

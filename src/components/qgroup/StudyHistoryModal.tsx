@@ -256,15 +256,21 @@ export const StudyHistoryModal: React.FC<StudyHistoryModalProps> = ({
             </div>
           ) : analyticsData && !isStudent ? (
             /* Giảng viên: Bảng điểm toàn lớp + nút xem bài làm từng người */
+            (() => {
+              const submissionList = analyticsData.submissions || analyticsData.studentScores || [];
+              const totalSub =
+                analyticsData.summary?.totalAttempts ?? analyticsData.submissionCount ?? submissionList.length;
+              const avgScr = analyticsData.summary?.avgScore ?? analyticsData.averageScore ?? 0;
+              return (
             <div className="space-y-4">
               <div className="grid grid-cols-3 gap-3">
                 <div className="p-3 rounded-xl bg-teal-50 border border-teal-200">
                   <div className="text-[11px] font-bold text-teal-700">Lượt đã nộp</div>
-                  <div className="text-xl font-black text-[#008689]">{analyticsData.submissionCount || 0}</div>
+                  <div className="text-xl font-black text-[#008689]">{totalSub}</div>
                 </div>
                 <div className="p-3 rounded-xl bg-indigo-50 border border-indigo-200">
                   <div className="text-[11px] font-bold text-indigo-700">Điểm trung bình</div>
-                  <div className="text-xl font-black text-indigo-700">{analyticsData.averageScore ?? 0}</div>
+                  <div className="text-xl font-black text-indigo-700">{avgScr}</div>
                 </div>
                 <div className="p-3 rounded-xl bg-rose-50 border border-rose-200">
                   <div className="text-[11px] font-bold text-rose-700">Câu hay sai</div>
@@ -285,17 +291,17 @@ export const StudyHistoryModal: React.FC<StudyHistoryModalProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {(analyticsData.studentScores || []).length === 0 ? (
+                    {submissionList.length === 0 ? (
                       <tr>
                         <td colSpan={4} className="py-6 text-center text-slate-400">
                           Chưa có sinh viên nào nộp bài.
                         </td>
                       </tr>
                     ) : (
-                      (analyticsData.studentScores || []).map((st: any) => (
+                      submissionList.map((st: any) => (
                         <tr key={st.attemptId} className="hover:bg-slate-50">
                           <td className="py-2.5 px-3">
-                            <div className="font-bold text-slate-900">{st.studentName}</div>
+                            <div className="font-bold text-slate-900">{st.studentName || st.studentEmail}</div>
                             <div className="text-[10px] text-slate-500 font-mono">{st.studentEmail}</div>
                           </td>
                           <td className="py-2.5 px-3 font-mono text-slate-700">
@@ -320,6 +326,8 @@ export const StudyHistoryModal: React.FC<StudyHistoryModalProps> = ({
                 </table>
               </div>
             </div>
+              );
+            })()
           ) : (
             /* Danh sách bài Ôn tập & Thi thử */
             <div className="space-y-3">
