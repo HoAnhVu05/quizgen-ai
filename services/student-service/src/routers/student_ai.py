@@ -105,7 +105,8 @@ async def student_ai_chat(req: StudentChatReq, db: Session = Depends(get_db)):
         "QUY TẮC TUYỆT ĐỐI:\n"
         "1. CHỈ thực hiện **Hỏi – Đáp, giảng giải kiến thức, phân tích từng bước** giúp học sinh hiểu bản chất.\n"
         "2. KHÔNG có quyền can thiệp hệ thống, KHÔNG tạo đề, KHÔNG sửa dữ liệu, KHÔNG đóng vai Admin hay Giảng viên.\n"
-        "3. Trả lời bằng tiếng Việt rõ ràng, thân thiện, ngắn gọn (dùng Markdown và công thức LaTeX `$...$` nếu là Toán/Lý/Hóa).\n"
+        "3. Trả lời bằng tiếng Việt rõ ràng, thân thiện, đầy đủ ý (dùng Markdown và công thức LaTeX `$...$` nếu là Toán/Lý/Hóa).\n"
+        "4. Luôn trình bày trọn vẹn câu trả lời, không bỏ dở giữa chừng.\n"
     )
     if req.question_context:
         system_prompt += f"\nNgữ cảnh câu hỏi HS/SV đang xem:\n{req.question_context[:1500]}\n"
@@ -122,10 +123,14 @@ async def student_ai_chat(req: StudentChatReq, db: Session = Depends(get_db)):
         payload = {
             "systemInstruction": {"parts": [{"text": system_prompt}]},
             "contents": contents,
-            "generationConfig": {"temperature": 0.4, "maxOutputTokens": 900},
+            "generationConfig": {
+                "temperature": 0.4,
+                "maxOutputTokens": 4096,
+                "thinkingConfig": {"thinkingBudget": 0},
+            },
         }
         try:
-            async with httpx.AsyncClient(timeout=25.0) as client:
+            async with httpx.AsyncClient(timeout=45.0) as client:
                 resp = await client.post(url, json=payload)
                 if resp.status_code == 200:
                     data = resp.json()
