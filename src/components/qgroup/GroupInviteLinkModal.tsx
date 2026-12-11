@@ -70,9 +70,20 @@ export const GroupInviteLinkModal: React.FC<GroupInviteLinkModalProps> = ({
   const policy = String(groupInfo?.joinPolicy || (target.kind === 'study' ? 'auto' : 'open')).toLowerCase();
   const isDirectJoin = policy === 'open' || policy === 'auto';
   const isClosed = policy === 'closed' || policy === 'invite_only';
+  const isStudentRole = currentUser?.role === 'student';
+  const roleMismatchMsg =
+    target.kind === 'study' && !isStudentRole
+      ? 'Đây là liên kết mời dành riêng cho Học sinh / Sinh viên vào Lớp học tập. Tài khoản Giảng viên / Trưởng bộ môn không tự ghi danh làm Sinh viên — hãy quản lý lớp trong mục Kênh học tập.'
+      : target.kind === 'qgroup' && isStudentRole
+      ? 'Đây là kênh học thuật nội bộ dành cho Giảng viên / Trưởng bộ môn. Tài khoản Sinh viên chỉ tham gia qua liên kết Lớp học tập (Study Group).'
+      : '';
 
   const handleJoin = async () => {
     if (!groupInfo || !currentUser?.email) return;
+    if (roleMismatchMsg) {
+      onShowToast?.('warning', 'Không đúng phân hệ vai trò', roleMismatchMsg);
+      return;
+    }
     setJoining(true);
     try {
       if (target.kind === 'study') {
@@ -202,6 +213,12 @@ export const GroupInviteLinkModal: React.FC<GroupInviteLinkModalProps> = ({
                 </div>
               </div>
 
+              {roleMismatchMsg && (
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 leading-relaxed">
+                  {roleMismatchMsg}
+                </div>
+              )}
+
               <div className="flex items-center justify-end gap-2">
                 <button
                   type="button"
@@ -215,9 +232,9 @@ export const GroupInviteLinkModal: React.FC<GroupInviteLinkModalProps> = ({
                   <button
                     type="button"
                     data-testid="group-invite-join-btn"
-                    disabled={joining}
+                    disabled={joining || Boolean(roleMismatchMsg)}
                     onClick={() => void handleJoin()}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#008689] hover:bg-[#007375] text-white font-bold shadow-xs cursor-pointer disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#008689] hover:bg-[#007375] text-white font-bold shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {joining ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
                     <span>{isDirectJoin ? 'Tham gia ngay' : 'Gửi yêu cầu tham gia'}</span>

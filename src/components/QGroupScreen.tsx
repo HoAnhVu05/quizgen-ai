@@ -408,6 +408,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
   // Lookup hook
   const lookup = useQGroupLookup({
     myEmail,
+    isStudent,
     qgroups,
     activeGroup,
     systemUsersList,
@@ -578,24 +579,29 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
     } catch {}
   }, [selectedGroupId]);
 
-  // System users fetch
+  // System users fetch (tách biệt danh bạ Sinh viên vs Giảng viên/Trưởng bộ môn)
   useEffect(() => {
     let isMounted = true;
+    const roleFilter = isStudent ? 'student' : 'staff';
     apiClient
-      .fetch(`${API_BASE}/auth/users/search?q=`)
+      .fetch(`${API_BASE}/auth/users/search?q=&role=${roleFilter}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((list) => {
         if (!Array.isArray(list) || !isMounted) return;
         const map = new Map<string, SystemUserSummary>();
         list.forEach((u: any) => {
           if (u.email && !isExcludedAdminAccount(u.email, u.fullName, u.academicTitle, u.role)) {
+            const uRole = String(u.role || '').trim().toLowerCase();
+            if (isStudent && uRole !== 'student') return;
+            if (!isStudent && uRole === 'student') return;
             const avt = (u.avatarUrl || u.avatar_url || '').trim();
             if (avt) saveUserAvatarSync(u.email, avt);
             map.set(u.email.toLowerCase(), {
               email: u.email,
               fullName: u.fullName || u.email.split('@')[0],
-              academicTitle: u.academicTitle || 'ThS.',
+              academicTitle: u.academicTitle || (isStudent ? 'Sinh viên' : 'ThS.'),
               department: u.department || 'Khoa Công nghệ Thông tin',
+              role: u.role || (isStudent ? 'student' : 'lecturer'),
               avatarUrl: avt || undefined,
             });
           }
@@ -606,7 +612,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [isStudent]);
 
   // Event-driven Slack/Discord WebSocket sync + lightweight disconnected fallback
   useEffect(() => {
@@ -1236,6 +1242,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
                 isUploading={attachments.isUploadingAttachment}
                 uploadProgressText={attachments.uploadProgressText}
                 onOpenTextbookModal={() => setIsTextbookModalOpen(true)}
+                isStudent={isStudent}
               />
             </div>
           </>

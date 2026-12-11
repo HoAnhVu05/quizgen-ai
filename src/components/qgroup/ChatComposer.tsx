@@ -82,6 +82,7 @@ interface ChatComposerProps {
   isUploading?: boolean;
   uploadProgressText?: string;
   onOpenTextbookModal: () => void;
+  isStudent?: boolean;
 }
 
 export const ChatComposer: React.FC<ChatComposerProps> = ({
@@ -116,6 +117,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   isUploading,
   uploadProgressText,
   onOpenTextbookModal,
+  isStudent = false,
 }) => {
   const [isEmojiPickerOpen, setIsEmojiPickerOpen] = React.useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -449,19 +451,21 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
                   <Paperclip className="w-4 h-4" />
                 </button>
 
-                {/* 2. NÚT GIÁO TRÌNH THƯ VIỆN UTH */}
-                <button
-                  data-testid="qgroup-composer-textbook-btn"
-                  type="button"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    onOpenTextbookModal();
-                  }}
-                  className="p-1.5 rounded-lg text-slate-600 hover:text-teal-700 hover:bg-teal-50 transition-colors"
-                  title="Đính kèm giáo trình Thư viện UTH"
-                >
-                  <BookOpen className="w-4 h-4 text-slate-600 hover:text-teal-700" />
-                </button>
+                {/* 2. NÚT GIÁO TRÌNH THƯ VIỆN UTH (Chỉ hiển thị cho luồng Giảng viên / Trưởng bộ môn) */}
+                {!isStudent && (
+                  <button
+                    data-testid="qgroup-composer-textbook-btn"
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onOpenTextbookModal();
+                    }}
+                    className="p-1.5 rounded-lg text-slate-600 hover:text-teal-700 hover:bg-teal-50 transition-colors"
+                    title="Đính kèm giáo trình Thư viện UTH"
+                  >
+                    <BookOpen className="w-4 h-4 text-slate-600 hover:text-teal-700" />
+                  </button>
+                )}
 
                 {/* 3. NÚT EMOJI */}
                 <div className="relative" ref={emojiWrapperRef}>

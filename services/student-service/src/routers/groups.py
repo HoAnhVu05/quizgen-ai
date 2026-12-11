@@ -328,6 +328,12 @@ def join_study_group(
     actor: Dict[str, str] = Depends(require_actor),
     db: Session = Depends(get_db),
 ):
+    actor_role = (actor.get("role") or "").strip().lower()
+    if actor_role in ("lecturer", "head_of_department"):
+        raise HTTPException(
+            status_code=403,
+            detail="Tài khoản Giảng viên / Trưởng bộ môn không tham gia lớp học với tư cách Sinh viên. Vui lòng quản lý lớp trong mục Kênh học tập.",
+        )
     assert_email_owner(actor, req.student_email)
     raw = (req.join_code or "").strip()
     code = _extract_join_code(raw)
@@ -339,7 +345,12 @@ def join_study_group(
     if g.join_policy == "closed":
         raise HTTPException(status_code=403, detail="Nhóm học tập này hiện đã khóa nhận thành viên mới.")
 
-    clean_email = req.student_email.strip().lower()
+    clean_email = (actor.get("email") or req.student_email).strip().lower()
+    if clean_email and clean_email == (g.lecturer_email or "").strip().lower():
+        raise HTTPException(
+            status_code=400,
+            detail="Bạn là Giảng viên phụ trách lớp học này nên không thể tự ghi danh làm Sinh viên.",
+        )
     existing = db.execute(
         select(StudyGroupMemberDB).filter_by(group_id=g.id, student_email=clean_email)
     ).scalar_one_or_none()

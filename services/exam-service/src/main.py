@@ -80,6 +80,39 @@ app.add_middleware(
 
 cache_client = RedisCacheClient()
 
+STAFF_EXAM_ROLES = ("lecturer", "head_of_department", "admin", "super_admin")
+
+
+def _assert_exam_staff_access(current_user: Dict[str, Any], action: str = "truy cập kho đề thi Giảng viên") -> str:
+    role = (current_user.get("role") or "lecturer").strip().lower()
+    if role == "student" or role not in STAFF_EXAM_ROLES:
+        raise HTTPException(
+            status_code=403,
+            detail=f"Tài khoản Sinh viên không có quyền {action}. Vui lòng làm bài tại Cổng Sinh viên / Lớp học tập.",
+        )
+    return role
+
+
+def _reject_if_student_request(request: Request, action: str = "truy cập Ngân hàng câu hỏi Giảng viên") -> None:
+    """Chặn truy cập khi caller mang vai trò student (qua JWT hoặc gateway header), giữ tương thích test không JWT."""
+    auth_hdr = request.headers.get("Authorization")
+    x_role = (request.headers.get("X-User-Role") or "").strip().lower()
+    if x_role == "student":
+        raise HTTPException(status_code=403, detail=f"Tài khoản Sinh viên không có quyền {action}.")
+    if auth_hdr:
+        try:
+            user = get_current_user(
+                credentials=None,
+                authorization=auth_hdr,
+                x_user_id=request.headers.get("X-User-Id"),
+                x_user_role=request.headers.get("X-User-Role"),
+                x_internal_gateway_secret=request.headers.get("X-Internal-Gateway-Secret"),
+            )
+            _assert_exam_staff_access(user, action)
+        except HTTPException as exc:
+            if exc.status_code == 403:
+                raise
+
 # SERIALIZATION & FORMATTING HELPERS
 def format_question_response(q: QuestionDB) -> dict:
     opts = q.options if isinstance(q.options, list) else json.loads(q.options or "[]")
@@ -550,6 +583,7 @@ def health(db: Session = Depends(get_db)):
 @app.get("/questions")
 @app.get("/bank")
 def list_questions(
+    request: Request,
     search: Optional[str] = None,
     status: Optional[str] = Query(None, description="pending, approved, rejected"),
     chapter: Optional[str] = Query(None),
@@ -562,6 +596,7 @@ def list_questions(
     current_user_id: Optional[str] = Depends(get_optional_user_id),
     db: Session = Depends(get_db)
 ):
+    _reject_if_student_request(request, "xem Ngân hàng câu hỏi Giảng viên")
     query = db.query(QuestionDB)
     target_user_id = user_id or (current_user_id if current_user_id and current_user_id != "usr-lec-001" else user_id)
     if target_user_id:
@@ -626,7 +661,8 @@ def create_question(
 
 
 @app.get("/questions/{question_id}")
-def get_question(question_id: str, db: Session = Depends(get_db)):
+def get_question(question_id: str, request: Request, db: Session = Depends(get_db)):
+    _reject_if_student_request(request, "xem chi tiết câu hỏi trong Ngân hàng Giảng viên")
     q = db.query(QuestionDB).filter(QuestionDB.id == question_id).first()
     if not q:
         raise HTTPException(status_code=404, detail="Không tìm thấy câu hỏi với ID tương ứng.")
@@ -1651,8 +1687,8 @@ def list_exams(
     current_user: Dict[str, Any] = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
+    role = _assert_exam_staff_access(current_user, "xem danh sách đề thi Giảng viên")
     query = db.query(ExamDB)
-    role = current_user.get("role", "lecturer")
     
     # Giảng viên chỉ xem đề thi của chính mình; Admin / Trưởng bộ môn có thể lọc theo user_id hoặc xem tất cả
     if role == "lecturer":
@@ -1661,8 +1697,10 @@ def list_exams(
             target_user_id = auth_uid
         else:
             target_user_id = user_id or auth_uid
-    else:
+    elif role in ("head_of_department", "admin", "super_admin"):
         target_user_id = user_id
+    else:
+        target_user_id = current_user.get("user_id")
 
     if target_user_id:
         query = query.filter(ExamDB.user_id == target_user_id)
@@ -1707,6 +1745,7 @@ def get_workspace_sync(
     db: Session = Depends(get_db)
 ):
     """Lấy trạng thái câu hỏi & cấu hình đề thi đang làm dở theo tài khoản để đồng bộ xuyên trình duyệt."""
+    _assert_exam_staff_access(current_user, "đồng bộ không gian soạn đề Giảng viên")
     target_uid = (current_user.get("user_id") or user_id or "").strip()
     if not target_uid:
         return {"questions": [], "examMeta": None, "updatedAtMs": 0, "source": "empty"}
@@ -1780,6 +1819,7 @@ def upsert_workspace_sync(
     db: Session = Depends(get_db)
 ):
     """Lưu trạng thái câu hỏi & cấu hình đề thi đang làm dở của giảng viên lên DB để đồng bộ mọi trình duyệt."""
+    _assert_exam_staff_access(current_user, "lưu đồng bộ không gian soạn đề Giảng viên")
     target_uid = (current_user.get("user_id") or user_id or "").strip()
     if not target_uid:
         raise HTTPException(status_code=400, detail="Thiếu mã người dùng để đồng bộ.")
@@ -1812,10 +1852,17 @@ def upsert_workspace_sync(
 
 
 @app.get("/exams/{exam_id}")
-def get_exam(exam_id: str, db: Session = Depends(get_db)):
+def get_exam(
+    exam_id: str,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    role = _assert_exam_staff_access(current_user, "xem chi tiết đề thi Giảng viên")
     exam = db.query(ExamDB).filter(ExamDB.id == exam_id).first()
     if not exam:
         raise HTTPException(status_code=404, detail="Không tìm thấy bản ghi gói đề thi.")
+    if role == "lecturer" and exam.user_id != current_user.get("user_id"):
+        raise HTTPException(status_code=403, detail="Bạn không có quyền xem chi tiết đề thi của giảng viên khác.")
     res = format_exam_response(exam)
     # Trả về chi tiết các biến thể mã đề và câu hỏi kèm theo để Frontend tái tạo trực quan
     variants = db.query(ExamVariantDB).filter(ExamVariantDB.exam_id == exam_id).all()
@@ -1855,11 +1902,11 @@ def download_saved_exam(
     db: Session = Depends(get_db)
 ):
     """Tải lại bộ đề thi đã lưu trữ theo định dạng yêu cầu (zip, pdf, docx, qti)."""
+    role = _assert_exam_staff_access(current_user, "tải đề thi Giảng viên")
     exam = db.query(ExamDB).filter(ExamDB.id == exam_id).first()
     if not exam:
         raise HTTPException(status_code=404, detail="Không tìm thấy bài thi với ID tương ứng.")
 
-    role = current_user.get("role", "lecturer")
     if role == "lecturer" and exam.user_id != current_user["user_id"]:
         raise HTTPException(status_code=403, detail="Bạn không có quyền tải đề thi của giảng viên khác.")
 
@@ -1941,11 +1988,11 @@ def delete_saved_exam(
     db: Session = Depends(get_db)
 ):
     """Xóa bản ghi gói đề thi với kiểm soát phân quyền (RBAC)."""
+    role = _assert_exam_staff_access(current_user, "xóa đề thi Giảng viên")
     exam = db.query(ExamDB).filter(ExamDB.id == exam_id).first()
     if not exam:
         raise HTTPException(status_code=404, detail="Không tìm thấy bài thi cần xóa.")
 
-    role = current_user.get("role", "lecturer")
     if role == "lecturer" and exam.user_id != current_user["user_id"]:
         raise HTTPException(status_code=403, detail="Bạn không có quyền xóa đề thi của giảng viên khác.")
 

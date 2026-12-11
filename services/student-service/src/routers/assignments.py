@@ -226,8 +226,13 @@ def list_group_assignments(
     actor: Dict[str, str] = Depends(require_actor),
     db: Session = Depends(get_db),
 ):
+    actor_role = (actor.get("role") or "").strip().lower()
+    is_staff = actor_role in ("lecturer", "head_of_department", "admin", "super_admin")
+    if not is_staff and student_email.strip():
+        assert_email_owner(actor, student_email)
+
     grp = db.execute(select(StudyGroupDB).filter_by(id=group_id)).scalar_one_or_none()
-    if grp and actor.get("role") != "admin":
+    if grp and actor_role not in ("admin", "super_admin"):
         is_owner = (actor.get("email") and actor["email"] == (grp.lecturer_email or "").lower()) or (
             actor.get("user_id") and actor["user_id"] == (grp.lecturer_id or "")
         )
@@ -243,9 +248,10 @@ def list_group_assignments(
         .filter_by(group_id=group_id)
         .order_by(desc(StudyAssignmentDB.created_at))
     ).scalars().all()
+    viewer_email = (student_email.strip() or None) if is_staff else ((actor.get("email") or student_email).strip().lower() or None)
     return {
         "status": "success",
-        "assignments": [_serialize_assignment(a, db, student_email or None) for a in rows],
+        "assignments": [_serialize_assignment(a, db, viewer_email) for a in rows],
     }
 
 

@@ -198,10 +198,82 @@ class StudentServiceSecurityTests(unittest.TestCase):
             403,
         )
 
-        # 6. Admin internal service call & admin overview allowed
+        # 6. Lecturer/HoD cannot enroll as student (403) or start exam attempt (403); student cannot read peer attempts via IDOR (403)
+        r_lec_join = self.client.post(
+            "/student/groups/join",
+            json={"join_code": grp["joinCode"], "student_id": "lec-1", "student_email": "gv@uth.edu.vn"},
+            headers=self.lecturer_hdr,
+        )
+        self.assertEqual(r_lec_join.status_code, 403)
+
+        r_lec_start = self.client.post(
+            f"/student/assignments/{asg_id}/start",
+            json={"student_id": "lec-1", "student_email": "gv@uth.edu.vn"},
+            headers=self.lecturer_hdr,
+        )
+        self.assertEqual(r_lec_start.status_code, 403)
+
+        self.assertEqual(
+            self.client.post(
+                "/student/groups/join",
+                json={"join_code": grp["joinCode"], "student_id": "stu-2", "student_email": "sv2@uth.edu.vn"},
+                headers=self.student2_hdr,
+            ).status_code,
+            200,
+        )
+        r_idor_asg = self.client.get(
+            f"/student/assignments/group/{grp['id']}?student_email=sv1@uth.edu.vn",
+            headers=self.student2_hdr,
+        )
+        self.assertEqual(r_idor_asg.status_code, 403)
+
+        # Student viewing own assignments gets only own attempts (no cross-student leakage)
+        r_sv2_own = self.client.get(
+            f"/student/assignments/group/{grp['id']}",
+            headers=self.student2_hdr,
+        )
+        self.assertEqual(r_sv2_own.status_code, 200)
+        self.assertEqual(r_sv2_own.json()["assignments"][0]["myAttempts"], [])
+
+        # 7. Admin internal service call & admin overview allowed
         r_int = self.client.get(
             "/student/groups/admin/overview",
             headers={"X-Internal-Gateway-Secret": "test-gateway-secret-123", "X-Service-Caller": "admin-service"},
         )
         self.assertEqual(r_int.status_code, 200)
         self.assertGreaterEqual(len(r_int.json()["groups"]), 1)
+
+    def test_exam_service_rejects_student_role(self) -> None:
+        exam_src = REPO_ROOT / "services" / "exam-service" / "src"
+        tmp_exam = tempfile.TemporaryDirectory()
+        prev_env = os.environ.get("DATABASE_URL")
+        try:
+            db_file = Path(tmp_exam.name) / "exam_role_test.db"
+            os.environ["DATABASE_URL"] = f"sqlite:///{db_file.as_posix()}"
+            epkg = types.ModuleType("exam_svc_test")
+            epkg.__path__ = [str(exam_src)]
+            epkg.__package__ = "exam_svc_test"
+            sys.modules["exam_svc_test"] = epkg
+            import exam_svc_test.database as exam_db  # type: ignore
+            import exam_svc_test.main as exam_main  # type: ignore
+            from fastapi.testclient import TestClient
+
+            eclient = TestClient(exam_main.app)
+            self.assertEqual(eclient.get("/exams", headers=self.student_hdr).status_code, 403)
+            self.assertEqual(eclient.get("/questions", headers=self.student_hdr).status_code, 403)
+            self.assertEqual(eclient.get("/exams/workspace/sync", headers=self.student_hdr).status_code, 403)
+            self.assertEqual(eclient.get("/exams/ex-1", headers=self.student_hdr).status_code, 403)
+            self.assertEqual(eclient.get("/exams/ex-1/download", headers=self.student_hdr).status_code, 403)
+            self.assertEqual(eclient.delete("/exams/ex-1", headers=self.student_hdr).status_code, 403)
+            self.assertEqual(eclient.get("/exams", headers=self.lecturer_hdr).status_code, 200)
+            eclient.close()
+            exam_db.engine.dispose()
+        finally:
+            for k in list(sys.modules.keys()):
+                if k == "exam_svc_test" or k.startswith("exam_svc_test."):
+                    sys.modules.pop(k, None)
+            if prev_env is None:
+                os.environ.pop("DATABASE_URL", None)
+            else:
+                os.environ["DATABASE_URL"] = prev_env
+            tmp_exam.cleanup()

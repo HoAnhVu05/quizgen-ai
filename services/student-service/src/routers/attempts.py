@@ -114,10 +114,19 @@ def start_or_resume_attempt(
     actor: Dict[str, str] = Depends(require_actor),
     db: Session = Depends(get_db),
 ):
+    actor_role = (actor.get("role") or "").strip().lower()
+    if actor_role in ("lecturer", "head_of_department"):
+        raise HTTPException(
+            status_code=403,
+            detail="Tài khoản Giảng viên không nộp bài với tư cách Sinh viên. Hãy sử dụng tính năng Giám sát / Thống kê lớp.",
+        )
     assert_email_owner(actor, req.student_email)
     a = db.execute(select(StudyAssignmentDB).filter_by(id=assignment_id)).scalar_one_or_none()
     if not a:
         raise HTTPException(status_code=404, detail="Không tìm thấy bài ôn tập / thi thử.")
+    grp = db.execute(select(StudyGroupDB).filter_by(id=a.group_id)).scalar_one_or_none()
+    if grp and grp.is_archived:
+        raise HTTPException(status_code=403, detail="Nhóm học tập này đã đóng lưu trữ, không thể bắt đầu bài thi.")
 
     clean_email = (actor.get("email") or req.student_email).strip().lower()
     mem = db.execute(
