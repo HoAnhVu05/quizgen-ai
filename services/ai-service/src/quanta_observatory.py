@@ -11,21 +11,24 @@ from __future__ import annotations
 import json
 import os
 import re
+import threading
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 from uuid import uuid4
 
-from sqlalchemy import desc
+from sqlalchemy import desc, text
 from sqlalchemy.orm import Session
 
 try:
     from .database import Base, engine as default_engine
-    from .models import QuantaEvolutionReleaseDB, QuantaTurnTraceDB
+    from .models import CopilotChatMessageDB, QuantaEvolutionReleaseDB, QuantaTurnTraceDB
+    from .copilot_router import DOMAINS, SCREEN_TO_DOMAIN, _DOMAIN_LEXICAL_PATTERNS
 except ImportError:
     from src.database import Base, engine as default_engine
-    from src.models import QuantaEvolutionReleaseDB, QuantaTurnTraceDB
+    from src.models import CopilotChatMessageDB, QuantaEvolutionReleaseDB, QuantaTurnTraceDB
+    from src.copilot_router import DOMAINS, SCREEN_TO_DOMAIN, _DOMAIN_LEXICAL_PATTERNS
 
 _FILE_PARENTS = Path(__file__).resolve().parents
 REPO_ROOT = _FILE_PARENTS[3] if len(_FILE_PARENTS) > 3 else _FILE_PARENTS[-1]
@@ -35,6 +38,33 @@ _EVO_CANDIDATES = [
 ]
 
 _SCHEMA_READY = False
+_BACKFILL_LOCK = threading.Lock()
+
+_HIST_QUOTA_429_RE = re.compile(
+    r"(?:429|RESOURCE_EXHAUSTED|hệ\s*thống\s*AI\s*đang\s*quá\s*tải|vượt\s*quá\s*giới\s*hạn\s*gọi\s*AI|"
+    r"chạm\s*ngưỡng\s*quota\s*gemini|tạm\s*quá\s*tải\s*\(429\))",
+    re.IGNORECASE,
+)
+_HIST_INCIDENT_RE = re.compile(
+    r"(?:Lỗi\s*kết\s*nối\s*\(\d{3}\)|Service\s*Unavailable|Temporary\s*failure\s*in\s*name\s*resolution|"
+    r"Quanta\s*thấy\s*có\s*sự\s*cố)",
+    re.IGNORECASE,
+)
+_HIST_UI_MISS_RE = re.compile(
+    r"(?:UI_ELEMENT_NOT_FOUND|INVALID_UI_TARGET|không\s*tìm\s*thấy\s*nút|không\s*xác\s*định\s*được\s*nút|"
+    r"không\s*tìm\s*thấy\s*phần\s*tử\s*tương\s*tác)",
+    re.IGNORECASE,
+)
+_HIST_TOOL_ERR_RE = re.compile(
+    r"(?:500\s*Internal\s*Server\s*Error|404\s*Not\s*Found|Traceback\s*\(most\s*recent|"
+    r"trả\s*về\s*mã\s*(?:400|404|500|502|503)|Không\s*thể\s*kết\s*nối\s*tới\s*dịch\s*vụ|"
+    r"Chưa\s*truy\s*xuất\s*được\s*dữ\s*liệu)",
+    re.IGNORECASE,
+)
+_HIST_RAW_LEAK_RE = re.compile(
+    r"(?:data-testid=|```json\s*\{\s*\"actions\"|execute_virtual_hands|tool_code)",
+    re.IGNORECASE,
+)
 
 _IMPLICIT_NEGATIVE_RE = re.compile(
     r"(?:vẫn\s*(?:bị\s*)?lỗi|còn\s*lỗi|nhầm\s*rồi|sai\s*rồi|không\s*phải\s*(?:cái\s*này|ý\s*này|nút\s*này)|"
@@ -192,8 +222,16 @@ def evaluate_quanta_turn(
             fail_cat = "routing_miss"
         notes.append(f"Lặp lại một tool {max_repeat} lần liên tiếp")
 
+    is_historical_clean_answer = (
+        bool(t.get("historicalBackfill"))
+        and not tool_errors
+        and not verifier_flags
+        and not incident_triggered
+        and len((reply_text or "").strip()) >= 25
+    )
     if (
         not called
+        and not is_historical_clean_answer
         and route_mode != "casual_bypass"
         and _FACTUAL_OR_ACTION_RE.search(user_query or "")
         and "giới hạn theo gói" not in (reply_text or "").lower()
@@ -352,8 +390,215 @@ def _percentile_int(vals: List[int], pct: float) -> int:
     return int(s[idx])
 
 
+def _classify_domains_fast(user_query: str, current_screen: str) -> List[str]:
+    text_clean = re.sub(r"\s+", " ", (user_query or "")).strip()
+    scores: Dict[str, int] = {dom: len(pat.findall(text_clean)) for dom, pat in _DOMAIN_LEXICAL_PATTERNS.items()}
+    scr_dom = SCREEN_TO_DOMAIN.get((current_screen or "").strip().lower(), "")
+    if scr_dom and scores.get(scr_dom, 0) > 0:
+        scores[scr_dom] += 1
+    ranked = sorted(DOMAINS, key=lambda d: scores[d], reverse=True)
+    chosen = [d for d in ranked if scores[d] > 0][:2]
+    if not chosen:
+        chosen = [scr_dom] if scr_dom else ["general_admin"]
+    return chosen
+
+
+def _load_user_email_map(db: Session) -> Dict[str, str]:
+    try:
+        rows = db.execute(text("SELECT id, email FROM auth.users")).fetchall()
+        return {str(r[0]): str(r[1] or "") for r in rows if r and r[0]}
+    except Exception:
+        return {}
+
+
+def _detect_historical_telemetry(
+    user_query: str,
+    reply_text: str,
+    actions: Any,
+    rag_sources: Any,
+) -> Dict[str, Any]:
+    act_list = actions if isinstance(actions, list) else []
+    rag_list = rag_sources if isinstance(rag_sources, list) else []
+    action_types = [str(a.get("type") or "") for a in act_list if isinstance(a, dict) and a.get("type")]
+    called_tools: List[Dict[str, Any]] = [{"name": f"ui_action:{at}", "ok": True} for at in action_types]
+    if rag_list:
+        called_tools.append({"name": "search_textbook_rag", "ok": True})
+
+    tool_errors: List[str] = []
+    verifier_flags: List[str] = []
+    incident_triggered = "[QUANTA_INCIDENT_RECOVERY]" in (user_query or "")
+    is_429 = bool(_HIST_QUOTA_429_RE.search(reply_text or ""))
+    if is_429:
+        tool_errors.append("quota_429:historical_429")
+    if _HIST_INCIDENT_RE.search(reply_text or ""):
+        incident_triggered = True
+        tool_errors.append("frontend_incident:historical_reply")
+    if _HIST_UI_MISS_RE.search(reply_text or ""):
+        tool_errors.append("execute_virtual_hands:UI_ELEMENT_NOT_FOUND")
+    if _HIST_TOOL_ERR_RE.search(reply_text or ""):
+        tool_errors.append("historical_backend_error")
+    if _HIST_RAW_LEAK_RE.search(reply_text or ""):
+        verifier_flags.append("historical_raw_leak")
+
+    return {
+        "historicalBackfill": True,
+        "calledTools": called_tools,
+        "toolErrors": tool_errors,
+        "actionTypes": action_types,
+        "verifierFlags": verifier_flags,
+        "incidentTriggered": incident_triggered,
+        "isQuota429": is_429,
+        "latencyMs": 0,
+    }
+
+
+def backfill_traces_from_history(db: Session, max_messages: int = 10000) -> int:
+    """
+    Idempotent backfill từ bảng lịch sử `ai.copilot_messages` sang `ai.quanta_turn_traces`
+    để Admin Portal Quanta Observatory hiển thị đầy đủ dữ liệu thực chiến trước đó.
+    """
+    ensure_observatory_schema()
+    with _BACKFILL_LOCK:
+        try:
+            asst_cnt = db.query(CopilotChatMessageDB).filter(CopilotChatMessageDB.role == "assistant").count()
+            if asst_cnt == 0:
+                return 0
+            hist_cnt = db.query(QuantaTurnTraceDB).filter(QuantaTurnTraceDB.id.like("hist-%")).count()
+            if hist_cnt >= asst_cnt:
+                return 0
+
+            existing_rows = db.query(
+                QuantaTurnTraceDB.id,
+                QuantaTurnTraceDB.user_id,
+                QuantaTurnTraceDB.user_query,
+                QuantaTurnTraceDB.created_at,
+            ).all()
+            existing_ids = {str(r[0]) for r in existing_rows}
+            live_signatures = {
+                (str(r[1]), re.sub(r"\s+", " ", str(r[2] or "")).strip()[:120], (r[3] or _utc_now()).strftime("%Y%m%d%H%M"))
+                for r in existing_rows
+                if not str(r[0]).startswith("hist-")
+            }
+            user_email_map = _load_user_email_map(db)
+
+            all_msgs: List[CopilotChatMessageDB] = (
+                db.query(CopilotChatMessageDB)
+                .order_by(CopilotChatMessageDB.user_id.asc(), CopilotChatMessageDB.created_at.asc(), CopilotChatMessageDB.id.asc())
+                .limit(max_messages)
+                .all()
+            )
+
+            msgs_by_user: Dict[str, List[CopilotChatMessageDB]] = {}
+            for m in all_msgs:
+                msgs_by_user.setdefault(str(m.user_id), []).append(m)
+
+            new_rows: List[QuantaTurnTraceDB] = []
+            for uid, u_msgs in msgs_by_user.items():
+                pending_user: Optional[CopilotChatMessageDB] = None
+                prev_trace_row: Optional[QuantaTurnTraceDB] = None
+                user_email = user_email_map.get(uid, "")
+
+                for msg in u_msgs:
+                    role_clean = (msg.role or "").strip().lower()
+                    if role_clean == "user":
+                        u_txt = re.sub(r"\s+", " ", (msg.content or "")).strip()
+                        if prev_trace_row and u_txt:
+                            msg_ts = msg.created_at or _utc_now()
+                            prev_ts = prev_trace_row.created_at or msg_ts
+                            age_sec = max(0.0, (msg_ts - prev_ts).total_seconds())
+                            if age_sec <= 900:
+                                if "[QUANTA_INCIDENT_RECOVERY]" in u_txt:
+                                    prev_trace_row.incident_triggered = True
+                                    prev_trace_row.auto_score = min(int(prev_trace_row.auto_score or 100), 40)
+                                    prev_trace_row.verdict = "FAIL"
+                                    prev_trace_row.fail_category = prev_trace_row.fail_category or "frontend_incident"
+                                    prev_trace_row.diagnosis_note = (
+                                        f"{prev_trace_row.diagnosis_note or ''} | Lượt kế tiếp Frontend báo Incident Recovery.".strip(" |")
+                                    )
+                                else:
+                                    prev_q = re.sub(r"\s+", " ", str(prev_trace_row.user_query or "")).strip().lower()
+                                    is_repeat = len(u_txt) >= 12 and u_txt.lower() == prev_q and age_sec <= 120
+                                    if _IMPLICIT_NEGATIVE_RE.search(u_txt) or is_repeat:
+                                        prev_trace_row.auto_score = min(int(prev_trace_row.auto_score or 100), 25)
+                                        prev_trace_row.verdict = "FAIL"
+                                        prev_trace_row.fail_category = "user_rejected"
+                                        reason = (
+                                            "User lặp lại y nguyên câu hỏi sau <120s"
+                                            if is_repeat
+                                            else f"User phản hồi không đạt ở lượt sau: '{u_txt[:80]}'"
+                                        )
+                                        prev_trace_row.diagnosis_note = f"{prev_trace_row.diagnosis_note or ''} | {reason}".strip(" |")
+                                    elif _IMPLICIT_POSITIVE_RE.match(u_txt) and prev_trace_row.verdict == "PASS":
+                                        prev_trace_row.auto_score = min(100, max(int(prev_trace_row.auto_score or 95), 98))
+                        pending_user = msg
+                        continue
+
+                    if role_clean != "assistant":
+                        continue
+
+                    tid = f"hist-{msg.id}"[:80]
+                    q_text = (pending_user.content if pending_user else "") or "[Phản hồi chủ động / Lịch sử hệ thống]"
+                    screen = (
+                        (pending_user.screen if pending_user and pending_user.screen else None)
+                        or msg.screen
+                        or "dashboard"
+                    )
+                    reply_text = str(msg.content or "").strip()
+                    created_ts = msg.created_at or (pending_user.created_at if pending_user else None) or _utc_now()
+                    sig = (uid, re.sub(r"\s+", " ", q_text).strip()[:120], created_ts.strftime("%Y%m%d%H%M"))
+                    pending_user = None
+
+                    if tid in existing_ids or sig in live_signatures:
+                        continue
+
+                    domains = _classify_domains_fast(q_text, screen)
+                    routing = {"domains": domains, "routeMode": "lexical_backfill", "toolCount": 0}
+                    telemetry = _detect_historical_telemetry(q_text, reply_text, msg.actions, msg.rag_sources)
+                    ev = evaluate_quanta_turn(q_text, reply_text, routing=routing, telemetry=telemetry)
+
+                    row = QuantaTurnTraceDB(
+                        id=tid,
+                        user_id=uid[:120],
+                        user_email=user_email[:160],
+                        screen=str(screen)[:50],
+                        user_query=q_text[:4000],
+                        assistant_reply=reply_text[:6000],
+                        route_mode="lexical_backfill",
+                        domains=domains,
+                        tool_count=len(telemetry["calledTools"]),
+                        called_tools=telemetry["calledTools"],
+                        tool_errors=telemetry["toolErrors"],
+                        action_types=telemetry["actionTypes"],
+                        latency_ms=0,
+                        prompt_tokens=max(12, len(q_text) // 4),
+                        completion_tokens=max(12, len(reply_text) // 4),
+                        model_name="historical-chat-log",
+                        verifier_flags=telemetry["verifierFlags"],
+                        incident_triggered=bool(ev["incidentTriggered"]),
+                        auto_score=int(ev["autoScore"]),
+                        verdict=str(ev["verdict"]),
+                        fail_category=str(ev["failCategory"]),
+                        diagnosis_note=str(ev["diagnosisNote"]),
+                        resolution_status="OPEN",
+                        created_at=created_ts,
+                    )
+                    new_rows.append(row)
+                    existing_ids.add(tid)
+                    prev_trace_row = row
+
+            if new_rows:
+                db.add_all(new_rows)
+                db.commit()
+            return len(new_rows)
+        except Exception as exc:
+            db.rollback()
+            print(f"[OBSERVATORY] History backfill warning: {exc}")
+            return 0
+
+
 def get_observatory_overview(db: Session, days: int = 14) -> Dict[str, Any]:
     ensure_observatory_schema()
+    backfill_traces_from_history(db)
     since = _utc_now() - timedelta(days=max(1, min(90, int(days or 14))))
     rows: List[QuantaTurnTraceDB] = (
         db.query(QuantaTurnTraceDB)
@@ -498,6 +743,7 @@ def list_observatory_traces(
     offset: int = 0,
 ) -> Dict[str, Any]:
     ensure_observatory_schema()
+    backfill_traces_from_history(db)
     q = db.query(QuantaTurnTraceDB)
     if verdict and verdict.upper() in ("PASS", "SUSPECT", "FAIL"):
         q = q.filter(QuantaTurnTraceDB.verdict == verdict.upper())

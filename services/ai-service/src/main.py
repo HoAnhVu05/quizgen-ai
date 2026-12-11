@@ -63,6 +63,7 @@ from .quality_guard import is_valid_academic_chunk, sample_chunks_uniformly
 from .cache import cache
 from .auth import get_current_user_id, get_optional_user_id, require_admin_actor
 from .quanta_observatory import (
+    backfill_traces_from_history,
     ensure_observatory_schema,
     freeze_trace_to_gate,
     get_evolution_history,
@@ -136,6 +137,9 @@ def startup_db():
                     job.completed_at = now_utc
                 db.commit()
                 logger.info(f"[AI-SERVICE] Recovered {len(orphaned_jobs)} orphaned generation_jobs on startup.")
+            synced_hist = backfill_traces_from_history(db)
+            if synced_hist:
+                logger.info(f"[OBSERVATORY] Auto-backfilled {synced_hist} historical Quanta turns on startup.")
         finally:
             db.close()
     except Exception as e:

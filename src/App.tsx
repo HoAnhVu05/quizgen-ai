@@ -1761,6 +1761,7 @@ const AppContent: React.FC = () => {
 
   const handleBatchApprove = async () => {
     const pendingIds = questions.filter((q) => q.status === 'pending').map((q) => q.id);
+    if (pendingIds.length === 0) return;
     setQuestions((prev) => {
       const next = prev.map((q) => (q.status === 'pending' ? { ...q, status: 'approved' as QuestionStatus } : q));
       try {
@@ -1965,9 +1966,20 @@ const AppContent: React.FC = () => {
     );
     setCurrentUser(updatedUser);
     sessionStorage.setItem('quizgen_user', serializedUser);
+    let localMatchesEmail = false;
+    try {
+      const existingLocalRaw = localStorage.getItem('quizgen_user');
+      if (existingLocalRaw) {
+        const existingLocal = JSON.parse(existingLocalRaw);
+        localMatchesEmail =
+          String(existingLocal?.email || '').trim().toLowerCase() ===
+          String(updatedUser.email || '').trim().toLowerCase();
+      }
+    } catch {}
     if (
-      localStorage.getItem('quizgen_remember_me') === 'true' &&
-      sessionStorage.getItem('quizgen_remember_me') !== 'false'
+      localMatchesEmail ||
+      (localStorage.getItem('quizgen_remember_me') === 'true' &&
+        sessionStorage.getItem('quizgen_remember_me') !== 'false')
     ) {
       localStorage.setItem('quizgen_user', serializedUser);
     }
@@ -1975,7 +1987,7 @@ const AppContent: React.FC = () => {
     if (updatedUser.email) {
       if (nextAvatar) {
         saveUserAvatarSync(updatedUser.email, nextAvatar);
-      } else if (isAvatarChanged) {
+      } else {
         clearUserAvatarSync(updatedUser.email);
       }
 

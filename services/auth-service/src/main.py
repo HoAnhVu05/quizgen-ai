@@ -1370,9 +1370,18 @@ def login_with_google(req_data: GoogleAuthRequest, db: Session = Depends(get_db)
             needs_role_selection = True
         else:
             check_user_lock_or_raise(user, db)
-        # Nếu tài khoản đã tồn tại và đang hoạt động: Luôn tự động đồng bộ avatar mới nhất nếu có
+        # Nếu tài khoản đã tồn tại và đang hoạt động: đồng bộ avatar mới nhất trừ khi người dùng đã chủ động xóa về mặc định (updated_at != None & avatar_url == "")
         needs_commit = False
-        if avatar_url and (not user.avatar_url or user.avatar_url.startswith("https://lh3.googleusercontent.com") or avatar_url.startswith("data:image")):
+        user_explicitly_cleared_avatar = (user.avatar_url == "" and user.updated_at is not None)
+        if (
+            avatar_url
+            and not user_explicitly_cleared_avatar
+            and (
+                not user.avatar_url
+                or user.avatar_url.startswith("https://lh3.googleusercontent.com")
+                or avatar_url.startswith("data:image")
+            )
+        ):
             user.avatar_url = avatar_url
             needs_commit = True
         if full_name and (not user.full_name or user.full_name.startswith("usr-") or "@" in user.full_name):

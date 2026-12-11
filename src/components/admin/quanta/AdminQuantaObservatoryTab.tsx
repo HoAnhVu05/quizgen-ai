@@ -25,7 +25,7 @@ interface AdminQuantaObservatoryTabProps {
 
 export const AdminQuantaObservatoryTab: React.FC<AdminQuantaObservatoryTabProps> = ({ onShowToast }) => {
   const [subTab, setSubTab] = useState<'overview' | 'traces' | 'gate' | 'evolution'>('overview');
-  const [days, setDays] = useState<number>(14);
+  const [days, setDays] = useState<number>(30);
   const [loading, setLoading] = useState(false);
 
   const [overview, setOverview] = useState<ObservatoryOverviewData | null>(null);

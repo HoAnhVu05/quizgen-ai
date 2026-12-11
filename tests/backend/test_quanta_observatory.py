@@ -197,6 +197,105 @@ class TestQuantaObservatoryAndGate(unittest.TestCase):
             )
             self.assertEqual(admin_id, "usr-admin-01")
 
+    def test_backfill_traces_from_copilot_history_is_idempotent_and_grades_errors(self):
+        from datetime import datetime, timedelta
+        from src.models import CopilotChatMessageDB
+
+        db = self.Session()
+        try:
+            t0 = datetime(2026, 12, 8, 9, 0, 0)
+            db.add_all(
+                [
+                    CopilotChatMessageDB(
+                        id="msg-u-1",
+                        user_id="usr-hist-1",
+                        role="user",
+                        content="Sinh 10 câu hỏi từ chương 1 giáo trình Kinh tế",
+                        screen="generate",
+                        created_at=t0,
+                    ),
+                    CopilotChatMessageDB(
+                        id="msg-a-1",
+                        user_id="usr-hist-1",
+                        role="assistant",
+                        content="Em đã kích hoạt AI sinh câu hỏi cho Thầy theo đúng chương 1.",
+                        actions=[{"type": "click", "target": "gen-submit-btn"}],
+                        screen="generate",
+                        created_at=t0 + timedelta(seconds=3),
+                    ),
+                    CopilotChatMessageDB(
+                        id="msg-u-2",
+                        user_id="usr-hist-1",
+                        role="user",
+                        content="Xuất đề thi giúp tôi",
+                        screen="bank",
+                        created_at=t0 + timedelta(seconds=30),
+                    ),
+                    CopilotChatMessageDB(
+                        id="msg-a-2",
+                        user_id="usr-hist-1",
+                        role="assistant",
+                        content="Hệ thống trả về mã lỗi 500 Internal Server Error khi xuất file.",
+                        screen="bank",
+                        created_at=t0 + timedelta(seconds=32),
+                    ),
+                    CopilotChatMessageDB(
+                        id="msg-u-3",
+                        user_id="usr-hist-1",
+                        role="user",
+                        content="Mở hội nhóm Q-Group giúp tôi",
+                        screen="dashboard",
+                        created_at=t0 + timedelta(seconds=120),
+                    ),
+                    CopilotChatMessageDB(
+                        id="msg-a-3",
+                        user_id="usr-hist-1",
+                        role="assistant",
+                        content="Đã mở trang diễn đàn cho thầy.",
+                        screen="forum",
+                        created_at=t0 + timedelta(seconds=122),
+                    ),
+                    CopilotChatMessageDB(
+                        id="msg-u-4",
+                        user_id="usr-hist-1",
+                        role="user",
+                        content="Nhầm rồi, làm lại đi",
+                        screen="forum",
+                        created_at=t0 + timedelta(seconds=145),
+                    ),
+                    CopilotChatMessageDB(
+                        id="msg-a-4",
+                        user_id="usr-hist-1",
+                        role="assistant",
+                        content="Xin lỗi thầy, em mở Q-Group ngay đây.",
+                        actions=[{"type": "click", "target": "nav-qgroup-btn"}],
+                        screen="qgroup",
+                        created_at=t0 + timedelta(seconds=148),
+                    ),
+                ]
+            )
+            db.commit()
+
+            inserted_1 = obs.backfill_traces_from_history(db)
+            self.assertEqual(inserted_1, 4)
+
+            # Lần chạy thứ 2 phải idempotent 100% (không chèn trùng)
+            inserted_2 = obs.backfill_traces_from_history(db)
+            self.assertEqual(inserted_2, 0)
+
+            ov = obs.get_observatory_overview(db, days=30)
+            self.assertEqual(ov["kpis"]["totalTurns"], 4)
+            self.assertGreaterEqual(ov["kpis"]["failCount"], 2)
+
+            listed = obs.list_observatory_traces(db, verdict="FAIL")
+            fail_map = {item["id"]: item for item in listed["items"]}
+            self.assertIn("hist-msg-a-2", fail_map)
+            self.assertEqual(fail_map["hist-msg-a-2"]["failCategory"], "tool_error")
+            self.assertIn("hist-msg-a-3", fail_map)
+            self.assertEqual(fail_map["hist-msg-a-3"]["failCategory"], "user_rejected")
+        finally:
+            db.close()
+
 
 if __name__ == "__main__":
     unittest.main()

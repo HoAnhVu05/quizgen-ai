@@ -932,12 +932,24 @@ def batch_approve(
     db: Session = Depends(get_db)
 ):
     """[SCRUM-58] Phê duyệt hàng loạt câu hỏi và lưu vết audit log cho từng câu hỏi"""
-    target_ids = payload.get_ids()
+    raw_ids = [str(qid).strip() for qid in (payload.get_ids() or []) if str(qid).strip()]
+    target_ids = list(dict.fromkeys(raw_ids))
+    if not target_ids:
+        return {"message": "Không có câu hỏi nào cần phê duyệt.", "approvedIds": [], "skippedIds": []}
+
     lecturer = payload.lecturerId or x_user_id or get_optional_user_id(authorization=request.headers.get("Authorization"), x_user_id=x_user_id) or "lecturer"
     client_ip = request.client.host if request.client else None
     user_agent = request.headers.get("user-agent")
 
-    for qid in target_ids:
+    # Chỉ ghi audit log & update đối với các câu hỏi thực sự tồn tại trong bảng questions để tránh FK violation (500)
+    existing_ids = {
+        row[0]
+        for row in db.query(QuestionDB.id).filter(QuestionDB.id.in_(target_ids)).all()
+    }
+    valid_ids = [qid for qid in target_ids if qid in existing_ids]
+    skipped_ids = [qid for qid in target_ids if qid not in existing_ids]
+
+    for qid in valid_ids:
         record_question_audit_log(
             db=db,
             question_id=qid,
@@ -952,12 +964,18 @@ def batch_approve(
             user_agent=user_agent
         )
 
-    updated_count = db.query(QuestionDB).filter(
-        QuestionDB.id.in_(target_ids)
-    ).update({"status": "approved", "updated_at": datetime.now(timezone.utc).replace(tzinfo=None)}, synchronize_session=False)
+    updated_count = 0
+    if valid_ids:
+        updated_count = db.query(QuestionDB).filter(
+            QuestionDB.id.in_(valid_ids)
+        ).update({"status": "approved", "updated_at": datetime.now(timezone.utc).replace(tzinfo=None)}, synchronize_session=False)
 
     db.commit()
-    return {"message": f"Đã phê duyệt thành công {updated_count} câu hỏi.", "approvedIds": target_ids}
+    return {
+        "message": f"Đã phê duyệt thành công {updated_count} câu hỏi.",
+        "approvedIds": valid_ids,
+        "skippedIds": skipped_ids,
+    }
 
 
 # [SCRUM-58] QUESTION AUDIT TRAIL & REVISION HISTORY ENDPOINTS
