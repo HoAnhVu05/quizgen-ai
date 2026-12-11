@@ -24,6 +24,41 @@ function formatQuotaExceededReply(q: { planName?: string; message?: string; tip?
   );
 }
 
+function isTerminalWorkflowStatus(status: unknown): boolean {
+  const s = String(status || '').trim().toLowerCase();
+  return s === 'completed' || s === 'failed' || s === 'aborted';
+}
+
+/**
+ * Loại bỏ các thẻ `workflow_live` đang ở trạng thái `running` bị bỏ lại từ phiên trước
+ * khi nạp hoặc lưu cache cục bộ, tránh tạo zombie spinner xoay vô tận sau F5 / mở lại tab.
+ */
+export function sanitizeStaleWorkflowMessages(msgs: ChatMessage[]): ChatMessage[] {
+  const cleaned: ChatMessage[] = [];
+  for (const m of msgs) {
+    if (!m || !Array.isArray(m.actions) || m.actions.length === 0) {
+      cleaned.push(m);
+      continue;
+    }
+    const nextActions = m.actions.filter(
+      (a) => a?.type !== 'workflow_live' || isTerminalWorkflowStatus(a?.data?.status)
+    );
+    if (
+      m.id?.startsWith('workflow-') &&
+      nextActions.length === 0 &&
+      !(m.content || '').trim()
+    ) {
+      continue;
+    }
+    if (nextActions.length !== m.actions.length) {
+      cleaned.push({ ...m, actions: nextActions });
+    } else {
+      cleaned.push(m);
+    }
+  }
+  return cleaned;
+}
+
 interface UseCopilotChatParams {
   isOpen: boolean;
   isMinimized: boolean;
@@ -59,11 +94,14 @@ export function useCopilotChat({
   const [streamingBotMsgId, setStreamingBotMsgId] = useState<string | null>(null);
   const [pendingAttachments, setPendingAttachments] = useState<ChatAttachment[]>([]);
   const [academicMemory, setAcademicMemory] = useState<any>(null);
+  const [hasMoreHistory, setHasMoreHistory] = useState(false);
+  const [isLoadingOlder, setIsLoadingOlder] = useState(false);
   const abortControllerRef = useRef<AbortController | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const isLoadingRef = useRef(false);
   const lastLocalMutationAtRef = useRef<number>(0);
   const hasHydratedRef = useRef(false);
+  const hasLiveWorkflowInSessionRef = useRef(false);
   const pendingResetMemoryAtRef = useRef<number>(0);
   const pendingClearHistoryAtRef = useRef<number>(0);
   const welcomeContextRef = useRef({
@@ -97,7 +135,10 @@ export function useCopilotChat({
         : localStorage.getItem('quizgen_copilot_chat') || sessionStorage.getItem('quizgen_copilot_chat');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const sanitized = sanitizeStaleWorkflowMessages(parsed);
+          if (sanitized.length > 0) return sanitized;
+        }
       }
     } catch {}
     return [DEFAULT_WELCOME_MESSAGE(userHonorific, screenLabel, activeBook?.name)];
@@ -113,6 +154,7 @@ export function useCopilotChat({
         const data = await res.json();
         if (isLoadingRef.current || lastLocalMutationAtRef.current > fetchStartedAt || (isCancelled && isCancelled())) return;
         hasHydratedRef.current = true;
+        setHasMoreHistory(Boolean(data?.hasMore));
         const serverMsgs: ChatMessage[] = Array.isArray(data?.messages) ? data.messages : [];
         if (serverMsgs.length > 0) {
           const badgePattern =
@@ -138,13 +180,13 @@ export function useCopilotChat({
                 if (badgeMatch && !(sMsg.content || '').includes(badgeMatch[0].trim())) {
                   nextMsg = { ...nextMsg, content: `${sMsg.content}${badgeMatch[0]}` };
                 }
-                if (localMatch.actions && localMatch.actions.some((a) => a.type === 'workflow_live')) {
+                if (
+                  hasLiveWorkflowInSessionRef.current &&
+                  localMatch.actions &&
+                  localMatch.actions.some((a) => a.type === 'workflow_live')
+                ) {
                   const activeLiveActions = localMatch.actions.filter(
-                    (a) =>
-                      a.type === 'workflow_live' &&
-                      a.data?.status !== 'completed' &&
-                      a.data?.status !== 'failed' &&
-                      a.data?.status !== 'aborted'
+                    (a) => a.type === 'workflow_live' && !isTerminalWorkflowStatus(a.data?.status)
                   );
                   const sActions = nextMsg.actions || [];
                   const mergedActions = [
@@ -158,30 +200,27 @@ export function useCopilotChat({
               return sMsg;
             });
 
-            // Giữ lại các tin nhắn workflow độc lập cục bộ đang thực thi, lọc sạch zombie workflow đã completed/failed
-            const localWorkflowMsgs = prev.filter((p) => {
-              if (
-                p.id.startsWith('welcome') ||
-                matchedLocalIds.has(p.id) ||
-                mergedServerMsgs.some((m) => m.id === p.id)
-              ) {
-                return false;
-              }
-              const isWorkflow = p.id.startsWith('workflow-') || p.actions?.some((a) => a.type === 'workflow_live');
-              if (!isWorkflow) return false;
+            // Giữ lại các tin nhắn workflow độc lập cục bộ đang thực thi TRONG PHIÊN HIỆN TẠI, lọc sạch zombie workflow
+            const localWorkflowMsgs = hasLiveWorkflowInSessionRef.current
+              ? prev.filter((p) => {
+                  if (
+                    p.id.startsWith('welcome') ||
+                    matchedLocalIds.has(p.id) ||
+                    mergedServerMsgs.some((m) => m.id === p.id)
+                  ) {
+                    return false;
+                  }
+                  const isWorkflow =
+                    p.id.startsWith('workflow-') || p.actions?.some((a) => a.type === 'workflow_live');
+                  if (!isWorkflow) return false;
 
-              // Lọc bỏ toàn bộ zombie workflow đã hoàn thành, thất bại hoặc bị hủy khỏi danh sách nối
-              const liveAction = p.actions?.find((a) => a.type === 'workflow_live');
-              if (
-                !liveAction ||
-                liveAction.data?.status === 'completed' ||
-                liveAction.data?.status === 'failed' ||
-                liveAction.data?.status === 'aborted'
-              ) {
-                return false;
-              }
-              return true;
-            });
+                  const liveAction = p.actions?.find((a) => a.type === 'workflow_live');
+                  if (!liveAction || isTerminalWorkflowStatus(liveAction.data?.status)) {
+                    return false;
+                  }
+                  return true;
+                })
+              : [];
 
             const prevNonWelcome = prev.filter((m) => !m.id.startsWith('welcome'));
             const newNonWelcome = [...mergedServerMsgs, ...localWorkflowMsgs];
@@ -203,12 +242,52 @@ export function useCopilotChat({
 
             const { userHonorific: h, screenLabel: s, activeBookName: b } = welcomeContextRef.current;
             const welcome = DEFAULT_WELCOME_MESSAGE(h, s, b);
+            if (newNonWelcome.length > 0) {
+              welcome.timestamp = '';
+            }
             return [welcome, ...newNonWelcome];
           });
         }
       }
     } catch {}
   }, []);
+
+  const handleLoadOlderHistory = useCallback(async () => {
+    if (isLoadingOlder || isLoadingRef.current) return;
+    const oldestDated = messages.find((m) => !m.id.startsWith('welcome') && m.createdAt);
+    if (!oldestDated?.createdAt) {
+      setHasMoreHistory(false);
+      return;
+    }
+    setIsLoadingOlder(true);
+    try {
+      const res = await apiClient.fetch(
+        `${API_BASE}/ai/chat/history?limit=100&before=${encodeURIComponent(oldestDated.createdAt)}`,
+        { method: 'GET' }
+      );
+      if (res.ok) {
+        const data = await res.json();
+        setHasMoreHistory(Boolean(data?.hasMore));
+        const olderMsgs: ChatMessage[] = Array.isArray(data?.messages) ? data.messages : [];
+        if (olderMsgs.length > 0) {
+          setMessages((prev) => {
+            const existingIds = new Set(prev.map((p) => p.id));
+            const uniqueOlder = olderMsgs.filter((o) => !existingIds.has(o.id));
+            if (uniqueOlder.length === 0) return prev;
+            const welcomeIdx = prev.findIndex((m) => m.id.startsWith('welcome'));
+            if (welcomeIdx >= 0) {
+              const welcomeMsg = { ...prev[welcomeIdx], timestamp: '' };
+              const rest = prev.filter((_, idx) => idx !== welcomeIdx);
+              return [welcomeMsg, ...uniqueOlder, ...rest];
+            }
+            return [...uniqueOlder, ...prev];
+          });
+        }
+      }
+    } catch {} finally {
+      setIsLoadingOlder(false);
+    }
+  }, [isLoadingOlder, messages]);
 
   useEffect(() => {
     let cancelled = false;
@@ -220,7 +299,9 @@ export function useCopilotChat({
           const saved = localStorage.getItem(specificKey);
           if (saved) {
             const parsed = JSON.parse(saved);
-            if (Array.isArray(parsed) && parsed.length > 1 && !cancelled) setMessages(parsed);
+            if (Array.isArray(parsed) && parsed.length > 1 && !cancelled) {
+              setMessages(sanitizeStaleWorkflowMessages(parsed));
+            }
           }
         } catch {}
       }
@@ -245,7 +326,7 @@ export function useCopilotChat({
   useEffect(() => {
     if (!messages || messages.length === 0) return;
     try {
-      const compactMsgs = messages.slice(-100).map((m) => {
+      const compactMsgs = sanitizeStaleWorkflowMessages(messages.slice(-100)).map((m) => {
         if (!m.attachments || m.attachments.length === 0) return m;
         return {
           ...m,
@@ -272,6 +353,7 @@ export function useCopilotChat({
       const customEvent = e as CustomEvent;
       const detail = customEvent.detail;
       if (!detail) return;
+      hasLiveWorkflowInSessionRef.current = !isTerminalWorkflowStatus(detail?.status);
       lastLocalMutationAtRef.current = Date.now();
       setMessages((prev) => {
         if (prev.length === 0) return prev;
@@ -721,8 +803,11 @@ export function useCopilotChat({
     pendingAttachments,
     setPendingAttachments,
     academicMemory,
+    hasMoreHistory,
+    isLoadingOlder,
     textareaRef,
     loadAcademicMemory,
+    handleLoadOlderHistory,
     handleResetAcademicMemory,
     handleAddChatFiles,
     handleStopStreaming,

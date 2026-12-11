@@ -6,6 +6,9 @@ import {
   Database,
   FileCheck2,
   Layers,
+  Pause,
+  Play,
+  PlayCircle,
   ShieldCheck,
   Sparkles,
   Users,
@@ -17,12 +20,25 @@ interface ShowcaseTabItem {
   title: string;
   description: string;
   image: string;
+  video?: string;
   icon: React.ComponentType<{ className?: string }>;
   highlights: { label: string; detail: string }[];
   footerNote: string;
 }
 
 const SHOWCASE_TABS: ShowcaseTabItem[] = [
+  {
+    id: 'video-intro',
+    badge: 'Video Giới thiệu · 30s',
+    title: 'Toàn Cảnh Hệ Sinh Thái QuizGen AI Trong 30 Giây',
+    description:
+      'Xem nhanh quy trình khép kín từ tải giáo trình PDF, cấu hình ma trận Bloom, đối soát minh chứng RAG đến xuất 8 mã đề A4 kèm phiếu OMR.',
+    image: '/showcase/ai-quiz.jpg',
+    video: '/showcase/quizgen-intro-30s.mp4',
+    icon: PlayCircle,
+    highlights: [],
+    footerNote: 'Tự động chuyển sang 5 trang tính năng chi tiết sau khi hết video 30s',
+  },
   {
     id: 'ai-quiz',
     badge: 'Công nghệ AI Khảo thí',
@@ -160,17 +176,54 @@ export const AuthShowcasePanel: React.FC<AuthShowcasePanelProps> = ({
 }) => {
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
+  const [isVideoPaused, setIsVideoPaused] = useState(false);
   const touchStartXRef = useRef<number | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
 
+  const activeTab = SHOWCASE_TABS[activeIndex];
+  const isVideoTab = Boolean(activeTab.video);
+
+  // Sync video playback when entering/leaving the video tab
   useEffect(() => {
+    const vid = videoRef.current;
+    if (!vid) return;
+    if (isVideoTab) {
+      vid.currentTime = 0;
+      setIsVideoPaused(false);
+      void vid.play().catch(() => {
+        setIsVideoPaused(true);
+      });
+    } else {
+      vid.pause();
+    }
+  }, [isVideoTab, activeIndex]);
+
+  // Auto-advance: 5s for static slides; 30s (onEnded + 31.5s fallback) for video tab
+  useEffect(() => {
+    if (isVideoTab) {
+      if (isVideoPaused) return;
+      const fallbackTimer = window.setTimeout(() => {
+        setActiveIndex((prev) => (prev === 0 ? 1 : prev));
+      }, 31500);
+      return () => window.clearTimeout(fallbackTimer);
+    }
     if (isPaused) return;
     const timer = window.setInterval(() => {
       setActiveIndex((prev) => (prev + 1) % SHOWCASE_TABS.length);
     }, 5000);
     return () => window.clearInterval(timer);
-  }, [isPaused]);
+  }, [isPaused, isVideoTab, isVideoPaused]);
 
-  const activeTab = SHOWCASE_TABS[activeIndex];
+  const handleToggleVideoPlay = () => {
+    const vid = videoRef.current;
+    if (!vid) return;
+    if (vid.paused) {
+      void vid.play().then(() => setIsVideoPaused(false)).catch(() => {});
+    } else {
+      vid.pause();
+      setIsVideoPaused(true);
+    }
+  };
 
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     touchStartXRef.current = e.touches[0]?.clientX ?? null;
@@ -250,16 +303,54 @@ export const AuthShowcasePanel: React.FC<AuthShowcasePanelProps> = ({
             const TabIcon = tab.icon;
             return (
               <div key={tab.id} className="w-full shrink-0 flex flex-col justify-center space-y-3.5 sm:space-y-4">
-                <div className="relative w-full h-36 sm:h-48 rounded-xl overflow-hidden border border-slate-200/70 bg-white/70 shadow-xs">
-                  <img
-                    src={tab.image}
-                    alt={tab.title}
-                    className="w-full h-full object-cover object-center"
-                  />
-                  <div className="absolute top-2.5 left-2.5 sm:top-3 sm:left-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/90 backdrop-blur-xs text-slate-800 text-[11px] font-bold shadow-xs border border-slate-200/70">
-                    <TabIcon className="w-3.5 h-3.5" />
-                    <span>{tab.badge}</span>
-                  </div>
+                <div
+                  className={`relative w-full rounded-xl overflow-hidden border border-slate-200/70 shadow-xs ${
+                    tab.video ? 'aspect-video bg-[#050B16]' : 'h-36 sm:h-48 bg-white/70'
+                  }`}
+                >
+                  {tab.video ? (
+                    <>
+                      <video
+                        ref={videoRef}
+                        src={tab.video}
+                        poster={tab.image}
+                        autoPlay
+                        muted
+                        playsInline
+                        preload="metadata"
+                        onEnded={() => {
+                          setActiveIndex((prev) => (prev + 1) % SHOWCASE_TABS.length);
+                        }}
+                        className="w-full h-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        data-testid="auth-showcase-video-toggle-btn"
+                        onClick={handleToggleVideoPlay}
+                        title={isVideoPaused ? 'Tiếp tục phát video' : 'Tạm dừng video'}
+                        aria-label={isVideoPaused ? 'Tiếp tục phát video' : 'Tạm dừng video'}
+                        className="absolute bottom-2 right-2 w-7 h-7 rounded-full inline-flex items-center justify-center bg-slate-950/65 hover:bg-slate-950/85 text-white backdrop-blur-xs border border-white/20 transition-colors cursor-pointer"
+                      >
+                        {isVideoPaused ? (
+                          <Play className="w-3 h-3 translate-x-[0.5px]" />
+                        ) : (
+                          <Pause className="w-3 h-3" />
+                        )}
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <img
+                        src={tab.image}
+                        alt={tab.title}
+                        className="w-full h-full object-cover object-center"
+                      />
+                      <div className="absolute top-2.5 left-2.5 sm:top-3 sm:left-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/90 backdrop-blur-xs text-slate-800 text-[11px] font-bold shadow-xs border border-slate-200/70">
+                        <TabIcon className="w-3.5 h-3.5" />
+                        <span>{tab.badge}</span>
+                      </div>
+                    </>
+                  )}
                 </div>
 
                 <div className="space-y-1.5">
@@ -271,25 +362,27 @@ export const AuthShowcasePanel: React.FC<AuthShowcasePanelProps> = ({
                   </p>
                 </div>
 
-                <div className="space-y-2">
-                  {tab.highlights.map((item) => (
-                    <div
-                      key={item.label}
-                      className="flex items-start gap-2.5 p-2.5 rounded-xl bg-white/80 border border-slate-200/70 hover:border-slate-300/80 transition-colors"
-                    >
-                      <CheckCircle2
-                        className="w-4 h-4 shrink-0 mt-0.5 transition-colors duration-300"
-                        style={{ color: accentColor }}
-                      />
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold text-slate-800">{item.label}</div>
-                        <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">
-                          {item.detail}
+                {tab.highlights.length > 0 && (
+                  <div className="space-y-2">
+                    {tab.highlights.map((item) => (
+                      <div
+                        key={item.label}
+                        className="flex items-start gap-2.5 p-2.5 rounded-xl bg-white/80 border border-slate-200/70 hover:border-slate-300/80 transition-colors"
+                      >
+                        <CheckCircle2
+                          className="w-4 h-4 shrink-0 mt-0.5 transition-colors duration-300"
+                          style={{ color: accentColor }}
+                        />
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-slate-800">{item.label}</div>
+                          <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                            {item.detail}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                )}
               </div>
             );
           })}

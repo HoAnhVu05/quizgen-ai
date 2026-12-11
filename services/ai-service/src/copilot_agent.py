@@ -148,6 +148,8 @@ def _build_agent_system_instruction(
         "     * Sinh đề ở Bước 2 ('sinh cho anh 10 câu hỏi'...): Gọi `execute_virtual_hands(actionType='exam_generation', targetScreen='generate', payload={'bookName': '...', 'questionCount': 10})`.",
         "     * Hủy kết bạn / Gọi Huddle / Nhắn tin Q-Group / Rời nhóm Q-Group: Nếu chưa có `targetId`/`targetEmail` duy nhất trong DANH SÁCH BẠN BÈ, BẮT BUỘC gọi `lookup_qgroup_contacts(query=...)` TRƯỚC ĐỂ KIỂM TRA! Nếu có >= 2 người trùng tên (ví dụ 2 người tên Hiệu), DỪNG LẠI hỏi rõ họ tên & email để Thầy xác nhận TRƯỚC KHI gọi `execute_virtual_hands`!",
         "     * Nhắn tin tới bạn bè / nhóm Q-Group ('nhắn cho Hiệu...', 'gửi tin vào nhóm...'): Nếu cần đọc ngữ cảnh chat trước, gọi `get_qgroup_messages(targetId=..., targetName=...)`. Sau khi chắc chắn đúng người nhận duy nhất, gọi `execute_virtual_hands(actionType='send_qgroup_message', targetScreen='qgroup', payload={'targetId': '...', 'targetEmail': '...', 'targetName': '...', 'message': 'nội dung tin nhắn'})`.",
+        "     * Gửi tệp ĐỀ THI đã lưu sang Q-Group ('gửi file đề mới nhất cho Cường...'): GỌI `execute_virtual_hands(actionType='send_qgroup_exam', targetScreen='qgroup', payload={'targetId': '...', 'targetEmail': '...', 'targetName': '...', 'examId': '...', 'examTitle': '...', 'format': 'docx'|'pdf', 'message': '...'})` để hệ thống xuất tệp thật và đính kèm thẳng vào phòng chat!",
+        "     * Tìm giảng viên theo tên toàn hệ thống (kể cả người CHƯA kết bạn Q-Group): gọi `search_system_lecturers(query=...)` trước khi kết luận hệ thống có tài khoản đó hay không.",
         "     * Lời mời kết bạn & Tạo nhóm Q-Group:",
         "       - Kiểm tra lời mời đang chờ: Gọi `list_friend_requests(direction='incoming'|'outgoing'|'all')`.",
         "       - Gửi lời mời kết bạn ('kết bạn với...', 'gửi lời mời kết bạn...'): Gọi `execute_virtual_hands(actionType='send_friend_request', targetScreen='qgroup', payload={'targetEmail': '...', 'targetName': '...', 'message': '...'})`.",
@@ -466,9 +468,9 @@ def verify_and_sanitize_reply(
                 )
     else:
         no_ticket_hallucination_patterns = [
-            r"(đã|vừa)\s+(soạn|tạo|chuẩn bị)\s*(xong|sẵn)?\s*(phiếu|ticket)\s*hỗ\s*trợ",
-            r"vui\s+lòng\s+chờ\s+(một\s+chút|giây\s+lát).*?(soạn|tạo)\s*(phiếu|ticket)",
-            r"bấm\s+(vào\s+)?nút\s*[\"']?Gửi\s*Ticket[\"']?",
+            r"(đã|vừa)\s+(soạn|tạo|chuẩn bị)\s*(?:xong|sẵn)?\s*(?:thẻ\s+)?(?:phiếu|ticket)\s*hỗ\s*trợ",
+            r"vui\s+lòng\s+chờ\s+(một\s+chút|giây\s+lát).*?(soạn|tạo)\s*(?:thẻ\s+)?(phiếu|ticket)",
+            r"bấm\s+(?:vào\s+)?(?:nút\s+)?[\"']?Gửi\s*Ticket[\"']?",
         ]
         if any(re.search(pat, clean_reply, re.IGNORECASE) for pat in no_ticket_hallucination_patterns):
             clean_reply = (
@@ -561,9 +563,24 @@ def verify_and_sanitize_reply(
         (r"`?\bqgroup-composer-record-btn\b`?", "nút micro ghi âm"),
         (r"`?\bqgroup-header-huddle-btn\b`?", "nút gọi Huddle"),
         (r"`?\bsidebar-profile-btn\b`?", "nút Hồ sơ cá nhân"),
+        (r"`?\bqbank-header-code-count-select\b`?", "ô chọn số mã đề"),
     )
     for pat, label_vn in internal_dev_tokens:
         clean_reply = re.sub(pat, label_vn, clean_reply, flags=re.IGNORECASE)
+
+    # Gỡ mã data-testid kỹ thuật bị kẹp trong ngoặc đơn (vd: "(qbank-header-code-count-select)") hoặc backtick (`review-edit-...-btn`)
+    clean_reply = re.sub(
+        r"\s*\(\s*`?(?:[a-z]+-(?:header|config|review|qbank|qgroup|forum|upload|snipper|admin|sidebar|topheader)-[a-z0-9_-]+)`?\s*\)",
+        "",
+        clean_reply,
+        flags=re.IGNORECASE,
+    )
+    clean_reply = re.sub(
+        r"`([a-z]+-(?:header|config|review|qbank|qgroup|forum|upload|snipper|admin|sidebar|topheader)-[a-z0-9_-]+)`",
+        "nút thao tác trên giao diện",
+        clean_reply,
+        flags=re.IGNORECASE,
+    )
 
     # 6. Chống nhận vơ đã gửi xong tin nhắn thoại khi Bàn tay ảo chỉ mới mở nút micro
     has_record_voice = any(
@@ -843,6 +860,13 @@ def _needs_forced_tool_retry(user_message: str, reply_text: str, collected_actio
     if _is_ui_exam_workflow_intent(msg) and re.search(r"(?:\d+\s*câu|4\s*bước|full|từ\s*sách|từ\s*giáo\s*trình)", msg, re.IGNORECASE):
         return True
     if re.search(r"(?:viết|tạo|lập|gửi)\s*(?:phiếu\s*)?(?:support|hỗ\s*trợ|ticket)|(?:bị\s*lỗi|web\s*lag|chuyển\s*khoản)", msg, re.IGNORECASE) and len(msg) >= 12:
+        return True
+    if re.search(
+        r"(?:đã\s+(?:soạn|tạo|chuẩn\s*bị)\s*(?:xong|sẵn)?\s*(?:thẻ\s+)?(?:phiếu|ticket)|"
+        r"bấm\s+(?:vào\s+)?(?:nút\s+)?[\"']?Gửi\s*Ticket[\"']?)",
+        rep,
+        re.IGNORECASE,
+    ):
         return True
     if re.search(
         r"(?:đã\s+(?:soạn|mở|chuyển|hủy|gửi|tạo|tắt|bật)|chờ\s+(?:một\s+)?chút\s+để\s+em\s+(?:soạn|mở)|"

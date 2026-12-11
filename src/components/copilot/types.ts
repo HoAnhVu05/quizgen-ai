@@ -22,6 +22,7 @@ export interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
   timestamp: string;
+  createdAt?: string;
   suggestedActions?: string[];
   actions?: QuantaAction[];
   attachments?: ChatAttachment[];

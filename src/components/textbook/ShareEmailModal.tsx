@@ -157,7 +157,7 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
       if (qgroupFilter === 'direct' && !isDm) return false;
       if (!qgroupSearch.trim()) return true;
       const cleanLabel = getCleanChatName(g, myName, myEmail);
-      const emailHint = String(g.directPartnerEmail || '');
+      const emailHint = String(resolveChatDisplayInfo(g, myEmail).partnerEmail || g.directPartnerEmail || '');
       const qNorm = removeVietnameseTones(qgroupSearch);
       return (
         removeVietnameseTones(cleanLabel).includes(qNorm) ||

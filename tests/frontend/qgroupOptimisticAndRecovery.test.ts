@@ -4,7 +4,15 @@ import {
   sanitizeMessageForServer,
   upsertMessageInGroups,
 } from '../../src/components/qgroup/qgroupHelpers';
-import { getGroupHideTokens, isGroupHidden } from '../../src/components/qgroup/chatUtils';
+import {
+  getGroupHideTokens,
+  isGroupHidden,
+  resolveChatDisplayInfo,
+} from '../../src/components/qgroup/chatUtils';
+import { getCleanChatName } from '../../src/components/forum/forumTypesAndData';
+import { formatMessageTimestamp } from '../../src/components/copilot/CopilotMessageList';
+import { resolveSafeBankExamTitle } from '../../src/components/copilot/copilotUIDriver';
+import { sanitizeStaleWorkflowMessages } from '../../src/components/copilot/useCopilotChat';
 import { quantaRecoveryBus } from '../../src/services/quantaRecoveryBus';
 import type { QGroup, QGroupMessage } from '../../src/types';
 
@@ -179,5 +187,104 @@ describe('Q-Group optimistic merge & Quanta recovery guard', () => {
     expect(isGroupHidden(dm1, 'me@uth.edu.vn', hiddenSet)).toBe(true);
     expect(isGroupHidden(dmDuplicateSamePartner, 'me@uth.edu.vn', hiddenSet)).toBe(true);
     expect(isGroupHidden({ ...dm1, id: 'grp-1', code: 'G1', isDirect: false }, 'me@uth.edu.vn', hiddenSet)).toBe(false);
+  });
+
+  it('resolves 1-1 DM partner name and email accurately for both creator and recipient in Forum share modal', () => {
+    const dmFromPhien: QGroup = {
+      id: 'dm-phien-han',
+      code: 'DM-1',
+      name: 'Bích Đặng Bảo Hân',
+      isDirect: true,
+      ownerEmail: 'phien.nguyen@uth.edu.vn',
+      ownerName: 'Nguyễn Thị Phiên',
+      directPartnerEmail: 'han.bich@uth.edu.vn',
+      directPartnerName: 'Bích Đặng Bảo Hân',
+      members: ['phien.nguyen@uth.edu.vn', 'han.bich@uth.edu.vn'],
+      messages: [],
+      createdAt: '2026-12-09',
+    };
+
+    // Người nhận (Bảo Hân) phải thấy tên + email của người đối thoại (Nguyễn Thị Phiên), không phải tên chính mình
+    expect(getCleanChatName(dmFromPhien, 'Bích Đặng Bảo Hân', 'han.bich@uth.edu.vn')).toBe('Nguyễn Thị Phiên');
+    const infoForHan = resolveChatDisplayInfo(dmFromPhien, 'han.bich@uth.edu.vn');
+    expect(infoForHan.displayName).toBe('Nguyễn Thị Phiên');
+    expect(infoForHan.partnerEmail).toBe('phien.nguyen@uth.edu.vn');
+
+    // Người tạo (Nguyễn Thị Phiên) vẫn thấy tên + email đối tác là Bích Đặng Bảo Hân
+    expect(getCleanChatName(dmFromPhien, 'Nguyễn Thị Phiên', 'phien.nguyen@uth.edu.vn')).toBe('Bích Đặng Bảo Hân');
+    const infoForPhien = resolveChatDisplayInfo(dmFromPhien, 'phien.nguyen@uth.edu.vn');
+    expect(infoForPhien.displayName).toBe('Bích Đặng Bảo Hân');
+    expect(infoForPhien.partnerEmail).toBe('han.bich@uth.edu.vn');
+  });
+
+  it('ignores screen labels as examTitle in manage_question_bank and formats createdAt with date', () => {
+    expect(resolveSafeBankExamTitle(undefined, 'Bước 4: Đóng gói & Xuất Đề thi')).toBeUndefined();
+    expect(resolveSafeBankExamTitle(undefined, 'Ngân hàng đề thi')).toBeUndefined();
+    expect(resolveSafeBankExamTitle(undefined, 'Đề thi Giải tích 1')).toBe('Đề thi Giải tích 1');
+    expect(resolveSafeBankExamTitle('Đề gốc', 'Bước 4: Đóng gói & Xuất Đề thi')).toBe('Đề gốc');
+
+    const formatted = formatMessageTimestamp({
+      id: 'm1',
+      role: 'assistant',
+      content: 'ok',
+      timestamp: '09:15',
+      createdAt: '2026-12-08T02:15:00Z',
+    });
+    expect(formatted).toContain('08/12');
+    expect(formatted).toContain('09:15');
+    expect(
+      formatMessageTimestamp({
+        id: 'm2',
+        role: 'assistant',
+        content: 'welcome',
+        timestamp: '',
+      })
+    ).toBe('');
+  });
+
+  it('strips stale running zombie workflow_live cards while keeping completed ones and assistant text', () => {
+    const cleaned = sanitizeStaleWorkflowMessages([
+      {
+        id: 'bot-1',
+        role: 'assistant',
+        content: 'Em đã kiểm tra lại mục lục giáo trình tb-049.',
+        timestamp: '16:15',
+        actions: [
+          {
+            type: 'workflow_live',
+            data: { workflowName: 'Bàn tay ảo: Chuỗi hành động đa bước', status: 'running', steps: [] },
+          },
+          { type: 'navigate', data: { screen: 'upload' } },
+        ],
+      },
+      {
+        id: 'workflow-1796829199',
+        role: 'assistant',
+        content: '',
+        timestamp: '16:16',
+        actions: [
+          {
+            type: 'workflow_live',
+            data: { workflowName: 'Bàn tay ảo: Chuỗi hành động đa bước', status: 'running', steps: [] },
+          },
+        ],
+      },
+      {
+        id: 'bot-2',
+        role: 'assistant',
+        content: 'Đã xuất đề xong.',
+        timestamp: '16:17',
+        actions: [
+          {
+            type: 'workflow_live',
+            data: { workflowName: 'Bàn tay ảo: Xuất Word', status: 'completed', steps: [] },
+          },
+        ],
+      },
+    ]);
+
+    expect(cleaned.map((m) => m.id)).toEqual(['bot-1', 'bot-2']);
+    expect(cleaned[0].actions?.map((a) => a.type)).toEqual(['navigate']);
+    expect(cleaned[1].actions?.[0].data?.status).toBe('completed');
   });
 });
