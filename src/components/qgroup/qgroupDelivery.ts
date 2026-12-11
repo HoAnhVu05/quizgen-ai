@@ -146,9 +146,9 @@ export async function deliverOptimisticQGroupMessage({
       }
     );
 
-    if (!postRes.ok) {
-      const errBody = await postRes.json().catch(() => ({}));
-      throw new Error(errBody?.detail || `Lỗi lưu tin nhắn (Mã ${postRes.status}).`);
+    const postJson = await postRes.json().catch(() => null);
+    if (!postRes.ok || postJson?.status === 'error') {
+      throw new Error(postJson?.detail || postJson?.message || `Lỗi lưu tin nhắn (Mã ${postRes.status}).`);
     }
 
     pendingRawFiles.delete(currentMsg.id);

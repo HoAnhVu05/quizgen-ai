@@ -21,6 +21,40 @@ from ..models import StudentAttemptDB, StudyAssignmentDB, StudyGroupAnnouncement
 router = APIRouter(prefix="/student/groups", tags=["StudyGroups"])
 
 
+def _emit_study_group_realtime(
+    db: Session,
+    group_id: str,
+    lecturer_email: str,
+    extra_emails: Optional[List[str]] = None,
+    actor_email: Optional[str] = None,
+) -> None:
+    """Bắn sự kiện Redis Realtime để cả GV lẫn SV đồng bộ ngay danh sách Kênh học tập & thành viên."""
+    try:
+        import os as _os
+        import sys as _sys
+        _repo_root = _os.path.abspath(_os.path.join(_os.path.dirname(__file__), "..", "..", "..", ".."))
+        if _repo_root not in _sys.path:
+            _sys.path.insert(0, _repo_root)
+        from shared.realtime_events import publish_realtime_event
+
+        mem_rows = db.execute(
+            select(StudyGroupMemberDB.student_email).filter_by(group_id=group_id, status="approved")
+        ).scalars().all()
+        targets = {str(lecturer_email or "").strip().lower()}
+        targets.update(str(e or "").strip().lower() for e in mem_rows if e)
+        if extra_emails:
+            targets.update(str(e or "").strip().lower() for e in extra_emails if e)
+        targets.discard("")
+        publish_realtime_event(
+            event_type="qgroup.updated",
+            payload={"groupId": group_id},
+            target_emails=sorted(targets),
+            actor_email=actor_email,
+        )
+    except Exception:
+        pass
+
+
 def _gen_join_code(db: Session) -> str:
     alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
     for _ in range(12):
@@ -145,6 +179,7 @@ def create_study_group(
     db.add(g)
     db.commit()
     db.refresh(g)
+    _emit_study_group_realtime(db, g.id, g.lecturer_email, actor_email=owner_email)
     return {"status": "success", "group": _serialize_group(g, db)}
 
 
@@ -336,6 +371,7 @@ def join_study_group(
     )
     db.add(m)
     db.commit()
+    _emit_study_group_realtime(db, g.id, g.lecturer_email, extra_emails=[clean_email], actor_email=clean_email)
     return {
         "status": "success",
         "membershipStatus": m_status,
@@ -435,6 +471,7 @@ def act_on_group_member(
         for p in pendings:
             p.status = "approved"
         db.commit()
+        _emit_study_group_realtime(db, g.id, g.lecturer_email, actor_email=actor.get("email"))
         return {"status": "success", "approvedCount": len(pendings)}
 
     m = db.execute(select(StudyGroupMemberDB).filter_by(id=member_id, group_id=group_id)).scalar_one_or_none()
@@ -449,6 +486,7 @@ def act_on_group_member(
     else:
         raise HTTPException(status_code=400, detail=f"Hành động không hợp lệ: {act}")
     db.commit()
+    _emit_study_group_realtime(db, g.id, g.lecturer_email, extra_emails=[m.student_email], actor_email=actor.get("email"))
     return {"status": "success", "memberStatus": m.status}
 
 

@@ -44,6 +44,7 @@ export interface ChannelDetailsModalProps {
   onSaveSettings?: (name: string, department: string, description: string, joinPolicy: 'open' | 'approval_required' | 'invite_only') => void;
   onDisbandGroup?: () => void;
   friendsList?: Array<{ email: string; name: string; title?: string; dept?: string; avatarUrl?: string }>;
+  directoryUsers?: Array<{ email: string; fullName: string; academicTitle?: string; department?: string }>;
   onAddUserDirect?: (email: string, name?: string) => Promise<void>;
   isMemberInvited?: (email: string) => boolean;
   isAddingMember?: boolean;
@@ -68,6 +69,7 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
   onSaveSettings,
   onDisbandGroup,
   friendsList = [],
+  directoryUsers = [],
   onAddUserDirect,
   isMemberInvited,
   isAddingMember = false,
@@ -738,11 +740,18 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
 
                 <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
                   {membersList.map((memEmail, idx) => {
-                    const isMemOwner = (group.ownerEmail || '').toLowerCase() === memEmail.toLowerCase();
-                    const isSelf = memEmail.toLowerCase() === myEmail.toLowerCase();
-                    const info = localRegistered[memEmail.toLowerCase()];
-                    const displayName = info?.fullName || memEmail.split('@')[0];
-                    const subtitle = info ? `${info.academicTitle || ''} • ${info.department || ''}`.trim() : memEmail;
+                    const lowerMem = memEmail.toLowerCase();
+                    const isMemOwner = (group.ownerEmail || '').toLowerCase() === lowerMem;
+                    const isSelf = lowerMem === myEmail.toLowerCase();
+                    const dirUser = directoryUsers.find((u) => u.email.toLowerCase() === lowerMem);
+                    const frUser = friendsList.find((f) => f.email.toLowerCase() === lowerMem);
+                    const info = localRegistered[lowerMem];
+                    const displayName = dirUser?.fullName || frUser?.name || info?.fullName || memEmail.split('@')[0];
+                    const rawTitle = dirUser?.academicTitle || frUser?.title || info?.academicTitle || '';
+                    const rawDept = dirUser?.department || frUser?.dept || info?.department || '';
+                    const subtitle = (rawTitle || rawDept)
+                      ? `${[rawTitle, rawDept].filter(Boolean).join(' • ')} (${memEmail})`
+                      : memEmail;
 
                     return (
                       <div
