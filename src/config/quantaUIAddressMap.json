@@ -955,6 +955,34 @@
       "containerSelector": "[data-testid=\"admin-exam-preview-close-btn\"]",
       "openTriggerId": null,
       "openCheckSelector": "[data-testid=\"admin-exam-preview-close-btn\"]"
+    },
+    "admin.lecturer_proof_modal": {
+      "screen": "admin_portal",
+      "parentZone": "admin.users",
+      "openTriggerId": "admin-user-review-proof-btn",
+      "openCheckSelector": "[data-testid=\"admin-lecturer-proof-modal\"]",
+      "containerSelector": "[data-testid=\"admin-lecturer-proof-modal\"]"
+    },
+    "lecturer.study_groups": {
+      "screen": "study_groups",
+      "parentZone": null,
+      "openTriggerId": null,
+      "openCheckSelector": "[data-testid=\"lecturer-sg-create-open-btn\"]",
+      "containerSelector": "main"
+    },
+    "student.portal": {
+      "screen": "student_portal",
+      "parentZone": null,
+      "openTriggerId": null,
+      "openCheckSelector": "[data-testid=\"student-nav-home-logo-btn\"]",
+      "containerSelector": "main"
+    },
+    "student.ai": {
+      "screen": "student_portal",
+      "parentZone": "student.portal",
+      "openTriggerId": "student-ai-open-btn",
+      "openCheckSelector": "[data-testid=\"student-ai-drawer\"]",
+      "containerSelector": "[data-testid=\"student-ai-drawer\"]"
     }
   },
   "elements": {
@@ -12696,6 +12724,563 @@
       "type": "button",
       "selector": "[data-testid=\"admin-library-next-page-btn\"]",
       "file": "src/components/admin/AdminPaginationBar.tsx"
+    },
+    "admin-lecturer-proof-modal": {
+      "zone": "admin.lecturer_proof_modal",
+      "label": "Cửa sổ xem và duyệt minh chứng Giảng viên đăng ký mới",
+      "type": "modal_trigger",
+      "selector": "[data-testid=\"admin-lecturer-proof-modal\"]",
+      "file": "src/components/admin/AdminLecturerProofModal.tsx"
+    },
+    "admin-proof-modal-close-btn": {
+      "zone": "admin.lecturer_proof_modal",
+      "label": "Nút đóng cửa sổ duyệt minh chứng Giảng viên",
+      "type": "button",
+      "selector": "[data-testid=\"admin-proof-modal-close-btn\"]",
+      "file": "src/components/admin/AdminLecturerProofModal.tsx"
+    },
+    "admin-proof-reject-reason-textarea": {
+      "zone": "admin.lecturer_proof_modal",
+      "label": "Ô nhập lý do từ chối hồ sơ minh chứng Giảng viên",
+      "type": "textarea",
+      "selector": "[data-testid=\"admin-proof-reject-reason-textarea\"]",
+      "file": "src/components/admin/AdminLecturerProofModal.tsx",
+      "inputMode": "replace"
+    },
+    "admin-proof-reject-btn": {
+      "zone": "admin.lecturer_proof_modal",
+      "label": "Nút từ chối hồ sơ minh chứng Giảng viên",
+      "type": "button",
+      "selector": "[data-testid=\"admin-proof-reject-btn\"]",
+      "file": "src/components/admin/AdminLecturerProofModal.tsx"
+    },
+    "admin-proof-approve-btn": {
+      "zone": "admin.lecturer_proof_modal",
+      "label": "Nút phê duyệt minh chứng và mở đăng nhập cho Giảng viên",
+      "type": "button",
+      "selector": "[data-testid=\"admin-proof-approve-btn\"]",
+      "file": "src/components/admin/AdminLecturerProofModal.tsx"
+    },
+    "admin-user-review-proof-btn": {
+      "zone": "admin.users",
+      "label": "Nút mở cửa sổ xem và duyệt minh chứng của Giảng viên chờ duyệt",
+      "type": "button",
+      "selector": "[data-testid=\"admin-user-review-proof-btn\"]",
+      "file": "src/components/admin/AdminUsersTab.tsx"
+    },
+    "lecturer-sg-refresh-btn": {
+      "zone": "lecturer.study_groups",
+      "label": "Nút làm mới danh sách nhóm học tập của Giảng viên",
+      "type": "button",
+      "selector": "[data-testid=\"lecturer-sg-refresh-btn\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx"
+    },
+    "lecturer-sg-create-open-btn": {
+      "zone": "lecturer.study_groups",
+      "label": "Nút mở hộp thoại tạo nhóm học tập hoặc thi thử mới",
+      "type": "button",
+      "selector": "[data-testid=\"lecturer-sg-create-open-btn\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx"
+    },
+    "lecturer-sg-search-input": {
+      "zone": "lecturer.study_groups",
+      "label": "Ô tìm kiếm nhóm học tập theo tên, môn học hoặc mã lớp",
+      "type": "input",
+      "selector": "[data-testid=\"lecturer-sg-search-input\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx",
+      "inputMode": "replace"
+    },
+    "lecturer-sg-toggle-archive-btn": {
+      "zone": "lecturer.study_groups",
+      "label": "Nút chuyển giữa danh sách nhóm đang dạy và nhóm đã lưu trữ",
+      "type": "button",
+      "selector": "[data-testid=\"lecturer-sg-toggle-archive-btn\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx"
+    },
+    "lecturer-sg-sort-select": {
+      "zone": "lecturer.study_groups",
+      "label": "Ô chọn cách sắp xếp danh sách nhóm học tập",
+      "type": "select",
+      "selector": "[data-testid=\"lecturer-sg-sort-select\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx"
+    },
+    "lecturer-sg-select-card-btn": {
+      "zone": "lecturer.study_groups",
+      "label": "Thẻ chọn một nhóm học tập để xem chi tiết và giao bài",
+      "type": "button",
+      "selector": "[data-testid=\"lecturer-sg-select-card-btn\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx"
+    },
+    "lecturer-sg-copy-code-btn": {
+      "zone": "lecturer.study_groups",
+      "label": "Nút sao chép mã lớp để gửi cho học sinh sinh viên",
+      "type": "button",
+      "selector": "[data-testid=\"lecturer-sg-copy-code-btn\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx"
+    },
+    "lecturer-sg-pin-btn": {
+      "zone": "lecturer.study_groups",
+      "label": "Nút ghim hoặc bỏ ghim nhóm học tập lên đầu danh sách",
+      "type": "button",
+      "selector": "[data-testid=\"lecturer-sg-pin-btn\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx"
+    },
+    "lecturer-sg-archive-btn": {
+      "zone": "lecturer.study_groups",
+      "label": "Nút lưu trữ hoặc khôi phục nhóm học tập",
+      "type": "button",
+      "selector": "[data-testid=\"lecturer-sg-archive-btn\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx"
+    },
+    "lecturer-sg-tab-assignments-btn": {
+      "zone": "lecturer.study_groups",
+      "label": "Tab xem danh sách bài ôn tập và thi thử trong nhóm",
+      "type": "button",
+      "selector": "[data-testid=\"lecturer-sg-tab-assignments-btn\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx"
+    },
+    "lecturer-sg-tab-members-btn": {
+      "zone": "lecturer.study_groups",
+      "label": "Tab quản lý thành viên và duyệt học sinh sinh viên vào nhóm",
+      "type": "button",
+      "selector": "[data-testid=\"lecturer-sg-tab-members-btn\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx"
+    },
+    "lecturer-sg-tab-announcements-btn": {
+      "zone": "lecturer.study_groups",
+      "label": "Tab đăng và xem thông báo của lớp học tập",
+      "type": "button",
+      "selector": "[data-testid=\"lecturer-sg-tab-announcements-btn\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx"
+    },
+    "lecturer-sg-open-assign-modal-btn": {
+      "zone": "lecturer.study_groups",
+      "label": "Nút mở hộp thoại giao đề thi từ ngân hàng đề cho nhóm",
+      "type": "button",
+      "selector": "[data-testid=\"lecturer-sg-open-assign-modal-btn\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx"
+    },
+    "lecturer-sg-view-analytics-btn": {
+      "zone": "lecturer.study_groups",
+      "label": "Nút xem bảng điểm và thống kê câu hỏi sai nhiều nhất",
+      "type": "button",
+      "selector": "[data-testid=\"lecturer-sg-view-analytics-btn\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx"
+    },
+    "lecturer-sg-approve-all-btn": {
+      "zone": "lecturer.study_groups",
+      "label": "Nút duyệt toàn bộ yêu cầu tham gia nhóm đang chờ",
+      "type": "button",
+      "selector": "[data-testid=\"lecturer-sg-approve-all-btn\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx"
+    },
+    "lecturer-sg-member-approve-btn": {
+      "zone": "lecturer.study_groups",
+      "label": "Nút phê duyệt một học sinh sinh viên vào nhóm",
+      "type": "button",
+      "selector": "[data-testid=\"lecturer-sg-member-approve-btn\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx"
+    },
+    "lecturer-sg-member-reject-btn": {
+      "zone": "lecturer.study_groups",
+      "label": "Nút từ chối yêu cầu tham gia nhóm của sinh viên",
+      "type": "button",
+      "selector": "[data-testid=\"lecturer-sg-member-reject-btn\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx"
+    },
+    "lecturer-sg-member-remove-btn": {
+      "zone": "lecturer.study_groups",
+      "label": "Nút xóa học sinh sinh viên khỏi nhóm học tập",
+      "type": "button",
+      "selector": "[data-testid=\"lecturer-sg-member-remove-btn\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx"
+    },
+    "lecturer-sg-ann-title-input": {
+      "zone": "lecturer.study_groups",
+      "label": "Ô nhập tiêu đề thông báo gửi cho cả lớp học tập",
+      "type": "input",
+      "selector": "[data-testid=\"lecturer-sg-ann-title-input\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx",
+      "inputMode": "replace"
+    },
+    "lecturer-sg-ann-content-textarea": {
+      "zone": "lecturer.study_groups",
+      "label": "Ô nhập nội dung thông báo dặn dò ôn tập cho lớp",
+      "type": "textarea",
+      "selector": "[data-testid=\"lecturer-sg-ann-content-textarea\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx",
+      "inputMode": "replace"
+    },
+    "lecturer-sg-ann-submit-btn": {
+      "zone": "lecturer.study_groups",
+      "label": "Nút đăng thông báo lên bảng tin nhóm học tập",
+      "type": "button",
+      "selector": "[data-testid=\"lecturer-sg-ann-submit-btn\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx"
+    },
+    "lecturer-sg-new-name-input": {
+      "zone": "lecturer.study_groups",
+      "label": "Ô nhập tên nhóm học tập mới cần tạo",
+      "type": "input",
+      "selector": "[data-testid=\"lecturer-sg-new-name-input\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx",
+      "inputMode": "replace"
+    },
+    "lecturer-sg-new-subject-input": {
+      "zone": "lecturer.study_groups",
+      "label": "Ô nhập tên môn học của nhóm học tập mới",
+      "type": "input",
+      "selector": "[data-testid=\"lecturer-sg-new-subject-input\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx",
+      "inputMode": "replace"
+    },
+    "lecturer-sg-new-semester-input": {
+      "zone": "lecturer.study_groups",
+      "label": "Ô nhập học kỳ của nhóm học tập mới",
+      "type": "input",
+      "selector": "[data-testid=\"lecturer-sg-new-semester-input\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx",
+      "inputMode": "replace"
+    },
+    "lecturer-sg-new-policy-select": {
+      "zone": "lecturer.study_groups",
+      "label": "Ô chọn chính sách duyệt khi sinh viên nhập mã vào nhóm",
+      "type": "select",
+      "selector": "[data-testid=\"lecturer-sg-new-policy-select\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx"
+    },
+    "lecturer-sg-new-public-checkbox": {
+      "zone": "lecturer.study_groups",
+      "label": "Ô tích cho phép hiển thị nhóm trong danh sách công khai",
+      "type": "checkbox",
+      "selector": "[data-testid=\"lecturer-sg-new-public-checkbox\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx"
+    },
+    "lecturer-sg-new-desc-textarea": {
+      "zone": "lecturer.study_groups",
+      "label": "Ô nhập mô tả cho nhóm học tập mới",
+      "type": "textarea",
+      "selector": "[data-testid=\"lecturer-sg-new-desc-textarea\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx",
+      "inputMode": "replace"
+    },
+    "lecturer-sg-create-cancel-btn": {
+      "zone": "lecturer.study_groups",
+      "label": "Nút hủy tạo nhóm học tập mới",
+      "type": "button",
+      "selector": "[data-testid=\"lecturer-sg-create-cancel-btn\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx"
+    },
+    "lecturer-sg-create-submit-btn": {
+      "zone": "lecturer.study_groups",
+      "label": "Nút xác nhận tạo nhóm học tập mới",
+      "type": "button",
+      "selector": "[data-testid=\"lecturer-sg-create-submit-btn\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx"
+    },
+    "lecturer-sg-assign-exam-select": {
+      "zone": "lecturer.study_groups",
+      "label": "Ô chọn đề thi từ ngân hàng đề để giao cho nhóm",
+      "type": "select",
+      "selector": "[data-testid=\"lecturer-sg-assign-exam-select\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx"
+    },
+    "lecturer-sg-assign-title-input": {
+      "zone": "lecturer.study_groups",
+      "label": "Ô nhập tên bài ôn tập hoặc thi thử hiển thị cho sinh viên",
+      "type": "input",
+      "selector": "[data-testid=\"lecturer-sg-assign-title-input\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx",
+      "inputMode": "replace"
+    },
+    "lecturer-sg-assign-mode-select": {
+      "zone": "lecturer.study_groups",
+      "label": "Ô chọn chế độ bài giao là ôn tập hay thi thử",
+      "type": "select",
+      "selector": "[data-testid=\"lecturer-sg-assign-mode-select\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx"
+    },
+    "lecturer-sg-assign-result-policy-select": {
+      "zone": "lecturer.study_groups",
+      "label": "Ô chọn chính sách hiển thị điểm và xem lại câu sai",
+      "type": "select",
+      "selector": "[data-testid=\"lecturer-sg-assign-result-policy-select\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx"
+    },
+    "lecturer-sg-assign-open-at-input": {
+      "zone": "lecturer.study_groups",
+      "label": "Ô chọn ngày giờ tự động mở bài cho học sinh sinh viên",
+      "type": "input",
+      "selector": "[data-testid=\"lecturer-sg-assign-open-at-input\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx",
+      "inputMode": "replace"
+    },
+    "lecturer-sg-assign-close-at-input": {
+      "zone": "lecturer.study_groups",
+      "label": "Ô chọn ngày giờ tự động đóng bài làm",
+      "type": "input",
+      "selector": "[data-testid=\"lecturer-sg-assign-close-at-input\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx",
+      "inputMode": "replace"
+    },
+    "lecturer-sg-assign-duration-input": {
+      "zone": "lecturer.study_groups",
+      "label": "Ô nhập thời lượng làm bài tính bằng phút",
+      "type": "input",
+      "selector": "[data-testid=\"lecturer-sg-assign-duration-input\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx",
+      "inputMode": "replace"
+    },
+    "lecturer-sg-assign-max-attempts-input": {
+      "zone": "lecturer.study_groups",
+      "label": "Ô nhập số lần làm bài tối đa cho sinh viên",
+      "type": "input",
+      "selector": "[data-testid=\"lecturer-sg-assign-max-attempts-input\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx",
+      "inputMode": "replace"
+    },
+    "lecturer-sg-assign-shuffle-q-checkbox": {
+      "zone": "lecturer.study_groups",
+      "label": "Ô tích bật trộn thứ tự câu hỏi khi sinh viên làm bài",
+      "type": "checkbox",
+      "selector": "[data-testid=\"lecturer-sg-assign-shuffle-q-checkbox\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx"
+    },
+    "lecturer-sg-assign-shuffle-opt-checkbox": {
+      "zone": "lecturer.study_groups",
+      "label": "Ô tích bật trộn thứ tự đáp án trắc nghiệm",
+      "type": "checkbox",
+      "selector": "[data-testid=\"lecturer-sg-assign-shuffle-opt-checkbox\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx"
+    },
+    "lecturer-sg-assign-cancel-btn": {
+      "zone": "lecturer.study_groups",
+      "label": "Nút hủy giao bài cho nhóm học tập",
+      "type": "button",
+      "selector": "[data-testid=\"lecturer-sg-assign-cancel-btn\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx"
+    },
+    "lecturer-sg-assign-submit-btn": {
+      "zone": "lecturer.study_groups",
+      "label": "Nút xác nhận giao bài ôn tập hoặc thi thử cho nhóm",
+      "type": "button",
+      "selector": "[data-testid=\"lecturer-sg-assign-submit-btn\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx"
+    },
+    "lecturer-sg-analytics-close-btn": {
+      "zone": "lecturer.study_groups",
+      "label": "Nút đóng cửa sổ thống kê bảng điểm và câu sai",
+      "type": "button",
+      "selector": "[data-testid=\"lecturer-sg-analytics-close-btn\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx"
+    },
+    "register-role-student-btn": {
+      "zone": "auth.register",
+      "label": "Nút chọn đăng ký tài khoản vai trò Học sinh Sinh viên miễn phí",
+      "type": "button",
+      "selector": "[data-testid=\"register-role-student-btn\"]",
+      "file": "src/components/RegisterScreen.tsx"
+    },
+    "register-role-lecturer-btn": {
+      "zone": "auth.register",
+      "label": "Nút chọn đăng ký tài khoản vai trò Giảng viên kèm nộp minh chứng",
+      "type": "button",
+      "selector": "[data-testid=\"register-role-lecturer-btn\"]",
+      "file": "src/components/RegisterScreen.tsx"
+    },
+    "register-student-code-input": {
+      "zone": "auth.register",
+      "label": "Ô nhập mã học sinh hoặc mã sinh viên khi đăng ký",
+      "type": "input",
+      "selector": "[data-testid=\"register-student-code-input\"]",
+      "file": "src/components/RegisterScreen.tsx",
+      "inputMode": "replace"
+    },
+    "register-proof-file-input": {
+      "zone": "auth.register",
+      "label": "Ô chọn tệp ảnh hoặc PDF minh chứng Giảng viên",
+      "type": "input",
+      "selector": "[data-testid=\"register-proof-file-input\"]",
+      "file": "src/components/RegisterScreen.tsx"
+    },
+    "register-proof-upload-btn": {
+      "zone": "auth.register",
+      "label": "Nút tải lên ảnh hoặc PDF minh chứng công tác Giảng viên",
+      "type": "button",
+      "selector": "[data-testid=\"register-proof-upload-btn\"]",
+      "file": "src/components/RegisterScreen.tsx"
+    },
+    "register-proof-note-textarea": {
+      "zone": "auth.register",
+      "label": "Ô nhập ghi chú xác minh công tác dành cho Giảng viên đăng ký",
+      "type": "textarea",
+      "selector": "[data-testid=\"register-proof-note-textarea\"]",
+      "file": "src/components/RegisterScreen.tsx",
+      "inputMode": "replace"
+    },
+    "register-final-submit-btn": {
+      "zone": "auth.register",
+      "label": "Nút hoàn tất đăng ký tài khoản hoặc gửi minh chứng Giảng viên",
+      "type": "button",
+      "selector": "[data-testid=\"register-final-submit-btn\"]",
+      "file": "src/components/RegisterScreen.tsx"
+    },
+    "register-pending-login-btn": {
+      "zone": "auth.register",
+      "label": "Nút quay về trang đăng nhập sau khi gửi minh chứng Giảng viên",
+      "type": "button",
+      "selector": "[data-testid=\"register-pending-login-btn\"]",
+      "file": "src/components/RegisterScreen.tsx"
+    },
+    "student-ai-open-btn": {
+      "zone": "student.portal",
+      "label": "Nút mở trợ lý hỏi đáp miễn phí Quanta Student AI",
+      "type": "button",
+      "selector": "[data-testid=\"student-ai-open-btn\"]",
+      "file": "src/components/student/StudentCopilot.tsx"
+    },
+    "student-ai-drawer": {
+      "zone": "student.ai",
+      "label": "Khung trò chuyện hỏi đáp học tập Quanta Student AI",
+      "type": "modal_trigger",
+      "selector": "[data-testid=\"student-ai-drawer\"]",
+      "file": "src/components/student/StudentCopilot.tsx"
+    },
+    "student-ai-clear-btn": {
+      "zone": "student.ai",
+      "label": "Nút xóa lịch sử trò chuyện Quanta Student AI",
+      "type": "button",
+      "selector": "[data-testid=\"student-ai-clear-btn\"]",
+      "file": "src/components/student/StudentCopilot.tsx"
+    },
+    "student-ai-close-btn": {
+      "zone": "student.ai",
+      "label": "Nút đóng khung trò chuyện Quanta Student AI",
+      "type": "button",
+      "selector": "[data-testid=\"student-ai-close-btn\"]",
+      "file": "src/components/student/StudentCopilot.tsx"
+    },
+    "student-ai-input": {
+      "zone": "student.ai",
+      "label": "Ô nhập câu hỏi kiến thức gửi tới Quanta Student AI",
+      "type": "input",
+      "selector": "[data-testid=\"student-ai-input\"]",
+      "file": "src/components/student/StudentCopilot.tsx",
+      "inputMode": "replace"
+    },
+    "student-ai-send-btn": {
+      "zone": "student.ai",
+      "label": "Nút gửi câu hỏi học tập cho Quanta Student AI",
+      "type": "button",
+      "selector": "[data-testid=\"student-ai-send-btn\"]",
+      "file": "src/components/student/StudentCopilot.tsx"
+    },
+    "student-nav-home-logo-btn": {
+      "zone": "student.portal",
+      "label": "Logo thương hiệu bấm để quay về trang tổng quan Học sinh Sinh viên",
+      "type": "button",
+      "selector": "[data-testid=\"student-nav-home-logo-btn\"]",
+      "file": "src/components/student/StudentPortalScreen.tsx"
+    },
+    "student-logout-btn": {
+      "zone": "student.portal",
+      "label": "Nút đăng xuất khỏi Cổng Học sinh Sinh viên",
+      "type": "button",
+      "selector": "[data-testid=\"student-logout-btn\"]",
+      "file": "src/components/student/StudentPortalScreen.tsx"
+    },
+    "student-exam-submit-btn": {
+      "zone": "student.portal",
+      "label": "Nút nộp bài ôn tập hoặc thi thử của sinh viên",
+      "type": "button",
+      "selector": "[data-testid=\"student-exam-submit-btn\"]",
+      "file": "src/components/student/StudentPortalScreen.tsx"
+    },
+    "student-exam-option-btn": {
+      "zone": "student.portal",
+      "label": "Nút chọn phương án trả lời câu hỏi trong phòng thi thử",
+      "type": "button",
+      "selector": "[data-testid=\"student-exam-option-btn\"]",
+      "file": "src/components/student/StudentPortalScreen.tsx"
+    },
+    "student-review-back-btn": {
+      "zone": "student.portal",
+      "label": "Nút quay lại danh sách bài từ màn hình xem kết quả và câu sai",
+      "type": "button",
+      "selector": "[data-testid=\"student-review-back-btn\"]",
+      "file": "src/components/student/StudentPortalScreen.tsx"
+    },
+    "student-review-ask-ai-btn": {
+      "zone": "student.portal",
+      "label": "Nút hỏi Quanta Student AI giải thích câu làm sai",
+      "type": "button",
+      "selector": "[data-testid=\"student-review-ask-ai-btn\"]",
+      "file": "src/components/student/StudentPortalScreen.tsx"
+    },
+    "student-overview-join-code-input": {
+      "zone": "student.portal",
+      "label": "Ô nhập mã lớp học tập ở trang tổng quan sinh viên",
+      "type": "input",
+      "selector": "[data-testid=\"student-overview-join-code-input\"]",
+      "file": "src/components/student/StudentPortalScreen.tsx",
+      "inputMode": "replace"
+    },
+    "student-overview-join-btn": {
+      "zone": "student.portal",
+      "label": "Nút xác nhận tham gia nhóm học tập bằng mã lớp",
+      "type": "button",
+      "selector": "[data-testid=\"student-overview-join-btn\"]",
+      "file": "src/components/student/StudentPortalScreen.tsx"
+    },
+    "student-groups-join-code-input": {
+      "zone": "student.portal",
+      "label": "Ô nhập mã lớp học tập trong mục Nhóm học tập",
+      "type": "input",
+      "selector": "[data-testid=\"student-groups-join-code-input\"]",
+      "file": "src/components/student/StudentPortalScreen.tsx",
+      "inputMode": "replace"
+    },
+    "student-groups-join-btn": {
+      "zone": "student.portal",
+      "label": "Nút tham gia nhóm học tập trong mục Nhóm học tập",
+      "type": "button",
+      "selector": "[data-testid=\"student-groups-join-btn\"]",
+      "file": "src/components/student/StudentPortalScreen.tsx"
+    },
+    "student-groups-select-btn": {
+      "zone": "student.portal",
+      "label": "Nút chọn một nhóm học tập để xem bài giao và thông báo",
+      "type": "button",
+      "selector": "[data-testid=\"student-groups-select-btn\"]",
+      "file": "src/components/student/StudentPortalScreen.tsx"
+    },
+    "student-groups-join-public-btn": {
+      "zone": "student.portal",
+      "label": "Nút tham gia nhanh vào một nhóm học tập công khai",
+      "type": "button",
+      "selector": "[data-testid=\"student-groups-join-public-btn\"]",
+      "file": "src/components/student/StudentPortalScreen.tsx"
+    },
+    "student-assignment-review-btn": {
+      "zone": "student.portal",
+      "label": "Nút xem lại điểm số và các câu làm sai của bài đã nộp",
+      "type": "button",
+      "selector": "[data-testid=\"student-assignment-review-btn\"]",
+      "file": "src/components/student/StudentPortalScreen.tsx"
+    },
+    "student-assignment-start-btn": {
+      "zone": "student.portal",
+      "label": "Nút bắt đầu làm bài ôn tập hoặc thi thử đang mở",
+      "type": "button",
+      "selector": "[data-testid=\"student-assignment-start-btn\"]",
+      "file": "src/components/student/StudentPortalScreen.tsx"
+    },
+    "student-history-review-btn": {
+      "zone": "student.portal",
+      "label": "Nút xem lại chi tiết một lượt làm bài trong lịch sử",
+      "type": "button",
+      "selector": "[data-testid=\"student-history-review-btn\"]",
+      "file": "src/components/student/StudentPortalScreen.tsx"
     }
   }
 }

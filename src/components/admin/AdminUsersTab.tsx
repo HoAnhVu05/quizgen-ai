@@ -24,6 +24,7 @@ import { AdminGrantPlanModal, GrantPlanPayload } from './AdminGrantPlanModal';
 import { AdminResetPasswordModal, ResetPasswordPayload } from './AdminResetPasswordModal';
 import { AdminImportUsersModal } from './AdminImportUsersModal';
 import { AdminSoftDeleteModal } from './AdminSoftDeleteModal';
+import { AdminLecturerProofModal } from './AdminLecturerProofModal';
 import { exportUsersToExcel } from '../../utils/userExcelHelper';
 import apiClient from '../../services/apiClient';
 import { openUserProfile } from '../../utils/userProfileModalHelper';
@@ -70,8 +71,9 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
   onShowToast,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
-  const [roleFilter, setRoleFilter] = useState<'all' | 'admin' | 'lecturer' | 'head_of_department'>('all');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'locked' | 'deleted'>('all');
+  const [roleFilter, setRoleFilter] = useState<'all' | 'admin' | 'lecturer' | 'head_of_department' | 'student'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'pending_approval' | 'locked' | 'deleted'>('all');
+  const [proofReviewUser, setProofReviewUser] = useState<UserProfile | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
@@ -175,6 +177,9 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
   };
 
   const deletedUsersCount = usersList.filter((u) => u.status === 'deleted').length;
+  const pendingApprovalCount = usersList.filter(
+    (u) => u.status === 'pending_approval' || u.verificationStatus === 'pending'
+  ).length;
   const activeDirectoryCount = usersList.length - deletedUsersCount;
 
   const filteredUsers = usersList.filter((u) => {
@@ -187,6 +192,8 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
     const matchStatus =
       statusFilter === 'deleted'
         ? userStatus === 'deleted'
+        : statusFilter === 'pending_approval'
+        ? userStatus === 'pending_approval' || u.verificationStatus === 'pending'
         : statusFilter === 'all'
         ? userStatus !== 'deleted'
         : userStatus === statusFilter;
@@ -572,6 +579,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                   {[
                     { id: 'all', label: 'Mọi TT', dot: '' },
                     { id: 'active', label: 'Hoạt động', dot: 'bg-emerald-500' },
+                    { id: 'pending_approval', label: `Chờ duyệt GV (${pendingApprovalCount})`, dot: 'bg-sky-500' },
                     { id: 'locked', label: 'Đã khóa', dot: 'bg-rose-500' },
                     { id: 'deleted', label: `Thùng rác (${deletedUsersCount})`, dot: 'bg-amber-500' },
                   ].map((st) => (
@@ -897,6 +905,17 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                           {/* 100% Icon-Only Uniform Action Cluster */}
                           <td className="py-3 pl-4 pr-5 text-right">
                             <div className="inline-flex items-center justify-end gap-0.5">
+                              {(u.status === 'pending_approval' || u.verificationStatus === 'pending') && (
+                                <button
+                                  type="button"
+                                  data-testid="admin-user-review-proof-btn"
+                                  onClick={() => setProofReviewUser(u)}
+                                  title="Xem & duyệt minh chứng Giảng viên"
+                                  className="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold transition-colors cursor-pointer mr-1"
+                                >
+                                  Duyệt GV
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 data-testid="admin-user-inspect-btn"
@@ -1320,6 +1339,14 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
               </div>
             </div>
           )}
+
+          <AdminLecturerProofModal
+            user={proofReviewUser as any}
+            actorEmail={currentUser?.email || 'quizgen.ai.team@gmail.com'}
+            onClose={() => setProofReviewUser(null)}
+            onDone={() => onReloadUsers?.()}
+            onShowToast={onShowToast}
+          />
         </div>
 
   );

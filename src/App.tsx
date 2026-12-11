@@ -20,6 +20,8 @@ import { PaymentQRModal } from './components/PaymentQRModal';
 import { AIChatCopilot } from './components/AIChatCopilot';
 import { QuantaUIBridge } from './components/copilot/QuantaUIBridge';
 import { SupportCenterScreen } from './components/SupportCenterScreen';
+import { StudentPortalScreen } from './components/student/StudentPortalScreen';
+import { LecturerStudyGroupsScreen } from './components/lecturer/LecturerStudyGroupsScreen';
 import { ScreenId, AuthScreenId, UserProfile, UserRole, Question, QuestionStatus, ToastMessage, UserSubscriptionInfo, OrderData, QGroup } from './types';
 import apiClient, { API_BASE, isMockAuthAllowedClient } from './services/apiClient';
 import { realtimeClient, RealtimeEvent } from './services/realtimeClient';
@@ -340,6 +342,7 @@ const AppContent: React.FC = () => {
         'upload',
         'forum',
         'qgroup',
+        'study_groups',
         'admin_portal',
       ];
       if (saved && validScreens.includes(saved as ScreenId)) {
@@ -1683,6 +1686,7 @@ const AppContent: React.FC = () => {
       'upload',
       'forum',
       'qgroup',
+      'study_groups',
       'admin_portal',
     ];
 
@@ -2176,6 +2180,14 @@ const AppContent: React.FC = () => {
         </div>
       )}
 
+      {currentUser?.role === 'student' ? (
+        <StudentPortalScreen
+          currentUser={currentUser}
+          onLogout={handleLogout}
+          onShowToast={handleShowToast}
+        />
+      ) : (
+        <>
       {/* Persistent Academic Sidebar with User & Logout */}
       <Sidebar
         currentScreen={currentScreen}
@@ -2306,6 +2318,14 @@ const AppContent: React.FC = () => {
                 currentUser={currentUser}
                 initialTab="my"
                 onOpenPricingModal={() => setIsPricingModalOpen(true)}
+              />
+            )}
+
+            {currentScreen === 'study_groups' && currentUser && (
+              <LecturerStudyGroupsScreen
+                currentUser={currentUser}
+                questions={questions}
+                onShowToast={handleShowToast}
               />
             )}
 
@@ -2575,6 +2595,8 @@ const AppContent: React.FC = () => {
           onUpdateQuestion={handleUpdateQuestion}
           onShowToast={handleShowToast}
         />
+      )}
+        </>
       )}
     </div>
   );

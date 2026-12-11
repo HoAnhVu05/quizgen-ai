@@ -1,7 +1,7 @@
-export type ScreenId = 'dashboard' | 'upload' | 'generate' | 'review' | 'bank' | 'admin_portal' | 'forum' | 'qgroup' | 'support';
+export type ScreenId = 'dashboard' | 'upload' | 'generate' | 'review' | 'bank' | 'admin_portal' | 'forum' | 'qgroup' | 'support' | 'study_groups';
 export type AuthScreenId = 'login' | 'register';
 
-export type UserRole = 'lecturer' | 'head_of_department' | 'admin';
+export type UserRole = 'student' | 'lecturer' | 'head_of_department' | 'admin';
 
 export interface SecurityAuditLog {
   id: string;
@@ -29,7 +29,8 @@ export interface UserProfile {
   researchFocus?: string;
   phone?: string;
   authProvider?: 'local' | 'google';
-  status?: 'active' | 'locked' | 'deleted';
+  status?: 'active' | 'locked' | 'deleted' | 'pending_approval' | 'rejected';
+  verificationStatus?: 'approved' | 'pending' | 'rejected';
   lockType?: 'temporary' | 'permanent';
   lockReason?: string;
   lockedUntil?: string;

@@ -28,6 +28,7 @@ import {
   Zap,
   Gauge,
   LifeBuoy,
+  BookOpen,
 } from 'lucide-react';
 import { ScreenId, UserProfile, UserRole, UserSubscriptionInfo } from '../types';
 import { apiClient, API_BASE } from '../services/apiClient';
@@ -79,6 +80,14 @@ interface NavItemStyle {
 }
 
 const NAV_ITEM_STYLES: Record<ScreenId, NavItemStyle> = {
+  study_groups: {
+    stepTagClass: 'text-[#008689]',
+    activeContainer: 'bg-teal-50/90 text-[#006d70] font-bold border border-teal-200/90 shadow-2xs',
+    inactiveContainer: 'text-slate-600 hover:text-slate-900 hover:bg-teal-50/40 font-medium border border-transparent',
+    activeIconBox: 'bg-[#008689] text-white shadow-xs',
+    inactiveIconBox: 'bg-teal-50 text-[#008689] border border-teal-200/60 group-hover:bg-teal-100/70',
+    activeText: 'text-[#006d70]',
+  },
   upload: {
     // Bước 1: Xanh ngọc (Teal)
     stepTagClass: 'text-[#008689]',
@@ -323,6 +332,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
       id: 'qgroup',
       label: 'Hội nhóm Q-Group',
       icon: Users,
+    },
+    {
+      id: 'study_groups',
+      label: 'Lớp Học tập (HS/SV)',
+      icon: BookOpen,
     },
     {
       id: 'forum',

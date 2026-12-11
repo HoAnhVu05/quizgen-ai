@@ -2629,3 +2629,10 @@ async def verify_agent_pin(request: Request):
 async def support_proxy(request: Request, path: str = ""):
     target = f"/{path}".rstrip("/") if not path else f"/{path}"
     return await proxy_request(settings.SUPPORT_SERVICE_URL, target or "/tickets", request)
+
+
+@app.api_route("/api/v1/student", methods=METHODS)
+@app.api_route("/api/v1/student/{path:path}", methods=METHODS)
+async def student_proxy(request: Request, path: str = ""):
+    target = f"/student/{path}".rstrip("/") if path else "/student/groups/my"
+    return await proxy_request(settings.STUDENT_SERVICE_URL, target, request)

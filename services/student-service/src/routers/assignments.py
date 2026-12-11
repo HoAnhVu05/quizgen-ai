@@ -1,0 +1,245 @@
+import json
+import uuid
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
+from sqlalchemy import desc, select
+from sqlalchemy.orm import Session
+
+from ..database import get_db
+from ..models import StudentAttemptDB, StudyAssignmentDB, StudyGroupDB
+
+router = APIRouter(prefix="/student/assignments", tags=["StudyAssignments"])
+
+
+def _parse_iso_utc(raw: Optional[str]) -> Optional[datetime]:
+    if not raw or not str(raw).strip():
+        return None
+    s = str(raw).strip()
+    if s.endswith("Z"):
+        s = s[:-1] + "+00:00"
+    try:
+        dt = datetime.fromisoformat(s)
+        if dt.tzinfo is not None:
+            dt = dt.astimezone(timezone.utc).replace(tzinfo=None)
+        return dt
+    except ValueError:
+        return None
+
+
+def _iso_z(dt: Optional[datetime]) -> Optional[str]:
+    if not dt:
+        return None
+    return dt.replace(tzinfo=timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def compute_assignment_window_status(a: StudyAssignmentDB) -> str:
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    if a.open_at and now < a.open_at:
+        return "upcoming"
+    if a.close_at and now > a.close_at:
+        return "closed"
+    return "open"
+
+
+def _serialize_assignment(a: StudyAssignmentDB, db: Session, student_email: Optional[str] = None) -> Dict[str, Any]:
+    try:
+        qs = json.loads(a.questions_snapshot_json or "[]")
+    except Exception:
+        qs = []
+    win_status = compute_assignment_window_status(a)
+    my_attempts: List[Dict[str, Any]] = []
+    if student_email:
+        rows = db.execute(
+            select(StudentAttemptDB)
+            .filter_by(assignment_id=a.id, student_email=student_email.strip().lower())
+            .order_by(desc(StudentAttemptDB.attempt_number))
+        ).scalars().all()
+        for r in rows:
+            my_attempts.append({
+                "id": r.id,
+                "attemptNumber": r.attempt_number,
+                "status": r.status,
+                "score": r.score,
+                "correctCount": r.correct_count,
+                "totalQuestions": r.total_questions,
+                "submittedAt": _iso_z(r.submitted_at),
+            })
+
+    return {
+        "id": a.id,
+        "groupId": a.group_id,
+        "lecturerEmail": a.lecturer_email,
+        "examId": a.exam_id,
+        "title": a.title,
+        "mode": a.mode,
+        "questionCount": len(qs),
+        "openAt": _iso_z(a.open_at),
+        "closeAt": _iso_z(a.close_at),
+        "windowStatus": win_status,
+        "durationMinutes": a.duration_minutes,
+        "maxAttempts": a.max_attempts,
+        "shuffleQuestions": bool(a.shuffle_questions),
+        "shuffleOptions": bool(a.shuffle_options),
+        "resultPolicy": a.result_policy,
+        "allowAiHint": bool(a.allow_ai_hint),
+        "createdAt": _iso_z(a.created_at),
+        "myAttempts": my_attempts,
+    }
+
+
+class CreateAssignmentReq(BaseModel):
+    group_ids: List[str]
+    lecturer_email: str
+    exam_id: Optional[str] = ""
+    title: str
+    mode: Optional[str] = "practice"  # practice | mock_exam
+    questions: List[Dict[str, Any]]
+    open_at: Optional[str] = None
+    close_at: Optional[str] = None
+    duration_minutes: Optional[int] = 30
+    max_attempts: Optional[int] = 0
+    shuffle_questions: Optional[bool] = True
+    shuffle_options: Optional[bool] = False
+    result_policy: Optional[str] = "after_submit"  # after_submit | after_close | score_only
+    allow_ai_hint: Optional[bool] = True
+
+
+@router.post("")
+def create_study_assignments(req: CreateAssignmentReq, db: Session = Depends(get_db)):
+    if not req.group_ids:
+        raise HTTPException(status_code=400, detail="Vui lòng chọn ít nhất 1 nhóm học tập để giao bài.")
+    if not req.questions:
+        raise HTTPException(status_code=400, detail="Đề thi chưa có câu hỏi nào.")
+
+    open_dt = _parse_iso_utc(req.open_at)
+    close_dt = _parse_iso_utc(req.close_at)
+    if open_dt and close_dt and close_dt <= open_dt:
+        raise HTTPException(status_code=400, detail="Thời gian đóng bài phải sau thời gian mở bài.")
+
+    snap_json = json.dumps(req.questions, ensure_ascii=False)
+    created: List[Dict[str, Any]] = []
+    for gid in req.group_ids:
+        grp = db.execute(select(StudyGroupDB).filter_by(id=gid)).scalar_one_or_none()
+        if not grp:
+            continue
+        item = StudyAssignmentDB(
+            id=f"asg-{uuid.uuid4().hex[:10]}",
+            group_id=gid,
+            lecturer_email=req.lecturer_email.strip().lower(),
+            exam_id=(req.exam_id or "").strip(),
+            title=req.title.strip(),
+            mode="mock_exam" if req.mode == "mock_exam" else "practice",
+            questions_snapshot_json=snap_json,
+            open_at=open_dt,
+            close_at=close_dt,
+            duration_minutes=max(1, min(300, int(req.duration_minutes or 30))),
+            max_attempts=max(0, int(req.max_attempts or 0)),
+            shuffle_questions=bool(req.shuffle_questions),
+            shuffle_options=bool(req.shuffle_options),
+            result_policy=req.result_policy if req.result_policy in ("after_submit", "after_close", "score_only") else "after_submit",
+            allow_ai_hint=bool(req.allow_ai_hint),
+        )
+        db.add(item)
+        created.append(_serialize_assignment(item, db))
+    db.commit()
+    return {"status": "success", "assignments": created}
+
+
+@router.get("/group/{group_id}")
+def list_group_assignments(
+    group_id: str,
+    student_email: str = Query(""),
+    db: Session = Depends(get_db),
+):
+    rows = db.execute(
+        select(StudyAssignmentDB)
+        .filter_by(group_id=group_id)
+        .order_by(desc(StudyAssignmentDB.created_at))
+    ).scalars().all()
+    return {
+        "status": "success",
+        "assignments": [_serialize_assignment(a, db, student_email or None) for a in rows],
+    }
+
+
+@router.delete("/{assignment_id}")
+def delete_assignment(assignment_id: str, db: Session = Depends(get_db)):
+    a = db.execute(select(StudyAssignmentDB).filter_by(id=assignment_id)).scalar_one_or_none()
+    if not a:
+        raise HTTPException(status_code=404, detail="Không tìm thấy bài giao.")
+    db.delete(a)
+    db.commit()
+    return {"status": "success", "message": "Đã xóa bài giao."}
+
+
+@router.get("/{assignment_id}/analytics")
+def get_assignment_analytics(assignment_id: str, db: Session = Depends(get_db)):
+    a = db.execute(select(StudyAssignmentDB).filter_by(id=assignment_id)).scalar_one_or_none()
+    if not a:
+        raise HTTPException(status_code=404, detail="Không tìm thấy bài giao.")
+    try:
+        questions = json.loads(a.questions_snapshot_json or "[]")
+    except Exception:
+        questions = []
+
+    attempts = db.execute(
+        select(StudentAttemptDB)
+        .filter_by(assignment_id=assignment_id)
+        .order_by(desc(StudentAttemptDB.submitted_at))
+    ).scalars().all()
+    submitted = [att for att in attempts if att.status in ("submitted", "auto_submitted")]
+
+    scores = [float(att.score) for att in submitted if att.score is not None]
+    wrong_counts: Dict[str, int] = {}
+    for att in submitted:
+        try:
+            ans_map = json.loads(att.answers_json or "{}")
+        except Exception:
+            ans_map = {}
+        for idx, q in enumerate(questions):
+            qid = str(q.get("id") or f"q-{idx}")
+            correct = str(q.get("correctAnswer") or q.get("answer") or "").strip().lower()
+            chosen = str(ans_map.get(qid) or "").strip().lower()
+            if correct and chosen != correct:
+                wrong_counts[qid] = wrong_counts.get(qid, 0) + 1
+
+    top_wrong = []
+    for idx, q in enumerate(questions):
+        qid = str(q.get("id") or f"q-{idx}")
+        wc = wrong_counts.get(qid, 0)
+        if wc > 0:
+            top_wrong.append({
+                "questionId": qid,
+                "content": str(q.get("content") or q.get("question") or "")[:160],
+                "wrongCount": wc,
+                "wrongRate": round((wc / len(submitted)) * 100, 1) if submitted else 0.0,
+            })
+    top_wrong.sort(key=lambda x: -x["wrongCount"])
+
+    return {
+        "status": "success",
+        "assignment": _serialize_assignment(a, db),
+        "summary": {
+            "totalAttempts": len(submitted),
+            "avgScore": round(sum(scores) / len(scores), 2) if scores else 0.0,
+            "maxScore": round(max(scores), 2) if scores else 0.0,
+            "minScore": round(min(scores), 2) if scores else 0.0,
+        },
+        "submissions": [
+            {
+                "attemptId": att.id,
+                "studentEmail": att.student_email,
+                "studentName": att.student_name,
+                "attemptNumber": att.attempt_number,
+                "score": att.score,
+                "correctCount": att.correct_count,
+                "totalQuestions": att.total_questions,
+                "durationSeconds": att.duration_seconds,
+                "submittedAt": _iso_z(att.submitted_at),
+            }
+            for att in submitted
+        ],
+        "topWrongQuestions": top_wrong[:10],
+    }

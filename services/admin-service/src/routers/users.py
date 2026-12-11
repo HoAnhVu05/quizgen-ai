@@ -64,6 +64,13 @@ def _ensure_user_columns(conn):
         "deleted_at TIMESTAMP",
         "deleted_by VARCHAR(100)",
         "delete_reason TEXT",
+        "verification_status VARCHAR(30) DEFAULT 'approved'",
+        "proof_file_url TEXT",
+        "proof_file_name VARCHAR(255)",
+        "proof_note TEXT",
+        "reject_reason TEXT",
+        "reviewed_by VARCHAR(100)",
+        "reviewed_at TIMESTAMP",
     ]:
         col_name = col.split()[0].lower()
         if existing_cols and col_name in existing_cols:
@@ -131,7 +138,7 @@ def list_real_users(
 
         _ensure_user_columns(conn)
 
-        sql = "SELECT id, email, full_name, academic_title, university, department, role, is_active, status, lock_type, lock_reason, locked_until, locked_at, deleted_at, deleted_by, delete_reason, created_at, plan_tier, plan_expires_at, custom_quota_exams, custom_quota_storage_mb FROM users WHERE 1=1"
+        sql = "SELECT id, email, full_name, academic_title, university, department, role, is_active, status, lock_type, lock_reason, locked_until, locked_at, deleted_at, deleted_by, delete_reason, created_at, plan_tier, plan_expires_at, custom_quota_exams, custom_quota_storage_mb, verification_status, proof_file_url, proof_file_name, proof_note, reject_reason FROM users WHERE 1=1"
         params = []
 
         if role and role != "all":
@@ -140,6 +147,8 @@ def list_real_users(
         if status and status != "all":
             if status == "deleted":
                 sql += " AND status = 'deleted'"
+            elif status == "pending_approval":
+                sql += " AND (status = 'pending_approval' OR verification_status = 'pending')"
             elif status == "locked":
                 sql += " AND COALESCE(status, 'active') != 'deleted' AND (status = 'locked' OR is_active = FALSE)"
             else:
@@ -155,7 +164,8 @@ def list_real_users(
         role_labels = {
             "admin": "Quản trị Hệ thống",
             "head_of_department": "Trưởng bộ môn",
-            "lecturer": "Giảng viên"
+            "lecturer": "Giảng viên",
+            "student": "Học sinh / Sinh viên",
         }
 
         result = []
@@ -166,7 +176,7 @@ def list_real_users(
                 "id": r["id"],
                 "email": r["email"],
                 "fullName": r["full_name"],
-                "academicTitle": r["academic_title"] or "TS.",
+                "academicTitle": r["academic_title"] or ("Sinh viên" if u_role == "student" else "TS."),
                 "university": r["university"] or "Trường Đại học Giao thông Vận tải TP.HCM (UTH)",
                 "department": r["department"] or "Khoa Công nghệ Thông tin",
                 "role": u_role,
@@ -184,7 +194,12 @@ def list_real_users(
                 "planTier": r["plan_tier"] or "free",
                 "planExpiresAt": r["plan_expires_at"],
                 "customQuotaExams": r["custom_quota_exams"],
-                "customQuotaStorageMb": r["custom_quota_storage_mb"]
+                "customQuotaStorageMb": r["custom_quota_storage_mb"],
+                "verificationStatus": r["verification_status"] or "approved",
+                "proofFileUrl": r["proof_file_url"] or "",
+                "proofFileName": r["proof_file_name"] or "",
+                "proofNote": r["proof_note"] or "",
+                "rejectReason": r["reject_reason"] or "",
             })
         return result
 
@@ -515,6 +530,57 @@ def update_user_role_endpoint(user_id: str, req: UpdateUserRoleRequest, db: Sess
         "message": f"Đã cập nhật vai trò cho {user_email} thành {req.role}.",
         "userId": user_id,
         "newRole": req.role
+    }
+
+
+@router.post("/users/{user_id}/review-proof")
+@router.post("/admin/users/{user_id}/review-proof")
+def review_lecturer_proof(user_id: str, req: Dict[str, Any], db: Session = Depends(get_db)):
+    """Admin phê duyệt hoặc từ chối hồ sơ minh chứng Giảng viên."""
+    action = str(req.get("action") or "").strip().lower()
+    reason = str(req.get("reason") or "").strip()
+    clean_actor = str(req.get("actor_email") or ROOT_ADMIN_EMAIL).strip().lower()
+    if action not in ("approve", "reject"):
+        raise HTTPException(status_code=400, detail="Hành động phải là 'approve' hoặc 'reject'.")
+
+    with get_auth_connection() as conn:
+        _ensure_user_columns(conn)
+        user = conn.execute("SELECT id, email, full_name, role, status FROM users WHERE id = ?", (user_id,)).fetchone()
+        if not user:
+            raise HTTPException(status_code=404, detail="Không tìm thấy tài khoản cần duyệt.")
+        now_str = datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
+        if action == "approve":
+            conn.execute(
+                """UPDATE users
+                   SET status = 'active', is_active = TRUE, verification_status = 'approved',
+                       reject_reason = NULL, reviewed_by = ?, reviewed_at = ?, updated_at = ?
+                   WHERE id = ?""",
+                (clean_actor, now_str, now_str, user_id),
+            )
+        else:
+            if not reason:
+                reason = "Minh chứng chưa rõ ràng hoặc chưa hợp lệ."
+            conn.execute(
+                """UPDATE users
+                   SET status = 'rejected', verification_status = 'rejected',
+                       reject_reason = ?, reviewed_by = ?, reviewed_at = ?, updated_at = ?
+                   WHERE id = ?""",
+                (reason, clean_actor, now_str, now_str, user_id),
+            )
+        conn.commit()
+        user_email = user["email"]
+
+    db.add(AdminAuditLogDB(
+        actor_email=clean_actor or ROOT_ADMIN_EMAIL,
+        action="ADMIN_APPROVE_LECTURER_PROOF" if action == "approve" else "ADMIN_REJECT_LECTURER_PROOF",
+        detail=f"{'Phê duyệt' if action == 'approve' else 'Từ chối'} minh chứng Giảng viên cho {user_email}. {reason}".strip(),
+        severity="info" if action == "approve" else "warning",
+    ))
+    db.commit()
+    return {
+        "status": "success",
+        "action": action,
+        "message": f"Đã {'phê duyệt' if action == 'approve' else 'từ chối'} hồ sơ minh chứng cho {user_email}.",
     }
 
 @router.post("/users/{user_id}/grant-plan")

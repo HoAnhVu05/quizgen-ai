@@ -32,6 +32,7 @@ services:
       - ADMIN_SERVICE_URL=http://admin-service:8006
       - PAYMENT_SERVICE_URL=http://payment-service:8007
       - SUPPORT_SERVICE_URL=http://support-service:8008
+      - STUDENT_SERVICE_URL=http://student-service:8009
     depends_on:
       postgres:
         condition: service_healthy
@@ -234,6 +235,7 @@ services:
       - EXAM_SERVICE_URL=http://exam-service:8005
       - PAYMENT_SERVICE_URL=http://payment-service:8007
       - SUPPORT_SERVICE_URL=http://support-service:8008
+      - STUDENT_SERVICE_URL=http://student-service:8009
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - GEMINI_API_KEYS=${GEMINI_API_KEYS:-}
     depends_on:
@@ -288,6 +290,30 @@ services:
       - DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-quizgen}:${POSTGRES_PASSWORD:-quizgen_secure_pass_2026}@postgres:5432/${POSTGRES_DB:-quizgen_db}
     volumes:
       - support_data:/app/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - quizgen-network
+
+  # 9b. STUDENT SERVICE (Cổng Học sinh / Sinh viên - 100% Free)
+  student-service:
+    build:
+      context: .
+      dockerfile: services/student-service/Dockerfile
+    container_name: quizgen-student-service
+    restart: always
+    expose:
+      - "8009"
+    mem_limit: 384m
+    environment:
+      - ENVIRONMENT=${ENVIRONMENT:-production}
+      - INTERNAL_GATEWAY_SECRET=${INTERNAL_GATEWAY_SECRET:-}
+      - CORS_ORIGINS=${CORS_ORIGINS:-https://quizgenai.hoanhvu.id.vn,http://localhost:3000,http://127.0.0.1:3000}
+      - DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-quizgen}:${POSTGRES_PASSWORD:-quizgen_secure_pass_2026}@postgres:5432/${POSTGRES_DB:-quizgen_db}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+    volumes:
+      - student_data:/app/data
     depends_on:
       postgres:
         condition: service_healthy
@@ -377,3 +403,4 @@ volumes:
   ai_data:
   rag_data:
   support_data:
+  student_data:

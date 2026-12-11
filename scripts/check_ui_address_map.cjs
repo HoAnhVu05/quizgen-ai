@@ -214,7 +214,7 @@ function main() {
 
   // 2. Validate zones parent pointers, openTriggerId, and screen IDs
   const ALLOWED_SCREENS = new Set([
-    '*', 'login', 'register', 'dashboard', 'upload', 'generate', 'review', 'bank', 'qgroup', 'forum', 'support', 'admin_portal',
+    '*', 'login', 'register', 'dashboard', 'upload', 'generate', 'review', 'bank', 'qgroup', 'study_groups', 'forum', 'support', 'admin_portal', 'student_portal',
   ]);
   for (const [zoneId, zoneDef] of Object.entries(zones)) {
     if (zoneDef.screen && !ALLOWED_SCREENS.has(zoneDef.screen)) {

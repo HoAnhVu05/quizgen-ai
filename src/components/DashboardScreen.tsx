@@ -449,6 +449,11 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   };
 
   const roleHeaderConfig = {
+    student: {
+      badge: 'Cổng Học sinh / Sinh viên',
+      title: 'Không gian Ôn tập & Thi thử Miễn phí',
+      subtitle: 'Tham gia lớp học tập, làm bài thi thử và hỏi đáp cùng Quanta Student AI.'
+    },
     lecturer: {
       badge: 'Không gian Biên soạn Giảng viên',
       title: 'Không gian Khảo thí & Biên soạn Học thuật',

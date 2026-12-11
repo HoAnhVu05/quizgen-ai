@@ -220,8 +220,15 @@ def startup_db():
             "plan_expires_at TIMESTAMP",
             "custom_quota_exams INTEGER",
             "custom_quota_storage_mb INTEGER",
-            "session_revoked_before INTEGER DEFAULT 0",
-            "active_keep_sid VARCHAR(64)"
+        "session_revoked_before INTEGER DEFAULT 0",
+        "active_keep_sid VARCHAR(64)",
+        "verification_status VARCHAR(30) DEFAULT 'approved'",
+        "proof_file_url TEXT",
+        "proof_file_name VARCHAR(255)",
+        "proof_note TEXT",
+        "reject_reason TEXT",
+        "reviewed_by VARCHAR(100)",
+        "reviewed_at TIMESTAMP"
         ]:
             try:
                 with engine.begin() as conn:
@@ -384,6 +391,18 @@ def check_user_lock_or_raise(user: UserDB, db: Session):
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Tài khoản này đã bị xóa (chuyển vào Thùng rác lưu trữ) bởi Quản trị viên. Toàn bộ dữ liệu vẫn được bảo lưu — vui lòng liên hệ Ban Quản trị UTH nếu cần khôi phục."
         )
+    v_status = getattr(user, "verification_status", None) or "approved"
+    if user_status == "pending_approval" or v_status == "pending":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Tài khoản Giảng viên của bạn đang chờ Ban Quản Trị duyệt minh chứng. Vui lòng đợi email xác nhận trước khi đăng nhập."
+        )
+    if user_status == "rejected" or v_status == "rejected":
+        reason = getattr(user, "reject_reason", None) or "Minh chứng chưa hợp lệ."
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Hồ sơ minh chứng Giảng viên chưa được phê duyệt: {reason}"
+        )
     if user_status == "locked" or not getattr(user, "is_active", True):
         lock_until = _parse_utc_datetime(getattr(user, "locked_until", None))
         lock_type = getattr(user, "lock_type", None) or "permanent"
@@ -498,6 +517,20 @@ def register_send_otp(req_data: RegisterSendOtpRequest, db: Session = Depends(ge
     }
 
 
+class RegisterVerifyOtpRequest(BaseModel):
+    email: str
+    otp: str
+
+
+@app.post("/register/verify-otp")
+@app.post("/auth/register/verify-otp")
+def register_verify_otp(req_data: RegisterVerifyOtpRequest, db: Session = Depends(get_db)):
+    """Bước 2 Đăng ký: Xác minh OTP hợp lệ trước khi hiển thị 2 lựa chọn vai trò (HS/SV hoặc Giảng viên)."""
+    normalized_email = _validate_email_syntax(req_data.email, "email đăng ký")
+    _verify_otp_token(db, f"reg:{normalized_email}", req_data.otp, consume=False)
+    return {"status": "success", "verified": True, "email": normalized_email}
+
+
 @app.post("/register")
 @app.post("/auth/register")
 def register(user_in: LecturerCreate, db: Session = Depends(get_db)):
@@ -526,32 +559,59 @@ def register(user_in: LecturerCreate, db: Session = Depends(get_db)):
             detail="Tài khoản email này đã được đăng ký trong hệ thống."
         )
 
-    _verify_otp_token(db, f"reg:{normalized_email}", (user_in.otp or "").strip())
+    _verify_otp_token(db, f"reg:{normalized_email}", (user_in.otp or "").strip(), consume=True)
 
-    role = user_in.role or "lecturer"
+    raw_role = (user_in.role or "student").strip().lower()
+    role = "lecturer" if raw_role == "lecturer" else "student"
     count = db.query(UserDB).count()
     user_id = f"usr-{role[:3]}-{count + 1:03d}"
 
     full_name = (user_in.full_name or "").strip()
     university = (user_in.university or "").strip()
     department = (user_in.department or "").strip()
-    academic_title = (user_in.academic_title or "TS.").strip()
+    academic_title = (user_in.academic_title or ("Sinh viên" if role == "student" else "TS.")).strip()
 
+    proof_data = (user_in.proof_file_data or "").strip()
+    proof_name = (user_in.proof_file_name or "").strip()
+    proof_note = (user_in.proof_note or "").strip()
+    if role == "lecturer" and not proof_data and len(proof_note) < 5:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Vui lòng tải lên ảnh/PDF minh chứng Giảng viên hoặc nhập thông tin xác minh công tác."
+        )
+    if proof_data and len(proof_data) > 7_500_000:
+        raise HTTPException(status_code=400, detail="Tệp minh chứng vượt quá dung lượng tối đa (~5MB).")
+
+    is_pending_lecturer = role == "lecturer"
     new_user = UserDB(
         id=user_id,
         email=normalized_email,
         full_name=full_name,
         academic_title=academic_title,
+        staff_id=(user_in.student_code or "").strip(),
         university=university,
         department=department,
         password_hash=hash_password(user_in.password),
         role=role,
         is_active=True,
+        status="pending_approval" if is_pending_lecturer else "active",
+        verification_status="pending" if is_pending_lecturer else "approved",
+        proof_file_url=proof_data or None,
+        proof_file_name=proof_name or None,
+        proof_note=proof_note or None,
         created_at=datetime.now(timezone.utc).replace(tzinfo=None)
     )
     db.add(new_user)
     db.commit()
     db.refresh(new_user)
+
+    if is_pending_lecturer:
+        return {
+            "status": "pending_approval",
+            "pending_approval": True,
+            "message": "Đã gửi hồ sơ minh chứng Giảng viên thành công! Vui lòng chờ Ban Quản Trị duyệt trước khi đăng nhập.",
+            "user": serialize_user(new_user),
+        }
 
     sid = uuid.uuid4().hex[:16]
     access_token = create_access_token(new_user, session_id=sid)
@@ -1307,7 +1367,7 @@ def _issue_otp_token(db: Session, token_key: str) -> str:
     return otp
 
 
-def _verify_otp_token(db: Session, token_key: str, otp: str, max_attempts: int = 3) -> PasswordResetTokenDB:
+def _verify_otp_token(db: Session, token_key: str, otp: str, max_attempts: int = 3, consume: bool = True) -> PasswordResetTokenDB:
     clean_otp = (otp or "").strip()
     if len(clean_otp) != 6 or not clean_otp.isdigit():
         raise HTTPException(status_code=400, detail="Vui lòng nhập đủ 6 chữ số mã OTP.")
@@ -1336,8 +1396,9 @@ def _verify_otp_token(db: Session, token_key: str, otp: str, max_attempts: int =
             detail=f"Mã OTP không chính xác! Còn {remaining} lần thử." if remaining > 0 else "Bạn đã nhập sai OTP quá 3 lần. Vui lòng yêu cầu mã mới."
         )
 
-    token_row.is_used = True
-    db.commit()
+    if consume:
+        token_row.is_used = True
+        db.commit()
     return token_row
 
 
