@@ -35,6 +35,9 @@ import { saveUserAvatarSync } from '../utils/avatarHelper';
 import { useQGroupSync } from './qgroup/useQGroupSync';
 import { LecturerStudyGroupsScreen, StudyGroupItem } from './lecturer/LecturerStudyGroupsScreen';
 import { StudentStudyGroupWorkspace, StudentStudyGroupItem } from './student/StudentStudyGroupWorkspace';
+import { StudyHistoryModal } from './qgroup/StudyHistoryModal';
+import { SebAttemptPayload, SebExamRunnerModal } from './student/SebExamRunnerModal';
+import { AssignmentLiveMonitorModal } from './lecturer/AssignmentLiveMonitorModal';
 import { useQGroupInvitations } from './qgroup/useQGroupInvitations';
 import { useQGroupHuddle } from './qgroup/useQGroupHuddle';
 import { getCanonicalHuddleRoomId, type TargetHuddleSession } from '../utils/huddleRoomId';
@@ -187,8 +190,39 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
   const [studyGroups, setStudyGroups] = useState<Array<StudyGroupItem & StudentStudyGroupItem>>([]);
   const [publicStudyGroups, setPublicStudyGroups] = useState<StudentStudyGroupItem[]>([]);
   const [selectedStudyGroupId, setSelectedStudyGroupId] = useState<string>('');
-  const [studyRightTab, setStudyRightTab] = useState<'chat' | 'assignments'>('chat');
   const [openCreateStudyModal, setOpenCreateStudyModal] = useState(false);
+  const [isStudyHistoryOpen, setIsStudyHistoryOpen] = useState(false);
+  const [sebAttempt, setSebAttempt] = useState<SebAttemptPayload | null>(null);
+  const [liveMonitorTarget, setLiveMonitorTarget] = useState<{ id: string; title: string } | null>(null);
+
+  const handleStartSebAssignment = useCallback(
+    async (assignmentId: string) => {
+      if (!currentUser?.email) return;
+      try {
+        const res = await apiClient.fetch(
+          `${API_BASE}/student/assignments/${encodeURIComponent(assignmentId)}/start`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              student_id: currentUser.id,
+              student_email: currentUser.email,
+              student_name: currentUser.fullName,
+            }),
+          }
+        );
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data?.attempt) {
+          onShowToast('warning', 'Chưa thể làm bài', data?.detail || 'Vui lòng thử lại sau.');
+          return;
+        }
+        setSebAttempt(data.attempt as SebAttemptPayload);
+      } catch {
+        onShowToast('error', 'Lỗi kết nối', 'Không thể khởi tạo phiên làm bài thi.');
+      }
+    },
+    [currentUser, onShowToast]
+  );
 
   const ensureStudyGroupChatChannel = useCallback(
     (sg: StudyGroupItem & StudentStudyGroupItem) => {
@@ -992,9 +1026,9 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
           onSelectStudyGroup={(sgId) => {
             const targetSg = studyGroups.find((sg) => sg.id === sgId);
             if (targetSg) ensureStudyGroupChatChannel(targetSg);
+            setOpenCreateStudyModal(false);
             setSelectedGroupId(sgId);
             setSelectedStudyGroupId(sgId);
-            setStudyRightTab('chat');
             setShowMobileChat(true);
             markGroupAsRead(sgId);
             setMenuGroupId(null);
@@ -1002,7 +1036,6 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
           onOpenCreateStudyGroup={() => {
             setSelectedGroupId('');
             setOpenCreateStudyModal(true);
-            setStudyRightTab('assignments');
             setShowMobileChat(true);
           }}
           onToggleMenu={(groupId, e) => { e.stopPropagation(); setMenuGroupId((p) => (p === groupId ? null : groupId)); }}
@@ -1022,57 +1055,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
       </div>
 
       <div className={`flex-1 flex-col h-full overflow-hidden bg-white ${showMobileChat ? 'flex' : 'hidden md:flex'}`}>
-        {(selectedStudyGroupId || openCreateStudyModal) && (
-          <div className="px-4 py-2 border-b border-slate-200 bg-slate-50/90 flex items-center justify-between gap-2 shrink-0">
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                data-testid="qgroup-study-right-chat-btn"
-                onClick={() => {
-                  const targetSg = studyGroups.find((sg) => sg.id === selectedStudyGroupId);
-                  if (targetSg) ensureStudyGroupChatChannel(targetSg);
-                  if (selectedStudyGroupId) setSelectedGroupId(selectedStudyGroupId);
-                  setStudyRightTab('chat');
-                }}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition-colors ${
-                  studyRightTab === 'chat' && !openCreateStudyModal
-                    ? 'bg-[#008689] text-white shadow-2xs'
-                    : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
-                }`}
-              >
-                <MessageCircle className="w-3.5 h-3.5" />
-                <span>Thảo luận lớp (Chat)</span>
-              </button>
-              <button
-                type="button"
-                data-testid="qgroup-study-right-assignments-btn"
-                onClick={() => setStudyRightTab('assignments')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition-colors ${
-                  studyRightTab === 'assignments' || openCreateStudyModal
-                    ? 'bg-[#008689] text-white shadow-2xs'
-                    : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
-                }`}
-              >
-                <BookOpen className="w-3.5 h-3.5" />
-                <span>Bài Ôn tập &amp; Thi thử</span>
-              </button>
-            </div>
-            <button
-              type="button"
-              data-testid="qgroup-study-mobile-back-btn"
-              onClick={() => {
-                setShowMobileChat(false);
-                setSelectedStudyGroupId('');
-                setSelectedGroupId('');
-              }}
-              className="md:hidden text-xs font-bold text-[#008689] cursor-pointer"
-            >
-              ← Kênh
-            </button>
-          </div>
-        )}
-
-        {(selectedStudyGroupId || openCreateStudyModal) && (studyRightTab === 'assignments' || openCreateStudyModal) ? (
+        {openCreateStudyModal ? (
           isStudent ? (
             <StudentStudyGroupWorkspace
               currentUser={currentUser!}
@@ -1082,6 +1065,8 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
               onCloseJoinModal={() => setOpenCreateStudyModal(false)}
               onGroupsUpdated={fetchStudyGroups}
               onSelectGroupId={(gid) => {
+                const targetSg = studyGroups.find((sg) => sg.id === gid);
+                if (targetSg) ensureStudyGroupChatChannel(targetSg);
                 setSelectedGroupId(gid);
                 setSelectedStudyGroupId(gid);
               }}
@@ -1130,6 +1115,11 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
               onUnfriend={management.handleUnfriend}
               onDisbandGroup={management.handleDisbandGroup}
               onLeaveGroup={management.handleLeaveGroup}
+              onOpenStudyHistory={
+                selectedStudyGroupId || studyGroups.some((sg) => sg.id === activeGroup.id)
+                  ? () => setIsStudyHistoryOpen(true)
+                  : undefined
+              }
               onShowToast={onShowToast}
             />
             <ActiveHuddleBanner
@@ -1175,6 +1165,10 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
               handleRetryMessage={handleRetryMessage}
               setPreviewMediaUrl={setPreviewMediaUrl}
               setPreviewFile={setPreviewFile}
+              isStudent={isStudent}
+              onStartStudyAssignment={handleStartSebAssignment}
+              onOpenStudyMonitor={(id, title) => setLiveMonitorTarget({ id, title })}
+              onOpenStudyHistory={() => setIsStudyHistoryOpen(true)}
               onNavigate={onNavigate}
               onShowToast={onShowToast}
             />
@@ -1391,6 +1385,41 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
       {previewMediaUrl && <MediaLightboxModal previewMedia={previewMediaUrl} onClose={() => setPreviewMediaUrl(null)} />}
       {activeGroup && <SharedMediaDrawer isOpen={isSharedMediaOpen} onClose={() => setIsSharedMediaOpen(false)} group={activeGroup} myEmail={myEmail} onSelectImage={(f) => setPreviewMediaUrl({ url: f.url, name: f.name })} onUseTextbookForExam={(n) => { onShowToast('success', 'Đã nạp giáo trình', `Đã chuyển ${n} vào sinh đề thi`); onNavigate('generate'); }} onShowToast={onShowToast} />}
       <TextbookPickerModal isOpen={isTextbookModalOpen} onClose={() => setIsTextbookModalOpen(false)} onSelectTextbook={(tb) => attachments.setSelectedAttachments((p) => [...p, { type: 'textbook', id: tb.id, name: tb.name, size: tb.size || '15.0 MB', totalPages: tb.totalPages, authorName: tb.authorName, fileUrl: tb.fileUrl }])} currentUser={currentUser} onNavigateUpload={() => onNavigate('upload')} onShowToast={onShowToast} />
+
+      {currentUser && (selectedStudyGroupId || activeGroup) && (
+        <StudyHistoryModal
+          isOpen={isStudyHistoryOpen}
+          onClose={() => setIsStudyHistoryOpen(false)}
+          groupId={selectedStudyGroupId || activeGroup?.id || ''}
+          groupName={
+            studyGroups.find((sg) => sg.id === (selectedStudyGroupId || activeGroup?.id))?.name ||
+            activeGroup?.name ||
+            'Lớp học tập'
+          }
+          currentUser={currentUser}
+          isStudent={isStudent}
+          onStartAssignment={handleStartSebAssignment}
+          onOpenMonitor={(id, title) => setLiveMonitorTarget({ id, title })}
+          onShowToast={onShowToast}
+        />
+      )}
+
+      {sebAttempt && (
+        <SebExamRunnerModal
+          attempt={sebAttempt}
+          onSubmitted={() => {
+            setSebAttempt(null);
+            setIsStudyHistoryOpen(true);
+          }}
+          onShowToast={onShowToast}
+        />
+      )}
+
+      <AssignmentLiveMonitorModal
+        assignmentId={liveMonitorTarget?.id || null}
+        assignmentTitle={liveMonitorTarget?.title}
+        onClose={() => setLiveMonitorTarget(null)}
+      />
     </div>
   );
 };

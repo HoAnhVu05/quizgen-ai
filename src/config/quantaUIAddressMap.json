@@ -6493,6 +6493,97 @@
       "selector": "[data-testid=\"qgroup-study-right-assignments-btn\"]",
       "file": "src/components/QGroupScreen.tsx"
     },
+    "qgroup-header-study-history-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút mở lịch sử Ôn tập và Thi thử của lớp trên thanh tiêu đề kênh chat",
+      "type": "button",
+      "selector": "[data-testid=\"qgroup-header-study-history-btn\"]",
+      "file": "src/components/qgroup/ChatHeader.tsx"
+    },
+    "qgroup-chat-start-assignment-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút icon bắt đầu làm bài ôn tập hoặc thi thử trực tiếp từ thẻ trong đoạn chat",
+      "type": "button",
+      "selector": "[data-testid=\"qgroup-chat-start-assignment-btn\"]",
+      "file": "src/components/qgroup/StudyAssignmentChatCard.tsx"
+    },
+    "qgroup-chat-open-history-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút icon mở lịch sử làm bài và kết quả từ thẻ trong đoạn chat",
+      "type": "button",
+      "selector": "[data-testid=\"qgroup-chat-open-history-btn\"]",
+      "file": "src/components/qgroup/StudyAssignmentChatCard.tsx"
+    },
+    "qgroup-chat-monitor-assignment-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút icon giám sát sinh viên đang làm bài trực tiếp từ thẻ trong đoạn chat",
+      "type": "button",
+      "selector": "[data-testid=\"qgroup-chat-monitor-assignment-btn\"]",
+      "file": "src/components/qgroup/StudyAssignmentChatCard.tsx"
+    },
+    "qgroup-chat-analytics-assignment-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút icon xem bảng điểm lớp từ thẻ bài thi trong đoạn chat",
+      "type": "button",
+      "selector": "[data-testid=\"qgroup-chat-analytics-assignment-btn\"]",
+      "file": "src/components/qgroup/StudyAssignmentChatCard.tsx"
+    },
+    "study-history-modal": {
+      "zone": "qgroup.sidebar",
+      "label": "Hộp thoại lịch sử Ôn tập, Thi thử và chi tiết bài làm của lớp học tập",
+      "type": "container",
+      "selector": "[data-testid=\"study-history-modal\"]",
+      "file": "src/components/qgroup/StudyHistoryModal.tsx"
+    },
+    "study-history-back-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút icon quay lại danh sách trước đó trong hộp thoại lịch sử lớp",
+      "type": "button",
+      "selector": "[data-testid=\"study-history-back-btn\"]",
+      "file": "src/components/qgroup/StudyHistoryModal.tsx"
+    },
+    "study-history-close-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút icon đóng hộp thoại lịch sử Ôn tập và Thi thử",
+      "type": "button",
+      "selector": "[data-testid=\"study-history-close-btn\"]",
+      "file": "src/components/qgroup/StudyHistoryModal.tsx"
+    },
+    "study-history-view-student-attempt-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút icon xem chi tiết bài làm đúng sai của từng sinh viên",
+      "type": "button",
+      "selector": "[data-testid=\"study-history-view-student-attempt-btn\"]",
+      "file": "src/components/qgroup/StudyHistoryModal.tsx"
+    },
+    "study-history-my-review-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút icon xem lại bài làm và câu đúng sai của cá nhân học sinh sinh viên",
+      "type": "button",
+      "selector": "[data-testid=\"study-history-my-review-btn\"]",
+      "file": "src/components/qgroup/StudyHistoryModal.tsx"
+    },
+    "study-history-start-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút icon bắt đầu làm bài từ danh sách lịch sử ôn tập và thi thử",
+      "type": "button",
+      "selector": "[data-testid=\"study-history-start-btn\"]",
+      "file": "src/components/qgroup/StudyHistoryModal.tsx"
+    },
+    "study-history-monitor-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút icon mở giám sát làm bài trực tiếp từ danh sách lịch sử lớp",
+      "type": "button",
+      "selector": "[data-testid=\"study-history-monitor-btn\"]",
+      "file": "src/components/qgroup/StudyHistoryModal.tsx"
+    },
+    "study-history-class-scores-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút icon xem toàn bộ bảng điểm lớp từ danh sách lịch sử lớp",
+      "type": "button",
+      "selector": "[data-testid=\"study-history-class-scores-btn\"]",
+      "file": "src/components/qgroup/StudyHistoryModal.tsx"
+    },
     "qgroup-student-mobile-back-btn": {
       "zone": "qgroup.sidebar",
       "label": "Nút quay lại danh sách kênh trên điện thoại trong giao diện Học sinh Sinh viên",

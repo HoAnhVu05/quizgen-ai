@@ -107,11 +107,13 @@ export const AssignToStudyGroupModal: React.FC<AssignToStudyGroupModalProps> = (
       }
 
       const targetGroup = groups.find((g) => g.id === selectedGroupId);
+      const createdAssignmentId = data?.assignment?.id || '';
       const openText = openAt
         ? `Giờ mở đề: ${new Date(openAt).toLocaleString('vi-VN')}.`
         : 'Đề đã mở ngay để làm bài.';
-      await apiClient
-        .fetch(`${API_BASE}/student/groups/${encodeURIComponent(selectedGroupId)}/announcements`, {
+
+      await Promise.allSettled([
+        apiClient.fetch(`${API_BASE}/student/groups/${encodeURIComponent(selectedGroupId)}/announcements`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -119,8 +121,30 @@ export const AssignToStudyGroupModal: React.FC<AssignToStudyGroupModalProps> = (
             title: `Đề ${mode === 'mock_exam' ? 'Thi thử' : 'Ôn tập'} mới: ${title.trim()}`,
             content: `${questions.length} câu · Thời lượng ${durationMinutes} phút. ${openText}`,
           }),
-        })
-        .catch(() => {});
+        }),
+        apiClient.fetch(`${API_BASE}/documents/qgroups/${encodeURIComponent(selectedGroupId)}/messages`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: `msg-asg-${Date.now()}`,
+            senderEmail: (currentUser?.email || '').toLowerCase(),
+            senderName: currentUser?.fullName || 'Giảng viên',
+            senderTitle: currentUser?.academicTitle || '',
+            text: `Đã giao bài ${mode === 'mock_exam' ? 'Thi thử' : 'Ôn tập'}: ${title.trim()} (${questions.length} câu · ${durationMinutes} phút). ${openText}`,
+            timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+            studyAssignment: {
+              assignmentId: createdAssignmentId,
+              groupId: selectedGroupId,
+              title: title.trim(),
+              mode,
+              questionCount: questions.length,
+              durationMinutes,
+              openAt: openIso,
+              closeAt: closeIso,
+            },
+          }),
+        }),
+      ]);
 
       onShowToast?.(
         'success',

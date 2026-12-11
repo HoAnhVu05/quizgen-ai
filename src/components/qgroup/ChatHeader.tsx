@@ -25,6 +25,7 @@ import {
   LogOut,
   Menu,
   FolderArchive,
+  History,
 } from 'lucide-react';
 import { QGroup } from '../../types';
 import { isConversationPinned } from '../../utils/notificationPrefs';
@@ -64,6 +65,7 @@ interface ChatHeaderProps {
   onUnfriend: (email: string, name: string) => void;
   onDisbandGroup: (group: QGroup) => void;
   onLeaveGroup: (group: QGroup) => void;
+  onOpenStudyHistory?: () => void;
   onShowToast: (type: 'info' | 'success' | 'warning' | 'error', title: string, message: string) => void;
 }
 
@@ -93,6 +95,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
   onUnfriend,
   onDisbandGroup,
   onLeaveGroup,
+  onOpenStudyHistory,
   onShowToast,
 }) => {
   const [isHeaderMenuOpen, setIsHeaderMenuOpen] = useState(false);
@@ -234,6 +237,20 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
 
       {/* Slack Header Action Buttons */}
       <div className="flex items-center gap-1 sm:gap-1.5 shrink-0 relative">
+        {/* Nút Lịch sử Ôn tập & Thi thử (chỉ hiện trong # Kênh học tập) */}
+        {!isDirectChat && onOpenStudyHistory && (
+          <button
+            type="button"
+            data-testid="qgroup-header-study-history-btn"
+            onClick={onOpenStudyHistory}
+            className="px-2 sm:px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold flex items-center gap-1.5 transition-colors border border-indigo-200/70 cursor-pointer"
+            title="Lịch sử Ôn tập & Thi thử của lớp"
+          >
+            <History className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+            <span className="hidden sm:inline">Lịch sử</span>
+          </button>
+        )}
+
         {/* Nút thêm thành viên trực tiếp vào kênh */}
         {!isDirectChat && (
           <button

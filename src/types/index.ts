@@ -324,6 +324,16 @@ export interface QGroupMessage {
   reactions?: Record<string, string[]>;
   attachment?: QGroupAttachment;
   attachments?: QGroupAttachment[];
+  studyAssignment?: {
+    assignmentId: string;
+    groupId: string;
+    title: string;
+    mode: 'practice' | 'mock_exam';
+    questionCount: number;
+    durationMinutes: number;
+    openAt?: string | null;
+    closeAt?: string | null;
+  };
   sharedPost?: {
     id: string;
     tag: string;
