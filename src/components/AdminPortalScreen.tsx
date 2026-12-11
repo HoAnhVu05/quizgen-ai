@@ -937,6 +937,37 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
     }
   };
 
+  // ─── Xóa vĩnh viễn tài khoản khỏi database (từ Thùng rác) ─────────────────
+  const handlePermanentDeleteUser = async (target: UserProfile) => {
+    if (target.email.toLowerCase() === 'quizgen.ai.team@gmail.com') {
+      onShowToast('warning', 'Không thể xóa', 'Không thể xóa tài khoản Quản trị viên tối cao.');
+      return;
+    }
+
+    try {
+      const params = new URLSearchParams();
+      params.set('permanent', 'true');
+      if (currentUser?.email) params.set('actor_email', currentUser.email);
+      const res = await apiClient.fetch(`${API_BASE}/admin/users/${target.id}?${params.toString()}`, {
+        method: 'DELETE',
+      });
+      if (res.ok) {
+        const data = await res.json().catch(() => ({}));
+        onShowToast(
+          'success',
+          'Đã xóa vĩnh viễn',
+          data?.message || `Đã xóa vĩnh viễn tài khoản ${target.email} khỏi cơ sở dữ liệu.`
+        );
+        await loadAllRealData();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        onShowToast('error', 'Lỗi xóa vĩnh viễn', err.detail || 'Không thể xóa vĩnh viễn tài khoản.');
+      }
+    } catch (err: any) {
+      onShowToast('error', 'Lỗi kết nối', err.message || 'Không thể kết nối đến Admin Service.');
+    }
+  };
+
   // ─── Tạo người dùng mới vào Database auth.db ────────────────────────────────
   const handleCreateNewUser = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1152,6 +1183,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
               handleChangeRole={handleChangeRole}
               handleDeleteUser={handleDeleteUser}
               handleRestoreUser={handleRestoreUser}
+              handlePermanentDeleteUser={handlePermanentDeleteUser}
               handleViewUserDetails={handleViewUserDetails}
               onReloadUsers={loadAllRealData}
               onShowToast={onShowToast}

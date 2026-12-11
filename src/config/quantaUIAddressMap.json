@@ -7808,6 +7808,34 @@
       "selector": "[data-testid=\"admin-user-delete-btn\"]",
       "file": "src/components/admin/AdminUsersTab.tsx"
     },
+    "admin-user-permanent-delete-btn": {
+      "zone": "admin.users",
+      "label": "Nút xóa vĩnh viễn tài khoản khỏi cơ sở dữ liệu trong Thùng rác",
+      "type": "button",
+      "selector": "[data-testid=\"admin-user-permanent-delete-btn\"]",
+      "file": "src/components/admin/AdminUsersTab.tsx"
+    },
+    "admin-permanent-delete-close-btn": {
+      "zone": "admin.users",
+      "label": "Nút đóng hộp thoại xác nhận xóa vĩnh viễn tài khoản",
+      "type": "button",
+      "selector": "[data-testid=\"admin-permanent-delete-close-btn\"]",
+      "file": "src/components/admin/AdminUsersTab.tsx"
+    },
+    "admin-permanent-delete-cancel-btn": {
+      "zone": "admin.users",
+      "label": "Nút hủy bỏ xóa vĩnh viễn tài khoản khỏi cơ sở dữ liệu",
+      "type": "button",
+      "selector": "[data-testid=\"admin-permanent-delete-cancel-btn\"]",
+      "file": "src/components/admin/AdminUsersTab.tsx"
+    },
+    "admin-permanent-delete-confirm-btn": {
+      "zone": "admin.users",
+      "label": "Nút xác nhận xóa vĩnh viễn tài khoản khỏi cơ sở dữ liệu",
+      "type": "button",
+      "selector": "[data-testid=\"admin-permanent-delete-confirm-btn\"]",
+      "file": "src/components/admin/AdminUsersTab.tsx"
+    },
     "admin-grant-plan-modal": {
       "zone": "admin.grant_plan_modal",
       "label": "Cửa sổ cấp và tùy biến gói dịch vụ cho giảng viên",

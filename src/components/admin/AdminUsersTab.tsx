@@ -43,6 +43,7 @@ export interface AdminUsersTabProps {
   handleChangeRole: (user: UserProfile, newRole: UserRole) => void;
   handleDeleteUser: (user: UserProfile, reason?: string) => Promise<void> | void;
   handleRestoreUser?: (user: UserProfile) => Promise<void> | void;
+  handlePermanentDeleteUser?: (user: UserProfile) => Promise<void> | void;
   handleResetPassword?: (user: UserProfile) => void;
   handleViewUserDetails: (
     user: UserProfile | string,
@@ -64,6 +65,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
   handleChangeRole,
   handleDeleteUser,
   handleRestoreUser,
+  handlePermanentDeleteUser,
   handleResetPassword,
   handleViewUserDetails,
   onReloadUsers,
@@ -85,6 +87,8 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
   const [softDeleteTarget, setSoftDeleteTarget] = useState<UserProfile | null>(null);
   const [isSoftDeleting, setIsSoftDeleting] = useState(false);
   const [restoringUserId, setRestoringUserId] = useState<string | null>(null);
+  const [permanentDeleteTarget, setPermanentDeleteTarget] = useState<UserProfile | null>(null);
+  const [isPermanentDeleting, setIsPermanentDeleting] = useState(false);
 
   // Multi-selection & Batch Operations
   const [selectedUserIds, setSelectedUserIds] = useState<Set<string>>(new Set());
@@ -940,21 +944,35 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                                 <Eye className="w-4 h-4" />
                               </button>
 
-                              {/* Reset Pass / Lock / Soft Delete OR Restore from Trash */}
+                              {/* Reset Pass / Lock / Soft Delete OR Restore / Permanent Delete from Trash */}
                               {isDeleted ? (
-                                handleRestoreUser && (
-                                  <button
-                                    type="button"
-                                    data-testid={`admin-users-restore-${u.id || u.email}-btn`}
-                                    onClick={() => handleTriggerRestore(u)}
-                                    disabled={restoringUserId === (u.id || u.email)}
-                                    title="Khôi phục tài khoản cùng toàn bộ dữ liệu từ Thùng rác"
-                                    className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition-colors cursor-pointer disabled:opacity-50"
-                                  >
-                                    <RotateCcw className="w-3.5 h-3.5 text-emerald-600" />
-                                    <span>{restoringUserId === (u.id || u.email) ? 'Đang khôi phục...' : 'Khôi phục'}</span>
-                                  </button>
-                                )
+                                <div className="flex items-center justify-end gap-1.5">
+                                  {handleRestoreUser && (
+                                    <button
+                                      type="button"
+                                      data-testid={`admin-users-restore-${u.id || u.email}-btn`}
+                                      onClick={() => handleTriggerRestore(u)}
+                                      disabled={restoringUserId === (u.id || u.email)}
+                                      title="Khôi phục tài khoản cùng toàn bộ dữ liệu từ Thùng rác"
+                                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition-colors cursor-pointer disabled:opacity-50"
+                                    >
+                                      <RotateCcw className="w-3.5 h-3.5 text-emerald-600" />
+                                      <span>{restoringUserId === (u.id || u.email) ? 'Đang khôi phục...' : 'Khôi phục'}</span>
+                                    </button>
+                                  )}
+                                  {handlePermanentDeleteUser && !isSuperAdmin && (
+                                    <button
+                                      type="button"
+                                      data-testid="admin-user-permanent-delete-btn"
+                                      onClick={() => setPermanentDeleteTarget(u)}
+                                      title="Xóa vĩnh viễn tài khoản khỏi database (cho phép đăng ký lại)"
+                                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition-colors cursor-pointer"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5 text-rose-600" />
+                                      <span>Xóa luôn</span>
+                                    </button>
+                                  )}
+                                </div>
                               ) : (
                                 <>
                                   <button
@@ -1347,6 +1365,68 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                   >
                     <Unlock className="w-3.5 h-3.5" />
                     <span>{isProcessingBulk ? 'Đang xử lý...' : `Mở khóa (${selectedUserIds.size})`}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {permanentDeleteTarget && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full overflow-hidden">
+                <div className="px-6 py-4 bg-rose-50 border-b border-rose-100 flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-rose-800 font-bold text-sm">
+                    <Trash2 className="w-4 h-4 text-rose-600" />
+                    <span>Xóa vĩnh viễn khỏi Database</span>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="admin-permanent-delete-close-btn"
+                    onClick={() => setPermanentDeleteTarget(null)}
+                    disabled={isPermanentDeleting}
+                    className="p-1 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="p-6 text-xs text-slate-600 leading-relaxed space-y-2">
+                  <p>
+                    Bạn có chắc chắn muốn xóa vĩnh viễn tài khoản{' '}
+                    <strong className="text-slate-900">{permanentDeleteTarget.fullName}</strong> (
+                    <span className="font-mono text-rose-700">{permanentDeleteTarget.email}</span>) khỏi cơ sở dữ liệu?
+                  </p>
+                  <p className="text-[11px] text-rose-700 bg-rose-50 border border-rose-200/80 rounded-xl p-2.5">
+                    Hành động này không thể hoàn tác. Tài khoản và token đăng nhập sẽ bị xóa sạch — coi như chưa từng tồn tại, và email này có thể đăng ký lại từ đầu.
+                  </p>
+                </div>
+                <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    data-testid="admin-permanent-delete-cancel-btn"
+                    onClick={() => setPermanentDeleteTarget(null)}
+                    disabled={isPermanentDeleting}
+                    className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200 cursor-pointer"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="admin-permanent-delete-confirm-btn"
+                    onClick={async () => {
+                      if (!handlePermanentDeleteUser || !permanentDeleteTarget) return;
+                      setIsPermanentDeleting(true);
+                      try {
+                        await handlePermanentDeleteUser(permanentDeleteTarget);
+                        setPermanentDeleteTarget(null);
+                      } finally {
+                        setIsPermanentDeleting(false);
+                      }
+                    }}
+                    disabled={isPermanentDeleting}
+                    className="px-5 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-xs transition-all disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>{isPermanentDeleting ? 'Đang xóa...' : 'Xác nhận xóa luôn'}</span>
                   </button>
                 </div>
               </div>
