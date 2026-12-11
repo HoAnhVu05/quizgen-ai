@@ -32,12 +32,17 @@ def _check_rate_limit(email: str) -> None:
     _RATE_BUCKETS[email] = bucket
 
 
-def _load_gemini_key() -> str:
-    for env_name in ("GEMINI_API_KEY", "GOOGLE_API_KEY", "GEMINI_KEY"):
-        val = (os.getenv(env_name) or "").strip()
-        if val:
-            return val
-    return ""
+def _load_gemini_keys() -> List[str]:
+    keys: List[str] = []
+    for env_name in ("GEMINI_API_KEY", "GOOGLE_API_KEY", "GEMINI_KEY", "GEMINI_API_KEYS"):
+        raw = (os.getenv(env_name) or "").strip()
+        if not raw:
+            continue
+        for part in raw.split(","):
+            k = part.strip()
+            if k and k not in keys:
+                keys.append(k)
+    return keys
 
 
 class StudentChatReq(BaseModel):
@@ -101,45 +106,48 @@ async def student_ai_chat(req: StudentChatReq, db: Session = Depends(get_db)):
     recent.reverse()
 
     system_prompt = (
-        "Bạn là **Quanta Student AI** — gia sư AI miễn phí dành riêng cho Học sinh / Sinh viên trên QuizGen AI.\n"
-        "QUY TẮC TUYỆT ĐỐI:\n"
-        "1. CHỈ thực hiện **Hỏi – Đáp, giảng giải kiến thức, phân tích từng bước** giúp học sinh hiểu bản chất.\n"
-        "2. KHÔNG có quyền can thiệp hệ thống, KHÔNG tạo đề, KHÔNG sửa dữ liệu, KHÔNG đóng vai Admin hay Giảng viên.\n"
-        "3. Trả lời bằng tiếng Việt rõ ràng, thân thiện, đầy đủ ý (dùng Markdown và công thức LaTeX `$...$` nếu là Toán/Lý/Hóa).\n"
-        "4. Luôn trình bày trọn vẹn câu trả lời, không bỏ dở giữa chừng.\n"
+        "Bạn là **Quanta Student AI** — gia sư AI chuyên sâu dành riêng cho Học sinh / Sinh viên trên QuizGen AI.\n"
+        "PHONG CÁCH & QUY TẮC BẮT BUỘC:\n"
+        "1. **Đi thẳng vào trọng tâm**: Không chào hỏi rườm rà, không khen câu hỏi, không luyên thuyên mở bài/kết bài. Bắt đầu ngay bằng kết luận/đáp án đúng hoặc giải thích cốt lõi.\n"
+        "2. **Trình bày mạch lạc từng bước**: Dùng gạch đầu dòng ngắn gọn, **in đậm từ khóa quan trọng**, dùng LaTeX (`$...$`) cho công thức Toán/Lý/Hóa.\n"
+        "3. **Hoàn chỉnh 100%**: Luôn kết thúc trọn vẹn ý cuối cùng, tuyệt đối không bỏ dở câu.\n"
+        "4. **Phạm vi**: Chỉ hỏi – đáp và giảng bài, không can thiệp hệ thống hay đóng vai Admin/Giảng viên.\n"
     )
     if req.question_context:
-        system_prompt += f"\nNgữ cảnh câu hỏi HS/SV đang xem:\n{req.question_context[:1500]}\n"
+        system_prompt += f"\nNgữ cảnh câu hỏi HS/SV đang xem:\n{req.question_context[:2000]}\n"
 
     reply_text = ""
-    api_key = _load_gemini_key()
-    if api_key:
+    api_keys = _load_gemini_keys()
+    if api_keys:
         contents = []
         for m in recent:
             contents.append({"role": "user" if m.role == "user" else "model", "parts": [{"text": m.content}]})
         contents.append({"role": "user", "parts": [{"text": clean_msg}]})
 
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
         payload = {
             "systemInstruction": {"parts": [{"text": system_prompt}]},
             "contents": contents,
             "generationConfig": {
-                "temperature": 0.4,
-                "maxOutputTokens": 4096,
+                "temperature": 0.3,
+                "maxOutputTokens": 8192,
                 "thinkingConfig": {"thinkingBudget": 0},
             },
         }
-        try:
-            async with httpx.AsyncClient(timeout=45.0) as client:
-                resp = await client.post(url, json=payload)
-                if resp.status_code == 200:
-                    data = resp.json()
-                    cands = data.get("candidates") or []
-                    if cands:
-                        parts = (cands[0].get("content") or {}).get("parts") or []
-                        reply_text = "".join(str(p.get("text") or "") for p in parts).strip()
-        except Exception:
-            reply_text = ""
+        for api_key in api_keys:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
+            try:
+                async with httpx.AsyncClient(timeout=60.0) as client:
+                    resp = await client.post(url, json=payload)
+                    if resp.status_code == 200:
+                        data = resp.json()
+                        cands = data.get("candidates") or []
+                        if cands:
+                            parts = (cands[0].get("content") or {}).get("parts") or []
+                            reply_text = "".join(str(p.get("text") or "") for p in parts).strip()
+                            if reply_text:
+                                break
+            except Exception:
+                continue
 
     if not reply_text:
         reply_text = (
