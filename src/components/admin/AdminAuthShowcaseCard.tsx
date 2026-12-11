@@ -174,11 +174,13 @@ export const AdminAuthShowcaseCard: React.FC<{ currentUserEmail?: string }> = ({
     setUploadingKind(kind);
     setStatusMsg(null);
     try {
-      const formData = new FormData();
-      formData.append('file', file);
       const res = await apiClient.fetch(`${API_BASE}/theme/showcase/upload`, {
         method: 'POST',
-        body: formData,
+        headers: {
+          'Content-Type': file.type || 'application/octet-stream',
+          'X-File-Name': encodeURIComponent(file.name || 'media'),
+        },
+        body: file,
       });
       if (res.ok) {
         const data = await res.json();

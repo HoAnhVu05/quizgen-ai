@@ -8,7 +8,7 @@ import sqlite3
 import httpx
 from datetime import datetime, timedelta, timezone
 from typing import Optional, List, Dict, Any
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import select, desc, or_
@@ -285,10 +285,12 @@ def update_auth_showcase_slides(req: UpdateShowcaseSlidesRequest, db: Session = 
 
 
 @router.post("/theme/showcase/upload", dependencies=[Depends(get_current_admin)])
-async def upload_showcase_media(file: UploadFile = File(...)):
-    """Upload ảnh hoặc video minh họa cho slide giới thiệu trang Đăng nhập/Đăng ký."""
-    content_type = (file.content_type or "").lower()
-    orig_name = os.path.basename(file.filename or "media")
+async def upload_showcase_media(request: Request):
+    """Upload ảnh hoặc video minh họa cho slide giới thiệu trang Đăng nhập/Đăng ký (raw binary body)."""
+    import urllib.parse
+    content_type = (request.headers.get("content-type") or "").split(";")[0].strip().lower()
+    raw_name = urllib.parse.unquote(request.headers.get("x-file-name") or "media")
+    orig_name = os.path.basename(raw_name)
     ext = os.path.splitext(orig_name)[1].lower()
 
     is_video = content_type.startswith("video/") or ext in {".mp4", ".webm", ".ogg", ".mov"}
@@ -296,7 +298,7 @@ async def upload_showcase_media(file: UploadFile = File(...)):
     if not (is_video or is_image):
         raise HTTPException(status_code=400, detail="Chỉ hỗ trợ tệp ảnh (PNG/JPG/WebP/SVG) hoặc video (MP4/WebM/MOV).")
 
-    raw_bytes = await file.read()
+    raw_bytes = await request.body()
     max_bytes = 40 * 1024 * 1024 if is_video else 5 * 1024 * 1024
     if len(raw_bytes) > max_bytes:
         raise HTTPException(
