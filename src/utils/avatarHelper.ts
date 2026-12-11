@@ -21,10 +21,43 @@ const GRADIENT_PALETTES = [
 ];
 
 /**
+ * Nhận diện tài khoản Ban Quản trị Hệ thống QuizGen AI để dùng mặc định Logo thương hiệu QuizGen AI.
+ */
+export function isSystemAdminIdentity(email?: string | null, name?: string | null): boolean {
+  const cleanEmail = (email || '').trim().toLowerCase();
+  const cleanName = (name || '').trim();
+  return (
+    cleanEmail === 'quizgen.ai.team@gmail.com' ||
+    /^quizgen\s*ai$/i.test(cleanName) ||
+    /^(?:(?:admin|ths\.?|ts\.?)\s+)*ban\s+quản\s+trị(?:\s+quizgen\s*ai)?$/i.test(cleanName)
+  );
+}
+
+/**
+ * Lấy URL Logo thương hiệu QuizGen AI đang áp dụng (đồng bộ với Logo Web trên Sidebar & Header).
+ */
+export function getSystemBrandLogoUrl(): string {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const cached = localStorage.getItem('quizgen_brand_logo_url');
+      if (cached && cached.trim()) {
+        const safe = sanitizeAvatarUri(cached);
+        if (safe) return safe;
+        if (cached.trim().startsWith('/')) return cached.trim();
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return '/logo.png';
+}
+
+/**
  * Tạo màu nền gradient cố định, xác định (deterministic) dựa trên hash của tên hoặc email
  */
 export function getAvatarGradient(identifier?: string | null): string {
   if (!identifier) return GRADIENT_PALETTES[0];
+  if (isSystemAdminIdentity(identifier, identifier)) return GRADIENT_PALETTES[0];
   let hash = 0;
   const str = identifier.trim().toLowerCase();
   for (let i = 0; i < str.length; i++) {

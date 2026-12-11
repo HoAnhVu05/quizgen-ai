@@ -1,5 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { getAvatarGradient, getInitials, getUserAvatarUrl } from '../../utils/avatarHelper';
+import {
+  getAvatarGradient,
+  getInitials,
+  getSystemBrandLogoUrl,
+  getUserAvatarUrl,
+  isSystemAdminIdentity,
+} from '../../utils/avatarHelper';
 
 export interface UserAvatarProps {
   avatarUrl?: string | null;
@@ -96,6 +102,20 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
     return () => window.removeEventListener('quizgen:avatar-updated', handleAvatarUpdate);
   }, [initialAvatarUrl, email, name, disableFallbackLookup]);
 
+  const isAdminBrandFallback = !resolvedAvatar && isSystemAdminIdentity(email, name);
+  const [brandLogoFallback, setBrandLogoFallback] = useState<string>(() => getSystemBrandLogoUrl());
+
+  useEffect(() => {
+    const syncBrand = () => setBrandLogoFallback(getSystemBrandLogoUrl());
+    window.addEventListener('storage', syncBrand);
+    window.addEventListener('quizgen:branding-updated', syncBrand);
+    return () => {
+      window.removeEventListener('storage', syncBrand);
+      window.removeEventListener('quizgen:branding-updated', syncBrand);
+    };
+  }, []);
+
+  const displayImageSrc = resolvedAvatar || (isAdminBrandFallback ? brandLogoFallback : null);
   const initials = getInitials(name, email);
   const gradient = getAvatarGradient(email || name);
   const sizeClass = SIZE_MAP[size] || SIZE_MAP.md;
@@ -111,13 +131,13 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
 
   return (
     <div className={containerClasses} onClick={onClick} title={title || displayName}>
-      {resolvedAvatar && !imgFailed ? (
+      {displayImageSrc && !imgFailed ? (
         <img
-          src={resolvedAvatar}
+          src={displayImageSrc}
           alt={alt || displayName}
           referrerPolicy="no-referrer"
           onError={() => setImgFailed(true)}
-          className={`w-full h-full object-cover ${rounded} ${imgClassName}`}
+          className={`w-full h-full ${isAdminBrandFallback ? 'object-contain p-0.5 bg-white' : 'object-cover'} ${rounded} ${imgClassName}`}
         />
       ) : (
         <div

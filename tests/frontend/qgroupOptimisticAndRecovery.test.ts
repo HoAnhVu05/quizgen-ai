@@ -10,7 +10,7 @@ import {
   isGroupHidden,
   resolveChatDisplayInfo,
 } from '../../src/components/qgroup/chatUtils';
-import { getInitials } from '../../src/utils/avatarHelper';
+import { getAvatarGradient, getInitials, getSystemBrandLogoUrl, isSystemAdminIdentity } from '../../src/utils/avatarHelper';
 import { getCleanChatName } from '../../src/components/forum/forumTypesAndData';
 import { formatMessageTimestamp } from '../../src/components/copilot/CopilotMessageList';
 import { resolveSafeBankExamTitle } from '../../src/components/copilot/copilotUIDriver';
@@ -330,5 +330,8 @@ describe('Q-Group optimistic merge & Quanta recovery guard', () => {
 
     expect(getInitials('Ban Quản trị QuizGen AI', 'quizgen.ai.team@gmail.com')).toBe('Q');
     expect(getInitials('ThS. Ban Quản trị QuizGen AI')).toBe('Q');
+    expect(isSystemAdminIdentity('quizgen.ai.team@gmail.com', 'Admin Ban Quản trị QuizGen AI')).toBe(true);
+    expect(getAvatarGradient('quizgen.ai.team@gmail.com')).toBe('from-[#008689] to-[#00a896]');
+    expect(getSystemBrandLogoUrl()).toBe('/logo.png');
   });
 });
