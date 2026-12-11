@@ -79,17 +79,28 @@ export function getUserAvatarUrl(email?: string | null, name?: string | null): s
   try {
     const cleanEmail = (email || '').trim().toLowerCase();
 
-    // 1. Kiểm tra session hiện tại (currentUser)
-    const currentUserStr = localStorage.getItem('quizgen_user') || sessionStorage.getItem('quizgen_user');
-    if (currentUserStr) {
-      const cu = JSON.parse(currentUserStr);
-      if (
-        (cleanEmail && cu.email && cu.email.toLowerCase() === cleanEmail) ||
-        (name && cu.fullName && cu.fullName.toLowerCase() === name.trim().toLowerCase())
-      ) {
-        if (cu.avatarUrl && typeof cu.avatarUrl === 'string' && cu.avatarUrl.trim()) {
-          return cu.avatarUrl.trim();
+    // 1. Kiểm tra session hiện tại (ưu tiên sessionStorage của tab hiện tại trước localStorage dùng chung)
+    for (const rawUserStr of [
+      typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('quizgen_user') : null,
+      typeof localStorage !== 'undefined' ? localStorage.getItem('quizgen_user') : null,
+    ]) {
+      if (!rawUserStr) continue;
+      try {
+        const cu = JSON.parse(rawUserStr);
+        const cuEmail = String(cu?.email || '').trim().toLowerCase();
+        const cuName = String(cu?.fullName || '').trim().toLowerCase();
+        const matchesEmail = Boolean(cleanEmail && cuEmail && cuEmail === cleanEmail);
+        const matchesName = Boolean(!cleanEmail && name && cuName && cuName === name.trim().toLowerCase());
+        if (matchesEmail || matchesName) {
+          const validCurAvt = sanitizeAvatarUri(cu?.avatarUrl);
+          if (validCurAvt) return validCurAvt;
+          // Nếu chính tài khoản đang đăng nhập chủ động xóa ảnh (avatarUrl === ''), giữ mặc định, không lấy lại cache cũ
+          if (matchesEmail && Object.prototype.hasOwnProperty.call(cu, 'avatarUrl')) {
+            return null;
+          }
         }
+      } catch {
+        // Bỏ qua JSON lỗi
       }
     }
 
@@ -183,7 +194,8 @@ export function saveUserAvatarSync(email: string, avatarUrl: string): void {
 export function clearUserAvatarSync(email?: string | null): void {
   if (!email) return;
   try {
-    const cleanEmail = email.trim().toLowerCase();
+    const cleanEmail = normalizeAllowlistedAscii(email, 160).toLowerCase();
+    if (!cleanEmail) return;
     MEMORY_AVATAR_CACHE.delete(cleanEmail);
     try {
       const rawMap = JSON.parse(localStorage.getItem('quizgen_user_avatars') || '{}');
@@ -193,6 +205,46 @@ export function clearUserAvatarSync(email?: string | null): void {
       }
     } catch {
       // Bỏ qua lỗi quota localStorage
+    }
+    try {
+      const gProfiles = JSON.parse(localStorage.getItem('quizgen_google_profiles') || '{}');
+      if (gProfiles && typeof gProfiles === 'object' && !Array.isArray(gProfiles) && gProfiles[cleanEmail]?.avatarUrl) {
+        gProfiles[cleanEmail] = { ...gProfiles[cleanEmail], avatarUrl: '' };
+        localStorage.setItem('quizgen_google_profiles', serializeSafeStorageObject(gProfiles));
+      }
+    } catch {
+      // Bỏ qua lỗi quota localStorage
+    }
+    try {
+      const regList = JSON.parse(localStorage.getItem('quizgen_registered_users') || '[]');
+      if (Array.isArray(regList)) {
+        let regChanged = false;
+        const nextList = regList.map((u: any) => {
+          if (u && String(u.email || '').trim().toLowerCase() === cleanEmail && u.avatarUrl) {
+            regChanged = true;
+            return { ...u, avatarUrl: '' };
+          }
+          return u;
+        });
+        if (regChanged) {
+          localStorage.setItem('quizgen_registered_users', JSON.stringify(nextList));
+        }
+      }
+    } catch {
+      // Bỏ qua lỗi JSON
+    }
+    for (const store of [sessionStorage, localStorage]) {
+      try {
+        const rawUser = store.getItem('quizgen_user');
+        if (!rawUser) continue;
+        const parsed = JSON.parse(rawUser);
+        if (parsed && String(parsed.email || '').trim().toLowerCase() === cleanEmail && parsed.avatarUrl) {
+          parsed.avatarUrl = '';
+          store.setItem('quizgen_user', serializeSafeStorageObject(parsed));
+        }
+      } catch {
+        // Bỏ qua lỗi JSON
+      }
     }
     if (typeof window !== 'undefined') {
       window.dispatchEvent(
@@ -222,16 +274,27 @@ export async function syncGlobalAvatarsFromBackend(): Promise<void> {
     if (data && data.avatars && typeof data.avatars === 'object') {
       const existing = JSON.parse(localStorage.getItem('quizgen_user_avatars') || '{}');
       let changed = false;
+      const serverKeys = new Set<string>();
 
       for (const [email, avt] of Object.entries(data.avatars)) {
         const cleanEmail = email.toLowerCase();
         const safeAvt = sanitizeAvatarUri(avt);
         if (safeAvt) {
+          serverKeys.add(cleanEmail);
           MEMORY_AVATAR_CACHE.set(cleanEmail, safeAvt);
           if (existing[cleanEmail] !== safeAvt) {
             existing[cleanEmail] = safeAvt;
             changed = true;
           }
+        }
+      }
+
+      for (const oldKey of Object.keys(existing)) {
+        const lowerOld = oldKey.toLowerCase();
+        if (!serverKeys.has(lowerOld)) {
+          delete existing[oldKey];
+          MEMORY_AVATAR_CACHE.delete(lowerOld);
+          changed = true;
         }
       }
 

@@ -371,11 +371,16 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
   // Truy xuất minh chứng nguyên văn từ RAG / Document Service nếu câu hỏi chưa đính kèm sẵn sourceEvidence
   useEffect(() => {
     const cid = activeQuestion?.sourceChunkId?.trim();
+    const cidLower = (cid || '').toLowerCase();
+    const isSyntheticChunk =
+      !cid ||
+      ['none', 'null', 'undefined', 'manual-studio', 'manual', 'local', 'chunk-1', 'chunk-2', 'chunk-3'].includes(cidLower) ||
+      cidLower.startsWith('chunk-quanta-') ||
+      ['chunk-nlp-215', 'chunk-micro-42', 'chunk-rag-218', 'chunk-cobb-78', 'chunk-opt-94'].includes(cidLower);
     if (
       !activeQuestion ||
       activeQuestion.sourceEvidence ||
-      !cid ||
-      ['none', 'null', 'chunk-1', 'chunk-2', 'chunk-3'].includes(cid.toLowerCase()) ||
+      isSyntheticChunk ||
       evidenceCache[cid]
     ) {
       return;
@@ -385,9 +390,13 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
     setEvidenceLoading(true);
     void (async () => {
       try {
-        let res = await apiClient.fetch(`${API_BASE}/rag/chunks/${encodeURIComponent(cid)}`);
+        let res = await apiClient.fetch(`${API_BASE}/rag/chunks/${encodeURIComponent(cid)}`, {
+          headers: { 'X-Quanta-Silent': '1' },
+        });
         if (!res.ok) {
-          res = await apiClient.fetch(`${API_BASE}/chunks/${encodeURIComponent(cid)}`);
+          res = await apiClient.fetch(`${API_BASE}/chunks/${encodeURIComponent(cid)}`, {
+            headers: { 'X-Quanta-Silent': '1' },
+          });
         }
         if (res.ok) {
           const data = await res.json();

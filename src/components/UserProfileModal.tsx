@@ -75,6 +75,8 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   const [isRevokingSessions, setIsRevokingSessions] = useState(false);
   const [showRevokeConfirmModal, setShowRevokeConfirmModal] = useState(false);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const wasOpenRef = React.useRef(false);
+  const lastUserEmailRef = React.useRef('');
 
   const handleRevokeOtherSessions = () => {
     setShowRevokeConfirmModal(true);
@@ -102,7 +104,11 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   };
 
   useEffect(() => {
-    if (currentUser) {
+    const curEmail = String(currentUser?.email || '').trim().toLowerCase();
+    const openedNow = isOpen && (!wasOpenRef.current || curEmail !== lastUserEmailRef.current);
+    wasOpenRef.current = isOpen;
+    if (currentUser && openedNow) {
+      lastUserEmailRef.current = curEmail;
       setDraftTitle(currentUser.academicTitle || '');
       setDraftName(currentUser.fullName || '');
       setDraftStaffId(currentUser.staffId || '');
@@ -402,7 +408,8 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                         data-testid="profile-avatar-reset-btn"
                         onClick={() => {
                           setDraftAvatarUrl('');
-                          onShowToast('info', 'Đã đặt lại', 'Ảnh đại diện sẽ hiển thị mặc định theo tên viết tắt.');
+                          onUpdateProfile({ avatarUrl: '' });
+                          onShowToast('info', 'Đã đặt lại mặc định', 'Ảnh đại diện đã được gỡ và hiển thị mặc định theo tên viết tắt.');
                         }}
                         className="p-2 rounded-xl border border-rose-200 bg-rose-50/50 hover:bg-rose-100 text-rose-600 text-xs transition-colors cursor-pointer"
                         title="Xóa ảnh tùy chỉnh, quay về avatar mặc định theo tên"
