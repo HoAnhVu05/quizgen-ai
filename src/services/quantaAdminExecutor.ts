@@ -535,9 +535,47 @@ async function runSingleVirtualHand(act: any, callbacks?: AdminExecCallbacks): P
   const vh = act?.type === 'virtual_hands' ? act.data : { targetScreen: act?.payload?.tab || 'overview', actionType: act?.type, targetName: act?.label, intentSummary: act?.label, payload: act?.payload || {} };
   if (!vh) return false;
 
-  const actionType = String(vh.actionType || '').replace(/^admin_/, '');
+  const rawActionType = String(vh.actionType || '').replace(/^admin_/, '').trim();
+  const actionTypeAliasMap: Record<string, { type: string; subAct?: string }> = {
+    pin_post: { type: 'moderate_forum', subAct: 'pin' },
+    pin_forum_post: { type: 'moderate_forum', subAct: 'pin' },
+    forum_pin: { type: 'moderate_forum', subAct: 'pin' },
+    unpin_post: { type: 'moderate_forum', subAct: 'unpin' },
+    unpin_forum_post: { type: 'moderate_forum', subAct: 'unpin' },
+    hide_post: { type: 'moderate_forum', subAct: 'hide' },
+    hide_forum_post: { type: 'moderate_forum', subAct: 'hide' },
+    unhide_post: { type: 'moderate_forum', subAct: 'unhide' },
+    unhide_forum_post: { type: 'moderate_forum', subAct: 'unhide' },
+    delete_post: { type: 'moderate_forum', subAct: 'delete' },
+    delete_forum_post: { type: 'moderate_forum', subAct: 'delete' },
+    edit_post: { type: 'moderate_forum', subAct: 'update' },
+    edit_forum_post: { type: 'moderate_forum', subAct: 'update' },
+    update_forum_post: { type: 'moderate_forum', subAct: 'update' },
+    lock_forum_comments: { type: 'moderate_forum', subAct: 'lock_comments' },
+    unlock_forum_comments: { type: 'moderate_forum', subAct: 'unlock_comments' },
+    moderate_forum_post: { type: 'moderate_forum' },
+    forum_action: { type: 'moderate_forum' },
+    add_forum_comment: { type: 'forum_comment', subAct: 'comment' },
+    reply_forum_post: { type: 'forum_comment', subAct: 'comment' },
+    pin_qgroup_message: { type: 'qgroup_message', subAct: 'pin_message' },
+    unpin_qgroup_message: { type: 'qgroup_message', subAct: 'unpin_message' },
+    delete_qgroup_message: { type: 'qgroup_message', subAct: 'delete_message' },
+    send_qgroup_message: { type: 'qgroup_message', subAct: 'send_message' },
+    add_qgroup_member: { type: 'qgroup_member', subAct: 'add_member' },
+    remove_qgroup_member: { type: 'qgroup_member', subAct: 'remove_member' },
+    delete_qgroup: { type: 'moderate_qgroup', subAct: 'delete' },
+    lock_qgroup: { type: 'moderate_qgroup', subAct: 'lock' },
+    unlock_qgroup: { type: 'moderate_qgroup', subAct: 'unlock' },
+    edit_qgroup: { type: 'moderate_qgroup', subAct: 'update' },
+    update_qgroup: { type: 'moderate_qgroup', subAct: 'update' },
+  };
+  const mappedAction = actionTypeAliasMap[rawActionType.toLowerCase()];
+  const actionType = mappedAction ? mappedAction.type : rawActionType;
   const targetScreen = String(vh.targetScreen || 'overview');
-  const p = vh.payload || {};
+  const p = { ...(vh.payload || {}) };
+  if (mappedAction?.subAct && !p.action) {
+    p.action = mappedAction.subAct;
+  }
   const admin = getCurrentAdminInfo();
   const notify = callbacks?.onShowToast;
 
@@ -854,7 +892,7 @@ async function runSingleVirtualHand(act: any, callbacks?: AdminExecCallbacks): P
         if (qgSubBtn) await QuantaDOMOperator.click(qgSubBtn);
       }
 
-      const subAct = String(
+      const rawSubAct = String(
         p.action ||
           (actionType === 'create_qgroup' || actionType === 'create_forum_post'
             ? 'create'
@@ -868,6 +906,28 @@ async function runSingleVirtualHand(act: any, callbacks?: AdminExecCallbacks): P
       )
         .trim()
         .toLowerCase();
+      const forumSubActAliases: Record<string, string> = {
+        pin_post: 'pin',
+        ghim: 'pin',
+        unpin_post: 'unpin',
+        'bỏ ghim': 'unpin',
+        'bo ghim': 'unpin',
+        hide_post: 'hide',
+        ẩn: 'hide',
+        an: 'hide',
+        unhide_post: 'unhide',
+        hiện: 'unhide',
+        hien: 'unhide',
+        lock: 'lock_comments',
+        unlock: 'unlock_comments',
+        delete_post: 'delete',
+        remove: 'delete',
+        xóa: 'delete',
+        xoa: 'delete',
+        edit_post: 'update',
+        update_post: 'update',
+      };
+      const subAct = isForum ? forumSubActAliases[rawSubAct] || rawSubAct : rawSubAct;
 
       let targetGroupId = String(p.groupId || p.groupIdOrName || p.name || vh.targetName || '').trim();
       let targetPostId = String(p.postId || p.postIdOrTitle || vh.targetName || '').trim();

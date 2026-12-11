@@ -35,6 +35,12 @@ def _find_post_index(posts: List[Dict[str, Any]], identifier: str) -> Optional[i
         hay = f"{p.get('title') or ''} {p.get('content') or ''} {p.get('tag') or ''} {p.get('authorName') or ''} {p.get('authorEmail') or ''}".lower()
         if key in hay:
             return i
+    for i, p in enumerate(posts):
+        pid = str(p.get("id") or "").strip().lower()
+        author_name = str(p.get("authorName") or "").strip().lower()
+        author_email = str(p.get("authorEmail") or "").strip().lower()
+        if (pid and pid in key) or (len(author_name) >= 3 and author_name in key) or (len(author_email) >= 5 and author_email in key):
+            return i
     return None
 
 

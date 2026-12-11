@@ -388,6 +388,55 @@ def _build_admin_tool_declarations() -> List[Dict[str, Any]]:
     ]
 
 
+_ACTION_TYPE_ALIAS_MAP: Dict[str, Tuple[str, Optional[str]]] = {
+    "pin_post": ("moderate_forum", "pin"),
+    "pin_forum_post": ("moderate_forum", "pin"),
+    "forum_pin": ("moderate_forum", "pin"),
+    "unpin_post": ("moderate_forum", "unpin"),
+    "unpin_forum_post": ("moderate_forum", "unpin"),
+    "hide_post": ("moderate_forum", "hide"),
+    "hide_forum_post": ("moderate_forum", "hide"),
+    "unhide_post": ("moderate_forum", "unhide"),
+    "unhide_forum_post": ("moderate_forum", "unhide"),
+    "delete_post": ("moderate_forum", "delete"),
+    "delete_forum_post": ("moderate_forum", "delete"),
+    "edit_post": ("moderate_forum", "update"),
+    "edit_forum_post": ("moderate_forum", "update"),
+    "update_forum_post": ("moderate_forum", "update"),
+    "lock_forum_comments": ("moderate_forum", "lock_comments"),
+    "unlock_forum_comments": ("moderate_forum", "unlock_comments"),
+    "moderate_forum_post": ("moderate_forum", None),
+    "forum_action": ("moderate_forum", None),
+    "add_forum_comment": ("forum_comment", "comment"),
+    "reply_forum_post": ("forum_comment", "comment"),
+    "pin_qgroup_message": ("qgroup_message", "pin_message"),
+    "unpin_qgroup_message": ("qgroup_message", "unpin_message"),
+    "delete_qgroup_message": ("qgroup_message", "delete_message"),
+    "send_qgroup_message": ("qgroup_message", "send_message"),
+    "add_qgroup_member": ("qgroup_member", "add_member"),
+    "remove_qgroup_member": ("qgroup_member", "remove_member"),
+    "delete_qgroup": ("moderate_qgroup", "delete"),
+    "lock_qgroup": ("moderate_qgroup", "lock"),
+    "unlock_qgroup": ("moderate_qgroup", "unlock"),
+    "edit_qgroup": ("moderate_qgroup", "update"),
+    "update_qgroup": ("moderate_qgroup", "update"),
+}
+
+
+def _normalize_admin_action_type(action_type: str, payload: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
+    norm = (action_type or "").strip()
+    if norm.startswith("admin_"):
+        norm = norm[len("admin_"):]
+    out_payload = dict(payload or {})
+    mapped = _ACTION_TYPE_ALIAS_MAP.get(norm.lower())
+    if mapped:
+        canonical_type, inferred_sub_act = mapped
+        if inferred_sub_act and not out_payload.get("action"):
+            out_payload["action"] = inferred_sub_act
+        return canonical_type, out_payload
+    return norm, out_payload
+
+
 def _validate_and_enrich_virtual_hand(
     action_type: str, target_name: str, payload: Dict[str, Any]
 ) -> Tuple[Optional[str], Dict[str, Any], str]:
@@ -572,8 +621,10 @@ def _validate_and_enrich_virtual_hand(
         f_aliases = {
             "create_post": "create", "new_post": "create", "post": "create",
             "edit": "update", "edit_post": "update", "update_post": "update",
-            "pin_post": "pin", "unpin_post": "unpin", "hide_post": "hide", "unhide_post": "unhide",
-            "lock": "lock_comments", "unlock": "unlock_comments", "delete_post": "delete", "remove": "delete",
+            "pin_post": "pin", "ghim": "pin", "unpin_post": "unpin", "bỏ ghim": "unpin", "bo ghim": "unpin",
+            "hide_post": "hide", "ẩn": "hide", "an": "hide", "unhide_post": "unhide", "hiện": "unhide", "hien": "unhide",
+            "lock": "lock_comments", "khóa bình luận": "lock_comments", "unlock": "unlock_comments", "mở khóa bình luận": "unlock_comments",
+            "delete_post": "delete", "remove": "delete", "xóa": "delete", "xoa": "delete",
             "add_comment": "comment", "reply": "comment", "remove_comment": "delete_comment",
         }
         norm_act = f_aliases.get(raw_act, raw_act or "hide")
@@ -1081,6 +1132,8 @@ async def _run_admin_react_agent(
                             parsed_payload = json.loads(raw_pj)
                         except Exception:
                             parsed_payload = {}
+
+                    action_type, parsed_payload = _normalize_admin_action_type(action_type, parsed_payload)
 
                     err_msg, enriched_payload, resolved_target = _validate_and_enrich_virtual_hand(
                         action_type, target_name, parsed_payload
