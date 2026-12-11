@@ -8682,6 +8682,13 @@
       "file": "src/components/admin/AdminForumTab.tsx",
       "inputMode": "replace"
     },
+    "admin-forum-search-clear-btn": {
+      "zone": "admin.forum",
+      "label": "Nút xóa nhanh từ khóa tìm kiếm bài viết Diễn đàn Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-forum-search-clear-btn\"]",
+      "file": "src/components/admin/AdminForumTab.tsx"
+    },
     "admin-forum-pin-btn": {
       "zone": "admin.forum",
       "label": "Nút ghim hoặc bỏ ghim bài viết trên Diễn đàn",
@@ -8767,6 +8774,13 @@
       "selector": "[data-testid=\"admin-qgroup-search-input\"]",
       "file": "src/components/admin/AdminQGroupTab.tsx",
       "inputMode": "replace"
+    },
+    "admin-qgroup-search-clear-btn": {
+      "zone": "admin.qgroup",
+      "label": "Nút xóa nhanh từ khóa tìm kiếm hội nhóm Q-Group Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-qgroup-search-clear-btn\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx"
     },
     "admin-qgroup-lock-btn": {
       "zone": "admin.qgroup",
