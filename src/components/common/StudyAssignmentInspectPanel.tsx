@@ -17,11 +17,13 @@ import { apiClient, API_BASE } from '../../services/apiClient';
 import { exportScoresToPdf, exportScoresToWord } from '../../utils/scoreExportUtils';
 
 export type StudyInspectTab = 'submissions' | 'seb_warnings' | 'overview';
+export type StudyInspectMode = 'overview_only' | 'monitor_only' | 'all';
 
 interface StudyAssignmentInspectPanelProps {
   assignmentId: string;
   assignmentTitle?: string;
   initialTab?: StudyInspectTab;
+  mode?: StudyInspectMode;
   onBack?: () => void;
   onShowToast?: (type: 'success' | 'error' | 'warning' | 'info', title: string, message: string) => void;
 }
@@ -30,10 +32,13 @@ export const StudyAssignmentInspectPanel: React.FC<StudyAssignmentInspectPanelPr
   assignmentId,
   assignmentTitle,
   initialTab = 'submissions',
+  mode = 'all',
   onBack,
   onShowToast,
 }) => {
-  const [activeTab, setActiveTab] = useState<StudyInspectTab>(initialTab);
+  const [activeTab, setActiveTab] = useState<StudyInspectTab>(
+    mode === 'overview_only' ? 'overview' : mode === 'monitor_only' && initialTab === 'overview' ? 'submissions' : initialTab
+  );
   const [analytics, setAnalytics] = useState<any | null>(null);
   const [monitor, setMonitor] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
@@ -42,8 +47,10 @@ export const StudyAssignmentInspectPanel: React.FC<StudyAssignmentInspectPanelPr
   const [reviewFilter, setReviewFilter] = useState<'all' | 'wrong' | 'correct'>('all');
 
   useEffect(() => {
-    setActiveTab(initialTab);
-  }, [initialTab, assignmentId]);
+    if (mode === 'overview_only') setActiveTab('overview');
+    else if (mode === 'monitor_only') setActiveTab(initialTab === 'seb_warnings' ? 'seb_warnings' : 'submissions');
+    else setActiveTab(initialTab);
+  }, [initialTab, assignmentId, mode]);
 
   const fetchAll = useCallback(async (silent = false) => {
     if (!assignmentId) return;
@@ -250,42 +257,46 @@ export const StudyAssignmentInspectPanel: React.FC<StudyAssignmentInspectPanelPr
         </div>
       </div>
 
-      {/* 3 Separated Tabs: Lượt nộp bài | Cảnh báo SEB | Tổng quan & Thống kê */}
-      <div className="flex flex-wrap gap-1 bg-slate-100 p-1 rounded-xl">
-        <button
-          type="button"
-          data-testid="study-inspect-tab-submissions-btn"
-          onClick={() => setActiveTab('submissions')}
-          className={`flex-1 min-w-[110px] py-1.5 px-2.5 rounded-lg font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
-            activeTab === 'submissions' ? 'bg-white text-[#008689] shadow-2xs' : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <FileCheck2 className="w-3.5 h-3.5" />
-          <span>Lượt nộp bài ({submissions.length})</span>
-        </button>
-        <button
-          type="button"
-          data-testid="study-inspect-tab-seb-btn"
-          onClick={() => setActiveTab('seb_warnings')}
-          className={`flex-1 min-w-[110px] py-1.5 px-2.5 rounded-lg font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
-            activeTab === 'seb_warnings' ? 'bg-white text-rose-700 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <ShieldAlert className="w-3.5 h-3.5" />
-          <span>Cảnh báo SEB ({warningStudents.length})</span>
-        </button>
-        <button
-          type="button"
-          data-testid="study-inspect-tab-overview-btn"
-          onClick={() => setActiveTab('overview')}
-          className={`flex-1 min-w-[130px] py-1.5 px-2.5 rounded-lg font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
-            activeTab === 'overview' ? 'bg-white text-indigo-700 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <Monitor className="w-3.5 h-3.5" />
-          <span>Tổng quan & Thống kê</span>
-        </button>
-      </div>
+      {/* Tabs (hidden when mode is overview_only; only Submissions & SEB when monitor_only) */}
+      {mode !== 'overview_only' && (
+        <div className="flex flex-wrap gap-1 bg-slate-100 p-1 rounded-xl">
+          <button
+            type="button"
+            data-testid="study-inspect-tab-submissions-btn"
+            onClick={() => setActiveTab('submissions')}
+            className={`flex-1 min-w-[110px] py-1.5 px-2.5 rounded-lg font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+              activeTab === 'submissions' ? 'bg-white text-[#008689] shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <FileCheck2 className="w-3.5 h-3.5" />
+            <span>Lượt nộp bài ({submissions.length})</span>
+          </button>
+          <button
+            type="button"
+            data-testid="study-inspect-tab-seb-btn"
+            onClick={() => setActiveTab('seb_warnings')}
+            className={`flex-1 min-w-[110px] py-1.5 px-2.5 rounded-lg font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+              activeTab === 'seb_warnings' ? 'bg-white text-rose-700 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <ShieldAlert className="w-3.5 h-3.5" />
+            <span>Cảnh báo SEB ({warningStudents.length})</span>
+          </button>
+          {mode === 'all' && (
+            <button
+              type="button"
+              data-testid="study-inspect-tab-overview-btn"
+              onClick={() => setActiveTab('overview')}
+              className={`flex-1 min-w-[130px] py-1.5 px-2.5 rounded-lg font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                activeTab === 'overview' ? 'bg-white text-indigo-700 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Monitor className="w-3.5 h-3.5" />
+              <span>Tổng quan & Thống kê</span>
+            </button>
+          )}
+        </div>
+      )}
 
       {loading && !analytics && !monitor ? (
         <div className="py-10 flex items-center justify-center gap-2 text-slate-500">

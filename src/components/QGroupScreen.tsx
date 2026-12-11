@@ -1436,7 +1436,8 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
       <AssignmentLiveMonitorModal
         assignmentId={liveMonitorTarget?.id || null}
         assignmentTitle={liveMonitorTarget?.title}
-        initialTab={liveMonitorTarget?.tab || 'overview'}
+        initialTab={liveMonitorTarget?.tab || 'submissions'}
+        mode={liveMonitorTarget?.tab === 'overview' ? 'overview_only' : 'monitor_only'}
         onClose={() => setLiveMonitorTarget(null)}
       />
     </div>
