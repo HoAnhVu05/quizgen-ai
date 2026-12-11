@@ -34,6 +34,7 @@ import { saveUserAvatarSync } from '../utils/avatarHelper';
 
 import { useQGroupSync } from './qgroup/useQGroupSync';
 import { LecturerStudyGroupsScreen, StudyGroupItem } from './lecturer/LecturerStudyGroupsScreen';
+import { StudentStudyGroupWorkspace, StudentStudyGroupItem } from './student/StudentStudyGroupWorkspace';
 import { useQGroupInvitations } from './qgroup/useQGroupInvitations';
 import { useQGroupHuddle } from './qgroup/useQGroupHuddle';
 import { getCanonicalHuddleRoomId, type TargetHuddleSession } from '../utils/huddleRoomId';
@@ -70,7 +71,8 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
   onStartHuddle,
 }) => {
   const myEmail = useMemo(() => (currentUser?.email || '').trim().toLowerCase(), [currentUser?.email]);
-  const myName = currentUser?.fullName || 'Giảng viên';
+  const isStudent = currentUser?.role === 'student';
+  const myName = currentUser?.fullName || (isStudent ? 'Học sinh / Sinh viên' : 'Giảng viên');
 
   const [systemUsersList, setSystemUsersList] = useState<SystemUserSummary[]>([]);
   const [selectedGroupId, setSelectedGroupId] = useState<string>(() => {
@@ -181,23 +183,43 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
   const activeGroup = useMemo(() => qgroups.find((g) => g.id === selectedGroupId) || null, [qgroups, selectedGroupId]);
   const activeInfo = useMemo(() => (activeGroup ? resolveChatDisplayInfo(activeGroup, myEmail) : null), [activeGroup, myEmail]);
 
-  // # Kênh học tập (Lớp HS/SV tích hợp trực tiếp trong Q-Group)
-  const [studyGroups, setStudyGroups] = useState<StudyGroupItem[]>([]);
+  // # Kênh học tập (Lớp HS/SV tích hợp trực tiếp trong Q-Group cho cả Giảng viên & HS/SV)
+  const [studyGroups, setStudyGroups] = useState<Array<StudyGroupItem & StudentStudyGroupItem>>([]);
+  const [publicStudyGroups, setPublicStudyGroups] = useState<StudentStudyGroupItem[]>([]);
   const [selectedStudyGroupId, setSelectedStudyGroupId] = useState<string>('');
   const [openCreateStudyModal, setOpenCreateStudyModal] = useState(false);
 
   const fetchStudyGroups = useCallback(async () => {
     if (!myEmail) return;
     try {
-      const res = await apiClient.fetch(
-        `${API_BASE}/student/groups/lecturer?lecturer_email=${encodeURIComponent(myEmail)}`
-      );
-      if (res.ok) {
-        const data = await res.json();
-        setStudyGroups(Array.isArray(data?.groups) ? data.groups : []);
+      if (isStudent) {
+        const [myRes, pubRes] = await Promise.all([
+          apiClient.fetch(`${API_BASE}/student/groups/my?student_email=${encodeURIComponent(myEmail)}`),
+          apiClient.fetch(`${API_BASE}/student/groups/public?student_email=${encodeURIComponent(myEmail)}`),
+        ]);
+        if (myRes.ok) {
+          const data = await myRes.json();
+          const list = Array.isArray(data?.groups) ? data.groups : [];
+          setStudyGroups(list);
+          if (list.length > 0 && !selectedStudyGroupId && !selectedGroupId) {
+            setSelectedStudyGroupId(list[0].id);
+          }
+        }
+        if (pubRes.ok) {
+          const pubData = await pubRes.json();
+          setPublicStudyGroups(Array.isArray(pubData?.groups) ? pubData.groups : []);
+        }
+      } else {
+        const res = await apiClient.fetch(
+          `${API_BASE}/student/groups/lecturer?lecturer_email=${encodeURIComponent(myEmail)}`
+        );
+        if (res.ok) {
+          const data = await res.json();
+          setStudyGroups(Array.isArray(data?.groups) ? data.groups : []);
+        }
       }
     } catch {}
-  }, [myEmail]);
+  }, [myEmail, isStudent, selectedStudyGroupId, selectedGroupId]);
 
   useEffect(() => {
     void fetchStudyGroups();
@@ -904,6 +926,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
           onSelectGroup={(groupId) => { setSelectedStudyGroupId(''); setSelectedGroupId(groupId); setShowMobileChat(true); markGroupAsRead(groupId); setMenuGroupId(null); }}
           studyGroups={studyGroups}
           selectedStudyGroupId={selectedStudyGroupId}
+          isStudent={isStudent}
           onSelectStudyGroup={(sgId) => {
             setSelectedGroupId('');
             setSelectedStudyGroupId(sgId);
@@ -933,33 +956,53 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
 
       <div className={`flex-1 flex-col h-full overflow-hidden bg-white ${showMobileChat ? 'flex' : 'hidden md:flex'}`}>
         {(selectedStudyGroupId || openCreateStudyModal) ? (
-          <div className="flex-1 flex flex-col h-full overflow-hidden">
-            <div className="px-4 py-2.5 border-b border-slate-200 bg-white flex items-center justify-between gap-2 md:hidden">
-              <button
-                type="button"
-                data-testid="qgroup-study-mobile-back-btn"
-                onClick={() => {
-                  setShowMobileChat(false);
-                  setSelectedStudyGroupId('');
-                }}
-                className="text-xs font-bold text-[#008689] cursor-pointer"
-              >
-                ← Danh sách kênh
-              </button>
-              <span className="text-xs font-bold text-slate-700 truncate"># Kênh học tập</span>
-            </div>
-            <LecturerStudyGroupsScreen
+          isStudent ? (
+            <StudentStudyGroupWorkspace
               currentUser={currentUser!}
-              embeddedGroupId={selectedStudyGroupId || studyGroups[0]?.id || '__new__'}
-              externalOpenCreate={openCreateStudyModal}
-              onExternalCreateClose={() => {
-                setOpenCreateStudyModal(false);
-                void fetchStudyGroups();
+              selectedGroup={studyGroups.find((sg) => sg.id === selectedStudyGroupId) || null}
+              publicGroups={publicStudyGroups}
+              openJoinModal={openCreateStudyModal}
+              onCloseJoinModal={() => setOpenCreateStudyModal(false)}
+              onGroupsUpdated={fetchStudyGroups}
+              onSelectGroupId={(gid) => {
+                setSelectedGroupId('');
+                setSelectedStudyGroupId(gid);
               }}
-              onGroupsLoaded={(list) => setStudyGroups(list)}
+              onBackMobile={() => {
+                setShowMobileChat(false);
+                setSelectedStudyGroupId('');
+              }}
               onShowToast={onShowToast}
             />
-          </div>
+          ) : (
+            <div className="flex-1 flex flex-col h-full overflow-hidden">
+              <div className="px-4 py-2.5 border-b border-slate-200 bg-white flex items-center justify-between gap-2 md:hidden">
+                <button
+                  type="button"
+                  data-testid="qgroup-study-mobile-back-btn"
+                  onClick={() => {
+                    setShowMobileChat(false);
+                    setSelectedStudyGroupId('');
+                  }}
+                  className="text-xs font-bold text-[#008689] cursor-pointer"
+                >
+                  ← Danh sách kênh
+                </button>
+                <span className="text-xs font-bold text-slate-700 truncate"># Kênh học tập</span>
+              </div>
+              <LecturerStudyGroupsScreen
+                currentUser={currentUser!}
+                embeddedGroupId={selectedStudyGroupId || studyGroups[0]?.id || '__new__'}
+                externalOpenCreate={openCreateStudyModal}
+                onExternalCreateClose={() => {
+                  setOpenCreateStudyModal(false);
+                  void fetchStudyGroups();
+                }}
+                onGroupsLoaded={(list) => setStudyGroups(list as any)}
+                onShowToast={onShowToast}
+              />
+            </div>
+          )
         ) : activeGroup && activeInfo ? (
           <>
             <ChatHeader

@@ -6479,6 +6479,98 @@
       "selector": "[data-testid=\"qgroup-study-mobile-back-btn\"]",
       "file": "src/components/QGroupScreen.tsx"
     },
+    "qgroup-student-mobile-back-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút quay lại danh sách kênh trên điện thoại trong giao diện Học sinh Sinh viên",
+      "type": "button",
+      "selector": "[data-testid=\"qgroup-student-mobile-back-btn\"]",
+      "file": "src/components/student/StudentStudyGroupWorkspace.tsx"
+    },
+    "student-sg-exam-submit-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút nộp bài kiểm tra hoặc thi thử trong Kênh học tập",
+      "type": "button",
+      "selector": "[data-testid=\"student-sg-exam-submit-btn\"]",
+      "file": "src/components/student/StudentStudyGroupWorkspace.tsx"
+    },
+    "student-sg-exam-option-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút chọn đáp án câu hỏi trắc nghiệm khi làm bài trong Kênh học tập",
+      "type": "button",
+      "selector": "[data-testid=\"student-sg-exam-option-btn\"]",
+      "file": "src/components/student/StudentStudyGroupWorkspace.tsx"
+    },
+    "student-sg-review-back-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút quay lại danh sách bài tập sau khi xem kết quả và câu sai",
+      "type": "button",
+      "selector": "[data-testid=\"student-sg-review-back-btn\"]",
+      "file": "src/components/student/StudentStudyGroupWorkspace.tsx"
+    },
+    "student-sg-tab-assignments-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Tab xem danh sách Bài ôn tập và Thi thử trong lớp học tập",
+      "type": "button",
+      "selector": "[data-testid=\"student-sg-tab-assignments-btn\"]",
+      "file": "src/components/student/StudentStudyGroupWorkspace.tsx"
+    },
+    "student-sg-tab-announcements-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Tab xem thông báo của Giảng viên trong lớp học tập",
+      "type": "button",
+      "selector": "[data-testid=\"student-sg-tab-announcements-btn\"]",
+      "file": "src/components/student/StudentStudyGroupWorkspace.tsx"
+    },
+    "student-sg-assignment-review-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút xem điểm và chi tiết câu sai của bài đã nộp",
+      "type": "button",
+      "selector": "[data-testid=\"student-sg-assignment-review-btn\"]",
+      "file": "src/components/student/StudentStudyGroupWorkspace.tsx"
+    },
+    "student-sg-assignment-start-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút bắt đầu làm bài ôn tập hoặc thi thử trong lớp học tập",
+      "type": "button",
+      "selector": "[data-testid=\"student-sg-assignment-start-btn\"]",
+      "file": "src/components/student/StudentStudyGroupWorkspace.tsx"
+    },
+    "student-sg-join-modal": {
+      "zone": "qgroup.sidebar",
+      "label": "Hộp thoại nhập mã hoặc chọn lớp học tập công khai để tham gia",
+      "type": "container",
+      "selector": "[data-testid=\"student-sg-join-modal\"]",
+      "file": "src/components/student/StudentStudyGroupWorkspace.tsx"
+    },
+    "student-sg-join-close-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút đóng hộp thoại tham gia lớp học tập",
+      "type": "button",
+      "selector": "[data-testid=\"student-sg-join-close-btn\"]",
+      "file": "src/components/student/StudentStudyGroupWorkspace.tsx"
+    },
+    "student-sg-join-code-input": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô nhập mã lớp học tập để tham gia nhóm",
+      "type": "input",
+      "selector": "[data-testid=\"student-sg-join-code-input\"]",
+      "file": "src/components/student/StudentStudyGroupWorkspace.tsx",
+      "inputMode": "replace"
+    },
+    "student-sg-join-submit-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút xác nhận tham gia lớp học tập theo mã đã nhập",
+      "type": "button",
+      "selector": "[data-testid=\"student-sg-join-submit-btn\"]",
+      "file": "src/components/student/StudentStudyGroupWorkspace.tsx"
+    },
+    "student-sg-join-public-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút vào nhanh một lớp học tập công khai trong danh sách",
+      "type": "button",
+      "selector": "[data-testid=\"student-sg-join-public-btn\"]",
+      "file": "src/components/student/StudentStudyGroupWorkspace.tsx"
+    },
     "qgroup-sidebar-create-channel-btn": {
       "zone": "qgroup.sidebar",
       "label": "Nút dấu cộng tạo kênh chuyên môn mới ở tiêu đề mục Kênh",

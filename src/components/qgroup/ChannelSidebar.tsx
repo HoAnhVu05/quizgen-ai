@@ -58,6 +58,7 @@ export interface ChannelSidebarProps {
   selectedStudyGroupId?: string;
   onSelectStudyGroup?: (groupId: string) => void;
   onOpenCreateStudyGroup?: () => void;
+  isStudent?: boolean;
 }
 
 export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
@@ -99,6 +100,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
   selectedStudyGroupId = '',
   onSelectStudyGroup,
   onOpenCreateStudyGroup,
+  isStudent = false,
 }) => {
   const [isChannelsOpen, setIsChannelsOpen] = useState(true);
   const [isStudyGroupsOpen, setIsStudyGroupsOpen] = useState(true);
@@ -315,7 +317,8 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
             </div>
           ) : (
             <div className="space-y-3">
-              {/* SECTION 1: KÊNH CHUYÊN MÔN */}
+              {/* SECTION 1: KÊNH CHUYÊN MÔN (Ẩn với HS/SV) */}
+              {!isStudent && (
               <div>
                 <div className="flex items-center justify-between px-3 py-1 text-slate-500 hover:text-slate-800 select-none">
                   <button
@@ -349,10 +352,11 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
                   </div>
                 )}
               </div>
+              )}
 
               {/* SECTION 1.5: # KÊNH HỌC TẬP (Lớp học tập HS/SV, đặt phía trên Tin nhắn trực tiếp) */}
               {onSelectStudyGroup && (
-                <div className="pt-2 border-t border-slate-200/60">
+                <div className={isStudent ? '' : 'pt-2 border-t border-slate-200/60'}>
                   <div className="flex items-center justify-between px-3 py-1 text-slate-500 hover:text-slate-800 select-none">
                     <button
                       data-testid="qgroup-sidebar-toggle-study-btn"
@@ -374,7 +378,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
                         type="button"
                         onClick={onOpenCreateStudyGroup}
                         className="w-5 h-5 rounded hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center cursor-pointer transition-colors"
-                        title="Tạo lớp học tập HS/SV mới"
+                        title={isStudent ? 'Tham gia lớp học tập bằng mã' : 'Tạo lớp học tập HS/SV mới'}
                       >
                         <Plus className="w-3.5 h-3.5" />
                       </button>
@@ -439,7 +443,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
                     type="button"
                     onClick={onOpenAddFriend}
                     className="w-5 h-5 rounded hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center cursor-pointer transition-colors"
-                    title="Thêm đồng nghiệp mới"
+                    title={isStudent ? 'Tìm & kết bạn (Bạn học / Giảng viên)' : 'Thêm đồng nghiệp mới'}
                   >
                     <Plus className="w-3.5 h-3.5" />
                   </button>

@@ -76,8 +76,8 @@ export function useQGroupLookup({
           fullName: dynamicUser.fullName,
           academicTitle: dynamicUser.academicTitle || 'ThS.',
           department: dynamicUser.department || 'Khoa Công nghệ Thông tin',
-          university: 'Trường Đại học Giao thông Vận tải TP.HCM (UTH)',
-          role: 'lecturer',
+          university: dynamicUser.university || 'Trường Đại học Giao thông Vận tải TP.HCM (UTH)',
+          role: dynamicUser.role || 'lecturer',
         };
       }
 
