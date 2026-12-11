@@ -222,12 +222,12 @@ def create_real_user(req: CreateUserRequest, db: Session = Depends(get_db)):
         conn.execute(
             """INSERT INTO users 
                (id, email, password_hash, full_name, academic_title, university, department, role, is_active, status, created_at, updated_at) 
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, TRUE, ?, ?, ?)""",
             (
                 uid, clean_email, pwd_hash, req.full_name.strip(), req.academic_title or "TS.",
                 req.university or "Trường Đại học Giao thông Vận tải TP.HCM (UTH)",
                 req.department or "Khoa Công nghệ Thông tin", req.role or "lecturer",
-                1, "active", now_str, now_str
+                "active", now_str, now_str
             )
         )
         conn.commit()
@@ -867,7 +867,7 @@ def import_users_batch_endpoint(req: ImportUsersBatchRequest, db: Session = Depe
             conn.execute(
                 """INSERT INTO users 
                    (id, email, password_hash, full_name, academic_title, university, department, role, is_active, status, plan_tier, created_at, updated_at) 
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, TRUE, ?, ?, ?, ?)""",
                 (
                     uid,
                     email_clean,
@@ -877,7 +877,6 @@ def import_users_batch_endpoint(req: ImportUsersBatchRequest, db: Session = Depe
                     item.university or "Trường Đại học Giao thông Vận tải TP.HCM (UTH)",
                     item.department or "Khoa Công nghệ Thông tin",
                     u_role,
-                    1,
                     "active",
                     norm_tier,
                     now_str,

@@ -982,7 +982,13 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
         await loadAllRealData();
       } else {
         const err = await res.json().catch(() => ({}));
-        onShowToast('error', 'Lỗi tạo tài khoản', err.detail || 'Không thể tạo tài khoản.');
+        const detailMsg =
+          typeof err.detail === 'string'
+            ? err.detail
+            : Array.isArray(err.detail)
+              ? err.detail.map((d: any) => d?.msg || '').filter(Boolean).join('; ')
+              : '';
+        onShowToast('error', 'Lỗi tạo tài khoản', detailMsg || `Không thể tạo tài khoản (HTTP ${res.status}).`);
       }
     } catch (err: any) {
       onShowToast('error', 'Lỗi kết nối', err.message || 'Không thể kết nối đến Admin Service.');
