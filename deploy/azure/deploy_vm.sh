@@ -13,8 +13,8 @@ RAW_OWNER="${2:-hoanhvu05}"
 IMAGE_OWNER="$(printf '%s' "$RAW_OWNER" | tr '[:upper:]' '[:lower:]')"
 
 COMPOSE_FILES="-f docker-compose.yml -f docker-compose.ghcr.yml"
-APP_SERVICES="api-gateway auth-service document-service rag-service ai-service exam-service admin-service payment-service support-service"
-APP_CONTAINERS="quizgen-api-gateway quizgen-auth-service quizgen-document-service quizgen-rag-service quizgen-ai-service quizgen-exam-service quizgen-admin-service quizgen-payment-service quizgen-support-service"
+APP_SERVICES="api-gateway auth-service document-service rag-service ai-service exam-service admin-service payment-service support-service student-service"
+APP_CONTAINERS="quizgen-api-gateway quizgen-auth-service quizgen-document-service quizgen-rag-service quizgen-ai-service quizgen-exam-service quizgen-admin-service quizgen-payment-service quizgen-support-service quizgen-student-service"
 
 BACKUP_DIR="/opt/quizgen-backups"
 if ! (mkdir -p "$BACKUP_DIR" 2>/dev/null && touch "$BACKUP_DIR/.write_test" 2>/dev/null && rm -f "$BACKUP_DIR/.write_test"); then
@@ -112,7 +112,7 @@ else
 fi
 
 # 2. Ensure non-root UID 10001 ownership on persisted runtime volumes
-for v in $(docker volume ls -q | grep -E '(^|_)(doc|rag|ai|support)_data$' || true); do
+for v in $(docker volume ls -q | grep -E '(^|_)(doc|rag|ai|support|student)_data$' || true); do
   docker run --rm -v "$v:/v" python:3.11-slim chown -R 10001:10001 /v || true
 done
 
@@ -143,7 +143,7 @@ verify_stack_health() {
       if [ "$all_up" -eq 1 ]; then
         stable=$((stable + 1))
         if [ "$stable" -ge 2 ]; then
-          echo "[health] api-gateway /health OK and all 9 containers stable (attempt $attempt/20)."
+          echo "[health] api-gateway /health OK and all 10 containers stable (attempt $attempt/20)."
           return 0
         fi
         echo "[health] Health OK ($stable/2), confirming container stability..."

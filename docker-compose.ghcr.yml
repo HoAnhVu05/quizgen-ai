@@ -29,3 +29,6 @@ services:
 
   support-service:
     image: ghcr.io/${IMAGE_OWNER:-hoanhvu05}/quizgen-support-service:${IMAGE_TAG:-latest}
+
+  student-service:
+    image: ghcr.io/${IMAGE_OWNER:-hoanhvu05}/quizgen-student-service:${IMAGE_TAG:-latest}
