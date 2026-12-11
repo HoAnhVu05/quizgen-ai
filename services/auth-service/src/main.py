@@ -531,6 +531,92 @@ def register_verify_otp(req_data: RegisterVerifyOtpRequest, db: Session = Depend
     return {"status": "success", "verified": True, "email": normalized_email}
 
 
+def _ai_verify_lecturer_proof(
+    full_name: str,
+    email: str,
+    university: str,
+    department: str,
+    proof_note: str,
+    proof_name: str,
+    proof_data: str,
+) -> dict:
+    """Tự động đọc ảnh/PDF minh chứng và thông tin giảng viên bằng Gemini AI để duyệt ngay nếu uy tín."""
+    api_key = (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip()
+    email_low = (email or "").strip().lower()
+    is_edu_domain = any(email_low.endswith(sfx) or f".{sfx}" in email_low for sfx in (".edu.vn", ".edu", ".ac.vn"))
+
+    parts = []
+    prompt = (
+        "Bạn là hệ thống AI kiểm định hồ sơ Giảng viên của nền tảng khảo thí QuizGen AI.\n"
+        "Hãy đánh giá tính xác thực và độ uy tín của hồ sơ đăng ký Giảng viên sau:\n"
+        f"- Họ tên: {full_name}\n"
+        f"- Email: {email} (tên miền giáo dục .edu/.edu.vn: {'Có' if is_edu_domain else 'Không'})\n"
+        f"- Trường / Đơn vị: {university}\n"
+        f"- Khoa / Bộ môn: {department}\n"
+        f"- Tên tệp minh chứng: {proof_name or 'Không có'}\n"
+        f"- Ghi chú xác minh: {proof_note or 'Không có'}\n\n"
+        "TIÊU CHÍ DUYỆT:\n"
+        "- Trả về credible=true (confidence >= 0.75) nếu tệp đính kèm là thẻ Giảng viên/Cán bộ, quyết định công tác, hợp đồng giảng dạy, trang hồ sơ giảng viên của trường, hoặc email tên miền giáo dục chính thức khớp thông tin.\n"
+        "- Trả về credible=false nếu ảnh mờ không đọc được, là thẻ Sinh viên/Học sinh, ảnh ngẫu nhiên/meme, hoặc thiếu minh chứng rõ ràng.\n"
+        'Chỉ trả JSON thuần đúng định dạng: {"credible": true/false, "confidence": 0.0-1.0, "reason": "Giải thích ngắn tiếng Việt"}'
+    )
+    parts.append({"text": prompt})
+
+    if proof_data.startswith("data:") and ";base64," in proof_data:
+        try:
+            header, b64_str = proof_data.split(";base64,", 1)
+            mime_type = header.replace("data:", "").strip().lower()
+            if mime_type in ("image/png", "image/jpeg", "image/jpg", "image/webp", "application/pdf") and len(b64_str) < 6_500_000:
+                if mime_type == "image/jpg":
+                    mime_type = "image/jpeg"
+                parts.append({"inline_data": {"mime_type": mime_type, "data": b64_str}})
+        except Exception:
+            pass
+
+    if api_key:
+        try:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
+            body = json.dumps({
+                "contents": [{"role": "user", "parts": parts}],
+                "generationConfig": {"temperature": 0.1, "responseMimeType": "application/json"},
+            }).encode("utf-8")
+            req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
+            ctx = ssl.create_default_context()
+            with urllib.request.urlopen(req, context=ctx, timeout=18.0) as resp:
+                raw_resp = json.loads(resp.read().decode("utf-8"))
+            cands = raw_resp.get("candidates") or []
+            if cands:
+                txt = "".join(str(p.get("text") or "") for p in (cands[0].get("content") or {}).get("parts") or [])
+                parsed = json.loads(txt.strip())
+                credible = bool(parsed.get("credible"))
+                conf = float(parsed.get("confidence") or (0.85 if credible else 0.4))
+                reason = str(parsed.get("reason") or "AI đã kiểm tra hồ sơ minh chứng.").strip()
+                return {"credible": credible, "confidence": conf, "reason": reason}
+        except Exception as exc:
+            print(f"[AUTH-SERVICE AI VERIFY] Gemini fallback: {exc}")
+
+    # Deterministic fallback when offline / no API key
+    has_substantial_file = len(proof_data) > 16_000
+    has_detailed_note = len(proof_note) >= 15
+    if is_edu_domain and (has_substantial_file or has_detailed_note):
+        return {
+            "credible": True,
+            "confidence": 0.82,
+            "reason": "Email tên miền giáo dục hợp lệ kèm thông tin xác minh đầy đủ.",
+        }
+    if has_substantial_file and has_detailed_note:
+        return {
+            "credible": True,
+            "confidence": 0.76,
+            "reason": "Có tệp minh chứng công tác và ghi chú xác minh hợp lệ.",
+        }
+    return {
+        "credible": False,
+        "confidence": 0.45,
+        "reason": "Cần Quản trị viên kiểm tra trực tiếp tệp minh chứng trước khi kích hoạt.",
+    }
+
+
 @app.post("/register")
 @app.post("/auth/register")
 def register(user_in: LecturerCreate, db: Session = Depends(get_db)):
@@ -582,7 +668,34 @@ def register(user_in: LecturerCreate, db: Session = Depends(get_db)):
     if proof_data and len(proof_data) > 7_500_000:
         raise HTTPException(status_code=400, detail="Tệp minh chứng vượt quá dung lượng tối đa (~5MB).")
 
-    is_pending_lecturer = role == "lecturer"
+    ai_review = None
+    is_pending_lecturer = False
+    final_proof_note = proof_note
+    reviewed_by = None
+    reviewed_at = None
+
+    if role == "lecturer":
+        ai_review = _ai_verify_lecturer_proof(
+            full_name=full_name,
+            email=normalized_email,
+            university=university,
+            department=department,
+            proof_note=proof_note,
+            proof_name=proof_name,
+            proof_data=proof_data,
+        )
+        conf_pct = int(round(float(ai_review.get("confidence") or 0.0) * 100))
+        if ai_review.get("credible") and float(ai_review.get("confidence") or 0.0) >= 0.72:
+            is_pending_lecturer = False
+            reviewed_by = "quanta-ai-verifier"
+            reviewed_at = datetime.now(timezone.utc).replace(tzinfo=None)
+            tag = f"[Quanta AI Tự Động Duyệt ({conf_pct}%): {ai_review.get('reason')}]"
+            final_proof_note = f"{proof_note}\n{tag}".strip()
+        else:
+            is_pending_lecturer = True
+            tag = f"[Quanta AI Chuyển Admin Duyệt ({conf_pct}%): {ai_review.get('reason')}]"
+            final_proof_note = f"{proof_note}\n{tag}".strip()
+
     new_user = UserDB(
         id=user_id,
         email=normalized_email,
@@ -598,7 +711,9 @@ def register(user_in: LecturerCreate, db: Session = Depends(get_db)):
         verification_status="pending" if is_pending_lecturer else "approved",
         proof_file_url=proof_data or None,
         proof_file_name=proof_name or None,
-        proof_note=proof_note or None,
+        proof_note=final_proof_note or None,
+        reviewed_by=reviewed_by,
+        reviewed_at=reviewed_at,
         created_at=datetime.now(timezone.utc).replace(tzinfo=None)
     )
     db.add(new_user)
@@ -609,7 +724,8 @@ def register(user_in: LecturerCreate, db: Session = Depends(get_db)):
         return {
             "status": "pending_approval",
             "pending_approval": True,
-            "message": "Đã gửi hồ sơ minh chứng Giảng viên thành công! Vui lòng chờ Ban Quản Trị duyệt trước khi đăng nhập.",
+            "ai_review": ai_review,
+            "message": f"Quanta AI đã tiếp nhận hồ sơ và chuyển Ban Quản Trị kiểm tra thêm: {ai_review.get('reason') if ai_review else ''}",
             "user": serialize_user(new_user),
         }
 

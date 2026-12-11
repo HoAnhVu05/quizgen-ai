@@ -173,6 +173,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
   const [proofFileName, setProofFileName] = useState('');
   const [proofFileData, setProofFileData] = useState('');
   const [proofNote, setProofNote] = useState('');
+  const [pendingReason, setPendingReason] = useState('');
   const proofInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -469,6 +470,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
 
       const data = await res.json();
       if (data.pending_approval || data.status === 'pending_approval') {
+        setPendingReason(String(data?.ai_review?.reason || data?.message || ''));
         setIsLoading(false);
         setRegisterStep(4);
         return;
@@ -1193,7 +1195,12 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
                 Hồ sơ Giảng viên đang chờ Admin phê duyệt
               </h3>
               <p className="text-xs text-slate-600 leading-relaxed">
-                Hệ thống đã tiếp nhận minh chứng cho email <strong>{form.email.trim().toLowerCase()}</strong>. Bạn sẽ đăng nhập được ngay sau khi Ban Quản Trị duyệt hồ sơ.
+                Hệ thống đã tiếp nhận minh chứng cho email <strong>{form.email.trim().toLowerCase()}</strong>.{' '}
+                {pendingReason ? (
+                  <span className="block mt-1 text-amber-800 font-medium">{pendingReason}</span>
+                ) : (
+                  'Bạn sẽ đăng nhập được ngay sau khi Ban Quản Trị duyệt hồ sơ.'
+                )}
               </p>
               <button
                 type="button"

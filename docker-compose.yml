@@ -65,6 +65,7 @@ services:
       - SMTP_PORT=${SMTP_PORT:-587}
       - SMTP_USER=${SMTP_USER:-}
       - SMTP_PASS=${SMTP_PASS:-}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -104,6 +105,7 @@ services:
       - SMTP_PORT=${SMTP_PORT:-587}
       - SMTP_USER=${SMTP_USER:-}
       - SMTP_PASS=${SMTP_PASS:-}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - SMTP_FROM_NAME=${SMTP_FROM_NAME:-QuizGen AI}
       - APP_PUBLIC_URL=${APP_PUBLIC_URL:-https://quizgenai.hoanhvu.id.vn}
     volumes:
