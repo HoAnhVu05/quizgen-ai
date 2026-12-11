@@ -758,6 +758,7 @@ export const AdminQGroupTab: React.FC<AdminQGroupTabProps> = ({
                         assignmentTitle={inspectAssignment.title}
                         initialTab={inspectAssignment.tab}
                         mode={inspectAssignment.tab === 'overview' ? 'overview_only' : 'monitor_only'}
+                        isAdmin={true}
                         onBack={() => setInspectAssignment(null)}
                         onShowToast={onShowToast}
                       />

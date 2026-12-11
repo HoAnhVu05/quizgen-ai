@@ -1198,6 +1198,56 @@ const AppContent: React.FC = () => {
     }
   }, []);
 
+  // Real-time SEB violation alerts for Lecturers owning active assignments
+  useEffect(() => {
+    const role = String(currentUser?.role || '').toLowerCase();
+    if (!isAuthenticated || !currentUser?.email || (role !== 'lecturer' && role !== 'head_of_department')) {
+      return;
+    }
+    const seenCounts: Record<string, number> = {};
+    let initialized = false;
+    let active = true;
+
+    const pollAlerts = async () => {
+      try {
+        const res = await apiClient.fetch(
+          `${API_BASE}/student/assignments/lecturer-alerts?lecturer_email=${encodeURIComponent(currentUser.email)}`
+        );
+        if (!res.ok || !active) return;
+        const data = await res.json();
+        const alerts: any[] = Array.isArray(data?.alerts) ? data.alerts : [];
+        for (const al of alerts) {
+          const id = String(al.attemptId || '');
+          const cnt = Number(al.outCount || 0);
+          if (!id || cnt <= 0) continue;
+          if (!initialized) {
+            seenCounts[id] = cnt;
+            continue;
+          }
+          const prev = seenCounts[id] || 0;
+          if (cnt > prev) {
+            seenCounts[id] = cnt;
+            handleShowToast(
+              'warning',
+              'Cảnh báo thoát màn hình thi (SEB)',
+              `${al.studentName} vừa thoát web ở "${al.assignmentTitle}" (tích lũy ${cnt} lần${cnt > 2 ? ' — vượt ngưỡng > 2 lần' : ''}).`
+            );
+          }
+        }
+        initialized = true;
+      } catch {}
+    };
+
+    void pollAlerts();
+    const timer = window.setInterval(() => {
+      void pollAlerts();
+    }, 4000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [isAuthenticated, currentUser?.email, currentUser?.role, handleShowToast]);
+
   const handleDismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);

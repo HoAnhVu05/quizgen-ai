@@ -8,6 +8,7 @@ import {
   FileCheck2,
   FileText,
   Loader2,
+  Lock,
   Monitor,
   RefreshCw,
   ShieldAlert,
@@ -24,6 +25,7 @@ interface StudyAssignmentInspectPanelProps {
   assignmentTitle?: string;
   initialTab?: StudyInspectTab;
   mode?: StudyInspectMode;
+  isAdmin?: boolean;
   onBack?: () => void;
   onShowToast?: (type: 'success' | 'error' | 'warning' | 'info', title: string, message: string) => void;
 }
@@ -33,6 +35,7 @@ export const StudyAssignmentInspectPanel: React.FC<StudyAssignmentInspectPanelPr
   assignmentTitle,
   initialTab = 'submissions',
   mode = 'all',
+  isAdmin = false,
   onBack,
   onShowToast,
 }) => {
@@ -87,6 +90,22 @@ export const StudyAssignmentInspectPanel: React.FC<StudyAssignmentInspectPanelPr
       setReviewFilter('all');
     } else {
       onShowToast?.('warning', 'Không thể xem', 'Không tìm thấy chi tiết bài làm của thí sinh này.');
+    }
+  };
+
+  const handleLockAttempt = async (attemptId: string, studentName?: string) => {
+    const res = await apiClient.fetch(`${API_BASE}/student/attempts/${encodeURIComponent(attemptId)}/lock`, {
+      method: 'POST',
+    });
+    if (res.ok) {
+      onShowToast?.(
+        'success',
+        'Đã khóa bài thi',
+        `Đã khóa bài thi của ${studentName || 'thí sinh'} do vi phạm SEB (> 2 lần).`
+      );
+      await fetchAll(false);
+    } else {
+      onShowToast?.('error', 'Không thể khóa', 'Lỗi khóa bài thi của thí sinh.');
     }
   };
 
@@ -379,31 +398,50 @@ export const StudyAssignmentInspectPanel: React.FC<StudyAssignmentInspectPanelPr
                     <td className="py-2.5 px-3">
                       <span
                         className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                          st.status === 'in_progress'
+                          st.status === 'locked_by_admin'
+                            ? 'bg-rose-600 text-white'
+                            : st.status === 'in_progress'
                             ? 'bg-amber-100 text-amber-800'
                             : 'bg-emerald-100 text-emerald-700'
                         }`}
                       >
-                        {st.status === 'in_progress' ? 'Đang làm' : 'Đã nộp'}
+                        {st.status === 'locked_by_admin'
+                          ? 'Đã bị Admin khóa'
+                          : st.status === 'in_progress'
+                          ? 'Đang làm'
+                          : 'Đã nộp'}
                       </span>
                     </td>
                     <td className="py-2.5 px-3 font-black text-rose-600">{st.outCount} lần</td>
                     <td className="py-2.5 px-3 text-right">
-                      {st.status !== 'in_progress' ? (
-                        <button
-                          type="button"
-                          data-testid="study-inspect-seb-view-attempt-btn"
-                          onClick={() => void handleOpenAttemptReview(st.attemptId, st.studentName)}
-                          title="Xem bài làm của thí sinh này"
-                          className="w-8 h-8 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 text-rose-600 inline-flex items-center justify-center cursor-pointer"
-                        >
-                          <Eye className="w-4 h-4" />
-                        </button>
-                      ) : (
-                        <span className="text-[10px] text-slate-500">
-                          {st.lastOutAt ? new Date(st.lastOutAt).toLocaleTimeString('vi-VN') : 'Đang thi'}
-                        </span>
-                      )}
+                      <div className="inline-flex items-center gap-1 justify-end">
+                        {isAdmin && Number(st.outCount || 0) > 2 && st.status !== 'locked_by_admin' && (
+                          <button
+                            type="button"
+                            data-testid="admin-seb-lock-attempt-btn"
+                            onClick={() => void handleLockAttempt(st.attemptId, st.studentName)}
+                            title="Khóa bài thi của thí sinh này ngay lập tức (vi phạm > 2 lần)"
+                            className="w-8 h-8 rounded-lg bg-rose-600 hover:bg-rose-700 text-white inline-flex items-center justify-center cursor-pointer shadow-2xs"
+                          >
+                            <Lock className="w-4 h-4" />
+                          </button>
+                        )}
+                        {st.status !== 'in_progress' ? (
+                          <button
+                            type="button"
+                            data-testid="study-inspect-seb-view-attempt-btn"
+                            onClick={() => void handleOpenAttemptReview(st.attemptId, st.studentName)}
+                            title="Xem bài làm của thí sinh này"
+                            className="w-8 h-8 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 text-rose-600 inline-flex items-center justify-center cursor-pointer"
+                          >
+                            <Eye className="w-4 h-4" />
+                          </button>
+                        ) : (
+                          <span className="text-[10px] text-slate-500">
+                            {st.lastOutAt ? new Date(st.lastOutAt).toLocaleTimeString('vi-VN') : 'Đang thi'}
+                          </span>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))

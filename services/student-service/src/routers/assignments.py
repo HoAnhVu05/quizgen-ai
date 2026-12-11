@@ -161,6 +161,47 @@ def create_study_assignments(req: CreateAssignmentReq, db: Session = Depends(get
     return {"status": "success", "assignments": created}
 
 
+@router.get("/lecturer-alerts")
+def get_lecturer_seb_alerts(
+    lecturer_email: str = Query(...),
+    db: Session = Depends(get_db),
+):
+    """Lấy danh sách cảnh báo thoát web (SEB) tích lũy cho Giảng viên nắm quyền bài thi."""
+    clean_email = lecturer_email.strip().lower()
+    asg_rows = db.execute(
+        select(StudyAssignmentDB).filter_by(lecturer_email=clean_email)
+    ).scalars().all()
+    if not asg_rows:
+        return {"status": "success", "alerts": []}
+
+    asg_map = {a.id: a for a in asg_rows}
+    attempts = db.execute(
+        select(StudentAttemptDB)
+        .filter(
+            StudentAttemptDB.assignment_id.in_(list(asg_map.keys())),
+            StudentAttemptDB.out_count > 0,
+        )
+        .order_by(desc(StudentAttemptDB.last_out_at))
+        .limit(50)
+    ).scalars().all()
+
+    alerts = []
+    for att in attempts:
+        a = asg_map.get(att.assignment_id)
+        alerts.append({
+            "attemptId": att.id,
+            "assignmentId": att.assignment_id,
+            "assignmentTitle": a.title if a else "Bài kiểm tra",
+            "groupId": att.group_id,
+            "studentName": att.student_name or att.student_email.split("@")[0],
+            "studentEmail": att.student_email,
+            "outCount": int(att.out_count or 0),
+            "status": att.status,
+            "lastOutAt": _iso_z(att.last_out_at),
+        })
+    return {"status": "success", "alerts": alerts}
+
+
 @router.get("/group/{group_id}")
 def list_group_assignments(
     group_id: str,

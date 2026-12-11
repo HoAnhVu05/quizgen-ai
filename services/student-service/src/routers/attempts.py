@@ -163,7 +163,10 @@ def start_or_resume_attempt(assignment_id: str, req: StartAttemptReq, db: Sessio
             },
         }
 
-    submitted_count = sum(1 for att in existing_attempts if att.status in ("submitted", "auto_submitted"))
+    if any(att.status == "locked_by_admin" for att in existing_attempts):
+        raise HTTPException(status_code=403, detail="Bài thi của bạn đã bị Quản trị viên khóa do vi phạm quy chế SEB.")
+
+    submitted_count = sum(1 for att in existing_attempts if att.status in ("submitted", "auto_submitted", "locked_by_admin"))
     if a.max_attempts > 0 and submitted_count >= a.max_attempts:
         raise HTTPException(status_code=403, detail=f"Bạn đã dùng hết {a.max_attempts} lượt làm bài cho phép.")
 
@@ -213,6 +216,8 @@ def save_attempt_progress(attempt_id: str, req: SaveAttemptReq, db: Session = De
     att = db.execute(select(StudentAttemptDB).filter_by(id=attempt_id)).scalar_one_or_none()
     if not att:
         raise HTTPException(status_code=404, detail="Không tìm thấy phiên làm bài.")
+    if att.status == "locked_by_admin":
+        return {"status": "locked_by_admin", "locked": True, "detail": "Bài thi của bạn đã bị Quản trị viên khóa do vi phạm quy chế SEB."}
     if att.status != "in_progress":
         return {"status": "already_submitted"}
 
@@ -321,11 +326,54 @@ def live_monitor_assignment(assignment_id: str, db: Session = Depends(get_db)):
     }
 
 
+@router.post("/attempts/{attempt_id}/lock")
+def lock_student_attempt(attempt_id: str, db: Session = Depends(get_db)):
+    """Admin khóa bài thi của thí sinh ngay lập tức khi vượt ngưỡng vi phạm SEB (> 2 lần)."""
+    att = db.execute(select(StudentAttemptDB).filter_by(id=attempt_id)).scalar_one_or_none()
+    if not att:
+        raise HTTPException(status_code=404, detail="Không tìm thấy phiên làm bài.")
+    a = db.execute(select(StudyAssignmentDB).filter_by(id=att.assignment_id)).scalar_one_or_none()
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    if a:
+        try:
+            questions = json.loads(a.questions_snapshot_json or "[]")
+            ans_map = json.loads(att.answers_json or "{}")
+        except Exception:
+            questions, ans_map = [], {}
+        score, correct_count, _ = _grade_attempt(questions, ans_map)
+        att.score = score
+        att.correct_count = correct_count
+        att.total_questions = len(questions)
+    att.status = "locked_by_admin"
+    if not att.submitted_at:
+        att.submitted_at = now
+    att.updated_at = now
+    try:
+        logs = json.loads(att.violation_logs_json or "[]")
+    except Exception:
+        logs = []
+    logs.append({
+        "type": "locked_by_admin",
+        "detail": "Quản trị viên đã khóa bài thi do vi phạm quy chế SEB",
+        "questionIndex": int(att.current_question_index or 1),
+        "at": _iso_z(now),
+    })
+    att.violation_logs_json = json.dumps(logs[-50:], ensure_ascii=False)
+    db.commit()
+    return {
+        "status": "success",
+        "attemptStatus": "locked_by_admin",
+        "score": att.score,
+    }
+
+
 @router.post("/attempts/{attempt_id}/submit")
 def submit_attempt(attempt_id: str, req: SubmitAttemptReq, db: Session = Depends(get_db)):
     att = db.execute(select(StudentAttemptDB).filter_by(id=attempt_id)).scalar_one_or_none()
     if not att:
         raise HTTPException(status_code=404, detail="Không tìm thấy phiên làm bài.")
+    if att.status == "locked_by_admin":
+        raise HTTPException(status_code=423, detail="Bài thi của bạn đã bị Quản trị viên khóa do vi phạm quy chế SEB.")
     a = db.execute(select(StudyAssignmentDB).filter_by(id=att.assignment_id)).scalar_one_or_none()
     if not a:
         raise HTTPException(status_code=404, detail="Không tìm thấy bài giao.")

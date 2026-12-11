@@ -10035,6 +10035,13 @@
       "selector": "[data-testid=\"study-inspect-seb-view-attempt-btn\"]",
       "file": "src/components/common/StudyAssignmentInspectPanel.tsx"
     },
+    "admin-seb-lock-attempt-btn": {
+      "zone": "admin.qgroup",
+      "label": "Nút ổ khóa để Admin khóa bài thi thí sinh vi phạm SEB trên 2 lần",
+      "type": "button",
+      "selector": "[data-testid=\"admin-seb-lock-attempt-btn\"]",
+      "file": "src/components/common/StudyAssignmentInspectPanel.tsx"
+    },
     "study-inspect-review-back-btn": {
       "zone": "qgroup.sidebar",
       "label": "Nút quay lại danh sách lượt nộp từ màn hình xem bài làm thí sinh",

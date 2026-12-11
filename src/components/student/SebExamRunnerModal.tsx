@@ -80,7 +80,7 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
     async (violationEvent?: { type: string; detail: string }) => {
       if (isFinishedRef.current) return;
       try {
-        await apiClient.fetch(`${API_BASE}/student/attempts/${encodeURIComponent(attempt.id)}/save`, {
+        const res = await apiClient.fetch(`${API_BASE}/student/attempts/${encodeURIComponent(attempt.id)}/save`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -93,9 +93,24 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
               : undefined,
           }),
         });
+        const data = await res.json().catch(() => ({}));
+        if (data?.locked || data?.status === 'locked_by_admin') {
+          isFinishedRef.current = true;
+          try {
+            if (document.fullscreenElement && document.exitFullscreen) {
+              await document.exitFullscreen().catch(() => {});
+            }
+          } catch {}
+          onShowToast?.(
+            'error',
+            'Bài thi đã bị khóa',
+            data?.detail || 'Quản trị viên đã khóa bài thi của bạn do vi phạm quy chế SEB.'
+          );
+          onSubmitted(attempt.id, 0);
+        }
       } catch {}
     },
-    [attempt.id]
+    [attempt.id, onShowToast, onSubmitted]
   );
 
   // Enter fullscreen & block copy/shortcuts/tab-switch like Safe Exam Browser
