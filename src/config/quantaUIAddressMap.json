@@ -9867,6 +9867,41 @@
       "selector": "[data-testid=\"admin-qgroup-filter-locked-btn\"]",
       "file": "src/components/admin/AdminQGroupTab.tsx"
     },
+    "admin-qgroup-filter-study-btn": {
+      "zone": "admin.qgroup",
+      "label": "Nút lọc danh sách kênh học tập học sinh sinh viên trong Q-Group Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-qgroup-filter-study-btn\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx"
+    },
+    "admin-study-group-policy-select": {
+      "zone": "admin.qgroup",
+      "label": "Ô chọn chính sách tham gia kênh học tập học sinh sinh viên",
+      "type": "select",
+      "selector": "[data-testid=\"admin-study-group-policy-select\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx"
+    },
+    "admin-study-group-delete-btn": {
+      "zone": "admin.qgroup",
+      "label": "Nút mở xác nhận xóa kênh học tập học sinh sinh viên",
+      "type": "button",
+      "selector": "[data-testid=\"admin-study-group-delete-btn\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx"
+    },
+    "admin-study-group-delete-confirm-btn": {
+      "zone": "admin.qgroup",
+      "label": "Nút xác nhận xóa vĩnh viễn kênh học tập học sinh sinh viên",
+      "type": "button",
+      "selector": "[data-testid=\"admin-study-group-delete-confirm-btn\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx"
+    },
+    "admin-study-group-delete-cancel-btn": {
+      "zone": "admin.qgroup",
+      "label": "Nút hủy thao tác xóa kênh học tập học sinh sinh viên",
+      "type": "button",
+      "selector": "[data-testid=\"admin-study-group-delete-cancel-btn\"]",
+      "file": "src/components/admin/AdminQGroupTab.tsx"
+    },
     "admin-qgroup-tab-messages-btn": {
       "zone": "admin.qgroup",
       "label": "Tab con xem Tin nhắn nhóm trong chi tiết hội nhóm Q-Group Admin",

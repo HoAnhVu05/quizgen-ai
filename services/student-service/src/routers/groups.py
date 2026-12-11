@@ -9,7 +9,7 @@ from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import StudyGroupAnnouncementDB, StudyGroupDB, StudyGroupMemberDB
+from ..models import StudentAttemptDB, StudyAssignmentDB, StudyGroupAnnouncementDB, StudyGroupDB, StudyGroupMemberDB
 
 router = APIRouter(prefix="/student/groups", tags=["StudyGroups"])
 
@@ -201,6 +201,25 @@ def delete_study_group(group_id: str, db: Session = Depends(get_db)):
     db.delete(g)
     db.commit()
     return {"status": "success", "message": "Đã xóa nhóm học tập."}
+
+
+@router.get("/admin/overview")
+def admin_study_groups_overview(db: Session = Depends(get_db)):
+    """Tổng hợp toàn bộ Lớp học tập HS/SV, bài thi và cảnh báo gian lận SEB cho Admin Portal."""
+    rows = db.execute(select(StudyGroupDB).order_by(desc(StudyGroupDB.created_at))).scalars().all()
+    items = []
+    for g in rows:
+        base = _serialize_group(g, db)
+        asg_count = len(db.execute(select(StudyAssignmentDB.id).filter_by(group_id=g.id)).scalars().all())
+        attempts = db.execute(select(StudentAttemptDB).filter_by(group_id=g.id)).scalars().all()
+        warning_count = sum(1 for a in attempts if int(getattr(a, "out_count", 0) or 0) > 0)
+        items.append({
+            **base,
+            "assignmentCount": asg_count,
+            "attemptCount": len(attempts),
+            "warningCount": warning_count,
+        })
+    return {"status": "success", "groups": items}
 
 
 @router.get("/preview/{join_code}")

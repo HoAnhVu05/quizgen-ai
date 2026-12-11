@@ -22,6 +22,7 @@ import { SupportCenterScreen } from '../SupportCenterScreen';
 import { StudentCopilot } from './StudentCopilot';
 import { formatOpenCountdown } from '../../utils/countdownUtils';
 import { QGroupScreen } from '../QGroupScreen';
+import { SebAttemptPayload, SebExamRunnerModal } from './SebExamRunnerModal';
 
 interface StudentPortalScreenProps {
   currentUser: UserProfile;
@@ -55,11 +56,8 @@ export const StudentPortalScreen: React.FC<StudentPortalScreenProps> = ({
   const [assignments, setAssignments] = useState<any[]>([]);
   const [announcements, setAnnouncements] = useState<any[]>([]);
 
-  // Active exam runner
-  const [activeAttempt, setActiveAttempt] = useState<any | null>(null);
-  const [answersMap, setAnswersMap] = useState<Record<string, string>>({});
-  const [secondsLeft, setSecondsLeft] = useState<number>(0);
-  const [submitting, setSubmitting] = useState(false);
+  // Active exam runner (SEB locked modal)
+  const [activeAttempt, setActiveAttempt] = useState<SebAttemptPayload | null>(null);
 
   // Review mode
   const [reviewData, setReviewData] = useState<any | null>(null);
@@ -113,7 +111,14 @@ export const StudentPortalScreen: React.FC<StudentPortalScreenProps> = ({
   }, [selectedGroupId, loadGroupDetails]);
 
   const handleJoinByCode = async (codeOverride?: string) => {
-    const code = (codeOverride ?? joinCode).trim().toUpperCase();
+    let raw = (codeOverride ?? joinCode).trim();
+    if (/^https?:\/\//i.test(raw)) {
+      try {
+        const parsed = new URL(raw);
+        raw = parsed.searchParams.get('joinStudyGroup') || parsed.searchParams.get('joinGroup') || raw;
+      } catch {}
+    }
+    const code = raw.trim().toUpperCase();
     if (!code) return;
     setJoining(true);
     try {
@@ -161,72 +166,14 @@ export const StudentPortalScreen: React.FC<StudentPortalScreenProps> = ({
     }
     const att = data.attempt;
     setActiveAttempt(att);
-    setAnswersMap(att.answers || {});
-    setSecondsLeft((att.durationMinutes || 30) * 60);
     setReviewData(null);
-  };
-
-  const handleSubmitAttempt = useCallback(
-    async (autoSubmitted = false) => {
-      if (!activeAttempt || submitting) return;
-      setSubmitting(true);
-      try {
-        const res = await apiClient.fetch(`${API_BASE}/student/attempts/${encodeURIComponent(activeAttempt.id)}/submit`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ answers: answersMap, auto_submitted: autoSubmitted }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (res.ok && data.result) {
-          onShowToast?.('success', 'Đã nộp bài', `Điểm của bạn: ${data.result.score} / 10`);
-          setActiveAttempt(null);
-          setReviewData({
-            ...data.result,
-            title: activeAttempt.title,
-            items: data.result.reviewItems || [],
-          });
-          setReviewFilter('all');
-          await Promise.all([loadStudentHome(), selectedGroupId ? loadGroupDetails(selectedGroupId) : Promise.resolve()]);
-        }
-      } finally {
-        setSubmitting(false);
-      }
-    },
-    [activeAttempt, submitting, answersMap, onShowToast, loadStudentHome, selectedGroupId, loadGroupDetails]
-  );
-
-  // Countdown timer for active exam
-  useEffect(() => {
-    if (!activeAttempt) return;
-    if (secondsLeft <= 0) {
-      void handleSubmitAttempt(true);
-      return;
-    }
-    const timer = window.setInterval(() => {
-      setSecondsLeft((s) => Math.max(0, s - 1));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [activeAttempt, secondsLeft, handleSubmitAttempt]);
-
-  const handleSelectOption = (questionId: string, optionText: string) => {
-    const next = { ...answersMap, [questionId]: optionText };
-    setAnswersMap(next);
-    if (activeAttempt?.id) {
-      void apiClient
-        .fetch(`${API_BASE}/student/attempts/${encodeURIComponent(activeAttempt.id)}/save`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ answers: next }),
-        })
-        .catch(() => {});
-    }
   };
 
   const handleOpenReview = async (attemptId: string) => {
     const res = await apiClient.fetch(`${API_BASE}/student/attempts/${encodeURIComponent(attemptId)}/review`);
     if (res.ok) {
       const data = await res.json();
-      setReviewData(data.review);
+      setReviewData(data?.review || data);
       setReviewFilter('all');
     }
   };
@@ -235,12 +182,6 @@ export const StudentPortalScreen: React.FC<StudentPortalScreenProps> = ({
     myAttempts.length > 0
       ? (myAttempts.reduce((acc, a) => acc + Number(a.score || 0), 0) / myAttempts.length).toFixed(2)
       : '0.00';
-
-  const formatTimer = (sec: number) => {
-    const m = Math.floor(sec / 60);
-    const s = sec % 60;
-    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-  };
 
   const reviewItems = (reviewData?.items || []).filter((it: any) => {
     if (reviewFilter === 'wrong') return !it.isCorrect;
@@ -264,65 +205,20 @@ export const StudentPortalScreen: React.FC<StudentPortalScreenProps> = ({
   return (
     <div className="flex-1 overflow-y-auto p-4 sm:p-6">
       <div className="max-w-6xl w-full mx-auto space-y-6">
-        {/* 1. Active Exam Runner */}
+        {/* 1. Active Exam Runner (SEB Locked Mode) */}
         {activeAttempt ? (
-          <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-100 bg-slate-50 flex flex-wrap items-center justify-between gap-3 sticky top-0">
-              <div>
-                <h2 className="text-base font-extrabold text-slate-900">{activeAttempt.title}</h2>
-                <p className="text-xs text-slate-500">
-                  {activeAttempt.mode === 'mock_exam' ? 'Chế độ Thi thử' : 'Chế độ Ôn tập'} · Đã chọn{' '}
-                  {Object.keys(answersMap).length}/{activeAttempt.questions?.length || 0} câu
-                </p>
-              </div>
-              <div className="flex items-center gap-3">
-                <div className="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 font-mono text-sm font-extrabold flex items-center gap-1.5">
-                  <Clock className="w-4 h-4" />
-                  <span>{formatTimer(secondsLeft)}</span>
-                </div>
-                <button
-                  type="button"
-                  data-testid="student-exam-submit-btn"
-                  disabled={submitting}
-                  onClick={() => void handleSubmitAttempt(false)}
-                  style={{ backgroundColor: currentTheme.colors.primary }}
-                  className="px-4 py-2 rounded-xl text-white text-xs font-bold shadow-xs cursor-pointer disabled:opacity-50"
-                >
-                  {submitting ? 'Đang nộp...' : 'Nộp bài'}
-                </button>
-              </div>
-            </div>
-
-            <div className="p-5 space-y-5">
-              {(activeAttempt.questions || []).map((q: any, idx: number) => (
-                <div key={q.id} className="p-4 rounded-2xl border border-slate-200 bg-slate-50/40 space-y-2.5">
-                  <div className="text-xs font-bold text-slate-900">
-                    Câu {idx + 1}: {q.content}
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {(q.options || []).map((opt: string, oIdx: number) => {
-                      const chosen = answersMap[q.id] === opt;
-                      return (
-                        <button
-                          key={oIdx}
-                          type="button"
-                          data-testid="student-exam-option-btn"
-                          onClick={() => handleSelectOption(q.id, opt)}
-                          className={`p-3 rounded-xl border text-left text-xs transition-all cursor-pointer ${
-                            chosen
-                              ? 'border-[#008689] bg-teal-50 font-bold text-teal-900'
-                              : 'border-slate-200 bg-white hover:border-slate-300 text-slate-700'
-                          }`}
-                        >
-                          {opt}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+          <SebExamRunnerModal
+            attempt={activeAttempt}
+            onShowToast={onShowToast}
+            onSubmitted={async (attemptId) => {
+              setActiveAttempt(null);
+              await Promise.all([
+                loadStudentHome(),
+                selectedGroupId ? loadGroupDetails(selectedGroupId) : Promise.resolve(),
+                handleOpenReview(attemptId),
+              ]);
+            }}
+          />
         ) : reviewData ? (
           /* 2. Result & Wrong Question Review */
           <div className="space-y-4">
@@ -396,7 +292,7 @@ export const StudentPortalScreen: React.FC<StudentPortalScreenProps> = ({
                       <div>
                         Bạn chọn:{' '}
                         <strong className={it.isCorrect ? 'text-emerald-700' : 'text-rose-700'}>
-                          {it.chosenAnswer || '(Chưa chọn)'}
+                          {it.chosenAnswer || it.studentAnswer || '(Chưa chọn)'}
                         </strong>
                       </div>
                       {!it.isCorrect && (
@@ -419,7 +315,7 @@ export const StudentPortalScreen: React.FC<StudentPortalScreenProps> = ({
                             new CustomEvent('quizgen:student-ask-ai', {
                               detail: {
                                 questionId: it.questionId,
-                                questionContext: `Câu hỏi: ${it.content}\nĐáp án HS chọn: ${it.chosenAnswer}\nĐáp án đúng: ${it.correctAnswer}`,
+                                questionContext: `Câu hỏi: ${it.content}\nĐáp án HS chọn: ${it.chosenAnswer || it.studentAnswer || '(Chưa chọn)'}\nĐáp án đúng: ${it.correctAnswer}`,
                                 prompt: `Giải thích giúp mình vì sao đáp án đúng của câu "${it.content.slice(0, 120)}" lại là "${it.correctAnswer}"?`,
                               },
                             })
