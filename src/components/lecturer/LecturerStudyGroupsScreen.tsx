@@ -6,6 +6,7 @@ import {
   CalendarClock,
   Check,
   CheckCircle2,
+  Clock,
   Copy,
   FileCheck2,
   FolderArchive,
@@ -23,6 +24,7 @@ import {
 } from 'lucide-react';
 import { apiClient, API_BASE } from '../../services/apiClient';
 import { Question, UserProfile } from '../../types';
+import { formatOpenCountdown } from '../../utils/countdownUtils';
 
 export interface StudyExamOption {
   id: string;
@@ -78,6 +80,10 @@ interface LecturerStudyGroupsScreenProps {
   currentUser: UserProfile;
   savedExams?: StudyExamOption[];
   questions?: Question[];
+  embeddedGroupId?: string;
+  externalOpenCreate?: boolean;
+  onExternalCreateClose?: () => void;
+  onGroupsLoaded?: (groups: StudyGroupItem[]) => void;
   onShowToast?: (type: 'success' | 'error' | 'warning' | 'info', title: string, message: string) => void;
 }
 
@@ -85,18 +91,46 @@ export const LecturerStudyGroupsScreen: React.FC<LecturerStudyGroupsScreenProps>
   currentUser,
   savedExams = [],
   questions = [],
+  embeddedGroupId,
+  externalOpenCreate = false,
+  onExternalCreateClose,
+  onGroupsLoaded,
   onShowToast,
 }) => {
+  const isEmbedded = Boolean(embeddedGroupId);
   const [groups, setGroups] = useState<StudyGroupItem[]>([]);
   const [loadingGroups, setLoadingGroups] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'pinned_updated' | 'name_asc' | 'member_count' | 'pending_first'>('pinned_updated');
-  const [selectedGroupId, setSelectedGroupId] = useState<string>('');
+  const [selectedGroupId, setSelectedGroupId] = useState<string>(embeddedGroupId || '');
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (embeddedGroupId) {
+      setSelectedGroupId(embeddedGroupId);
+    }
+  }, [embeddedGroupId]);
   const [innerTab, setInnerTab] = useState<'assignments' | 'members' | 'announcements'>('assignments');
 
   // Create modal
   const [showCreateModal, setShowCreateModal] = useState(false);
+
+  useEffect(() => {
+    if (externalOpenCreate) {
+      setShowCreateModal(true);
+    }
+  }, [externalOpenCreate]);
+
+  const closeCreateModal = () => {
+    setShowCreateModal(false);
+    onExternalCreateClose?.();
+  };
   const [newName, setNewName] = useState('');
   const [newSubject, setNewSubject] = useState('');
   const [newSemester, setNewSemester] = useState('HK1 2026-2027');
@@ -145,7 +179,10 @@ export const LecturerStudyGroupsScreen: React.FC<LecturerStudyGroupsScreenProps>
         const data = await res.json();
         const list: StudyGroupItem[] = Array.isArray(data?.groups) ? data.groups : [];
         setGroups(list);
-        if (list.length > 0 && (!selectedGroupId || !list.some((g) => g.id === selectedGroupId))) {
+        onGroupsLoaded?.(list);
+        if (embeddedGroupId) {
+          setSelectedGroupId(embeddedGroupId);
+        } else if (list.length > 0 && (!selectedGroupId || !list.some((g) => g.id === selectedGroupId))) {
           setSelectedGroupId(list[0].id);
         } else if (list.length === 0) {
           setSelectedGroupId('');
@@ -237,7 +274,7 @@ export const LecturerStudyGroupsScreen: React.FC<LecturerStudyGroupsScreenProps>
       });
       if (res.ok) {
         const data = await res.json();
-        setShowCreateModal(false);
+        closeCreateModal();
         setNewName('');
         setNewSubject('');
         setNewDesc('');
@@ -356,8 +393,10 @@ export const LecturerStudyGroupsScreen: React.FC<LecturerStudyGroupsScreenProps>
 
   return (
     <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-[#f7f9fb] space-y-5">
-      {/* Header */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+      {/* Header & Filters (hidden when embedded inside Q-Group right pane) */}
+      {!isEmbedded && (
+        <>
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
         <div>
           <h2 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
             <BookOpen className="w-5 h-5 text-[#008689]" />
@@ -430,10 +469,13 @@ export const LecturerStudyGroupsScreen: React.FC<LecturerStudyGroupsScreenProps>
           </select>
         </div>
       </div>
+        </>
+      )}
 
       {/* Main Split View */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* Left: Group Cards */}
+        {!isEmbedded && (
         <div className="lg:col-span-4 space-y-2.5">
           {groups.length === 0 ? (
             <div className="bg-white border border-dashed border-slate-300 rounded-2xl p-6 text-center text-xs text-slate-500">
@@ -485,9 +527,10 @@ export const LecturerStudyGroupsScreen: React.FC<LecturerStudyGroupsScreenProps>
             })
           )}
         </div>
+        )}
 
         {/* Right: Selected Group Workspace */}
-        <div className="lg:col-span-8">
+        <div className={isEmbedded ? 'lg:col-span-12' : 'lg:col-span-8'}>
           {!selectedGroup ? (
             <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-xs text-slate-400">
               Chọn một nhóm học tập bên trái để quản lý bài giao, thành viên và bảng điểm.
@@ -626,53 +669,80 @@ export const LecturerStudyGroupsScreen: React.FC<LecturerStudyGroupsScreenProps>
                       </div>
                     ) : (
                       <div className="space-y-2.5">
-                        {assignments.map((a) => (
-                          <div
-                            key={a.id}
-                            className="p-3.5 rounded-xl border border-slate-200 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                          >
-                            <div className="space-y-1">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="text-xs font-extrabold text-slate-900">{a.title}</span>
-                                <span
-                                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                    a.windowStatus === 'open'
-                                      ? 'bg-emerald-100 text-emerald-700'
-                                      : a.windowStatus === 'upcoming'
-                                      ? 'bg-amber-100 text-amber-800'
-                                      : 'bg-slate-200 text-slate-600'
-                                  }`}
-                                >
-                                  {a.windowStatus === 'open' ? 'Đang mở' : a.windowStatus === 'upcoming' ? 'Sắp mở' : 'Đã đóng'}
-                                </span>
-                                <span className="px-2 py-0.5 rounded-full bg-teal-50 text-[#008689] text-[10px] font-bold">
-                                  {a.mode === 'mock_exam' ? 'Thi thử' : 'Ôn tập'}
-                                </span>
-                              </div>
-                              <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-3">
-                                <span>{a.questionCount} câu · {a.durationMinutes} phút</span>
-                                {a.openAt && (
-                                  <span className="inline-flex items-center gap-1">
-                                    <CalendarClock className="w-3 h-3" />
-                                    Mở: {new Date(a.openAt).toLocaleString('vi-VN')}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
+                        {assignments.map((a) => {
+                          const countdown = formatOpenCountdown(a.openAt, nowMs);
+                          const effectiveStatus =
+                            a.windowStatus === 'closed'
+                              ? 'closed'
+                              : countdown.isUpcoming
+                              ? 'upcoming'
+                              : 'open';
+                          return (
+                            <div
+                              key={a.id}
+                              className="p-3.5 rounded-xl border border-slate-200 bg-white space-y-2.5"
+                            >
+                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div className="space-y-1">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="text-xs font-extrabold text-slate-900">{a.title}</span>
+                                    <span
+                                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                        effectiveStatus === 'open'
+                                          ? 'bg-emerald-100 text-emerald-700'
+                                          : effectiveStatus === 'upcoming'
+                                          ? 'bg-amber-100 text-amber-800'
+                                          : 'bg-slate-200 text-slate-600'
+                                      }`}
+                                    >
+                                      {effectiveStatus === 'open'
+                                        ? 'Đang mở'
+                                        : effectiveStatus === 'upcoming'
+                                        ? 'Sắp mở'
+                                        : 'Đã đóng'}
+                                    </span>
+                                    <span className="px-2 py-0.5 rounded-full bg-teal-50 text-[#008689] text-[10px] font-bold">
+                                      {a.mode === 'mock_exam' ? 'Thi thử' : 'Ôn tập'}
+                                    </span>
+                                  </div>
+                                  <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-3">
+                                    <span>{a.questionCount} câu · {a.durationMinutes} phút</span>
+                                    {a.openAt && (
+                                      <span className="inline-flex items-center gap-1">
+                                        <CalendarClock className="w-3 h-3" />
+                                        Mở: {new Date(a.openAt).toLocaleString('vi-VN')}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
 
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              <button
-                                type="button"
-                                data-testid="lecturer-sg-view-analytics-btn"
-                                onClick={() => void handleViewAnalytics(a.id)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold cursor-pointer"
-                              >
-                                <BarChart3 className="w-3.5 h-3.5" />
-                                <span>Bảng điểm &amp; Câu sai</span>
-                              </button>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  <button
+                                    type="button"
+                                    data-testid="lecturer-sg-view-analytics-btn"
+                                    onClick={() => void handleViewAnalytics(a.id)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold cursor-pointer"
+                                  >
+                                    <BarChart3 className="w-3.5 h-3.5" />
+                                    <span>Bảng điểm &amp; Câu sai</span>
+                                  </button>
+                                </div>
+                              </div>
+
+                              {effectiveStatus === 'upcoming' && a.openAt && (
+                                <div className="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200/80 flex flex-wrap items-center justify-between gap-2 text-[11px] text-amber-900">
+                                  <div className="flex items-center gap-1.5 font-semibold">
+                                    <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                    <span>Thông báo trong nhóm: Đề sắp mở làm bài kiểm tra</span>
+                                  </div>
+                                  <span className="font-mono font-black text-amber-800 bg-white px-2.5 py-0.5 rounded-lg border border-amber-200">
+                                    Đếm ngược: {countdown.countdownText}
+                                  </span>
+                                </div>
+                              )}
                             </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     )}
                   </div>
@@ -876,7 +946,7 @@ export const LecturerStudyGroupsScreen: React.FC<LecturerStudyGroupsScreenProps>
               <button
                 type="button"
                 data-testid="lecturer-sg-create-cancel-btn"
-                onClick={() => setShowCreateModal(false)}
+                onClick={closeCreateModal}
                 className="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 cursor-pointer"
               >
                 Hủy

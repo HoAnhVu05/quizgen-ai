@@ -339,11 +339,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: Users,
     },
     {
-      id: 'study_groups',
-      label: 'Lớp Học tập (HS/SV)',
-      icon: BookOpen,
-    },
-    {
       id: 'forum',
       label: 'Diễn đàn',
       icon: MessageSquare,

@@ -18,6 +18,7 @@ import {
   GenerationProgressModal,
   ExamBlueprintModal,
 } from './aigen';
+import { AssignToStudyGroupModal } from './lecturer/AssignToStudyGroupModal';
 import { PreflightStats } from './aigen/PromptGuidanceSection';
 import { ExamBlueprint, BloomRatioPct, DEFAULT_BLOOM_RATIO_PCT } from '../types/examBlueprint';
 import {
@@ -640,6 +641,7 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
   const [generationError, setGenerationError] = useState<string | null>(null);
   const [activePreset, setActivePreset] = useState<GenerationPreset>('giuaKy');
   const [activeMainTab, setActiveMainTab] = useState<'generate' | 'history'>('generate');
+  const [assignHistoryRecord, setAssignHistoryRecord] = useState<GenerationHistoryRecord | null>(null);
   const [isBlueprintModalOpen, setIsBlueprintModalOpen] = useState(false);
   const [isCustomBlueprint, setIsCustomBlueprint] = useState(false);
   const [blueprint, setBlueprint] = useState<ExamBlueprint>({
@@ -1853,6 +1855,7 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
             );
             onNavigate('bank');
           }}
+          onAssignToStudyGroup={(record) => setAssignHistoryRecord(record)}
           onDeleteRecord={deleteHistoryRecord}
           onNavigateToGenerate={() => setActiveMainTab('generate')}
         />
@@ -1960,6 +1963,15 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
           }}
         />
       )}
+
+      <AssignToStudyGroupModal
+        isOpen={Boolean(assignHistoryRecord)}
+        onClose={() => setAssignHistoryRecord(null)}
+        currentUser={currentUser ?? null}
+        questions={assignHistoryRecord?.questions || []}
+        defaultTitle={assignHistoryRecord?.documentName ? `Đề ôn tập - ${assignHistoryRecord.documentName}` : 'Bài kiểm tra ôn tập'}
+        onShowToast={onShowToast}
+      />
     </div>
   );
 };

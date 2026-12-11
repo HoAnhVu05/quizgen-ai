@@ -20,6 +20,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { UserProfile } from '../../types';
 import { SupportCenterScreen } from '../SupportCenterScreen';
 import { StudentCopilot } from './StudentCopilot';
+import { formatOpenCountdown } from '../../utils/countdownUtils';
 
 interface StudentPortalScreenProps {
   currentUser: UserProfile;
@@ -62,6 +63,12 @@ export const StudentPortalScreen: React.FC<StudentPortalScreenProps> = ({
   // Review mode
   const [reviewData, setReviewData] = useState<any | null>(null);
   const [reviewFilter, setReviewFilter] = useState<'all' | 'wrong' | 'correct'>('all');
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const loadStudentHome = useCallback(async () => {
     if (!currentUser?.email) return;
@@ -560,52 +567,78 @@ export const StudentPortalScreen: React.FC<StudentPortalScreenProps> = ({
                 ) : (
                   assignments.map((a) => {
                     const lastAtt = (a.myAttempts || [])[0];
+                    const countdown = formatOpenCountdown(a.openAt, nowMs);
+                    const effectiveStatus =
+                      a.windowStatus === 'closed'
+                        ? 'closed'
+                        : countdown.isUpcoming
+                        ? 'upcoming'
+                        : 'open';
+
                     return (
-                      <div key={a.id} className="p-3.5 rounded-xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div className="space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-xs font-extrabold text-slate-900">{a.title}</span>
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                a.windowStatus === 'open'
-                                  ? 'bg-emerald-100 text-emerald-700'
-                                  : a.windowStatus === 'upcoming'
-                                  ? 'bg-amber-100 text-amber-800'
-                                  : 'bg-slate-200 text-slate-600'
-                              }`}
-                            >
-                              {a.windowStatus === 'open' ? 'Đang mở' : a.windowStatus === 'upcoming' ? 'Sắp mở' : 'Đã đóng'}
-                            </span>
+                      <div key={a.id} className="p-3.5 rounded-xl border border-slate-200 space-y-2.5">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-xs font-extrabold text-slate-900">{a.title}</span>
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                  effectiveStatus === 'open'
+                                    ? 'bg-emerald-100 text-emerald-700'
+                                    : effectiveStatus === 'upcoming'
+                                    ? 'bg-amber-100 text-amber-800'
+                                    : 'bg-slate-200 text-slate-600'
+                                }`}
+                              >
+                                {effectiveStatus === 'open'
+                                  ? 'Đang mở'
+                                  : effectiveStatus === 'upcoming'
+                                  ? 'Sắp mở'
+                                  : 'Đã đóng'}
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-slate-500">
+                              {a.questionCount} câu · {a.durationMinutes} phút
+                              {lastAtt?.score !== undefined && lastAtt?.score !== null ? ` · Điểm gần nhất: ${lastAtt.score}` : ''}
+                            </div>
                           </div>
-                          <div className="text-[11px] text-slate-500">
-                            {a.questionCount} câu · {a.durationMinutes} phút
-                            {lastAtt?.score !== undefined && lastAtt?.score !== null ? ` · Điểm gần nhất: ${lastAtt.score}` : ''}
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            {lastAtt && lastAtt.status !== 'in_progress' && (
+                              <button
+                                type="button"
+                                data-testid="student-assignment-review-btn"
+                                onClick={() => void handleOpenReview(lastAtt.id)}
+                                className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer"
+                              >
+                                Xem điểm &amp; Câu sai
+                              </button>
+                            )}
+                            {effectiveStatus === 'open' && (
+                              <button
+                                type="button"
+                                data-testid="student-assignment-start-btn"
+                                onClick={() => void handleStartAssignment(a.id)}
+                                className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl bg-[#008689] text-white text-xs font-bold cursor-pointer"
+                              >
+                                <Play className="w-3.5 h-3.5" />
+                                <span>Làm bài</span>
+                              </button>
+                            )}
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-2 shrink-0">
-                          {lastAtt && lastAtt.status !== 'in_progress' && (
-                            <button
-                              type="button"
-                              data-testid="student-assignment-review-btn"
-                              onClick={() => void handleOpenReview(lastAtt.id)}
-                              className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer"
-                            >
-                              Xem điểm &amp; Câu sai
-                            </button>
-                          )}
-                          {a.windowStatus === 'open' && (
-                            <button
-                              type="button"
-                              data-testid="student-assignment-start-btn"
-                              onClick={() => void handleStartAssignment(a.id)}
-                              className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl bg-[#008689] text-white text-xs font-bold cursor-pointer"
-                            >
-                              <Play className="w-3.5 h-3.5" />
-                              <span>Làm bài</span>
-                            </button>
-                          )}
-                        </div>
+                        {effectiveStatus === 'upcoming' && a.openAt && (
+                          <div className="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200/80 flex flex-wrap items-center justify-between gap-2 text-[11px] text-amber-900">
+                            <div className="flex items-center gap-1.5 font-semibold">
+                              <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                              <span>Thông báo: Đề kiểm tra sắp mở lúc {new Date(a.openAt).toLocaleString('vi-VN')}</span>
+                            </div>
+                            <span className="font-mono font-black text-amber-800 bg-white px-2.5 py-0.5 rounded-lg border border-amber-200">
+                              Đếm ngược: {countdown.countdownText}
+                            </span>
+                          </div>
+                        )}
                       </div>
                     );
                   })

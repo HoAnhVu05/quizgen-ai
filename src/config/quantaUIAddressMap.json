@@ -4619,6 +4619,101 @@
       "selector": "[data-testid^=\"aigen-history-apply-\"]",
       "file": "src/components/aigen/GenerationHistoryDrawer.tsx"
     },
+    "aigen-history-assign-btn": {
+      "zone": "aigen.history_drawer",
+      "label": "Nút chuyển bộ câu hỏi từ lịch sử sinh đề vào nhóm lớp học tập",
+      "type": "dynamic_item",
+      "selector": "[data-testid^=\"aigen-history-assign-\"]",
+      "file": "src/components/aigen/GenerationHistoryDrawer.tsx"
+    },
+    "assign-study-group-modal": {
+      "zone": "aigen.history_drawer",
+      "label": "Hộp thoại chọn nhóm lớp và thiết lập lịch mở đề thi thử hoặc ôn tập",
+      "type": "container",
+      "selector": "[data-testid=\"assign-study-group-modal\"]",
+      "file": "src/components/lecturer/AssignToStudyGroupModal.tsx"
+    },
+    "assign-study-close-btn": {
+      "zone": "aigen.history_drawer",
+      "label": "Nút đóng hộp thoại chuyển đề vào nhóm lớp học tập",
+      "type": "button",
+      "selector": "[data-testid=\"assign-study-close-btn\"]",
+      "file": "src/components/lecturer/AssignToStudyGroupModal.tsx"
+    },
+    "assign-study-group-select": {
+      "zone": "aigen.history_drawer",
+      "label": "Ô chọn nhóm lớp học tập để giao đề kiểm tra",
+      "type": "select",
+      "selector": "[data-testid=\"assign-study-group-select\"]",
+      "file": "src/components/lecturer/AssignToStudyGroupModal.tsx"
+    },
+    "assign-study-title-input": {
+      "zone": "aigen.history_drawer",
+      "label": "Ô nhập tiêu đề bài kiểm tra hoặc ôn tập khi chuyển vào lớp",
+      "type": "input",
+      "selector": "[data-testid=\"assign-study-title-input\"]",
+      "file": "src/components/lecturer/AssignToStudyGroupModal.tsx",
+      "inputMode": "replace"
+    },
+    "assign-study-mode-practice-btn": {
+      "zone": "aigen.history_drawer",
+      "label": "Nút chọn hình thức làm bài Ôn tập nhiều lần",
+      "type": "button",
+      "selector": "[data-testid=\"assign-study-mode-practice-btn\"]",
+      "file": "src/components/lecturer/AssignToStudyGroupModal.tsx"
+    },
+    "assign-study-mode-mock-btn": {
+      "zone": "aigen.history_drawer",
+      "label": "Nút chọn hình thức làm bài Thi thử tính giờ một lần",
+      "type": "button",
+      "selector": "[data-testid=\"assign-study-mode-mock-btn\"]",
+      "file": "src/components/lecturer/AssignToStudyGroupModal.tsx"
+    },
+    "assign-study-open-at-input": {
+      "zone": "aigen.history_drawer",
+      "label": "Ô chọn ngày giờ mở đề để bắt đầu đếm ngược làm bài",
+      "type": "input",
+      "selector": "[data-testid=\"assign-study-open-at-input\"]",
+      "file": "src/components/lecturer/AssignToStudyGroupModal.tsx",
+      "inputMode": "replace"
+    },
+    "assign-study-close-at-input": {
+      "zone": "aigen.history_drawer",
+      "label": "Ô chọn ngày giờ đóng đề kiểm tra tùy chọn",
+      "type": "input",
+      "selector": "[data-testid=\"assign-study-close-at-input\"]",
+      "file": "src/components/lecturer/AssignToStudyGroupModal.tsx",
+      "inputMode": "replace"
+    },
+    "assign-study-duration-input": {
+      "zone": "aigen.history_drawer",
+      "label": "Ô nhập thời lượng làm bài kiểm tra tính bằng phút",
+      "type": "input",
+      "selector": "[data-testid=\"assign-study-duration-input\"]",
+      "file": "src/components/lecturer/AssignToStudyGroupModal.tsx",
+      "inputMode": "replace"
+    },
+    "assign-study-result-policy-select": {
+      "zone": "aigen.history_drawer",
+      "label": "Ô chọn chính sách hiển thị điểm số và xem lại câu sai",
+      "type": "select",
+      "selector": "[data-testid=\"assign-study-result-policy-select\"]",
+      "file": "src/components/lecturer/AssignToStudyGroupModal.tsx"
+    },
+    "assign-study-cancel-btn": {
+      "zone": "aigen.history_drawer",
+      "label": "Nút hủy chuyển đề vào nhóm lớp học tập",
+      "type": "button",
+      "selector": "[data-testid=\"assign-study-cancel-btn\"]",
+      "file": "src/components/lecturer/AssignToStudyGroupModal.tsx"
+    },
+    "assign-study-submit-btn": {
+      "zone": "aigen.history_drawer",
+      "label": "Nút xác nhận chuyển đề và đăng thông báo vào nhóm lớp",
+      "type": "button",
+      "selector": "[data-testid=\"assign-study-submit-btn\"]",
+      "file": "src/components/lecturer/AssignToStudyGroupModal.tsx"
+    },
     "aigen-history-preview-modal": {
       "zone": "aigen.history_preview_modal",
       "label": "Khung hộp thoại xem chi tiết các câu hỏi trong đợt sinh",
@@ -6355,6 +6450,34 @@
       "type": "button",
       "selector": "[data-testid=\"qgroup-sidebar-toggle-channels-btn\"]",
       "file": "src/components/qgroup/ChannelSidebar.tsx"
+    },
+    "qgroup-sidebar-toggle-study-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút thu gọn hoặc mở rộng danh sách Kênh học tập HS/SV",
+      "type": "button",
+      "selector": "[data-testid=\"qgroup-sidebar-toggle-study-btn\"]",
+      "file": "src/components/qgroup/ChannelSidebar.tsx"
+    },
+    "qgroup-sidebar-create-study-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút dấu cộng tạo lớp học tập HS/SV mới trong Q-Group",
+      "type": "button",
+      "selector": "[data-testid=\"qgroup-sidebar-create-study-btn\"]",
+      "file": "src/components/qgroup/ChannelSidebar.tsx"
+    },
+    "qgroup-sidebar-study-item-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút chọn một lớp học tập trong mục Kênh học tập Q-Group",
+      "type": "button",
+      "selector": "[data-testid=\"qgroup-sidebar-study-item-btn\"]",
+      "file": "src/components/qgroup/ChannelSidebar.tsx"
+    },
+    "qgroup-study-mobile-back-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút quay lại danh sách kênh trên điện thoại khi xem Kênh học tập",
+      "type": "button",
+      "selector": "[data-testid=\"qgroup-study-mobile-back-btn\"]",
+      "file": "src/components/QGroupScreen.tsx"
     },
     "qgroup-sidebar-create-channel-btn": {
       "zone": "qgroup.sidebar",

@@ -33,6 +33,7 @@ import { downloadFileSafely } from '../utils/fileDownloadHelper';
 import { saveUserAvatarSync } from '../utils/avatarHelper';
 
 import { useQGroupSync } from './qgroup/useQGroupSync';
+import { LecturerStudyGroupsScreen, StudyGroupItem } from './lecturer/LecturerStudyGroupsScreen';
 import { useQGroupInvitations } from './qgroup/useQGroupInvitations';
 import { useQGroupHuddle } from './qgroup/useQGroupHuddle';
 import { getCanonicalHuddleRoomId, type TargetHuddleSession } from '../utils/huddleRoomId';
@@ -179,6 +180,28 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
 
   const activeGroup = useMemo(() => qgroups.find((g) => g.id === selectedGroupId) || null, [qgroups, selectedGroupId]);
   const activeInfo = useMemo(() => (activeGroup ? resolveChatDisplayInfo(activeGroup, myEmail) : null), [activeGroup, myEmail]);
+
+  // # Kênh học tập (Lớp HS/SV tích hợp trực tiếp trong Q-Group)
+  const [studyGroups, setStudyGroups] = useState<StudyGroupItem[]>([]);
+  const [selectedStudyGroupId, setSelectedStudyGroupId] = useState<string>('');
+  const [openCreateStudyModal, setOpenCreateStudyModal] = useState(false);
+
+  const fetchStudyGroups = useCallback(async () => {
+    if (!myEmail) return;
+    try {
+      const res = await apiClient.fetch(
+        `${API_BASE}/student/groups/lecturer?lecturer_email=${encodeURIComponent(myEmail)}`
+      );
+      if (res.ok) {
+        const data = await res.json();
+        setStudyGroups(Array.isArray(data?.groups) ? data.groups : []);
+      }
+    } catch {}
+  }, [myEmail]);
+
+  useEffect(() => {
+    void fetchStudyGroups();
+  }, [fetchStudyGroups]);
 
   const isCurrentUserMember = useMemo(() => {
     if (!activeGroup) return false;
@@ -878,7 +901,20 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
           onRejectGroup={invitations.handleRejectGroupInv}
           onOpenAddFriend={() => lookup.setIsAddFriendOpen(true)}
           onOpenCreateGroup={() => { setGroupModalTab('create'); actions.setIsCreateGroupOpen(true); }}
-          onSelectGroup={(groupId) => { setSelectedGroupId(groupId); setShowMobileChat(true); markGroupAsRead(groupId); setMenuGroupId(null); }}
+          onSelectGroup={(groupId) => { setSelectedStudyGroupId(''); setSelectedGroupId(groupId); setShowMobileChat(true); markGroupAsRead(groupId); setMenuGroupId(null); }}
+          studyGroups={studyGroups}
+          selectedStudyGroupId={selectedStudyGroupId}
+          onSelectStudyGroup={(sgId) => {
+            setSelectedGroupId('');
+            setSelectedStudyGroupId(sgId);
+            setShowMobileChat(true);
+            setMenuGroupId(null);
+          }}
+          onOpenCreateStudyGroup={() => {
+            setSelectedGroupId('');
+            setOpenCreateStudyModal(true);
+            setShowMobileChat(true);
+          }}
           onToggleMenu={(groupId, e) => { e.stopPropagation(); setMenuGroupId((p) => (p === groupId ? null : groupId)); }}
           onViewProfile={(g) => { const info = resolveChatDisplayInfo(g, myEmail); handleOpenUserProfile(info.partnerEmail, info.displayName); setMenuGroupId(null); }}
           onViewDetails={(g) => { setDetailsGroup(g); setChannelDetailsTab('about'); setIsChannelDetailsOpen(true); setMenuGroupId(null); }}
@@ -896,7 +932,35 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
       </div>
 
       <div className={`flex-1 flex-col h-full overflow-hidden bg-white ${showMobileChat ? 'flex' : 'hidden md:flex'}`}>
-        {activeGroup && activeInfo ? (
+        {(selectedStudyGroupId || openCreateStudyModal) ? (
+          <div className="flex-1 flex flex-col h-full overflow-hidden">
+            <div className="px-4 py-2.5 border-b border-slate-200 bg-white flex items-center justify-between gap-2 md:hidden">
+              <button
+                type="button"
+                data-testid="qgroup-study-mobile-back-btn"
+                onClick={() => {
+                  setShowMobileChat(false);
+                  setSelectedStudyGroupId('');
+                }}
+                className="text-xs font-bold text-[#008689] cursor-pointer"
+              >
+                ← Danh sách kênh
+              </button>
+              <span className="text-xs font-bold text-slate-700 truncate"># Kênh học tập</span>
+            </div>
+            <LecturerStudyGroupsScreen
+              currentUser={currentUser!}
+              embeddedGroupId={selectedStudyGroupId || studyGroups[0]?.id || '__new__'}
+              externalOpenCreate={openCreateStudyModal}
+              onExternalCreateClose={() => {
+                setOpenCreateStudyModal(false);
+                void fetchStudyGroups();
+              }}
+              onGroupsLoaded={(list) => setStudyGroups(list)}
+              onShowToast={onShowToast}
+            />
+          </div>
+        ) : activeGroup && activeInfo ? (
           <>
             <ChatHeader
               activeGroup={activeGroup}
