@@ -27,7 +27,8 @@ except ImportError:
     from src.database import Base, engine as default_engine
     from src.models import QuantaEvolutionReleaseDB, QuantaTurnTraceDB
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
+_FILE_PARENTS = Path(__file__).resolve().parents
+REPO_ROOT = _FILE_PARENTS[3] if len(_FILE_PARENTS) > 3 else _FILE_PARENTS[-1]
 _EVO_CANDIDATES = [
     REPO_ROOT / "docs" / "quanta_evolution",
     Path(__file__).resolve().parents[1] / "docs" / "quanta_evolution",

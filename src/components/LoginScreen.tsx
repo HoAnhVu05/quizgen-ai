@@ -478,7 +478,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
       (isMockAuthAllowedClient()
         ? `mock-jwt-refresh-${safeUser.role || 'lecturer'}-${safeUser.id || 'usr'}-${Date.now()}`
         : '');
-    apiClient.setTokens(safeToken, existingRefresh || null);
+    apiClient.setTokens(safeToken, existingRefresh || null, remember);
 
     // Luôn lưu vào sessionStorage cho tab hiện tại
     sessionStorage.setItem('quizgen_token', safeToken);
@@ -1116,9 +1116,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
             const syncData = await syncRes.json();
             if (syncData.access_token) {
               realJwtToken = syncData.access_token;
-              apiClient.setTokens(syncData.access_token, syncData.refresh_token || null);
-              localStorage.setItem('quizgen_token', syncData.access_token);
-              localStorage.setItem('quizgen_auth_token', syncData.access_token);
+              apiClient.setTokens(syncData.access_token, syncData.refresh_token || null, rememberMe);
+              sessionStorage.setItem('quizgen_token', syncData.access_token);
+              sessionStorage.setItem('quizgen_auth_token', syncData.access_token);
               if (syncData.user?.id) {
                 authenticatedUser.id = syncData.user.id;
               }
@@ -1141,9 +1141,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
           }
           const mockAccess = `mock-jwt-${realUserId}-${Date.now()}`;
           const mockRefresh = `mock-jwt-refresh-${realRole}-${Date.now()}`;
-          apiClient.setTokens(mockAccess, mockRefresh);
-          localStorage.setItem('quizgen_token', mockAccess);
-          localStorage.setItem('quizgen_auth_token', mockAccess);
+          apiClient.setTokens(mockAccess, mockRefresh, rememberMe);
+          sessionStorage.setItem('quizgen_token', mockAccess);
+          sessionStorage.setItem('quizgen_auth_token', mockAccess);
         }
       }
 
@@ -1167,7 +1167,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
               department: savedProfile?.department || authenticatedUser.department,
               faculty: savedProfile?.department || authenticatedUser.faculty,
             };
-            const cachedToken = localStorage.getItem('quizgen_auth_token') || sessionStorage.getItem('quizgen_auth_token') || '';
+            const cachedToken = sessionStorage.getItem('quizgen_auth_token') || localStorage.getItem('quizgen_auth_token') || '';
             const validCached = (!isMockAuthAllowedClient() && cachedToken.startsWith('mock-jwt-')) ? '' : cachedToken;
             const gToken = realJwtToken || validCached || (isMockAuthAllowedClient() ? `mock-jwt-google-${mergedUser.id || 'usr'}-${Date.now()}` : '');
             if (!gToken) {
@@ -1191,7 +1191,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
             setShowGoogleOnboardingModal(true);
           }
         } else {
-          const cachedAdmin = localStorage.getItem('quizgen_auth_token') || sessionStorage.getItem('quizgen_auth_token') || '';
+          const cachedAdmin = sessionStorage.getItem('quizgen_auth_token') || localStorage.getItem('quizgen_auth_token') || '';
           const validAdminCached = (!isMockAuthAllowedClient() && cachedAdmin.startsWith('mock-jwt-')) ? '' : cachedAdmin;
           const adminToken = realJwtToken || validAdminCached || (isMockAuthAllowedClient() ? `mock-jwt-admin-${authenticatedUser.id || 'admin'}-${Date.now()}` : '');
           if (!adminToken) {
