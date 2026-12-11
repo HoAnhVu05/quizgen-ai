@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { apiClient, API_BASE } from '../../services/apiClient';
+import MathRenderer from '../MathRenderer';
 
 export interface SebAttemptPayload {
   id: string;
@@ -282,62 +283,80 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
       className="fixed inset-0 z-[250] bg-[#f1f5f9] flex flex-col select-none overflow-hidden"
     >
       {/* Top Locked Exam Header */}
-      <header className="h-14 bg-slate-900 text-white px-4 flex items-center justify-between gap-3 shrink-0 shadow-md">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-xl bg-[#008689] flex items-center justify-center shrink-0">
-            <Lock className="w-4 h-4 text-white" />
+      <header className="bg-gradient-to-r from-slate-900 via-slate-900 to-[#0b383b] text-white shrink-0 shadow-md">
+        <div className="h-14 px-4 sm:px-6 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-[#008689] shadow-inner flex items-center justify-center shrink-0">
+              <Lock className="w-4 h-4 text-white" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-xs sm:text-sm font-extrabold truncate">{attempt.title}</h2>
+              <p className="text-[10px] text-slate-300 truncate">
+                SEB Exam Lock · Câu {currentIdx + 1}/{questions.length} · Đã làm {questions.length - unansweredCount}/
+                {questions.length}
+              </p>
+            </div>
           </div>
-          <div className="min-w-0">
-            <h2 className="text-xs sm:text-sm font-extrabold truncate">{attempt.title}</h2>
-            <p className="text-[10px] text-slate-300 truncate">
-              SEB Exam Lock · Câu {currentIdx + 1}/{questions.length} · Đã làm {questions.length - unansweredCount}/
-              {questions.length}
-            </p>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {outCount > 0 && (
+              <span
+                title={`Hệ thống đã ghi nhận ${outCount} lần rời màn hình thi và đã báo về Giảng viên`}
+                className="px-2.5 py-1 rounded-xl bg-rose-600 text-white text-[11px] font-black flex items-center gap-1 animate-pulse"
+              >
+                <ShieldAlert className="w-3.5 h-3.5" />
+                <span>{outCount}</span>
+              </span>
+            )}
+
+            <div
+              className={`px-3 py-1.5 rounded-xl border font-mono text-xs sm:text-sm font-black flex items-center gap-1.5 ${
+                secondsLeft <= 60
+                  ? 'bg-rose-500/20 border-rose-400/50 text-rose-200 animate-pulse'
+                  : 'bg-amber-400/15 border-amber-400/40 text-amber-300'
+              }`}
+            >
+              <Clock className="w-3.5 h-3.5" />
+              <span>{formatTimer(secondsLeft)}</span>
+            </div>
+
+            <button
+              type="button"
+              data-testid="seb-fullscreen-btn"
+              onClick={requestSebFullscreen}
+              title="Vào lại chế độ toàn màn hình khóa thi (SEB)"
+              className="w-9 h-9 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-200 inline-flex items-center justify-center cursor-pointer transition-colors"
+            >
+              <Maximize2 className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
+              data-testid="seb-open-submit-btn"
+              onClick={() => setShowConfirmSubmit(true)}
+              title="Nộp bài thi"
+              className="px-3 h-9 rounded-xl bg-[#008689] hover:bg-[#00a0a4] text-white inline-flex items-center gap-1.5 text-xs font-bold shadow-sm cursor-pointer transition-colors"
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Nộp bài</span>
+            </button>
           </div>
         </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          {outCount > 0 && (
-            <span
-              title={`Hệ thống đã ghi nhận ${outCount} lần rời màn hình thi và đã báo về Giảng viên`}
-              className="px-2.5 py-1 rounded-xl bg-rose-600 text-white text-[11px] font-black flex items-center gap-1 animate-pulse"
-            >
-              <ShieldAlert className="w-3.5 h-3.5" />
-              <span>{outCount}</span>
-            </span>
-          )}
-
-          <div className="px-3 py-1.5 rounded-xl bg-amber-400/15 border border-amber-400/40 text-amber-300 font-mono text-xs sm:text-sm font-black flex items-center gap-1.5">
-            <Clock className="w-3.5 h-3.5" />
-            <span>{formatTimer(secondsLeft)}</span>
-          </div>
-
-          <button
-            type="button"
-            data-testid="seb-fullscreen-btn"
-            onClick={requestSebFullscreen}
-            title="Vào lại chế độ toàn màn hình khóa thi (SEB)"
-            className="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 inline-flex items-center justify-center cursor-pointer"
-          >
-            <Maximize2 className="w-4 h-4" />
-          </button>
-
-          <button
-            type="button"
-            data-testid="seb-open-submit-btn"
-            onClick={() => setShowConfirmSubmit(true)}
-            title="Nộp bài thi"
-            className="w-9 h-9 rounded-xl bg-[#008689] hover:bg-[#007375] text-white inline-flex items-center justify-center shadow-sm cursor-pointer"
-          >
-            <Send className="w-4 h-4" />
-          </button>
+        {/* Progress bar */}
+        <div className="h-1 w-full bg-slate-800">
+          <div
+            className="h-full bg-gradient-to-r from-[#00b4b8] to-emerald-400 transition-all duration-300"
+            style={{
+              width: `${questions.length > 0 ? Math.round(((questions.length - unansweredCount) / questions.length) * 100) : 0}%`,
+            }}
+          />
         </div>
       </header>
 
       {/* Main 2-Column Exam Workspace */}
       <div className="flex-1 flex flex-col lg:flex-row overflow-hidden">
         {/* Left: Question Navigator Matrix (Chưa làm tự bôi đỏ, gắn cờ màu vàng, đã làm màu xanh) */}
-        <aside className="lg:w-72 bg-white border-b lg:border-b-0 lg:border-r border-slate-200 p-4 flex flex-col gap-3 shrink-0 overflow-y-auto max-h-48 lg:max-h-none">
+        <aside className="lg:w-76 bg-white/95 border-b lg:border-b-0 lg:border-r border-slate-200 p-4 sm:p-5 flex flex-col gap-3.5 shrink-0 overflow-y-auto max-h-52 lg:max-h-none">
           <div className="flex items-center justify-between">
             <span className="text-xs font-extrabold text-slate-800 uppercase tracking-wide">
               Bảng câu hỏi ({questions.length})
@@ -347,29 +366,30 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
               data-testid="seb-filter-unanswered-btn"
               onClick={() => setShowOnlyUnanswered((p) => !p)}
               title={showOnlyUnanswered ? 'Hiện tất cả câu hỏi' : 'Chỉ hiện các câu chưa làm (đang bôi đỏ)'}
-              className={`w-8 h-8 rounded-lg inline-flex items-center justify-center border cursor-pointer transition-colors ${
+              className={`px-2.5 py-1 rounded-lg inline-flex items-center gap-1 border text-[11px] font-bold cursor-pointer transition-colors ${
                 showOnlyUnanswered
                   ? 'bg-rose-600 border-rose-600 text-white'
                   : 'bg-rose-50 border-rose-200 text-rose-600 hover:bg-rose-100'
               }`}
             >
-              <AlertTriangle className="w-4 h-4" />
+              <AlertTriangle className="w-3.5 h-3.5" />
+              <span>{unansweredCount}</span>
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-[10px] font-bold text-slate-500">
-            <span className="inline-flex items-center gap-1">
-              <span className="w-2.5 h-2.5 rounded bg-emerald-500" /> Đã làm
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="w-2.5 h-2.5 rounded bg-rose-200 border border-rose-500" /> Chưa làm
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="w-2.5 h-2.5 rounded bg-amber-300 border border-amber-500" /> Gắn cờ
-            </span>
+          <div className="grid grid-cols-3 gap-1.5 text-[10px] font-bold">
+            <div className="px-2 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-center">
+              Đã làm: {questions.length - unansweredCount}
+            </div>
+            <div className="px-2 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-center">
+              Chưa làm: {unansweredCount}
+            </div>
+            <div className="px-2 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-center">
+              Gắn cờ: {flaggedIds.length}
+            </div>
           </div>
 
-          <div className="grid grid-cols-6 sm:grid-cols-10 lg:grid-cols-5 gap-1.5">
+          <div className="grid grid-cols-6 sm:grid-cols-10 lg:grid-cols-5 gap-2">
             {visibleIndices.map((idx) => {
               const q = questions[idx];
               const isAnswered = Boolean(answersMap[q.id]);
@@ -379,8 +399,8 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
               const cellClass = isFlagged
                 ? 'bg-amber-100 border-amber-400 text-amber-900'
                 : isAnswered
-                ? 'bg-emerald-500 border-emerald-600 text-white'
-                : 'bg-rose-100 border-rose-400 text-rose-700';
+                ? 'bg-emerald-500 border-emerald-600 text-white shadow-2xs'
+                : 'bg-rose-50 border-rose-300 text-rose-700';
 
               return (
                 <button
@@ -389,13 +409,13 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
                   data-testid="seb-nav-question-btn"
                   onClick={() => handleJumpQuestion(idx)}
                   title={`Câu ${idx + 1}${isFlagged ? ' (Đã gắn cờ)' : isAnswered ? ' (Đã làm)' : ' (Chưa làm)'}`}
-                  className={`relative h-9 rounded-lg border text-xs font-extrabold flex items-center justify-center cursor-pointer transition-all ${cellClass} ${
-                    isCurrent ? 'ring-2 ring-slate-900 ring-offset-1 scale-105' : 'hover:opacity-90'
+                  className={`relative h-9 rounded-xl border text-xs font-extrabold flex items-center justify-center cursor-pointer transition-all ${cellClass} ${
+                    isCurrent ? 'ring-2 ring-[#008689] ring-offset-2 scale-105' : 'hover:opacity-90'
                   }`}
                 >
                   <span>{idx + 1}</span>
                   {isFlagged && (
-                    <Flag className="w-2.5 h-2.5 text-amber-700 fill-amber-500 absolute -top-1 -right-1" />
+                    <Flag className="w-3 h-3 text-amber-700 fill-amber-500 absolute -top-1.5 -right-1.5 drop-shadow-xs" />
                   )}
                 </button>
               );
@@ -404,44 +424,46 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
         </aside>
 
         {/* Right: Single Question Focus Card */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-8 flex flex-col items-center">
+        <main className="flex-1 overflow-y-auto p-4 sm:p-8 flex flex-col items-center bg-gradient-to-br from-slate-100 via-slate-50 to-teal-50/40">
           {currentQuestion ? (
-            <div className="w-full max-w-3xl bg-white border border-slate-200 rounded-2xl shadow-sm p-5 sm:p-7 space-y-5">
-              <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-3">
+            <div className="w-full max-w-3xl bg-white border border-slate-200/90 rounded-3xl shadow-lg shadow-slate-200/50 p-5 sm:p-8 space-y-6">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
                 <div className="flex items-center gap-2">
+                  <span className="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-black">
+                    Câu {currentIdx + 1} / {questions.length}
+                  </span>
                   <span
-                    className={`px-3 py-1 rounded-xl text-xs font-black ${
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border ${
                       answersMap[currentQuestion.id]
-                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                        : 'bg-rose-50 text-rose-700 border border-rose-300'
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : 'bg-rose-50 text-rose-700 border-rose-300'
                     }`}
                   >
-                    Câu {currentIdx + 1} {!answersMap[currentQuestion.id] ? '· Chưa làm' : '· Đã chọn'}
+                    {answersMap[currentQuestion.id] ? 'Đã chọn đáp án' : 'Chưa làm'}
                   </span>
                 </div>
 
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    data-testid="seb-flag-question-btn"
-                    onClick={() => handleToggleFlag(currentQuestion.id)}
-                    title={flaggedIds.includes(currentQuestion.id) ? 'Bỏ gắn cờ câu này' : 'Gắn cờ xem lại câu này'}
-                    className={`w-9 h-9 rounded-xl border inline-flex items-center justify-center cursor-pointer transition-colors ${
-                      flaggedIds.includes(currentQuestion.id)
-                        ? 'bg-amber-100 border-amber-400 text-amber-700'
-                        : 'bg-white border-slate-200 text-slate-500 hover:bg-amber-50 hover:text-amber-600'
-                    }`}
-                  >
-                    <Flag className={`w-4 h-4 ${flaggedIds.includes(currentQuestion.id) ? 'fill-amber-500' : ''}`} />
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  data-testid="seb-flag-question-btn"
+                  onClick={() => handleToggleFlag(currentQuestion.id)}
+                  title={flaggedIds.includes(currentQuestion.id) ? 'Bỏ gắn cờ câu này' : 'Gắn cờ xem lại câu này'}
+                  className={`px-3.5 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-all ${
+                    flaggedIds.includes(currentQuestion.id)
+                      ? 'bg-amber-100 border-amber-400 text-amber-800 shadow-2xs'
+                      : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-amber-50 hover:border-amber-300 hover:text-amber-700'
+                  }`}
+                >
+                  <Flag className={`w-4 h-4 ${flaggedIds.includes(currentQuestion.id) ? 'fill-amber-500 text-amber-600' : ''}`} />
+                  <span>{flaggedIds.includes(currentQuestion.id) ? 'Đã gắn cờ' : 'Gắn cờ'}</span>
+                </button>
               </div>
 
               <div className="text-sm sm:text-base font-bold text-slate-900 leading-relaxed whitespace-pre-wrap">
-                {currentQuestion.content}
+                <MathRenderer content={currentQuestion.content} />
               </div>
 
-              <div className="space-y-2.5">
+              <div className="space-y-3">
                 {(currentQuestion.options || []).map((opt, oIdx) => {
                   const optText =
                     typeof opt === 'string'
@@ -458,28 +480,31 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
                       type="button"
                       data-testid="seb-option-btn"
                       onClick={() => handleSelectAnswer(currentQuestion.id, optText)}
-                      className={`w-full p-3.5 rounded-xl border text-left text-xs sm:text-sm transition-all cursor-pointer flex items-center gap-3 ${
+                      className={`w-full p-4 rounded-2xl border text-left text-xs sm:text-sm transition-all cursor-pointer flex items-center gap-3.5 ${
                         chosen
-                          ? 'border-[#008689] bg-teal-50 font-bold text-teal-950 shadow-2xs'
-                          : 'border-slate-200 bg-slate-50/50 hover:bg-white hover:border-slate-300 text-slate-800'
+                          ? 'border-[#008689] bg-teal-50/90 font-bold text-teal-950 shadow-sm ring-1 ring-[#008689]/30'
+                          : 'border-slate-200 bg-slate-50/60 hover:bg-white hover:border-slate-300 hover:shadow-2xs text-slate-800'
                       }`}
                     >
                       <span
-                        className={`w-6 h-6 rounded-full border text-[11px] font-black flex items-center justify-center shrink-0 ${
+                        className={`w-7 h-7 rounded-xl border text-xs font-black flex items-center justify-center shrink-0 transition-colors ${
                           chosen
                             ? 'bg-[#008689] border-[#008689] text-white'
-                            : 'bg-white border-slate-300 text-slate-500'
+                            : 'bg-white border-slate-300 text-slate-600'
                         }`}
                       >
                         {optLabel}
                       </span>
-                      <span className="flex-1">{optText}</span>
+                      <span className="flex-1 leading-relaxed">
+                        <MathRenderer content={optText} inline />
+                      </span>
+                      {chosen && <CheckCircle2 className="w-4 h-4 text-[#008689] shrink-0" />}
                     </button>
                   );
                 })}
               </div>
 
-              {/* Icon-Only Prev / Next Footer */}
+              {/* Prev / Next Footer */}
               <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
                 <button
                   type="button"
@@ -487,9 +512,10 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
                   disabled={currentIdx <= 0}
                   onClick={() => handleJumpQuestion(currentIdx - 1)}
                   title="Câu trước"
-                  className="w-10 h-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 inline-flex items-center justify-center cursor-pointer disabled:opacity-40"
+                  className="px-3.5 h-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer disabled:opacity-40 transition-colors"
                 >
-                  <ChevronLeft className="w-5 h-5" />
+                  <ChevronLeft className="w-4 h-4" />
+                  <span>Câu trước</span>
                 </button>
 
                 <span className="text-xs font-mono font-bold text-slate-400">
@@ -502,9 +528,10 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
                   disabled={currentIdx >= questions.length - 1}
                   onClick={() => handleJumpQuestion(currentIdx + 1)}
                   title="Câu tiếp theo"
-                  className="w-10 h-10 rounded-xl bg-[#008689] hover:bg-[#007375] text-white inline-flex items-center justify-center cursor-pointer disabled:opacity-40"
+                  className="px-3.5 h-10 rounded-xl bg-[#008689] hover:bg-[#007375] text-white inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer disabled:opacity-40 transition-colors shadow-2xs"
                 >
-                  <ChevronRight className="w-5 h-5" />
+                  <span>Câu tiếp</span>
+                  <ChevronRight className="w-4 h-4" />
                 </button>
               </div>
             </div>
