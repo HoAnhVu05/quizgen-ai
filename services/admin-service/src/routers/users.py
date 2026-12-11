@@ -452,6 +452,23 @@ def reset_user_password_endpoint(user_id: str, req: AdminResetPasswordRequest, d
 def update_user_role_endpoint(user_id: str, req: UpdateUserRoleRequest, db: Session = Depends(get_db)):
     """Nâng / Hạ quyền vai trò (Admin, Trưởng bộ môn, Giảng viên) trực tiếp trong auth.db"""
     clean_actor = (req.actor_email or "").strip().lower()
+    raw_role = (req.role or "").strip().lower()
+    role_map = {
+        "lecturer": "lecturer",
+        "giảng viên": "lecturer",
+        "giang vien": "lecturer",
+        "head_of_department": "head_of_department",
+        "hod": "head_of_department",
+        "trưởng bộ môn": "head_of_department",
+        "truong bo mon": "head_of_department",
+        "admin": "admin",
+        "quản trị viên": "admin",
+        "quan tri vien": "admin",
+    }
+    norm_role = role_map.get(raw_role, raw_role)
+    if norm_role not in ("lecturer", "head_of_department", "admin"):
+        raise HTTPException(status_code=400, detail=f"Vai trò không hợp lệ: {req.role}")
+    req.role = norm_role
 
     with get_auth_connection() as conn:
         user = conn.execute("SELECT id, email, role, status FROM users WHERE id = ?", (user_id,)).fetchone()

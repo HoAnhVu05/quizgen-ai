@@ -420,6 +420,9 @@ _ACTION_TYPE_ALIAS_MAP: Dict[str, Tuple[str, Optional[str]]] = {
     "unlock_qgroup": ("moderate_qgroup", "unlock"),
     "edit_qgroup": ("moderate_qgroup", "update"),
     "update_qgroup": ("moderate_qgroup", "update"),
+    "update_user_role": ("change_user_role", None),
+    "set_user_role": ("change_user_role", None),
+    "grant_role": ("change_user_role", None),
 }
 
 
@@ -467,6 +470,16 @@ def _validate_and_enrich_virtual_hand(
         enriched["userIdOrEmail"] = exact["email"]
         enriched["userFullName"] = exact["fullName"]
         resolved_target = exact["email"]
+
+        if action_type == "change_user_role":
+            raw_role = str(enriched.get("role") or "lecturer").strip().lower()
+            role_aliases = {
+                "lecturer": "lecturer", "giảng viên": "lecturer", "giang vien": "lecturer",
+                "head_of_department": "head_of_department", "hod": "head_of_department",
+                "trưởng bộ môn": "head_of_department", "truong bo mon": "head_of_department",
+                "admin": "admin", "quản trị viên": "admin", "quan tri vien": "admin",
+            }
+            enriched["role"] = role_aliases.get(raw_role, "head_of_department" if "head" in raw_role or "trưởng" in raw_role else ("admin" if "admin" in raw_role else "lecturer"))
 
     elif action_type == "activate_theme":
         raw_theme = str(
@@ -1000,7 +1013,8 @@ async def _run_admin_react_agent(
         "NGUYÊN TẮC CỐT LÕI:\n"
         "1. Chỉ phục vụ nghiệp vụ Admin (cô lập hoàn toàn khỏi trợ lý giảng viên). Xưng 'Quanta' hoặc 'em', gọi người dùng là 'Admin' hoặc 'anh/chị'.\n"
         "2. Trước khi thao tác hoặc trả lời số liệu về user, đơn VietQR, ticket, gói cước, dịch vụ, BẮT BUỘC gọi Read Tool (`lookup_admin_users`, `lookup_pending_orders`, `lookup_support_tickets`, `inspect_support_ticket_detail`, `get_system_config_and_services`,...) để lấy dữ liệu thật.\n"
-        "3. Khi Admin ra lệnh thao tác (kể cả xóa user, xóa audit, xóa bài/nhóm/sách, duyệt đơn VietQR, cấp gói, khóa/mở khóa, bật/tắt cấu hình, trỏ nút...), GỌI NGAY tool `execute_virtual_hands(...)` để kích hoạt Bàn tay ảo trỏ & thao tác trên màn hình thật.\n"
+        "3. Khi Admin ra lệnh thao tác (kể cả xóa user, xóa audit, xóa bài/nhóm/sách, duyệt đơn VietQR, cấp gói, cấp/đổi quyền vai trò, khóa/mở khóa, bật/tắt cấu hình, trỏ nút...), BẮT BUỘC GỌI NGAY tool `execute_virtual_hands(...)` trong lượt này. TUYỆT ĐỐI CẤM nói 'Bàn tay ảo đã thực hiện/cấp quyền/khóa/mở/duyệt...' nếu bạn CHƯA gọi `execute_virtual_hands(...)`!\n"
+        "   - **Cấp/Đổi quyền vai trò user (`lecturer` | `head_of_department` | `admin`):** dùng `execute_virtual_hands(actionType='change_user_role', targetTab='users', targetName='<email>', payloadJson='{\"userEmail\":\"...\",\"role\":\"head_of_department|lecturer|admin\"}')`.\n"
         "4. **QUY TRÌNH XỬ LÝ PHIẾU HỖ TRỢ TỪ A–Z** (khi Admin nói kiểu `'xử lý phiếu số #...'`, `'giải quyết phiếu...'`, `'handle ticket...'`):\n"
         "   - Bước A: Gọi ngay `inspect_support_ticket_detail(ticket_id_or_code)` để đọc trọn vẹn mô tả sự cố, `error_context_json`, lịch sử tin nhắn, trạng thái tài khoản user và đơn VietQR liên quan (gọi thêm `get_system_config_and_services` nếu là lỗi dịch vụ/AI/xuất file).\n"
         "   - Bước B: Nếu phiếu có yêu cầu can thiệp kỹ thuật cụ thể & có chứng cứ hợp lệ (ví dụ user cần mở khóa, đồng bộ cấu hình, dọn cache...), thực thi trước bằng `execute_virtual_hands`.\n"
@@ -1149,6 +1163,26 @@ async def _run_admin_react_agent(
                         err_msg, enriched_payload = _execute_community_server_side(
                             action_type, enriched_payload, db=db, admin_email=admin_email
                         )
+                    elif not err_msg and action_type == "change_user_role":
+                        try:
+                            from fastapi import HTTPException as FastHTTPException
+                            from .users import update_user_role_endpoint
+                            from ..shared import UpdateUserRoleRequest
+                            uid = str(enriched_payload.get("userId") or "").strip()
+                            new_role = str(enriched_payload.get("role") or "lecturer").strip().lower()
+                            if not uid:
+                                err_msg = "Thiếu userId hợp lệ để đổi vai trò."
+                            else:
+                                update_user_role_endpoint(
+                                    uid,
+                                    UpdateUserRoleRequest(role=new_role, actor_email=admin_email),
+                                    db=db,
+                                )
+                                enriched_payload["alreadyExecuted"] = True
+                        except FastHTTPException as he:
+                            err_msg = str(he.detail)
+                        except Exception as exc:
+                            err_msg = f"Lỗi cập nhật vai trò trên server: {exc}"
                     if err_msg:
                         tool_out = {"status": "error", "error": err_msg}
                     else:

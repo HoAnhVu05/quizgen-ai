@@ -721,16 +721,31 @@ async function runSingleVirtualHand(act: any, callbacks?: AdminExecCallbacks): P
     }
 
     case 'change_user_role': {
+      await switchAdminTabAndWait('users');
       const u = await resolveUser(String(p.userEmail || p.userIdOrEmail || vh.targetName || ''));
       if (!u) return finishFail();
-      const res = await apiClient.fetch(`${API_BASE}/admin/users/${u.id}/role`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ role: String(p.role || 'lecturer'), actor_email: admin.email }),
-      });
-      if (!res.ok) return finishFail();
+      const rawRole = String(p.role || 'lecturer').trim().toLowerCase();
+      const targetRole =
+        rawRole === 'head_of_department' || rawRole === 'hod' || rawRole.includes('trưởng')
+          ? 'head_of_department'
+          : rawRole === 'admin' || rawRole.includes('quản trị')
+            ? 'admin'
+            : 'lecturer';
+      if (!p.alreadyExecuted) {
+        const res = await apiClient.fetch(`${API_BASE}/admin/users/${u.id}/role`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ role: targetRole, actor_email: admin.email }),
+        });
+        if (!res.ok) return finishFail();
+      }
       await quantaUIDispatcher.dispatch({ type: 'ADMIN_RELOAD_DATA', payload: {} });
-      return finishOk(`Đã đổi quyền ${u.email} → ${p.role}`);
+      await delay(250);
+      if (QuantaDOMOperator.isVisualMode()) {
+        const row = await findUserRowInUsersTab(u.email);
+        if (row) await QuantaDOMOperator.highlight(row, 600);
+      }
+      return finishOk(`Đã đổi quyền ${u.email} → ${targetRole}`);
     }
 
     case 'update_rbac_matrix': {
