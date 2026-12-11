@@ -31,6 +31,7 @@ export interface UserProfile {
   authProvider?: 'local' | 'google';
   status?: 'active' | 'locked' | 'deleted' | 'pending_approval' | 'pending_role_selection' | 'rejected';
   verificationStatus?: 'approved' | 'pending' | 'rejected';
+  rejectReason?: string;
   lockType?: 'temporary' | 'permanent';
   lockReason?: string;
   lockedUntil?: string;

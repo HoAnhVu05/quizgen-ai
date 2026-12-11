@@ -894,6 +894,19 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                                   </div>
                                 )}
                               </div>
+                            ) : (u.status === 'pending_approval' || u.verificationStatus === 'pending') ? (
+                              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-sky-700">
+                                <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
+                                Chờ duyệt GV
+                              </span>
+                            ) : (u.status === 'rejected' || u.verificationStatus === 'rejected') ? (
+                              <span
+                                title={u.rejectReason || 'Hồ sơ giảng viên đã bị từ chối'}
+                                className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-rose-600"
+                              >
+                                <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                                Từ chối
+                              </span>
                             ) : (
                               <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-700">
                                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />

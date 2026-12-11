@@ -1153,7 +1153,9 @@ def get_user_full_details(user_id: str, db: Session = Depends(get_db)):
         user_row = a_conn.execute(
             """SELECT id, email, full_name, academic_title, university, department, 
                       role, is_active, status, lock_type, lock_reason, locked_until, 
-                      locked_at, deleted_at, deleted_by, delete_reason, created_at, updated_at 
+                      locked_at, deleted_at, deleted_by, delete_reason,
+                      verification_status, proof_file_url, proof_file_name, proof_note,
+                      reject_reason, reviewed_by, reviewed_at, created_at, updated_at 
                FROM users WHERE id = ? OR email = ?""",
             (user_id, user_id)
         ).fetchone()
@@ -1378,7 +1380,8 @@ def get_user_full_details(user_id: str, db: Session = Depends(get_db)):
     role_labels = {
         "admin": "Quản trị viên (Super Admin)",
         "head_of_department": "Trưởng bộ môn (HOD)",
-        "lecturer": "Giảng viên (Lecturer)"
+        "lecturer": "Giảng viên (Lecturer)",
+        "student": "Học sinh / Sinh viên",
     }
 
     return {
@@ -1401,6 +1404,13 @@ def get_user_full_details(user_id: str, db: Session = Depends(get_db)):
             "deletedAt": user_data.get("deleted_at"),
             "deletedBy": user_data.get("deleted_by"),
             "deleteReason": user_data.get("delete_reason"),
+            "verificationStatus": user_data.get("verification_status"),
+            "proofFileUrl": user_data.get("proof_file_url"),
+            "proofFileName": user_data.get("proof_file_name"),
+            "proofNote": user_data.get("proof_note"),
+            "rejectReason": user_data.get("reject_reason"),
+            "reviewedBy": user_data.get("reviewed_by"),
+            "reviewedAt": user_data.get("reviewed_at"),
             "createdAt": user_data.get("created_at") or "Chưa rõ",
             "updatedAt": user_data.get("updated_at") or "Chưa rõ",
         },

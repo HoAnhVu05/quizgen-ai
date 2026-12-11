@@ -104,6 +104,7 @@ import {
 import { SecretCommandAuthModal } from './admin/SecretCommandAuthModal';
 import { AdminSecretCommandCenterScreen } from './admin/AdminSecretCommandCenterScreen';
 import { AdminCommunityTab } from './admin/AdminCommunityTab';
+import { LecturerProofReviewCard } from './admin/LecturerProofReviewCard';
 
 export type {
   MicroserviceStatus,
@@ -1939,12 +1940,20 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                           ? 'bg-amber-50 text-amber-800 border border-amber-200'
                           : selectedUserDetails.user.status === 'locked'
                           ? 'bg-rose-50 text-[#da1c2d] border border-rose-200'
+                          : (selectedUserDetails.user.status === 'pending_approval' || selectedUserDetails.user.verificationStatus === 'pending')
+                          ? 'bg-sky-50 text-sky-700 border border-sky-200'
+                          : (selectedUserDetails.user.status === 'rejected' || selectedUserDetails.user.verificationStatus === 'rejected')
+                          ? 'bg-rose-50 text-rose-700 border border-rose-200'
                           : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                       }`}>
                         {selectedUserDetails.user.status === 'deleted'
                           ? 'Đã xóa (Thùng rác)'
                           : selectedUserDetails.user.status === 'locked'
                           ? 'Bị khóa'
+                          : (selectedUserDetails.user.status === 'pending_approval' || selectedUserDetails.user.verificationStatus === 'pending')
+                          ? 'Chờ duyệt GV'
+                          : (selectedUserDetails.user.status === 'rejected' || selectedUserDetails.user.verificationStatus === 'rejected')
+                          ? 'Từ chối'
                           : 'Hoạt động'}
                       </span>
                     </div>
@@ -2156,6 +2165,20 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                       </div>
                     )}
                   </div>
+
+                  {/* Minh chứng Giảng viên & Kết quả thẩm định Quanta AI */}
+                  {(selectedUserDetails.user.proofFileUrl ||
+                    selectedUserDetails.user.proofNote ||
+                    selectedUserDetails.user.verificationStatus ||
+                    selectedUserDetails.user.status === 'pending_approval' ||
+                    selectedUserDetails.user.status === 'rejected') && (
+                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+                      <h4 className="font-bold text-slate-900 uppercase tracking-wide text-[11px]">
+                        Minh Chứng Giảng Viên &amp; Thẩm Định Quanta AI
+                      </h4>
+                      <LecturerProofReviewCard proof={selectedUserDetails.user} />
+                    </div>
+                  )}
 
                   {/* Bloom Breakdown Chart */}
                   <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">

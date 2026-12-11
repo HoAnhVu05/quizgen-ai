@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { CheckCircle2, FileCheck, Loader2, X, XCircle } from 'lucide-react';
 import { apiClient, API_BASE } from '../../services/apiClient';
 import { UserProfile } from '../../types';
+import { LecturerProofReviewCard } from './LecturerProofReviewCard';
 
 interface AdminLecturerProofModalProps {
   user: (UserProfile & {
@@ -62,9 +63,6 @@ export const AdminLecturerProofModal: React.FC<AdminLecturerProofModalProps> = (
     }
   };
 
-  const proofUrl = user.proofFileUrl || '';
-  const isPdf = proofUrl.startsWith('data:application/pdf') || (user.proofFileName || '').toLowerCase().endsWith('.pdf');
-
   return (
     <div
       data-testid="admin-lecturer-proof-modal"
@@ -106,36 +104,18 @@ export const AdminLecturerProofModal: React.FC<AdminLecturerProofModalProps> = (
           </div>
 
           {user.proofNote && (
-            <div className="p-3 rounded-xl bg-amber-50/60 border border-amber-200/80">
-              <span className="text-[10px] font-bold text-amber-800 uppercase block mb-1">Ghi chú xác minh</span>
-              <p className="text-slate-800 whitespace-pre-wrap">{user.proofNote}</p>
-            </div>
+            <></>
           )}
-
-          {proofUrl ? (
-            <div className="space-y-1.5">
-              <span className="text-[11px] font-bold text-slate-700 block">
-                Tệp minh chứng: {user.proofFileName || 'minh-chung'}
-              </span>
-              {isPdf ? (
-                <iframe
-                  src={proofUrl}
-                  title="Minh chứng PDF"
-                  className="w-full h-64 rounded-xl border border-slate-200"
-                />
-              ) : (
-                <img
-                  src={proofUrl}
-                  alt="Minh chứng Giảng viên"
-                  className="w-full max-h-72 object-contain rounded-xl border border-slate-200 bg-slate-50"
-                />
-              )}
-            </div>
-          ) : (
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-slate-500 text-center">
-              Người dùng không đính kèm tệp ảnh/PDF (chỉ gửi ghi chú xác minh).
-            </div>
-          )}
+          <LecturerProofReviewCard
+            proof={{
+              verificationStatus: user.verificationStatus,
+              proofFileUrl: user.proofFileUrl,
+              proofFileName: user.proofFileName,
+              proofNote: user.proofNote,
+              rejectReason: user.rejectReason,
+              status: user.status,
+            }}
+          />
 
           <div>
             <label className="block text-[11px] font-bold text-slate-600 mb-1">
