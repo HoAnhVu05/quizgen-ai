@@ -954,12 +954,22 @@ const AppContent: React.FC = () => {
                     ? 'Trưởng bộ môn'
                     : newRole === 'admin'
                     ? 'Quản trị Hệ thống'
+                    : newRole === 'student'
+                    ? 'Học sinh / Sinh viên'
                     : 'Giảng viên',
               };
               currentUserRef.current = updatedUser;
               setCurrentUser(updatedUser);
               localStorage.setItem('quizgen_user', JSON.stringify(updatedUser));
-              if (newRole !== 'admin' && latestScreen === 'admin_portal') {
+              if (newRole === 'student') {
+                setStudentTab('overview');
+                setCurrentScreen('dashboard');
+                handleShowToast(
+                  'info',
+                  'Thay đổi phân quyền',
+                  'Tài khoản của bạn đã được chuyển sang trang Học sinh / Sinh viên.'
+                );
+              } else if (newRole !== 'admin' && latestScreen === 'admin_portal') {
                 setCurrentScreen('dashboard');
                 handleShowToast(
                   'info',
@@ -972,6 +982,12 @@ const AppContent: React.FC = () => {
                   'info',
                   'Cấp quyền Quản trị viên',
                   'Tài khoản của bạn đã được nâng cấp lên Quản trị viên (Admin).'
+                );
+              } else {
+                handleShowToast(
+                  'info',
+                  'Thay đổi phân quyền',
+                  `Vai trò của bạn đã được chuyển sang: ${updatedUser.roleLabel}.`
                 );
               }
             }
@@ -1019,8 +1035,15 @@ const AppContent: React.FC = () => {
       } catch {}
     };
 
-    const intervalId = setInterval(checkLockStatus, 20000);
-    return () => clearInterval(intervalId);
+    const handleFocusSync = () => {
+      void checkLockStatus();
+    };
+    window.addEventListener('focus', handleFocusSync);
+    const intervalId = setInterval(checkLockStatus, 5000);
+    return () => {
+      window.removeEventListener('focus', handleFocusSync);
+      clearInterval(intervalId);
+    };
   }, [isAuthenticated, API_BASE]);
 
   // ─── Real-time Multi-Tab Role Synchronization Listener ─────────────────────
@@ -1043,11 +1066,22 @@ const AppContent: React.FC = () => {
                   ? 'Trưởng bộ môn'
                   : newRole === 'admin'
                   ? 'Quản trị Hệ thống'
+                  : newRole === 'student'
+                  ? 'Học sinh / Sinh viên'
                   : 'Giảng viên',
             };
+            currentUserRef.current = updatedUser;
             setCurrentUser(updatedUser);
             localStorage.setItem('quizgen_user', JSON.stringify(updatedUser));
-            if (newRole !== 'admin' && currentScreen === 'admin_portal') {
+            if (newRole === 'student') {
+              setStudentTab('overview');
+              setCurrentScreen('dashboard');
+              handleShowToast(
+                'info',
+                'Thay đổi phân quyền',
+                'Tài khoản của bạn đã được chuyển sang trang Học sinh / Sinh viên.'
+              );
+            } else if (newRole !== 'admin' && currentScreen === 'admin_portal') {
               setCurrentScreen('dashboard');
               handleShowToast(
                 'info',

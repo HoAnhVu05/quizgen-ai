@@ -476,12 +476,19 @@ def update_user_role_endpoint(user_id: str, req: UpdateUserRoleRequest, db: Sess
         "hod": "head_of_department",
         "trưởng bộ môn": "head_of_department",
         "truong bo mon": "head_of_department",
+        "student": "student",
+        "học sinh / sinh viên": "student",
+        "hoc sinh / sinh vien": "student",
+        "hssv": "student",
+        "hs/sv": "student",
+        "sinh viên": "student",
+        "học sinh": "student",
         "admin": "admin",
         "quản trị viên": "admin",
         "quan tri vien": "admin",
     }
     norm_role = role_map.get(raw_role, raw_role)
-    if norm_role not in ("lecturer", "head_of_department", "admin"):
+    if norm_role not in ("lecturer", "head_of_department", "admin", "student"):
         raise HTTPException(status_code=400, detail=f"Vai trò không hợp lệ: {req.role}")
     req.role = norm_role
 
