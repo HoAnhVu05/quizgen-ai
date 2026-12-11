@@ -105,6 +105,7 @@ import { SecretCommandAuthModal } from './admin/SecretCommandAuthModal';
 import { AdminSecretCommandCenterScreen } from './admin/AdminSecretCommandCenterScreen';
 import { AdminCommunityTab } from './admin/AdminCommunityTab';
 import { AdminQuantaObservatoryTab } from './admin/quanta/AdminQuantaObservatoryTab';
+import { LecturerProofReviewCard } from './admin/LecturerProofReviewCard';
 
 export type {
   MicroserviceStatus,
@@ -937,6 +938,37 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
     }
   };
 
+  // ─── Xóa vĩnh viễn tài khoản khỏi database (từ Thùng rác) ─────────────────
+  const handlePermanentDeleteUser = async (target: UserProfile) => {
+    if (target.email.toLowerCase() === 'quizgen.ai.team@gmail.com') {
+      onShowToast('warning', 'Không thể xóa', 'Không thể xóa tài khoản Quản trị viên tối cao.');
+      return;
+    }
+
+    try {
+      const params = new URLSearchParams();
+      params.set('permanent', 'true');
+      if (currentUser?.email) params.set('actor_email', currentUser.email);
+      const res = await apiClient.fetch(`${API_BASE}/admin/users/${target.id}?${params.toString()}`, {
+        method: 'DELETE',
+      });
+      if (res.ok) {
+        const data = await res.json().catch(() => ({}));
+        onShowToast(
+          'success',
+          'Đã xóa vĩnh viễn',
+          data?.message || `Đã xóa vĩnh viễn tài khoản ${target.email} khỏi cơ sở dữ liệu.`
+        );
+        await loadAllRealData();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        onShowToast('error', 'Lỗi xóa vĩnh viễn', err.detail || 'Không thể xóa vĩnh viễn tài khoản.');
+      }
+    } catch (err: any) {
+      onShowToast('error', 'Lỗi kết nối', err.message || 'Không thể kết nối đến Admin Service.');
+    }
+  };
+
   // ─── Tạo người dùng mới vào Database auth.db ────────────────────────────────
   const handleCreateNewUser = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -983,7 +1015,13 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
         await loadAllRealData();
       } else {
         const err = await res.json().catch(() => ({}));
-        onShowToast('error', 'Lỗi tạo tài khoản', err.detail || 'Không thể tạo tài khoản.');
+        const detailMsg =
+          typeof err.detail === 'string'
+            ? err.detail
+            : Array.isArray(err.detail)
+              ? err.detail.map((d: any) => d?.msg || '').filter(Boolean).join('; ')
+              : '';
+        onShowToast('error', 'Lỗi tạo tài khoản', detailMsg || `Không thể tạo tài khoản (HTTP ${res.status}).`);
       }
     } catch (err: any) {
       onShowToast('error', 'Lỗi kết nối', err.message || 'Không thể kết nối đến Admin Service.');
@@ -1151,6 +1189,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
               handleChangeRole={handleChangeRole}
               handleDeleteUser={handleDeleteUser}
               handleRestoreUser={handleRestoreUser}
+              handlePermanentDeleteUser={handlePermanentDeleteUser}
               handleViewUserDetails={handleViewUserDetails}
               onReloadUsers={loadAllRealData}
               onShowToast={onShowToast}
@@ -1939,12 +1978,20 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                           ? 'bg-amber-50 text-amber-800 border border-amber-200'
                           : selectedUserDetails.user.status === 'locked'
                           ? 'bg-rose-50 text-[#da1c2d] border border-rose-200'
+                          : (selectedUserDetails.user.status === 'pending_approval' || selectedUserDetails.user.verificationStatus === 'pending')
+                          ? 'bg-sky-50 text-sky-700 border border-sky-200'
+                          : (selectedUserDetails.user.status === 'rejected' || selectedUserDetails.user.verificationStatus === 'rejected')
+                          ? 'bg-rose-50 text-rose-700 border border-rose-200'
                           : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                       }`}>
                         {selectedUserDetails.user.status === 'deleted'
                           ? 'Đã xóa (Thùng rác)'
                           : selectedUserDetails.user.status === 'locked'
                           ? 'Bị khóa'
+                          : (selectedUserDetails.user.status === 'pending_approval' || selectedUserDetails.user.verificationStatus === 'pending')
+                          ? 'Chờ duyệt GV'
+                          : (selectedUserDetails.user.status === 'rejected' || selectedUserDetails.user.verificationStatus === 'rejected')
+                          ? 'Từ chối'
                           : 'Hoạt động'}
                       </span>
                     </div>
@@ -2156,6 +2203,20 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                       </div>
                     )}
                   </div>
+
+                  {/* Minh chứng Giảng viên & Kết quả thẩm định Quanta AI */}
+                  {(selectedUserDetails.user.proofFileUrl ||
+                    selectedUserDetails.user.proofNote ||
+                    selectedUserDetails.user.verificationStatus ||
+                    selectedUserDetails.user.status === 'pending_approval' ||
+                    selectedUserDetails.user.status === 'rejected') && (
+                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+                      <h4 className="font-bold text-slate-900 uppercase tracking-wide text-[11px]">
+                        Minh Chứng Giảng Viên &amp; Thẩm Định Quanta AI
+                      </h4>
+                      <LecturerProofReviewCard proof={selectedUserDetails.user} />
+                    </div>
+                  )}
 
                   {/* Bloom Breakdown Chart */}
                   <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">

@@ -1,7 +1,7 @@
-export type ScreenId = 'dashboard' | 'upload' | 'generate' | 'review' | 'bank' | 'admin_portal' | 'forum' | 'qgroup' | 'support';
+export type ScreenId = 'dashboard' | 'upload' | 'generate' | 'review' | 'bank' | 'admin_portal' | 'forum' | 'qgroup' | 'support' | 'study_groups';
 export type AuthScreenId = 'login' | 'register';
 
-export type UserRole = 'lecturer' | 'head_of_department' | 'admin';
+export type UserRole = 'student' | 'lecturer' | 'head_of_department' | 'admin';
 
 export interface SecurityAuditLog {
   id: string;
@@ -29,7 +29,9 @@ export interface UserProfile {
   researchFocus?: string;
   phone?: string;
   authProvider?: 'local' | 'google';
-  status?: 'active' | 'locked' | 'deleted';
+  status?: 'active' | 'locked' | 'deleted' | 'pending_approval' | 'pending_role_selection' | 'rejected';
+  verificationStatus?: 'approved' | 'pending' | 'rejected';
+  rejectReason?: string;
   lockType?: 'temporary' | 'permanent';
   lockReason?: string;
   lockedUntil?: string;
@@ -322,6 +324,16 @@ export interface QGroupMessage {
   reactions?: Record<string, string[]>;
   attachment?: QGroupAttachment;
   attachments?: QGroupAttachment[];
+  studyAssignment?: {
+    assignmentId: string;
+    groupId: string;
+    title: string;
+    mode: 'practice' | 'mock_exam';
+    questionCount: number;
+    durationMinutes: number;
+    openAt?: string | null;
+    closeAt?: string | null;
+  };
   sharedPost?: {
     id: string;
     tag: string;

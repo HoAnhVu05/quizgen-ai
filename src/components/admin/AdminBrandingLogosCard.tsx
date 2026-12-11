@@ -32,7 +32,9 @@ export const AdminBrandingLogosCard: React.FC = () => {
       setSavingTarget(target);
       setStatusMsg(null);
       const ok = await updateBrandingLogos(
-        target === 'brand' ? { brandLogoUrl: dataUrl } : { quantaLogoUrl: dataUrl }
+        target === 'brand'
+          ? { brandLogoUrl: dataUrl }
+          : { quantaLogoUrl: dataUrl, quantaLogoSize: quantaLogoSize <= 56 ? 72 : quantaLogoSize }
       );
       setSavingTarget(null);
       setStatusMsg(
@@ -54,7 +56,7 @@ export const AdminBrandingLogosCard: React.FC = () => {
     setSavingTarget(target);
     setStatusMsg(null);
     const ok = await updateBrandingLogos(
-      target === 'brand' ? { brandLogoUrl: '' } : { quantaLogoUrl: '', quantaLogoSize: 56 }
+      target === 'brand' ? { brandLogoUrl: '' } : { quantaLogoUrl: '', quantaLogoSize: 72 }
     );
     setSavingTarget(null);
     setStatusMsg(
@@ -196,7 +198,7 @@ export const AdminBrandingLogosCard: React.FC = () => {
               <button
                 data-testid="admin-themes-quanta-logo-reset-btn"
                 type="button"
-                disabled={savingTarget === 'quanta' || (!quantaLogoUrl && quantaLogoSize === 56)}
+                disabled={savingTarget === 'quanta' || (!quantaLogoUrl && quantaLogoSize === 72)}
                 onClick={() => void handleReset('quanta')}
                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
               >
@@ -214,8 +216,8 @@ export const AdminBrandingLogosCard: React.FC = () => {
                 <input
                   data-testid="admin-themes-quanta-logo-size-range"
                   type="range"
-                  min={36}
-                  max={88}
+                  min={40}
+                  max={112}
                   step={2}
                   value={quantaLogoSize}
                   onChange={(e) => {

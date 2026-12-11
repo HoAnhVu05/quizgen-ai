@@ -1,12 +1,15 @@
 import os
 import re
+import json
 import time
 import uuid
+import asyncio
 import sqlite3
 import httpx
 from datetime import datetime, timedelta, timezone
 from typing import Optional, List, Dict, Any
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import select, desc, or_
 
@@ -37,6 +40,7 @@ from ..shared import (
     CreateAuditLogRequest,
     UpdateThemeRequest,
     UpdateBrandingRequest,
+    UpdateShowcaseSlidesRequest,
     GrantPlanRequest,
 )
 
@@ -102,10 +106,20 @@ def get_current_theme(db: Session = Depends(get_db)):
     brand_logo_row = db.execute(select(AdminConfigDB).filter_by(key="system_brand_logo_url")).scalar_one_or_none()
     quanta_logo_row = db.execute(select(AdminConfigDB).filter_by(key="system_quanta_logo_url")).scalar_one_or_none()
     quanta_size_row = db.execute(select(AdminConfigDB).filter_by(key="system_quanta_logo_size")).scalar_one_or_none()
+    showcase_row = db.execute(select(AdminConfigDB).filter_by(key="system_auth_showcase_slides")).scalar_one_or_none()
     try:
-        quanta_logo_size = max(32, min(96, int(quanta_size_row.value))) if quanta_size_row and quanta_size_row.value else 56
+        quanta_logo_size = max(32, min(112, int(quanta_size_row.value))) if quanta_size_row and quanta_size_row.value else 72
     except ValueError:
-        quanta_logo_size = 56
+        quanta_logo_size = 72
+
+    showcase_slides = None
+    if showcase_row and showcase_row.value:
+        try:
+            parsed_slides = json.loads(showcase_row.value)
+            if isinstance(parsed_slides, list) and len(parsed_slides) > 0:
+                showcase_slides = parsed_slides
+        except Exception:
+            showcase_slides = None
 
     info = THEME_INFO_MAP.get(theme_id, THEME_INFO_MAP["default"])
 
@@ -119,6 +133,7 @@ def get_current_theme(db: Session = Depends(get_db)):
         "brandLogoUrl": brand_logo_row.value if brand_logo_row else "",
         "quantaLogoUrl": quanta_logo_row.value if quanta_logo_row else "",
         "quantaLogoSize": quanta_logo_size,
+        "showcaseSlides": showcase_slides,
         "updatedAt": updated_at,
         "updatedBy": actor
     }
@@ -165,7 +180,7 @@ def update_system_branding(req: UpdateBrandingRequest, db: Session = Depends(get
             row.value = quanta_val
 
     if req.quanta_logo_size is not None:
-        clamped_size = str(max(32, min(96, int(req.quanta_logo_size))))
+        clamped_size = str(max(32, min(112, int(req.quanta_logo_size))))
         row = db.execute(select(AdminConfigDB).filter_by(key="system_quanta_logo_size")).scalar_one_or_none()
         if not row:
             db.add(AdminConfigDB(key="system_quanta_logo_size", value=clamped_size, description="Kích thước nút logo Quanta AI (px)"))
@@ -184,15 +199,141 @@ def update_system_branding(req: UpdateBrandingRequest, db: Session = Depends(get
     current_quanta = db.execute(select(AdminConfigDB).filter_by(key="system_quanta_logo_url")).scalar_one_or_none()
     current_size = db.execute(select(AdminConfigDB).filter_by(key="system_quanta_logo_size")).scalar_one_or_none()
     try:
-        resolved_size = max(32, min(96, int(current_size.value))) if current_size and current_size.value else 56
+        resolved_size = max(32, min(112, int(current_size.value))) if current_size and current_size.value else 72
     except ValueError:
-        resolved_size = 56
+        resolved_size = 72
     return {
         "status": "success",
         "brandLogoUrl": current_brand.value if current_brand else "",
         "quantaLogoUrl": current_quanta.value if current_quanta else "",
         "quantaLogoSize": resolved_size,
     }
+
+
+def _get_showcase_media_dir() -> str:
+    data_root = "/app/data" if os.path.isdir("/app/data") else os.path.join(BASE_DIR, "admin-service", "data")
+    media_dir = os.path.join(data_root, "showcase_media")
+    os.makedirs(media_dir, exist_ok=True)
+    return media_dir
+
+
+def _sanitize_showcase_slides(raw_slides: Optional[List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
+    if not raw_slides:
+        return []
+    cleaned: List[Dict[str, Any]] = []
+    for idx, item in enumerate(raw_slides[:20]):
+        if not isinstance(item, dict):
+            continue
+        sid = re.sub(r"[^a-zA-Z0-9_-]", "", str(item.get("id") or f"slide-{idx + 1}"))[:64] or f"slide-{idx + 1}"
+        highlights_out: List[Dict[str, str]] = []
+        raw_hl = item.get("highlights")
+        if isinstance(raw_hl, list):
+            for h in raw_hl[:8]:
+                if isinstance(h, dict):
+                    lbl = str(h.get("label") or "").strip()[:120]
+                    det = str(h.get("detail") or "").strip()[:300]
+                    if lbl or det:
+                        highlights_out.append({"label": lbl, "detail": det})
+        try:
+            dur = int(item.get("durationSec") or (30 if item.get("video") else 5))
+        except (TypeError, ValueError):
+            dur = 5
+        cleaned.append({
+            "id": sid,
+            "badge": str(item.get("badge") or "Giới thiệu").strip()[:80],
+            "title": str(item.get("title") or "Tính năng QuizGen AI").strip()[:160],
+            "description": str(item.get("description") or "").strip()[:600],
+            "image": str(item.get("image") or "/showcase/ai-quiz.jpg").strip(),
+            "video": str(item.get("video") or "").strip(),
+            "iconKey": str(item.get("iconKey") or "Sparkles").strip()[:40],
+            "highlights": highlights_out,
+            "footerNote": str(item.get("footerNote") or "").strip()[:180],
+            "enabled": bool(item.get("enabled", True)),
+            "durationSec": max(2, min(180, dur)),
+        })
+    return cleaned
+
+
+@router.put("/theme/showcase", dependencies=[Depends(get_current_admin)])
+@router.post("/theme/showcase", dependencies=[Depends(get_current_admin)])
+def update_auth_showcase_slides(req: UpdateShowcaseSlidesRequest, db: Session = Depends(get_db)):
+    """Quản trị viên cập nhật danh sách tab/slide giới thiệu ở màn hình Đăng nhập/Đăng ký."""
+    clean_actor = (req.actor_email or "quizgen.ai.team@gmail.com").strip().lower()
+    sanitized = _sanitize_showcase_slides(req.slides)
+    serialized = json.dumps(sanitized, ensure_ascii=False) if sanitized else ""
+    if len(serialized) > 6_000_000:
+        raise HTTPException(status_code=400, detail="Dữ liệu slide giới thiệu vượt quá dung lượng cho phép.")
+
+    row = db.execute(select(AdminConfigDB).filter_by(key="system_auth_showcase_slides")).scalar_one_or_none()
+    if not row:
+        db.add(AdminConfigDB(
+            key="system_auth_showcase_slides",
+            value=serialized,
+            description="Cấu hình các tab giới thiệu tại màn hình Đăng nhập/Đăng ký",
+        ))
+    else:
+        row.value = serialized
+
+    db.add(AdminAuditLogDB(
+        actor_email=clean_actor,
+        action="ADMIN_UPDATE_AUTH_SHOWCASE",
+        detail=f"Quản trị viên cập nhật {len(sanitized)} tab giới thiệu màn hình Đăng nhập/Đăng ký.",
+        severity="info",
+    ))
+    db.commit()
+    return {"status": "success", "showcaseSlides": sanitized or None}
+
+
+@router.post("/theme/showcase/upload", dependencies=[Depends(get_current_admin)])
+async def upload_showcase_media(request: Request):
+    """Upload ảnh hoặc video minh họa cho slide giới thiệu trang Đăng nhập/Đăng ký (raw binary body)."""
+    import urllib.parse
+    content_type = (request.headers.get("content-type") or "").split(";")[0].strip().lower()
+    raw_name = urllib.parse.unquote(request.headers.get("x-file-name") or "media")
+    orig_name = os.path.basename(raw_name)
+    ext = os.path.splitext(orig_name)[1].lower()
+
+    is_video = content_type.startswith("video/") or ext in {".mp4", ".webm", ".ogg", ".mov"}
+    is_image = content_type.startswith("image/") or ext in {".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg"}
+    if not (is_video or is_image):
+        raise HTTPException(status_code=400, detail="Chỉ hỗ trợ tệp ảnh (PNG/JPG/WebP/SVG) hoặc video (MP4/WebM/MOV).")
+
+    raw_bytes = await request.body()
+    max_bytes = 40 * 1024 * 1024 if is_video else 5 * 1024 * 1024
+    if len(raw_bytes) > max_bytes:
+        raise HTTPException(
+            status_code=400,
+            detail="Video tối đa 40MB, ảnh tối đa 5MB." if is_video else "Ảnh minh họa tối đa 5MB.",
+        )
+
+    safe_ext = ext if ext in {".mp4", ".webm", ".ogg", ".mov", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg"} else (".mp4" if is_video else ".png")
+    filename = f"showcase-{int(time.time())}-{uuid.uuid4().hex[:8]}{safe_ext}"
+    media_dir = _get_showcase_media_dir()
+    dest_path = os.path.join(media_dir, filename)
+
+    def _write_sync() -> None:
+        with open(dest_path, "wb") as f_out:
+            f_out.write(raw_bytes)
+
+    await asyncio.to_thread(_write_sync)
+    return {
+        "status": "success",
+        "mediaPath": f"/theme/showcase/media/{filename}",
+        "mediaType": "video" if is_video else "image",
+        "filename": filename,
+    }
+
+
+@router.get("/theme/showcase/media/{filename}")
+def get_showcase_media(filename: str):
+    """Phục vụ ảnh/video showcase công khai cho màn hình Đăng nhập/Đăng ký."""
+    if not re.match(r"^[a-zA-Z0-9._-]+$", filename):
+        raise HTTPException(status_code=400, detail="Tên tệp không hợp lệ.")
+    media_dir = _get_showcase_media_dir()
+    file_path = os.path.abspath(os.path.join(media_dir, filename))
+    if not file_path.startswith(os.path.abspath(media_dir)) or not os.path.isfile(file_path):
+        raise HTTPException(status_code=404, detail="Không tìm thấy tệp media.")
+    return FileResponse(file_path)
 
 @router.put("/theme/current", dependencies=[Depends(get_current_admin)])
 @router.post("/theme/current", dependencies=[Depends(get_current_admin)])

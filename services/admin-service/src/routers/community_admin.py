@@ -12,6 +12,9 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..models import AdminAuditLogDB, AdminConfigDB
 from .power_controls import FORUM_POSTS_PATH, QGROUPS_PATH, _read_json_list, _write_json_list
+from ..shared import resolve_service_base_url
+import urllib.request
+import json
 
 router = APIRouter(prefix="/community", tags=["Admin Community Management"])
 
@@ -34,6 +37,12 @@ def _find_post_index(posts: List[Dict[str, Any]], identifier: str) -> Optional[i
     for i, p in enumerate(posts):
         hay = f"{p.get('title') or ''} {p.get('content') or ''} {p.get('tag') or ''} {p.get('authorName') or ''} {p.get('authorEmail') or ''}".lower()
         if key in hay:
+            return i
+    for i, p in enumerate(posts):
+        pid = str(p.get("id") or "").strip().lower()
+        author_name = str(p.get("authorName") or "").strip().lower()
+        author_email = str(p.get("authorEmail") or "").strip().lower()
+        if (pid and pid in key) or (len(author_name) >= 3 and author_name in key) or (len(author_email) >= 5 and author_email in key):
             return i
     return None
 
@@ -84,14 +93,34 @@ def _load_community_flags(db: Session) -> Dict[str, bool]:
 
 @router.get("/overview")
 def get_community_admin_overview(db: Session = Depends(get_db)):
-    """Trả về toàn bộ dữ liệu Diễn đàn & Q-Group cho màn hình Quản trị tối cao."""
+    """Trả về toàn bộ dữ liệu Diễn đàn, Q-Group & Kênh học tập HS/SV cho màn hình Quản trị tối cao."""
     posts = _read_json_list(FORUM_POSTS_PATH)
     groups = _read_json_list(QGROUPS_PATH)
     posts_sorted = sorted(posts, key=lambda p: (bool(p.get("isPinned", False)), str(p.get("createdAt") or "")), reverse=True)
+
+    study_groups: List[Dict[str, Any]] = []
+    try:
+        student_url = f"{resolve_service_base_url(8009)}/student/groups/admin/overview"
+        headers = {
+            "X-Service-Caller": "admin-service",
+            "X-User-Role": "admin",
+        }
+        internal_secret = os.getenv("INTERNAL_GATEWAY_SECRET", "").strip()
+        if internal_secret:
+            headers["X-Internal-Gateway-Secret"] = internal_secret
+        req = urllib.request.Request(student_url, headers=headers, method="GET")
+        with urllib.request.urlopen(req, timeout=2.5) as resp:
+            if resp.status == 200:
+                payload = json.loads(resp.read().decode("utf-8"))
+                study_groups = payload.get("groups") or []
+    except Exception:
+        study_groups = []
+
     return {
         "status": "success",
         "forumPosts": posts_sorted,
         "qgroups": groups,
+        "studyGroups": study_groups,
         "systemFlags": _load_community_flags(db),
     }
 

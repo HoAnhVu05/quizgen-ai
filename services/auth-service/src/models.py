@@ -87,6 +87,13 @@ class UserDB(Base):
     custom_quota_storage_mb = Column(Integer, nullable=True)
     session_revoked_before = Column(Integer, nullable=True, default=0)
     active_keep_sid = Column(String(64), nullable=True, default="")
+    verification_status = Column(String(30), default="approved") # approved, pending, rejected
+    proof_file_url = Column(Text, nullable=True)
+    proof_file_name = Column(String(255), nullable=True)
+    proof_note = Column(Text, nullable=True)
+    reject_reason = Column(Text, nullable=True)
+    reviewed_by = Column(String(100), nullable=True)
+    reviewed_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=_utc_now)
     updated_at = Column(DateTime, default=_utc_now, onupdate=_utc_now)
 
@@ -170,8 +177,12 @@ class LecturerCreate(BaseModel):
     academic_title: Optional[str] = ""
     university: Optional[str] = ""
     department: Optional[str] = ""
-    role: Optional[str] = "lecturer"
+    role: Optional[str] = "student"
     otp: Optional[str] = ""
+    student_code: Optional[str] = ""
+    proof_file_data: Optional[str] = None
+    proof_file_name: Optional[str] = None
+    proof_note: Optional[str] = ""
 
 
 class UpdateProfileRequest(BaseModel):

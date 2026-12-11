@@ -10,6 +10,7 @@ import {
   Users,
   EyeOff,
   RotateCcw,
+  BookOpen,
 } from 'lucide-react';
 import type { QGroup, FriendRequest, QGroupInvitation } from '../../types';
 import { getCanonicalHuddleRoomId } from '../../utils/huddleRoomId';
@@ -53,6 +54,11 @@ export interface ChannelSidebarProps {
   onTransferOwner: (group: QGroup) => void;
   onDisbandGroup: (group: QGroup) => void;
   onCopyCode: (code: string) => void;
+  studyGroups?: Array<{ id: string; name: string; subject?: string; joinCode?: string; memberCount?: number }>;
+  selectedStudyGroupId?: string;
+  onSelectStudyGroup?: (groupId: string) => void;
+  onOpenCreateStudyGroup?: () => void;
+  isStudent?: boolean;
 }
 
 export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
@@ -90,8 +96,14 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
   onCopyCode,
   hiddenGroupIds,
   onUnhideGroup,
+  studyGroups = [],
+  selectedStudyGroupId = '',
+  onSelectStudyGroup,
+  onOpenCreateStudyGroup,
+  isStudent = false,
 }) => {
   const [isChannelsOpen, setIsChannelsOpen] = useState(true);
+  const [isStudyGroupsOpen, setIsStudyGroupsOpen] = useState(true);
   const [isDmsOpen, setIsDmsOpen] = useState(true);
   const [isHiddenOpen, setIsHiddenOpen] = useState(false);
 
@@ -112,9 +124,14 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
     return cleanGroups.filter((g) => isGroupHidden(g, myEmail, hiddenGroupIds));
   }, [cleanGroups, hiddenGroupIds, myEmail]);
 
+  const studyGroupIds = useMemo(
+    () => new Set((studyGroups || []).map((sg) => sg.id)),
+    [studyGroups]
+  );
+
   const channelGroups = useMemo(
-    () => visibleGroups.filter((g) => !g.isDirect),
-    [visibleGroups]
+    () => visibleGroups.filter((g) => !g.isDirect && !studyGroupIds.has(g.id) && !(g as any).isStudyChannel),
+    [visibleGroups, studyGroupIds]
   );
 
   const directGroups = useMemo(
@@ -305,7 +322,8 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
             </div>
           ) : (
             <div className="space-y-3">
-              {/* SECTION 1: KÊNH CHUYÊN MÔN */}
+              {/* SECTION 1: KÊNH CHUYÊN MÔN (Ẩn với HS/SV) */}
+              {!isStudent && (
               <div>
                 <div className="flex items-center justify-between px-3 py-1 text-slate-500 hover:text-slate-800 select-none">
                   <button
@@ -339,6 +357,74 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
                   </div>
                 )}
               </div>
+              )}
+
+              {/* SECTION 1.5: # KÊNH HỌC TẬP (Lớp học tập HS/SV, đặt phía trên Tin nhắn trực tiếp) */}
+              {onSelectStudyGroup && (
+                <div className={isStudent ? '' : 'pt-2 border-t border-slate-200/60'}>
+                  <div className="flex items-center justify-between px-3 py-1 text-slate-500 hover:text-slate-800 select-none">
+                    <button
+                      data-testid="qgroup-sidebar-toggle-study-btn"
+                      type="button"
+                      onClick={() => setIsStudyGroupsOpen((prev) => !prev)}
+                      className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
+                    >
+                      {isStudyGroupsOpen ? (
+                        <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
+                      ) : (
+                        <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
+                      )}
+                      <Hash className="w-3.5 h-3.5 text-[#008689]" />
+                      <span>Kênh học tập ({studyGroups.length})</span>
+                    </button>
+                    {onOpenCreateStudyGroup && (
+                      <button
+                        data-testid="qgroup-sidebar-create-study-btn"
+                        type="button"
+                        onClick={onOpenCreateStudyGroup}
+                        className="w-5 h-5 rounded hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center cursor-pointer transition-colors"
+                        title={isStudent ? 'Tham gia lớp học tập bằng mã' : 'Tạo lớp học tập HS/SV mới'}
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  {isStudyGroupsOpen && (
+                    <div className="space-y-0.5 mt-0.5">
+                      {studyGroups.map((sg) => {
+                        const isSelected = selectedStudyGroupId === sg.id;
+                        return (
+                          <button
+                            key={sg.id}
+                            type="button"
+                            data-testid="qgroup-sidebar-study-item-btn"
+                            onClick={() => onSelectStudyGroup(sg.id)}
+                            className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-left transition-colors cursor-pointer ${
+                              isSelected
+                                ? 'bg-teal-50 text-[#008689] font-bold'
+                                : 'text-slate-700 hover:bg-slate-100/80 font-medium'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <BookOpen className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-[#008689]' : 'text-slate-400'}`} />
+                              <div className="min-w-0">
+                                <div className="text-xs truncate">{sg.name}</div>
+                                <div className="text-[10px] text-slate-400 truncate">
+                                  {sg.joinCode ? `Mã: ${sg.joinCode}` : sg.subject || 'Lớp HS/SV'} · {sg.memberCount || 0} SV
+                                </div>
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                      {studyGroups.length === 0 && (
+                        <p className="px-3 py-1 text-[11px] text-slate-400 italic">Chưa có lớp học tập nào</p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* SECTION 2: TIN NHẮN TRỰC TIẾP */}
               <div className="pt-2 border-t border-slate-200/60">
@@ -362,7 +448,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
                     type="button"
                     onClick={onOpenAddFriend}
                     className="w-5 h-5 rounded hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center cursor-pointer transition-colors"
-                    title="Thêm đồng nghiệp mới"
+                    title={isStudent ? 'Tìm & kết bạn (Bạn học / Giảng viên)' : 'Thêm đồng nghiệp mới'}
                   >
                     <Plus className="w-3.5 h-3.5" />
                   </button>

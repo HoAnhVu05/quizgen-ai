@@ -533,6 +533,33 @@ def pin_message_endpoint(group_id: str, message_id: str):
     return {"status": "error", "message": "Không tìm thấy tin nhắn"}
 
 
+@router.get("/qgroups/preview/{code_or_id}")
+@router.get("/documents/qgroups/preview/{code_or_id}")
+def preview_qgroup_invite(code_or_id: str):
+    groups = load_server_qgroups()
+    key = code_or_id.strip().upper()
+    target = next(
+        (g for g in groups if str(g.get("id", "")).upper() == key or str(g.get("code", "")).upper() == key),
+        None,
+    )
+    if not target:
+        raise HTTPException(status_code=404, detail="Không tìm thấy nhóm tương ứng với đường link mời.")
+    return {
+        "status": "success",
+        "kind": "qgroup",
+        "group": {
+            "id": target.get("id"),
+            "code": target.get("code") or target.get("id"),
+            "name": target.get("name") or "Nhóm Q-Group",
+            "description": target.get("description") or "",
+            "department": target.get("department") or "",
+            "ownerName": target.get("ownerName") or "Trưởng nhóm",
+            "memberCount": target.get("memberCount") or len(target.get("members") or []),
+            "joinPolicy": target.get("joinPolicy") or "open",
+        },
+    }
+
+
 @router.post("/qgroups/{group_id}/join-by-code")
 @router.post("/documents/qgroups/{group_id}/join-by-code")
 async def join_qgroup_by_code(group_id: str, request: Request):

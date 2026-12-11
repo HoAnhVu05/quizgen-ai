@@ -17,6 +17,7 @@ import {
   Calendar,
   Sparkles,
   Layers,
+  FileCheck,
 } from 'lucide-react';
 import { UserProfile, UserRole } from '../../types';
 import { formatVietnameseDateTime } from '../../utils/dateUtils';
@@ -24,6 +25,7 @@ import { AdminGrantPlanModal, GrantPlanPayload } from './AdminGrantPlanModal';
 import { AdminResetPasswordModal, ResetPasswordPayload } from './AdminResetPasswordModal';
 import { AdminImportUsersModal } from './AdminImportUsersModal';
 import { AdminSoftDeleteModal } from './AdminSoftDeleteModal';
+import { AdminLecturerProofModal } from './AdminLecturerProofModal';
 import { exportUsersToExcel } from '../../utils/userExcelHelper';
 import apiClient from '../../services/apiClient';
 import { openUserProfile } from '../../utils/userProfileModalHelper';
@@ -42,6 +44,7 @@ export interface AdminUsersTabProps {
   handleChangeRole: (user: UserProfile, newRole: UserRole) => void;
   handleDeleteUser: (user: UserProfile, reason?: string) => Promise<void> | void;
   handleRestoreUser?: (user: UserProfile) => Promise<void> | void;
+  handlePermanentDeleteUser?: (user: UserProfile) => Promise<void> | void;
   handleResetPassword?: (user: UserProfile) => void;
   handleViewUserDetails: (
     user: UserProfile | string,
@@ -63,6 +66,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
   handleChangeRole,
   handleDeleteUser,
   handleRestoreUser,
+  handlePermanentDeleteUser,
   handleResetPassword,
   handleViewUserDetails,
   onReloadUsers,
@@ -70,8 +74,9 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
   onShowToast,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
-  const [roleFilter, setRoleFilter] = useState<'all' | 'admin' | 'lecturer' | 'head_of_department'>('all');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'locked' | 'deleted'>('all');
+  const [roleFilter, setRoleFilter] = useState<'all' | 'admin' | 'lecturer' | 'head_of_department' | 'student'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'pending_approval' | 'locked' | 'deleted'>('all');
+  const [proofReviewUser, setProofReviewUser] = useState<UserProfile | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
@@ -83,6 +88,8 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
   const [softDeleteTarget, setSoftDeleteTarget] = useState<UserProfile | null>(null);
   const [isSoftDeleting, setIsSoftDeleting] = useState(false);
   const [restoringUserId, setRestoringUserId] = useState<string | null>(null);
+  const [permanentDeleteTarget, setPermanentDeleteTarget] = useState<UserProfile | null>(null);
+  const [isPermanentDeleting, setIsPermanentDeleting] = useState(false);
 
   // Multi-selection & Batch Operations
   const [selectedUserIds, setSelectedUserIds] = useState<Set<string>>(new Set());
@@ -175,6 +182,9 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
   };
 
   const deletedUsersCount = usersList.filter((u) => u.status === 'deleted').length;
+  const pendingApprovalCount = usersList.filter(
+    (u) => u.status === 'pending_approval' || u.verificationStatus === 'pending'
+  ).length;
   const activeDirectoryCount = usersList.length - deletedUsersCount;
 
   const filteredUsers = usersList.filter((u) => {
@@ -187,6 +197,8 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
     const matchStatus =
       statusFilter === 'deleted'
         ? userStatus === 'deleted'
+        : statusFilter === 'pending_approval'
+        ? userStatus === 'pending_approval' || u.verificationStatus === 'pending'
         : statusFilter === 'all'
         ? userStatus !== 'deleted'
         : userStatus === statusFilter;
@@ -515,9 +527,9 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
           {/* Sleek Border-Light Directory Card */}
           <div className="bg-white border border-slate-200/80 rounded-2xl shadow-2xs overflow-hidden">
             {/* Minimal Single-Row Filter Bar */}
-            <div className="px-4 py-3 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="px-4 py-3 border-b border-slate-100 flex flex-col xl:flex-row xl:items-center justify-between gap-2">
               {/* Left: Search Input */}
-              <div className="relative w-full lg:w-72">
+              <div className="relative w-full xl:w-52 2xl:w-64 shrink-0">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
@@ -541,12 +553,13 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
               </div>
 
               {/* Right: Subtle Role Filter + Status Filter */}
-              <div className="flex items-center gap-2 flex-wrap">
-                <div className="inline-flex items-center gap-0.5 bg-slate-100/80 p-0.5 rounded-xl">
+              <div className="flex items-center gap-1.5 flex-wrap xl:flex-nowrap overflow-x-auto">
+                <div className="inline-flex items-center gap-0.5 bg-slate-100/80 p-0.5 rounded-xl shrink-0">
                   {[
                     { id: 'all', label: 'Tất cả' },
                     { id: 'lecturer', label: 'Giảng viên' },
                     { id: 'head_of_department', label: 'Trưởng BM' },
+                    { id: 'student', label: 'HS / SV' },
                     { id: 'admin', label: 'Admin' },
                   ].map((pill) => {
                     const active = roleFilter === pill.id;
@@ -556,7 +569,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                         type="button"
                         data-testid={`admin-users-role-${pill.id}-btn`}
                         onClick={() => setRoleFilter(pill.id as any)}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
+                        className={`px-2 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-all cursor-pointer ${
                           active
                             ? 'bg-white text-slate-900 shadow-2xs'
                             : 'text-slate-500 hover:text-slate-800'
@@ -568,10 +581,11 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                   })}
                 </div>
 
-                <div className="inline-flex items-center gap-0.5 bg-slate-100/80 p-0.5 rounded-xl">
+                <div className="inline-flex items-center gap-0.5 bg-slate-100/80 p-0.5 rounded-xl shrink-0">
                   {[
                     { id: 'all', label: 'Mọi TT', dot: '' },
                     { id: 'active', label: 'Hoạt động', dot: 'bg-emerald-500' },
+                    { id: 'pending_approval', label: `Chờ duyệt (${pendingApprovalCount})`, dot: 'bg-sky-500' },
                     { id: 'locked', label: 'Đã khóa', dot: 'bg-rose-500' },
                     { id: 'deleted', label: `Thùng rác (${deletedUsersCount})`, dot: 'bg-amber-500' },
                   ].map((st) => (
@@ -583,7 +597,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                         setStatusFilter(st.id as any);
                         setSelectedUserIds(new Set());
                       }}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
+                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-all cursor-pointer ${
                         statusFilter === st.id
                           ? 'bg-white text-slate-900 shadow-2xs'
                           : 'text-slate-500 hover:text-slate-800'
@@ -711,6 +725,8 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                           ? 'bg-rose-500'
                           : u.role === 'head_of_department'
                           ? 'bg-indigo-500'
+                          : u.role === 'student'
+                          ? 'bg-sky-500'
                           : 'bg-[#008689]';
 
                       return (
@@ -789,7 +805,14 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                             {isDeleted ? (
                               <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
                                 <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
-                                {u.roleLabel || (u.role === 'head_of_department' ? 'Trưởng bộ môn' : u.role === 'admin' ? 'Quản trị viên' : 'Giảng viên')}
+                                {u.roleLabel ||
+                                  (u.role === 'head_of_department'
+                                    ? 'Trưởng bộ môn'
+                                    : u.role === 'admin'
+                                    ? 'Quản trị viên'
+                                    : u.role === 'student'
+                                    ? 'Học sinh / Sinh viên'
+                                    : 'Giảng viên')}
                               </span>
                             ) : isSuperAdmin ? (
                               <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-rose-700">
@@ -816,6 +839,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                                 >
                                   <option value="lecturer">Giảng viên</option>
                                   <option value="head_of_department">Trưởng bộ môn</option>
+                                  <option value="student">Học sinh / Sinh viên</option>
                                   {isCurrentRootAdmin ? (
                                     <option value="admin">Quản trị viên</option>
                                   ) : (
@@ -886,6 +910,19 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                                   </div>
                                 )}
                               </div>
+                            ) : (u.status === 'pending_approval' || u.verificationStatus === 'pending') ? (
+                              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-sky-700">
+                                <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
+                                Chờ duyệt GV
+                              </span>
+                            ) : (u.status === 'rejected' || u.verificationStatus === 'rejected') ? (
+                              <span
+                                title={u.rejectReason || 'Hồ sơ giảng viên đã bị từ chối'}
+                                className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-rose-600"
+                              >
+                                <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                                Từ chối
+                              </span>
                             ) : (
                               <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-700">
                                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
@@ -897,6 +934,17 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                           {/* 100% Icon-Only Uniform Action Cluster */}
                           <td className="py-3 pl-4 pr-5 text-right">
                             <div className="inline-flex items-center justify-end gap-0.5">
+                              {(u.status === 'pending_approval' || u.verificationStatus === 'pending') && (
+                                <button
+                                  type="button"
+                                  data-testid="admin-user-review-proof-btn"
+                                  onClick={() => setProofReviewUser(u)}
+                                  title="Xem & duyệt minh chứng Giảng viên"
+                                  className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-amber-600 hover:text-amber-700 hover:bg-amber-50 transition-colors cursor-pointer"
+                                >
+                                  <FileCheck className="w-4 h-4" />
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 data-testid="admin-user-inspect-btn"
@@ -908,21 +956,33 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                                 <Eye className="w-4 h-4" />
                               </button>
 
-                              {/* Reset Pass / Lock / Soft Delete OR Restore from Trash */}
+                              {/* Reset Pass / Lock / Soft Delete OR Restore / Permanent Delete from Trash */}
                               {isDeleted ? (
-                                handleRestoreUser && (
-                                  <button
-                                    type="button"
-                                    data-testid={`admin-users-restore-${u.id || u.email}-btn`}
-                                    onClick={() => handleTriggerRestore(u)}
-                                    disabled={restoringUserId === (u.id || u.email)}
-                                    title="Khôi phục tài khoản cùng toàn bộ dữ liệu từ Thùng rác"
-                                    className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition-colors cursor-pointer disabled:opacity-50"
-                                  >
-                                    <RotateCcw className="w-3.5 h-3.5 text-emerald-600" />
-                                    <span>{restoringUserId === (u.id || u.email) ? 'Đang khôi phục...' : 'Khôi phục'}</span>
-                                  </button>
-                                )
+                                <>
+                                  {handleRestoreUser && (
+                                    <button
+                                      type="button"
+                                      data-testid={`admin-users-restore-${u.id || u.email}-btn`}
+                                      onClick={() => handleTriggerRestore(u)}
+                                      disabled={restoringUserId === (u.id || u.email)}
+                                      title="Khôi phục tài khoản cùng toàn bộ dữ liệu từ Thùng rác"
+                                      className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 transition-colors cursor-pointer disabled:opacity-50"
+                                    >
+                                      <RotateCcw className={`w-4 h-4 ${restoringUserId === (u.id || u.email) ? 'animate-spin' : ''}`} />
+                                    </button>
+                                  )}
+                                  {handlePermanentDeleteUser && !isSuperAdmin && (
+                                    <button
+                                      type="button"
+                                      data-testid="admin-user-permanent-delete-btn"
+                                      onClick={() => setPermanentDeleteTarget(u)}
+                                      title="Xóa vĩnh viễn tài khoản khỏi database (cho phép đăng ký lại)"
+                                      className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-rose-600 hover:text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer"
+                                    >
+                                      <Trash2 className="w-4 h-4" />
+                                    </button>
+                                  )}
+                                </>
                               ) : (
                                 <>
                                   <button
@@ -1320,6 +1380,76 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
               </div>
             </div>
           )}
+
+          {permanentDeleteTarget && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full overflow-hidden">
+                <div className="px-6 py-4 bg-rose-50 border-b border-rose-100 flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-rose-800 font-bold text-sm">
+                    <Trash2 className="w-4 h-4 text-rose-600" />
+                    <span>Xóa vĩnh viễn khỏi Database</span>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="admin-permanent-delete-close-btn"
+                    onClick={() => setPermanentDeleteTarget(null)}
+                    disabled={isPermanentDeleting}
+                    className="p-1 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="p-6 text-xs text-slate-600 leading-relaxed space-y-2">
+                  <p>
+                    Bạn có chắc chắn muốn xóa vĩnh viễn tài khoản{' '}
+                    <strong className="text-slate-900">{permanentDeleteTarget.fullName}</strong> (
+                    <span className="font-mono text-rose-700">{permanentDeleteTarget.email}</span>) khỏi cơ sở dữ liệu?
+                  </p>
+                  <p className="text-[11px] text-rose-700 bg-rose-50 border border-rose-200/80 rounded-xl p-2.5">
+                    Hành động này không thể hoàn tác. Tài khoản và token đăng nhập sẽ bị xóa sạch — coi như chưa từng tồn tại, và email này có thể đăng ký lại từ đầu.
+                  </p>
+                </div>
+                <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    data-testid="admin-permanent-delete-cancel-btn"
+                    onClick={() => setPermanentDeleteTarget(null)}
+                    disabled={isPermanentDeleting}
+                    className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200 cursor-pointer"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="admin-permanent-delete-confirm-btn"
+                    onClick={async () => {
+                      if (!handlePermanentDeleteUser || !permanentDeleteTarget) return;
+                      setIsPermanentDeleting(true);
+                      try {
+                        await handlePermanentDeleteUser(permanentDeleteTarget);
+                        setPermanentDeleteTarget(null);
+                      } finally {
+                        setIsPermanentDeleting(false);
+                      }
+                    }}
+                    disabled={isPermanentDeleting}
+                    className="px-5 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-xs transition-all disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>{isPermanentDeleting ? 'Đang xóa...' : 'Xác nhận xóa luôn'}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <AdminLecturerProofModal
+            user={proofReviewUser as any}
+            actorEmail={currentUser?.email || 'quizgen.ai.team@gmail.com'}
+            onClose={() => setProofReviewUser(null)}
+            onDone={() => onReloadUsers?.()}
+            onShowToast={onShowToast}
+          />
         </div>
 
   );

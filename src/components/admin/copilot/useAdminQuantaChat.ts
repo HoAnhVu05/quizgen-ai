@@ -34,6 +34,7 @@ function buildAdminWelcomeMessage(fullName?: string, activeTab = 'overview'): Ch
     content:
       `Chào **${who}**! Em là **Quanta Admin AI**, trợ lý toàn quyền tại **${tabName}**.\n\n` +
       `Em có thể dùng **Cánh tay robot (Bàn tay ảo)** tự mở tab, trỏ nút, mở hộp thoại và thao tác trực tiếp mọi công việc Admin (cấp gói, khóa/mở/xóa tài khoản, duyệt đơn VietQR, xử lý ticket, kiểm duyệt nội dung, bật/tắt cấu hình & dọn cache).`,
+    createdAt: new Date().toISOString(),
     timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
     suggestedActions: [
       'Cấp gói PRO 1 tháng cho tannv2615',
@@ -123,6 +124,7 @@ export function useAdminQuantaChat(
               id: `workflow-${Date.now()}`,
               role: 'assistant',
               content: '',
+              createdAt: new Date().toISOString(),
               timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
               actions: [{ type: 'workflow_live', data: detail }],
             };
@@ -208,6 +210,7 @@ export function useAdminQuantaChat(
         role: 'user',
         content: rawText || `Đính kèm ${attachmentsToSend.length} tệp`,
         attachments: attachmentsToSend.length > 0 ? attachmentsToSend : undefined,
+        createdAt: new Date().toISOString(),
         timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
       };
 
@@ -240,7 +243,8 @@ export function useAdminQuantaChat(
           id: data?.id || botMsgId,
           role: 'assistant',
           content: String(data?.reply || data?.answer || 'Đã tiếp nhận yêu cầu Admin.'),
-          timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+          createdAt: data?.createdAt || new Date().toISOString(),
+          timestamp: data?.timestamp || new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
           actions,
           suggestedActions: Array.isArray(data?.suggestedActions) ? data.suggestedActions : [],
         };
@@ -288,6 +292,7 @@ export function useAdminQuantaChat(
                   id: `aq-warn-${Date.now()}`,
                   role: 'assistant' as const,
                   content: '⚠️ **Lưu ý thực thi:** Tác vụ Bàn tay ảo vừa rồi chưa hoàn tất đầy đủ trên máy chủ/giao diện. Admin vui lòng kiểm tra lại kết quả hoặc thử ra lệnh lại giúp em ạ.',
+                  createdAt: new Date().toISOString(),
                   timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
                 },
               ];
@@ -302,6 +307,7 @@ export function useAdminQuantaChat(
             id: botMsgId,
             role: 'assistant',
             content: `Không thể kết nối Quanta Admin (${err?.message || 'lỗi mạng'}).`,
+            createdAt: new Date().toISOString(),
             timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
           };
           setMessages((prev) => {

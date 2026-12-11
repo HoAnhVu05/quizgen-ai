@@ -8,6 +8,7 @@ import {
   RotateCcw,
   Eye,
   ArrowRight,
+  Users,
   X,
 } from 'lucide-react';
 import { Question } from '../../types';
@@ -20,6 +21,7 @@ interface GenerationHistoryDrawerProps {
   onRestoreConfig: (record: GenerationHistoryRecord) => void;
   onApplyQuestions: (questions: Question[]) => void;
   onOpenInStudio?: (questions: Question[]) => void;
+  onAssignToStudyGroup?: (record: GenerationHistoryRecord) => void;
   onDeleteRecord: (id: string) => void;
   onNavigateToGenerate: () => void;
 }
@@ -29,6 +31,7 @@ export const GenerationHistoryDrawer: React.FC<GenerationHistoryDrawerProps> = (
   onRestoreConfig,
   onApplyQuestions,
   onOpenInStudio,
+  onAssignToStudyGroup,
   onDeleteRecord,
   onNavigateToGenerate,
 }) => {
@@ -198,6 +201,18 @@ export const GenerationHistoryDrawer: React.FC<GenerationHistoryDrawerProps> = (
                     ? `Xem chi tiết câu hỏi (${item.questions.length})`
                     : 'Xem chi tiết cấu hình'}
                 </button>
+
+                {item.questions && item.questions.length > 0 && onAssignToStudyGroup && (
+                  <button
+                    type="button"
+                    data-testid={`aigen-history-assign-${item.id}-btn`}
+                    onClick={() => onAssignToStudyGroup(item)}
+                    className="px-3.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Users className="w-3.5 h-3.5" />
+                    Chuyển vào nhóm lớp
+                  </button>
+                )}
 
                 {item.questions && item.questions.length > 0 && (
                   <button

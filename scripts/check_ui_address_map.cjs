@@ -214,7 +214,7 @@ function main() {
 
   // 2. Validate zones parent pointers, cycle freedom, openTriggerId, modal chain, and screen IDs
   const ALLOWED_SCREENS = new Set([
-    '*', 'login', 'register', 'dashboard', 'upload', 'generate', 'review', 'bank', 'qgroup', 'forum', 'support', 'admin_portal',
+    '*', 'login', 'register', 'dashboard', 'upload', 'generate', 'review', 'bank', 'qgroup', 'study_groups', 'forum', 'support', 'admin_portal', 'student_portal',
   ]);
   const DYNAMIC_MODALS = new Set([
     'public_profile.modal',

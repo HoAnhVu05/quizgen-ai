@@ -20,6 +20,8 @@ import { PaymentQRModal } from './components/PaymentQRModal';
 import { AIChatCopilot } from './components/AIChatCopilot';
 import { QuantaUIBridge } from './components/copilot/QuantaUIBridge';
 import { SupportCenterScreen } from './components/SupportCenterScreen';
+import { StudentPortalScreen } from './components/student/StudentPortalScreen';
+import { LecturerStudyGroupsScreen } from './components/lecturer/LecturerStudyGroupsScreen';
 import { ScreenId, AuthScreenId, UserProfile, UserRole, Question, QuestionStatus, ToastMessage, UserSubscriptionInfo, OrderData, QGroup } from './types';
 import apiClient, { API_BASE, isMockAuthAllowedClient } from './services/apiClient';
 import { realtimeClient, RealtimeEvent } from './services/realtimeClient';
@@ -33,6 +35,7 @@ import { ModuleMaintenanceNotice } from './components/common/ModuleMaintenanceNo
 import { TokenQuotaExceededModal, TokenQuotaExceededInfo } from './components/common/TokenQuotaExceededModal';
 import { IncomingHuddleModal, IncomingHuddleData } from './components/qgroup/IncomingHuddleModal';
 import { HuddleCallModal } from './components/qgroup/HuddleAndAiModals';
+import { GroupInviteLinkModal, InviteLinkTarget } from './components/qgroup/GroupInviteLinkModal';
 import { isGroupMuted } from './utils/notificationPrefs';
 import { ringtoneManager } from './utils/huddleRingtone';
 import { primeHuddleAudioOutput } from './components/qgroup/huddleAudioEngine';
@@ -340,6 +343,7 @@ const AppContent: React.FC = () => {
         'upload',
         'forum',
         'qgroup',
+        'study_groups',
         'admin_portal',
       ];
       if (saved && validScreens.includes(saved as ScreenId)) {
@@ -356,6 +360,22 @@ const AppContent: React.FC = () => {
       return 'overview';
     }
   });
+  const [studentTab, setStudentTab] = useState<'overview' | 'groups' | 'history' | 'support'>('overview');
+  const [inviteLinkTarget, setInviteLinkTarget] = useState<InviteLinkTarget | null>(null);
+
+  useEffect(() => {
+    if (!isAuthenticated || !currentUser) return;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const joinStudy = params.get('joinStudyGroup');
+      const joinQGroup = params.get('joinGroup');
+      if (joinStudy) {
+        setInviteLinkTarget({ kind: 'study', code: joinStudy });
+      } else if (joinQGroup) {
+        setInviteLinkTarget({ kind: 'qgroup', code: joinQGroup });
+      }
+    } catch {}
+  }, [isAuthenticated, currentUser]);
 
   useEffect(() => {
     try {
@@ -950,12 +970,22 @@ const AppContent: React.FC = () => {
                     ? 'Trưởng bộ môn'
                     : newRole === 'admin'
                     ? 'Quản trị Hệ thống'
+                    : newRole === 'student'
+                    ? 'Học sinh / Sinh viên'
                     : 'Giảng viên',
               };
               currentUserRef.current = updatedUser;
               setCurrentUser(updatedUser);
               localStorage.setItem('quizgen_user', JSON.stringify(updatedUser));
-              if (newRole !== 'admin' && latestScreen === 'admin_portal') {
+              if (newRole === 'student') {
+                setStudentTab('overview');
+                setCurrentScreen('dashboard');
+                handleShowToast(
+                  'info',
+                  'Thay đổi phân quyền',
+                  'Tài khoản của bạn đã được chuyển sang trang Học sinh / Sinh viên.'
+                );
+              } else if (newRole !== 'admin' && latestScreen === 'admin_portal') {
                 setCurrentScreen('dashboard');
                 handleShowToast(
                   'info',
@@ -968,6 +998,12 @@ const AppContent: React.FC = () => {
                   'info',
                   'Cấp quyền Quản trị viên',
                   'Tài khoản của bạn đã được nâng cấp lên Quản trị viên (Admin).'
+                );
+              } else {
+                handleShowToast(
+                  'info',
+                  'Thay đổi phân quyền',
+                  `Vai trò của bạn đã được chuyển sang: ${updatedUser.roleLabel}.`
                 );
               }
             }
@@ -1015,8 +1051,15 @@ const AppContent: React.FC = () => {
       } catch {}
     };
 
-    const intervalId = setInterval(checkLockStatus, 20000);
-    return () => clearInterval(intervalId);
+    const handleFocusSync = () => {
+      void checkLockStatus();
+    };
+    window.addEventListener('focus', handleFocusSync);
+    const intervalId = setInterval(checkLockStatus, 5000);
+    return () => {
+      window.removeEventListener('focus', handleFocusSync);
+      clearInterval(intervalId);
+    };
   }, [isAuthenticated, API_BASE]);
 
   // ─── Real-time Multi-Tab Role Synchronization Listener ─────────────────────
@@ -1039,11 +1082,22 @@ const AppContent: React.FC = () => {
                   ? 'Trưởng bộ môn'
                   : newRole === 'admin'
                   ? 'Quản trị Hệ thống'
+                  : newRole === 'student'
+                  ? 'Học sinh / Sinh viên'
                   : 'Giảng viên',
             };
+            currentUserRef.current = updatedUser;
             setCurrentUser(updatedUser);
             localStorage.setItem('quizgen_user', JSON.stringify(updatedUser));
-            if (newRole !== 'admin' && currentScreen === 'admin_portal') {
+            if (newRole === 'student') {
+              setStudentTab('overview');
+              setCurrentScreen('dashboard');
+              handleShowToast(
+                'info',
+                'Thay đổi phân quyền',
+                'Tài khoản của bạn đã được chuyển sang trang Học sinh / Sinh viên.'
+              );
+            } else if (newRole !== 'admin' && currentScreen === 'admin_portal') {
               setCurrentScreen('dashboard');
               handleShowToast(
                 'info',
@@ -1143,6 +1197,56 @@ const AppContent: React.FC = () => {
       });
     }
   }, []);
+
+  // Real-time SEB violation alerts for Lecturers owning active assignments
+  useEffect(() => {
+    const role = String(currentUser?.role || '').toLowerCase();
+    if (!isAuthenticated || !currentUser?.email || (role !== 'lecturer' && role !== 'head_of_department')) {
+      return;
+    }
+    const seenCounts: Record<string, number> = {};
+    let initialized = false;
+    let active = true;
+
+    const pollAlerts = async () => {
+      try {
+        const res = await apiClient.fetch(
+          `${API_BASE}/student/assignments/lecturer-alerts?lecturer_email=${encodeURIComponent(currentUser.email)}`
+        );
+        if (!res.ok || !active) return;
+        const data = await res.json();
+        const alerts: any[] = Array.isArray(data?.alerts) ? data.alerts : [];
+        for (const al of alerts) {
+          const id = String(al.attemptId || '');
+          const cnt = Number(al.outCount || 0);
+          if (!id || cnt <= 0) continue;
+          if (!initialized) {
+            seenCounts[id] = cnt;
+            continue;
+          }
+          const prev = seenCounts[id] || 0;
+          if (cnt > prev) {
+            seenCounts[id] = cnt;
+            handleShowToast(
+              'warning',
+              'Cảnh báo thoát màn hình thi (SEB)',
+              `${al.studentName} vừa thoát web ở "${al.assignmentTitle}" (tích lũy ${cnt} lần${cnt > 2 ? ' — vượt ngưỡng > 2 lần' : ''}).`
+            );
+          }
+        }
+        initialized = true;
+      } catch {}
+    };
+
+    void pollAlerts();
+    const timer = window.setInterval(() => {
+      void pollAlerts();
+    }, 4000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [isAuthenticated, currentUser?.email, currentUser?.role, handleShowToast]);
 
   const handleDismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -1683,6 +1787,7 @@ const AppContent: React.FC = () => {
       'upload',
       'forum',
       'qgroup',
+      'study_groups',
       'admin_portal',
     ];
 
@@ -2193,6 +2298,11 @@ const AppContent: React.FC = () => {
         onLogout={handleLogout}
         adminTab={adminTab}
         onAdminTabChange={setAdminTab}
+        studentTab={studentTab}
+        onStudentTabChange={(tab) => {
+          setStudentTab(tab);
+          setCurrentScreen(tab === 'support' ? 'support' : 'dashboard');
+        }}
         onUpdateProfile={handleUpdateUserProfile}
         onOpenPricingModal={() => setIsPricingModalOpen(true)}
         isMobileOpen={isMobileMenuOpen}
@@ -2230,6 +2340,7 @@ const AppContent: React.FC = () => {
             setIsMobileMenuOpen(false);
           }}
           onAdminTabChange={setAdminTab}
+          studentTab={studentTab}
           onRoleSwitch={handleRoleSwitch}
           onShowToast={handleShowToast}
           onToggleMobileMenu={() => setIsMobileMenuOpen((prev) => !prev)}
@@ -2249,6 +2360,19 @@ const AppContent: React.FC = () => {
         {/* Screen Content Viewport */}
         <div className="flex-1 flex flex-col overflow-hidden relative">
           <ErrorBoundary>
+            {currentUser?.role === 'student' ? (
+              <StudentPortalScreen
+                currentUser={currentUser}
+                activeTab={currentScreen === 'support' ? 'support' : studentTab}
+                onTabChange={(tab) => {
+                  setStudentTab(tab);
+                  setCurrentScreen(tab === 'support' ? 'support' : 'dashboard');
+                }}
+                onLogout={handleLogout}
+                onShowToast={handleShowToast}
+              />
+            ) : (
+            <>
             {currentScreen === 'admin_portal' && (
               <AdminPortalScreen
                 currentUser={currentUser}
@@ -2306,6 +2430,14 @@ const AppContent: React.FC = () => {
                 currentUser={currentUser}
                 initialTab="my"
                 onOpenPricingModal={() => setIsPricingModalOpen(true)}
+              />
+            )}
+
+            {currentScreen === 'study_groups' && currentUser && (
+              <LecturerStudyGroupsScreen
+                currentUser={currentUser}
+                questions={questions}
+                onShowToast={handleShowToast}
               />
             )}
 
@@ -2398,6 +2530,8 @@ const AppContent: React.FC = () => {
                 currentUser={currentUser}
                 onNavigateHome={() => setCurrentScreen('dashboard')}
               />
+            )}
+            </>
             )}
           </ErrorBoundary>
         </div>
@@ -2550,6 +2684,34 @@ const AppContent: React.FC = () => {
         />
       </main>
 
+      <GroupInviteLinkModal
+        target={inviteLinkTarget}
+        currentUser={currentUser}
+        onClose={() => {
+          setInviteLinkTarget(null);
+          try {
+            const url = new URL(window.location.href);
+            url.searchParams.delete('joinStudyGroup');
+            url.searchParams.delete('joinGroup');
+            window.history.replaceState({}, '', `${url.pathname}${url.search}`);
+          } catch {}
+        }}
+        onJoined={(_kind, groupId) => {
+          if (groupId) {
+            try {
+              sessionStorage.setItem('qgroup_selected_group_id', groupId);
+              sessionStorage.setItem('quizgen_direct_open_chat', 'true');
+            } catch {}
+          }
+          if (currentUser?.role === 'student') {
+            setStudentTab('groups');
+          } else {
+            setCurrentScreen('qgroup');
+          }
+        }}
+        onShowToast={handleShowToast}
+      />
+
       {/* Quanta Bàn tay ảo: UI Action Dispatcher Bridge */}
       <ErrorBoundary>
         <QuantaUIBridge
@@ -2562,8 +2724,8 @@ const AppContent: React.FC = () => {
         />
       </ErrorBoundary>
 
-      {/* QuizGen Copilot: Trợ lý Khảo thí Học thuật AI (Chỉ chạy bên Giảng viên, cô lập 100% khỏi Admin) */}
-      {isAuthenticated && currentScreen !== 'admin_portal' && (
+      {/* QuizGen Copilot: Trợ lý Khảo thí Học thuật AI (Chỉ chạy bên Giảng viên, cô lập 100% khỏi Admin & HS/SV) */}
+      {isAuthenticated && currentScreen !== 'admin_portal' && currentUser?.role !== 'student' && (
         <AIChatCopilot
           currentScreen={currentScreen}
           currentUser={currentUser}

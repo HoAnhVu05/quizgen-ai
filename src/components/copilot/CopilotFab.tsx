@@ -121,11 +121,15 @@ export const CopilotFab: React.FC<CopilotFabProps> = ({
         }`}
       >
         {!isCurrentlyDragging && (
-          <div
-            className={`absolute inset-0 rounded-full opacity-25 animate-ping pointer-events-none ${
-              isMaintenanceMode ? 'bg-amber-500' : 'bg-[#008689]'
-            }`}
-          />
+          <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+            <div
+              className={`rounded-full opacity-25 animate-ping ${
+                quantaLogoUrl && !isMaintenanceMode
+                  ? 'w-12 h-12 sm:w-14 sm:h-14'
+                  : 'w-full h-full'
+              } ${isMaintenanceMode ? 'bg-amber-500' : 'bg-[#008689]'}`}
+            />
+          </div>
         )}
         {isMaintenanceMode ? (
           <Wrench className="w-5 h-5 sm:w-6 sm:h-6 text-white relative z-10 pointer-events-none" />

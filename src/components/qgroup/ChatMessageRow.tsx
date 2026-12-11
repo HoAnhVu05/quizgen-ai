@@ -5,6 +5,7 @@ import { UserAvatar } from '../common/UserAvatar';
 import { FormattedMessageText } from './FormattedMessageText';
 import { SharedForumPostCard } from './SharedForumPostCard';
 import { MessageAttachmentList } from './MessageAttachmentList';
+import { StudyAssignmentChatCard } from './StudyAssignmentChatCard';
 import type { ResolvedChatInfo } from './chatUtils';
 
 export interface ChatMessageRowProps {
@@ -30,6 +31,10 @@ export interface ChatMessageRowProps {
   handleRetryMessage?: (msg: QGroupMessage) => void;
   setPreviewMediaUrl: (media: { url: string; name: string } | null) => void;
   setPreviewFile: (file: any) => void;
+  isStudent?: boolean;
+  onStartStudyAssignment?: (assignmentId: string) => void;
+  onOpenStudyMonitor?: (assignmentId: string, title: string, tab?: 'submissions' | 'seb_warnings' | 'overview') => void;
+  onOpenStudyHistory?: () => void;
   onNavigate: (screen: ScreenId) => void;
   onShowToast: (
     type: 'success' | 'info' | 'warning' | 'error',
@@ -62,6 +67,10 @@ export const ChatMessageRow: React.FC<ChatMessageRowProps> = ({
   handleRetryMessage,
   setPreviewMediaUrl,
   setPreviewFile,
+  isStudent = false,
+  onStartStudyAssignment,
+  onOpenStudyMonitor,
+  onOpenStudyHistory,
   onNavigate,
   onShowToast,
 }) => {
@@ -212,6 +221,17 @@ export const ChatMessageRow: React.FC<ChatMessageRowProps> = ({
               <FormattedMessageText text={msg.text || (msg as any).content || ''} />
             </div>
           )
+        )}
+
+        {/* Study Assignment Card (Ôn tập / Thi thử + Đếm ngược mở đề) */}
+        {!msg.isRecalled && msg.studyAssignment && (
+          <StudyAssignmentChatCard
+            assignment={msg.studyAssignment}
+            isStudent={isStudent}
+            onStartAssignment={onStartStudyAssignment}
+            onOpenMonitor={onOpenStudyMonitor}
+            onOpenHistory={onOpenStudyHistory}
+          />
         )}
 
         {/* Linked Academic Forum Post Card */}

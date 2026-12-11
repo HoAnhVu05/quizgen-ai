@@ -419,14 +419,26 @@ export function useQGroupActions({
   };
 
   const handleJoinByCode = async (code: string) => {
-    const c = code.trim().toUpperCase();
+    let raw = code.trim();
+    if (/^https?:\/\//i.test(raw)) {
+      try {
+        const parsed = new URL(raw);
+        for (const [k, v] of parsed.searchParams.entries()) {
+          if (k.toLowerCase() === 'joinstudygroup' || k.toLowerCase() === 'joingroup') {
+            raw = v;
+            break;
+          }
+        }
+      } catch {}
+    }
+    const c = raw.replace(/^#+/, '').trim().toUpperCase();
     if (!c) {
-      onShowToast('warning', 'Chưa nhập mã', 'Vui lòng nhập mã phòng học thuật.');
+      onShowToast('warning', 'Chưa nhập mã', 'Vui lòng nhập mã phòng học thuật hoặc mã lớp học tập.');
       return;
     }
     try {
       const res = await apiClient
-        .fetch(`${API_BASE}/documents/qgroups/${c}/join-by-code`, {
+        .fetch(`${API_BASE}/documents/qgroups/${encodeURIComponent(c)}/join-by-code`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -439,6 +451,33 @@ export function useQGroupActions({
           if (r.status === 404) return { status: 'not_found', message: `Không tìm thấy nhóm với mã ${c}.` };
           return r.json();
         });
+
+      if (res.status === 'not_found') {
+        const sgRes = await apiClient.fetch(`${API_BASE}/student/groups/join`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            join_code: c,
+            student_id: currentUser?.id || '',
+            student_email: myEmail,
+            student_name: myName,
+          }),
+        });
+        const sgData = await sgRes.json().catch(() => ({}));
+        if (sgRes.ok && sgData?.group) {
+          setIsCreateGroupOpen(false);
+          setShowMobileChat(true);
+          window.dispatchEvent(
+            new CustomEvent('quizgen:study-groups-refresh', {
+              detail: { group: sgData.group, membershipStatus: sgData.membershipStatus },
+            })
+          );
+          onShowToast('success', 'Tham gia lớp học tập', sgData.message || `Đã vào lớp ${sgData.group.name}!`);
+          return;
+        }
+        onShowToast('warning', 'Không tìm thấy lớp', sgData?.detail || `Không tìm thấy nhóm hoặc lớp học tập với mã ${c}.`);
+        return;
+      }
 
       if (res.status === 'joined') {
         setIsCreateGroupOpen(false);

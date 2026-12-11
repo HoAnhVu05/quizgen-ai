@@ -10,11 +10,14 @@ import {
   FileText,
   Search,
   Loader2,
+  Send,
+  Trash2,
 } from 'lucide-react';
-import { Question } from '../../types';
+import { Question, UserProfile } from '../../types';
 import { SavedExamItem } from './types';
 import apiClient, { API_BASE } from '../../services/apiClient';
 import MathRenderer from '../MathRenderer';
+import { AssignToStudyGroupModal } from '../lecturer/AssignToStudyGroupModal';
 
 interface SavedExamsModalProps {
   isOpen: boolean;
@@ -23,6 +26,12 @@ interface SavedExamsModalProps {
   onLoadExam: (exam: SavedExamItem) => void | Promise<void>;
   onDeleteExam: (id: string) => void;
   onQuickExportExam?: (exam: SavedExamItem, format: 'docx' | 'pdf') => void | Promise<void>;
+  currentUser?: UserProfile | null;
+  onShowToast?: (
+    type: 'success' | 'info' | 'warning' | 'error',
+    title: string,
+    message: string
+  ) => void;
 }
 
 export const SavedExamsModal: React.FC<SavedExamsModalProps> = ({
@@ -32,11 +41,15 @@ export const SavedExamsModal: React.FC<SavedExamsModalProps> = ({
   onLoadExam,
   onDeleteExam,
   onQuickExportExam,
+  currentUser,
+  onShowToast,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [previewExam, setPreviewExam] = useState<SavedExamItem | null>(null);
   const [previewQuestions, setPreviewQuestions] = useState<Question[]>([]);
   const [isLoadingPreview, setIsLoadingPreview] = useState(false);
+  const [loadingAssignId, setLoadingAssignId] = useState<string | null>(null);
+  const [assignTarget, setAssignTarget] = useState<{ questions: Question[]; title: string } | null>(null);
 
   useEffect(() => {
     if (!isOpen) {
@@ -78,6 +91,29 @@ export const SavedExamsModal: React.FC<SavedExamsModalProps> = ({
     } catch {}
     finally {
       setIsLoadingPreview(false);
+    }
+  };
+
+  const handleOpenAssignToGroup = async (exam: SavedExamItem) => {
+    if (exam.questions && exam.questions.length > 0) {
+      setAssignTarget({ questions: exam.questions, title: exam.title || 'Đề ôn tập / Thi thử' });
+      return;
+    }
+    setLoadingAssignId(exam.id);
+    try {
+      const res = await apiClient.fetch(`${API_BASE}/exams/${exam.id}`);
+      if (res.ok) {
+        const detail = await res.json();
+        if (Array.isArray(detail?.questions) && detail.questions.length > 0) {
+          setAssignTarget({ questions: detail.questions, title: exam.title || 'Đề ôn tập / Thi thử' });
+          return;
+        }
+      }
+      onShowToast?.('warning', 'Không có câu hỏi', 'Đề thi này chưa có danh sách câu hỏi để chuyển vào nhóm lớp.');
+    } catch {
+      onShowToast?.('error', 'Lỗi tải đề thi', 'Không thể lấy dữ liệu câu hỏi của đề thi.');
+    } finally {
+      setLoadingAssignId(null);
     }
   };
 
@@ -261,11 +297,27 @@ export const SavedExamsModal: React.FC<SavedExamsModalProps> = ({
                         data-testid={`qbank-saved-preview-${exam.id}-btn`}
                         type="button"
                         onClick={() => void handleOpenPreview(exam)}
-                        className="px-2.5 py-1.5 rounded-lg border border-slate-200 hover:border-[#008689] text-slate-700 hover:text-[#008689] text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer"
+                        className="w-8 h-8 rounded-xl border border-slate-200 hover:border-[#008689] text-slate-700 hover:text-[#008689] flex items-center justify-center transition-colors cursor-pointer"
                         title="Xem chi tiết các câu hỏi trong đề"
+                        aria-label="Xem đề"
                       >
-                        <Eye className="w-3.5 h-3.5" />
-                        <span>Xem đề</span>
+                        <Eye className="w-4 h-4" />
+                      </button>
+
+                      <button
+                        data-testid={`qbank-saved-assign-group-${exam.id}-btn`}
+                        type="button"
+                        disabled={loadingAssignId === exam.id}
+                        onClick={() => void handleOpenAssignToGroup(exam)}
+                        className="w-8 h-8 rounded-xl bg-teal-50 hover:bg-teal-100 text-[#008689] border border-teal-200 flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
+                        title="Setup đề & chuyển vào nhóm lớp HS/SV"
+                        aria-label="Chuyển vào nhóm lớp"
+                      >
+                        {loadingAssignId === exam.id ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Send className="w-4 h-4" />
+                        )}
                       </button>
 
                       {onQuickExportExam && (
@@ -274,42 +326,45 @@ export const SavedExamsModal: React.FC<SavedExamsModalProps> = ({
                             data-testid={`qbank-saved-export-docx-${exam.id}-btn`}
                             type="button"
                             onClick={() => void onQuickExportExam(exam, 'docx')}
-                            className="px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer"
+                            className="w-8 h-8 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 flex items-center justify-center transition-colors cursor-pointer"
                             title="Xuất trực tiếp tệp Microsoft Word"
+                            aria-label="Xuất Word"
                           >
-                            <FileText className="w-3.5 h-3.5" />
-                            <span>Word</span>
+                            <FileText className="w-4 h-4" />
                           </button>
                           <button
                             data-testid={`qbank-saved-export-pdf-${exam.id}-btn`}
                             type="button"
                             onClick={() => void onQuickExportExam(exam, 'pdf')}
-                            className="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer"
+                            className="w-8 h-8 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 flex items-center justify-center transition-colors cursor-pointer"
                             title="Xuất trực tiếp PDF + Phiếu OMR"
+                            aria-label="Xuất PDF"
                           >
-                            <Download className="w-3.5 h-3.5" />
-                            <span>PDF</span>
+                            <Download className="w-4 h-4" />
                           </button>
                         </>
                       )}
 
                       <button
-                        data-testid={`qbank-saved-delete-${exam.id}-btn`}
-                        type="button"
-                        onClick={() => onDeleteExam(exam.id)}
-                        className="px-2 py-1.5 rounded-lg text-rose-600 hover:bg-rose-50 text-[11px] font-semibold transition-colors cursor-pointer"
-                      >
-                        Xóa
-                      </button>
-
-                      <button
                         data-testid={`qbank-saved-load-${exam.id}-btn`}
                         type="button"
                         onClick={() => void onLoadExam(exam)}
-                        className="px-3 py-1.5 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white font-bold text-xs flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+                        className="w-8 h-8 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
+                        title="Mở trên bản in A4"
+                        aria-label="Mở trên bản in A4"
                       >
-                        <Printer className="w-3.5 h-3.5" />
-                        Mở trên bản in A4
+                        <Printer className="w-4 h-4" />
+                      </button>
+
+                      <button
+                        data-testid={`qbank-saved-delete-${exam.id}-btn`}
+                        type="button"
+                        onClick={() => onDeleteExam(exam.id)}
+                        className="w-8 h-8 rounded-xl border border-rose-200/80 text-rose-600 hover:bg-rose-50 flex items-center justify-center transition-colors cursor-pointer"
+                        title="Xóa đề thi khỏi kho"
+                        aria-label="Xóa đề"
+                      >
+                        <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
                   </div>
@@ -348,6 +403,15 @@ export const SavedExamsModal: React.FC<SavedExamsModalProps> = ({
           </div>
         </div>
       </div>
+
+      <AssignToStudyGroupModal
+        isOpen={!!assignTarget}
+        onClose={() => setAssignTarget(null)}
+        currentUser={currentUser || null}
+        questions={assignTarget?.questions || []}
+        defaultTitle={assignTarget?.title || 'Đề ôn tập / Thi thử'}
+        onShowToast={onShowToast}
+      />
     </div>
   );
 };

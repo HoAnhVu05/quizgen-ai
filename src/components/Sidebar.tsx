@@ -28,6 +28,7 @@ import {
   Zap,
   Gauge,
   LifeBuoy,
+  BookOpen,
 } from 'lucide-react';
 import { ScreenId, UserProfile, UserRole, UserSubscriptionInfo } from '../types';
 import { apiClient, API_BASE } from '../services/apiClient';
@@ -58,6 +59,8 @@ interface SidebarProps {
   onOpenProfileModal?: () => void;
   unreadQGroupCount?: number;
   subscriptionInfo?: UserSubscriptionInfo | null;
+  studentTab?: 'overview' | 'groups' | 'history' | 'support';
+  onStudentTabChange?: (tab: 'overview' | 'groups' | 'history' | 'support') => void;
 }
 
 interface NavItem {
@@ -79,6 +82,14 @@ interface NavItemStyle {
 }
 
 const NAV_ITEM_STYLES: Record<ScreenId, NavItemStyle> = {
+  study_groups: {
+    stepTagClass: 'text-[#008689]',
+    activeContainer: 'bg-teal-50/90 text-[#006d70] font-bold border border-teal-200/90 shadow-2xs',
+    inactiveContainer: 'text-slate-600 hover:text-slate-900 hover:bg-teal-50/40 font-medium border border-transparent',
+    activeIconBox: 'bg-[#008689] text-white shadow-xs',
+    inactiveIconBox: 'bg-teal-50 text-[#008689] border border-teal-200/60 group-hover:bg-teal-100/70',
+    activeText: 'text-[#006d70]',
+  },
   upload: {
     // Bước 1: Xanh ngọc (Teal)
     stepTagClass: 'text-[#008689]',
@@ -172,10 +183,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onOpenProfileModal,
   unreadQGroupCount = 0,
   subscriptionInfo = null,
+  studentTab = 'overview',
+  onStudentTabChange,
 }) => {
   const { currentTheme, activeThemeId, brandLogoUrl } = useTheme();
   const activeRole: UserRole = currentUser?.role || 'lecturer';
   const isSystemAdmin = activeRole === 'admin';
+  const isStudent = activeRole === 'student';
   const [sysConfig, setSysConfig] = useState<SystemOperationalConfig>(() => getCachedSystemConfig());
 
   useEffect(() => {
@@ -365,13 +379,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
     },
   ], [pendingReviewCount]);
 
+  const studentNavItems = useMemo(
+    () => [
+      { id: 'overview' as const, label: 'Tổng quan Học tập', icon: LayoutDashboard },
+      { id: 'groups' as const, label: 'Nhóm Học tập & Thi thử', icon: Users },
+      { id: 'history' as const, label: 'Lịch sử & Xem lại', icon: Clock },
+      { id: 'support' as const, label: 'Hỗ trợ kỹ thuật', icon: LifeBuoy },
+    ],
+    []
+  );
+
   useEffect(() => {
     if (isSystemAdmin && currentScreen !== 'admin_portal') {
       onNavigate('admin_portal');
     } else if (!isSystemAdmin && currentScreen === 'admin_portal') {
       onNavigate('dashboard');
+    } else if (isStudent && currentScreen !== 'dashboard' && currentScreen !== 'support') {
+      onNavigate('dashboard');
     }
-  }, [isSystemAdmin, currentScreen, onNavigate]);
+  }, [isSystemAdmin, isStudent, currentScreen, onNavigate]);
 
   const getInitials = (name?: string, title?: string) => {
     if (title && title.includes('Admin')) return 'AD';
@@ -446,6 +472,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
             if (isSystemAdmin) {
               onNavigate('admin_portal');
               onAdminTabChange?.('overview');
+            } else if (isStudent) {
+              onStudentTabChange?.('overview');
+              onNavigate('dashboard');
             } else {
               onNavigate('dashboard');
             }
@@ -472,7 +501,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
               )}
             </h1>
             <p className="text-[11px] text-[#91A2B8] truncate mt-0.5">
-              {isSystemAdmin ? 'Quản trị Hệ thống' : 'Trợ lý Đề thi Giảng viên'}
+              {isSystemAdmin
+                ? 'Quản trị Hệ thống'
+                : isStudent
+                ? 'Cổng Học sinh / Sinh viên'
+                : 'Trợ lý Đề thi Giảng viên'}
             </p>
           </div>
         </button>
@@ -500,7 +533,63 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Navigation List */}
       <nav className="flex-1 py-3 px-3 space-y-1.5 overflow-y-auto relative z-10">
-        {isSystemAdmin ? (
+        {isStudent ? (
+          <>
+            {studentNavItems.map((item) => {
+              const Icon = item.icon;
+              const effectiveTab = currentScreen === 'support' ? 'support' : studentTab;
+              const isActive = effectiveTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  data-testid={`nav-student-${item.id}-btn`}
+                  onClick={() => {
+                    onStudentTabChange?.(item.id);
+                    onNavigate(item.id === 'support' ? 'support' : 'dashboard');
+                    onCloseMobile?.();
+                  }}
+                  style={
+                    isActive && activeThemeId !== 'default'
+                      ? { backgroundColor: `${currentTheme.colors.primary}15`, color: currentTheme.colors.primary }
+                      : undefined
+                  }
+                  className={`w-full group flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-left transition-all duration-200 cursor-pointer ${
+                    isActive
+                      ? activeThemeId === 'default'
+                        ? 'bg-[#dff5f4] text-[#007d80] font-bold shadow-2xs'
+                        : 'font-bold shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50 font-medium'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Icon
+                      className={`w-4 h-4 shrink-0 transition-colors ${
+                        isActive ? (activeThemeId === 'default' ? 'text-[#008689]' : 'text-current') : 'text-[#91A2B8] group-hover:text-[#526782]'
+                      }`}
+                    />
+                    <span
+                      className={`text-xs truncate block leading-snug ${
+                        isActive ? (activeThemeId === 'default' ? 'text-[#007d80] font-bold' : 'font-bold') : 'text-[#526782] group-hover:text-[#142B45] font-medium'
+                      }`}
+                    >
+                      {item.label}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+            <div className="mt-3 mx-1 p-3 rounded-2xl bg-emerald-50/70 border border-emerald-200/70 text-[11px] text-emerald-800 space-y-1">
+              <div className="font-extrabold flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <span>Gói Học tập Miễn phí 100%</span>
+              </div>
+              <p className="text-[10px] text-emerald-700 leading-relaxed">
+                Tham gia lớp học, ôn tập &amp; thi thử không giới hạn cùng trợ lý AI.
+              </p>
+            </div>
+          </>
+        ) : isSystemAdmin ? (
           filteredNavItems.map((item) => {
             const Icon = item.icon;
             const ADMIN_GROUP_TABS: Record<string, string[]> = {
@@ -727,6 +816,50 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
           </>
         )}
+
+        {activeRole !== 'admin' && (
+          <div className="pt-3 mt-2 border-t border-slate-100/90 flex items-center justify-center gap-4">
+            <a
+              data-testid="sidebar-social-tiktok-link"
+              href="https://www.tiktok.com/@quizgen.ai.team?_r=1&_t=ZS-9C6MLt0Fjxl"
+              target="_blank"
+              rel="noopener noreferrer"
+              title="TikTok QuizGen AI"
+              aria-label="TikTok QuizGen AI"
+              className="p-1 bg-transparent border-0 text-slate-400 hover:text-slate-900 transition-colors"
+            >
+              <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-2.88 2.5 2.89 2.89 0 0 1-2.89-2.89 2.89 2.89 0 0 1 2.89-2.89c.28 0 .54.04.79.1V9.01a6.33 6.33 0 0 0-.79-.05 6.34 6.34 0 0 0-6.34 6.34 6.34 6.34 0 0 0 6.34 6.34 6.34 6.34 0 0 0 6.33-6.34V8.69a8.18 8.18 0 0 0 4.78 1.52V6.76a4.85 4.85 0 0 1-1.01-.07z" />
+              </svg>
+            </a>
+            <a
+              data-testid="sidebar-social-facebook-link"
+              href="https://www.facebook.com/share/1DiSUsCpWQ/?mibextid=wwXIfr"
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Facebook QuizGen AI"
+              aria-label="Facebook QuizGen AI"
+              className="p-1 bg-transparent border-0 text-slate-400 hover:text-[#1877F2] transition-colors"
+            >
+              <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M22 12c0-5.52-4.48-10-10-10S2 6.48 2 12c0 4.99 3.66 9.13 8.44 9.88v-6.99H7.9v-2.89h2.54V9.8c0-2.51 1.49-3.89 3.78-3.89 1.09 0 2.24.2 2.24.2v2.46h-1.26c-1.24 0-1.63.77-1.63 1.56v1.87h2.78l-.44 2.89h-2.34v6.99C18.34 21.13 22 16.99 22 12z" />
+              </svg>
+            </a>
+            <a
+              data-testid="sidebar-social-youtube-link"
+              href="https://www.youtube.com/@QuizGenAI-r5f"
+              target="_blank"
+              rel="noopener noreferrer"
+              title="YouTube QuizGen AI"
+              aria-label="YouTube QuizGen AI"
+              className="p-1 bg-transparent border-0 text-slate-400 hover:text-[#FF0000] transition-colors"
+            >
+              <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M23.5 6.19a3.02 3.02 0 0 0-2.12-2.14C19.5 3.55 12 3.55 12 3.55s-7.5 0-9.38.5A3.02 3.02 0 0 0 .5 6.19C0 8.07 0 12 0 12s0 3.93.5 5.81a3.02 3.02 0 0 0 2.12 2.14c1.88.5 9.38.5 9.38.5s7.5 0 9.38-.5a3.02 3.02 0 0 0 2.12-2.14C24 15.93 24 12 24 12s0-3.93-.5-5.81zM9.55 15.57V8.43L15.82 12l-6.27 3.57z" />
+              </svg>
+            </a>
+          </div>
+        )}
       </nav>
 
       {/* Floating Profile Card at Bottom */}
@@ -759,7 +892,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 {displayName}
               </div>
               <div className="text-[10px] text-slate-400 truncate mt-0.5">
-                {currentUser?.department || (isSystemAdmin ? 'Quản trị hệ thống' : 'Khoa Công nghệ thông tin')}
+                {currentUser?.department ||
+                  (isSystemAdmin
+                    ? 'Quản trị hệ thống'
+                    : isStudent
+                    ? currentUser?.university || 'Học sinh / Sinh viên'
+                    : 'Khoa Công nghệ thông tin')}
               </div>
             </div>
           </div>
@@ -767,18 +905,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <div className="flex items-center space-x-0.5 shrink-0">
             {currentUser && !isSystemAdmin && (
               <>
-                <button
-                  type="button"
-                  data-testid="sidebar-billing-btn"
-                  onClick={() => {
-                    onCloseMobile?.();
-                    void openProfileEditor();
-                  }}
-                  title="Xem gói cước & lịch sử mua"
-                  className="text-slate-400 hover:text-amber-600 transition-colors p-1.5 rounded-lg hover:bg-amber-50 cursor-pointer"
-                >
-                  <Crown className="w-3.5 h-3.5" />
-                </button>
+                {!isStudent && (
+                  <button
+                    type="button"
+                    data-testid="sidebar-billing-btn"
+                    onClick={() => {
+                      onCloseMobile?.();
+                      void openProfileEditor();
+                    }}
+                    title="Xem gói cước & lịch sử mua"
+                    className="text-slate-400 hover:text-amber-600 transition-colors p-1.5 rounded-lg hover:bg-amber-50 cursor-pointer"
+                  >
+                    <Crown className="w-3.5 h-3.5" />
+                  </button>
+                )}
                 <button
                   type="button"
                   data-testid="sidebar-profile-btn"
