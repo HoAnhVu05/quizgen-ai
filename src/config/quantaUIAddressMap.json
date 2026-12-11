@@ -8398,6 +8398,13 @@
       "selector": "[data-testid=\"admin-quick-theme-tab-branding-btn\"]",
       "file": "src/components/admin/QuickThemeModal.tsx"
     },
+    "admin-quick-theme-tab-showcase-btn": {
+      "zone": "admin.quick_theme_modal",
+      "label": "Tab Quản lý Giới thiệu Trang Đăng nhập trong cửa sổ Giao diện Hệ thống",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quick-theme-tab-showcase-btn\"]",
+      "file": "src/components/admin/QuickThemeModal.tsx"
+    },
     "admin-quick-theme-close-btn": {
       "zone": "admin.quick_theme_modal",
       "label": "Đóng popup giao diện hệ thống",
@@ -10516,6 +10523,182 @@
       "type": "button",
       "selector": "[data-testid=\"admin-themes-subtab-branding-btn\"]",
       "file": "src/components/admin/AdminThemesTab.tsx"
+    },
+    "admin-themes-subtab-showcase-btn": {
+      "zone": "admin.themes",
+      "label": "Tab con Quản lý Giới thiệu Đăng nhập trong mục Giao diện hệ thống Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-themes-subtab-showcase-btn\"]",
+      "file": "src/components/admin/AdminThemesTab.tsx"
+    },
+    "admin-showcase-add-tab-btn": {
+      "zone": "admin.themes",
+      "label": "Nút thêm tab giới thiệu mới cho màn hình Đăng nhập và Đăng ký",
+      "type": "button",
+      "selector": "[data-testid=\"admin-showcase-add-tab-btn\"]",
+      "file": "src/components/admin/AdminAuthShowcaseCard.tsx"
+    },
+    "admin-showcase-reset-btn": {
+      "zone": "admin.themes",
+      "label": "Nút khôi phục 6 tab giới thiệu mặc định trên màn hình Đăng nhập",
+      "type": "button",
+      "selector": "[data-testid=\"admin-showcase-reset-btn\"]",
+      "file": "src/components/admin/AdminAuthShowcaseCard.tsx"
+    },
+    "admin-showcase-save-btn": {
+      "zone": "admin.themes",
+      "label": "Nút lưu và đồng bộ toàn bộ tab giới thiệu lên màn hình Đăng nhập",
+      "type": "button",
+      "selector": "[data-testid=\"admin-showcase-save-btn\"]",
+      "file": "src/components/admin/AdminAuthShowcaseCard.tsx"
+    },
+    "admin-showcase-slide-select": {
+      "zone": "admin.themes",
+      "label": "Danh sách chọn tab giới thiệu đang cần chỉnh sửa",
+      "type": "select",
+      "selector": "[data-testid=\"admin-showcase-slide-select\"]",
+      "file": "src/components/admin/AdminAuthShowcaseCard.tsx"
+    },
+    "admin-showcase-toggle-enabled-btn": {
+      "zone": "admin.themes",
+      "label": "Nút bật hoặc ẩn tab giới thiệu đang chọn trên trang Đăng nhập",
+      "type": "button",
+      "selector": "[data-testid=\"admin-showcase-toggle-enabled-btn\"]",
+      "file": "src/components/admin/AdminAuthShowcaseCard.tsx"
+    },
+    "admin-showcase-move-up-btn": {
+      "zone": "admin.themes",
+      "label": "Nút di chuyển tab giới thiệu lên vị trí trước đó",
+      "type": "button",
+      "selector": "[data-testid=\"admin-showcase-move-up-btn\"]",
+      "file": "src/components/admin/AdminAuthShowcaseCard.tsx"
+    },
+    "admin-showcase-move-down-btn": {
+      "zone": "admin.themes",
+      "label": "Nút di chuyển tab giới thiệu xuống vị trí tiếp theo",
+      "type": "button",
+      "selector": "[data-testid=\"admin-showcase-move-down-btn\"]",
+      "file": "src/components/admin/AdminAuthShowcaseCard.tsx"
+    },
+    "admin-showcase-duplicate-btn": {
+      "zone": "admin.themes",
+      "label": "Nút nhân bản tab giới thiệu đang chọn thành tab mới",
+      "type": "button",
+      "selector": "[data-testid=\"admin-showcase-duplicate-btn\"]",
+      "file": "src/components/admin/AdminAuthShowcaseCard.tsx"
+    },
+    "admin-showcase-delete-btn": {
+      "zone": "admin.themes",
+      "label": "Nút xóa tab giới thiệu đang chọn khỏi màn hình Đăng nhập",
+      "type": "button",
+      "selector": "[data-testid=\"admin-showcase-delete-btn\"]",
+      "file": "src/components/admin/AdminAuthShowcaseCard.tsx"
+    },
+    "admin-showcase-badge-input": {
+      "zone": "admin.themes",
+      "label": "Ô nhập nhãn góc ảnh của tab giới thiệu Đăng nhập",
+      "type": "input",
+      "selector": "[data-testid=\"admin-showcase-badge-input\"]",
+      "file": "src/components/admin/AdminAuthShowcaseCard.tsx",
+      "inputMode": "replace"
+    },
+    "admin-showcase-icon-select": {
+      "zone": "admin.themes",
+      "label": "Ô chọn biểu tượng minh họa cho tab giới thiệu Đăng nhập",
+      "type": "select",
+      "selector": "[data-testid=\"admin-showcase-icon-select\"]",
+      "file": "src/components/admin/AdminAuthShowcaseCard.tsx"
+    },
+    "admin-showcase-duration-input": {
+      "zone": "admin.themes",
+      "label": "Ô nhập thời lượng hiển thị tính bằng giây của tab giới thiệu",
+      "type": "input",
+      "selector": "[data-testid=\"admin-showcase-duration-input\"]",
+      "file": "src/components/admin/AdminAuthShowcaseCard.tsx",
+      "inputMode": "replace"
+    },
+    "admin-showcase-title-input": {
+      "zone": "admin.themes",
+      "label": "Ô nhập tiêu đề chính của tab giới thiệu Đăng nhập",
+      "type": "input",
+      "selector": "[data-testid=\"admin-showcase-title-input\"]",
+      "file": "src/components/admin/AdminAuthShowcaseCard.tsx",
+      "inputMode": "replace"
+    },
+    "admin-showcase-description-textarea": {
+      "zone": "admin.themes",
+      "label": "Ô nhập đoạn mô tả chi tiết của tab giới thiệu Đăng nhập",
+      "type": "textarea",
+      "selector": "[data-testid=\"admin-showcase-description-textarea\"]",
+      "file": "src/components/admin/AdminAuthShowcaseCard.tsx",
+      "inputMode": "replace"
+    },
+    "admin-showcase-highlights-textarea": {
+      "zone": "admin.themes",
+      "label": "Ô nhập danh sách các ý nổi bật của tab giới thiệu Đăng nhập",
+      "type": "textarea",
+      "selector": "[data-testid=\"admin-showcase-highlights-textarea\"]",
+      "file": "src/components/admin/AdminAuthShowcaseCard.tsx",
+      "inputMode": "replace"
+    },
+    "admin-showcase-footer-input": {
+      "zone": "admin.themes",
+      "label": "Ô nhập ghi chú chân thẻ của tab giới thiệu Đăng nhập",
+      "type": "input",
+      "selector": "[data-testid=\"admin-showcase-footer-input\"]",
+      "file": "src/components/admin/AdminAuthShowcaseCard.tsx",
+      "inputMode": "replace"
+    },
+    "admin-showcase-image-url-input": {
+      "zone": "admin.themes",
+      "label": "Ô nhập đường dẫn ảnh minh họa của tab giới thiệu Đăng nhập",
+      "type": "input",
+      "selector": "[data-testid=\"admin-showcase-image-url-input\"]",
+      "file": "src/components/admin/AdminAuthShowcaseCard.tsx",
+      "inputMode": "replace"
+    },
+    "admin-showcase-image-file-input": {
+      "zone": "admin.themes",
+      "label": "Ô chọn tệp ảnh minh họa tải lên cho tab giới thiệu Đăng nhập",
+      "type": "input",
+      "selector": "[data-testid=\"admin-showcase-image-file-input\"]",
+      "file": "src/components/admin/AdminAuthShowcaseCard.tsx"
+    },
+    "admin-showcase-image-upload-btn": {
+      "zone": "admin.themes",
+      "label": "Nút tải ảnh minh họa từ máy lên cho tab giới thiệu Đăng nhập",
+      "type": "button",
+      "selector": "[data-testid=\"admin-showcase-image-upload-btn\"]",
+      "file": "src/components/admin/AdminAuthShowcaseCard.tsx"
+    },
+    "admin-showcase-video-url-input": {
+      "zone": "admin.themes",
+      "label": "Ô nhập đường dẫn video giới thiệu của tab Đăng nhập",
+      "type": "input",
+      "selector": "[data-testid=\"admin-showcase-video-url-input\"]",
+      "file": "src/components/admin/AdminAuthShowcaseCard.tsx",
+      "inputMode": "replace"
+    },
+    "admin-showcase-video-file-input": {
+      "zone": "admin.themes",
+      "label": "Ô chọn tệp video MP4 hoặc WebM tải lên cho tab giới thiệu",
+      "type": "input",
+      "selector": "[data-testid=\"admin-showcase-video-file-input\"]",
+      "file": "src/components/admin/AdminAuthShowcaseCard.tsx"
+    },
+    "admin-showcase-video-upload-btn": {
+      "zone": "admin.themes",
+      "label": "Nút tải video giới thiệu từ máy lên cho tab Đăng nhập",
+      "type": "button",
+      "selector": "[data-testid=\"admin-showcase-video-upload-btn\"]",
+      "file": "src/components/admin/AdminAuthShowcaseCard.tsx"
+    },
+    "admin-showcase-video-clear-btn": {
+      "zone": "admin.themes",
+      "label": "Nút gỡ bỏ video khỏi tab giới thiệu đang chọn",
+      "type": "button",
+      "selector": "[data-testid=\"admin-showcase-video-clear-btn\"]",
+      "file": "src/components/admin/AdminAuthShowcaseCard.tsx"
     },
     "admin-themes-brand-logo-input": {
       "zone": "admin.themes",

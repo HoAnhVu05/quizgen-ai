@@ -3,6 +3,7 @@ import {
   Check,
   CheckCircle2,
   Image as ImageIcon,
+  Layers,
   Palette,
   RefreshCw,
   ShieldCheck,
@@ -11,6 +12,7 @@ import {
 } from 'lucide-react';
 import { SYSTEM_THEMES, SystemThemeId } from '../../types/theme';
 import { AdminBrandingLogosCard } from './AdminBrandingLogosCard';
+import { AdminAuthShowcaseCard } from './AdminAuthShowcaseCard';
 
 export interface AdminThemesTabProps {
   currentTheme: any;
@@ -33,7 +35,7 @@ export const AdminThemesTab: React.FC<AdminThemesTabProps> = ({
   activatingThemeId,
   handleActivateTheme,
 }) => {
-  const [activeSubTab, setActiveSubTab] = useState<'themes' | 'branding'>('themes');
+  const [activeSubTab, setActiveSubTab] = useState<'themes' | 'branding' | 'showcase'>('themes');
 
   return (
         <div className="space-y-6">
@@ -89,7 +91,7 @@ export const AdminThemesTab: React.FC<AdminThemesTabProps> = ({
           </div>
 
           {/* Sub-tabs inside Giao diện hệ thống */}
-          <div className="inline-flex items-center gap-1.5 bg-white border border-slate-200 p-1.5 rounded-2xl shadow-2xs">
+          <div className="flex flex-wrap items-center gap-1.5 bg-white border border-slate-200 p-1.5 rounded-2xl shadow-2xs w-fit max-w-full">
             <button
               data-testid="admin-themes-subtab-themes-btn"
               type="button"
@@ -116,10 +118,25 @@ export const AdminThemesTab: React.FC<AdminThemesTabProps> = ({
               <ImageIcon className="w-3.5 h-3.5" />
               <span>Đổi Logo Web &amp; Logo Quanta</span>
             </button>
+            <button
+              data-testid="admin-themes-subtab-showcase-btn"
+              type="button"
+              onClick={() => setActiveSubTab('showcase')}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                activeSubTab === 'showcase'
+                  ? 'bg-[#008689] text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>Giới thiệu Đăng nhập</span>
+            </button>
           </div>
 
           {activeSubTab === 'branding' ? (
             <AdminBrandingLogosCard />
+          ) : activeSubTab === 'showcase' ? (
+            <AdminAuthShowcaseCard />
           ) : (
             <>
           {/* Active Theme Highlight Spotlight */}

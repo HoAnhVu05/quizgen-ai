@@ -154,6 +154,10 @@ class UpdateBrandingRequest(BaseModel):
     quanta_logo_size: Optional[int] = None
     actor_email: Optional[str] = None
 
+class UpdateShowcaseSlidesRequest(BaseModel):
+    slides: Optional[List[Dict[str, Any]]] = None
+    actor_email: Optional[str] = None
+
 class GrantPlanRequest(BaseModel):
     plan_tier: str = "pro"  # 'free' | 'standard' | 'pro' | 'enterprise'
     duration_days: int = 30  # 0 means permanent

@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { SystemThemeId, ThemeConfig, SYSTEM_THEMES } from '../types/theme';
 import { apiClient, API_BASE } from '../services/apiClient';
+import { DEFAULT_SHOWCASE_SLIDES, ShowcaseSlideConfig } from '../data/defaultShowcaseSlides';
 
 interface ThemeContextValue {
   currentTheme: ThemeConfig;
@@ -18,6 +19,8 @@ interface ThemeContextValue {
     payload: { brandLogoUrl?: string; quantaLogoUrl?: string; quantaLogoSize?: number },
     actorEmail?: string
   ) => Promise<boolean>;
+  showcaseSlides: ShowcaseSlideConfig[];
+  updateShowcaseSlides: (slides: ShowcaseSlideConfig[], actorEmail?: string) => Promise<boolean>;
 }
 
 const STORAGE_THEME_KEY = 'quizgen_system_theme';
@@ -25,6 +28,7 @@ const STORAGE_PARTICLES_KEY = 'quizgen_show_particles';
 const STORAGE_BRAND_LOGO_KEY = 'quizgen_brand_logo_url';
 const STORAGE_QUANTA_LOGO_KEY = 'quizgen_quanta_logo_url';
 const STORAGE_QUANTA_SIZE_KEY = 'quizgen_quanta_logo_size';
+const STORAGE_SHOWCASE_SLIDES_KEY = 'quizgen_auth_showcase_slides';
 const DEFAULT_BRAND_LOGO = '/logo.png';
 const DEFAULT_QUANTA_SIZE = 72;
 
@@ -77,6 +81,17 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     } catch {
       return DEFAULT_QUANTA_SIZE;
     }
+  });
+
+  const [showcaseSlides, setShowcaseSlides] = useState<ShowcaseSlideConfig[]>(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_SHOWCASE_SLIDES_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {}
+    return DEFAULT_SHOWCASE_SLIDES;
   });
 
   const [isLoadingTheme, setIsLoadingTheme] = useState<boolean>(false);
@@ -161,6 +176,18 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, []);
 
+  const applyShowcaseLocally = useCallback((slides: ShowcaseSlideConfig[] | null | undefined) => {
+    const next = Array.isArray(slides) && slides.length > 0 ? slides : DEFAULT_SHOWCASE_SLIDES;
+    setShowcaseSlides(next);
+    try {
+      if (Array.isArray(slides) && slides.length > 0) {
+        localStorage.setItem(STORAGE_SHOWCASE_SLIDES_KEY, JSON.stringify(slides));
+      } else {
+        localStorage.removeItem(STORAGE_SHOWCASE_SLIDES_KEY);
+      }
+    } catch {}
+  }, []);
+
   // ─── 1. REAL-TIME BROADCAST ENGINE (< 10ms cross-tab sync) ───────────────
   useEffect(() => {
     let channel: BroadcastChannel | null = null;
@@ -172,6 +199,8 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             applyThemeLocally(event.data.themeId, event.data.updatedBy, event.data.updatedAt);
           } else if (event.data && event.data.type === 'BRANDING_CHANGED') {
             applyBrandingLocally(event.data.brandLogoUrl, event.data.quantaLogoUrl, event.data.quantaLogoSize);
+          } else if (event.data && event.data.type === 'SHOWCASE_CHANGED') {
+            applyShowcaseLocally(event.data.slides);
           }
         };
       }
@@ -191,6 +220,13 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         if (Number.isFinite(parsed) && parsed >= 32 && parsed <= 112) {
           setQuantaLogoSize(parsed);
         }
+      } else if (e.key === STORAGE_SHOWCASE_SLIDES_KEY) {
+        try {
+          const parsed = e.newValue ? JSON.parse(e.newValue) : null;
+          applyShowcaseLocally(Array.isArray(parsed) ? parsed : null);
+        } catch {
+          applyShowcaseLocally(null);
+        }
       }
     };
     window.addEventListener('storage', handleStorageEvent);
@@ -199,7 +235,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (channel) channel.close();
       window.removeEventListener('storage', handleStorageEvent);
     };
-  }, [applyThemeLocally, applyBrandingLocally]);
+  }, [applyThemeLocally, applyBrandingLocally, applyShowcaseLocally]);
 
   const isFetchingThemeRef = useRef(false);
 
@@ -223,13 +259,16 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         if (data && typeof data.quantaLogoSize === 'number') {
           applyBrandingLocally(undefined, undefined, data.quantaLogoSize);
         }
+        if (data && 'showcaseSlides' in data) {
+          applyShowcaseLocally(Array.isArray(data.showcaseSlides) ? data.showcaseSlides : null);
+        }
       }
     } catch {
       // Fallback silently to cached theme
     } finally {
       isFetchingThemeRef.current = false;
     }
-  }, [applyThemeLocally, applyBrandingLocally]);
+  }, [applyThemeLocally, applyBrandingLocally, applyShowcaseLocally]);
 
   useEffect(() => {
     void fetchCurrentThemeFromBackend();
@@ -336,6 +375,40 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [applyBrandingLocally]
   );
 
+  const updateShowcaseSlides = useCallback(
+    async (slides: ShowcaseSlideConfig[], actorEmail?: string): Promise<boolean> => {
+      const cleanActor = actorEmail || 'quizgen.ai.team@gmail.com';
+      const normalized = slides.length > 0 ? slides : null;
+      applyShowcaseLocally(normalized);
+
+      try {
+        if (typeof BroadcastChannel !== 'undefined') {
+          const channel = new BroadcastChannel('quizgen_theme_channel');
+          channel.postMessage({
+            type: 'SHOWCASE_CHANGED',
+            slides: normalized,
+          });
+          channel.close();
+        }
+      } catch {}
+
+      try {
+        const res = await apiClient.fetch(`${API_BASE}/theme/showcase`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            slides: slides,
+            actor_email: cleanActor,
+          }),
+        });
+        return Boolean(res && res.ok);
+      } catch {
+        return false;
+      }
+    },
+    [applyShowcaseLocally]
+  );
+
   // Toggle ambient particles
   const toggleParticles = useCallback(() => {
     setShowParticles((prev) => {
@@ -379,6 +452,8 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         quantaLogoUrl,
         quantaLogoSize,
         updateBrandingLogos,
+        showcaseSlides,
+        updateShowcaseSlides,
       }}
     >
       {children}
