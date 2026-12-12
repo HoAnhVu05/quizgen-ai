@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
 from .database import Base, engine
-from .routers import assignments, attempts, groups, student_ai
+from .routers import assignments, attempts, groups, social, student_ai
 
 Base.metadata.create_all(bind=engine)
 
@@ -35,6 +35,18 @@ def _ensure_attempt_columns():
                 except Exception:
                     try:
                         conn.execute(text(f"ALTER TABLE study_group_members ADD COLUMN {col_name} {col_def}"))
+                    except Exception:
+                        pass
+            for col_name, col_def in [
+                ("reactions_json", "TEXT NULL"),
+                ("reply_to_json", "TEXT NULL"),
+                ("is_edited", "BOOLEAN NOT NULL DEFAULT FALSE"),
+            ]:
+                try:
+                    conn.execute(text(f"ALTER TABLE study_group_messages ADD COLUMN IF NOT EXISTS {col_name} {col_def}"))
+                except Exception:
+                    try:
+                        conn.execute(text(f"ALTER TABLE study_group_messages ADD COLUMN {col_name} {col_def}"))
                     except Exception:
                         pass
     except Exception:
@@ -80,4 +92,5 @@ def health():
 app.include_router(groups.router)
 app.include_router(assignments.router)
 app.include_router(attempts.router)
+app.include_router(social.router)
 app.include_router(student_ai.router)

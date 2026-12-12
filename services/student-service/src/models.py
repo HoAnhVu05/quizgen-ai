@@ -55,7 +55,10 @@ class StudyGroupMessageDB(Base):
     sender_avatar_url = Column(Text, nullable=True)
     text = Column(Text, nullable=False, default="")
     attachment_json = Column(Text, nullable=True)
+    reactions_json = Column(Text, nullable=True)
+    reply_to_json = Column(Text, nullable=True)
     is_pinned = Column(Boolean, default=False)
+    is_edited = Column(Boolean, default=False)
     created_at = Column(DateTime, default=_utc_now)
     updated_at = Column(DateTime, default=_utc_now, onupdate=_utc_now)
 
@@ -132,3 +135,44 @@ class StudentAiMessageDB(Base):
     content = Column(Text, nullable=False)
     visual_aid_json = Column(Text, nullable=True)
     created_at = Column(DateTime, default=_utc_now)
+
+
+class StudentContactDB(Base):
+    """Danh bạ kết bạn & DM 1-1 tách biệt hoàn toàn bên trong schema student."""
+    __tablename__ = "student_contacts"
+
+    id = Column(String(64), primary_key=True, index=True)
+    pair_key = Column(String(260), unique=True, nullable=False, index=True)
+    requester_email = Column(String(120), nullable=False, index=True)
+    requester_name = Column(String(120), nullable=False, default="")
+    requester_title = Column(String(80), nullable=False, default="Sinh viên")
+    requester_avatar_url = Column(Text, nullable=True)
+    target_email = Column(String(120), nullable=False, index=True)
+    target_name = Column(String(120), nullable=False, default="")
+    target_title = Column(String(80), nullable=False, default="Sinh viên")
+    target_avatar_url = Column(Text, nullable=True)
+    status = Column(String(24), nullable=False, default="pending")  # pending | accepted
+    created_at = Column(DateTime, default=_utc_now)
+    updated_at = Column(DateTime, default=_utc_now, onupdate=_utc_now)
+
+
+class StudentDirectMessageDB(Base):
+    """Tin nhắn 1-1 tách biệt hoàn toàn trong student-service (không dùng chung QGroup GV)."""
+    __tablename__ = "student_direct_messages"
+
+    id = Column(String(64), primary_key=True, index=True)
+    pair_key = Column(String(260), nullable=False, index=True)
+    sender_email = Column(String(120), nullable=False, index=True)
+    sender_name = Column(String(120), nullable=False, default="")
+    sender_title = Column(String(80), nullable=False, default="Sinh viên")
+    sender_avatar_url = Column(Text, nullable=True)
+    recipient_email = Column(String(120), nullable=False, index=True)
+    text = Column(Text, nullable=False, default="")
+    attachment_json = Column(Text, nullable=True)
+    reactions_json = Column(Text, nullable=True)
+    reply_to_json = Column(Text, nullable=True)
+    is_pinned = Column(Boolean, default=False)
+    is_edited = Column(Boolean, default=False)
+    is_read = Column(Boolean, default=False)
+    created_at = Column(DateTime, default=_utc_now)
+    updated_at = Column(DateTime, default=_utc_now, onupdate=_utc_now)

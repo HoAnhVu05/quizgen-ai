@@ -23,6 +23,7 @@ import { StudentCopilot } from './StudentCopilot';
 import { formatOpenCountdown } from '../../utils/countdownUtils';
 import { SebAttemptPayload, SebExamRunnerModal } from './SebExamRunnerModal';
 import { StudyGroupChatPanel } from './StudyGroupChatPanel';
+import { StudentQGroupWorkspace } from './StudentQGroupWorkspace';
 
 interface StudentPortalScreenProps {
   currentUser: UserProfile;
@@ -194,6 +195,22 @@ export const StudentPortalScreen: React.FC<StudentPortalScreenProps> = ({
     if (reviewFilter === 'correct') return Boolean(it.isCorrect);
     return true;
   });
+
+  if (!activeAttempt && !reviewData && activeTab === 'groups') {
+    return (
+      <div className="flex-1 flex flex-col h-full overflow-hidden relative">
+        <StudentQGroupWorkspace
+          currentUser={currentUser}
+          onStartAttempt={(att) => {
+            setActiveAttempt(att);
+            setReviewData(null);
+          }}
+          onShowToast={onShowToast}
+        />
+        <StudentCopilot currentUser={currentUser} />
+      </div>
+    );
+  }
 
   return (
     <div className="flex-1 overflow-y-auto p-4 sm:p-6">

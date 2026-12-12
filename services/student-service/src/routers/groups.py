@@ -184,6 +184,15 @@ class StudyGroupMessageReq(BaseModel):
     sender_title: Optional[str] = ""
     sender_avatar_url: Optional[str] = ""
     attachment: Optional[Dict[str, Any]] = None
+    reply_to: Optional[Dict[str, Any]] = None
+
+
+class StudyMessageUpdateReq(BaseModel):
+    text: str
+
+
+class StudyMessageReactReq(BaseModel):
+    emoji: str
 
 
 @router.post("")
@@ -726,13 +735,19 @@ def create_group_announcement(
     return {"status": "success", "id": ann.id}
 
 
+def _safe_json_loads(raw: Optional[str], fallback: Any) -> Any:
+    if not raw:
+        return fallback
+    try:
+        return json.loads(raw)
+    except Exception:
+        return fallback
+
+
 def _serialize_study_message(m: StudyGroupMessageDB) -> Dict[str, Any]:
-    att = None
-    if m.attachment_json:
-        try:
-            att = json.loads(m.attachment_json)
-        except Exception:
-            att = None
+    att = _safe_json_loads(m.attachment_json, None)
+    reactions = _safe_json_loads(getattr(m, "reactions_json", None), {})
+    reply_to = _safe_json_loads(getattr(m, "reply_to_json", None), None)
     dt = m.created_at
     ts_str = ""
     if dt:
@@ -751,7 +766,10 @@ def _serialize_study_message(m: StudyGroupMessageDB) -> Dict[str, Any]:
         "senderAvatarUrl": m.sender_avatar_url or "",
         "text": m.text or "",
         "attachment": att,
+        "reactions": reactions if isinstance(reactions, dict) else {},
+        "replyTo": reply_to if isinstance(reply_to, dict) else None,
         "isPinned": bool(m.is_pinned),
+        "isEdited": bool(getattr(m, "is_edited", False)),
         "timestamp": ts_str,
         "createdAt": _to_vn_iso(m.created_at),
     }
@@ -851,7 +869,10 @@ def send_study_group_message(
         sender_avatar_url=(req.sender_avatar_url or "").strip(),
         text=clean_text,
         attachment_json=json.dumps(req.attachment, ensure_ascii=False) if req.attachment else None,
+        reply_to_json=json.dumps(req.reply_to, ensure_ascii=False) if req.reply_to else None,
+        reactions_json="{}",
         is_pinned=False,
+        is_edited=False,
     )
     db.add(msg)
     db.commit()
@@ -898,4 +919,71 @@ def delete_study_message(
         raise HTTPException(status_code=403, detail="Bạn chỉ có thể thu hồi tin nhắn của chính mình.")
     db.delete(msg)
     db.commit()
+    _emit_study_group_realtime(db, g.id, g.lecturer_email, actor_email=actor_email)
     return {"status": "success"}
+
+
+@router.put("/{group_id}/messages/{message_id}")
+def edit_study_message(
+    group_id: str,
+    message_id: str,
+    req: StudyMessageUpdateReq,
+    actor: Dict[str, str] = Depends(require_actor),
+    db: Session = Depends(get_db),
+):
+    g = db.execute(select(StudyGroupDB).filter_by(id=group_id)).scalar_one_or_none()
+    if not g:
+        raise HTTPException(status_code=404, detail="Không tìm thấy nhóm học tập.")
+    assert_group_member_or_staff(actor, g, db)
+    msg = db.execute(select(StudyGroupMessageDB).filter_by(id=message_id, group_id=group_id)).scalar_one_or_none()
+    if not msg:
+        raise HTTPException(status_code=404, detail="Không tìm thấy tin nhắn.")
+    actor_email = (actor.get("email") or "").strip().lower()
+    if msg.sender_email.lower() != actor_email:
+        raise HTTPException(status_code=403, detail="Bạn chỉ có thể sửa tin nhắn của chính mình.")
+    clean_text = (req.text or "").strip()
+    if not clean_text:
+        raise HTTPException(status_code=400, detail="Nội dung tin nhắn không được để trống.")
+    msg.text = clean_text
+    msg.is_edited = True
+    db.commit()
+    db.refresh(msg)
+    _emit_study_group_realtime(db, g.id, g.lecturer_email, actor_email=actor_email)
+    return {"status": "success", "message": _serialize_study_message(msg)}
+
+
+@router.post("/{group_id}/messages/{message_id}/react")
+def react_study_message(
+    group_id: str,
+    message_id: str,
+    req: StudyMessageReactReq,
+    actor: Dict[str, str] = Depends(require_actor),
+    db: Session = Depends(get_db),
+):
+    g = db.execute(select(StudyGroupDB).filter_by(id=group_id)).scalar_one_or_none()
+    if not g:
+        raise HTTPException(status_code=404, detail="Không tìm thấy nhóm học tập.")
+    assert_group_member_or_staff(actor, g, db)
+    msg = db.execute(select(StudyGroupMessageDB).filter_by(id=message_id, group_id=group_id)).scalar_one_or_none()
+    if not msg:
+        raise HTTPException(status_code=404, detail="Không tìm thấy tin nhắn.")
+    emoji = (req.emoji or "").strip()
+    if not emoji:
+        raise HTTPException(status_code=400, detail="Thiếu biểu tượng cảm xúc.")
+    actor_email = (actor.get("email") or "").strip().lower()
+    reactions = _safe_json_loads(getattr(msg, "reactions_json", None), {})
+    if not isinstance(reactions, dict):
+        reactions = {}
+    users = [str(u).strip().lower() for u in (reactions.get(emoji) or []) if str(u).strip()]
+    if actor_email in users:
+        users = [u for u in users if u != actor_email]
+    else:
+        users.append(actor_email)
+    if users:
+        reactions[emoji] = users
+    else:
+        reactions.pop(emoji, None)
+    msg.reactions_json = json.dumps(reactions, ensure_ascii=False)
+    db.commit()
+    _emit_study_group_realtime(db, g.id, g.lecturer_email, actor_email=actor_email)
+    return {"status": "success", "reactions": reactions}
