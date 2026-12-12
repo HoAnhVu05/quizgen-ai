@@ -614,17 +614,27 @@ def list_public_groups(
 @router.get("/{group_id}/members")
 def list_group_members(
     group_id: str,
-    actor: Dict[str, str] = Depends(require_staff_actor),
+    actor: Dict[str, str] = Depends(require_actor),
     db: Session = Depends(get_db),
 ):
     g = db.execute(select(StudyGroupDB).filter_by(id=group_id)).scalar_one_or_none()
-    if g:
-        assert_group_owner(actor, g, db)
+    if not g:
+        raise HTTPException(status_code=404, detail="Không tìm thấy nhóm học tập.")
+    my_role_in_group = assert_group_member_or_staff(actor, g, db)
+    is_staff_viewer = my_role_in_group in ("owner_lecturer", "co_lecturer", "admin")
     rows = db.execute(
         select(StudyGroupMemberDB).filter_by(group_id=group_id).order_by(desc(StudyGroupMemberDB.joined_at))
     ).scalars().all()
+    if not is_staff_viewer:
+        rows = [m for m in rows if m.status == "approved"]
     return {
         "status": "success",
+        "lecturer": {
+            "email": (g.lecturer_email or "").strip().lower(),
+            "name": g.lecturer_name or "Giảng viên",
+            "title": "Giảng viên",
+            "role": "owner_lecturer",
+        },
         "members": [
             {
                 "id": m.id,
@@ -639,6 +649,30 @@ def list_group_members(
             for m in rows
         ],
     }
+
+
+@router.post("/{group_id}/leave")
+def leave_study_group(
+    group_id: str,
+    actor: Dict[str, str] = Depends(require_actor),
+    db: Session = Depends(get_db),
+):
+    """Cho phép Sinh viên hoặc Đồng giảng viên tự rời khỏi Kênh học tập."""
+    g = db.execute(select(StudyGroupDB).filter_by(id=group_id)).scalar_one_or_none()
+    if not g:
+        raise HTTPException(status_code=404, detail="Không tìm thấy nhóm học tập.")
+    actor_email = (actor.get("email") or "").strip().lower()
+    if actor_email == (g.lecturer_email or "").strip().lower():
+        raise HTTPException(status_code=400, detail="Giảng viên chủ nhiệm không thể tự rời lớp học của mình.")
+    mem = db.execute(
+        select(StudyGroupMemberDB).filter_by(group_id=group_id, student_email=actor_email)
+    ).scalar_one_or_none()
+    if not mem:
+        return {"status": "left"}
+    db.delete(mem)
+    db.commit()
+    _emit_study_group_realtime(db, g.id, g.lecturer_email, extra_emails=[actor_email], actor_email=actor_email)
+    return {"status": "left"}
 
 
 @router.post("/{group_id}/members/{member_id}/action")

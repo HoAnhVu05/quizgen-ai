@@ -8,6 +8,7 @@ interface PinnedMessagesBarProps {
   onNextPinned: () => void;
   onUnpin: (messageId: string) => void;
   onScrollToMessage: (messageId: string) => void;
+  canUnpin?: boolean;
 }
 
 export const PinnedMessagesBar: React.FC<PinnedMessagesBarProps> = ({
@@ -16,6 +17,7 @@ export const PinnedMessagesBar: React.FC<PinnedMessagesBarProps> = ({
   onNextPinned,
   onUnpin,
   onScrollToMessage,
+  canUnpin = true,
 }) => {
   if (pinnedMessages.length === 0) return null;
 
@@ -62,15 +64,17 @@ export const PinnedMessagesBar: React.FC<PinnedMessagesBarProps> = ({
             Xem tiếp
           </button>
         )}
-        <button
-          data-testid="qgroup-pinned-unpin-btn"
-          type="button"
-          onClick={() => onUnpin(currentMsg.id)}
-          className="w-6 h-6 rounded-md hover:bg-amber-200 text-amber-700 hover:text-amber-900 flex items-center justify-center transition-colors"
-          title="Bỏ ghim tin nhắn này"
-        >
-          <X className="w-3.5 h-3.5" />
-        </button>
+        {canUnpin && (
+          <button
+            data-testid="qgroup-pinned-unpin-btn"
+            type="button"
+            onClick={() => onUnpin(currentMsg.id)}
+            className="w-6 h-6 rounded-md hover:bg-amber-200 text-amber-700 hover:text-amber-900 flex items-center justify-center transition-colors"
+            title="Bỏ ghim tin nhắn này"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        )}
       </div>
     </div>
   );

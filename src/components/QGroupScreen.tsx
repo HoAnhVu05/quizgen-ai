@@ -48,6 +48,7 @@ import { useQGroupLookup, SystemUserSummary } from './qgroup/useQGroupLookup';
 import { useQGroupActions } from './qgroup/useQGroupActions';
 import { useQGroupManagement } from './qgroup/useQGroupManagement';
 import { useQGroupAdminActions } from './qgroup/useQGroupAdminActions';
+import { useLecturerStudentSocial } from './qgroup/useLecturerStudentSocial';
 
 interface QGroupScreenProps {
   onNavigate: (screen: ScreenId) => void;
@@ -183,7 +184,31 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
     onShowToast,
   });
 
-  const activeGroup = useMemo(() => qgroups.find((g) => g.id === selectedGroupId) || null, [qgroups, selectedGroupId]);
+  const studentSocial = useLecturerStudentSocial(myEmail, currentUser, !isStudent, onShowToast);
+
+  const mergedAllGroups = useMemo(
+    () => [...qgroups, ...studentSocial.studentDmGroups],
+    [qgroups, studentSocial.studentDmGroups]
+  );
+
+  const mergedSortedGroups = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const extraStudentDms = studentSocial.studentDmGroups.filter((g) => {
+      if (filterTab === 'unread' && Number(g.unreadCount || 0) === 0) return false;
+      if (filterTab === 'groups') return false;
+      if (!q) return true;
+      return (
+        g.name.toLowerCase().includes(q) ||
+        (g.directPartnerEmail || '').toLowerCase().includes(q)
+      );
+    });
+    return [...sortedGroups, ...extraStudentDms];
+  }, [filterTab, searchQuery, sortedGroups, studentSocial.studentDmGroups]);
+
+  const activeGroup = useMemo(
+    () => mergedAllGroups.find((g) => g.id === selectedGroupId) || null,
+    [mergedAllGroups, selectedGroupId]
+  );
   const activeInfo = useMemo(() => (activeGroup ? resolveChatDisplayInfo(activeGroup, myEmail) : null), [activeGroup, myEmail]);
 
   // # Kênh học tập (Lớp HS/SV tích hợp trực tiếp trong Q-Group cho cả Giảng viên & HS/SV)
@@ -368,7 +393,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
   // Huddle hook
   const huddle = useQGroupHuddle({
     myEmail,
-    qgroups,
+    qgroups: mergedAllGroups,
     selectedGroupId,
     setSelectedGroupId,
     setShowMobileChat,
@@ -378,6 +403,12 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
     activeGlobalHuddleRoomId: activeHuddleRoomId,
     onStartGlobalHuddle: onStartHuddle,
   });
+
+  useEffect(() => {
+    if (selectedGroupId.startsWith('sdm::')) {
+      void studentSocial.loadDmMessages(selectedGroupId.slice(5));
+    }
+  }, [selectedGroupId, studentSocial.loadDmMessages]);
 
   // Voice recording hook
   const voice = useVoiceRecorder({
@@ -405,15 +436,25 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
     onShowToast,
   });
 
+  const mergedFriendRequests = useMemo(
+    () => [...invitations.friendRequests, ...studentSocial.incomingStudentReqs],
+    [invitations.friendRequests, studentSocial.incomingStudentReqs]
+  );
+
+  const mergedSentFriendRequests = useMemo(
+    () => [...invitations.sentFriendRequests, ...studentSocial.sentStudentReqs],
+    [invitations.sentFriendRequests, studentSocial.sentStudentReqs]
+  );
+
   // Lookup hook
   const lookup = useQGroupLookup({
     myEmail,
     isStudent,
-    qgroups,
+    qgroups: mergedAllGroups,
     activeGroup,
     systemUsersList,
-    sentFriendRequests: invitations.sentFriendRequests,
-    friendRequests: invitations.friendRequests,
+    sentFriendRequests: mergedSentFriendRequests,
+    friendRequests: mergedFriendRequests,
     onShowToast,
   });
 
@@ -579,10 +620,10 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
     } catch {}
   }, [selectedGroupId]);
 
-  // System users fetch (tách biệt danh bạ Sinh viên vs Giảng viên/Trưởng bộ môn)
+  // System users fetch (Giảng viên/TBM thấy cả GV & SV; SV chỉ thấy SV)
   useEffect(() => {
     let isMounted = true;
-    const roleFilter = isStudent ? 'student' : 'staff';
+    const roleFilter = isStudent ? 'student' : 'all';
     apiClient
       .fetch(`${API_BASE}/auth/users/search?q=&role=${roleFilter}`)
       .then((res) => (res.ok ? res.json() : null))
@@ -593,14 +634,13 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
           if (u.email && !isExcludedAdminAccount(u.email, u.fullName, u.academicTitle, u.role)) {
             const uRole = String(u.role || '').trim().toLowerCase();
             if (isStudent && uRole !== 'student') return;
-            if (!isStudent && uRole === 'student') return;
             const avt = (u.avatarUrl || u.avatar_url || '').trim();
             if (avt) saveUserAvatarSync(u.email, avt);
             map.set(u.email.toLowerCase(), {
               email: u.email,
               fullName: u.fullName || u.email.split('@')[0],
-              academicTitle: u.academicTitle || (isStudent ? 'Sinh viên' : 'ThS.'),
-              department: u.department || 'Khoa Công nghệ Thông tin',
+              academicTitle: u.academicTitle || (uRole === 'student' ? 'Sinh viên' : 'ThS.'),
+              department: u.department || (uRole === 'student' ? 'Sinh viên UTH' : 'Khoa Công nghệ Thông tin'),
               role: u.role || (isStudent ? 'student' : 'lecturer'),
               avatarUrl: avt || undefined,
             });
@@ -809,6 +849,18 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
     connectedFriends.forEach((f) => {
       map.set(f.email.toLowerCase(), f);
     });
+    studentSocial.studentPeers.forEach((sp) => {
+      const em = (sp.email || '').trim().toLowerCase();
+      if (!em || em === myEmail.toLowerCase() || isExcludedAdminAccount(em, sp.name, sp.title, sp.role)) return;
+      if (!map.has(em)) {
+        map.set(em, {
+          email: em,
+          name: sp.name || em.split('@')[0],
+          title: sp.title || 'Sinh viên',
+          dept: sp.dept || 'Lớp học tập',
+        });
+      }
+    });
     systemUsersList.forEach((u) => {
       const em = (u.email || '').trim().toLowerCase();
       if (!em || em === myEmail.toLowerCase() || isExcludedAdminAccount(em, u.fullName, u.academicTitle, u.role)) return;
@@ -816,13 +868,13 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
         map.set(em, {
           email: em,
           name: u.fullName || em.split('@')[0],
-          title: u.academicTitle || 'Giảng viên',
+          title: u.academicTitle || (String(u.role || '').toLowerCase() === 'student' ? 'Sinh viên' : 'Giảng viên'),
           dept: u.department || 'Khoa CNTT',
         });
       }
     });
     return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
-  }, [connectedFriends, systemUsersList, myEmail]);
+  }, [connectedFriends, studentSocial.studentPeers, systemUsersList, myEmail]);
 
   const filterColleagues = useCallback(
     (
@@ -918,10 +970,74 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
   }, [activeGroup, huddle.activeHuddleRooms]);
 
   const activeHuddleRoomIds = useMemo(() => new Set(Object.keys(huddle.activeHuddleRooms)), [huddle.activeHuddleRooms]);
-  const totalInvitations = invitations.friendRequests.length + invitations.groupInvitations.length;
+  const totalInvitations = mergedFriendRequests.length + invitations.groupInvitations.length;
+
+  const isStudentTargetEmail = useCallback(
+    (email: string) => {
+      const clean = email.trim().toLowerCase();
+      if (!clean) return false;
+      if (studentSocial.studentDmGroups.some((g) => g.directPartnerEmail?.toLowerCase() === clean)) return true;
+      if (studentSocial.studentPeers.some((p) => p.email.toLowerCase() === clean && p.role === 'student')) return true;
+      const sysU = systemUsersList.find((u) => u.email.toLowerCase() === clean);
+      if (sysU && String(sysU.role || '').toLowerCase() === 'student') return true;
+      if (
+        lookup.friendLookedUpUser?.email?.toLowerCase() === clean &&
+        String(lookup.friendLookedUpUser?.role || '').toLowerCase() === 'student'
+      ) {
+        return true;
+      }
+      return false;
+    },
+    [lookup.friendLookedUpUser, studentSocial.studentDmGroups, studentSocial.studentPeers, systemUsersList]
+  );
 
   const handleSend = () => {
     if ((!chatInput.trim() && attachments.selectedAttachments.length === 0) || !activeGroup) return;
+    if (activeGroup.id.startsWith('sdm::') && activeGroup.directPartnerEmail) {
+      const partner = activeGroup.directPartnerEmail;
+      const textVal = chatInput.trim();
+      const replyVal = messagesHook.replyingToMessage
+        ? { id: messagesHook.replyingToMessage.id, senderName: messagesHook.replyingToMessage.senderName, text: (messagesHook.replyingToMessage.text || '').slice(0, 80) }
+        : undefined;
+      if (textVal) {
+        void studentSocial.sendStudentDmMessage(partner, textVal, replyVal);
+      }
+      if (attachments.selectedAttachments.length > 0) {
+        attachments.selectedAttachments.forEach((att, idx) => {
+          void (async () => {
+            const rawF = (att as any).rawFile as File | undefined;
+            if (rawF) {
+              const fd = new FormData();
+              fd.append('file', rawF);
+              const upRes = await apiClient.fetch(`${API_BASE}/student/social/upload`, { method: 'POST', body: fd });
+              const upData = await upRes.json().catch(() => ({}));
+              if (upRes.ok && upData?.fileUrl) {
+                await studentSocial.sendStudentDmMessage(
+                  partner,
+                  '',
+                  !textVal && idx === 0 ? replyVal : undefined,
+                  { type: att.type, id: att.id, name: upData.name || att.name, size: att.size, fileUrl: upData.fileUrl, fileType: att.fileType }
+                );
+              }
+            } else if (att.fileUrl) {
+              await studentSocial.sendStudentDmMessage(partner, '', !textVal && idx === 0 ? replyVal : undefined, {
+                type: att.type,
+                id: att.id,
+                name: att.name,
+                size: att.size,
+                fileUrl: att.fileUrl,
+                fileType: att.fileType,
+              });
+            }
+          })();
+        });
+      }
+      setChatInput('');
+      attachments.setSelectedAttachments([]);
+      messagesHook.setReplyingToMessage(null);
+      setTimeout(() => chatEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 60);
+      return;
+    }
     if (!activeGroup.isDirect && !isCurrentUserMember) {
       onShowToast('warning', 'Không thể gửi tin', 'Thầy/Cô không còn là thành viên của kênh này.');
       return;
@@ -1030,7 +1146,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
     <div className="flex-1 flex h-full overflow-hidden bg-[#f7f9fb] select-none" onClick={() => setMenuGroupId(null)}>
       <div className={`md:w-72 lg:w-80 ${showMobileChat ? 'hidden md:flex' : 'flex w-full'} border-r border-slate-200 flex-col shrink-0 h-full`}>
         <ChannelSidebar
-          sortedGroups={sortedGroups}
+          sortedGroups={mergedSortedGroups}
           selectedGroupId={selectedGroupId}
           myEmail={myEmail}
           activeHuddleRoomIds={activeHuddleRoomIds}
@@ -1040,12 +1156,24 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
           searchQuery={searchQuery}
           setSearchQuery={setSearchQuery}
           totalInvitations={totalInvitations}
-          friendRequests={invitations.friendRequests}
-          sentFriendRequests={invitations.sentFriendRequests}
+          friendRequests={mergedFriendRequests}
+          sentFriendRequests={mergedSentFriendRequests}
           groupInvitations={invitations.groupInvitations}
-          onAcceptFriend={invitations.handleAcceptFriendRequest}
-          onRejectFriend={invitations.handleRejectFriendRequest}
-          onCancelFriend={invitations.handleCancelFriendRequest}
+          onAcceptFriend={(req) =>
+            (req as any)._isStudentSocial
+              ? void studentSocial.respondStudentFriendRequest(req, 'accept')
+              : void invitations.handleAcceptFriendRequest(req)
+          }
+          onRejectFriend={(req) =>
+            (req as any)._isStudentSocial
+              ? void studentSocial.respondStudentFriendRequest(req, 'reject')
+              : void invitations.handleRejectFriendRequest(req)
+          }
+          onCancelFriend={(reqId) =>
+            mergedSentFriendRequests.some((r) => r.id === reqId && (r as any)._isStudentSocial)
+              ? void studentSocial.cancelStudentFriendRequest(reqId)
+              : void invitations.handleCancelFriendRequest(reqId)
+          }
           onAcceptGroup={invitations.handleAcceptGroupInv}
           onRejectGroup={invitations.handleRejectGroupInv}
           onOpenAddFriend={() => lookup.setIsAddFriendOpen(true)}
@@ -1075,7 +1203,12 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
           onDeleteChat={(g) => handleHideGroup(g)}
           hiddenGroupIds={hiddenGroupIds}
           onUnhideGroup={handleUnhideGroup}
-          onUnfriend={(g) => { const info = resolveChatDisplayInfo(g, myEmail); if (info.partnerEmail) management.handleUnfriend(info.partnerEmail, info.displayName); }}
+          onUnfriend={(g) => {
+            const info = resolveChatDisplayInfo(g, myEmail);
+            if (!info.partnerEmail) return;
+            if (g.id.startsWith('sdm::')) void studentSocial.unfriendStudent(info.partnerEmail, info.displayName);
+            else management.handleUnfriend(info.partnerEmail, info.displayName);
+          }}
           onLeaveGroup={management.handleLeaveGroup}
           onTransferOwner={management.handleOpenTransferOwnership}
           onDisbandGroup={management.handleDisbandGroup}
@@ -1139,7 +1272,10 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
               onOpenTransferOwnership={management.handleOpenTransferOwnership}
               onDeleteChat={(g) => handleHideGroup(g)}
               onHideChat={(g) => handleHideGroup(g)}
-              onUnfriend={management.handleUnfriend}
+              onUnfriend={(em, nm) => {
+                if (activeGroup.id.startsWith('sdm::')) void studentSocial.unfriendStudent(em, nm);
+                else management.handleUnfriend(em, nm);
+              }}
               onDisbandGroup={management.handleDisbandGroup}
               onLeaveGroup={management.handleLeaveGroup}
               onOpenStudyHistory={
@@ -1163,7 +1299,13 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
               pinnedMessages={pinnedMessages}
               activePinnedIdx={messagesHook.activePinnedIdx}
               onNextPinned={() => messagesHook.setActivePinnedIdx((p) => (p + 1) % pinnedMessages.length)}
-              onUnpin={messagesHook.handleTogglePinMessage}
+              onUnpin={(msgId) => {
+                if (activeGroup.id.startsWith('sdm::') && activeGroup.directPartnerEmail) {
+                  void studentSocial.mutateStudentDmMessage(activeGroup.directPartnerEmail, 'pin', msgId);
+                  return;
+                }
+                messagesHook.handleTogglePinMessage(msgId);
+              }}
               onScrollToMessage={messagesHook.handleJumpToMessage}
             />
             <ChatMessageStream
@@ -1181,14 +1323,39 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
               editText={messagesHook.editText}
               setEditText={messagesHook.setEditText}
               setEditingMessageId={messagesHook.setEditingMessageId}
-              handleSaveEditMessage={messagesHook.handleSaveEditMessage}
+              handleSaveEditMessage={(msgId) => {
+                if (activeGroup.id.startsWith('sdm::') && activeGroup.directPartnerEmail) {
+                  void studentSocial.mutateStudentDmMessage(activeGroup.directPartnerEmail, 'edit', msgId, messagesHook.editText);
+                  messagesHook.setEditingMessageId(null);
+                  return;
+                }
+                messagesHook.handleSaveEditMessage(msgId);
+              }}
               handleJumpToMessage={messagesHook.handleJumpToMessage}
               handleOpenUserProfile={handleOpenUserProfile}
               handleStartReply={messagesHook.handleStartReply}
               handleStartEditMessage={messagesHook.handleStartEditMessage}
-              handleTogglePinMessage={messagesHook.handleTogglePinMessage}
-              handleDeleteMessage={messagesHook.handleDeleteMessage}
-              handleToggleReaction={messagesHook.handleToggleReaction}
+              handleTogglePinMessage={(msgId) => {
+                if (activeGroup.id.startsWith('sdm::') && activeGroup.directPartnerEmail) {
+                  void studentSocial.mutateStudentDmMessage(activeGroup.directPartnerEmail, 'pin', msgId);
+                  return;
+                }
+                messagesHook.handleTogglePinMessage(msgId);
+              }}
+              handleDeleteMessage={(msgId) => {
+                if (activeGroup.id.startsWith('sdm::') && activeGroup.directPartnerEmail) {
+                  void studentSocial.mutateStudentDmMessage(activeGroup.directPartnerEmail, 'delete', msgId);
+                  return;
+                }
+                messagesHook.handleDeleteMessage(msgId);
+              }}
+              handleToggleReaction={(msgId, emoji) => {
+                if (activeGroup.id.startsWith('sdm::') && activeGroup.directPartnerEmail) {
+                  void studentSocial.mutateStudentDmMessage(activeGroup.directPartnerEmail, 'react', msgId, emoji);
+                  return;
+                }
+                messagesHook.handleToggleReaction(msgId, emoji);
+              }}
               handleRetryMessage={handleRetryMessage}
               setPreviewMediaUrl={setPreviewMediaUrl}
               setPreviewFile={setPreviewFile}
@@ -1280,7 +1447,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
       )}
       {isChannelDetailsOpen && (detailsGroup || activeGroup) && (() => {
         const liveDetailsGroup = detailsGroup
-          ? qgroups.find((g) => g.id === detailsGroup.id) || detailsGroup
+          ? mergedAllGroups.find((g) => g.id === detailsGroup.id) || detailsGroup
           : activeGroup!;
         return (
         <ChannelDetailsModal
@@ -1294,7 +1461,11 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
           onClose={() => { setIsChannelDetailsOpen(false); setDetailsGroup(null); }}
           onLeaveGroup={() => { setIsChannelDetailsOpen(false); void management.handleLeaveGroup(liveDetailsGroup); }}
           onDeleteChat={() => { setIsChannelDetailsOpen(false); handleHideGroup(liveDetailsGroup); }}
-          onUnfriend={(em, nm) => { setIsChannelDetailsOpen(false); management.handleUnfriend(em, nm); }}
+          onUnfriend={(em, nm) => {
+            setIsChannelDetailsOpen(false);
+            if (liveDetailsGroup.id.startsWith('sdm::')) void studentSocial.unfriendStudent(em, nm);
+            else management.handleUnfriend(em, nm);
+          }}
           onKickMember={(em, nm) => void adminActions.handleKickMember(liveDetailsGroup, em, nm)}
           onRespondJoinRequest={(rid, em, act) => void adminActions.handleRespondJoinRequest(liveDetailsGroup, rid, em, act)}
           onOpenProfile={handleOpenUserProfile}
@@ -1376,9 +1547,34 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
           filteredColleaguesForFriend={filteredColleaguesForFriend}
           getFriendshipState={lookup.getFriendshipState}
           onQueueFriendInvite={lookup.handleQueueFriendInvite}
-          onSendFriendRequest={actions.handleSendFriendRequest}
-          onAcceptFriendRequest={invitations.handleAcceptFriendRequest}
-          onBatchSendFriendRequests={actions.handleBatchSendFriendRequests}
+          onSendFriendRequest={async (em) => {
+            const target = (em || lookup.friendEmailInput || lookup.friendLookedUpUser?.email || '').trim().toLowerCase();
+            if (target && isStudentTargetEmail(target)) {
+              const meta =
+                systemUsersList.find((u) => u.email.toLowerCase() === target) ||
+                (lookup.friendLookedUpUser?.email?.toLowerCase() === target ? lookup.friendLookedUpUser : undefined);
+              await studentSocial.sendStudentFriendRequest(target, meta);
+              return;
+            }
+            await actions.handleSendFriendRequest(em);
+          }}
+          onAcceptFriendRequest={async (req) => {
+            if ((req as any)?._isStudentSocial) await studentSocial.respondStudentFriendRequest(req, 'accept');
+            else await invitations.handleAcceptFriendRequest(req);
+          }}
+          onBatchSendFriendRequests={async () => {
+            const selected = [...lookup.selectedFriendsToInvite];
+            const stuTargets = selected.filter((s) => isStudentTargetEmail(s.email));
+            for (const s of stuTargets) {
+              await studentSocial.sendStudentFriendRequest(s.email, s);
+            }
+            if (stuTargets.length < selected.length) {
+              await actions.handleBatchSendFriendRequests();
+            } else {
+              lookup.setSelectedFriendsToInvite([]);
+              lookup.handleCloseAddFriendModal();
+            }
+          }}
           initials={initials}
         />
       )}

@@ -187,25 +187,61 @@ export const StudentQGroupWorkspace: React.FC<StudentQGroupWorkspaceProps> = ({
     setIsMentionOpen(hasAt);
   }, []);
 
-  const friendModalColleagues = useMemo(
-    () => ws.peers.map((p) => ({ email: p.email, name: p.name, title: p.title, dept: p.dept })),
-    [ws.peers]
-  );
+  const friendModalColleagues = useMemo(() => {
+    const q = ws.friendEmailInput.trim().replace(/^@+/, '').toLowerCase();
+    return ws.peers
+      .filter((p) => !q || p.name.toLowerCase().includes(q) || p.email.toLowerCase().includes(q) || (p.dept || '').toLowerCase().includes(q))
+      .map((p) => ({ email: p.email, name: p.name, title: p.title, dept: p.dept }));
+  }, [ws.friendEmailInput, ws.peers]);
+
+  const activeGroupDirectoryUsers = useMemo(() => {
+    if (!activeGroup) return [];
+    const list = ws.memberProfilesByGroupId[activeGroup.id] || [];
+    const merged = new Map<string, { email: string; fullName: string; academicTitle?: string; department?: string }>();
+    ws.peers.forEach((p) => {
+      merged.set(p.email.toLowerCase(), {
+        email: p.email,
+        fullName: p.name,
+        academicTitle: p.title,
+        department: p.dept,
+      });
+    });
+    list.forEach((m) => {
+      merged.set(m.email.toLowerCase(), {
+        email: m.email,
+        fullName: m.name,
+        academicTitle: m.title,
+        department: m.dept,
+      });
+    });
+    if (ws.myEmail) {
+      merged.set(ws.myEmail, {
+        email: ws.myEmail,
+        fullName: ws.myName,
+        academicTitle: 'Sinh viên',
+        department: 'Tài khoản của bạn',
+      });
+    }
+    return Array.from(merged.values());
+  }, [activeGroup, ws.memberProfilesByGroupId, ws.myEmail, ws.myName, ws.peers]);
 
   const getFriendshipState = useCallback(
     (email: string) => {
       const clean = email.trim().toLowerCase();
+      if (clean && clean === ws.myEmail) {
+        return { type: 'self' as const };
+      }
       if (ws.dmQGroups.some((d) => d.directPartnerEmail?.toLowerCase() === clean)) {
-        return { status: 'friends' as const };
+        return { type: 'friend' as const };
       }
       const inc = ws.friendRequests.find((r) => r.senderEmail.toLowerCase() === clean);
-      if (inc) return { status: 'incoming' as const, request: inc };
+      if (inc) return { type: 'received_pending' as const, req: inc };
       if (ws.sentFriendRequests.some((r) => (r.recipientEmail || r.targetEmail).toLowerCase() === clean)) {
-        return { status: 'sent' as const };
+        return { type: 'sent_pending' as const };
       }
-      return { status: 'none' as const };
+      return { type: 'none' as const };
     },
-    [ws.dmQGroups, ws.friendRequests, ws.sentFriendRequests]
+    [ws.dmQGroups, ws.friendRequests, ws.myEmail, ws.sentFriendRequests]
   );
 
   const activeHuddleRoomId = activeGroup
@@ -341,10 +377,19 @@ export const StudentQGroupWorkspace: React.FC<StudentQGroupWorkspaceProps> = ({
                 })
               }
               onDisbandGroup={() => {}}
-              onLeaveGroup={(g) => {
-                ws.hideGroup(g.id);
-                safeToast('info', 'Đã ẩn kênh học tập', `Bạn có thể mở lại kênh ${g.name} trong danh sách đã ẩn.`);
-              }}
+              onLeaveGroup={(g) =>
+                setConfirmDialog({
+                  isOpen: true,
+                  title: 'Rời khỏi Kênh học tập',
+                  message: `Bạn có chắc muốn rời khỏi lớp "${g.name}"? Bạn vẫn có thể tham gia lại bằng mã lớp bất cứ lúc nào.`,
+                  confirmText: 'Rời khỏi lớp',
+                  variant: 'danger',
+                  onConfirm: async () => {
+                    setConfirmDialog(null);
+                    await ws.leaveStudyGroup(g.id, g.name);
+                  },
+                })
+              }
               onOpenStudyHistory={!activeGroup.isDirect ? () => setIsStudyHistoryOpen(true) : undefined}
               onShowToast={safeToast}
             />
@@ -361,6 +406,7 @@ export const StudentQGroupWorkspace: React.FC<StudentQGroupWorkspaceProps> = ({
               onNextPinned={() => setActivePinnedIdx((i) => i + 1)}
               onUnpin={(msgId) => void ws.mutateActiveMessage('pin', msgId)}
               onScrollToMessage={handleJumpToMessage}
+              canUnpin={Boolean(activeGroup.isDirect)}
             />
 
             <ChatMessageStream
@@ -433,6 +479,8 @@ export const StudentQGroupWorkspace: React.FC<StudentQGroupWorkspaceProps> = ({
               isRecording={media.isRecording}
               recordingSeconds={media.recordingSeconds}
               liveMicLevels={media.liveMicLevels}
+              activeMicLabel={media.activeMicLabel}
+              onCycleMic={() => void media.cycleMic()}
               onCancelRecording={media.cancelRecording}
               onStopAndSendRecording={() => void media.stopAndSendRecording()}
               onStartRecording={() => void media.startRecording()}
@@ -549,25 +597,59 @@ export const StudentQGroupWorkspace: React.FC<StudentQGroupWorkspaceProps> = ({
 
       {isDetailsOpen && activeGroup && (
         <ChannelDetailsModal
+          isStudent={true}
           group={activeGroup}
           myEmail={ws.myEmail}
           activeTab={detailsTab}
           onTabChange={setDetailsTab}
+          directoryUsers={activeGroupDirectoryUsers}
+          friendsList={friendModalColleagues}
           inviteEmail=""
           onInviteEmailChange={() => {}}
           onInvite={() => {}}
           onClose={() => setIsDetailsOpen(false)}
           onLeaveGroup={() => {
-            ws.hideGroup(activeGroup.id);
             setIsDetailsOpen(false);
+            setConfirmDialog({
+              isOpen: true,
+              title: 'Rời khỏi Kênh học tập',
+              message: `Bạn có chắc muốn rời khỏi lớp "${activeGroup.name}"?`,
+              confirmText: 'Rời khỏi lớp',
+              variant: 'danger',
+              onConfirm: async () => {
+                setConfirmDialog(null);
+                await ws.leaveStudyGroup(activeGroup.id, activeGroup.name);
+              },
+            });
           }}
           onDeleteChat={() => {
-            ws.hideGroup(activeGroup.id);
             setIsDetailsOpen(false);
+            if (activeGroup.isDirect && activeGroup.directPartnerEmail) {
+              const partner = activeGroup.directPartnerEmail;
+              setConfirmDialog({
+                isOpen: true,
+                title: 'Xóa lịch sử trò chuyện 1-1',
+                message: `Bạn có chắc muốn xóa toàn bộ tin nhắn với ${activeGroup.directPartnerName || partner}?`,
+                confirmText: 'Xóa tin nhắn',
+                variant: 'danger',
+                onConfirm: async () => {
+                  setConfirmDialog(null);
+                  await ws.clearDmHistory(partner);
+                },
+              });
+            } else {
+              ws.hideGroup(activeGroup.id);
+            }
           }}
-          onUnfriend={(em, nm) => void ws.unfriendPartner(em, nm)}
+          onUnfriend={(em, nm) => {
+            setIsDetailsOpen(false);
+            void ws.unfriendPartner(em, nm);
+          }}
           onOpenProfile={(em, nm) => {
-            if (em) openUserProfile(em, nm);
+            if (em) {
+              const st = getFriendshipState(em);
+              openUserProfile(em, nm, st.type === 'friend', st.type === 'sent_pending');
+            }
           }}
         />
       )}

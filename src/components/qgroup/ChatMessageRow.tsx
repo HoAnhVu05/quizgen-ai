@@ -364,17 +364,19 @@ export const ChatMessageRow: React.FC<ChatMessageRowProps> = ({
           >
             <Copy className="w-3.5 h-3.5" />
           </button>
-          <button
-            data-testid={`qgroup-msg-pin-btn-${msg.id}`}
-            type="button"
-            onClick={() => handleTogglePinMessage(msg.id)}
-            className={`w-6 h-6 rounded hover:bg-slate-100 flex items-center justify-center text-xs cursor-pointer ${
-              msg.isPinned ? 'text-amber-500' : 'text-slate-500 hover:text-slate-800'
-            }`}
-            title={msg.isPinned ? 'Bỏ ghim tin nhắn' : 'Ghim tin nhắn'}
-          >
-            <Pin className="w-3.5 h-3.5" />
-          </button>
+          {(!isStudent || activeGroup.isDirect) && (
+            <button
+              data-testid={`qgroup-msg-pin-btn-${msg.id}`}
+              type="button"
+              onClick={() => handleTogglePinMessage(msg.id)}
+              className={`w-6 h-6 rounded hover:bg-slate-100 flex items-center justify-center text-xs cursor-pointer ${
+                msg.isPinned ? 'text-amber-500' : 'text-slate-500 hover:text-slate-800'
+              }`}
+              title={msg.isPinned ? 'Bỏ ghim tin nhắn' : 'Ghim tin nhắn'}
+            >
+              <Pin className="w-3.5 h-3.5" />
+            </button>
+          )}
           {isMe && (
             <button
               data-testid={`qgroup-msg-edit-btn-${msg.id}`}

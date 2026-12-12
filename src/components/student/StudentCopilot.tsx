@@ -4,6 +4,7 @@ import { apiClient, API_BASE } from '../../services/apiClient';
 import { useTheme } from '../../context/ThemeContext';
 import { UserProfile } from '../../types';
 import { QuantaMarkdownRenderer } from '../QuantaMarkdownRenderer';
+import { useDraggableFab } from '../copilot/useDraggableFab';
 
 interface StudentAiMsg {
   id: string | number;
@@ -28,6 +29,10 @@ export const StudentCopilot: React.FC<{ currentUser: UserProfile }> = ({ current
   const [sending, setSending] = useState(false);
   const [contextInfo, setContextInfo] = useState<{ questionId?: string; questionContext?: string }>({});
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  const { fabElementRef, snapSide, isCurrentlyDragging, fabStyle, handlePointerDown } = useDraggableFab({
+    onOpenChat: () => setIsOpen(true),
+  });
 
   useEffect(() => {
     if (!currentUser?.email) return;
@@ -144,38 +149,53 @@ export const StudentCopilot: React.FC<{ currentUser: UserProfile }> = ({ current
   return (
     <>
       {!isOpen && (
-        <button
-          type="button"
-          data-testid="student-ai-open-btn"
-          onClick={() => setIsOpen(true)}
-          style={quantaLogoUrl ? { width: `${quantaLogoSize}px`, height: `${quantaLogoSize}px` } : undefined}
-          className={`fixed bottom-5 right-5 z-[250] rounded-full flex items-center justify-center transition-transform hover:scale-105 cursor-pointer group ${
-            quantaLogoUrl
-              ? 'bg-transparent drop-shadow-[0_6px_14px_rgba(15,23,42,0.22)]'
-              : 'w-14 h-14 bg-gradient-to-tr from-[#008689] to-[#00b4b8] text-white shadow-xl'
-          }`}
-          title="Hỏi đáp học tập miễn phí với Quanta Student AI"
+        <div
+          ref={fabElementRef}
+          onPointerDown={handlePointerDown}
+          style={{
+            ...fabStyle,
+            width: quantaLogoUrl ? `${quantaLogoSize}px` : '56px',
+            height: quantaLogoUrl ? `${quantaLogoSize}px` : '56px',
+          }}
+          className="z-[250] group cursor-grab active:cursor-grabbing select-none"
         >
-          <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-            <div
-              className={`rounded-full opacity-25 animate-ping bg-[#008689] ${
-                quantaLogoUrl ? 'w-12 h-12 sm:w-14 sm:h-14' : 'w-full h-full'
-              }`}
-            />
-          </div>
-          {quantaLogoUrl ? (
-            <img src={quantaLogoUrl} alt="Quanta Student" className="w-full h-full object-contain relative z-10 pointer-events-none" />
-          ) : (
-            <Sparkles className="w-6 h-6 relative z-10 pointer-events-none" />
-          )}
-          <span className="absolute top-0 right-0 w-3 h-3 sm:w-3.5 sm:h-3.5 border-2 border-white rounded-full bg-emerald-400 z-20 pointer-events-none" />
-        </button>
+          <button
+            type="button"
+            data-testid="student-ai-open-btn"
+            className={`w-full h-full rounded-full flex items-center justify-center transition-all relative ${
+              isCurrentlyDragging ? 'ring-4 ring-teal-400/60 scale-105 shadow-2xl' : 'hover:scale-105'
+            } ${
+              quantaLogoUrl
+                ? 'bg-transparent drop-shadow-[0_6px_14px_rgba(15,23,42,0.22)]'
+                : 'bg-gradient-to-tr from-[#008689] to-[#00b4b8] text-white shadow-xl'
+            }`}
+            title="Hỏi đáp học tập miễn phí với Quanta Student AI (Kéo để di chuyển vị trí)"
+          >
+            {!isCurrentlyDragging && (
+              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                <div
+                  className={`rounded-full opacity-25 animate-ping bg-[#008689] ${
+                    quantaLogoUrl ? 'w-12 h-12 sm:w-14 sm:h-14' : 'w-full h-full'
+                  }`}
+                />
+              </div>
+            )}
+            {quantaLogoUrl ? (
+              <img src={quantaLogoUrl} alt="Quanta Student" className="w-full h-full object-contain relative z-10 pointer-events-none" />
+            ) : (
+              <Sparkles className="w-6 h-6 relative z-10 pointer-events-none" />
+            )}
+            <span className="absolute top-0 right-0 w-3 h-3 sm:w-3.5 sm:h-3.5 border-2 border-white rounded-full bg-emerald-400 z-20 pointer-events-none" />
+          </button>
+        </div>
       )}
 
       {isOpen && (
         <div
           data-testid="student-ai-drawer"
-          className="fixed bottom-4 right-4 z-[260] w-[calc(100vw-2rem)] sm:w-96 h-[520px] max-h-[82dvh] bg-white rounded-2xl border border-slate-200 shadow-2xl flex flex-col overflow-hidden"
+          className={`fixed bottom-4 z-[260] w-[calc(100vw-2rem)] sm:w-96 h-[520px] max-h-[82dvh] bg-white rounded-2xl border border-slate-200 shadow-2xl flex flex-col overflow-hidden ${
+            snapSide === 'left' ? 'left-4' : 'right-4'
+          }`}
         >
           <div
             style={{ background: `linear-gradient(135deg, ${currentTheme.colors.primary}, ${currentTheme.colors.accent})` }}

@@ -13659,6 +13659,13 @@
       "selector": "[data-testid=\"lecturer-sg-copy-code-btn\"]",
       "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx"
     },
+    "lecturer-sg-huddle-btn": {
+      "zone": "lecturer.study_groups",
+      "label": "Nút gọi thoại Huddle trực tiếp cho cả lớp học tập giữa giảng viên và sinh viên",
+      "type": "button",
+      "selector": "[data-testid=\"lecturer-sg-huddle-btn\"]",
+      "file": "src/components/lecturer/LecturerStudyGroupsScreen.tsx"
+    },
     "lecturer-sg-pin-btn": {
       "zone": "lecturer.study_groups",
       "label": "Nút ghim hoặc bỏ ghim nhóm học tập lên đầu danh sách",
