@@ -229,9 +229,16 @@ export interface TextbookFile {
   size: string;
   totalPages: number;
   chaptersCount: number;
-  status: 'uploading' | 'extracting' | 'embedding' | 'ready' | 'error';
+  status: 'screening' | 'uploading' | 'extracting' | 'embedding' | 'ready' | 'error' | 'quarantined' | 'appealing' | 'rejected_final';
   progress: number;
   errorMessage?: string;
+  scanLanguage?: string;
+  moderationStatus?: string;
+  moderationCategory?: string;
+  moderationReason?: string;
+  appealStatus?: string;
+  appealReason?: string;
+  adminReviewNote?: string;
   uploadedAt: string;
   chunksPreview?: string[];
   userId?: string;

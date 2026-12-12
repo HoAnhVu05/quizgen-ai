@@ -265,6 +265,14 @@
       "openTriggerId": "textbook-header-tab-my-btn",
       "openCheckSelector": "[data-testid=\"textbook-my-search-input\"]"
     },
+    "textbook.appeal_modal": {
+      "screen": "upload",
+      "parentZone": "textbook.my_tab",
+      "label": "Hộp thoại gửi giải trình khiếu nại tài liệu bị chặn cách ly",
+      "containerSelector": "[data-testid=\"textbook-appeal-modal\"]",
+      "openTriggerId": "textbook-my-appeal-item-btn",
+      "openCheckSelector": "[data-testid=\"textbook-appeal-modal\"]"
+    },
     "textbook.library_tab": {
       "screen": "upload",
       "parentZone": "textbook.main",
@@ -800,6 +808,30 @@
       "containerSelector": "[data-testid=\"admin-library-refresh-btn\"]",
       "openTriggerId": "admin-subtab-academic-library-btn",
       "openCheckSelector": "[data-testid=\"admin-library-refresh-btn\"]"
+    },
+    "admin.quarantine": {
+      "screen": "admin_portal",
+      "parentZone": "admin.exams",
+      "label": "Tab Kiểm duyệt Tài liệu Rác, Khu cách ly và Khiếu nại Admin",
+      "containerSelector": "[data-testid=\"admin-quarantine-refresh-btn\"]",
+      "openTriggerId": "admin-subtab-academic-quarantine-btn",
+      "openCheckSelector": "[data-testid=\"admin-quarantine-refresh-btn\"]"
+    },
+    "admin.quarantine_nsfw_modal": {
+      "screen": "admin_portal",
+      "parentZone": "admin.quarantine",
+      "label": "Hộp thoại cảnh báo trước khi mở xem tệp bị gắn cờ nhạy cảm 18+",
+      "containerSelector": "[data-testid=\"admin-quarantine-nsfw-modal\"]",
+      "openTriggerId": "admin-quarantine-preview-item-btn",
+      "openCheckSelector": "[data-testid=\"admin-quarantine-nsfw-modal\"]"
+    },
+    "admin.quarantine_review_modal": {
+      "screen": "admin_portal",
+      "parentZone": "admin.quarantine",
+      "label": "Hộp thoại nhập ghi chú từ chối vĩnh viễn hoặc khóa tài khoản vi phạm",
+      "containerSelector": "[data-testid=\"admin-quarantine-review-modal\"]",
+      "openTriggerId": "admin-quarantine-reject-item-btn",
+      "openCheckSelector": "[data-testid=\"admin-quarantine-review-modal\"]"
     },
     "admin.forum": {
       "screen": "admin_portal",
@@ -2726,6 +2758,13 @@
       "selector": "[data-testid=\"lightbox-close-btn\"]",
       "file": "src/components/ImageLightboxModal.tsx"
     },
+    "lightbox-expand-btn": {
+      "zone": "lightbox.modal",
+      "label": "Nút mở rộng hoặc thu gọn khung xem ảnh phóng to toàn màn hình",
+      "type": "button",
+      "selector": "[data-testid=\"lightbox-expand-btn\"]",
+      "file": "src/components/ImageLightboxModal.tsx"
+    },
     "markdown-ticket-title-input": {
       "zone": "copilot.panel",
       "label": "Ô nhập: Tiêu đề sự cố / yêu cầu...",
@@ -4124,12 +4163,26 @@
       "selector": "[data-testid=\"snipper-modal\"]",
       "file": "src/components/TextbookSnipperModal.tsx"
     },
+    "snipper-doc-search-btn": {
+      "zone": "snipper.modal",
+      "label": "Nút tìm kiếm và chọn nhanh giáo trình theo từ khóa trong trình cắt hình",
+      "type": "button",
+      "selector": "[data-testid=\"snipper-doc-search-btn\"]",
+      "file": "src/components/TextbookSnipperModal.tsx"
+    },
     "snipper-doc-search-input": {
       "zone": "snipper.modal",
       "label": "Ô lọc tìm kiếm nhanh giáo trình cần cắt hình",
       "type": "input",
       "inputMode": "replace",
       "selector": "[data-testid=\"snipper-doc-search-input\"]",
+      "file": "src/components/TextbookSnipperModal.tsx"
+    },
+    "snipper-doc-search-clear-btn": {
+      "zone": "snipper.modal",
+      "label": "Nút xóa nhanh từ khóa tìm kiếm giáo trình trong trình cắt hình",
+      "type": "button",
+      "selector": "[data-testid=\"snipper-doc-search-clear-btn\"]",
       "file": "src/components/TextbookSnipperModal.tsx"
     },
     "snipper-doc-select": {
@@ -14360,6 +14413,183 @@
       "type": "button",
       "selector": "[data-testid=\"admin-obs-evo-save-btn\"]",
       "file": "src/components/admin/quanta/QuantaGateAndEvolutionView.tsx"
+    },
+    "textbook-my-scan-lang-select": {
+      "zone": "textbook.my_tab",
+      "label": "Ô chọn ngôn ngữ tài liệu nếu là PDF ảnh scan (Tự động hoặc 8 ngôn ngữ hỗ trợ)",
+      "type": "select",
+      "selector": "[data-testid=\"textbook-my-scan-lang-select\"]",
+      "file": "src/components/textbook/MyTextbooksTab.tsx"
+    },
+    "textbook-my-guard-banner": {
+      "zone": "textbook.my_tab",
+      "label": "Bảng cảnh báo điểm vi phạm hoặc thời gian tạm khóa quyền tải tài liệu",
+      "type": "heading",
+      "selector": "[data-testid=\"textbook-my-guard-banner\"]",
+      "file": "src/components/textbook/MyTextbooksTab.tsx"
+    },
+    "textbook-my-appeal-item-btn": {
+      "zone": "textbook.my_tab",
+      "label": "Nút Khiếu nại trên dòng tài liệu bị chặn để yêu cầu Admin kiểm tra nạp lại",
+      "type": "dynamic_item",
+      "selector": "button[data-testid^=\"textbook-my-appeal-btn-\"]",
+      "file": "src/components/textbook/MyTextbooksTab.tsx"
+    },
+    "textbook-appeal-close-btn": {
+      "zone": "textbook.appeal_modal",
+      "label": "Nút đóng hộp thoại khiếu nại tài liệu bị chặn",
+      "type": "button",
+      "selector": "[data-testid=\"textbook-appeal-close-btn\"]",
+      "file": "src/components/textbook/TextbookAppealModal.tsx"
+    },
+    "textbook-appeal-reason-input": {
+      "zone": "textbook.appeal_modal",
+      "label": "Ô nhập nội dung giải trình lý do khiếu nại gửi Quản trị viên",
+      "type": "textarea",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"textbook-appeal-reason-input\"]",
+      "file": "src/components/textbook/TextbookAppealModal.tsx"
+    },
+    "textbook-appeal-cancel-btn": {
+      "zone": "textbook.appeal_modal",
+      "label": "Nút hủy bỏ và đóng hộp thoại khiếu nại tài liệu",
+      "type": "button",
+      "selector": "[data-testid=\"textbook-appeal-cancel-btn\"]",
+      "file": "src/components/textbook/TextbookAppealModal.tsx"
+    },
+    "textbook-appeal-submit-btn": {
+      "zone": "textbook.appeal_modal",
+      "label": "Nút gửi yêu cầu khiếu nại tài liệu tới Quản trị viên kiểm tra",
+      "type": "button",
+      "selector": "[data-testid=\"textbook-appeal-submit-btn\"]",
+      "file": "src/components/textbook/TextbookAppealModal.tsx"
+    },
+    "admin-subtab-academic-quarantine-btn": {
+      "zone": "admin.portal",
+      "label": "Tab con mở Khu cách ly tài liệu rác và hàng đợi Khiếu nại trong Đề thi và Giáo trình Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-subtab-academic-quarantine-btn\"]",
+      "file": "src/components/AdminPortalScreen.tsx"
+    },
+    "admin-library-view-quarantine-btn": {
+      "zone": "admin.library",
+      "label": "Nút chuyển sang màn hình Kiểm duyệt Rác và Khiếu nại từ thanh công cụ thư viện",
+      "type": "button",
+      "selector": "[data-testid=\"admin-library-view-quarantine-btn\"]",
+      "file": "src/components/admin/AdminLibraryTab.tsx"
+    },
+    "admin-quarantine-filter-all-btn": {
+      "zone": "admin.quarantine",
+      "label": "Nút lọc hiển thị tất cả tài liệu trong Khu cách ly Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quarantine-filter-all-btn\"]",
+      "file": "src/components/admin/AdminQuarantineTab.tsx"
+    },
+    "admin-quarantine-filter-appealing-btn": {
+      "zone": "admin.quarantine",
+      "label": "Nút lọc chỉ hiện các tài liệu đang có khiếu nại chờ duyệt",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quarantine-filter-appealing-btn\"]",
+      "file": "src/components/admin/AdminQuarantineTab.tsx"
+    },
+    "admin-quarantine-filter-nsfw-btn": {
+      "zone": "admin.quarantine",
+      "label": "Nút lọc các tài liệu vi phạm 18+ hoặc spam nặng",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quarantine-filter-nsfw-btn\"]",
+      "file": "src/components/admin/AdminQuarantineTab.tsx"
+    },
+    "admin-quarantine-filter-quarantined-btn": {
+      "zone": "admin.quarantine",
+      "label": "Nút lọc các tài liệu mới bị lưới lọc chặn chưa có khiếu nại",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quarantine-filter-quarantined-btn\"]",
+      "file": "src/components/admin/AdminQuarantineTab.tsx"
+    },
+    "admin-quarantine-refresh-btn": {
+      "zone": "admin.quarantine",
+      "label": "Nút làm mới danh sách Khu cách ly và Khiếu nại Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quarantine-refresh-btn\"]",
+      "file": "src/components/admin/AdminQuarantineTab.tsx"
+    },
+    "admin-quarantine-row-item": {
+      "zone": "admin.quarantine",
+      "label": "Dòng tài liệu bị cách ly trong hàng đợi Admin (định danh theo data-doc-id)",
+      "type": "dynamic_item",
+      "selector": "div[data-testid^=\"admin-quarantine-row-\"]",
+      "file": "src/components/admin/AdminQuarantineTab.tsx"
+    },
+    "admin-quarantine-preview-item-btn": {
+      "zone": "admin.quarantine",
+      "label": "Nút xem trước tệp gốc của tài liệu đang nằm trong Khu cách ly",
+      "type": "dynamic_item",
+      "selector": "button[data-testid^=\"admin-quarantine-preview-btn-\"]",
+      "file": "src/components/admin/AdminQuarantineTab.tsx"
+    },
+    "admin-quarantine-approve-item-btn": {
+      "zone": "admin.quarantine",
+      "label": "Nút duyệt hợp lệ, xóa điểm phạt và nạp lại giáo trình vào hệ thống",
+      "type": "dynamic_item",
+      "selector": "button[data-testid^=\"admin-quarantine-approve-btn-\"]",
+      "file": "src/components/admin/AdminQuarantineTab.tsx"
+    },
+    "admin-quarantine-reject-item-btn": {
+      "zone": "admin.quarantine",
+      "label": "Nút từ chối vĩnh viễn và xóa tệp rác khỏi khu cách ly",
+      "type": "dynamic_item",
+      "selector": "button[data-testid^=\"admin-quarantine-reject-btn-\"]",
+      "file": "src/components/admin/AdminQuarantineTab.tsx"
+    },
+    "admin-quarantine-lock-item-btn": {
+      "zone": "admin.quarantine",
+      "label": "Nút khóa hoặc mở khóa tài khoản người tải lên tài liệu bị cách ly",
+      "type": "dynamic_item",
+      "selector": "button[data-testid^=\"admin-quarantine-lock-btn-\"]",
+      "file": "src/components/admin/AdminQuarantineTab.tsx"
+    },
+    "admin-quarantine-nsfw-cancel-btn": {
+      "zone": "admin.quarantine_nsfw_modal",
+      "label": "Nút đóng hộp thoại cảnh báo không mở tệp nhạy cảm 18+",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quarantine-nsfw-cancel-btn\"]",
+      "file": "src/components/admin/AdminQuarantineTab.tsx"
+    },
+    "admin-quarantine-nsfw-confirm-btn": {
+      "zone": "admin.quarantine_nsfw_modal",
+      "label": "Nút xác nhận vẫn mở xem tệp nhạy cảm để đối chiếu kiểm duyệt",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quarantine-nsfw-confirm-btn\"]",
+      "file": "src/components/admin/AdminQuarantineTab.tsx"
+    },
+    "admin-quarantine-review-modal-close-btn": {
+      "zone": "admin.quarantine_review_modal",
+      "label": "Nút đóng hộp thoại từ chối hoặc khóa tài khoản trong Khu cách ly",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quarantine-review-modal-close-btn\"]",
+      "file": "src/components/admin/AdminQuarantineTab.tsx"
+    },
+    "admin-quarantine-review-modal-note-input": {
+      "zone": "admin.quarantine_review_modal",
+      "label": "Ô nhập ghi chú phản hồi từ chối hoặc lý do khóa tài khoản gửi người dùng",
+      "type": "textarea",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"admin-quarantine-review-modal-note-input\"]",
+      "file": "src/components/admin/AdminQuarantineTab.tsx"
+    },
+    "admin-quarantine-review-modal-cancel-btn": {
+      "zone": "admin.quarantine_review_modal",
+      "label": "Nút hủy thao tác từ chối hoặc khóa tài khoản trong Khu cách ly",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quarantine-review-modal-cancel-btn\"]",
+      "file": "src/components/admin/AdminQuarantineTab.tsx"
+    },
+    "admin-quarantine-review-modal-confirm-btn": {
+      "zone": "admin.quarantine_review_modal",
+      "label": "Nút xác nhận từ chối xóa tệp rác hoặc khóa tài khoản vi phạm",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quarantine-review-modal-confirm-btn\"]",
+      "file": "src/components/admin/AdminQuarantineTab.tsx"
     }
   }
 }

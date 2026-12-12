@@ -1,13 +1,14 @@
 import os
 import re
 import html
+import shutil
 import time
 import asyncio
 import threading
 import hashlib
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, List, Dict, Optional, Any
 import uuid
@@ -15,7 +16,7 @@ from uuid import uuid4
 
 logger = logging.getLogger("document-service")
 
-from fastapi import BackgroundTasks, FastAPI, File, HTTPException, UploadFile, Depends, Query, status, Body, Request
+from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, UploadFile, Depends, Query, status, Body, Request
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -24,12 +25,14 @@ import httpx
 import sqlite3
 
 from .database import engine, Base, get_db, SessionLocal
-from .models import DocumentDB, DocumentChapterDB, DocumentChunkDB
+from .models import DocumentDB, DocumentChapterDB, DocumentChunkDB, DocumentAbuseLogDB
 from .parser import DocumentParser, DocumentProcessingCancelled
 from .chunker import TextChunker, EmptyChunksException
 from .metadata_extractor import extract_textbook_metadata_with_ai, _heuristic_extract_metadata, is_valid_university
 from .cache import cache
 from .auth import get_current_user_id, get_optional_user_id, get_optional_user_info
+from .pre_screener import check_structural_gate, screen_document_stratified
+from .abuse_guard import check_upload_allowed, record_violation_and_enforce, EXEMPT_ROLES
 
 try:
     from dotenv import load_dotenv
@@ -53,7 +56,7 @@ if "rag-service" in RAG_SERVICE_URL and not os.path.exists("/.dockerenv"):
 MAX_UPLOAD_SIZE_MB = int(os.getenv("MAX_UPLOAD_SIZE_MB", "100"))
 RAG_HTTP_TIMEOUT_SECONDS = float(os.getenv("RAG_HTTP_TIMEOUT_SECONDS", "300"))
 from .storage_helpers import (
-    STORAGE_DIR, EXTRACTED_IMAGES_DIR, QUESTION_ATTACHMENTS_DIR,
+    STORAGE_DIR, QUARANTINE_DIR, EXTRACTED_IMAGES_DIR, QUESTION_ATTACHMENTS_DIR,
     FORUM_ATTACHMENTS_DIR, QGROUP_ATTACHMENTS_DIR, _format_file_size,
     PAYMENT_DB_PATH, AUTH_DB_PATH
 )
@@ -67,10 +70,11 @@ from .share_email_helper import (
 )
 
 
-# [SCRUM-99] Bộ điều phối hàng đợi tác vụ bóc tách (Max 3 tác vụ chạy đồng thời)
-# Ngăn chặn quá tải CPU/RAM khi người dùng tải lên đồng loạt 20-50 tài liệu
+# [SCRUM-99] Bộ điều phối hàng đợi tác vụ bóc tách (Max 2 luồng OCR/parse nặng, Max 6 luồng Tiền kiểm nhanh)
 MAX_CONCURRENT_PIPELINES = int(os.getenv("MAX_CONCURRENT_PIPELINES", "2"))
 pipeline_semaphore = threading.Semaphore(MAX_CONCURRENT_PIPELINES)
+screening_semaphore = threading.Semaphore(int(os.getenv("MAX_CONCURRENT_SCREENINGS", "6")))
+_doc_id_alloc_lock = threading.Lock()
 
 
 
@@ -165,6 +169,18 @@ def startup_db():
             ("documents", "faculty", "VARCHAR(150)"),
             ("documents", "university", "VARCHAR(200)"),
             ("documents", "academic_level", "VARCHAR(80)"),
+            ("documents", "scan_language", "VARCHAR(20) DEFAULT 'auto'"),
+            ("documents", "moderation_status", "VARCHAR(30) DEFAULT 'pending'"),
+            ("documents", "moderation_category", "VARCHAR(60)"),
+            ("documents", "moderation_reason", "TEXT"),
+            ("documents", "moderation_confidence", "INTEGER"),
+            ("documents", "quarantine_path", "VARCHAR(500)"),
+            ("documents", "appeal_status", "VARCHAR(30)"),
+            ("documents", "appeal_reason", "TEXT"),
+            ("documents", "appealed_at", ts_type),
+            ("documents", "reviewed_by", "VARCHAR(150)"),
+            ("documents", "reviewed_at", ts_type),
+            ("documents", "admin_review_note", "TEXT"),
             ("document_chunks", "images_json", "TEXT"),
         ]:
             try:
@@ -182,9 +198,37 @@ def startup_db():
 
         db_rec = SessionLocal()
         try:
+            # Tự động dọn file vật lý trong Khu cách ly quá 30 ngày (chỉ giữ bản ghi audit DB)
+            try:
+                purge_cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=30)
+                expired_q = (
+                    db_rec.query(DocumentDB)
+                    .filter(
+                        DocumentDB.status.in_(["quarantined", "rejected_final"]),
+                        DocumentDB.quarantine_path.isnot(None),
+                        DocumentDB.created_at < purge_cutoff,
+                    )
+                    .all()
+                )
+                for eq in expired_q:
+                    qp = eq.quarantine_path
+                    if qp and os.path.exists(qp):
+                        try:
+                            os.remove(qp)
+                        except Exception:
+                            pass
+                    eq.quarantine_path = None
+                    if eq.status == "quarantined":
+                        eq.status = "rejected_final"
+                if expired_q:
+                    db_rec.commit()
+            except Exception as q_clean_err:
+                db_rec.rollback()
+                logger.warning(f"[DOCUMENT-SERVICE] Quarantine TTL cleanup warning: {q_clean_err}")
+
             orphaned_docs = (
                 db_rec.query(DocumentDB)
-                .filter(DocumentDB.status.in_(["uploading", "extracting", "embedding"]))
+                .filter(DocumentDB.status.in_(["screening", "uploading", "extracting", "embedding"]))
                 .all()
             )
             recovered_count = 0
@@ -323,11 +367,16 @@ def process_document_pipeline(
     force_ai_vision: bool = False,
     cancel_check: Optional[Callable[[], bool]] = None,
     skip_ai_metadata: bool = False,
+    skip_screening: bool = False,
+    scan_language: str = "auto",
+    user_role: str = "lecturer",
+    user_email: Optional[str] = None,
 ):
     """
     Quy trình xử lý tài liệu nền khép kín (End-to-End Background Threadpool Pipeline):
-    - Chạy hoàn toàn trên Starlette Background Threadpool, KHÔNG chặn Asyncio Event Loop.
-    - Pha 1 (25%): Bóc tách văn bản từng trang (PyMuPDF / python-docx Parser)
+    - Pha 0 (18%, screening_semaphore): Lưới lọc nhanh (100% text/ảnh 0.1s + rút mẫu ngẫu nhiên phân tầng).
+      Nếu không đạt -> Cách ly vào uploads/quarantine/, cộng điểm Strike, TUYỆT ĐỐI không chạy OCR/RAG.
+    - Pha 1 (25%, pipeline_semaphore): Bóc tách văn bản từng trang (PyMuPDF / python-docx Parser + 8-ngôn ngữ OCR)
     - Pha 2 (50%): Phân đoạn ngữ nghĩa (Semantic Chunker) & trích xuất mục lục
     - Pha 3 (70%): Lưu cấu trúc chương và các đoạn trích vào CSDL
     - Pha 4 (85%): Đẩy chunks sang RAG Service với cơ chế Exponential Backoff Retry (3 lần: 1s, 2s, 4s)
@@ -366,8 +415,118 @@ def process_document_pipeline(
             pass
         raise DocumentProcessingCancelled("Đã dừng xử lý theo yêu cầu quản trị viên")
 
+    active_scan_lang = (scan_language or "auto").strip().lower()
+    screen_meta_ready = False
+
+    # Pha 0: Lưới lọc sớm siêu tốc (chạy ở semaphore riêng, không chờ hàng đợi OCR nặng)
+    if not skip_screening:
+        cache.set_upload_progress(document_id, progress=18, status="screening", stage="screening_safety_academic")
+        screening_semaphore.acquire()
+        try:
+            _abort_if_cancelled()
+            raw_bytes = storage_file.read_bytes()
+            screen_res = screen_document_stratified(
+                raw_bytes,
+                ext=ext,
+                filename=filename,
+                current_author=None,
+                skip_ai=skip_ai_metadata,
+            )
+        except DocumentProcessingCancelled:
+            raise
+        except Exception as scr_err:
+            logger.warning(f"[PreScreener] Fallback pass on warning for {document_id}: {scr_err}")
+            screen_res = {"passed": True, "moderation_status": "approved", "metadata": {}}
+        finally:
+            screening_semaphore.release()
+
+        if not screen_res.get("passed", True):
+            # Chuyển tệp sang Khu cách ly & KHÔNG chạm tới OCR / RAG
+            q_dest = QUARANTINE_DIR / f"{document_id}_{Path(filename).name}"
+            try:
+                QUARANTINE_DIR.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(storage_file), str(q_dest))
+            except Exception:
+                q_dest = storage_file
+
+            rej_reason = screen_res.get("moderation_reason") or "Tài liệu không đạt quy chuẩn học liệu của hệ thống."
+            mod_cat = screen_res.get("moderation_category") or "unrelated_junk"
+            mod_conf = int(screen_res.get("moderation_confidence") or 85)
+            severity = screen_res.get("severity") or "low"
+            now_q = datetime.now(timezone.utc).replace(tzinfo=None)
+
+            db_q = SessionLocal()
+            try:
+                q_doc = db_q.execute(select(DocumentDB).filter_by(id=document_id)).scalar_one_or_none()
+                if q_doc:
+                    q_doc.status = "quarantined"
+                    q_doc.progress = 0
+                    q_doc.is_shared = 0
+                    q_doc.is_approved = 0
+                    q_doc.file_path = str(q_dest)
+                    q_doc.quarantine_path = str(q_dest)
+                    q_doc.moderation_status = "quarantined"
+                    q_doc.moderation_category = mod_cat
+                    q_doc.moderation_reason = rej_reason
+                    q_doc.moderation_confidence = mod_conf
+                    q_doc.error_message = rej_reason
+                    q_doc.updated_at = now_q
+                    db_q.commit()
+
+                record_violation_and_enforce(
+                    db=db_q,
+                    cache_client=cache,
+                    user_id=user_id,
+                    user_email=user_email,
+                    role=user_role,
+                    document_id=document_id,
+                    filename=filename,
+                    violation_type=mod_cat,
+                    severity=severity,
+                    detail=rej_reason,
+                )
+            except Exception as q_db_err:
+                db_q.rollback()
+                logger.warning(f"[PreScreener] DB quarantine save warning for {document_id}: {q_db_err}")
+            finally:
+                db_q.close()
+
+            cache.set_upload_progress(document_id, progress=0, status="quarantined", stage="quarantined")
+            return
+
+        # ĐẠT chuẩn -> lưu kết quả kiểm duyệt + metadata & ngôn ngữ AI vừa phân tích
+        det_lang = str(screen_res.get("detected_language") or "auto").strip().lower()
+        if active_scan_lang == "auto" and det_lang in ("zh", "ja", "ko", "ru", "de", "fr"):
+            active_scan_lang = det_lang
+
+        scr_meta = screen_res.get("metadata") or {}
+        db_pass = SessionLocal()
+        try:
+            p_doc = db_pass.execute(select(DocumentDB).filter_by(id=document_id)).scalar_one_or_none()
+            if p_doc:
+                p_doc.moderation_status = screen_res.get("moderation_status") or "approved"
+                p_doc.moderation_category = screen_res.get("moderation_category")
+                p_doc.moderation_confidence = int(screen_res.get("moderation_confidence") or 85)
+                p_doc.moderation_reason = screen_res.get("moderation_reason")
+                if active_scan_lang != "auto":
+                    p_doc.scan_language = active_scan_lang
+                if scr_meta:
+                    p_doc.subject = p_doc.subject or scr_meta.get("subject")
+                    p_doc.major = p_doc.major or scr_meta.get("major")
+                    p_doc.faculty = p_doc.faculty or scr_meta.get("faculty")
+                    p_doc.university = p_doc.university or scr_meta.get("university")
+                    p_doc.academic_level = p_doc.academic_level or scr_meta.get("academicLevel")
+                    if scr_meta.get("author") and (not p_doc.author_name or p_doc.author_name.strip() == "Giảng viên UTH"):
+                        p_doc.author_name = scr_meta["author"]
+                    screen_meta_ready = bool(scr_meta.get("subject") and scr_meta.get("major"))
+                db_pass.commit()
+        except Exception:
+            db_pass.rollback()
+        finally:
+            db_pass.close()
+
     # Thông báo trạng thái xếp hàng điều phối an toàn
-    cache.set_upload_progress(document_id, progress=15, status="extracting", stage="queued_pipeline")
+    cache.set_upload_progress(document_id, progress=20, status="extracting", stage="queued_pipeline")
 
     pipeline_semaphore.acquire()
     try:
@@ -400,6 +559,7 @@ def process_document_pipeline(
                     force_ai_vision=force_ai_vision,
                     progress_cb=_parse_progress,
                     cancel_check=cancel_check,
+                    scan_language=active_scan_lang,
                 )
             else:
                 pages = DocumentParser.parse_docx(content)
@@ -416,7 +576,7 @@ def process_document_pipeline(
 
         _abort_if_cancelled()
 
-        # Pha 1.5: Đánh dấu Ngành, Khoa, Trường, Tác giả, Môn học (bỏ qua gọi Gemini nếu reprocess hàng loạt hoặc đã gán nhãn)
+        # Pha 1.5: Đánh dấu Ngành, Khoa, Trường, Tác giả, Môn học (bỏ qua gọi Gemini nếu Pha 0 hoặc reprocess đã gán)
         try:
             opening_sample = "\n".join(
                 str(p.get("text", "") if isinstance(p, dict) else getattr(p, "text", str(p)))
@@ -431,7 +591,7 @@ def process_document_pipeline(
                         and _doc_row.subject
                         and _doc_row.major != "Đa ngành / Đại cương"
                     )
-                    if skip_ai_metadata or already_tagged:
+                    if skip_ai_metadata or screen_meta_ready or already_tagged:
                         ai_meta = _heuristic_extract_metadata(_doc_row.name or storage_file.name, opening_sample)
                         _doc_row.subject = _doc_row.subject or ai_meta.get("subject")
                         _doc_row.major = (
@@ -634,38 +794,55 @@ async def health():
 
 @app.post("/upload", status_code=status.HTTP_202_ACCEPTED)
 async def upload_document(
+    request: Request,
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
+    scan_language: str = Form("auto"),
     user_id: str = Depends(get_current_user_id),
+    user_info: Optional[Dict[str, Any]] = Depends(get_optional_user_info),
     db: Session = Depends(get_db)
 ):
     """
-    Tiếp nhận tệp giáo trình PDF/DOCX và xử lý bất đồng bộ trong nền:
-    1. Kiểm tra định dạng (.pdf, .docx) và dung lượng (<= 25MB)
-    2. Lưu tệp vật lý vào ổ đĩa
-    3. Tạo bản ghi ban đầu trong CSDL với status='extracting', progress=15
-    4. Kích hoạt tác vụ nền process_document_pipeline
-    5. Phản hồi HTTP 202 Accepted ngay tức thì (< 50ms), không để giao diện bị treo
+    Tiếp nhận tệp giáo trình PDF/DOCX/TXT với hàng rào chống tấn công tài nguyên & lưới lọc sớm:
+    1. Kiểm tra khóa TK, cooldown upload & rate limit (miễn trừ Trưởng bộ môn & Admin)
+    2. Đọc luồng (stream) chống OOM RAM vượt quá giới hạn MB gói cước
+    3. Kiểm tra cấu trúc Tầng 0 (<100ms): Magic byte, ZIP-bomb DOCX, PDF khóa mật khẩu, DoS > 2000 trang
+    4. Lưu tệp vật lý an toàn & khởi tạo trạng thái 'screening' -> chạy Pha 0 (Pre-screener) trong nền
     """
     if not file.filename:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Tên tệp không hợp lệ.")
 
-    # ─── SIẾT CHẶT HẠN MỨC GÓI CƯỚC & CẤU HÌNH ADMIN ─────────────────────────
+    claimed_role = ((user_info or {}).get("role") or "").strip().lower()
+    caller_email = ((user_info or {}).get("email") or "").strip().lower() or None
+    real_role = await asyncio.to_thread(check_upload_allowed, user_id, claimed_role, cache)
+
+    # ─── SIẾT CHẶT HẠN MỨC GÓI CƯỚC & CẤU HÌNH ADMIN (THEO MB) ──────────────
     plan_tier = get_user_plan_tier(user_id)
-    is_pro = plan_tier in ["PRO_MONTH", "PRO_YEAR", "ENTERPRISE"]
+    is_pro = plan_tier in ["PRO_MONTH", "PRO_YEAR", "ENTERPRISE"] or real_role in EXEMPT_ROLES
     max_allowed_docs = 999999 if is_pro else 3
     sys_max_mb = _get_system_max_upload_mb()
-    max_upload_mb = sys_max_mb if sys_max_mb is not None else (100 if plan_tier == "ENTERPRISE" else 50 if is_pro else 15)
+    max_upload_mb = sys_max_mb if sys_max_mb is not None else (100 if (plan_tier == "ENTERPRISE" or real_role in EXEMPT_ROLES) else 50 if is_pro else 15)
 
+    # Không trừ lượt Free cho các tài liệu đã lỗi hoặc đang bị cách ly/từ chối
     current_doc_count = db.query(DocumentDB).filter(
         DocumentDB.user_id == user_id,
-        DocumentDB.status != "error"
+        ~DocumentDB.status.in_(["error", "quarantined", "rejected_final"]),
     ).count()
 
     if current_doc_count >= max_allowed_docs:
         raise HTTPException(
             status_code=status.HTTP_402_PAYMENT_REQUIRED,
             detail=f"Tài khoản Gói Miễn Phí đã đạt giới hạn tối đa {max_allowed_docs} giáo trình (hiện có: {current_doc_count} tài liệu). Vui lòng nâng cấp lên Gói PRO (chỉ 2.000đ/tháng) để nạp giáo trình không giới hạn!"
+        )
+
+    quarantined_cnt = db.query(DocumentDB).filter(
+        DocumentDB.user_id == user_id,
+        DocumentDB.status.in_(["quarantined", "appealing"]),
+    ).count()
+    if quarantined_cnt >= 10 and real_role not in EXEMPT_ROLES:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Bạn đang có quá nhiều tệp bị cách ly chưa xử lý (tối đa 10 tệp). Vui lòng xóa bớt tệp lỗi hoặc chờ Quản trị viên xét duyệt khiếu nại."
         )
 
     filename = Path(file.filename).name
@@ -677,38 +854,83 @@ async def upload_document(
             detail=f"Định dạng tệp '.{ext}' không được hỗ trợ. Hệ thống chỉ cho phép tải lên các tệp giáo trình học thuật: PDF (.pdf), Microsoft Word (.docx, .doc) và Văn bản thuần (.txt).",
         )
 
-    content = await file.read()
-    if not content:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Tệp rỗng (0 bytes). Vui lòng chọn tệp có nội dung hợp lệ.",
-        )
-
-    # Magic byte validation to prevent disguised binaries
-    if ext == "pdf" and not content.startswith(b"%PDF"):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Cấu trúc tệp PDF không hợp lệ hoặc đã bị đổi phần mở rộng. Vui lòng tải lên tệp PDF chuẩn.",
-        )
-    elif ext == "docx" and not content.startswith(b"PK\x03\x04"):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Cấu trúc tệp Word (.docx) không hợp lệ. Vui lòng tải lên tệp DOCX chuẩn.",
-        )
-
     max_bytes = max_upload_mb * 1024 * 1024
-    if len(content) > max_bytes:
+    # Chặn sớm nếu Content-Length vượt quá trần trước khi cấp phát RAM
+    raw_cl = request.headers.get("content-length")
+    if raw_cl and raw_cl.isdigit() and int(raw_cl) > (max_bytes + 512 * 1024):
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail=f"Kích thước tệp ({_format_file_size(len(content))}) vượt quá hạn mức tải lên hiện hành {max_upload_mb} MB.",
+            detail=f"Kích thước tệp vượt quá hạn mức tải lên hiện hành {max_upload_mb} MB.",
         )
 
-    # [SCRUM-99] Tính toán SHA-256 để chống trùng lặp dữ liệu (Deduplication Layer 1)
+    # Đọc luồng từng khối 1MB để tuyệt đối không làm tràn RAM VM khi gặp request bom
+    buf = bytearray()
+    chunk_size = 1024 * 1024
+    while True:
+        piece = await file.read(chunk_size)
+        if not piece:
+            break
+        buf.extend(piece)
+        if len(buf) > max_bytes:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail=f"Kích thước tệp vượt quá hạn mức tải lên hiện hành {max_upload_mb} MB.",
+            )
+    content = bytes(buf)
+
+    # Tầng 0 (<100ms): Kiểm tra magic bytes, ZIP-bomb DOCX, PDF khóa mật khẩu, DoS > 2000 trang
+    struct_check = await asyncio.to_thread(check_structural_gate, content, filename, ext, max_bytes)
+    if not struct_check.get("ok"):
+        sev = struct_check.get("severity") or "low"
+        if sev in ("high", "critical"):
+            await asyncio.to_thread(
+                record_violation_and_enforce,
+                db,
+                cache,
+                user_id,
+                caller_email,
+                real_role,
+                None,
+                filename,
+                struct_check.get("violation_type") or "structural_attack",
+                sev,
+                struct_check.get("error") or "Tệp vi phạm cấu trúc an toàn",
+            )
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=struct_check.get("error") or "Cấu trúc tệp không hợp lệ.",
+        )
+
+    # [SCRUM-99] Tính toán SHA-256 để chống trùng lặp & chặn tải lại tệp đang bị cách ly/từ chối
     file_hash = hashlib.sha256(content).hexdigest()
+    blocked_dup = db.query(DocumentDB).filter(
+        DocumentDB.user_id == user_id,
+        DocumentDB.file_hash == file_hash,
+        DocumentDB.status.in_(["quarantined", "appealing", "rejected_final"]),
+    ).first()
+    if blocked_dup:
+        await asyncio.to_thread(
+            record_violation_and_enforce,
+            db,
+            cache,
+            user_id,
+            caller_email,
+            real_role,
+            blocked_dup.id,
+            filename,
+            "repeat_blocked_hash",
+            "high",
+            f"Tải lại tệp '{filename}' trùng khớp SHA-256 với tệp đã bị chặn trước đó ({blocked_dup.id}).",
+        )
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Tệp '{filename}' giống hệt nội dung tệp đang bị chặn trước đó ('{blocked_dup.name}'). Vui lòng dùng nút Khiếu nại ở tài liệu đó nếu bạn cho rằng hệ thống lọc nhầm.",
+        )
+
     existing_doc = db.query(DocumentDB).filter(
         DocumentDB.user_id == user_id,
         DocumentDB.file_hash == file_hash,
-        DocumentDB.status != "error"
+        ~DocumentDB.status.in_(["error", "quarantined", "rejected_final"]),
     ).first()
     if existing_doc:
         return {
@@ -734,52 +956,60 @@ async def upload_document(
             }
         }
 
-    # Sinh mã định danh giáo trình mới an toàn không bao giờ trùng lặp
-    max_num = 0
-    all_ids = db.query(DocumentDB.id).all()
-    for (existing_id,) in all_ids:
-        if existing_id and existing_id.startswith("tb-"):
-            parts = existing_id.split("-")
-            if len(parts) >= 2 and parts[1].isdigit():
-                max_num = max(max_num, int(parts[1]))
-    doc_id = f"tb-{max_num + 1:03d}"
-    file_size_str = _format_file_size(len(content))
+    # Sinh mã định danh giáo trình mới an toàn dưới thread lock (tránh race condition khi gọi song song)
+    clean_scan_lang = (scan_language or "auto").strip().lower()
+    if clean_scan_lang not in ("auto", "vi", "en", "zh", "ja", "ko", "ru", "de", "fr"):
+        clean_scan_lang = "auto"
 
-    # Lưu tệp vật lý vào ổ đĩa máy chủ
-    storage_file = STORAGE_DIR / f"{doc_id}_{filename}"
-    storage_file.write_bytes(content)
+    with _doc_id_alloc_lock:
+        max_num = 0
+        all_ids = db.query(DocumentDB.id).all()
+        for (existing_id,) in all_ids:
+            if existing_id and existing_id.startswith("tb-"):
+                parts = existing_id.split("-")
+                if len(parts) >= 2 and parts[1].isdigit():
+                    max_num = max(max_num, int(parts[1]))
+        doc_id = f"tb-{max_num + 1:03d}"
+        file_size_str = _format_file_size(len(content))
 
-    # Khởi tạo bản ghi tài liệu ban đầu trong CSDL
-    doc_record = DocumentDB(
-        id=doc_id,
-        user_id=user_id,
-        name=filename,
-        file_path=str(storage_file),
-        file_size=file_size_str,
-        file_hash=file_hash,
-        total_pages=0,
-        chapters_count=0,
-        status="extracting",
-        progress=15,
-        created_at=datetime.now(timezone.utc).replace(tzinfo=None)
-    )
-    db.add(doc_record)
-    db.commit()
+        storage_file = STORAGE_DIR / f"{doc_id}_{filename}"
+        storage_file.write_bytes(content)
 
-    cache.set_upload_progress(doc_id, progress=15, status="extracting", stage="queued")
+        doc_record = DocumentDB(
+            id=doc_id,
+            user_id=user_id,
+            name=filename,
+            file_path=str(storage_file),
+            file_size=file_size_str,
+            file_hash=file_hash,
+            total_pages=0,
+            chapters_count=0,
+            status="screening",
+            progress=15,
+            scan_language=clean_scan_lang,
+            moderation_status="pending",
+            created_at=datetime.now(timezone.utc).replace(tzinfo=None)
+        )
+        db.add(doc_record)
+        db.commit()
 
-    # Kích hoạt toàn bộ quy trình xử lý nền (Async Background Pipeline)
+    cache.set_upload_progress(doc_id, progress=15, status="screening", stage="queued_screening")
+
     background_tasks.add_task(
         process_document_pipeline,
         document_id=doc_id,
         file_path=str(storage_file),
         filename=filename,
         ext=ext,
-        user_id=user_id
+        user_id=user_id,
+        skip_screening=False,
+        scan_language=clean_scan_lang,
+        user_role=real_role,
+        user_email=caller_email,
     )
 
     return {
-        "message": "Đã tiếp nhận giáo trình thành công. Đang tiến hành bóc tách và tạo Vector Embedding trong nền.",
+        "message": "Đã tiếp nhận tệp. Hệ thống đang kiểm duyệt nhanh quy chuẩn học liệu trước khi bóc tách & lập chỉ mục RAG.",
         "document": {
             "id": doc_id,
             "userId": user_id,
@@ -787,8 +1017,10 @@ async def upload_document(
             "size": file_size_str,
             "totalPages": 0,
             "chaptersCount": 0,
-            "status": "extracting",
+            "status": "screening",
             "progress": 15,
+            "scanLanguage": clean_scan_lang,
+            "moderationStatus": "pending",
             "uploadedAt": "Vừa xong"
         }
     }
@@ -859,6 +1091,12 @@ def retry_document_pipeline(
     doc = db.query(DocumentDB).filter_by(id=document_id).first()
     if not doc:
         raise HTTPException(status_code=404, detail="Không tìm thấy giáo trình.")
+
+    if doc.status in ("quarantined", "appealing", "rejected_final"):
+        raise HTTPException(
+            status_code=400,
+            detail="Tài liệu đang bị cách ly hoặc chưa qua kiểm duyệt quy chuẩn, không thể chạy lại tự động — vui lòng dùng luồng Khiếu nại/Duyệt Admin.",
+        )
 
     target_path = doc.file_path
     if not target_path or not os.path.exists(target_path):
@@ -1045,11 +1283,17 @@ def list_documents(
     query = db.query(DocumentDB)
 
     if clean_scope == "shared":
-        query = query.filter(DocumentDB.is_shared == 1)
+        query = query.filter(
+            DocumentDB.is_shared == 1,
+            ~DocumentDB.status.in_(["screening", "quarantined", "appealing", "rejected_final"]),
+        )
     elif clean_scope == "my":
         if is_admin:
             if clean_user_id:
                 query = query.filter(DocumentDB.user_id == clean_user_id)
+            else:
+                # Ở kho Admin thông thường không trộn tài liệu cách ly vào danh sách giáo trình sẵn sàng (có tab Kiểm duyệt Rác riêng)
+                query = query.filter(~DocumentDB.status.in_(["quarantined", "appealing", "rejected_final"]))
         else:
             target_uids = [effective_user_id] if effective_user_id else []
             # Tra cứu thêm user_id theo phạm vi cổng (không gộp hồ sơ staff khi đang đăng nhập tư cách student)
@@ -1108,6 +1352,8 @@ def list_documents(
                 query = query.filter(or_(DocumentDB.user_id.in_(target_uids), DocumentDB.is_shared == 1))
         elif clean_user_id:
             query = query.filter(DocumentDB.user_id == clean_user_id)
+        else:
+            query = query.filter(~DocumentDB.status.in_(["quarantined", "appealing", "rejected_final"]))
 
     docs = query.order_by(DocumentDB.created_at.desc()).all()
     return [
@@ -1120,6 +1366,14 @@ def list_documents(
             "chaptersCount": d.chapters_count,
             "status": d.status,
             "progress": d.progress,
+            "errorMessage": getattr(d, "error_message", None),
+            "scanLanguage": getattr(d, "scan_language", "auto") or "auto",
+            "moderationStatus": getattr(d, "moderation_status", None),
+            "moderationCategory": getattr(d, "moderation_category", None),
+            "moderationReason": getattr(d, "moderation_reason", None),
+            "appealStatus": getattr(d, "appeal_status", None),
+            "appealReason": getattr(d, "appeal_reason", None),
+            "adminReviewNote": getattr(d, "admin_review_note", None),
             "authorName": getattr(d, "author_name", "Giảng viên UTH") or "Giảng viên UTH",
             "subject": getattr(d, "subject", None) or "",
             "major": getattr(d, "major", None) or "",
@@ -1389,6 +1643,9 @@ def analyze_document_metadata(
 app.include_router(qgroups_router.router)
 app.include_router(friends_router.router)
 app.include_router(forum_router.router)
+from .routers import quarantine as quarantine_router
+quarantine_router.bind_pipeline_runner(process_document_pipeline)
+app.include_router(quarantine_router.router)
 
 # =========================================================================
 # QUẢN LÝ HÌNH ẢNH HỌC LIỆU VÀ CÂU HỎI (EXTRACTED IMAGES & QUESTION UPLOAD)
@@ -1546,6 +1803,12 @@ def download_document_file(
     doc = db.execute(select(DocumentDB).filter_by(id=document_id)).scalar_one_or_none()
     if not doc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy bản ghi tài liệu.")
+
+    if doc.status in ("quarantined", "appealing", "rejected_final"):
+        raise HTTPException(
+            status_code=400,
+            detail="Tài liệu đang bị cách ly hoặc chưa qua kiểm duyệt quy chuẩn, không thể chạy lại tự động — vui lòng dùng luồng Khiếu nại/Duyệt Admin.",
+        )
 
     target_path = doc.file_path if (doc.file_path and os.path.exists(doc.file_path)) else None
     if not target_path:
@@ -1713,12 +1976,13 @@ async def delete_document(
     except Exception:
         pass
 
-    # 3. Xóa tệp vật lý trên ổ đĩa
-    if doc.file_path and os.path.exists(doc.file_path):
-        try:
-            os.remove(doc.file_path)
-        except Exception:
-            pass
+    # 3. Xóa tệp vật lý trên ổ đĩa (cả kho chính và khu cách ly nếu có)
+    for phys_p in {getattr(doc, "file_path", None), getattr(doc, "quarantine_path", None)}:
+        if phys_p and os.path.exists(phys_p):
+            try:
+                os.remove(phys_p)
+            except Exception:
+                pass
 
     # 4. Xóa các bản ghi liên quan trong CSDL
     doc_name = doc.name
@@ -1899,6 +2163,12 @@ async def share_document_via_email(
     if not is_shared_doc and doc.user_id and user_info and sender_id not in (doc.user_id, "lec-001") and sender_role != "admin":
         raise HTTPException(status_code=403, detail="Bạn không có quyền gửi giáo trình riêng tư của giảng viên khác.")
 
+    if doc.status in ("quarantined", "appealing", "rejected_final"):
+        raise HTTPException(
+            status_code=400,
+            detail="Tài liệu đang bị cách ly hoặc chưa qua kiểm duyệt quy chuẩn, không thể chạy lại tự động — vui lòng dùng luồng Khiếu nại/Duyệt Admin.",
+        )
+
     target_path = doc.file_path if (doc.file_path and os.path.exists(doc.file_path)) else None
     if not target_path:
         matched = list(STORAGE_DIR.glob(f"{doc.id}_*"))
@@ -1971,7 +2241,13 @@ def _reprocess_single_document_sync(
     sample_before = "\n".join((c.text_snippet or "") for c in old_chunks)
     before_eval = VietnameseLexicalScorer.assess_text(sample_before)
     has_legacy_artifact = bool(
-        re.search(r"THễNG|CễNG|HểA|TRèNH|NểI|THệY|ễN|ađ(?:ed|itional|ress)", sample_before)
+        re.search(
+            r"THễNG|CễNG|HểA|TRèNH|NểI|THệY|ễN|ađ(?:ed|itional|ress)|"
+            r"\b(?:dịng|phịng|lịng|vịng|địi|cịi|trịng|nịi)\b|"
+            r"[\ue000-\uf8ff\u25a1\ufffd]",
+            sample_before,
+            re.IGNORECASE,
+        )
     )
     is_db_already_clean = bool(
         old_chunks
@@ -2054,6 +2330,8 @@ def _reprocess_single_document_sync(
             force_ai_vision=force_ai_vision,
             cancel_check=cancel_check,
             skip_ai_metadata=True,
+            skip_screening=True,
+            scan_language=getattr(doc, "scan_language", "auto") or "auto",
         )
         db.expire_all()
         updated_doc = db.execute(select(DocumentDB).filter_by(id=doc_id)).scalar_one_or_none()

@@ -39,14 +39,44 @@ class DocumentDB(Base):
     approved_by = Column(String(100), nullable=True) # Tên/học vị của HOD hoặc Admin phê duyệt
     approved_at = Column(DateTime, nullable=True) # Thời điểm thẩm định
     usage_count = Column(Integer, default=0) # Số lần giáo trình được dùng để tạo đề thi
-    status = Column(String(20), default="extracting", index=True) # extracting, embedding, ready, error
+    status = Column(String(30), default="extracting", index=True) # screening, extracting, embedding, ready, error, quarantined, appealing, rejected_final
     progress = Column(Integer, default=0)
     error_message = Column(Text, nullable=True)
+    scan_language = Column(String(20), nullable=True, default="auto")
+    moderation_status = Column(String(30), nullable=True, default="pending", index=True)
+    moderation_category = Column(String(60), nullable=True)
+    moderation_reason = Column(Text, nullable=True)
+    moderation_confidence = Column(Integer, nullable=True)
+    quarantine_path = Column(String(500), nullable=True)
+    appeal_status = Column(String(30), nullable=True)
+    appeal_reason = Column(Text, nullable=True)
+    appealed_at = Column(DateTime, nullable=True)
+    reviewed_by = Column(String(150), nullable=True)
+    reviewed_at = Column(DateTime, nullable=True)
+    admin_review_note = Column(Text, nullable=True)
     created_at = Column(DateTime, default=_utc_now, index=True)
     updated_at = Column(DateTime, default=_utc_now, onupdate=_utc_now)
 
     chapters = relationship("DocumentChapterDB", back_populates="document", cascade="all, delete-orphan")
     chunks = relationship("DocumentChunkDB", back_populates="document", cascade="all, delete-orphan")
+
+
+class DocumentAbuseLogDB(Base):
+    __tablename__ = "document_abuse_logs"
+    __table_args__ = {"schema": SCHEMA_NAME} if SCHEMA_NAME else ()
+
+    id = Column(String(60), primary_key=True, index=True)
+    user_id = Column(String(64), nullable=False, index=True)
+    user_email = Column(String(200), nullable=True)
+    document_id = Column(String(50), nullable=True, index=True)
+    filename = Column(String(255), nullable=True)
+    violation_type = Column(String(60), nullable=False)
+    severity = Column(String(20), nullable=False, default="low")
+    strike_points = Column(Integer, nullable=False, default=1)
+    action_taken = Column(String(60), nullable=False, default="quarantined")
+    detail = Column(Text, nullable=True)
+    resolved = Column(Integer, nullable=False, default=0)
+    created_at = Column(DateTime, default=_utc_now, index=True)
 
 
 class DocumentChapterDB(Base):
@@ -111,6 +141,13 @@ class DocumentResponse(BaseModel):
     academicLevel: Optional[str] = None
     isShared: Optional[bool] = False
     sharingScope: Optional[str] = "private"
+    scanLanguage: Optional[str] = "auto"
+    moderationStatus: Optional[str] = None
+    moderationCategory: Optional[str] = None
+    moderationReason: Optional[str] = None
+    appealStatus: Optional[str] = None
+    appealReason: Optional[str] = None
+    adminReviewNote: Optional[str] = None
     uploadedAt: str
 
     class Config:

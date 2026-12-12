@@ -1,5 +1,5 @@
 import React from 'react';
-import { Bot, User, Copy, Check, BookOpen, FileText, ThumbsUp, ThumbsDown } from 'lucide-react';
+import { Bot, User, Copy, Check, BookOpen, FileText, ThumbsUp, ThumbsDown, RotateCcw } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import { ScreenId } from '../../types';
 import {
@@ -35,6 +35,7 @@ interface CopilotMessageListProps {
   onScroll?: () => void;
   onMediaLoad?: () => void;
   onCopy: (id: string, text: string) => void;
+  onRetryMessage?: (msg: ChatMessage) => void;
   onSelectSuggestion: (action: string) => void;
   onNavigate?: (screen: ScreenId) => void;
   onSubmitTicket: (data: SupportTicketActionData) => Promise<boolean> | void;
@@ -71,6 +72,7 @@ export const CopilotMessageList: React.FC<CopilotMessageListProps> = ({
   onScroll,
   onMediaLoad,
   onCopy,
+  onRetryMessage,
   onSelectSuggestion,
   onNavigate,
   onSubmitTicket,
@@ -226,9 +228,31 @@ export const CopilotMessageList: React.FC<CopilotMessageListProps> = ({
                 </div>
               )}
 
-              {(Boolean(formatMessageTimestamp(m)) || (!isUser && Boolean(m.traceId))) && (
+              {(Boolean(formatMessageTimestamp(m)) ||
+                (!isUser && Boolean(m.traceId)) ||
+                (isUser && Boolean(onRetryMessage) && Boolean((m.content || '').trim()))) && (
                 <div className={`flex items-center gap-2 text-[10px] text-slate-400 px-1 ${isUser ? 'justify-end' : 'justify-between'}`}>
-                  <span>{formatMessageTimestamp(m)}</span>
+                  {isUser &&
+                    onRetryMessage &&
+                    Boolean((m.content || '').trim()) &&
+                    !m.content.startsWith('🛠️ [Bán theo dõi]') && (
+                      <button
+                        type="button"
+                        data-testid={`copilot-msg-retry-btn-${m.id}`}
+                        disabled={isLoading}
+                        onClick={() => onRetryMessage(m)}
+                        title="Hỏi lại câu này"
+                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-slate-200/80 bg-white/90 text-slate-500 hover:text-[#008689] hover:border-[#008689]/40 hover:bg-[#e0f7fa]/60 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                          mIdx === messages.length - 1 && !isLoading
+                            ? 'opacity-90 pointer-events-auto'
+                            : 'opacity-0 pointer-events-none group-hover/msg:opacity-100 group-hover/msg:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto'
+                        }`}
+                      >
+                        <RotateCcw className="w-2.5 h-2.5" />
+                        <span>Hỏi lại</span>
+                      </button>
+                    )}
+                  {Boolean(formatMessageTimestamp(m)) && <span>{formatMessageTimestamp(m)}</span>}
                   {!isUser && m.traceId && m.id !== streamingBotMsgId && (
                     <span
                       className="inline-flex items-center gap-1 transition-opacity duration-150 opacity-0 pointer-events-none group-hover/msg:opacity-100 group-hover/msg:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto"

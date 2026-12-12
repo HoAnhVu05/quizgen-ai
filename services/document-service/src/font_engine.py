@@ -19,6 +19,78 @@ class UniversalFontEngine:
         '\u201d': '"',
     }
 
+    # Bảng ánh xạ đầy đủ Symbol / MT Extra / Wingdings (U+F020..U+F0FF) sang Unicode chuẩn
+    SYMBOL_FONT_MAP = {
+        '\uf020': ' ', '\uf021': '!', '\uf022': '∀', '\uf023': '#', '\uf024': '∃',
+        '\uf025': '%', '\uf026': '&', '\uf027': '∋', '\uf028': '(', '\uf029': ')',
+        '\uf02a': '*', '\uf02b': '+', '\uf02c': ',', '\uf02d': '-', '\uf02e': '.', '\uf02f': '/',
+        '\uf030': '0', '\uf031': '1', '\uf032': '2', '\uf033': '3', '\uf034': '4',
+        '\uf035': '5', '\uf036': '6', '\uf037': '7', '\uf038': '8', '\uf039': '9',
+        '\uf03a': ':', '\uf03b': ';', '\uf03c': '<', '\uf03d': '=', '\uf03e': '>', '\uf03f': '?',
+        '\uf040': '≅',
+        '\uf041': 'Α', '\uf042': 'Β', '\uf043': 'Χ', '\uf044': 'Δ', '\uf045': 'Ε',
+        '\uf046': 'Φ', '\uf047': 'Γ', '\uf048': 'Η', '\uf049': 'Ι', '\uf04a': 'ϑ',
+        '\uf04b': 'Κ', '\uf04c': 'Λ', '\uf04d': 'Μ', '\uf04e': 'Ν', '\uf04f': 'Ο',
+        '\uf050': 'Π', '\uf051': 'Θ', '\uf052': 'Ρ', '\uf053': 'Σ', '\uf054': 'Τ',
+        '\uf055': 'Υ', '\uf056': 'ς', '\uf057': 'Ω', '\uf058': 'Ξ', '\uf059': 'Ψ', '\uf05a': 'Ζ',
+        '\uf05b': '[', '\uf05c': '∴', '\uf05d': ']', '\uf05e': '⊥', '\uf05f': '_', '\uf060': '‾',
+        '\uf061': 'α', '\uf062': 'β', '\uf063': 'χ', '\uf064': 'δ', '\uf065': 'ε',
+        '\uf066': 'φ', '\uf067': 'γ', '\uf068': 'η', '\uf069': 'ι', '\uf06a': 'ϕ',
+        '\uf06b': 'κ', '\uf06c': 'λ', '\uf06d': 'μ', '\uf06e': 'ν', '\uf06f': 'ο',
+        '\uf070': 'π', '\uf071': '•', '\uf072': 'ρ', '\uf073': 'σ', '\uf074': 'τ',
+        '\uf075': 'υ', '\uf076': 'ϖ', '\uf077': 'ω', '\uf078': 'ξ', '\uf079': 'ψ', '\uf07a': 'ζ',
+        '\uf07b': '{', '\uf07c': '|', '\uf07d': '}', '\uf07e': '~',
+        '\uf0a0': ' ', '\uf0a1': 'ϒ', '\uf0a2': '′', '\uf0a3': '≤', '\uf0a4': '/',
+        '\uf0a5': '∞', '\uf0a6': 'ƒ', '\uf0a7': '•', '\uf0a8': '•', '\uf0a9': '♥', '\uf0aa': '♠',
+        '\uf0ab': '↔', '\uf0ac': '←', '\uf0ad': '↑', '\uf0ae': '→', '\uf0af': '↓',
+        '\uf0b0': '°', '\uf0b1': '±', '\uf0b2': '″', '\uf0b3': '≥', '\uf0b4': '×',
+        '\uf0b5': '∝', '\uf0b6': '∂', '\uf0b7': '•', '\uf0b8': '÷', '\uf0b9': '≠',
+        '\uf0ba': '≡', '\uf0bb': '≈', '\uf0bc': '…', '\uf0bd': '|', '\uf0be': '—', '\uf0bf': '↵',
+        '\uf0c0': 'ℵ', '\uf0c1': 'ℑ', '\uf0c2': 'ℜ', '\uf0c3': '℘', '\uf0c4': '⊗',
+        '\uf0c5': '⊕', '\uf0c6': '∅', '\uf0c7': '∩', '\uf0c8': '∪', '\uf0c9': '⊃',
+        '\uf0ca': '⊇', '\uf0cb': '⊄', '\uf0cc': '⊂', '\uf0cd': '⊆', '\uf0ce': '∈', '\uf0cf': '∉',
+        '\uf0d0': '∠', '\uf0d1': '∇', '\uf0d2': '®', '\uf0d3': '©', '\uf0d4': '™',
+        '\uf0d5': '∏', '\uf0d6': '√', '\uf0d7': '·', '\uf0d8': '•', '\uf0d9': '∧',
+        '\uf0da': '∨', '\uf0db': '⇔', '\uf0dc': '⇐', '\uf0dd': '⇑', '\uf0de': '⇒', '\uf0df': '⇓',
+        '\uf0e0': '→', '\uf0e1': '⟨', '\uf0e2': '®', '\uf0e3': '©', '\uf0e4': '™',
+        '\uf0e5': '∑', '\uf0e6': '(', '\uf0e7': '|', '\uf0e8': '(', '\uf0e9': '⌈',
+        '\uf0ea': '|', '\uf0eb': '⌊', '\uf0ec': '{', '\uf0ed': '{', '\uf0ee': '}', '\uf0ef': '|',
+        '\uf0f0': ' ', '\uf0f1': '⟩', '\uf0f2': '∫', '\uf0f3': '∫', '\uf0f4': '|', '\uf0f5': '∫',
+        '\uf0f6': ')', '\uf0f7': '|', '\uf0f8': ')', '\uf0f9': '⌉', '\uf0fa': '|', '\uf0fb': '⌋',
+        '\uf0fc': '✓', '\uf0fd': '}', '\uf0fe': '}', '\uf0ff': ' ',
+    }
+    _SYMBOL_MATRIX_EXTENDERS_RE = re.compile(r'[\uf8e5-\uf8fe]')
+    _SYMBOL_TRANSLATE_TABLE = str.maketrans(SYMBOL_FONT_MAP)
+    _LIGATURES_TRANSLATE_TABLE = str.maketrans({
+        '\ufb00': 'ff',
+        '\ufb01': 'fi',
+        '\ufb02': 'fl',
+        '\ufb03': 'ffi',
+        '\ufb04': 'ffl',
+        '\ufb05': 'ft',
+        '\ufb06': 'st',
+        '\u200b': '',
+        '\ufeff': '',
+        '\u00a0': ' ',
+        '\u2018': "'",
+        '\u2019': "'",
+        '\u201c': '"',
+        '\u201d': '"',
+    })
+
+    @classmethod
+    def clean_symbol_font_chars(cls, text: str) -> str:
+        """Quy đổi ký tự PUA của font Symbol / MT Extra / Wingdings về ký hiệu toán & liệt kê chuẩn (C-speed)."""
+        if not text:
+            return ""
+        # Bỏ qua ngay nếu không có ký tự nào trong vùng PUA Symbol/MT Extra
+        if all(ord(c) < 0xF020 for c in text):
+            return text
+        text = text.translate(cls._SYMBOL_TRANSLATE_TABLE)
+        if any('\uf8e5' <= c <= '\uf8fe' for c in text):
+            text = cls._SYMBOL_MATRIX_EXTENDERS_RE.sub('', text)
+        return text
+
     TCVN3_MAP = {
         # Lowercase
         '\xb8': 'á',   # ¸
@@ -188,10 +260,10 @@ class UniversalFontEngine:
     def clean_pdf_ligatures(cls, text: str) -> str:
         if not text:
             return ""
-        for lig, repl in cls.PDF_LIGATURES.items():
-            if lig in text:
-                text = text.replace(lig, repl)
-        return text
+        if all(ord(c) < 0xA0 for c in text):
+            return text
+        text = text.translate(cls._LIGATURES_TRANSLATE_TABLE)
+        return cls.clean_symbol_font_chars(text)
 
     # Chỉ các ký tự Unicode tiếng Việt > U+00FF (chắc chắn là Unicode chuẩn, không trùng Latin-1)
     _UNICODE_VI_RE = re.compile(
@@ -199,12 +271,13 @@ class UniversalFontEngine:
     )
     # Các ký tự Latin-1 có thể là chữ Việt Unicode chuẩn (À-Ý à-ý) — chỉ bảo vệ khi tạo thành âm tiết Việt hợp lệ
     _LATIN1_VI_RE = re.compile(r'[ÀÁÂÈÉÊÌÍÒÓÔÕÙÚÝàáâèéêìíòóôõùúý]')
-    # Chỉ đưa ký tự TCVN3 ĐỘC QUYỀN vào bộ kích hoạt (KHÔNG đưa Ô Ó Ò Õ È É Ì Í Ý viết hoa vào để tránh tự phá Unicode sạch)
+    # Chỉ đưa ký tự TCVN3 ĐỘC QUYỀN vào bộ kích hoạt; KHÔNG khớp đơn lẻ dấu trừ toán học \u2212 / \xd7 / '-'
+    # nếu không đi cùng ký tự TCVN3 thực sự (tránh biến e−x -> eưx, −E -> ưE trong sách toán/Anh)!
     _TCVN3_STRONG_CHAR_RE = re.compile(
         r'[®§¸¶·¹¨»¾¼½Æ©ª«¬¡¢£¤¥¦ø÷þßÑØÞÜÖÇËÎÏåæëîïñû]'
         r'|(?:[a-z][ÕÓÔÒÈÉÊÌÍÝ])'
-        r'|(?:[a-zA-Z\xa1-\xfe®§][-\xad\u2212\xd7\xb5\u03bc])'
-        r'|(?:[-\xad\u2212\xd7\xb5\u03bc][a-zA-Z\xa1-\xfe®§])'
+        r'|(?:[a-zA-Z\xa1-\xfe®§][\xad\xb5\u03bc])'
+        r'|(?:[\xad\xb5\u03bc][a-zA-Z\xa1-\xfe®§])'
     )
     _TCVN3_MIXED_HYPHEN_CHECK_RE = re.compile(r'[®§¸¶·¹¨»¾¼½Æ©ª«¬¡¢£¤¥¦ø÷þßÐÑØÞÜÕÖÇËÎÏåæëîïñû]')
     _UNIT_WORD_RE = re.compile(r'^(?:μ|µ)?(?:m|s|g|A|V|F|l|L|m[23]?|kg|cm|mm|nm|km)$')
@@ -237,8 +310,8 @@ class UniversalFontEngine:
             return False
         if cls._UNICODE_VI_RE.search(token):
             return False
-        # Tránh nhầm từ gạch nối ASCII tiếng Anh/Việt sạch (vd: re-index, e-mail) thành TCVN3 nếu không có ký tự TCVN3 thật
-        if '-' in token and not cls._TCVN3_MIXED_HYPHEN_CHECK_RE.search(token):
+        # Bảo vệ dấu trừ toán học Unicode (\u2212) và dấu gạch nối ASCII trong sách tiếng Anh/Toán thuần
+        if ('-' in token or '\u2212' in token) and not cls._TCVN3_MIXED_HYPHEN_CHECK_RE.search(token):
             return bool(re.search(r'[®§¸¶·¹¨»¾¼½Æ©ª«¬¡¢£¤¥¦ø÷þßÐÑØÞÜÖÇËÎÏåæëîïñû]', token))
         if cls._is_unicode_vi_word(token):
             return False
@@ -250,8 +323,16 @@ class UniversalFontEngine:
             return token
         if not force_span and cls._is_unicode_vi_word(token):
             return token
-        # Xử lý mất glyph 'ư' biến thành gạch nối / soft hyphen / dấu trừ toán học khi đi cạnh ký tự TCVN3
-        if force_span or cls._TCVN3_MIXED_HYPHEN_CHECK_RE.search(token) or re.search(r'[\xad\u2212\u0096]', token):
+        # Bảo vệ ký hiệu toán đứng đầu bằng dấu trừ (vd: −L, −r, −E, −x, −R) kể cả khi nằm trong span VnTime
+        if re.match(r'^[-\xad\u2212\u0096](?:[A-Za-z0-9]+)$', token):
+            tail = token[1:].lower()
+            is_valid_leading_u_horn = tail in ("a", "c", "i", "m", "n", "ng", "t", "u")
+            if not is_valid_leading_u_horn:
+                return token
+        # Chỉ chuyển soft-hyphen / dấu trừ thành 'ư' khi thực sự là font .Vn*/Type3 (force_span=True)
+        # hoặc từ đó đã chứa ít nhất 1 ký tự TCVN3 độc quyền (tuyệt đối không biến −E / e−x thành ưE / eưx)
+        has_tcvn3_companion = bool(cls._TCVN3_MIXED_HYPHEN_CHECK_RE.search(token))
+        if force_span or has_tcvn3_companion:
             token = re.sub(r'([a-zA-Z\xa1-\xfe®§])[-\xad\u2212\u0096]', r'\1ư', token)
             token = re.sub(r'[-\xad\u2212\u0096]([a-zA-Z\xa1-\xfe®§])', r'ư\1', token)
         letters_only = [c for c in token if c.isalpha()]
@@ -330,11 +411,11 @@ class UniversalFontEngine:
 
     @classmethod
     def is_vni(cls, text: str) -> bool:
-        """Kiểm tra văn bản có phải bảng mã VNI-Windows không"""
+        """Kiểm tra văn bản có phải bảng mã VNI-Windows không (bỏ qua các âm tiết Unicode sạch như TOÀN, TOÁN, CHUYỂN)."""
         if not text:
             return False
         vni_markers = (
-            'CHUYE', 'VÒ', 'CHÒU', 'DAÀM', 'UOÁN', 'EÅ', 'EẢ',
+            'CHUYEÅN', 'CHUYEẢN', 'CHÒU', 'DAÀM', 'UOÁN', 'EÅ', 'EẢ',
             'aù', 'aø', 'aû', 'aõ', 'aï', 'eù', 'eø', 'eû', 'eõ', 'eï',
             'où', 'oø', 'oû', 'oõ', 'oï', 'uù', 'uø', 'uû', 'uõ', 'uï',
             'aâ', 'aá', 'aà', 'aå', 'aã', 'aä', 'aê', 'aé', 'aè',
@@ -346,7 +427,39 @@ class UniversalFontEngine:
             'OÙ', 'OØ', 'OÛ', 'OÕ', 'OÏ', 'UÙ', 'UØ', 'UÛ', 'UÕ', 'UÏ',
             'AÁ', 'AÀ', 'EÁ', 'EÀ', 'OÁ', 'OÀ', 'ÖÁ', 'ÖÙ',
         )
-        return any(m in text for m in vni_markers)
+        tokens = re.findall(r'[^\s,.;:!?()\[\]{}"\'/]+', text)
+        for tok in tokens:
+            if cls._UNICODE_VI_RE.search(tok) or cls._is_valid_vn_syllable(tok):
+                continue
+            if any(m in tok for m in vni_markers):
+                return True
+            if re.fullmatch(r'VÒ', tok):
+                return True
+        return False
+
+    @classmethod
+    def _replace_vni_isolated_i_marks(cls, text: str, include_tilde: bool = False) -> str:
+        """Chỉ chuyển ò->ị / ó->ĩ trong token VNI hoặc từ không phải âm tiết Unicode Việt hợp lệ (bảo toàn dòng, phòng, vòng, đòi...)."""
+        parts = re.split(r'(\s+|[,.;:!?()\[\]{}"\'/]+)', text)
+        out = []
+        for p in parts:
+            if not p or re.match(r'^[\s,.;:!?()\[\]{}"\'/]+$', p):
+                out.append(p)
+                continue
+            if not any(ch in p for ch in ('ò', 'Ò', 'ó', 'Ó')):
+                out.append(p)
+                continue
+            # Nếu token đã là âm tiết tiếng Việt Unicode hợp lệ (dòng, phòng, vòng, đòi, bóng,óng...) -> KHÔNG chạm!
+            if cls._is_valid_vn_syllable(p):
+                out.append(p)
+                continue
+            fixed = re.sub(r'(?<![oO])ò', 'ị', p)
+            fixed = re.sub(r'(?<![oO])Ò', 'Ị', fixed)
+            if include_tilde:
+                fixed = re.sub(r'(?<![oO])ó', 'ĩ', fixed)
+                fixed = re.sub(r'(?<![oO])Ó', 'Ĩ', fixed)
+            out.append(fixed)
+        return "".join(out)
 
     @classmethod
     def convert_vni(cls, text: str, is_vni_font_span: bool = False) -> str:
@@ -359,14 +472,12 @@ class UniversalFontEngine:
         text = re.sub(r'\bUOÁN\b', 'UỐN', text)
         text = re.sub(r'\bCHUYEÅN\b|\bCHUYEẢN\b', 'CHUYỂN', text)
 
-        # Quan trọng: đổi ò->ị, ó->ĩ (trong VNI gốc) TRƯỚC khi VNI_WINDOWS_MAP tạo ra ò/ó mới từ oø/où!
+        # Quan trọng: đổi ò->ị, ó->ĩ (trong VNI gốc) TRƯỚC khi VNI_WINDOWS_MAP tạo ra ò/ó mới từ oø/où,
+        # và bảo toàn tuyệt đối các âm tiết tiếng Việt Unicode sạch (dòng, phòng, vòng, đòi...).
         is_vni_ctx = is_vni_font_span or cls.is_vni(text)
-        if is_vni_ctx or any(ch in text for ch in ('ö', 'Ö', 'ñ', 'Ñ')):
-            text = re.sub(r'(?<![oO])ò', 'ị', text)
-            text = re.sub(r'(?<![oO])Ò', 'Ị', text)
-            if is_vni_font_span:
-                text = re.sub(r'(?<![oO])ó', 'ĩ', text)
-                text = re.sub(r'(?<![oO])Ó', 'Ĩ', text)
+        has_vni_exclusive = any(ch in text for ch in ('ö', 'Ö', 'ñ', 'Ñ'))
+        if is_vni_ctx or has_vni_exclusive:
+            text = cls._replace_vni_isolated_i_marks(text, include_tilde=is_vni_font_span)
 
         for old, new in cls.VNI_WINDOWS_MAP:
             if old in text:
@@ -375,7 +486,7 @@ class UniversalFontEngine:
         text = text.replace('Öơ', 'Ươ').replace('Öờ', 'Ườ').replace('Öớ', 'Ướ').replace('Öở', 'Ưở').replace('Öỡ', 'Ưỡ').replace('Öợ', 'Ượ')
         text = text.replace('öơ', 'ươ').replace('öờ', 'ườ').replace('öớ', 'ướ').replace('öở', 'ưở').replace('öỡ', 'ưỡ').replace('öợ', 'ượ')
         text = text.replace('ÖƠ', 'ƯƠ').replace('ÖỜ', 'ƯỜ').replace('ÖỚ', 'ƯỚ').replace('ÖỞ', 'ƯỞ').replace('ÖỠ', 'ƯỠ').replace('ÖỢ', 'ƯỢ')
-        if is_vni_ctx or any(ch in text for ch in ('ö', 'Ö', 'ñ', 'Ñ')):
+        if is_vni_ctx or has_vni_exclusive:
             text = text.replace('ö', 'ư').replace('Ö', 'Ư').replace('ñ', 'đ').replace('Ñ', 'Đ')
         return text
 

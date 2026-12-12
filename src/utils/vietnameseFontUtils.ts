@@ -203,7 +203,7 @@ function convertTcvn3ByLine(text: string): string {
  */
 export function normalizeVietnameseLegacyFont(text: string): string {
   if (!text) return '';
-  let result = repairLatexControlChars(text)
+  let result = cleanSymbolFontChars(repairLatexControlChars(text))
     .replace(/\u01a2/g, 'Ư')
     .replace(/\u01a3/g, 'ư');
 
@@ -349,15 +349,62 @@ export function cleanMathForPlainText(text: string): string {
   return result.trim();
 }
 
+const SYMBOL_FONT_MAP: Record<string, string> = {
+  '\uf020': ' ', '\uf021': '!', '\uf022': '∀', '\uf023': '#', '\uf024': '∃',
+  '\uf025': '%', '\uf026': '&', '\uf027': '∋', '\uf028': '(', '\uf029': ')',
+  '\uf02a': '*', '\uf02b': '+', '\uf02c': ',', '\uf02d': '-', '\uf02e': '.', '\uf02f': '/',
+  '\uf030': '0', '\uf031': '1', '\uf032': '2', '\uf033': '3', '\uf034': '4',
+  '\uf035': '5', '\uf036': '6', '\uf037': '7', '\uf038': '8', '\uf039': '9',
+  '\uf03a': ':', '\uf03b': ';', '\uf03c': '<', '\uf03d': '=', '\uf03e': '>', '\uf03f': '?',
+  '\uf040': '≅',
+  '\uf041': 'Α', '\uf042': 'Β', '\uf043': 'Χ', '\uf044': 'Δ', '\uf045': 'Ε',
+  '\uf046': 'Φ', '\uf047': 'Γ', '\uf048': 'Η', '\uf049': 'Ι', '\uf04a': 'ϑ',
+  '\uf04b': 'Κ', '\uf04c': 'Λ', '\uf04d': 'Μ', '\uf04e': 'Ν', '\uf04f': 'Ο',
+  '\uf050': 'Π', '\uf051': 'Θ', '\uf052': 'Ρ', '\uf053': 'Σ', '\uf054': 'Τ',
+  '\uf055': 'Υ', '\uf056': 'ς', '\uf057': 'Ω', '\uf058': 'Ξ', '\uf059': 'Ψ', '\uf05a': 'Ζ',
+  '\uf05b': '[', '\uf05c': '∴', '\uf05d': ']', '\uf05e': '⊥', '\uf05f': '_', '\uf060': '‾',
+  '\uf061': 'α', '\uf062': 'β', '\uf063': 'χ', '\uf064': 'δ', '\uf065': 'ε',
+  '\uf066': 'φ', '\uf067': 'γ', '\uf068': 'η', '\uf069': 'ι', '\uf06a': 'ϕ',
+  '\uf06b': 'κ', '\uf06c': 'λ', '\uf06d': 'μ', '\uf06e': 'ν', '\uf06f': 'ο',
+  '\uf070': 'π', '\uf071': '•', '\uf072': 'ρ', '\uf073': 'σ', '\uf074': 'τ',
+  '\uf075': 'υ', '\uf076': 'ϖ', '\uf077': 'ω', '\uf078': 'ξ', '\uf079': 'ψ', '\uf07a': 'ζ',
+  '\uf07b': '{', '\uf07c': '|', '\uf07d': '}', '\uf07e': '~',
+  '\uf0a0': ' ', '\uf0a1': 'ϒ', '\uf0a2': '′', '\uf0a3': '≤', '\uf0a4': '/',
+  '\uf0a5': '∞', '\uf0a6': 'ƒ', '\uf0a7': '•', '\uf0a8': '•', '\uf0a9': '♥', '\uf0aa': '♠',
+  '\uf0ab': '↔', '\uf0ac': '←', '\uf0ad': '↑', '\uf0ae': '→', '\uf0af': '↓',
+  '\uf0b0': '°', '\uf0b1': '±', '\uf0b2': '″', '\uf0b3': '≥', '\uf0b4': '×',
+  '\uf0b5': '∝', '\uf0b6': '∂', '\uf0b7': '•', '\uf0b8': '÷', '\uf0b9': '≠',
+  '\uf0ba': '≡', '\uf0bb': '≈', '\uf0bc': '…', '\uf0bd': '|', '\uf0be': '—', '\uf0bf': '↵',
+  '\uf0c0': 'ℵ', '\uf0c1': 'ℑ', '\uf0c2': 'ℜ', '\uf0c3': '℘', '\uf0c4': '⊗',
+  '\uf0c5': '⊕', '\uf0c6': '∅', '\uf0c7': '∩', '\uf0c8': '∪', '\uf0c9': '⊃',
+  '\uf0ca': '⊇', '\uf0cb': '⊄', '\uf0cc': '⊂', '\uf0cd': '⊆', '\uf0ce': '∈', '\uf0cf': '∉',
+  '\uf0d0': '∠', '\uf0d1': '∇', '\uf0d2': '®', '\uf0d3': '©', '\uf0d4': '™',
+  '\uf0d5': '∏', '\uf0d6': '√', '\uf0d7': '·', '\uf0d8': '•', '\uf0d9': '∧',
+  '\uf0da': '∨', '\uf0db': '⇔', '\uf0dc': '⇐', '\uf0dd': '⇑', '\uf0de': '⇒', '\uf0df': '⇓',
+  '\uf0e0': '→', '\uf0e1': '⟨', '\uf0e2': '®', '\uf0e3': '©', '\uf0e4': '™',
+  '\uf0e5': '∑', '\uf0e6': '(', '\uf0e7': '|', '\uf0e8': '(', '\uf0e9': '⌈',
+  '\uf0ea': '|', '\uf0eb': '⌊', '\uf0ec': '{', '\uf0ed': '{', '\uf0ee': '}', '\uf0ef': '|',
+  '\uf0f0': ' ', '\uf0f1': '⟩', '\uf0f2': '∫', '\uf0f3': '∫', '\uf0f4': '|', '\uf0f5': '∫',
+  '\uf0f6': ')', '\uf0f7': '|', '\uf0f8': ')', '\uf0f9': '⌉', '\uf0fa': '|', '\uf0fb': '⌋',
+  '\uf0fc': '✓', '\uf0fd': '}', '\uf0fe': '}', '\uf0ff': ' ',
+};
+
+export function cleanSymbolFontChars(text: string): string {
+  if (!text) return '';
+  let out = text.replace(/[\uf020-\uf0ff]/g, (ch) => SYMBOL_FONT_MAP[ch] ?? ch);
+  out = out.replace(/[\uf8e5-\uf8fe]/g, '');
+  return out;
+}
+
 const COMBINING_TONE_RE = /[\u0300\u0301\u0303\u0309\u0323]/g;
-// Chỉ đánh dấu ký tự vỡ thực sự (TCVN3/PUA/replacement), TUYỆT ĐỐI KHÔNG đưa È É Ê Ì Í Ò Ó Ô Õ Ù Ú Ý vào để tránh báo nhầm CHÍNH, TÍCH, THÔNG!
-const MOJIBAKE_OR_BROKEN_WORD_RE = /[×¬¸¶µ¹»¼½¾ÆÇÐÑØÞß\ufffd□\u01a2\u01a3]/;
+// Chỉ đánh dấu ký tự vỡ thực sự (TCVN3/PUA ngoài Symbol/replacement), KHÔNG đưa È É Ê Ì Í Ò Ó Ô Õ Ù Ú Ý hay ß tiếng Đức vào báo động giả!
+const MOJIBAKE_OR_BROKEN_WORD_RE = /[×¬¸¶µ¹»¼½¾ÆÇÐÑØÞ\ue000-\uefff\ufffd□\u01a2\u01a3]/;
 const VN_VOWEL_WITH_TONE_RE = /[àáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]/i;
 const GLUED_SYLLABLE_SIGN_RE = /(?:của|võng|nhất|tích|vào|được|trình|hành|nội)$/i;
 
 /**
  * Kiểm tra nhanh danh sách đoạn trích (chunks) trên UI xem có dấu hiệu lỗi font/lệch CMap tiếng Việt không.
- * Tự động bỏ qua từ in hoa tiếng Việt hợp lệ (CHÍNH, TÍCH, THÔNG) và văn bản ngoại ngữ/ASCII chuẩn.
+ * Tự động bỏ qua từ in hoa tiếng Việt hợp lệ (CHÍNH, TÍCH, THÔNG), Symbol toán học và văn bản ngoại ngữ/ASCII chuẩn.
  */
 export function assessVietnameseFontCorruption(chunks: string[]): {
   isCorrupted: boolean;
@@ -367,13 +414,20 @@ export function assessVietnameseFontCorruption(chunks: string[]): {
   if (!chunks || chunks.length === 0) {
     return { isCorrupted: false, brokenCount: 0, sampleWords: [] };
   }
-  const combined = chunks.slice(0, 16).join(' ');
-  const tokens = combined.match(/[A-Za-zÀ-ỹ\u01a2\u01a3\u1ea0-\u1ef9®×¬¸Õ¶µ¹»¼½¾ÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÖØÙÚÛÜÝÞß\ufffd□]+/g) || [];
+  const combined = cleanSymbolFontChars(chunks.slice(0, 16).join(' '));
+  if (/[\u0400-\u04ff\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/.test(combined) && !/[ăơưđĂƠƯĐ]/.test(combined)) {
+    return { isCorrupted: false, brokenCount: 0, sampleWords: [] };
+  }
+  const hasGermanUmlauts = /[äöüÄÖÜ]/.test(combined);
+  const tokens = combined.match(/[A-Za-zÀ-ỹ\u01a2\u01a3\u1ea0-\u1ef9®×¬¸Õ¶µ¹»¼½¾ÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÖØÙÚÛÜÝÞß\ue000-\uefff\ufffd□]+/g) || [];
   let brokenCount = 0;
   let vnCount = 0;
   const samples: string[] = [];
 
   for (const tok of tokens) {
+    if (hasGermanUmlauts && /^[a-zäöüß]+$/i.test(tok) && /[äöüß]/i.test(tok)) {
+      continue;
+    }
     const hasMojibake = MOJIBAKE_OR_BROKEN_WORD_RE.test(tok) || MIXED_CASE_ACCENT_UI_RE.test(tok);
     const hasVn = VN_VOWEL_WITH_TONE_RE.test(tok) || /[ăâêôơưđ]/i.test(tok);
     if (!hasMojibake && !hasVn) continue;
@@ -388,6 +442,6 @@ export function assessVietnameseFontCorruption(chunks: string[]): {
     }
   }
 
-  const isCorrupted = brokenCount >= 4 || (vnCount >= 10 && brokenCount / Math.max(1, vnCount) > 0.08);
+  const isCorrupted = brokenCount >= 4 && (vnCount === 0 || brokenCount / Math.max(1, vnCount) > 0.08);
   return { isCorrupted, brokenCount, sampleWords: samples };
 }

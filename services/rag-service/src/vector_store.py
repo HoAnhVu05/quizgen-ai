@@ -271,7 +271,6 @@ class RAGVectorStore:
         found = self.collection.get(
             where={"document_id": document_id},
             include=["documents", "metadatas"],
-            limit=limit,
         )
         ids = found.get("ids", []) if found else []
         documents = found.get("documents", []) if found else []
@@ -290,7 +289,8 @@ class RAGVectorStore:
                 "textSnippet": documents[idx] if idx < len(documents) else "",
                 "metadata": metadata,
             })
-        return rows
+        rows.sort(key=lambda r: (int(r.get("page_number") or 1), str(r.get("chunk_id") or "")))
+        return rows[:limit]
 
     def get_chunk_by_id(self, chunk_id: str) -> Optional[Dict[str, Any]]:
         """Lấy chi tiết văn bản chunk theo ID làm minh chứng đối soát ở Review Workspace"""

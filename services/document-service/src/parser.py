@@ -128,8 +128,10 @@ class DocumentParser:
             return txt, False
 
         fn = (font_name or "").strip().lower()
-        if "wingdings" in fn or "webdings" in fn:
-            cleaned = re.sub(r"[\uf000-\uf0ff]", "•", txt)
+        if any(k in fn for k in ("wingdings", "webdings", "symbol", "mt extra", "cmsy", "cmex", "euclid", "wp math")):
+            cleaned = UniversalFontEngine.clean_symbol_font_chars(txt)
+            if "wingdings" in fn or "webdings" in fn:
+                cleaned = re.sub(r"[\uf000-\uf0ff]", "•", cleaned)
             return cleaned, False
 
         if "vni" in fn:
@@ -194,7 +196,7 @@ class DocumentParser:
                 else:
                     prev_txt = parts[-1]
                     gap = x0 - (prev_x1 if prev_x1 is not None else x0)
-                    space_tol = max(1.4, min(prev_h, sp_h) * 0.16)
+                    space_tol = max(1.1, min(prev_h, sp_h, 12.0) * 0.14)
                     already_spaced = prev_txt.endswith((" ", "\t")) or decoded_txt.startswith((" ", "\t", ".", ",", ";", ":", "!", "?", ")", "]"))
                     if not already_spaced and gap > space_tol:
                         parts.append(" ")
@@ -274,17 +276,37 @@ class DocumentParser:
                 fallback_raw = page.get_text() or ""
             except Exception:
                 pass
-            return cls._clean_text(fallback_raw), False
+            cleaned_fb = cls._clean_text(fallback_raw)
+            return cleaned_fb, (len(cleaned_fb.strip()) < 40 or cls._assess_needs_ocr(cleaned_fb))
 
-        # Phát hiện bố cục 2 cột báo cáo/giáo trình để đọc hết cột trái trước cột phải
+        # Phát hiện bố cục 2 cột thực sự (yêu cầu dải rãnh giữa [0.485W, 0.515W] trống hoàn toàn trên nhiều dòng dùng chung y)
         left_spans = [sp for sp in raw_spans if sp[3] <= page_width * 0.49]
         right_spans = [sp for sp in raw_spans if sp[2] >= page_width * 0.51]
-        crossing_spans = [sp for sp in raw_spans if sp[2] < page_width * 0.46 and sp[3] > page_width * 0.54]
-        is_two_column = (
+        crossing_spans = [sp for sp in raw_spans if sp[2] < page_width * 0.485 and sp[3] > page_width * 0.515]
+        is_two_column = False
+        if (
             len(left_spans) >= 8
             and len(right_spans) >= 8
-            and len(crossing_spans) <= max(2, len(raw_spans) // 12)
-        )
+            and len(crossing_spans) <= max(2, len(raw_spans) // 20)
+        ):
+            wide_gutter_rows = 0
+            center_bridge_rows = 0
+            y_buckets: Dict[int, List[tuple]] = {}
+            for sp in raw_spans:
+                yk = int(round(sp[0] / 4.0))
+                y_buckets.setdefault(yk, []).append(sp)
+            band_l = page_width * 0.485
+            band_r = page_width * 0.515
+            for row_sps in y_buckets.values():
+                has_center_span = any(sp[3] > band_l and sp[2] < band_r for sp in row_sps)
+                if has_center_span:
+                    center_bridge_rows += 1
+                    continue
+                l_row = [sp for sp in row_sps if sp[3] <= band_l]
+                r_row = [sp for sp in row_sps if sp[2] >= band_r]
+                if l_row and r_row:
+                    wide_gutter_rows += 1
+            is_two_column = wide_gutter_rows >= 6 and center_bridge_rows <= max(2, wide_gutter_rows // 4)
 
         if is_two_column:
             other_spans = [sp for sp in raw_spans if sp not in left_spans and sp not in right_spans]
@@ -321,6 +343,7 @@ class DocumentParser:
         """
         if not text:
             return ""
+        text = UniversalFontEngine.clean_pdf_ligatures(text)
         raw_eval = VietnameseLexicalScorer.assess_text(text)
         if raw_eval.get("is_foreign_or_ascii") and raw_eval.get("broken_tokens", 0) == 0:
             cleaned = unicodedata.normalize("NFC", text)
@@ -489,6 +512,7 @@ class DocumentParser:
         force_ai_vision: bool = False,
         progress_cb: Any = None,
         cancel_check: Optional[Callable[[], bool]] = None,
+        scan_language: str = "auto",
     ) -> List[Dict[str, Any]]:
         """
         Bóc tách từng trang PDF, làm sạch và áp dụng bộ lọc Header/Footer lặp lại.
@@ -617,6 +641,7 @@ class DocumentParser:
                         force_ai_vision=force_ai_vision,
                         progress_cb=progress_cb,
                         cancel_check=cancel_check,
+                        scan_language=scan_language,
                     )
                     if cancel_check and cancel_check():
                         raise DocumentProcessingCancelled("Đã dừng xử lý theo yêu cầu quản trị viên")
@@ -631,6 +656,7 @@ class DocumentParser:
                         force_ai_vision=force_ai_vision,
                         progress_cb=progress_cb,
                         cancel_check=cancel_check,
+                        scan_language=scan_language,
                     )
                     if cancel_check and cancel_check():
                         raise DocumentProcessingCancelled("Đã dừng xử lý theo yêu cầu quản trị viên")
@@ -643,10 +669,14 @@ class DocumentParser:
                         new_eval = VietnameseLexicalScorer.assess_text(candidate_txt)
                         new_ratio = float(new_eval.get("corrupted_ratio", 1.0) or 0.0)
                         new_broken = int(new_eval.get("broken_tokens", 0) or 0)
+                        has_old_mojibake = bool(
+                            re.search(r"[\ue000-\uf8ff\ufffd\u25a1×¬¸¶µ¹»¼½¾ÆÇÐÑØÞß\u01a2\u01a3]", old_txt)
+                        )
                         if new_lines and (
                             new_ratio < old_ratio
                             or new_broken < old_broken
                             or not new_eval.get("needs_ocr")
+                            or (has_old_mojibake and not re.search(r"[\ue000-\uf8ff\ufffd\u25a1]", candidate_txt))
                         ):
                             raw_pages_lines[p_idx] = new_lines
                     # Nếu bookmark TOC cũng bị lệch CMap nặng -> bỏ TOC hỏng để chunker đọc tiêu đề từ văn bản sạch sau OCR
@@ -718,11 +748,61 @@ class DocumentParser:
         return pages_content
 
     @staticmethod
+    def _extract_docx_paragraph_text(para: Any) -> str:
+        """Giải mã từng run theo run.font.name (.VnTime / VNI / Symbol) trước khi gom thành 1 đoạn văn."""
+        runs = getattr(para, "runs", None) or []
+        if not runs:
+            return DocumentParser._clean_text(getattr(para, "text", "") or "")
+        parts: List[str] = []
+        for run in runs:
+            rtxt = getattr(run, "text", "") or ""
+            if not rtxt:
+                continue
+            font_name = ""
+            try:
+                if getattr(run, "font", None) and run.font.name:
+                    font_name = str(run.font.name)
+            except Exception:
+                font_name = ""
+            decoded, _ = DocumentParser._decode_span_by_font(rtxt, font_name)
+            parts.append(decoded)
+        raw_joined = "".join(parts)
+        return DocumentParser._clean_text(raw_joined)
+
+    @staticmethod
+    def _extract_docx_table_markdown(table: Any) -> str:
+        table_rows: List[str] = []
+        is_first_row = True
+        col_count = 0
+        for row in table.rows:
+            seen_tc = set()
+            row_cells = []
+            for cell in row.cells:
+                if cell._tc not in seen_tc:
+                    seen_tc.add(cell._tc)
+                    cell_parts = [DocumentParser._extract_docx_paragraph_text(p) for p in cell.paragraphs]
+                    cell_raw = " ".join(p for p in cell_parts if p) or DocumentParser._clean_text(cell.text)
+                    cell_clean = re.sub(r"\s+", " ", cell_raw.replace("\n", " ")).strip()
+                    cell_clean = cell_clean.replace("|", "&#124;")
+                    row_cells.append(cell_clean if cell_clean else "-")
+            if row_cells:
+                if is_first_row:
+                    col_count = len(row_cells)
+                    table_rows.append("| " + " | ".join(row_cells) + " |")
+                    table_rows.append("| " + " | ".join(["---"] * col_count) + " |")
+                    is_first_row = False
+                else:
+                    while len(row_cells) < col_count:
+                        row_cells.append("-")
+                    table_rows.append("| " + " | ".join(row_cells[:col_count]) + " |")
+        return "\n".join(table_rows)
+
+    @staticmethod
     def parse_docx(file_bytes: bytes) -> List[Dict[str, Any]]:
         """
-        Bóc tách file Word (.docx), duyệt toàn bộ đoạn văn và bảng biểu (tables).
-        Chuẩn hóa bảng biểu sang cú pháp Markdown table chuẩn (| Col 1 | Col 2 |).
-        Phân cụm văn bản thành các khối trang giả lập (pseudo-pages) ~400 từ.
+        Bóc tách file Word (.docx) theo đúng thứ tự đọc (Paragraph + Table đan xen),
+        giải mã legacy font từng run, giữ nguyên ngắt dòng (\\n) & bảng Markdown
+        rồi đóng gói thành các trang giả lập (~400 từ/trang) mà không cắt nát cấu trúc.
         """
         if docx is None:
             raise ValueError("Thiếu thư viện python-docx để đọc tệp Word.")
@@ -731,63 +811,65 @@ class DocumentParser:
         except Exception as e:
             raise ValueError(f"Tệp DOCX bị lỗi cấu trúc hoặc không phải định dạng Word hợp lệ: {str(e)}")
 
-        full_text_blocks = []
-
-        # 1. Trích xuất các đoạn văn (paragraphs)
-        for para in doc.paragraphs:
-            clean_para = DocumentParser._clean_text(para.text)
-            if clean_para:
-                full_text_blocks.append(clean_para)
-
-        # 2. Trích xuất nội dung bảng biểu (tables) với chuẩn Markdown Table
-        for table in doc.tables:
-            table_rows = []
-            is_first_row = True
-            col_count = 0
-
-            for row in table.rows:
-                # Loại bỏ các ô trùng lặp do merge cell (dựa trên cell._tc)
-                seen_tc = set()
-                row_cells = []
-                for cell in row.cells:
-                    if cell._tc not in seen_tc:
-                        seen_tc.add(cell._tc)
-                        # Biến đổi các dòng con bên trong cell thành 1 dòng duy nhất
-                        cell_clean = DocumentParser._clean_text(cell.text).replace("\n", " ")
-                        cell_clean = re.sub(r"\s+", " ", cell_clean).strip()
-                        # Tránh dấu | gây xung đột Markdown table
-                        cell_clean = cell_clean.replace("|", "&#124;")
-                        row_cells.append(cell_clean if cell_clean else "-")
-
-                if row_cells:
-                    if is_first_row:
-                        col_count = len(row_cells)
-                        table_rows.append("| " + " | ".join(row_cells) + " |")
-                        table_rows.append("| " + " | ".join(["---"] * col_count) + " |")
-                        is_first_row = False
-                    else:
-                        # Đảm bảo đủ số cột
-                        while len(row_cells) < col_count:
-                            row_cells.append("-")
-                        table_rows.append("| " + " | ".join(row_cells[:col_count]) + " |")
-
-            if table_rows:
-                full_text_blocks.append("\n".join(table_rows))
+        full_text_blocks: List[str] = []
+        body = getattr(getattr(doc, "element", None), "body", None)
+        if body is not None:
+            para_map = {p._element: p for p in doc.paragraphs}
+            table_map = {t._element: t for t in doc.tables}
+            for child in body:
+                if child in para_map:
+                    para = para_map[child]
+                    clean_para = DocumentParser._extract_docx_paragraph_text(para)
+                    if clean_para:
+                        style_name = str(getattr(getattr(para, "style", None), "name", "") or "").lower()
+                        if style_name.startswith("heading") and not re.match(r"^(?:#+|chương|phần|bài)\b", clean_para, re.IGNORECASE):
+                            level = 2
+                            m_lvl = re.search(r"(\d+)", style_name)
+                            if m_lvl:
+                                level = max(1, min(4, int(m_lvl.group(1))))
+                            clean_para = f"{'#' * level} {clean_para}"
+                        full_text_blocks.append(clean_para)
+                elif child in table_map:
+                    md_table = DocumentParser._extract_docx_table_markdown(table_map[child])
+                    if md_table:
+                        full_text_blocks.append(md_table)
+        else:
+            for para in doc.paragraphs:
+                clean_para = DocumentParser._extract_docx_paragraph_text(para)
+                if clean_para:
+                    full_text_blocks.append(clean_para)
+            for table in doc.tables:
+                md_table = DocumentParser._extract_docx_table_markdown(table)
+                if md_table:
+                    full_text_blocks.append(md_table)
 
         combined = "\n\n".join(full_text_blocks).strip()
         if not combined:
             raise ValueError("Tài liệu DOCX không chứa văn bản có thể trích xuất.")
 
-        # Chia thành các khối giả lập trang (pseudo-pages ~400 từ/trang)
-        words = combined.split()
-        chunk_size = 400
-        pseudo_pages = []
+        # Đóng gói theo khối đoạn/bảng để BẢO TOÀN 100% ngắt dòng (\n), tiêu đề chương và bảng Markdown
+        target_words = 400
+        pseudo_pages: List[Dict[str, Any]] = []
+        current_blocks: List[str] = []
+        current_words = 0
 
-        for i in range(0, len(words), chunk_size):
-            block = " ".join(words[i:i + chunk_size])
+        for block in full_text_blocks:
+            b_words = len(block.split())
+            if current_blocks and (current_words + b_words) > target_words and current_words >= 150:
+                pseudo_pages.append({
+                    "page_number": len(pseudo_pages) + 1,
+                    "text": "\n\n".join(current_blocks),
+                })
+                current_blocks = [block]
+                current_words = b_words
+            else:
+                current_blocks.append(block)
+                current_words += b_words
+
+        if current_blocks:
             pseudo_pages.append({
-                "page_number": (i // chunk_size) + 1,
-                "text": block
+                "page_number": len(pseudo_pages) + 1,
+                "text": "\n\n".join(current_blocks),
             })
 
         return pseudo_pages

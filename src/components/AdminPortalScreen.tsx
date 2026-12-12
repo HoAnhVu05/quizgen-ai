@@ -47,6 +47,7 @@ import {
   Copy,
   Package,
   Shield,
+  ShieldAlert,
   BookOpen,
   Key,
   Lightbulb,
@@ -142,7 +143,23 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
   const [showQuickThemeModal, setShowQuickThemeModal] = useState(false);
   const [vmMetrics, setVmMetrics] = useState<VmHardwareMetrics | null>(null);
   const [isFetchingVmMetrics, setIsFetchingVmMetrics] = useState(false);
-  const [librarySubView, setLibrarySubView] = useState<'library' | 'moderation'>('library');
+  const [librarySubView, setLibrarySubView] = useState<'library' | 'moderation' | 'quarantine'>('library');
+  const [quarantinePendingCount, setQuarantinePendingCount] = useState<number>(0);
+
+  useEffect(() => {
+    let active = true;
+    void apiClient
+      .get<{ summary?: { appealingCount?: number } }>('/documents/admin/quarantine?filter_status=appealing')
+      .then((res) => {
+        if (active && typeof res?.summary?.appealingCount === 'number') {
+          setQuarantinePendingCount(res.summary.appealingCount);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [activeTab]);
 
   useEffect(() => {
     if (activeTab === 'secret_command') {
@@ -1298,6 +1315,18 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                   setActiveTab('library');
                 },
               },
+              {
+                id: 'quarantine',
+                label: 'Kiểm duyệt Rác & Khiếu nại',
+                testId: 'admin-subtab-academic-quarantine-btn',
+                icon: ShieldAlert,
+                badge: quarantinePendingCount > 0 ? quarantinePendingCount : undefined,
+                active: activeTab === 'library' && librarySubView === 'quarantine',
+                onClick: () => {
+                  setLibrarySubView('quarantine');
+                  setActiveTab('library');
+                },
+              },
             ]}
           />
           {activeTab === 'library' ? (
@@ -1308,6 +1337,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
               onSubViewChange={setLibrarySubView}
               hideViewTabs
               onShowToast={onShowToast}
+              onQuarantinePendingCountChange={setQuarantinePendingCount}
             />
           ) : (
             <AdminExamsTab

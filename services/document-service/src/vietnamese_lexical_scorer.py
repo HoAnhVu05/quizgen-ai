@@ -16,7 +16,13 @@ from typing import Any, Dict, List, Tuple
 
 # Khoảng ký tự TCVN3 / PUA hay lọt vào text Unicode khi font cũ bị lỗi bóc tách
 # KHÔNG đưa nguyên âm hoa tiếng Việt hợp lệ (È É Ê Ì Í Ò Ó Ô Õ Ù Ú Ý) vào đây để tránh báo động giả!
-_MOJIBAKE_CHAR_SET = set("×¬¸¶µ¹»¼½¾ÆÇÐÑØÞß\ufffd\u01a2\u01a3")
+_MOJIBAKE_CHAR_SET = set("×¬¸¶µ¹»¼½¾ÆÇÐÑØÞß\ufffd\u25a1\u01a2\u01a3")
+# Chỉ coi vùng PUA chữ gãy (U+E000..U+EFFF) và cuối BMP ngoài Symbol/MT Extra là vỡ CMap;
+# Tách riêng dải Symbol/Equation (U+F020..U+F0FF, U+F8E0..U+F8FF) để ánh xạ thành + - = ± • thay vì ép OCR.
+_PUA_CHAR_RE = re.compile(r"[\ue000-\uefff\uf100-\uf8df]")
+_CYRILLIC_RE = re.compile(r"[\u0400-\u04ff]")
+_GERMAN_WORD_RE = re.compile(r"^[a-zäöü]*ß[a-zäöü]*$|[äöüÄÖÜ]")
+_FRENCH_ACCENT_ONLY_RE = re.compile(r"^[a-zàâçéèêëîïôùûüÿœæ]+$", re.IGNORECASE)
 
 # Tổ hợp thanh điệu tiếng Việt (combining marks trong NFD)
 _COMBINING_TONE_MARKS = {
@@ -69,8 +75,14 @@ _VALID_RHYMES = {
 
 _CJK_RE = re.compile(r"[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]")
 _IPA_RE = re.compile(r"[əɪʊɛɔæʌɑɜɒʃʒθðŋ]")
-_SCIENCE_LOANWORDS = {"hyđrô", "hiđrô", "electrôn", "prôtôn", "nơtrôn", "ête", "brôm", "crôm", "klô", "amôniac", "silic", "pôlime", "isô", "xiclô", "pêrôxit"}
-_WORD_TOKEN_RE = re.compile(r"[A-Za-zÀ-ỹ\u01a2\u01a3\u1ea0-\u1ef9®§×¬¸Õ¶µ¹»¼½¾ÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÖØÙÚÛÜÝÞß\ufffd]+")
+_SCIENCE_LOANWORDS = {
+    "hyđrô", "hiđrô", "electrôn", "prôtôn", "nơtrôn", "ête", "brôm", "crôm",
+    "klô", "amôniac", "silic", "pôlime", "isô", "xiclô", "pêrôxit",
+    "lôgic", "lôgíc", "ôtô", "ơclit", "môngtétxkiơ",
+    "wđ", "fđh", "gpư", "smôi", "shệ", "scô", "qhê", "ngtử", "ptử", "đc",
+}
+_SCIENCE_SYMBOL_RE = re.compile(r"^(?:[QFWPSE][a-zà-ỹđ]{1,4}|[A-Z][đư][a-z0-9]{0,2})$")
+_WORD_TOKEN_RE = re.compile(r"[A-Za-zÀ-ỹ\u01a2\u01a3\u1ea0-\u1ef9\u0400-\u04ffäöüÄÖÜßçÇœŒ\ue000-\uf8ff®§×¬¸Õ¶µ¹»¼½¾ÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÖØÙÚÛÜÝÞß\ufffd\u25a1]+")
 _VN_START_VOWELS = set("aăâeêioôơuưy")
 # CHÚ Ý: Khối U+1EA0..U+1EF9 xen kẽ Hoa-Thường từng cặp (Ạ=1EA0, ạ=1EA1...), KHÔNG được viết dải [Ạ-Ỹ]!
 _UPPER_ACCENT_CHARS = (
@@ -88,7 +100,7 @@ def _strip_tone_only(word: str) -> Tuple[str, int, bool]:
     Trả về: (chữ không dấu thanh NFC, số lượng dấu thanh, có chứa ký tự ngoài bảng Việt chuẩn).
     """
     lower = word.lower()
-    if any(ch in _MOJIBAKE_CHAR_SET for ch in lower):
+    if any(ch in _MOJIBAKE_CHAR_SET for ch in lower) or _PUA_CHAR_RE.search(lower):
         return lower, 0, True
 
     nfd = unicodedata.normalize("NFD", lower)
@@ -110,7 +122,7 @@ def _is_valid_vietnamese_syllable(word: str) -> bool:
     """Kiểm tra 1 từ có phải âm tiết tiếng Việt hợp lệ hay không."""
     if not word or len(word) > 12:
         return False
-    if word.lower() in _SCIENCE_LOANWORDS:
+    if word.lower() in _SCIENCE_LOANWORDS or _SCIENCE_SYMBOL_RE.match(word):
         return True
     if len(word) > 9:
         return False
@@ -120,7 +132,7 @@ def _is_valid_vietnamese_syllable(word: str) -> bool:
     if word[0].isupper() and any(c.islower() for c in word) and any(c.isupper() for c in word[1:]):
         return False
     base, tone_count, has_alien = _strip_tone_only(word)
-    if has_alien or tone_count > 1:
+    if not base or has_alien or tone_count > 1:
         return False
 
     # Tách onset dài nhất trước (hỗ trợ cả âm tiết bắt đầu bằng nguyên âm: ở, ứng, yếu, ảnh, ít, ý...)
@@ -158,9 +170,11 @@ def is_valid_vietnamese_syllable(word: str) -> bool:
 
 
 def _has_vietnamese_marker(word: str) -> bool:
-    """Từ có chứa dấu thanh/mũ tiếng Việt hoặc ký tự vỡ CMap/TCVN3 khả nghi."""
-    return any((ch in _VN_SPECIFIC_LETTERS or ch in _MOJIBAKE_CHAR_SET) for ch in word.lower()) or bool(
-        _MIXED_CASE_ACCENT_RE.search(word)
+    """Từ có chứa dấu thanh/mũ tiếng Việt hoặc ký tự vỡ CMap/TCVN3/PUA khả nghi."""
+    return (
+        any((ch in _VN_SPECIFIC_LETTERS or ch in _MOJIBAKE_CHAR_SET) for ch in word.lower())
+        or bool(_MIXED_CASE_ACCENT_RE.search(word))
+        or bool(_PUA_CHAR_RE.search(word))
     )
 
 
@@ -205,7 +219,10 @@ class VietnameseLexicalScorer:
             }
 
         cjk_chars = len(_CJK_RE.findall(text))
+        cyrillic_chars = len(_CYRILLIC_RE.findall(text))
         ipa_chars = len(_IPA_RE.findall(text))
+        has_german_umlauts = bool(re.search(r"[äöüÄÖÜ]", text))
+        has_french_markers = bool(re.search(r"[çÇœŒëïÿ]", text))
         vn_marked_tokens: List[str] = []
         broken_list: List[str] = []
 
@@ -221,6 +238,18 @@ class VietnameseLexicalScorer:
             }
 
         for tok in tokens:
+            # Bỏ qua chữ Nga Cyrillic để không bắt lỗi giả ở sách tiếng Nga / song ngữ Nga-Việt
+            if _CYRILLIC_RE.search(tok):
+                continue
+            # Bảo vệ chữ Đức (ä, ö, ü, ß) trong ngữ cảnh Đức / song ngữ Đức-Việt (tránh nhầm ß với TCVN3)
+            if "ß" in tok and not any(ch in tok for ch in "®§¸¶µ¹»¼½¾ÆÇÐÑØÞ\ufffd\u25a1"):
+                low_t = tok.lower()
+                if has_german_umlauts or (len(low_t) >= 4 and re.fullmatch(r"[a-zäöüß]+", low_t) and low_t.find("ß") >= 2):
+                    continue
+            if has_german_umlauts and re.fullmatch(r"[a-zäöüß]+", tok.lower()) and any(ch in tok.lower() for ch in "äöüß"):
+                continue
+            if has_french_markers and _FRENCH_ACCENT_ONLY_RE.match(tok) and not any(ch in tok.lower() for ch in "ăâêôơưđảãạ"):
+                continue
             if not _has_vietnamese_marker(tok):
                 continue
             # Bỏ qua từ viết tắt in hoa học thuật (HĐQT, TMĐT, BGDĐT, VNĐ, ĐH, QĐ...) không chứa ký tự mojibake
@@ -245,9 +274,9 @@ class VietnameseLexicalScorer:
         suspect_count = len(vn_marked_tokens)
         broken_count = len(broken_list)
 
-        # Tầng 0: Cổng ngoại ngữ (tiếng Anh, Pháp, CJK, Toán/Code)
-        # Nếu gần như không có dấu tiếng Việt / ký tự vỡ TCVN3, hoặc văn bản CJK chiếm đa số -> BYPASS
-        if cjk_chars > max(15, total_tokens // 2) and broken_count < 3:
+        # Tầng 0: Cổng ngoại ngữ (tiếng Anh, Pháp, Đức, Nga, CJK, Toán/Code)
+        # Nếu gần như không có dấu tiếng Việt / ký tự vỡ TCVN3, hoặc văn bản CJK / Cyrillic chiếm đa số -> BYPASS
+        if (cjk_chars > max(15, total_tokens // 2) or cyrillic_chars > max(15, total_tokens // 2)) and broken_count < 3:
             return {
                 "is_foreign_or_ascii": True,
                 "total_tokens": total_tokens,
@@ -287,6 +316,7 @@ class VietnameseLexicalScorer:
         has_distinctive_vn_or_mojibake = (
             any(ch in nfd_joined for ch in "\u0306\u031b\u0309\u0323đ")
             or any(ch in _MOJIBAKE_CHAR_SET for ch in nfd_joined)
+            or bool(_PUA_CHAR_RE.search(nfd_joined))
             or any(_MIXED_CASE_ACCENT_RE.search(t) for t in vn_marked_tokens)
         )
         if not has_distinctive_vn_or_mojibake:

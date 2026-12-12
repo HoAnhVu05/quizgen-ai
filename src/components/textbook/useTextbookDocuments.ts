@@ -33,6 +33,13 @@ const normalizeTextbook = (item: any): TextbookFile => ({
   status: (item.status ?? 'error') as TextbookFile['status'],
   progress: Number(item.progress ?? 0),
   errorMessage: item.errorMessage || item.error_message || undefined,
+  scanLanguage: item.scanLanguage || item.scan_language || 'auto',
+  moderationStatus: item.moderationStatus || item.moderation_status || undefined,
+  moderationCategory: item.moderationCategory || item.moderation_category || undefined,
+  moderationReason: item.moderationReason || item.moderation_reason || undefined,
+  appealStatus: item.appealStatus || item.appeal_status || undefined,
+  appealReason: item.appealReason || item.appeal_reason || undefined,
+  adminReviewNote: item.adminReviewNote || item.admin_review_note || undefined,
   uploadedAt: formatUploadedAt(item.uploadedAt),
   userId: item.userId,
   authorName: item.authorName || 'Giảng viên',
@@ -65,6 +72,16 @@ interface UseTextbookDocumentsProps {
   currentUser?: UserProfile | null;
   onOpenPricingModal?: () => void;
   onSwitchTab?: (tab: 'my' | 'library' | 'qgroup') => void;
+}
+
+export interface UploadGuardStatus {
+  strikePoints24h: number;
+  unresolvedViolations24h: number;
+  warningLevel: 'none' | 'warning' | 'cooldown';
+  isCooldownActive: boolean;
+  cooldownRemainingSeconds: number;
+  cooldownUntil?: string | null;
+  exemptFromRateLimit: boolean;
 }
 
 export function useTextbookDocuments({
@@ -121,6 +138,18 @@ export function useTextbookDocuments({
   const isEnterprise = subscriptionInfo?.plan_code === 'ENTERPRISE';
   const isPro = subscriptionInfo?.plan_code === 'PRO_MONTH' || subscriptionInfo?.plan_code === 'PRO_YEAR' || isEnterprise;
   const [sysMaxUploadMb, setSysMaxUploadMb] = useState<number>(() => getCachedSystemConfig().max_upload_mb);
+  const [scanLanguage, setScanLanguage] = useState<string>('auto');
+  const [uploadGuardStatus, setUploadGuardStatus] = useState<UploadGuardStatus | null>(null);
+
+  const fetchUploadGuardStatus = useCallback(async () => {
+    try {
+      const res = await apiClient.fetch(`${API_BASE}/documents/upload-guard-status`);
+      if (res.ok) {
+        const data = await res.json();
+        setUploadGuardStatus(data);
+      }
+    } catch {}
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -143,7 +172,9 @@ export function useTextbookDocuments({
     : isPro
     ? ([15, 25, 50, 100].includes(sysMaxUploadMb) ? sysMaxUploadMb : 50)
     : ([15, 25, 50, 100].includes(sysMaxUploadMb) ? sysMaxUploadMb : 15);
-  const activeDocsCount = textbooks.filter((t) => t.status !== 'error').length;
+  const activeDocsCount = textbooks.filter(
+    (t) => !['error', 'quarantined', 'rejected_final'].includes(t.status)
+  ).length;
   const userStorageKey = currentUser?.id ? `quizgen_uploaded_documents_${currentUser.id}` : 'quizgen_uploaded_documents';
 
   const fetchDocuments = useCallback(async (silent = false) => {
@@ -217,10 +248,11 @@ export function useTextbookDocuments({
 
   useEffect(() => {
     void fetchDocuments(false);
-  }, [fetchDocuments]);
+    void fetchUploadGuardStatus();
+  }, [fetchDocuments, fetchUploadGuardStatus]);
 
   const hasPendingDocs = textbooks.some(
-    (b) => b.status === 'uploading' || b.status === 'extracting' || b.status === 'embedding'
+    (b) => b.status === 'screening' || b.status === 'uploading' || b.status === 'extracting' || b.status === 'embedding'
   );
 
   useEffect(() => {
@@ -232,7 +264,7 @@ export function useTextbookDocuments({
       if (pendingPollCountRef.current >= 45) return;
       pendingPollCountRef.current += 1;
       const activePending = textbooksRef.current.filter(
-        (b) => b.status === 'uploading' || b.status === 'extracting' || b.status === 'embedding'
+        (b) => b.status === 'screening' || b.status === 'uploading' || b.status === 'extracting' || b.status === 'embedding'
       );
       let anyFinished = false;
       for (const book of activePending) {
@@ -241,7 +273,12 @@ export function useTextbookDocuments({
           if (progRes.ok) {
             const progData = await progRes.json();
             const nextStatus = progData?.status || book.status;
-            if (nextStatus === 'ready' || nextStatus === 'error') {
+            if (
+              nextStatus === 'ready' ||
+              nextStatus === 'error' ||
+              nextStatus === 'quarantined' ||
+              nextStatus === 'rejected_final'
+            ) {
               anyFinished = true;
             }
             if (progData && (progData.progress !== book.progress || nextStatus !== book.status)) {
@@ -265,10 +302,11 @@ export function useTextbookDocuments({
       }
       if (anyFinished) {
         void fetchDocuments(true);
+        void fetchUploadGuardStatus();
       }
     }, 4000);
     return () => clearInterval(interval);
-  }, [hasPendingDocs, fetchDocuments]);
+  }, [hasPendingDocs, fetchDocuments, fetchUploadGuardStatus]);
 
   const handleUploadFiles = async (files: File[]) => {
     if (!files || files.length === 0) return;
@@ -327,6 +365,7 @@ export function useTextbookDocuments({
         const formData = new FormData();
         formData.append('file', file);
         formData.append('subject_code', 'GEN001');
+        formData.append('scan_language', scanLanguage || 'auto');
 
         await new Promise<any>((resolve, reject) => {
           const xhr = new XMLHttpRequest();
@@ -393,6 +432,41 @@ export function useTextbookDocuments({
       setIsUploading(false);
       setTimeout(() => setUploadProgressState(null), 1600);
       await fetchDocuments(true);
+      await fetchUploadGuardStatus();
+    }
+  };
+
+  const handleSubmitAppeal = async (docId: string, reason: string): Promise<boolean> => {
+    try {
+      const res = await apiClient.fetch(`${API_BASE}/documents/documents/${docId}/appeal`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason }),
+      });
+      if (!res.ok) throw new Error(await parseErrorMessage(res));
+      const payload = await res.json();
+      setTextbooks((prev) =>
+        prev.map((b) =>
+          b.id === docId
+            ? {
+                ...b,
+                status: 'appealing',
+                moderationStatus: 'appealing',
+                appealStatus: 'pending',
+                appealReason: reason,
+              }
+            : b
+        )
+      );
+      onShowToast(
+        'success',
+        'Đã gửi khiếu nại',
+        payload?.message || 'Yêu cầu kiểm tra lại đã được chuyển tới Quản trị viên.'
+      );
+      return true;
+    } catch (err: any) {
+      onShowToast('error', 'Không thể gửi khiếu nại', err?.message || 'Vui lòng thử lại sau.');
+      return false;
     }
   };
 
@@ -461,7 +535,10 @@ export function useTextbookDocuments({
     setIsFetchingChunks(true);
     setInspectingChunks([]);
     try {
-      const res = await apiClient.fetch(`${API_BASE}/rag/documents/${book.id}/chunks?limit=20`);
+      let res = await apiClient.fetch(`${API_BASE}/documents/documents/${book.id}/chunks?limit=20`);
+      if (!res.ok) {
+        res = await apiClient.fetch(`${API_BASE}/rag/documents/${book.id}/chunks?limit=20`);
+      }
       if (!res.ok) throw new Error(await parseErrorMessage(res));
       const payload = await res.json();
       const chunks = Array.isArray(payload) ? payload : (payload?.chunks ?? []);
@@ -482,16 +559,23 @@ export function useTextbookDocuments({
     if (!book?.id || isReprocessingFont) return;
     setIsReprocessingFont(true);
     try {
-      const res = await apiClient.fetch(`${API_BASE}/documents/documents/${book.id}/reprocess`, {
-        method: 'POST',
-      });
+      const res = await apiClient.fetch(
+        `${API_BASE}/documents/documents/${book.id}/reprocess?mode=unified&force_reparse=true`,
+        {
+          method: 'POST',
+        }
+      );
       if (!res.ok) throw new Error(await parseErrorMessage(res));
       const stats = await res.json();
       await Promise.all([handleInspectChunks(book), fetchDocuments(true)]);
+      const isDeep =
+        stats?.mode === 'full_file_reparse_and_ocr' ||
+        stats?.mode === 'deep_unified_reprocess' ||
+        stats?.mode === 'vision_ai_reprocess';
       onShowToast(
         'success',
         'Đã phục hồi & quét lại giáo trình',
-        `Xử lý lại ${stats?.chunksCount || 0} đoạn trích (${stats?.mode === 'full_file_reparse_and_ocr' ? 'OCR & bóc tách file gốc' : 'chuẩn hóa dữ liệu chữ'}) và cập nhật RAG.`
+        `Xử lý lại ${stats?.chunksCount || 0} đoạn trích (${isDeep ? 'OCR & bóc tách file gốc' : 'chuẩn hóa dữ liệu chữ'}) và cập nhật RAG.`
       );
     } catch (err: any) {
       onShowToast('error', 'Không thể phục hồi font giáo trình', err?.message || 'Vui lòng thử lại.');
@@ -568,7 +652,8 @@ export function useTextbookDocuments({
     isShareEmailModalOpen, setIsShareEmailModalOpen, selectedBookForEmail, setSelectedBookForEmail,
     targetColleagueEmail, setTargetColleagueEmail, shareEmailMessage, setShareEmailMessage,
     duplicateModalData, setDuplicateModalData, fileInputRef, isEnterprise, isPro,
-    maxUploadMb, activeDocsCount, fetchDocuments, handleUploadFiles, handleToggleShare,
+    maxUploadMb, activeDocsCount, scanLanguage, setScanLanguage, uploadGuardStatus,
+    fetchDocuments, fetchUploadGuardStatus, handleUploadFiles, handleSubmitAppeal, handleToggleShare,
     handleUseBook, handleDelete, handleInspectChunks, handleReprocessFont, handleViewOriginalDocument, handleSendDirectEmailShare
   };
 }

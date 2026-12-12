@@ -1,0 +1,443 @@
+# -*- coding: utf-8 -*-
+"""
+Quarantine, User Appeal & Admin Moderation Router for Document Service.
+Quản lý tệp bị Lưới lọc chặn (Khu cách ly), luồng Khiếu nại của Người dùng,
+xem trước tệp gốc từ volume doc_data và Duyệt nạp lại / Xóa / Khóa tài khoản phía Admin.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import shutil
+import threading
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Body, status
+from fastapi.responses import FileResponse
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+try:
+    from ..abuse_guard import (
+        EXEMPT_ROLES,
+        _auto_lock_user_account,
+        _open_compat_conn,
+        _write_admin_audit_log,
+        clear_strikes_and_maybe_unlock,
+        get_user_upload_guard_status,
+    )
+    from ..auth import get_current_user_id, get_optional_user_info
+    from ..cache import cache
+    from ..database import SessionLocal, get_db
+    from ..models import DocumentAbuseLogDB, DocumentDB
+    from ..storage_helpers import AUTH_DB_PATH, QUARANTINE_DIR, STORAGE_DIR
+except ImportError:
+    from abuse_guard import (
+        EXEMPT_ROLES,
+        _auto_lock_user_account,
+        _open_compat_conn,
+        _write_admin_audit_log,
+        clear_strikes_and_maybe_unlock,
+        get_user_upload_guard_status,
+    )
+    from auth import get_current_user_id, get_optional_user_info
+    from cache import cache
+    from database import SessionLocal, get_db
+    from models import DocumentAbuseLogDB, DocumentDB
+    from storage_helpers import AUTH_DB_PATH, QUARANTINE_DIR, STORAGE_DIR
+
+logger = logging.getLogger("document-service.quarantine")
+
+router = APIRouter(tags=["Document Quarantine & Appeals"])
+
+_pipeline_runner: Optional[Callable[..., Any]] = None
+
+
+def bind_pipeline_runner(fn: Callable[..., Any]) -> None:
+    """Đăng ký callback process_document_pipeline từ main.py tránh circular import."""
+    global _pipeline_runner
+    _pipeline_runner = fn
+
+
+def _require_admin(user_info: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    role = ((user_info or {}).get("role") or "").strip().lower()
+    uid = (user_info or {}).get("user_id") or (user_info or {}).get("id") or ""
+    if role != "admin" and uid not in ("admin", "usr-adm-quizgen"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Chỉ Quản trị viên hệ thống mới có quyền truy cập Khu cách ly & Kiểm duyệt tài liệu.",
+        )
+    return user_info or {"id": uid, "user_id": uid, "role": "admin", "email": "admin@quizgen.ai"}
+
+
+def _lookup_users_map(user_ids: List[str]) -> Dict[str, Dict[str, Any]]:
+    result: Dict[str, Dict[str, Any]] = {}
+    clean_ids = sorted({str(u).strip() for u in user_ids if u})
+    if not clean_ids:
+        return result
+    try:
+        conn = _open_compat_conn(AUTH_DB_PATH, "auth,public", readonly=True)
+        if not conn:
+            return result
+        try:
+            placeholders = ",".join("?" for _ in clean_ids)
+            rows = conn.execute(
+                f"SELECT id, email, full_name, role, status, lock_reason FROM users WHERE id IN ({placeholders})",
+                tuple(clean_ids),
+            ).fetchall()
+            for r in rows:
+                result[str(r["id"])] = {
+                    "email": r["email"],
+                    "fullName": r["full_name"],
+                    "role": r["role"],
+                    "userStatus": r["status"] or "active",
+                    "lockReason": r["lock_reason"],
+                }
+        finally:
+            conn.close()
+    except Exception as exc:
+        logger.warning("[Quarantine] User lookup warning: %s", exc)
+    return result
+
+
+def _resolve_quarantine_file(doc: DocumentDB) -> Optional[Path]:
+    candidates = [
+        getattr(doc, "quarantine_path", None),
+        getattr(doc, "file_path", None),
+        str(QUARANTINE_DIR / f"{doc.id}_{doc.name}"),
+        str(STORAGE_DIR / f"{doc.id}_{doc.name}"),
+    ]
+    for p in candidates:
+        if p and os.path.exists(p) and os.path.isfile(p):
+            return Path(p)
+    return None
+
+
+@router.get("/upload-guard-status")
+@router.get("/documents/upload-guard-status")
+def read_upload_guard_status(
+    user_id: str = Depends(get_current_user_id),
+    user_info: Optional[Dict[str, Any]] = Depends(get_optional_user_info),
+    db: Session = Depends(get_db),
+):
+    role = (user_info or {}).get("role")
+    return get_user_upload_guard_status(db, user_id, role, cache)
+
+
+@router.post("/{document_id}/appeal")
+@router.post("/documents/{document_id}/appeal")
+def submit_document_appeal(
+    document_id: str,
+    payload: Dict[str, Any] = Body(...),
+    user_id: str = Depends(get_current_user_id),
+    user_info: Optional[Dict[str, Any]] = Depends(get_optional_user_info),
+    db: Session = Depends(get_db),
+):
+    """Người dùng gửi giải trình khiếu nại cho tài liệu bị Lưới lọc chặn (không cần tải lại tệp)."""
+    doc = db.execute(select(DocumentDB).filter_by(id=document_id)).scalar_one_or_none()
+    if not doc:
+        raise HTTPException(status_code=404, detail="Không tìm thấy tài liệu.")
+
+    caller_email = str((user_info or {}).get("email") or "").strip().lower()
+    is_owner = (doc.user_id == user_id) or (caller_email and str(doc.user_id or "").lower() == caller_email)
+    caller_role = str((user_info or {}).get("role") or "").strip().lower()
+    if not is_owner and caller_role != "admin":
+        raise HTTPException(status_code=403, detail="Bạn không có quyền khiếu nại tài liệu của người khác.")
+
+    if doc.status not in ("quarantined", "error"):
+        if doc.status == "appealing":
+            raise HTTPException(status_code=400, detail="Tài liệu này đã gửi khiếu nại và đang chờ Ban Quản trị kiểm tra.")
+        raise HTTPException(status_code=400, detail="Chỉ có thể khiếu nại các tài liệu đang bị chặn hoặc cách ly.")
+
+    if getattr(doc, "appeal_status", None) == "denied":
+        raise HTTPException(status_code=400, detail="Khiếu nại của tài liệu này đã được Quản trị viên xem xét và từ chối trước đó.")
+
+    phys = _resolve_quarantine_file(doc)
+    if not phys:
+        raise HTTPException(status_code=400, detail="Tệp gốc không còn lưu trữ trên máy chủ để kiểm tra lại.")
+
+    reason = str(payload.get("reason") or "").strip()
+    if len(reason) < 8:
+        raise HTTPException(status_code=400, detail="Vui lòng nhập nội dung giải trình rõ ràng (tối thiểu 8 ký tự).")
+
+    now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+    doc.status = "appealing"
+    doc.moderation_status = "appealing"
+    doc.appeal_status = "pending"
+    doc.appeal_reason = reason[:500]
+    doc.appealed_at = now_utc
+    doc.updated_at = now_utc
+    db.commit()
+
+    _write_admin_audit_log(
+        actor_email=caller_email or user_id,
+        action="USER_APPEAL_QUARANTINED_DOC",
+        detail=f"Người dùng gửi khiếu nại cho '{doc.name}' ({doc.id}): {reason[:180]}",
+        severity="info",
+    )
+
+    return {
+        "status": "success",
+        "documentId": doc.id,
+        "appealStatus": "pending",
+        "message": "Đã gửi yêu cầu kiểm tra lại tới Quản trị viên. Tệp gốc của bạn vẫn được giữ an toàn — không cần tải lên lại!",
+    }
+
+
+@router.get("/admin/quarantine")
+@router.get("/documents/admin/quarantine")
+def list_quarantine_queue(
+    filter_status: str = Query("all"),
+    user_info: Optional[Dict[str, Any]] = Depends(get_optional_user_info),
+    db: Session = Depends(get_db),
+):
+    """Admin xem danh sách tài liệu bị chặn/khiếu nại cùng điểm Strike và trạng thái khóa của người tải."""
+    _require_admin(user_info)
+
+    docs = (
+        db.query(DocumentDB)
+        .filter(
+            DocumentDB.status.in_(["quarantined", "appealing", "rejected_final"])
+            | (DocumentDB.moderation_status == "flagged_review")
+        )
+        .order_by(DocumentDB.appealed_at.desc(), DocumentDB.created_at.desc())
+        .all()
+    )
+
+    users_map = _lookup_users_map([d.user_id for d in docs if d.user_id])
+    cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=24)
+    abuse_rows = (
+        db.query(DocumentAbuseLogDB)
+        .filter(DocumentAbuseLogDB.resolved == 0, DocumentAbuseLogDB.created_at >= cutoff)
+        .all()
+    )
+    strikes_by_user: Dict[str, int] = {}
+    for ab in abuse_rows:
+        strikes_by_user[ab.user_id] = strikes_by_user.get(ab.user_id, 0) + int(ab.strike_points or 0)
+
+    appealing_cnt = sum(1 for d in docs if d.status == "appealing")
+    quarantined_cnt = sum(1 for d in docs if d.status == "quarantined")
+    nsfw_cnt = sum(1 for d in docs if (d.moderation_category or "") in ("nsfw_explicit", "harmful_spam"))
+    locked_users_cnt = sum(1 for u in users_map.values() if u.get("userStatus") == "locked")
+
+    f_clean = (filter_status or "all").strip().lower()
+    items: List[Dict[str, Any]] = []
+    for d in docs:
+        if f_clean == "appealing" and d.status != "appealing":
+            continue
+        if f_clean == "quarantined" and d.status != "quarantined":
+            continue
+        if f_clean == "rejected_final" and d.status != "rejected_final":
+            continue
+        if f_clean == "nsfw" and (d.moderation_category or "") not in ("nsfw_explicit", "harmful_spam"):
+            continue
+        if f_clean == "flagged_review" and d.moderation_status != "flagged_review":
+            continue
+
+        u_meta = users_map.get(d.user_id or "", {})
+        phys = _resolve_quarantine_file(d)
+        items.append({
+            "id": d.id,
+            "userId": d.user_id,
+            "userEmail": u_meta.get("email") or d.user_id,
+            "userName": u_meta.get("fullName") or d.author_name or d.user_id,
+            "userRole": u_meta.get("role") or "lecturer",
+            "userStatus": u_meta.get("userStatus") or "active",
+            "strikePoints24h": strikes_by_user.get(d.user_id or "", 0),
+            "name": d.name,
+            "size": d.file_size,
+            "status": d.status,
+            "moderationStatus": getattr(d, "moderation_status", None) or d.status,
+            "moderationCategory": getattr(d, "moderation_category", None) or "unrelated_junk",
+            "moderationReason": getattr(d, "moderation_reason", None) or d.error_message or "",
+            "moderationConfidence": getattr(d, "moderation_confidence", None),
+            "appealStatus": getattr(d, "appeal_status", None),
+            "appealReason": getattr(d, "appeal_reason", None),
+            "appealedAt": d.appealed_at.strftime("%d/%m/%Y %H:%M") if getattr(d, "appealed_at", None) else None,
+            "reviewedBy": getattr(d, "reviewed_by", None),
+            "adminReviewNote": getattr(d, "admin_review_note", None),
+            "hasPhysicalFile": phys is not None,
+            "scanLanguage": getattr(d, "scan_language", "auto") or "auto",
+            "createdAt": d.created_at.strftime("%d/%m/%Y %H:%M") if d.created_at else "",
+        })
+
+    # Ưu tiên khiếu nại chờ duyệt lên đầu
+    items.sort(key=lambda it: (0 if it["status"] == "appealing" else (1 if it["status"] == "quarantined" else 2)))
+
+    return {
+        "status": "success",
+        "summary": {
+            "total": len(docs),
+            "appealingCount": appealing_cnt,
+            "quarantinedCount": quarantined_cnt,
+            "nsfwCount": nsfw_cnt,
+            "lockedUsersCount": locked_users_cnt,
+        },
+        "items": items,
+    }
+
+
+@router.get("/admin/quarantine/{document_id}/preview")
+@router.get("/documents/admin/quarantine/{document_id}/preview")
+def preview_quarantined_file(
+    document_id: str,
+    user_info: Optional[Dict[str, Any]] = Depends(get_optional_user_info),
+    db: Session = Depends(get_db),
+):
+    """Admin xem trước hoặc tải xuống tệp gốc đang nằm ở Khu cách ly (an toàn với nosniff)."""
+    _require_admin(user_info)
+    doc = db.execute(select(DocumentDB).filter_by(id=document_id)).scalar_one_or_none()
+    if not doc:
+        raise HTTPException(status_code=404, detail="Không tìm thấy tài liệu.")
+
+    phys = _resolve_quarantine_file(doc)
+    if not phys:
+        raise HTTPException(status_code=404, detail="Tệp gốc không còn tồn tại trên máy chủ (có thể đã bị dọn xóa).")
+
+    ext = phys.suffix.lower()
+    media = "application/pdf" if ext == ".pdf" else ("text/plain; charset=utf-8" if ext == ".txt" else "application/octet-stream")
+    disposition = "inline" if ext in (".pdf", ".txt") else "attachment"
+    return FileResponse(
+        path=str(phys),
+        media_type=media,
+        filename=doc.name or phys.name,
+        headers={
+            "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": f'{disposition}; filename="{phys.name}"',
+        },
+    )
+
+
+@router.post("/admin/quarantine/{document_id}/review")
+@router.post("/documents/admin/quarantine/{document_id}/review")
+def review_quarantined_document(
+    document_id: str,
+    payload: Dict[str, Any] = Body(...),
+    user_info: Optional[Dict[str, Any]] = Depends(get_optional_user_info),
+    db: Session = Depends(get_db),
+):
+    """
+    Admin xử lý hồ sơ Khu cách ly / Khiếu nại:
+    - 'approve_reingest': Xóa Strike, mở khóa TK (nếu bị khóa oan), trả file về kho và chạy lại pipeline (skip_screening=True).
+    - 'reject_purge': Giữ kết luận từ chối vĩnh viễn + Xóa tệp rác khỏi ổ đĩa.
+    - 'reject_and_lock': Từ chối + Xóa rác + Khóa tài khoản người tải.
+    - 'unlock_user': Mở khóa tài khoản người tải ngay lập tức.
+    """
+    admin_info = _require_admin(user_info)
+    actor_email = str(admin_info.get("email") or "admin@quizgen.ai")
+    decision = str(payload.get("decision") or "").strip().lower()
+    note = str(payload.get("note") or "").strip()[:500]
+    now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+
+    doc = db.execute(select(DocumentDB).filter_by(id=document_id)).scalar_one_or_none()
+    if not doc:
+        raise HTTPException(status_code=404, detail="Không tìm thấy tài liệu.")
+
+    if decision == "approve_reingest":
+        phys = _resolve_quarantine_file(doc)
+        if not phys:
+            raise HTTPException(status_code=400, detail="Không tìm thấy tệp gốc trong Khu cách ly để nạp lại.")
+
+        target_path = STORAGE_DIR / f"{doc.id}_{doc.name}"
+        if phys.resolve() != target_path.resolve():
+            target_path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(phys), str(target_path))
+
+        unlocked = clear_strikes_and_maybe_unlock(db, cache, doc.user_id, doc.id, actor_email=actor_email)
+
+        doc.file_path = str(target_path)
+        doc.quarantine_path = None
+        doc.status = "extracting"
+        doc.progress = 15
+        doc.error_message = None
+        doc.moderation_status = "approved"
+        doc.appeal_status = "accepted" if doc.appeal_status else None
+        doc.reviewed_by = actor_email
+        doc.reviewed_at = now_utc
+        doc.admin_review_note = note or "Quản trị viên đã xác nhận tài liệu hợp lệ và kích hoạt nạp vào hệ thống."
+        doc.updated_at = now_utc
+        db.commit()
+
+        cache.set_upload_progress(doc.id, progress=15, status="extracting", stage="admin_approved_reingest")
+        ext = doc.name.rsplit(".", 1)[-1].lower() if "." in (doc.name or "") else "pdf"
+        scan_lang = getattr(doc, "scan_language", "auto") or "auto"
+
+        if _pipeline_runner is not None:
+            threading.Thread(
+                target=_pipeline_runner,
+                kwargs={
+                    "document_id": doc.id,
+                    "file_path": str(target_path),
+                    "filename": doc.name,
+                    "ext": ext,
+                    "user_id": doc.user_id,
+                    "skip_screening": True,
+                    "scan_language": scan_lang,
+                },
+                daemon=True,
+                name=f"reingest-{doc.id}",
+            ).start()
+
+        _write_admin_audit_log(
+            actor_email=actor_email,
+            action="ADMIN_APPROVE_QUARANTINE_REINGEST",
+            detail=f"Admin duyệt & nạp lại '{doc.name}' ({doc.id}) từ khu cách ly." + (" Đã tự động mở khóa TK." if unlocked else ""),
+            severity="info",
+        )
+        return {
+            "status": "success",
+            "unlockedUser": unlocked,
+            "message": f"Đã duyệt hợp lệ và kích hoạt bóc tách giáo trình '{doc.name}' (không cần người dùng tải lại)."
+            + (" Tài khoản người dùng cũng đã được mở khóa." if unlocked else ""),
+        }
+
+    if decision in ("reject_purge", "reject_and_lock"):
+        phys = _resolve_quarantine_file(doc)
+        if phys and phys.exists():
+            try:
+                phys.unlink()
+            except Exception:
+                pass
+
+        doc.quarantine_path = None
+        doc.status = "rejected_final"
+        doc.progress = 0
+        doc.moderation_status = "rejected_final"
+        doc.appeal_status = "denied" if doc.appeal_status else None
+        doc.reviewed_by = actor_email
+        doc.reviewed_at = now_utc
+        doc.admin_review_note = note or "Quản trị viên xác nhận tài liệu không đạt quy chuẩn học liệu và đã xóa tệp."
+        doc.error_message = doc.admin_review_note
+        doc.updated_at = now_utc
+        db.commit()
+
+        locked_now = False
+        if decision == "reject_and_lock" and doc.user_id:
+            lock_reason = note or f"Khóa tài khoản do tải lên tài liệu vi phạm quy chuẩn ('{doc.name}')."
+            locked_now = _auto_lock_user_account(doc.user_id, cache, lock_reason)
+
+        _write_admin_audit_log(
+            actor_email=actor_email,
+            action="ADMIN_REJECT_QUARANTINE",
+            detail=f"Admin từ chối vĩnh viễn & xóa tệp '{doc.name}' ({doc.id})." + (" Kèm khóa tài khoản." if locked_now else ""),
+            severity="critical" if locked_now else "warning",
+        )
+        return {
+            "status": "success",
+            "lockedUser": locked_now,
+            "message": f"Đã từ chối vĩnh viễn và dọn sạch tệp '{doc.name}' khỏi máy chủ."
+            + (" Tài khoản vi phạm đã bị khóa và thu hồi phiên đăng nhập." if locked_now else ""),
+        }
+
+    if decision == "unlock_user":
+        unlocked = clear_strikes_and_maybe_unlock(db, cache, doc.user_id, doc.id, actor_email=actor_email)
+        return {
+            "status": "success",
+            "unlockedUser": unlocked,
+            "message": "Đã xóa điểm vi phạm và mở khóa quyền tải lên cho người dùng." if unlocked else "Đã gỡ tạm khóa tải lên cho người dùng.",
+        }
+
+    raise HTTPException(status_code=400, detail="Hành động kiểm duyệt không hợp lệ.")
