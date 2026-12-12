@@ -631,6 +631,23 @@ def delete_student_dm_message(
     return {"status": "success"}
 
 
+@router.delete("/dm/{partner_email}/clear")
+def clear_student_dm_history(
+    partner_email: str,
+    actor: Dict[str, str] = Depends(require_actor),
+    db: Session = Depends(get_db),
+):
+    my_email = (actor.get("email") or "").strip().lower()
+    clean_partner = (partner_email or "").strip().lower()
+    pair_key = _make_pair_key(my_email, clean_partner)
+    msgs = db.execute(select(StudentDirectMessageDB).filter_by(pair_key=pair_key)).scalars().all()
+    for m in msgs:
+        db.delete(m)
+    db.commit()
+    _emit_dm_realtime([my_email, clean_partner], actor_email=my_email)
+    return {"status": "cleared"}
+
+
 @router.post("/upload")
 def upload_student_chat_attachment(
     file: UploadFile = File(...),
@@ -662,6 +679,23 @@ def upload_student_chat_attachment(
     }
 
 
+_MEDIA_TYPE_BY_EXT = {
+    ".wav": "audio/wav",
+    ".webm": "audio/webm",
+    ".m4a": "audio/mp4",
+    ".mp4": "video/mp4",
+    ".ogg": "audio/ogg",
+    ".mp3": "audio/mpeg",
+    ".aac": "audio/aac",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".gif": "image/gif",
+    ".pdf": "application/pdf",
+}
+
+
 @router.get("/uploads/{stored_name}")
 def download_student_chat_attachment(stored_name: str):
     clean_name = Path(stored_name).name
@@ -670,4 +704,6 @@ def download_student_chat_attachment(stored_name: str):
     target_path = (_STUDENT_UPLOAD_DIR / clean_name).resolve()
     if _STUDENT_UPLOAD_DIR.resolve() not in target_path.parents or not target_path.is_file():
         raise HTTPException(status_code=404, detail="Không tìm thấy tệp.")
-    return FileResponse(path=str(target_path), filename=clean_name)
+    ext = target_path.suffix.lower()
+    media_type = _MEDIA_TYPE_BY_EXT.get(ext, "application/octet-stream")
+    return FileResponse(path=str(target_path), filename=clean_name, media_type=media_type)

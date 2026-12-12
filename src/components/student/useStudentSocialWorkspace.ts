@@ -42,12 +42,21 @@ export function useStudentSocialWorkspace(
   const [selectedTargetId, setSelectedTargetId] = useState<string>('');
   const [messagesByKey, setMessagesByKey] = useState<Record<string, QGroupMessage[]>>({});
   const [membersByGroupId, setMembersByGroupId] = useState<Record<string, string[]>>({});
+  const [memberProfilesByGroupId, setMemberProfilesByGroupId] = useState<Record<string, PeerDirectoryItem[]>>({});
   const [assignmentsByGroupId, setAssignmentsByGroupId] = useState<Record<string, any[]>>({});
 
   const [filterTab, setFilterTab] = useState<'all' | 'unread' | 'invitations' | 'groups' | 'friends'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [starredIds, setStarredIds] = useState<string[]>([]);
-  const [hiddenIds, setHiddenIds] = useState<Set<string>>(() => new Set());
+  const [hiddenIds, setHiddenIds] = useState<Set<string>>(() => {
+    try {
+      const raw = localStorage.getItem(`quizgen_student_hidden_${myEmail}`);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? new Set(parsed.map(String)) : new Set();
+    } catch {
+      return new Set();
+    }
+  });
   const [pinnedLocalIds, setPinnedLocalIds] = useState<string[]>([]);
 
   // Lookup / Friend modal states
@@ -139,12 +148,39 @@ export function useStudentSocialWorkspace(
           setMessagesByKey((prev) => ({ ...prev, [groupId]: mapped }));
         }
         if (memRes.ok) {
-          const mRows = (await memRes.json())?.members || [];
-          const emails = mRows
+          const memPayload = await memRes.json();
+          const mRows = memPayload?.members || [];
+          const lec = memPayload?.lecturer || null;
+          const profileItems: PeerDirectoryItem[] = [];
+          const emails: string[] = [];
+          if (lec?.email) {
+            const lecEm = String(lec.email).trim().toLowerCase();
+            emails.push(lecEm);
+            profileItems.push({
+              email: lecEm,
+              name: String(lec.name || lecEm.split('@')[0]),
+              title: String(lec.title || 'Giảng viên'),
+              dept: 'Giảng viên lớp học',
+              role: 'lecturer',
+            });
+          }
+          mRows
             .filter((m: any) => m.status === 'approved')
-            .map((m: any) => String(m.studentEmail || '').trim().toLowerCase())
-            .filter(Boolean);
+            .forEach((m: any) => {
+              const em = String(m.studentEmail || '').trim().toLowerCase();
+              if (!em || emails.includes(em)) return;
+              emails.push(em);
+              const isCoLec = m.memberRole === 'co_lecturer';
+              profileItems.push({
+                email: em,
+                name: String(m.studentName || em.split('@')[0]),
+                title: isCoLec ? 'Đồng Giảng viên' : m.studentCode ? `MSSV: ${m.studentCode}` : 'Sinh viên',
+                dept: isCoLec ? 'Giảng viên' : 'Học viên lớp',
+                role: isCoLec ? 'lecturer' : 'student',
+              });
+            });
           setMembersByGroupId((prev) => ({ ...prev, [groupId]: emails }));
+          setMemberProfilesByGroupId((prev) => ({ ...prev, [groupId]: profileItems }));
         }
       } catch {}
     },
@@ -189,13 +225,23 @@ export function useStudentSocialWorkspace(
         void loadDmMessages(selectedRef.current.id.slice(5));
       }
     };
+    const onOpenDm = (ev: Event) => {
+      const targetEmail = String((ev as CustomEvent)?.detail?.email || '').trim().toLowerCase();
+      if (!targetEmail) return;
+      setSelectedKind('dm');
+      setSelectedTargetId(`sdm::${targetEmail}`);
+      void loadOverview();
+      void loadDmMessages(targetEmail);
+    };
     const unsubRt = realtimeClient.subscribe((ev) => {
       if (ev?.type === 'qgroup.updated') onStudyRefresh();
     });
     window.addEventListener('quizgen:study-groups-refresh', onStudyRefresh);
+    window.addEventListener('quizgen:student-open-dm', onOpenDm);
     return () => {
       unsubRt();
       window.removeEventListener('quizgen:study-groups-refresh', onStudyRefresh);
+      window.removeEventListener('quizgen:student-open-dm', onOpenDm);
     };
   }, [loadDmMessages, loadOverview, loadStudyMessages]);
 
@@ -208,6 +254,7 @@ export function useStudentSocialWorkspace(
     const q = searchQuery.trim().toLowerCase();
     return contactsRaw
       .filter((c) => !q || c.partnerName.toLowerCase().includes(q) || c.partnerEmail.toLowerCase().includes(q))
+      .filter((c) => (filterTab === 'unread' ? Number(c.unreadCount || 0) > 0 : true))
       .map((c) => {
         const key = `sdm::${c.partnerEmail.toLowerCase()}`;
         const g = mapDirectContactToQGroup(c, myEmail, messagesByKey[key] || []);
@@ -215,7 +262,7 @@ export function useStudentSocialWorkspace(
         g.isPinned = pinnedLocalIds.includes(g.id);
         return g;
       });
-  }, [contactsRaw, messagesByKey, myEmail, pinnedLocalIds, searchQuery]);
+  }, [contactsRaw, filterTab, messagesByKey, myEmail, pinnedLocalIds, searchQuery]);
 
   const filteredSidebarStudyGroups = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -405,15 +452,21 @@ export function useStudentSocialWorkspace(
         return;
       }
       try {
+        // Học sinh/Sinh viên chỉ tìm kiếm bạn học toàn hệ thống (role=student);
+        // Giảng viên trong lớp đã nằm sẵn trong `peers` ở trên.
         const endpoint =
           clean.includes('@') && clean.includes('.')
-            ? `${API_BASE}/auth/users/lookup?email=${encodeURIComponent(clean)}`
-            : `${API_BASE}/auth/users/search?q=${encodeURIComponent(clean)}`;
+            ? `${API_BASE}/auth/users/lookup?email=${encodeURIComponent(clean)}&role=student`
+            : `${API_BASE}/auth/users/search?q=${encodeURIComponent(clean)}&role=student`;
         const res = await apiClient.fetch(endpoint);
         if (res.ok) {
           const data = await res.json();
           const candidate = data?.exists && data?.user ? data.user : Array.isArray(data) ? data[0] : null;
-          if (candidate && !isExcludedAdminAccount(candidate.email, candidate.fullName, candidate.academicTitle, candidate.role)) {
+          if (
+            candidate &&
+            String(candidate.role || '').toLowerCase() === 'student' &&
+            !isExcludedAdminAccount(candidate.email, candidate.fullName, candidate.academicTitle, candidate.role)
+          ) {
             setFriendLookedUpUser(candidate);
             setFriendLookupStatus('found');
             return;
@@ -592,12 +645,57 @@ export function useStudentSocialWorkspace(
     setPinnedLocalIds((prev) => (prev.includes(grp.id) ? prev.filter((x) => x !== grp.id) : [...prev, grp.id]));
   }, []);
 
+  const persistHiddenIds = useCallback(
+    (next: Set<string>) => {
+      try {
+        localStorage.setItem(`quizgen_student_hidden_${myEmail}`, JSON.stringify(Array.from(next)));
+      } catch {}
+    },
+    [myEmail]
+  );
+
+  const leaveStudyGroup = useCallback(
+    async (groupId: string, groupName?: string) => {
+      const res = await apiClient.fetch(`${API_BASE}/student/groups/${encodeURIComponent(groupId)}/leave`, {
+        method: 'POST',
+      });
+      if (res.ok) {
+        onShowToast?.('info', 'Đã rời khỏi lớp học', `Bạn đã rời khỏi ${groupName || 'kênh học tập'}.`);
+        if (selectedTargetId === groupId) {
+          setSelectedKind(null);
+          setSelectedTargetId('');
+        }
+        await loadOverview();
+      } else {
+        const data = await res.json().catch(() => ({}));
+        onShowToast?.('warning', 'Không thể rời lớp', data?.detail || 'Vui lòng thử lại.');
+      }
+    },
+    [loadOverview, onShowToast, selectedTargetId]
+  );
+
+  const clearDmHistory = useCallback(
+    async (partnerEmail: string) => {
+      const clean = partnerEmail.trim().toLowerCase();
+      const res = await apiClient.fetch(`${API_BASE}/student/social/dm/${encodeURIComponent(clean)}/clear`, {
+        method: 'DELETE',
+      });
+      if (res.ok) {
+        setMessagesByKey((prev) => ({ ...prev, [`sdm::${clean}`]: [] }));
+        onShowToast?.('info', 'Đã xóa lịch sử trò chuyện', `Đã dọn sạch tin nhắn 1-1 với ${clean}.`);
+        await loadOverview();
+      }
+    },
+    [loadOverview, onShowToast]
+  );
+
   return {
     myEmail,
     myName,
     loading,
     publicGroupsRaw,
     peers,
+    memberProfilesByGroupId,
     dmQGroups,
     filteredSidebarStudyGroups,
     activeGroup,
@@ -621,13 +719,21 @@ export function useStudentSocialWorkspace(
     starredIds,
     toggleStar,
     hiddenIds,
-    hideGroup: (id: string) => setHiddenIds((prev) => new Set(prev).add(id)),
+    hideGroup: (id: string) =>
+      setHiddenIds((prev) => {
+        const next = new Set(prev).add(id);
+        persistHiddenIds(next);
+        return next;
+      }),
     unhideGroup: (id: string) =>
       setHiddenIds((prev) => {
         const next = new Set(prev);
         next.delete(id);
+        persistHiddenIds(next);
         return next;
       }),
+    leaveStudyGroup,
+    clearDmHistory,
     toggleMute,
     togglePinConv,
     friendEmailInput,

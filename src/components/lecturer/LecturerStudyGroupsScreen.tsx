@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Archive,
   BarChart3,
@@ -10,6 +10,7 @@ import {
   Copy,
   FileCheck2,
   FolderArchive,
+  Headphones,
   Loader2,
   Megaphone,
   Monitor,
@@ -24,8 +25,12 @@ import {
   XCircle,
 } from 'lucide-react';
 import { apiClient, API_BASE } from '../../services/apiClient';
-import { Question, UserProfile } from '../../types';
+import { QGroup, Question, UserProfile } from '../../types';
 import { formatOpenCountdown } from '../../utils/countdownUtils';
+import { getCanonicalHuddleRoomId } from '../../utils/huddleRoomId';
+import { ActiveHuddleBanner } from '../qgroup/ActiveHuddleBanner';
+import { HuddleCallModal } from '../qgroup/HuddleAndAiModals';
+import { useQGroupHuddle } from '../qgroup/useQGroupHuddle';
 import { AssignmentLiveMonitorModal } from './AssignmentLiveMonitorModal';
 import { StudyGroupChatPanel } from '../student/StudyGroupChatPanel';
 
@@ -262,6 +267,58 @@ export const LecturerStudyGroupsScreen: React.FC<LecturerStudyGroupsScreenProps>
   }, [savedExams, fetchedExams, questions]);
 
   const selectedGroup = groups.find((g) => g.id === selectedGroupId) || null;
+  const dummyContainerRef = useRef<HTMLDivElement>(null);
+  const dummyEndRef = useRef<HTMLDivElement>(null);
+
+  const huddleQGroups: QGroup[] = useMemo(() => {
+    return groups.map((g) => {
+      const approvedEmails =
+        g.id === selectedGroup?.id
+          ? members.filter((m) => m.status === 'approved').map((m) => m.studentEmail.toLowerCase())
+          : [];
+      return {
+        id: g.id,
+        code: g.joinCode,
+        name: g.name,
+        department: g.subject || 'Kênh học tập',
+        description: g.description || '',
+        ownerEmail: (g.lecturerEmail || currentUser.email || '').toLowerCase(),
+        ownerName: g.lecturerName || currentUser.fullName || 'Giảng viên',
+        joinPolicy: 'open',
+        memberCount: g.memberCount || approvedEmails.length,
+        members: Array.from(
+          new Set([(g.lecturerEmail || currentUser.email || '').toLowerCase(), ...approvedEmails].filter(Boolean))
+        ),
+        pendingRequests: [],
+        messages: [],
+        isDirect: false,
+        type: 'channel',
+      };
+    });
+  }, [currentUser.email, currentUser.fullName, groups, members, selectedGroup?.id]);
+
+  const activeStudyHuddleGroup = useMemo(
+    () => huddleQGroups.find((q) => q.id === selectedGroup?.id) || null,
+    [huddleQGroups, selectedGroup?.id]
+  );
+
+  const huddle = useQGroupHuddle({
+    myEmail: (currentUser.email || '').trim().toLowerCase(),
+    qgroups: huddleQGroups,
+    selectedGroupId,
+    setSelectedGroupId,
+    setShowMobileChat: () => {},
+    chatContainerRef: dummyContainerRef,
+    chatEndRef: dummyEndRef,
+    setFilterTab: () => {},
+  });
+
+  const activeStudyHuddleRoomId = activeStudyHuddleGroup
+    ? getCanonicalHuddleRoomId(activeStudyHuddleGroup)
+    : '';
+  const activeStudyHuddleInfo = activeStudyHuddleRoomId
+    ? huddle.activeHuddleRooms[activeStudyHuddleRoomId] || null
+    : null;
 
   const handleCreateGroup = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -666,6 +723,26 @@ export const LecturerStudyGroupsScreen: React.FC<LecturerStudyGroupsScreenProps>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5">
+                  {activeStudyHuddleGroup && (
+                    <button
+                      type="button"
+                      data-testid="lecturer-sg-huddle-btn"
+                      onClick={() => huddle.handleOpenHuddleWithAudioPrime(activeStudyHuddleGroup)}
+                      title="Gọi thoại Huddle cho cả lớp học tập"
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer shadow-2xs transition-all ${
+                        activeStudyHuddleInfo && activeStudyHuddleInfo.count > 0
+                          ? 'bg-emerald-600 hover:bg-emerald-700 text-white ring-2 ring-emerald-300 animate-pulse'
+                          : 'bg-[#008689] hover:bg-[#007375] text-white'
+                      }`}
+                    >
+                      <Headphones className="w-3.5 h-3.5" />
+                      <span>
+                        {activeStudyHuddleInfo && activeStudyHuddleInfo.count > 0
+                          ? `Huddle (${activeStudyHuddleInfo.count})`
+                          : 'Gọi Huddle lớp'}
+                      </span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     data-testid="lecturer-sg-copy-code-btn"
@@ -712,6 +789,13 @@ export const LecturerStudyGroupsScreen: React.FC<LecturerStudyGroupsScreenProps>
               </div>
 
               {/* Inner Sub-tabs */}
+              {activeStudyHuddleGroup && (
+                <ActiveHuddleBanner
+                  activeHuddle={activeStudyHuddleInfo}
+                  isCurrentUserInHuddle={huddle.isHuddleOpen}
+                  onJoinHuddle={() => huddle.handleOpenHuddleWithAudioPrime(activeStudyHuddleGroup)}
+                />
+              )}
               <div className="px-4 sm:px-5 py-2.5 border-b border-slate-100 flex items-center gap-2 overflow-x-auto">
                 <button
                   type="button"
@@ -1409,6 +1493,18 @@ export const LecturerStudyGroupsScreen: React.FC<LecturerStudyGroupsScreenProps>
         assignmentTitle={monitorTarget?.title}
         onClose={() => setMonitorTarget(null)}
       />
+
+      {huddle.isHuddleOpen && (huddle.targetSession || activeStudyHuddleGroup) && (
+        <HuddleCallModal
+          group={activeStudyHuddleGroup}
+          session={huddle.targetSession}
+          currentUser={currentUser}
+          onClose={() => {
+            huddle.closeHuddle();
+            void huddle.fetchActiveHuddles();
+          }}
+        />
+      )}
     </div>
   );
 };

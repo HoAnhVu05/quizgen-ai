@@ -68,7 +68,8 @@ export function useQGroupLookup({
       const isRoleCompatible = (role?: string) => {
         const cleanRole = (role || '').trim().toLowerCase();
         if (!cleanRole) return true;
-        return isStudent ? cleanRole === 'student' : cleanRole !== 'student';
+        // Giảng viên/TBM có thể tìm thấy Sinh viên lẫn đồng nghiệp; Sinh viên chỉ tìm được Sinh viên.
+        return isStudent ? cleanRole === 'student' : true;
       };
 
       const dynamicUser = systemUsersList.find(
@@ -121,7 +122,7 @@ export function useQGroupLookup({
         }
       }
 
-      const roleFilterParam = isStudent ? 'student' : 'staff';
+      const roleFilterParam = isStudent ? 'student' : 'all';
       if (clean.includes('@') && clean.includes('.')) {
         try {
           const res = await apiClient.fetch(`${API_BASE}/auth/users/lookup?email=${encodeURIComponent(clean)}`);

@@ -199,3 +199,47 @@ class StudentSocialIsolationTests(unittest.TestCase):
         self.assertEqual(e_res.status_code, 200)
         self.assertTrue(e_res.json()["message"]["isEdited"])
         self.assertEqual(e_res.json()["message"]["text"], "Thay oi cho em hoi cau 6")
+
+    def test_03_student_can_list_members_upload_audio_and_leave_group(self) -> None:
+        g_res = self.client.post(
+            "/student/groups",
+            headers=self.lecturer_hdr,
+            json={"lecturer_email": "tan@uth.edu.vn", "lecturer_name": "Nguyen Van Tan", "name": "Mang May Tinh", "subject": "MMT"},
+        )
+        self.assertEqual(g_res.status_code, 200)
+        grp = g_res.json()["group"]
+
+        j_res = self.client.post(
+            "/student/groups/join",
+            headers=self.sv1_hdr,
+            json={"join_code": grp["joinCode"], "student_email": "sv1@uth.edu.vn", "student_name": "Sinh vien Mot"},
+        )
+        self.assertEqual(j_res.status_code, 200)
+
+        # Student in group CAN list approved members + owner lecturer
+        m_res = self.client.get(f"/student/groups/{grp['id']}/members", headers=self.sv1_hdr)
+        self.assertEqual(m_res.status_code, 200)
+        body = m_res.json()
+        self.assertEqual(body["lecturer"]["email"], "tan@uth.edu.vn")
+        self.assertTrue(any(m["studentEmail"] == "sv1@uth.edu.vn" for m in body["members"]))
+
+        # Outsider stranger CANNOT view group members (403)
+        m_denied = self.client.get(f"/student/groups/{grp['id']}/members", headers=self.stranger_hdr)
+        self.assertEqual(m_denied.status_code, 403)
+
+        # Voice/audio upload & fetch returns proper audio/wav content-type
+        up = self.client.post(
+            "/student/social/upload",
+            headers=self.sv1_hdr,
+            files={"file": ("voice_test.wav", b"RIFF0000WAVEfmt ", "audio/wav")},
+        )
+        self.assertEqual(up.status_code, 200)
+        stored = up.json()["fileUrl"].split("/")[-1]
+        dl = self.client.get(f"/student/social/uploads/{stored}")
+        self.assertEqual(dl.status_code, 200)
+        self.assertTrue(dl.headers["content-type"].startswith("audio/wav"))
+
+        # Student can leave group cleanly
+        lv = self.client.post(f"/student/groups/{grp['id']}/leave", headers=self.sv1_hdr)
+        self.assertEqual(lv.status_code, 200)
+        self.assertEqual(lv.json()["status"], "left")

@@ -2149,11 +2149,18 @@ def lookup_user_by_email(
                 "message": "Tài khoản này đã bị đưa vào Thùng rác lưu trữ."
             }
         u_role = (user.role or "lecturer").strip().lower()
-        if caller_role in ("lecturer", "head_of_department") and u_role == "student":
+        # Học sinh/Sinh viên không thể tra cứu tài khoản Giảng viên qua tìm kiếm toàn cục
+        # (chỉ nhìn thấy Giảng viên dạy lớp mình qua danh bạ Kênh học tập).
+        if caller_role == "student" and u_role in ("lecturer", "head_of_department", "admin", "super_admin"):
             return {
                 "exists": False,
-                "is_student": True,
-                "message": "Email này thuộc tài khoản Học sinh / Sinh viên, không nằm trong danh bạ Giảng viên."
+                "message": "Sinh viên chỉ có thể tìm kiếm bạn học hoặc liên hệ Giảng viên thông qua Kênh học tập."
+            }
+        # Tài khoản Quản trị luôn ẩn khỏi danh bạ tìm kiếm công khai
+        if u_role in ("admin", "super_admin"):
+            return {
+                "exists": False,
+                "message": "Không tìm thấy người dùng trong danh bạ."
             }
         prof = _get_role_profile(db, user, get_portal_scope_for_role(u_role))
         src = prof if prof is not None else user
@@ -2181,8 +2188,8 @@ def lookup_user_by_email(
             }
         }
 
-    # Hỗ trợ tìm kiếm & mời đồng nghiệp qua email hợp lệ ngay cả khi chưa đăng nhập
-    if "@" in clean_email and "." in clean_email:
+    # Hỗ trợ tìm kiếm & mời đồng nghiệp qua email hợp lệ ở luồng Giảng viên
+    if caller_role != "student" and "@" in clean_email and "." in clean_email:
         name_guess = clean_email.split("@")[0].replace(".", " ").replace("_", " ").title()
         return {
             "exists": True,
@@ -2232,7 +2239,7 @@ def search_users(
         if caller_role == "student":
             role_filter = "student"
         elif caller_role in ("lecturer", "head_of_department"):
-            role_filter = "staff"
+            role_filter = "all"
 
     # Ẩn hoàn toàn tài khoản Quản trị viên hệ thống và tách danh bạ theo luồng vai trò
     filtered_users = [

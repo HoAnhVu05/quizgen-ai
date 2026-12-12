@@ -112,7 +112,9 @@ export const FriendModal: React.FC<FriendModalProps> = ({
               <div className="flex items-center justify-between text-[11px] font-semibold text-slate-700">
                 <span className="flex items-center gap-1.5 text-teal-900 font-bold">
                   <UserPlus className="w-3.5 h-3.5 text-[#008689]" />
-                  <span>Đã chọn ({selectedFriendsToInvite.length} đồng nghiệp):</span>
+                  <span>
+                    Đã chọn ({selectedFriendsToInvite.length} {isStudent ? 'người' : 'đồng nghiệp'}):
+                  </span>
                 </span>
                 <button
                   data-testid="qgroup-friend-clear-selected-btn"
@@ -156,7 +158,7 @@ export const FriendModal: React.FC<FriendModalProps> = ({
 
           <div className="space-y-1.5 shrink-0">
             <label className="text-xs font-semibold text-slate-700 flex items-center justify-between">
-              <span>Tìm kiếm đồng nghiệp hoặc nhập email:</span>
+              <span>{isStudent ? 'Tìm kiếm bạn học hoặc nhập email:' : 'Tìm kiếm đồng nghiệp hoặc nhập email:'}</span>
               <span className="text-[10px] text-slate-400 font-normal">Gõ @ để gợi ý tài khoản</span>
             </label>
             <div className="relative">
@@ -186,7 +188,7 @@ export const FriendModal: React.FC<FriendModalProps> = ({
                     }
                   }
                 }}
-                placeholder="Gõ @đồng nghiệp hoặc nhập email giảng viên..."
+                placeholder={isStudent ? 'Nhập tên hoặc email bạn học cùng hệ thống...' : 'Gõ @đồng nghiệp hoặc nhập email giảng viên...'}
                 className="w-full pl-10 pr-14 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-900 outline-none focus:bg-white focus:border-[#008689] focus:ring-1 focus:ring-[#008689] transition-colors font-medium"
                 autoFocus
               />
@@ -407,7 +409,7 @@ export const FriendModal: React.FC<FriendModalProps> = ({
           <div className="space-y-2 pt-1">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                Gợi ý Đồng nghiệp & Giảng viên ({safeColleagues.length})
+                {isStudent ? `Bạn học & Giảng viên trong lớp (${safeColleagues.length})` : `Gợi ý Đồng nghiệp & Giảng viên (${safeColleagues.length})`}
               </span>
               <span className="text-[10px] text-slate-400">Kết nối 1-chạm</span>
             </div>
@@ -415,7 +417,7 @@ export const FriendModal: React.FC<FriendModalProps> = ({
             <div className="space-y-1.5">
               {safeColleagues.length === 0 ? (
                 <p className="text-center text-xs text-slate-400 py-3 italic">
-                  Không tìm thấy đồng nghiệp phù hợp
+                  {isStudent ? 'Chưa có gợi ý bạn học / giảng viên nào trong lớp' : 'Không tìm thấy đồng nghiệp phù hợp'}
                 </p>
               ) : (
                 safeColleagues.map((f) => {

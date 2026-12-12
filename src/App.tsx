@@ -459,6 +459,21 @@ const AppContent: React.FC = () => {
       return;
     }
 
+    if (currentUser.role === 'student') {
+      void apiClient
+        .fetch(`${API_BASE}/student/social/overview`)
+        .then(async (res) => {
+          if (!res.ok) return;
+          const data = await res.json();
+          const contacts = Array.isArray(data?.contacts) ? data.contacts : [];
+          const sent = Array.isArray(data?.sentFriendRequests) ? data.sentFriendRequests : [];
+          setInspectedIsFriend(contacts.some((c: any) => String(c.partnerEmail || '').toLowerCase() === targetClean));
+          setInspectedHasSentRequest(sent.some((r: any) => String(r.receiverEmail || '').toLowerCase() === targetClean));
+        })
+        .catch(() => {});
+      return;
+    }
+
     try {
       // 1. Kiểm tra bạn bè từ qgroups cache (user-specific hoặc global)
       const rawGroups =
@@ -2745,6 +2760,14 @@ const AppContent: React.FC = () => {
           currentUser={currentUser}
           onStartDirectChat={(targetEmail) => {
             setInspectedProfileUser(null);
+            if (currentUser?.role === 'student') {
+              setStudentTab('groups');
+              setCurrentScreen('dashboard');
+              setTimeout(() => {
+                window.dispatchEvent(new CustomEvent('quizgen:student-open-dm', { detail: { email: targetEmail } }));
+              }, 60);
+              return;
+            }
             try {
               sessionStorage.setItem('quizgen_direct_open_chat', 'true');
               sessionStorage.setItem('quizgen_target_chat_email', targetEmail);
@@ -2754,6 +2777,28 @@ const AppContent: React.FC = () => {
           onSendFriendRequest={async (targetEmail, targetName) => {
             try {
               const email = targetEmail.trim().toLowerCase();
+              if (currentUser?.role === 'student') {
+                const res = await apiClient.fetch(`${API_BASE}/student/social/friends/request`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    target_email: email,
+                    target_name: targetName || email.split('@')[0],
+                    sender_name: currentUser.fullName || '',
+                    sender_avatar_url: currentUser.avatarUrl || '',
+                  }),
+                });
+                const data = await res.json().catch(() => ({}));
+                if (res.ok) {
+                  if (data.status === 'accepted') setInspectedIsFriend(true);
+                  else setInspectedHasSentRequest(true);
+                  window.dispatchEvent(new CustomEvent('quizgen:study-groups-refresh'));
+                  handleShowToast('success', 'Đã gửi lời mời kết bạn', `Đã gửi lời mời tới ${targetName || targetEmail}`);
+                } else {
+                  handleShowToast('warning', 'Không gửi được lời mời', data?.detail || 'Vui lòng thử lại.');
+                }
+                return;
+              }
               const myEmail = currentUser?.email || 'lecturer@uth.edu.vn';
               const myName = currentUser?.fullName || 'Giảng viên UTH';
               const newReq = {
@@ -2789,6 +2834,15 @@ const AppContent: React.FC = () => {
             try {
               const myEmail = (currentUser?.email || '').toLowerCase().trim();
               const cleanTarget = targetEmail.trim().toLowerCase();
+              if (currentUser?.role === 'student') {
+                await apiClient.fetch(`${API_BASE}/student/social/friends/${encodeURIComponent(cleanTarget)}`, {
+                  method: 'DELETE',
+                });
+                setInspectedIsFriend(false);
+                window.dispatchEvent(new CustomEvent('quizgen:study-groups-refresh'));
+                handleShowToast('success', 'Đã hủy kết bạn', `Đã hủy kết nối với ${displayName}.`);
+                return;
+              }
               await apiClient.fetch(`${API_BASE}/documents/friends/unfriend`, {
                 method: 'POST',
                 body: JSON.stringify({ myEmail, targetEmail: cleanTarget }),

@@ -48,6 +48,7 @@ export interface ChannelDetailsModalProps {
   onAddUserDirect?: (email: string, name?: string) => Promise<void>;
   isMemberInvited?: (email: string) => boolean;
   isAddingMember?: boolean;
+  isStudent?: boolean;
 }
 
 export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
@@ -73,6 +74,7 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
   onAddUserDirect,
   isMemberInvited,
   isAddingMember = false,
+  isStudent = false,
 }) => {
   const isDirect = Boolean(group.isDirect || group.type === 'direct');
   const dmInfo = resolveChatDisplayInfo(group, myEmail);
@@ -223,7 +225,13 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1">
-                  <span>{isDirect ? `Thông tin: ${dmInfo.displayName}` : `Chi tiết & Cài đặt kênh #${group.name}`}</span>
+                  <span>
+                    {isDirect
+                      ? `Thông tin: ${dmInfo.displayName}`
+                      : isStudent
+                      ? `Chi tiết lớp học #${group.name}`
+                      : `Chi tiết & Cài đặt kênh #${group.name}`}
+                  </span>
                 </h3>
                 {isOwner && !isDirect && (
                   <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200">
@@ -233,7 +241,9 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
               </div>
               <p className="text-[11px] text-slate-500 font-mono mt-0.5">
                 {isDirect ? (
-                  <span className="text-emerald-600 font-medium font-sans">Đồng nghiệp • Tin nhắn trực tiếp 1-1</span>
+                  <span className="text-emerald-600 font-medium font-sans">
+                    {isStudent ? 'Kết nối trực tiếp 1-1' : 'Đồng nghiệp • Tin nhắn trực tiếp 1-1'}
+                  </span>
                 ) : (
                   <>Mã: <strong className="text-slate-800">{group.code}</strong> • {joinPolicyLabel}</>
                 )}
@@ -254,10 +264,10 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
         <div className="flex items-center gap-4 px-5 pt-1 border-b border-slate-200 bg-white">
           {(isDirect
             ? [
-                { id: 'about' as const, label: 'Thông tin đồng nghiệp', icon: User },
+                { id: 'about' as const, label: isStudent ? 'Thông tin liên hệ' : 'Thông tin đồng nghiệp', icon: User },
               ]
             : [
-                { id: 'about' as const, label: 'Thông tin & Cài đặt', icon: Settings },
+                { id: 'about' as const, label: isStudent ? 'Thông tin lớp' : 'Thông tin & Cài đặt', icon: Settings },
                 {
                   id: 'members' as const,
                   label: `Thành viên (${membersList.length})`,
@@ -317,7 +327,9 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
                 <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
                   <span className="font-semibold text-slate-500 uppercase text-[10px] tracking-wide">Trạng thái hội thoại</span>
                   <p className="text-slate-700 leading-relaxed font-normal">
-                    Toàn bộ tin nhắn và tài liệu đính kèm giữa Thầy/Cô và đồng nghiệp được bảo mật và mã hóa hai chiều.
+                    {isStudent
+                      ? 'Toàn bộ tin nhắn và tệp đính kèm được bảo mật riêng tư bên trong luồng hội thoại sinh viên.'
+                      : 'Toàn bộ tin nhắn và tài liệu đính kèm giữa Thầy/Cô và đồng nghiệp được bảo mật và mã hóa hai chiều.'}
                   </p>
                 </div>
 
@@ -342,7 +354,7 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
                       className="w-full py-2.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
                     >
                       <UserMinus className="w-4 h-4 text-rose-600" />
-                      <span>Hủy kết bạn với đồng nghiệp</span>
+                      <span>{isStudent ? 'Hủy kết bạn' : 'Hủy kết bạn với đồng nghiệp'}</span>
                     </button>
                   )}
                 </div>
@@ -520,7 +532,8 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
           {/* TAB 2: MEMBERS & MANAGEMENT */}
           {activeTab === 'members' && (
             <div className="space-y-4">
-              {/* Thêm / Mời thành viên (Đồng bộ giao diện thẻ Bạn bè & Đồng nghiệp tương tác như popup ngoài) */}
+              {/* Thêm / Mời thành viên (Ẩn với SV vì GV là người quản lý lớp) */}
+              {!isStudent && (
               <div className="p-3.5 bg-slate-50/90 border border-slate-200 rounded-xl space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-bold text-xs text-slate-800">Tìm kiếm đồng nghiệp hoặc nhập email:</span>
@@ -675,6 +688,7 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
                   );
                 })()}
               </div>
+              )}
 
               {/* Khối yêu cầu phê duyệt tham gia (Chỉ Trưởng nhóm thấy) */}
               {isOwner && pendingRequests.length > 0 && (
