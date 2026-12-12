@@ -15,18 +15,32 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
+def _has_real_pkg(mod_name: str, attr_name: str) -> bool:
+    try:
+        mod = importlib.import_module(mod_name)
+        return bool(getattr(mod, "__file__", None) and hasattr(mod, attr_name))
+    except Exception:
+        return False
+
+
+_HAS_REAL_DOCX = _has_real_pkg("docx", "Document")
+_HAS_REAL_FITZ_PIL = _has_real_pkg("fitz", "open") and _has_real_pkg("PIL.Image", "new")
+
 try:
-    import docx
+    import docx as _docx_pkg
+    docx = _docx_pkg if _HAS_REAL_DOCX else None
 except ImportError:  # pragma: no cover
     docx = None
 
 try:
-    import fitz
+    import fitz as _fitz_pkg
+    fitz = _fitz_pkg if _has_real_pkg("fitz", "open") else None
 except ImportError:  # pragma: no cover
     fitz = None
 
 try:
-    from PIL import Image
+    from PIL import Image as _pil_image_pkg
+    Image = _pil_image_pkg if _has_real_pkg("PIL.Image", "new") else None
 except ImportError:  # pragma: no cover
     Image = None
 
@@ -78,6 +92,7 @@ class _DocServiceTestCase(unittest.TestCase):
         for opt_pkg, stub_attrs in (
             ("pydantic", {"BaseModel": type("_BaseModel", (), {}), "Field": lambda *a, **k: None}),
             ("httpx", {"Client": object}),
+            ("fastapi", {"HTTPException": type("HTTPException", (Exception,), {}), "status": type("status", (), {"HTTP_403_FORBIDDEN": 403, "HTTP_429_TOO_MANY_REQUESTS": 429})}),
         ):
             try:
                 importlib.import_module(opt_pkg)
@@ -165,7 +180,7 @@ class TestFontAndMultilingualParsing(_DocServiceTestCase):
         self.assertEqual(ocr_mod.resolve_tesseract_language("de"), "deu+eng")
         self.assertEqual(ocr_mod.resolve_tesseract_language("fr"), "fra+eng")
 
-    @unittest.skipIf(docx is None, "python-docx not installed in slim CI")
+    @unittest.skipUnless(_HAS_REAL_DOCX, "python-docx not installed in slim CI")
     def test_docx_body_order_newlines_and_tables_preserved(self):
         parser_mod = importlib.import_module("src.parser")
         d = docx.Document()
@@ -202,7 +217,7 @@ class TestPreScreenerAndAbuseGuard(_DocServiceTestCase):
         self.assertFalse(bomb_res["ok"])
         self.assertEqual(bomb_res["violation_type"], "zip_bomb_docx")
 
-    @unittest.skipIf(fitz is None or Image is None, "PyMuPDF/Pillow not installed in slim CI")
+    @unittest.skipUnless(_HAS_REAL_FITZ_PIL, "PyMuPDF/Pillow not installed in slim CI")
     def test_full_page_scan_catches_cover_camouflage_and_hidden_nsfw(self):
         ps_mod = importlib.import_module("src.pre_screener")
         img = Image.new("RGB", (400, 600), color=(210, 210, 210))

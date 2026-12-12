@@ -6,7 +6,14 @@ import logging
 import threading
 import time
 from pathlib import Path
-from fastapi import HTTPException
+try:
+    from fastapi import HTTPException
+except ImportError:  # pragma: no cover
+    class HTTPException(Exception):
+        def __init__(self, status_code: int = 400, detail: str = ""):
+            super().__init__(detail)
+            self.status_code = status_code
+            self.detail = detail
 
 logger = logging.getLogger("document-service")
 QGROUP_LOCK = threading.RLock()
