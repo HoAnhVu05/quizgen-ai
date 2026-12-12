@@ -67,6 +67,7 @@ interface ChatHeaderProps {
   onDisbandGroup: (group: QGroup) => void;
   onLeaveGroup: (group: QGroup) => void;
   onOpenStudyHistory?: () => void;
+  isStudent?: boolean;
   onShowToast: (type: 'info' | 'success' | 'warning' | 'error', title: string, message: string) => void;
 }
 
@@ -97,6 +98,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
   onDisbandGroup,
   onLeaveGroup,
   onOpenStudyHistory,
+  isStudent = false,
   onShowToast,
 }) => {
   const [isHeaderMenuOpen, setIsHeaderMenuOpen] = useState(false);
@@ -252,8 +254,8 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
           </button>
         )}
 
-        {/* Nút thêm thành viên trực tiếp vào kênh */}
-        {!isDirectChat && (
+        {/* Nút thêm thành viên trực tiếp vào kênh (chỉ giảng viên/owner) */}
+        {!isDirectChat && !isStudent && (
           <button
             type="button"
             data-testid="qgroup-header-add-member-btn"

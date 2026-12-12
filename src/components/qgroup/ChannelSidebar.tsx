@@ -307,7 +307,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
             </div>
           )}
 
-          {cleanGroups.length === 0 ? (
+          {cleanGroups.length === 0 && (!onSelectStudyGroup || studyGroups.length === 0) ? (
             <div className="p-8 text-center text-slate-400 space-y-2">
               <MessageCircle className="w-8 h-8 mx-auto text-slate-300" />
               <p className="text-xs font-semibold text-slate-600">Không có kênh hay tin nhắn nào</p>

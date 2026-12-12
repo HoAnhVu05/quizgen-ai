@@ -34,6 +34,7 @@ interface FriendModalProps {
   onAcceptFriendRequest: (req: any) => Promise<void>;
   onBatchSendFriendRequests: () => Promise<void>;
   initials: (name?: string) => string;
+  isStudent?: boolean;
 }
 
 export const FriendModal: React.FC<FriendModalProps> = ({
@@ -55,6 +56,7 @@ export const FriendModal: React.FC<FriendModalProps> = ({
   onAcceptFriendRequest,
   onBatchSendFriendRequests,
   initials,
+  isStudent = false,
 }) => {
   const safeColleagues = useMemo(() => {
     return (filteredColleaguesForFriend || []).filter(
@@ -84,10 +86,12 @@ export const FriendModal: React.FC<FriendModalProps> = ({
           <div>
             <h3 className="font-bold text-base text-slate-900 flex items-center gap-1.5">
               <UserPlus className="w-4 h-4 text-[#008689]" />
-              <span>Thêm Đồng Nghiệp Mới</span>
+              <span>{isStudent ? 'Tìm & Kết nối Bạn học / Giảng viên' : 'Thêm Đồng Nghiệp Mới'}</span>
             </h3>
             <p className="text-xs text-slate-400 mt-0.5">
-              Gợi ý giảng viên, đồng nghiệp hoặc nhập email để gửi lời mời kết nối học thuật
+              {isStudent
+                ? 'Gợi ý bạn cùng lớp, giảng viên hoặc nhập email để nhắn tin 1-1'
+                : 'Gợi ý giảng viên, đồng nghiệp hoặc nhập email để gửi lời mời kết nối học thuật'}
             </p>
           </div>
           <button

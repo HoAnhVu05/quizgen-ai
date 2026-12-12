@@ -14196,6 +14196,49 @@
       "selector": "[data-testid=\"student-groups-join-public-btn\"]",
       "file": "src/components/student/StudentPortalScreen.tsx"
     },
+    "student-join-class-close-btn": {
+      "zone": "student.portal",
+      "label": "Nút đóng hộp thoại tham gia kênh học tập mới của sinh viên",
+      "type": "button",
+      "selector": "[data-testid=\"student-join-class-close-btn\"]",
+      "file": "src/components/student/StudentJoinClassModal.tsx"
+    },
+    "student-join-class-code-input": {
+      "zone": "student.portal",
+      "label": "Ô nhập mã lớp 6 ký tự hoặc link mời vào lớp học tập mới",
+      "type": "input",
+      "selector": "[data-testid=\"student-join-class-code-input\"]",
+      "file": "src/components/student/StudentJoinClassModal.tsx",
+      "inputMode": "replace"
+    },
+    "student-join-class-submit-btn": {
+      "zone": "student.portal",
+      "label": "Nút xác nhận vào lớp học tập bằng mã lớp hoặc link mời",
+      "type": "button",
+      "selector": "[data-testid=\"student-join-class-submit-btn\"]",
+      "file": "src/components/student/StudentJoinClassModal.tsx"
+    },
+    "student-join-class-public-btn": {
+      "zone": "student.portal",
+      "label": "Nút tham gia một lớp học phần công khai trong hộp thoại chọn lớp",
+      "type": "button",
+      "selector": "[data-testid=\"student-join-class-public-btn\"]",
+      "file": "src/components/student/StudentJoinClassModal.tsx"
+    },
+    "student-qgroup-empty-join-btn": {
+      "zone": "student.portal",
+      "label": "Nút mở hộp thoại tham gia lớp bằng mã ở màn hình trống sinh viên",
+      "type": "modal_trigger",
+      "selector": "[data-testid=\"student-qgroup-empty-join-btn\"]",
+      "file": "src/components/student/StudentQGroupWorkspace.tsx"
+    },
+    "student-qgroup-empty-friend-btn": {
+      "zone": "student.portal",
+      "label": "Nút mở hộp thoại kết bạn và nhắn tin 1-1 ở màn hình trống sinh viên",
+      "type": "modal_trigger",
+      "selector": "[data-testid=\"student-qgroup-empty-friend-btn\"]",
+      "file": "src/components/student/StudentQGroupWorkspace.tsx"
+    },
     "student-assignment-review-btn": {
       "zone": "student.portal",
       "label": "Nút xem lại điểm số và các câu làm sai của bài đã nộp",
