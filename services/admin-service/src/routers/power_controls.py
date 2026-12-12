@@ -273,7 +273,9 @@ def get_moderation_overview():
     if d_conn:
         with d_conn:
             for dr in d_conn.execute(
-                "SELECT id, user_id, name, total_pages, status, is_shared, sharing_scope, is_approved, created_at FROM documents ORDER BY created_at DESC LIMIT 50"
+                "SELECT id, user_id, name, total_pages, status, is_shared, sharing_scope, is_approved, created_at "
+                "FROM documents WHERE COALESCE(status, 'ready') NOT IN ('quarantined', 'appealing', 'rejected_final') "
+                "ORDER BY created_at DESC LIMIT 50"
             ).fetchall():
                 docs.append(dict(dr))
     return {

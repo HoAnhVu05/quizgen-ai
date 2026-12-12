@@ -2,9 +2,12 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
-# Cài ffmpeg (nén video Q-Group) + tesseract-ocr tiếng Việt (OCR 0-token nội bộ trên CPU cho PDF scan/Type3)
+# Cài ffmpeg (nén video Q-Group) + bộ 8 ngôn ngữ Tesseract OCR 0-token nội bộ trên CPU (Việt, Anh, Trung, Nhật, Hàn, Nga, Đức, Pháp)
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg tesseract-ocr tesseract-ocr-vie \
+    && apt-get install -y --no-install-recommends \
+       ffmpeg tesseract-ocr tesseract-ocr-eng tesseract-ocr-vie \
+       tesseract-ocr-chi-sim tesseract-ocr-jpn tesseract-ocr-kor \
+       tesseract-ocr-rus tesseract-ocr-deu tesseract-ocr-fra \
     && rm -rf /var/lib/apt/lists/*
 
 ENV OMP_THREAD_LIMIT=1

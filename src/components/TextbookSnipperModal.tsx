@@ -221,9 +221,23 @@ export const TextbookSnipperModal: React.FC<TextbookSnipperModalProps> = ({
 
   const filteredDocuments = useMemo(() => {
     if (!docSearchQuery.trim()) return documents;
-    const q = docSearchQuery.toLowerCase();
+    const q = docSearchQuery.toLowerCase().trim();
     return documents.filter((d) => (d.name || d.filename || '').toLowerCase().includes(q));
   }, [documents, docSearchQuery]);
+
+  // Tự động chuyển sang giáo trình đầu tiên khớp từ khóa khi đang lọc
+  useEffect(() => {
+    if (!isOpen || !docSearchQuery.trim() || filteredDocuments.length === 0) return;
+    if (!filteredDocuments.some((d) => d.id === selectedDocId)) {
+      setSelectedDocId(filteredDocuments[0].id);
+    }
+  }, [isOpen, docSearchQuery, filteredDocuments, selectedDocId]);
+
+  const handleSearchSelectFirst = () => {
+    if (filteredDocuments.length > 0) {
+      setSelectedDocId(filteredDocuments[0].id);
+    }
+  };
 
   const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -360,33 +374,64 @@ export const TextbookSnipperModal: React.FC<TextbookSnipperModalProps> = ({
 
           <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
             {/* Bộ lọc tìm kiếm nhanh giáo trình */}
-            {documents.length > 5 && (
-              <div className="relative">
-                <Search className="w-3 h-3 absolute left-2 top-1/2 -translate-y-1/2 text-slate-400" />
+            {documents.length > 1 && (
+              <div className="relative flex items-center">
+                <button
+                  type="button"
+                  data-testid="snipper-doc-search-btn"
+                  onClick={handleSearchSelectFirst}
+                  title="Tìm & chọn giáo trình khớp từ khóa"
+                  className="absolute left-1.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-slate-400 hover:text-teal-400 transition-colors cursor-pointer"
+                >
+                  <Search className="w-3 h-3" />
+                </button>
                 <input
                   data-testid="snipper-doc-search-input"
                   type="text"
                   placeholder="Lọc giáo trình..."
                   value={docSearchQuery}
                   onChange={(e) => setDocSearchQuery(e.target.value)}
-                  className="w-28 sm:w-36 pl-6 pr-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-teal-500"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleSearchSelectFirst();
+                    }
+                  }}
+                  className="w-32 sm:w-40 pl-6 pr-6 py-1 rounded-lg bg-slate-800 border border-slate-700 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-teal-500"
                 />
+                {docSearchQuery.trim() && (
+                  <button
+                    type="button"
+                    data-testid="snipper-doc-search-clear-btn"
+                    onClick={() => setDocSearchQuery('')}
+                    title="Xóa từ khóa lọc"
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-slate-400 hover:text-white transition-colors cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
               </div>
             )}
 
             {documents.length > 0 && (
               <select
                 data-testid="snipper-doc-select"
-                value={selectedDocId}
+                value={filteredDocuments.length > 0 ? selectedDocId : ''}
                 onChange={(e) => setSelectedDocId(e.target.value)}
                 className="max-w-[180px] sm:max-w-xs truncate px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-xs text-slate-200 focus:outline-none focus:border-teal-500"
                 title="Chọn giáo trình cần cắt hình"
               >
-                {filteredDocuments.map((doc) => (
-                  <option key={doc.id} value={doc.id}>
-                    {doc.name || doc.filename || 'Giáo trình'}
+                {filteredDocuments.length === 0 ? (
+                  <option value="" disabled>
+                    Không tìm thấy giáo trình khớp "{docSearchQuery.trim()}"
                   </option>
-                ))}
+                ) : (
+                  filteredDocuments.map((doc) => (
+                    <option key={doc.id} value={doc.id}>
+                      {doc.name || doc.filename || 'Giáo trình'}
+                    </option>
+                  ))
+                )}
               </select>
             )}
 

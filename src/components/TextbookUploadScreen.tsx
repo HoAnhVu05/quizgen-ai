@@ -154,6 +154,10 @@ export const TextbookUploadScreen: React.FC<TextbookUploadScreenProps> = ({
           handleUseBook={docState.handleUseBook}
           handleDelete={docState.handleDelete}
           fileInputRef={docState.fileInputRef}
+          scanLanguage={docState.scanLanguage}
+          setScanLanguage={docState.setScanLanguage}
+          uploadGuardStatus={docState.uploadGuardStatus}
+          onSubmitAppeal={docState.handleSubmitAppeal}
         />
       )}
 

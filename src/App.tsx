@@ -131,7 +131,7 @@ const getInitialAuthSession = (): { user: UserProfile | null; isAuth: boolean; w
 };
 
 const AppContent: React.FC = () => {
-  const { currentTheme, activeThemeId, showParticles, toggleParticles } = useTheme();
+  const { currentTheme, activeThemeId, showParticles, toggleParticles, themeLastUpdated } = useTheme();
   
   // ─── Authentication State ────────────────────────────────────────────────
   const initialSession = useMemo(() => getInitialAuthSession(), []);
@@ -496,13 +496,31 @@ const AppContent: React.FC = () => {
       }
     } catch {}
   }, [inspectedProfileUser, currentUser?.email]);
+  const luckyMoneyStorageKey = `quizgen_lucky_money_seen_${themeLastUpdated || '2027'}`;
   const [isLuckyMoneyOpen, setIsLuckyMoneyOpen] = useState(() => {
     try {
-      return localStorage.getItem('quizgen_lucky_money_seen_2027') !== 'true';
+      return localStorage.getItem(luckyMoneyStorageKey) !== 'true';
     } catch {
       return false;
     }
   });
+  const prevThemeForLuckyRef = useRef(activeThemeId);
+  useEffect(() => {
+    const prev = prevThemeForLuckyRef.current;
+    prevThemeForLuckyRef.current = activeThemeId;
+    if (activeThemeId !== 'spring') return;
+    if (prev !== 'spring') {
+      try {
+        localStorage.removeItem('quizgen_lucky_money_seen_2027');
+        localStorage.removeItem(luckyMoneyStorageKey);
+      } catch {}
+      setIsLuckyMoneyOpen(true);
+      return;
+    }
+    try {
+      setIsLuckyMoneyOpen(localStorage.getItem(luckyMoneyStorageKey) !== 'true');
+    } catch {}
+  }, [activeThemeId, luckyMoneyStorageKey]);
   const [questions, setQuestions] = useState<Question[]>(() => {
     try {
       const uid = initialSession.user?.id;
@@ -2706,6 +2724,7 @@ const AppContent: React.FC = () => {
             onClose={() => {
               setIsLuckyMoneyOpen(false);
               try {
+                localStorage.setItem(luckyMoneyStorageKey, 'true');
                 localStorage.setItem('quizgen_lucky_money_seen_2027', 'true');
               } catch {}
             }}

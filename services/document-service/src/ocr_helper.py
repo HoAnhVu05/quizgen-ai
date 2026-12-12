@@ -65,19 +65,69 @@ def _enhance_page_png_for_ocr(page: Any, dpi: int = 240) -> bytes:
         return raw_png
 
 
-def _tesseract_ocr_page_with_preprocess(page: Any, clean_fn: Callable[[str], str], assess_cls: Any) -> List[str]:
+def resolve_tesseract_language(scan_language: Optional[str] = None) -> str:
+    """Ánh xạ mã ngôn ngữ người dùng chọn / AI nhận diện sang bộ gói Tesseract OCR hợp lệ."""
+    code = (scan_language or "auto").strip().lower()
+    mapping = {
+        "auto": "vie+eng",
+        "vi": "vie+eng",
+        "vie": "vie+eng",
+        "en": "eng+vie",
+        "eng": "eng",
+        "zh": "chi_sim+eng",
+        "zh-cn": "chi_sim+eng",
+        "chi": "chi_sim+eng",
+        "chi_sim": "chi_sim+eng",
+        "ja": "jpn+eng",
+        "jpn": "jpn+eng",
+        "ko": "kor+eng",
+        "kor": "kor+eng",
+        "ru": "rus+eng",
+        "rus": "rus+eng",
+        "de": "deu+eng",
+        "deu": "deu+eng",
+        "fr": "fra+eng",
+        "fra": "fra+eng",
+        "de_fr": "deu+fra+eng",
+    }
+    return mapping.get(code, "vie+eng")
+
+
+def _tesseract_ocr_page_with_preprocess(
+    page: Any,
+    clean_fn: Callable[[str], str],
+    assess_cls: Any,
+    ocr_language: str = "vie+eng",
+) -> List[str]:
     """
-    Chạy Tesseract vie+eng (0 token) theo 2 lượt:
-    - Lượt 1: DPI 165 trực tiếp từ trang PDF.
-    - Lượt 2 (chỉ khi lượt 1 ra < 40 ký tự hoặc còn vỡ nặng > 30%): DPI 220 + Pillow autocontrast/sharpen.
+    Chạy Tesseract nội bộ (0 token) theo 2 lượt theo gói ngôn ngữ đã chọn:
+    - Lượt 1: DPI 150 trực tiếp từ trang PDF.
+    - Lượt 2 (chỉ khi lượt 1 ra < 40 ký tự hoặc còn vỡ nặng > 45%): DPI 220 + Pillow autocontrast/sharpen.
+    Tự fallback về 'vie+eng' hoặc 'eng' nếu thiếu tệp .traineddata của ngôn ngữ ngoại lệ.
     """
     best_lines: List[str] = []
     best_score = (999999, 1.0)
     pass1_chars = 0
+    active_lang = ocr_language or "vie+eng"
+
+    def _run_textpage(target_page: Any, dpi_val: int) -> str:
+        nonlocal active_lang
+        try:
+            tp = target_page.get_textpage_ocr(flags=0, language=active_lang, dpi=dpi_val)
+            return target_page.get_text("text", textpage=tp) or ""
+        except Exception:
+            if active_lang != "vie+eng":
+                try:
+                    active_lang = "vie+eng"
+                    tp = target_page.get_textpage_ocr(flags=0, language=active_lang, dpi=dpi_val)
+                    return target_page.get_text("text", textpage=tp) or ""
+                except Exception:
+                    pass
+            tp = target_page.get_textpage_ocr(flags=0, language="eng", dpi=dpi_val)
+            return target_page.get_text("text", textpage=tp) or ""
 
     try:
-        textpage = page.get_textpage_ocr(flags=0, language="vie+eng", dpi=165)
-        ocr_text = page.get_text("text", textpage=textpage) or ""
+        ocr_text = _run_textpage(page, 150)
         lines = [clean_fn(l) for l in ocr_text.split("\n") if l.strip()]
         clean_lines = [l for l in lines if l]
         if clean_lines:
@@ -86,13 +136,13 @@ def _tesseract_ocr_page_with_preprocess(page: Any, clean_fn: Callable[[str], str
             score = (int(ev.get("broken_tokens", 0) or 0), float(ev.get("corrupted_ratio", 1.0) or 0.0))
             best_lines = clean_lines
             best_score = score
-            if pass1_chars >= 40 and score[1] <= 0.30 and not ev.get("needs_ocr"):
+            if pass1_chars >= 40 and score[1] <= 0.45 and not ev.get("needs_ocr"):
                 return best_lines
     except Exception:
         pass
 
-    # Lượt 2 với ảnh tiền xử lý Pillow chỉ khi lượt 1 ra quá ít chữ (< 40 ký tự) hoặc còn vỡ > 30%
-    if not best_lines or pass1_chars < 40 or best_score[1] > 0.30:
+    # Lượt 2 với ảnh tiền xử lý Pillow chỉ khi lượt 1 ra quá ít chữ (< 40 ký tự) hoặc còn vỡ > 45%
+    if not best_lines or pass1_chars < 40 or best_score[1] > 0.45:
         img_doc = None
         try:
             import fitz
@@ -102,8 +152,7 @@ def _tesseract_ocr_page_with_preprocess(page: Any, clean_fn: Callable[[str], str
             rect = page.rect
             img_page = img_doc.new_page(width=rect.width, height=rect.height)
             img_page.insert_image(img_page.rect, stream=enhanced_png)
-            textpage2 = img_page.get_textpage_ocr(flags=0, language="vie+eng", dpi=220)
-            ocr_text2 = img_page.get_text("text", textpage=textpage2) or ""
+            ocr_text2 = _run_textpage(img_page, 220)
             lines2 = [clean_fn(l) for l in ocr_text2.split("\n") if l.strip()]
             clean_lines2 = [l for l in lines2 if l]
             if clean_lines2:
@@ -142,8 +191,8 @@ def _has_tesseract_binary() -> bool:
 def _select_page_indices(total_pages: int, max_pages: int) -> List[int]:
     if total_pages <= max_pages:
         return list(range(total_pages))
-    # Prioritize front/TOC + evenly sampled body pages so huge scanned textbooks stay fast and complete
-    head_count = min(15, max_pages // 2)
+    # Ưu tiên giữ nguyên toàn bộ các trang đầu/mục lục (tối đa 30 trang đầu), sau đó rải đều phần còn lại
+    head_count = min(30, max_pages // 2)
     indices = list(range(head_count))
     remaining_slots = max_pages - head_count
     tail_span = total_pages - head_count
@@ -152,7 +201,7 @@ def _select_page_indices(total_pages: int, max_pages: int) -> List[int]:
         idx = min(total_pages - 1, head_count + int(k * step))
         if idx not in indices:
             indices.append(idx)
-    return sorted(indices)
+    return indices
 
 
 def _ocr_batch_with_gemini(
@@ -219,11 +268,11 @@ def _split_ocr_pages(raw_txt: str, page_nums: List[int]) -> dict:
 
 
 def _resolve_ocr_time_budget(max_seconds: Optional[float] = None) -> float:
-    raw = max_seconds if max_seconds is not None else os.getenv("OCR_MAX_SECONDS_PER_DOC", "90")
+    raw = max_seconds if max_seconds is not None else os.getenv("OCR_MAX_SECONDS_PER_DOC", "240")
     try:
         return float(raw)
     except Exception:
-        return 90.0
+        return 240.0
 
 
 def ocr_pdf_pages(
@@ -234,11 +283,12 @@ def ocr_pdf_pages(
     progress_cb: Any = None,
     cancel_check: Optional[Callable[[], bool]] = None,
     max_seconds: Optional[float] = None,
+    scan_language: str = "auto",
 ) -> dict:
     """
     Chạy OCR phục hồi riêng cho các trang PDF bị lỗi CMap/font hoặc trang scan cụ thể.
-    Mặc định chạy 100% bằng Tesseract vie+eng nội bộ (0 token Gemini, giới hạn an toàn TESSERACT_MAX_OCR_PAGES=50
-    và ngân sách thời gian OCR_MAX_SECONDS_PER_DOC=90s mỗi tài liệu).
+    Mặc định chạy bằng Tesseract nội bộ theo ngôn ngữ chọn (0 token Gemini, mặc định TESSERACT_MAX_OCR_PAGES=200
+    và ngân sách thời gian OCR_MAX_SECONDS_PER_DOC=240s mỗi tài liệu).
     """
     total_pages = len(doc)
     repaired: dict = {}
@@ -251,7 +301,8 @@ def ocr_pdf_pages(
     except ImportError:
         from vietnamese_lexical_scorer import VietnameseLexicalScorer as _OcrVLS
 
-    max_tess_pages = int(os.getenv("TESSERACT_MAX_OCR_PAGES", "50"))
+    ocr_lang = resolve_tesseract_language(scan_language)
+    max_tess_pages = int(os.getenv("TESSERACT_MAX_OCR_PAGES", "200"))
     tess_indices = (
         valid_indices
         if len(valid_indices) <= max_tess_pages
@@ -283,7 +334,10 @@ def ocr_pdf_pages(
             is_clean = False
             try:
                 page = doc[page_idx]
-                clean_lines = _tesseract_ocr_page_with_preprocess(page, clean_fn, _OcrVLS)
+                if ocr_lang == "vie+eng":
+                    clean_lines = _tesseract_ocr_page_with_preprocess(page, clean_fn, _OcrVLS)
+                else:
+                    clean_lines = _tesseract_ocr_page_with_preprocess(page, clean_fn, _OcrVLS, ocr_language=ocr_lang)
                 if clean_lines:
                     repaired[page_idx] = clean_lines
                     ocr_eval = _OcrVLS.assess_text("\n".join(clean_lines))
@@ -372,11 +426,12 @@ def ocr_scanned_pdf(
     progress_cb: Any = None,
     cancel_check: Optional[Callable[[], bool]] = None,
     max_seconds: Optional[float] = None,
+    scan_language: str = "auto",
 ) -> List[List[str]]:
     """
     Extract text lines per page from a scanned PDF.
     1) Uses PyMuPDF Tesseract (with Pillow preprocessing fallback) at 0 AI token cost,
-       bounded by TESSERACT_MAX_OCR_PAGES=50 and OCR_MAX_SECONDS_PER_DOC=90s.
+       bounded by TESSERACT_MAX_OCR_PAGES=200 and OCR_MAX_SECONDS_PER_DOC=240s.
     2) Falls back to Gemini Vision OCR ONLY when enabled (ENABLE_GEMINI_VISION_OCR=true or force_ai_vision=True).
     """
     total_pages = len(doc)
@@ -387,12 +442,13 @@ def ocr_scanned_pdf(
     except ImportError:
         from vietnamese_lexical_scorer import VietnameseLexicalScorer as _OcrVLS
 
+    ocr_lang = resolve_tesseract_language(scan_language)
     start_mono = time.monotonic()
     time_budget = _resolve_ocr_time_budget(max_seconds)
     stopped_early = False
 
     if _has_tesseract_binary():
-        max_tess_pages = int(os.getenv("TESSERACT_MAX_OCR_PAGES", "50"))
+        max_tess_pages = int(os.getenv("TESSERACT_MAX_OCR_PAGES", "200"))
         tess_indices = _select_page_indices(total_pages, max_tess_pages)
         total_t = max(1, len(tess_indices))
         for count_idx, page_idx in enumerate(tess_indices, start=1):
@@ -411,7 +467,10 @@ def ocr_scanned_pdf(
                 break
 
             try:
-                ocr_pages_lines[page_idx] = _tesseract_ocr_page_with_preprocess(doc[page_idx], clean_fn, _OcrVLS)
+                if ocr_lang == "vie+eng":
+                    ocr_pages_lines[page_idx] = _tesseract_ocr_page_with_preprocess(doc[page_idx], clean_fn, _OcrVLS)
+                else:
+                    ocr_pages_lines[page_idx] = _tesseract_ocr_page_with_preprocess(doc[page_idx], clean_fn, _OcrVLS, ocr_language=ocr_lang)
             except Exception:
                 pass
             if progress_cb and (count_idx == 1 or count_idx % 2 == 0 or count_idx == total_t):

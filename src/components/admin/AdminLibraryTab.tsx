@@ -34,6 +34,7 @@ import { normalizeVietnameseLegacyFont } from '../../utils/vietnameseFontUtils';
 import { normalizeValidUniversity } from '../textbook/universityUtils';
 import { DonutChartCard, LollipopChartCard } from './AdminMiniCharts';
 import { AdminModerationPanel } from './AdminModerationPanel';
+import { AdminQuarantineTab } from './AdminQuarantineTab';
 import { AdminPaginationBar } from './AdminPaginationBar';
 
 interface BatchProgressItem {
@@ -67,11 +68,12 @@ interface BatchReprocessStatus {
 export interface AdminLibraryTabProps {
   isLoading?: boolean;
   actorEmail?: string;
-  subViewOverride?: 'library' | 'moderation';
-  onSubViewChange?: (view: 'library' | 'moderation') => void;
+  subViewOverride?: 'library' | 'moderation' | 'quarantine';
+  onSubViewChange?: (view: 'library' | 'moderation' | 'quarantine') => void;
   hideViewTabs?: boolean;
   onBackToExams?: () => void;
   onShowToast?: (type: 'success' | 'error' | 'warning' | 'info', title: string, message: string) => void;
+  onQuarantinePendingCountChange?: (count: number) => void;
 }
 
 export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
@@ -82,10 +84,11 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
   hideViewTabs = false,
   onBackToExams,
   onShowToast,
+  onQuarantinePendingCountChange,
 }) => {
-  const [internalSubView, setInternalSubView] = useState<'library' | 'moderation'>(subViewOverride || 'library');
+  const [internalSubView, setInternalSubView] = useState<'library' | 'moderation' | 'quarantine'>(subViewOverride || 'library');
   const subView = subViewOverride || internalSubView;
-  const setSubView = (next: 'library' | 'moderation') => {
+  const setSubView = (next: 'library' | 'moderation' | 'quarantine') => {
     setInternalSubView(next);
     onSubViewChange?.(next);
   };
@@ -592,6 +595,17 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                 <ShieldCheck className="w-3.5 h-3.5" />
                 <span>Duyệt chia sẻ chung</span>
               </button>
+              <button
+                type="button"
+                data-testid="admin-library-view-quarantine-btn"
+                onClick={() => setSubView('quarantine')}
+                className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                  subView === 'quarantine' ? 'bg-white text-rose-700 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                <AlertCircle className="w-3.5 h-3.5" />
+                <span>Kiểm duyệt Rác &amp; Khiếu nại</span>
+              </button>
             </div>
           )}
 
@@ -825,6 +839,12 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
 
       {subView === 'moderation' ? (
         <AdminModerationPanel actorEmail={actorEmail} onShowToast={onShowToast} />
+      ) : subView === 'quarantine' ? (
+        <AdminQuarantineTab
+          onShowToast={onShowToast}
+          onPendingCountChange={onQuarantinePendingCountChange}
+          onApprovedReingest={() => void fetchAllDocs()}
+        />
       ) : (
         <>
 

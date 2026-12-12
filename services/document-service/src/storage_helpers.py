@@ -13,6 +13,8 @@ QGROUP_LOCK = threading.RLock()
 
 STORAGE_DIR = Path(os.getenv("DOCUMENT_STORAGE_DIR", "./data/uploads"))
 STORAGE_DIR.mkdir(parents=True, exist_ok=True)
+QUARANTINE_DIR = STORAGE_DIR / "quarantine"
+QUARANTINE_DIR.mkdir(parents=True, exist_ok=True)
 EXTRACTED_IMAGES_DIR = STORAGE_DIR.parent / "extracted_images"
 EXTRACTED_IMAGES_DIR.mkdir(parents=True, exist_ok=True)
 QUESTION_ATTACHMENTS_DIR = STORAGE_DIR.parent / "question_attachments"
@@ -38,6 +40,7 @@ def _format_file_size(byte_count: int) -> str:
 
 PAYMENT_DB_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "payment-service", "data", "payment.db"))
 AUTH_DB_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "auth-service", "data", "auth.db"))
+ADMIN_DB_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "admin-service", "data", "admin.db"))
 
 
 DEFAULT_QGROUPS = [

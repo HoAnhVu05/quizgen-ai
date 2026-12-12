@@ -383,6 +383,15 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
                   if (!isUserScrolledUpRef.current) scrollToBottom('auto');
                 }}
                 onCopy={handleCopy}
+                onRetryMessage={(msg) => {
+                  if (isLoading || !msg?.content?.trim()) return;
+                  isUserScrolledUpRef.current = false;
+                  void handleSendMessage(
+                    processStructuredOrFallbackActions,
+                    msg.content,
+                    msg.attachments
+                  );
+                }}
                 onSelectSuggestion={(action) => {
                   if (/(?:zalo|hotline|\b0364591363\b)/i.test(action)) {
                     void navigator.clipboard?.writeText('0364591363');

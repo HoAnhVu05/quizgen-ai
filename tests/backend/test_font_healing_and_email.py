@@ -401,6 +401,57 @@ class TestFontHealingAndShareEmail(unittest.TestCase):
         self.assertIn("Bài giảng Giải tích hàm một biến số", cleaned)
         self.assertFalse(needs_ocr)
 
+    def test_vni_unicode_safety_pua_detection_and_one_column_guard(self):
+        from types import SimpleNamespace
+
+        font_mod = importlib.import_module("src.font_engine")
+        scorer_mod = importlib.import_module("src.vietnamese_lexical_scorer")
+        parser_mod = importlib.import_module("src.parser")
+
+        # 1. Clean Unicode Vietnamese with uppercase CHUYÊN/CHUYỂN and ò words must NOT be corrupted to ị
+        clean_text = (
+            "CHUYÊN ĐỀ AN TOÀN PHÒNG THÍ NGHIỆM: "
+            "Dòng điện chạy qua vòng dây kín, lòng cuộn dây và đòi hỏi kiểm tra tròng kính."
+        )
+        self.assertFalse(font_mod.UniversalFontEngine.is_vni(clean_text))
+        normalized = font_mod.UniversalFontEngine.normalize_vietnamese_text(clean_text)
+        self.assertIn("PHÒNG", normalized)
+        self.assertIn("Dòng", normalized)
+        self.assertIn("vòng", normalized)
+        self.assertIn("lòng", normalized)
+        self.assertIn("đòi", normalized)
+        self.assertNotIn("dịng", normalized.lower())
+        self.assertNotIn("phịng", normalized.lower())
+
+        # 2. PUA & replacement box CMap corruption must always flag needs_ocr=True (never bypassed as ASCII)
+        pua_text = "Ch\ue001\ue002ng 1: Kh\ue003i ni\ue004m c\ue005 b\ue006n □□□□ trong tài liệu"
+        pua_eval = scorer_mod.VietnameseLexicalScorer.assess_text(pua_text)
+        self.assertFalse(pua_eval["is_foreign_or_ascii"])
+        self.assertTrue(pua_eval["needs_ocr"])
+        self.assertGreaterEqual(pua_eval["broken_tokens"], 4)
+
+        # 3. Single-column PDF with word-split spans across center must NOT be split into 2 columns
+        one_col_spans = []
+        for idx in range(10):
+            y = 80.0 + idx * 18.0
+            one_col_spans.extend([
+                {"text": "Bài giảng này được biên", "bbox": (80.0, y, 275.0, y + 12.0), "size": 12.0, "font": "TimesNewRoman"},
+                {"text": "soạn", "bbox": (277.0, y, 308.0, y + 12.0), "size": 12.0, "font": "TimesNewRoman"},
+                {"text": "nhằm mục đích học tập", "bbox": (310.0, y, 500.0, y + 12.0), "size": 12.0, "font": "TimesNewRoman"},
+            ])
+
+        class _OneColPage:
+            rect = SimpleNamespace(width=595.0)
+
+            def get_text(self, mode="text"):
+                if mode == "dict":
+                    return {"blocks": [{"type": 0, "lines": [{"spans": one_col_spans}]}]}
+                return ""
+
+        joined_one_col, needs_ocr_one_col = parser_mod.DocumentParser._extract_pdf_page_span_aware(_OneColPage())
+        self.assertIn("biên soạn nhằm mục đích học tập", joined_one_col)
+        self.assertFalse(needs_ocr_one_col)
+
 
 if __name__ == "__main__":
     unittest.main()

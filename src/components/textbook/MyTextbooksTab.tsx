@@ -10,6 +10,10 @@ import {
   Cpu,
   Clock,
   AlertCircle,
+  AlertTriangle,
+  ShieldAlert,
+  Languages,
+  MessageSquareWarning,
   Mail,
   Eye,
   ArrowRight,
@@ -17,6 +21,8 @@ import {
 } from 'lucide-react';
 import { TextbookFile } from '../../types';
 import { normalizeValidUniversity } from './universityUtils';
+import { TextbookAppealModal } from './TextbookAppealModal';
+import { UploadGuardStatus } from './useTextbookDocuments';
 
 export interface UploadProgressState {
   fileName: string;
@@ -46,7 +52,23 @@ export interface MyTextbooksTabProps {
   handleUseBook: (book: TextbookFile) => void;
   handleDelete: (id: string, name: string) => void | Promise<void>;
   fileInputRef?: React.RefObject<HTMLInputElement>;
+  scanLanguage?: string;
+  setScanLanguage?: (lang: string) => void;
+  uploadGuardStatus?: UploadGuardStatus | null;
+  onSubmitAppeal?: (docId: string, reason: string) => Promise<boolean>;
 }
+
+const SCAN_LANGUAGE_OPTIONS = [
+  { value: 'auto', label: 'Tự động (AI tự nhận diện • Việt/Anh)' },
+  { value: 'vi', label: 'Tiếng Việt' },
+  { value: 'en', label: 'Tiếng Anh' },
+  { value: 'zh', label: 'Tiếng Trung (Giản thể / HSK)' },
+  { value: 'ja', label: 'Tiếng Nhật' },
+  { value: 'ko', label: 'Tiếng Hàn' },
+  { value: 'ru', label: 'Tiếng Nga (Cyrillic)' },
+  { value: 'de', label: 'Tiếng Đức' },
+  { value: 'fr', label: 'Tiếng Pháp' },
+];
 
 export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
   uploadProgressState,
@@ -69,12 +91,17 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
   handleUseBook,
   handleDelete,
   fileInputRef,
+  scanLanguage = 'auto',
+  setScanLanguage,
+  uploadGuardStatus,
+  onSubmitAppeal,
 }) => {
   const internalFileInputRef = useRef<HTMLInputElement>(null);
   const activeFileInputRef = fileInputRef || internalFileInputRef;
   const [isDragging, setIsDragging] = useState(false);
   const [majorFilter, setMajorFilter] = useState<string>('all');
   const [universityFilter, setUniversityFilter] = useState<string>('all');
+  const [appealingBook, setAppealingBook] = useState<TextbookFile | null>(null);
 
   const distinctMajors = useMemo(
     () => Array.from(new Set(filteredMyBooks.map((b) => (b.major || '').trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b)),
@@ -121,6 +148,31 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
         accept=".pdf,.docx,.doc,.txt"
         className="hidden"
       />
+
+      {/* Upload Guard Warning / Cooldown Banner */}
+      {uploadGuardStatus && uploadGuardStatus.warningLevel !== 'none' && (
+        <div
+          data-testid="textbook-my-guard-banner"
+          className={`rounded-2xl border px-4 py-3 flex items-start gap-3 text-xs ${
+            uploadGuardStatus.isCooldownActive
+              ? 'bg-rose-50 border-rose-200 text-rose-900'
+              : 'bg-amber-50 border-amber-200 text-amber-900'
+          }`}
+        >
+          <AlertTriangle className={`w-4 h-4 shrink-0 mt-0.5 ${uploadGuardStatus.isCooldownActive ? 'text-rose-600' : 'text-amber-600'}`} />
+          <div className="space-y-0.5">
+            <p className="font-bold">
+              {uploadGuardStatus.isCooldownActive
+                ? `Quyền tải tệp mới đang tạm khóa (${Math.max(1, Math.ceil((uploadGuardStatus.cooldownRemainingSeconds || 60) / 60))} phút)`
+                : 'Cảnh báo quy chuẩn tải tài liệu'}
+            </p>
+            <p className="text-[11px] leading-relaxed opacity-90">
+              Hệ thống ghi nhận {uploadGuardStatus.unresolvedViolations24h} tài liệu chưa đạt quy chuẩn trong 24h qua (Strike: {uploadGuardStatus.strikePoints24h}).
+              Nếu bộ lọc nhận diện nhầm, bạn có thể bấm nút <strong>Khiếu nại</strong> ngay ở tài liệu bị chặn bên dưới để Quản trị viên kiểm tra và nạp lại mà không cần tải lại tệp.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Upload Progress Banner */}
       {uploadProgressState ? (
@@ -194,6 +246,41 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
             <span className="text-[11px] text-slate-400">
               Hỗ trợ nạp hàng loạt • Tài liệu được bảo vệ riêng tư 100% (Tối đa {maxUploadMb}MB/tệp)
             </span>
+          </div>
+
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="mt-4 pt-3 border-t border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-left"
+          >
+            <div className="text-[11px] text-slate-500 space-y-1 flex-1 leading-relaxed">
+              <p>
+                <strong className="text-slate-700">Ngôn ngữ &amp; Định dạng:</strong> Hỗ trợ chuẩn tệp <code>.pdf</code>, <code>.docx</code>, <code>.doc</code>, <code>.txt</code> bằng <strong>8 ngôn ngữ</strong> (Việt, Anh, Trung, Nhật, Hàn, Nga, Đức, Pháp). Tài liệu ngôn ngữ khác hoặc bản scan mờ/nhiều công thức toán khó có thể giảm độ chính xác hoặc kích hoạt cảnh báo.
+              </p>
+              <p>
+                <strong className="text-slate-700">Quy chuẩn học liệu:</strong> Chỉ nạp giáo trình, slide bài giảng, đề cương, đề thi, tài liệu tham khảo (không tải truyện tranh/manga, nội dung 18+ hoặc tệp khóa mật khẩu). <em>Tải lên nội dung không đúng quy chuẩn nhiều lần có thể khiến hệ thống tự động cảnh báo hoặc tạm khóa tài khoản để bảo vệ tài nguyên.</em>
+              </p>
+            </div>
+
+            {setScanLanguage && (
+              <div className="flex items-center gap-2 shrink-0 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200">
+                <Languages className="w-4 h-4 text-[#008689] shrink-0" />
+                <div className="flex flex-col">
+                  <span className="text-[10px] font-bold text-slate-500">Ngôn ngữ (nếu PDF Scan)</span>
+                  <select
+                    data-testid="textbook-my-scan-lang-select"
+                    value={scanLanguage}
+                    onChange={(e) => setScanLanguage(e.target.value)}
+                    className="bg-transparent text-xs font-bold text-slate-800 focus:outline-none cursor-pointer"
+                  >
+                    {SCAN_LANGUAGE_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -294,32 +381,47 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
 
                   {/* Privacy Column */}
                   <td className="py-3.5 px-4">
-                    <button
-                      data-testid={`textbook-my-toggle-share-btn-${book.id}`}
-                      data-doc-id={book.id}
-                      onClick={() => void handleToggleShare(book)}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-all cursor-pointer ${
-                        book.isShared
-                          ? 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100'
-                          : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
-                      }`}
-                      title={book.isShared ? 'Bấm để chuyển về chế độ Riêng tư' : 'Bấm để chia sẻ lên Thư Viện Giáo Trình'}
-                    >
-                      {book.isShared ? (
-                        <>
-                          <Globe className="w-3 h-3 text-blue-600" />
-                          <span>Đã Chia Sẻ Thư Viện</span>
-                        </>
-                      ) : (
-                        <>
-                          <Lock className="w-3 h-3 text-slate-500" />
-                          <span>🔒 Riêng Tư</span>
-                        </>
-                      )}
-                    </button>
+                    {['screening', 'quarantined', 'appealing', 'rejected_final'].includes(book.status) ? (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-slate-100 text-slate-500 border border-slate-200">
+                        <Lock className="w-3 h-3" />
+                        <span>Riêng tư (Chờ kiểm duyệt)</span>
+                      </span>
+                    ) : (
+                      <button
+                        data-testid={`textbook-my-toggle-share-btn-${book.id}`}
+                        data-doc-id={book.id}
+                        onClick={() => void handleToggleShare(book)}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-all cursor-pointer ${
+                          book.isShared
+                            ? 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100'
+                            : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
+                        }`}
+                        title={book.isShared ? 'Bấm để chuyển về chế độ Riêng tư' : 'Bấm để chia sẻ lên Thư Viện Giáo Trình'}
+                      >
+                        {book.isShared ? (
+                          <>
+                            <Globe className="w-3 h-3 text-blue-600" />
+                            <span>Đã Chia Sẻ Thư Viện</span>
+                          </>
+                        ) : (
+                          <>
+                            <Lock className="w-3 h-3 text-slate-500" />
+                            <span>🔒 Riêng Tư</span>
+                          </>
+                        )}
+                      </button>
+                    )}
                   </td>
 
                   <td className="py-3.5 px-5 min-w-[180px]">
+                    {book.status === 'screening' && (
+                      <div className="space-y-1">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                          <Cpu className="w-3 h-3 animate-spin" />
+                          Đang kiểm duyệt quy chuẩn...
+                        </span>
+                      </div>
+                    )}
                     {book.status === 'ready' && (
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                         <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
@@ -360,21 +462,45 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
                         </div>
                       </div>
                     )}
-                    {book.status === 'error' && (
+                    {(book.status === 'error' || book.status === 'quarantined' || book.status === 'appealing' || book.status === 'rejected_final') && (
                       <div className="space-y-1">
-                        <span
-                          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200"
-                          title={book.errorMessage || 'Quá trình bóc tách tài liệu gặp sự cố'}
-                        >
-                          <AlertCircle className="w-3 h-3 text-rose-600" />
-                          Lỗi xử lý
-                        </span>
-                        {book.errorMessage && (
-                          <p
-                            className="text-[10px] text-rose-600 max-w-[200px] leading-snug line-clamp-2"
-                            title={book.errorMessage}
+                        {book.status === 'quarantined' ? (
+                          <span
+                            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-300"
+                            title={book.moderationReason || book.errorMessage}
                           >
-                            {book.errorMessage}
+                            <ShieldAlert className="w-3 h-3 text-amber-600" />
+                            Đã chặn (Chưa đạt chuẩn)
+                          </span>
+                        ) : book.status === 'appealing' ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-50 text-purple-800 border border-purple-200">
+                            <MessageSquareWarning className="w-3 h-3 text-purple-600" />
+                            Đang chờ Admin duyệt
+                          </span>
+                        ) : book.status === 'rejected_final' ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-300">
+                            <AlertCircle className="w-3 h-3 text-slate-500" />
+                            Từ chối vĩnh viễn
+                          </span>
+                        ) : (
+                          <span
+                            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200"
+                            title={book.errorMessage || 'Quá trình bóc tách tài liệu gặp sự cố'}
+                          >
+                            <AlertCircle className="w-3 h-3 text-rose-600" />
+                            Lỗi xử lý
+                          </span>
+                        )}
+                        {(book.adminReviewNote || book.moderationReason || book.errorMessage) && (
+                          <p
+                            className={`text-[10px] max-w-[230px] leading-snug line-clamp-2 ${
+                              book.status === 'appealing' ? 'text-purple-700' : 'text-rose-600'
+                            }`}
+                            title={book.adminReviewNote || book.moderationReason || book.errorMessage}
+                          >
+                            {book.status === 'rejected_final' && book.adminReviewNote
+                              ? `Admin: ${book.adminReviewNote}`
+                              : book.moderationReason || book.errorMessage}
                           </p>
                         )}
                       </div>
@@ -382,47 +508,64 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
                   </td>
 
                   <td className="py-3.5 px-5 text-right space-x-1 whitespace-nowrap">
-                    <button
-                      data-testid={`textbook-my-share-email-btn-${book.id}`}
-                      data-doc-id={book.id}
-                      onClick={() => {
-                        setSelectedBookForEmail(book);
-                        setIsShareEmailModalOpen(true);
-                      }}
-                      className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer inline-flex items-center"
-                      title="Gửi riêng giáo trình cho đồng nghiệp qua Email"
-                    >
-                      <Mail className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      data-testid={`textbook-my-inspect-btn-${book.id}`}
-                      data-doc-id={book.id}
-                      onClick={() => void handleInspectChunks(book)}
-                      className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer inline-flex items-center"
-                      title="Xem trích đoạn RAG đã bóc tách"
-                    >
-                      <Eye className="w-4 h-4" />
-                    </button>
-                    <button
-                      data-testid={`textbook-my-view-original-btn-${book.id}`}
-                      data-doc-id={book.id}
-                      onClick={() => handleViewOriginalDocument(book)}
-                      className="px-2 py-1 text-xs font-semibold text-slate-600 hover:text-[#008689] hover:bg-teal-50 rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1"
-                      title="Xem file giáo trình gốc (PDF/Word)"
-                    >
-                      <FileText className="w-3.5 h-3.5" />
-                      <span>File gốc</span>
-                    </button>
-                    <button
-                      data-testid={`textbook-my-use-btn-${book.id}`}
-                      data-doc-id={book.id}
-                      onClick={() => handleUseBook(book)}
-                      className="px-2.5 py-1 text-xs font-bold text-[#008689] hover:bg-[#e0f7fa] rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1"
-                      title="Sử dụng giáo trình này để sinh đề thi Bloom"
-                    >
-                      <span>Sinh Đề</span>
-                      <ArrowRight className="w-3 h-3" />
-                    </button>
+                    {(book.status === 'quarantined' || book.status === 'error') && onSubmitAppeal && (
+                      <button
+                        type="button"
+                        data-testid={`textbook-my-appeal-btn-${book.id}`}
+                        data-doc-id={book.id}
+                        onClick={() => setAppealingBook(book)}
+                        className="px-2.5 py-1 text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1"
+                        title="Khiếu nại nếu hệ thống lọc nhầm (tệp gốc vẫn được giữ, không cần tải lại)"
+                      >
+                        <ShieldAlert className="w-3.5 h-3.5" />
+                        <span>Khiếu nại</span>
+                      </button>
+                    )}
+                    {!['quarantined', 'appealing', 'rejected_final', 'screening'].includes(book.status) && (
+                      <>
+                        <button
+                          data-testid={`textbook-my-share-email-btn-${book.id}`}
+                          data-doc-id={book.id}
+                          onClick={() => {
+                            setSelectedBookForEmail(book);
+                            setIsShareEmailModalOpen(true);
+                          }}
+                          className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer inline-flex items-center"
+                          title="Gửi riêng giáo trình cho đồng nghiệp qua Email"
+                        >
+                          <Mail className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          data-testid={`textbook-my-inspect-btn-${book.id}`}
+                          data-doc-id={book.id}
+                          onClick={() => void handleInspectChunks(book)}
+                          className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer inline-flex items-center"
+                          title="Xem trích đoạn RAG đã bóc tách"
+                        >
+                          <Eye className="w-4 h-4" />
+                        </button>
+                        <button
+                          data-testid={`textbook-my-view-original-btn-${book.id}`}
+                          data-doc-id={book.id}
+                          onClick={() => handleViewOriginalDocument(book)}
+                          className="px-2 py-1 text-xs font-semibold text-slate-600 hover:text-[#008689] hover:bg-teal-50 rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1"
+                          title="Xem file giáo trình gốc (PDF/Word)"
+                        >
+                          <FileText className="w-3.5 h-3.5" />
+                          <span>File gốc</span>
+                        </button>
+                        <button
+                          data-testid={`textbook-my-use-btn-${book.id}`}
+                          data-doc-id={book.id}
+                          onClick={() => handleUseBook(book)}
+                          className="px-2.5 py-1 text-xs font-bold text-[#008689] hover:bg-[#e0f7fa] rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1"
+                          title="Sử dụng giáo trình này để sinh đề thi Bloom"
+                        >
+                          <span>Sinh Đề</span>
+                          <ArrowRight className="w-3 h-3" />
+                        </button>
+                      </>
+                    )}
                     <button
                       data-testid={`textbook-my-delete-btn-${book.id}`}
                       data-doc-id={book.id}
@@ -439,6 +582,14 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
           </table>
         </div>
       </div>
+
+      {onSubmitAppeal && (
+        <TextbookAppealModal
+          book={appealingBook}
+          onClose={() => setAppealingBook(null)}
+          onSubmit={onSubmitAppeal}
+        />
+      )}
     </div>
   );
 };

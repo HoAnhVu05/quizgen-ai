@@ -506,10 +506,15 @@ export function useCopilotChat({
         structuredActions?: QuantaAction[],
         botMsgId?: string
       ) => void,
-      textToSend?: string
+      textToSend?: string,
+      attachmentsOverride?: ChatAttachment[]
     ) => {
       const text = (textToSend || inputMessage).trim();
-      const attachmentsToSend = textToSend ? [] : [...pendingAttachments];
+      const attachmentsToSend = attachmentsOverride
+        ? [...attachmentsOverride]
+        : textToSend
+        ? []
+        : [...pendingAttachments];
       if ((!text && attachmentsToSend.length === 0) || isLoadingRef.current || isLoading) return;
 
       if (text === '💎 Nâng cấp gói PRO ngay') {

@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
-import { X, ZoomIn, ZoomOut, RotateCcw, Download, Maximize2, Move } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { X, ZoomIn, ZoomOut, RotateCcw, Download, Maximize2, Minimize2, Move } from 'lucide-react';
 import { usePinchZoom } from '../hooks/usePinchZoom';
 
 interface ImageLightboxModalProps {
@@ -17,6 +17,7 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({
   title = 'Minh chứng Hình ảnh & Sơ đồ Câu hỏi',
   onClose,
 }) => {
+  const [isExpanded, setIsExpanded] = useState(false);
   const {
     scale,
     containerRef,
@@ -26,7 +27,7 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({
     reset,
     transformStyle,
     bind,
-  } = usePinchZoom({ minScale: 0.5, maxScale: 5, step: 0.25 });
+  } = usePinchZoom({ minScale: 0.25, maxScale: 5, step: 0.25 });
 
   // ── Mobile Back Gesture & History Popstate Handler ───────────────────────
   useEffect(() => {
@@ -49,6 +50,7 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       reset();
+      setIsExpanded(false);
     }
   }, [isOpen, reset]);
 
@@ -81,13 +83,23 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({
       onClick={handleSafeClose}
     >
       <div
-        className="relative max-w-4xl w-full bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh] sm:max-h-[90vh]"
+        className={`relative w-full bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden flex flex-col transition-all duration-200 ${
+          isExpanded ? 'max-w-[96vw] h-[94vh] max-h-[94vh]' : 'max-w-4xl max-h-[92vh] sm:max-h-[90vh]'
+        }`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div className="flex items-center justify-between px-3 sm:px-5 py-3 border-b border-slate-800 bg-slate-950/80">
           <div className="flex items-center gap-2 truncate mr-2">
-            <Maximize2 className="w-4 h-4 text-teal-400 shrink-0" />
+            <button
+              type="button"
+              data-testid="lightbox-expand-btn"
+              onClick={() => setIsExpanded((prev) => !prev)}
+              className="p-1 rounded-lg hover:bg-slate-800 text-teal-400 hover:text-teal-300 transition-colors cursor-pointer shrink-0"
+              title={isExpanded ? 'Thu gọn khung xem ảnh' : 'Mở rộng khung xem ảnh toàn màn hình'}
+            >
+              {isExpanded ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+            </button>
             <h3 className="font-semibold text-slate-100 text-xs sm:text-base truncate">{title}</h3>
           </div>
           <div className="flex items-center gap-1.5 sm:gap-2">
@@ -97,7 +109,8 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({
                 type="button"
                 data-testid="lightbox-zoom-in-btn"
                 onClick={zoomIn}
-                className="p-1 sm:p-1.5 hover:bg-slate-700 rounded text-slate-300 hover:text-white transition-colors"
+                disabled={scale >= 5}
+                className="p-1 sm:p-1.5 hover:bg-slate-700 rounded text-slate-300 hover:text-white transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                 title="Phóng to"
               >
                 <ZoomIn className="w-4 h-4" />
@@ -106,7 +119,8 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({
                 type="button"
                 data-testid="lightbox-zoom-out-btn"
                 onClick={zoomOut}
-                className="p-1 sm:p-1.5 hover:bg-slate-700 rounded text-slate-300 hover:text-white transition-colors"
+                disabled={scale <= 0.25}
+                className="p-1 sm:p-1.5 hover:bg-slate-700 rounded text-slate-300 hover:text-white transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                 title="Thu nhỏ"
               >
                 <ZoomOut className="w-4 h-4" />

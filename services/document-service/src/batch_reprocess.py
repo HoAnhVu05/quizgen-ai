@@ -23,6 +23,9 @@ _ACTIVE_CANCEL_EVENT: Optional[threading.Event] = None
 _ACTIVE_RUN_ID: Optional[str] = None
 
 
+_EXCLUDED_BATCH_STATUSES = {"screening", "quarantined", "appealing", "rejected_final"}
+
+
 class BatchCancelledError(Exception):
     """Ném ra khi tiến trình xử lý hàng loạt bị dừng theo yêu cầu quản trị viên."""
     pass
@@ -34,8 +37,11 @@ def collect_corrupted_document_candidates(
     chunk_model: Any,
     max_docs: int = 50,
 ) -> Tuple[int, List[Dict[str, str]]]:
-    """Quét nhanh 10 chunk đầu mỗi giáo trình để tìm danh sách tài liệu bị lỗi font/CMap."""
-    all_docs = db.query(doc_model).order_by(doc_model.created_at.desc()).all()
+    """Quét nhanh 10 chunk đầu mỗi giáo trình để tìm danh sách tài liệu bị lỗi font/CMap (bỏ qua khu cách ly)."""
+    all_docs = [
+        d for d in db.query(doc_model).order_by(doc_model.created_at.desc()).all()
+        if str(getattr(d, "status", "") or "").lower() not in _EXCLUDED_BATCH_STATUSES
+    ]
     candidates: List[Dict[str, str]] = []
     for doc in all_docs:
         chunks = db.query(chunk_model).filter_by(document_id=doc.id).limit(10).all()
@@ -57,7 +63,10 @@ def collect_rag_reindex_candidates(
     max_docs: int = 200,
 ) -> Tuple[int, List[Dict[str, str]]]:
     """Lấy danh sách giáo trình để chạy lại chỉ mục RAG (ưu tiên tài liệu lỗi hoặc 0 trang trước)."""
-    all_docs = db.query(doc_model).order_by(doc_model.created_at.desc()).all()
+    all_docs = [
+        d for d in db.query(doc_model).order_by(doc_model.created_at.desc()).all()
+        if str(getattr(d, "status", "") or "").lower() not in _EXCLUDED_BATCH_STATUSES
+    ]
     priority: List[Dict[str, str]] = []
     regular: List[Dict[str, str]] = []
     for doc in all_docs:
@@ -100,8 +109,11 @@ def collect_font_and_rag_candidates(
     max_docs: int = 200,
     scope: str = "corrupted",
 ) -> Tuple[int, List[Dict[str, str]]]:
-    """Quét kho giáo trình để lập hàng đợi Sửa lỗi Font & Đồng bộ RAG (chỉ cuốn lỗi/0 trang hoặc toàn kho)."""
-    all_docs = db.query(doc_model).order_by(doc_model.created_at.desc()).all()
+    """Quét kho giáo trình để lập hàng đợi Sửa lỗi Font & Đồng bộ RAG (chỉ cuốn lỗi/0 trang hoặc toàn kho, bỏ qua khu cách ly)."""
+    all_docs = [
+        d for d in db.query(doc_model).order_by(doc_model.created_at.desc()).all()
+        if str(getattr(d, "status", "") or "").lower() not in _EXCLUDED_BATCH_STATUSES
+    ]
     clean_scope = "all" if str(scope).strip().lower() == "all" else "corrupted"
     priority: List[Dict[str, str]] = []
     regular: List[Dict[str, str]] = []
@@ -120,6 +132,9 @@ def collect_font_and_rag_candidates(
             ev.get("needs_ocr")
             or int(ev.get("broken_tokens", 0) or 0) >= 4
             or _has_vertical_type3_fragmentation(sample)
+            or any(ch in sample for ch in ("\ufffd", "\u25a1"))
+            or any(("\ue000" <= ch <= "\uefff" or "\uf100" <= ch <= "\uf8df") for ch in sample)
+            or any(w in sample.lower() for w in ("dịng", "phịng", "lịng", "vịng", "địi"))
         )
 
         if is_broken_status or is_font_corrupted:
