@@ -12,7 +12,7 @@ interface UseTextbookQGroupProps {
 export function useTextbookQGroup({ currentUser, onShowToast }: UseTextbookQGroupProps) {
   const [qgroups, setQgroups] = useState<QGroup[]>(() => {
     try {
-      const saved = localStorage.getItem('quizgen_qgroups');
+      const saved = localStorage.getItem('quizgen_textbook_qgroups_legacy');
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
@@ -64,7 +64,7 @@ export function useTextbookQGroup({ currentUser, onShowToast }: UseTextbookQGrou
   const [newMemberEmailInput, setNewMemberEmailInput] = useState('');
 
   useEffect(() => {
-    try { localStorage.setItem('quizgen_qgroups', JSON.stringify(qgroups)); } catch {}
+    try { localStorage.setItem('quizgen_textbook_qgroups_legacy', JSON.stringify(qgroups)); } catch {}
   }, [qgroups]);
 
   useEffect(() => {

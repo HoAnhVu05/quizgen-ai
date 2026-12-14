@@ -41,7 +41,8 @@ interface CreateOrJoinGroupModalProps {
   filteredColleaguesForNewGroup: Array<{ email: string; name: string; title?: string; dept?: string }>;
   getFriendshipState: (email: string) => any;
   onAddMemberToNewGroup: (user: any) => void;
-  onCreateGroup: () => void;
+  onCreateGroup: () => void | Promise<void>;
+  isCreatingGroup?: boolean;
   joinCodeInput: string;
   setJoinCodeInput: (val: string) => void;
   onJoinByCode: (code: string) => Promise<void>;
@@ -73,6 +74,7 @@ export const CreateOrJoinGroupModal: React.FC<CreateOrJoinGroupModalProps> = ({
   getFriendshipState,
   onAddMemberToNewGroup,
   onCreateGroup,
+  isCreatingGroup = false,
   joinCodeInput,
   setJoinCodeInput,
   onJoinByCode,
@@ -634,13 +636,15 @@ export const CreateOrJoinGroupModal: React.FC<CreateOrJoinGroupModalProps> = ({
               <button
                 data-testid="qgroup-create-submit-btn"
                 type="button"
-                disabled={!newGroupName.trim()}
-                onClick={onCreateGroup}
+                disabled={!newGroupName.trim() || isCreatingGroup}
+                onClick={() => void onCreateGroup()}
                 className="px-5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white font-semibold text-xs shadow-xs cursor-pointer transition-colors flex items-center gap-1.5"
               >
                 <Check className="w-3.5 h-3.5" />
                 <span>
-                  Tạo kênh {createGroupSelectedMembers.length > 0 ? `(${createGroupSelectedMembers.length + 1} thành viên)` : ''}
+                  {isCreatingGroup
+                    ? 'Đang tạo kênh...'
+                    : `Tạo kênh ${createGroupSelectedMembers.length > 0 ? `(${createGroupSelectedMembers.length + 1} thành viên)` : ''}`}
                 </span>
               </button>
             ) : (

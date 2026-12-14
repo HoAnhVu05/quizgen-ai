@@ -10,7 +10,7 @@ interface UseQGroupAdminActionsParams {
   setIsChannelDetailsOpen: (open: boolean) => void;
   setDetailsGroup: (group: QGroup | null) => void;
   applyGroups: (groups: QGroup[]) => void;
-  syncGroupsToBackend: (groups: QGroup[]) => Promise<void>;
+  syncGroupsToBackend: (groups: QGroup[]) => Promise<boolean | void>;
   setConfirmDialog: (dialog: {
     isOpen: boolean;
     title: string;
@@ -191,13 +191,10 @@ export function useQGroupAdminActions({
           setIsChannelDetailsOpen(false);
         }
       } catch {
-        const updated = qgroups.map((g) =>
-          g.id === group.id
-            ? { ...g, name, department: dept, description: desc, joinPolicy }
-            : g
-        );
+        const editedGroup = { ...group, name, department: dept, description: desc, joinPolicy };
+        const updated = qgroups.map((g) => (g.id === group.id ? editedGroup : g));
         applyGroups(updated);
-        void syncGroupsToBackend(updated);
+        void syncGroupsToBackend([editedGroup]);
         onShowToast('success', 'Đã lưu cài đặt nhóm', name);
         setIsChannelDetailsOpen(false);
       }

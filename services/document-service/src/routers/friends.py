@@ -15,12 +15,14 @@ from sqlalchemy.orm import Session
 from ..database import get_db, SessionLocal
 from ..models import DocumentDB
 from ..storage_helpers import (
+    QGROUP_LOCK,
     STORAGE_DIR,
     QGROUP_ATTACHMENTS_DIR,
     FORUM_ATTACHMENTS_DIR,
     _format_file_size,
     _resolve_safe_attachment,
     get_system_avatar_map,
+    collect_group_target_emails,
     load_server_qgroups,
     save_server_qgroups,
     load_server_invitations,
@@ -57,50 +59,56 @@ async def unfriend_endpoint(request: Request):
             )
         ]
         save_friend_requests(
-        reqs,
-        event_payload={"action": target_req["status"], "request": target_req},
-        target_emails=[sender_email, target_email, user_email],
-        actor_email=user_email,
-    )
+            reqs,
+            event_payload={"action": "unfriended", "myEmail": my_email, "targetEmail": target_email},
+            target_emails=[my_email, target_email],
+            actor_email=my_email,
+        )
     except Exception as e:
         logger.warning(f"Lỗi khi dọn dẹp friend_requests: {e}")
 
     # 2. Giữ lại phòng chat 1-1 & lịch sử tin nhắn trong qgroups.json, chỉ đánh dấu đã hủy kết bạn
     try:
-        groups = load_server_qgroups()
-        def is_dm_match(g):
-            gid = str(g.get("id") or "").strip().lower()
-            gcode = str(g.get("code") or "").strip().upper()
-            if gid.startswith("qg-") or gid.startswith("sgrp-") or gcode.startswith("QGRP-") or g.get("isStudyChannel"):
+        with QGROUP_LOCK:
+            groups = load_server_qgroups()
+            def is_dm_match(g):
+                gid = str(g.get("id") or "").strip().lower()
+                gcode = str(g.get("code") or "").strip().upper()
+                if gid.startswith("qg-") or gid.startswith("sgrp-") or gcode.startswith("QGRP-") or g.get("isStudyChannel"):
+                    return False
+                if not (g.get("isDirect") or g.get("type") == "direct" or gid.startswith("dm-")):
+                    return False
+                owner = str(g.get("ownerEmail", "")).strip().lower()
+                partner = str(g.get("directPartnerEmail", "")).strip().lower()
+                mems = {str(m).strip().lower() for m in (g.get("members") or [])}
+                if {owner, partner} == {my_email, target_email}:
+                    return True
+                if {my_email, target_email}.issubset(mems):
+                    return True
                 return False
-            if not (g.get("isDirect") or g.get("type") == "direct" or gid.startswith("dm-")):
-                return False
-            owner = str(g.get("ownerEmail", "")).strip().lower()
-            partner = str(g.get("directPartnerEmail", "")).strip().lower()
-            mems = {str(m).strip().lower() for m in (g.get("members") or [])}
-            if {owner, partner} == {my_email, target_email}:
-                return True
-            if {my_email, target_email}.issubset(mems):
-                return True
-            return False
 
-        now_ms = int(time.time() * 1000)
-        for g in groups:
-            if is_dm_match(g):
-                g["isUnfriended"] = True
-                g["unfriendedAt"] = now_ms
-                g["unfriendedBy"] = my_email
-                g["updatedAt"] = now_ms
-                msgs = g.setdefault("messages", [])
-                msgs.append({
-                    "id": f"msg-unfriend-{now_ms}",
-                    "senderEmail": "system",
-                    "senderName": "Hệ Thống QuizGen AI",
-                    "isSystem": True,
-                    "content": "Hai Thầy/Cô đã hủy kết nối bạn bè. Lịch sử trò chuyện cũ vẫn được lưu giữ.",
-                    "timestamp": time.strftime("%H:%M"),
-                })
-        save_server_qgroups(groups)
+            now_ms = int(time.time() * 1000)
+            for g in groups:
+                if is_dm_match(g):
+                    g["isUnfriended"] = True
+                    g["unfriendedAt"] = now_ms
+                    g["unfriendedBy"] = my_email
+                    g["updatedAt"] = now_ms
+                    msgs = g.setdefault("messages", [])
+                    msgs.append({
+                        "id": f"msg-unfriend-{now_ms}",
+                        "senderEmail": "system",
+                        "senderName": "Hệ Thống QuizGen AI",
+                        "isSystem": True,
+                        "content": "Hai Thầy/Cô đã hủy kết nối bạn bè. Lịch sử trò chuyện cũ vẫn được lưu giữ.",
+                        "timestamp": time.strftime("%H:%M"),
+                    })
+            save_server_qgroups(
+                groups,
+                event_type="qgroup.updated",
+                target_emails=[my_email, target_email],
+                actor_email=my_email,
+            )
     except Exception as e:
         logger.warning(f"Lỗi khi cập nhật trạng thái hủy kết bạn trong qgroups: {e}")
 
@@ -210,61 +218,81 @@ async def respond_friend_request(req_id: str, request: Request):
     )
 
     if action == "accept":
-        # Tạo cuộc trò chuyện DM 1-1 trên backend
+        # Tạo cuộc trò chuyện DM 1-1 trên backend trong QGROUP_LOCK
         sender_email = target_req.get("senderEmail", "").lower()
         sender_name = target_req.get("senderName", "Giảng viên")
         dm_id = f"dm-{int(time.time()*1000)}"
         dm_code = f"DM-{dm_id[-6:].upper()}"
-        groups = load_server_qgroups()
-        # Kiểm tra DM đã tồn tại chưa
-        existing_dm = next((g for g in groups if g.get("isDirect") and
-            set([str(m).strip().lower() for m in g.get("members", [])]) == {sender_email.strip().lower(), user_email.strip().lower()}), None)
-        if existing_dm:
-            if existing_dm.get("isUnfriended"):
-                now_ms = int(time.time() * 1000)
-                existing_dm["isUnfriended"] = False
-                existing_dm.pop("unfriendedAt", None)
-                existing_dm.pop("unfriendedBy", None)
-                existing_dm["updatedAt"] = now_ms
-                existing_dm.setdefault("messages", []).append({
-                    "id": f"msg-refriend-{now_ms}",
-                    "senderEmail": "system",
-                    "senderName": "Hệ Thống QuizGen AI",
-                    "isSystem": True,
-                    "content": "Hai Thầy/Cô đã kết nối lại bạn bè.",
-                    "timestamp": time.strftime("%H:%M"),
-                })
-                save_server_qgroups(groups)
-        else:
-            new_dm = {
-                "id": dm_id,
-                "code": dm_code,
-                "name": f"{sender_name} & {user_name}",
-                "department": "Bạn bè • Tin nhắn riêng",
-                "description": f"Cuộc trò chuyện giữa {user_name} và {sender_name}",
-                "ownerEmail": sender_email,
-                "ownerName": sender_name,
-                "ownerAvatarUrl": target_req.get("senderAvatarUrl") or "",
-                "joinPolicy": "open",
-                "memberCount": 2,
-                "members": [sender_email, user_email],
-                "pendingRequests": [],
-                "isDirect": True,
-                "directPartnerEmail": user_email,
-                "directPartnerName": user_name,
-                "directPartnerAvatarUrl": payload.get("userAvatarUrl") or "",
-                "updatedAt": int(time.time() * 1000),
-                "messages": [{
-                    "id": f"msg-{int(time.time()*1000)}",
-                    "senderEmail": "system",
-                    "senderName": "Hệ Thống QuizGen AI",
-                    "isSystem": True,
-                    "timestamp": time.strftime("%H:%M"),
-                    "text": f"🎉 {user_name} và {sender_name} đã trở thành bạn bè! Hãy gửi lời chào và bắt đầu chia sẻ học liệu cùng nhau."
-                }]
-            }
-            groups.insert(0, new_dm)
-            save_server_qgroups(groups)
+        with QGROUP_LOCK:
+            groups = load_server_qgroups()
+            # Kiểm tra DM đã tồn tại chưa
+            existing_dm = next(
+                (
+                    g for g in groups
+                    if g.get("isDirect")
+                    and {str(m).strip().lower() for m in g.get("members", [])}
+                    == {sender_email.strip().lower(), user_email.strip().lower()}
+                ),
+                None,
+            )
+            if existing_dm:
+                if existing_dm.get("isUnfriended"):
+                    now_ms = int(time.time() * 1000)
+                    existing_dm["isUnfriended"] = False
+                    existing_dm.pop("unfriendedAt", None)
+                    existing_dm.pop("unfriendedBy", None)
+                    existing_dm["updatedAt"] = now_ms
+                    existing_dm.setdefault("messages", []).append({
+                        "id": f"msg-refriend-{now_ms}",
+                        "senderEmail": "system",
+                        "senderName": "Hệ Thống QuizGen AI",
+                        "isSystem": True,
+                        "content": "Hai Thầy/Cô đã kết nối lại bạn bè.",
+                        "timestamp": time.strftime("%H:%M"),
+                    })
+                    save_server_qgroups(
+                        groups,
+                        event_type="qgroup.updated",
+                        event_payload={"groupId": existing_dm.get("id")},
+                        target_emails=collect_group_target_emails(existing_dm),
+                        actor_email=user_email,
+                    )
+            else:
+                new_dm = {
+                    "id": dm_id,
+                    "code": dm_code,
+                    "name": f"{sender_name} & {user_name}",
+                    "department": "Bạn bè • Tin nhắn riêng",
+                    "description": f"Cuộc trò chuyện giữa {user_name} và {sender_name}",
+                    "ownerEmail": sender_email,
+                    "ownerName": sender_name,
+                    "ownerAvatarUrl": target_req.get("senderAvatarUrl") or "",
+                    "joinPolicy": "open",
+                    "memberCount": 2,
+                    "members": [sender_email, user_email],
+                    "pendingRequests": [],
+                    "isDirect": True,
+                    "directPartnerEmail": user_email,
+                    "directPartnerName": user_name,
+                    "directPartnerAvatarUrl": payload.get("userAvatarUrl") or "",
+                    "updatedAt": int(time.time() * 1000),
+                    "messages": [{
+                        "id": f"msg-{int(time.time()*1000)}",
+                        "senderEmail": "system",
+                        "senderName": "Hệ Thống QuizGen AI",
+                        "isSystem": True,
+                        "timestamp": time.strftime("%H:%M"),
+                        "text": f"🎉 {user_name} và {sender_name} đã trở thành bạn bè! Hãy gửi lời chào và bắt đầu chia sẻ học liệu cùng nhau."
+                    }]
+                }
+                groups.insert(0, new_dm)
+                save_server_qgroups(
+                    groups,
+                    event_type="qgroup.updated",
+                    event_payload={"groupId": dm_id},
+                    target_emails=[sender_email.strip().lower(), user_email.strip().lower()],
+                    actor_email=user_email,
+                )
 
     return {"status": "success", "request": target_req}
 

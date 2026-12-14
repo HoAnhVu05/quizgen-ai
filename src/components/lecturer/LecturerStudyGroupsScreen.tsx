@@ -342,13 +342,18 @@ export const LecturerStudyGroupsScreen: React.FC<LecturerStudyGroupsScreenProps>
       });
       if (res.ok) {
         const data = await res.json();
-        closeCreateModal();
         setNewName('');
         setNewSubject('');
         setNewDesc('');
-        onShowToast?.('success', 'Đã tạo nhóm học tập', `Mã lớp: ${data?.group?.joinCode || ''}`);
         await loadGroups();
         if (data?.group?.id) setSelectedGroupId(data.group.id);
+        window.dispatchEvent(
+          new CustomEvent('quizgen:study-groups-refresh', {
+            detail: { group: data?.group },
+          })
+        );
+        closeCreateModal();
+        onShowToast?.('success', 'Đã tạo nhóm học tập', `Mã lớp: ${data?.group?.joinCode || ''}`);
       } else {
         const err = await res.json().catch(() => ({}));
         onShowToast?.('error', 'Không thể tạo nhóm', err?.detail || 'Vui lòng thử lại.');

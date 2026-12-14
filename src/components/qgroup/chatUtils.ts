@@ -144,6 +144,37 @@ export function flattenGroupMessages(messages: any[]): any[] {
 }
 
 /**
+ * Loại bỏ các thông báo hệ thống bị trộn nhầm từ chat 1-1 hoặc kênh khác khỏi danh sách tin nhắn kênh.
+ */
+export function scrubLeakedChannelMessages(groupName: string | undefined, messages: any[]): any[] {
+  if (!Array.isArray(messages) || messages.length === 0) return [];
+  const ownName = String(groupName || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+  return messages.filter((m) => {
+    if (!m || !m.isSystem) return true;
+    const txt = String(m.text || m.content || '').trim();
+    const low = txt.toLowerCase();
+    if (
+      low.includes('đã trở thành bạn bè!') ||
+      low.includes('đã hủy kết nối bạn bè') ||
+      low.includes('đã kết nối lại bạn bè')
+    ) {
+      return false;
+    }
+    const chMatch = txt.match(/(?:vào kênh|tham gia kênh)\s+#([^\n\r.!]+)/i);
+    if (chMatch && ownName) {
+      const refName = chMatch[1].replace(/\s+/g, ' ').trim().toLowerCase();
+      if (refName && refName !== 'kênh' && refName !== ownName) {
+        return false;
+      }
+    }
+    return true;
+  });
+}
+
+/**
  * Deduplicates and merges direct messages between the same pair of participants.
  * Combines all messages from duplicate DM channels into a single room.
  */
@@ -201,7 +232,7 @@ export function deduplicateDMsAndChannels(groups: QGroup[]): QGroup[] {
       const cleanChannel: QGroup = {
         ...g,
         isDirect: false,
-        messages: flattenGroupMessages(g.messages || []),
+        messages: flattenGroupMessages(scrubLeakedChannelMessages(g.name, g.messages || [])),
       };
       delete (cleanChannel as any).directPartnerEmail;
       delete (cleanChannel as any).directPartnerName;

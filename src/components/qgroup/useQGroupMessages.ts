@@ -9,7 +9,7 @@ interface UseQGroupMessagesParams {
   qgroups: QGroup[];
   myEmail: string;
   applyGroups: (groups: QGroup[]) => void;
-  syncGroupsToBackend: (groups: QGroup[]) => Promise<void>;
+  syncGroupsToBackend: (groups: QGroup[]) => Promise<boolean | void>;
   textareaRef: React.RefObject<HTMLTextAreaElement>;
   setConfirmDialog: (dialog: {
     isOpen: boolean;
@@ -188,7 +188,6 @@ export function useQGroupMessages({
             return { ...g, messages: msgs };
           });
           applyGroups(updated);
-          void syncGroupsToBackend(updated);
           onShowToast('info', 'Đã xóa tin nhắn', 'Tin nhắn đã được xóa khỏi cuộc trò chuyện.');
           try {
             await apiClient.fetch(
@@ -265,7 +264,6 @@ export function useQGroupMessages({
           });
 
           applyGroups(updated);
-          void syncGroupsToBackend(updated);
           onShowToast('info', 'Đã xóa tệp', `Đã xóa 1 tệp đính kèm khỏi tin nhắn.`);
 
           try {
@@ -347,7 +345,8 @@ export function useQGroupMessages({
         };
       });
       applyGroups(updated);
-      void syncGroupsToBackend(updated);
+      const pinnedGroup = updated.find((g) => isSameQGroup(g, group));
+      if (pinnedGroup) void syncGroupsToBackend([pinnedGroup]);
       onShowToast(
         'info',
         nowPinned ? 'Đã ghim hội thoại' : 'Đã bỏ ghim hội thoại',
