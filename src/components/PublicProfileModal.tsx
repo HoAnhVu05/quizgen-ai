@@ -122,7 +122,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
       // Add any custom shared books matching email
       const localBooks = JSON.parse(localStorage.getItem('quizgen_uploaded_documents') || '[]');
       const userBooks = localBooks
-        .filter((b: any) => b && (b.isShared || b.is_shared) && (!b.authorEmail || b.authorEmail.toLowerCase() === email))
+        .filter((b: any) => b && (b.isShared || b.is_shared) && b.authorEmail && b.authorEmail.toLowerCase() === email)
         .map((b: any) => ({
           id: b.id,
           name: b.name,
@@ -186,23 +186,27 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
       bio = currentUser.bio || bio;
     }
 
+    const initialIsStudent = isMe && currentUser?.role === 'student';
+    setActiveTab('info');
     setProfile({
       id: `usr-${email}`,
       email,
-      fullName: isMe ? (currentUser?.fullName || userName || 'Giảng viên') : (userName || email.split('@')[0]),
-      academicTitle,
+      fullName: isMe ? (currentUser?.fullName || userName || (initialIsStudent ? 'Sinh viên' : 'Giảng viên')) : (userName || email.split('@')[0]),
+      academicTitle: initialIsStudent ? 'Sinh viên' : academicTitle,
       role: isMe ? (currentUser?.role || 'lecturer') : 'lecturer',
-      faculty,
-      department,
-      office,
-      subjects,
-      researchFocus,
-      bio,
+      faculty: initialIsStudent ? (currentUser?.faculty || currentUser?.university || '') : faculty,
+      department: initialIsStudent ? (currentUser?.department || '') : department,
+      office: initialIsStudent ? '' : office,
+      subjects: initialIsStudent ? '' : subjects,
+      researchFocus: initialIsStudent ? '' : researchFocus,
+      bio: initialIsStudent
+        ? (currentUser?.bio || 'Học sinh / Sinh viên tham gia học tập, ôn luyện và thi thử trên QuizGen AI.')
+        : bio,
       avatarUrl: isMe ? (currentUser?.avatarUrl || '') : (getUserAvatarUrl(email, userName) || ''),
       avatarColor: 'bg-gradient-to-tr from-purple-600 to-indigo-600',
       isFriend: isFriend,
       hasPendingRequest: hasSentRequest,
-      sharedTextbooks: publicBooks,
+      sharedTextbooks: initialIsStudent ? [] : publicBooks,
       forumPosts: userPosts,
     });
 
@@ -236,6 +240,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                 researchFocus: u.researchFocus || '',
                 bio: u.bio || 'Học sinh / Sinh viên tham gia học tập, ôn luyện và thi thử trên QuizGen AI.',
                 avatarUrl: serverAvatar || prev.avatarUrl,
+                sharedTextbooks: [],
               };
             }
             return {
@@ -446,7 +451,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
           )}
 
           {/* Segmented Navigation Tabs */}
-          <div className="grid grid-cols-3 gap-1 bg-slate-100/90 p-1 rounded-xl mt-3.5">
+          <div className={`grid ${profile.role === 'student' ? 'grid-cols-2' : 'grid-cols-3'} gap-1 bg-slate-100/90 p-1 rounded-xl mt-3.5`}>
             <button
               type="button"
               data-testid="public-profile-tab-info-btn"
@@ -459,19 +464,21 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
             >
               Hồ sơ công khai
             </button>
-            <button
-              type="button"
-              data-testid="public-profile-tab-textbooks-btn"
-              onClick={() => setActiveTab('textbooks')}
-              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer truncate ${
-                activeTab === 'textbooks'
-                  ? 'bg-white text-[#008689] shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <BookOpen className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">Giáo trình ({profile.sharedTextbooks.length})</span>
-            </button>
+            {profile.role !== 'student' && (
+              <button
+                type="button"
+                data-testid="public-profile-tab-textbooks-btn"
+                onClick={() => setActiveTab('textbooks')}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer truncate ${
+                  activeTab === 'textbooks'
+                    ? 'bg-white text-[#008689] shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">Giáo trình ({profile.sharedTextbooks.length})</span>
+              </button>
+            )}
             <button
               type="button"
               data-testid="public-profile-tab-posts-btn"
@@ -492,35 +499,69 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
         <div className="p-5 sm:p-6 overflow-y-auto space-y-3.5 flex-1 min-h-[260px] bg-slate-50/40">
           {activeTab === 'info' && (
             <div className="space-y-3.5">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="p-3.5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-xl bg-teal-50 text-[#008689] flex items-center justify-center shrink-0">
-                    <Building2 className="w-4 h-4" />
+              {profile.role === 'student' ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="p-3.5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex items-start gap-3">
+                    <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                      <GraduationCap className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0 space-y-0.5">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        Trường / Đơn vị học tập
+                      </span>
+                      <p className="text-xs font-bold text-slate-800 leading-snug">
+                        {profile.university || profile.faculty || 'Thành viên QuizGen AI'}
+                      </p>
+                      {profile.department && (
+                        <p className="text-[11px] text-slate-500 leading-snug">{profile.department}</p>
+                      )}
+                    </div>
                   </div>
-                  <div className="min-w-0 space-y-0.5">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                      Đơn vị công tác
-                    </span>
-                    <p className="text-xs font-bold text-slate-800 leading-snug">
-                      {profile.faculty || 'Đại học Giao thông Vận tải TP.HCM'}
-                    </p>
-                    <p className="text-[11px] text-slate-500 leading-snug">{profile.department}</p>
-                  </div>
-                </div>
 
-                <div className="p-3.5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
-                    <MapPin className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0 space-y-0.5">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                      Phòng làm việc / Lab
-                    </span>
-                    <p className="text-xs font-bold text-slate-800 leading-snug">{profile.office || 'P. A2-304'}</p>
-                    <p className="text-[11px] text-slate-500 leading-snug">Cơ sở 1 (Số 2, Võ Oanh, P.25, Bình Thạnh)</p>
+                  <div className="p-3.5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex items-start gap-3">
+                    <div className="w-8 h-8 rounded-xl bg-teal-50 text-[#008689] flex items-center justify-center shrink-0">
+                      <User className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0 space-y-0.5">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        Vai trò tài khoản
+                      </span>
+                      <p className="text-xs font-bold text-slate-800 leading-snug">Học sinh / Sinh viên</p>
+                      <p className="text-[11px] text-slate-500 leading-snug">Tham gia kênh học tập, ôn luyện &amp; thi thử</p>
+                    </div>
                   </div>
                 </div>
-              </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="p-3.5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex items-start gap-3">
+                    <div className="w-8 h-8 rounded-xl bg-teal-50 text-[#008689] flex items-center justify-center shrink-0">
+                      <Building2 className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0 space-y-0.5">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        Đơn vị công tác
+                      </span>
+                      <p className="text-xs font-bold text-slate-800 leading-snug">
+                        {profile.faculty || 'Đại học Giao thông Vận tải TP.HCM'}
+                      </p>
+                      <p className="text-[11px] text-slate-500 leading-snug">{profile.department}</p>
+                    </div>
+                  </div>
+
+                  <div className="p-3.5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex items-start gap-3">
+                    <div className="w-8 h-8 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
+                      <MapPin className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0 space-y-0.5">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        Phòng làm việc / Lab
+                      </span>
+                      <p className="text-xs font-bold text-slate-800 leading-snug">{profile.office || 'P. A2-304'}</p>
+                      <p className="text-[11px] text-slate-500 leading-snug">Cơ sở 1 (Số 2, Võ Oanh, P.25, Bình Thạnh)</p>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {profile.subjects && (
                 <div className="p-3.5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-2">

@@ -210,7 +210,22 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
     () => mergedAllGroups.find((g) => g.id === selectedGroupId) || null,
     [mergedAllGroups, selectedGroupId]
   );
-  const activeInfo = useMemo(() => (activeGroup ? resolveChatDisplayInfo(activeGroup, myEmail) : null), [activeGroup, myEmail]);
+  const activeInfo = useMemo(() => {
+    if (!activeGroup) return null;
+    const info = resolveChatDisplayInfo(activeGroup, myEmail);
+    if (info.isDirect && info.partnerEmail) {
+      const cleanPartner = info.partnerEmail.trim().toLowerCase();
+      const sysU = systemUsersList.find((u) => u.email.toLowerCase() === cleanPartner);
+      const isStu =
+        studentSocial.studentDmGroups.some((g) => g.directPartnerEmail?.toLowerCase() === cleanPartner) ||
+        studentSocial.studentPeers.some((p) => p.email.toLowerCase() === cleanPartner && p.role === 'student') ||
+        (sysU ? String(sysU.role || '').toLowerCase() === 'student' : false);
+      if (isStu) {
+        return { ...info, displayRoleOrMembers: 'Sinh viên • Tin nhắn 1-1' };
+      }
+    }
+    return info;
+  }, [activeGroup, myEmail, studentSocial.studentDmGroups, studentSocial.studentPeers, systemUsersList]);
 
   // # Kênh học tập (Lớp HS/SV tích hợp trực tiếp trong Q-Group cho cả Giảng viên & HS/SV)
   const [studyGroups, setStudyGroups] = useState<Array<StudyGroupItem & StudentStudyGroupItem>>([]);
