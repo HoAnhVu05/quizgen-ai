@@ -70,7 +70,7 @@ _DOMAIN_SKILL_PROMPTS: Dict[str, str] = {
         "- Nhắn 1-1/nhóm: `execute_virtual_hands(actionType='send_qgroup_message', targetScreen='qgroup', payload={'targetId': '...', 'targetEmail': '...', 'targetName': '...', 'message': '...'})`. Nhắn TẤT CẢ mọi người/nhóm: gọi 1 lệnh `execute_virtual_hands(actionType='broadcast_qgroup_message', targetScreen='qgroup', payload={'scope': 'all'|'all_friends'|'all_groups', 'message': '...'})`.\n"
         "- Gửi file đề qua chat: `execute_virtual_hands(actionType='send_qgroup_exam', targetScreen='qgroup', payload={'targetId': '...', 'examId': '...', 'format': 'docx'|'pdf', 'message': '...'})`.\n"
         "- Gọi Huddle (`call_huddle`) vs Ghi âm tin nhắn thoại (`record_voice` bấm `qgroup-composer-record-btn`), Lời mời kết bạn (`list_friend_requests`, `send_friend_request`, `respond_friend_request`), Tạo/rời nhóm (`create_qgroup`, `leave_group`), Tìm giảng viên toàn hệ thống (`search_system_lecturers`).\n"
-        "- Diễn đàn (`forum`): Gọi `list_forum_posts(query=...)` trước khi sửa/xóa/tim/chia sẻ; phân biệt `post_forum` (đăng mới) vs `edit_post(mode='append')` (sửa bài cũ) vs `like_comment_post` vs `share_post` vs `delete_post`."
+        "- Diễn đàn (`forum`): Gọi `list_forum_posts(query=...)` trước khi sửa/xóa/tim/chia sẻ; phân biệt `post_forum` (đăng mới) vs `edit_post(mode='append')` (sửa bài cũ) vs `like_comment_post` vs `delete_forum_comment(postId=..., commentId=...)` vs `share_post` vs `delete_post`."
     ),
     "billing_support": (
         "[KỸ NĂNG MIỀN: GÓI CƯỚC, HỒ SƠ BẢO MẬT & TRUNG TÂM HỖ TRỢ]\n"

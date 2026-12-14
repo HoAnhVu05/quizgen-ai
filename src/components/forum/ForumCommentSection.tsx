@@ -46,7 +46,12 @@ export const ForumCommentSection: React.FC<ForumCommentSectionProps> = ({
             const cmTime = formatTimeAgo(cm.createdAt || cm.timestamp || '');
 
             return (
-              <div key={cm.id} className="p-2.5 bg-slate-50 rounded-lg text-xs space-y-1 group">
+              <div
+                key={cm.id}
+                data-comment-id={cm.id}
+                data-comment-author-email={cm.authorEmail || ''}
+                className="p-2.5 bg-slate-50 rounded-lg text-xs space-y-1 group"
+              >
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2 min-w-0">
                     <UserAvatar
@@ -93,7 +98,7 @@ export const ForumCommentSection: React.FC<ForumCommentSectionProps> = ({
                         Boolean(cm.authorEmail) &&
                         (currentUser?.email || '').trim().toLowerCase() ===
                           (cm.authorEmail || '').trim().toLowerCase())) && (
-                      <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <div className="flex items-center gap-1 opacity-75 sm:opacity-60 group-hover:opacity-100 transition-opacity">
                         <button
                           data-testid={`forum-comment-edit-btn-${cm.id}`}
                           type="button"

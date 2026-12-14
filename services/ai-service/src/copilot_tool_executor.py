@@ -1563,6 +1563,32 @@ async def execute_copilot_tool(
                     or f"Gửi đồng nghiệp tệp đề thi: {ex_row.get('title') or ex_row.get('subject')} ({len(ex_qs)} câu)",
                 }
 
+            if action_type in ("post_forum", "edit_post"):
+                cleaned_payload = dict(payload)
+                for text_key in ("title", "content"):
+                    raw_val = cleaned_payload.get(text_key)
+                    if isinstance(raw_val, str) and "$IMAGE_" in raw_val:
+                        cleaned_payload[text_key] = re.sub(
+                            r"!\[[^\]]*\]\(\$IMAGE_\d+\$\)|\$IMAGE_\d+\$",
+                            "",
+                            raw_val,
+                        ).strip()
+                if action_type == "post_forum":
+                    img_val = str(cleaned_payload.get("imageUrl") or cleaned_payload.get("image_url") or "").strip()
+                    if not img_val or "$IMAGE_" in img_val:
+                        chat_atts = (context or {}).get("_chatAttachments") or []
+                        for att in chat_atts:
+                            if not isinstance(att, dict):
+                                continue
+                            mime = str(att.get("mimeType") or "").lower()
+                            candidate_url = str(att.get("url") or att.get("data") or "").strip()
+                            if candidate_url and (mime.startswith("image/") or candidate_url.startswith("data:image/")):
+                                img_val = candidate_url
+                                break
+                    if img_val and "$IMAGE_" not in img_val:
+                        cleaned_payload["imageUrl"] = img_val
+                payload = cleaned_payload
+
             action_data = {
                 "targetScreen": target_screen,
                 "intentSummary": intent_summary,

@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Paperclip, Send, Square, X, FileText } from 'lucide-react';
 import { ChatAttachment } from './types';
 
@@ -26,6 +26,17 @@ export const CopilotInputBar: React.FC<CopilotInputBarProps> = ({
   onStopStreaming,
 }) => {
   const chatFileInputRef = useRef<HTMLInputElement | null>(null);
+  const prevLoadingRef = useRef<boolean>(isLoading);
+
+  useEffect(() => {
+    if (prevLoadingRef.current && !isLoading) {
+      // Restore focus after streaming completes so users can keep typing without re-clicking.
+      requestAnimationFrame(() => {
+        textareaRef.current?.focus();
+      });
+    }
+    prevLoadingRef.current = isLoading;
+  }, [isLoading, textareaRef]);
 
   return (
     <div className="p-2.5 bg-white border-t border-slate-200 space-y-2">
@@ -103,18 +114,18 @@ export const CopilotInputBar: React.FC<CopilotInputBarProps> = ({
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) {
               e.preventDefault();
-              onSend();
+              if (!isLoading) onSend();
             }
           }}
           onPaste={(e) => {
             if (e.clipboardData?.files && e.clipboardData.files.length > 0) {
               e.preventDefault();
-              onAddFiles(e.clipboardData.files);
+              if (!isLoading) onAddFiles(e.clipboardData.files);
             }
           }}
           placeholder="Hỏi giáo trình, dán ảnh bài tập hoặc yêu cầu tạo đề..."
-          disabled={isLoading}
-          className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 placeholder-slate-400 outline-none focus:bg-white focus:border-[#008689] focus:ring-1 focus:ring-[#008689]/20 transition-all disabled:opacity-50 resize-none max-h-[110px] leading-relaxed"
+          readOnly={isLoading}
+          className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 placeholder-slate-400 outline-none focus:bg-white focus:border-[#008689] focus:ring-1 focus:ring-[#008689]/20 transition-all read-only:opacity-60 resize-none max-h-[110px] leading-relaxed"
         />
 
         {isLoading ? (

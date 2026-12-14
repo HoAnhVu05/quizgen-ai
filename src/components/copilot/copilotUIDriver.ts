@@ -248,11 +248,15 @@ async function executeSingleVirtualHandAction(
   }
 
   if (actionType === 'post_forum') {
-    const title = payload.title || 'Chia sẻ phương pháp học thuật & Khảo thí';
+    const rawTitle = payload.title || 'Chia sẻ phương pháp học thuật & Khảo thí';
+    const title = String(rawTitle).replace(/!\[[^\]]*\]\(\$IMAGE_\d+\$\)|\$IMAGE_\d+\$/g, '').trim() || 'Chia sẻ phương pháp học thuật';
     let content = payload.content || text;
     if (!payload.content && replyContent && replyContent.length > 50) {
       content = replyContent.replace(/```[\s\S]*?```/g, '').trim();
     }
+    content = String(content || '').replace(/!\[[^\]]*\]\(\$IMAGE_\d+\$\)|\$IMAGE_\d+\$/g, '').trim();
+    const rawImageUrl = String(payload.imageUrl || payload.image_url || '').trim();
+    const imageUrl = rawImageUrl && !rawImageUrl.includes('$IMAGE_') ? rawImageUrl : undefined;
     if (targetScreen && targetScreen !== activeScreen) {
       await quantaUIDispatcher.dispatch({ type: 'NAVIGATE_SCREEN', payload: { screen: targetScreen } });
       onScreenChange(targetScreen);
@@ -261,7 +265,7 @@ async function executeSingleVirtualHandAction(
       onScreenChange('forum');
     }
     return await QuantaWorkflowRegistry.executeForumPost(
-      { title, content },
+      { title, content, imageUrl },
       makeStepReporter('Bàn tay ảo: Đăng bài Diễn đàn', isMultiStep, ctx)
     );
   }
@@ -300,6 +304,24 @@ async function executeSingleVirtualHandAction(
     return await QuantaForumWorkflows.executeLikeAndComment(
       { postId, postTitle, doLike: true, commentText },
       makeStepReporter('Bàn tay ảo: Tương tác Diễn đàn', isMultiStep, ctx)
+    );
+  }
+
+  if (actionType === 'delete_forum_comment') {
+    const postId = payload.postId || payload.targetId || data.targetId || undefined;
+    let postTitle = (payload.postTitle || data.targetName || '').trim();
+    if (/^(?:vừa đăng|mới đăng|bài vừa đăng|bài này|bài mới nhất|này|kia|gần nhất)$/i.test(postTitle)) {
+      postTitle = '';
+    }
+    const commentId = payload.commentId || undefined;
+
+    if (activeScreen !== 'forum') {
+      await quantaUIDispatcher.dispatch({ type: 'NAVIGATE_SCREEN', payload: { screen: 'forum' } });
+      onScreenChange('forum');
+    }
+    return await QuantaForumWorkflows.executeDeleteComment(
+      { postId, postTitle, commentId, userEmail: payload.userEmail || payload.targetEmail },
+      makeStepReporter('Bàn tay ảo: Xóa bình luận Diễn đàn', isMultiStep, ctx)
     );
   }
 

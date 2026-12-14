@@ -22,10 +22,10 @@ import { BloomLevel, Question } from '../../types';
 import { AnswerMode, ExamStandardMode, PartNumberingMode, QuestionType } from '../../types/examBlueprint';
 import { CustomExamPaperConfig, DEFAULT_CUSTOM_PAPER_CONFIG } from '../../types/examPaperConfig';
 import {
+  computeSectionAwareNumbers,
   detectExamLanguage,
   ExamLanguage,
   formatTrueFalseOptionForLang,
-  getPartAwareQuestionNumber,
   normalizeSectionHeaderForExam,
   partitionExamQuestions,
   resolveEssayLineConfig,
@@ -416,6 +416,19 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
     examLanguageMode === 'auto'
       ? detectExamLanguage(activeVariantQuestions, subjectName, examTitle)
       : examLanguageMode;
+  const distinctSectionsPreview = new Set(
+    scopedVariantQuestions
+      .map((q) => normalizeSectionHeaderForExam(q.sectionTitle, partitionedPreview.hasMixedParts && !preserveOrder, effectiveLang))
+      .filter(Boolean)
+  );
+  const hasMultipleSectionsPreview = distinctSectionsPreview.size > 1;
+  const scopedVariantNumbers = computeSectionAwareNumbers(scopedVariantQuestions, {
+    examStandard,
+    hasMixedParts:
+      partitionedPreview.hasMixedParts && (exportPartScope === 'all' || exportPartScope === 'separate_sheets') && !preserveOrder,
+    examLanguage: effectiveLang,
+    partNumberingMode,
+  });
   const isEn = effectiveLang === 'en';
   const displayPaperTitle =
     isEn && examTitle.trim().toUpperCase() === 'ĐỀ KIỂM TRA GIỮA KỲ / KẾT THÚC HỌC PHẦN'
@@ -601,7 +614,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
 
             <div className="flex flex-wrap items-center gap-2">
               {onPartNumberingModeChange &&
-                partitionedPreview.hasMixedParts &&
+                (partitionedPreview.hasMixedParts || hasMultipleSectionsPreview) &&
                 (exportPartScope === 'all' || exportPartScope === 'separate_sheets') && (
                 <button
                   data-testid="qbank-preview-numbering-toggle-btn"
@@ -610,9 +623,9 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                     onPartNumberingModeChange(partNumberingMode === 'restart' ? 'continuous' : 'restart')
                   }
                   className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:border-[#008689] font-semibold text-slate-700 cursor-pointer"
-                  title="Chuyển cách đánh số Phần II (Bắt đầu lại từ Câu 1 hoặc Đánh nối tiếp)"
+                  title="Chuyển cách đánh số qua từng Phần I, II, III, IV... (Bắt đầu lại từ Câu 1 hoặc Đánh nối tiếp)"
                 >
-                  Đánh số Phần II: <strong className="text-[#008689]">{partNumberingMode === 'restart' ? 'Từ Câu 1' : 'Nối tiếp'}</strong>
+                  Đánh số các Phần: <strong className="text-[#008689]">{partNumberingMode === 'restart' ? 'Từ Câu 1' : 'Nối tiếp'}</strong>
                 </button>
               )}
 
@@ -841,11 +854,9 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                   const isPartIStart = index === 0 && !isWrittenQ && showMixedPartsBanner;
                   const isPartIIStart = isWrittenQ && (index === 0 || prevMode !== 'WRITTEN') && showMixedPartsBanner;
                   const displayNum =
-                    exportPartScope === 'written'
+                    exportPartScope === 'written' || partNumberingMode === 'continuous'
                       ? index + 1
-                      : preserveOrder || partNumberingMode === 'continuous'
-                      ? index + 1
-                      : getPartAwareQuestionNumber(index, omrCountPreview, isWrittenQ, partNumberingMode);
+                      : scopedVariantNumbers[index] ?? index + 1;
 
                   const normalizedSecTitle = normalizeSectionHeaderForExam(
                     q.sectionTitle,
@@ -2153,9 +2164,9 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
               {scopedVariantQuestions.map((q, idx) => {
                 const isW = resolveQuestionAnswerMode(q, examStandard) === 'WRITTEN';
                 const num =
-                  exportPartScope === 'written'
+                  exportPartScope === 'written' || partNumberingMode === 'continuous'
                     ? idx + 1
-                    : getPartAwareQuestionNumber(idx, omrCountPreview, isW, partNumberingMode);
+                    : scopedVariantNumbers[idx] ?? idx + 1;
                 return (
                   <div
                     key={idx}
@@ -2188,6 +2199,12 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
             const pOmrCnt = part.omrQuestions.length;
             const showMixed =
               part.hasMixedParts && (exportPartScope === 'all' || exportPartScope === 'separate_sheets') && !preserveOrder;
+            const pSectionNums = computeSectionAwareNumbers(scopedQs, {
+              examStandard,
+              hasMixedParts: showMixed,
+              examLanguage: effectiveLang,
+              partNumberingMode,
+            });
             return (
               <div key={pCode} className={cIdx > 0 ? 'page-break-always space-y-6' : 'space-y-6'}>
                 <div className="border-2 border-slate-800 p-4 rounded-lg exam-header-box">
@@ -2233,9 +2250,9 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                     const isP1 = qIdx === 0 && !isW && showMixed;
                     const isP2 = isW && (qIdx === 0 || prevMode !== 'WRITTEN') && showMixed;
                     const num =
-                      exportPartScope === 'written' || preserveOrder || partNumberingMode === 'continuous'
+                      exportPartScope === 'written' || partNumberingMode === 'continuous'
                         ? qIdx + 1
-                        : getPartAwareQuestionNumber(qIdx, pOmrCnt, isW, partNumberingMode);
+                        : pSectionNums[qIdx] ?? qIdx + 1;
                     const secNorm = normalizeSectionHeaderForExam(q.sectionTitle, showMixed, effectiveLang);
                     const showSec =
                       Boolean(secNorm) &&
@@ -2404,8 +2421,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                     </h3>
                     <div className="grid grid-cols-4 gap-2 text-xs">
                       {scopedQs.map((q, qIdx) => {
-                        const isW = resolveQuestionAnswerMode(q, examStandard) === 'WRITTEN';
-                        const num = exportPartScope === 'written' ? qIdx + 1 : getPartAwareQuestionNumber(qIdx, pOmrCnt, isW, partNumberingMode);
+                        const num = exportPartScope === 'written' || partNumberingMode === 'continuous' ? qIdx + 1 : pSectionNums[qIdx] ?? qIdx + 1;
                         return (
                           <div key={qIdx} className="p-2 border border-slate-300 rounded text-center">
                             <strong>{isEn ? 'Q' : 'Câu '}{num}:</strong> {q.correctLabel}
@@ -2420,8 +2436,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                         </h4>
                         {scopedQs.map((q, qIdx) => {
                           if (!q.explanation && !q.sampleAnswer) return null;
-                          const isW = resolveQuestionAnswerMode(q, examStandard) === 'WRITTEN';
-                          const num = exportPartScope === 'written' ? qIdx + 1 : getPartAwareQuestionNumber(qIdx, pOmrCnt, isW, partNumberingMode);
+                          const num = exportPartScope === 'written' || partNumberingMode === 'continuous' ? qIdx + 1 : pSectionNums[qIdx] ?? qIdx + 1;
                           return (
                             <div key={qIdx} className="leading-relaxed">
                               <strong>{isEn ? `Question ${num}` : `Câu ${num}`} ({q.correctLabel}):</strong>{' '}

@@ -1,8 +1,9 @@
 import React from 'react';
 import { ExamStandardMode, PartNumberingMode } from '../../types/examBlueprint';
 import {
+  computeSectionAwareNumbers,
   ExamLanguage,
-  getPartAwareQuestionNumber,
+  normalizeSectionHeaderForExam,
   resolveQuestionAnswerMode,
 } from '../../utils/examPartitionUtils';
 import { ExamVariantQuestion } from './types';
@@ -33,9 +34,21 @@ export const DynamicOmrPreview: React.FC<DynamicOmrPreviewProps> = ({
     );
   }
 
+  const hasMixed =
+    questions.some((q) => resolveQuestionAnswerMode(q, examStandard) !== 'WRITTEN') &&
+    questions.some((q) => resolveQuestionAnswerMode(q, examStandard) === 'WRITTEN');
+  const sectionNumbers = computeSectionAwareNumbers(questions, {
+    examStandard,
+    hasMixedParts: hasMixed,
+    examLanguage,
+    partNumberingMode,
+  });
+
   const indexedQuestions = questions.map((q, idx) => ({
     q,
     origIdx: idx,
+    displayNum: sectionNumbers[idx] ?? idx + 1,
+    secTitle: normalizeSectionHeaderForExam(q.sectionTitle, hasMixed, examLanguage),
     mode: resolveQuestionAnswerMode(q, examStandard),
   }));
   const scorableItems = indexedQuestions.filter(
@@ -78,19 +91,23 @@ export const DynamicOmrPreview: React.FC<DynamicOmrPreviewProps> = ({
 
       {writtenItems.length > 0 && (
         <div className="p-2 rounded-lg bg-amber-50/80 border border-amber-200 text-[11px] text-amber-900">
-          <strong>Phần II — Tự luận / Làm trên giấy ({writtenItems.length} câu):</strong>{' '}
+          <strong>Phần Tự luận / Làm trên giấy ({writtenItems.length} câu):</strong>{' '}
           {writtenItems
-            .map(({ origIdx }) => `Câu ${getPartAwareQuestionNumber(origIdx, scorableItems.length, true, partNumberingMode)}`)
+            .map(({ displayNum }) => `Câu ${displayNum}`)
             .join(', ')}{' '}
           làm trực tiếp trên đề / giấy thi — KHÔNG tô vào phiếu OMR.
         </div>
       )}
 
       <div className="space-y-2 max-h-[360px] overflow-y-auto pr-1">
-        {scorableItems.map(({ q, origIdx: i, mode }) => {
+        {scorableItems.map(({ q, origIdx: i, displayNum, mode }) => {
           const qType = q.questionType || 'SINGLE_CHOICE';
+          const isTrueFalseOmr =
+            mode !== 'MCQ_OMR' &&
+            (qType === 'TRUE_FALSE_GROUP' || (Array.isArray(q.statements) && q.statements.length > 0));
+          const isShortAnsOmr = mode === 'OMR_2025' && qType === 'SHORT_ANSWER';
 
-          if (mode === 'OMR_2025' && (qType === 'TRUE_FALSE_GROUP' || (q.statements && q.statements.length > 0))) {
+          if (isTrueFalseOmr) {
             const stmts = q.statements && q.statements.length > 0
               ? q.statements
               : [{ label: 'a' }, { label: 'b' }, { label: 'c' }, { label: 'd' }];
@@ -100,7 +117,7 @@ export const DynamicOmrPreview: React.FC<DynamicOmrPreviewProps> = ({
                 className="p-2.5 rounded-lg bg-emerald-50/40 border border-emerald-200 text-xs space-y-1.5"
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-800">{isEn ? `Q${i + 1}.` : `Câu ${i + 1}.`}</span>
+                  <span className="font-bold text-slate-800">{isEn ? `Q${displayNum}.` : `Câu ${displayNum}.`}</span>
                   <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded">
                     {isEn ? 'True / False (T / F)' : 'Đúng / Sai (Đ / S)'}
                   </span>
@@ -129,20 +146,22 @@ export const DynamicOmrPreview: React.FC<DynamicOmrPreviewProps> = ({
             );
           }
 
-          if (mode === 'OMR_2025' && qType === 'SHORT_ANSWER') {
+          if (isShortAnsOmr) {
+            const ansLen = String(q.shortAnswer || '').trim().length;
+            const slotCount = Math.min(6, Math.max(4, ansLen));
             return (
               <div
                 key={q.id || i}
                 className="p-2.5 rounded-lg bg-amber-50/50 border border-amber-200 text-xs flex items-center justify-between gap-2"
               >
                 <div>
-                  <span className="font-bold text-slate-800">Câu {i + 1}.</span>
+                  <span className="font-bold text-slate-800">{isEn ? `Q${displayNum}.` : `Câu ${displayNum}.`}</span>
                   <span className="ml-1.5 text-[10px] font-semibold text-amber-800">
-                    Điền số 2025 (- , 0–9)
+                    Điền ô 2025 ({slotCount} ký tự: - , 0–9)
                   </span>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
-                  {[0, 1, 2, 3].map((slot) => (
+                  {Array.from({ length: slotCount }, (_, slot) => (
                     <span
                       key={slot}
                       className="w-5 h-5 rounded border border-amber-400 bg-white text-[10px] font-mono text-slate-400 flex items-center justify-center"
@@ -165,7 +184,7 @@ export const DynamicOmrPreview: React.FC<DynamicOmrPreviewProps> = ({
               key={q.id || i}
               className="flex items-center justify-between gap-2 p-2 rounded-lg bg-slate-50 border border-slate-200 text-xs"
             >
-              <span className="font-bold text-slate-700 w-8 shrink-0">{i + 1}.</span>
+              <span className="font-bold text-slate-700 w-10 shrink-0">{isEn ? `${displayNum}.` : `Câu ${displayNum}:`}</span>
               <div className="flex items-center gap-1.5 flex-wrap justify-end">
                 {optLabels.slice(0, 6).map((lbl) => (
                   <span

@@ -62,6 +62,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   });
 
   const [serverSharedBooks, setServerSharedBooks] = useState<any[]>([]);
+  const [serverSavedExams, setServerSavedExams] = useState<any[] | null>(null);
 
   // Hover state for interactive donut chart & cards
   const [hoveredLevel, setHoveredLevel] = useState<string | null>(null);
@@ -367,29 +368,62 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       }
     } catch {}
 
-    // 2. Đồng bộ số liệu chính xác từ Server Microservice
+    // 2. Đồng bộ số liệu chính xác từ Server Microservice (kể cả khi mở trên thiết bị/trình duyệt khác)
     const safeUid = normalizeAllowlistedAscii(uid, 128);
     if (!safeUid) return;
     const summaryUrl = new URL(`${API_BASE}/dashboard/summary`, window.location.origin);
     summaryUrl.searchParams.set('user_id', safeUid);
-    apiClient
-      .fetch(summaryUrl.toString(), {
-        headers: { 'X-User-Id': safeUid }
-      })
-      .then(async (res) => {
-        if (!res.ok) return null;
-        return res.json();
-      })
-      .then((res: any) => {
-        if (!isMounted || !res?.data) return;
-        const d = res.data;
-        if (d.stats) {
-          setStatsSummary(prev => ({
-            textbooksIndexed: d.stats.textbooksIndexed ?? prev.textbooksIndexed,
-            totalGenerated: prev.totalGenerated
-          }));
+    const examsUrl = new URL(`${API_BASE}/exams`, window.location.origin);
+    examsUrl.searchParams.set('user_id', safeUid);
+    const wsSyncUrl = new URL(`${API_BASE}/exams/workspace/sync`, window.location.origin);
+    wsSyncUrl.searchParams.set('user_id', safeUid);
+
+    Promise.all([
+      apiClient
+        .fetch(summaryUrl.toString(), { headers: { 'X-User-Id': safeUid } })
+        .then(async (res) => (res.ok ? res.json() : null))
+        .catch(() => null),
+      apiClient
+        .fetch(examsUrl.toString(), { headers: { 'X-User-Id': safeUid } })
+        .then(async (res) => (res.ok ? res.json() : null))
+        .catch(() => null),
+      apiClient
+        .fetch(wsSyncUrl.toString(), { headers: { 'X-User-Id': safeUid } })
+        .then(async (res) => (res.ok ? res.json() : null))
+        .catch(() => null),
+    ])
+      .then(([summaryRes, examsRes, wsRes]) => {
+        if (!isMounted) return;
+        const d = summaryRes?.data;
+        const examsList = Array.isArray(examsRes)
+          ? examsRes
+          : Array.isArray(examsRes?.exams)
+          ? examsRes.exams
+          : null;
+        if (examsList !== null) {
+          setServerSavedExams(examsList);
+          try {
+            if (examsList.length > 0) {
+              localStorage.setItem(userExamsKey, JSON.stringify(examsList));
+            }
+          } catch {}
         }
-        if (Array.isArray(d.sharedDocuments)) {
+
+        const wsQuestions = Array.isArray(wsRes?.questions) ? wsRes.questions : [];
+        const wsCount = wsQuestions.length;
+
+        const examQCount = (examsList || []).reduce(
+          (sum: number, e: any) => sum + Number(e?.questionCount || e?.questions?.length || 0),
+          0
+        );
+        const serverMaxGen = Math.max(examQCount, wsCount, Number(d?.stats?.totalGenerated || 0));
+
+        setStatsSummary((prev) => ({
+          textbooksIndexed: d?.stats?.textbooksIndexed ?? prev.textbooksIndexed,
+          totalGenerated: Math.max(prev.totalGenerated, serverMaxGen),
+        }));
+
+        if (Array.isArray(d?.sharedDocuments)) {
           setServerSharedBooks(d.sharedDocuments);
         }
       })
@@ -523,13 +557,27 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           {
             label: 'Đề thi đã lưu',
             value: (() => {
-              const savedList = JSON.parse((currentUser?.id ? localStorage.getItem(`quizgen_saved_exams_${currentUser.id}`) : null) || '[]');
-              const count = Array.isArray(savedList) ? savedList.length : 0;
+              let count = 0;
+              if (serverSavedExams !== null) {
+                count = serverSavedExams.length;
+              } else {
+                try {
+                  const savedList = JSON.parse((currentUser?.id ? localStorage.getItem(`quizgen_saved_exams_${currentUser.id}`) : null) || '[]');
+                  count = Array.isArray(savedList) ? savedList.length : 0;
+                } catch {}
+              }
               return String(count > 0 ? count : (approvedCount > 0 ? 1 : 0));
             })(),
             sub: (() => {
-              const savedList = JSON.parse((currentUser?.id ? localStorage.getItem(`quizgen_saved_exams_${currentUser.id}`) : null) || '[]');
-              const count = Array.isArray(savedList) ? savedList.length : 0;
+              let count = 0;
+              if (serverSavedExams !== null) {
+                count = serverSavedExams.length;
+              } else {
+                try {
+                  const savedList = JSON.parse((currentUser?.id ? localStorage.getItem(`quizgen_saved_exams_${currentUser.id}`) : null) || '[]');
+                  count = Array.isArray(savedList) ? savedList.length : 0;
+                } catch {}
+              }
               return (count > 0 || approvedCount > 0)
                 ? 'Đề thi sẵn sàng xuất Word, PDF, OMR'
                 : 'Chưa có đề thi được lưu ở Bước 4';

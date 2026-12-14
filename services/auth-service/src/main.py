@@ -278,6 +278,34 @@ def serialize_user(user: UserDB, db: Optional[Session] = None) -> dict:
     }
 
 
+def _is_strong_password(pw: str) -> bool:
+    if not pw or len(pw) < 8:
+        return False
+    return (
+        bool(re.search(r"[A-Z]", pw))
+        and bool(re.search(r"[0-9]", pw))
+        and bool(re.search(r"[!@#$%^&*()_+\-=\[\]{};':\"\\|,.<>/?]", pw))
+    )
+
+
+def _emit_session_revoked_realtime(user: UserDB, keep_sid: str, revoked_before: int, reason: str) -> None:
+    try:
+        from shared.realtime_events import publish_realtime_event
+        publish_realtime_event(
+            event_type="session.revoked",
+            payload={
+                "userId": user.id,
+                "keepSid": keep_sid or "",
+                "revokedBefore": revoked_before,
+                "reason": reason,
+            },
+            target_emails=[user.email],
+            actor_email=user.email,
+        )
+    except Exception as exc:
+        logger.debug(f"[AUTH-SERVICE] Realtime session.revoked emit skipped: {exc}")
+
+
 def _is_token_blocked_by_barrier(user: UserDB, payload: dict) -> bool:
     token_iat = int(payload.get("iat") or 0)
     token_sid = str(payload.get("sid") or "")
@@ -1295,6 +1323,12 @@ def revoke_other_sessions(
     )
 
     db.commit()
+    _emit_session_revoked_realtime(
+        user,
+        keep_sid=current_sid,
+        revoked_before=now_ts,
+        reason="Phiên đăng nhập trên thiết bị này đã bị đăng xuất từ xa. Vui lòng đăng nhập lại.",
+    )
     return {
         "status": "success",
         "revoked_count": revoked_count,
@@ -1967,8 +2001,11 @@ def reset_password_endpoint(req_data: ResetPasswordRequest, db: Session = Depend
     otp = req_data.otp.strip()
     new_password = req_data.new_password
 
-    if len(new_password) < 6:
-        raise HTTPException(status_code=400, detail="Mật khẩu mới phải có tối thiểu 6 ký tự.")
+    if not _is_strong_password(new_password):
+        raise HTTPException(
+            status_code=400,
+            detail="Mật khẩu mới phải có tối thiểu 8 ký tự, gồm chữ hoa (A-Z), chữ số (0-9) và ký tự đặc biệt.",
+        )
 
     user = db.execute(select(UserDB).filter_by(email=email)).scalar_one_or_none()
     if not user:
@@ -2008,6 +2045,12 @@ def reset_password_endpoint(req_data: ResetPasswordRequest, db: Session = Depend
     cache.set_user_session_barrier(user.id, barrier_ts, keep_sid="")
 
     db.commit()
+    _emit_session_revoked_realtime(
+        user,
+        keep_sid="",
+        revoked_before=barrier_ts,
+        reason="Mật khẩu tài khoản vừa được đặt lại. Vui lòng đăng nhập lại.",
+    )
 
     print(f"[AUTH-SERVICE] Đặt lại mật khẩu thành công cho {email} & thu hồi phiên cũ.")
     return {

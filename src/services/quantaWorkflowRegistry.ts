@@ -375,7 +375,7 @@ export class QuantaWorkflowRegistry {
    * Context-Aware: Nếu Modal mở sẵn hoặc đang ở màn hình Forum thì bỏ qua các bước thừa
    */
   public static async executeForumPost(
-    postData: { title: string; content: string; category?: string },
+    postData: { title: string; content: string; category?: string; imageUrl?: string },
     onUpdate?: WorkflowStepCallback
   ): Promise<boolean> {
     const isModalOpen = !!document.querySelector('[data-testid="forum-composer-title-input"], #forum-post-title, [data-testid="forum-composer-content-input"]');
@@ -494,12 +494,30 @@ export class QuantaWorkflowRegistry {
         onUpdate?.([...steps]);
         return false;
       }
-      const typedContent = await QuantaDOMOperator.humanType(contentInput, postData.content);
+      const cleanedContent = (postData.content || '').replace(/!\[[^\]]*\]\(\$IMAGE_\d+\$\)|\$IMAGE_\d+\$/g, '').trim();
+      const typedContent = await QuantaDOMOperator.humanType(contentInput, cleanedContent || postData.title);
       if (!typedContent) {
         steps[currentIdx].label = 'Không thể nhập nội dung bài viết Diễn đàn.';
         steps[currentIdx].status = 'failed';
         onUpdate?.([...steps]);
         return false;
+      }
+
+      if (postData.imageUrl && !postData.imageUrl.includes('$IMAGE_')) {
+        let imgInput = document.querySelector<HTMLInputElement>('[data-testid="forum-composer-image-url-input"]');
+        if (!imgInput || !QuantaDOMOperator.isVisible(imgInput)) {
+          const toggleImgBtn = document.querySelector<HTMLElement>('[data-testid="forum-composer-toggle-image-btn"]');
+          if (toggleImgBtn) {
+            await QuantaDOMOperator.click(toggleImgBtn, { label: 'Mở đính kèm link ảnh' });
+            imgInput = await QuantaDOMOperator.waitForElement(
+              '[data-testid="forum-composer-image-url-input"]',
+              { timeoutMs: 2500, preferModal: true }
+            ) as HTMLInputElement | null;
+          }
+        }
+        if (imgInput) {
+          await QuantaDOMOperator.humanType(imgInput, postData.imageUrl);
+        }
       }
       steps[currentIdx].status = 'done';
       currentIdx++;

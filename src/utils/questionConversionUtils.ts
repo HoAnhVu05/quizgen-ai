@@ -129,10 +129,50 @@ export function convertQuestionType<T extends Question>(
     existingStmtSummary ||
     existingPairSummary;
 
+  const hasRealOptions = (opts?: Question['options']) =>
+    Array.isArray(opts) &&
+    opts.length >= 2 &&
+    opts.some((o) => o.text && !/^Phương án [A-F]$/i.test(o.text.trim()));
+
+  const restoredOpts = hasRealOptions(q.options)
+    ? q.options!
+    : hasRealOptions(q._preservedOptions)
+    ? q._preservedOptions!
+    : q.options || [];
+
+  const preservedOptions = hasRealOptions(q.options)
+    ? q.options!.map((o) => ({ ...o }))
+    : q._preservedOptions;
+  const preservedCorrectAnswerId =
+    (hasRealOptions(q.options) ? q.correctAnswerId : undefined) || q._preservedCorrectAnswerId;
+  const preservedCorrectAnswerIds =
+    hasRealOptions(q.options) && Array.isArray(q.correctAnswerIds) && q.correctAnswerIds.length > 0
+      ? [...q.correctAnswerIds]
+      : q._preservedCorrectAnswerIds;
+  const preservedStatements =
+    Array.isArray(q.statements) && q.statements.length > 0 ? q.statements.map((s) => ({ ...s })) : q._preservedStatements;
+  const preservedMatchingPairs =
+    Array.isArray(q.matchingPairs) && q.matchingPairs.length > 0
+      ? q.matchingPairs.map((p) => ({ ...p }))
+      : q._preservedMatchingPairs;
+  const preservedShortAnswer =
+    q.shortAnswer !== undefined && String(q.shortAnswer).trim() !== '' ? q.shortAnswer : q._preservedShortAnswer;
+  const preservedSampleAnswer = q.sampleAnswer && q.sampleAnswer.trim() ? q.sampleAnswer : q._preservedSampleAnswer;
+  const preservedEssayRubric =
+    Array.isArray(q.essayRubric) && q.essayRubric.length > 0 ? q.essayRubric.map((r) => ({ ...r })) : q._preservedEssayRubric;
+
   const base: T = {
     ...q,
     questionType: targetType,
     answerMode: resolvedMode,
+    _preservedOptions: preservedOptions,
+    _preservedCorrectAnswerId: preservedCorrectAnswerId,
+    _preservedCorrectAnswerIds: preservedCorrectAnswerIds,
+    _preservedStatements: preservedStatements,
+    _preservedMatchingPairs: preservedMatchingPairs,
+    _preservedShortAnswer: preservedShortAnswer,
+    _preservedSampleAnswer: preservedSampleAnswer,
+    _preservedEssayRubric: preservedEssayRubric,
   };
 
   if (targetType !== 'TRUE_FALSE_GROUP') {
@@ -150,18 +190,21 @@ export function convertQuestionType<T extends Question>(
   }
 
   if (resolvedMode === 'MCQ_OMR') {
-    const hasEnoughOpts = Array.isArray(q.options) && q.options.length >= 2;
+    const hasEnoughOpts = Array.isArray(restoredOpts) && restoredOpts.length >= 2;
     if (hasEnoughOpts) {
-      base.options = q.options.map((o, idx) => ({
+      base.options = restoredOpts.map((o, idx) => ({
         id: o.id || `opt-${String.fromCharCode(97 + idx)}`,
         label: o.label || String.fromCharCode(65 + idx),
         text: o.text || `Phương án ${String.fromCharCode(65 + idx)}`,
       }));
-      base.correctAnswerId = q.correctAnswerId || base.options[0].id;
+      base.correctAnswerId =
+        q.correctAnswerId ||
+        preservedCorrectAnswerId ||
+        base.options[0].id;
     } else {
       const generated = defaultFourOptions(
         seedSummary,
-        (q.statements || []).map((s) => s.text)
+        (q.statements || preservedStatements || []).map((s) => s.text)
       );
       base.options = generated.options;
       base.correctAnswerId = generated.correctAnswerId;
@@ -170,6 +213,8 @@ export function convertQuestionType<T extends Question>(
       base.correctAnswerIds =
         Array.isArray(q.correctAnswerIds) && q.correctAnswerIds.length > 0
           ? q.correctAnswerIds
+          : Array.isArray(preservedCorrectAnswerIds) && preservedCorrectAnswerIds.length > 0
+          ? preservedCorrectAnswerIds
           : [base.correctAnswerId];
     } else {
       base.correctAnswerIds = [base.correctAnswerId];
@@ -178,13 +223,15 @@ export function convertQuestionType<T extends Question>(
 
   if (targetType === 'TRUE_FALSE_GROUP') {
     const hasStmts = Array.isArray(q.statements) && q.statements.length > 0;
-    if (!hasStmts) {
-      const srcOpts = Array.isArray(q.options) && q.options.length >= 2 ? q.options : defaultFourOptions(seedSummary).options;
+    if (!hasStmts && Array.isArray(preservedStatements) && preservedStatements.length > 0) {
+      base.statements = preservedStatements.map((s) => ({ ...s }));
+    } else if (!hasStmts) {
+      const srcOpts = Array.isArray(restoredOpts) && restoredOpts.length >= 2 ? restoredOpts : defaultFourOptions(seedSummary).options;
       base.statements = ['a', 'b', 'c', 'd'].map((lbl, idx) => ({
         id: `stmt-${lbl}`,
         label: lbl,
         text: srcOpts[idx]?.text || `Nhận định ${lbl}) về nội dung câu hỏi`,
-        isCorrect: srcOpts[idx]?.id === q.correctAnswerId || idx === 0,
+        isCorrect: srcOpts[idx]?.id === (q.correctAnswerId || preservedCorrectAnswerId) || idx === 0,
       }));
     }
     if (resolvedMode !== 'MCQ_OMR') {
@@ -192,7 +239,9 @@ export function convertQuestionType<T extends Question>(
     }
   } else if (targetType === 'SHORT_ANSWER') {
     if (q.shortAnswer === undefined || String(q.shortAnswer).trim() === '') {
-      base.shortAnswer = seedSummary || 'Đáp án ngắn';
+      base.shortAnswer = preservedShortAnswer !== undefined && String(preservedShortAnswer).trim() !== ''
+        ? preservedShortAnswer
+        : (seedSummary || 'Đáp án ngắn');
     }
     if (resolvedMode === 'WRITTEN') {
       base.answerLines = q.answerLines ?? 2;
@@ -204,29 +253,36 @@ export function convertQuestionType<T extends Question>(
     }
   } else if (targetType === 'MATCHING') {
     if (!Array.isArray(q.matchingPairs) || q.matchingPairs.length === 0) {
-      const srcOpts = Array.isArray(q.options) && q.options.length >= 2 ? q.options : [];
-      base.matchingPairs =
-        srcOpts.length >= 2
-          ? srcOpts.slice(0, 4).map((o, idx) => ({
-              id: `mp-${idx + 1}`,
-              leftText: `Khái niệm ${idx + 1}`,
-              rightText: o.text || `Nội dung tương ứng ${idx + 1}`,
-            }))
-          : [
-              { id: 'mp-1', leftText: 'Mục A1', rightText: seedSummary || 'Đáp án tương ứng 1' },
-              { id: 'mp-2', leftText: 'Mục A2', rightText: 'Đáp án tương ứng 2' },
-              { id: 'mp-3', leftText: 'Mục A3', rightText: 'Đáp án tương ứng 3' },
-            ];
+      if (Array.isArray(preservedMatchingPairs) && preservedMatchingPairs.length > 0) {
+        base.matchingPairs = preservedMatchingPairs.map((p) => ({ ...p }));
+      } else {
+        const srcOpts = Array.isArray(restoredOpts) && restoredOpts.length >= 2 ? restoredOpts : [];
+        base.matchingPairs =
+          srcOpts.length >= 2
+            ? srcOpts.slice(0, 4).map((o, idx) => ({
+                id: `mp-${idx + 1}`,
+                leftText: `Khái niệm ${idx + 1}`,
+                rightText: o.text || `Nội dung tương ứng ${idx + 1}`,
+              }))
+            : [
+                { id: 'mp-1', leftText: 'Mục A1', rightText: seedSummary || 'Đáp án tương ứng 1' },
+                { id: 'mp-2', leftText: 'Mục A2', rightText: 'Đáp án tương ứng 2' },
+                { id: 'mp-3', leftText: 'Mục A3', rightText: 'Đáp án tương ứng 3' },
+              ];
+      }
     }
     if (resolvedMode !== 'MCQ_OMR') {
       base.options = [];
     }
   } else if (targetType === 'ESSAY') {
     if (!q.sampleAnswer || !q.sampleAnswer.trim()) {
-      base.sampleAnswer = seedSummary || q.explanation || 'Bài giải mẫu chi tiết theo đáp án chuẩn.';
+      base.sampleAnswer = preservedSampleAnswer || seedSummary || q.explanation || 'Bài giải mẫu chi tiết theo đáp án chuẩn.';
     }
     if (!Array.isArray(q.essayRubric) || q.essayRubric.length === 0) {
-      base.essayRubric = [{ step: 'Trình bày đúng lập luận & kết quả trọng tâm', score: q.points ?? 1.0 }];
+      base.essayRubric =
+        Array.isArray(preservedEssayRubric) && preservedEssayRubric.length > 0
+          ? preservedEssayRubric.map((r) => ({ ...r }))
+          : [{ step: 'Trình bày đúng lập luận & kết quả trọng tâm', score: q.points ?? 1.0 }];
     }
     base.answerLines = q.answerLines ?? 4;
     base.answerLineWidthPct = q.answerLineWidthPct ?? 100;

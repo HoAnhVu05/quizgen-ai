@@ -869,6 +869,15 @@ async def chat_copilot_endpoint(
     history = load_authoritative_recent_history(db, effective_user_id, history, limit=12)
 
     academic_memory = _get_user_memory_dict(db, effective_user_id)
+    if attachments:
+        persisted_att = await asyncio.to_thread(persist_chat_attachments, attachments)
+        if persisted_att:
+            context["_chatAttachments"] = persisted_att
+    elif history:
+        for h_item in reversed(history[-6:]):
+            if isinstance(h_item, dict) and isinstance(h_item.get("attachments"), list) and h_item.get("attachments"):
+                context["_chatAttachments"] = h_item["attachments"]
+                break
     result = await generator.chat_with_copilot(
         message=message,
         history=history,
@@ -950,6 +959,16 @@ async def chat_copilot_stream_endpoint(
         academic_memory = _get_user_memory_dict(read_db, effective_user_id)
     finally:
         read_db.close()
+
+    if attachments:
+        persisted_att = await asyncio.to_thread(persist_chat_attachments, attachments)
+        if persisted_att:
+            context["_chatAttachments"] = persisted_att
+    elif history:
+        for h_item in reversed(history[-6:]):
+            if isinstance(h_item, dict) and isinstance(h_item.get("attachments"), list) and h_item.get("attachments"):
+                context["_chatAttachments"] = h_item["attachments"]
+                break
 
     async def event_generator():
         final_event = None

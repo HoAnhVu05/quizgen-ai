@@ -16,6 +16,7 @@ import {
   MessageSquare,
 } from 'lucide-react';
 import { UserProfile } from '../../types';
+import { resolveApiUrl } from '../../services/apiClient';
 import { UserAvatar } from '../common/UserAvatar';
 import { openUserProfile } from '../../utils/userProfileModalHelper';
 import { ForumPost, getFormattedAuthorName, formatTimeAgo } from './forumTypesAndData';
@@ -307,10 +308,15 @@ export const ForumPostCard: React.FC<ForumPostCardProps> = ({
       {post.imageUrl && (
         <div className="rounded-xl overflow-hidden border border-slate-200/90 max-h-96 bg-slate-50 flex items-center justify-center p-1 shadow-2xs">
           <img
-            src={post.imageUrl}
+            src={post.imageUrl.startsWith('/') ? resolveApiUrl(post.imageUrl) : post.imageUrl}
             alt="Minh họa"
             className="w-auto h-auto max-w-full max-h-96 object-contain rounded-lg hover:opacity-95 transition-opacity cursor-pointer block mx-auto"
-            onClick={() => onOpenLightbox({ url: post.imageUrl!, title: post.title })}
+            onClick={() =>
+              onOpenLightbox({
+                url: post.imageUrl!.startsWith('/') ? resolveApiUrl(post.imageUrl!) : post.imageUrl!,
+                title: post.title,
+              })
+            }
           />
         </div>
       )}

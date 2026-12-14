@@ -174,6 +174,109 @@ export class QuantaForumWorkflows {
   }
 
   /**
+   * XÓA BÌNH LUẬN TRÊN BÀI VIẾT DIỄN ĐÀN
+   */
+  public static async executeDeleteComment(
+    params: { postId?: string; postTitle?: string; commentId?: string; userEmail?: string },
+    onUpdate?: WorkflowStepCallback
+  ): Promise<boolean> {
+    const steps: WorkflowLiveStep[] = [
+      { id: '1', label: 'Tìm bài viết và mở danh sách bình luận', status: 'running' },
+      { id: '2', label: 'Bấm nút xóa bình luận mục tiêu', status: 'pending' },
+      { id: '3', label: 'Xác nhận bình luận đã được gỡ bỏ', status: 'pending' },
+    ];
+    onUpdate?.([...steps]);
+
+    const findPostOpts: TreeExecOptions = {
+      targetPostId: params.postId,
+      targetPostTitle: params.postTitle,
+    };
+
+    const { element: postCard } = await QuantaNetworkMonitor.waitForCondition(
+      () => QuantaTreeRunner.findForumPostCard(findPostOpts),
+      { timeoutMs: 4500, label: 'bài viết Diễn đàn mục tiêu' }
+    );
+    if (!postCard) {
+      steps[0].label = 'Không tìm thấy bài viết Diễn đàn mục tiêu.';
+      steps[0].status = 'failed';
+      onUpdate?.([...steps]);
+      return false;
+    }
+
+    // Nếu danh sách bình luận chưa mở, bấm nút mở rộng bình luận
+    const hasExpandedComments = Boolean(postCard.querySelector('[data-comment-id], [data-testid="forum-comment-input"]'));
+    if (!hasExpandedComments) {
+      const toggleBtn = postCard.querySelector<HTMLElement>('[data-testid="forum-post-comment-toggle-btn"]');
+      if (toggleBtn) {
+        await QuantaDOMOperator.click(toggleBtn, { label: 'Mở luồng bình luận' });
+        await QuantaNetworkMonitor.waitForCondition(
+          () => postCard.querySelector('[data-comment-id], [data-testid="forum-comment-input"]') as HTMLElement | null,
+          { timeoutMs: 2500, label: 'khung bình luận mở ra' }
+        );
+      }
+    }
+    steps[0].status = 'done';
+    steps[1].status = 'running';
+    onUpdate?.([...steps]);
+
+    const cleanCommentId = (params.commentId || '').trim();
+    const cleanUserEmail = (params.userEmail || '').trim().toLowerCase();
+    let deleteBtn: HTMLElement | null = null;
+
+    if (cleanCommentId) {
+      deleteBtn = postCard.querySelector<HTMLElement>(`[data-testid="forum-comment-delete-btn-${cleanCommentId}"]`);
+    }
+    if (!deleteBtn) {
+      const commentNodes = Array.from(postCard.querySelectorAll<HTMLElement>('[data-comment-id]'));
+      const matchingNodes = cleanUserEmail
+        ? commentNodes.filter((n) => (n.getAttribute('data-comment-author-email') || '').trim().toLowerCase() === cleanUserEmail)
+        : commentNodes;
+      for (let i = matchingNodes.length - 1; i >= 0; i--) {
+        const candidateBtn = matchingNodes[i].querySelector<HTMLElement>('[data-testid^="forum-comment-delete-btn-"]');
+        if (candidateBtn) {
+          deleteBtn = candidateBtn;
+          break;
+        }
+      }
+    }
+    if (!deleteBtn) {
+      const fallbackBtns = Array.from(postCard.querySelectorAll<HTMLElement>('[data-testid^="forum-comment-delete-btn-"]'));
+      if (fallbackBtns.length > 0) {
+        deleteBtn = fallbackBtns[fallbackBtns.length - 1];
+      }
+    }
+
+    if (!deleteBtn) {
+      steps[1].label = 'Không tìm thấy nút xóa bình luận của Thầy/Cô trong bài viết này.';
+      steps[1].status = 'failed';
+      onUpdate?.([...steps]);
+      return false;
+    }
+
+    const deletedTestId = deleteBtn.getAttribute('data-testid') || '';
+    const clicked = await QuantaDOMOperator.click(deleteBtn, { label: 'Xóa bình luận' });
+    if (!clicked) {
+      steps[1].label = 'Không bấm được nút xóa bình luận.';
+      steps[1].status = 'failed';
+      onUpdate?.([...steps]);
+      return false;
+    }
+    steps[1].status = 'done';
+    steps[2].status = 'running';
+    onUpdate?.([...steps]);
+
+    if (deletedTestId) {
+      await QuantaNetworkMonitor.waitForCondition(
+        () => (!postCard.querySelector(`[data-testid="${deletedTestId}"]`) ? document.body : null),
+        { timeoutMs: 3000, label: 'xác nhận bình luận đã bị xóa' }
+      );
+    }
+    steps[2].status = 'done';
+    onUpdate?.([...steps]);
+    return true;
+  }
+
+  /**
    * CHIA SẺ BÀI VIẾT DIỄN ĐÀN VÀO Q-GROUP
    */
   public static async executeSharePost(

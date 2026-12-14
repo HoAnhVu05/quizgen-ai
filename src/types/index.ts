@@ -214,6 +214,29 @@ export interface Question {
     step: string;
     score: number;
   }[]; // Cho ESSAY (Thang điểm từng bước)
+  // Bảo toàn dữ liệu gốc khi giảng viên chuyển đổi qua lại giữa các dạng câu hỏi (Non-destructive Conversion)
+  _preservedOptions?: QuestionOption[];
+  _preservedCorrectAnswerId?: string;
+  _preservedCorrectAnswerIds?: string[];
+  _preservedStatements?: {
+    id: string;
+    label: string;
+    text: string;
+    isCorrect: boolean;
+    explanation?: string;
+  }[];
+  _preservedMatchingPairs?: {
+    id: string;
+    leftText: string;
+    rightText: string;
+  }[];
+  _preservedShortAnswer?: string | number;
+  _preservedSampleAnswer?: string;
+  _preservedEssayRubric?: {
+    id?: string;
+    step: string;
+    score: number;
+  }[];
   isFallback?: boolean;
   needsReview?: boolean;
   criticStatus?: 'pass' | 'warning' | 'fallback_warning' | string;
@@ -313,6 +336,7 @@ export interface QGroupMessage {
   avatarColor?: string;
   text?: string;
   timestamp: string;
+  createdAt?: string | number;
   isSystem?: boolean;
   isPinned?: boolean;
   isEdited?: boolean;

@@ -500,7 +500,7 @@ def get_copilot_tool_declarations(allowed_tools: Optional[Iterable[str]] = None)
                         "'open_document_preview', 'delete_document', 'send_qgroup_message', 'send_qgroup_exam', 'broadcast_qgroup_message', "
                         "'send_friend_request', 'respond_friend_request', "
                         "'create_qgroup', 'unfriend', 'leave_group', 'call_huddle', 'record_voice', 'post_forum', 'edit_post', 'delete_post', "
-                        "'like_comment_post', 'share_post', 'open_profile', 'open_pricing', 'open_billing', 'open_support_tab', 'toggle_particles', "
+                        "'like_comment_post', 'delete_forum_comment', 'share_post', 'open_profile', 'open_pricing', 'open_billing', 'open_support_tab', 'toggle_particles', "
                         "'navigate', 'click', 'type', 'set_value', 'select_item', 'wait_for'"
                     ),
                     "targetName": _s("Mã ID trong ĐỊA CHỈ UI / tên nút / tên bạn bè / tên nhóm / tên giáo trình / tiêu đề bài viết"),
@@ -545,6 +545,7 @@ def get_copilot_tool_declarations(allowed_tools: Optional[Iterable[str]] = None)
                         "content": _s("Nội dung bài viết hoặc phần nội dung nối thêm (nếu post_forum hoặc edit_post)"),
                         "mode": _s("Chế độ sửa bài cho edit_post: 'append' (nối thêm vào cuối bài cũ) hoặc 'replace' (thay toàn bộ)"),
                         "commentText": _s("Nội dung bình luận bài viết (nếu like_comment_post)"),
+                        "commentId": _s("ID bình luận cần xóa trên Diễn đàn (lấy từ list_forum_posts, nếu delete_forum_comment)"),
                         "recipientId": _s("ID nhóm/người nhận chia sẻ (nếu share_post)"),
                         "recipientEmail": _s("Email người nhận chia sẻ (nếu share_post)"),
                         "recipientName": _s("Tên người nhận hoặc nhóm nhận chia sẻ (nếu share_post)"),

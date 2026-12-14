@@ -25,6 +25,10 @@ import {
   BookOpen,
 } from 'lucide-react';
 import { UserProfile, UserRole } from '../types';
+import {
+  evaluatePasswordCriteria,
+  PASSWORD_CRITERIA_LABELS,
+} from '../utils/passwordValidation';
 import { apiClient } from '../services/apiClient';
 import {
   safeSerializeForStorage,
@@ -183,15 +187,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
   }, [registerResendTimer]);
 
   // ─── 4 Tiêu chí mật khẩu bảo mật học thuật ──────────────────────────────
-  const passwordCriteria = useMemo(() => {
-    const pw = form.password;
-    return {
-      minLength: pw.length >= 8,
-      hasUpper: /[A-Z]/.test(pw),
-      hasNumber: /[0-9]/.test(pw),
-      hasSpecial: /[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]/.test(pw),
-    };
-  }, [form.password]);
+  const passwordCriteria = useMemo(() => evaluatePasswordCriteria(form.password), [form.password]);
 
   const passwordScore = useMemo(() => {
     let score = 0;
@@ -731,24 +727,22 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
 
               {/* Compact Password Criteria Pills */}
               <div className="flex flex-wrap items-center gap-1.5">
-                {[
-                  { ok: passwordCriteria.minLength, label: '≥ 8 ký tự' },
-                  { ok: passwordCriteria.hasUpper, label: 'Chữ hoa (A-Z)' },
-                  { ok: passwordCriteria.hasNumber, label: 'Chữ số (0-9)' },
-                  { ok: passwordCriteria.hasSpecial, label: 'Ký tự đặc biệt' },
-                ].map((item) => (
-                  <span
-                    key={item.label}
-                    className={`px-2 py-0.5 rounded-md text-[10px] font-medium border transition-colors ${
-                      item.ok
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                        : 'bg-slate-50 text-slate-400 border-slate-200'
-                    }`}
-                  >
-                    {item.ok ? '✓ ' : ''}
-                    {item.label}
-                  </span>
-                ))}
+                {PASSWORD_CRITERIA_LABELS.map((item) => {
+                  const ok = passwordCriteria[item.key];
+                  return (
+                    <span
+                      key={item.key}
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-medium border transition-colors ${
+                        ok
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : 'bg-slate-50 text-slate-400 border-slate-200'
+                      }`}
+                    >
+                      {ok ? '✓ ' : ''}
+                      {item.label}
+                    </span>
+                  );
+                })}
               </div>
 
               {(errors.password || errors.confirmPassword) && (
@@ -972,7 +966,9 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
                         <School className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 z-10" />
                         <input
                           data-testid="register-university-input"
+                          name="university"
                           type="text"
+                          autoComplete="organization"
                           value={form.university}
                           onFocus={() => setIsUnivDropdownOpen(true)}
                           onChange={(e) => {

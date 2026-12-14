@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   X,
   CheckCircle2,
@@ -29,6 +29,7 @@ export interface QuestionDetailModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSave?: (updated: Question) => void;
+  initialEditMode?: boolean;
 }
 
 export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
@@ -36,6 +37,7 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
   isOpen,
   onClose,
   onSave,
+  initialEditMode = false,
 }) => {
   const [copied, setCopied] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
@@ -51,6 +53,36 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
   const [editedStatements, setEditedStatements] = useState<NonNullable<Question['statements']>>([]);
   const [editedShortAnswer, setEditedShortAnswer] = useState<string>('');
   const [editedSampleAnswer, setEditedSampleAnswer] = useState<string>('');
+
+  useEffect(() => {
+    if (!isOpen || !question) {
+      setIsEditing(false);
+      return;
+    }
+    if (initialEditMode) {
+      setEditedText(question.question);
+      setEditedExplanation(question.explanation || '');
+      setEditedType((question.questionType as QuestionType) || 'SINGLE_CHOICE');
+      setEditedMode(resolveQuestionAnswerMode(question));
+      setEditedBloom(question.bloomLevel || 'Thông hiểu');
+      setEditedPoints(question.points !== undefined && question.points > 0 ? String(question.points) : '');
+      setEditedOptions((question.options || []).map((o) => ({ ...o })));
+      setEditedCorrectId(question.correctAnswerId || question.options?.[0]?.id || 'opt-a');
+      setEditedCorrectIds(
+        question.correctAnswerIds && question.correctAnswerIds.length > 0
+          ? [...question.correctAnswerIds]
+          : question.correctAnswerId
+          ? [question.correctAnswerId]
+          : []
+      );
+      setEditedStatements((question.statements || []).map((s) => ({ ...s })));
+      setEditedShortAnswer(String(question.shortAnswer || ''));
+      setEditedSampleAnswer(String(question.sampleAnswer || ''));
+      setIsEditing(true);
+    } else {
+      setIsEditing(false);
+    }
+  }, [isOpen, question?.id, initialEditMode]);
 
   if (!isOpen || !question) return null;
 

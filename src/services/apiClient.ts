@@ -160,20 +160,25 @@ export function resolveImageUrl(rawUrl?: string | null): string {
   return `${baseNormalized}/${cleanPath.replace(/^\/+/, '')}`;
 }
 
-export function decodeJwtEmailClient(rawToken?: string | null): string {
+export function decodeJwtClaimsClient(rawToken?: string | null): Record<string, any> | null {
   try {
     const clean = String(rawToken || '').trim();
-    if (!clean || clean.startsWith('mock-jwt-')) return '';
+    if (!clean || clean.startsWith('mock-jwt-')) return null;
     const parts = clean.split('.');
-    if (parts.length !== 3) return '';
+    if (parts.length !== 3) return null;
     const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
     const pad = '='.repeat((4 - (b64.length % 4)) % 4);
     const jsonStr = atob(b64 + pad);
     const payload = JSON.parse(jsonStr);
-    return String(payload?.sub || payload?.email || '').trim().toLowerCase();
+    return payload && typeof payload === 'object' ? payload : null;
   } catch {
-    return '';
+    return null;
   }
+}
+
+export function decodeJwtEmailClient(rawToken?: string | null): string {
+  const payload = decodeJwtClaimsClient(rawToken);
+  return String(payload?.sub || payload?.email || '').trim().toLowerCase();
 }
 
 class ApiClient {

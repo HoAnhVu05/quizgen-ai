@@ -83,21 +83,24 @@ def verify_and_inject_jwt(request: Request, headers: dict) -> None:
                 exp = payload.get("exp")
                 if exp is None or time.time() <= exp:
                     uid = payload.get("id") or payload.get("user_id") or payload.get("sub")
-                    if uid and not request.url.path.endswith("/auth/refresh"):
+                    account_uid = payload.get("account_id")
+                    if (uid or account_uid) and not request.url.path.endswith("/auth/refresh"):
                         redis_client = _get_gateway_redis()
                         if redis_client:
-                            raw_barrier = redis_client.get(f"auth:session_barrier:{uid}")
-                            if raw_barrier:
-                                barrier = json.loads(raw_barrier)
-                                revoked_before = int(barrier.get("revoked_before") or 0)
-                                keep_sid = str(barrier.get("keep_sid") or "")
-                                token_sid = str(payload.get("sid") or "")
-                                token_iat = int(payload.get("iat") or 0)
-                                if revoked_before > 0 and not (token_sid and keep_sid and token_sid == keep_sid) and token_iat <= revoked_before:
-                                    raise HTTPException(
-                                        status_code=401,
-                                        detail="SESSION_REVOKED: Phiên đăng nhập trên thiết bị này đã bị đăng xuất từ xa. Vui lòng đăng nhập lại.",
-                                    )
+                            candidate_uids = [c for c in (account_uid, uid) if c]
+                            for cand_uid in dict.fromkeys(candidate_uids):
+                                raw_barrier = redis_client.get(f"auth:session_barrier:{cand_uid}")
+                                if raw_barrier:
+                                    barrier = json.loads(raw_barrier)
+                                    revoked_before = int(barrier.get("revoked_before") or 0)
+                                    keep_sid = str(barrier.get("keep_sid") or "")
+                                    token_sid = str(payload.get("sid") or "")
+                                    token_iat = int(payload.get("iat") or 0)
+                                    if revoked_before > 0 and not (token_sid and keep_sid and token_sid == keep_sid) and token_iat <= revoked_before:
+                                        raise HTTPException(
+                                            status_code=401,
+                                            detail="SESSION_REVOKED: Phiên đăng nhập trên thiết bị này đã bị đăng xuất từ xa. Vui lòng đăng nhập lại.",
+                                        )
                     if uid:
                         headers["x-user-id"] = str(uid)
                     if "email" in payload:
@@ -310,11 +313,33 @@ async def _dispatch_realtime_event(envelope: dict) -> None:
     else:
         candidate_emails = list(_EVENT_CLIENTS.keys())
 
+    evt_type = str(envelope.get("type") or "")
+    evt_payload = envelope.get("payload") if isinstance(envelope.get("payload"), dict) else {}
+    keep_sid = str(evt_payload.get("keepSid") or "") if evt_type == "session.revoked" else ""
+    revoked_before = int(evt_payload.get("revokedBefore") or 0) if evt_type == "session.revoked" else 0
+
     for email_key in candidate_emails:
         sockets = list(_EVENT_CLIENTS.get(email_key, ()))
         for ws in sockets:
+            if evt_type == "session.revoked":
+                ws_sid = str(getattr(ws.state, "sid", "") or "")
+                ws_iat = int(getattr(ws.state, "iat", 0) or 0)
+                if ws_sid and keep_sid and ws_sid == keep_sid:
+                    continue
+                if revoked_before > 0 and ws_iat > revoked_before:
+                    continue
             try:
                 await ws.send_text(raw_msg)
+                if evt_type == "session.revoked":
+                    try:
+                        await ws.close(code=4401)
+                    except Exception:
+                        pass
+                    bucket = _EVENT_CLIENTS.get(email_key)
+                    if bucket and ws in bucket:
+                        bucket.discard(ws)
+                        if not bucket:
+                            _EVENT_CLIENTS.pop(email_key, None)
             except Exception:
                 bucket = _EVENT_CLIENTS.get(email_key)
                 if bucket and ws in bucket:
@@ -490,6 +515,8 @@ async def document_proxy(request: Request, path: str = ""):
     target = f"/{path}".rstrip("/") if not path else f"/{path}"
     if target.endswith("/forum/stream"):
         return await proxy_sse_request(settings.DOCUMENT_SERVICE_URL, target, request, timeout=None)
+    if request.method == "GET" and (target.endswith("/stream") or target.endswith("/download")):
+        return await proxy_sse_request(settings.DOCUMENT_SERVICE_URL, target, request, timeout=300.0, is_sse=False)
     return await proxy_request(settings.DOCUMENT_SERVICE_URL, target or "/documents", request)
 
 @app.api_route("/api/v1/forum", methods=METHODS)
@@ -506,7 +533,7 @@ async def rag_proxy(request: Request, path: str = ""):
     target = f"/{path}".rstrip("/") if not path else f"/{path}"
     return await proxy_request(settings.RAG_SERVICE_URL, target or "/", request)
 
-async def proxy_sse_request(service_url: str, path: str, request: Request, timeout: float = 300.0) -> Response:
+async def proxy_sse_request(service_url: str, path: str, request: Request, timeout: float = 300.0, is_sse: bool = True) -> Response:
     url = httpx.URL(path=path, query=request.url.query.encode("utf-8"))
     body = await request.body()
     headers = dict(request.headers)
@@ -540,14 +567,25 @@ async def proxy_sse_request(service_url: str, path: str, request: Request, timeo
             await res.aclose()
             await client.aclose()
 
-    return StreamingResponse(
-        stream_gen(),
-        media_type="text/event-stream",
-        headers={
+    if is_sse:
+        resp_headers = {
             "Cache-Control": "no-cache",
             "Connection": "keep-alive",
             "X-Accel-Buffering": "no",
-        },
+        }
+        media_type = "text/event-stream"
+    else:
+        resp_headers = {
+            k: v for k, v in res.headers.items()
+            if k.lower() not in _HOP_BY_HOP_HEADERS
+        }
+        media_type = res.headers.get("content-type")
+
+    return StreamingResponse(
+        stream_gen(),
+        status_code=res.status_code,
+        media_type=media_type,
+        headers=resp_headers,
     )
 
 
@@ -898,17 +936,61 @@ async def _handle_huddle_dismiss_payload(data: dict, fallback_room_id: str = "")
         )
         return {"status": "success", "action": "declined"}
 
-    # Cancel / Leave cleanup: only clear room meta if no other active peer remains
-    other_peers = [p for p in active_peers if not client_id or p != client_id]
-    if meta is not None and len(other_peers) == 0:
+    # Cancel / Leave cleanup: remove leaving peer immediately from huddle_rooms and clear meta if empty
+    removed_any_peer = False
+    if isinstance(active_peers, dict):
+        to_remove = []
+        for pid, pinfo in list(active_peers.items()):
+            p_email = str((pinfo or {}).get("email") or "").strip().lower()
+            if (client_id and pid == client_id) or (actor_email and p_email and p_email == actor_email and room_id.startswith("dm_")):
+                to_remove.append(pid)
+        for pid in to_remove:
+            popped_peer = active_peers.pop(pid, None)
+            removed_any_peer = True
+            try:
+                if popped_peer and popped_peer.get("ws"):
+                    await popped_peer["ws"].close()
+            except Exception:
+                pass
+        if len(active_peers) == 0:
+            huddle_rooms.pop(room_id, None)
+
+    remaining_peers = huddle_rooms.get(room_id, {})
+    if len(remaining_peers) == 0:
         popped_meta = huddle_room_meta.pop(room_id, meta)
         targets = _extract_huddle_targets(popped_meta, active_peers) or targets
+        if meta is not None or removed_any_peer:
+            _schedule_realtime_event(
+                {
+                    "type": "huddle.updated",
+                    "payload": {
+                        "roomId": room_id,
+                        "action": "ended",
+                        "rooms": get_active_huddle_rooms()["rooms"],
+                    },
+                    "targets": targets,
+                    "actor": actor_email or None,
+                    "ts": int(time.time() * 1000),
+                }
+            )
+    elif removed_any_peer:
+        had_answered = bool((meta or {}).get("hasBeenAnswered"))
+        for rem_info in list(remaining_peers.values()):
+            try:
+                await rem_info["ws"].send_json({
+                    "type": "peer_left",
+                    "peerId": client_id,
+                    "email": actor_email,
+                    "callEnded": bool(had_answered and room_id.startswith("dm_") and len(remaining_peers) <= 1),
+                })
+            except Exception:
+                pass
         _schedule_realtime_event(
             {
                 "type": "huddle.updated",
                 "payload": {
                     "roomId": room_id,
-                    "action": "ended",
+                    "action": "peer_left",
                     "rooms": get_active_huddle_rooms()["rooms"],
                 },
                 "targets": targets,
@@ -916,7 +998,7 @@ async def _handle_huddle_dismiss_payload(data: dict, fallback_room_id: str = "")
                 "ts": int(time.time() * 1000),
             }
         )
-    return {"status": "success"}
+    return {"status": "success", "ended": len(remaining_peers) == 0}
 
 
 @app.post("/api/v1/huddle/dismiss")
@@ -1107,6 +1189,28 @@ async def realtime_events_socket(
     if not resolved_email:
         await websocket.close(code=4401)
         return
+
+    if jwt_payload:
+        redis_client = _get_gateway_redis()
+        if redis_client:
+            cand_uids = [c for c in (jwt_payload.get("account_id"), jwt_payload.get("id"), jwt_payload.get("user_id")) if c]
+            for cand_uid in dict.fromkeys(cand_uids):
+                try:
+                    raw_barrier = redis_client.get(f"auth:session_barrier:{cand_uid}")
+                    if raw_barrier:
+                        barrier = json.loads(raw_barrier)
+                        revoked_before = int(barrier.get("revoked_before") or 0)
+                        keep_sid = str(barrier.get("keep_sid") or "")
+                        token_sid = str(jwt_payload.get("sid") or "")
+                        token_iat = int(jwt_payload.get("iat") or 0)
+                        if revoked_before > 0 and not (token_sid and keep_sid and token_sid == keep_sid) and token_iat <= revoked_before:
+                            await websocket.close(code=4401)
+                            return
+                except Exception:
+                    pass
+
+    websocket.state.sid = str((jwt_payload or {}).get("sid") or "")
+    websocket.state.iat = int((jwt_payload or {}).get("iat") or 0)
 
     await websocket.accept()
     _EVENT_CLIENTS.setdefault(resolved_email, set()).add(websocket)

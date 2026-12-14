@@ -73,6 +73,9 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
   initialFocusSectionKey,
 }) => {
   const [activeTab, setActiveTab] = useState<'sections' | 'layout'>('sections');
+  const [draftQuestions, setDraftQuestions] = useState<Question[]>(questions);
+  const [draftExamStandard, setDraftExamStandard] = useState<ExamStandardMode>(examStandard);
+  const [draftPaperConfig, setDraftPaperConfig] = useState<CustomExamPaperConfig>(paperConfig);
   const [editingSecTitleKey, setEditingSecTitleKey] = useState<string | null>(null);
   const [draftSecTitle, setDraftSecTitle] = useState('');
   const [batchTypeMap, setBatchTypeMap] = useState<Record<string, QuestionType>>({});
@@ -91,6 +94,14 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
 
   React.useEffect(() => {
     if (isOpen) {
+      setDraftQuestions(questions);
+      setDraftExamStandard(examStandard);
+      setDraftPaperConfig(paperConfig);
+      setBatchTypeMap({});
+      setBatchModeMap({});
+      setBatchPtsMap({});
+      setBatchLinesMap({});
+      setEditingSecTitleKey(null);
       setFocusedSectionKey(initialFocusSectionKey || null);
       setExpandedSecKey(initialFocusSectionKey || null);
       setActiveTab('sections');
@@ -113,7 +124,7 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
   const sections = useMemo<SectionGroup[]>(() => {
     const groups: SectionGroup[] = [];
     const map = new Map<string, SectionGroup>();
-    for (const q of questions) {
+    for (const q of draftQuestions) {
       const k = getSectionGroupKey(q);
       const existing = map.get(k);
       if (existing) {
@@ -121,7 +132,7 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
       } else {
         const g: SectionGroup = {
           key: k,
-          title: (q.sectionTitle || '').trim() || getDefaultSectionTitle(q, examStandard),
+          title: (q.sectionTitle || '').trim() || getDefaultSectionTitle(q, draftExamStandard),
           questions: [q],
         };
         map.set(k, g);
@@ -129,9 +140,9 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
       }
     }
     return groups;
-  }, [questions, examStandard]);
+  }, [draftQuestions, draftExamStandard]);
 
-  const pointsSummary = useMemo(() => computeExamPointsSummary(questions), [questions]);
+  const pointsSummary = useMemo(() => computeExamPointsSummary(draftQuestions), [draftQuestions]);
   const focusedSectionObj = useMemo(
     () => (focusedSectionKey ? sections.find((s) => s.key === focusedSectionKey) || null : null),
     [sections, focusedSectionKey]
@@ -141,16 +152,25 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
 
   if (!isOpen) return null;
 
+  const handleSaveAndClose = () => {
+    if (draftExamStandard !== examStandard) {
+      onExamStandardChange(draftExamStandard);
+    }
+    onPaperConfigChange(draftPaperConfig);
+    onApplyQuestions(draftQuestions, 'Đã lưu cấu trúc phần, điểm số và khung đề thi.');
+    onClose();
+  };
+
   const commitRenamedSection = (sec: SectionGroup, nextTitle: string) => {
     const clean = nextTitle.trim();
     if (!clean) {
       setEditingSecTitleKey(null);
       return;
     }
-    const updated = questions.map((q) =>
+    const updated = draftQuestions.map((q) =>
       getSectionGroupKey(q) === sec.key ? { ...q, sectionTitle: clean } : q
     );
-    onApplyQuestions(updated, `Đã đổi tên phần thành "${clean}".`);
+    setDraftQuestions(updated);
     setEditingSecTitleKey(null);
     setExpandedSecKey(clean);
     if (focusedSectionKey === sec.key) {
@@ -175,93 +195,76 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
         });
       });
     });
-    if (!paperConfig.customSectionOrder) {
-      onPaperConfigChange({ ...paperConfig, customSectionOrder: true });
+    if (!draftPaperConfig.customSectionOrder) {
+      setDraftPaperConfig((prev) => ({ ...prev, customSectionOrder: true }));
     }
-    onApplyQuestions(nextQuestions, `Đã di chuyển "${moved.title}" (tự động bật thứ tự phần tùy chỉnh).`);
+    setDraftQuestions(nextQuestions);
   };
 
   const handleMoveSection = (secIndex: number, dir: -1 | 1) => {
     reorderSectionTo(secIndex, secIndex + dir);
   };
 
-  const handleBatchConvertSection = (sec: SectionGroup) => {
-    const firstQ = sec.questions[0];
-    const targetType = batchTypeMap[sec.key] || (firstQ?.questionType as QuestionType) || 'SINGLE_CHOICE';
+  const applySectionTypeAndMode = (sec: SectionGroup, targetType: QuestionType, chosenMode: AnswerMode) => {
     const allowed = getAvailableAnswerModesForType(targetType);
-    const chosenMode = batchModeMap[sec.key];
     const resolvedMode = chosenMode && allowed.includes(chosenMode) ? chosenMode : allowed[0];
 
-    const updated = questions.map((q) => {
-      if (getSectionGroupKey(q) !== sec.key) return q;
-      const converted = convertQuestionType(q, targetType, resolvedMode);
-      return {
-        ...converted,
-        sectionTitle: q.sectionTitle?.trim() ? q.sectionTitle : sec.title,
-      };
-    });
-    onApplyQuestions(
-      updated,
-      `Đã chuyển toàn bộ ${sec.questions.length} câu trong "${sec.title}" sang dạng ${
-        QUESTION_TYPE_OPTIONS.find((o) => o.value === targetType)?.shortLabel || targetType
-      }.`
+    setDraftQuestions((prev) =>
+      prev.map((q) => {
+        if (getSectionGroupKey(q) !== sec.key) return q;
+        const converted = convertQuestionType(q, targetType, resolvedMode);
+        return {
+          ...converted,
+          sectionTitle: q.sectionTitle?.trim() ? q.sectionTitle : sec.title,
+        };
+      })
     );
   };
 
-  const handleBatchPointsSection = (sec: SectionGroup) => {
-    const uniquePts = Array.from(
-      new Set(
-        sec.questions
-          .map((q) => (q.points !== undefined && Number(q.points) > 0 ? Number(q.points) : null))
-          .filter((v): v is number => v !== null)
+  const applySectionPoints = (sec: SectionGroup, rawVal: string) => {
+    const pts = Number.parseFloat(rawVal);
+    if (!Number.isFinite(pts) || pts < 0) return;
+    setDraftQuestions((prev) =>
+      prev.map((q) =>
+        getSectionGroupKey(q) === sec.key ? { ...q, points: Math.round(pts * 100) / 100 } : q
       )
     );
-    const fallbackPts = uniquePts.length === 1 ? String(uniquePts[0]) : '';
-    const raw = batchPtsMap[sec.key] ?? fallbackPts;
-    const pts = Number.parseFloat(raw);
-    if (!Number.isFinite(pts) || pts < 0) return;
-    const updated = questions.map((q) =>
-      getSectionGroupKey(q) === sec.key ? { ...q, points: Math.round(pts * 100) / 100 } : q
-    );
-    if (!paperConfig.showPoints) {
-      onPaperConfigChange({ ...paperConfig, showPoints: true });
+    if (pts > 0 && !draftPaperConfig.showPoints) {
+      setDraftPaperConfig((prev) => ({ ...prev, showPoints: true }));
     }
-    onApplyQuestions(updated, `Đã gán ${pts} điểm cho từng câu trong "${sec.title}".`);
   };
 
-  const handleBatchLinesSection = (sec: SectionGroup) => {
-    const firstLines = sec.questions[0]?.answerLines;
-    const fallbackLines = firstLines !== undefined ? String(firstLines) : '3';
-    const raw = batchLinesMap[sec.key] ?? fallbackLines;
-    const lines = Number.parseInt(raw, 10);
+  const applySectionLines = (sec: SectionGroup, rawVal: string) => {
+    const lines = Number.parseInt(rawVal, 10);
     if (!Number.isFinite(lines) || lines < 0 || lines > 500) return;
-    const updated = questions.map((q) =>
-      getSectionGroupKey(q) === sec.key ? { ...q, answerLines: lines } : q
+    setDraftQuestions((prev) =>
+      prev.map((q) =>
+        getSectionGroupKey(q) === sec.key ? { ...q, answerLines: lines } : q
+      )
     );
-    onApplyQuestions(updated, `Đã đặt ${lines} dòng chấm trả lời cho "${sec.title}".`);
   };
 
   const handleMoveQuestionInside = (qId: string, dir: -1 | 1) => {
-    const idx = questions.findIndex((q) => q.id === qId);
+    const idx = draftQuestions.findIndex((q) => q.id === qId);
     const targetIdx = idx + dir;
-    if (idx < 0 || targetIdx < 0 || targetIdx >= questions.length) return;
-    const next = [...questions];
+    if (idx < 0 || targetIdx < 0 || targetIdx >= draftQuestions.length) return;
+    const next = [...draftQuestions];
     const [moved] = next.splice(idx, 1);
     next.splice(targetIdx, 0, moved);
-    if (!paperConfig.customSectionOrder) {
-      onPaperConfigChange({ ...paperConfig, customSectionOrder: true });
+    if (!draftPaperConfig.customSectionOrder) {
+      setDraftPaperConfig((prev) => ({ ...prev, customSectionOrder: true }));
     }
-    onApplyQuestions(next, 'Đã cập nhật thứ tự câu hỏi.');
+    setDraftQuestions(next);
   };
 
   const handleDropQuestion = (fromId: string, toId: string) => {
     if (!fromId || !toId || fromId === toId) return;
-    const fromIdx = questions.findIndex((q) => q.id === fromId);
-    const toIdx = questions.findIndex((q) => q.id === toId);
+    const fromIdx = draftQuestions.findIndex((q) => q.id === fromId);
+    const toIdx = draftQuestions.findIndex((q) => q.id === toId);
     if (fromIdx < 0 || toIdx < 0) return;
-    const next = [...questions];
+    const next = [...draftQuestions];
     const [moved] = next.splice(fromIdx, 1);
-    const targetQ = questions[toIdx];
+    const targetQ = draftQuestions[toIdx];
     const updatedMoved: Question = {
       ...moved,
       sectionTitle: targetQ.sectionTitle,
@@ -269,16 +272,16 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
     };
     const insertIdx = next.findIndex((q) => q.id === toId);
     next.splice(fromIdx < toIdx ? insertIdx + 1 : insertIdx, 0, updatedMoved);
-    if (!paperConfig.customSectionOrder) {
-      onPaperConfigChange({ ...paperConfig, customSectionOrder: true });
+    if (!draftPaperConfig.customSectionOrder) {
+      setDraftPaperConfig((prev) => ({ ...prev, customSectionOrder: true }));
     }
-    onApplyQuestions(next, 'Đã kéo thả sắp xếp lại vị trí câu hỏi.');
+    setDraftQuestions(next);
   };
 
   const handleAddQuestionToSection = (sec: SectionGroup) => {
     const firstQ = sec.questions[0];
     const qType = (firstQ?.questionType as QuestionType) || 'SINGLE_CHOICE';
-    const aMode = resolveQuestionAnswerMode(firstQ || {}, examStandard);
+    const aMode = resolveQuestionAnswerMode(firstQ || {}, draftExamStandard);
     const created = createBlankQuestion({
       sectionId: firstQ?.sectionId,
       sectionTitle: sec.title,
@@ -288,10 +291,10 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
       subjectName,
       points: firstQ?.points,
     });
-    const lastSecIdx = questions.reduce((acc, q, i) => (getSectionGroupKey(q) === sec.key ? i : acc), -1);
-    const next = [...questions];
+    const lastSecIdx = draftQuestions.reduce((acc, q, i) => (getSectionGroupKey(q) === sec.key ? i : acc), -1);
+    const next = [...draftQuestions];
     next.splice(lastSecIdx >= 0 ? lastSecIdx + 1 : next.length, 0, created);
-    onApplyQuestions(next, `Đã thêm 1 câu hỏi mới vào "${sec.title}".`);
+    setDraftQuestions(next);
   };
 
   const handleAddNewSection = () => {
@@ -303,26 +306,26 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
       questionType: newSectionType,
       subjectName,
     });
-    if (!paperConfig.customSectionOrder) {
-      onPaperConfigChange({ ...paperConfig, customSectionOrder: true });
+    if (!draftPaperConfig.customSectionOrder) {
+      setDraftPaperConfig((prev) => ({ ...prev, customSectionOrder: true }));
     }
-    onApplyQuestions([...questions, created], `Đã tạo phần mới "${title}" kèm 1 câu hỏi mẫu.`);
+    setDraftQuestions((prev) => [...prev, created]);
     setNewSectionName('');
     setExpandedSecKey(title);
   };
 
   const handleDeleteSection = (sec: SectionGroup) => {
-    const next = questions.filter((q) => getSectionGroupKey(q) !== sec.key);
+    const next = draftQuestions.filter((q) => getSectionGroupKey(q) !== sec.key);
     if (next.length === 0) return;
-    onApplyQuestions(next, `Đã xóa phần "${sec.title}" (${sec.questions.length} câu).`);
+    setDraftQuestions(next);
   };
 
   const handleDistribute10Points = () => {
-    if (questions.length === 0) return;
-    const perQ = Math.round((10 / questions.length) * 100) / 100;
-    const updated = questions.map((q) => ({ ...q, points: perQ }));
-    onPaperConfigChange({ ...paperConfig, showPoints: true });
-    onApplyQuestions(updated, `Đã chia đều ${perQ} điểm/câu (Tổng ~10 điểm) và bật hiển thị điểm.`);
+    if (draftQuestions.length === 0) return;
+    const perQ = Math.round((10 / draftQuestions.length) * 100) / 100;
+    const updated = draftQuestions.map((q) => ({ ...q, points: perQ }));
+    setDraftPaperConfig((prev) => ({ ...prev, showPoints: true }));
+    setDraftQuestions(updated);
   };
 
   return (
@@ -387,7 +390,7 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
                 }`}
               >
                 <Layers className="w-3.5 h-3.5" />
-                <span>Các Phần &amp; Câu hỏi ({sections.length} phần • {questions.length} câu)</span>
+                <span>Các Phần &amp; Câu hỏi ({sections.length} phần • {draftQuestions.length} câu)</span>
               </button>
               <button
                 data-testid="qbank-structure-tab-layout-btn"
@@ -426,7 +429,7 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
                   const selectedMode =
                     batchModeMap[sec.key] && allowedModes.includes(batchModeMap[sec.key])
                       ? batchModeMap[sec.key]
-                      : resolveQuestionAnswerMode(firstQ || {}, examStandard);
+                      : resolveQuestionAnswerMode(firstQ || {}, draftExamStandard);
                   const isExpanded = isSingleSectionMode || expandedSecKey === sec.key;
 
                   const secPtsSummary = computeExamPointsSummary(sec.questions);
@@ -440,7 +443,7 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
                   const uniformPtsStr = uniquePts.length === 1 ? String(uniquePts[0]) : '';
                   const hasWrittenInSection =
                     selectedMode === 'WRITTEN' ||
-                    sec.questions.some((q) => resolveQuestionAnswerMode(q, examStandard) === 'WRITTEN');
+                    sec.questions.some((q) => resolveQuestionAnswerMode(q, draftExamStandard) === 'WRITTEN');
                   const currentLinesVal = firstQ?.answerLines !== undefined ? String(firstQ.answerLines) : '';
                   const hasNonNumericOmr2025 =
                     selectedType === 'SHORT_ANSWER' &&
@@ -586,7 +589,7 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
 
                       {/* Batch Controls: Convert Type + Mode + Points */}
                       <div className="grid grid-cols-1 md:grid-cols-12 gap-2 pt-2 border-t border-slate-200/80 items-end text-[11px]">
-                        <div className="md:col-span-4 space-y-1">
+                        <div className="md:col-span-5 space-y-1">
                           <label className="font-bold text-slate-600 block">Đổi dạng cả Phần ({sec.questions.length} câu):</label>
                           <select
                             data-testid={`qbank-struct-sec-type-${sIdx}-select`}
@@ -595,7 +598,9 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
                               const nextType = e.target.value as QuestionType;
                               setBatchTypeMap((prev) => ({ ...prev, [sec.key]: nextType }));
                               const nextAllowed = getAvailableAnswerModesForType(nextType);
-                              setBatchModeMap((prev) => ({ ...prev, [sec.key]: nextAllowed[0] }));
+                              const nextMode = nextAllowed[0];
+                              setBatchModeMap((prev) => ({ ...prev, [sec.key]: nextMode }));
+                              applySectionTypeAndMode(sec, nextType, nextMode);
                             }}
                             className="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold"
                           >
@@ -605,14 +610,16 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
                           </select>
                         </div>
 
-                        <div className="md:col-span-3 space-y-1">
+                        <div className="md:col-span-4 space-y-1">
                           <label className="font-bold text-slate-600 block">Hình thức trả lời:</label>
                           <select
                             data-testid={`qbank-struct-sec-mode-${sIdx}-select`}
                             value={allowedModes.includes(selectedMode) ? selectedMode : allowedModes[0]}
-                            onChange={(e) =>
-                              setBatchModeMap((prev) => ({ ...prev, [sec.key]: e.target.value as AnswerMode }))
-                            }
+                            onChange={(e) => {
+                              const nextMode = e.target.value as AnswerMode;
+                              setBatchModeMap((prev) => ({ ...prev, [sec.key]: nextMode }));
+                              applySectionTypeAndMode(sec, selectedType, nextMode);
+                            }}
                             className="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold"
                           >
                             {allowedModes.map((m) => (
@@ -621,52 +628,35 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
                           </select>
                         </div>
 
-                        <div className="md:col-span-2">
-                          <button
-                            data-testid={`qbank-struct-sec-apply-type-${sIdx}-btn`}
-                            type="button"
-                            onClick={() => handleBatchConvertSection(sec)}
-                            className="w-full px-2.5 py-1.5 rounded-lg bg-[#008689] hover:bg-[#007073] text-white font-bold cursor-pointer"
-                          >
-                            Áp dụng dạng
-                          </button>
-                        </div>
-
                         <div className="md:col-span-3 space-y-1">
                           <label className="font-bold text-slate-600 flex items-center justify-between gap-1">
                             <span>Điểm/câu:</span>
                             <span className="text-[10px] font-extrabold text-emerald-700">
                               {secPtsSummary.hasExplicitPoints
-                                ? `Tổng ${secPtsSummary.totalPoints}đ${uniformPtsStr ? ` (${uniformPtsStr}đ/câu)` : ''}`
+                                ? `Tổng ${secPtsSummary.totalPoints}đ`
                                 : 'Chưa gán điểm'}
                             </span>
                           </label>
-                          <div className="flex items-center gap-1.5">
-                            <input
-                              data-testid={`qbank-struct-sec-pts-${sIdx}-input`}
-                              type="number"
-                              step="0.25"
-                              min={0}
-                              placeholder={uniformPtsStr || '0.5'}
-                              value={batchPtsMap[sec.key] ?? uniformPtsStr}
-                              onChange={(e) => setBatchPtsMap((prev) => ({ ...prev, [sec.key]: e.target.value }))}
-                              className="w-20 px-2 py-1.5 rounded-lg border border-slate-300 bg-white font-bold text-slate-800"
-                            />
-                            <button
-                              data-testid={`qbank-struct-sec-apply-pts-${sIdx}-btn`}
-                              type="button"
-                              onClick={() => handleBatchPointsSection(sec)}
-                              className="px-2.5 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold cursor-pointer whitespace-nowrap"
-                            >
-                              Áp dụng điểm
-                            </button>
-                          </div>
+                          <input
+                            data-testid={`qbank-struct-sec-pts-${sIdx}-input`}
+                            type="number"
+                            step="0.25"
+                            min={0}
+                            placeholder={uniformPtsStr || '0.5'}
+                            value={batchPtsMap[sec.key] ?? uniformPtsStr}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setBatchPtsMap((prev) => ({ ...prev, [sec.key]: val }));
+                              applySectionPoints(sec, val);
+                            }}
+                            className="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white font-bold text-slate-800"
+                          />
                         </div>
                       </div>
 
                       {hasNonNumericOmr2025 && (
                         <div className="px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
-                          <strong>Lưu ý Ô OMR Bộ GD 2025:</strong> Chế độ này chỉ dùng để tô <strong>kết quả số tối đa 4 ký tự</strong> (VD: <code>2025</code>, <code>-1.5</code>). Phần này đang có đáp án dạng chữ dài — hãy chọn <strong>&quot;Làm trên giấy / Kẻ dòng chấm&quot;</strong> nếu muốn in chỗ viết tay.
+                          <strong>Lưu ý Ô OMR Bộ GD 2025:</strong> Chế độ này chỉ dùng để tô <strong>kết quả số tối đa 4–6 ký tự</strong> (VD: <code>2025</code>, <code>-1.5</code>). Phần này đang có đáp án dạng chữ dài — hãy chọn <strong>&quot;Làm trên giấy / Kẻ dòng chấm&quot;</strong> nếu muốn in chỗ viết tay.
                         </div>
                       )}
 
@@ -682,17 +672,13 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
                               max={500}
                               placeholder={currentLinesVal || '3'}
                               value={batchLinesMap[sec.key] ?? currentLinesVal}
-                              onChange={(e) => setBatchLinesMap((prev) => ({ ...prev, [sec.key]: e.target.value }))}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setBatchLinesMap((prev) => ({ ...prev, [sec.key]: val }));
+                                applySectionLines(sec, val);
+                              }}
                               className="w-16 px-2 py-1 rounded-lg border border-slate-300 bg-white font-semibold text-center"
                             />
-                            <button
-                              data-testid={`qbank-struct-sec-apply-lines-${sIdx}-btn`}
-                              type="button"
-                              onClick={() => handleBatchLinesSection(sec)}
-                              className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 font-bold cursor-pointer"
-                            >
-                              Áp dụng dòng
-                            </button>
                           </div>
                         ) : (
                           <span className="text-[10.5px] text-slate-400 italic">
@@ -834,9 +820,9 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
                     <button
                       data-testid="qbank-struct-order-auto-btn"
                       type="button"
-                      onClick={() => onPaperConfigChange({ ...paperConfig, customSectionOrder: false })}
+                      onClick={() => setDraftPaperConfig((prev) => ({ ...prev, customSectionOrder: false }))}
                       className={`p-2 rounded-lg border text-left cursor-pointer ${
-                        !paperConfig.customSectionOrder
+                        !draftPaperConfig.customSectionOrder
                           ? 'bg-white border-[#008689] text-[#008689] font-bold shadow-2xs'
                           : 'bg-white/60 border-slate-200 text-slate-600'
                       }`}
@@ -849,9 +835,9 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
                     <button
                       data-testid="qbank-struct-order-custom-btn"
                       type="button"
-                      onClick={() => onPaperConfigChange({ ...paperConfig, customSectionOrder: true })}
+                      onClick={() => setDraftPaperConfig((prev) => ({ ...prev, customSectionOrder: true }))}
                       className={`p-2 rounded-lg border text-left cursor-pointer ${
-                        paperConfig.customSectionOrder
+                        draftPaperConfig.customSectionOrder
                           ? 'bg-white border-[#008689] text-[#008689] font-bold shadow-2xs'
                           : 'bg-white/60 border-slate-200 text-slate-600'
                       }`}
@@ -870,9 +856,9 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
                   </label>
                   <select
                     data-testid="qbank-struct-shuffle-mode-select"
-                    value={paperConfig.shuffleMode}
+                    value={draftPaperConfig.shuffleMode}
                     onChange={(e) =>
-                      onPaperConfigChange({ ...paperConfig, shuffleMode: e.target.value as ShuffleMode })
+                      setDraftPaperConfig((prev) => ({ ...prev, shuffleMode: e.target.value as ShuffleMode }))
                     }
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-semibold"
                   >
@@ -889,12 +875,12 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
                   <label className="font-bold text-slate-800 block">Chuẩn Định dạng &amp; Phiếu OMR:</label>
                   <select
                     data-testid="qbank-struct-standard-select"
-                    value={examStandard}
-                    onChange={(e) => onExamStandardChange(e.target.value as ExamStandardMode)}
+                    value={draftExamStandard}
+                    onChange={(e) => setDraftExamStandard(e.target.value as ExamStandardMode)}
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-semibold"
                   >
                     <option value="UNIVERSITY_ABCD">Đại học / Trắc nghiệm OMR A–B–C–D</option>
-                    <option value="THPT_2025">Chuẩn Bộ GD&amp;ĐT 2025 (Đ/S &amp; Số 4 ký tự)</option>
+                    <option value="THPT_2025">Chuẩn Bộ GD&amp;ĐT 2025 (Đ/S &amp; Số 4–6 ký tự)</option>
                     <option value="GENERAL_PAPER">Đề Tự luận / Làm bài trên giấy (Không OMR)</option>
                   </select>
                 </div>
@@ -906,9 +892,9 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
                       <input
                         data-testid="qbank-struct-show-points-checkbox"
                         type="checkbox"
-                        checked={Boolean(paperConfig.showPoints)}
+                        checked={Boolean(draftPaperConfig.showPoints)}
                         onChange={(e) =>
-                          onPaperConfigChange({ ...paperConfig, showPoints: e.target.checked })
+                          setDraftPaperConfig((prev) => ({ ...prev, showPoints: e.target.checked }))
                         }
                         className="rounded text-[#008689]"
                       />
@@ -937,8 +923,8 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
                     <input
                       data-testid="qbank-struct-part1-title-input"
                       type="text"
-                      value={paperConfig.part1Title || ''}
-                      onChange={(e) => onPaperConfigChange({ ...paperConfig, part1Title: e.target.value })}
+                      value={draftPaperConfig.part1Title || ''}
+                      onChange={(e) => setDraftPaperConfig((prev) => ({ ...prev, part1Title: e.target.value }))}
                       placeholder="VD: PHẦN I: TRẮC NGHIỆM KHÁCH QUAN..."
                       className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold"
                     />
@@ -948,8 +934,8 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
                     <input
                       data-testid="qbank-struct-part2-title-input"
                       type="text"
-                      value={paperConfig.part2Title || ''}
-                      onChange={(e) => onPaperConfigChange({ ...paperConfig, part2Title: e.target.value })}
+                      value={draftPaperConfig.part2Title || ''}
+                      onChange={(e) => setDraftPaperConfig((prev) => ({ ...prev, part2Title: e.target.value }))}
                       placeholder="VD: PHẦN II: TỰ LUẬN & BÀI TẬP..."
                       className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold"
                     />
@@ -959,8 +945,8 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
                     <input
                       data-testid="qbank-struct-stu-name-input"
                       type="text"
-                      value={paperConfig.studentNameLabel || ''}
-                      onChange={(e) => onPaperConfigChange({ ...paperConfig, studentNameLabel: e.target.value })}
+                      value={draftPaperConfig.studentNameLabel || ''}
+                      onChange={(e) => setDraftPaperConfig((prev) => ({ ...prev, studentNameLabel: e.target.value }))}
                       placeholder="VD: Họ và tên sinh viên:"
                       className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white"
                     />
@@ -971,16 +957,16 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
                       <input
                         data-testid="qbank-struct-stu-id-input"
                         type="text"
-                        value={paperConfig.studentIdLabel || ''}
-                        onChange={(e) => onPaperConfigChange({ ...paperConfig, studentIdLabel: e.target.value })}
+                        value={draftPaperConfig.studentIdLabel || ''}
+                        onChange={(e) => setDraftPaperConfig((prev) => ({ ...prev, studentIdLabel: e.target.value }))}
                         placeholder="MSSV:"
                         className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white"
                       />
                       <input
                         data-testid="qbank-struct-code-label-input"
                         type="text"
-                        value={paperConfig.codeLabel || ''}
-                        onChange={(e) => onPaperConfigChange({ ...paperConfig, codeLabel: e.target.value })}
+                        value={draftPaperConfig.codeLabel || ''}
+                        onChange={(e) => setDraftPaperConfig((prev) => ({ ...prev, codeLabel: e.target.value }))}
                         placeholder="MÃ ĐỀ:"
                         className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white"
                       />
@@ -992,8 +978,8 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
                   <input
                     data-testid="qbank-struct-footer-note-input"
                     type="text"
-                    value={paperConfig.footerNote || ''}
-                    onChange={(e) => onPaperConfigChange({ ...paperConfig, footerNote: e.target.value })}
+                    value={draftPaperConfig.footerNote || ''}
+                    onChange={(e) => setDraftPaperConfig((prev) => ({ ...prev, footerNote: e.target.value }))}
                     placeholder="VD: — HẾT (Sinh viên được sử dụng tài liệu giấy) —"
                     className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold"
                   />
@@ -1004,14 +990,22 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+        <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5">
+          <button
+            data-testid="qbank-structure-cancel-btn"
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
+          >
+            Hủy
+          </button>
           <button
             data-testid="qbank-structure-done-btn"
             type="button"
-            onClick={onClose}
-            className="px-5 py-2 rounded-xl bg-[#008689] hover:bg-[#007073] text-white text-xs font-bold cursor-pointer"
+            onClick={handleSaveAndClose}
+            className="px-5 py-2 rounded-xl bg-[#008689] hover:bg-[#007073] text-white text-xs font-bold cursor-pointer shadow-xs"
           >
-            Hoàn tất
+            Lưu thay đổi
           </button>
         </div>
       </div>

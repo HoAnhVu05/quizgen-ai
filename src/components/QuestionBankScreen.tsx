@@ -69,6 +69,7 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [isExporting, setIsExporting] = useState<string | null>(null);
   const [detailQuestion, setDetailQuestion] = useState<Question | null>(null);
+  const [detailInitialEdit, setDetailInitialEdit] = useState(false);
 
   // Pagination state
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -734,6 +735,32 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
     if (onLoadQuestions) {
       onLoadQuestions(updated);
     }
+    // Đồng bộ câu hỏi vừa sửa sang cả các đề thi đã lưu có chứa cùng câu hỏi
+    const updatedById = new Map(updated.map((item) => [item.id, item]));
+    setSavedExams((prev) => {
+      let changed = false;
+      const nextSaved = prev.map((exam) => {
+        if (!Array.isArray(exam.questions) || exam.questions.length === 0) return exam;
+        let examChanged = false;
+        const nextExamQs = exam.questions.map((eq) => {
+          const matched = updatedById.get(eq.id);
+          if (matched) {
+            examChanged = true;
+            return matched;
+          }
+          return eq;
+        });
+        if (!examChanged) return exam;
+        changed = true;
+        return { ...exam, questions: nextExamQs };
+      });
+      if (changed) {
+        try {
+          localStorage.setItem(getSavedExamsStorageKey(currentUser?.id), JSON.stringify(nextSaved));
+        } catch {}
+      }
+      return changed ? nextSaved : prev;
+    });
     // Không tăng shuffleCounter để tránh làm xáo trộn thứ tự toàn bộ câu hỏi và đáp án khi người dùng bấm Lưu sửa nhanh
     onShowToast('success', 'Đã cập nhật câu hỏi', 'Nội dung câu hỏi, đáp án và giải thích đã được lưu thành công.');
   };
@@ -1218,8 +1245,14 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
           onItemsPerPageChange={setItemsPerPage}
           expandedId={expandedId}
           onToggleExpand={(id) => setExpandedId(expandedId === id ? null : id)}
-          onViewDetail={(q) => setDetailQuestion(q)}
-          onEditQuestion={(q) => setDetailQuestion(q)}
+          onViewDetail={(q) => {
+            setDetailInitialEdit(false);
+            setDetailQuestion(q);
+          }}
+          onEditQuestion={(q) => {
+            setDetailInitialEdit(true);
+            setDetailQuestion(q);
+          }}
           onDeleteQuestion={handleDeleteQuestion}
           onImageClick={(url, caption) =>
             setLightboxData({ isOpen: true, url, caption })
@@ -1267,7 +1300,11 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
       <QuestionDetailModal
         isOpen={!!detailQuestion}
         question={detailQuestion}
-        onClose={() => setDetailQuestion(null)}
+        initialEditMode={detailInitialEdit}
+        onClose={() => {
+          setDetailQuestion(null);
+          setDetailInitialEdit(false);
+        }}
         onSave={(updatedQ) => {
           handleQuickEditQuestion(updatedQ.id, updatedQ);
           setDetailQuestion(updatedQ);
