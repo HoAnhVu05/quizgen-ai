@@ -101,6 +101,12 @@ export const StudentPortalScreen: React.FC<StudentPortalScreenProps> = ({
 
   useEffect(() => {
     const unsub = realtimeClient.subscribe((ev) => {
+      if (ev?.type === 'qgroup.updated') {
+        window.dispatchEvent(new CustomEvent('quizgen:study-groups-refresh'));
+        void loadStudentHome();
+        if (selectedGroupId) void loadGroupDetails(selectedGroupId);
+        return;
+      }
       if (ev?.type !== 'study.assignment.created' || !ev?.payload) return;
       const p = ev.payload as IncomingAssignmentPopupData;
       const asgId = String(p.assignmentId || '');
@@ -110,7 +116,7 @@ export const StudentPortalScreen: React.FC<StudentPortalScreenProps> = ({
       window.dispatchEvent(new CustomEvent('quizgen:study-groups-refresh'));
     });
     return () => unsub();
-  }, []);
+  }, [selectedGroupId]);
 
   useEffect(() => {
     if (!currentUser?.email) return;

@@ -448,14 +448,12 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
 
   const effectiveActiveGroup = useMemo(() => {
     if (!activeGroup || !isStudyChannelActive) return activeGroup;
-    const studyMsgs = studyChannelMessagesByGroupId[activeGroup.id] || [];
-    if (studyMsgs.length === 0) return activeGroup;
-    const mergedMap = new Map<string, QGroupMessage>();
-    (activeGroup.messages || []).forEach((m) => mergedMap.set(m.id, m));
-    studyMsgs.forEach((m) => mergedMap.set(m.id, m));
+    if (!Object.prototype.hasOwnProperty.call(studyChannelMessagesByGroupId, activeGroup.id)) {
+      return activeGroup;
+    }
     return {
       ...activeGroup,
-      messages: Array.from(mergedMap.values()),
+      messages: studyChannelMessagesByGroupId[activeGroup.id] || [],
     };
   }, [activeGroup, isStudyChannelActive, studyChannelMessagesByGroupId]);
 
@@ -866,6 +864,12 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
       } else if (evt.type === 'qgroup.updated') {
         scheduleGroupsSync();
         void fetchStudyGroups();
+        const evtGid = String(evt.payload?.groupId || '').trim();
+        if (evtGid && evtGid === activeGroup?.id && isStudyChannelActive) {
+          void fetchStudyChannelMessages(evtGid);
+        } else if (activeGroup?.id && isStudyChannelActive) {
+          void fetchStudyChannelMessages(activeGroup.id);
+        }
       } else if (evt.type === 'invitation.updated') {
         scheduleInviteSync();
       } else if (evt.type === 'friend_request.updated') {
