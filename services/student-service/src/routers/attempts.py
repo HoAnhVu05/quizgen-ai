@@ -55,8 +55,16 @@ def _normalize_question_type(q: Dict[str, Any]) -> str:
     has_options = len(_normalize_options(q.get("options"))) > 0
     if isinstance(q.get("matchingPairs"), list) and len(q["matchingPairs"]) > 0:
         return "MATCHING"
+    if isinstance(q.get("orderingItems"), list) and len(q["orderingItems"]) > 0:
+        return "ORDERING"
+    if isinstance(q.get("blanks"), list) and len(q["blanks"]) > 0:
+        return "FILL_IN_BLANKS"
     if isinstance(q.get("statements"), list) and len(q["statements"]) > 0:
         return "TRUE_FALSE_GROUP"
+    if raw in ("ORDERING", "SEQUENCE", "SORTING"):
+        return "ORDERING"
+    if raw in ("FILL_IN_BLANKS", "CLOZE_BLANKS"):
+        return "FILL_IN_BLANKS"
     if raw in ("ESSAY", "WRITTEN", "TU_LUAN"):
         return "ESSAY"
     if not has_options and (
@@ -116,6 +124,7 @@ def _strip_answer_fields(q: Dict[str, Any], idx: int) -> Dict[str, Any]:
         "imageCaption": str(q.get("imageCaption") or ""),
         "imageWidthPct": q.get("imageWidthPct"),
         "imageAlign": q.get("imageAlign") or "center",
+        "audioUrl": str(q.get("audioUrl") or ""),
     }
     if isinstance(q.get("passageData"), dict):
         p = q["passageData"]
@@ -127,7 +136,20 @@ def _strip_answer_fields(q: Dict[str, Any], idx: int) -> Dict[str, Any]:
             "hasImage": bool(p.get("hasImage") or p.get("imageUrl")),
             "imageUrl": str(p.get("imageUrl") or ""),
             "imageCaption": str(p.get("imageCaption") or ""),
+            "audioUrl": str(p.get("audioUrl") or ""),
         }
+    if isinstance(q.get("orderingItems"), list) and len(q["orderingItems"]) > 0:
+        raw_items = [str(it.get("text") if isinstance(it, dict) else it) for it in q["orderingItems"]]
+        # Xáo trộn cố định theo thứ tự chữ cái nếu không truyền sẵn shuffledOrderingItems để tránh lộ thứ tự gốc
+        out["orderingItems"] = sorted(raw_items) if len(raw_items) > 1 else raw_items
+    if isinstance(q.get("blanks"), list) and len(q["blanks"]) > 0:
+        out["blanks"] = [
+            {
+                "id": str(b.get("id") or f"b-{bidx}") if isinstance(b, dict) else f"b-{bidx}",
+                "label": str(b.get("label") or f"Chỗ trống {bidx + 1}") if isinstance(b, dict) else f"Chỗ trống {bidx + 1}",
+            }
+            for bidx, b in enumerate(q["blanks"])
+        ]
     if isinstance(q.get("statements"), list):
         out["statements"] = [
             {
@@ -235,6 +257,37 @@ def _grade_attempt(questions: List[Dict[str, Any]], ans_map: Dict[str, str]) -> 
             correct_display = ", ".join(sorted(expected_texts)) if expected_texts else correct_display
             is_correct = bool(expected_texts and chosen_set == expected_texts)
             unit_earned = 1.0 if is_correct else 0.0
+        elif qtype == "ORDERING" and isinstance(q.get("orderingItems"), list) and len(q["orderingItems"]) > 0:
+            expected_seq = [str(it.get("text") if isinstance(it, dict) else it).strip() for it in q["orderingItems"]]
+            try:
+                chosen_seq = json.loads(chosen_raw) if chosen_raw.startswith("[") else []
+            except Exception:
+                chosen_seq = []
+            matched = sum(
+                1
+                for e_item, c_item in zip(expected_seq, chosen_seq)
+                if str(c_item).strip().lower() == e_item.lower()
+            )
+            correct_display = " → ".join(expected_seq)
+            unit_earned = matched / len(expected_seq) if expected_seq else 0.0
+            is_correct = matched == len(expected_seq) and len(chosen_seq) == len(expected_seq)
+        elif qtype == "FILL_IN_BLANKS" and isinstance(q.get("blanks"), list) and len(q["blanks"]) > 0:
+            blanks = [b for b in q["blanks"] if isinstance(b, dict)]
+            try:
+                chosen_obj = json.loads(chosen_raw) if chosen_raw.startswith("{") else {}
+            except Exception:
+                chosen_obj = {}
+            matched = 0
+            corr_parts = []
+            for bidx, b in enumerate(blanks):
+                bid = str(b.get("id") or f"b-{bidx}")
+                expected_b = str(b.get("answer") or b.get("text") or "").strip()
+                corr_parts.append(f"({bidx + 1}) {expected_b}")
+                if _normalize_short(chosen_obj.get(bid)) == _normalize_short(expected_b) and expected_b:
+                    matched += 1
+            correct_display = " | ".join(corr_parts)
+            unit_earned = matched / len(blanks) if blanks else 0.0
+            is_correct = matched == len(blanks)
         elif qtype == "SHORT_ANSWER":
             expected_norm = _normalize_short(q.get("shortAnswer") if q.get("shortAnswer") is not None else correct_display)
             chosen_norm = _normalize_short(chosen_raw)

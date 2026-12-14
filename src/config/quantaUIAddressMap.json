@@ -6999,6 +6999,28 @@
       "selector": "[data-testid=\"seb-matching-clear-btn\"]",
       "file": "src/components/student/SebQuestionBody.tsx"
     },
+    "seb-ordering-up-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút mũi tên đưa mục lên trên trong câu hỏi sắp xếp thứ tự phòng thi SEB",
+      "type": "button",
+      "selector": "[data-testid=\"seb-ordering-up-btn\"]",
+      "file": "src/components/student/SebQuestionBody.tsx"
+    },
+    "seb-ordering-down-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút mũi tên đưa mục xuống dưới trong câu hỏi sắp xếp thứ tự phòng thi SEB",
+      "type": "button",
+      "selector": "[data-testid=\"seb-ordering-down-btn\"]",
+      "file": "src/components/student/SebQuestionBody.tsx"
+    },
+    "seb-blank-input": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô nhập từ hoặc số cho từng chỗ trống trong câu hỏi điền khuyết phòng thi SEB",
+      "type": "input",
+      "selector": "[data-testid=\"seb-blank-input\"]",
+      "file": "src/components/student/SebQuestionBody.tsx",
+      "inputMode": "replace"
+    },
     "seb-short-answer-input": {
       "zone": "qgroup.sidebar",
       "label": "Ô nhập đáp án trả lời ngắn trong phòng thi SEB",

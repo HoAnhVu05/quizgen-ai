@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { BookOpen, Check, CheckCircle2, Image as ImageIcon, ZoomIn, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, BookOpen, Check, CheckCircle2, GripVertical, Volume2, ZoomIn, X } from 'lucide-react';
 import MathRenderer from '../MathRenderer';
 
 export interface SebQuestionItem {
@@ -17,6 +17,7 @@ export interface SebQuestionItem {
   imageCaption?: string;
   imageWidthPct?: number;
   imageAlign?: 'left' | 'center' | 'right';
+  audioUrl?: string;
   passageData?: {
     id?: string;
     title?: string;
@@ -25,6 +26,7 @@ export interface SebQuestionItem {
     hasImage?: boolean;
     imageUrl?: string;
     imageCaption?: string;
+    audioUrl?: string;
   };
   statements?: Array<{
     id: string;
@@ -36,6 +38,11 @@ export interface SebQuestionItem {
     text: string;
   }>;
   matchingRightOptions?: string[];
+  orderingItems?: string[];
+  blanks?: Array<{
+    id: string;
+    label: string;
+  }>;
 }
 
 interface SebQuestionBodyProps {
@@ -49,7 +56,9 @@ const QUESTION_TYPE_LABELS: Record<string, string> = {
   MULTIPLE_RESPONSE: 'Chọn nhiều đáp án đúng',
   TRUE_FALSE_GROUP: 'Trắc nghiệm Đúng / Sai',
   SHORT_ANSWER: 'Trả lời ngắn',
+  FILL_IN_BLANKS: 'Điền nhiều chỗ trống',
   MATCHING: 'Ghép đôi nối ý',
+  ORDERING: 'Sắp xếp thứ tự',
   ESSAY: 'Tự luận',
   GROUP_PASSAGE: 'Đọc hiểu theo đoạn văn',
 };
@@ -65,6 +74,8 @@ export const SebQuestionBody: React.FC<SebQuestionBodyProps> = ({
 
   const qType = useMemo(() => {
     if (Array.isArray(question.matchingLeft) && question.matchingLeft.length > 0) return 'MATCHING';
+    if (Array.isArray(question.orderingItems) && question.orderingItems.length > 0) return 'ORDERING';
+    if (Array.isArray(question.blanks) && question.blanks.length > 0) return 'FILL_IN_BLANKS';
     if (Array.isArray(question.statements) && question.statements.length > 0) return 'TRUE_FALSE_GROUP';
     const raw = String(question.questionType || question.type || 'SINGLE_CHOICE').trim().toUpperCase();
     if (raw === 'ESSAY' || raw === 'WRITTEN' || raw === 'TU_LUAN') return 'ESSAY';
@@ -172,12 +183,25 @@ export const SebQuestionBody: React.FC<SebQuestionBodyProps> = ({
       </div>
 
       {/* Reading Passage (if GROUP_PASSAGE or passageData present) */}
-      {question.passageData && (question.passageData.content || question.passageData.imageUrl) && (
+      {question.passageData && (question.passageData.content || question.passageData.imageUrl || question.passageData.audioUrl) && (
         <div className="p-4 rounded-2xl border border-indigo-200/80 bg-indigo-50/35 space-y-2.5">
-          <div className="flex items-center gap-2 text-xs font-extrabold text-indigo-900">
-            <BookOpen className="w-4 h-4 text-indigo-600 shrink-0" />
-            <span>{question.passageData.title || 'Đoạn văn / Ngữ liệu đọc hiểu'}</span>
+          <div className="flex items-center justify-between gap-2 text-xs font-extrabold text-indigo-900">
+            <span className="inline-flex items-center gap-2">
+              <BookOpen className="w-4 h-4 text-indigo-600 shrink-0" />
+              <span>{question.passageData.title || (question.passageData.isCloze ? 'Đoạn văn đục lỗ (Cloze Test)' : 'Đoạn văn / Ngữ liệu đọc hiểu')}</span>
+            </span>
+            {question.passageData.isCloze && (
+              <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 text-[10px] font-bold">
+                Cloze Test
+              </span>
+            )}
           </div>
+          {question.passageData.audioUrl && (
+            <div className="p-2.5 rounded-xl bg-white border border-indigo-200 flex items-center gap-2.5">
+              <Volume2 className="w-4 h-4 text-indigo-600 shrink-0" />
+              <audio controls src={question.passageData.audioUrl} className="w-full h-8" />
+            </div>
+          )}
           {question.passageData.content && (
             <div className="text-xs sm:text-sm text-slate-800 leading-relaxed whitespace-pre-wrap max-h-60 overflow-y-auto pr-1">
               <MathRenderer content={question.passageData.content} />
@@ -187,9 +211,39 @@ export const SebQuestionBody: React.FC<SebQuestionBodyProps> = ({
         </div>
       )}
 
-      {/* Question Stem */}
-      <div className="text-sm sm:text-base font-bold text-slate-900 leading-relaxed whitespace-pre-wrap break-words">
-        <MathRenderer content={question.content} />
+      {/* Question Audio (Listening) */}
+      {question.audioUrl && (
+        <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex items-center gap-3">
+          <div className="w-8 h-8 rounded-xl bg-[#008689]/10 text-[#008689] flex items-center justify-center shrink-0">
+            <Volume2 className="w-4 h-4" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="text-[11px] font-bold text-slate-600 mb-1">File nghe / Audio câu hỏi</div>
+            <audio controls src={question.audioUrl} className="w-full h-8" />
+          </div>
+        </div>
+      )}
+
+      {/* Question Stem (hỗ trợ cả code block ```...``` và Toán học KaTeX) */}
+      <div className="text-sm sm:text-base font-bold text-slate-900 leading-relaxed whitespace-pre-wrap break-words space-y-2">
+        {question.content.includes('```') ? (
+          question.content.split(/(```[\s\S]*?```)/g).map((part, pIdx) =>
+            part.startsWith('```') && part.endsWith('```') ? (
+              <pre
+                key={pIdx}
+                className="p-3.5 rounded-xl bg-slate-900 text-emerald-300 font-mono text-xs overflow-x-auto leading-relaxed font-normal"
+              >
+                <code>{part.replace(/^```[a-zA-Z0-9_-]*\n?/, '').replace(/\n?```$/, '')}</code>
+              </pre>
+            ) : (
+              <React.Fragment key={pIdx}>
+                <MathRenderer content={part} />
+              </React.Fragment>
+            )
+          )
+        ) : (
+          <MathRenderer content={question.content} />
+        )}
       </div>
 
       {/* Question Image */}
@@ -359,6 +413,103 @@ export const SebQuestionBody: React.FC<SebQuestionBodyProps> = ({
                 );
               })}
             </div>
+          </div>
+        </div>
+      ) : qType === 'ORDERING' && Array.isArray(question.orderingItems) && question.orderingItems.length > 0 ? (
+        (() => {
+          const currentOrder =
+            parsedMultiList.length === question.orderingItems.length
+              ? parsedMultiList
+              : question.orderingItems;
+          const moveItem = (fromIdx: number, toIdx: number) => {
+            if (toIdx < 0 || toIdx >= currentOrder.length) return;
+            const next = [...currentOrder];
+            const [moved] = next.splice(fromIdx, 1);
+            next.splice(toIdx, 0, moved);
+            onChangeAnswer(question.id, JSON.stringify(next));
+          };
+          return (
+            <div className="space-y-2.5">
+              <div className="px-3 py-2 rounded-xl bg-teal-50/70 border border-teal-200 text-[11px] font-semibold text-teal-900">
+                Kéo thả hoặc bấm nút mũi tên ↑ / ↓ để sắp xếp các bước theo đúng thứ tự.
+              </div>
+              {currentOrder.map((itemText, oIdx) => (
+                <div
+                  key={`${oIdx}-${itemText}`}
+                  draggable
+                  onDragStart={(e) => e.dataTransfer.setData('text/plain', String(oIdx))}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    const fromIdx = Number(e.dataTransfer.getData('text/plain'));
+                    if (Number.isInteger(fromIdx) && fromIdx !== oIdx) {
+                      moveItem(fromIdx, oIdx);
+                    }
+                  }}
+                  className="p-3 rounded-2xl border border-slate-200 bg-white hover:border-[#008689] flex items-center justify-between gap-3 cursor-grab active:cursor-grabbing shadow-2xs"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <GripVertical className="w-4 h-4 text-slate-400 shrink-0" />
+                    <span className="w-6 h-6 rounded-lg bg-[#008689]/10 text-[#008689] font-black text-xs flex items-center justify-center shrink-0">
+                      {oIdx + 1}
+                    </span>
+                    <span className="text-xs sm:text-sm font-semibold text-slate-800 leading-relaxed">
+                      <MathRenderer content={itemText} inline />
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      data-testid="seb-ordering-up-btn"
+                      disabled={oIdx === 0}
+                      onClick={() => moveItem(oIdx, oIdx - 1)}
+                      title="Di chuyển lên"
+                      className="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-teal-50 text-slate-600 hover:text-[#008689] inline-flex items-center justify-center disabled:opacity-35 cursor-pointer"
+                    >
+                      <ArrowUp className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="seb-ordering-down-btn"
+                      disabled={oIdx === currentOrder.length - 1}
+                      onClick={() => moveItem(oIdx, oIdx + 1)}
+                      title="Di chuyển xuống"
+                      className="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-teal-50 text-slate-600 hover:text-[#008689] inline-flex items-center justify-center disabled:opacity-35 cursor-pointer"
+                    >
+                      <ArrowDown className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          );
+        })()
+      ) : qType === 'FILL_IN_BLANKS' && Array.isArray(question.blanks) && question.blanks.length > 0 ? (
+        <div className="space-y-2.5 p-4 rounded-2xl border border-slate-200 bg-slate-50/70">
+          <div className="text-xs font-bold text-slate-700">Điền đáp án vào từng chỗ trống tương ứng:</div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {question.blanks.map((b, bIdx) => {
+              const bid = b.id || `b-${bIdx}`;
+              const val = String(parsedJsonObject[bid] || '');
+              return (
+                <div key={bid} className="space-y-1">
+                  <label className="block text-[11px] font-bold text-slate-600">
+                    {b.label || `Chỗ trống (${bIdx + 1})`}
+                  </label>
+                  <input
+                    type="text"
+                    data-testid="seb-blank-input"
+                    value={val}
+                    onChange={(e) => {
+                      const next = { ...parsedJsonObject, [bid]: e.target.value };
+                      onChangeAnswer(question.id, JSON.stringify(next));
+                    }}
+                    placeholder={`Nhập từ / số cho chỗ trống ${bIdx + 1}...`}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-bold text-slate-900 outline-none focus:border-[#008689]"
+                  />
+                </div>
+              );
+            })}
           </div>
         </div>
       ) : qType === 'SHORT_ANSWER' ? (
