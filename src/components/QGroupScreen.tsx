@@ -187,9 +187,28 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
 
   const studentSocial = useLecturerStudentSocial(myEmail, currentUser, !isStudent, onShowToast);
 
+  const studentDmPartnerSet = useMemo(
+    () =>
+      new Set(
+        studentSocial.studentDmGroups
+          .map((g) => (g.directPartnerEmail || '').trim().toLowerCase())
+          .filter(Boolean)
+      ),
+    [studentSocial.studentDmGroups]
+  );
+
+  const isLegacyStudentDm = useCallback(
+    (g: QGroup) => {
+      if (!g.isDirect || g.id.startsWith('sdm::')) return false;
+      const partner = (resolveChatDisplayInfo(g, myEmail).partnerEmail || '').trim().toLowerCase();
+      return Boolean(partner && studentDmPartnerSet.has(partner));
+    },
+    [myEmail, studentDmPartnerSet]
+  );
+
   const mergedAllGroups = useMemo(
-    () => [...qgroups, ...studentSocial.studentDmGroups],
-    [qgroups, studentSocial.studentDmGroups]
+    () => [...qgroups.filter((g) => !isLegacyStudentDm(g)), ...studentSocial.studentDmGroups],
+    [isLegacyStudentDm, qgroups, studentSocial.studentDmGroups]
   );
 
   const mergedSortedGroups = useMemo(() => {
@@ -203,8 +222,17 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
         (g.directPartnerEmail || '').toLowerCase().includes(q)
       );
     });
-    return [...sortedGroups, ...extraStudentDms];
-  }, [filterTab, searchQuery, sortedGroups, studentSocial.studentDmGroups]);
+    return [...sortedGroups.filter((g) => !isLegacyStudentDm(g)), ...extraStudentDms];
+  }, [filterTab, isLegacyStudentDm, searchQuery, sortedGroups, studentSocial.studentDmGroups]);
+
+  useEffect(() => {
+    if (!selectedGroupId || selectedGroupId.startsWith('sdm::')) return;
+    const raw = qgroups.find((g) => g.id === selectedGroupId);
+    if (raw && isLegacyStudentDm(raw)) {
+      const partner = (resolveChatDisplayInfo(raw, myEmail).partnerEmail || '').trim().toLowerCase();
+      if (partner) setSelectedGroupId(`sdm::${partner}`);
+    }
+  }, [isLegacyStudentDm, myEmail, qgroups, selectedGroupId]);
 
   const activeGroup = useMemo(
     () => mergedAllGroups.find((g) => g.id === selectedGroupId) || null,
@@ -1077,8 +1105,12 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
 
   const handleSend = () => {
     if ((!chatInput.trim() && attachments.selectedAttachments.length === 0) || !activeGroup) return;
-    if (activeGroup.id.startsWith('sdm::') && activeGroup.directPartnerEmail) {
-      const partner = activeGroup.directPartnerEmail;
+    const dmPartner = (activeGroup.directPartnerEmail || activeInfo?.partnerEmail || '').trim().toLowerCase();
+    if (
+      dmPartner &&
+      (activeGroup.id.startsWith('sdm::') || (activeGroup.isDirect && isStudentTargetEmail(dmPartner)))
+    ) {
+      const partner = dmPartner;
       const textVal = chatInput.trim();
       const replyVal = messagesHook.replyingToMessage
         ? { id: messagesHook.replyingToMessage.id, senderName: messagesHook.replyingToMessage.senderName, text: (messagesHook.replyingToMessage.text || '').slice(0, 80) }
