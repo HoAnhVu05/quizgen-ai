@@ -38,6 +38,8 @@ import {
 } from '../../utils/systemConfig';
 import { AdminGlobalFilterBar, AdminTimeRange } from './AdminGlobalFilterBar';
 import { AdminExecutiveCharts, DashboardChartsData } from './AdminExecutiveCharts';
+import { AdminUploadPolicyPanel } from './AdminUploadPolicyPanel';
+import { DEFAULT_UPLOAD_POLICY, UploadPolicyConfig } from '../../utils/systemConfig';
 
 export interface AdminOverviewTabProps {
   usersList: UserProfile[];
@@ -104,6 +106,9 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
   const [featureFlags, setFeatureFlags] = useState<Record<string, boolean>>(() => ({
     ...getCachedSystemConfig().feature_flags,
   }));
+  const [uploadPolicy, setUploadPolicy] = useState<UploadPolicyConfig>(
+    () => getCachedSystemConfig().upload_policy || DEFAULT_UPLOAD_POLICY
+  );
   const [actionNotice, setActionNotice] = useState<{ text: string; isError?: boolean } | null>(null);
   const [savingConfig, setSavingConfig] = useState<boolean>(false);
 
@@ -114,6 +119,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
     setMaxUploadMb(synced.max_upload_mb);
     setPeakExamMode(synced.peak_exam_mode);
     setFeatureFlags({ ...synced.feature_flags });
+    if (synced.upload_policy) setUploadPolicy(synced.upload_policy);
   };
 
   const loadChartsAndConfig = async (
@@ -720,6 +726,17 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
               </div>
             </div>
           </div>
+
+          <AdminUploadPolicyPanel
+            initialPolicy={uploadPolicy}
+            actorEmail={actorEmail}
+            onSaved={(nextPolicy) => {
+              setUploadPolicy(nextPolicy);
+              if (nextPolicy?.tiers?.pro?.max_mb) {
+                setMaxUploadMb(nextPolicy.tiers.pro.max_mb);
+              }
+            }}
+          />
 
           {/* Quick Microservices Overview Grid */}
           <div className="bg-white border border-[#E5EDF5] rounded-[20px] p-6 sm:p-7 space-y-4 shadow-[0_4px_18px_rgba(25,70,100,0.04)]">

@@ -7,10 +7,17 @@ from pydantic import BaseModel, Field
 class TicketCreateRequest(BaseModel):
     subject: str = Field(..., min_length=1, max_length=255, description="Tiêu đề yêu cầu hỗ trợ")
     description: str = Field(..., min_length=1, description="Mô tả chi tiết sự cố hoặc yêu cầu")
-    category: str = Field(default="GENERAL_INQUIRY", description="DOC_PARSING_ERROR, AI_HALLUCINATION, EXAM_EXPORT_ERROR, PAYMENT_BILLING, ACCOUNT_SECURITY, FEATURE_REQUEST, GENERAL_INQUIRY")
+    category: str = Field(default="GENERAL_INQUIRY", description="DOC_PARSING_ERROR, AI_HALLUCINATION, EXAM_EXPORT_ERROR, PAYMENT_BILLING, ACCOUNT_SECURITY, ACCOUNT_UNLOCK, FEATURE_REQUEST, GENERAL_INQUIRY")
     priority: Optional[str] = Field(default="MEDIUM", description="LOW, MEDIUM, HIGH, CRITICAL")
     user_tier: Optional[str] = Field(default="FREE", description="FREE, PRO, ENTERPRISE")
     error_context_json: Optional[str] = Field(default=None, description="Ngữ cảnh lỗi hệ thống (trình duyệt, màn hình, error log)")
+
+
+class AccountUnlockTicketRequest(BaseModel):
+    email: str = Field(..., min_length=3, max_length=200, description="Email tài khoản đang bị khóa")
+    subject: Optional[str] = Field(default=None, max_length=255, description="Tiêu đề yêu cầu mở khóa")
+    reason: str = Field(..., min_length=10, max_length=3000, description="Giải trình lý do xin xem xét mở khóa tài khoản")
+    error_context_json: Optional[str] = Field(default=None, description="Thông tin khóa tài khoản kèm theo")
 
 class TicketMessageCreateRequest(BaseModel):
     message_body: Optional[str] = Field(default=None, description="Nội dung phản hồi")

@@ -277,6 +277,10 @@ export interface TextbookFile {
   approvedBy?: string;
   approvedAt?: string;
   usageCount?: number;
+  lineageId?: string;
+  versionNumber?: number;
+  isActiveVersion?: boolean;
+  versionNote?: string;
 }
 
 export interface ToastMessage {

@@ -6,6 +6,7 @@ import {
   LibraryTextbooksTab,
   ShareEmailModal,
   InspectChunksModal,
+  BookLineageModal,
   SmartDeduplicationModal,
   TextbookQGroupTab,
   QGroupOwnerModal,
@@ -158,6 +159,8 @@ export const TextbookUploadScreen: React.FC<TextbookUploadScreenProps> = ({
           setScanLanguage={docState.setScanLanguage}
           uploadGuardStatus={docState.uploadGuardStatus}
           onSubmitAppeal={docState.handleSubmitAppeal}
+          maxDocsLimit={docState.maxDocsLimit}
+          onOpenLineage={(book) => docState.setLineageModalBook(book)}
         />
       )}
 
@@ -180,6 +183,7 @@ export const TextbookUploadScreen: React.FC<TextbookUploadScreenProps> = ({
             );
           }}
           onShowToast={onShowToast}
+          onOpenLineage={(book) => docState.setLineageModalBook(book)}
         />
       )}
 
@@ -332,6 +336,16 @@ export const TextbookUploadScreen: React.FC<TextbookUploadScreenProps> = ({
         duplicateInfo={docState.duplicateModalData}
         onClose={() => docState.setDuplicateModalData(null)}
         onSelectExisting={(doc) => docState.handleUseBook(doc)}
+      />
+
+      <BookLineageModal
+        book={docState.lineageModalBook}
+        onClose={() => docState.setLineageModalBook(null)}
+        onUseBook={(doc) => docState.handleUseBook(doc)}
+        onViewOriginalDocument={(doc) => docState.handleViewOriginalDocument(doc)}
+        onUploadNewVersion={(files, opts) => docState.handleUploadFiles(files, opts)}
+        onRefreshDocuments={() => docState.fetchDocuments(true)}
+        onShowToast={onShowToast}
       />
     </div>
   );

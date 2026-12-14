@@ -15,6 +15,39 @@ router = APIRouter()
 
 SYSTEM_CONFIG_KEY = "system_master_config"
 
+DEFAULT_UPLOAD_POLICY: Dict[str, Any] = {
+    "tiers": {
+        "free": {
+            "max_mb": 15,
+            "max_docs": 3,
+            "burst_2m": 3,
+            "hourly": 10,
+        },
+        "pro": {
+            "max_mb": 50,
+            "max_docs": 999999,
+            "burst_2m": 5,
+            "hourly": 25,
+        },
+        "enterprise": {
+            "max_mb": 100,
+            "max_docs": 999999,
+            "burst_2m": 15,
+            "hourly": 100,
+        },
+    },
+    "moderation": {
+        "max_pdf_pages": 2000,
+        "max_quarantined_files": 10,
+        "simhash_threshold_pct": 85,
+        "shingle_threshold_pct": 75,
+        "cooldown_strike_points": 3,
+        "cooldown_minutes": 30,
+        "lock_strike_points": 5,
+        "lock_hours": 24,
+    },
+}
+
 DEFAULT_SYSTEM_CONFIG: Dict[str, Any] = {
     "allow_registration": True,
     "default_ai_model": "gemini-2.5-flash",
@@ -27,6 +60,10 @@ DEFAULT_SYSTEM_CONFIG: Dict[str, Any] = {
         "payments_enabled": True,
         "ai_copilot_enabled": True,
         "qti_export_enabled": True,
+    },
+    "upload_policy": {
+        "tiers": {k: dict(v) for k, v in DEFAULT_UPLOAD_POLICY["tiers"].items()},
+        "moderation": dict(DEFAULT_UPLOAD_POLICY["moderation"]),
     },
     "updated_at": None,
     "updated_by": "quizgen.ai.team@gmail.com",
@@ -49,11 +86,59 @@ class SystemConfigUpdateRequest(BaseModel):
     peak_exam_mode: Optional[bool] = None
     vat_rate_percent: Optional[float] = None
     feature_flags: Optional[Dict[str, bool]] = None
+    upload_policy: Optional[Dict[str, Any]] = None
     actor_email: Optional[str] = None
 
 
 class ClearCacheRequest(BaseModel):
     actor_email: Optional[str] = None
+
+
+def _clamp_int(val: Any, default_val: int, min_val: int, max_val: int) -> int:
+    try:
+        num = int(val)
+    except (TypeError, ValueError):
+        return default_val
+    return max(min_val, min(max_val, num))
+
+
+def _merge_upload_policy(raw_policy: Any) -> Dict[str, Any]:
+    merged = {
+        "tiers": {k: dict(v) for k, v in DEFAULT_UPLOAD_POLICY["tiers"].items()},
+        "moderation": dict(DEFAULT_UPLOAD_POLICY["moderation"]),
+    }
+    if not isinstance(raw_policy, dict):
+        return merged
+
+    raw_tiers = raw_policy.get("tiers")
+    if isinstance(raw_tiers, dict):
+        for tier_key, defaults in DEFAULT_UPLOAD_POLICY["tiers"].items():
+            t_in = raw_tiers.get(tier_key)
+            if not isinstance(t_in, dict):
+                continue
+            merged["tiers"][tier_key] = {
+                "max_mb": _clamp_int(t_in.get("max_mb"), defaults["max_mb"], 1, 500),
+                "max_docs": _clamp_int(t_in.get("max_docs"), defaults["max_docs"], 1, 999999),
+                "burst_2m": _clamp_int(t_in.get("burst_2m"), defaults["burst_2m"], 1, 200),
+                "hourly": _clamp_int(t_in.get("hourly"), defaults["hourly"], 1, 2000),
+            }
+
+    raw_mod = raw_policy.get("moderation")
+    mod_def = DEFAULT_UPLOAD_POLICY["moderation"]
+    if isinstance(raw_mod, dict):
+        merged["moderation"] = {
+            "max_pdf_pages": _clamp_int(raw_mod.get("max_pdf_pages"), mod_def["max_pdf_pages"], 50, 10000),
+            "max_quarantined_files": _clamp_int(raw_mod.get("max_quarantined_files"), mod_def["max_quarantined_files"], 1, 100),
+            "simhash_threshold_pct": _clamp_int(raw_mod.get("simhash_threshold_pct"), mod_def["simhash_threshold_pct"], 50, 99),
+            "shingle_threshold_pct": _clamp_int(raw_mod.get("shingle_threshold_pct"), mod_def["shingle_threshold_pct"], 50, 99),
+            "cooldown_strike_points": _clamp_int(raw_mod.get("cooldown_strike_points"), mod_def["cooldown_strike_points"], 1, 20),
+            "cooldown_minutes": _clamp_int(raw_mod.get("cooldown_minutes"), mod_def["cooldown_minutes"], 1, 1440),
+            "lock_strike_points": _clamp_int(raw_mod.get("lock_strike_points"), mod_def["lock_strike_points"], 2, 30),
+            "lock_hours": _clamp_int(raw_mod.get("lock_hours"), mod_def["lock_hours"], 1, 720),
+        }
+        if merged["moderation"]["lock_strike_points"] < merged["moderation"]["cooldown_strike_points"]:
+            merged["moderation"]["lock_strike_points"] = merged["moderation"]["cooldown_strike_points"] + 1
+    return merged
 
 
 def _merge_with_defaults(raw: Optional[Dict[str, Any]]) -> Dict[str, Any]:
@@ -64,6 +149,7 @@ def _merge_with_defaults(raw: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         "peak_exam_mode": bool(DEFAULT_SYSTEM_CONFIG["peak_exam_mode"]),
         "vat_rate_percent": DEFAULT_SYSTEM_CONFIG["vat_rate_percent"],
         "feature_flags": dict(DEFAULT_SYSTEM_CONFIG["feature_flags"]),
+        "upload_policy": _merge_upload_policy(None),
         "updated_at": DEFAULT_SYSTEM_CONFIG["updated_at"],
         "updated_by": DEFAULT_SYSTEM_CONFIG["updated_by"],
     }
@@ -92,6 +178,8 @@ def _merge_with_defaults(raw: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         for k, v in raw["feature_flags"].items():
             if k in merged["feature_flags"] and isinstance(v, bool):
                 merged["feature_flags"][k] = v
+    if isinstance(raw.get("upload_policy"), dict):
+        merged["upload_policy"] = _merge_upload_policy(raw["upload_policy"])
     if raw.get("updated_at"):
         merged["updated_at"] = str(raw["updated_at"])
     if raw.get("updated_by"):
@@ -162,6 +250,30 @@ def update_system_config(req: SystemConfigUpdateRequest, db: Session = Depends(g
                 next_flags[k] = v
                 changed_parts.append(f"{k}={'BẬT' if v else 'TẮT'}")
         current["feature_flags"] = next_flags
+
+    if isinstance(req.upload_policy, dict):
+        prev_policy = current.get("upload_policy") or _merge_upload_policy(None)
+        merged_input = {
+            "tiers": {
+                k: {**prev_policy["tiers"].get(k, {}), **((req.upload_policy.get("tiers") or {}).get(k) or {})}
+                for k in DEFAULT_UPLOAD_POLICY["tiers"]
+            },
+            "moderation": {
+                **prev_policy.get("moderation", {}),
+                **(req.upload_policy.get("moderation") or {}),
+            },
+        }
+        next_policy = _merge_upload_policy(merged_input)
+        if next_policy != prev_policy:
+            current["upload_policy"] = next_policy
+            pro_mb = int(next_policy["tiers"]["pro"]["max_mb"])
+            if pro_mb in ALLOWED_UPLOAD_LIMITS_MB:
+                current["max_upload_mb"] = pro_mb
+            changed_parts.append("Chính sách Upload & Kiểm duyệt")
+    elif req.max_upload_mb is not None and req.max_upload_mb in ALLOWED_UPLOAD_LIMITS_MB:
+        pol = current.get("upload_policy") or _merge_upload_policy(None)
+        pol["tiers"]["pro"]["max_mb"] = int(req.max_upload_mb)
+        current["upload_policy"] = pol
 
     actor = (req.actor_email or "quizgen.ai.team@gmail.com").strip()
     current["updated_at"] = datetime.now(timezone.utc).replace(tzinfo=None).isoformat() + "Z"

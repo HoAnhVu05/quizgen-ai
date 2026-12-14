@@ -109,6 +109,7 @@ class DocumentParser:
         cleaned = cleaned.replace("\r\n", "\n").replace("\r", "\n")
         raw_eval = VietnameseLexicalScorer.assess_text(cleaned)
         if not (raw_eval.get("is_foreign_or_ascii") and raw_eval.get("broken_tokens", 0) == 0):
+            cleaned = VietnameseLexicalScorer.merge_split_vietnamese_syllables(cleaned)
             cleaned = VietnameseLexicalScorer.split_glued_vietnamese_words(cleaned)
             cleaned = VietnameseLexicalScorer.repair_post_ocr_and_type3_vietnamese(cleaned)
         cleaned = re.sub(r"[ \t]+", " ", cleaned)
@@ -219,7 +220,7 @@ class DocumentParser:
         return needs_forced_ocr
 
     @classmethod
-    def _extract_pdf_page_span_aware(cls, page: Any) -> tuple:
+    def _extract_pdf_page_span_aware(cls, page: Any, font_collector: Optional[set] = None) -> tuple:
         """
         Trích xuất từng trang PDF theo metadata font của từng span và tọa độ (y, x).
         Trả về (clean_text, needs_forced_ocr).
@@ -233,6 +234,7 @@ class DocumentParser:
 
         raw_spans: List[tuple] = []
         type3_char_count = 0
+        raw_oi_cmap_hits = 0
         dense_page = False
 
         for block in page_dict.get("blocks", []):
@@ -243,12 +245,19 @@ class DocumentParser:
                     raw_s = span.get("text") or ""
                     if not raw_s.strip():
                         continue
+                    sp_font = (span.get("font") or "").strip()
+                    sp_font_l = sp_font.lower()
+                    if font_collector is not None and sp_font and not any(
+                        k in sp_font_l for k in ("wingdings", "webdings", "symbol", "mt extra", "cmsy", "cmex", "euclid", "wp math")
+                    ):
+                        font_collector.add(sp_font)
+                    raw_oi_cmap_hits += sum(1 for ch in raw_s if ch in "\u01a2\u01a3\ufffd\u25a0\u25a1\u25ae\u25af" or ("\u0080" <= ch <= "\u009f"))
                     bbox = span.get("bbox") or (0.0, 0.0, 0.0, 0.0)
                     x0, y0, x1, y1 = float(bbox[0]), float(bbox[1]), float(bbox[2]), float(bbox[3])
                     font_size = float(span.get("size") or 0.0)
                     sp_h = max(y1 - y0, font_size, 8.0)
                     y_mid = (y0 + y1) / 2.0
-                    decoded_txt, is_type3 = cls._decode_span_by_font(raw_s, span.get("font") or "")
+                    decoded_txt, is_type3 = cls._decode_span_by_font(raw_s, sp_font)
                     if is_type3:
                         type3_char_count += len(decoded_txt.strip())
                     if decoded_txt.strip():
@@ -268,7 +277,7 @@ class DocumentParser:
             except Exception:
                 pass
             joined = cls._clean_text(fallback_raw)
-            return joined, cls._assess_needs_ocr(joined, type3_char_count=type3_char_count)
+            return joined, (raw_oi_cmap_hits >= 2 or cls._assess_needs_ocr(joined, type3_char_count=type3_char_count))
 
         if not raw_spans:
             fallback_raw = ""
@@ -327,12 +336,13 @@ class DocumentParser:
             joined = unicodedata.normalize("NFC", joined)
             ev = VietnameseLexicalScorer.assess_text(joined)
             if not (ev.get("is_foreign_or_ascii") and ev.get("broken_tokens", 0) == 0):
+                joined = VietnameseLexicalScorer.merge_split_vietnamese_syllables(joined)
                 joined = VietnameseLexicalScorer.split_glued_vietnamese_words(joined)
                 joined = VietnameseLexicalScorer.repair_post_ocr_and_type3_vietnamese(joined)
             joined = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", joined)
             joined = re.sub(r"[ \t]+", " ", joined).strip()
 
-        return joined, cls._assess_needs_ocr(joined, type3_char_count=type3_char_count)
+        return joined, (raw_oi_cmap_hits >= 2 or cls._assess_needs_ocr(joined, type3_char_count=type3_char_count))
 
     @classmethod
     def _clean_text(cls, text: str) -> str:
@@ -513,6 +523,8 @@ class DocumentParser:
         progress_cb: Any = None,
         cancel_check: Optional[Callable[[], bool]] = None,
         scan_language: str = "auto",
+        max_ocr_pages: Optional[int] = None,
+        max_ocr_seconds: Optional[float] = None,
     ) -> List[Dict[str, Any]]:
         """
         Bóc tách từng trang PDF, làm sạch và áp dụng bộ lọc Header/Footer lặp lại.
@@ -556,6 +568,7 @@ class DocumentParser:
                     pass
 
                 corrupted_page_indices: List[int] = []
+                page_fonts_list: List[set] = []
                 xref_skip_cache: Dict[int, bool] = {}
                 hash_pages: Dict[str, set] = {}
                 total_doc_pages = max(1, len(doc))
@@ -567,7 +580,9 @@ class DocumentParser:
                     if cancel_check and cancel_check():
                         raise DocumentProcessingCancelled("Đã dừng xử lý theo yêu cầu quản trị viên")
 
-                    clean_text, span_needs_ocr = DocumentParser._extract_pdf_page_span_aware(page)
+                    p_fonts: set = set()
+                    clean_text, span_needs_ocr = DocumentParser._extract_pdf_page_span_aware(page, font_collector=p_fonts)
+                    page_fonts_list.append(p_fonts)
                     lines = [l.strip() for l in clean_text.split("\n") if l.strip()]
                     raw_pages_lines.append(lines)
                     if span_needs_ocr:
@@ -668,6 +683,25 @@ class DocumentParser:
                     if sum(sum(len(l) for l in lines) for lines in ocr_pages_lines) > 50:
                         raw_pages_lines = ocr_pages_lines
                 elif corrupted_page_indices and len(doc) > 0:
+                    # Lan truyền cờ hỏng CMap theo font & bảo vệ 15 trang mở đầu (Bìa / Lời nói đầu / Mục lục)
+                    # để các trang đầu ít chữ (như 14-1.pdf trang 1) không bị lọt qua OCR khi ruột sách dùng chung font lỗi.
+                    corrupted_set = set(corrupted_page_indices)
+                    if len(corrupted_set) >= 3:
+                        font_fail_counts: Dict[str, int] = {}
+                        for c_idx in corrupted_set:
+                            for fname in (page_fonts_list[c_idx] if c_idx < len(page_fonts_list) else ()):
+                                font_fail_counts[fname] = font_fail_counts.get(fname, 0) + 1
+                        poisoned_fonts = {fn for fn, cnt in font_fail_counts.items() if cnt >= 3}
+                        if poisoned_fonts:
+                            for p_idx_scan, p_fset in enumerate(page_fonts_list):
+                                if p_fset & poisoned_fonts:
+                                    corrupted_set.add(p_idx_scan)
+                        if len(corrupted_set) >= max(5, int(total_doc_pages * 0.08)):
+                            for head_idx in range(min(15, total_doc_pages)):
+                                if raw_pages_lines[head_idx]:
+                                    corrupted_set.add(head_idx)
+                    corrupted_page_indices = sorted(corrupted_set)
+
                     # Tầng 3: Tự động phục hồi riêng các trang PDF có text nhưng bị lệch bảng ToUnicode CMap / Type3 (như Giải tích 1)
                     repaired_map = ocr_pdf_pages(
                         doc,
@@ -676,6 +710,8 @@ class DocumentParser:
                         force_ai_vision=force_ai_vision,
                         progress_cb=progress_cb,
                         cancel_check=cancel_check,
+                        max_seconds=max_ocr_seconds,
+                        max_ocr_pages=max_ocr_pages,
                         scan_language=scan_language,
                     )
                     if cancel_check and cancel_check():
@@ -690,13 +726,14 @@ class DocumentParser:
                         new_ratio = float(new_eval.get("corrupted_ratio", 1.0) or 0.0)
                         new_broken = int(new_eval.get("broken_tokens", 0) or 0)
                         has_old_mojibake = bool(
-                            re.search(r"[\ue000-\uf8ff\ufffd\u25a1×¬¸¶µ¹»¼½¾ÆÇÐÑØÞß\u01a2\u01a3]", old_txt)
+                            re.search(r"[\u0080-\u009f\ue000-\uf8ff\ufffd\u25a0-\u25cf×¬¸¶µ¹»¼½¾ÆÇÐÑØÞß\u01a2\u01a3]", old_txt)
+                            or re.search(r"[a-zà-ỹ][ƯƠ]|(?:khi\s+ển|thi\s+ết|tuy\s+ến)", old_txt, re.IGNORECASE)
                         )
                         if new_lines and (
                             new_ratio < old_ratio
                             or new_broken < old_broken
                             or not new_eval.get("needs_ocr")
-                            or (has_old_mojibake and not re.search(r"[\ue000-\uf8ff\ufffd\u25a1]", candidate_txt))
+                            or (has_old_mojibake and not re.search(r"[\ue000-\uf8ff\ufffd\u25a0-\u25cf]", candidate_txt))
                         ):
                             raw_pages_lines[p_idx] = new_lines
                     # Nếu bookmark TOC cũng bị lệch CMap nặng -> bỏ TOC hỏng để chunker đọc tiêu đề từ văn bản sạch sau OCR

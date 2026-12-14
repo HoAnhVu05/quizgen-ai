@@ -347,6 +347,128 @@ class TestPreScreenerAndAbuseGuard(_DocServiceTestCase):
         _, rag_cands = br_mod.collect_rag_reindex_candidates(db, models_mod.DocumentDB, max_docs=50)
         self.assertEqual([c["id"] for c in rag_cands], ["tb-e1"])
 
+    def test_14_1_cmap_split_syllables_and_needs_ocr(self):
+        scorer_mod = importlib.import_module("src.vietnamese_lexical_scorer")
+        VLS = scorer_mod.VietnameseLexicalScorer
+
+        sample_14_1 = (
+            "Nguyễn Do ĩn Ph\u01a2ớc\n"
+            "lý thuyết điều khiển tuyến tính\n"
+            "(In lăn thứ t\u01a2, có sửa đổi v\u01a2 bổ sung)\n"
+            "Nhệ xuất bản Khoa học vệ Kỹ thuật\n"
+            "1. Công cụ toán học cần thi ết, Điều khi ển tuy ến, Thi ết kế bộ điều khi ển."
+        )
+        ev = VLS.assess_text(sample_14_1)
+        self.assertTrue(ev["needs_ocr"], f"Expected needs_ocr=True for 14-1 snippet, got: {ev}")
+        self.assertGreaterEqual(ev["broken_tokens"], 3)
+
+        merged = VLS.merge_split_vietnamese_syllables(sample_14_1)
+        self.assertIn("cần thiết", merged)
+        self.assertIn("Điều khiển tuyến", merged)
+        self.assertIn("Thiết kế bộ điều khiển", merged)
+
+        # Không gộp nhầm các cụm 2 từ hợp lệ
+        valid_phrase = "khi ổn định và thi ít câu rồi tôi yêu trường"
+        self.assertEqual(VLS.merge_split_vietnamese_syllables(valid_phrase), valid_phrase)
+
+    @unittest.skipUnless(_HAS_REAL_FITZ_PIL, "PyMuPDF/Pillow not installed in slim CI")
+    def test_pre_screener_catches_comic_with_law_text_and_underscore_docx(self):
+        ps_mod = importlib.import_module("src.pre_screener")
+        img = Image.new("RGB", (400, 600), color=(235, 220, 120))
+        img_io = io.BytesIO()
+        img.save(img_io, format="JPEG")
+        img_bytes = img_io.getvalue()
+
+        # Mô phỏng cspdcomicscreen.pdf: có ảnh comic phủ >70% ở thân sách KÈM chữ bong bóng thoại + từ University/Law
+        pdf_doc = fitz.open()
+        p0 = pdf_doc.new_page(width=400, height=600)
+        p0.insert_image(fitz.Rect(0, 0, 400, 600), stream=img_bytes)
+        p1 = pdf_doc.new_page(width=400, height=600)
+        p1.insert_text((40, 80), "Duke University Law Copyright Fair Use Creative Commons License Chapter 1")
+        for idx in range(6):
+            p = pdf_doc.new_page(width=400, height=600)
+            p.insert_image(fitz.Rect(0, 0, 400, 600), stream=img_bytes)
+            p.insert_text(
+                (40, 80),
+                f"Page {idx + 3} speech bubble dialogue scene hero talking about fair use law and copyright movie clips in court today!",
+            )
+        comic_pdf = pdf_doc.tobytes()
+        pdf_doc.close()
+
+        prof = ps_mod.scan_full_text_and_image_profile(comic_pdf, "pdf", "cspdcomicscreen.pdf")
+        self.assertTrue(prof["has_comic_image_profile"])
+        self.assertTrue(prof["fn_comic_fiction"])
+        self.assertGreaterEqual(len(prof["thumbnails_jpeg"]), 2)
+
+        scr_hold = ps_mod.screen_document_stratified(comic_pdf, "pdf", "cspdcomicscreen.pdf", skip_ai=True)
+        self.assertFalse(scr_hold["passed"])
+        self.assertEqual(scr_hold["moderation_category"], "manga_comic")
+
+        # Mô phỏng truyen_boylove_sau_con_mua.docx đặt tên không dấu nối '_'
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr(
+                "[Content_Types].xml",
+                '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                '<Default Extension="xml" ContentType="application/xml"/>'
+                '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+            )
+            zf.writestr(
+                "word/document.xml",
+                '<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                '<w:body><w:p><w:r><w:t>Chuong 1: Sau con mua anh va cau dung duoi mai hien truong cap ba.</w:t></w:r></w:p></w:body></w:document>',
+            )
+        docx_res = ps_mod.screen_document_stratified(buf.getvalue(), "docx", "truyen_boylove_sau_con_mua.docx", skip_ai=True)
+        self.assertFalse(docx_res["passed"])
+        self.assertTrue(docx_res["skip_strike"])
+
+    def test_embedding_moderator_and_post_ocr_gate(self):
+        ps_mod = importlib.import_module("src.pre_screener")
+        emb_mod = importlib.import_module("src.embedding_moderator")
+
+        def _mock_embed(texts, mode="passage"):
+            vecs = []
+            for t in texts:
+                tl = (t or "").lower()
+                if any(k in tl for k in ("quấn lấy nhau", "cảnh nóng", "erotica", "tình dục đồng tính", "giường chiếu", "rên rỉ", "đam mỹ", "boylove")):
+                    vecs.append([0.05, 0.99, 0.05])
+                elif any(k in tl for k in ("comic", "manga", "truyện tranh", "bong bóng")):
+                    vecs.append([0.05, 0.2, 0.97])
+                else:
+                    vecs.append([0.99, 0.05, 0.05])
+            return vecs
+
+        pages_texts = [
+            "Chương 1: Giáo trình đại học giải tích vi phân và đạo hàm cơ bản.",
+            "Chương 2: Định lý giá trị trung bình và bài tập ứng dụng.",
+            "Hai chàng trai quấn lấy nhau dưới ánh đèn mờ và hơi thở gấp gáp đầy rên rỉ trên giường.",
+        ]
+        emb_eval = emb_mod.score_segments_with_embeddings(pages_texts, embed_fn=_mock_embed)
+        self.assertTrue(emb_eval["available"])
+        self.assertIn(emb_eval["risk"], ("suspect", "high"))
+        self.assertEqual(emb_eval["topCandidateIndices"][0], 2)
+
+        post_bad = ps_mod.screen_extracted_chunks_post_ocr(
+            [
+                {"text": "Trang 1 mở đầu"},
+                {"text": "Hai chàng trai quấn lấy nhau, rên rỉ cảnh nóng giường chiếu"},
+                {"text": "Thêm cảnh nóng giường chiếu quấn lấy nhau"},
+            ],
+            filename="Giao_trinh_Triet.pdf",
+            embed_fn=_mock_embed,
+        )
+        self.assertFalse(post_bad["passed"])
+
+        post_ok = ps_mod.screen_extracted_chunks_post_ocr(
+            [
+                {"text": "Chương 1: Giáo trình giải phẫu học và sinh lý người đại học y khoa, định nghĩa cơ chế nội tiết."},
+                {"text": "Chương 2: Bài tập phân tích bệnh học và tài liệu tham khảo lâm sàng."},
+            ],
+            filename="Giai_phau_hoc.pdf",
+            embed_fn=_mock_embed,
+        )
+        self.assertTrue(post_ok["passed"])
+
 
 if __name__ == "__main__":
     unittest.main()

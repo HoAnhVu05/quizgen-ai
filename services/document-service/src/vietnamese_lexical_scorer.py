@@ -16,10 +16,20 @@ from typing import Any, Dict, List, Tuple
 
 # Khoảng ký tự TCVN3 / PUA hay lọt vào text Unicode khi font cũ bị lỗi bóc tách
 # KHÔNG đưa nguyên âm hoa tiếng Việt hợp lệ (È É Ê Ì Í Ò Ó Ô Õ Ù Ú Ý) vào đây để tránh báo động giả!
-_MOJIBAKE_CHAR_SET = set("×¬¸¶µ¹»¼½¾ÆÇÐÑØÞß\ufffd\u25a1\u01a2\u01a3")
+_MOJIBAKE_CHAR_SET = set("×¬¸¶µ¹»¼½¾ÆÇÐÑØÞß\ufffd\u25a0\u25a1\u25ae\u25af\u01a2\u01a3")
 # Chỉ coi vùng PUA chữ gãy (U+E000..U+EFFF) và cuối BMP ngoài Symbol/MT Extra là vỡ CMap;
 # Tách riêng dải Symbol/Equation (U+F020..U+F0FF, U+F8E0..U+F8FF) để ánh xạ thành + - = ± • thay vì ép OCR.
-_PUA_CHAR_RE = re.compile(r"[\ue000-\uefff\uf100-\uf8df]")
+_PUA_CHAR_RE = re.compile(r"[\u0080-\u009f\ue000-\uefff\uf100-\uf8df\u25a0-\u25cf\ufffd]")
+# Vần bị PDF tách khoảng trắng không thể đứng làm một âm tiết/từ độc lập trong tiếng Việt chuẩn
+_SPLIT_RHYME_FRAGMENTS_BASE = {
+    "ên", "êt", "êc", "ơng", "in",
+    "iên", "iêng", "iêc", "iêm", "iêp", "iêt",
+    "ươc", "ươn", "ương", "ươp", "ươt",
+    "uôc", "uôn", "uông", "uôt",
+}
+_SPLIT_RHYME_WORD_RE = re.compile(
+    r"^[eêơiuư](?:[nctgmp]|ng|nh|ch)?$", re.IGNORECASE
+)
 _CYRILLIC_RE = re.compile(r"[\u0400-\u04ff]")
 _GERMAN_WORD_RE = re.compile(r"^[a-zäöü]*ß[a-zäöü]*$|[äöüÄÖÜ]")
 _FRENCH_ACCENT_ONLY_RE = re.compile(r"^[a-zàâçéèêëîïôùûüÿœæ]+$", re.IGNORECASE)
@@ -82,7 +92,7 @@ _SCIENCE_LOANWORDS = {
     "wđ", "fđh", "gpư", "smôi", "shệ", "scô", "qhê", "ngtử", "ptử", "đc",
 }
 _SCIENCE_SYMBOL_RE = re.compile(r"^(?:[QFWPSE][a-zà-ỹđ]{1,4}|[A-Z][đư][a-z0-9]{0,2})$")
-_WORD_TOKEN_RE = re.compile(r"[A-Za-zÀ-ỹ\u01a2\u01a3\u1ea0-\u1ef9\u0400-\u04ffäöüÄÖÜßçÇœŒ\ue000-\uf8ff®§×¬¸Õ¶µ¹»¼½¾ÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÖØÙÚÛÜÝÞß\ufffd\u25a1]+")
+_WORD_TOKEN_RE = re.compile(r"[A-Za-zÀ-ỹ\u01a2\u01a3\u1ea0-\u1ef9\u0400-\u04ffäöüÄÖÜßçÇœŒ\u0080-\u009f\ue000-\uf8ff®§×¬¸Õ¶µ¹»¼½¾ÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÖØÙÚÛÜÝÞß\ufffd\u25a0-\u25cf]+")
 _VN_START_VOWELS = set("aăâeêioôơuưy")
 # CHÚ Ý: Khối U+1EA0..U+1EF9 xen kẽ Hoa-Thường từng cặp (Ạ=1EA0, ạ=1EA1...), KHÔNG được viết dải [Ạ-Ỹ]!
 _UPPER_ACCENT_CHARS = (
@@ -263,9 +273,15 @@ class VietnameseLexicalScorer:
                 if not any(ch in "ĂÂÊÔƠƯÀÁẢÃẠẰẮẲẴẶẦẤẨẪẬÈÉẺẼẸỀẾỂỄỆÌÍỈĨỊÒÓỎÕỌỒỐỔỖỘỜỚỞỠỢÙÚỦŨỤỪỨỬỮỰỲÝỶỸỴ" and sum(1 for c in tok if c in "AEIOUYÀÁẢÃẠÂẦẤẨẪẬĂẰẮẲẴẶÈÉẺẼẸÊỀẾỂỄỆÌÍỈĨỊÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢÙÚỦŨỤƯỪỨỬỮỰỲÝỶỸỴ") >= 1 and len(tok) >= 4 for ch in tok):
                     continue
             vn_marked_tokens.append(tok)
-            if not _is_valid_vietnamese_syllable(tok):
+            if not _is_valid_vietnamese_syllable(tok) or VietnameseLexicalScorer.is_non_standalone_split_fragment(tok):
                 # Với viết tắt 100% chữ hoa hợp lệ kiểu HĐQT, TMĐT, KPCĐ, VNĐ (gồm toàn phụ âm ghép + tối đa 1 chữ Đ/Ư/Ơ ở giữa viết tắt): không tính là lỗi
-                if tok.isupper() and len(tok) <= 7 and not any(ch in _MOJIBAKE_CHAR_SET for ch in tok.lower()) and not re.search(r'[A-Z][ễểềệệ]', tok):
+                if (
+                    not VietnameseLexicalScorer.is_non_standalone_split_fragment(tok)
+                    and tok.isupper()
+                    and len(tok) <= 7
+                    and not any(ch in _MOJIBAKE_CHAR_SET for ch in tok.lower())
+                    and not re.search(r'[A-Z][ễểềệệ]', tok)
+                ):
                     if sum(1 for c in tok.lower() if c in "aăâeêioôơuưyàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ") <= 1:
                         vn_marked_tokens.pop()
                         continue
@@ -287,7 +303,14 @@ class VietnameseLexicalScorer:
                 "sample_broken": [],
             }
 
-        if suspect_count < 3 or (suspect_count / max(1, total_tokens) < 0.04 and broken_count < 12):
+        hard_glyph_broken = sum(
+            1
+            for tok in broken_list
+            if any(ch in _MOJIBAKE_CHAR_SET for ch in tok.lower())
+            or _PUA_CHAR_RE.search(tok)
+            or _MIXED_CASE_ACCENT_RE.search(tok)
+        )
+        if (suspect_count < 3 and hard_glyph_broken < 2) or (suspect_count / max(1, total_tokens) < 0.04 and broken_count < 12 and hard_glyph_broken < 2):
             return {
                 "is_foreign_or_ascii": True,
                 "total_tokens": total_tokens,
@@ -331,8 +354,19 @@ class VietnameseLexicalScorer:
                 "sample_broken": [],
             }
 
+        hard_glyph_broken = sum(
+            1
+            for tok in broken_list
+            if any(ch in _MOJIBAKE_CHAR_SET for ch in tok.lower())
+            or _PUA_CHAR_RE.search(tok)
+            or _MIXED_CASE_ACCENT_RE.search(tok)
+        )
         corrupted_ratio = broken_count / max(1, suspect_count)
-        needs_ocr = (broken_count >= 4 and corrupted_ratio > 0.12) or (broken_count >= 12 and corrupted_ratio > 0.08)
+        needs_ocr = (
+            (hard_glyph_broken >= 2 and total_tokens >= 12)
+            or (broken_count >= 3 and corrupted_ratio > 0.08)
+            or (broken_count >= 10 and corrupted_ratio > 0.05)
+        )
 
         return {
             "is_foreign_or_ascii": False,
@@ -430,3 +464,57 @@ class VietnameseLexicalScorer:
         for pat, rep in VietnameseLexicalScorer._POST_OCR_BIGRAMS:
             res = pat.sub(rep, res)
         return res
+
+    @staticmethod
+    def is_non_standalone_split_fragment(word: str) -> bool:
+        """Nhận diện mảnh vần bị tách khoảng trắng giữa âm tiết (vd: 'ển', 'ết', 'ến', 'ơng', 'ĩn')."""
+        w = (word or "").strip()
+        if not w or len(w) > 6:
+            return False
+        low = unicodedata.normalize("NFC", w.lower())
+        if not _has_vietnamese_marker(low):
+            return False
+        # Chỉ xét từ bắt đầu bằng nguyên âm mang dấu mũ/thanh (trừ từ đứng độc lập thật như 'in', 'ên')
+        if low in ("in", "ên", "ơn", "ước", "uống", "yên", "yêu"):
+            return False
+        base, tone_count, has_alien = _strip_tone_only(low)
+        if has_alien or not base:
+            return False
+        if base == "in" and tone_count == 0:
+            return False
+        if base in _SPLIT_RHYME_FRAGMENTS_BASE:
+            # Với 'ên'/'êt'/'êc'/'ơng', yêu cầu có mũ/móc hoặc dấu thanh để tránh bắt nhầm ASCII
+            return tone_count >= 1 or any(ch in low for ch in "êơưôăâ")
+        return False
+
+    @staticmethod
+    def merge_split_vietnamese_syllables(text: str) -> str:
+        """
+        Ghép lại các âm tiết tiếng Việt bị tách đôi do kerning span trong PDF cũ
+        (vd: 'khi ển' -> 'khiển', 'thi ết' -> 'thiết', 'Thi ết' -> 'Thiết', 'tuy ến' -> 'tuyến', 'chư ơng' -> 'chương').
+        Bảo toàn tuyệt đối các cụm 2 từ hợp lệ như 'khi ổn', 'thi ít', 'tôi yêu'.
+        """
+        if not text:
+            return ""
+
+        _PAIR_RE = re.compile(
+            r"\b([A-Za-zÀ-ỹđĐ]{1,5})[ \t]+([eêơiuưàáảãạềếểễệìíỉĩịờớởỡợùúủũụừứửữự][a-zà-ỹ]{1,4})\b"
+        )
+
+        def _repl(m: re.Match) -> str:
+            left = m.group(1)
+            right = m.group(2)
+            if not VietnameseLexicalScorer.is_non_standalone_split_fragment(right):
+                return m.group(0)
+            merged = left + right.lower()
+            if _is_valid_vietnamese_syllable(merged):
+                return left + right.lower() if left.islower() or (left[0].isupper() and left[1:].islower()) else (left + right)
+            return m.group(0)
+
+        out = text
+        for _ in range(2):
+            nxt = _PAIR_RE.sub(_repl, out)
+            if nxt == out:
+                break
+            out = nxt
+        return out

@@ -4,6 +4,7 @@ export * from './MyTextbooksTab';
 export * from './LibraryTextbooksTab';
 export * from './ShareEmailModal';
 export * from './InspectChunksModal';
+export * from './BookLineageModal';
 export * from './SmartDeduplicationModal';
 export * from './TextbookHodBadge';
 export * from './QGroupSidebar';

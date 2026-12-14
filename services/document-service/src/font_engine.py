@@ -612,6 +612,7 @@ class UniversalFontEngine:
                 from .vietnamese_lexical_scorer import VietnameseLexicalScorer as _VLS
             except ImportError:
                 from vietnamese_lexical_scorer import VietnameseLexicalScorer as _VLS
+            text = _VLS.merge_split_vietnamese_syllables(text)
             text = _VLS.split_glued_vietnamese_words(text)
             text = _VLS.repair_post_ocr_and_type3_vietnamese(text)
         except Exception:

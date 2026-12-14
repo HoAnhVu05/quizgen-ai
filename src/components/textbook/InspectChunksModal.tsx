@@ -16,6 +16,8 @@ export interface InspectChunksModalProps {
   isAdmin?: boolean;
   onReprocessFont?: (book: TextbookFile) => void | Promise<void>;
   isReprocessingFont?: boolean;
+  reprocessProgress?: number;
+  onRefresh?: () => void | Promise<void>;
 }
 
 export const InspectChunksModal: React.FC<InspectChunksModalProps> = ({
@@ -27,6 +29,8 @@ export const InspectChunksModal: React.FC<InspectChunksModalProps> = ({
   isAdmin = false,
   onReprocessFont,
   isReprocessingFont = false,
+  reprocessProgress,
+  onRefresh,
 }) => {
   const corruptionReport = useMemo(
     () => assessVietnameseFontCorruption(inspectingChunks),
@@ -64,12 +68,27 @@ export const InspectChunksModal: React.FC<InspectChunksModalProps> = ({
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
               20 đoạn trích đầu tiên theo thứ tự trang (Mục lục &amp; Mở đầu dùng cho RAG)
             </span>
-            {isFetchingChunks && (
-              <span className="text-[11px] text-[#008689] flex items-center space-x-1 font-mono">
-                <RefreshCw className="w-3 h-3 animate-spin" />
-                <span>Đang trích xuất nội dung...</span>
-              </span>
-            )}
+            <div className="flex items-center gap-2">
+              {isFetchingChunks && (
+                <span className="text-[11px] text-[#008689] flex items-center space-x-1 font-mono">
+                  <RefreshCw className="w-3 h-3 animate-spin" />
+                  <span>Đang trích xuất nội dung...</span>
+                </span>
+              )}
+              {onRefresh && (
+                <button
+                  data-testid="textbook-inspect-refresh-btn"
+                  type="button"
+                  disabled={isFetchingChunks}
+                  onClick={() => void onRefresh()}
+                  className="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                  title="Tải lại 20 đoạn trích mới nhất từ cơ sở dữ liệu"
+                >
+                  <RefreshCw className={`w-3 h-3 ${isFetchingChunks ? 'animate-spin' : ''}`} />
+                  <span>Làm mới</span>
+                </button>
+              )}
+            </div>
           </div>
 
           {!isFetchingChunks && corruptionReport.isCorrupted && (
@@ -144,7 +163,11 @@ export const InspectChunksModal: React.FC<InspectChunksModalProps> = ({
                 title="Chỉ Quản trị viên: Chạy lại bộ lọc 4 tầng & OCR trang lỗi CMap, cập nhật lại dữ liệu RAG"
               >
                 {isReprocessingFont ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Wrench className="w-3.5 h-3.5" />}
-                <span>{isReprocessingFont ? 'Đang quét sửa font...' : 'Quét & Sửa lỗi font (Admin)'}</span>
+                <span>
+                  {isReprocessingFont
+                    ? `Đang quét sửa font${typeof reprocessProgress === 'number' && reprocessProgress > 0 ? ` (${reprocessProgress}%)` : ''}...`
+                    : 'Quét & Sửa lỗi font (Admin)'}
+                </span>
               </button>
             )}
           </div>

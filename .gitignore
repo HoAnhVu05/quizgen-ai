@@ -38,6 +38,7 @@ MANIFEST
 /data/
 !src/data/
 services/**/data/
+!services/document-service/src/data/
 services/**/*.db
 *.db
 scratch/

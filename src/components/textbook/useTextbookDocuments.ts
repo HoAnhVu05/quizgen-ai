@@ -3,10 +3,12 @@ import { TextbookFile, ScreenId, UserSubscriptionInfo, UserProfile } from '../..
 import apiClient, { isMockAuthAllowedClient } from '../../services/apiClient';
 import { normalizeVietnameseLegacyFont } from '../../utils/vietnameseFontUtils';
 import {
+  DEFAULT_UPLOAD_POLICY,
   fetchPublicSystemConfig,
   getCachedSystemConfig,
   SYSTEM_CONFIG_EVENT,
   SystemOperationalConfig,
+  UploadPolicyConfig,
 } from '../../utils/systemConfig';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api/v1';
@@ -138,8 +140,12 @@ export function useTextbookDocuments({
   const isEnterprise = subscriptionInfo?.plan_code === 'ENTERPRISE';
   const isPro = subscriptionInfo?.plan_code === 'PRO_MONTH' || subscriptionInfo?.plan_code === 'PRO_YEAR' || isEnterprise;
   const [sysMaxUploadMb, setSysMaxUploadMb] = useState<number>(() => getCachedSystemConfig().max_upload_mb);
+  const [uploadPolicy, setUploadPolicy] = useState<UploadPolicyConfig>(
+    () => getCachedSystemConfig().upload_policy || DEFAULT_UPLOAD_POLICY
+  );
   const [scanLanguage, setScanLanguage] = useState<string>('auto');
   const [uploadGuardStatus, setUploadGuardStatus] = useState<UploadGuardStatus | null>(null);
+  const [lineageModalBook, setLineageModalBook] = useState<TextbookFile | null>(null);
 
   const fetchUploadGuardStatus = useCallback(async () => {
     try {
@@ -154,11 +160,14 @@ export function useTextbookDocuments({
   useEffect(() => {
     let active = true;
     void fetchPublicSystemConfig().then((cfg) => {
-      if (active && cfg.max_upload_mb) setSysMaxUploadMb(cfg.max_upload_mb);
+      if (!active) return;
+      if (cfg.max_upload_mb) setSysMaxUploadMb(cfg.max_upload_mb);
+      if (cfg.upload_policy) setUploadPolicy(cfg.upload_policy);
     });
     const onCfgUpdate = (e: Event) => {
       const detail = (e as CustomEvent<SystemOperationalConfig>).detail;
       if (detail?.max_upload_mb) setSysMaxUploadMb(detail.max_upload_mb);
+      if (detail?.upload_policy) setUploadPolicy(detail.upload_policy);
     };
     window.addEventListener(SYSTEM_CONFIG_EVENT, onCfgUpdate);
     return () => {
@@ -167,11 +176,14 @@ export function useTextbookDocuments({
     };
   }, []);
 
-  const maxUploadMb = isEnterprise
-    ? Math.max(sysMaxUploadMb || 0, 100)
+  const isExemptRole = currentUser?.role === 'admin' || currentUser?.role === 'head_of_department';
+  const activeTierPolicy = isEnterprise || isExemptRole
+    ? uploadPolicy.tiers.enterprise
     : isPro
-    ? ([15, 25, 50, 100].includes(sysMaxUploadMb) ? sysMaxUploadMb : 50)
-    : ([15, 25, 50, 100].includes(sysMaxUploadMb) ? sysMaxUploadMb : 15);
+    ? uploadPolicy.tiers.pro
+    : uploadPolicy.tiers.free;
+  const maxUploadMb = activeTierPolicy.max_mb || (isEnterprise ? 100 : isPro ? (sysMaxUploadMb || 50) : 15);
+  const maxDocsLimit = isExemptRole ? 999999 : (activeTierPolicy.max_docs || (isPro ? 999999 : 3));
   const activeDocsCount = textbooks.filter(
     (t) => !['error', 'quarantined', 'rejected_final'].includes(t.status)
   ).length;
@@ -308,7 +320,10 @@ export function useTextbookDocuments({
     return () => clearInterval(interval);
   }, [hasPendingDocs, fetchDocuments, fetchUploadGuardStatus]);
 
-  const handleUploadFiles = async (files: File[]) => {
+  const handleUploadFiles = async (
+    files: File[],
+    opts?: { parentDocumentId?: string; versionNote?: string }
+  ) => {
     if (!files || files.length === 0) return;
     const validFiles: File[] = [];
     for (const f of files) {
@@ -325,15 +340,15 @@ export function useTextbookDocuments({
     }
     if (validFiles.length === 0) return;
 
-    if (!isPro) {
-      const remainingQuota = Math.max(0, 3 - activeDocsCount);
+    if (maxDocsLimit < 999999) {
+      const remainingQuota = Math.max(0, maxDocsLimit - activeDocsCount);
       if (remainingQuota <= 0) {
-        onShowToast('warning', 'Đã Đạt Hạn Mức Gói Miễn Phí', 'Gói Miễn Phí chỉ cho phép lưu trữ tối đa 3 tài liệu. Vui lòng nâng cấp lên PRO!');
+        onShowToast('warning', 'Đã Đạt Hạn Mức Gói Hiện Tại', `Tài khoản chỉ cho phép lưu trữ tối đa ${maxDocsLimit} giáo trình. Vui lòng nâng cấp lên PRO!`);
         onOpenPricingModal?.();
         return;
       }
       if (validFiles.length > remainingQuota) {
-        onShowToast('warning', 'Giới hạn số lượng nạp', `Gói Miễn Phí chỉ còn nạp thêm được ${remainingQuota} tài liệu.`);
+        onShowToast('warning', 'Giới hạn số lượng nạp', `Gói hiện tại chỉ còn nạp thêm được ${remainingQuota} tài liệu.`);
         validFiles.splice(remainingQuota);
       }
     }
@@ -366,6 +381,12 @@ export function useTextbookDocuments({
         formData.append('file', file);
         formData.append('subject_code', 'GEN001');
         formData.append('scan_language', scanLanguage || 'auto');
+        if (opts?.parentDocumentId) {
+          formData.append('parent_document_id', opts.parentDocumentId);
+        }
+        if (opts?.versionNote) {
+          formData.append('version_note', opts.versionNote);
+        }
 
         await new Promise<any>((resolve, reject) => {
           const xhr = new XMLHttpRequest();
@@ -652,7 +673,8 @@ export function useTextbookDocuments({
     isShareEmailModalOpen, setIsShareEmailModalOpen, selectedBookForEmail, setSelectedBookForEmail,
     targetColleagueEmail, setTargetColleagueEmail, shareEmailMessage, setShareEmailMessage,
     duplicateModalData, setDuplicateModalData, fileInputRef, isEnterprise, isPro,
-    maxUploadMb, activeDocsCount, scanLanguage, setScanLanguage, uploadGuardStatus,
+    maxUploadMb, maxDocsLimit, activeDocsCount, scanLanguage, setScanLanguage, uploadGuardStatus,
+    lineageModalBook, setLineageModalBook,
     fetchDocuments, fetchUploadGuardStatus, handleUploadFiles, handleSubmitAppeal, handleToggleShare,
     handleUseBook, handleDelete, handleInspectChunks, handleReprocessFont, handleViewOriginalDocument, handleSendDirectEmailShare
   };

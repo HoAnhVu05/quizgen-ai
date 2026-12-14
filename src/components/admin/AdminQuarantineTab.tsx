@@ -152,6 +152,23 @@ export const AdminQuarantineTab: React.FC<AdminQuarantineTabProps> = ({
     }
   };
 
+  const handleClearUserCooldown = async (item: QuarantineItem) => {
+    if (!item.userId) return;
+    setBusyId(item.id);
+    try {
+      const res = await apiClient.post<{ message?: string }>(
+        `/documents/admin/quarantine/users/${item.userId}/clear-cooldown`,
+        { unlockAccount: true }
+      );
+      onShowToast?.('success', 'Đã gỡ Cooldown & Strike', res?.message || 'Đã xóa điểm vi phạm và gỡ tạm khóa upload.');
+      await loadQueue();
+    } catch (err: any) {
+      onShowToast?.('error', 'Thao tác thất bại', err?.message || 'Không thể gỡ Cooldown người dùng.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   return (
     <div className="space-y-4">
       {/* KPI Cards */}
@@ -375,6 +392,21 @@ export const AdminQuarantineTab: React.FC<AdminQuarantineTabProps> = ({
                       {isLocked ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
                       <span>{isLocked ? 'Mở khóa TK' : 'Khóa TK'}</span>
                     </button>
+
+                    {item.userId && (
+                      <button
+                        type="button"
+                        data-testid={`admin-quarantine-clear-cooldown-btn-${item.id}`}
+                        data-doc-id={item.id}
+                        disabled={busyId === item.id}
+                        onClick={() => void handleClearUserCooldown(item)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold cursor-pointer disabled:opacity-50"
+                        title="Gỡ Cooldown Upload & Xóa sạch điểm Strike 24h cho người dùng này"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        <span>Gỡ Cooldown / Strike</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               );
