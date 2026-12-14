@@ -233,15 +233,25 @@ export function useStudentSocialWorkspace(
       void loadOverview();
       void loadDmMessages(targetEmail);
     };
+    const onOpenStudyGroup = (ev: Event) => {
+      const gid = String((ev as CustomEvent)?.detail?.groupId || '').trim();
+      if (!gid) return;
+      setSelectedKind('study');
+      setSelectedTargetId(gid);
+      void loadOverview();
+      void loadStudyMessages(gid);
+    };
     const unsubRt = realtimeClient.subscribe((ev) => {
-      if (ev?.type === 'qgroup.updated') onStudyRefresh();
+      if (ev?.type === 'qgroup.updated' || ev?.type === 'study.assignment.created') onStudyRefresh();
     });
     window.addEventListener('quizgen:study-groups-refresh', onStudyRefresh);
     window.addEventListener('quizgen:student-open-dm', onOpenDm);
+    window.addEventListener('quizgen:student-open-study-group', onOpenStudyGroup);
     return () => {
       unsubRt();
       window.removeEventListener('quizgen:study-groups-refresh', onStudyRefresh);
       window.removeEventListener('quizgen:student-open-dm', onOpenDm);
+      window.removeEventListener('quizgen:student-open-study-group', onOpenStudyGroup);
     };
   }, [loadDmMessages, loadOverview, loadStudyMessages]);
 

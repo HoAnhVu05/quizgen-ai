@@ -96,6 +96,7 @@ class StudyAssignmentDB(Base):
     essay_grading_mode = Column(String(20), nullable=False, default="ai")  # ai | manual
     allow_ai_hint = Column(Boolean, default=True)
     is_pinned = Column(Boolean, default=False)
+    reminder_30m_sent = Column(Boolean, default=False)
     created_at = Column(DateTime, default=_utc_now)
 
 

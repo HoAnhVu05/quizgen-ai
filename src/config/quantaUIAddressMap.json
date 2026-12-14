@@ -7046,6 +7046,27 @@
       "selector": "[data-testid=\"practice-exit-btn\"]",
       "file": "src/components/student/SebExamRunnerModal.tsx"
     },
+    "student-assignment-popup-modal": {
+      "zone": "qgroup.sidebar",
+      "label": "Hộp thoại popup thông báo bài kiểm tra mới của sinh viên",
+      "type": "dynamic_item",
+      "selector": "[data-testid=\"student-assignment-popup-modal\"]",
+      "file": "src/components/student/StudentAssignmentPopupModal.tsx"
+    },
+    "student-assignment-popup-close-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút đóng popup thông báo bài kiểm tra mới của sinh viên",
+      "type": "button",
+      "selector": "[data-testid=\"student-assignment-popup-close-btn\"]",
+      "file": "src/components/student/StudentAssignmentPopupModal.tsx"
+    },
+    "student-assignment-popup-goto-group-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút điều hướng tới nhóm học tập từ popup thông báo bài kiểm tra mới",
+      "type": "button",
+      "selector": "[data-testid=\"student-assignment-popup-goto-group-btn\"]",
+      "file": "src/components/student/StudentAssignmentPopupModal.tsx"
+    },
     "seb-footer-submit-btn": {
       "zone": "qgroup.sidebar",
       "label": "Nút nộp bài ở cuối câu hỏi cuối cùng trong phòng làm bài",
