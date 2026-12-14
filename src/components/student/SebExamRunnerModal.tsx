@@ -13,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { apiClient, API_BASE } from '../../services/apiClient';
-import MathRenderer from '../MathRenderer';
+import { SebQuestionBody, SebQuestionItem } from './SebQuestionBody';
 
 export interface SebAttemptPayload {
   id: string;
@@ -22,13 +22,7 @@ export interface SebAttemptPayload {
   mode: string;
   durationMinutes: number;
   answers?: Record<string, string>;
-  questions: Array<{
-    id: string;
-    content: string;
-    options: Array<string | { id?: string; label?: string; text?: string }>;
-    type?: string;
-    difficulty?: string;
-  }>;
+  questions: SebQuestionItem[];
 }
 
 interface SebExamRunnerModalProps {
@@ -305,6 +299,8 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
   useEffect(() => {
     const onKeyNav = (e: KeyboardEvent) => {
       if (showConfirmSubmit || violationLocked) return;
+      const tag = (document.activeElement?.tagName || '').toUpperCase();
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (e.key === 'ArrowLeft') {
         setCurrentIdx((p) => Math.max(0, p - 1));
       } else if (e.key === 'ArrowRight') {
@@ -538,50 +534,11 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
                 </button>
               </div>
 
-              <div className="text-sm sm:text-base font-bold text-slate-900 leading-relaxed whitespace-pre-wrap">
-                <MathRenderer content={currentQuestion.content} />
-              </div>
-
-              <div className="space-y-3">
-                {(currentQuestion.options || []).map((opt, oIdx) => {
-                  const optText =
-                    typeof opt === 'string'
-                      ? opt
-                      : String(opt?.text ?? opt?.label ?? opt?.id ?? '');
-                  const optLabel =
-                    typeof opt === 'object' && opt?.label
-                      ? String(opt.label)
-                      : String.fromCharCode(65 + oIdx);
-                  const chosen = answersMap[currentQuestion.id] === optText;
-                  return (
-                    <button
-                      key={oIdx}
-                      type="button"
-                      data-testid="seb-option-btn"
-                      onClick={() => handleSelectAnswer(currentQuestion.id, optText)}
-                      className={`w-full p-4 rounded-2xl border text-left text-xs sm:text-sm transition-all cursor-pointer flex items-center gap-3.5 ${
-                        chosen
-                          ? 'border-[#008689] bg-teal-50/90 font-bold text-teal-950 shadow-sm ring-1 ring-[#008689]/30'
-                          : 'border-slate-200 bg-slate-50/60 hover:bg-white hover:border-slate-300 hover:shadow-2xs text-slate-800'
-                      }`}
-                    >
-                      <span
-                        className={`w-7 h-7 rounded-xl border text-xs font-black flex items-center justify-center shrink-0 transition-colors ${
-                          chosen
-                            ? 'bg-[#008689] border-[#008689] text-white'
-                            : 'bg-white border-slate-300 text-slate-600'
-                        }`}
-                      >
-                        {optLabel}
-                      </span>
-                      <span className="flex-1 leading-relaxed">
-                        <MathRenderer content={optText} inline />
-                      </span>
-                      {chosen && <CheckCircle2 className="w-4 h-4 text-[#008689] shrink-0" />}
-                    </button>
-                  );
-                })}
-              </div>
+              <SebQuestionBody
+                question={currentQuestion}
+                rawAnswer={answersMap[currentQuestion.id] || ''}
+                onChangeAnswer={handleSelectAnswer}
+              />
 
               {/* Prev / Next Footer */}
               <div className="pt-4 border-t border-slate-100 flex items-center justify-between">

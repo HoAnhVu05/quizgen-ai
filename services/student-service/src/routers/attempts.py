@@ -49,14 +49,88 @@ def _resolve_correct_answer(q: Dict[str, Any]) -> str:
     return ""
 
 
+def _normalize_question_type(q: Dict[str, Any]) -> str:
+    raw = str(q.get("questionType") or q.get("type") or "").strip().upper()
+    mapping = {
+        "MULTIPLE_CHOICE": "SINGLE_CHOICE",
+        "SINGLE_CHOICE": "SINGLE_CHOICE",
+        "MCQ": "SINGLE_CHOICE",
+        "MULTIPLE_RESPONSE": "MULTIPLE_RESPONSE",
+        "MULTI_SELECT": "MULTIPLE_RESPONSE",
+        "TRUE_FALSE_GROUP": "TRUE_FALSE_GROUP",
+        "TRUE_FALSE": "TRUE_FALSE_GROUP",
+        "SHORT_ANSWER": "SHORT_ANSWER",
+        "FILL_IN_BLANK": "SHORT_ANSWER",
+        "MATCHING": "MATCHING",
+        "ESSAY": "ESSAY",
+        "GROUP_PASSAGE": "GROUP_PASSAGE",
+        "READING": "GROUP_PASSAGE",
+    }
+    if raw in mapping:
+        return mapping[raw]
+    if isinstance(q.get("statements"), list) and len(q["statements"]) > 0:
+        return "TRUE_FALSE_GROUP"
+    if isinstance(q.get("matchingPairs"), list) and len(q["matchingPairs"]) > 0:
+        return "MATCHING"
+    if isinstance(q.get("correctAnswerIds"), list) and len(q["correctAnswerIds"]) > 0:
+        return "MULTIPLE_RESPONSE"
+    if isinstance(q.get("passageData"), dict) and q["passageData"].get("content"):
+        return "GROUP_PASSAGE"
+    if q.get("shortAnswer") not in (None, "") and not q.get("options"):
+        return "SHORT_ANSWER"
+    if (q.get("sampleAnswer") or q.get("essayRubric")) and not q.get("options"):
+        return "ESSAY"
+    return "SINGLE_CHOICE"
+
+
 def _strip_answer_fields(q: Dict[str, Any], idx: int) -> Dict[str, Any]:
-    return {
+    qtype = _normalize_question_type(q)
+    out: Dict[str, Any] = {
         "id": str(q.get("id") or f"q-{idx}"),
-        "type": q.get("type") or q.get("questionType") or "multiple_choice",
+        "type": qtype,
+        "questionType": qtype,
         "content": str(q.get("content") or q.get("question") or ""),
         "options": _normalize_options(q.get("options")),
         "difficulty": str(q.get("difficulty") or q.get("bloomLevel") or ""),
+        "points": q.get("points"),
+        "sectionTitle": str(q.get("sectionTitle") or ""),
+        "hasFormula": bool(q.get("hasFormula")),
+        "hasImage": bool(q.get("hasImage") or q.get("imageUrl")),
+        "imageUrl": str(q.get("imageUrl") or ""),
+        "imageCaption": str(q.get("imageCaption") or ""),
+        "imageWidthPct": q.get("imageWidthPct"),
+        "imageAlign": q.get("imageAlign") or "center",
     }
+    if isinstance(q.get("passageData"), dict):
+        p = q["passageData"]
+        out["passageData"] = {
+            "id": str(p.get("id") or ""),
+            "title": str(p.get("title") or ""),
+            "content": str(p.get("content") or ""),
+            "isCloze": bool(p.get("isCloze")),
+            "hasImage": bool(p.get("hasImage") or p.get("imageUrl")),
+            "imageUrl": str(p.get("imageUrl") or ""),
+            "imageCaption": str(p.get("imageCaption") or ""),
+        }
+    if isinstance(q.get("statements"), list):
+        out["statements"] = [
+            {
+                "id": str(s.get("id") or f"s-{sidx}"),
+                "label": str(s.get("label") or chr(97 + sidx)),
+                "text": str(s.get("text") or ""),
+            }
+            for sidx, s in enumerate(q["statements"])
+            if isinstance(s, dict)
+        ]
+    if isinstance(q.get("matchingPairs"), list):
+        pairs = [p for p in q["matchingPairs"] if isinstance(p, dict)]
+        out["matchingLeft"] = [
+            {"id": str(p.get("id") or f"m-{pidx}"), "text": str(p.get("leftText") or "")}
+            for pidx, p in enumerate(pairs)
+        ]
+        right_opts = sorted({str(p.get("rightText") or "") for p in pairs if str(p.get("rightText") or "").strip()})
+        out["matchingRightOptions"] = right_opts
+    return out
 
 
 def _can_view_score(a: StudyAssignmentDB) -> bool:
@@ -72,27 +146,108 @@ def _can_view_solutions(a: StudyAssignmentDB) -> bool:
     return True
 
 
+def _normalize_short(val: Any) -> str:
+    s = " ".join(str(val or "").strip().lower().split())
+    # Chuẩn hóa dấu phẩy thập phân kiểu Việt Nam (3,5 -> 3.5) nếu là số
+    if s and all(ch in "0123456789,-.+ " for ch in s):
+        s = s.replace(",", ".").replace(" ", "")
+    return s
+
+
 def _grade_attempt(questions: List[Dict[str, Any]], ans_map: Dict[str, str]) -> tuple[float, int, List[Dict[str, Any]]]:
     correct_count = 0
+    earned_units = 0.0
     review_items: List[Dict[str, Any]] = []
     for idx, q in enumerate(questions):
         qid = str(q.get("id") or f"q-{idx}")
-        correct_ans = _resolve_correct_answer(q)
-        chosen = str(ans_map.get(qid) or "").strip()
-        is_correct = bool(correct_ans and chosen.lower() == correct_ans.lower())
+        qtype = _normalize_question_type(q)
+        chosen_raw = str(ans_map.get(qid) or "").strip()
+        is_correct = False
+        unit_earned = 0.0
+        correct_display = _resolve_correct_answer(q)
+
+        if qtype == "TRUE_FALSE_GROUP" and isinstance(q.get("statements"), list) and len(q["statements"]) > 0:
+            stmts = [s for s in q["statements"] if isinstance(s, dict)]
+            try:
+                chosen_obj = json.loads(chosen_raw) if chosen_raw.startswith("{") else {}
+            except Exception:
+                chosen_obj = {}
+            matched = 0
+            corr_parts: List[str] = []
+            for sidx, s in enumerate(stmts):
+                sid = str(s.get("id") or f"s-{sidx}")
+                slabel = str(s.get("label") or chr(97 + sidx))
+                expected = bool(s.get("isCorrect"))
+                corr_parts.append(f"{slabel}: {'Đúng' if expected else 'Sai'}")
+                user_val = chosen_obj.get(sid) if sid in chosen_obj else chosen_obj.get(slabel)
+                if isinstance(user_val, bool) and user_val == expected:
+                    matched += 1
+            correct_display = " | ".join(corr_parts)
+            unit_earned = matched / len(stmts) if stmts else 0.0
+            is_correct = matched == len(stmts)
+        elif qtype == "MATCHING" and isinstance(q.get("matchingPairs"), list) and len(q["matchingPairs"]) > 0:
+            pairs = [p for p in q["matchingPairs"] if isinstance(p, dict)]
+            try:
+                chosen_obj = json.loads(chosen_raw) if chosen_raw.startswith("{") else {}
+            except Exception:
+                chosen_obj = {}
+            matched = 0
+            corr_parts = []
+            for pidx, p in enumerate(pairs):
+                pid = str(p.get("id") or f"m-{pidx}")
+                expected_r = str(p.get("rightText") or "").strip()
+                corr_parts.append(f"{p.get('leftText', '')} → {expected_r}")
+                if str(chosen_obj.get(pid) or "").strip().lower() == expected_r.lower():
+                    matched += 1
+            correct_display = " | ".join(corr_parts)
+            unit_earned = matched / len(pairs) if pairs else 0.0
+            is_correct = matched == len(pairs)
+        elif qtype == "MULTIPLE_RESPONSE":
+            cids = [str(x).strip() for x in (q.get("correctAnswerIds") or []) if str(x).strip()]
+            opts_raw = q.get("options") if isinstance(q.get("options"), list) else []
+            expected_texts = set()
+            for o in opts_raw:
+                if isinstance(o, dict) and str(o.get("id") or "").strip() in cids:
+                    expected_texts.add(str(o.get("text") or o.get("label") or o.get("id") or "").strip().lower())
+            if not expected_texts and correct_display:
+                expected_texts = {x.strip().lower() for x in correct_display.split(",") if x.strip()}
+            try:
+                parsed = json.loads(chosen_raw) if chosen_raw.startswith("[") else [x.strip() for x in chosen_raw.split(",") if x.strip()]
+            except Exception:
+                parsed = []
+            chosen_set = {str(x).strip().lower() for x in parsed if str(x).strip()}
+            correct_display = ", ".join(sorted(expected_texts)) if expected_texts else correct_display
+            is_correct = bool(expected_texts and chosen_set == expected_texts)
+            unit_earned = 1.0 if is_correct else 0.0
+        elif qtype == "SHORT_ANSWER":
+            expected_norm = _normalize_short(q.get("shortAnswer") if q.get("shortAnswer") is not None else correct_display)
+            chosen_norm = _normalize_short(chosen_raw)
+            correct_display = str(q.get("shortAnswer") if q.get("shortAnswer") is not None else correct_display)
+            is_correct = bool(expected_norm and chosen_norm == expected_norm)
+            unit_earned = 1.0 if is_correct else 0.0
+        elif qtype == "ESSAY":
+            correct_display = str(q.get("sampleAnswer") or correct_display or "Chấm tự luận theo rubric")
+            is_correct = bool(chosen_raw)
+            unit_earned = 1.0 if is_correct else 0.0
+        else:
+            is_correct = bool(correct_display and chosen_raw.lower() == correct_display.lower())
+            unit_earned = 1.0 if is_correct else 0.0
+
         if is_correct:
             correct_count += 1
+        earned_units += unit_earned
         review_items.append({
             "questionId": qid,
+            "questionType": qtype,
             "content": str(q.get("content") or q.get("question") or ""),
             "options": _normalize_options(q.get("options")),
-            "chosenAnswer": chosen,
-            "correctAnswer": correct_ans,
+            "chosenAnswer": chosen_raw,
+            "correctAnswer": correct_display,
             "isCorrect": is_correct,
             "explanation": str(q.get("explanation") or q.get("solution") or ""),
         })
     total = len(questions)
-    score = round((correct_count / total) * 10.0, 2) if total > 0 else 0.0
+    score = round((earned_units / total) * 10.0, 2) if total > 0 else 0.0
     return score, correct_count, review_items
 
 

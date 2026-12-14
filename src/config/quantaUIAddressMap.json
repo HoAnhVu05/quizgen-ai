@@ -6964,6 +6964,57 @@
       "selector": "[data-testid=\"seb-filter-flagged-btn\"]",
       "file": "src/components/student/SebExamRunnerModal.tsx"
     },
+    "seb-tf-true-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút chọn Đúng cho từng ý phụ trong câu hỏi Đúng Sai phòng thi SEB",
+      "type": "button",
+      "selector": "[data-testid=\"seb-tf-true-btn\"]",
+      "file": "src/components/student/SebQuestionBody.tsx"
+    },
+    "seb-tf-false-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút chọn Sai cho từng ý phụ trong câu hỏi Đúng Sai phòng thi SEB",
+      "type": "button",
+      "selector": "[data-testid=\"seb-tf-false-btn\"]",
+      "file": "src/components/student/SebQuestionBody.tsx"
+    },
+    "seb-matching-select": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô chọn đáp án ghép đôi cột phải cho câu hỏi nối ý phòng thi SEB",
+      "type": "select",
+      "selector": "[data-testid=\"seb-matching-select\"]",
+      "file": "src/components/student/SebQuestionBody.tsx"
+    },
+    "seb-short-answer-input": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô nhập đáp án trả lời ngắn trong phòng thi SEB",
+      "type": "input",
+      "selector": "[data-testid=\"seb-short-answer-input\"]",
+      "file": "src/components/student/SebQuestionBody.tsx",
+      "inputMode": "replace"
+    },
+    "seb-essay-textarea": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô soạn bài làm tự luận chi tiết trong phòng thi SEB",
+      "type": "textarea",
+      "selector": "[data-testid=\"seb-essay-textarea\"]",
+      "file": "src/components/student/SebQuestionBody.tsx",
+      "inputMode": "replace"
+    },
+    "seb-multi-option-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút chọn nhiều đáp án đúng cho câu hỏi nhiều lựa chọn phòng thi SEB",
+      "type": "button",
+      "selector": "[data-testid=\"seb-multi-option-btn\"]",
+      "file": "src/components/student/SebQuestionBody.tsx"
+    },
+    "seb-image-zoom-close-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút đóng ảnh minh họa đang phóng to trong phòng thi SEB",
+      "type": "button",
+      "selector": "[data-testid=\"seb-image-zoom-close-btn\"]",
+      "file": "src/components/student/SebQuestionBody.tsx"
+    },
     "seb-nav-question-btn": {
       "zone": "qgroup.sidebar",
       "label": "Nút số thứ tự câu hỏi trong bảng điều hướng bài thi SEB",
