@@ -33,6 +33,7 @@ export const InlineSourceDocReader: React.FC<InlineSourceDocReaderProps> = ({
   const [pdfBlobUrl, setPdfBlobUrl] = useState<string>('');
   const [isLoadingPdf, setIsLoadingPdf] = useState(false);
   const [pdfError, setPdfError] = useState('');
+  const [pdfRetryNonce, setPdfRetryNonce] = useState(0);
 
   const [chunks, setChunks] = useState<ReaderChunk[]>([]);
   const [isLoadingChunks, setIsLoadingChunks] = useState(false);
@@ -61,8 +62,7 @@ export const InlineSourceDocReader: React.FC<InlineSourceDocReaderProps> = ({
       })
       .catch(() => {
         if (!cancelled) {
-          setPdfError('Không tải được khung PDF nhúng trực tiếp; tự động chuyển sang bản văn bản đã bóc tách.');
-          setReaderTab('text');
+          setPdfError('Không tải được khung PDF nhúng trực tiếp. Vui lòng thử tải lại hoặc chuyển sang bản Văn bản sạch.');
         }
       })
       .finally(() => {
@@ -73,7 +73,7 @@ export const InlineSourceDocReader: React.FC<InlineSourceDocReaderProps> = ({
       cancelled = true;
       if (revokedUrl) URL.revokeObjectURL(revokedUrl);
     };
-  }, [docId, isPdf, readerTab, apiBase]);
+  }, [docId, isPdf, readerTab, apiBase, pdfRetryNonce]);
 
   useEffect(() => {
     if (!docId || readerTab !== 'text' || chunks.length > 0) return;
@@ -199,7 +199,27 @@ export const InlineSourceDocReader: React.FC<InlineSourceDocReaderProps> = ({
               <span>Đang tải giáo trình gốc (trang {activePdfPage})...</span>
             </div>
           ) : pdfError ? (
-            <div className="p-4 text-xs text-amber-700 text-center">{pdfError}</div>
+            <div className="p-5 flex flex-col items-center gap-3 text-center max-w-sm">
+              <p className="text-xs text-amber-700 font-medium">{pdfError}</p>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <button
+                  data-testid="review-reader-retry-pdf-btn"
+                  type="button"
+                  onClick={() => setPdfRetryNonce((n) => n + 1)}
+                  className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer"
+                >
+                  Thử tải lại PDF
+                </button>
+                <button
+                  data-testid="review-reader-switch-text-btn"
+                  type="button"
+                  onClick={() => setReaderTab('text')}
+                  className="px-3 py-1.5 rounded-lg bg-[#008689] hover:bg-[#006f72] text-white text-xs font-bold cursor-pointer"
+                >
+                  Chuyển sang Văn bản sạch
+                </button>
+              </div>
+            </div>
           ) : pdfBlobUrl ? (
             <iframe
               key={`${docId}-${activePdfPage}`}

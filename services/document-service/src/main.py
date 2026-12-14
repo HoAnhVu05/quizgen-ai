@@ -1823,7 +1823,7 @@ def download_document_file(
     if not target_path or not os.path.exists(target_path):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tệp tài liệu gốc không tồn tại trên hệ thống lưu trữ.")
 
-    media_type = "application/pdf" if doc.name.endswith(".pdf") else "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    media_type = "application/pdf" if (doc.name or "").lower().endswith(".pdf") else "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     disp_type = "inline" if inline else "attachment"
     return FileResponse(
         path=target_path,

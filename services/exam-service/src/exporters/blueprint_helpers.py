@@ -303,6 +303,42 @@ def get_part_aware_question_number(
     return max(1, one_based_idx - omr_count)
 
 
+def compute_section_aware_numbers(
+    ordered_qs: List[Dict[str, Any]],
+    exam_standard: Optional[str] = None,
+    has_mixed_parts: bool = False,
+    exam_lang: str = "vi",
+    part_numbering_mode: str = "restart",
+) -> List[int]:
+    """Đánh số thứ tự từng câu theo từng Phần / Section (I, II, III, IV...) khi mode='restart'."""
+    if not ordered_qs:
+        return []
+    if part_numbering_mode == "continuous":
+        return list(range(1, len(ordered_qs) + 1))
+
+    out: List[int] = []
+    counter = 0
+    prev_is_written: Optional[bool] = None
+    prev_sec_hdr = ""
+
+    for idx, q in enumerate(ordered_qs):
+        is_w = resolve_answer_mode(q, exam_standard) == "WRITTEN"
+        sec_hdr = normalize_section_header(resolve_section_title(q), has_mixed_parts, exam_lang)
+        crossed_part = has_mixed_parts and prev_is_written is not None and is_w != prev_is_written
+        crossed_section = bool(sec_hdr) and (idx == 0 or sec_hdr != prev_sec_hdr)
+        if idx == 0 or crossed_part or crossed_section:
+            counter = 1
+        else:
+            counter += 1
+        out.append(counter)
+        prev_is_written = is_w
+        if sec_hdr:
+            prev_sec_hdr = sec_hdr
+        elif crossed_part:
+            prev_sec_hdr = ""
+    return out
+
+
 def has_multipart_omr_types(questions: List[Dict[str, Any]], fallback_standard: Optional[str] = None) -> bool:
     """Chỉ dùng bảng OMR đa phần 2025 khi có câu hỏi thực sự ở chế độ OMR_2025."""
     for q in (questions or []):

@@ -557,6 +557,7 @@ class DocumentParser:
 
                 corrupted_page_indices: List[int] = []
                 xref_skip_cache: Dict[int, bool] = {}
+                hash_pages: Dict[str, set] = {}
                 total_doc_pages = max(1, len(doc))
                 progress_step = max(1, min(15, total_doc_pages // 10))
                 total_extracted_imgs = 0
@@ -609,6 +610,18 @@ class DocumentParser:
                                 if is_non_diag:
                                     xref_skip_cache[xref] = True
                                 else:
+                                    import hashlib as _hashlib
+                                    img_sha = _hashlib.sha256(img_bytes).hexdigest()[:16] if img_bytes else f"xref-{xref}"
+                                    hash_pages.setdefault(img_sha, set()).add(page_idx + 1)
+                                    # Bỏ qua ảnh trang bìa (trang 1 của tài liệu >= 4 trang) nếu không có chú thích hình/sơ đồ rõ ràng
+                                    extracted_cap = DocumentParser._extract_caption_from_page_text(clean_text, page_idx + 1, img_count + 1)
+                                    is_cover_unlabelled = (
+                                        page_idx == 0
+                                        and len(doc) > 3
+                                        and extracted_cap.startswith("Hình sơ đồ / minh họa trang 1")
+                                    )
+                                    if is_cover_unlabelled:
+                                        continue
                                     img_count += 1
                                     total_extracted_imgs += 1
                                     filename = f"{document_id}_p{page_idx+1}_img{img_count}.{ext}"
@@ -626,11 +639,18 @@ class DocumentParser:
                                         "page_number": page_idx + 1,
                                         "width": w,
                                         "height": h,
-                                        "caption": DocumentParser._extract_caption_from_page_text(clean_text, page_idx + 1, img_count)
+                                        "sha256": img_sha,
+                                        "caption": extracted_cap,
                                     })
                         except Exception:
                             pass
                     raw_pages_images.append(page_imgs)
+
+                # Loại bỏ triệt để ảnh/logo lặp lại trên >= 2 trang khác nhau (kể cả khi khác xref)
+                repeated_hashes = {h for h, pg_set in hash_pages.items() if len(pg_set) >= 2}
+                if repeated_hashes:
+                    for p_list in raw_pages_images:
+                        p_list[:] = [im for im in p_list if im.get("sha256") not in repeated_hashes]
 
                 # [SCRUM-145] Scanned PDF OCR Fallback: PyMuPDF Tesseract (0 token) -> Gemini Vision OCR (chỉ khi bật)
                 total_raw_chars = sum(sum(len(l) for l in lines) for lines in raw_pages_lines)

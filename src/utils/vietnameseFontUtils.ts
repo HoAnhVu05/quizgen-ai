@@ -288,6 +288,13 @@ export function cleanExtractedChunkPreview(text: string): string {
   result = result.replace(/\(\s+/g, '(').replace(/\s+\)/g, ')');
   result = result.replace(/([a-zA-Zà-ỹÀ-ỸđĐ])-\s*\n\s*([a-zA-Zà-ỹÀ-ỸđĐ])/g, '$1$2');
 
+  // Nối lại dòng bị PDF ngắt giữa câu, giữ nguyên tách đoạn (\n\n) và dòng tiêu đề / gạch đầu dòng
+  result = result.replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n');
+  result = result.replace(
+    /([^\n.!?:;])\n(?!(?:\n|\s*(?:[-•*+]\s|\d+[.)]\s|[A-Za-z]\)\s|(?:Chương|Bài|Phần|Mục|Chapter|Section|Part|Hình|Bảng|Figure|Table)\b)))/gi,
+    '$1 '
+  );
+
   // Thu gọn nhiều khoảng trắng liên tiếp
   result = result.replace(/[ \t]{2,}/g, ' ');
   return result.trim();

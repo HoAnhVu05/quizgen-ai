@@ -60,6 +60,7 @@ import { MultiTypeReviewEditor, PassageReviewBanner } from './review/MultiTypeRe
 import MathRenderer from './MathRenderer';
 import apiClient, { API_BASE, resolveApiUrl, resolveImageUrl } from '../services/apiClient';
 import { cleanExtractedChunkPreview, normalizeVietnameseLegacyFont } from '../utils/vietnameseFontUtils';
+import { normalizeGeneratedQuestion } from '../utils/questionNormalizer';
 import { LatexFormulaToolbar } from './LatexFormulaToolbar';
 import { ImageLightboxModal } from './ImageLightboxModal';
 import { DiagramStudioModal } from './DiagramStudioModal';
@@ -238,6 +239,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
   const [isEditing, setIsEditing] = useState(false);
   const [isDocSplitExpanded, setIsDocSplitExpanded] = useState(false);
   const [resolvedDocIdsByName, setResolvedDocIdsByName] = useState<Record<string, string>>({});
+  const [isGeneratingMissing, setIsGeneratingMissing] = useState(false);
 
   // Tự động khôi phục câu hỏi từ localStorage nếu state rỗng khi F5 / tải lại trang
   useEffect(() => {
@@ -595,10 +597,25 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
   const handleStatusChange = useCallback(
     (status: QuestionStatus) => {
       if (!activeQuestion) return;
+      const isLastPending =
+        status === 'approved' &&
+        activeQuestion.status === 'pending' &&
+        questions.filter((q) => q.id !== activeQuestion.id && q.status === 'pending').length === 0;
+
       onUpdateQuestion({
         ...activeQuestion,
         status,
       });
+
+      if (isLastPending) {
+        onShowToast(
+          'success',
+          'Hoàn tất kiểm duyệt câu cuối cùng',
+          'Toàn bộ câu hỏi đã được chốt. Tự động chuyển sang Bước 4: Ngân hàng & Xuất đề!'
+        );
+        onNavigate('bank');
+        return;
+      }
 
       if (status === 'approved') {
         onShowToast(
@@ -617,9 +634,14 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
       const currentIndex = filteredQuestions.findIndex((q) => q.id === activeQuestion.id);
       if (currentIndex >= 0 && currentIndex < filteredQuestions.length - 1) {
         setSelectedId(filteredQuestions[currentIndex + 1].id);
+      } else {
+        const nextPending = filteredQuestions.find((q) => q.id !== activeQuestion.id && q.status === 'pending');
+        if (nextPending) {
+          setSelectedId(nextPending.id);
+        }
       }
     },
-    [activeQuestion, filteredQuestions, onUpdateQuestion, onShowToast]
+    [activeQuestion, filteredQuestions, questions, onUpdateQuestion, onShowToast, onNavigate]
   );
 
   // Keyboard shortcuts for fast teacher review (A = Approve, R = Reject, E = Edit)
@@ -825,12 +847,102 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
     );
   };
 
+  const handleGenerateMissingQuestions = async () => {
+    if (!genAudit || isGeneratingMissing || !onLoadQuestions) return;
+    const missing = Math.max(0, (genAudit.requestedCount || 0) - questions.length);
+    if (missing <= 0) return;
+
+    let lastReq: any = null;
+    try {
+      const rawReq = sessionStorage.getItem('quizgen_last_gen_request');
+      if (rawReq) lastReq = JSON.parse(rawReq);
+    } catch {}
+
+    const refBookName = lastReq?.documentName || questions[0]?.textbookName || '';
+    const refDocId =
+      lastReq?.documentId ||
+      questions.find((q) => q.documentId)?.documentId ||
+      (refBookName ? resolvedDocIdsByName[refBookName] : '') ||
+      '';
+
+    if (!refDocId) {
+      onShowToast('warning', 'Thiếu thông tin giáo trình', 'Đang chuyển về Bước 2 để Thầy/Cô chọn lại giáo trình sinh bổ sung.');
+      onNavigate('generate');
+      return;
+    }
+
+    setIsGeneratingMissing(true);
+    try {
+      const half = Math.floor(missing / 2);
+      const bloomMatrix = {
+        nhanBiet: half,
+        thongHieu: missing - half,
+        vanDung: 0,
+        phanTich: 0,
+      };
+      const chapters =
+        Array.isArray(lastReq?.chapters) && lastReq.chapters.length > 0
+          ? lastReq.chapters
+          : Array.from(new Set(questions.map((q) => q.chapter).filter(Boolean)));
+      const res = await apiClient.fetch(`${API_BASE}/ai/generate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          documentId: refDocId,
+          document_id: refDocId,
+          documentIds: Array.isArray(lastReq?.documentIds) && lastReq.documentIds.length > 0 ? lastReq.documentIds : [refDocId],
+          document_name: refBookName,
+          documentName: refBookName,
+          chapters,
+          bloomMatrix,
+          bloom_matrix: bloomMatrix,
+          domain: lastReq?.domain || genAudit.effectiveDomain || 'auto',
+          pedagogicalPrompt: lastReq?.pedagogicalPrompt || `Sinh bổ sung ${missing} câu mới không trùng các câu đã có.`,
+        }),
+      });
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        throw new Error(errText || `HTTP ${res.status}`);
+      }
+      const data = await res.json();
+      const rawNew: any[] = Array.isArray(data) ? data : Array.isArray(data?.questions) ? data.questions : [];
+      if (rawNew.length === 0) {
+        throw new Error('Không sinh thêm được câu hỏi mới từ ngữ cảnh này.');
+      }
+      const mappedExtra = rawNew
+        .slice(0, missing)
+        .map((item, idx) =>
+          normalizeGeneratedQuestion(item, refBookName, lastReq?.defaultChapter || chapters[0] || 'Chương tổng hợp', questions.length + idx)
+        );
+      const merged = [...questions, ...mappedExtra];
+      onLoadQuestions(merged);
+      const nextAudit = {
+        ...genAudit,
+        generatedCount: merged.length,
+      };
+      setGenAudit(nextAudit);
+      try {
+        sessionStorage.setItem('quizgen_last_gen_audit', JSON.stringify(nextAudit));
+      } catch {}
+      onShowToast('success', 'Đã sinh bổ sung câu hỏi', `Đã thêm ${mappedExtra.length} câu mới (Tổng: ${merged.length}/${genAudit.requestedCount} câu).`);
+    } catch (err: any) {
+      onShowToast('error', 'Sinh bổ sung thất bại', err?.message || 'Không thể gọi AI sinh thêm câu hỏi.');
+    } finally {
+      setIsGeneratingMissing(false);
+    }
+  };
+
   const handleApproveAllAndProceedToExport = () => {
     onBatchApprove();
     onNavigate('bank');
   };
 
   const pendingCount = questions.filter((q) => q.status === 'pending').length;
+  const isLastPendingQuestion = Boolean(
+    activeQuestion &&
+    activeQuestion.status === 'pending' &&
+    questions.filter((q) => q.id !== activeQuestion.id && q.status === 'pending').length === 0
+  );
   const flaggedCount = questions.filter(
     (q) => q.isFallback || q.needsReview || q.criticStatus === 'warning' || q.criticStatus === 'fallback_warning'
   ).length;
@@ -1114,6 +1226,22 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                   <li key={i}>{n}</li>
                 ))}
               </ul>
+            )}
+            {genAudit.requestedCount > questions.length && onLoadQuestions && (
+              <div className="pt-1">
+                <button
+                  data-testid="review-generate-missing-btn"
+                  type="button"
+                  disabled={isGeneratingMissing}
+                  onClick={handleGenerateMissingQuestions}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#008689] hover:bg-[#006f72] disabled:opacity-60 text-white text-[11px] font-bold shadow-xs cursor-pointer transition-colors"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  {isGeneratingMissing
+                    ? `Đang sinh bổ sung ${genAudit.requestedCount - questions.length} câu...`
+                    : `Sinh bổ sung ${genAudit.requestedCount - questions.length} câu còn thiếu`}
+                </button>
+              </div>
             )}
           </div>
           <button
@@ -2012,10 +2140,23 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
               <button
                 data-testid="review-decision-approve-btn"
                 onClick={() => handleStatusChange('approved')}
-                className="w-full sm:flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-lg bg-[#008689] text-white hover:bg-[#006f72] text-xs font-semibold transition-colors"
+                className={`w-full sm:flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-lg text-white text-xs font-semibold transition-colors ${
+                  isLastPendingQuestion
+                    ? 'bg-purple-600 hover:bg-purple-700 shadow-sm shadow-purple-600/20'
+                    : 'bg-[#008689] hover:bg-[#006f72]'
+                }`}
               >
-                <Check className="w-4 h-4" />
-                Chốt câu hỏi vào Đề (A)
+                {isLastPendingQuestion ? (
+                  <>
+                    <span>Chốt và chuyển sang Bước 4 (A)</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </>
+                ) : (
+                  <>
+                    <Check className="w-4 h-4" />
+                    <span>Chốt câu hỏi vào Đề (A)</span>
+                  </>
+                )}
               </button>
             </div>
           </div>
@@ -2226,9 +2367,23 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
         initialOpenLive={true}
         initialPage={docPreviewModal.initialPage}
         onClose={() => setDocPreviewModal({ isOpen: false, fileUrl: '', fileName: '' })}
-        onDownload={() => {
-          if (docPreviewModal.fileUrl) {
-            window.open(docPreviewModal.fileUrl.replace('/stream', '/download'), '_blank', 'noopener,noreferrer');
+        onDownload={async () => {
+          if (!docPreviewModal.fileUrl) return;
+          try {
+            const downloadUrl = docPreviewModal.fileUrl.replace('/stream', '/download');
+            const res = await apiClient.fetch(downloadUrl);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const blob = await res.blob();
+            const objUrl = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = objUrl;
+            a.download = docPreviewModal.fileName || 'document.pdf';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(objUrl), 1500);
+          } catch {
+            onShowToast('error', 'Không tải được tệp', 'Vui lòng thử tải lại hoặc kiểm tra kết nối.');
           }
         }}
       />

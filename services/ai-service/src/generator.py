@@ -575,6 +575,17 @@ class QuestionGenerator:
         caption = str(img_info.get("caption") or img_info.get("title") or "").lower()
         if any(k in caption for k in ("isbn", "barcode", "mã vạch", "qr code", "printed in", "版权")):
             return False
+        if int(img_info.get("repeat_count") or 1) >= 2:
+            return False
+        meta_w = int(img_info.get("width") or 0)
+        meta_h = int(img_info.get("height") or 0)
+        if (meta_w > 0 and meta_w < 60) or (meta_h > 0 and meta_h < 60):
+            return False
+        if meta_w > 0 and meta_h > 0 and max(meta_w / meta_h, meta_h / meta_w) > 6.5:
+            return False
+        meta_page = img_info.get("page_number") or img_info.get("page")
+        if str(meta_page).isdigit() and int(meta_page) == 1 and caption.startswith("hình sơ đồ / minh họa trang 1"):
+            return False
         img_ref = str(img_info.get("path") or img_info.get("image_path") or img_info.get("url") or img_info.get("image_url") or "").strip()
         fname = os.path.basename(img_ref.split("?")[0]) if img_ref else ""
         if fname:

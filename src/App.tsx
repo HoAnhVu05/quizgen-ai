@@ -23,7 +23,7 @@ import { SupportCenterScreen } from './components/SupportCenterScreen';
 import { StudentPortalScreen } from './components/student/StudentPortalScreen';
 import { LecturerStudyGroupsScreen } from './components/lecturer/LecturerStudyGroupsScreen';
 import { ScreenId, AuthScreenId, UserProfile, UserRole, Question, QuestionStatus, ToastMessage, UserSubscriptionInfo, OrderData, QGroup } from './types';
-import apiClient, { API_BASE, decodeJwtEmailClient, isMockAuthAllowedClient } from './services/apiClient';
+import apiClient, { API_BASE, decodeJwtClaimsClient, decodeJwtEmailClient, isMockAuthAllowedClient } from './services/apiClient';
 import { realtimeClient, RealtimeEvent } from './services/realtimeClient';
 import { normalizeAllowlistedAscii, sanitizeStorageProfile, serializeSafeStorageObject } from './utils/safeStorageValue';
 import { quantaRecoveryBus } from './services/quantaRecoveryBus';
@@ -1539,6 +1539,22 @@ const AppContent: React.FC = () => {
 
     const onRealtimeEvent = (evt: RealtimeEvent) => {
       if (!evt?.type) return;
+      if (evt.type === 'session.revoked') {
+        const claims = decodeJwtClaimsClient(apiClient.getAccessToken());
+        const mySid = String(claims?.sid || '');
+        const myIat = Number(claims?.iat || 0);
+        const keepSid = String(evt.payload?.keepSid || '');
+        const revokedBefore = Number(evt.payload?.revokedBefore || 0);
+        const isCurrentKept = Boolean(mySid && keepSid && mySid === keepSid);
+        const isNewerThanBarrier = revokedBefore > 0 && myIat > revokedBefore;
+        if (!isCurrentKept && !isNewerThanBarrier) {
+          realtimeClient.disconnect();
+          apiClient.notifyAuthRevoked(
+            String(evt.payload?.reason || 'Phiên đăng nhập trên thiết bị này đã bị đăng xuất từ xa. Vui lòng đăng nhập lại.')
+          );
+        }
+        return;
+      }
       if (evt.type === 'connected') {
         if (evt.payload?.rooms) {
           evaluateHuddleRooms(evt.payload.rooms);

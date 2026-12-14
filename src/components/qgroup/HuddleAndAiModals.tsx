@@ -928,12 +928,39 @@ export const HuddleCallModal: React.FC<{
       peerMeshRef.current = null;
       activePeerIdsRef.current = [];
 
-      if (hasRung) {
+      if (wsRef.current) {
+        try {
+          wsRef.current.close();
+        } catch {}
+        wsRef.current = null;
+      }
+
+      if (hasRung || myPeerId) {
+        const currentGroup = groupRef.current;
+        const currentSession = sessionRef.current;
+        const currentIsDirect = isDirectCallRef.current;
+        const partnerEmail = currentSession?.directPartnerEmail
+          || (currentGroup?.isDirect
+            ? ((currentGroup.ownerEmail || '').trim().toLowerCase() === myEmail.trim().toLowerCase()
+                ? (currentGroup.directPartnerEmail || '')
+                : (currentGroup.ownerEmail || ''))
+            : (currentGroup?.directPartnerEmail || ''));
         apiClient
           .fetch(`${API_BASE}/huddle/dismiss`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ roomId: normalizedRoomId, clientId: myPeerId, email: myEmail, action: 'leave' }),
+            body: JSON.stringify({
+              roomId: normalizedRoomId,
+              clientId: myPeerId,
+              email: myEmail,
+              isDirect: currentIsDirect,
+              callerEmail: myEmail,
+              directPartnerEmail: partnerEmail,
+              action: 'leave',
+            }),
+          })
+          .then(() => {
+            window.dispatchEvent(new CustomEvent('quizgen:huddle-ended'));
           })
           .catch(() => {});
       }
@@ -953,10 +980,6 @@ export const HuddleCallModal: React.FC<{
       speakingTimersRef.current = {};
       peerPlayTimesRef.current = {};
       rxConfirmedByRemoteRef.current.clear();
-
-      if (wsRef.current) {
-        wsRef.current.close();
-      }
     };
   }, [normalizedRoomId, myEmail, myName, myPeerId]);
 

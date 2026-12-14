@@ -1,10 +1,58 @@
 import React from 'react';
 import { User, Hash, Shield, Check, X } from 'lucide-react';
-import type { QGroup, QGroupMessage, ScreenId, UserProfile } from '../../types';
+import type { QGroup, QGroupMessage } from '../../types';
 import { UserAvatar } from '../common/UserAvatar';
 import { openUserProfile } from '../../utils/userProfileModalHelper';
 import { ChatMessageRow, ChatMessageRowProps } from './ChatMessageRow';
 import type { ResolvedChatInfo } from './chatUtils';
+
+function resolveMessageDateInfo(msg: QGroupMessage): { dateKey: string; label: string } | null {
+  let dt: Date | null = null;
+  if (msg.createdAt) {
+    const parsed = new Date(msg.createdAt);
+    if (!Number.isNaN(parsed.getTime())) dt = parsed;
+  }
+  if (!dt && typeof msg._clientSentAt === 'number' && Number.isFinite(msg._clientSentAt)) {
+    const parsed = new Date(msg._clientSentAt);
+    if (!Number.isNaN(parsed.getTime())) dt = parsed;
+  }
+  if (!dt && msg.id) {
+    const match = /\b(1\d{12})\b/.exec(String(msg.id));
+    if (match) {
+      const ms = Number(match[1]);
+      if (Number.isFinite(ms)) {
+        const parsed = new Date(ms);
+        if (!Number.isNaN(parsed.getTime())) dt = parsed;
+      }
+    }
+  }
+  if (!dt) return null;
+
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const d = String(dt.getDate()).padStart(2, '0');
+  const dateKey = `${y}-${m}-${d}`;
+
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const msgStart = new Date(y, dt.getMonth(), dt.getDate()).getTime();
+  const diffDays = Math.round((todayStart - msgStart) / 86400000);
+
+  let label = '';
+  if (diffDays === 0) {
+    label = `Hôm nay, ${d}/${m}/${y}`;
+  } else if (diffDays === 1) {
+    label = `Hôm qua, ${d}/${m}/${y}`;
+  } else {
+    label = dt.toLocaleDateString('vi-VN', {
+      weekday: 'long',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    });
+  }
+  return { dateKey, label };
+}
 
 export interface ChatMessageStreamProps extends Omit<ChatMessageRowProps, 'msg'> {
   activeGroup: QGroup;
@@ -116,16 +164,31 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
         </div>
       )}
 
-      {/* Message Items (Slack Linear Row Layout) */}
-      {(activeGroup.messages || []).map((msg) => {
+      {/* Message Items (Slack Linear Row Layout with Date Separators) */}
+      {(activeGroup.messages || []).map((msg, idx, allMsgs) => {
         const isOwner = (activeGroup.ownerEmail || '').toLowerCase() === myEmail;
+        const curDate = resolveMessageDateInfo(msg);
+        const prevDate = idx > 0 ? resolveMessageDateInfo(allMsgs[idx - 1]) : null;
+        const showDateDivider = Boolean(curDate && (!prevDate || prevDate.dateKey !== curDate.dateKey));
+        const dateDividerEl = showDateDivider && curDate ? (
+          <div key={`date-sep-${curDate.dateKey}-${msg.id}`} className="flex items-center gap-3 my-3 px-2 select-none">
+            <div className="flex-1 h-px bg-slate-200/80" />
+            <span className="px-3 py-0.5 rounded-full bg-white border border-slate-200 text-[11px] font-semibold text-slate-500 shadow-2xs">
+              {curDate.label}
+            </span>
+            <div className="flex-1 h-px bg-slate-200/80" />
+          </div>
+        ) : null;
+
         if (msg.isSystem) {
           const isJoinReq = (msg as any).isJoinRequest;
           const isHandled = (msg as any).isJoinRequestHandled;
 
           if (isJoinReq) {
             return (
-              <div key={msg.id} className="flex justify-center my-3 px-2">
+              <React.Fragment key={msg.id}>
+                {dateDividerEl}
+                <div className="flex justify-center my-3 px-2">
                 <div className="max-w-md w-full p-3.5 rounded-2xl bg-amber-50/95 border border-amber-300 shadow-xs space-y-2.5">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-extrabold text-amber-950 flex items-center gap-1.5 uppercase tracking-wide text-[11px]">
@@ -186,33 +249,39 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
                     </div>
                   ) : null}
                 </div>
-              </div>
+                </div>
+              </React.Fragment>
             );
           }
 
           return (
-            <div key={msg.id} className="flex justify-center my-2">
-              <span className="px-3.5 py-1 rounded-full bg-slate-100 text-slate-600 text-[11px] font-medium flex items-center gap-1.5 border border-slate-200">
-                <Shield className="w-3.5 h-3.5 text-slate-600 shrink-0" />
-                <span>{msg.text}</span>
-                <span className="text-[10px] text-slate-400 font-mono ml-1">{msg.timestamp}</span>
-              </span>
-            </div>
+            <React.Fragment key={msg.id}>
+              {dateDividerEl}
+              <div className="flex justify-center my-2">
+                <span className="px-3.5 py-1 rounded-full bg-slate-100 text-slate-600 text-[11px] font-medium flex items-center gap-1.5 border border-slate-200">
+                  <Shield className="w-3.5 h-3.5 text-slate-600 shrink-0" />
+                  <span>{msg.text}</span>
+                  <span className="text-[10px] text-slate-400 font-mono ml-1">{msg.timestamp}</span>
+                </span>
+              </div>
+            </React.Fragment>
           );
         }
 
         return (
-          <ChatMessageRow
-            key={msg.id}
-            msg={msg}
-            activeGroup={activeGroup}
-            activeInfo={activeInfo}
-            myEmail={myEmail}
-            myName={myName}
-            currentUser={currentUser}
-            handleOpenUserProfile={handleOpenUserProfile}
-            {...rowProps}
-          />
+          <React.Fragment key={msg.id}>
+            {dateDividerEl}
+            <ChatMessageRow
+              msg={msg}
+              activeGroup={activeGroup}
+              activeInfo={activeInfo}
+              myEmail={myEmail}
+              myName={myName}
+              currentUser={currentUser}
+              handleOpenUserProfile={handleOpenUserProfile}
+              {...rowProps}
+            />
+          </React.Fragment>
         );
       })}
       <div ref={chatEndRef} />

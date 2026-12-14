@@ -44,12 +44,38 @@ _DOCKER_UI_MAP = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "
 ADDRESS_MAP_PATH = _DEFAULT_UI_MAP if os.path.exists(_DEFAULT_UI_MAP) else _DOCKER_UI_MAP
 
 
+_DOCUMENT_SERVICE_URL = os.getenv(
+    "DOCUMENT_SERVICE_URL",
+    "http://document-service:8002" if os.path.exists("/.dockerenv") else "http://127.0.0.1:8002",
+).rstrip("/")
+
+
+def _fetch_document_service_json(path: str, params: Optional[Dict[str, str]] = None) -> Optional[Any]:
+    """Đọc dữ liệu live từ document-service để ai-service trong Docker luôn đồng bộ với DB/JSON."""
+    if not _DOCUMENT_SERVICE_URL:
+        return None
+    try:
+        import httpx
+        headers: Dict[str, str] = {}
+        gw_secret = os.getenv("INTERNAL_GATEWAY_SECRET", "").strip()
+        if gw_secret:
+            headers["X-Internal-Gateway-Secret"] = gw_secret
+        resp = httpx.get(f"{_DOCUMENT_SERVICE_URL}{path}", params=params, headers=headers, timeout=1.8)
+        if resp.status_code == 200:
+            return resp.json()
+    except Exception:
+        return None
+    return None
+
+
 def _has_backing_store(path: str) -> bool:
     import sys as _sys
     _repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
     if _repo_root not in _sys.path:
         _sys.path.insert(0, _repo_root)
     from shared.db_compat import is_postgres_active
+    if path in (QGROUPS_PATH, FRIEND_REQUESTS_PATH, QGROUP_INVITATIONS_PATH, FORUM_POSTS_PATH) and _DOCUMENT_SERVICE_URL:
+        return True
     return is_postgres_active() or os.path.exists(path)
 
 _QGROUP_INTENT_RE = re.compile(
@@ -77,6 +103,18 @@ def _tokens(s: str) -> List[str]:
 
 
 def _read_json_list(path: str) -> List[Dict[str, Any]]:
+    endpoint_map = {
+        QGROUPS_PATH: "/qgroups",
+        FRIEND_REQUESTS_PATH: "/friend-requests",
+        QGROUP_INVITATIONS_PATH: "/qgroups/invitations",
+        FORUM_POSTS_PATH: "/forum/posts",
+    }
+    remote_path = endpoint_map.get(path)
+    if remote_path:
+        remote_data = _fetch_document_service_json(remote_path)
+        if isinstance(remote_data, list):
+            return remote_data
+
     import sys as _sys
     _repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
     if _repo_root not in _sys.path:
@@ -411,13 +449,24 @@ def get_recent_forum_posts(limit: int = 6, query: str = "") -> List[Dict[str, An
             haystack = _strip_accents(f"{title} {author} {content}")
             if q_norm not in haystack and not q_tokens.issubset(set(_tokens(haystack))):
                 continue
+        raw_comments = [c for c in (p.get("comments") or []) if isinstance(c, dict)]
         out.append({
             "id": p.get("id"),
             "title": title,
             "authorName": author,
             "authorEmail": p.get("authorEmail") or "",
             "likes": p.get("likes") or 0,
-            "commentsCount": len(p.get("comments") or []),
+            "commentsCount": len(raw_comments),
+            "comments": [
+                {
+                    "id": c.get("id"),
+                    "authorName": c.get("authorName") or "",
+                    "authorEmail": c.get("authorEmail") or "",
+                    "content": str(c.get("content") or "")[:160],
+                    "createdAt": c.get("createdAt") or c.get("timestamp") or "",
+                }
+                for c in raw_comments[-10:]
+            ],
             "contentPreview": content[:240],
         })
         if len(out) >= limit:
@@ -929,10 +978,10 @@ def validate_virtual_hands_call(
         snap_global = ui_snap.get("global") if isinstance(ui_snap, dict) and isinstance(ui_snap.get("global"), dict) else {}
         flags = snap_global.get("featureFlags") if isinstance(snap_global.get("featureFlags"), dict) else _get_system_feature_flags()
         is_forum_act = t_screen == "forum" or action_type in (
-            "post_forum", "edit_post", "delete_post", "like_comment_post", "share_post"
+            "post_forum", "edit_post", "delete_post", "like_comment_post", "delete_forum_comment", "share_post"
         )
         is_qgroup_act = t_screen == "qgroup" or action_type in (
-            "unfriend", "send_qgroup_message", "send_friend_request",
+            "unfriend", "send_qgroup_message", "send_qgroup_exam", "broadcast_qgroup_message", "send_friend_request",
             "respond_friend_request", "create_qgroup", "leave_group", "call_huddle", "record_voice"
         )
         is_payment_act = action_type in ("open_pricing",)
@@ -1277,7 +1326,7 @@ def validate_virtual_hands_call(
                     "hint": "Hiện tại Thầy/Cô không có lời mời kết bạn nào đang chờ xử lý. Hãy báo trung thực cho Thầy/Cô.",
                 }
 
-    if action_type in ("edit_post", "delete_post", "like_comment_post") and _has_backing_store(FORUM_POSTS_PATH):
+    if action_type in ("edit_post", "delete_post", "like_comment_post", "delete_forum_comment") and _has_backing_store(FORUM_POSTS_PATH):
         all_posts = _read_json_list(FORUM_POSTS_PATH)
         p_id = str(payload.get("postId") or payload.get("targetId") or "").strip()
         if p_id:
@@ -1295,6 +1344,33 @@ def validate_virtual_hands_call(
                         "error": "FORUM_PERMISSION_DENIED",
                         "hint": f"Bài viết '{found.get('title') or p_id}' thuộc về tác giả khác ({author_email}), bạn không có quyền chỉnh sửa/xóa bài này. Hãy nói rõ sự thật cho Thầy/Cô.",
                     }
+            if action_type == "delete_forum_comment":
+                c_id = str(payload.get("commentId") or "").strip()
+                comments = [c for c in (found.get("comments") or []) if isinstance(c, dict)]
+                if c_id:
+                    target_c = next((c for c in comments if str(c.get("id") or "") == c_id), None)
+                    if not target_c:
+                        return {
+                            "error": "COMMENT_NOT_FOUND",
+                            "postId": p_id,
+                            "commentId": c_id,
+                            "hint": f"Không tìm thấy bình luận có ID '{c_id}' trong bài viết này.",
+                        }
+                    c_author = str(target_c.get("authorEmail") or "").strip().lower()
+                    if user_email and c_author and c_author != user_email and user_role != "admin":
+                        return {
+                            "error": "FORUM_PERMISSION_DENIED",
+                            "hint": f"Bình luận '{c_id}' thuộc về tác giả khác ({c_author}), bạn không có quyền xóa bình luận của người khác.",
+                        }
+                elif user_email and user_role != "admin":
+                    own_comments = [c for c in comments if str(c.get("authorEmail") or "").strip().lower() == user_email]
+                    if not own_comments:
+                        return {
+                            "error": "COMMENT_NOT_FOUND",
+                            "postId": p_id,
+                            "hint": "Không tìm thấy bình luận nào của Thầy/Cô trong bài viết này để xóa.",
+                        }
+                    payload["commentId"] = str(own_comments[-1].get("id") or "")
 
     if action_type == "create_qgroup":
         g_name = str(payload.get("groupName") or payload.get("name") or target_name or "").strip()

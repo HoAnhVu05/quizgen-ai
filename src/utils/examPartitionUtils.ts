@@ -142,6 +142,60 @@ export function getPartAwareQuestionNumber(
   return Math.max(1, orderedIndexZeroBased - omrCount + 1);
 }
 
+/**
+ * Tính số thứ tự theo từng Phần / Section (Phần I, II, III, IV...):
+ * - 'continuous': đánh liên tục 1..N
+ * - 'restart': mỗi khi chuyển Phần (Section header khác hoặc chuyển từ Phần OMR sang Phần Tự luận)
+ *   thì đánh lại từ Câu 1.
+ */
+export function computeSectionAwareNumbers<T extends QuestionLike>(
+  orderedQuestions: T[],
+  opts: {
+    examStandard?: ExamStandardMode;
+    hasMixedParts?: boolean;
+    examLanguage?: ExamLanguage;
+    partNumberingMode?: PartNumberingMode;
+  } = {}
+): number[] {
+  const {
+    examStandard = 'UNIVERSITY_ABCD',
+    hasMixedParts = false,
+    examLanguage = 'vi',
+    partNumberingMode = 'restart',
+  } = opts;
+  if (!orderedQuestions || orderedQuestions.length === 0) return [];
+  if (partNumberingMode === 'continuous') {
+    return orderedQuestions.map((_, i) => i + 1);
+  }
+
+  const out: number[] = [];
+  let counter = 0;
+  let prevIsWritten: boolean | null = null;
+  let prevSecHdr = '';
+
+  for (let i = 0; i < orderedQuestions.length; i++) {
+    const q = orderedQuestions[i];
+    const isW = resolveQuestionAnswerMode(q, examStandard) === 'WRITTEN';
+    const secHdr = normalizeSectionHeaderForExam(q.sectionTitle, hasMixedParts, examLanguage);
+    const crossedPartBoundary = hasMixedParts && prevIsWritten !== null && isW !== prevIsWritten;
+    const crossedSectionBoundary = Boolean(secHdr) && (i === 0 || secHdr !== prevSecHdr);
+
+    if (i === 0 || crossedPartBoundary || crossedSectionBoundary) {
+      counter = 1;
+    } else {
+      counter += 1;
+    }
+    out.push(counter);
+    prevIsWritten = isW;
+    if (secHdr) {
+      prevSecHdr = secHdr;
+    } else if (crossedPartBoundary) {
+      prevSecHdr = '';
+    }
+  }
+  return out;
+}
+
 export function getAnswerModeMeta(mode: AnswerMode): {
   shortLabel: string;
   badgeLabel: string;

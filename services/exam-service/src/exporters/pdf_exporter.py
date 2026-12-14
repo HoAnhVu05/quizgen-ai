@@ -23,6 +23,7 @@ from .blueprint_helpers import (
     resolve_answer_mode,
     partition_exam_questions,
     get_part_aware_question_number,
+    compute_section_aware_numbers,
     detect_exam_language,
     normalize_section_header,
     format_tf_option_text_for_lang,
@@ -418,7 +419,10 @@ class ReportLabExamExporter:
         university: str = "TRƯỜNG ĐẠI HỌC GIAO THÔNG VẬN TẢI TP.HCM",
         faculty: str = "Khoa Công nghệ Thông tin",
         subject: str = "Môn học",
-        exam_code: str = "101"
+        exam_code: str = "101",
+        exam_standard: Optional[str] = None,
+        part_numbering_mode: str = "restart",
+        exam_lang: str = "vi",
     ):
         """Vẽ Phiếu trả lời OMR đa phần chuẩn Bộ GD&ĐT 2025 (TN ABCD, Đúng/Sai a-d Đ/S, Trả lời ngắn 4 cột, Ghép đôi, Tự luận)."""
         mm = RL_MM
@@ -523,11 +527,33 @@ class ReportLabExamExporter:
                 c.showPage()
                 y_cursor = 18.0
 
-        mcq_items = [(i + 1, q) for i, q in enumerate(questions) if resolve_answer_mode(q) == "MCQ_OMR"]
-        tf_items = [(i + 1, q) for i, q in enumerate(questions) if resolve_answer_mode(q) == "OMR_2025" and get_question_type(q) == "TRUE_FALSE_GROUP"]
-        sa_items = [(i + 1, q) for i, q in enumerate(questions) if resolve_answer_mode(q) == "OMR_2025" and get_question_type(q) == "SHORT_ANSWER"]
+        has_mixed = any(resolve_answer_mode(q, exam_standard) != "WRITTEN" for q in questions) and any(
+            resolve_answer_mode(q, exam_standard) == "WRITTEN" for q in questions
+        )
+        section_nums = compute_section_aware_numbers(
+            questions,
+            exam_standard=exam_standard,
+            has_mixed_parts=has_mixed,
+            exam_lang=exam_lang,
+            part_numbering_mode=part_numbering_mode,
+        )
+        mcq_items = []
+        tf_items = []
+        sa_items = []
         match_items: List[Tuple[int, Dict[str, Any]]] = []
-        written_items = [(i + 1, q) for i, q in enumerate(questions) if resolve_answer_mode(q) == "WRITTEN"]
+        written_items = []
+        for i, q in enumerate(questions):
+            disp_n = section_nums[i] if i < len(section_nums) else (i + 1)
+            q_mode = resolve_answer_mode(q, exam_standard)
+            q_type = get_question_type(q)
+            if q_mode == "WRITTEN":
+                written_items.append((disp_n, q))
+            elif q_mode != "MCQ_OMR" and (q_type == "TRUE_FALSE_GROUP" or (q.get("statements") and q_mode != "MCQ_OMR")):
+                tf_items.append((disp_n, q))
+            elif q_mode == "OMR_2025" and q_type == "SHORT_ANSWER":
+                sa_items.append((disp_n, q))
+            elif q_mode == "MCQ_OMR":
+                mcq_items.append((disp_n, q))
 
         if mcq_items:
             ensure_space(16)
@@ -587,17 +613,21 @@ class ReportLabExamExporter:
             c.rect(12 * mm, yt(y_cursor + 6), 186 * mm, 6 * mm, fill=1, stroke=1)
             c.setFillColor(rl_colors.black)
             c.setFont(bold_font, 8)
-            c.drawString(14 * mm, yt(y_cursor + 4.2), "PHẦN TRẢ LỜI NGẮN / ĐIỀN SỐ (CHUẨN 4 KÝ TỰ: -, ,, 0–9 HOẶC TỪ KHÓA)")
+            c.drawString(14 * mm, yt(y_cursor + 4.2), "PHẦN TRẢ LỜI NGẮN / ĐIỀN SỐ (4–6 KÝ TỰ: -, ,, 0–9 HOẶC TỪ KHÓA)")
             y_cursor += 7.5
             for row_start in range(0, len(sa_items), 3):
                 ensure_space(12)
                 row_slice = sa_items[row_start:row_start + 3]
-                for col_i, (q_num, _) in enumerate(row_slice):
+                for col_i, (q_num, q_obj) in enumerate(row_slice):
                     bx = 14 + col_i * 62
                     c.setFont(bold_font, 8)
                     c.drawString(bx * mm, yt(y_cursor + 5.5), f"Câu {q_num:02d}:")
-                    for slot in range(4):
-                        c.rect((bx + 15 + slot * 9.5) * mm, yt(y_cursor + 8), 8.5 * mm, 7 * mm, fill=0, stroke=1)
+                    ans_txt = str(q_obj.get("shortAnswer") or q_obj.get("short_answer") or "").strip()
+                    slot_count = min(6, max(4, len(ans_txt)))
+                    box_w = 6.8 if slot_count > 4 else 8.5
+                    step_x = 7.3 if slot_count > 4 else 9.5
+                    for slot in range(slot_count):
+                        c.rect((bx + 14.5 + slot * step_x) * mm, yt(y_cursor + 8), box_w * mm, 7 * mm, fill=0, stroke=1)
                 y_cursor += 10.5
             y_cursor += 3.0
 
@@ -661,7 +691,8 @@ class ReportLabExamExporter:
         c = rl_canvas.Canvas(buf, pagesize=RL_A4)
         _, _, ordered_qs, _, _ = partition_exam_questions(questions or [], exam_standard) if questions else ([], [], [], False, False)
         if ordered_qs and has_multipart_omr_types(ordered_qs, exam_standard):
-            cls.draw_dynamic_omr_canvas(c, font_name, ordered_qs, university, faculty, subject, exam_code)
+            omr_lang = detect_exam_language(ordered_qs, subject, "")
+            cls.draw_dynamic_omr_canvas(c, font_name, ordered_qs, university, faculty, subject, exam_code, exam_standard=exam_standard, exam_lang=omr_lang)
         else:
             cls.draw_omr_50_canvas(c, font_name, university, faculty, subject, exam_code)
         c.showPage()
@@ -865,12 +896,19 @@ class ReportLabExamExporter:
         last_section_title = None
         printed_part_i = False
         printed_part_ii = False
+        section_nums = compute_section_aware_numbers(
+            ordered_qs,
+            exam_standard=exam_standard,
+            has_mixed_parts=has_mixed_parts,
+            exam_lang=exam_lang,
+            part_numbering_mode=part_numbering_mode,
+        )
 
         for idx, q in enumerate(ordered_qs, 1):
             q_type = get_question_type(q)
             q_mode = resolve_answer_mode(q, exam_standard)
             is_written = q_mode == "WRITTEN"
-            display_num = get_part_aware_question_number(idx, omr_count, is_written, part_numbering_mode)
+            display_num = idx if part_numbering_mode == "continuous" else section_nums[idx - 1]
 
             if has_mixed_parts and not is_written and not printed_part_i:
                 printed_part_i = True
@@ -1445,12 +1483,19 @@ class FPDFExamExporter:
         last_section_title = None
         printed_part_i = False
         printed_part_ii = False
+        section_nums = compute_section_aware_numbers(
+            ordered_qs,
+            exam_standard=exam_standard,
+            has_mixed_parts=has_mixed_parts,
+            exam_lang=exam_lang,
+            part_numbering_mode=part_numbering_mode,
+        )
 
         for idx, q in enumerate(ordered_qs, 1):
             q_type = get_question_type(q)
             q_mode = resolve_answer_mode(q, exam_standard)
             is_written = q_mode == "WRITTEN"
-            display_num = get_part_aware_question_number(idx, omr_count, is_written, part_numbering_mode)
+            display_num = idx if part_numbering_mode == "continuous" else section_nums[idx - 1]
 
             if has_mixed_parts and not is_written and not printed_part_i:
                 printed_part_i = True

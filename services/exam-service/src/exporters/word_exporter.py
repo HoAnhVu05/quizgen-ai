@@ -25,6 +25,7 @@ from .blueprint_helpers import (
     resolve_answer_mode,
     partition_exam_questions,
     get_part_aware_question_number,
+    compute_section_aware_numbers,
     detect_exam_language,
     normalize_section_header,
     format_tf_option_text_for_lang,
@@ -705,6 +706,13 @@ class WordExamExporter:
         last_section_title = None
         printed_part_i = False
         printed_part_ii = False
+        section_nums = compute_section_aware_numbers(
+            ordered_qs,
+            exam_standard=exam_standard,
+            has_mixed_parts=has_mixed_parts and not preserve_order,
+            exam_lang=exam_lang,
+            part_numbering_mode=part_numbering_mode,
+        )
 
         for idx, q in enumerate(ordered_qs, 1):
             q_type = get_question_type(q)
@@ -712,8 +720,8 @@ class WordExamExporter:
             is_written = q_mode == "WRITTEN"
             display_num = (
                 idx
-                if (preserve_order or part_numbering_mode == "continuous")
-                else get_part_aware_question_number(idx, omr_count, is_written, part_numbering_mode)
+                if part_numbering_mode == "continuous"
+                else section_nums[idx - 1]
             )
 
             if has_mixed_parts and not preserve_order and not is_written and not printed_part_i:
@@ -1067,7 +1075,7 @@ class WordExamExporter:
         # Phiếu trả lời OMR (chỉ dành cho câu OMR; tách riêng phần Tự luận / Điền giấy)
         if include_omr_sheet and has_machine_scorable_omr(ordered_qs, exam_standard):
             written_nums = [
-                get_part_aware_question_number(idx, omr_count, True, part_numbering_mode)
+                section_nums[idx - 1] if part_numbering_mode != "continuous" else idx
                 for idx, q in enumerate(ordered_qs, 1)
                 if resolve_answer_mode(q, exam_standard) == "WRITTEN"
             ]

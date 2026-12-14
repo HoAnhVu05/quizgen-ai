@@ -356,16 +356,16 @@ export const ForumComposerModal: React.FC<ForumComposerModalProps> = ({
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
-            {imageUrl ? (
+            <input
+              data-testid="forum-composer-image-url-input"
+              type="text"
+              value={imageUrl}
+              placeholder="Dán đường dẫn ảnh trực tiếp (URL)..."
+              className="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs"
+              onChange={(e) => setImageUrl(e.target.value)}
+            />
+            {imageUrl && (
               <img src={imageUrl} alt="Preview" className="max-h-40 rounded-lg object-contain border border-slate-200" />
-            ) : (
-              <input
-                data-testid="forum-composer-image-url-input"
-                type="text"
-                placeholder="Dán đường dẫn ảnh trực tiếp (URL)..."
-                className="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs"
-                onChange={(e) => setImageUrl(e.target.value)}
-              />
             )}
           </div>
         )}
@@ -437,6 +437,20 @@ export const ForumComposerModal: React.FC<ForumComposerModalProps> = ({
                 className="hidden"
               />
             </label>
+
+            <button
+              data-testid="forum-composer-toggle-image-btn"
+              type="button"
+              onClick={() => setShowAttachImage(!showAttachImage)}
+              className={`px-2.5 py-1.5 font-medium rounded-lg text-xs flex items-center gap-1.5 transition-colors cursor-pointer ${
+                showAttachImage || imageUrl
+                  ? 'bg-slate-900 text-white'
+                  : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+              }`}
+            >
+              <ImageIcon className="w-3.5 h-3.5" />
+              <span>Link ảnh</span>
+            </button>
 
             <button
               data-testid="forum-composer-toggle-link-btn"

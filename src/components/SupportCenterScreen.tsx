@@ -121,6 +121,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
   const isFetchingDetailRef = useRef<boolean>(false);
   const isFetchingTicketsRef = useRef<boolean>(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isRefreshingTickets, setIsRefreshingTickets] = useState(false);
 
@@ -614,12 +615,17 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
     }
   };
 
-  const filteredArticles = articles.filter(
-    (a) =>
-      a.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (a.tags && a.tags.toLowerCase().includes(searchQuery.toLowerCase())) ||
-      a.content_markdown.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const selectedCategoryObj = categories.find((c) => c.id === selectedCategoryId) || null;
+  const filteredArticles = articles.filter((a) => {
+    const matchesCategory = !selectedCategoryId || a.category_id === selectedCategoryId;
+    const q = searchQuery.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      a.title.toLowerCase().includes(q) ||
+      (a.tags && a.tags.toLowerCase().includes(q)) ||
+      a.content_markdown.toLowerCase().includes(q);
+    return matchesCategory && matchesSearch;
+  });
 
   return (
     <div
@@ -776,48 +782,72 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
               <>
                 {/* 4 Core Categories Grid */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                  {categories.map((cat) => (
-                    <div
-                      key={cat.id}
-                      onClick={() => setSearchQuery(cat.name.split('.')[1]?.trim() || cat.name)}
-                      className="p-5 rounded-2xl bg-white hover:bg-slate-50 border border-slate-200/90 hover:border-[#008689]/60 transition-all cursor-pointer group shadow-2xs"
-                    >
-                      <div className="w-10 h-10 rounded-xl bg-teal-50 border border-teal-100 flex items-center justify-center text-[#008689] mb-3 group-hover:scale-105 transition-transform">
-                        {cat.icon === 'Download' ? (
-                          <Download className="w-5 h-5" />
-                        ) : cat.icon === 'CreditCard' ? (
-                          <CreditCard className="w-5 h-5" />
-                        ) : cat.icon === 'Cpu' ? (
-                          <Cpu className="w-5 h-5" />
-                        ) : (
-                          <FileText className="w-5 h-5" />
-                        )}
-                      </div>
-                      <h3 className="text-sm font-bold text-slate-900 group-hover:text-[#008689] transition-colors">
-                        {cat.name}
-                      </h3>
-                      <p className="text-xs text-slate-500 mt-1 line-clamp-2 leading-relaxed">{cat.description}</p>
-                      <span className="inline-block mt-3 text-[11px] font-mono text-[#008689] font-bold">
-                        {cat.articles_count} bài viết chuyên sâu →
-                      </span>
-                    </div>
-                  ))}
+                  {categories.map((cat) => {
+                    const isActiveCat = selectedCategoryId === cat.id;
+                    return (
+                      <button
+                        type="button"
+                        key={cat.id}
+                        data-testid={`support-faq-cat-${cat.id}-btn`}
+                        onClick={() => setSelectedCategoryId((prev) => (prev === cat.id ? null : cat.id))}
+                        className={`text-left p-5 rounded-2xl border transition-all cursor-pointer group shadow-2xs ${
+                          isActiveCat
+                            ? 'bg-teal-50/70 border-[#008689] ring-2 ring-[#008689]/20'
+                            : 'bg-white hover:bg-slate-50 border-slate-200/90 hover:border-[#008689]/60'
+                        }`}
+                      >
+                        <div className="w-10 h-10 rounded-xl bg-teal-50 border border-teal-100 flex items-center justify-center text-[#008689] mb-3 group-hover:scale-105 transition-transform">
+                          {cat.icon === 'Download' ? (
+                            <Download className="w-5 h-5" />
+                          ) : cat.icon === 'CreditCard' ? (
+                            <CreditCard className="w-5 h-5" />
+                          ) : cat.icon === 'Cpu' ? (
+                            <Cpu className="w-5 h-5" />
+                          ) : (
+                            <FileText className="w-5 h-5" />
+                          )}
+                        </div>
+                        <h3 className="text-sm font-bold text-slate-900 group-hover:text-[#008689] transition-colors">
+                          {cat.name}
+                        </h3>
+                        <p className="text-xs text-slate-500 mt-1 line-clamp-2 leading-relaxed">{cat.description}</p>
+                        <span className="inline-block mt-3 text-[11px] font-mono text-[#008689] font-bold">
+                          {cat.articles_count} bài viết chuyên sâu →
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
 
                 {/* Articles List */}
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                      Bài viết cẩm nang phổ biến ({filteredArticles.length})
+                      {selectedCategoryObj
+                        ? `${selectedCategoryObj.name} (${filteredArticles.length})`
+                        : `Bài viết cẩm nang phổ biến (${filteredArticles.length})`}
                     </h3>
+                    {selectedCategoryObj && (
+                      <button
+                        type="button"
+                        data-testid="support-faq-clear-cat-btn"
+                        onClick={() => setSelectedCategoryId(null)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-teal-50 text-[#008689] border border-teal-200 text-[11px] font-bold hover:bg-teal-100 cursor-pointer"
+                      >
+                        <span>Xem tất cả chuyên mục</span>
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     {filteredArticles.map((art) => (
-                      <div
+                      <button
+                        type="button"
                         key={art.id}
+                        data-testid={`support-faq-art-${art.id}-btn`}
                         onClick={() => setSelectedArticle(art)}
-                        className="p-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-200/80 hover:border-[#008689]/50 transition-all cursor-pointer group flex items-start justify-between gap-3 shadow-2xs"
+                        className="text-left p-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-200/80 hover:border-[#008689]/50 transition-all cursor-pointer group flex items-start justify-between gap-3 shadow-2xs"
                       >
                         <div className="space-y-1">
                           <h4 className="text-xs font-bold text-slate-900 group-hover:text-[#008689] transition-colors">
@@ -826,7 +856,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                           <p className="text-[11px] text-slate-500 line-clamp-2 leading-relaxed">{art.content_markdown}</p>
                         </div>
                         <ChevronRight className="w-4 h-4 text-slate-400 group-hover:translate-x-1 group-hover:text-[#008689] transition-all shrink-0 mt-1" />
-                      </div>
+                      </button>
                     ))}
                   </div>
                 </div>

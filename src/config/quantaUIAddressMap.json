@@ -1678,6 +1678,13 @@
       "selector": "[data-testid=\"support-faq-back-btn\"]",
       "file": "src/components/SupportCenterScreen.tsx"
     },
+    "support-faq-clear-cat-btn": {
+      "zone": "support.faq_tab",
+      "label": "Nút Xóa bộ lọc danh mục để xem tất cả bài viết Cẩm nang FAQ",
+      "type": "button",
+      "selector": "[data-testid=\"support-faq-clear-cat-btn\"]",
+      "file": "src/components/SupportCenterScreen.tsx"
+    },
     "support-ticket-subject-input": {
       "zone": "support.create_ticket_tab",
       "label": "Ô nhập Tiêu đề sự cố khi tạo phiếu hỗ trợ",
@@ -5224,6 +5231,13 @@
       "selector": "[data-testid=\"review-audit-dismiss-btn\"]",
       "file": "src/components/ReviewWorkspaceScreen.tsx"
     },
+    "review-generate-missing-btn": {
+      "zone": "review.main",
+      "label": "Nút gọi AI sinh bổ sung các câu hỏi còn thiếu so với yêu cầu",
+      "type": "button",
+      "selector": "[data-testid=\"review-generate-missing-btn\"]",
+      "file": "src/components/ReviewWorkspaceScreen.tsx"
+    },
     "review-list-item-btn": {
       "zone": "review.main",
       "label": "Mục câu hỏi trong danh sách bên trái (bấm để chọn xem/duyệt)",
@@ -6322,6 +6336,13 @@
       "label": "Ô chọn ảnh minh họa đính kèm khi tạo bài viết Diễn đàn",
       "type": "input",
       "selector": "[data-testid=\"forum-composer-image-file-input\"]",
+      "file": "src/components/forum/ForumComposerModal.tsx"
+    },
+    "forum-composer-toggle-image-btn": {
+      "zone": "forum.composer_modal",
+      "label": "Nút bật hoặc tắt ô dán đường dẫn ảnh khi tạo bài viết Diễn đàn",
+      "type": "button",
+      "selector": "[data-testid=\"forum-composer-toggle-image-btn\"]",
       "file": "src/components/forum/ForumComposerModal.tsx"
     },
     "forum-composer-toggle-link-btn": {
@@ -12980,9 +13001,16 @@
       "selector": "[data-testid=\"qbank-struct-footer-note-input\"]",
       "file": "src/components/questionbank/SectionStructureModal.tsx"
     },
+    "qbank-structure-cancel-btn": {
+      "zone": "qbank.section_structure",
+      "label": "Nút hủy bỏ chỉnh sửa và đóng hộp thoại quản lý cấu trúc đề thi",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-structure-cancel-btn\"]",
+      "file": "src/components/questionbank/SectionStructureModal.tsx"
+    },
     "qbank-structure-done-btn": {
       "zone": "qbank.section_structure",
-      "label": "Nút hoàn tất và đóng hộp thoại quản lý cấu trúc đề thi",
+      "label": "Nút lưu toàn bộ thay đổi cấu trúc và đóng hộp thoại quản lý đề thi",
       "type": "button",
       "selector": "[data-testid=\"qbank-structure-done-btn\"]",
       "file": "src/components/questionbank/SectionStructureModal.tsx"
@@ -13117,6 +13145,20 @@
       "label": "Nút mở rộng toàn màn hình cửa sổ xem giáo trình gốc ở Bước 3",
       "type": "modal_trigger",
       "selector": "[data-testid=\"review-reader-fullscreen-btn\"]",
+      "file": "src/components/review/InlineSourceDocReader.tsx"
+    },
+    "review-reader-retry-pdf-btn": {
+      "zone": "review.main",
+      "label": "Nút thử tải lại khung xem PDF gốc khi tải tệp bị gián đoạn",
+      "type": "button",
+      "selector": "[data-testid=\"review-reader-retry-pdf-btn\"]",
+      "file": "src/components/review/InlineSourceDocReader.tsx"
+    },
+    "review-reader-switch-text-btn": {
+      "zone": "review.main",
+      "label": "Nút chuyển sang xem bản văn bản sạch đã bóc tách khi PDF lỗi",
+      "type": "button",
+      "selector": "[data-testid=\"review-reader-switch-text-btn\"]",
       "file": "src/components/review/InlineSourceDocReader.tsx"
     },
     "review-reader-search-input": {

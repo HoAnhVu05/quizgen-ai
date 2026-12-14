@@ -25,6 +25,12 @@ import {
   Settings,
 } from 'lucide-react';
 import { UserProfile, UserRole } from '../types';
+import {
+  evaluatePasswordCriteria,
+  isPasswordStrong,
+  PASSWORD_COMPLEXITY_ERROR,
+  PASSWORD_CRITERIA_LABELS,
+} from '../utils/passwordValidation';
 import apiClient, {
   formatAuthNetworkErrorMessage,
   isMockAuthAllowedClient,
@@ -883,8 +889,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
       setForgotError('Vui lòng nhập đầy đủ mã xác minh OTP 6 chữ số.');
       return;
     }
-    if (!forgotNewPass || forgotNewPass.length < 6) {
-      setForgotError('Mật khẩu mới phải có ít nhất 6 ký tự.');
+    if (!isPasswordStrong(forgotNewPass)) {
+      setForgotError(PASSWORD_COMPLEXITY_ERROR);
       return;
     }
     if (forgotNewPass !== forgotConfirmPass) {
@@ -2082,7 +2088,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                   </div>
                   <input
                     data-testid="login-forgot-otp-input"
+                    name="otp-code"
                     type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
                     maxLength={6}
                     value={forgotOtp}
                     disabled={isSubmittingReset}
@@ -2096,11 +2105,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-slate-700 uppercase">Mật khẩu mới (tối thiểu 6 ký tự)</label>
+                  <label className="text-[11px] font-bold text-slate-700 uppercase">Mật khẩu mới (tối thiểu 8 ký tự)</label>
                   <div className="relative">
                     <input
                       data-testid="login-forgot-newpass-input"
+                      name="new-password"
                       type={showForgotNewPass ? 'text' : 'password'}
+                      autoComplete="new-password"
                       value={forgotNewPass}
                       disabled={isSubmittingReset}
                       onChange={(e) => {
@@ -2119,13 +2130,38 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                       {showForgotNewPass ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                     </button>
                   </div>
+                  {(() => {
+                    const criteria = evaluatePasswordCriteria(forgotNewPass);
+                    return (
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                        {PASSWORD_CRITERIA_LABELS.map((item) => {
+                          const ok = criteria[item.key];
+                          return (
+                            <span
+                              key={item.key}
+                              className={`px-2 py-0.5 rounded-md text-[10px] font-medium border transition-colors ${
+                                ok
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                  : 'bg-slate-50 text-slate-400 border-slate-200'
+                              }`}
+                            >
+                              {ok ? '✓ ' : ''}
+                              {item.label}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 <div className="space-y-1">
                   <label className="text-[11px] font-bold text-slate-700 uppercase">Xác nhận lại mật khẩu mới</label>
                   <input
                     data-testid="login-forgot-confirmpass-input"
+                    name="confirm-new-password"
                     type={showForgotNewPass ? 'text' : 'password'}
+                    autoComplete="new-password"
                     value={forgotConfirmPass}
                     disabled={isSubmittingReset}
                     onChange={(e) => {
