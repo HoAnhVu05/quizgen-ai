@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   BarChart3,
@@ -32,12 +33,14 @@ export interface AdminQGroupTabProps {
   actorEmail?: string;
   actorName?: string;
   onShowToast?: (type: 'success' | 'error' | 'warning' | 'info', title: string, message: string) => void;
+  headerActionsSlot?: HTMLDivElement | null;
 }
 
 export const AdminQGroupTab: React.FC<AdminQGroupTabProps> = ({
   actorEmail = 'quizgen.ai.team@gmail.com',
   actorName = 'Ban Quản Trị QuizGen AI',
   onShowToast,
+  headerActionsSlot,
 }) => {
   const [groups, setGroups] = useState<any[]>([]);
   const [studyGroups, setStudyGroups] = useState<any[]>([]);
@@ -451,55 +454,61 @@ export const AdminQGroupTab: React.FC<AdminQGroupTabProps> = ({
     }
   };
 
+  const actionButtons = (
+    <>
+      <button
+        type="button"
+        data-testid="admin-qgroup-feature-toggle-btn"
+        disabled={busyKey === 'toggle-qgroup-feature'}
+        onClick={handleToggleFeature}
+        title={qgroupEnabled ? 'Tạm đóng phân hệ Q-Group' : 'Mở lại phân hệ Q-Group'}
+        className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+          qgroupEnabled
+            ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+            : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+        }`}
+      >
+        <Power className="w-3.5 h-3.5" />
+        <span>{qgroupEnabled ? 'Đang Mở' : 'Đang Đóng'}</span>
+      </button>
+
+      <button
+        type="button"
+        data-testid="admin-qgroup-refresh-btn"
+        onClick={loadData}
+        disabled={loading}
+        title="Làm mới"
+        className="w-9 h-9 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 inline-flex items-center justify-center cursor-pointer shadow-2xs"
+      >
+        <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+      </button>
+
+      <button
+        type="button"
+        data-testid="admin-qgroup-new-btn"
+        onClick={() => setShowCreateModal(true)}
+        title="Tạo nhóm mới"
+        className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-[#008689] hover:bg-[#006e70] text-white text-xs font-bold shadow-xs cursor-pointer"
+      >
+        <Plus className="w-3.5 h-3.5" />
+        <span>Tạo nhóm</span>
+      </button>
+    </>
+  );
+
   return (
     <div className="space-y-2.5 animate-fade-in">
-      {/* Compact Top Bar */}
-      <div className="bg-white border border-slate-200 rounded-2xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-2xs">
-        <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 flex items-center gap-2 min-w-0">
-          <Users className="w-4 h-4 text-[#008689] shrink-0" />
-          <span className="truncate">Quản lý Q-Group &amp; Kênh học tập</span>
-        </h3>
-
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            data-testid="admin-qgroup-feature-toggle-btn"
-            disabled={busyKey === 'toggle-qgroup-feature'}
-            onClick={handleToggleFeature}
-            title={qgroupEnabled ? 'Tạm đóng phân hệ Q-Group' : 'Mở lại phân hệ Q-Group'}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
-              qgroupEnabled
-                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
-                : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
-            }`}
-          >
-            <Power className="w-3.5 h-3.5" />
-            <span>{qgroupEnabled ? 'Đang Mở' : 'Đang Đóng'}</span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="admin-qgroup-refresh-btn"
-            onClick={loadData}
-            disabled={loading}
-            title="Làm mới"
-            className="w-8 h-8 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 inline-flex items-center justify-center cursor-pointer"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          </button>
-
-          <button
-            type="button"
-            data-testid="admin-qgroup-new-btn"
-            onClick={() => setShowCreateModal(true)}
-            title="Tạo nhóm mới"
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#008689] hover:bg-[#006e70] text-white text-xs font-bold shadow-xs cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Tạo nhóm</span>
-          </button>
+      {headerActionsSlot ? (
+        createPortal(actionButtons, headerActionsSlot)
+      ) : (
+        <div className="bg-white border border-slate-200 rounded-2xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-2xs">
+          <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 flex items-center gap-2 min-w-0">
+            <Users className="w-4 h-4 text-[#008689] shrink-0" />
+            <span className="truncate">Quản lý Q-Group &amp; Kênh học tập</span>
+          </h3>
+          <div className="flex items-center gap-1.5 shrink-0">{actionButtons}</div>
         </div>
-      </div>
+      )}
 
       {/* Main Split Workspace */}
       <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 min-h-[620px]">
