@@ -163,6 +163,16 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
   const isUserNearBottomRef = useRef<boolean>(true);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
+  const handleOpenGroupFromToast = useCallback(
+    (gid: string) => {
+      setOpenCreateStudyModal(false);
+      setSelectedStudyGroupId('');
+      setSelectedGroupId(gid);
+      setShowMobileChat(true);
+    },
+    [setSelectedGroupId, setShowMobileChat]
+  );
+
   // Sync & storage hook
   const {
     qgroups,
@@ -179,12 +189,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
     selectedGroupId,
     setSelectedGroupId,
     setShowMobileChat,
-    onOpenGroupFromToast: (gid) => {
-      setOpenCreateStudyModal(false);
-      setSelectedStudyGroupId('');
-      setSelectedGroupId(gid);
-      setShowMobileChat(true);
-    },
+    onOpenGroupFromToast: handleOpenGroupFromToast,
     hiddenGroupIds,
     filterTab,
     searchQuery,
@@ -322,6 +327,11 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
     [qgroups, myEmail, myName, setQgroups, fetchQGroups]
   );
 
+  const selectedGroupIdRef = useRef(selectedGroupId);
+  selectedGroupIdRef.current = selectedGroupId;
+  const selectedStudyGroupIdRef = useRef(selectedStudyGroupId);
+  selectedStudyGroupIdRef.current = selectedStudyGroupId;
+
   const fetchStudyGroups = useCallback(async () => {
     if (!myEmail) return;
     try {
@@ -334,10 +344,9 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
           const data = await myRes.json();
           const list = Array.isArray(data?.groups) ? data.groups : [];
           setStudyGroups(list);
-          if (list.length > 0 && !selectedStudyGroupId && !selectedGroupId) {
+          if (list.length > 0 && !selectedStudyGroupIdRef.current && !selectedGroupIdRef.current) {
             setSelectedStudyGroupId(list[0].id);
           }
-          void fetchQGroups();
         }
         if (pubRes.ok) {
           const pubData = await pubRes.json();
@@ -351,11 +360,10 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
           const data = await res.json();
           const list = Array.isArray(data?.groups) ? data.groups : [];
           setStudyGroups(list);
-          void fetchQGroups();
         }
       }
     } catch {}
-  }, [myEmail, isStudent, selectedStudyGroupId, selectedGroupId, fetchQGroups]);
+  }, [myEmail, isStudent]);
 
   useEffect(() => {
     void fetchStudyGroups();

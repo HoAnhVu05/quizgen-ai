@@ -111,8 +111,16 @@ _CACHED_QGROUPS = None
 _CACHED_INVITATIONS = None
 _CACHED_FRIEND_REQUESTS = None
 
+_AVATAR_MAP_CACHE: dict = {}
+_AVATAR_MAP_CACHE_AT: float = 0.0
+
+
 def get_system_avatar_map() -> dict:
-    """Đọc bảng ánh xạ { email: avatar_url } từ cơ sở dữ liệu xác thực auth để tự động điền avatar."""
+    """Đọc bảng ánh xạ { email: avatar_url } từ cơ sở dữ liệu xác thực auth để tự động điền avatar (cache 15s)."""
+    global _AVATAR_MAP_CACHE, _AVATAR_MAP_CACHE_AT
+    now_ts = time.time()
+    if _AVATAR_MAP_CACHE and (now_ts - _AVATAR_MAP_CACHE_AT) < 15.0:
+        return dict(_AVATAR_MAP_CACHE)
     try:
         import sys as _sys
         _repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
@@ -130,7 +138,10 @@ def get_system_avatar_map() -> dict:
             cur.execute("SELECT LOWER(email), COALESCE(avatar_url, '') FROM users WHERE email IS NOT NULL")
             rows = cur.fetchall()
             conn.close()
-            return {r[0].strip().lower(): (r[1] or "").strip() for r in rows if r[0]}
+            mapping = {r[0].strip().lower(): (r[1] or "").strip() for r in rows if r[0]}
+            _AVATAR_MAP_CACHE = mapping
+            _AVATAR_MAP_CACHE_AT = now_ts
+            return dict(mapping)
     except Exception:
         pass
     return {}
