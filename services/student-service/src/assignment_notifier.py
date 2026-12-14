@@ -6,7 +6,8 @@ import os
 import smtplib
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
-from typing import Any, Dict, List, Optional, Tuple
+from typing import List, Optional, Tuple
+from urllib.parse import quote
 
 from sqlalchemy import select
 
@@ -23,6 +24,15 @@ def _format_vn_dt(dt: Optional[datetime]) -> str:
         return "Mở ngay"
     vn = dt + timedelta(hours=7)
     return vn.strftime("%H:%M · %d/%m/%Y")
+
+
+def _build_assignment_url(group_id: str, assignment_id: str) -> str:
+    base_url = (
+        os.getenv("APP_PUBLIC_URL")
+        or os.getenv("FRONTEND_URL")
+        or "https://quizgenai.hoanhvu.id.vn"
+    ).strip().rstrip("/")
+    return f"{base_url}/?openStudyGroup={quote(group_id or '')}&openAssignment={quote(assignment_id or '')}"
 
 
 def _load_smtp_config() -> Tuple[str, int, str, str, str]:
@@ -68,6 +78,8 @@ def _send_email_batch(to_emails: List[str], subject: str, html_body: str) -> int
 def _build_assignment_email_html(
     *,
     is_urgent_30m: bool,
+    group_id: str,
+    assignment_id: str,
     group_name: str,
     subject_name: str,
     lecturer_name: str,
@@ -79,44 +91,79 @@ def _build_assignment_email_html(
     open_at: Optional[datetime],
     close_at: Optional[datetime],
 ) -> str:
-    mode_label = "Thi thử (Giám sát)" if mode == "mock_exam" else "Ôn tập"
-    banner_bg = "#b91c1c" if is_urgent_30m else "#008689"
-    banner_title = (
-        "⏰ NHẮC LỊCH KHẨN: SẮP MỞ ĐỀ TRONG 30 PHÚT NỮA!"
-        if is_urgent_30m
-        else "📚 THÔNG BÁO BÀI KIỂM TRA / ÔN TẬP MỚI"
+    is_mock = mode == "mock_exam"
+    type_upper = "ĐỀ THI THỬ" if is_mock else "BÀI ÔN TẬP"
+    type_badge = "THI THỬ · GIÁM SÁT TẬP TRUNG" if is_mock else "ÔN TẬP · LUYỆN KIẾN THỨC"
+    mode_label = "Thi thử (Tính giờ & Giám sát)" if is_mock else "Ôn tập (Luyện tập củng cố)"
+    accent_color = "#7c3aed" if is_mock else "#008689"
+    banner_bg = "#b91c1c" if is_urgent_30m else accent_color
+
+    if is_urgent_30m:
+        banner_title = f"⏰ NHẮC LỊCH KHẨN (CÒN 30 PHÚT): SẮP MỞ {type_upper}!"
+        banner_sub = (
+            "Đề Thi Thử sắp mở! Hãy vào nhóm học tập trước 5–10 phút, chuẩn bị kết nối mạng ổn định và không rời khỏi màn hình khi làm bài."
+            if is_mock
+            else "Bài Ôn Tập sắp mở sau 30 phút nữa! Hãy đăng nhập và vào nhóm học tập để bắt đầu ôn luyện đúng giờ."
+        )
+    elif open_at is None:
+        banner_title = f"{'📝' if is_mock else '📘'} {type_upper} ĐÃ MỞ — VÀO LÀM BÀI NGAY"
+        banner_sub = (
+            f"Giảng viên vừa mở ngay một {type_upper.lower()} trong nhóm học tập của bạn. Bạn có thể bấm đường dẫn bên dưới để vào làm bài liền."
+        )
+    else:
+        banner_title = f"{'📝' if is_mock else '📘'} THÔNG BÁO LỊCH {type_upper} MỚI"
+        banner_sub = (
+            f"Giảng viên vừa lên lịch một {type_upper.lower()} trong nhóm học tập của bạn. Hãy ghi nhớ thời gian mở đề bên dưới."
+        )
+
+    mode_note_bg = "#f5f3ff" if is_mock else "#f0fdfa"
+    mode_note_border = "#ddd6fe" if is_mock else "#99f6e4"
+    mode_note_text = (
+        "📌 Lưu ý Thi thử: Hệ thống tự động đóng bài khi hết thời gian làm bài và ghi nhận các lượt rời khỏi màn hình thi."
+        if is_mock
+        else "💡 Lưu ý Ôn tập: Bạn có thể làm bài để củng cố kiến thức theo quy định mở/đóng đề của Giảng viên."
     )
-    banner_sub = (
-        "Hãy đăng nhập vào QuizGen AI và vào đúng nhóm học tập để chuẩn bị làm bài đúng giờ."
-        if is_urgent_30m
-        else "Giảng viên vừa giao một bài kiểm tra mới trong nhóm học tập của bạn."
-    )
+
     open_str = f"{_format_vn_dt(open_at)} (UTC+7)" if open_at else "Mở ngay (Có thể vào làm bài liền)"
-    close_str = f"{_format_vn_dt(close_at)} (UTC+7)" if close_at else "Theo quy định của Giảng viên"
+    close_str = f"{_format_vn_dt(close_at)} (UTC+7)" if close_at else ("Tự động đóng sau khi hết giờ làm bài" if is_mock else "Theo quy định của Giảng viên")
+    assignment_url = _build_assignment_url(group_id, assignment_id)
+    cta_label = "Vào làm Đề Thi Thử ngay →" if is_mock else "Vào làm Bài Ôn Tập ngay →"
 
     return f"""
-    <div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:0 auto;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;background:#ffffff;">
-      <div style="background:{banner_bg};color:#ffffff;padding:20px 24px;">
-        <div style="font-size:12px;font-weight:700;letter-spacing:0.5px;opacity:0.95;">QUIZGEN AI · KÊNH HỌC TẬP</div>
-        <h2 style="margin:6px 0 4px;font-size:18px;line-height:1.35;">{html.escape(banner_title)}</h2>
-        <p style="margin:0;font-size:13px;opacity:0.95;">{html.escape(banner_sub)}</p>
+    <div style="font-family:Arial,Helvetica,sans-serif;max-width:620px;margin:0 auto;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;background:#ffffff;">
+      <div style="background:{banner_bg};color:#ffffff;padding:22px 24px;">
+        <div style="font-size:11px;font-weight:800;letter-spacing:0.6px;opacity:0.95;text-transform:uppercase;">QUIZGEN AI · {html.escape(type_badge)}</div>
+        <h2 style="margin:8px 0 6px;font-size:18px;line-height:1.35;">{html.escape(banner_title)}</h2>
+        <p style="margin:0;font-size:13px;line-height:1.5;opacity:0.95;">{html.escape(banner_sub)}</p>
       </div>
-      <div style="padding:20px 24px;color:#1e293b;font-size:14px;line-height:1.6;">
+      <div style="padding:22px 24px;color:#1e293b;font-size:14px;line-height:1.6;">
         <div style="padding:14px 16px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;margin-bottom:16px;">
-          <div style="font-size:12px;color:#64748b;font-weight:700;text-transform:uppercase;">Tên bài kiểm tra</div>
-          <div style="font-size:16px;font-weight:800;color:#0f172a;margin-top:2px;">{html.escape(title)}</div>
+          <div style="font-size:11px;color:#64748b;font-weight:700;text-transform:uppercase;">Tên {html.escape(type_upper.lower())}</div>
+          <div style="font-size:16px;font-weight:800;color:#0f172a;margin-top:3px;">{html.escape(title)}</div>
         </div>
-        <table style="width:100%;border-collapse:collapse;font-size:13px;">
-          <tr><td style="padding:6px 0;color:#64748b;width:150px;">Nhóm học tập:</td><td style="padding:6px 0;font-weight:700;color:#0f172a;">{html.escape(group_name)}</td></tr>
+        <table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:16px;">
+          <tr><td style="padding:6px 0;color:#64748b;width:155px;">Loại bài:</td><td style="padding:6px 0;font-weight:800;color:{accent_color};">{html.escape(mode_label)}</td></tr>
+          <tr><td style="padding:6px 0;color:#64748b;">Nhóm học tập:</td><td style="padding:6px 0;font-weight:700;color:#0f172a;">{html.escape(group_name)}</td></tr>
           <tr><td style="padding:6px 0;color:#64748b;">Môn học:</td><td style="padding:6px 0;font-weight:600;color:#0f172a;">{html.escape(subject_name or 'Chung')}</td></tr>
           <tr><td style="padding:6px 0;color:#64748b;">Giảng viên giao:</td><td style="padding:6px 0;font-weight:600;color:#0f172a;">{html.escape(lecturer_name)} ({html.escape(lecturer_email)})</td></tr>
-          <tr><td style="padding:6px 0;color:#64748b;">Hình thức:</td><td style="padding:6px 0;font-weight:700;color:#008689;">{html.escape(mode_label)}</td></tr>
           <tr><td style="padding:6px 0;color:#64748b;">Số câu &amp; Thời lượng:</td><td style="padding:6px 0;font-weight:700;color:#0f172a;">{question_count} câu · {duration_minutes} phút</td></tr>
           <tr><td style="padding:6px 0;color:#64748b;">Thời gian mở đề:</td><td style="padding:6px 0;font-weight:800;color:{'#b91c1c' if is_urgent_30m else '#0f172a'};">{html.escape(open_str)}</td></tr>
           <tr><td style="padding:6px 0;color:#64748b;">Thời gian đóng đề:</td><td style="padding:6px 0;font-weight:600;color:#0f172a;">{html.escape(close_str)}</td></tr>
         </table>
+        <div style="padding:12px 14px;background:{mode_note_bg};border:1px solid {mode_note_border};border-radius:10px;font-size:12.5px;color:#334155;margin-bottom:20px;">
+          {html.escape(mode_note_text)}
+        </div>
+        <div style="text-align:center;margin-bottom:14px;">
+          <a href="{html.escape(assignment_url)}" style="display:inline-block;background:{banner_bg};color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 24px;border-radius:10px;">
+            {html.escape(cta_label)}
+          </a>
+        </div>
+        <div style="padding-top:12px;border-top:1px dashed #e2e8f0;font-size:12px;color:#475569;word-break:break-all;">
+          <strong>Đường dẫn trực tiếp đến bài kiểm tra:</strong><br/>
+          <a href="{html.escape(assignment_url)}" style="color:{accent_color};text-decoration:underline;">{html.escape(assignment_url)}</a>
+        </div>
       </div>
-      <div style="padding:14px 24px;background:#f8fafc;border-top:1px solid #e2e8f0;font-size:12px;color:#64748b;">
+      <div style="padding:12px 24px;background:#f8fafc;border-top:1px solid #e2e8f0;font-size:12px;color:#64748b;">
         Email thông báo tự động từ hệ thống học tập QuizGen AI.
       </div>
     </div>
@@ -126,6 +173,8 @@ def _build_assignment_email_html(
 def send_assignment_scheduled_emails(
     *,
     student_emails: List[str],
+    group_id: str,
+    assignment_id: str,
     group_name: str,
     subject_name: str,
     lecturer_name: str,
@@ -137,9 +186,13 @@ def send_assignment_scheduled_emails(
     open_at: Optional[datetime],
     close_at: Optional[datetime],
 ) -> int:
-    subject = f"[QuizGen AI] Thông báo bài {'thi thử' if mode == 'mock_exam' else 'ôn tập'} mới: {title} ({group_name})"
+    kind_label = "Đề Thi Thử" if mode == "mock_exam" else "Bài Ôn Tập"
+    status_label = "đã mở" if open_at is None else "mới"
+    subject = f"[QuizGen AI] {kind_label} {status_label}: {title} — Nhóm {group_name}"
     body = _build_assignment_email_html(
         is_urgent_30m=False,
+        group_id=group_id,
+        assignment_id=assignment_id,
         group_name=group_name,
         subject_name=subject_name,
         lecturer_name=lecturer_name,
@@ -189,9 +242,12 @@ def run_30m_reminder_sweep() -> int:
                     q_count = len(json.loads(asg.questions_snapshot_json or "[]"))
                 except Exception:
                     q_count = 0
-                subject = f"[NHẮC LỊCH KHẨN · 30 PHÚT] Sắp mở đề: {asg.title} ({grp.name})"
+                kind_label = "Đề Thi Thử" if asg.mode == "mock_exam" else "Bài Ôn Tập"
+                subject = f"[NHẮC LỊCH KHẨN · CÒN 30 PHÚT] Sắp mở {kind_label}: {asg.title} ({grp.name})"
                 body = _build_assignment_email_html(
                     is_urgent_30m=True,
+                    group_id=grp.id,
+                    assignment_id=asg.id,
                     group_name=grp.name,
                     subject_name=grp.subject or "",
                     lecturer_name=grp.lecturer_name or grp.lecturer_email.split("@")[0],

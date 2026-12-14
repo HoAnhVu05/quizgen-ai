@@ -270,6 +270,8 @@ def create_study_assignments(
                 target=send_assignment_scheduled_emails,
                 kwargs={
                     "student_emails": nt["studentEmails"],
+                    "group_id": nt["groupId"],
+                    "assignment_id": asg_d["id"],
                     "group_name": nt["groupName"],
                     "subject_name": nt["subjectName"],
                     "lecturer_name": nt["lecturerName"],

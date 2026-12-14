@@ -197,6 +197,7 @@ services:
       - SECRET_KEY=${SECRET_KEY:-quizgen-super-secret-academic-key-2026}
       - INTERNAL_GATEWAY_SECRET=${INTERNAL_GATEWAY_SECRET:-}
       - API_GATEWAY_URL=http://api-gateway:8000
+      - APP_PUBLIC_URL=${APP_PUBLIC_URL:-https://quizgenai.hoanhvu.id.vn}
       - CORS_ORIGINS=${CORS_ORIGINS:-https://quizgenai.hoanhvu.id.vn,http://localhost:3000,http://127.0.0.1:3000}
       - API_GATEWAY_URL=http://api-gateway:8000
       - DOCUMENT_SERVICE_URL=http://document-service:8002
@@ -227,6 +228,7 @@ services:
       - SECRET_KEY=${SECRET_KEY:-quizgen-super-secret-academic-key-2026}
       - INTERNAL_GATEWAY_SECRET=${INTERNAL_GATEWAY_SECRET:-}
       - API_GATEWAY_URL=http://api-gateway:8000
+      - APP_PUBLIC_URL=${APP_PUBLIC_URL:-https://quizgenai.hoanhvu.id.vn}
       - CORS_ORIGINS=${CORS_ORIGINS:-https://quizgenai.hoanhvu.id.vn,http://localhost:3000,http://127.0.0.1:3000}
       - DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-quizgen}:${POSTGRES_PASSWORD:-quizgen_secure_pass_2026}@postgres:5432/${POSTGRES_DB:-quizgen_db}
       - REDIS_HOST=redis
@@ -293,6 +295,7 @@ services:
       - ALGORITHM=${ALGORITHM:-HS256}
       - INTERNAL_GATEWAY_SECRET=${INTERNAL_GATEWAY_SECRET:-}
       - API_GATEWAY_URL=http://api-gateway:8000
+      - APP_PUBLIC_URL=${APP_PUBLIC_URL:-https://quizgenai.hoanhvu.id.vn}
       - CORS_ORIGINS=${CORS_ORIGINS:-https://quizgenai.hoanhvu.id.vn,http://localhost:3000,http://127.0.0.1:3000}
       - DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-quizgen}:${POSTGRES_PASSWORD:-quizgen_secure_pass_2026}@postgres:5432/${POSTGRES_DB:-quizgen_db}
     volumes:
@@ -319,6 +322,7 @@ services:
       - ALGORITHM=${ALGORITHM:-HS256}
       - INTERNAL_GATEWAY_SECRET=${INTERNAL_GATEWAY_SECRET:-}
       - API_GATEWAY_URL=http://api-gateway:8000
+      - APP_PUBLIC_URL=${APP_PUBLIC_URL:-https://quizgenai.hoanhvu.id.vn}
       - CORS_ORIGINS=${CORS_ORIGINS:-https://quizgenai.hoanhvu.id.vn,http://localhost:3000,http://127.0.0.1:3000}
       - DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-quizgen}:${POSTGRES_PASSWORD:-quizgen_secure_pass_2026}@postgres:5432/${POSTGRES_DB:-quizgen_db}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}

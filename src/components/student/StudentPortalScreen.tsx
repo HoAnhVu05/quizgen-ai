@@ -107,6 +107,28 @@ export const StudentPortalScreen: React.FC<StudentPortalScreenProps> = ({
     return () => unsub();
   }, []);
 
+  useEffect(() => {
+    if (!currentUser?.email) return;
+    try {
+      const url = new URL(window.location.href);
+      const targetGroup = (url.searchParams.get('openStudyGroup') || '').trim();
+      const targetAsg = (url.searchParams.get('openAssignment') || '').trim();
+      if (!targetGroup) return;
+      url.searchParams.delete('openStudyGroup');
+      url.searchParams.delete('openAssignment');
+      window.history.replaceState({}, '', url.toString());
+      setSelectedGroupId(targetGroup);
+      setActiveTab('groups');
+      window.setTimeout(() => {
+        window.dispatchEvent(
+          new CustomEvent('quizgen:student-open-study-group', {
+            detail: { groupId: targetGroup, assignmentId: targetAsg },
+          })
+        );
+      }, 120);
+    } catch {}
+  }, [currentUser?.email]);
+
   const loadStudentHome = useCallback(async () => {
     if (!currentUser?.email) return;
     try {
