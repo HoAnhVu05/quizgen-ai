@@ -53,7 +53,10 @@ export const StudyHistoryModal: React.FC<StudyHistoryModalProps> = ({
   // Both Lecturer (viewing a student's attempt) & Student (viewing own attempt)
   const [reviewData, setReviewData] = useState<any | null>(null);
   const [reviewStudentName, setReviewStudentName] = useState<string>('');
-  const [reviewFilter, setReviewFilter] = useState<'all' | 'wrong' | 'correct'>('all');
+  const [reviewFilter, setReviewFilter] = useState<'all' | 'wrong' | 'correct' | 'essay' | 'pending'>('all');
+  const [reviewQuestionIndex, setReviewQuestionIndex] = useState<'all' | number>('all');
+  const [manualGrades, setManualGrades] = useState<Record<string, { score: string; maxScore: number; comment: string }>>({});
+  const [savingManualGrades, setSavingManualGrades] = useState(false);
   const [isQuickAssignOpen, setIsQuickAssignOpen] = useState(false);
 
   const loadAssignments = useCallback(async () => {
@@ -101,11 +104,77 @@ export const StudyHistoryModal: React.FC<StudyHistoryModalProps> = ({
     );
     if (res.ok) {
       const data = await res.json();
-      setReviewData(data?.review || data);
+      const rev = data?.review || data;
+      setReviewData(rev);
       setReviewStudentName(studentName || '');
       setReviewFilter('all');
+      setReviewQuestionIndex('all');
+      const initGrades: Record<string, { score: string; maxScore: number; comment: string }> = {};
+      (rev?.items || []).forEach((it: any) => {
+        if (it?.questionType === 'ESSAY' || it?.manualPending) {
+          initGrades[String(it.questionId)] = {
+            score: it.manualScore != null ? String(it.manualScore) : '',
+            maxScore: Number(it.manualMaxScore || it.points || 10),
+            comment: String(it.manualComment || ''),
+          };
+        }
+      });
+      setManualGrades(initGrades);
     } else {
       onShowToast?.('warning', 'Không thể xem', 'Không tìm thấy chi tiết bài làm.');
+    }
+  };
+
+  const handleSaveManualGrades = async () => {
+    if (!reviewData?.attemptId) return;
+    const gradesPayload: Record<string, { score: number; maxScore: number; comment: string }> = {};
+    Object.entries(manualGrades).forEach(([qid, g]) => {
+      if (g.score.trim() !== '' && !Number.isNaN(Number(g.score))) {
+        gradesPayload[qid] = {
+          score: Number(g.score),
+          maxScore: g.maxScore || 10,
+          comment: g.comment || '',
+        };
+      }
+    });
+    if (Object.keys(gradesPayload).length === 0) {
+      onShowToast?.('warning', 'Chưa nhập điểm', 'Vui lòng nhập điểm cho ít nhất 1 câu tự luận trước khi lưu.');
+      return;
+    }
+    setSavingManualGrades(true);
+    try {
+      const res = await apiClient.fetch(
+        `${API_BASE}/student/attempts/${encodeURIComponent(reviewData.attemptId)}/grade-manual`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ grades: gradesPayload }),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.detail || 'Không thể lưu điểm chấm tự luận.');
+      }
+      setReviewData((prev: any) =>
+        prev
+          ? {
+              ...prev,
+              score: data.score,
+              correctCount: data.correctCount,
+              pendingManualGrading: data.pendingManualGrading,
+              items: data.items || prev.items,
+            }
+          : prev
+      );
+      if (analyticsData?.assignment?.id) {
+        void handleOpenAnalytics(analyticsData.assignment.id);
+      }
+      void loadAssignments();
+      onShowToast?.('success', 'Đã cập nhật điểm', `Tổng điểm bài làm mới: ${data.score} điểm.`);
+    } catch (err: any) {
+      onShowToast?.('error', 'Lỗi lưu điểm', err?.message || 'Không thể cập nhật điểm.');
+    } finally {
+      setSavingManualGrades(false);
     }
   };
 
@@ -251,42 +320,84 @@ export const StudyHistoryModal: React.FC<StudyHistoryModalProps> = ({
                 </div>
               ) : (
                 <>
-                  <div className="flex items-center gap-1.5">
-                    {[
-                      { id: 'all', label: `Tất cả (${reviewData.items?.length || 0})` },
-                      {
-                        id: 'wrong',
-                        label: `Câu sai (${(reviewData.items || []).filter((i: any) => !i.isCorrect).length})`,
-                      },
-                      {
-                        id: 'correct',
-                        label: `Câu đúng (${(reviewData.items || []).filter((i: any) => i.isCorrect).length})`,
-                      },
-                    ].map((f) => (
-                      <button
-                        key={f.id}
-                        type="button"
-                        data-testid={`study-history-review-filter-${f.id}-btn`}
-                        onClick={() => setReviewFilter(f.id as any)}
-                        className={`px-3 py-1.5 rounded-xl font-bold cursor-pointer ${
-                          reviewFilter === f.id ? 'bg-[#008689] text-white' : 'bg-slate-100 text-slate-600'
-                        }`}
-                      >
-                        {f.label}
-                      </button>
-                    ))}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {[
+                        { id: 'all', label: `Tất cả (${reviewData.items?.length || 0})` },
+                        {
+                          id: 'wrong',
+                          label: `Câu sai (${(reviewData.items || []).filter((i: any) => !i.isCorrect).length})`,
+                        },
+                        {
+                          id: 'correct',
+                          label: `Câu đúng (${(reviewData.items || []).filter((i: any) => i.isCorrect).length})`,
+                        },
+                        ...(!isStudent && (reviewData.items || []).some((i: any) => i.questionType === 'ESSAY' || i.manualPending)
+                          ? [
+                              {
+                                id: 'essay',
+                                label: `Tự luận (${(reviewData.items || []).filter((i: any) => i.questionType === 'ESSAY' || i.manualPending).length})`,
+                              },
+                              {
+                                id: 'pending',
+                                label: `Chờ chấm (${(reviewData.items || []).filter((i: any) => i.manualPending).length})`,
+                              },
+                            ]
+                          : []),
+                      ].map((f) => (
+                        <button
+                          key={f.id}
+                          type="button"
+                          data-testid={`study-history-review-filter-${f.id}-btn`}
+                          onClick={() => setReviewFilter(f.id as any)}
+                          className={`px-3 py-1.5 rounded-xl font-bold cursor-pointer ${
+                            reviewFilter === f.id ? 'bg-[#008689] text-white' : 'bg-slate-100 text-slate-600'
+                          }`}
+                        >
+                          {f.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <select
+                      data-testid="study-history-review-question-select"
+                      value={reviewQuestionIndex === 'all' ? 'all' : String(reviewQuestionIndex)}
+                      onChange={(e) => setReviewQuestionIndex(e.target.value === 'all' ? 'all' : Number(e.target.value))}
+                      className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 outline-none focus:border-[#008689] cursor-pointer"
+                    >
+                      <option value="all">Lọc theo câu: Tất cả ({reviewData.items?.length || 0} câu)</option>
+                      {(reviewData.items || []).map((it: any, qIdx: number) => (
+                        <option key={it.questionId || qIdx} value={String(qIdx)}>
+                          Câu {qIdx + 1}{it.questionType === 'ESSAY' ? ' (Tự luận)' : ''}{it.manualPending ? ' · Chờ chấm' : ''}
+                        </option>
+                      ))}
+                    </select>
                   </div>
 
                   <div className="space-y-2.5">
                     {(reviewData.items || [])
-                      .filter((it: any) =>
-                        reviewFilter === 'all' ? true : reviewFilter === 'wrong' ? !it.isCorrect : it.isCorrect
-                      )
-                      .map((it: any, idx: number) => (
+                      .map((it: any, origIdx: number) => ({ ...it, _origIdx: origIdx }))
+                      .filter((it: any) => {
+                        if (reviewQuestionIndex !== 'all' && it._origIdx !== reviewQuestionIndex) return false;
+                        if (reviewFilter === 'wrong') return !it.isCorrect;
+                        if (reviewFilter === 'correct') return Boolean(it.isCorrect);
+                        if (reviewFilter === 'essay') return it.questionType === 'ESSAY' || Boolean(it.manualPending);
+                        if (reviewFilter === 'pending') return Boolean(it.manualPending);
+                        return true;
+                      })
+                      .map((it: any, idx: number) => {
+                        const qid = String(it.questionId || idx);
+                        const mg = manualGrades[qid];
+                        const canManualGrade = !isStudent && (it.questionType === 'ESSAY' || Boolean(it.manualPending));
+                        return (
                         <div
-                          key={it.questionId || idx}
+                          key={qid}
                           className={`p-3.5 rounded-xl border space-y-1.5 ${
-                            it.isCorrect ? 'bg-emerald-50/40 border-emerald-200' : 'bg-rose-50/50 border-rose-200'
+                            it.manualPending
+                              ? 'bg-amber-50/50 border-amber-200'
+                              : it.isCorrect
+                              ? 'bg-emerald-50/40 border-emerald-200'
+                              : 'bg-rose-50/50 border-rose-200'
                           }`}
                         >
                           <div className="flex items-start gap-2 font-bold text-slate-900">
@@ -295,34 +406,111 @@ export const StudyHistoryModal: React.FC<StudyHistoryModalProps> = ({
                             ) : (
                               <XCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
                             )}
-                            <span>{it.content}</span>
+                            <span>
+                              Câu {it._origIdx + 1}: {it.content}
+                            </span>
                           </div>
-                          <div className="pl-6 space-y-1 text-[11px]">
+                          <div className="pl-6 space-y-1.5 text-[11px]">
                             <div>
-                              <span className="text-slate-500">Đã chọn: </span>
-                              <strong className={it.isCorrect ? 'text-emerald-700' : 'text-rose-700'}>
+                              <span className="text-slate-500">Đã chọn / Bài làm: </span>
+                              <strong className={it.isCorrect ? 'text-emerald-700' : 'text-slate-800 whitespace-pre-wrap'}>
                                 {it.chosenAnswer || it.studentAnswer || '(Bỏ trống)'}
                               </strong>
                             </div>
                             {!it.isCorrect && (
                               <div>
-                                <span className="text-slate-500">Đáp án đúng: </span>
+                                <span className="text-slate-500">Đáp án đúng / Mẫu: </span>
                                 <strong className="text-emerald-700">{it.correctAnswer}</strong>
                               </div>
                             )}
                             {it.aiFeedback && (
                               <div className="p-2 rounded-lg bg-teal-50 border border-teal-200 text-teal-900">
                                 <span className="font-bold">
-                                  AI chấm theo tiêu chí{typeof it.aiEarnedRatio === 'number' ? ` (${Math.round(it.aiEarnedRatio * 100)}%)` : ''}:
+                                  {it.manualScore != null ? 'Kết quả chấm' : 'AI chấm theo tiêu chí'}
+                                  {typeof it.aiEarnedRatio === 'number' && !it.manualPending ? ` (${Math.round(it.aiEarnedRatio * 100)}%)` : ''}:
                                 </span>{' '}
                                 {it.aiFeedback}
                               </div>
                             )}
                             {it.explanation && <div className="text-slate-600">Giải thích: {it.explanation}</div>}
+
+                            {canManualGrade && mg && (
+                              <div className="mt-2 p-3 rounded-xl bg-white border border-teal-200 space-y-2">
+                                {Array.isArray(it.essayRubric) && it.essayRubric.length > 0 && (
+                                  <div className="text-[11px] text-slate-600 bg-slate-50 p-2 rounded-lg border border-slate-200">
+                                    <div className="font-bold text-slate-700 mb-1">Tiêu chí chấm điểm:</div>
+                                    <ul className="list-disc pl-4 space-y-0.5">
+                                      {it.essayRubric.map((r: any, rIdx: number) => (
+                                        <li key={rIdx}>
+                                          {r.step} ({r.score} đ)
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  </div>
+                                )}
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-center">
+                                  <div>
+                                    <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
+                                      Điểm chấm (thang {mg.maxScore})
+                                    </label>
+                                    <input
+                                      type="number"
+                                      step="0.25"
+                                      min={0}
+                                      max={mg.maxScore}
+                                      data-testid="study-history-manual-score-input"
+                                      value={mg.score}
+                                      onChange={(e) =>
+                                        setManualGrades((prev) => ({
+                                          ...prev,
+                                          [qid]: { ...mg, score: e.target.value },
+                                        }))
+                                      }
+                                      placeholder={`0 - ${mg.maxScore}`}
+                                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-900 outline-none focus:border-[#008689]"
+                                    />
+                                  </div>
+                                  <div className="sm:col-span-2">
+                                    <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
+                                      Nhận xét của Giảng viên (tùy chọn)
+                                    </label>
+                                    <input
+                                      type="text"
+                                      data-testid="study-history-manual-comment-input"
+                                      value={mg.comment}
+                                      onChange={(e) =>
+                                        setManualGrades((prev) => ({
+                                          ...prev,
+                                          [qid]: { ...mg, comment: e.target.value },
+                                        }))
+                                      }
+                                      placeholder="Ghi chú góp ý cho sinh viên..."
+                                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs text-slate-800 outline-none focus:border-[#008689]"
+                                    />
+                                  </div>
+                                </div>
+                              </div>
+                            )}
                           </div>
                         </div>
-                      ))}
+                        );
+                      })}
                   </div>
+
+                  {!isStudent && Object.keys(manualGrades).length > 0 && (
+                    <div className="pt-2 flex justify-end border-t border-slate-100">
+                      <button
+                        type="button"
+                        data-testid="study-history-save-manual-grade-btn"
+                        disabled={savingManualGrades}
+                        onClick={() => void handleSaveManualGrades()}
+                        className="px-4 py-2 rounded-xl bg-[#008689] hover:bg-[#007375] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                      >
+                        {savingManualGrades && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                        <span>Lưu điểm & Cập nhật bảng điểm</span>
+                      </button>
+                    </div>
+                  )}
                 </>
               )}
             </div>
@@ -503,7 +691,9 @@ export const StudyHistoryModal: React.FC<StudyHistoryModalProps> = ({
                         <div className="text-[11px] text-slate-500">
                           {a.questionCount} câu · {a.durationMinutes} phút
                           {isStudent && latest
-                            ? latest.canViewScore === false || latest.score === null || latest.score === undefined
+                            ? latest.pendingManualGrading
+                              ? ' · Chờ GV chấm tự luận'
+                              : latest.canViewScore === false || latest.score === null || latest.score === undefined
                               ? ' · Điểm đang khóa'
                               : ` · Điểm của bạn: ${latest.score} đ`
                             : ''}

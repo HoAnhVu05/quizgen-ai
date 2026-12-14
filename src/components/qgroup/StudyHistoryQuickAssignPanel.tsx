@@ -35,6 +35,7 @@ export const StudyHistoryQuickAssignPanel: React.FC<StudyHistoryQuickAssignPanel
   const [openAt, setOpenAt] = useState('');
   const [closeAt, setCloseAt] = useState('');
   const [resultPolicy, setResultPolicy] = useState<'after_submit' | 'after_close' | 'score_only' | 'hidden'>('after_submit');
+  const [essayGradingMode, setEssayGradingMode] = useState<'ai' | 'manual'>('ai');
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -176,6 +177,7 @@ export const StudyHistoryQuickAssignPanel: React.FC<StudyHistoryQuickAssignPanel
           duration_minutes: durationMinutes,
           max_attempts: mode === 'mock_exam' ? 1 : 0,
           result_policy: resultPolicy,
+          essay_grading_mode: essayGradingMode,
         }),
       });
       const assignData = await assignRes.json().catch(() => ({}));
@@ -391,6 +393,18 @@ export const StudyHistoryQuickAssignPanel: React.FC<StudyHistoryQuickAssignPanel
             <option value="score_only">Chỉ hiện điểm, ẩn đáp án</option>
             <option value="after_close">Chỉ hiện sau khi đóng đề</option>
             <option value="hidden">Khóa không cho SV xem điểm</option>
+          </select>
+        </div>
+        <div>
+          <label className="block text-[11px] font-bold text-slate-700 mb-1">Chấm câu Tự luận (nếu có)</label>
+          <select
+            data-testid="study-history-quick-essay-mode-select"
+            value={essayGradingMode}
+            onChange={(e) => setEssayGradingMode(e.target.value as 'ai' | 'manual')}
+            className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 outline-none focus:border-[#008689]"
+          >
+            <option value="ai">AI chấm ngay theo tiêu chí</option>
+            <option value="manual">Giảng viên tự chấm (ẩn điểm)</option>
           </select>
         </div>
       </div>

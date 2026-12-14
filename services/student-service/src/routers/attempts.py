@@ -192,7 +192,11 @@ def _normalize_short(val: Any) -> str:
     return s
 
 
-def _grade_attempt(questions: List[Dict[str, Any]], ans_map: Dict[str, str]) -> tuple[float, int, List[Dict[str, Any]]]:
+def _grade_attempt(
+    questions: List[Dict[str, Any]],
+    ans_map: Dict[str, str],
+    essay_grading_mode: str = "ai",
+) -> tuple[float, int, List[Dict[str, Any]]]:
     correct_count = 0
     earned_units = 0.0
     review_items: List[Dict[str, Any]] = []
@@ -295,10 +299,15 @@ def _grade_attempt(questions: List[Dict[str, Any]], ans_map: Dict[str, str]) -> 
             is_correct = bool(expected_norm and chosen_norm == expected_norm)
             unit_earned = 1.0 if is_correct else 0.0
         elif qtype == "ESSAY":
-            ai_res = grade_essay_with_ai(q, chosen_raw)
             correct_display = str(q.get("sampleAnswer") or correct_display or "Chấm tự luận theo tiêu chí Giảng viên")
-            unit_earned = float(ai_res.get("ratio", 0.0))
-            is_correct = bool(ai_res.get("is_correct"))
+            if essay_grading_mode == "manual":
+                ai_res = {"ratio": 0.0, "is_correct": False, "feedback": "Chờ Giảng viên chấm điểm tự luận."}
+                unit_earned = 0.0
+                is_correct = False
+            else:
+                ai_res = grade_essay_with_ai(q, chosen_raw)
+                unit_earned = float(ai_res.get("ratio", 0.0))
+                is_correct = bool(ai_res.get("is_correct"))
         else:
             is_correct = bool(correct_display and chosen_raw.lower() == correct_display.lower())
             unit_earned = 1.0 if is_correct else 0.0
@@ -314,11 +323,16 @@ def _grade_attempt(questions: List[Dict[str, Any]], ans_map: Dict[str, str]) -> 
             "chosenAnswer": chosen_raw,
             "correctAnswer": correct_display,
             "isCorrect": is_correct,
+            "unitEarned": round(unit_earned, 4),
+            "points": q.get("points"),
+            "essayRubric": q.get("essayRubric") if isinstance(q.get("essayRubric"), list) else [],
             "explanation": str(q.get("explanation") or q.get("solution") or ""),
         }
         if qtype == "ESSAY":
             review_item["aiFeedback"] = ai_res.get("feedback", "")
             review_item["aiEarnedRatio"] = unit_earned
+            if essay_grading_mode == "manual":
+                review_item["manualPending"] = True
         review_items.append(review_item)
     total = len(questions)
     score = round((earned_units / total) * 10.0, 2) if total > 0 else 0.0
@@ -662,18 +676,21 @@ def submit_attempt(
     except Exception:
         questions, ans_map = [], {}
 
-    score, correct_count, review_items = _grade_attempt(questions, ans_map)
+    essay_mode = getattr(a, "essay_grading_mode", "ai") or "ai"
+    score, correct_count, review_items = _grade_attempt(questions, ans_map, essay_grading_mode=essay_mode)
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     att.score = score
     att.correct_count = correct_count
     att.total_questions = len(questions)
+    att.review_json = json.dumps(review_items, ensure_ascii=False)
     att.status = "auto_submitted" if req.auto_submitted else "submitted"
     att.submitted_at = now
     if att.started_at:
         att.duration_seconds = max(0, int((now - att.started_at).total_seconds()))
     db.commit()
 
-    can_score = _can_view_score(a)
+    pending_manual = any(bool(it.get("manualPending")) for it in review_items)
+    can_score = False if pending_manual else _can_view_score(a)
     can_view = _can_view_solutions(a)
     return {
         "status": "success",
@@ -685,9 +702,104 @@ def submit_attempt(
             "durationSeconds": att.duration_seconds,
             "canViewScore": can_score,
             "canViewSolutions": can_view,
+            "pendingManualGrading": pending_manual,
+            "essayGradingMode": essay_mode,
             "resultPolicy": a.result_policy,
             "reviewItems": review_items if can_view else [],
         },
+    }
+
+
+def _load_saved_review_items(att: StudentAttemptDB, a: StudyAssignmentDB) -> List[Dict[str, Any]]:
+    try:
+        saved = json.loads(att.review_json or "[]")
+        if isinstance(saved, list) and len(saved) > 0:
+            return saved
+    except Exception:
+        pass
+    try:
+        questions = json.loads(a.questions_snapshot_json or "[]")
+        ans_map = json.loads(att.answers_json or "{}")
+    except Exception:
+        questions, ans_map = [], {}
+    essay_mode = getattr(a, "essay_grading_mode", "ai") or "ai"
+    _, _, items = _grade_attempt(questions, ans_map, essay_grading_mode=essay_mode)
+    return items
+
+
+class ManualGradeItem(BaseModel):
+    score: float
+    maxScore: Optional[float] = 10.0
+    comment: Optional[str] = ""
+
+
+class ManualGradeReq(BaseModel):
+    grades: Dict[str, ManualGradeItem]
+
+
+@router.post("/attempts/{attempt_id}/grade-manual")
+def grade_attempt_manually(
+    attempt_id: str,
+    req: ManualGradeReq,
+    actor: Dict[str, str] = Depends(require_staff_actor),
+    db: Session = Depends(get_db),
+):
+    """Giảng viên/Admin tự chấm điểm các câu tự luận (theo thang điểm) và cập nhật tổng điểm bài làm."""
+    att = db.execute(select(StudentAttemptDB).filter_by(id=attempt_id)).scalar_one_or_none()
+    if not att:
+        raise HTTPException(status_code=404, detail="Không tìm thấy bài làm.")
+    a = db.execute(select(StudyAssignmentDB).filter_by(id=att.assignment_id)).scalar_one_or_none()
+    if not a:
+        raise HTTPException(status_code=404, detail="Không tìm thấy bài giao.")
+    _assert_assignment_staff_access(actor, a, db)
+
+    review_items = _load_saved_review_items(att, a)
+    earned_units = 0.0
+    correct_count = 0
+
+    for item in review_items:
+        qid = str(item.get("questionId") or "")
+        if qid in req.grades:
+            g = req.grades[qid]
+            max_s = max(0.01, float(g.maxScore or 10.0))
+            val_s = max(0.0, min(max_s, float(g.score)))
+            ratio = round(val_s / max_s, 4)
+            item["manualScore"] = round(val_s, 2)
+            item["manualMaxScore"] = round(max_s, 2)
+            item["manualScoreRatio"] = ratio
+            item["manualComment"] = (g.comment or "").strip()
+            item["manualPending"] = False
+            item["unitEarned"] = ratio
+            item["isCorrect"] = ratio >= 0.5
+            item["aiEarnedRatio"] = ratio
+            if item["manualComment"]:
+                item["aiFeedback"] = f"Giảng viên chấm {round(val_s, 2)}/{round(max_s, 2)}: {item['manualComment']}"
+            else:
+                item["aiFeedback"] = f"Giảng viên đã chấm: {round(val_s, 2)}/{round(max_s, 2)} điểm."
+
+        unit = item.get("unitEarned")
+        if unit is None:
+            unit = float(item.get("aiEarnedRatio")) if isinstance(item.get("aiEarnedRatio"), (int, float)) else (1.0 if item.get("isCorrect") else 0.0)
+        earned_units += float(unit)
+        if item.get("isCorrect"):
+            correct_count += 1
+
+    total = len(review_items)
+    new_score = round((earned_units / total) * 10.0, 2) if total > 0 else 0.0
+    att.score = new_score
+    att.correct_count = correct_count
+    att.total_questions = total
+    att.review_json = json.dumps(review_items, ensure_ascii=False)
+    att.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    db.commit()
+
+    return {
+        "status": "success",
+        "score": new_score,
+        "correctCount": correct_count,
+        "totalQuestions": total,
+        "pendingManualGrading": any(bool(it.get("manualPending")) for it in review_items),
+        "items": review_items,
     }
 
 
@@ -711,14 +823,9 @@ def review_attempt(
     else:
         assert_email_owner(actor, att.student_email)
 
-    try:
-        questions = json.loads(a.questions_snapshot_json or "[]")
-        ans_map = json.loads(att.answers_json or "{}")
-    except Exception:
-        questions, ans_map = [], {}
-
-    _, _, review_items = _grade_attempt(questions, ans_map)
-    can_score = True if is_privileged else _can_view_score(a)
+    review_items = _load_saved_review_items(att, a)
+    pending_manual = any(bool(it.get("manualPending")) for it in review_items)
+    can_score = True if is_privileged else (False if pending_manual else _can_view_score(a))
     can_view = True if is_privileged else _can_view_solutions(a)
     return {
         "status": "success",
@@ -733,6 +840,8 @@ def review_attempt(
             "submittedAt": _iso_z(att.submitted_at),
             "canViewScore": can_score,
             "canViewSolutions": can_view,
+            "pendingManualGrading": pending_manual,
+            "essayGradingMode": getattr(a, "essay_grading_mode", "ai") or "ai",
             "resultPolicy": a.result_policy,
             "items": review_items if can_view else [],
         },
@@ -763,7 +872,12 @@ def list_my_attempts(
         if r.status == "in_progress":
             continue
         a = asg_map.get(r.assignment_id)
-        can_score = _can_view_score(a) if a else True
+        try:
+            saved_items = json.loads(r.review_json or "[]")
+            pending_manual = isinstance(saved_items, list) and any(bool(it.get("manualPending")) for it in saved_items)
+        except Exception:
+            pending_manual = False
+        can_score = False if pending_manual else (_can_view_score(a) if a else True)
         out.append({
             "attemptId": r.id,
             "assignmentId": r.assignment_id,
@@ -777,6 +891,7 @@ def list_my_attempts(
             "durationSeconds": r.duration_seconds,
             "submittedAt": _iso_z(r.submitted_at),
             "canViewScore": can_score,
+            "pendingManualGrading": pending_manual,
             "canViewSolutions": _can_view_solutions(a) if a else True,
         })
     return {"status": "success", "attempts": out}

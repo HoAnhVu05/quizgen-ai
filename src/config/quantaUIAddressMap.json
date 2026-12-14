@@ -4794,6 +4794,13 @@
       "selector": "[data-testid=\"assign-study-result-policy-select\"]",
       "file": "src/components/lecturer/AssignToStudyGroupModal.tsx"
     },
+    "assign-study-essay-mode-select": {
+      "zone": "aigen.history_drawer",
+      "label": "Ô chọn chế độ chấm câu Tự luận (AI chấm ngay hoặc Giảng viên tự chấm)",
+      "type": "select",
+      "selector": "[data-testid=\"assign-study-essay-mode-select\"]",
+      "file": "src/components/lecturer/AssignToStudyGroupModal.tsx"
+    },
     "assign-study-cancel-btn": {
       "zone": "aigen.history_drawer",
       "label": "Nút hủy chuyển đề vào nhóm lớp học tập",
@@ -6752,6 +6759,43 @@
       "type": "select",
       "selector": "[data-testid=\"study-history-quick-policy-select\"]",
       "file": "src/components/qgroup/StudyHistoryQuickAssignPanel.tsx"
+    },
+    "study-history-quick-essay-mode-select": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô chọn chế độ chấm câu Tự luận (AI chấm ngay hoặc Giảng viên tự chấm) khi giao đề nhanh",
+      "type": "select",
+      "selector": "[data-testid=\"study-history-quick-essay-mode-select\"]",
+      "file": "src/components/qgroup/StudyHistoryQuickAssignPanel.tsx"
+    },
+    "study-history-review-question-select": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô chọn lọc nhanh theo số thứ tự từng câu hỏi trong chi tiết bài làm",
+      "type": "select",
+      "selector": "[data-testid=\"study-history-review-question-select\"]",
+      "file": "src/components/qgroup/StudyHistoryModal.tsx"
+    },
+    "study-history-manual-score-input": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô nhập điểm chấm tay theo thang điểm cho từng câu Tự luận trong Lịch sử",
+      "type": "input",
+      "selector": "[data-testid=\"study-history-manual-score-input\"]",
+      "file": "src/components/qgroup/StudyHistoryModal.tsx",
+      "inputMode": "replace"
+    },
+    "study-history-manual-comment-input": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô nhập nhận xét góp ý của Giảng viên cho câu Tự luận khi chấm tay",
+      "type": "input",
+      "selector": "[data-testid=\"study-history-manual-comment-input\"]",
+      "file": "src/components/qgroup/StudyHistoryModal.tsx",
+      "inputMode": "replace"
+    },
+    "study-history-save-manual-grade-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút lưu điểm chấm Tự luận và tự động cập nhật bảng điểm bài làm",
+      "type": "button",
+      "selector": "[data-testid=\"study-history-save-manual-grade-btn\"]",
+      "file": "src/components/qgroup/StudyHistoryModal.tsx"
     },
     "study-history-quick-cancel-btn": {
       "zone": "qgroup.sidebar",

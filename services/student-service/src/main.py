@@ -37,6 +37,14 @@ def _ensure_attempt_columns():
                         conn.execute(text(f"ALTER TABLE study_group_members ADD COLUMN {col_name} {col_def}"))
                     except Exception:
                         pass
+            for col_name, col_def in [("essay_grading_mode", "VARCHAR(20) NOT NULL DEFAULT 'ai'")]:
+                try:
+                    conn.execute(text(f"ALTER TABLE study_assignments ADD COLUMN IF NOT EXISTS {col_name} {col_def}"))
+                except Exception:
+                    try:
+                        conn.execute(text(f"ALTER TABLE study_assignments ADD COLUMN {col_name} {col_def}"))
+                    except Exception:
+                        pass
             for col_name, col_def in [
                 ("reactions_json", "TEXT NULL"),
                 ("reply_to_json", "TEXT NULL"),

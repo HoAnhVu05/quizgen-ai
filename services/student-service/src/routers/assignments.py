@@ -60,15 +60,21 @@ def _serialize_assignment(a: StudyAssignmentDB, db: Session, student_email: Opti
             .order_by(desc(StudentAttemptDB.attempt_number))
         ).scalars().all()
         is_owner_lecturer = student_email.strip().lower() == (a.lecturer_email or "").strip().lower()
-        show_score = can_view_score or is_owner_lecturer
         for r in rows:
+            try:
+                r_items = json.loads(r.review_json or "[]")
+                pending_manual = isinstance(r_items, list) and any(bool(it.get("manualPending")) for it in r_items)
+            except Exception:
+                pending_manual = False
+            row_show_score = is_owner_lecturer or (can_view_score and not pending_manual)
             my_attempts.append({
                 "id": r.id,
                 "attemptNumber": r.attempt_number,
                 "status": r.status,
-                "score": r.score if show_score else None,
-                "correctCount": r.correct_count if show_score else None,
-                "canViewScore": show_score,
+                "score": r.score if row_show_score else None,
+                "correctCount": r.correct_count if row_show_score else None,
+                "canViewScore": row_show_score,
+                "pendingManualGrading": pending_manual,
                 "totalQuestions": r.total_questions,
                 "submittedAt": _iso_z(r.submitted_at),
             })
@@ -89,6 +95,7 @@ def _serialize_assignment(a: StudyAssignmentDB, db: Session, student_email: Opti
         "shuffleQuestions": bool(a.shuffle_questions),
         "shuffleOptions": bool(a.shuffle_options),
         "resultPolicy": a.result_policy,
+        "essayGradingMode": getattr(a, "essay_grading_mode", "ai") or "ai",
         "allowAiHint": bool(a.allow_ai_hint),
         "createdAt": _iso_z(a.created_at),
         "myAttempts": my_attempts,
@@ -110,6 +117,7 @@ class CreateAssignmentReq(BaseModel):
     shuffle_questions: Optional[bool] = True
     shuffle_options: Optional[bool] = False
     result_policy: Optional[str] = "after_submit"  # after_submit | after_close | score_only
+    essay_grading_mode: Optional[str] = "ai"  # ai | manual
     allow_ai_hint: Optional[bool] = True
 
 
@@ -162,6 +170,7 @@ def create_study_assignments(
             shuffle_questions=bool(req.shuffle_questions),
             shuffle_options=bool(req.shuffle_options),
             result_policy=req.result_policy if req.result_policy in ("after_submit", "after_close", "score_only", "hidden") else "after_submit",
+            essay_grading_mode="manual" if (req.essay_grading_mode or "").strip().lower() == "manual" else "ai",
             allow_ai_hint=bool(req.allow_ai_hint),
         )
         db.add(item)
