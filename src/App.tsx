@@ -374,6 +374,16 @@ const AppContent: React.FC = () => {
   const [inviteLinkTarget, setInviteLinkTarget] = useState<InviteLinkTarget | null>(null);
 
   useEffect(() => {
+    try {
+      const url = new URL(window.location.href);
+      const openStudy = (url.searchParams.get('openStudyGroup') || '').trim();
+      if (openStudy) {
+        sessionStorage.setItem('quizgen_pending_study_group_id', openStudy);
+        url.searchParams.delete('openStudyGroup');
+        url.searchParams.delete('openAssignment');
+        window.history.replaceState({}, '', url.toString());
+      }
+    } catch {}
     if (!isAuthenticated || !currentUser) return;
     try {
       const params = new URLSearchParams(window.location.search);
@@ -383,6 +393,16 @@ const AppContent: React.FC = () => {
         setInviteLinkTarget({ kind: 'study', code: joinStudy });
       } else if (joinQGroup) {
         setInviteLinkTarget({ kind: 'qgroup', code: joinQGroup });
+      }
+      if (currentUser.role === 'student') {
+        const pendingGid = (sessionStorage.getItem('quizgen_pending_study_group_id') || '').trim();
+        if (pendingGid) {
+          setCurrentScreen('dashboard');
+          setStudentTab('groups');
+          window.setTimeout(() => {
+            window.dispatchEvent(new CustomEvent('quizgen:student-open-study-group', { detail: { groupId: pendingGid } }));
+          }, 80);
+        }
       }
     } catch {}
   }, [isAuthenticated, currentUser]);
@@ -1943,7 +1963,11 @@ const AppContent: React.FC = () => {
         `Chào mừng Quản trị viên ${user.fullName} vào Trung tâm Quản trị Hệ thống!`
       );
     } else if (user.role === 'student') {
-      setStudentTab('overview');
+      let hasPendingGroup = false;
+      try {
+        hasPendingGroup = Boolean((sessionStorage.getItem('quizgen_pending_study_group_id') || '').trim());
+      } catch {}
+      setStudentTab(hasPendingGroup ? 'groups' : 'overview');
       setCurrentScreen('dashboard');
       handleShowToast(
         'success',

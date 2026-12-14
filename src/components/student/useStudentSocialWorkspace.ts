@@ -38,8 +38,20 @@ export function useStudentSocialWorkspace(
   const [friendRequests, setFriendRequests] = useState<FriendRequest[]>([]);
   const [sentFriendRequests, setSentFriendRequests] = useState<FriendRequest[]>([]);
 
-  const [selectedKind, setSelectedKind] = useState<'study' | 'dm' | null>(null);
-  const [selectedTargetId, setSelectedTargetId] = useState<string>('');
+  const [selectedKind, setSelectedKind] = useState<'study' | 'dm' | null>(() => {
+    try {
+      return (sessionStorage.getItem('quizgen_pending_study_group_id') || '').trim() ? 'study' : null;
+    } catch {
+      return null;
+    }
+  });
+  const [selectedTargetId, setSelectedTargetId] = useState<string>(() => {
+    try {
+      return (sessionStorage.getItem('quizgen_pending_study_group_id') || '').trim();
+    } catch {
+      return '';
+    }
+  });
   const [messagesByKey, setMessagesByKey] = useState<Record<string, QGroupMessage[]>>({});
   const [membersByGroupId, setMembersByGroupId] = useState<Record<string, string[]>>({});
   const [memberProfilesByGroupId, setMemberProfilesByGroupId] = useState<Record<string, PeerDirectoryItem[]>>({});

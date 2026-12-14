@@ -95,8 +95,8 @@ def _build_assignment_email_html(
     type_upper = "ĐỀ THI THỬ" if is_mock else "BÀI ÔN TẬP"
     type_badge = "THI THỬ · GIÁM SÁT TẬP TRUNG" if is_mock else "ÔN TẬP · LUYỆN KIẾN THỨC"
     mode_label = "Thi thử (Tính giờ & Giám sát)" if is_mock else "Ôn tập (Luyện tập củng cố)"
-    accent_color = "#7c3aed" if is_mock else "#008689"
-    banner_bg = "#b91c1c" if is_urgent_30m else accent_color
+    accent_color = "#008689"
+    banner_bg = "#dc2626" if is_urgent_30m else "#008689"
 
     if is_urgent_30m:
         banner_title = f"⏰ NHẮC LỊCH KHẨN (CÒN 30 PHÚT): SẮP MỞ {type_upper}!"
@@ -116,8 +116,8 @@ def _build_assignment_email_html(
             f"Giảng viên vừa lên lịch một {type_upper.lower()} trong nhóm học tập của bạn. Hãy ghi nhớ thời gian mở đề bên dưới."
         )
 
-    mode_note_bg = "#f5f3ff" if is_mock else "#f0fdfa"
-    mode_note_border = "#ddd6fe" if is_mock else "#99f6e4"
+    mode_note_bg = "#fffbeb" if is_mock else "#f0fdfa"
+    mode_note_border = "#fde68a" if is_mock else "#99f6e4"
     mode_note_text = (
         "📌 Lưu ý Thi thử: Hệ thống tự động đóng bài khi hết thời gian làm bài và ghi nhận các lượt rời khỏi màn hình thi."
         if is_mock
