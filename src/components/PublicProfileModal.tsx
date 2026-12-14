@@ -255,6 +255,31 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
           });
         })
         .catch(() => {});
+
+      // Đồng bộ trạng thái kết bạn thực tế từ student-service (kể cả khi mở từ Diễn đàn / thông báo / avatar)
+      if (!initialIsFriend && currentUser?.email) {
+        apiClient
+          .fetch(`${API_BASE}/student/social/contacts?user_email=${encodeURIComponent(currentUser.email)}`)
+          .then((res) => (res.ok ? res.json() : null))
+          .then((sData) => {
+            if (!isMounted || !sData) return;
+            const contacts: any[] = Array.isArray(sData.contacts) ? sData.contacts : [];
+            const sentReqs: any[] = Array.isArray(sData.sentRequests) ? sData.sentRequests : [];
+            if (contacts.some((c) => String(c.partnerEmail || '').trim().toLowerCase() === email)) {
+              setIsFriend(true);
+              setHasSentRequest(false);
+            } else if (
+              sentReqs.some(
+                (r) =>
+                  String(r.receiverEmail || r.targetEmail || '').trim().toLowerCase() === email &&
+                  (!r.status || r.status === 'pending')
+              )
+            ) {
+              setHasSentRequest(true);
+            }
+          })
+          .catch(() => {});
+      }
     }
 
     return () => {

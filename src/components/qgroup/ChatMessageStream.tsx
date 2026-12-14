@@ -140,11 +140,11 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
               rounded="rounded-lg"
               className="cursor-pointer hover:opacity-90 transition-opacity shadow-2xs shrink-0"
               title={`Xem hồ sơ của ${activeInfo.displayName}`}
-              onClick={() => openUserProfile(activeInfo.partnerEmail, activeInfo.displayName)}
+              onClick={() => handleOpenUserProfile(activeInfo.partnerEmail, activeInfo.displayName)}
             />
             <div>
               <h4
-                onClick={() => openUserProfile(activeInfo.partnerEmail, activeInfo.displayName)}
+                onClick={() => handleOpenUserProfile(activeInfo.partnerEmail, activeInfo.displayName)}
                 className="text-sm font-bold text-slate-900 hover:text-[#008689] flex items-center gap-1.5 cursor-pointer hover:underline transition-colors"
                 title={`Xem hồ sơ của ${activeInfo.displayName}`}
               >
