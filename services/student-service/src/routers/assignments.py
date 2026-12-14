@@ -264,26 +264,25 @@ def create_study_assignments(
                 )
             except Exception:
                 pass
-            # Gửi email ngay lập tức cho tất cả sinh viên (trừ giảng viên) nếu có hẹn giờ mở đề
-            if is_future_open:
-                asg_d = nt["assignment"]
-                threading.Thread(
-                    target=send_assignment_scheduled_emails,
-                    kwargs={
-                        "student_emails": nt["studentEmails"],
-                        "group_name": nt["groupName"],
-                        "subject_name": nt["subjectName"],
-                        "lecturer_name": nt["lecturerName"],
-                        "lecturer_email": nt["lecturerEmail"],
-                        "title": asg_d["title"],
-                        "mode": asg_d["mode"],
-                        "question_count": int(asg_d["questionCount"] or 0),
-                        "duration_minutes": int(asg_d["durationMinutes"] or 30),
-                        "open_at": nt["openDt"],
-                        "close_at": nt["closeDt"],
-                    },
-                    daemon=True,
-                ).start()
+            # Gửi email ngay lập tức cho tất cả sinh viên (trừ giảng viên) cả khi mở làm liền lẫn hẹn giờ mở đề
+            asg_d = nt["assignment"]
+            threading.Thread(
+                target=send_assignment_scheduled_emails,
+                kwargs={
+                    "student_emails": nt["studentEmails"],
+                    "group_name": nt["groupName"],
+                    "subject_name": nt["subjectName"],
+                    "lecturer_name": nt["lecturerName"],
+                    "lecturer_email": nt["lecturerEmail"],
+                    "title": asg_d["title"],
+                    "mode": asg_d["mode"],
+                    "question_count": int(asg_d["questionCount"] or 0),
+                    "duration_minutes": int(asg_d["durationMinutes"] or 30),
+                    "open_at": nt["openDt"],
+                    "close_at": nt["closeDt"],
+                },
+                daemon=True,
+            ).start()
     return {"status": "success", "assignments": created}
 
 

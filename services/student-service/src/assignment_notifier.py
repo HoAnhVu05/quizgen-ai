@@ -91,8 +91,8 @@ def _build_assignment_email_html(
         if is_urgent_30m
         else "Giảng viên vừa giao một bài kiểm tra mới trong nhóm học tập của bạn."
     )
-    open_str = _format_vn_dt(open_at)
-    close_str = _format_vn_dt(close_at) if close_at else "Theo quy định của Giảng viên"
+    open_str = f"{_format_vn_dt(open_at)} (UTC+7)" if open_at else "Mở ngay (Có thể vào làm bài liền)"
+    close_str = f"{_format_vn_dt(close_at)} (UTC+7)" if close_at else "Theo quy định của Giảng viên"
 
     return f"""
     <div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:0 auto;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;background:#ffffff;">
@@ -112,7 +112,7 @@ def _build_assignment_email_html(
           <tr><td style="padding:6px 0;color:#64748b;">Giảng viên giao:</td><td style="padding:6px 0;font-weight:600;color:#0f172a;">{html.escape(lecturer_name)} ({html.escape(lecturer_email)})</td></tr>
           <tr><td style="padding:6px 0;color:#64748b;">Hình thức:</td><td style="padding:6px 0;font-weight:700;color:#008689;">{html.escape(mode_label)}</td></tr>
           <tr><td style="padding:6px 0;color:#64748b;">Số câu &amp; Thời lượng:</td><td style="padding:6px 0;font-weight:700;color:#0f172a;">{question_count} câu · {duration_minutes} phút</td></tr>
-          <tr><td style="padding:6px 0;color:#64748b;">Thời gian mở đề:</td><td style="padding:6px 0;font-weight:800;color:{'#b91c1c' if is_urgent_30m else '#0f172a'};">{html.escape(open_str)} (UTC+7)</td></tr>
+          <tr><td style="padding:6px 0;color:#64748b;">Thời gian mở đề:</td><td style="padding:6px 0;font-weight:800;color:{'#b91c1c' if is_urgent_30m else '#0f172a'};">{html.escape(open_str)}</td></tr>
           <tr><td style="padding:6px 0;color:#64748b;">Thời gian đóng đề:</td><td style="padding:6px 0;font-weight:600;color:#0f172a;">{html.escape(close_str)}</td></tr>
         </table>
       </div>
