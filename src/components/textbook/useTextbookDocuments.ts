@@ -328,8 +328,16 @@ export function useTextbookDocuments({
     const validFiles: File[] = [];
     for (const f of files) {
       const ext = f.name.split('.').pop()?.toLowerCase();
-      if (!['pdf', 'docx', 'doc', 'txt'].includes(ext || '')) {
-        onShowToast('error', 'Định dạng không hỗ trợ', `Tệp "${f.name}" không hợp lệ. Chỉ cho phép PDF, Word và TXT.`);
+      if (ext === 'doc') {
+        onShowToast(
+          'warning',
+          'Định dạng Word cũ (.doc) chưa hỗ trợ trực tiếp',
+          `Vui lòng mở "${f.name}" bằng Word và chọn Save As sang .docx rồi tải lên lại.`
+        );
+        continue;
+      }
+      if (!['pdf', 'docx', 'txt'].includes(ext || '')) {
+        onShowToast('error', 'Định dạng không hỗ trợ', `Tệp "${f.name}" không hợp lệ. Chỉ cho phép PDF (.pdf), Word (.docx) và TXT.`);
         continue;
       }
       if (f.size > maxUploadMb * 1024 * 1024) {

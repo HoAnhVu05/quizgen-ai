@@ -195,7 +195,7 @@ class TextChunker:
         if target_pos <= 0:
             return 0
 
-        # 1. Bảo vệ bảng biểu Markdown
+        # 1. Bảo vệ nguyên khối bảng biểu Markdown (không cắt đôi bảng giữa các dòng)
         prev_nl = text.rfind("\n", 0, target_pos)
         next_nl = text.find("\n", target_pos)
         line_start = prev_nl + 1 if prev_nl != -1 else 0
@@ -203,18 +203,39 @@ class TextChunker:
         current_line = text[line_start:line_end]
 
         if cls._is_table_row(current_line):
+            t_start = line_start
+            while t_start > 0:
+                p_end = t_start - 1
+                p_prev = text.rfind("\n", 0, p_end)
+                p_start = p_prev + 1 if p_prev != -1 else 0
+                if cls._is_table_row(text[p_start:p_end]):
+                    t_start = p_start
+                else:
+                    break
+            t_end = line_end + 1 if line_end < text_len else text_len
+            while t_end < text_len:
+                n_nl = text.find("\n", t_end)
+                n_end = n_nl if n_nl != -1 else text_len
+                if cls._is_table_row(text[t_end:n_end]):
+                    t_end = n_end + 1 if n_nl != -1 else text_len
+                else:
+                    break
+            if prefer_end and (t_end - target_pos) <= 500:
+                return t_end
+            if t_start > 0 and (target_pos - t_start) <= 750:
+                return t_start
             if prefer_end and next_nl != -1 and (next_nl - target_pos) <= window:
                 return next_nl + 1
             if line_start > 0:
                 return line_start
 
-        # 2. [SCRUM-99] Bảo vệ toàn vẹn công thức toán học LaTeX
+        # 2. [SCRUM-99] Bảo vệ toàn vẹn công thức toán học LaTeX ($...$, $$...$$, \[...\], \(...\))
         inside_math, m_start, m_end = cls._find_math_span_at(text, target_pos)
         if inside_math:
-            # Nếu vị trí kết thúc công thức nằm trong phạm vi cửa sổ cho phép
-            if prefer_end and (m_end - target_pos) <= window:
+            is_display_math = text[m_start:m_start + 2] in ("$$", r"\[")
+            math_window = max(window, 380) if is_display_math else window
+            if prefer_end and (m_end - target_pos) <= math_window:
                 return m_end
-            # Hoặc ngắt ngay trước khi công thức bắt đầu để bảo toàn trọn vẹn cho chunk tiếp theo
             if m_start > 0:
                 return m_start
 
@@ -222,20 +243,31 @@ class TextChunker:
         search_end = min(text_len, target_pos + (window // 2 if not prefer_end else 0))
         region = text[search_start:search_end]
 
+        def _protect_example_solution_pair(pos: int) -> int:
+            head_slice = text[max(0, pos - 320):pos]
+            tail_slice = text[pos:min(text_len, pos + 260)]
+            if re.search(r"(?:^|\n)\s*(?:Lời\s*giải|Giải:|Hướng\s*dẫn\s*giải|Solution)\b", tail_slice, re.IGNORECASE):
+                ex_matches = list(re.finditer(r"(?:^|\n)\s*(?:Ví\s*dụ|Example|Bài\s*tập)\s*\d*", head_slice, re.IGNORECASE))
+                if ex_matches:
+                    cand = max(0, pos - 320) + ex_matches[-1].start()
+                    if cand > 0:
+                        return cand
+            return pos
+
         # 3. Tìm ngắt đoạn (\n\n)
         para_breaks = [m.end() for m in re.finditer(r"\n\s*\n", region)]
         if para_breaks:
-            return search_start + para_breaks[-1]
+            return _protect_example_solution_pair(search_start + para_breaks[-1])
 
         # 4. Tìm ngắt câu (. ! ? ;)
         sentence_breaks = [m.end() for m in re.finditer(r"[\.\!\?\;]\s+", region)]
         if sentence_breaks:
-            return search_start + sentence_breaks[-1]
+            return _protect_example_solution_pair(search_start + sentence_breaks[-1])
 
         # 5. Tìm ngắt dòng (\n)
         line_breaks = [m.end() for m in re.finditer(r"\n", region)]
         if line_breaks:
-            return search_start + line_breaks[-1]
+            return _protect_example_solution_pair(search_start + line_breaks[-1])
 
         # 6. Tìm khoảng trắng để tránh cắt giữa từ
         space_breaks = [m.end() for m in re.finditer(r"\s+", region)]

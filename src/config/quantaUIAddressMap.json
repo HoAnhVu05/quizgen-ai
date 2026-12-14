@@ -3191,7 +3191,7 @@
     },
     "textbook-my-file-input": {
       "zone": "textbook.my_tab",
-      "label": "Ô chọn tệp giáo trình tải lên (.pdf, .docx, .doc, .txt)",
+      "label": "Ô chọn tệp giáo trình tải lên (.pdf, .docx, .txt)",
       "type": "input",
       "inputMode": "replace",
       "selector": "[data-testid=\"textbook-my-file-input\"]",
@@ -3202,6 +3202,13 @@
       "label": "Vùng kéo thả hoặc bấm để chọn tệp giáo trình tải lên",
       "type": "button",
       "selector": "[data-testid=\"textbook-my-upload-dropzone\"]",
+      "file": "src/components/textbook/MyTextbooksTab.tsx"
+    },
+    "textbook-my-rules-toggle-btn": {
+      "zone": "textbook.my_tab",
+      "label": "Nút mở rộng hoặc thu gọn thông tin quy chuẩn học liệu và 8 ngôn ngữ hỗ trợ tải lên",
+      "type": "button",
+      "selector": "[data-testid=\"textbook-my-rules-toggle-btn\"]",
       "file": "src/components/textbook/MyTextbooksTab.tsx"
     },
     "textbook-my-search-input": {

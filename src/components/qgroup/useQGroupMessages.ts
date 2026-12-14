@@ -2,6 +2,7 @@ import { useState, useCallback } from 'react';
 import type { QGroup, QGroupMessage } from '../../types';
 import apiClient, { API_BASE } from '../../services/apiClient';
 import { toggleConversationPin } from '../../utils/notificationPrefs';
+import { isSameQGroup } from './qgroupHelpers';
 
 interface UseQGroupMessagesParams {
   activeGroup: QGroup | null;
@@ -331,7 +332,7 @@ export function useQGroupMessages({
       const cleanMyEmail = myEmail.toLowerCase().trim();
       const nowPinned = toggleConversationPin(group.id, cleanMyEmail, group.pinnedBy);
       const updated = qgroups.map((g) => {
-        if (g.id !== group.id && g.code !== group.code) return g;
+        if (!isSameQGroup(g, group)) return g;
         const currentList = (g.pinnedBy || []).map((e) => e.toLowerCase());
         let nextPinnedBy: string[];
         if (nowPinned) {

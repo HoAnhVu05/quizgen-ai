@@ -26,7 +26,7 @@ import { TextbookPickerModal } from './qgroup/TextbookPickerModal';
 import { ChatMessageStream } from './qgroup/ChatMessageStream';
 import { TransferOwnerModal } from './qgroup/TransferOwnerModal';
 import { getGroupHideTokens, isExcludedAdminAccount, resolveChatDisplayInfo } from './qgroup/chatUtils';
-import { initials, upsertMessageInGroups } from './qgroup/qgroupHelpers';
+import { initials, isSameQGroup, upsertMessageInGroups } from './qgroup/qgroupHelpers';
 import { deliverOptimisticQGroupMessage, getPendingRawFile } from './qgroup/qgroupDelivery';
 import { openUserProfile } from '../utils/userProfileModalHelper';
 import { downloadFileSafely } from '../utils/fileDownloadHelper';
@@ -418,6 +418,32 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
     myName,
     currentUser,
     chatEndRef,
+    onSendStudentDmVoice: async (partnerEmail, audioFile, durationSecs, waveform, friendlyName) => {
+      const fd = new FormData();
+      fd.append('file', audioFile);
+      const upRes = await apiClient.fetch(`${API_BASE}/student/social/upload`, { method: 'POST', body: fd });
+      const upData = await upRes.json().catch(() => ({}));
+      if (!upRes.ok || !upData?.fileUrl) {
+        throw new Error(upData?.detail || 'Không thể tải đoạn ghi âm lên máy chủ.');
+      }
+      const m = Math.floor(durationSecs / 60);
+      const s = Math.floor(durationSecs % 60);
+      const durStr = `${m < 10 ? '0' : ''}${m}:${s < 10 ? '0' : ''}${s}`;
+      const sizeStr =
+        audioFile.size > 1024 * 1024
+          ? `${(audioFile.size / (1024 * 1024)).toFixed(1)} MB`
+          : `${Math.max(1, Math.round(audioFile.size / 1024))} KB`;
+      await studentSocial.sendStudentDmMessage(partnerEmail, `🎙️ Tin nhắn thoại (${durStr})`, undefined, {
+        type: 'audio',
+        id: `att-${Date.now()}`,
+        name: friendlyName,
+        size: upData.size || sizeStr,
+        fileUrl: upData.fileUrl,
+        fileType: audioFile.type || 'audio/webm',
+        duration: durationSecs,
+        waveform,
+      });
+    },
     onShowToast,
   });
 
@@ -563,7 +589,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
       setQgroups((prev) => {
         let changed = false;
         const next = prev.map((g) => {
-          if (g.id !== groupId && g.code !== groupId) return g;
+          if (!isSameQGroup(g, groupId)) return g;
           const msgs = (g.messages || []).map((m) => {
             const readBy = m.readBy || [];
             if (!readBy.some((r) => r.toLowerCase() === myEmail)) {
@@ -1012,11 +1038,19 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
               const upRes = await apiClient.fetch(`${API_BASE}/student/social/upload`, { method: 'POST', body: fd });
               const upData = await upRes.json().catch(() => ({}));
               if (upRes.ok && upData?.fileUrl) {
+                const isVoiceAudio = att.type === 'audio' && !/^voice_\d+\./i.test(att.name || '');
                 await studentSocial.sendStudentDmMessage(
                   partner,
                   '',
                   !textVal && idx === 0 ? replyVal : undefined,
-                  { type: att.type, id: att.id, name: upData.name || att.name, size: att.size, fileUrl: upData.fileUrl, fileType: att.fileType }
+                  {
+                    type: att.type,
+                    id: att.id,
+                    name: isVoiceAudio ? att.name : upData.name || att.name,
+                    size: att.size,
+                    fileUrl: upData.fileUrl,
+                    fileType: att.fileType,
+                  }
                 );
               }
             } else if (att.fileUrl) {
@@ -1311,6 +1345,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
               onScrollToMessage={messagesHook.handleJumpToMessage}
             />
             <ChatMessageStream
+              key={activeGroup.id}
               activeGroup={activeGroup}
               activeInfo={activeInfo}
               myEmail={myEmail}

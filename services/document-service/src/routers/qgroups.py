@@ -277,18 +277,25 @@ def _merge_messages_preserve(existing_msgs: Any, incoming_msgs: Any) -> List[Dic
     return merged
 
 
+def _is_direct_group(g: Dict[str, Any]) -> bool:
+    gid = str(g.get("id") or "").strip().lower()
+    gcode = str(g.get("code") or "").strip().upper()
+    if gid.startswith("qg-") or gid.startswith("sgrp-") or gcode.startswith("QGRP-") or bool(g.get("isStudyChannel")):
+        return False
+    return bool(g.get("isDirect") or g.get("type") == "direct" or gid.startswith("dm-"))
+
+
 def _merge_group_non_destructive(existing: Dict[str, Any], incoming: Dict[str, Any]) -> Dict[str, Any]:
-    """Hợp nhất dữ liệu nhóm an toàn khi client sync: giữ nguyên tin nhắn, thành viên mới & pendingRequests trên server."""
+    """Hợp nhất dữ liệu nhóm an toàn khi client sync: giữ nguyên tin nhắn, thành viên mới & pendingRequests; cấm trộn DM với Nhóm."""
+    if _is_direct_group(existing) != _is_direct_group(incoming):
+        return enforce_group_kind_invariants(dict(existing))
     merged = {**existing, **incoming}
     owner_email = str(incoming.get("ownerEmail") or existing.get("ownerEmail") or "").strip().lower()
     partner_email = str(incoming.get("directPartnerEmail") or existing.get("directPartnerEmail") or "").strip().lower()
-    gid_lower = str(merged.get("id") or "").strip().lower()
-    gcode_upper = str(merged.get("code") or "").strip().upper()
-    is_channel = gid_lower.startswith("qg-") or gid_lower.startswith("sgrp-") or gcode_upper.startswith("QGRP-") or bool(existing.get("isStudyChannel"))
-    if not is_channel and (existing.get("isDirect") or incoming.get("isDirect")):
-        merged_members = _normalize_members(existing.get("members"), *(incoming.get("members") or []), owner_email, partner_email)
-    else:
+    if not _is_direct_group(merged):
         merged_members = _normalize_members(existing.get("members"), *(incoming.get("members") or []), owner_email)
+    else:
+        merged_members = _normalize_members(existing.get("members"), *(incoming.get("members") or []), owner_email, partner_email)
     merged["members"] = merged_members
     merged["memberCount"] = len(merged_members)
     merged["messages"] = _merge_messages_preserve(existing.get("messages"), incoming.get("messages"))
@@ -308,14 +315,14 @@ def _merge_group_non_destructive(existing: Dict[str, Any], incoming: Dict[str, A
 
 def _find_group(groups: list, group_id: str) -> Optional[Dict[str, Any]]:
     raw_key = str(group_id or "").strip()
+    if not raw_key:
+        return None
+    by_id = next((g for g in groups if str(g.get("id") or "").strip() == raw_key), None)
+    if by_id is not None:
+        return by_id
     upper_key = raw_key.upper()
     return next(
-        (
-            g
-            for g in groups
-            if str(g.get("id") or "").strip() == raw_key
-            or (upper_key and str(g.get("code") or "").strip().upper() == upper_key)
-        ),
+        (g for g in groups if str(g.get("code") or "").strip().upper() == upper_key),
         None,
     )
 
@@ -382,7 +389,9 @@ async def save_qgroups_endpoint(request: Request):
             gcode = str(item.get("code") or "").strip().upper()
             match_idx = current_by_id.get(gid) if gid else None
             if match_idx is None and gcode:
-                match_idx = current_by_code.get(gcode)
+                cand_idx = current_by_code.get(gcode)
+                if cand_idx is not None and _is_direct_group(current[cand_idx]) == _is_direct_group(item):
+                    match_idx = cand_idx
             if match_idx is not None:
                 merged = _merge_group_non_destructive(current[match_idx], item)
                 current[match_idx] = merged
@@ -392,7 +401,7 @@ async def save_qgroups_endpoint(request: Request):
                 if not item_copy.get("isDirect"):
                     item_copy["members"] = _normalize_members(item_copy.get("members"), owner)
                     item_copy["memberCount"] = len(item_copy["members"])
-                current.insert(0, item_copy)
+                current.insert(0, enforce_group_kind_invariants(item_copy))
 
         if isinstance(payload, list):
             for g in payload:

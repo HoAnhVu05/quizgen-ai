@@ -27,6 +27,18 @@ function getSharedAudioContext(): AudioContext | null {
   return sharedAudioCtx;
 }
 
+export function resolveVoiceDisplayLabel(rawName?: string): string {
+  const clean = (rawName || '').trim();
+  if (
+    !clean ||
+    /^voice_\d+\.(?:webm|wav|ogg|mp3|m4a|aac)$/i.test(clean) ||
+    /^voice_recording\.(?:webm|wav|ogg|mp3|m4a|aac)$/i.test(clean)
+  ) {
+    return 'Tin nhắn thoại';
+  }
+  return clean;
+}
+
 export const AudioMessagePlayer: React.FC<AudioMessagePlayerProps> = ({ attachment, onShowToast }) => {
   const normalizedUrl = useMemo(() => {
     const raw = (attachment.fileUrl || '').trim();
@@ -381,9 +393,9 @@ export const AudioMessagePlayer: React.FC<AudioMessagePlayerProps> = ({ attachme
         {/* Center waveform and track */}
         <div className="flex-1 min-w-0 space-y-1.5">
           <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600">
-            <span className="flex items-center gap-1 text-teal-800">
-              <Mic className="w-3 h-3 text-teal-600" />
-              <span>{attachment.name || 'Tin nhắn thoại'}</span>
+            <span className="flex items-center gap-1 text-teal-800 truncate">
+              <Mic className="w-3 h-3 text-teal-600 shrink-0" />
+              <span className="truncate">{resolveVoiceDisplayLabel(attachment.name)}</span>
             </span>
             <span className="font-mono text-[10px] text-slate-500">
               {formatTime(currentTime)} / {formatTime(duration)}

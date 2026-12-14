@@ -16,6 +16,13 @@ interface UseVoiceRecorderParams {
   myName: string;
   currentUser?: UserProfile | null;
   chatEndRef: React.RefObject<HTMLDivElement>;
+  onSendStudentDmVoice?: (
+    partnerEmail: string,
+    audioFile: File,
+    durationSecs: number,
+    waveform: number[],
+    friendlyName: string
+  ) => Promise<void>;
   onShowToast: (
     type: 'success' | 'info' | 'warning' | 'error',
     title: string,
@@ -31,6 +38,7 @@ export function useVoiceRecorder({
   myName,
   currentUser,
   chatEndRef,
+  onSendStudentDmVoice,
   onShowToast,
 }: UseVoiceRecorderParams) {
   const [isRecording, setIsRecording] = useState(false);
@@ -269,6 +277,8 @@ export function useVoiceRecorder({
 
     const duration = recordingSeconds;
     const recorder = mediaRecorderRef.current;
+    const capturedGroup = activeGroup;
+    const capturedTargetId = capturedGroup ? capturedGroup.id || capturedGroup.code || '' : '';
 
     const samples = liveWaveformSamplesRef.current;
     const targetCount = 30;
@@ -310,9 +320,13 @@ export function useVoiceRecorder({
         return;
       }
 
-      if (!activeGroup) return;
+      if (!capturedGroup || !capturedTargetId) return;
+      if (activeGroupIdRef.current && activeGroupIdRef.current !== capturedTargetId) {
+        onShowToast('info', 'Đã hủy gửi ghi âm', 'Cuộc trò chuyện đã chuyển sang phòng khác.');
+        return;
+      }
 
-      const targetGroupId = activeGroup.id || activeGroup.code;
+      const targetGroupId = capturedTargetId;
       const now = Date.now();
       const lowerMime = actualMime.toLowerCase();
       const canUseNativeCompressed =
@@ -345,9 +359,23 @@ export function useVoiceRecorder({
           uploadMime = converted.mime;
         }
 
+        const friendlyVoiceName = `Ghi âm (${formatDuration(duration)})`;
         const audioFile = new File([uploadBlob], `voice_${now}.${uploadExt}`, {
           type: uploadMime,
         });
+
+        if (capturedGroup.id.startsWith('sdm::') && capturedGroup.directPartnerEmail && onSendStudentDmVoice) {
+          await onSendStudentDmVoice(
+            capturedGroup.directPartnerEmail,
+            audioFile,
+            duration,
+            finalWaveform,
+            friendlyVoiceName
+          );
+          setTimeout(() => chatEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 60);
+          return;
+        }
+
         const localUrl = typeof URL !== 'undefined' ? URL.createObjectURL(audioFile) : '';
         const formattedSize =
           audioFile.size > 1024 * 1024
@@ -372,7 +400,7 @@ export function useVoiceRecorder({
           attachment: {
             type: 'audio',
             id: `att-${now}`,
-            name: `Ghi âm (${formatDuration(duration)})`,
+            name: friendlyVoiceName,
             fileUrl: localUrl,
             localPreviewUrl: localUrl,
             fileType: uploadMime,
@@ -383,7 +411,7 @@ export function useVoiceRecorder({
         };
 
         // Hiện ngay bong bóng tin nhắn thoại trên khung chat người gửi
-        updateGroups((prev) => upsertMessageInGroups(prev, activeGroup.id, newMsg, now));
+        updateGroups((prev) => upsertMessageInGroups(prev, capturedGroup.id, newMsg, now));
         setTimeout(() => chatEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 60);
 
         await deliverOptimisticQGroupMessage({

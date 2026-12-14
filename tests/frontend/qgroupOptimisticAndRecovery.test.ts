@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  isSameQGroup,
   mergeServerAndLocalMessages,
   sanitizeMessageForServer,
   upsertMessageInGroups,
 } from '../../src/components/qgroup/qgroupHelpers';
+import { resolveVoiceDisplayLabel } from '../../src/components/AudioMessagePlayer';
 import {
   deduplicateDMsAndChannels,
   getGroupHideTokens,
@@ -333,5 +335,53 @@ describe('Q-Group optimistic merge & Quanta recovery guard', () => {
     expect(isSystemAdminIdentity('quizgen.ai.team@gmail.com', 'Admin Ban Quản trị QuizGen AI')).toBe(true);
     expect(getAvatarGradient('quizgen.ai.team@gmail.com')).toBe('from-[#008689] to-[#00a896]');
     expect(getSystemBrandLogoUrl()).toBe('/logo.png');
+  });
+
+  it('prevents empty code collision between DM and group rooms and hides raw voice filenames', () => {
+    const groupNoCode: QGroup = {
+      id: 'qg-room-1',
+      code: '',
+      name: 'Nhóm chuyên môn',
+      ownerEmail: 'gv@uth.edu.vn',
+      ownerName: 'GV',
+      joinPolicy: 'open',
+      members: ['gv@uth.edu.vn'],
+      memberCount: 1,
+      messages: [],
+      isDirect: false,
+    };
+    const dmNoCode: QGroup = {
+      id: 'dm-room-1',
+      code: '',
+      name: 'Liêu Thanh Hậu',
+      ownerEmail: 'gv@uth.edu.vn',
+      ownerName: 'GV',
+      directPartnerEmail: 'hau@uth.edu.vn',
+      joinPolicy: 'open',
+      members: ['gv@uth.edu.vn', 'hau@uth.edu.vn'],
+      memberCount: 2,
+      messages: [],
+      isDirect: true,
+    };
+    const dmSameCodeAsGroup: QGroup = { ...dmNoCode, id: 'dm-room-2', code: 'SHARED' };
+    const groupSameCode: QGroup = { ...groupNoCode, id: 'qg-room-2', code: 'SHARED' };
+
+    expect(isSameQGroup(groupNoCode, dmNoCode)).toBe(false);
+    expect(isSameQGroup(dmSameCodeAsGroup, groupSameCode)).toBe(false);
+    expect(isSameQGroup(groupNoCode, '')).toBe(false);
+
+    const updated = upsertMessageInGroups([groupNoCode, dmNoCode], 'qg-room-1', {
+      id: 'msg-v1',
+      senderEmail: 'gv@uth.edu.vn',
+      senderName: 'GV',
+      text: 'Tin nhóm',
+      timestamp: '00:29',
+    });
+    expect(updated[0].messages).toHaveLength(1);
+    expect(updated[1].messages).toHaveLength(0);
+
+    expect(resolveVoiceDisplayLabel('voice_1797269378005.webm')).toBe('Tin nhắn thoại');
+    expect(resolveVoiceDisplayLabel('Ghi âm (00:03)')).toBe('Ghi âm (00:03)');
+    expect(resolveVoiceDisplayLabel('Bai_nghe_Unit_1.mp3')).toBe('Bai_nghe_Unit_1.mp3');
   });
 });

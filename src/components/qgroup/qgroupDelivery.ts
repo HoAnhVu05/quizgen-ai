@@ -1,6 +1,6 @@
 import apiClient, { API_BASE } from '../../services/apiClient';
 import type { QGroup, QGroupMessage } from '../../types';
-import { sanitizeMessageForServer } from './qgroupHelpers';
+import { isSameQGroup, sanitizeMessageForServer } from './qgroupHelpers';
 
 const pendingRawFiles = new Map<string, File>();
 
@@ -35,7 +35,7 @@ function patchMessageInGroups(
   patch: (curr: QGroupMessage) => QGroupMessage
 ): QGroup[] {
   return groups.map((g) => {
-    if (g.id !== groupId && g.code !== groupId) return g;
+    if (!isSameQGroup(g, groupId)) return g;
     return {
       ...g,
       messages: (g.messages || []).map((m) => (m.id === msgId ? patch(m) : m)),
@@ -110,11 +110,16 @@ export async function deliverOptimisticQGroupMessage({
       }
 
       const prevAtt = currentMsg.attachment || currentMsg.attachments?.[0];
+      const isVoiceAudio = (res.type || prevAtt?.type) === 'audio';
+      const hasFriendlyPrevName =
+        Boolean(prevAtt?.name) && !/^voice_\d+\.(?:webm|wav|ogg|mp3|m4a|aac)$/i.test(String(prevAtt?.name || '').trim());
+      const resolvedAttName =
+        isVoiceAudio && hasFriendlyPrevName ? prevAtt!.name : res.name || prevAtt?.name;
       const nextAtt = prevAtt
         ? {
             ...prevAtt,
             type: (res.type || prevAtt.type) as any,
-            name: res.name || prevAtt.name,
+            name: resolvedAttName,
             size: res.size || prevAtt.size,
             fileType: res.fileType || prevAtt.fileType,
             fileUrl: res.fileUrl,
