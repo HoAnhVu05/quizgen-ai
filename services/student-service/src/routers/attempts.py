@@ -192,6 +192,24 @@ def _normalize_short(val: Any) -> str:
     return s
 
 
+def _resolve_question_max_score(q: Dict[str, Any], total_questions: int) -> float:
+    pts = q.get("points")
+    try:
+        if pts is not None and float(pts) > 0:
+            return round(float(pts), 2)
+    except Exception:
+        pass
+    rubric = q.get("essayRubric")
+    if isinstance(rubric, list) and len(rubric) > 0:
+        try:
+            r_sum = sum(float(r.get("score") or 0) for r in rubric if isinstance(r, dict))
+            if r_sum > 0:
+                return round(r_sum, 2)
+        except Exception:
+            pass
+    return round(10.0 / max(1, total_questions), 2)
+
+
 def _grade_attempt(
     questions: List[Dict[str, Any]],
     ans_map: Dict[str, str],
@@ -199,6 +217,7 @@ def _grade_attempt(
 ) -> tuple[float, int, List[Dict[str, Any]]]:
     correct_count = 0
     earned_units = 0.0
+    total_q = len(questions)
     review_items: List[Dict[str, Any]] = []
     for idx, q in enumerate(questions):
         qid = str(q.get("id") or f"q-{idx}")
@@ -318,6 +337,7 @@ def _grade_attempt(
         review_item: Dict[str, Any] = {
             "questionId": qid,
             "questionType": qtype,
+            "sectionTitle": str(q.get("sectionTitle") or ""),
             "content": str(q.get("content") or q.get("question") or ""),
             "options": _normalize_options(q.get("options")),
             "chosenAnswer": chosen_raw,
@@ -325,6 +345,7 @@ def _grade_attempt(
             "isCorrect": is_correct,
             "unitEarned": round(unit_earned, 4),
             "points": q.get("points"),
+            "maxScore": _resolve_question_max_score(q, total_q),
             "essayRubric": q.get("essayRubric") if isinstance(q.get("essayRubric"), list) else [],
             "explanation": str(q.get("explanation") or q.get("solution") or ""),
         }
@@ -720,13 +741,18 @@ def _load_saved_review_items(att: StudentAttemptDB, a: StudyAssignmentDB) -> Lis
     try:
         saved = json.loads(att.review_json or "[]")
         if isinstance(saved, list) and len(saved) > 0:
+            total_q = len(questions) or len(saved)
             for idx, it in enumerate(saved):
-                if isinstance(it, dict) and not it.get("questionType"):
+                if isinstance(it, dict):
                     src_q = q_by_id.get(str(it.get("questionId") or f"q-{idx}")) or (questions[idx] if idx < len(questions) else {})
-                    if src_q:
+                    if not it.get("questionType") and src_q:
                         it["questionType"] = _normalize_question_type(src_q)
-                        if not it.get("essayRubric") and isinstance(src_q.get("essayRubric"), list):
-                            it["essayRubric"] = src_q["essayRubric"]
+                    if not it.get("sectionTitle") and src_q:
+                        it["sectionTitle"] = str(src_q.get("sectionTitle") or "")
+                    if not it.get("maxScore"):
+                        it["maxScore"] = _resolve_question_max_score(src_q or it, total_q)
+                    if not it.get("essayRubric") and isinstance(src_q.get("essayRubric"), list):
+                        it["essayRubric"] = src_q["essayRubric"]
             return saved
     except Exception:
         pass
@@ -769,11 +795,12 @@ def grade_attempt_manually(
     earned_units = 0.0
     correct_count = 0
 
+    default_max = round(10.0 / max(1, len(review_items)), 2)
     for item in review_items:
         qid = str(item.get("questionId") or "")
         if qid in req.grades:
             g = req.grades[qid]
-            max_s = max(0.01, float(g.maxScore or 10.0))
+            max_s = max(0.01, float(item.get("maxScore") or g.maxScore or default_max))
             val_s = max(0.0, min(max_s, float(g.score)))
             ratio = round(val_s / max_s, 4)
             item["manualScore"] = round(val_s, 2)

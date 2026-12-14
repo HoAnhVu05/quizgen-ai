@@ -1734,7 +1734,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
           currentUser={currentUser}
           isStudent={isStudent}
           onStartAssignment={handleStartSebAssignment}
-          onOpenMonitor={(id, title) => setLiveMonitorTarget({ id, title })}
+          onOpenMonitor={(id, title, tab) => setLiveMonitorTarget({ id, title, tab })}
           onShowToast={onShowToast}
         />
       )}

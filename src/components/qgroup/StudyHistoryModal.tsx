@@ -29,7 +29,7 @@ interface StudyHistoryModalProps {
   currentUser: UserProfile;
   isStudent: boolean;
   onStartAssignment?: (assignmentId: string) => void;
-  onOpenMonitor?: (assignmentId: string, title: string) => void;
+  onOpenMonitor?: (assignmentId: string, title: string, tab?: 'submissions' | 'seb_warnings' | 'overview') => void;
   onShowToast?: (type: 'success' | 'error' | 'warning' | 'info', title: string, message: string) => void;
 }
 
@@ -766,8 +766,11 @@ export const StudyHistoryModal: React.FC<StudyHistoryModalProps> = ({
                               <button
                                 type="button"
                                 data-testid="study-history-monitor-btn"
-                                onClick={() => onOpenMonitor(a.id, a.title)}
-                                title="Giám sát sinh viên đang làm bài & cảnh báo out web"
+                                onClick={() => {
+                                  onClose();
+                                  onOpenMonitor(a.id, a.title, 'submissions');
+                                }}
+                                title="Theo dõi lượt nộp bài, chấm bài & cảnh báo SEB"
                                 className="w-8 h-8 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 inline-flex items-center justify-center cursor-pointer"
                               >
                                 <Monitor className="w-4 h-4" />
@@ -776,8 +779,15 @@ export const StudyHistoryModal: React.FC<StudyHistoryModalProps> = ({
                             <button
                               type="button"
                               data-testid="study-history-class-scores-btn"
-                              onClick={() => void handleOpenAnalytics(a.id)}
-                              title="Xem bảng điểm cả lớp & bài làm từng sinh viên"
+                              onClick={() => {
+                                if (onOpenMonitor) {
+                                  onClose();
+                                  onOpenMonitor(a.id, a.title, 'overview');
+                                } else {
+                                  void handleOpenAnalytics(a.id);
+                                }
+                              }}
+                              title="Tổng quan & Thống kê chi tiết bài kiểm tra"
                               className="w-8 h-8 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 inline-flex items-center justify-center cursor-pointer"
                             >
                               <BarChart3 className="w-4 h-4" />

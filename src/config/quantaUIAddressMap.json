@@ -6797,6 +6797,50 @@
       "selector": "[data-testid=\"study-history-save-manual-grade-btn\"]",
       "file": "src/components/qgroup/StudyHistoryModal.tsx"
     },
+    "attempt-review-back-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút quay lại danh sách lượt nộp bài từ màn hình xem và chấm bài làm",
+      "type": "button",
+      "selector": "[data-testid=\"attempt-review-back-btn\"]",
+      "file": "src/components/common/AttemptReviewGradingPanel.tsx"
+    },
+    "attempt-review-section-select": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô chọn lọc câu hỏi theo từng phần của đề thi khi xem và chấm bài",
+      "type": "select",
+      "selector": "[data-testid=\"attempt-review-section-select\"]",
+      "file": "src/components/common/AttemptReviewGradingPanel.tsx"
+    },
+    "attempt-review-question-select": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô chọn lọc theo số thứ tự câu hỏi trong màn hình xem và chấm bài",
+      "type": "select",
+      "selector": "[data-testid=\"attempt-review-question-select\"]",
+      "file": "src/components/common/AttemptReviewGradingPanel.tsx"
+    },
+    "attempt-review-manual-score-input": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô nhập điểm chấm tay giới hạn theo điểm tối đa của từng câu hỏi",
+      "type": "input",
+      "selector": "[data-testid=\"attempt-review-manual-score-input\"]",
+      "file": "src/components/common/AttemptReviewGradingPanel.tsx",
+      "inputMode": "replace"
+    },
+    "attempt-review-manual-comment-input": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô nhập nhận xét góp ý của Giảng viên khi chấm bài làm thí sinh",
+      "type": "input",
+      "selector": "[data-testid=\"attempt-review-manual-comment-input\"]",
+      "file": "src/components/common/AttemptReviewGradingPanel.tsx",
+      "inputMode": "replace"
+    },
+    "attempt-review-save-manual-grade-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút lưu điểm chấm bài và tự động cập nhật bảng điểm thí sinh",
+      "type": "button",
+      "selector": "[data-testid=\"attempt-review-save-manual-grade-btn\"]",
+      "file": "src/components/common/AttemptReviewGradingPanel.tsx"
+    },
     "study-history-quick-cancel-btn": {
       "zone": "qgroup.sidebar",
       "label": "Nút hủy thao tác tạo hoặc giao đề nhanh trong lịch sử kênh học tập",
