@@ -80,11 +80,16 @@ export const StudentPortalScreen: React.FC<StudentPortalScreenProps> = ({
       onClose={() => setIncomingAssignmentPopup(null)}
       onGoToGroup={(gid) => {
         setIncomingAssignmentPopup(null);
+        setActiveAttempt(null);
+        setReviewData(null);
         setSelectedGroupId(gid);
+        try {
+          sessionStorage.setItem('quizgen_pending_study_group_id', gid);
+        } catch {}
         setActiveTab('groups');
-        setTimeout(() => {
+        window.setTimeout(() => {
           window.dispatchEvent(new CustomEvent('quizgen:student-open-study-group', { detail: { groupId: gid } }));
-        }, 50);
+        }, 60);
       }}
     />
   );
@@ -117,7 +122,12 @@ export const StudentPortalScreen: React.FC<StudentPortalScreenProps> = ({
       url.searchParams.delete('openStudyGroup');
       url.searchParams.delete('openAssignment');
       window.history.replaceState({}, '', url.toString());
+      setActiveAttempt(null);
+      setReviewData(null);
       setSelectedGroupId(targetGroup);
+      try {
+        sessionStorage.setItem('quizgen_pending_study_group_id', targetGroup);
+      } catch {}
       setActiveTab('groups');
       window.setTimeout(() => {
         window.dispatchEvent(

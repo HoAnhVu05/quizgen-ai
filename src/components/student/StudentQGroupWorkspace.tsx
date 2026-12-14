@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, MessageCircle, Plus, UserPlus } from 'lucide-react';
 import { apiClient, API_BASE } from '../../services/apiClient';
 import type { QGroup, UserProfile } from '../../types';
@@ -51,6 +51,17 @@ export const StudentQGroupWorkspace: React.FC<StudentQGroupWorkspaceProps> = ({
 
   const ws = useStudentSocialWorkspace(currentUser, safeToast);
   const [showMobileChat, setShowMobileChat] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem('quizgen_pending_study_group_id')) {
+        setShowMobileChat(true);
+      }
+    } catch {}
+    const onOpenStudyGroup = () => setShowMobileChat(true);
+    window.addEventListener('quizgen:student-open-study-group', onOpenStudyGroup);
+    return () => window.removeEventListener('quizgen:student-open-study-group', onOpenStudyGroup);
+  }, []);
   const [menuGroupId, setMenuGroupId] = useState<string | null>(null);
   const [chatInput, setChatInput] = useState('');
   const [isMentionOpen, setIsMentionOpen] = useState(false);

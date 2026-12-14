@@ -109,7 +109,17 @@ export function useStudentSocialWorkspace(
         setPeers((await dirRes.json())?.peers || []);
       }
 
-      if (!selectedRef.current.id) {
+      let pendingGid = '';
+      try {
+        pendingGid = (sessionStorage.getItem('quizgen_pending_study_group_id') || '').trim();
+        if (pendingGid) sessionStorage.removeItem('quizgen_pending_study_group_id');
+      } catch {}
+
+      if (pendingGid) {
+        setSelectedKind('study');
+        setSelectedTargetId(pendingGid);
+        void loadStudyMessages(pendingGid);
+      } else if (!selectedRef.current.id) {
         const firstApproved = nextStudy.find((g) => g.myStatus !== 'pending') || nextStudy[0];
         if (firstApproved) {
           setSelectedKind('study');
