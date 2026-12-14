@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Check,
   Edit3,
@@ -26,6 +27,7 @@ export interface AdminForumTabProps {
   actorEmail?: string;
   actorName?: string;
   onShowToast?: (type: 'success' | 'error' | 'warning' | 'info', title: string, message: string) => void;
+  headerActionsSlot?: HTMLDivElement | null;
 }
 
 interface ParsedForumPost {
@@ -99,6 +101,7 @@ export const AdminForumTab: React.FC<AdminForumTabProps> = ({
   actorEmail = 'quizgen.ai.team@gmail.com',
   actorName = 'Ban Quản Trị QuizGen AI',
   onShowToast,
+  headerActionsSlot,
 }) => {
   const [posts, setPosts] = useState<any[]>([]);
   const [forumEnabled, setForumEnabled] = useState(true);
@@ -333,58 +336,59 @@ export const AdminForumTab: React.FC<AdminForumTabProps> = ({
     }
   };
 
+  const actionButtons = (
+    <>
+      <button
+        type="button"
+        data-testid="admin-forum-feature-toggle-btn"
+        disabled={busyKey === 'toggle-forum-feature'}
+        onClick={handleToggleForumFeature}
+        title={forumEnabled ? 'Diễn đàn: Đang Mở (Bấm để tạm đóng)' : 'Diễn đàn: Đang Đóng (Bấm để mở lại)'}
+        className={`w-9 h-9 rounded-xl border inline-flex items-center justify-center transition-colors cursor-pointer shadow-2xs ${
+          forumEnabled
+            ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+            : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+        }`}
+      >
+        <Power className="w-4 h-4" />
+      </button>
+
+      <button
+        type="button"
+        data-testid="admin-forum-refresh-btn"
+        onClick={loadData}
+        disabled={loading}
+        title="Làm mới danh sách bài viết"
+        className="w-9 h-9 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 inline-flex items-center justify-center cursor-pointer shadow-2xs"
+      >
+        <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+      </button>
+
+      <button
+        type="button"
+        data-testid="admin-forum-new-post-btn"
+        onClick={() => setShowCreateModal(true)}
+        title="Đăng bài / Thông báo mới"
+        className="w-9 h-9 rounded-xl bg-[#008689] hover:bg-[#006e70] text-white inline-flex items-center justify-center shadow-xs cursor-pointer"
+      >
+        <Plus className="w-4 h-4" />
+      </button>
+    </>
+  );
+
   return (
-    <div className="space-y-4 animate-fade-in">
-      {/* Top Command Toolbar */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 shadow-2xs">
-        <div>
-          <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
-            <MessageSquare className="w-4 h-4 text-[#008689]" />
-            <span>Quản Lý Diễn Đàn Học Thuật (Toàn Quyền Admin)</span>
+    <div className="space-y-2.5 animate-fade-in">
+      {headerActionsSlot ? (
+        createPortal(actionButtons, headerActionsSlot)
+      ) : (
+        <div className="bg-white border border-slate-200 rounded-2xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-2xs">
+          <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 flex items-center gap-2 min-w-0">
+            <MessageSquare className="w-4 h-4 text-[#008689] shrink-0" />
+            <span className="truncate">Quản lý Diễn đàn học thuật</span>
           </h3>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Đăng thông báo, chỉnh sửa, ghim bài, ẩn/hiện, khóa bình luận, gỡ bình luận vi phạm hoặc đóng/mở toàn bộ Diễn đàn.
-          </p>
+          <div className="flex items-center gap-1.5 shrink-0">{actionButtons}</div>
         </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            data-testid="admin-forum-feature-toggle-btn"
-            disabled={busyKey === 'toggle-forum-feature'}
-            onClick={handleToggleForumFeature}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
-              forumEnabled
-                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
-                : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
-            }`}
-          >
-            <Power className="w-3.5 h-3.5" />
-            <span>{forumEnabled ? 'Diễn đàn: Đang Mở' : 'Diễn đàn: Đang Đóng'}</span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="admin-forum-refresh-btn"
-            onClick={loadData}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 cursor-pointer"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>Làm mới</span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="admin-forum-new-post-btn"
-            onClick={() => setShowCreateModal(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#008689] hover:bg-[#006e70] text-white text-xs font-bold shadow-xs cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Đăng bài / Thông báo</span>
-          </button>
-        </div>
-      </div>
+      )}
 
       {/* Main Split Workspace */}
       <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 min-h-[600px]">

@@ -461,15 +461,14 @@ export const AdminQGroupTab: React.FC<AdminQGroupTabProps> = ({
         data-testid="admin-qgroup-feature-toggle-btn"
         disabled={busyKey === 'toggle-qgroup-feature'}
         onClick={handleToggleFeature}
-        title={qgroupEnabled ? 'Tạm đóng phân hệ Q-Group' : 'Mở lại phân hệ Q-Group'}
-        className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+        title={qgroupEnabled ? 'Q-Group: Đang Mở (Bấm để tạm đóng)' : 'Q-Group: Đang Đóng (Bấm để mở lại)'}
+        className={`w-9 h-9 rounded-xl border inline-flex items-center justify-center transition-colors cursor-pointer shadow-2xs ${
           qgroupEnabled
             ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
             : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
         }`}
       >
-        <Power className="w-3.5 h-3.5" />
-        <span>{qgroupEnabled ? 'Đang Mở' : 'Đang Đóng'}</span>
+        <Power className="w-4 h-4" />
       </button>
 
       <button
@@ -480,7 +479,7 @@ export const AdminQGroupTab: React.FC<AdminQGroupTabProps> = ({
         title="Làm mới"
         className="w-9 h-9 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 inline-flex items-center justify-center cursor-pointer shadow-2xs"
       >
-        <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+        <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
       </button>
 
       <button
@@ -488,10 +487,9 @@ export const AdminQGroupTab: React.FC<AdminQGroupTabProps> = ({
         data-testid="admin-qgroup-new-btn"
         onClick={() => setShowCreateModal(true)}
         title="Tạo nhóm mới"
-        className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-[#008689] hover:bg-[#006e70] text-white text-xs font-bold shadow-xs cursor-pointer"
+        className="w-9 h-9 rounded-xl bg-[#008689] hover:bg-[#006e70] text-white inline-flex items-center justify-center shadow-xs cursor-pointer"
       >
-        <Plus className="w-3.5 h-3.5" />
-        <span>Tạo nhóm</span>
+        <Plus className="w-4 h-4" />
       </button>
     </>
   );

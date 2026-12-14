@@ -17,7 +17,7 @@ export const AdminCommunityTab: React.FC<AdminCommunityTabProps> = ({
   onShowToast,
 }) => {
   const [subTab, setSubTab] = useState<'forum' | 'qgroup'>(initialSubTab);
-  const [qgroupActionsSlot, setQgroupActionsSlot] = useState<HTMLDivElement | null>(null);
+  const [headerActionsSlot, setHeaderActionsSlot] = useState<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setSubTab(initialSubTab);
@@ -55,19 +55,22 @@ export const AdminCommunityTab: React.FC<AdminCommunityTabProps> = ({
           </button>
         </div>
 
-        {subTab === 'qgroup' && (
-          <div ref={setQgroupActionsSlot} className="flex items-center gap-1.5 shrink-0" />
-        )}
+        <div ref={setHeaderActionsSlot} className="flex items-center gap-1.5 shrink-0" />
       </div>
 
       {subTab === 'forum' ? (
-        <AdminForumTab actorEmail={actorEmail} actorName={actorName} onShowToast={onShowToast} />
+        <AdminForumTab
+          actorEmail={actorEmail}
+          actorName={actorName}
+          onShowToast={onShowToast}
+          headerActionsSlot={headerActionsSlot}
+        />
       ) : (
         <AdminQGroupTab
           actorEmail={actorEmail}
           actorName={actorName}
           onShowToast={onShowToast}
-          headerActionsSlot={qgroupActionsSlot}
+          headerActionsSlot={headerActionsSlot}
         />
       )}
     </div>
