@@ -147,45 +147,16 @@ def get_system_avatar_map() -> dict:
     return {}
 
 
-def _clean_email_list(raw_items: Any, *extra_emails: Optional[str]) -> list[str]:
-    seen: set[str] = set()
-    out: list[str] = []
-    for item in [*(raw_items or []), *extra_emails]:
-        clean = str(item or "").strip().lower()
-        if clean and clean != "system" and clean not in seen:
-            seen.add(clean)
-            out.append(clean)
-    return out
+from .qgroup_cleanup_helper import (
+    clean_email_list as _clean_email_list,
+    scrub_cross_room_duplicates as _scrub_cross_room_duplicates,
+    scrub_group_messages_in_place as _scrub_group_messages_in_place,
+)
 
 
 def _scrub_leaked_channel_messages(group: dict) -> None:
-    """Loại bỏ các thông báo hệ thống bị trộn nhầm từ chat 1-1 hoặc kênh khác vào kênh hiện tại."""
-    msgs = group.get("messages")
-    if not isinstance(msgs, list) or not msgs or group.get("isDirect"):
-        return
-    import re as _re
-    own_name = _re.sub(r"\s+", " ", str(group.get("name") or "").strip()).lower()
-    cleaned = []
-    for m in msgs:
-        if not isinstance(m, dict):
-            continue
-        if m.get("isSystem"):
-            txt = str(m.get("text") or m.get("content") or "").strip()
-            low_txt = txt.lower()
-            if (
-                "đã trở thành bạn bè!" in low_txt
-                or "đã hủy kết nối bạn bè" in low_txt
-                or "đã kết nối lại bạn bè" in low_txt
-            ):
-                continue
-            ch_match = _re.search(r"(?:vào kênh|tham gia kênh)\s+#([^\n\r\.!]+)", txt, _re.IGNORECASE)
-            if ch_match and own_name:
-                ref_name = _re.sub(r"\s+", " ", ch_match.group(1).strip()).lower()
-                if ref_name and ref_name != "kênh" and ref_name != own_name:
-                    continue
-        cleaned.append(m)
-    if len(cleaned) != len(msgs):
-        group["messages"] = cleaned
+    """Loại bỏ tin nhắn hệ thống sai kênh hoặc tin nhóm/người thứ 3 lọt nhầm vào DM 1-1."""
+    _scrub_group_messages_in_place(group)
 
 
 def enforce_group_kind_invariants(group: Any) -> Any:
@@ -242,6 +213,7 @@ def enforce_group_kind_invariants(group: Any) -> Any:
             dm_mems = _clean_email_list(group.get("members"))[:2]
         group["members"] = dm_mems
         group["memberCount"] = len(dm_mems)
+        _scrub_leaked_channel_messages(group)
     return group
 
 
@@ -286,7 +258,8 @@ def deduplicate_qgroups(groups: list) -> list:
                 continue
             seen_channel_keys.add(key)
             unique.append(g)
-            
+
+    _scrub_cross_room_duplicates(unique)
     return unique
 
 def _ensure_social_helpers():

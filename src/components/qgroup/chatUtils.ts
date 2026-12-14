@@ -170,8 +170,161 @@ export function scrubLeakedChannelMessages(groupName: string | undefined, messag
         return false;
       }
     }
+    const initMatch = txt.match(/nhóm\s+"([^"]+)"\s+đã được khởi tạo bởi/i);
+    if (initMatch && ownName) {
+      const refName = initMatch[1].replace(/\s+/g, ' ').trim().toLowerCase();
+      if (refName && refName !== ownName) {
+        return false;
+      }
+    }
     return true;
   });
+}
+
+const CHANNEL_ONLY_DM_SYSTEM_PATTERNS = [
+  'vào kênh #',
+  'tham gia kênh',
+  'tham gia nhóm qua mã phòng',
+  'gửi yêu cầu tham gia phòng',
+  'phê duyệt yêu cầu',
+  'đã phê duyệt cho',
+  'đã từ chối yêu cầu',
+  'nhượng quyền trưởng nhóm',
+  'rời khỏi nhóm',
+  'giải tán nhóm',
+];
+
+function resolveDmPairEmails(group: Partial<QGroup>, fallbackMembers?: string[]): string[] {
+  const owner = String(group.ownerEmail || '').trim().toLowerCase();
+  const partner = String(group.directPartnerEmail || '').trim().toLowerCase();
+  const explicit = Array.from(new Set([owner, partner].filter((e) => Boolean(e) && e !== 'system')));
+  if (explicit.length === 2) return explicit;
+  const mems = Array.from(
+    new Set(
+      (fallbackMembers || group.members || [])
+        .map((m) => String(m || '').trim().toLowerCase())
+        .filter((e) => Boolean(e) && e !== 'system')
+    )
+  );
+  if (mems.length === 2) return mems;
+  return explicit.length > 0 ? explicit : mems.slice(0, 2);
+}
+
+/**
+ * Loại bỏ tin nhắn nhóm/người thứ 3 và thông báo kênh lọt nhầm vào phòng chat 1-1.
+ */
+export function scrubLeakedDMMessages(dmPair: string[], messages: any[]): any[] {
+  if (!Array.isArray(messages) || messages.length === 0) return [];
+  const pairSet = new Set(dmPair.map((e) => e.trim().toLowerCase()).filter(Boolean));
+  return messages.filter((m) => {
+    if (!m) return false;
+    if (m.isJoinRequest || m.joinRequestId || m.joinUserEmail) return false;
+    const sender = String(m.senderEmail || '').trim().toLowerCase();
+    const isSys = Boolean(m.isSystem) || sender === 'system' || sender === 'hệ thống';
+    if (isSys) {
+      const low = String(m.text || m.content || '').trim().toLowerCase();
+      if (CHANNEL_ONLY_DM_SYSTEM_PATTERNS.some((p) => low.includes(p))) return false;
+      if (low.includes('đã loại ') && low.includes('khỏi nhóm')) return false;
+      if (low.includes('đã được khởi tạo bởi') && (low.includes('mã phòng:') || low.includes('nhóm "'))) {
+        return false;
+      }
+      return true;
+    }
+    if (pairSet.size === 2 && sender && !pairSet.has(sender)) {
+      return false;
+    }
+    return true;
+  });
+}
+
+function scrubCrossRoomDuplicatesFrontend(groups: QGroup[]): void {
+  if (groups.length < 2) return;
+  type Occ = { idx: number; msg: any; members: Set<string>; msgIds: Set<string> };
+  const roomMeta = groups.map((g) => {
+    const gid = String(g.id || '').trim().toLowerCase();
+    const gcode = String(g.code || '').trim().toUpperCase();
+    const isChan = gid.startsWith('qg-') || gid.startsWith('sgrp-') || gcode.startsWith('QGRP-') || Boolean((g as any).isStudyChannel);
+    const isDm = !isChan && (gid.startsWith('dm-') || gid.startsWith('sdm::') || Boolean(g.isDirect) || g.type === 'direct');
+    const members = isDm
+      ? new Set(resolveDmPairEmails(g))
+      : new Set(
+          [g.ownerEmail, ...(g.members || [])]
+            .map((e) => String(e || '').trim().toLowerCase())
+            .filter((e) => Boolean(e) && e !== 'system')
+        );
+    const msgIds = new Set(
+      (g.messages || []).map((m) => String(m?.id || '').trim()).filter(Boolean)
+    );
+    return { members, msgIds };
+  });
+
+  const occMap = new Map<string, Occ[]>();
+  groups.forEach((g, idx) => {
+    for (const m of g.messages || []) {
+      const mid = String(m?.id || '').trim();
+      const sender = String(m?.senderEmail || '').trim().toLowerCase();
+      if (!mid || m?.isSystem || sender === 'system') continue;
+      const txt = String(m?.text || (m as any)?.content || m?.attachment?.name || '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLowerCase();
+      const fp = `${mid}::${sender}::${txt}`;
+      const list = occMap.get(fp) || [];
+      list.push({ idx, msg: m, ...roomMeta[idx] });
+      occMap.set(fp, list);
+    }
+  });
+
+  const dropsByIdx = new Map<number, Set<string>>();
+  for (const occs of occMap.values()) {
+    const distinctRooms = new Set(occs.map((o) => o.idx));
+    if (distinctRooms.size < 2) continue;
+
+    const scored = occs.map((o) => {
+      const sender = String(o.msg?.senderEmail || '').trim().toLowerCase();
+      const inMembers = Boolean(sender && o.members.has(sender));
+      const replyId = String(o.msg?.replyTo?.id || '').trim();
+      const replyInRoom = Boolean(replyId && o.msgIds.has(replyId));
+      const readBy: string[] = Array.isArray(o.msg?.readBy)
+        ? o.msg.readBy
+            .map((r: any) => String(r || '').trim().toLowerCase())
+            .filter((r: string) => Boolean(r) && r !== 'system')
+        : [];
+      const outsideReaders =
+        o.members.size > 0 && readBy.length > 0
+          ? readBy.filter((r) => !o.members.has(r)).length
+          : 0;
+      return { o, inMembers, replyInRoom, outsideReaders };
+    });
+
+    const hasMemberOwner = scored.some((s) => s.inMembers);
+    const hasReplyOwner = scored.some((s) => s.inMembers && s.replyInRoom);
+    const hasCleanReadOwner = scored.some((s) => s.inMembers && s.outsideReaders === 0);
+
+    for (const s of scored) {
+      const shouldDrop =
+        (hasMemberOwner && !s.inMembers) ||
+        (hasReplyOwner && !s.replyInRoom) ||
+        (hasCleanReadOwner && s.outsideReaders > 0);
+      if (shouldDrop) {
+        const mid = String(s.o.msg.id || '').trim();
+        if (mid) {
+          const set = dropsByIdx.get(s.o.idx) || new Set<string>();
+          set.add(mid);
+          dropsByIdx.set(s.o.idx, set);
+        }
+      }
+    }
+  }
+
+  for (const [idx, dropIds] of dropsByIdx.entries()) {
+    groups[idx] = {
+      ...groups[idx],
+      messages: (groups[idx].messages || []).filter(
+        (m) => !dropIds.has(String(m?.id || '').trim())
+      ),
+    };
+  }
 }
 
 /**
@@ -216,14 +369,20 @@ export function deduplicateDMsAndChannels(groups: QGroup[]): QGroup[] {
             existingIds.add(m.id);
           }
         }
-        target.messages = flattenGroupMessages(newMsgs);
+        target.messages = flattenGroupMessages(scrubLeakedDMMessages(keyParts, newMsgs));
         target.updatedAt = Math.max(target.updatedAt || 0, g.updatedAt || 0);
       } else if (pairKey) {
-        const clone = { ...g, isDirect: true, messages: flattenGroupMessages(g.messages || []) };
+        const clone = {
+          ...g,
+          isDirect: true,
+          members: keyParts.length === 2 ? keyParts : g.members,
+          messages: flattenGroupMessages(scrubLeakedDMMessages(keyParts, g.messages || [])),
+        };
         dmMap.set(pairKey, clone);
         result.push(clone);
       } else {
-        result.push({ ...g, messages: flattenGroupMessages(g.messages || []) });
+        const pair = resolveDmPairEmails(g, participants);
+        result.push({ ...g, messages: flattenGroupMessages(scrubLeakedDMMessages(pair, g.messages || [])) });
       }
     } else {
       const key = (g.id || g.code || '').trim();
@@ -245,6 +404,7 @@ export function deduplicateDMsAndChannels(groups: QGroup[]): QGroup[] {
     }
   }
 
+  scrubCrossRoomDuplicatesFrontend(result);
   return result;
 }
 

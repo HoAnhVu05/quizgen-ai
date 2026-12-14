@@ -12,7 +12,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 DOC_SERVICE_ROOT = REPO_ROOT / "services" / "document-service"
 
 
-def _load_qgroups_module():
+def _load_doc_module(module_name: str = "src.routers.qgroups"):
     prev_src_modules = {
         k: v for k, v in sys.modules.items() if k == "src" or k.startswith("src.")
     }
@@ -25,7 +25,7 @@ def _load_qgroups_module():
 
     sys.path.insert(0, str(DOC_SERVICE_ROOT))
     try:
-        return importlib.import_module("src.routers.qgroups")
+        return importlib.import_module(module_name)
     finally:
         if sys.path and sys.path[0] == str(DOC_SERVICE_ROOT):
             sys.path.pop(0)
@@ -33,6 +33,10 @@ def _load_qgroups_module():
             if k == "src" or k.startswith("src."):
                 sys.modules.pop(k, None)
         sys.modules.update(prev_src_modules)
+
+
+def _load_qgroups_module():
+    return _load_doc_module("src.routers.qgroups")
 
 
 class _FakeRequest:
@@ -216,6 +220,89 @@ class TestQGroupPersistenceAndMembership(unittest.TestCase):
                 request=_FakeRequest(headers={"x-user-role": "lecturer"}),
             )
             self.assertEqual([g["id"] for g in res_lec], ["qg-1794974234661"])
+
+    def test_cleanup_helper_scrubs_dm_third_party_channel_notices_and_cross_room_dups(self):
+        storage_mod = _load_doc_module("src.storage_helpers")
+        helper = importlib.import_module("scripts.cleanup_mixed_qgroup_messages")
+
+        sample_groups = [
+            {
+                "id": "dm-a-b",
+                "isDirect": True,
+                "ownerEmail": "a@ut.edu.vn",
+                "directPartnerEmail": "b@ut.edu.vn",
+                "members": ["a@ut.edu.vn", "b@ut.edu.vn", "c@ut.edu.vn"],
+                "messages": [
+                    {"id": "dm-ok-1", "senderEmail": "a@ut.edu.vn", "text": "Chào thầy B"},
+                    {"id": "dm-ok-2", "senderEmail": "b@ut.edu.vn", "text": "Chào cô A"},
+                    {"id": "dm-sys-ok", "isSystem": True, "senderEmail": "system", "text": "🎉 A và B đã trở thành bạn bè!"},
+                    {"id": "dm-leak-3rd", "senderEmail": "c@ut.edu.vn", "text": "Tin nhắn nhóm của người thứ 3"},
+                    {"id": "dm-leak-sys", "isSystem": True, "senderEmail": "system", "text": "🎉 A đã thêm C vào kênh #Báo đời."},
+                    {"id": "dm-leak-req", "isSystem": True, "isJoinRequest": True, "senderEmail": "system", "text": "🔔 Yêu cầu xin gia nhập"},
+                ],
+            },
+            {
+                "id": "qg-nhom-a",
+                "code": "QGRP-AAA",
+                "name": "Nhóm A",
+                "ownerEmail": "a@ut.edu.vn",
+                "members": ["a@ut.edu.vn", "c@ut.edu.vn"],
+                "messages": [
+                    {"id": "dup-1", "senderEmail": "c@ut.edu.vn", "text": "Thảo luận đề thi", "replyTo": {"id": "base-a", "text": "Gốc"}},
+                    {"id": "base-a", "senderEmail": "a@ut.edu.vn", "text": "Gốc"},
+                    {"id": "ex-member-solo", "senderEmail": "former@ut.edu.vn", "text": "Tin cũ trước khi rời nhóm"},
+                    {"id": "leak-friend", "isSystem": True, "senderEmail": "system", "text": "🎉 A và B đã trở thành bạn bè!"},
+                ],
+            },
+            {
+                "id": "qg-nhom-b",
+                "code": "QGRP-BBB",
+                "name": "Nhóm B",
+                "ownerEmail": "b@ut.edu.vn",
+                "members": ["b@ut.edu.vn", "d@ut.edu.vn"],
+                "messages": [
+                    {"id": "dup-1", "senderEmail": "c@ut.edu.vn", "text": "Thảo luận đề thi", "replyTo": {"id": "base-a", "text": "Gốc"}},
+                    {"id": "msg-b-ok", "senderEmail": "d@ut.edu.vn", "text": "Tin thật của Nhóm B"},
+                ],
+            },
+        ]
+
+        cleaned = storage_mod.deduplicate_qgroups(copy.deepcopy(sample_groups))
+        by_id = {g["id"]: g for g in cleaned}
+
+        self.assertEqual(
+            [m["id"] for m in by_id["dm-a-b"]["messages"]],
+            ["dm-ok-1", "dm-ok-2", "dm-sys-ok"],
+        )
+        self.assertEqual(
+            [m["id"] for m in by_id["qg-nhom-a"]["messages"]],
+            ["dup-1", "base-a", "ex-member-solo"],
+        )
+        self.assertEqual(
+            [m["id"] for m in by_id["qg-nhom-b"]["messages"]],
+            ["msg-b-ok"],
+        )
+
+        # CLI run_cleanup --dry-run / --apply trên file JSON tạm
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_path = Path(tmpdir)
+            json_path = tmp_path / "qgroups.json"
+            json_path.write_text(json.dumps(sample_groups, ensure_ascii=False), encoding="utf-8")
+
+            _, audit_dry, backup_dry = helper.run_cleanup(apply_changes=False, json_file=json_path)
+            self.assertIsNone(backup_dry)
+            self.assertGreaterEqual(len(audit_dry), 4)
+            # Dry-run không làm thay đổi file
+            self.assertEqual(len(json.loads(json_path.read_text(encoding="utf-8"))[0]["messages"]), 6)
+
+            _, audit_apply, backup_apply = helper.run_cleanup(apply_changes=True, json_file=json_path, backup_dir=tmp_path)
+            self.assertIsNotNone(backup_apply)
+            self.assertTrue(backup_apply.exists())
+            saved = {g["id"]: g for g in json.loads(json_path.read_text(encoding="utf-8"))}
+            self.assertEqual([m["id"] for m in saved["dm-a-b"]["messages"]], ["dm-ok-1", "dm-ok-2", "dm-sys-ok"])
+            self.assertEqual([m["id"] for m in saved["qg-nhom-b"]["messages"]], ["msg-b-ok"])
 
 
 if __name__ == "__main__":

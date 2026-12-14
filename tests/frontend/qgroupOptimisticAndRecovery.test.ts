@@ -12,6 +12,7 @@ import {
   isGroupHidden,
   resolveChatDisplayInfo,
   scrubLeakedChannelMessages,
+  scrubLeakedDMMessages,
 } from '../../src/components/qgroup/chatUtils';
 import { getAvatarGradient, getInitials, getSystemBrandLogoUrl, isSystemAdminIdentity } from '../../src/utils/avatarHelper';
 import { getCleanChatName } from '../../src/components/forum/forumTypesAndData';
@@ -411,5 +412,47 @@ describe('Q-Group optimistic merge & Quanta recovery guard', () => {
       },
     ]);
     expect(cleanedBangNhom[0].messages).toHaveLength(1);
+  });
+
+  it('scrubs leaked 3rd-party messages from DMs and deduplicates cross-room leaked IDs', () => {
+    const dmCleaned = scrubLeakedDMMessages(['a@uth.edu.vn', 'b@uth.edu.vn'], [
+      { id: 'd1', senderEmail: 'a@uth.edu.vn', text: 'Tin 1-1' },
+      { id: 'd2', senderEmail: 'c@uth.edu.vn', text: 'Tin nhóm lọt vào 1-1' },
+      { id: 'd3', isSystem: true, senderEmail: 'system', text: '🎉 A đã thêm C vào kênh #Báo đời.' },
+      { id: 'd4', isSystem: true, senderEmail: 'system', text: '🎉 A và B đã trở thành bạn bè!' },
+    ]);
+    expect(dmCleaned.map((m) => m.id)).toEqual(['d1', 'd4']);
+
+    const rooms = deduplicateDMsAndChannels([
+      {
+        id: 'qg-1',
+        code: 'QGRP-1',
+        name: 'Nhóm 1',
+        ownerEmail: 'a@uth.edu.vn',
+        ownerName: 'A',
+        joinPolicy: 'open',
+        memberCount: 2,
+        members: ['a@uth.edu.vn', 'c@uth.edu.vn'],
+        messages: [
+          { id: 'shared-1', senderEmail: 'c@uth.edu.vn', senderName: 'C', timestamp: '10:00', text: 'Chỉ ở Nhóm 1' },
+        ],
+      },
+      {
+        id: 'qg-2',
+        code: 'QGRP-2',
+        name: 'Nhóm 2',
+        ownerEmail: 'b@uth.edu.vn',
+        ownerName: 'B',
+        joinPolicy: 'open',
+        memberCount: 2,
+        members: ['b@uth.edu.vn', 'd@uth.edu.vn'],
+        messages: [
+          { id: 'shared-1', senderEmail: 'c@uth.edu.vn', senderName: 'C', timestamp: '10:00', text: 'Chỉ ở Nhóm 1' },
+          { id: 'ok-2', senderEmail: 'd@uth.edu.vn', senderName: 'D', timestamp: '10:05', text: 'Tin Nhóm 2' },
+        ],
+      },
+    ]);
+    expect(rooms[0].messages.map((m) => m.id)).toEqual(['shared-1']);
+    expect(rooms[1].messages.map((m) => m.id)).toEqual(['ok-2']);
   });
 });
