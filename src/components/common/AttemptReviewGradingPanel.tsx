@@ -230,7 +230,7 @@ export const AttemptReviewGradingPanel: React.FC<AttemptReviewGradingPanelProps>
           </div>
 
           {/* Danh sách câu hỏi */}
-          <div className="space-y-2.5 max-h-[52vh] overflow-y-auto pr-1">
+          <div className="space-y-2.5 max-h-[42vh] overflow-y-auto pr-1">
             {filteredItems.length === 0 ? (
               <div className="p-6 rounded-xl border border-dashed border-slate-200 text-center text-slate-400">
                 Không có câu nào khớp bộ lọc hiện tại.
@@ -361,13 +361,13 @@ export const AttemptReviewGradingPanel: React.FC<AttemptReviewGradingPanelProps>
           </div>
 
           {!isStudent && Object.keys(manualGrades).length > 0 && (
-            <div className="pt-2 flex justify-end border-t border-slate-100">
+            <div className="sticky bottom-0 z-10 bg-white/95 backdrop-blur-xs pt-2.5 pb-1 flex justify-end border-t border-slate-200">
               <button
                 type="button"
                 data-testid="attempt-review-save-manual-grade-btn"
                 disabled={saving}
                 onClick={() => void handleSaveManualGrades()}
-                className="px-4 py-2 rounded-xl bg-[#008689] hover:bg-[#007375] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                className="px-4 py-2 rounded-xl bg-[#008689] hover:bg-[#007375] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 shadow-sm"
               >
                 {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 <span>Lưu điểm &amp; Cập nhật bảng điểm</span>
