@@ -49,7 +49,7 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
   const [outCount, setOutCount] = useState<number>(0);
   const [violationLocked, setViolationLocked] = useState<boolean>(false);
   const [lastViolationReason, setLastViolationReason] = useState<string>('');
-  const [showOnlyUnanswered, setShowOnlyUnanswered] = useState<boolean>(false);
+  const [navFilter, setNavFilter] = useState<'all' | 'unanswered' | 'flagged'>('all');
   const [showConfirmSubmit, setShowConfirmSubmit] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
 
@@ -293,9 +293,33 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
   );
 
   const visibleIndices = useMemo(() => {
-    if (!showOnlyUnanswered) return questions.map((_, idx) => idx);
-    return questions.map((q, idx) => (!answersMap[q.id] ? idx : -1)).filter((idx) => idx >= 0);
-  }, [questions, answersMap, showOnlyUnanswered]);
+    if (navFilter === 'unanswered') {
+      return questions.map((q, idx) => (!answersMap[q.id] ? idx : -1)).filter((idx) => idx >= 0);
+    }
+    if (navFilter === 'flagged') {
+      return questions.map((q, idx) => (flaggedIds.includes(q.id) ? idx : -1)).filter((idx) => idx >= 0);
+    }
+    return questions.map((_, idx) => idx);
+  }, [questions, answersMap, flaggedIds, navFilter]);
+
+  useEffect(() => {
+    const onKeyNav = (e: KeyboardEvent) => {
+      if (showConfirmSubmit || violationLocked) return;
+      if (e.key === 'ArrowLeft') {
+        setCurrentIdx((p) => Math.max(0, p - 1));
+      } else if (e.key === 'ArrowRight') {
+        setCurrentIdx((p) => Math.min(questions.length - 1, p + 1));
+      } else if ((e.key === 'f' || e.key === 'F') && currentQuestion) {
+        setFlaggedIds((prev) =>
+          prev.includes(currentQuestion.id)
+            ? prev.filter((id) => id !== currentQuestion.id)
+            : [...prev, currentQuestion.id]
+        );
+      }
+    };
+    window.addEventListener('keydown', onKeyNav);
+    return () => window.removeEventListener('keydown', onKeyNav);
+  }, [questions.length, currentQuestion, showConfirmSubmit, violationLocked]);
 
   const formatTimer = (sec: number) => {
     const m = Math.floor(sec / 60);
@@ -395,25 +419,41 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
       {/* Main 2-Column Exam Workspace */}
       <div className="flex-1 flex flex-col lg:flex-row overflow-hidden">
         {/* Left: Question Navigator Matrix (Chưa làm tự bôi đỏ, gắn cờ màu vàng, đã làm màu xanh) */}
-        <aside className="lg:w-76 bg-white/95 border-b lg:border-b-0 lg:border-r border-slate-200 p-4 sm:p-5 flex flex-col gap-3.5 shrink-0 overflow-y-auto max-h-52 lg:max-h-none">
-          <div className="flex items-center justify-between">
+        <aside className="lg:w-76 bg-white/95 border-b lg:border-b-0 lg:border-r border-slate-200 p-3.5 sm:p-5 flex flex-col gap-3 shrink-0 overflow-y-auto max-h-44 lg:max-h-none">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-extrabold text-slate-800 uppercase tracking-wide">
               Bảng câu hỏi ({questions.length})
             </span>
-            <button
-              type="button"
-              data-testid="seb-filter-unanswered-btn"
-              onClick={() => setShowOnlyUnanswered((p) => !p)}
-              title={showOnlyUnanswered ? 'Hiện tất cả câu hỏi' : 'Chỉ hiện các câu chưa làm (đang bôi đỏ)'}
-              className={`px-2.5 py-1 rounded-lg inline-flex items-center gap-1 border text-[11px] font-bold cursor-pointer transition-colors ${
-                showOnlyUnanswered
-                  ? 'bg-rose-600 border-rose-600 text-white'
-                  : 'bg-rose-50 border-rose-200 text-rose-600 hover:bg-rose-100'
-              }`}
-            >
-              <AlertTriangle className="w-3.5 h-3.5" />
-              <span>{unansweredCount}</span>
-            </button>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                data-testid="seb-filter-unanswered-btn"
+                onClick={() => setNavFilter((p) => (p === 'unanswered' ? 'all' : 'unanswered'))}
+                title={navFilter === 'unanswered' ? 'Hiện tất cả câu hỏi' : 'Chỉ hiện các câu chưa làm (đang bôi đỏ)'}
+                className={`px-2 py-1 rounded-lg inline-flex items-center gap-1 border text-[11px] font-bold cursor-pointer transition-colors ${
+                  navFilter === 'unanswered'
+                    ? 'bg-rose-600 border-rose-600 text-white'
+                    : 'bg-rose-50 border-rose-200 text-rose-600 hover:bg-rose-100'
+                }`}
+              >
+                <AlertTriangle className="w-3 h-3" />
+                <span>{unansweredCount}</span>
+              </button>
+              <button
+                type="button"
+                data-testid="seb-filter-flagged-btn"
+                onClick={() => setNavFilter((p) => (p === 'flagged' ? 'all' : 'flagged'))}
+                title={navFilter === 'flagged' ? 'Hiện tất cả câu hỏi' : 'Chỉ hiện các câu đã gắn cờ'}
+                className={`px-2 py-1 rounded-lg inline-flex items-center gap-1 border text-[11px] font-bold cursor-pointer transition-colors ${
+                  navFilter === 'flagged'
+                    ? 'bg-amber-500 border-amber-500 text-white'
+                    : 'bg-amber-50 border-amber-200 text-amber-700 hover:bg-amber-100'
+                }`}
+              >
+                <Flag className="w-3 h-3" />
+                <span>{flaggedIds.length}</span>
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-3 gap-1.5 text-[10px] font-bold">

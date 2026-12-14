@@ -6657,6 +6657,116 @@
       "selector": "[data-testid=\"study-history-close-btn\"]",
       "file": "src/components/qgroup/StudyHistoryModal.tsx"
     },
+    "study-history-add-exam-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút dấu cộng tạo hoặc tự sinh đề AI mới ngay trong lịch sử kênh học tập",
+      "type": "button",
+      "selector": "[data-testid=\"study-history-add-exam-btn\"]",
+      "file": "src/components/qgroup/StudyHistoryModal.tsx"
+    },
+    "study-history-quick-tab-ai-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút chuyển sang chế độ AI tự sinh đề ngay trong kênh học tập",
+      "type": "button",
+      "selector": "[data-testid=\"study-history-quick-tab-ai-btn\"]",
+      "file": "src/components/qgroup/StudyHistoryQuickAssignPanel.tsx"
+    },
+    "study-history-quick-tab-bank-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút chuyển sang chế độ chọn đề thi từ Kho đề đã lưu",
+      "type": "button",
+      "selector": "[data-testid=\"study-history-quick-tab-bank-btn\"]",
+      "file": "src/components/qgroup/StudyHistoryQuickAssignPanel.tsx"
+    },
+    "study-history-quick-doc-select": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô chọn giáo trình nguồn để AI tự sinh câu hỏi ngay trong kênh học tập",
+      "type": "select",
+      "selector": "[data-testid=\"study-history-quick-doc-select\"]",
+      "file": "src/components/qgroup/StudyHistoryQuickAssignPanel.tsx"
+    },
+    "study-history-quick-count-select": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô chọn số lượng câu hỏi cần sinh nhanh vào lớp học tập",
+      "type": "select",
+      "selector": "[data-testid=\"study-history-quick-count-select\"]",
+      "file": "src/components/qgroup/StudyHistoryQuickAssignPanel.tsx"
+    },
+    "study-history-quick-prompt-textarea": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô nhập yêu cầu và chủ đề để AI sinh đề ngay trong kênh học tập",
+      "type": "textarea",
+      "selector": "[data-testid=\"study-history-quick-prompt-textarea\"]",
+      "file": "src/components/qgroup/StudyHistoryQuickAssignPanel.tsx",
+      "inputMode": "replace"
+    },
+    "study-history-quick-exam-select": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô chọn đề thi có sẵn trong Kho đề để giao vào lớp học tập",
+      "type": "select",
+      "selector": "[data-testid=\"study-history-quick-exam-select\"]",
+      "file": "src/components/qgroup/StudyHistoryQuickAssignPanel.tsx"
+    },
+    "study-history-quick-title-input": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô nhập tên bài kiểm tra hoặc ôn tập giao vào lớp học tập",
+      "type": "input",
+      "selector": "[data-testid=\"study-history-quick-title-input\"]",
+      "file": "src/components/qgroup/StudyHistoryQuickAssignPanel.tsx",
+      "inputMode": "replace"
+    },
+    "study-history-quick-mode-select": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô chọn chế độ bài thi thử SEB hoặc ôn tập tự do",
+      "type": "select",
+      "selector": "[data-testid=\"study-history-quick-mode-select\"]",
+      "file": "src/components/qgroup/StudyHistoryQuickAssignPanel.tsx"
+    },
+    "study-history-quick-duration-input": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô nhập thời lượng phút làm bài khi tạo đề nhanh trong lịch sử",
+      "type": "input",
+      "selector": "[data-testid=\"study-history-quick-duration-input\"]",
+      "file": "src/components/qgroup/StudyHistoryQuickAssignPanel.tsx",
+      "inputMode": "replace"
+    },
+    "study-history-quick-open-input": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô chọn thời gian mở đề khi tạo bài kiểm tra nhanh trong lịch sử",
+      "type": "input",
+      "selector": "[data-testid=\"study-history-quick-open-input\"]",
+      "file": "src/components/qgroup/StudyHistoryQuickAssignPanel.tsx",
+      "inputMode": "replace"
+    },
+    "study-history-quick-close-input": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô chọn thời gian đóng đề ôn tập khi tạo nhanh trong lịch sử",
+      "type": "input",
+      "selector": "[data-testid=\"study-history-quick-close-input\"]",
+      "file": "src/components/qgroup/StudyHistoryQuickAssignPanel.tsx",
+      "inputMode": "replace"
+    },
+    "study-history-quick-policy-select": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô chọn chính sách xem điểm và đáp án của học sinh sinh viên",
+      "type": "select",
+      "selector": "[data-testid=\"study-history-quick-policy-select\"]",
+      "file": "src/components/qgroup/StudyHistoryQuickAssignPanel.tsx"
+    },
+    "study-history-quick-cancel-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút hủy thao tác tạo hoặc giao đề nhanh trong lịch sử kênh học tập",
+      "type": "button",
+      "selector": "[data-testid=\"study-history-quick-cancel-btn\"]",
+      "file": "src/components/qgroup/StudyHistoryQuickAssignPanel.tsx"
+    },
+    "study-history-quick-submit-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút xác nhận sinh đề AI hoặc giao đề ngay vào lớp học tập",
+      "type": "button",
+      "selector": "[data-testid=\"study-history-quick-submit-btn\"]",
+      "file": "src/components/qgroup/StudyHistoryQuickAssignPanel.tsx"
+    },
     "study-history-view-student-attempt-btn": {
       "zone": "qgroup.sidebar",
       "label": "Nút icon xem chi tiết bài làm đúng sai của từng sinh viên",
@@ -6845,6 +6955,13 @@
       "label": "Nút icon lọc chỉ hiển thị các câu chưa làm đang bôi đỏ",
       "type": "button",
       "selector": "[data-testid=\"seb-filter-unanswered-btn\"]",
+      "file": "src/components/student/SebExamRunnerModal.tsx"
+    },
+    "seb-filter-flagged-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút icon lọc chỉ hiển thị các câu đã gắn cờ xem lại trong phòng thi SEB",
+      "type": "button",
+      "selector": "[data-testid=\"seb-filter-flagged-btn\"]",
       "file": "src/components/student/SebExamRunnerModal.tsx"
     },
     "seb-nav-question-btn": {

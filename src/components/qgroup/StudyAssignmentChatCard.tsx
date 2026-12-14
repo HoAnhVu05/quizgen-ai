@@ -42,7 +42,7 @@ export const StudyAssignmentChatCard: React.FC<StudyAssignmentChatCardProps> = (
   const isOpen = !isClosed && !isUpcoming;
 
   return (
-    <div className="mt-1.5 w-full max-w-md rounded-2xl border border-teal-200 bg-gradient-to-br from-white to-teal-50/40 p-3.5 shadow-2xs space-y-2.5 text-left">
+    <div className="mt-1.5 w-full max-w-md rounded-2xl border border-teal-200/90 bg-gradient-to-br from-white to-teal-50/45 p-3.5 shadow-2xs hover:shadow-md hover:border-teal-300 transition-all space-y-2.5 text-left">
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-start gap-2.5 min-w-0">
           <div className="w-9 h-9 rounded-xl bg-[#008689]/10 text-[#008689] flex items-center justify-center shrink-0">
@@ -60,7 +60,7 @@ export const StudyAssignmentChatCard: React.FC<StudyAssignmentChatCardProps> = (
                 {assignment.mode === 'mock_exam' ? 'Thi thử' : 'Ôn tập'}
               </span>
               <span
-                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                className={`px-2 py-0.5 rounded-full text-[10px] font-bold inline-flex items-center gap-1 ${
                   isOpen
                     ? 'bg-emerald-100 text-emerald-700'
                     : isUpcoming
@@ -68,7 +68,8 @@ export const StudyAssignmentChatCard: React.FC<StudyAssignmentChatCardProps> = (
                     : 'bg-slate-200 text-slate-600'
                 }`}
               >
-                {isOpen ? 'Đang mở' : isUpcoming ? 'Sắp mở' : 'Đã đóng'}
+                {isOpen && <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />}
+                <span>{isOpen ? 'Đang mở' : isUpcoming ? 'Sắp mở' : 'Đã đóng'}</span>
               </span>
             </div>
             <h4 className="text-xs font-extrabold text-slate-900 mt-1 break-words">{assignment.title}</h4>

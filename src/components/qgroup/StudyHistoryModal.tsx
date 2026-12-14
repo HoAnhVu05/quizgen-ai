@@ -11,6 +11,7 @@ import {
   Lock,
   Monitor,
   Play,
+  Plus,
   Unlock,
   X,
   XCircle,
@@ -18,6 +19,7 @@ import {
 import { apiClient, API_BASE } from '../../services/apiClient';
 import { UserProfile } from '../../types';
 import { exportScoresToPdf, exportScoresToWord } from '../../utils/scoreExportUtils';
+import { StudyHistoryQuickAssignPanel } from './StudyHistoryQuickAssignPanel';
 
 interface StudyHistoryModalProps {
   isOpen: boolean;
@@ -52,6 +54,7 @@ export const StudyHistoryModal: React.FC<StudyHistoryModalProps> = ({
   const [reviewData, setReviewData] = useState<any | null>(null);
   const [reviewStudentName, setReviewStudentName] = useState<string>('');
   const [reviewFilter, setReviewFilter] = useState<'all' | 'wrong' | 'correct'>('all');
+  const [isQuickAssignOpen, setIsQuickAssignOpen] = useState(false);
 
   const loadAssignments = useCallback(async () => {
     if (!isOpen || !groupId) return;
@@ -77,6 +80,7 @@ export const StudyHistoryModal: React.FC<StudyHistoryModalProps> = ({
     if (isOpen) {
       setAnalyticsData(null);
       setReviewData(null);
+      setIsQuickAssignOpen(false);
       void loadAssignments();
     }
   }, [isOpen, loadAssignments]);
@@ -138,12 +142,14 @@ export const StudyHistoryModal: React.FC<StudyHistoryModalProps> = ({
       >
         <div className="px-5 py-4 border-b border-slate-100 bg-slate-50 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            {(reviewData || analyticsData) && (
+            {(reviewData || analyticsData || isQuickAssignOpen) && (
               <button
                 type="button"
                 data-testid="study-history-back-btn"
                 onClick={() => {
-                  if (reviewData) {
+                  if (isQuickAssignOpen) {
+                    setIsQuickAssignOpen(false);
+                  } else if (reviewData) {
                     setReviewData(null);
                   } else {
                     setAnalyticsData(null);
@@ -160,33 +166,62 @@ export const StudyHistoryModal: React.FC<StudyHistoryModalProps> = ({
             </div>
             <div className="min-w-0">
               <h3 className="text-sm font-extrabold text-slate-900 truncate">
-                {reviewData
+                {isQuickAssignOpen
+                  ? `Tạo & Giao đề ngay vào lớp — ${groupName}`
+                  : reviewData
                   ? `Chi tiết bài làm${reviewStudentName ? `: ${reviewStudentName}` : ''} — ${reviewData.title || ''}`
                   : analyticsData
                   ? `Bảng điểm lớp: ${analyticsData.assignment?.title || ''}`
                   : `Lịch sử Ôn tập & Thi thử — ${groupName}`}
               </h3>
               <p className="text-[11px] text-slate-500">
-                {isStudent
+                {isQuickAssignOpen
+                  ? 'AI tự sinh đề từ giáo trình/chủ đề hoặc chọn nhanh từ Kho đề để giao vào ô chat'
+                  : isStudent
                   ? 'Xem lại bài làm, điểm số và chi tiết câu đúng/sai của bạn'
                   : 'Xem toàn bộ điểm lớp, giám sát thi và chi tiết bài làm từng sinh viên'}
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            data-testid="study-history-close-btn"
-            onClick={onClose}
-            title="Đóng"
-            className="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 text-slate-500 hover:text-rose-600 inline-flex items-center justify-center cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {!isStudent && !reviewData && !analyticsData && !isQuickAssignOpen && (
+              <button
+                type="button"
+                data-testid="study-history-add-exam-btn"
+                onClick={() => setIsQuickAssignOpen(true)}
+                title="Tạo hoặc sinh đề AI mới ngay trong kênh chat"
+                className="w-8 h-8 rounded-lg bg-[#008689] hover:bg-[#007375] text-white inline-flex items-center justify-center cursor-pointer shadow-2xs transition-colors"
+              >
+                <Plus className="w-4 h-4" />
+              </button>
+            )}
+            <button
+              type="button"
+              data-testid="study-history-close-btn"
+              onClick={onClose}
+              title="Đóng"
+              className="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 text-slate-500 hover:text-rose-600 inline-flex items-center justify-center cursor-pointer shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         <div className="p-5 overflow-y-auto space-y-4 text-xs">
-          {reviewData ? (
+          {isQuickAssignOpen && !isStudent ? (
+            <StudyHistoryQuickAssignPanel
+              groupId={groupId}
+              groupName={groupName}
+              currentUser={currentUser}
+              onCancel={() => setIsQuickAssignOpen(false)}
+              onSuccess={() => {
+                setIsQuickAssignOpen(false);
+                void loadAssignments();
+              }}
+              onShowToast={onShowToast}
+            />
+          ) : reviewData ? (
             /* Chi tiết từng câu đúng/sai của bài làm */
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl bg-teal-50/60 border border-teal-200">

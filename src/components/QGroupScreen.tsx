@@ -344,11 +344,16 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
           const data = await res.json();
           const list = Array.isArray(data?.groups) ? data.groups : [];
           setStudyGroups(list);
+          list.forEach((sg: any) => {
+            if (sg?.id && !qgroups.some((g) => g.id === sg.id)) {
+              ensureStudyGroupChatChannel(sg);
+            }
+          });
           void fetchQGroups();
         }
       }
     } catch {}
-  }, [myEmail, isStudent, selectedStudyGroupId, selectedGroupId, fetchQGroups]);
+  }, [myEmail, isStudent, selectedStudyGroupId, selectedGroupId, fetchQGroups, qgroups, ensureStudyGroupChatChannel]);
 
   useEffect(() => {
     void fetchStudyGroups();
@@ -359,14 +364,20 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
       const detail = (ev as CustomEvent)?.detail;
       void fetchStudyGroups();
       if (detail?.group?.id && detail?.membershipStatus !== 'pending') {
-        setSelectedStudyGroupId(detail.group.id);
-        setSelectedGroupId('');
+        if (!isStudent) {
+          ensureStudyGroupChatChannel(detail.group);
+          setSelectedStudyGroupId(detail.group.id);
+          setSelectedGroupId(detail.group.id);
+        } else {
+          setSelectedStudyGroupId(detail.group.id);
+          setSelectedGroupId('');
+        }
         setOpenCreateStudyModal(false);
       }
     };
     window.addEventListener('quizgen:study-groups-refresh', onStudyRefresh);
     return () => window.removeEventListener('quizgen:study-groups-refresh', onStudyRefresh);
-  }, [fetchStudyGroups, setSelectedGroupId]);
+  }, [fetchStudyGroups, setSelectedGroupId, isStudent, ensureStudyGroupChatChannel]);
 
   const isCurrentUserMember = useMemo(() => {
     if (!activeGroup) return false;
@@ -1186,8 +1197,17 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
           isStudent={isStudent}
           onSelectStudyGroup={(sgId) => {
             setOpenCreateStudyModal(false);
-            setSelectedGroupId('');
-            setSelectedStudyGroupId(sgId);
+            if (!isStudent) {
+              const targetSg = studyGroups.find((sg) => sg.id === sgId);
+              if (targetSg && !qgroups.some((g) => g.id === sgId)) {
+                ensureStudyGroupChatChannel(targetSg);
+              }
+              setSelectedStudyGroupId(sgId);
+              setSelectedGroupId(sgId);
+            } else {
+              setSelectedGroupId('');
+              setSelectedStudyGroupId(sgId);
+            }
             setShowMobileChat(true);
             markGroupAsRead(sgId);
             setMenuGroupId(null);
