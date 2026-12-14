@@ -488,7 +488,38 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
     return members.includes(cleanMyEmail) || ownerEmail === cleanMyEmail;
   }, [activeGroup, myEmail]);
 
-  const pinnedMessages = useMemo(() => (activeGroup?.messages || []).filter((m) => m.isPinned), [activeGroup]);
+  const pinnedMessages = useMemo(
+    () => ((effectiveActiveGroup || activeGroup)?.messages || []).filter((m) => m.isPinned && !m.isRecalled),
+    [effectiveActiveGroup, activeGroup]
+  );
+
+  const handleTogglePinStudyMessage = useCallback(
+    async (groupId: string, msgId: string) => {
+      try {
+        const res = await apiClient.fetch(
+          `${API_BASE}/student/groups/${encodeURIComponent(groupId)}/messages/${encodeURIComponent(msgId)}/pin`,
+          { method: 'POST' }
+        );
+        if (res.ok) {
+          const data = await res.json().catch(() => ({}));
+          const nextPinned = Boolean(data?.isPinned);
+          setStudyChannelMessagesByGroupId((prev) => ({
+            ...prev,
+            [groupId]: (prev[groupId] || []).map((m) =>
+              m.id === msgId ? { ...m, isPinned: nextPinned } : m
+            ),
+          }));
+          onShowToast('success', nextPinned ? 'Đã ghim tin nhắn' : 'Đã bỏ ghim', nextPinned ? 'Tin nhắn đã được ghim lên đầu kênh học tập.' : 'Đã gỡ ghim tin nhắn.');
+        } else {
+          const err = await res.json().catch(() => ({}));
+          onShowToast('error', 'Không thể ghim', err?.detail || 'Lỗi ghim tin nhắn trong kênh học tập.');
+        }
+      } catch {
+        onShowToast('error', 'Lỗi kết nối', 'Không thể cập nhật trạng thái ghim.');
+      }
+    },
+    [onShowToast]
+  );
 
   // Invitations & friends hook
   const invitations = useQGroupInvitations({
@@ -1456,6 +1487,10 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
                   void studentSocial.mutateStudentDmMessage(activeGroup.directPartnerEmail, 'pin', msgId);
                   return;
                 }
+                if (isStudyChannelActive) {
+                  void handleTogglePinStudyMessage(activeGroup.id, msgId);
+                  return;
+                }
                 messagesHook.handleTogglePinMessage(msgId);
               }}
               onScrollToMessage={messagesHook.handleJumpToMessage}
@@ -1490,6 +1525,10 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
               handleTogglePinMessage={(msgId) => {
                 if (activeGroup.id.startsWith('sdm::') && activeGroup.directPartnerEmail) {
                   void studentSocial.mutateStudentDmMessage(activeGroup.directPartnerEmail, 'pin', msgId);
+                  return;
+                }
+                if (isStudyChannelActive) {
+                  void handleTogglePinStudyMessage(activeGroup.id, msgId);
                   return;
                 }
                 messagesHook.handleTogglePinMessage(msgId);

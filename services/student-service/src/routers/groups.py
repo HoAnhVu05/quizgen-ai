@@ -861,7 +861,7 @@ def list_study_group_messages(
                     "durationMinutes": int(a.duration_minutes or 30),
                     "questionCount": q_count,
                 },
-                "isPinned": False,
+                "isPinned": bool(getattr(a, "is_pinned", False)),
                 "timestamp": ts_str,
                 "createdAt": _to_vn_iso(a.created_at),
             })
@@ -926,11 +926,21 @@ def toggle_pin_study_message(
     if not g:
         raise HTTPException(status_code=404, detail="Không tìm thấy nhóm học tập.")
     assert_group_owner(actor, g, db)
+    if message_id.startswith("asg-msg-"):
+        asg_id = message_id[len("asg-msg-"):]
+        asg = db.execute(select(StudyAssignmentDB).filter_by(id=asg_id, group_id=group_id)).scalar_one_or_none()
+        if not asg:
+            raise HTTPException(status_code=404, detail="Không tìm thấy bài giao cần ghim.")
+        asg.is_pinned = not bool(getattr(asg, "is_pinned", False))
+        db.commit()
+        _emit_group_realtime(group_id, g.lecturer_email, actor_email=actor.get("email") or "", db=db)
+        return {"status": "success", "isPinned": bool(asg.is_pinned)}
     msg = db.execute(select(StudyGroupMessageDB).filter_by(id=message_id, group_id=group_id)).scalar_one_or_none()
     if not msg:
         raise HTTPException(status_code=404, detail="Không tìm thấy tin nhắn.")
     msg.is_pinned = not bool(msg.is_pinned)
     db.commit()
+    _emit_group_realtime(group_id, g.lecturer_email, actor_email=actor.get("email") or "", db=db)
     return {"status": "success", "isPinned": bool(msg.is_pinned)}
 
 
