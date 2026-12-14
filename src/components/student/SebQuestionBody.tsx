@@ -165,23 +165,6 @@ export const SebQuestionBody: React.FC<SebQuestionBodyProps> = ({
 
   return (
     <div className="space-y-5 font-sans antialiased">
-      {/* Type + Difficulty metadata row */}
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="px-2.5 py-1 rounded-lg bg-teal-50 border border-teal-200 text-[#008689] text-[11px] font-bold">
-          {QUESTION_TYPE_LABELS[qType] || 'Câu hỏi'}
-        </span>
-        {question.difficulty && (
-          <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-[11px] font-semibold">
-            {question.difficulty}
-          </span>
-        )}
-        {question.sectionTitle && (
-          <span className="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 text-[11px] font-semibold">
-            {question.sectionTitle}
-          </span>
-        )}
-      </div>
-
       {/* Reading Passage (if GROUP_PASSAGE or passageData present) */}
       {question.passageData && (question.passageData.content || question.passageData.imageUrl || question.passageData.audioUrl) && (
         <div className="p-4 rounded-2xl border border-indigo-200/80 bg-indigo-50/35 space-y-2.5">
