@@ -7039,11 +7039,18 @@
       "selector": "[data-testid=\"seb-exam-runner-overlay\"]",
       "file": "src/components/student/SebExamRunnerModal.tsx"
     },
-    "seb-fullscreen-btn": {
+    "practice-exit-btn": {
       "zone": "qgroup.sidebar",
-      "label": "Nút icon bật lại chế độ toàn màn hình khóa thi SEB",
+      "label": "Nút thoát chế độ ôn luyện mà không tính lượt làm bài",
       "type": "button",
-      "selector": "[data-testid=\"seb-fullscreen-btn\"]",
+      "selector": "[data-testid=\"practice-exit-btn\"]",
+      "file": "src/components/student/SebExamRunnerModal.tsx"
+    },
+    "seb-footer-submit-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút nộp bài ở cuối câu hỏi cuối cùng trong phòng làm bài",
+      "type": "button",
+      "selector": "[data-testid=\"seb-footer-submit-btn\"]",
       "file": "src/components/student/SebExamRunnerModal.tsx"
     },
     "seb-open-submit-btn": {

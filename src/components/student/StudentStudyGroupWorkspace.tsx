@@ -190,6 +190,7 @@ export const StudentStudyGroupWorkspace: React.FC<StudentStudyGroupWorkspaceProp
       {activeAttempt ? (
         <SebExamRunnerModal
           attempt={activeAttempt}
+          onExited={() => setActiveAttempt(null)}
           onSubmitted={async (attId) => {
             setActiveAttempt(null);
             if (selectedGroup?.id) void loadGroupDetails(selectedGroup.id);

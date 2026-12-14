@@ -713,6 +713,27 @@ def lock_student_attempt(
     }
 
 
+@router.delete("/attempts/{attempt_id}")
+def abort_practice_attempt(
+    attempt_id: str,
+    actor: Dict[str, str] = Depends(require_actor),
+    db: Session = Depends(get_db),
+):
+    """Hủy phiên ôn luyện đang làm dở (chỉ áp dụng cho chế độ practice) để không tính là 1 lượt làm bài."""
+    att = db.execute(select(StudentAttemptDB).filter_by(id=attempt_id)).scalar_one_or_none()
+    if not att:
+        return {"status": "aborted"}
+    assert_email_owner(actor, att.student_email)
+    a = db.execute(select(StudyAssignmentDB).filter_by(id=att.assignment_id)).scalar_one_or_none()
+    if a and (a.mode or "practice") != "practice":
+        raise HTTPException(status_code=403, detail="Không thể hủy bỏ bài thi thử đang làm.")
+    if att.status != "in_progress":
+        raise HTTPException(status_code=400, detail="Bài làm đã được nộp, không thể hủy.")
+    db.delete(att)
+    db.commit()
+    return {"status": "aborted"}
+
+
 @router.post("/attempts/{attempt_id}/submit")
 def submit_attempt(
     attempt_id: str,

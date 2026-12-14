@@ -7,6 +7,7 @@ import {
   Clock,
   Flag,
   Lock,
+  LogOut,
   Maximize2,
   Menu,
   Send,
@@ -29,12 +30,14 @@ export interface SebAttemptPayload {
 interface SebExamRunnerModalProps {
   attempt: SebAttemptPayload;
   onSubmitted: (attemptId: string, score: number) => void;
+  onExited?: () => void;
   onShowToast?: (type: 'success' | 'error' | 'warning' | 'info', title: string, message: string) => void;
 }
 
 export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
   attempt,
   onSubmitted,
+  onExited,
   onShowToast,
 }) => {
   const [answersMap, setAnswersMap] = useState<Record<string, string>>(attempt.answers || {});
@@ -206,6 +209,28 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
       } catch {}
     };
   }, [isPracticeMode, requestSebFullscreen, syncProgressToServer]);
+
+  const handleExitPractice = useCallback(async () => {
+    if (!isPracticeMode || isFinishedRef.current) return;
+    isFinishedRef.current = true;
+    try {
+      await apiClient.fetch(`${API_BASE}/student/attempts/${encodeURIComponent(attempt.id)}`, {
+        method: 'DELETE',
+      });
+    } catch {}
+    try {
+      if (document.fullscreenElement && document.exitFullscreen) {
+        await document.exitFullscreen().catch(() => {});
+      }
+    } catch {}
+    onShowToastRef.current?.(
+      'info',
+      'Đã thoát ôn luyện',
+      'Lượt ôn luyện chưa nộp không được tính vào số lần làm bài.'
+    );
+    if (onExited) onExited();
+    else onSubmittedRef.current(attempt.id, 0);
+  }, [attempt.id, isPracticeMode, onExited]);
 
   const handleSubmit = useCallback(
     async (autoSubmitted = false) => {
@@ -398,21 +423,24 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
               <span>{formatTimer(secondsLeft)}</span>
             </div>
 
-            <button
-              type="button"
-              data-testid="seb-fullscreen-btn"
-              onClick={requestSebFullscreen}
-              title="Mở toàn màn hình"
-              className="w-9 h-9 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-200 inline-flex items-center justify-center cursor-pointer transition-colors"
-            >
-              <Maximize2 className="w-4 h-4" />
-            </button>
+            {isPracticeMode && (
+              <button
+                type="button"
+                data-testid="practice-exit-btn"
+                onClick={() => void handleExitPractice()}
+                title="Thoát ôn luyện (không tính lượt làm)"
+                className="px-3 h-9 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-100 inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer transition-colors"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Thoát</span>
+              </button>
+            )}
 
             <button
               type="button"
               data-testid="seb-open-submit-btn"
               onClick={() => setShowConfirmSubmit(true)}
-              title="Nộp bài thi"
+              title="Nộp bài"
               className="px-3 h-9 rounded-xl bg-[#008689] hover:bg-[#00a0a4] text-white inline-flex items-center gap-1.5 text-xs font-bold shadow-sm cursor-pointer transition-colors"
             >
               <Send className="w-3.5 h-3.5" />
@@ -603,17 +631,29 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
                   {currentIdx + 1} / {questions.length}
                 </span>
 
-                <button
-                  type="button"
-                  data-testid="seb-next-question-btn"
-                  disabled={currentIdx >= questions.length - 1}
-                  onClick={() => handleJumpQuestion(currentIdx + 1)}
-                  title="Câu tiếp theo"
-                  className="px-3.5 h-10 rounded-xl bg-[#008689] hover:bg-[#007375] text-white inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer disabled:opacity-40 transition-colors shadow-2xs"
-                >
-                  <span>Câu tiếp</span>
-                  <ChevronRight className="w-4 h-4" />
-                </button>
+                {currentIdx >= questions.length - 1 ? (
+                  <button
+                    type="button"
+                    data-testid="seb-footer-submit-btn"
+                    onClick={() => setShowConfirmSubmit(true)}
+                    title="Nộp bài"
+                    className="px-4 h-10 rounded-xl bg-[#008689] hover:bg-[#007375] text-white inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer transition-colors shadow-2xs"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>Nộp bài</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    data-testid="seb-next-question-btn"
+                    onClick={() => handleJumpQuestion(currentIdx + 1)}
+                    title="Câu tiếp theo"
+                    className="px-3.5 h-10 rounded-xl bg-[#008689] hover:bg-[#007375] text-white inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer transition-colors shadow-2xs"
+                  >
+                    <span>Câu tiếp</span>
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                )}
               </div>
             </div>
           ) : null}

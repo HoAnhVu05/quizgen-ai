@@ -220,6 +220,7 @@ export const StudentPortalScreen: React.FC<StudentPortalScreenProps> = ({
           <SebExamRunnerModal
             attempt={activeAttempt}
             onShowToast={onShowToast}
+            onExited={() => setActiveAttempt(null)}
             onSubmitted={async (attemptId) => {
               setActiveAttempt(null);
               await Promise.all([
