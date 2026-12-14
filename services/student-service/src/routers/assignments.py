@@ -431,8 +431,32 @@ def delete_assignment(
     if not a:
         raise HTTPException(status_code=404, detail="Không tìm thấy bài giao.")
     _assert_assignment_staff(actor, a, db)
+    gid = a.group_id
+    lec_email = a.lecturer_email
+    # Xóa luôn thẻ tin nhắn bài thi trong luồng chat của nhóm học tập
+    msg_rows = db.execute(
+        select(StudyGroupMessageDB).filter(
+            StudyGroupMessageDB.group_id == gid,
+            StudyGroupMessageDB.attachment_json.isnot(None),
+        )
+    ).scalars().all()
+    for msg in msg_rows:
+        try:
+            att = json.loads(msg.attachment_json or "{}")
+        except Exception:
+            att = {}
+        if isinstance(att, dict) and att.get("type") == "study_assignment" and str(att.get("id") or "") == assignment_id:
+            db.delete(msg)
+
+    grp = db.execute(select(StudyGroupDB).filter_by(id=gid)).scalar_one_or_none()
     db.delete(a)
     db.commit()
+    _emit_study_group_realtime(
+        db,
+        gid,
+        (grp.lecturer_email if grp else lec_email) or "",
+        actor_email=actor.get("email"),
+    )
     return {"status": "success", "message": "Đã xóa bài giao."}
 
 
