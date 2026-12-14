@@ -933,14 +933,14 @@ def toggle_pin_study_message(
             raise HTTPException(status_code=404, detail="Không tìm thấy bài giao cần ghim.")
         asg.is_pinned = not bool(getattr(asg, "is_pinned", False))
         db.commit()
-        _emit_group_realtime(group_id, g.lecturer_email, actor_email=actor.get("email") or "", db=db)
+        _emit_study_group_realtime(db, group_id, g.lecturer_email, actor_email=actor.get("email") or "")
         return {"status": "success", "isPinned": bool(asg.is_pinned)}
     msg = db.execute(select(StudyGroupMessageDB).filter_by(id=message_id, group_id=group_id)).scalar_one_or_none()
     if not msg:
         raise HTTPException(status_code=404, detail="Không tìm thấy tin nhắn.")
     msg.is_pinned = not bool(msg.is_pinned)
     db.commit()
-    _emit_group_realtime(group_id, g.lecturer_email, actor_email=actor.get("email") or "", db=db)
+    _emit_study_group_realtime(db, group_id, g.lecturer_email, actor_email=actor.get("email") or "")
     return {"status": "success", "isPinned": bool(msg.is_pinned)}
 
 
