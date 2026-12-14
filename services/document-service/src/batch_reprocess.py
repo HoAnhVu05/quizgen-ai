@@ -130,10 +130,10 @@ def collect_font_and_rag_candidates(
         ev = VietnameseLexicalScorer.assess_text(sample) if sample.strip() else {"needs_ocr": True, "broken_tokens": 0}
         is_font_corrupted = bool(
             ev.get("needs_ocr")
-            or int(ev.get("broken_tokens", 0) or 0) >= 4
+            or int(ev.get("broken_tokens", 0) or 0) >= 3
             or _has_vertical_type3_fragmentation(sample)
-            or any(ch in sample for ch in ("\ufffd", "\u25a1"))
-            or any(("\ue000" <= ch <= "\uefff" or "\uf100" <= ch <= "\uf8df") for ch in sample)
+            or any(ch in sample for ch in ("\ufffd", "\u25a0", "\u25a1", "\u25ae", "\u25af", "\u01a2", "\u01a3"))
+            or any(("\u0080" <= ch <= "\u009f" or "\ue000" <= ch <= "\uefff" or "\uf100" <= ch <= "\uf8df") for ch in sample)
             or any(w in sample.lower() for w in ("dịng", "phịng", "lịng", "vịng", "địi"))
         )
 

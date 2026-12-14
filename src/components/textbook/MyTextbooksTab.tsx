@@ -17,6 +17,7 @@ import {
   Mail,
   Eye,
   ArrowRight,
+  GitBranch,
   Trash2,
 } from 'lucide-react';
 import { TextbookFile } from '../../types';
@@ -56,6 +57,8 @@ export interface MyTextbooksTabProps {
   setScanLanguage?: (lang: string) => void;
   uploadGuardStatus?: UploadGuardStatus | null;
   onSubmitAppeal?: (docId: string, reason: string) => Promise<boolean>;
+  maxDocsLimit?: number;
+  onOpenLineage?: (book: TextbookFile) => void;
 }
 
 const SCAN_LANGUAGE_OPTIONS = [
@@ -95,7 +98,10 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
   setScanLanguage,
   uploadGuardStatus,
   onSubmitAppeal,
+  maxDocsLimit,
+  onOpenLineage,
 }) => {
+  const effectiveMaxDocs = maxDocsLimit ?? (isPro ? 999999 : 3);
   const internalFileInputRef = useRef<HTMLInputElement>(null);
   const activeFileInputRef = fileInputRef || internalFileInputRef;
   const [isDragging, setIsDragging] = useState(false);
@@ -217,11 +223,11 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
             }
           }}
           onClick={() => {
-            if (!isPro && activeDocsCount >= 3) {
+            if (effectiveMaxDocs < 999999 && activeDocsCount >= effectiveMaxDocs) {
               onShowToast(
                 'warning',
-                'Đã Đạt Hạn Mức Gói Miễn Phí',
-                'Gói Miễn Phí chỉ cho phép lưu trữ tối đa 3 tài liệu giáo trình. Vui lòng nâng cấp lên Gói PRO (chỉ 2.000đ/tháng) để nạp không giới hạn!'
+                'Đã Đạt Hạn Mức Gói Hiện Tại',
+                `Tài khoản hiện cho phép lưu trữ tối đa ${effectiveMaxDocs} tài liệu giáo trình. Vui lòng nâng cấp lên Gói PRO để nạp không giới hạn!`
               );
               onOpenPricingModal?.();
               return;
@@ -231,7 +237,7 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
           className={`rounded-2xl p-6 text-center transition-all cursor-pointer border-2 border-dashed ${
             isDragging
               ? 'border-[#008689] bg-[#e0f7fa]/50'
-              : activeDocsCount >= 3 && !isPro
+              : activeDocsCount >= effectiveMaxDocs && effectiveMaxDocs < 999999
               ? 'bg-rose-50/30 border-rose-200 hover:border-rose-400'
               : 'bg-white border-slate-300 hover:border-[#008689]'
           }`}
@@ -367,7 +373,22 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
                     <div className="flex items-center space-x-3">
                       <FileText className="w-4 h-4 text-[#008689] shrink-0" />
                       <div>
-                        <div className="font-semibold text-slate-900">{book.name}</div>
+                        <div className="font-semibold text-slate-900 flex items-center gap-1.5 flex-wrap">
+                          <span>{book.name}</span>
+                          {!['quarantined', 'appealing', 'rejected_final'].includes(book.status) && onOpenLineage && (
+                            <button
+                              type="button"
+                              data-testid={`textbook-my-lineage-btn-${book.id}`}
+                              data-doc-id={book.id}
+                              onClick={() => onOpenLineage(book)}
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-teal-50 text-[#008689] border border-teal-200 hover:bg-teal-100 cursor-pointer"
+                              title="Xem & quản lý Đời sách (các phiên bản v1, v2...)"
+                            >
+                              <GitBranch className="w-2.5 h-2.5" />
+                              <span>v{book.versionNumber || 1}</span>
+                            </button>
+                          )}
+                        </div>
                         <div className="text-[10px] text-slate-400 font-mono">
                           {book.size} • Tải lên: {book.uploadedAt}
                         </div>

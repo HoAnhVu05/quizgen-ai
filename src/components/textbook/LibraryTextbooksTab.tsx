@@ -7,6 +7,7 @@ import {
   Eye,
   FileText,
   Filter,
+  GitBranch,
   Share2,
   Zap,
 } from 'lucide-react';
@@ -24,6 +25,7 @@ export interface LibraryTextbooksTabProps {
   currentUser?: UserProfile | null;
   onStatusChange?: (updated: TextbookFile) => void;
   onShowToast?: (type: 'success' | 'info' | 'warning' | 'error', title: string, message: string) => void;
+  onOpenLineage?: (book: TextbookFile) => void;
 }
 
 export const LibraryTextbooksTab: React.FC<LibraryTextbooksTabProps> = ({
@@ -37,6 +39,7 @@ export const LibraryTextbooksTab: React.FC<LibraryTextbooksTabProps> = ({
   currentUser,
   onStatusChange,
   onShowToast,
+  onOpenLineage,
 }) => {
   const [majorFilter, setMajorFilter] = useState<string>('all');
   const [facultyFilter, setFacultyFilter] = useState<string>('all');
@@ -200,9 +203,24 @@ export const LibraryTextbooksTab: React.FC<LibraryTextbooksTabProps> = ({
                 </div>
 
                 <div>
-                  <h4 className="font-extrabold text-slate-900 text-sm leading-snug line-clamp-2" title={book.name}>
-                    {book.name}
-                  </h4>
+                  <div className="flex items-start justify-between gap-2">
+                    <h4 className="font-extrabold text-slate-900 text-sm leading-snug line-clamp-2" title={book.name}>
+                      {book.name}
+                    </h4>
+                    {onOpenLineage && (
+                      <button
+                        type="button"
+                        data-testid={`textbook-library-lineage-btn-${book.id}`}
+                        data-doc-id={book.id}
+                        onClick={() => onOpenLineage(book)}
+                        className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-teal-50 text-[#008689] border border-teal-200 hover:bg-teal-100 cursor-pointer"
+                        title="Xem các phiên bản Đời sách"
+                      >
+                        <GitBranch className="w-2.5 h-2.5" />
+                        <span>v{book.versionNumber || 1}</span>
+                      </button>
+                    )}
+                  </div>
                   <p className="text-[11px] text-blue-700 font-semibold mt-1 flex items-center gap-1">
                     <Building2 className="w-3 h-3" />
                     Đóng góp bởi: {book.authorName || 'Bộ môn Chuyên ngành'}

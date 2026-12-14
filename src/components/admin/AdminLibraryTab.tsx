@@ -116,9 +116,12 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
 
   // Preview & Chunks state
   const [previewDoc, setPreviewDoc] = useState<TextbookFile | null>(null);
+  const previewDocRef = useRef<TextbookFile | null>(null);
+  previewDocRef.current = previewDoc;
   const [inspectingChunks, setInspectingChunks] = useState<string[]>([]);
   const [isFetchingChunks, setIsFetchingChunks] = useState(false);
   const [reprocessingDocId, setReprocessingDocId] = useState<string | null>(null);
+  const [reprocessProgress, setReprocessProgress] = useState<number>(0);
   const [originalPreviewFile, setOriginalPreviewFile] = useState<{
     url: string;
     name: string;
@@ -202,6 +205,9 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
           wasRunningRef.current = false;
           setShowBatchBanner(true);
           void fetchAllDocs();
+          if (previewDocRef.current) {
+            void handleOpenPreview(previewDocRef.current);
+          }
           if (data.status === 'cancelled') {
             onShowToast?.(
               'warning',
@@ -266,6 +272,19 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
           const nextProgress = Number(prog?.progress ?? 0);
           if (nextStatus === 'ready' || nextStatus === 'error') {
             anyDone = true;
+            if (nextStatus === 'ready' && previewDocRef.current?.id === docId) {
+              const updatedTarget: TextbookFile = {
+                ...previewDocRef.current,
+                status: 'ready',
+                progress: 100,
+                totalPages: Number(prog?.totalPages ?? previewDocRef.current.totalPages ?? 0),
+                chaptersCount: Number(prog?.chaptersCount ?? previewDocRef.current.chaptersCount ?? 0),
+              };
+              void handleOpenPreview(updatedTarget);
+            }
+          }
+          if (previewDocRef.current?.id === docId && Number.isFinite(nextProgress)) {
+            setReprocessProgress(nextProgress);
           }
           setDocuments((prev) =>
             prev.map((item) =>
@@ -341,6 +360,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
 
   const handleReprocessSingleDoc = async (doc: TextbookFile) => {
     setReprocessingDocId(doc.id);
+    setReprocessProgress(15);
     try {
       await apiClient.post<any>(`/documents/${doc.id}/reprocess?mode=unified&force_reparse=true&background=true`, {});
       setDocuments((prev) =>
@@ -351,18 +371,31 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
       onShowToast?.(
         'info',
         'Đang sửa Font / OCR & Đồng bộ RAG',
-        `Đang chạy lại bóc tách sạch & cập nhật vector cho "${doc.name}". Vui lòng đợi vài giây...`
+        `Đang chạy lại bóc tách sạch & cập nhật vector cho "${doc.name}". Với sách dày có thể mất vài phút...`
       );
-      // Poll tới khi xong để làm mới ngay trích đoạn trong modal nếu đang mở
-      for (let i = 0; i < 60; i++) {
+      // Poll theo trạng thái thực tế tới tối đa ~15 phút (600 * 1.5s) để sách dày 400+ trang không bị ngắt chờ giữa chừng
+      for (let i = 0; i < 600; i++) {
         await new Promise((r) => setTimeout(r, 1500));
         try {
           const prog = await apiClient.get<any>(`/documents/${doc.id}/progress`);
           const st = prog?.status || '';
+          const pct = Number(prog?.progress ?? 0);
+          if (Number.isFinite(pct) && pct > 0) {
+            setReprocessProgress(pct);
+          }
           if (st === 'ready' || st === 'error') {
             if (st === 'ready') {
               onShowToast?.('success', 'Hoàn tất phục hồi font & RAG', `Đã cập nhật xong "${doc.name}".`);
-              await handleOpenPreview(doc);
+              const refreshedDoc: TextbookFile = {
+                ...doc,
+                status: 'ready',
+                progress: 100,
+                totalPages: Number(prog?.totalPages ?? doc.totalPages ?? 0),
+                chaptersCount: Number(prog?.chaptersCount ?? doc.chaptersCount ?? 0),
+              };
+              if (previewDocRef.current?.id === doc.id) {
+                await handleOpenPreview(refreshedDoc);
+              }
             } else {
               onShowToast?.('error', 'Lỗi phục hồi font', prog?.errorMessage || 'Không thể xử lý tài liệu.');
             }
@@ -378,6 +411,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
       onShowToast?.('error', 'Không thể phục hồi font giáo trình', err?.message || 'Vui lòng thử lại sau.');
     } finally {
       setReprocessingDocId(null);
+      setReprocessProgress(0);
     }
   };
 
@@ -1447,7 +1481,13 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
           onViewOriginal={handleViewOriginalDocument}
           isAdmin
           onReprocessFont={handleReprocessSingleDoc}
-          isReprocessingFont={reprocessingDocId === previewDoc.id}
+          isReprocessingFont={
+            reprocessingDocId === previewDoc.id ||
+            previewDoc.status === 'extracting' ||
+            previewDoc.status === 'embedding'
+          }
+          reprocessProgress={reprocessProgress}
+          onRefresh={() => handleOpenPreview(previewDoc)}
         />
       )}
 

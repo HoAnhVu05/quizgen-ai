@@ -37,6 +37,7 @@ import apiClient, {
 } from '../services/apiClient';
 import { useTheme } from '../context/ThemeContext';
 import { AuthSeasonalCardWave, AuthShowcasePanel } from './auth/AuthShowcasePanel';
+import { LockedAccountSupportModal } from './auth/LockedAccountSupportModal';
 import { saveUserAvatarSync } from '../utils/avatarHelper';
 import {
   safeSerializeForStorage,
@@ -386,6 +387,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
   const [googleLoading, setGoogleLoading] = useState(false);
   const [googlePopupBlocked, setGooglePopupBlocked] = useState(false);
   const [copiedOrigin, setCopiedOrigin] = useState(false);
+  const [lockedAccountReason, setLockedAccountReason] = useState<string>('');
+  const [lockedAccountEmail, setLockedAccountEmail] = useState<string>('');
+  const [showUnlockSupportModal, setShowUnlockSupportModal] = useState<boolean>(false);
 
   // ─── Google Post-Login Profile & Role Onboarding Modal ────────────────────
   const [showGoogleOnboardingModal, setShowGoogleOnboardingModal] = useState(false);
@@ -574,6 +578,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
 
           if (res.status === 403) {
             // Tài khoản đã bị tạm khóa hoặc khóa vĩnh viễn bởi Quản trị viên
+            setLockedAccountEmail(normalizedEmail);
+            setLockedAccountReason(errMsg);
             setErrors({ general: errMsg });
             setIsLoading(false);
             appendSecurityAuditLog(
@@ -1743,9 +1749,22 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
             )}
 
             {!isLocked && errors.general && failedAttempts < 3 && (
-              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-[#da1c2d] text-xs flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0 text-[#da1c2d]" />
-                <span>{errors.general}</span>
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-[#da1c2d] text-xs space-y-2">
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 text-[#da1c2d] mt-0.5" />
+                  <span>{errors.general}</span>
+                </div>
+                {(lockedAccountReason || errors.general.toLowerCase().includes('khóa')) && (
+                  <button
+                    type="button"
+                    data-testid="login-locked-support-btn"
+                    onClick={() => setShowUnlockSupportModal(true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-rose-300 text-[#da1c2d] hover:bg-rose-100 font-bold text-[11px] cursor-pointer shadow-2xs"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>Gửi hỗ trợ mở khóa tài khoản</span>
+                  </button>
+                )}
               </div>
             )}
 
@@ -2858,6 +2877,12 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
           </div>
         </div>
       )}
+      <LockedAccountSupportModal
+        isOpen={showUnlockSupportModal}
+        initialEmail={lockedAccountEmail || email}
+        lockReason={lockedAccountReason || errors.general}
+        onClose={() => setShowUnlockSupportModal(false)}
+      />
     </div>
   );
 };

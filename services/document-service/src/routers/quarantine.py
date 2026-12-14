@@ -27,12 +27,13 @@ try:
         _open_compat_conn,
         _write_admin_audit_log,
         clear_strikes_and_maybe_unlock,
+        clear_user_cooldown_and_strikes,
         get_user_upload_guard_status,
     )
     from ..auth import get_current_user_id, get_optional_user_info
     from ..cache import cache
     from ..database import SessionLocal, get_db
-    from ..models import DocumentAbuseLogDB, DocumentDB
+    from ..models import DocumentAbuseLogDB, DocumentDB, BlockedDocumentHashDB
     from ..storage_helpers import AUTH_DB_PATH, QUARANTINE_DIR, STORAGE_DIR
 except ImportError:
     from abuse_guard import (
@@ -46,7 +47,7 @@ except ImportError:
     from auth import get_current_user_id, get_optional_user_info
     from cache import cache
     from database import SessionLocal, get_db
-    from models import DocumentAbuseLogDB, DocumentDB
+    from models import DocumentAbuseLogDB, DocumentDB, BlockedDocumentHashDB
     from storage_helpers import AUTH_DB_PATH, QUARANTINE_DIR, STORAGE_DIR
 
 logger = logging.getLogger("document-service.quarantine")
@@ -347,6 +348,11 @@ def review_quarantined_document(
             shutil.move(str(phys), str(target_path))
 
         unlocked = clear_strikes_and_maybe_unlock(db, cache, doc.user_id, doc.id, actor_email=actor_email)
+        if getattr(doc, "file_hash", None):
+            try:
+                db.query(BlockedDocumentHashDB).filter(BlockedDocumentHashDB.file_hash == doc.file_hash).delete()
+            except Exception:
+                pass
 
         doc.file_path = str(target_path)
         doc.quarantine_path = None
@@ -412,6 +418,22 @@ def review_quarantined_document(
         doc.admin_review_note = note or "Quản trị viên xác nhận tài liệu không đạt quy chuẩn học liệu và đã xóa tệp."
         doc.error_message = doc.admin_review_note
         doc.updated_at = now_utc
+        if getattr(doc, "file_hash", None):
+            try:
+                existing_bh = db.execute(select(BlockedDocumentHashDB).filter_by(file_hash=doc.file_hash)).scalar_one_or_none()
+                if not existing_bh:
+                    db.add(BlockedDocumentHashDB(
+                        file_hash=doc.file_hash,
+                        filename=doc.name,
+                        category=getattr(doc, "moderation_category", None) or "unrelated_junk",
+                        reason=doc.admin_review_note,
+                        blocked_by=actor_email,
+                        text_simhash=getattr(doc, "text_simhash", None),
+                        text_shingles=getattr(doc, "text_shingles", None),
+                        created_at=now_utc,
+                    ))
+            except Exception:
+                pass
         db.commit()
 
         locked_now = False
@@ -434,6 +456,11 @@ def review_quarantined_document(
 
     if decision == "unlock_user":
         unlocked = clear_strikes_and_maybe_unlock(db, cache, doc.user_id, doc.id, actor_email=actor_email)
+        if getattr(doc, "file_hash", None):
+            try:
+                db.query(BlockedDocumentHashDB).filter(BlockedDocumentHashDB.file_hash == doc.file_hash).delete()
+            except Exception:
+                pass
         return {
             "status": "success",
             "unlockedUser": unlocked,
@@ -441,3 +468,33 @@ def review_quarantined_document(
         }
 
     raise HTTPException(status_code=400, detail="Hành động kiểm duyệt không hợp lệ.")
+
+
+@router.post("/admin/quarantine/users/{target_user_id}/clear-cooldown")
+@router.post("/documents/admin/quarantine/users/{target_user_id}/clear-cooldown")
+def admin_clear_user_cooldown_strikes(
+    target_user_id: str,
+    payload: Optional[Dict[str, Any]] = Body(default=None),
+    user_info: Optional[Dict[str, Any]] = Depends(get_optional_user_info),
+    db: Session = Depends(get_db),
+):
+    """Admin gỡ Cooldown Upload & xóa điểm Strike 24h (và mở khóa nếu đang tự khóa nhầm)."""
+    _require_admin(user_info)
+    actor_email = str((user_info or {}).get("email") or "admin@quizgen.ai").strip()
+    unlock_account = bool((payload or {}).get("unlockAccount", True))
+    res = clear_user_cooldown_and_strikes(
+        db=db,
+        cache_client=cache,
+        user_id=target_user_id,
+        actor_email=actor_email,
+        unlock_account=unlock_account,
+    )
+    return {
+        "status": "success",
+        "clearedLogs": res["clearedLogs"],
+        "unlockedUser": res["unlocked"],
+        "message": (
+            f"Đã gỡ Cooldown Upload & xóa {res['clearedLogs']} điểm Strike 24h."
+            + (" Tài khoản cũng đã được mở khóa." if res["unlocked"] else "")
+        ),
+    }

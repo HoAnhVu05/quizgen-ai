@@ -54,6 +54,12 @@ class DocumentDB(Base):
     reviewed_by = Column(String(150), nullable=True)
     reviewed_at = Column(DateTime, nullable=True)
     admin_review_note = Column(Text, nullable=True)
+    lineage_id = Column(String(50), nullable=True, index=True)
+    version_number = Column(Integer, nullable=False, default=1)
+    is_active_version = Column(Integer, nullable=False, default=1, index=True)
+    version_note = Column(String(300), nullable=True)
+    text_simhash = Column(String(20), nullable=True, index=True)
+    text_shingles = Column(Text, nullable=True)
     created_at = Column(DateTime, default=_utc_now, index=True)
     updated_at = Column(DateTime, default=_utc_now, onupdate=_utc_now)
 
@@ -120,6 +126,21 @@ class DocumentChunkDB(Base):
     document = relationship("DocumentDB", back_populates="chunks")
 
 
+class BlockedDocumentHashDB(Base):
+    """Danh sách dấu vân tay SHA-256 của tệp rác/18+/manga đã bị chặn hoặc Admin từ chối vĩnh viễn."""
+    __tablename__ = "blocked_file_hashes"
+    __table_args__ = {"schema": SCHEMA_NAME} if SCHEMA_NAME else ()
+
+    file_hash = Column(String(64), primary_key=True, index=True)
+    filename = Column(String(255), nullable=True)
+    category = Column(String(60), nullable=False, default="unrelated_junk")
+    reason = Column(Text, nullable=True)
+    blocked_by = Column(String(150), nullable=True)
+    text_simhash = Column(String(20), nullable=True, index=True)
+    text_shingles = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=_utc_now, index=True)
+
+
 # ====================================================================
 # PYDANTIC SCHEMAS
 # ====================================================================
@@ -148,6 +169,10 @@ class DocumentResponse(BaseModel):
     appealStatus: Optional[str] = None
     appealReason: Optional[str] = None
     adminReviewNote: Optional[str] = None
+    lineageId: Optional[str] = None
+    versionNumber: int = 1
+    isActiveVersion: bool = True
+    versionNote: Optional[str] = None
     uploadedAt: str
 
     class Config:

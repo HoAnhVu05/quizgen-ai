@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   assessVietnameseFontCorruption,
+  cleanExtractedChunkPreview,
   cleanMathForPlainText,
   normalizeVietnameseLegacyFont,
   repairLatexControlChars,
@@ -49,5 +50,20 @@ describe('vietnameseFontUtils', () => {
       'Mụ lô Lêi ®Çu Sè phø hÊt nhÊt CHƢƠNG ngƣời đƣợc',
     ]);
     expect(realBroken.isCorrupted).toBe(true);
+  });
+
+  it('merges split CV+rhyme syllables and detects 14-1 style CMap corruption', () => {
+    const fixed = cleanExtractedChunkPreview(
+      'Điều khi ển tuy ến tính và Thi ết kế bộ điều khi ển, khi ổn định thi ít câu'
+    );
+    expect(fixed).toContain('Điều khiển tuyến tính');
+    expect(fixed).toContain('Thiết kế bộ điều khiển');
+    expect(fixed).toContain('khi ổn định thi ít câu');
+
+    const report14 = assessVietnameseFontCorruption([
+      'Nguyễn Do ĩn PhƯớc (In lăn thứ tƯ, có sửa đổi vƯ bổ sung) Điều khi ển Thi ết kế',
+    ]);
+    expect(report14.isCorrupted).toBe(true);
+    expect(report14.brokenCount).toBeGreaterThanOrEqual(3);
   });
 });

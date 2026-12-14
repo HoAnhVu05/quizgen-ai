@@ -41,9 +41,11 @@ except ImportError:  # pragma: no cover
 
 try:
     from .models import DocumentAbuseLogDB
+    from .policy_config import get_moderation_policy, get_tier_policy
     from .storage_helpers import ADMIN_DB_PATH, AUTH_DB_PATH
 except ImportError:
     from models import DocumentAbuseLogDB
+    from policy_config import get_moderation_policy, get_tier_policy
     from storage_helpers import ADMIN_DB_PATH, AUTH_DB_PATH
 
 logger = logging.getLogger("document-service.abuse_guard")
@@ -153,9 +155,10 @@ def _write_admin_audit_log(actor_email: str, action: str, detail: str, severity:
         logger.warning("[AbuseGuard] Audit log write failed: %s", exc)
 
 
-def _auto_lock_user_account(user_id: str, cache_client: Any, reason: str) -> bool:
+def _auto_lock_user_account(user_id: str, cache_client: Any, reason: str, lock_hours: Optional[int] = None) -> bool:
     """Khóa tài khoản tạm thời trong auth.users + thu hồi toàn bộ JWT ngay qua Redis session barrier."""
     locked = False
+    eff_lock_hours = int(lock_hours or get_moderation_policy().get("lock_hours", AUTO_LOCK_HOURS))
     try:
         conn = _open_compat_conn(AUTH_DB_PATH, "auth,public", readonly=False)
         if not conn:
@@ -171,7 +174,7 @@ def _auto_lock_user_account(user_id: str, cache_client: Any, reason: str) -> boo
 
             now_dt = _utc_now_naive()
             now_str = now_dt.strftime("%Y-%m-%d %H:%M:%S")
-            until_str = (now_dt + timedelta(hours=AUTO_LOCK_HOURS)).strftime("%Y-%m-%d %H:%M:%S")
+            until_str = (now_dt + timedelta(hours=eff_lock_hours)).strftime("%Y-%m-%d %H:%M:%S")
 
             conn.execute(
                 """UPDATE users SET
@@ -191,7 +194,7 @@ def _auto_lock_user_account(user_id: str, cache_client: Any, reason: str) -> boo
             _write_admin_audit_log(
                 actor_email=db_email or user_id,
                 action="AUTO_LOCK_UPLOAD_ABUSE",
-                detail=f"Hệ thống tự động tạm khóa tài khoản {db_email or user_id} ({AUTO_LOCK_HOURS}h). Lý do: {reason}",
+                detail=f"Hệ thống tự động tạm khóa tài khoản {db_email or user_id} ({eff_lock_hours}h). Lý do: {reason}",
                 severity="critical",
             )
         finally:
@@ -201,16 +204,21 @@ def _auto_lock_user_account(user_id: str, cache_client: Any, reason: str) -> boo
 
     if locked:
         barrier_payload = json.dumps({"revoked_before": int(time.time()), "keep_sid": ""})
-        _set_redis_kv(cache_client, f"auth:session_barrier:{user_id}", barrier_payload, ttl=AUTO_LOCK_HOURS * 3600)
+        _set_redis_kv(cache_client, f"auth:session_barrier:{user_id}", barrier_payload, ttl=eff_lock_hours * 3600)
     return locked
 
 
-def check_upload_allowed(user_id: str, role: Optional[str], cache_client: Any) -> str:
+def check_upload_allowed(
+    user_id: str,
+    role: Optional[str],
+    cache_client: Any,
+    plan_tier: Optional[str] = None,
+) -> str:
     """
     Kiểm tra ngay đầu cổng /upload:
     1. Tài khoản có đang bị khóa (auth.users) hay không?
     2. Có đang bị tạm khóa quyền upload (upload_cooldown) hay không?
-    3. Rate limit (5 tệp / 2 phút, 25 tệp / giờ) — miễn trừ cho admin & head_of_department.
+    3. Rate limit theo từng gói cước do Admin cấu hình — miễn trừ cho admin & head_of_department.
     Trả về real_role chuẩn.
     """
     real_role = _resolve_real_role(user_id, role)
@@ -244,32 +252,37 @@ def check_upload_allowed(user_id: str, role: Optional[str], cache_client: Any) -
         try:
             cd_data = json.loads(cd_raw)
             until_ts = float(cd_data.get("until", 0))
-            rem = int(max(1, until_ts - time.time()))
-            mins = max(1, (rem + 59) // 60)
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail=f"Quyền tải tài liệu đang tạm khóa khoảng {mins} phút do vi phạm quy chuẩn liên tiếp. Bạn vẫn có thể bấm Khiếu nại ở file bị chặn nếu hệ thống lọc nhầm.",
-            )
+            if until_ts > time.time():
+                rem = int(max(1, until_ts - time.time()))
+                mins = max(1, (rem + 59) // 60)
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail=f"Quyền tải tài liệu đang tạm khóa khoảng {mins} phút do vi phạm quy chuẩn liên tiếp. Bạn vẫn có thể bấm Khiếu nại ở file bị chặn nếu hệ thống lọc nhầm.",
+                )
         except HTTPException:
             raise
         except Exception:
             pass
 
-    # 3. Rate Limit chống spam tải hàng loạt
+    tier_policy = get_tier_policy(plan_tier or "FREE", real_role)
+    burst_limit = int(tier_policy.get("burst_2m") or BURST_LIMIT_FILES)
+    hourly_limit = int(tier_policy.get("hourly") or HOURLY_LIMIT_FILES)
+
+    # 3. Rate Limit chống spam tải hàng loạt theo đúng hạn mức gói Admin đặt
     burst_slot = int(time.time() // BURST_WINDOW_SECONDS)
     burst_cnt = _incr_rate_bucket(cache_client, f"ratelimit:upload_burst:{user_id}:{burst_slot}", BURST_WINDOW_SECONDS + 5)
-    if burst_cnt > BURST_LIMIT_FILES:
+    if burst_cnt > burst_limit:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=f"Bạn đang tải lên quá nhanh (tối đa {BURST_LIMIT_FILES} tệp mỗi {BURST_WINDOW_SECONDS // 60} phút). Vui lòng đợi ít phút trước khi tải tiếp.",
+            detail=f"Bạn đang tải lên quá nhanh theo gói {plan_tier or 'FREE'} (tối đa {burst_limit} tệp mỗi {BURST_WINDOW_SECONDS // 60} phút). Vui lòng đợi ít phút trước khi tải tiếp.",
         )
 
     hour_slot = int(time.time() // HOURLY_WINDOW_SECONDS)
     hour_cnt = _incr_rate_bucket(cache_client, f"ratelimit:upload_hour:{user_id}:{hour_slot}", HOURLY_WINDOW_SECONDS + 10)
-    if hour_cnt > HOURLY_LIMIT_FILES:
+    if hour_cnt > hourly_limit:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=f"Bạn đã chạm giới hạn {HOURLY_LIMIT_FILES} tệp/giờ. Vui lòng thử lại sau.",
+            detail=f"Bạn đã chạm giới hạn {hourly_limit} tệp/giờ của gói {plan_tier or 'FREE'}. Vui lòng thử lại sau.",
         )
 
     return real_role
@@ -301,14 +314,19 @@ def get_user_upload_guard_status(db: Any, user_id: str, role: Optional[str], cac
         except Exception:
             pass
 
+    mod_policy = get_moderation_policy()
+    cd_pts = int(mod_policy.get("cooldown_strike_points", 3))
+    lock_pts = int(mod_policy.get("lock_strike_points", 5))
     warning_level = "none"
-    if cooldown_sec > 0 or points >= 3:
+    if cooldown_sec > 0 or points >= cd_pts:
         warning_level = "cooldown"
-    elif points >= 2:
+    elif points >= max(1, cd_pts - 1):
         warning_level = "warning"
 
     return {
         "strikePoints24h": points,
+        "cooldownStrikePoints": cd_pts,
+        "lockStrikePoints": lock_pts,
         "unresolvedViolations24h": len(logs),
         "warningLevel": warning_level,
         "isCooldownActive": cooldown_sec > 0 and real_role not in EXEMPT_ROLES,
@@ -330,7 +348,7 @@ def record_violation_and_enforce(
     severity: str,
     detail: str,
 ) -> Dict[str, Any]:
-    """Ghi nhận vi phạm, cộng điểm Strike 24h và kích hoạt Cooldown hoặc Tự khóa TK nếu vượt ngưỡng."""
+    """Ghi nhận vi phạm, cộng điểm Strike 24h theo cấu hình Admin và trả thông điệp cảnh báo rõ ràng."""
     real_role = _resolve_real_role(user_id, role)
     pts = 5 if severity == "critical" else (3 if severity == "high" else 1)
 
@@ -363,36 +381,127 @@ def record_violation_and_enforce(
     total_points = sum(int(getattr(r, "strike_points", 0) or 0) for r in recent_logs)
     high_count = sum(1 for r in recent_logs if getattr(r, "severity", "") in ("high", "critical"))
 
-    if real_role in EXEMPT_ROLES:
-        return {"action": "logged_exempt", "points24h": total_points, "locked": False}
+    mod_policy = get_moderation_policy()
+    cd_pts = int(mod_policy.get("cooldown_strike_points", 3))
+    cd_mins = int(mod_policy.get("cooldown_minutes", 30))
+    lock_pts = int(mod_policy.get("lock_strike_points", 5))
+    lock_hrs = int(mod_policy.get("lock_hours", 24))
 
-    if total_points >= 5 or high_count >= 2 or severity == "critical":
-        reason = f"Hệ thống tự động tạm khóa do tải lên liên tiếp tài liệu vi phạm/tấn công tài nguyên ({violation_type})."
-        was_locked = _auto_lock_user_account(user_id, cache_client, reason)
+    if real_role in EXEMPT_ROLES:
+        return {
+            "action": "logged_exempt",
+            "points24h": total_points,
+            "lockStrikePoints": lock_pts,
+            "locked": False,
+            "warningMessage": f"Cảnh báo nội dung (+{pts} điểm, tổng 24h: {total_points}/{lock_pts} — tài khoản quản trị/trưởng bộ môn được miễn khóa).",
+        }
+
+    if total_points >= lock_pts or high_count >= 2 or severity == "critical":
+        reason = f"Hệ thống tự động tạm khóa {lock_hrs} giờ do tích lũy {total_points}/{lock_pts} điểm vi phạm ({violation_type})."
+        was_locked = _auto_lock_user_account(user_id, cache_client, reason, lock_hours=lock_hrs)
         if was_locked:
             log_row.action_taken = "account_locked"
             db.commit()
-            return {"action": "account_locked", "points24h": total_points, "locked": True}
+            return {
+                "action": "account_locked",
+                "points24h": total_points,
+                "lockStrikePoints": lock_pts,
+                "locked": True,
+                "warningMessage": f"Tài khoản đã bị tạm khóa {lock_hrs} giờ (vi phạm {total_points}/{lock_pts} điểm). Bạn có thể gửi yêu cầu hỗ trợ mở khóa tại màn hình đăng nhập.",
+            }
 
-    if total_points >= 3:
-        until_ts = time.time() + COOLDOWN_SECONDS
+    if total_points >= cd_pts:
+        cd_secs = cd_mins * 60
+        until_ts = time.time() + cd_secs
         _set_redis_kv(
             cache_client,
             f"upload_cooldown:{user_id}",
             json.dumps({"until": until_ts, "reason": detail[:200]}),
-            ttl=COOLDOWN_SECONDS,
+            ttl=cd_secs,
         )
         log_row.action_taken = "upload_cooldown"
         db.commit()
         _write_admin_audit_log(
             actor_email=user_email or user_id,
             action="UPLOAD_COOLDOWN_TRIGGERED",
-            detail=f"Tạm khóa quyền tải lên 30 phút đối với {user_email or user_id} (Strike 24h: {total_points}).",
+            detail=f"Tạm khóa quyền tải lên {cd_mins} phút đối với {user_email or user_id} (Strike 24h: {total_points}/{lock_pts}).",
             severity="warning",
         )
-        return {"action": "upload_cooldown", "points24h": total_points, "locked": False}
+        return {
+            "action": "upload_cooldown",
+            "points24h": total_points,
+            "lockStrikePoints": lock_pts,
+            "locked": False,
+            "warningMessage": f"Cảnh báo mức nặng (+{pts} điểm, tổng 24h: {total_points}/{lock_pts}): Tạm khóa tải lên {cd_mins} phút. Lưu ý: chạm {lock_pts} điểm sẽ tạm khóa tài khoản {lock_hrs} giờ!",
+        }
 
-    return {"action": "quarantined", "points24h": total_points, "locked": False}
+    return {
+        "action": "quarantined",
+        "points24h": total_points,
+        "lockStrikePoints": lock_pts,
+        "locked": False,
+        "warningMessage": f"Cảnh báo vi phạm (+{pts} điểm, tổng 24h: {total_points}/{lock_pts}). Nếu tiếp tục đạt {cd_pts} điểm sẽ tạm dừng quyền tải {cd_mins} phút.",
+    }
+
+
+def clear_user_cooldown_and_strikes(
+    db: Any,
+    cache_client: Any,
+    user_id: str,
+    actor_email: str = "admin@quizgen.ai",
+    unlock_account: bool = True,
+) -> Dict[str, Any]:
+    """Công cụ Admin: gỡ Cooldown upload, xóa sạch điểm Strike 24h chưa xử lý và mở khóa tài khoản nếu đang khóa."""
+    if not user_id:
+        return {"clearedLogs": 0, "unlocked": False}
+
+    logs = db.query(DocumentAbuseLogDB).filter(
+        DocumentAbuseLogDB.user_id == user_id,
+        DocumentAbuseLogDB.resolved == 0,
+    ).all()
+    cleared_cnt = len(logs)
+    for row in logs:
+        row.resolved = 1
+    db.commit()
+
+    _del_redis_kv(cache_client, f"upload_cooldown:{user_id}")
+    _del_redis_kv(cache_client, f"auth:session_barrier:{user_id}")
+
+    unlocked = False
+    if unlock_account:
+        try:
+            conn = _open_compat_conn(AUTH_DB_PATH, "auth,public", readonly=False)
+            if conn:
+                try:
+                    u_row = conn.execute("SELECT status, email FROM users WHERE id = ?", (user_id,)).fetchone()
+                    if u_row and str(u_row["status"] or "").lower() == "locked":
+                        now_str = _utc_now_naive().strftime("%Y-%m-%d %H:%M:%S")
+                        conn.execute(
+                            """UPDATE users SET
+                               status = 'active',
+                               is_active = TRUE,
+                               lock_type = NULL,
+                               lock_reason = NULL,
+                               locked_until = NULL,
+                               locked_at = NULL,
+                               updated_at = ?
+                               WHERE id = ?""",
+                            (now_str, user_id),
+                        )
+                        conn.commit()
+                        unlocked = True
+                finally:
+                    conn.close()
+        except Exception as exc:
+            logger.warning("[AbuseGuard] Admin reset unlock failed for %s: %s", user_id, exc)
+
+    _write_admin_audit_log(
+        actor_email=actor_email,
+        action="ADMIN_CLEAR_UPLOAD_COOLDOWN_STRIKES",
+        detail=f"Admin gỡ Cooldown Upload & xóa {cleared_cnt} Strike 24h cho user {user_id} (unlocked={unlocked}).",
+        severity="info",
+    )
+    return {"clearedLogs": cleared_cnt, "unlocked": unlocked}
 
 
 def clear_strikes_and_maybe_unlock(

@@ -275,9 +275,13 @@ export function cleanExtractedChunkPreview(text: string): string {
   // Rút gọn chuỗi dấu chấm mục lục dài từ PDF
   result = result.replace(/(?:\.\s*){5,}/g, ' … ');
 
-  // Khắc phục chữ tiếng Việt bị PDF tách khoảng trắng trước nguyên âm có dấu (H Ồ, TƯ ỞNG, Th ị, h ệ, tr ở, tr ò, lu ận...)
+  // Khắc phục chữ tiếng Việt bị PDF tách khoảng trắng trước nguyên âm có dấu (H Ồ, TƯ ỞNG, Th ị, h ệ, khi ển, thi ết, tuy ến...)
   result = result.replace(/\b([tT][uưƯ])\s+(ởng|ỞNG)\b/g, '$1$2');
   result = result.replace(/\b([lL]u)\s+(ận|ẬN)\b/g, '$1$2');
+  result = result.replace(
+    /\b([A-Za-zÀ-ỹđĐ]{1,5})\s+(ển|ết|ến|ễn|ếc|ơng|iển|iết|iễn|iêc|iêm|iên|iêng|iêp|iêt|ươc|ươn|ương|ươp|ươt|uộc|uốc|uôn|uông|uôt|ỂN|ẾT|ẾN|ỄN|ẾC|ƠNG|IỂN|IẾT|IỄN|ƯƠNG)\b/g,
+    '$1$2'
+  );
   result = result.replace(
     /(^|[\s,(“"])(CH|GH|KH|NG|NH|PH|QU|TH|TR|ch|gh|kh|ng|nh|ph|qu|th|tr|Ch|Gh|Kh|Ng|Nh|Ph|Qu|Th|Tr|[BCDĐGHKLMNPQRSTVXbcdđghklmnpqrstvx])\s+([àáâãèéêìíòóôõùúăđĩũơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹÀÁÂÃÈÉÊÌÍÒÓÔÕÙÚĂĐĨŨƠƯẠẢẤẦẨẪẬẮẰẲẴẶẸẺẼẾỀỂỄỆỈỊỌỎỐỒỔỖỘỚỜỞỠỢỤỦỨỪỬỮỰỲỴỶỸ][a-zA-Zà-ỹÀ-ỸđĐ]*)/g,
     '$1$2$3'
@@ -405,7 +409,8 @@ export function cleanSymbolFontChars(text: string): string {
 
 const COMBINING_TONE_RE = /[\u0300\u0301\u0303\u0309\u0323]/g;
 // Chỉ đánh dấu ký tự vỡ thực sự (TCVN3/PUA ngoài Symbol/replacement), KHÔNG đưa È É Ê Ì Í Ò Ó Ô Õ Ù Ú Ý hay ß tiếng Đức vào báo động giả!
-const MOJIBAKE_OR_BROKEN_WORD_RE = /[×¬¸¶µ¹»¼½¾ÆÇÐÑØÞ\ue000-\uefff\ufffd□\u01a2\u01a3]/;
+const MOJIBAKE_OR_BROKEN_WORD_RE = /[×¬¸¶µ¹»¼½¾ÆÇÐÑØÞ\u0080-\u009f\ue000-\uefff\uf100-\uf8df\ufffd\u25a0-\u25cf\u01a2\u01a3]/;
+const SPLIT_RHYME_UI_RE = /^(?:ển|ết|ến|ễn|ếc|ơng|ĩn|iển|iết|iễn|iêc|iêm|iên|iêng|iêp|iêt|ươc|ươn|ương|ươp|ươt|uộc|uốc|uôn|uông|uôt)$/i;
 const VN_VOWEL_WITH_TONE_RE = /[àáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]/i;
 const GLUED_SYLLABLE_SIGN_RE = /(?:của|võng|nhất|tích|vào|được|trình|hành|nội)$/i;
 
@@ -426,8 +431,9 @@ export function assessVietnameseFontCorruption(chunks: string[]): {
     return { isCorrupted: false, brokenCount: 0, sampleWords: [] };
   }
   const hasGermanUmlauts = /[äöüÄÖÜ]/.test(combined);
-  const tokens = combined.match(/[A-Za-zÀ-ỹ\u01a2\u01a3\u1ea0-\u1ef9®×¬¸Õ¶µ¹»¼½¾ÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÖØÙÚÛÜÝÞß\ue000-\uefff\ufffd□]+/g) || [];
+  const tokens = combined.match(/[A-Za-zÀ-ỹ\u01a2\u01a3\u1ea0-\u1ef9®×¬¸Õ¶µ¹»¼½¾ÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÖØÙÚÛÜÝÞß\u0080-\u009f\ue000-\uf8ff\ufffd\u25a0-\u25cf]+/g) || [];
   let brokenCount = 0;
+  let hardMojibakeCount = 0;
   let vnCount = 0;
   const samples: string[] = [];
 
@@ -443,12 +449,16 @@ export function assessVietnameseFontCorruption(chunks: string[]): {
     const toneMatches = nfd.match(COMBINING_TONE_RE);
     const hasImpossiblePair = /(?:a[ụựứ]|e[ọồờự]|o[ụự]|u[ảủự]|i[ọự]|ự[uư]|ụ[ự]|ể[aă])/i.test(tok);
     const hasGlued = tok.length >= 6 && hasVn && GLUED_SYLLABLE_SIGN_RE.test(tok) && !/^(?:của|võng|nhất|tích|vào|được|trình|hành|nội)$/i.test(tok);
-    if (hasMojibake || (toneMatches && toneMatches.length >= 2) || hasImpossiblePair || hasGlued) {
+    const hasSplitRhyme = SPLIT_RHYME_UI_RE.test(tok);
+    if (hasMojibake) hardMojibakeCount++;
+    if (hasMojibake || hasSplitRhyme || (toneMatches && toneMatches.length >= 2) || hasImpossiblePair || hasGlued) {
       brokenCount++;
       if (samples.length < 5 && !samples.includes(tok)) samples.push(tok);
     }
   }
 
-  const isCorrupted = brokenCount >= 4 && (vnCount === 0 || brokenCount / Math.max(1, vnCount) > 0.08);
+  const isCorrupted =
+    hardMojibakeCount >= 2 ||
+    (brokenCount >= 3 && (vnCount === 0 || brokenCount / Math.max(1, vnCount) > 0.06));
   return { isCorrupted, brokenCount, sampleWords: samples };
 }

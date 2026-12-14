@@ -283,6 +283,7 @@ def ocr_pdf_pages(
     progress_cb: Any = None,
     cancel_check: Optional[Callable[[], bool]] = None,
     max_seconds: Optional[float] = None,
+    max_ocr_pages: Optional[int] = None,
     scan_language: str = "auto",
 ) -> dict:
     """
@@ -302,7 +303,7 @@ def ocr_pdf_pages(
         from vietnamese_lexical_scorer import VietnameseLexicalScorer as _OcrVLS
 
     ocr_lang = resolve_tesseract_language(scan_language)
-    max_tess_pages = int(os.getenv("TESSERACT_MAX_OCR_PAGES", "200"))
+    max_tess_pages = int(max_ocr_pages) if max_ocr_pages is not None else int(os.getenv("TESSERACT_MAX_OCR_PAGES", "200"))
     tess_indices = (
         valid_indices
         if len(valid_indices) <= max_tess_pages
