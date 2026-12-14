@@ -979,6 +979,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
       let realJwtToken = '';
       let backendOffline = false;
 
+      let hardAuthError = '';
+
       try {
         const res = await fetch(`${API_BASE}/auth/google`, {
           method: 'POST',
@@ -1034,9 +1036,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
             avatarUrl: u.avatar_url || '',
             authProvider: 'google',
           };
-        } else if (res.status === 403) {
+        } else if (res.status === 400 || res.status === 401 || res.status === 403) {
           const errJson = await res.json().catch(() => ({}));
-          throw new Error(errJson?.detail || 'Tài khoản đang chờ duyệt minh chứng hoặc đã bị khóa.');
+          hardAuthError = String(errJson?.detail || 'Tài khoản đang chờ Admin duyệt minh chứng hoặc đã bị khóa.');
         } else {
           console.warn('[Google OAuth] Máy chủ phản hồi mã', res.status, '- chuyển sang tự động xác thực trực tiếp với Google UserInfo API từ trình duyệt...');
           backendOffline = true;
@@ -1044,6 +1046,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
       } catch (err: any) {
         console.warn('[Google OAuth] Máy chủ offline hoặc lỗi kết nối:', err?.message, '- chuyển sang tự động xác thực trực tiếp với Google UserInfo API từ trình duyệt...');
         backendOffline = true;
+      }
+
+      if (hardAuthError) {
+        throw new Error(hardAuthError);
       }
 
       // Nếu Backend offline hoặc gặp lỗi kết nối/từ chối do môi trường mạng, đối soát trực tiếp với Google UserInfo API bằng token thật vừa nhận
@@ -1129,6 +1135,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                 authenticatedUser.id = syncData.user.id;
               }
             }
+          } else if (syncRes.status === 400 || syncRes.status === 401 || syncRes.status === 403) {
+            const errJson = await syncRes.json().catch(() => ({}));
+            hardAuthError = String(errJson?.detail || 'Tài khoản đang chờ Admin duyệt minh chứng hoặc đã bị khóa.');
           } else {
             const errJson = await syncRes.json().catch(() => ({}));
             const rawDetail = String(errJson?.detail || `HTTP ${syncRes.status}`);
@@ -1139,6 +1148,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
           }
         } catch (netErr: any) {
           syncErrDetail = formatAuthNetworkErrorMessage(netErr?.message);
+        }
+
+        if (hardAuthError) {
+          throw new Error(hardAuthError);
         }
 
         if (!realJwtToken) {
@@ -2727,7 +2740,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                 {(googleNeedsRoleSelection || pendingGoogleUser.status === 'pending_role_selection') && (
                   <div className="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200 space-y-2">
                     <div className="text-[11px] text-amber-900 font-semibold">
-                      Minh chứng Giảng viên (hỗ trợ cả email cá nhân @gmail.com — Quanta AI tự động duyệt nếu hợp lệ)
+                      Minh chứng Giảng viên (hỗ trợ cả email cá nhân @gmail.com — Quanta AI sơ loại &amp; chuyển Admin duyệt)
                     </div>
                     <input
                       data-testid="login-onboarding-university-input"
