@@ -81,8 +81,8 @@ export const StudyGroupChatPanel: React.FC<StudyGroupChatPanelProps> = ({
   }, [groupId, loadMessages]);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages.length]);
+    endRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
+  }, [groupId, messages.length]);
 
   const handleSend = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();

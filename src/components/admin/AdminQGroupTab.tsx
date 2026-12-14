@@ -452,33 +452,29 @@ export const AdminQGroupTab: React.FC<AdminQGroupTabProps> = ({
   };
 
   return (
-    <div className="space-y-4 animate-fade-in">
-      {/* Top Bar */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 shadow-2xs">
-        <div>
-          <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
-            <Users className="w-4 h-4 text-[#008689]" />
-            <span>Quản Lý Hội Nhóm Q-Group & Tin Nhắn (Toàn Quyền Admin)</span>
-          </h3>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Tạo/sửa/xóa nhóm, khóa nhắn tin, điều hành thành viên, duyệt yêu cầu, gửi thông báo chính thức hoặc bật/tắt phân hệ Q-Group.
-          </p>
-        </div>
+    <div className="space-y-2.5 animate-fade-in">
+      {/* Compact Top Bar */}
+      <div className="bg-white border border-slate-200 rounded-2xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-2xs">
+        <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 flex items-center gap-2 min-w-0">
+          <Users className="w-4 h-4 text-[#008689] shrink-0" />
+          <span className="truncate">Quản lý Q-Group &amp; Kênh học tập</span>
+        </h3>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             data-testid="admin-qgroup-feature-toggle-btn"
             disabled={busyKey === 'toggle-qgroup-feature'}
             onClick={handleToggleFeature}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+            title={qgroupEnabled ? 'Tạm đóng phân hệ Q-Group' : 'Mở lại phân hệ Q-Group'}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
               qgroupEnabled
                 ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
                 : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
             }`}
           >
             <Power className="w-3.5 h-3.5" />
-            <span>{qgroupEnabled ? 'Q-Group: Đang Mở' : 'Q-Group: Đang Đóng'}</span>
+            <span>{qgroupEnabled ? 'Đang Mở' : 'Đang Đóng'}</span>
           </button>
 
           <button
@@ -486,20 +482,21 @@ export const AdminQGroupTab: React.FC<AdminQGroupTabProps> = ({
             data-testid="admin-qgroup-refresh-btn"
             onClick={loadData}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 cursor-pointer"
+            title="Làm mới"
+            className="w-8 h-8 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 inline-flex items-center justify-center cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>Làm mới</span>
           </button>
 
           <button
             type="button"
             data-testid="admin-qgroup-new-btn"
             onClick={() => setShowCreateModal(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#008689] hover:bg-[#006e70] text-white text-xs font-bold shadow-xs cursor-pointer"
+            title="Tạo nhóm mới"
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#008689] hover:bg-[#006e70] text-white text-xs font-bold shadow-xs cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Tạo nhóm mới</span>
+            <span>Tạo nhóm</span>
           </button>
         </div>
       </div>

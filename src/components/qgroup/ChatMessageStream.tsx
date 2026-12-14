@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { User, Hash, Shield, Check, X } from 'lucide-react';
 import type { QGroup, QGroupMessage } from '../../types';
 import { UserAvatar } from '../common/UserAvatar';
@@ -81,6 +81,41 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
   handleOpenUserProfile,
   ...rowProps
 }) => {
+  const prevGroupIdRef = useRef<string | null>(null);
+  const msgCount = activeGroup.messages?.length || 0;
+
+  const scrollToLatest = () => {
+    const el = chatContainerRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
+    chatEndRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
+  };
+
+  // Khi mở hoặc chuyển sang ô chat mới (1-1, Kênh học tập, Chuyên đề), mặc định cuộn xuống đoạn chat cuối cùng
+  useLayoutEffect(() => {
+    if (prevGroupIdRef.current !== activeGroup.id) {
+      prevGroupIdRef.current = activeGroup.id;
+      isUserNearBottomRef.current = true;
+      scrollToLatest();
+      const raf = requestAnimationFrame(scrollToLatest);
+      const timer = window.setTimeout(scrollToLatest, 80);
+      return () => {
+        cancelAnimationFrame(raf);
+        window.clearTimeout(timer);
+      };
+    }
+  }, [activeGroup.id]);
+
+  // Khi tin nhắn bất đồng bộ tải xong hoặc có tin nhắn mới (nếu đang ở gần cuối), tiếp tục giữ ở cuối
+  useEffect(() => {
+    if (isUserNearBottomRef.current) {
+      scrollToLatest();
+      const raf = requestAnimationFrame(scrollToLatest);
+      return () => cancelAnimationFrame(raf);
+    }
+  }, [activeGroup.id, msgCount]);
+
   return (
     <div
       ref={chatContainerRef}
