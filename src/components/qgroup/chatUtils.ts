@@ -12,6 +12,30 @@ export interface ResolvedChatInfo {
   avatarInitials: string;
 }
 
+function resolveDirectRoleLabel(group: QGroup): string {
+  const dept = String(group.department || '').trim();
+  const lower = dept.toLowerCase();
+  if (
+    lower.includes('sinh viên') ||
+    lower.includes('học sinh') ||
+    lower.includes('học viên') ||
+    lower.includes('hs/sv')
+  ) {
+    return 'Sinh viên • Tin nhắn 1-1';
+  }
+  if (group.id?.startsWith('sdm::') && !dept) {
+    return 'Sinh viên • Tin nhắn 1-1';
+  }
+  if (
+    lower.includes('giảng viên') ||
+    lower.includes('trưởng bộ môn') ||
+    /\b(ths|ts|pgs|gs|cn|ks)\b/i.test(lower)
+  ) {
+    return 'Giảng viên • Tin nhắn 1-1';
+  }
+  return 'Đồng nghiệp • Tin nhắn 1-1';
+}
+
 export function resolveChatDisplayInfo(group: QGroup, myEmail: string): ResolvedChatInfo {
   const isDirect = Boolean(group.isDirect || group.type === 'direct');
   if (!isDirect) {
@@ -40,7 +64,7 @@ export function resolveChatDisplayInfo(group: QGroup, myEmail: string): Resolved
       displayEmail: cleanPartnerEmail,
       partnerEmail: cleanPartnerEmail,
       avatarUrl: avt,
-      displayRoleOrMembers: 'Đồng nghiệp • Tin nhắn 1-1',
+      displayRoleOrMembers: resolveDirectRoleLabel(group),
       isDirect: true,
       avatarInitials: name.slice(0, 2).toUpperCase(),
     };
@@ -55,7 +79,7 @@ export function resolveChatDisplayInfo(group: QGroup, myEmail: string): Resolved
       displayEmail: cleanOwnerEmail,
       partnerEmail: cleanOwnerEmail,
       avatarUrl: avt,
-      displayRoleOrMembers: 'Đồng nghiệp • Tin nhắn 1-1',
+      displayRoleOrMembers: resolveDirectRoleLabel(group),
       isDirect: true,
       avatarInitials: name.slice(0, 2).toUpperCase(),
     };
@@ -75,7 +99,7 @@ export function resolveChatDisplayInfo(group: QGroup, myEmail: string): Resolved
       displayEmail: otherEmail,
       partnerEmail: otherEmail,
       avatarUrl: avt,
-      displayRoleOrMembers: 'Đồng nghiệp • Tin nhắn 1-1',
+      displayRoleOrMembers: resolveDirectRoleLabel(group),
       isDirect: true,
       avatarInitials: name.slice(0, 2).toUpperCase(),
     };

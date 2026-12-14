@@ -155,8 +155,8 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
             </div>
           </div>
           <p className="text-xs text-slate-600 leading-relaxed bg-slate-50 p-3 rounded-lg border border-slate-200">
-            Đây là không gian trao đổi chuyên môn trực tiếp riêng tư giữa bạn và{' '}
-            <strong>{activeInfo.displayName}</strong> ({activeInfo.displayRoleOrMembers}). Toàn bộ tài liệu giáo trình và câu hỏi thi chia sẻ tại đây được đồng bộ hai chiều.
+            Đây là không gian trao đổi trực tiếp riêng tư giữa bạn và{' '}
+            <strong>{activeInfo.displayName}</strong> ({activeInfo.displayRoleOrMembers}). Toàn bộ tài liệu và tin nhắn chia sẻ tại đây được đồng bộ hai chiều.
           </p>
           <div className="flex items-center gap-2">
             <button

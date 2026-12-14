@@ -89,8 +89,9 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
     }
 
     const isMe = Boolean(
-      (currentUser?.email && currentUser.email.toLowerCase() === email) ||
-      (currentUser?.fullName && userName && currentUser.fullName.toLowerCase() === cleanUName)
+      email
+        ? currentUser?.email && currentUser.email.toLowerCase() === email
+        : currentUser?.fullName && userName && currentUser.fullName.toLowerCase() === cleanUName
     );
 
     // Load public shared textbooks
@@ -169,7 +170,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
       department = 'Tổ Bộ Môn Lý Luận Chính Trị';
       subjects = 'Triết học Mác - Lênin, Tư tưởng Hồ Chí Minh';
       researchFocus = 'Đổi mới Phương pháp Giảng dạy Học phần Đại cương';
-    } else if (email.includes('tan') || (userName && userName.includes('Tân'))) {
+    } else if (email === 'nguyentann0804@gmail.com') {
       academicTitle = 'ThS.';
       department = 'Bộ môn Khoa học Dữ liệu & AI';
       subjects = 'Cơ sở Dữ liệu Phân tán, Machine Learning, RAG Pipeline';
@@ -220,10 +221,27 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
           }
           setProfile((prev) => {
             if (!prev || prev.email.toLowerCase() !== email) return prev;
+            const resolvedRole = String(u.role || prev.role || 'lecturer').toLowerCase();
+            if (resolvedRole === 'student') {
+              return {
+                ...prev,
+                fullName: u.fullName || prev.fullName,
+                role: 'student',
+                academicTitle: u.academicTitle || 'Sinh viên',
+                faculty: u.faculty || u.department || '',
+                department: u.department || '',
+                university: u.university || prev.university || '',
+                office: u.office || '',
+                subjects: u.subjects || '',
+                researchFocus: u.researchFocus || '',
+                bio: u.bio || 'Học sinh / Sinh viên tham gia học tập, ôn luyện và thi thử trên QuizGen AI.',
+                avatarUrl: serverAvatar || prev.avatarUrl,
+              };
+            }
             return {
               ...prev,
               fullName: u.fullName || prev.fullName,
-              role: (u.role || prev.role || 'lecturer').toLowerCase() as any,
+              role: resolvedRole as any,
               academicTitle: u.academicTitle || prev.academicTitle,
               department: u.department || prev.department,
               university: u.university || prev.university,
