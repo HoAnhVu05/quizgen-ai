@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from ..auth import assert_email_owner, assert_group_owner, require_actor, require_staff_actor
 from ..database import get_db
+from ..essay_grader import grade_essay_with_ai
 from ..models import StudentAttemptDB, StudyAssignmentDB, StudyGroupDB, StudyGroupMemberDB
 from .assignments import compute_assignment_window_status, _iso_z
 
@@ -226,9 +227,10 @@ def _grade_attempt(questions: List[Dict[str, Any]], ans_map: Dict[str, str]) -> 
             is_correct = bool(expected_norm and chosen_norm == expected_norm)
             unit_earned = 1.0 if is_correct else 0.0
         elif qtype == "ESSAY":
-            correct_display = str(q.get("sampleAnswer") or correct_display or "Chấm tự luận theo rubric")
-            is_correct = bool(chosen_raw)
-            unit_earned = 1.0 if is_correct else 0.0
+            ai_res = grade_essay_with_ai(q, chosen_raw)
+            correct_display = str(q.get("sampleAnswer") or correct_display or "Chấm tự luận theo tiêu chí Giảng viên")
+            unit_earned = float(ai_res.get("ratio", 0.0))
+            is_correct = bool(ai_res.get("is_correct"))
         else:
             is_correct = bool(correct_display and chosen_raw.lower() == correct_display.lower())
             unit_earned = 1.0 if is_correct else 0.0
@@ -236,7 +238,7 @@ def _grade_attempt(questions: List[Dict[str, Any]], ans_map: Dict[str, str]) -> 
         if is_correct:
             correct_count += 1
         earned_units += unit_earned
-        review_items.append({
+        review_item: Dict[str, Any] = {
             "questionId": qid,
             "questionType": qtype,
             "content": str(q.get("content") or q.get("question") or ""),
@@ -245,7 +247,11 @@ def _grade_attempt(questions: List[Dict[str, Any]], ans_map: Dict[str, str]) -> 
             "correctAnswer": correct_display,
             "isCorrect": is_correct,
             "explanation": str(q.get("explanation") or q.get("solution") or ""),
-        })
+        }
+        if qtype == "ESSAY":
+            review_item["aiFeedback"] = ai_res.get("feedback", "")
+            review_item["aiEarnedRatio"] = unit_earned
+        review_items.append(review_item)
     total = len(questions)
     score = round((earned_units / total) * 10.0, 2) if total > 0 else 0.0
     return score, correct_count, review_items

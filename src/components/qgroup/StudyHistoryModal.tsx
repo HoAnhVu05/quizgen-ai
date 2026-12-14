@@ -310,6 +310,14 @@ export const StudyHistoryModal: React.FC<StudyHistoryModalProps> = ({
                                 <strong className="text-emerald-700">{it.correctAnswer}</strong>
                               </div>
                             )}
+                            {it.aiFeedback && (
+                              <div className="p-2 rounded-lg bg-teal-50 border border-teal-200 text-teal-900">
+                                <span className="font-bold">
+                                  AI chấm theo tiêu chí{typeof it.aiEarnedRatio === 'number' ? ` (${Math.round(it.aiEarnedRatio * 100)}%)` : ''}:
+                                </span>{' '}
+                                {it.aiFeedback}
+                              </div>
+                            )}
                             {it.explanation && <div className="text-slate-600">Giải thích: {it.explanation}</div>}
                           </div>
                         </div>
