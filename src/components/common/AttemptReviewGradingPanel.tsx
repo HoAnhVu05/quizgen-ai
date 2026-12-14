@@ -164,73 +164,59 @@ export const AttemptReviewGradingPanel: React.FC<AttemptReviewGradingPanelProps>
         </div>
       ) : (
         <>
-          {/* Bộ lọc theo Dạng, Trạng thái, Phần của đề & Câu số */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {[
-                { id: 'all', label: `Tất cả (${items.length})` },
-                { id: 'mcq', label: `Trắc nghiệm (${items.filter((i) => !isEssayItem(i)).length})` },
-                { id: 'essay', label: `Tự luận (${items.filter((i) => isEssayItem(i)).length})` },
-                ...(!isStudent
-                  ? [
-                      {
-                        id: 'pending',
-                        label: `Chưa chấm (${items.filter((i) => Boolean(i.manualPending)).length})`,
-                      },
-                    ]
-                  : []),
-                { id: 'wrong', label: `Câu sai (${items.filter((i) => !i.isCorrect).length})` },
-                { id: 'correct', label: `Câu đúng (${items.filter((i) => i.isCorrect).length})` },
-              ].map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  data-testid={`attempt-review-filter-${f.id}-btn`}
-                  onClick={() => setFilterType(f.id as any)}
-                  className={`px-2.5 py-1.5 rounded-xl font-bold cursor-pointer ${
-                    filterType === f.id ? 'bg-[#008689] text-white' : 'bg-slate-100 text-slate-600'
-                  }`}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {sections.length > 0 && (
-                <select
-                  data-testid="attempt-review-section-select"
-                  value={selectedSection}
-                  onChange={(e) => setSelectedSection(e.target.value)}
-                  className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 outline-none focus:border-[#008689] cursor-pointer max-w-[200px]"
-                >
-                  <option value="all">Tất cả các phần ({sections.length})</option>
-                  {sections.map((sec) => (
-                    <option key={sec} value={sec}>
-                      {sec}
-                    </option>
-                  ))}
-                </select>
+          {/* Bộ lọc gọn 1 hàng */}
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              data-testid="attempt-review-filter-select"
+              value={filterType}
+              onChange={(e) => setFilterType(e.target.value as any)}
+              className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 outline-none focus:border-[#008689] cursor-pointer"
+            >
+              <option value="all">Lọc: Tất cả ({items.length})</option>
+              {!isStudent && (
+                <option value="pending">
+                  Chưa chấm ({items.filter((i) => Boolean(i.manualPending)).length})
+                </option>
               )}
+              <option value="essay">Tự luận ({items.filter((i) => isEssayItem(i)).length})</option>
+              <option value="mcq">Trắc nghiệm ({items.filter((i) => !isEssayItem(i)).length})</option>
+              <option value="wrong">Câu sai ({items.filter((i) => !i.isCorrect).length})</option>
+              <option value="correct">Câu đúng ({items.filter((i) => i.isCorrect).length})</option>
+            </select>
 
+            {sections.length > 0 && (
               <select
-                data-testid="attempt-review-question-select"
-                value={selectedQuestionIdx === 'all' ? 'all' : String(selectedQuestionIdx)}
-                onChange={(e) => setSelectedQuestionIdx(e.target.value === 'all' ? 'all' : Number(e.target.value))}
-                className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 outline-none focus:border-[#008689] cursor-pointer"
+                data-testid="attempt-review-section-select"
+                value={selectedSection}
+                onChange={(e) => setSelectedSection(e.target.value)}
+                className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 outline-none focus:border-[#008689] cursor-pointer max-w-[200px]"
               >
-                <option value="all">Lọc theo câu: Tất cả ({items.length})</option>
-                {items.map((it, qIdx) => (
-                  <option key={it.questionId || qIdx} value={String(qIdx)}>
-                    Câu {qIdx + 1}{isEssayItem(it) ? ' (Tự luận)' : ''}{it.manualPending ? ' · Chưa chấm' : ''}
+                <option value="all">Tất cả các phần ({sections.length})</option>
+                {sections.map((sec) => (
+                  <option key={sec} value={sec}>
+                    {sec}
                   </option>
                 ))}
               </select>
-            </div>
+            )}
+
+            <select
+              data-testid="attempt-review-question-select"
+              value={selectedQuestionIdx === 'all' ? 'all' : String(selectedQuestionIdx)}
+              onChange={(e) => setSelectedQuestionIdx(e.target.value === 'all' ? 'all' : Number(e.target.value))}
+              className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 outline-none focus:border-[#008689] cursor-pointer"
+            >
+              <option value="all">Theo câu: Tất cả ({items.length})</option>
+              {items.map((it, qIdx) => (
+                <option key={it.questionId || qIdx} value={String(qIdx)}>
+                  Câu {qIdx + 1}{isEssayItem(it) ? ' (Tự luận)' : ''}{it.manualPending ? ' · Chưa chấm' : ''}
+                </option>
+              ))}
+            </select>
           </div>
 
           {/* Danh sách câu hỏi */}
-          <div className="space-y-2.5 max-h-[42vh] overflow-y-auto pr-1">
+          <div className="space-y-2.5 max-h-[48vh] overflow-y-auto pr-1">
             {filteredItems.length === 0 ? (
               <div className="p-6 rounded-xl border border-dashed border-slate-200 text-center text-slate-400">
                 Không có câu nào khớp bộ lọc hiện tại.
