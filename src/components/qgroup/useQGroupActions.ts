@@ -11,7 +11,9 @@ interface UseQGroupActionsParams {
   qgroups: QGroup[];
   activeGroup: QGroup | null;
   applyGroups: (groups: QGroup[]) => void;
-  syncGroupsToBackend: (groups: QGroup[]) => Promise<void>;
+  syncGroupsToBackend: (groups: QGroup[]) => Promise<boolean | void>;
+  syncSingleGroupToBackend?: (group: QGroup) => Promise<{ ok: boolean; group?: QGroup; error?: string }>;
+  onAfterCreateGroup?: (group: QGroup) => void;
   setSelectedGroupId: (id: string) => void;
   setShowMobileChat: (show: boolean) => void;
   fetchGroupInvitations: () => Promise<void>;
@@ -59,6 +61,8 @@ export function useQGroupActions({
   activeGroup,
   applyGroups,
   syncGroupsToBackend,
+  syncSingleGroupToBackend,
+  onAfterCreateGroup,
   setSelectedGroupId,
   setShowMobileChat,
   fetchGroupInvitations,
@@ -75,6 +79,7 @@ export function useQGroupActions({
   const [isAddingMember, setIsAddingMember] = useState(false);
   const [inviteEmailInput, setInviteEmailInput] = useState('');
   const [isCreateGroupOpen, setIsCreateGroupOpen] = useState(false);
+  const [isCreatingGroup, setIsCreatingGroup] = useState(false);
   const [newGroupName, setNewGroupName] = useState('');
   const [newGroupDept, setNewGroupDept] = useState('');
   const [newGroupDesc, setNewGroupDesc] = useState('');
@@ -331,8 +336,9 @@ export function useQGroupActions({
     } catch {}
   };
 
-  const handleCreateGroup = () => {
-    if (!newGroupName.trim()) return;
+  const handleCreateGroup = async () => {
+    if (!newGroupName.trim() || isCreatingGroup) return;
+    setIsCreatingGroup(true);
     const now = Date.now();
     const code = `QGRP-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
 
@@ -352,7 +358,7 @@ export function useQGroupActions({
     if (confirmedFriends.length > 0) systemNotice += ` • Thành viên kết nối: ${confirmedFriends.map((m) => m.fullName).join(', ')}.`;
     if (unconfirmedMembers.length > 0) systemNotice += ` • Đã gửi lời mời tham gia tới: ${unconfirmedMembers.map((m) => m.fullName).join(', ')}.`;
 
-    const group: QGroup = {
+    const optimisticGroup: QGroup & { _localCreatedAt?: number } = {
       id: `qg-${now}`,
       code,
       name: newGroupName.trim(),
@@ -366,6 +372,7 @@ export function useQGroupActions({
       pendingRequests: [],
       isDirect: false,
       updatedAt: now,
+      _localCreatedAt: now,
       messages: [
         {
           id: `msg-${now}`,
@@ -377,45 +384,71 @@ export function useQGroupActions({
         },
       ],
     };
-    const next = [group, ...qgroups];
+
+    const next = [optimisticGroup, ...qgroups];
     applyGroups(next);
-    void syncGroupsToBackend(next);
-
-    unconfirmedMembers.forEach((m) => {
-      const cleanTarget = m.email.trim().toLowerCase();
-      const inv: QGroupInvitation = {
-        id: `inv-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        groupId: group.id,
-        groupCode: group.code,
-        groupName: group.name,
-        department: group.department || 'Khoa Chuyên Ngành',
-        inviterEmail: myEmail,
-        inviterName: myName,
-        targetEmail: cleanTarget,
-        targetName: m.fullName,
-        status: 'pending',
-        invitedAt: new Date().toISOString(),
-      };
-      setSentGroupInvitations((prev) => [inv, ...prev]);
-      setLocallyInvitedGroupMembers((prev) => new Set(prev).add(`${group.id}:${cleanTarget}`));
-      void apiClient.fetch(`${API_BASE}/documents/qgroups/invitations`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(inv),
-      });
-    });
-
-    setSelectedGroupId(group.id);
+    setSelectedGroupId(optimisticGroup.id);
     setShowMobileChat(true);
-    setIsCreateGroupOpen(false);
-    setNewGroupName('');
-    setNewGroupDept('');
-    setNewGroupDesc('');
-    lookup.setCreateGroupSelectedMembers([]);
-    lookup.setCreateGroupMemberInput('');
-    lookup.setCreateGroupLookedUpUser(null);
-    lookup.setCreateGroupLookupStatus('idle');
-    onShowToast('success', 'Đã tạo nhóm thành công', `Mã phòng: ${code}`);
+    onAfterCreateGroup?.(optimisticGroup);
+
+    try {
+      let persistedGroup: QGroup = optimisticGroup;
+      if (syncSingleGroupToBackend) {
+        const res = await syncSingleGroupToBackend(optimisticGroup);
+        if (!res.ok) {
+          onShowToast('error', 'Không thể lưu nhóm lên máy chủ', res.error || 'Vui lòng kiểm tra kết nối và thử lại.');
+          return;
+        }
+        if (res.group) {
+          persistedGroup = { ...res.group, _localCreatedAt: now } as QGroup;
+        }
+      } else {
+        const ok = await syncGroupsToBackend([optimisticGroup]);
+        if (ok === false) {
+          onShowToast('error', 'Không thể lưu nhóm lên máy chủ', 'Vui lòng kiểm tra kết nối và thử lại.');
+          return;
+        }
+      }
+
+      applyGroups([persistedGroup, ...qgroups.filter((g) => g.id !== persistedGroup.id)]);
+      setSelectedGroupId(persistedGroup.id);
+
+      unconfirmedMembers.forEach((m) => {
+        const cleanTarget = m.email.trim().toLowerCase();
+        const inv: QGroupInvitation = {
+          id: `inv-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          groupId: persistedGroup.id,
+          groupCode: persistedGroup.code,
+          groupName: persistedGroup.name,
+          department: persistedGroup.department || 'Khoa Chuyên Ngành',
+          inviterEmail: myEmail,
+          inviterName: myName,
+          targetEmail: cleanTarget,
+          targetName: m.fullName,
+          status: 'pending',
+          invitedAt: new Date().toISOString(),
+        };
+        setSentGroupInvitations((prev) => [inv, ...prev]);
+        setLocallyInvitedGroupMembers((prev) => new Set(prev).add(`${persistedGroup.id}:${cleanTarget}`));
+        void apiClient.fetch(`${API_BASE}/documents/qgroups/invitations`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(inv),
+        });
+      });
+
+      setIsCreateGroupOpen(false);
+      setNewGroupName('');
+      setNewGroupDept('');
+      setNewGroupDesc('');
+      lookup.setCreateGroupSelectedMembers([]);
+      lookup.setCreateGroupMemberInput('');
+      lookup.setCreateGroupLookedUpUser(null);
+      lookup.setCreateGroupLookupStatus('idle');
+      onShowToast('success', 'Đã tạo nhóm thành công', `Mã phòng: ${persistedGroup.code}`);
+    } finally {
+      setIsCreatingGroup(false);
+    }
   };
 
   const handleJoinByCode = async (code: string) => {
@@ -522,6 +555,7 @@ export function useQGroupActions({
     setInviteEmailInput,
     isCreateGroupOpen,
     setIsCreateGroupOpen,
+    isCreatingGroup,
     newGroupName,
     setNewGroupName,
     newGroupDept,

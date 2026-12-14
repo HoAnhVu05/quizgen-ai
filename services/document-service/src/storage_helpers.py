@@ -147,6 +147,36 @@ def _clean_email_list(raw_items: Any, *extra_emails: Optional[str]) -> list[str]
     return out
 
 
+def _scrub_leaked_channel_messages(group: dict) -> None:
+    """Loại bỏ các thông báo hệ thống bị trộn nhầm từ chat 1-1 hoặc kênh khác vào kênh hiện tại."""
+    msgs = group.get("messages")
+    if not isinstance(msgs, list) or not msgs or group.get("isDirect"):
+        return
+    import re as _re
+    own_name = _re.sub(r"\s+", " ", str(group.get("name") or "").strip()).lower()
+    cleaned = []
+    for m in msgs:
+        if not isinstance(m, dict):
+            continue
+        if m.get("isSystem"):
+            txt = str(m.get("text") or m.get("content") or "").strip()
+            low_txt = txt.lower()
+            if (
+                "đã trở thành bạn bè!" in low_txt
+                or "đã hủy kết nối bạn bè" in low_txt
+                or "đã kết nối lại bạn bè" in low_txt
+            ):
+                continue
+            ch_match = _re.search(r"(?:vào kênh|tham gia kênh)\s+#([^\n\r\.!]+)", txt, _re.IGNORECASE)
+            if ch_match and own_name:
+                ref_name = _re.sub(r"\s+", " ", ch_match.group(1).strip()).lower()
+                if ref_name and ref_name != "kênh" and ref_name != own_name:
+                    continue
+        cleaned.append(m)
+    if len(cleaned) != len(msgs):
+        group["messages"] = cleaned
+
+
 def enforce_group_kind_invariants(group: Any) -> Any:
     """Bảo vệ bất biến phân loại phòng: qg-* luôn là Kênh học thuật, sgrp-* luôn là Kênh học tập, dm-* mới là chat 1-1."""
     if not isinstance(group, dict):
@@ -173,6 +203,7 @@ def enforce_group_kind_invariants(group: Any) -> Any:
         norm_mems = _clean_email_list(group.get("members"), group.get("ownerEmail"))
         group["members"] = norm_mems
         group["memberCount"] = len(norm_mems)
+        _scrub_leaked_channel_messages(group)
     elif is_study_id or group.get("isStudyChannel"):
         group["isDirect"] = False
         group["isStudyChannel"] = True
@@ -190,6 +221,7 @@ def enforce_group_kind_invariants(group: Any) -> Any:
         norm_mems = _clean_email_list(group.get("members"), group.get("ownerEmail"))
         group["members"] = norm_mems
         group["memberCount"] = len(norm_mems)
+        _scrub_leaked_channel_messages(group)
     elif gid.startswith("dm-") or group.get("isDirect") or group.get("type") == "direct":
         group["isDirect"] = True
         owner = str(group.get("ownerEmail") or "").strip().lower()
@@ -237,8 +269,8 @@ def deduplicate_qgroups(groups: list) -> list:
                 dm_map[pair_key] = g
                 unique.append(g)
         else:
-            # Deduplicate kênh chuyên môn theo code hoặc id
-            key = str(g.get("code") or g.get("id") or "").strip()
+            # Deduplicate kênh chuyên môn theo id trước, fallback code
+            key = str(g.get("id") or g.get("code") or "").strip()
             if not key or key in seen_channel_keys:
                 continue
             seen_channel_keys.add(key)

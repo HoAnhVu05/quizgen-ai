@@ -13,7 +13,7 @@ interface UseQGroupManagementParams {
   setShowMobileChat: (show: boolean) => void;
   setIsChannelDetailsOpen: (open: boolean) => void;
   applyGroups: (groups: QGroup[]) => void;
-  syncGroupsToBackend: (groups: QGroup[]) => Promise<void>;
+  syncGroupsToBackend: (groups: QGroup[]) => Promise<boolean | void>;
   fetchQGroups: () => Promise<void>;
   fetchFriendRequests: () => Promise<void>;
   setConfirmDialog: (dialog: {
@@ -262,9 +262,7 @@ export function useQGroupManagement({
       if (res.ok) {
         if (transferAlsoLeave) {
           addToBlacklist(myEmail, transferGroup.id, transferGroup.code);
-          const next = qgroups.filter(
-            (g) => g.id !== transferGroup.id && g.code !== transferGroup.code
-          );
+          const next = qgroups.filter((g) => !isSameQGroup(g, transferGroup));
           applyGroups(next);
           if (selectedGroupId === transferGroup.id) {
             setSelectedGroupId(next[0]?.id || '');

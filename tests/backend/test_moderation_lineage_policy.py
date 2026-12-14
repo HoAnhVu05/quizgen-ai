@@ -569,6 +569,33 @@ class TestQGroupDirectIsolation(_IsolatedServiceTestCase):
         merged = qgroups_mod._merge_group_non_destructive(dict(dm_room), dict(study_group))
         self.assertEqual([m["id"] for m in merged["messages"]], ["m-dm-1"])
 
+    def test_scrub_leaked_channel_messages_and_distinct_channel_ids(self):
+        sh = importlib.import_module("src.storage_helpers")
+        ch_a = {
+            "id": "qg-a",
+            "code": "QGRP-AAA",
+            "name": "Báo đời",
+            "isDirect": False,
+            "ownerEmail": "a@uth.edu.vn",
+            "messages": [
+                {"id": "leak-dm", "isSystem": True, "text": "🎉 Anh Vũ và HIỆU HUỲNH đã trở thành bạn bè!"},
+                {"id": "leak-ch", "isSystem": True, "text": "🎉 Nguyen Thi Phien đã thêm idol du vào kênh #Bảng nhóm."},
+                {"id": "ok-sys", "isSystem": True, "text": "🎉 Trưởng nhóm Anh Vũ đã phê duyệt thành viên gia nhập nhóm!"},
+                {"id": "ok-msg", "isSystem": False, "text": "Chia sẻ tài liệu"},
+            ],
+        }
+        ch_b = {
+            "id": "qg-b",
+            "code": "QGRP-AAA",
+            "name": "Nhóm 2",
+            "isDirect": False,
+            "ownerEmail": "b@uth.edu.vn",
+            "messages": [],
+        }
+        deduped = sh.deduplicate_qgroups([ch_a, ch_b])
+        self.assertEqual(len(deduped), 2)
+        self.assertEqual([m["id"] for m in deduped[0]["messages"]], ["ok-sys", "ok-msg"])
+
 
 if __name__ == "__main__":
     unittest.main()

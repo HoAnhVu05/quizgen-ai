@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useMemo } from 'react';
+import { useState, useRef, useCallback, useMemo, useEffect } from 'react';
 import type { QGroup } from '../../types';
 import apiClient, { API_BASE } from '../../services/apiClient';
 import { deduplicateDMsAndChannels, isGroupHidden } from './chatUtils';
@@ -22,6 +22,7 @@ interface UseQGroupSyncParams {
   selectedGroupId: string;
   setSelectedGroupId: (id: string) => void;
   setShowMobileChat: (show: boolean) => void;
+  onOpenGroupFromToast?: (groupId: string) => void;
   hiddenGroupIds: Set<string>;
   filterTab: 'all' | 'unread' | 'groups' | 'friends' | 'invitations';
   searchQuery: string;
@@ -39,13 +40,35 @@ export function useQGroupSync({
   selectedGroupId,
   setSelectedGroupId,
   setShowMobileChat,
+  onOpenGroupFromToast,
   hiddenGroupIds,
   filterTab,
   searchQuery,
   onShowToast,
 }: UseQGroupSyncParams) {
   const [qgroups, setQgroups] = useState<QGroup[]>([]);
-  const prevMsgCount = useRef<Record<string, number>>({});
+  const notifiedMsgIdsRef = useRef<Set<string>>(new Set());
+  const hasSeededNotifsRef = useRef<boolean>(false);
+  const selectedGroupIdRef = useRef<string>(selectedGroupId);
+  const hiddenGroupIdsRef = useRef<Set<string>>(hiddenGroupIds);
+  const qgroupsRef = useRef<QGroup[]>(qgroups);
+
+  useEffect(() => {
+    selectedGroupIdRef.current = selectedGroupId;
+  }, [selectedGroupId]);
+
+  useEffect(() => {
+    hiddenGroupIdsRef.current = hiddenGroupIds;
+  }, [hiddenGroupIds]);
+
+  useEffect(() => {
+    qgroupsRef.current = qgroups;
+  }, [qgroups]);
+
+  useEffect(() => {
+    notifiedMsgIdsRef.current.clear();
+    hasSeededNotifsRef.current = false;
+  }, [myEmail]);
 
   const playBeep = useCallback(() => {
     try {
@@ -87,13 +110,48 @@ export function useQGroupSync({
 
   const syncGroupsToBackend = useCallback(async (groups: QGroup[]) => {
     try {
-      await apiClient.fetch(`${API_BASE}/documents/qgroups`, {
+      const cleaned = groups.map((g) => {
+        const { _localCreatedAt: _lc, ...rest } = sanitizeGroupForStorage(g) as any;
+        return rest;
+      });
+      const res = await apiClient.fetch(`${API_BASE}/documents/qgroups`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ groups }),
+        body: JSON.stringify({ groups: cleaned }),
       });
-    } catch {}
+      return res.ok;
+    } catch {
+      return false;
+    }
   }, []);
+
+  const syncSingleGroupToBackend = useCallback(
+    async (group: QGroup): Promise<{ ok: boolean; group?: QGroup; error?: string }> => {
+      const { _localCreatedAt: _lc, ...cleanPayload } = sanitizeGroupForStorage(group) as any;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const res = await apiClient.fetch(`${API_BASE}/documents/qgroups`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(cleanPayload),
+          });
+          const data = await res.json().catch(() => null);
+          if (res.ok && data?.status !== 'error') {
+            return { ok: true, group: (data?.group as QGroup) || group };
+          }
+          if (attempt === 1) {
+            return { ok: false, error: data?.detail || data?.message || `HTTP ${res.status}` };
+          }
+        } catch (err: any) {
+          if (attempt === 1) {
+            return { ok: false, error: err?.message || 'Lỗi kết nối máy chủ.' };
+          }
+        }
+      }
+      return { ok: false, error: 'Không thể đồng bộ nhóm lên máy chủ.' };
+    },
+    []
+  );
 
   const persistCleanGroups = useCallback(
     (groups: QGroup[]) => {
@@ -173,7 +231,7 @@ export function useQGroupSync({
         seen.add(key);
 
         const cleanMsgs = dedupMessages(g.messages || []);
-        const localGroup = qgroups.find((lg) => isSameQGroup(lg, g));
+        const localGroup = qgroupsRef.current.find((lg) => isSameQGroup(lg, g));
         if (localGroup) {
           const localReadMsgIds = new Set<string>();
           (localGroup.messages || []).forEach((lm) => {
@@ -191,7 +249,8 @@ export function useQGroupSync({
           });
         }
 
-        if (g.id === selectedGroupId || g.code === selectedGroupId) {
+        const activeSelectedId = selectedGroupIdRef.current;
+        if (activeSelectedId && isSameQGroup(g, activeSelectedId)) {
           cleanMsgs.forEach((cm) => {
             const currentReadBy = cm.readBy || [];
             if (!currentReadBy.some((r) => r.toLowerCase() === myEmail)) {
@@ -206,60 +265,79 @@ export function useQGroupSync({
         deduped.push({ ...g, messages: cleanMsgs, updatedAt: calculatedTime, muted: isMuted, isPinned });
       }
 
+      const activeSelectedIdNow = selectedGroupIdRef.current;
+      const isInitialSeed = !hasSeededNotifsRef.current;
+      const cleanMyEmail = myEmail.toLowerCase();
+      const cleanMyName = (myName || '').toLowerCase();
+
       deduped.forEach((g) => {
         const msgs = g.messages || [];
-        const prev = prevMsgCount.current[g.id] ?? msgs.length;
-        if (msgs.length > prev) {
-          const last = msgs[msgs.length - 1];
-          if (last && last.senderEmail?.toLowerCase() !== myEmail && !last.isSystem) {
-            if (g.id === selectedGroupId) {
-              prevMsgCount.current[g.id] = msgs.length;
-              return;
-            }
-
-            const lastText = (last.text || '').toLowerCase();
-            const cleanMyEmail = myEmail.toLowerCase();
-            const cleanMyName = (myName || '').toLowerCase();
-            const isMentioned = Boolean(
-              (cleanMyName && lastText.includes(`@${cleanMyName}`)) ||
-                lastText.includes(`@${cleanMyEmail.split('@')[0]}`) ||
-                lastText.includes('@all') ||
-                lastText.includes('@everyone') ||
-                lastText.includes('@kênh')
-            );
-
-            const isMuted = isGroupMuted(g.id, myEmail);
-            const isDirectChat = Boolean(g.isDirect || g.type === 'direct');
-            const categoryTag = isDirectChat ? '[Bạn bè]' : `[Nhóm #${g.name}]`;
-            const senderDisplay = last.senderName || 'Đồng nghiệp';
-
-            if (isMentioned) {
-              playMentionChime();
-              onShowToast(
-                'warning',
-                `🔔 ${categoryTag} ${senderDisplay} đã nhắc đến bạn!`,
-                last.text || '[Tệp đính kèm]',
-                () => {
-                  setSelectedGroupId(g.id);
-                  setShowMobileChat(true);
-                }
-              );
-            } else {
-              if (!isMuted) playBeep();
-              onShowToast(
-                'info',
-                `${categoryTag} Tin nhắn mới từ ${senderDisplay}`,
-                last.text || '[Tệp đính kèm]',
-                () => {
-                  setSelectedGroupId(g.id);
-                  setShowMobileChat(true);
-                }
-              );
-            }
-          }
+        if (isInitialSeed) {
+          msgs.forEach((m) => {
+            if (m?.id) notifiedMsgIdsRef.current.add(m.id);
+          });
+          return;
         }
-        prevMsgCount.current[g.id] = msgs.length;
+
+        const unseenIncoming = msgs.filter((m) => {
+          if (!m?.id || m.isSystem) return false;
+          if (notifiedMsgIdsRef.current.has(m.id)) return false;
+          notifiedMsgIdsRef.current.add(m.id);
+          if ((m.senderEmail || '').trim().toLowerCase() === cleanMyEmail) return false;
+          const readBy = (m.readBy || []).map((r) => String(r).trim().toLowerCase());
+          return !readBy.includes(cleanMyEmail);
+        });
+
+        if (unseenIncoming.length === 0) return;
+        if (activeSelectedIdNow && isSameQGroup(g, activeSelectedIdNow)) return;
+        if (isGroupHidden(g, myEmail, hiddenGroupIdsRef.current)) return;
+
+        const latestUnseen = unseenIncoming[unseenIncoming.length - 1];
+        const lastText = (latestUnseen.text || '').toLowerCase();
+        const isMentioned = Boolean(
+          (cleanMyName && lastText.includes(`@${cleanMyName}`)) ||
+            lastText.includes(`@${cleanMyEmail.split('@')[0]}`) ||
+            lastText.includes('@all') ||
+            lastText.includes('@everyone') ||
+            lastText.includes('@kênh')
+        );
+
+        const isMuted = isGroupMuted(g.id, myEmail);
+        const isDirectChat = Boolean(g.isDirect || g.type === 'direct');
+        const categoryTag = isDirectChat
+          ? '[Bạn bè]'
+          : `[Nhóm #${g.name || 'Kênh học thuật'}]`;
+        const senderDisplay = latestUnseen.senderName || 'Đồng nghiệp';
+
+        const openThisGroup = () => {
+          if (onOpenGroupFromToast) {
+            onOpenGroupFromToast(g.id);
+          } else {
+            setSelectedGroupId(g.id);
+            setShowMobileChat(true);
+          }
+        };
+
+        if (isMentioned) {
+          playMentionChime();
+          onShowToast(
+            'warning',
+            `🔔 ${categoryTag} ${senderDisplay} đã nhắc đến bạn!`,
+            latestUnseen.text || '[Tệp đính kèm]',
+            openThisGroup
+          );
+        } else {
+          if (!isMuted) playBeep();
+          onShowToast(
+            'info',
+            `${categoryTag} Tin nhắn mới từ ${senderDisplay}`,
+            latestUnseen.text || '[Tệp đính kèm]',
+            openThisGroup
+          );
+        }
       });
+
+      hasSeededNotifsRef.current = true;
 
       updateGroups((prevGroups) => {
         const nowMs = Date.now();
@@ -277,11 +355,20 @@ export function useQGroupSync({
             updatedAt: getGroupSortTime({ ...rg, messages: mergedMsgs }),
           };
         });
-        return nextList;
+
+        // Bảo vệ các nhóm mới vừa tạo optimistically trên client trong vòng 25 giây
+        // khỏi bị fetchQGroups() chạy song song ghi đè làm biến mất.
+        const pendingCreatedLocal = prevGroups.filter((lg) => {
+          if (deduped.some((rg) => isSameQGroup(lg, rg))) return false;
+          if (bl.has(lg.id) || (lg.code && bl.has(lg.code))) return false;
+          const createdTs = Number((lg as any)._localCreatedAt || 0);
+          return createdTs > 0 && nowMs - createdTs < 25000;
+        });
+
+        return [...pendingCreatedLocal, ...nextList];
       });
     } catch {}
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [myEmail, myName, selectedGroupId, applyGroups, playBeep, playMentionChime, onShowToast]);
+  }, [myEmail, myName, updateGroups, playBeep, playMentionChime, onShowToast, onOpenGroupFromToast, setSelectedGroupId, setShowMobileChat]);
 
   const sortedGroups = useMemo(() => {
     return qgroups
@@ -335,6 +422,7 @@ export function useQGroupSync({
     applyGroups,
     updateGroups,
     syncGroupsToBackend,
+    syncSingleGroupToBackend,
     fetchQGroups,
     sortedGroups,
     unreadCount,

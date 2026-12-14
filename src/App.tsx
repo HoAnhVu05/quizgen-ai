@@ -194,7 +194,7 @@ const AppContent: React.FC = () => {
     group?: QGroup | null;
   } | null>(null);
   const [isHuddleMinimized, setIsHuddleMinimized] = useState<boolean>(false);
-  const prevMsgCountsRef = useRef<Record<string, number>>({});
+  const notifiedAppMsgIdsRef = useRef<Set<string>>(new Set());
   const dismissedCallsRef = useRef<Record<string, number>>({});
   const isFirstQGroupCheckRef = useRef<boolean>(true);
 
@@ -1370,6 +1370,8 @@ const AppContent: React.FC = () => {
       realtimeClient.disconnect();
       setUnreadQGroupCount(0);
       setIncomingHuddleCall(null);
+      notifiedAppMsgIdsRef.current.clear();
+      isFirstQGroupCheckRef.current = true;
       return;
     }
 
@@ -1445,6 +1447,12 @@ const AppContent: React.FC = () => {
           const groups = await qgRes.json().catch(() => null);
           if (Array.isArray(groups)) {
             let totalUnreadGroups = 0;
+            let hiddenTokens = new Set<string>();
+            try {
+              const rawHidden = localStorage.getItem(`quizgen_hidden_qgroups_${myEmail}`);
+              if (rawHidden) hiddenTokens = new Set(JSON.parse(rawHidden) as string[]);
+            } catch {}
+            const isSeedPoll = isFirstQGroupCheckRef.current;
 
             for (const g of groups) {
               const gid = String(g.id || '').trim().toLowerCase();
@@ -1453,8 +1461,13 @@ const AppContent: React.FC = () => {
               if (isStudyChan && currentUser?.role !== 'student' && ownerEm !== myEmail) {
                 continue;
               }
+              const isHidden = Boolean(
+                (g.id && hiddenTokens.has(g.id)) ||
+                  (g.code && hiddenTokens.has(g.code)) ||
+                  (g.isDirect && g.directPartnerEmail && hiddenTokens.has(`dm_partner:${String(g.directPartnerEmail).trim().toLowerCase()}`))
+              );
               const msgs: any[] = Array.isArray(g.messages) ? g.messages : [];
-              const hasUnread = msgs.some((m) => {
+              const hasUnread = !isHidden && msgs.some((m) => {
                 if (!m || m.isSystem) return false;
                 const sender = (m.senderEmail || '').toLowerCase().trim();
                 if (sender === myEmail) return false;
@@ -1463,40 +1476,54 @@ const AppContent: React.FC = () => {
               });
               if (hasUnread) totalUnreadGroups++;
 
-              const prevCount = prevMsgCountsRef.current[g.id] ?? msgs.length;
-              if (!isFirstQGroupCheckRef.current && msgs.length > prevCount) {
-                const last = msgs[msgs.length - 1];
-                if (last && (last.senderEmail || '').toLowerCase().trim() !== myEmail && !last.isSystem) {
-                  if (currentScreen !== 'qgroup') {
-                    const isMuted = isGroupMuted(g.id, myEmail);
-                    if (!isMuted) {
-                      void ringtoneManager.playSingleNotificationChime();
-                    }
-                    const isDirectChat = Boolean(g.isDirect || g.type === 'direct');
-                    const categoryTag = isDirectChat ? '[Bạn bè]' : `[Nhóm #${g.name}]`;
-                    const senderDisplay = last.senderName || 'Đồng nghiệp';
-
-                    handleShowToast(
-                      'info',
-                      `${categoryTag} Tin nhắn mới từ ${senderDisplay}`,
-                      last.text || '[Tệp đính kèm]',
-                      () => {
-                        sessionStorage.setItem('qgroup_selected_group_id', g.id);
-                        sessionStorage.setItem('quizgen_direct_open_chat', 'true');
-                        if (currentUser?.role === 'student') {
-                          setStudentTab('groups');
-                          setCurrentScreen('dashboard');
-                        } else {
-                          setCurrentScreen('qgroup');
-                        }
-                        setIsMobileMenuOpen(false);
-                        window.dispatchEvent(new CustomEvent('quizgen:open-group', { detail: { groupId: g.id } }));
-                      }
-                    );
-                  }
+              if (isSeedPoll) {
+                for (const m of msgs) {
+                  if (m?.id) notifiedAppMsgIdsRef.current.add(String(m.id));
                 }
+                continue;
               }
-              prevMsgCountsRef.current[g.id] = msgs.length;
+
+              const unseenIncoming = msgs.filter((m) => {
+                if (!m?.id || m.isSystem) return false;
+                const mid = String(m.id);
+                if (notifiedAppMsgIdsRef.current.has(mid)) return false;
+                notifiedAppMsgIdsRef.current.add(mid);
+                const sender = (m.senderEmail || '').toLowerCase().trim();
+                if (sender === myEmail) return false;
+                const readBy: string[] = Array.isArray(m.readBy) ? m.readBy.map((r: string) => r.toLowerCase().trim()) : [];
+                return !readBy.includes(myEmail);
+              });
+
+              if (!isHidden && unseenIncoming.length > 0 && currentScreen !== 'qgroup') {
+                const last = unseenIncoming[unseenIncoming.length - 1];
+                const isMuted = isGroupMuted(g.id, myEmail);
+                if (!isMuted) {
+                  void ringtoneManager.playSingleNotificationChime();
+                }
+                const isDirectChat = Boolean(g.isDirect || g.type === 'direct');
+                const categoryTag = isDirectChat
+                  ? '[Bạn bè]'
+                  : `[Nhóm #${g.name || 'Kênh học thuật'}]`;
+                const senderDisplay = last.senderName || 'Đồng nghiệp';
+
+                handleShowToast(
+                  'info',
+                  `${categoryTag} Tin nhắn mới từ ${senderDisplay}`,
+                  last.text || '[Tệp đính kèm]',
+                  () => {
+                    sessionStorage.setItem('qgroup_selected_group_id', g.id);
+                    sessionStorage.setItem('quizgen_direct_open_chat', 'true');
+                    if (currentUser?.role === 'student') {
+                      setStudentTab('groups');
+                      setCurrentScreen('dashboard');
+                    } else {
+                      setCurrentScreen('qgroup');
+                    }
+                    setIsMobileMenuOpen(false);
+                    window.dispatchEvent(new CustomEvent('quizgen:open-group', { detail: { groupId: g.id } }));
+                  }
+                );
+              }
             }
 
             setUnreadQGroupCount(totalUnreadGroups);

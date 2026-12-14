@@ -11,6 +11,7 @@ import {
   getGroupHideTokens,
   isGroupHidden,
   resolveChatDisplayInfo,
+  scrubLeakedChannelMessages,
 } from '../../src/components/qgroup/chatUtils';
 import { getAvatarGradient, getInitials, getSystemBrandLogoUrl, isSystemAdminIdentity } from '../../src/utils/avatarHelper';
 import { getCleanChatName } from '../../src/components/forum/forumTypesAndData';
@@ -383,5 +384,32 @@ describe('Q-Group optimistic merge & Quanta recovery guard', () => {
     expect(resolveVoiceDisplayLabel('voice_1797269378005.webm')).toBe('Tin nhắn thoại');
     expect(resolveVoiceDisplayLabel('Ghi âm (00:03)')).toBe('Ghi âm (00:03)');
     expect(resolveVoiceDisplayLabel('Bai_nghe_Unit_1.mp3')).toBe('Bai_nghe_Unit_1.mp3');
+  });
+
+  it('scrubs leaked friend welcome & foreign channel announcements from channels', () => {
+    const cleanedNhom2 = scrubLeakedChannelMessages('Nhóm 2', [
+      { id: 'm1', isSystem: true, text: '🎉 Hiệu Huỳnh Hồ Hiệu đã thêm HIỆU HUỲNH (nhiu@gmail.com) vào kênh #Bảng nhóm.' },
+      { id: 'm2', isSystem: true, text: 'Anh Vũ và HIỆU HUỲNH đã trở thành bạn bè! Hãy gửi lời chào.' },
+      { id: 'm3', isSystem: true, text: '🎉 Anh Vũ đã thêm đồng nghiệp vào kênh #Nhóm 2.' },
+      { id: 'm4', isSystem: false, text: 'Tin nhắn bình thường' },
+    ]);
+    expect(cleanedNhom2.map((m) => m.id)).toEqual(['m3', 'm4']);
+
+    const cleanedBangNhom = deduplicateDMsAndChannels([
+      {
+        id: 'qg-bn',
+        code: 'QGRP-BN',
+        name: 'Bảng nhóm',
+        ownerEmail: 'a@uth.edu.vn',
+        ownerName: 'A',
+        joinPolicy: 'open',
+        memberCount: 2,
+        members: ['a@uth.edu.vn', 'b@uth.edu.vn'],
+        messages: [
+          { id: 'mb1', isSystem: true, senderEmail: 'system', senderName: 'Sys', timestamp: '08:44', text: '🎉 Nguyen Thi Phien đã thêm idol du vào kênh #Bảng nhóm.' },
+        ],
+      },
+    ]);
+    expect(cleanedBangNhom[0].messages).toHaveLength(1);
   });
 });

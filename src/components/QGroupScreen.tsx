@@ -170,6 +170,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
     applyGroups,
     updateGroups,
     syncGroupsToBackend,
+    syncSingleGroupToBackend,
     fetchQGroups,
     sortedGroups,
   } = useQGroupSync({
@@ -178,6 +179,12 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
     selectedGroupId,
     setSelectedGroupId,
     setShowMobileChat,
+    onOpenGroupFromToast: (gid) => {
+      setOpenCreateStudyModal(false);
+      setSelectedStudyGroupId('');
+      setSelectedGroupId(gid);
+      setShowMobileChat(true);
+    },
     hiddenGroupIds,
     filterTab,
     searchQuery,
@@ -357,6 +364,9 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
   useEffect(() => {
     const onStudyRefresh = (ev: Event) => {
       const detail = (ev as CustomEvent)?.detail;
+      if (detail?.group?.id) {
+        setStudyGroups((prev) => [detail.group, ...prev.filter((sg) => sg.id !== detail.group.id)]);
+      }
       void fetchStudyGroups();
       if (detail?.group?.id && detail?.membershipStatus !== 'pending') {
         setSelectedStudyGroupId(detail.group.id);
@@ -367,6 +377,19 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
     window.addEventListener('quizgen:study-groups-refresh', onStudyRefresh);
     return () => window.removeEventListener('quizgen:study-groups-refresh', onStudyRefresh);
   }, [fetchStudyGroups, setSelectedGroupId]);
+
+  useEffect(() => {
+    const onOpenGroup = (ev: Event) => {
+      const gid = String((ev as CustomEvent)?.detail?.groupId || '').trim();
+      if (!gid) return;
+      setOpenCreateStudyModal(false);
+      setSelectedStudyGroupId('');
+      setSelectedGroupId(gid);
+      setShowMobileChat(true);
+    };
+    window.addEventListener('quizgen:open-group', onOpenGroup);
+    return () => window.removeEventListener('quizgen:open-group', onOpenGroup);
+  }, [setSelectedGroupId, setShowMobileChat]);
 
   const isCurrentUserMember = useMemo(() => {
     if (!activeGroup) return false;
@@ -493,6 +516,11 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
     activeGroup,
     applyGroups,
     syncGroupsToBackend,
+    syncSingleGroupToBackend,
+    onAfterCreateGroup: () => {
+      setOpenCreateStudyModal(false);
+      setSelectedStudyGroupId('');
+    },
     setSelectedGroupId,
     setShowMobileChat,
     fetchGroupInvitations: invitations.fetchGroupInvitations,
@@ -1213,8 +1241,8 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
           onAcceptGroup={invitations.handleAcceptGroupInv}
           onRejectGroup={invitations.handleRejectGroupInv}
           onOpenAddFriend={() => lookup.setIsAddFriendOpen(true)}
-          onOpenCreateGroup={() => { setGroupModalTab('create'); actions.setIsCreateGroupOpen(true); }}
-          onSelectGroup={(groupId) => { setSelectedStudyGroupId(''); setSelectedGroupId(groupId); setShowMobileChat(true); markGroupAsRead(groupId); setMenuGroupId(null); }}
+          onOpenCreateGroup={() => { setOpenCreateStudyModal(false); setSelectedStudyGroupId(''); setGroupModalTab('create'); actions.setIsCreateGroupOpen(true); }}
+          onSelectGroup={(groupId) => { setOpenCreateStudyModal(false); setSelectedStudyGroupId(''); setSelectedGroupId(groupId); setShowMobileChat(true); markGroupAsRead(groupId); setMenuGroupId(null); }}
           studyGroups={studyGroups}
           selectedStudyGroupId={selectedStudyGroupId}
           isStudent={isStudent}
@@ -1640,6 +1668,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
           getFriendshipState={lookup.getFriendshipState}
           onAddMemberToNewGroup={lookup.handleAddMemberToNewGroup}
           onCreateGroup={actions.handleCreateGroup}
+          isCreatingGroup={actions.isCreatingGroup}
           joinCodeInput={joinCodeInput}
           setJoinCodeInput={setJoinCodeInput}
           onJoinByCode={actions.handleJoinByCode}
