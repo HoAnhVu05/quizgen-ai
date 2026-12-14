@@ -712,16 +712,28 @@ def submit_attempt(
 
 def _load_saved_review_items(att: StudentAttemptDB, a: StudyAssignmentDB) -> List[Dict[str, Any]]:
     try:
+        questions = json.loads(a.questions_snapshot_json or "[]")
+    except Exception:
+        questions = []
+    q_by_id = {str(q.get("id") or f"q-{idx}"): q for idx, q in enumerate(questions)}
+
+    try:
         saved = json.loads(att.review_json or "[]")
         if isinstance(saved, list) and len(saved) > 0:
+            for idx, it in enumerate(saved):
+                if isinstance(it, dict) and not it.get("questionType"):
+                    src_q = q_by_id.get(str(it.get("questionId") or f"q-{idx}")) or (questions[idx] if idx < len(questions) else {})
+                    if src_q:
+                        it["questionType"] = _normalize_question_type(src_q)
+                        if not it.get("essayRubric") and isinstance(src_q.get("essayRubric"), list):
+                            it["essayRubric"] = src_q["essayRubric"]
             return saved
     except Exception:
         pass
     try:
-        questions = json.loads(a.questions_snapshot_json or "[]")
         ans_map = json.loads(att.answers_json or "{}")
     except Exception:
-        questions, ans_map = [], {}
+        ans_map = {}
     essay_mode = getattr(a, "essay_grading_mode", "ai") or "ai"
     _, _, items = _grade_attempt(questions, ans_map, essay_grading_mode=essay_mode)
     return items

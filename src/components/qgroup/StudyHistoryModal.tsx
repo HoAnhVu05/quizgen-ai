@@ -109,9 +109,14 @@ export const StudyHistoryModal: React.FC<StudyHistoryModalProps> = ({
       setReviewStudentName(studentName || '');
       setReviewFilter('all');
       setReviewQuestionIndex('all');
+      const isEssayOrManualItem = (it: any) =>
+        String(it?.questionType || '').toUpperCase() === 'ESSAY' ||
+        Boolean(it?.manualPending) ||
+        !Array.isArray(it?.options) ||
+        it.options.length === 0;
       const initGrades: Record<string, { score: string; maxScore: number; comment: string }> = {};
       (rev?.items || []).forEach((it: any) => {
-        if (it?.questionType === 'ESSAY' || it?.manualPending) {
+        if (isEssayOrManualItem(it)) {
           initGrades[String(it.questionId)] = {
             score: it.manualScore != null ? String(it.manualScore) : '',
             maxScore: Number(it.manualMaxScore || it.points || 10),
@@ -332,11 +337,26 @@ export const StudyHistoryModal: React.FC<StudyHistoryModalProps> = ({
                           id: 'correct',
                           label: `Câu đúng (${(reviewData.items || []).filter((i: any) => i.isCorrect).length})`,
                         },
-                        ...(!isStudent && (reviewData.items || []).some((i: any) => i.questionType === 'ESSAY' || i.manualPending)
+                        ...(!isStudent &&
+                        (reviewData.items || []).some(
+                          (i: any) =>
+                            String(i.questionType || '').toUpperCase() === 'ESSAY' ||
+                            i.manualPending ||
+                            !Array.isArray(i.options) ||
+                            i.options.length === 0
+                        )
                           ? [
                               {
                                 id: 'essay',
-                                label: `Tự luận (${(reviewData.items || []).filter((i: any) => i.questionType === 'ESSAY' || i.manualPending).length})`,
+                                label: `Tự luận (${
+                                  (reviewData.items || []).filter(
+                                    (i: any) =>
+                                      String(i.questionType || '').toUpperCase() === 'ESSAY' ||
+                                      i.manualPending ||
+                                      !Array.isArray(i.options) ||
+                                      i.options.length === 0
+                                  ).length
+                                })`,
                               },
                               {
                                 id: 'pending',
@@ -381,14 +401,25 @@ export const StudyHistoryModal: React.FC<StudyHistoryModalProps> = ({
                         if (reviewQuestionIndex !== 'all' && it._origIdx !== reviewQuestionIndex) return false;
                         if (reviewFilter === 'wrong') return !it.isCorrect;
                         if (reviewFilter === 'correct') return Boolean(it.isCorrect);
-                        if (reviewFilter === 'essay') return it.questionType === 'ESSAY' || Boolean(it.manualPending);
+                        if (reviewFilter === 'essay')
+                          return (
+                            String(it.questionType || '').toUpperCase() === 'ESSAY' ||
+                            Boolean(it.manualPending) ||
+                            !Array.isArray(it.options) ||
+                            it.options.length === 0
+                          );
                         if (reviewFilter === 'pending') return Boolean(it.manualPending);
                         return true;
                       })
                       .map((it: any, idx: number) => {
                         const qid = String(it.questionId || idx);
                         const mg = manualGrades[qid];
-                        const canManualGrade = !isStudent && (it.questionType === 'ESSAY' || Boolean(it.manualPending));
+                        const canManualGrade =
+                          !isStudent &&
+                          (String(it.questionType || '').toUpperCase() === 'ESSAY' ||
+                            Boolean(it.manualPending) ||
+                            !Array.isArray(it.options) ||
+                            it.options.length === 0);
                         return (
                         <div
                           key={qid}
