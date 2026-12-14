@@ -6978,11 +6978,25 @@
       "selector": "[data-testid=\"seb-tf-false-btn\"]",
       "file": "src/components/student/SebQuestionBody.tsx"
     },
-    "seb-matching-select": {
+    "seb-matching-left-slot-btn": {
       "zone": "qgroup.sidebar",
-      "label": "Ô chọn đáp án ghép đôi cột phải cho câu hỏi nối ý phòng thi SEB",
-      "type": "select",
-      "selector": "[data-testid=\"seb-matching-select\"]",
+      "label": "Ô nhận đáp án ghép đôi khi kéo thả hoặc bấm chọn ở cột trái phòng thi SEB",
+      "type": "button",
+      "selector": "[data-testid=\"seb-matching-left-slot-btn\"]",
+      "file": "src/components/student/SebQuestionBody.tsx"
+    },
+    "seb-matching-right-chip-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Thẻ đáp án cột phải có thể kéo thả hoặc bấm chọn để ghép đôi trong phòng thi SEB",
+      "type": "button",
+      "selector": "[data-testid=\"seb-matching-right-chip-btn\"]",
+      "file": "src/components/student/SebQuestionBody.tsx"
+    },
+    "seb-matching-clear-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút gỡ đáp án đã ghép đôi trong câu hỏi nối cột phòng thi SEB",
+      "type": "button",
+      "selector": "[data-testid=\"seb-matching-clear-btn\"]",
       "file": "src/components/student/SebQuestionBody.tsx"
     },
     "seb-short-answer-input": {

@@ -52,6 +52,20 @@ def _resolve_correct_answer(q: Dict[str, Any]) -> str:
 
 def _normalize_question_type(q: Dict[str, Any]) -> str:
     raw = str(q.get("questionType") or q.get("type") or "").strip().upper()
+    has_options = len(_normalize_options(q.get("options"))) > 0
+    if isinstance(q.get("matchingPairs"), list) and len(q["matchingPairs"]) > 0:
+        return "MATCHING"
+    if isinstance(q.get("statements"), list) and len(q["statements"]) > 0:
+        return "TRUE_FALSE_GROUP"
+    if raw in ("ESSAY", "WRITTEN", "TU_LUAN"):
+        return "ESSAY"
+    if not has_options and (
+        q.get("sampleAnswer")
+        or q.get("essayRubric")
+        or q.get("answerLines")
+        or str(q.get("answerMode") or "").upper() == "WRITTEN"
+    ):
+        return "ESSAY"
     mapping = {
         "MULTIPLE_CHOICE": "SINGLE_CHOICE",
         "SINGLE_CHOICE": "SINGLE_CHOICE",
@@ -68,18 +82,17 @@ def _normalize_question_type(q: Dict[str, Any]) -> str:
         "READING": "GROUP_PASSAGE",
     }
     if raw in mapping:
-        return mapping[raw]
-    if isinstance(q.get("statements"), list) and len(q["statements"]) > 0:
-        return "TRUE_FALSE_GROUP"
-    if isinstance(q.get("matchingPairs"), list) and len(q["matchingPairs"]) > 0:
-        return "MATCHING"
+        mapped = mapping[raw]
+        if mapped == "SINGLE_CHOICE" and not has_options:
+            return "SHORT_ANSWER" if q.get("shortAnswer") not in (None, "") else "ESSAY"
+        return mapped
     if isinstance(q.get("correctAnswerIds"), list) and len(q["correctAnswerIds"]) > 0:
         return "MULTIPLE_RESPONSE"
     if isinstance(q.get("passageData"), dict) and q["passageData"].get("content"):
         return "GROUP_PASSAGE"
-    if q.get("shortAnswer") not in (None, "") and not q.get("options"):
+    if q.get("shortAnswer") not in (None, "") and not has_options:
         return "SHORT_ANSWER"
-    if (q.get("sampleAnswer") or q.get("essayRubric")) and not q.get("options"):
+    if not has_options:
         return "ESSAY"
     return "SINGLE_CHOICE"
 
@@ -94,7 +107,9 @@ def _strip_answer_fields(q: Dict[str, Any], idx: int) -> Dict[str, Any]:
         "options": _normalize_options(q.get("options")),
         "difficulty": str(q.get("difficulty") or q.get("bloomLevel") or ""),
         "points": q.get("points"),
+        "sectionId": str(q.get("sectionId") or ""),
         "sectionTitle": str(q.get("sectionTitle") or ""),
+        "sectionOrder": q.get("sectionOrder"),
         "hasFormula": bool(q.get("hasFormula")),
         "hasImage": bool(q.get("hasImage") or q.get("imageUrl")),
         "imageUrl": str(q.get("imageUrl") or ""),

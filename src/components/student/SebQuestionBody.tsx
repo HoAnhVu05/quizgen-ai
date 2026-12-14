@@ -60,15 +60,24 @@ export const SebQuestionBody: React.FC<SebQuestionBodyProps> = ({
   onChangeAnswer,
 }) => {
   const [zoomedImageUrl, setZoomedImageUrl] = useState<string | null>(null);
+  const [draggedRightOption, setDraggedRightOption] = useState<string | null>(null);
+  const [selectedRightOption, setSelectedRightOption] = useState<string | null>(null);
 
   const qType = useMemo(() => {
+    if (Array.isArray(question.matchingLeft) && question.matchingLeft.length > 0) return 'MATCHING';
+    if (Array.isArray(question.statements) && question.statements.length > 0) return 'TRUE_FALSE_GROUP';
     const raw = String(question.questionType || question.type || 'SINGLE_CHOICE').trim().toUpperCase();
-    if (raw === 'MULTIPLE_CHOICE' || raw === 'MCQ') return 'SINGLE_CHOICE';
-    if (raw === 'TRUE_FALSE') return 'TRUE_FALSE_GROUP';
-    if (raw === 'FILL_IN_BLANK') return 'SHORT_ANSWER';
-    if (raw === 'READING') return 'GROUP_PASSAGE';
+    if (raw === 'ESSAY' || raw === 'WRITTEN' || raw === 'TU_LUAN') return 'ESSAY';
+    if (raw === 'TRUE_FALSE' || raw === 'TRUE_FALSE_GROUP') return 'TRUE_FALSE_GROUP';
+    if (raw === 'FILL_IN_BLANK' || raw === 'SHORT_ANSWER') return 'SHORT_ANSWER';
+    if (raw === 'READING' || raw === 'GROUP_PASSAGE') {
+      return Array.isArray(question.options) && question.options.length > 0 ? 'GROUP_PASSAGE' : 'ESSAY';
+    }
+    if (raw === 'MULTIPLE_CHOICE' || raw === 'MCQ' || raw === 'SINGLE_CHOICE') {
+      return Array.isArray(question.options) && question.options.length > 0 ? 'SINGLE_CHOICE' : 'ESSAY';
+    }
     return raw;
-  }, [question.questionType, question.type]);
+  }, [question.questionType, question.type, question.matchingLeft, question.statements, question.options]);
 
   const parsedJsonObject = useMemo<Record<string, any>>(() => {
     if (!rawAnswer || !rawAnswer.trim().startsWith('{')) return {};
@@ -236,38 +245,121 @@ export const SebQuestionBody: React.FC<SebQuestionBodyProps> = ({
           })}
         </div>
       ) : qType === 'MATCHING' && Array.isArray(question.matchingLeft) && question.matchingLeft.length > 0 ? (
-        <div className="space-y-2.5">
-          {question.matchingLeft.map((leftItem, lIdx) => {
-            const chosenRight = String(parsedJsonObject[leftItem.id] || '');
-            return (
-              <div
-                key={leftItem.id}
-                className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/60 grid grid-cols-1 sm:grid-cols-2 gap-3 items-center"
-              >
-                <div className="flex items-start gap-2.5 text-xs sm:text-sm text-slate-800 font-semibold">
-                  <span className="w-6 h-6 rounded-lg bg-[#008689]/10 text-[#008689] font-black text-xs flex items-center justify-center shrink-0">
-                    {lIdx + 1}
-                  </span>
-                  <span className="leading-relaxed">
-                    <MathRenderer content={leftItem.text} inline />
-                  </span>
-                </div>
-                <select
-                  data-testid="seb-matching-select"
-                  value={chosenRight}
-                  onChange={(e) => handleSetMatching(leftItem.id, e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-semibold text-slate-800 outline-none focus:border-[#008689] cursor-pointer"
-                >
-                  <option value="">-- Chọn ý tương ứng --</option>
-                  {(question.matchingRightOptions || []).map((rOpt, rIdx) => (
-                    <option key={rIdx} value={rOpt}>
-                      {String.fromCharCode(65 + rIdx)}. {rOpt}
-                    </option>
-                  ))}
-                </select>
+        <div className="space-y-3">
+          <div className="px-3 py-2 rounded-xl bg-teal-50/70 border border-teal-200 text-[11px] font-semibold text-teal-900">
+            Kéo thẻ đáp án ở cột phải thả vào ô tương ứng bên trái (hoặc bấm chọn thẻ bên phải rồi bấm vào ô bên trái để ghép).
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-start">
+            {/* Cột trái: Các vế + Vùng thả */}
+            <div className="md:col-span-7 space-y-2.5">
+              {question.matchingLeft.map((leftItem, lIdx) => {
+                const chosenRight = String(parsedJsonObject[leftItem.id] || '');
+                return (
+                  <div
+                    key={leftItem.id}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      const dropped = e.dataTransfer.getData('text/plain') || draggedRightOption;
+                      if (dropped) {
+                        handleSetMatching(leftItem.id, dropped);
+                        setDraggedRightOption(null);
+                        setSelectedRightOption(null);
+                      }
+                    }}
+                    className={`p-3 rounded-2xl border transition-all space-y-2 ${
+                      chosenRight
+                        ? 'border-[#008689] bg-teal-50/40'
+                        : selectedRightOption || draggedRightOption
+                        ? 'border-dashed border-[#008689] bg-teal-50/20'
+                        : 'border-slate-200 bg-slate-50/60'
+                    }`}
+                  >
+                    <div className="flex items-start gap-2 text-xs sm:text-sm text-slate-800 font-semibold">
+                      <span className="w-6 h-6 rounded-lg bg-[#008689]/10 text-[#008689] font-black text-xs flex items-center justify-center shrink-0">
+                        {lIdx + 1}
+                      </span>
+                      <span className="leading-relaxed">
+                        <MathRenderer content={leftItem.text} inline />
+                      </span>
+                    </div>
+
+                    {chosenRight ? (
+                      <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white border border-[#008689]/40 shadow-2xs text-xs font-bold text-teal-900">
+                        <span className="leading-relaxed">
+                          <MathRenderer content={chosenRight} inline />
+                        </span>
+                        <button
+                          type="button"
+                          data-testid="seb-matching-clear-btn"
+                          onClick={() => handleSetMatching(leftItem.id, '')}
+                          title="Gỡ ghép đôi"
+                          className="w-6 h-6 rounded-lg hover:bg-rose-50 text-slate-400 hover:text-rose-600 inline-flex items-center justify-center shrink-0 cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        data-testid="seb-matching-left-slot-btn"
+                        onClick={() => {
+                          if (selectedRightOption) {
+                            handleSetMatching(leftItem.id, selectedRightOption);
+                            setSelectedRightOption(null);
+                          }
+                        }}
+                        className="w-full px-3 py-2 rounded-xl border border-dashed border-slate-300 bg-white/80 text-[11px] font-semibold text-slate-400 hover:border-[#008689] hover:text-[#008689] text-center cursor-pointer transition-colors"
+                      >
+                        {selectedRightOption
+                          ? `Bấm để ghép "${selectedRightOption}" vào mục ${lIdx + 1}`
+                          : 'Thả đáp án vào đây'}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Cột phải: Thẻ đáp án kéo-thả */}
+            <div className="md:col-span-5 space-y-2 p-3 rounded-2xl border border-slate-200 bg-slate-50/70">
+              <div className="text-[11px] font-extrabold text-slate-600 uppercase tracking-wide mb-1">
+                Đáp án để kéo ghép ({(question.matchingRightOptions || []).length})
               </div>
-            );
-          })}
+              {(question.matchingRightOptions || []).map((rOpt, rIdx) => {
+                const isUsed = Object.values(parsedJsonObject).includes(rOpt);
+                const isSelected = selectedRightOption === rOpt;
+                return (
+                  <button
+                    key={rIdx}
+                    type="button"
+                    draggable
+                    data-testid="seb-matching-right-chip-btn"
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData('text/plain', rOpt);
+                      setDraggedRightOption(rOpt);
+                    }}
+                    onDragEnd={() => setDraggedRightOption(null)}
+                    onClick={() => setSelectedRightOption((prev) => (prev === rOpt ? null : rOpt))}
+                    className={`w-full p-2.5 rounded-xl border text-left text-xs font-bold transition-all flex items-start gap-2 cursor-grab active:cursor-grabbing ${
+                      isSelected
+                        ? 'border-[#008689] bg-teal-50 text-teal-950 ring-2 ring-[#008689]/30'
+                        : isUsed
+                        ? 'border-emerald-200 bg-emerald-50/60 text-emerald-800 opacity-75'
+                        : 'border-slate-200 bg-white hover:border-[#008689] text-slate-800 shadow-2xs'
+                    }`}
+                  >
+                    <span className="w-5 h-5 rounded-md bg-slate-100 text-slate-600 font-black text-[10px] flex items-center justify-center shrink-0 mt-0.5">
+                      {String.fromCharCode(65 + rIdx)}
+                    </span>
+                    <span className="flex-1 leading-relaxed">
+                      <MathRenderer content={rOpt} inline />
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       ) : qType === 'SHORT_ANSWER' ? (
         <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-2">

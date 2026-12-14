@@ -499,7 +499,17 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
         </aside>
 
         {/* Right: Single Question Focus Card */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-8 flex flex-col items-center bg-gradient-to-br from-slate-100 via-slate-50 to-teal-50/40">
+        <main className="flex-1 overflow-y-auto p-4 sm:p-8 flex flex-col items-center gap-3.5 bg-gradient-to-br from-slate-100 via-slate-50 to-teal-50/40">
+          {currentQuestion && currentQuestion.sectionTitle && (
+            <div className="w-full max-w-3xl px-4 py-2.5 rounded-2xl bg-gradient-to-r from-[#008689] to-teal-700 text-white shadow-sm flex items-center justify-between gap-2">
+              <span className="text-xs sm:text-sm font-extrabold tracking-wide uppercase">
+                {currentQuestion.sectionTitle}
+              </span>
+              <span className="text-[11px] font-semibold text-teal-100 shrink-0">
+                Phần đang làm
+              </span>
+            </div>
+          )}
           {currentQuestion ? (
             <div className="w-full max-w-3xl bg-white border border-slate-200/90 rounded-3xl shadow-lg shadow-slate-200/50 p-5 sm:p-8 space-y-6">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
