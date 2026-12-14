@@ -237,15 +237,22 @@ export const AttemptReviewGradingPanel: React.FC<AttemptReviewGradingPanelProps>
                         : 'bg-rose-50/50 border-rose-200'
                     }`}
                   >
-                    <div className="flex items-start gap-2 font-bold text-slate-900">
-                      {it.isCorrect ? (
-                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                      ) : (
-                        <XCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                      )}
-                      <span>
-                        Câu {it._origIdx + 1}
-                        {it.sectionTitle ? ` (${it.sectionTitle})` : ''}: {it.content}
+                    <div className="flex items-start justify-between gap-2 font-bold text-slate-900">
+                      <div className="flex items-start gap-2 min-w-0">
+                        {it.isCorrect ? (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                        ) : (
+                          <XCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                        )}
+                        <span>
+                          Câu {it._origIdx + 1}
+                          {it.sectionTitle ? ` (${it.sectionTitle})` : ''}: {it.content}
+                        </span>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-[10px] font-mono font-extrabold text-slate-700 shrink-0">
+                        {it.manualPending
+                          ? `Chờ chấm / ${it.maxScore ?? defaultQMax} đ`
+                          : `${it.earnedScore ?? (it.isCorrect ? it.maxScore ?? defaultQMax : 0)} / ${it.maxScore ?? defaultQMax} đ`}
                       </span>
                     </div>
 

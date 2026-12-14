@@ -192,11 +192,11 @@ def _normalize_short(val: Any) -> str:
     return s
 
 
-def _resolve_question_max_score(q: Dict[str, Any], total_questions: int) -> float:
+def _extract_explicit_question_points(q: Dict[str, Any]) -> Optional[float]:
     pts = q.get("points")
     try:
         if pts is not None and float(pts) > 0:
-            return round(float(pts), 2)
+            return float(pts)
     except Exception:
         pass
     rubric = q.get("essayRubric")
@@ -204,9 +204,46 @@ def _resolve_question_max_score(q: Dict[str, Any], total_questions: int) -> floa
         try:
             r_sum = sum(float(r.get("score") or 0) for r in rubric if isinstance(r, dict))
             if r_sum > 0:
-                return round(r_sum, 2)
+                return r_sum
         except Exception:
             pass
+    return None
+
+
+def _compute_exam_question_max_scores(questions: List[Dict[str, Any]]) -> List[float]:
+    """Phân bổ điểm tối đa từng câu dựa theo cấu hình points/rubric của cả bộ đề trên thang 10."""
+    n = len(questions)
+    if n == 0:
+        return []
+    explicit = [_extract_explicit_question_points(q) for q in questions]
+    has_any = any(p is not None for p in explicit)
+    if not has_any:
+        eq = round(10.0 / n, 2)
+        return [eq] * n
+
+    sum_explicit = sum(p for p in explicit if p is not None)
+    unspecified_count = sum(1 for p in explicit if p is None)
+
+    if unspecified_count == 0:
+        if abs(sum_explicit - 10.0) <= 0.05:
+            return [round(float(p), 2) for p in explicit]  # type: ignore[arg-type]
+        scale = 10.0 / sum_explicit if sum_explicit > 0 else 1.0
+        return [round(float(p) * scale, 2) for p in explicit]  # type: ignore[arg-type]
+
+    remaining_pool = max(0.0, 10.0 - sum_explicit)
+    per_unspec = remaining_pool / unspecified_count if remaining_pool > 0 else (10.0 / n)
+    if remaining_pool <= 0:
+        # Tổng điểm gán tay đã >= 10, scale toàn bộ về thang 10
+        raw = [p if p is not None else (10.0 / n) for p in explicit]
+        tot = sum(raw)
+        return [round((r / tot) * 10.0, 2) for r in raw]
+    return [round(p if p is not None else per_unspec, 2) for p in explicit]
+
+
+def _resolve_question_max_score(q: Dict[str, Any], total_questions: int) -> float:
+    p = _extract_explicit_question_points(q)
+    if p is not None:
+        return round(p, 2)
     return round(10.0 / max(1, total_questions), 2)
 
 
@@ -216,8 +253,8 @@ def _grade_attempt(
     essay_grading_mode: str = "ai",
 ) -> tuple[float, int, List[Dict[str, Any]]]:
     correct_count = 0
-    earned_units = 0.0
-    total_q = len(questions)
+    total_score = 0.0
+    max_scores = _compute_exam_question_max_scores(questions)
     review_items: List[Dict[str, Any]] = []
     for idx, q in enumerate(questions):
         qid = str(q.get("id") or f"q-{idx}")
@@ -331,9 +368,11 @@ def _grade_attempt(
             is_correct = bool(correct_display and chosen_raw.lower() == correct_display.lower())
             unit_earned = 1.0 if is_correct else 0.0
 
+        q_max = max_scores[idx] if idx < len(max_scores) else round(10.0 / max(1, len(questions)), 2)
+        earned_pts = round(unit_earned * q_max, 2)
         if is_correct:
             correct_count += 1
-        earned_units += unit_earned
+        total_score += earned_pts
         review_item: Dict[str, Any] = {
             "questionId": qid,
             "questionType": qtype,
@@ -344,8 +383,9 @@ def _grade_attempt(
             "correctAnswer": correct_display,
             "isCorrect": is_correct,
             "unitEarned": round(unit_earned, 4),
+            "earnedScore": earned_pts,
             "points": q.get("points"),
-            "maxScore": _resolve_question_max_score(q, total_q),
+            "maxScore": q_max,
             "essayRubric": q.get("essayRubric") if isinstance(q.get("essayRubric"), list) else [],
             "explanation": str(q.get("explanation") or q.get("solution") or ""),
         }
@@ -355,8 +395,7 @@ def _grade_attempt(
             if essay_grading_mode == "manual":
                 review_item["manualPending"] = True
         review_items.append(review_item)
-    total = len(questions)
-    score = round((earned_units / total) * 10.0, 2) if total > 0 else 0.0
+    score = round(min(10.0, total_score), 2) if len(questions) > 0 else 0.0
     return score, correct_count, review_items
 
 
@@ -741,6 +780,7 @@ def _load_saved_review_items(att: StudentAttemptDB, a: StudyAssignmentDB) -> Lis
     try:
         saved = json.loads(att.review_json or "[]")
         if isinstance(saved, list) and len(saved) > 0:
+            computed_maxes = _compute_exam_question_max_scores(questions) if questions else []
             total_q = len(questions) or len(saved)
             for idx, it in enumerate(saved):
                 if isinstance(it, dict):
@@ -750,7 +790,12 @@ def _load_saved_review_items(att: StudentAttemptDB, a: StudyAssignmentDB) -> Lis
                     if not it.get("sectionTitle") and src_q:
                         it["sectionTitle"] = str(src_q.get("sectionTitle") or "")
                     if not it.get("maxScore"):
-                        it["maxScore"] = _resolve_question_max_score(src_q or it, total_q)
+                        it["maxScore"] = computed_maxes[idx] if idx < len(computed_maxes) else _resolve_question_max_score(src_q or it, total_q)
+                    if it.get("earnedScore") is None:
+                        u = it.get("unitEarned")
+                        if u is None:
+                            u = float(it.get("aiEarnedRatio")) if isinstance(it.get("aiEarnedRatio"), (int, float)) else (1.0 if it.get("isCorrect") else 0.0)
+                        it["earnedScore"] = round(float(u) * float(it["maxScore"]), 2)
                     if not it.get("essayRubric") and isinstance(src_q.get("essayRubric"), list):
                         it["essayRubric"] = src_q["essayRubric"]
             return saved
@@ -792,15 +837,21 @@ def grade_attempt_manually(
     _assert_assignment_staff_access(actor, a, db)
 
     review_items = _load_saved_review_items(att, a)
-    earned_units = 0.0
+    try:
+        questions_snap = json.loads(a.questions_snapshot_json or "[]")
+    except Exception:
+        questions_snap = []
+    max_scores = _compute_exam_question_max_scores(questions_snap) if questions_snap else [round(10.0 / max(1, len(review_items)), 2)] * len(review_items)
+    total_score = 0.0
     correct_count = 0
 
-    default_max = round(10.0 / max(1, len(review_items)), 2)
-    for item in review_items:
+    for idx_item, item in enumerate(review_items):
         qid = str(item.get("questionId") or "")
+        q_max = float(item.get("maxScore") or (max_scores[idx_item] if idx_item < len(max_scores) else round(10.0 / max(1, len(review_items)), 2)))
+        item["maxScore"] = round(q_max, 2)
         if qid in req.grades:
             g = req.grades[qid]
-            max_s = max(0.01, float(item.get("maxScore") or g.maxScore or default_max))
+            max_s = max(0.01, q_max)
             val_s = max(0.0, min(max_s, float(g.score)))
             ratio = round(val_s / max_s, 4)
             item["manualScore"] = round(val_s, 2)
@@ -809,6 +860,7 @@ def grade_attempt_manually(
             item["manualComment"] = (g.comment or "").strip()
             item["manualPending"] = False
             item["unitEarned"] = ratio
+            item["earnedScore"] = round(val_s, 2)
             item["isCorrect"] = ratio >= 0.5
             item["aiEarnedRatio"] = ratio
             if item["manualComment"]:
@@ -819,12 +871,14 @@ def grade_attempt_manually(
         unit = item.get("unitEarned")
         if unit is None:
             unit = float(item.get("aiEarnedRatio")) if isinstance(item.get("aiEarnedRatio"), (int, float)) else (1.0 if item.get("isCorrect") else 0.0)
-        earned_units += float(unit)
+        item_earned = round(float(unit) * q_max, 2)
+        item["earnedScore"] = item_earned
+        total_score += item_earned
         if item.get("isCorrect"):
             correct_count += 1
 
     total = len(review_items)
-    new_score = round((earned_units / total) * 10.0, 2) if total > 0 else 0.0
+    new_score = round(min(10.0, total_score), 2) if total > 0 else 0.0
     att.score = new_score
     att.correct_count = correct_count
     att.total_questions = total
