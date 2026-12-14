@@ -52,6 +52,9 @@ export function useQGroupSync({
   const selectedGroupIdRef = useRef<string>(selectedGroupId);
   const hiddenGroupIdsRef = useRef<Set<string>>(hiddenGroupIds);
   const qgroupsRef = useRef<QGroup[]>(qgroups);
+  const onOpenGroupFromToastRef = useRef(onOpenGroupFromToast);
+  const onShowToastRef = useRef(onShowToast);
+  const fetchInFlightRef = useRef<Promise<void> | null>(null);
 
   useEffect(() => {
     selectedGroupIdRef.current = selectedGroupId;
@@ -64,6 +67,14 @@ export function useQGroupSync({
   useEffect(() => {
     qgroupsRef.current = qgroups;
   }, [qgroups]);
+
+  useEffect(() => {
+    onOpenGroupFromToastRef.current = onOpenGroupFromToast;
+  }, [onOpenGroupFromToast]);
+
+  useEffect(() => {
+    onShowToastRef.current = onShowToast;
+  }, [onShowToast]);
 
   useEffect(() => {
     notifiedMsgIdsRef.current.clear();
@@ -189,6 +200,10 @@ export function useQGroupSync({
   );
 
   const fetchQGroups = useCallback(async () => {
+    if (fetchInFlightRef.current) {
+      return fetchInFlightRef.current;
+    }
+    const runFetch = (async () => {
     try {
       const url = myEmail
         ? `${API_BASE}/documents/qgroups?email=${encodeURIComponent(myEmail)}`
@@ -310,8 +325,8 @@ export function useQGroupSync({
         const senderDisplay = latestUnseen.senderName || 'Đồng nghiệp';
 
         const openThisGroup = () => {
-          if (onOpenGroupFromToast) {
-            onOpenGroupFromToast(g.id);
+          if (onOpenGroupFromToastRef.current) {
+            onOpenGroupFromToastRef.current(g.id);
           } else {
             setSelectedGroupId(g.id);
             setShowMobileChat(true);
@@ -320,7 +335,7 @@ export function useQGroupSync({
 
         if (isMentioned) {
           playMentionChime();
-          onShowToast(
+          onShowToastRef.current(
             'warning',
             `🔔 ${categoryTag} ${senderDisplay} đã nhắc đến bạn!`,
             latestUnseen.text || '[Tệp đính kèm]',
@@ -328,7 +343,7 @@ export function useQGroupSync({
           );
         } else {
           if (!isMuted) playBeep();
-          onShowToast(
+          onShowToastRef.current(
             'info',
             `${categoryTag} Tin nhắn mới từ ${senderDisplay}`,
             latestUnseen.text || '[Tệp đính kèm]',
@@ -368,7 +383,16 @@ export function useQGroupSync({
         return [...pendingCreatedLocal, ...nextList];
       });
     } catch {}
-  }, [myEmail, myName, updateGroups, playBeep, playMentionChime, onShowToast, onOpenGroupFromToast, setSelectedGroupId, setShowMobileChat]);
+    })();
+    fetchInFlightRef.current = runFetch;
+    try {
+      await runFetch;
+    } finally {
+      if (fetchInFlightRef.current === runFetch) {
+        fetchInFlightRef.current = null;
+      }
+    }
+  }, [myEmail, myName, updateGroups, playBeep, playMentionChime, setSelectedGroupId, setShowMobileChat]);
 
   const sortedGroups = useMemo(() => {
     return qgroups
