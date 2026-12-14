@@ -491,7 +491,7 @@ def start_or_resume_attempt(
         }
 
     if any(att.status == "locked_by_admin" for att in existing_attempts):
-        raise HTTPException(status_code=403, detail="Bài thi của bạn đã bị Quản trị viên khóa do vi phạm quy chế SEB.")
+        raise HTTPException(status_code=403, detail="Bài thi của bạn đã bị Quản trị viên khóa do vi phạm quy chế phòng thi.")
 
     submitted_count = sum(1 for att in existing_attempts if att.status in ("submitted", "auto_submitted", "locked_by_admin"))
     if a.max_attempts > 0 and submitted_count >= a.max_attempts:
@@ -550,7 +550,7 @@ def save_attempt_progress(
         raise HTTPException(status_code=404, detail="Không tìm thấy phiên làm bài.")
     assert_email_owner(actor, att.student_email)
     if att.status == "locked_by_admin":
-        return {"status": "locked_by_admin", "locked": True, "detail": "Bài thi của bạn đã bị Quản trị viên khóa do vi phạm quy chế SEB."}
+        return {"status": "locked_by_admin", "locked": True, "detail": "Bài thi của bạn đã bị Quản trị viên khóa do vi phạm quy chế phòng thi."}
     if att.status != "in_progress":
         return {"status": "already_submitted"}
 
@@ -684,10 +684,12 @@ def lock_student_attempt(
             ans_map = json.loads(att.answers_json or "{}")
         except Exception:
             questions, ans_map = [], {}
-        score, correct_count, _ = _grade_attempt(questions, ans_map)
+        essay_mode = getattr(a, "essay_grading_mode", "ai") or "ai"
+        score, correct_count, review_items = _grade_attempt(questions, ans_map, essay_grading_mode=essay_mode)
         att.score = score
         att.correct_count = correct_count
         att.total_questions = len(questions)
+        att.review_json = json.dumps(review_items, ensure_ascii=False)
     att.status = "locked_by_admin"
     if not att.submitted_at:
         att.submitted_at = now
@@ -698,7 +700,7 @@ def lock_student_attempt(
         logs = []
     logs.append({
         "type": "locked_by_admin",
-        "detail": "Quản trị viên đã khóa bài thi do vi phạm quy chế SEB",
+        "detail": "Quản trị viên đã khóa bài thi do vi phạm quy chế phòng thi",
         "questionIndex": int(att.current_question_index or 1),
         "at": _iso_z(now),
     })
@@ -723,7 +725,7 @@ def submit_attempt(
         raise HTTPException(status_code=404, detail="Không tìm thấy phiên làm bài.")
     assert_email_owner(actor, att.student_email)
     if att.status == "locked_by_admin":
-        raise HTTPException(status_code=423, detail="Bài thi của bạn đã bị Quản trị viên khóa do vi phạm quy chế SEB.")
+        raise HTTPException(status_code=423, detail="Bài thi của bạn đã bị Quản trị viên khóa do vi phạm quy chế phòng thi.")
     a = db.execute(select(StudyAssignmentDB).filter_by(id=att.assignment_id)).scalar_one_or_none()
     if not a:
         raise HTTPException(status_code=404, detail="Không tìm thấy bài giao.")

@@ -11,6 +11,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import apiClient, { API_BASE } from '../../services/apiClient';
+import { normalizeAllowlistedAscii } from '../../utils/safeStorageValue';
 
 interface SecretCommandAuthModalProps {
   isOpen: boolean;
@@ -37,7 +38,7 @@ export const SecretCommandAuthModal: React.FC<SecretCommandAuthModalProps> = ({
 
   // Biometric platform status & passkey registration check
   const [hasRegisteredPasskey, setHasRegisteredPasskey] = useState<boolean>(() => {
-    return !!localStorage.getItem('quizgen_passkey_cred_id');
+    return !!normalizeAllowlistedAscii(localStorage.getItem('quizgen_passkey_cred_id'), 1024);
   });
   const [isPlatformBiometricAvailable, setIsPlatformBiometricAvailable] = useState<boolean | null>(null);
 
@@ -59,7 +60,7 @@ export const SecretCommandAuthModal: React.FC<SecretCommandAuthModalProps> = ({
       setSuccessMsg(null);
       setIsAuthenticating(false);
       setActiveTab('biometric'); // Luôn ưu tiên mở tab Vân tay
-      setHasRegisteredPasskey(!!localStorage.getItem('quizgen_passkey_cred_id'));
+      setHasRegisteredPasskey(!!normalizeAllowlistedAscii(localStorage.getItem('quizgen_passkey_cred_id'), 1024));
 
       // Kiểm tra xem máy có hỗ trợ cảm biến sinh trắc học tích hợp (Fingerprint/Face)
       if (window.PublicKeyCredential && PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable) {
@@ -306,7 +307,7 @@ export const SecretCommandAuthModal: React.FC<SecretCommandAuthModalProps> = ({
       const challenge = new Uint8Array(32);
       window.crypto.getRandomValues(challenge);
 
-      const storedCredId = localStorage.getItem('quizgen_passkey_cred_id');
+      const storedCredId = normalizeAllowlistedAscii(localStorage.getItem('quizgen_passkey_cred_id'), 1024);
 
       // NẾU ĐÃ CÓ KHÓA ĐĂNG KÝ TRÊN MÁY NÀY -> GỌI XÁC THỰC (GET)
       if (storedCredId && hasRegisteredPasskey) {
@@ -374,7 +375,7 @@ export const SecretCommandAuthModal: React.FC<SecretCommandAuthModalProps> = ({
       })) as PublicKeyCredential | null;
 
       if (newCred) {
-        const b64Id = btoa(String.fromCharCode(...new Uint8Array(newCred.rawId)));
+        const b64Id = normalizeAllowlistedAscii(btoa(String.fromCharCode(...new Uint8Array(newCred.rawId))), 1024);
         localStorage.setItem('quizgen_passkey_cred_id', b64Id);
         setHasRegisteredPasskey(true);
         setSuccessMsg('Đã liên kết và xác thực vân tay thành công.');

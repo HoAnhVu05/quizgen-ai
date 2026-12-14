@@ -102,7 +102,7 @@ export const StudyAssignmentInspectPanel: React.FC<StudyAssignmentInspectPanelPr
       onShowToast?.(
         'success',
         'Đã khóa bài thi',
-        `Đã khóa bài thi của ${studentName || 'thí sinh'} do vi phạm SEB (> 2 lần).`
+        `Đã khóa bài thi của ${studentName || 'thí sinh'} do vi phạm quy chế phòng thi (> 2 lần).`
       );
       await fetchAll(false);
     } else {
@@ -241,7 +241,7 @@ export const StudyAssignmentInspectPanel: React.FC<StudyAssignmentInspectPanelPr
             }`}
           >
             <ShieldAlert className="w-3.5 h-3.5" />
-            <span>Cảnh báo SEB ({warningStudents.length})</span>
+            <span>Cảnh báo vi phạm ({warningStudents.length})</span>
           </button>
           {mode === 'all' && (
             <button
@@ -327,7 +327,7 @@ export const StudyAssignmentInspectPanel: React.FC<StudyAssignmentInspectPanelPr
               {warningStudents.length === 0 ? (
                 <tr>
                   <td colSpan={4} className="py-8 text-center text-slate-400">
-                    Không ghi nhận cảnh báo thoát tab / thoát toàn màn hình (SEB).
+                    Không ghi nhận cảnh báo thoát tab / thoát toàn màn hình.
                   </td>
                 </tr>
               ) : (
@@ -414,7 +414,7 @@ export const StudyAssignmentInspectPanel: React.FC<StudyAssignmentInspectPanelPr
               </div>
             </div>
             <div className="p-3 rounded-xl bg-rose-50 border border-rose-200">
-              <div className="text-[10px] font-bold text-rose-700">Cảnh báo SEB</div>
+              <div className="text-[10px] font-bold text-rose-700">Cảnh báo vi phạm</div>
               <div className="text-lg font-black text-rose-600">{warningStudents.length}</div>
             </div>
           </div>

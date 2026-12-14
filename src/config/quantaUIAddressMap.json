@@ -897,6 +897,14 @@
       "openTriggerId": null,
       "openCheckSelector": "[data-testid=\"admin-secret-exit-btn\"]"
     },
+    "admin.confirm_modal": {
+      "screen": "admin_portal",
+      "parentZone": "admin.portal",
+      "label": "Hộp thoại xác nhận thao tác quản trị (hủy tác vụ hoặc duyệt đơn hàng)",
+      "containerSelector": "[data-testid=\"admin-confirm-modal\"]",
+      "openTriggerId": null,
+      "openCheckSelector": "[data-testid=\"admin-confirm-modal\"]"
+    },
     "admin.add_user_modal": {
       "screen": "admin_portal",
       "parentZone": "admin.users",
@@ -14988,6 +14996,62 @@
       "type": "button",
       "selector": "[data-testid=\"admin-quarantine-review-modal-confirm-btn\"]",
       "file": "src/components/admin/AdminQuarantineTab.tsx"
+    },
+    "admin-confirm-modal-cancel-btn": {
+      "zone": "admin.confirm_modal",
+      "label": "Nút hủy bỏ thao tác xác nhận trong hộp thoại quản trị",
+      "type": "button",
+      "selector": "[data-testid=\"admin-confirm-modal-cancel-btn\"]",
+      "file": "src/components/AdminPortalScreen.tsx"
+    },
+    "admin-confirm-modal-confirm-btn": {
+      "zone": "admin.confirm_modal",
+      "label": "Nút xác nhận thực hiện thao tác quản trị đang chờ duyệt",
+      "type": "button",
+      "selector": "[data-testid=\"admin-confirm-modal-confirm-btn\"]",
+      "file": "src/components/AdminPortalScreen.tsx"
+    },
+    "admin-secret-voice-notice-close-btn": {
+      "zone": "admin.secret_command",
+      "label": "Nút đóng thông báo trình duyệt không hỗ trợ nhận diện giọng nói",
+      "type": "button",
+      "selector": "[data-testid=\"admin-secret-voice-notice-close-btn\"]",
+      "file": "src/components/admin/AdminSecretCommandCenterScreen.tsx"
+    },
+    "admin-secret-delete-cancel-btn": {
+      "zone": "admin.secret_command",
+      "label": "Nút hủy xóa vĩnh viễn phiên làm việc trong Trung tâm Chỉ huy Từ xa",
+      "type": "button",
+      "selector": "[data-testid=\"admin-secret-delete-cancel-btn\"]",
+      "file": "src/components/admin/AdminSecretCommandCenterScreen.tsx"
+    },
+    "admin-secret-delete-confirm-btn": {
+      "zone": "admin.secret_command",
+      "label": "Nút xác nhận xóa vĩnh viễn phiên làm việc trên laptop và điện thoại",
+      "type": "button",
+      "selector": "[data-testid=\"admin-secret-delete-confirm-btn\"]",
+      "file": "src/components/admin/AdminSecretCommandCenterScreen.tsx"
+    },
+    "admin-secret-delete-modal": {
+      "zone": "admin.secret_command",
+      "label": "Hộp thoại xác nhận xóa vĩnh viễn phiên làm việc từ xa",
+      "type": "dynamic_item",
+      "selector": "[data-testid=\"admin-secret-delete-modal\"]",
+      "file": "src/components/admin/AdminSecretCommandCenterScreen.tsx"
+    },
+    "exam-mobile-nav-toggle-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút ba gạch mở bảng danh sách câu hỏi khi làm bài trên điện thoại",
+      "type": "button",
+      "selector": "[data-testid=\"exam-mobile-nav-toggle-btn\"]",
+      "file": "src/components/student/SebExamRunnerModal.tsx"
+    },
+    "exam-mobile-nav-close-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút đóng bảng danh sách câu hỏi trên điện thoại",
+      "type": "button",
+      "selector": "[data-testid=\"exam-mobile-nav-close-btn\"]",
+      "file": "src/components/student/SebExamRunnerModal.tsx"
     }
   }
 }

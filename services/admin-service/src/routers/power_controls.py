@@ -12,6 +12,7 @@ from ..database import get_db
 from ..models import AdminAuditLogDB, AdminConfigDB
 from ..shared import (
     BASE_DIR,
+    is_postgres_active,
     get_auth_connection,
     get_doc_connection,
     get_exam_connection,
@@ -95,7 +96,15 @@ class CreateVoucherRequest(BaseModel):
 
 def _ensure_auth_custom_perm_column(conn):
     try:
-        cols = [r[1] for r in conn.execute("PRAGMA table_info(users)").fetchall()]
+        if is_postgres_active():
+            cols = {
+                str(r[0]).lower()
+                for r in conn.execute(
+                    "SELECT column_name FROM information_schema.columns WHERE table_name = 'users'"
+                ).fetchall()
+            }
+        else:
+            cols = {str(r[1]).lower() for r in conn.execute("PRAGMA table_info(users)").fetchall()}
         if "custom_permissions_json" not in cols:
             conn.execute("ALTER TABLE users ADD COLUMN custom_permissions_json TEXT")
             conn.commit()

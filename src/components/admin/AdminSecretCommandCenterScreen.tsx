@@ -33,7 +33,7 @@ import {
   Square,
 } from 'lucide-react';
 import apiClient, { API_BASE } from '../../services/apiClient';
-import { normalizeAllowlistedAscii } from '../../utils/safeStorageValue';
+import { normalizeAllowlistedAscii, sanitizeStorageProfile } from '../../utils/safeStorageValue';
 
 export interface WorkspaceSession {
   id: string;
@@ -273,7 +273,14 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>(() => {
     try {
       const saved = localStorage.getItem('quizgen_remote_clean_chat');
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          return parsed
+            .map((m) => sanitizeStorageProfile<ChatMessage>(m))
+            .filter((m): m is ChatMessage => m !== null);
+        }
+      }
     } catch {}
     return [
       {
@@ -300,6 +307,8 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
   const [editingTitleText, setEditingTitleText] = useState<string>('');
   const [isRenaming, setIsRenaming] = useState(false);
   const [isDeletingSessionId, setIsDeletingSessionId] = useState<string | null>(null);
+  const [pendingDeleteSession, setPendingDeleteSession] = useState<{ id: string; title: string } | null>(null);
+  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
 
   // Accordion Thinking / Worked for Xs
   const [isThinkingExpanded, setIsThinkingExpanded] = useState<boolean>(false);
@@ -324,7 +333,11 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
   // Lưu tin nhắn chat vào localStorage
   useEffect(() => {
     try {
-      localStorage.setItem('quizgen_remote_clean_chat', JSON.stringify(chatMessages.slice(-40)));
+      const sanitized = chatMessages
+        .slice(-40)
+        .map((m) => sanitizeStorageProfile<ChatMessage>(m))
+        .filter((m): m is ChatMessage => m !== null);
+      localStorage.setItem('quizgen_remote_clean_chat', JSON.stringify(sanitized));
     } catch {}
   }, [chatMessages]);
 
@@ -497,13 +510,14 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
   };
 
   // Xóa vĩnh viễn phiên trên cả laptop & mobile
-  const handleDeleteSession = async (sessionId: string, e: React.MouseEvent) => {
+  const handleDeleteSession = (sessionId: string, e: React.MouseEvent) => {
     e.stopPropagation();
     const s = sessions.find((item) => item.id === sessionId);
     const sTitle = s?.title || sessionId;
-    if (!window.confirm(`Anh có chắc muốn XÓA VĨNH VIỄN phiên "${sTitle}" trên cả laptop và điện thoại không?`)) {
-      return;
-    }
+    setPendingDeleteSession({ id: sessionId, title: sTitle });
+  };
+
+  const executeDeleteSession = async (sessionId: string) => {
     setIsDeletingSessionId(sessionId);
     try {
       const res = await apiClient.fetch(`${API_BASE}/agent-bridge/session/delete`, {
@@ -522,6 +536,7 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
       }
     } catch {} finally {
       setIsDeletingSessionId(null);
+      setPendingDeleteSession(null);
     }
   };
 
@@ -563,7 +578,8 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
 
   const toggleVoiceRecording = () => {
     if (!recognitionRef.current) {
-      alert('Trình duyệt hiện tại không hỗ trợ nhận diện giọng nói Tiếng Việt trực tiếp.');
+      setVoiceNotice('Trình duyệt hiện tại không hỗ trợ nhận diện giọng nói Tiếng Việt trực tiếp.');
+      setTimeout(() => setVoiceNotice(null), 4000);
       return;
     }
     if (isRecordingVoice) {
@@ -1074,6 +1090,20 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
           </div>
         )}
 
+        {voiceNotice && (
+          <div className="mb-2 px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs flex items-center justify-between gap-2">
+            <span>{voiceNotice}</span>
+            <button
+              type="button"
+              data-testid="admin-secret-voice-notice-close-btn"
+              onClick={() => setVoiceNotice(null)}
+              className="text-amber-300 hover:text-white cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
         <div className="flex items-end gap-2">
           <input
             type="file"
@@ -1348,6 +1378,40 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
                   </div>
                 );
               })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {pendingDeleteSession && (
+        <div
+          className="fixed inset-0 z-[130] flex items-center justify-center bg-black/75 backdrop-blur-xs p-4"
+          data-testid="admin-secret-delete-modal"
+        >
+          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl">
+            <h3 className="text-base font-bold text-white">Xóa vĩnh viễn phiên làm việc</h3>
+            <p className="text-sm text-zinc-300 leading-relaxed">
+              Anh có chắc muốn XÓA VĨNH VIỄN phiên &ldquo;{pendingDeleteSession.title}&rdquo; trên cả laptop và điện thoại không?
+            </p>
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                data-testid="admin-secret-delete-cancel-btn"
+                disabled={isDeletingSessionId === pendingDeleteSession.id}
+                onClick={() => setPendingDeleteSession(null)}
+                className="px-4 py-2 rounded-xl text-sm font-medium bg-zinc-800 text-zinc-200 hover:bg-zinc-700 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                Hủy bỏ
+              </button>
+              <button
+                type="button"
+                data-testid="admin-secret-delete-confirm-btn"
+                disabled={isDeletingSessionId === pendingDeleteSession.id}
+                onClick={() => void executeDeleteSession(pendingDeleteSession.id)}
+                className="px-4 py-2 rounded-xl text-sm font-medium bg-rose-600 text-white hover:bg-rose-500 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {isDeletingSessionId === pendingDeleteSession.id ? 'Đang xóa...' : 'Xóa vĩnh viễn'}
+              </button>
             </div>
           </div>
         </div>

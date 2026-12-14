@@ -593,7 +593,7 @@ export const AdminQGroupTab: React.FC<AdminQGroupTabProps> = ({
                           {Number(sg.warningCount || 0) > 0 && (
                             <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 font-bold inline-flex items-center gap-0.5">
                               <AlertTriangle className="w-2.5 h-2.5" />
-                              {sg.warningCount} SEB
+                              {sg.warningCount} cảnh báo
                             </span>
                           )}
                         </div>
@@ -647,7 +647,7 @@ export const AdminQGroupTab: React.FC<AdminQGroupTabProps> = ({
             !selectedStudyGroup ? (
               <div className="flex-1 flex flex-col items-center justify-center p-10 text-center text-slate-400 text-xs">
                 <BookOpen className="w-8 h-8 mb-2 text-slate-300" />
-                <p>Chọn một kênh học tập HS/SV bên trái để giám sát thi thử, cảnh báo SEB và cấu hình tham gia.</p>
+                <p>Chọn một kênh học tập HS/SV bên trái để giám sát thi thử, cảnh báo vi phạm và cấu hình tham gia.</p>
               </div>
             ) : (
               <div className="flex flex-col flex-1">
@@ -725,7 +725,7 @@ export const AdminQGroupTab: React.FC<AdminQGroupTabProps> = ({
                       <div className="text-xl font-black text-indigo-700 mt-1">{selectedStudyGroup.attemptCount || 0}</div>
                     </div>
                     <div className="p-3.5 rounded-2xl border border-rose-200 bg-rose-50/70">
-                      <div className="text-[11px] font-semibold text-rose-700">Cảnh báo SEB</div>
+                      <div className="text-[11px] font-semibold text-rose-700">Cảnh báo vi phạm</div>
                       <div className="text-xl font-black text-rose-700 mt-1">{selectedStudyGroup.warningCount || 0}</div>
                     </div>
                   </div>
@@ -737,7 +737,7 @@ export const AdminQGroupTab: React.FC<AdminQGroupTabProps> = ({
                       <strong>Mô tả:</strong> {selectedStudyGroup.description || 'Chưa có mô tả cho kênh học tập này.'}
                     </div>
                     <div>
-                      <strong>Trạng thái giám sát SEB:</strong>{' '}
+                      <strong>Trạng thái giám sát phòng thi:</strong>{' '}
                       {Number(selectedStudyGroup.warningCount || 0) > 0
                         ? `Có ${selectedStudyGroup.warningCount} lượt thí sinh chuyển tab / thoát toàn màn hình trong lúc làm bài.`
                         : 'Chưa ghi nhận vi phạm chuyển tab hoặc thoát toàn màn hình.'}
@@ -830,7 +830,7 @@ export const AdminQGroupTab: React.FC<AdminQGroupTabProps> = ({
                                 onClick={() =>
                                   setInspectAssignment({ id: asg.id, title: asg.title, tab: 'submissions' })
                                 }
-                                title="Theo dõi lượt nộp bài & cảnh báo SEB"
+                                title="Theo dõi lượt nộp bài & cảnh báo vi phạm"
                                 className="w-8 h-8 rounded-lg border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 inline-flex items-center justify-center cursor-pointer"
                               >
                                 <Monitor className="w-3.5 h-3.5" />

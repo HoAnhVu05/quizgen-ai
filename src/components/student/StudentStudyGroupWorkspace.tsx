@@ -411,7 +411,7 @@ export const StudentStudyGroupWorkspace: React.FC<StudentStudyGroupWorkspaceProp
                               type="button"
                               data-testid="student-sg-assignment-start-btn"
                               onClick={() => void handleStartAssignment(a.id)}
-                              title="Bắt đầu làm bài (Chế độ khóa màn hình thi SEB)"
+                              title="Bắt đầu làm bài"
                               className="w-8 h-8 rounded-lg bg-[#008689] hover:bg-[#007375] text-white inline-flex items-center justify-center cursor-pointer"
                             >
                               <Play className="w-4 h-4" />

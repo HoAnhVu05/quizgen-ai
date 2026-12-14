@@ -753,7 +753,7 @@ export const StudyHistoryModal: React.FC<StudyHistoryModalProps> = ({
                                   onClose();
                                   onStartAssignment(a.id);
                                 }}
-                                title="Làm bài ngay (Chế độ khóa thi SEB)"
+                                title="Làm bài ngay"
                                 className="w-8 h-8 rounded-lg bg-[#008689] hover:bg-[#007375] text-white inline-flex items-center justify-center cursor-pointer"
                               >
                                 <Play className="w-4 h-4" />
@@ -770,7 +770,7 @@ export const StudyHistoryModal: React.FC<StudyHistoryModalProps> = ({
                                   onClose();
                                   onOpenMonitor(a.id, a.title, 'submissions');
                                 }}
-                                title="Theo dõi lượt nộp bài, chấm bài & cảnh báo SEB"
+                                title="Theo dõi lượt nộp bài, chấm bài & cảnh báo giám sát"
                                 className="w-8 h-8 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 inline-flex items-center justify-center cursor-pointer"
                               >
                                 <Monitor className="w-4 h-4" />

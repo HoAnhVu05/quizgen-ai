@@ -336,7 +336,7 @@ export const StudyHistoryQuickAssignPanel: React.FC<StudyHistoryQuickAssignPanel
               onChange={(e) => setMode(e.target.value as 'mock_exam' | 'practice')}
               className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-800 outline-none focus:border-[#008689]"
             >
-              <option value="mock_exam">Thi thử (SEB)</option>
+              <option value="mock_exam">Thi thử</option>
               <option value="practice">Ôn tập</option>
             </select>
           </div>

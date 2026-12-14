@@ -87,7 +87,7 @@ export const StudyAssignmentChatCard: React.FC<StudyAssignmentChatCardProps> = (
                   type="button"
                   data-testid="qgroup-chat-start-assignment-btn"
                   onClick={() => onStartAssignment(assignment.assignmentId)}
-                  title="Bắt đầu làm bài (Chế độ khóa thi SEB)"
+                  title="Bắt đầu làm bài"
                   className="w-8 h-8 rounded-lg bg-[#008689] hover:bg-[#007375] text-white inline-flex items-center justify-center cursor-pointer shadow-2xs"
                 >
                   <Play className="w-4 h-4" />
@@ -113,7 +113,7 @@ export const StudyAssignmentChatCard: React.FC<StudyAssignmentChatCardProps> = (
                     type="button"
                     data-testid="qgroup-chat-monitor-assignment-btn"
                     onClick={() => onOpenMonitor(assignment.assignmentId, assignment.title, 'submissions')}
-                    title="Theo dõi lượt nộp bài & cảnh báo SEB"
+                    title="Theo dõi lượt nộp bài & cảnh báo giám sát"
                     className="w-8 h-8 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 inline-flex items-center justify-center cursor-pointer"
                   >
                     <Monitor className="w-4 h-4" />
