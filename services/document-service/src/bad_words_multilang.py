@@ -10,7 +10,25 @@ Tách 2 cấp rõ ràng:
 from __future__ import annotations
 
 import re
-from typing import Dict, Tuple
+import unicodedata
+from typing import Dict, List, Tuple
+
+_LETTER_OBFUSCATION_RE = re.compile(
+    r"(?<!\w)([A-Za-zÀ-ỹĐđ])(?:[.*_\-]([A-Za-zÀ-ỹĐđ])){2,}(?!\w)"
+)
+
+
+def collapse_inline_obfuscation(text: str) -> str:
+    """Gom các từ chửi bị tách dấu chấm/gạch giữa từng chữ kiểu 'đ.ị.t' hoặc 'f.u.c.k' để không lọt lưới từ khóa."""
+    if not text:
+        return ""
+    return _LETTER_OBFUSCATION_RE.sub(lambda m: re.sub(r"[.*_\-]+", "", m.group(0)), text)
+
+
+def _fold_ascii_vi(text: str) -> str:
+    nfc = unicodedata.normalize("NFC", text or "")
+    nfd = unicodedata.normalize("NFD", nfc.replace("đ", "d").replace("Đ", "D"))
+    return "".join(ch for ch in nfd if unicodedata.category(ch) != "Mn")
 
 # Tiền tố chuẩn hóa ASCII tiếng Việt để bắt luôn câu không dấu (cho an cuc, dit me may...)
 _VI_NSFW_RAW = (
@@ -95,3 +113,94 @@ def scan_bad_words_hits(norm_text: str) -> Dict[str, int]:
         "nsfw_hits": nsfw_hits,
         "profanity_hits": profanity_hits,
     }
+
+
+def extract_bad_word_snippets(
+    raw_text: str,
+    window_chars: int = 220,
+    max_snippets: int = 6,
+) -> List[Dict[str, str]]:
+    """
+    Trích xuất chính xác các cửa sổ ngữ cảnh (±window_chars) bao quanh vị trí khớp từ khóa nhạy cảm,
+    bao phủ đều đầu/giữa/cuối trang và gom các vùng chồng lấn để Gemini không bị cắt mất câu vi phạm.
+    """
+    if not raw_text or not raw_text.strip():
+        return []
+
+    display_txt = re.sub(r"[ \t\r\f\v]+", " ", unicodedata.normalize("NFC", raw_text)).strip()
+    norm_txt = re.sub(r"[ \t\r\f\v]+", " ", re.sub(r"[_.\-]+", " ", display_txt)).strip()
+    folded_txt = _fold_ascii_vi(norm_txt)
+    obf_txt = collapse_inline_obfuscation(display_txt)
+    obf_norm = re.sub(r"[ \t\r\f\v]+", " ", re.sub(r"[_.\-]+", " ", obf_txt)).strip()
+    obf_folded = _fold_ascii_vi(obf_norm)
+
+    # Giữ mapping biến thể (text_to_scan, readable_source_text)
+    variants: List[Tuple[str, str]] = [(norm_txt, norm_txt)]
+    if len(folded_txt) == len(norm_txt) and folded_txt != norm_txt:
+        variants.append((folded_txt, norm_txt))
+    elif folded_txt != norm_txt:
+        variants.append((folded_txt, folded_txt))
+    if obf_norm != norm_txt:
+        variants.append((obf_norm, display_txt if len(obf_norm) == len(display_txt) else obf_norm))
+    if obf_folded != folded_txt and obf_folded != obf_norm:
+        variants.append((obf_folded, display_txt if len(obf_folded) == len(display_txt) else obf_folded))
+
+    raw_matches: List[Tuple[int, int, str, str, str]] = []  # (start, end, kind, term, src_txt)
+    for scan_s, read_s in variants:
+        for pat in _HARD_NSFW_PATTERNS:
+            for m in pat.finditer(scan_s):
+                term = read_s[m.start():m.end()] if len(read_s) == len(scan_s) else m.group(0)
+                raw_matches.append((m.start(), m.end(), "nsfw", term.strip(), read_s))
+        for pat in _PROFANITY_ABUSE_PATTERNS:
+            for m in pat.finditer(scan_s):
+                term = read_s[m.start():m.end()] if len(read_s) == len(scan_s) else m.group(0)
+                raw_matches.append((m.start(), m.end(), "profanity", term.strip(), read_s))
+
+    if not raw_matches:
+        return []
+
+    # Gom theo từng read_s để gộp các vùng lân cận không trùng lặp, sau đó trải đều đầu/giữa/cuối
+    by_source: Dict[str, List[Tuple[int, int, str, str]]] = {}
+    for st, en, kind, term, read_s in raw_matches:
+        by_source.setdefault(read_s, []).append((st, en, kind, term))
+
+    candidates: List[Dict[str, str]] = []
+    seen_snippets = set()
+    for read_s, spans in by_source.items():
+        spans.sort(key=lambda x: (x[0], x[1]))
+        merged: List[List[object]] = []
+        for st, en, kind, term in spans:
+            if not merged or st > int(merged[-1][1]) + window_chars:
+                merged.append([st, en, kind, [term]])
+            else:
+                merged[-1][1] = max(int(merged[-1][1]), en)
+                if kind == "nsfw":
+                    merged[-1][2] = "nsfw"
+                if term not in merged[-1][3]:
+                    merged[-1][3].append(term)
+        for st_obj, en_obj, kind_obj, terms_obj in merged:
+            st_i = max(0, int(st_obj) - window_chars)
+            en_i = min(len(read_s), int(en_obj) + window_chars)
+            snippet = read_s[st_i:en_i].strip()
+            if st_i > 0:
+                snippet = f"...{snippet}"
+            if en_i < len(read_s):
+                snippet = f"{snippet}..."
+            dedup_key = re.sub(r"\s+", " ", snippet.lower())[:180]
+            if dedup_key in seen_snippets:
+                continue
+            seen_snippets.add(dedup_key)
+            candidates.append({
+                "type": str(kind_obj),
+                "term": ", ".join(list(terms_obj)[:3]),
+                "snippet": snippet,
+            })
+
+    if len(candidates) <= max_snippets:
+        return candidates
+    # Trải đều đầu / giữa / cuối trang nếu có nhiều vị trí vi phạm
+    picked_idxs = sorted({
+        round(i * (len(candidates) - 1) / max(1, max_snippets - 1))
+        for i in range(max_snippets)
+    })
+    return [candidates[idx] for idx in picked_idxs]

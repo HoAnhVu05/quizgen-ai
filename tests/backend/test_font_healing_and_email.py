@@ -452,6 +452,171 @@ class TestFontHealingAndShareEmail(unittest.TestCase):
         self.assertIn("biên soạn nhằm mục đích học tập", joined_one_col)
         self.assertFalse(needs_ocr_one_col)
 
+    def test_docx_inherited_empty_font_and_parse_txt_preserve_unicode(self):
+        from types import SimpleNamespace
+
+        parser_mod = importlib.import_module("src.parser")
+        P = parser_mod.DocumentParser
+
+        # 1. Empty / inherited font name MUST NOT trigger false TCVN3 conversion on Unicode Vietnamese
+        samples = [
+            "giữ nguyên công thức toán và số trang trích dẫn",
+            "Bước 3 Đối Soát & Biên Tập Đề | Nâng cấp chính | Kỹ thuật cốt lõi & Ý nghĩa",
+            "Vận hành ổn định trên Production: hoàn tất thành công. Má mày, địt mẹ mày!!!",
+        ]
+        for s in samples:
+            decoded, is_t3 = P._decode_span_by_font(s, "")
+            self.assertEqual(decoded, s)
+            self.assertFalse(is_t3)
+
+            fake_para = SimpleNamespace(
+                runs=[
+                    SimpleNamespace(text=s[:18], font=SimpleNamespace(name=None)),
+                    SimpleNamespace(text=s[18:], font=SimpleNamespace(name="Calibri")),
+                ],
+                text=s,
+            )
+            self.assertEqual(P._extract_docx_paragraph_text(fake_para), s)
+
+        # 2. parse_txt preserves clean UTF-8 lines across pseudo-pages
+        txt_bytes = "\n\n".join(samples).encode("utf-8")
+        txt_pages = P.parse_txt(txt_bytes)
+        joined_txt = "\n".join(p["text"] for p in txt_pages)
+        for s in samples:
+            self.assertIn(s, joined_txt)
+
+    def test_docx_omml_math_textbox_and_pdf_semantic_table_chunker(self):
+        import xml.etree.ElementTree as ET
+        from types import SimpleNamespace
+
+        docx_sem = importlib.import_module("src.docx_semantic_helper")
+        pdf_sem = importlib.import_module("src.pdf_semantic_helper")
+        parser_mod = importlib.import_module("src.parser")
+        chunker_mod = importlib.import_module("src.chunker")
+        ocr_mod = importlib.import_module("src.ocr_helper")
+
+        # 1. Pure-CPU OMML Equation (<m:oMath>) + <w:txbxContent> + <w:numPr> extraction
+        omml_xml = """
+        <w:p xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+             xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">
+          <w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>
+          <w:r><w:t>Công thức nghiệm: </w:t></w:r>
+          <m:oMath>
+            <m:f>
+              <m:num><m:r><m:t>-b+</m:t></m:r><m:rad><m:e><m:sSup><m:e><m:r><m:t>b</m:t></m:r></m:e><m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup><m:r><m:t>-4ac</m:t></m:r></m:e></m:rad></m:num>
+              <m:den><m:r><m:t>2a</m:t></m:r></m:den>
+            </m:f>
+          </m:oMath>
+          <w:r><w:drawing><w:txbxContent><w:p><w:r><w:t>Khối xử lý trung tâm</w:t></w:r></w:p></w:txbxContent></w:drawing></w:r>
+        </w:p>
+        """
+        el = ET.fromstring(omml_xml)
+        para_mock = SimpleNamespace(_element=el)
+        extracted_para = docx_sem.extract_docx_paragraph_with_omml(para_mock, lambda r, _fn: r)
+        self.assertTrue(extracted_para.startswith("• Công thức nghiệm:"))
+        self.assertIn(r"\frac{-b+\sqrt{b^{2}-4ac}}{2a}", extracted_para)
+        self.assertIn("Khối xử lý trung tâm", extracted_para)
+
+        # 2. Mocked PDF find_tables() interleaves Markdown table and omits duplicate cell spans
+        class _FakeTable:
+            bbox = (50.0, 120.0, 500.0, 220.0)
+
+            def extract(self):
+                return [
+                    ["Tham số", "Giá trị"],
+                    ["Điện áp", "220V"],
+                    ["Tần số", "50Hz"],
+                ]
+
+        class _FakeTableFinder:
+            tables = [_FakeTable()]
+
+        class _FakePageWithTable:
+            rect = SimpleNamespace(width=595.0, height=842.0)
+
+            def find_tables(self):
+                return _FakeTableFinder()
+
+            def get_text(self, mode="text"):
+                if mode == "dict":
+                    return {
+                        "blocks": [
+                            {
+                                "type": 0,
+                                "bbox": (50.0, 60.0, 450.0, 80.0),
+                                "lines": [
+                                    {"spans": [{"text": "Phần mở đầu trước bảng.", "bbox": (50.0, 60.0, 260.0, 75.0), "size": 12.0, "font": "TimesNewRoman"}]}
+                                ],
+                            },
+                            {
+                                "type": 0,
+                                "bbox": (60.0, 140.0, 450.0, 200.0),
+                                "lines": [
+                                    {"spans": [{"text": "TẾ BÀO BỊ LẶP NẾU KHÔNG LỌC", "bbox": (80.0, 150.0, 220.0, 165.0), "size": 10.0, "font": "TimesNewRoman"}]}
+                                ],
+                            },
+                            {
+                                "type": 0,
+                                "bbox": (50.0, 260.0, 450.0, 280.0),
+                                "lines": [
+                                    {"spans": [{"text": "Hình 2.1: Sơ đồ mạch điện chuẩn", "bbox": (50.0, 260.0, 320.0, 275.0), "size": 11.0, "font": "TimesNewRoman"}]}
+                                ],
+                            },
+                        ]
+                    }
+                return ""
+
+        sem_out = {}
+        joined_tbl, needs_ocr_tbl = parser_mod.DocumentParser._extract_pdf_page_span_aware(
+            _FakePageWithTable(), semantic_out=sem_out
+        )
+        self.assertIn("Phần mở đầu trước bảng.", joined_tbl)
+        self.assertIn("| Tham số | Giá trị |", joined_tbl)
+        self.assertIn("| Điện áp | 220V |", joined_tbl)
+        self.assertNotIn("TẾ BÀO BỊ LẶP NẾU KHÔNG LỌC", joined_tbl)
+        self.assertLess(joined_tbl.index("Phần mở đầu trước bảng."), joined_tbl.index("| Tham số | Giá trị |"))
+        self.assertLess(joined_tbl.index("| Điện áp | 220V |"), joined_tbl.index("Hình 2.1: Sơ đồ mạch điện chuẩn"))
+
+        # Nearest spatial caption matching
+        nearest_cap = pdf_sem.match_nearest_caption_from_blocks(
+            sem_out["page_dict"],
+            (60.0, 130.0, 400.0, 240.0),
+            joined_tbl,
+            page_num=2,
+            fallback_idx=1,
+        )
+        self.assertIn("Hình 2.1: Sơ đồ mạch điện chuẩn", nearest_cap)
+
+        # 3. Chunker protects full multi-row Markdown table & $$...$$ display math blocks
+        sample_doc = (
+            "Đoạn văn giới thiệu trước bảng số liệu quan trọng.\n\n"
+            "| Cột A | Cột B | Cột C |\n"
+            "| --- | --- | --- |\n"
+            "| Giá trị 1 | Giá trị 2 | Giá trị 3 |\n"
+            "| Giá trị 4 | Giá trị 5 | Giá trị 6 |\n\n"
+            "Công thức năng lượng toàn phần:\n"
+            "$$E = \\sqrt{p^2 c^2 + m_0^2 c^4} + \\frac{1}{2}mv^2$$\n\n"
+            "Phần kết luận chương học thuật."
+        )
+        mid_table_pos = sample_doc.index("Giá trị 2")
+        cut_tbl = chunker_mod.TextChunker._find_clean_boundary(sample_doc, mid_table_pos, window=150, prefer_end=True)
+        self.assertTrue(
+            cut_tbl <= sample_doc.index("| Cột A") or cut_tbl >= sample_doc.index("Giá trị 6 |") + len("Giá trị 6 |"),
+            f"Markdown table must not be split mid-rows (cut={cut_tbl})",
+        )
+
+        mid_math_pos = sample_doc.index("m_0^2")
+        cut_math = chunker_mod.TextChunker._find_clean_boundary(sample_doc, mid_math_pos, window=150, prefer_end=True)
+        self.assertGreaterEqual(cut_math, sample_doc.index("$$E =") + 10)
+        self.assertFalse(sample_doc.index("$$E =") < cut_math < sample_doc.index("mv^2$$") + 6)
+
+        # Selective Vision OCR stays OFF by default (0-token budget invariant)
+        import os as _os
+        from unittest.mock import patch
+        with patch.dict(_os.environ, {"ENABLE_SELECTIVE_VISION_OCR": "false", "ENABLE_GEMINI_VISION_OCR": "false"}):
+            self.assertFalse(ocr_mod.is_selective_vision_ocr_enabled(force_ai_vision=False))
+            self.assertTrue(ocr_mod.is_selective_vision_ocr_enabled(force_ai_vision=True))
+
 
 if __name__ == "__main__":
     unittest.main()

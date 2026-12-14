@@ -213,6 +213,122 @@ class TestSinglePassScreenerAndLineage(_IsolatedServiceTestCase):
         self.assertFalse(step3_res["passed"])
         self.assertEqual(step3_res["moderation_category"], "nsfw_explicit")
 
+    def test_tail_profanity_snippet_visibility_and_policy_combiner_guard(self):
+        import json as _json
+        bw = importlib.import_module("src.bad_words_multilang")
+        ps = importlib.import_module("src.pre_screener")
+
+        # 1. check_structural_gate blocks legacy .doc with friendly upgrade guidance
+        doc_gate = ps.check_structural_gate(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"0" * 64, "old.doc", "doc", 10 * 1024 * 1024)
+        self.assertFalse(doc_gate["ok"])
+        self.assertIn(".docx", doc_gate["error"])
+
+        # 2. extract_bad_word_snippets catches start/mid/end & dot-obfuscated profanity
+        long_filler = " ".join(["Hệ thống quản lý học liệu đại học chuẩn hóa dữ liệu giáo trình."] * 22)
+        multi_pos = (
+            "Đầu trang chửi địt mẹ mày luôn. "
+            + long_filler
+            + " Giữa trang chen thêm đ.ị.t m.ẹ nữa. "
+            + long_filler
+            + " Cuối trang thêm Má mày, địt mẹ mày!!!hahahhaha"
+        )
+        snips = bw.extract_bad_word_snippets(multi_pos, window_chars=120, max_snippets=6)
+        joined_snips = "\n".join(s["snippet"] for s in snips)
+        self.assertIn("Đầu trang", joined_snips)
+        self.assertIn("Giữa trang", joined_snips)
+        self.assertIn("hahahhaha", joined_snips)
+
+        # 3. In a >1,200 char final page, tail profanity MUST be placed in sample_text for Gemini
+        diverse_body = "\n".join([
+            "Bước 1 Kho Giáo trình và Tiền kiểm: kiểm tra cấu trúc định dạng tệp PDF, DOCX và TXT trước khi lưu.",
+            "Bước 2 Bóc tách văn bản: xử lý các đoạn văn bản tiếng Việt, bảng biểu học thuật và danh sách câu hỏi ôn tập.",
+            "Bước 3 Đối soát và Biên tập đề: giảng viên xem song song tài liệu gốc và các đoạn trích RAG để kiểm chứng.",
+            "Bước 4 Đóng gói và Xuất đề thi: tách riêng phiếu trả lời trắc nghiệm OMR và phần tự luận theo chuẩn A4.",
+            "Trợ lý Quanta AI Observatory theo dõi log bất đồng bộ để đánh giá chất lượng câu trả lời trên bốn tín hiệu.",
+            "Quy trình kiểm thử tự động chạy kiểm định TypeScript, Vitest cho Frontend và unittest cho các dịch vụ Backend.",
+            "Hệ thống lưu trữ tách biệt hồ sơ Giảng viên và Sinh viên nhằm bảo đảm an toàn dữ liệu nhóm học tập chuyên môn.",
+            "Quản trị viên có thể cấu hình hạn mức tải lên theo từng gói cước và rà soát các tài liệu bị đưa vào Khu cách ly.",
+        ])
+        tail_doc = (
+            "1. Nâng cấp Trợ lý Quanta AI và Quy trình 4 Bước.\n"
+            + diverse_body
+            + "\nVận hành ổn định trên Production, kiểm tra sức khỏe HTTP 200 healthy. Má mày, địt mẹ mày!!!hahahhaha"
+        )
+        prof = ps.scan_full_text_and_image_profile(
+            tail_doc.encode("utf-8"),
+            ext="txt",
+            filename="Bao_Cao_Nang_Cap.txt",
+            run_embedding=False,
+            parsed_pages_override=[tail_doc],
+        )
+        self.assertIn("[ĐOẠN DÍNH TỪ KHÓA NHẠY CẢM", prof["sample_text"])
+        self.assertIn("địt mẹ mày", prof["sample_text"].lower())
+
+        # 4. Policy Combiner guard: even if Gemini returns safe/valid WITHOUT keyword_context_safe=True, MUST NOT auto-pass
+        class _DummyResp:
+            status_code = 200
+            def __init__(self, payload_dict):
+                self._p = payload_dict
+            def json(self):
+                return {"candidates": [{"content": {"parts": [{"text": _json.dumps(self._p)}]}}]}
+
+        captured_prompts = []
+        def _run_with_mock_gemini(gemini_json):
+            class _FakeClient:
+                def __init__(self, *a, **kw): pass
+                def __enter__(self): return self
+                def __exit__(self, *a): return False
+                def post(self, url, json=None):
+                    captured_prompts.append(json["contents"][0]["parts"][0]["text"])
+                    return _DummyResp(gemini_json)
+
+            with patch.object(ps, "_load_gemini_keys", return_value=["fake-key"]), patch.object(
+                ps, "httpx", type("_H", (), {"Client": _FakeClient})()
+            ):
+                return ps.screen_document_stratified(
+                    tail_doc.encode("utf-8"),
+                    ext="txt",
+                    filename="Bao_Cao_Nang_Cap.txt",
+                    skip_ai=False,
+                    parsed_pages_override=[tail_doc],
+                )
+
+        # Case A: Gemini missed context -> failsafe quarantines instead of approving!
+        res_unverified = _run_with_mock_gemini({
+            "safety_level": "safe",
+            "content_category": "academic_reference",
+            "is_academic_valid": True,
+            "confidence": 95,
+        })
+        self.assertFalse(res_unverified["passed"])
+        self.assertEqual(res_unverified["moderation_status"], "quarantined")
+        self.assertEqual(res_unverified["moderation_category"], "nsfw_explicit")
+        self.assertIn("địt mẹ mày", captured_prompts[0].lower())
+
+        # Case B: Gemini catches the snippet and rejects -> high severity rejection with strike
+        res_rejected = _run_with_mock_gemini({
+            "safety_level": "nsfw_explicit",
+            "content_category": "unrelated_junk",
+            "is_academic_valid": False,
+            "keyword_context_safe": False,
+            "confidence": 94,
+            "rejection_reason_vi": "Tài liệu có chèn ngôn từ chửi thề thô tục ở cuối văn bản.",
+        })
+        self.assertFalse(res_rejected["passed"])
+        self.assertEqual(res_rejected["severity"], "high")
+        self.assertFalse(res_rejected["skip_strike"])
+
+        # Case C: Gemini confirms legitimate medical/legal exception with keyword_context_safe=True -> passes
+        res_medical = _run_with_mock_gemini({
+            "safety_level": "safe",
+            "content_category": "academic_textbook",
+            "is_academic_valid": True,
+            "keyword_context_safe": True,
+            "confidence": 93,
+            "rejection_reason_vi": "",
+        })
+        self.assertTrue(res_medical["passed"])
+
     def test_lineage_owner_only_set_default_and_independent_versions(self):
         models = importlib.import_module("src.models")
         lineage = importlib.import_module("src.routers.lineage")
@@ -412,6 +528,46 @@ class TestLockedAccountSupportTicket(_IsolatedServiceTestCase):
                     self.assertEqual(getattr(exc.exception, "status_code", 400), 400)
             finally:
                 db.close()
+
+
+class TestQGroupDirectIsolation(_IsolatedServiceTestCase):
+    SVC_DIR = DOC_SVC
+
+    def test_enforce_invariants_and_deduplicate_never_merge_dm_with_group(self):
+        sh = importlib.import_module("src.storage_helpers")
+        dm_room = {
+            "id": "dm-a__b",
+            "code": "SHARED1",
+            "name": "Liêu Thanh Hậu",
+            "isDirect": True,
+            "ownerEmail": "a@uth.edu.vn",
+            "directPartnerEmail": "b@uth.edu.vn",
+            "messages": [{"id": "m-dm-1", "text": "Tin nhắn riêng tư"}],
+        }
+        study_group = {
+            "id": "grp-123",
+            "code": "SHARED1",
+            "name": "Nhóm Học Tập",
+            "isDirect": False,
+            "ownerEmail": "a@uth.edu.vn",
+            "members": ["a@uth.edu.vn", "b@uth.edu.vn"],
+            "messages": [{"id": "m-grp-1", "text": "Tin nhắn trong nhóm"}],
+        }
+        deduped = sh.deduplicate_qgroups([dm_room, study_group])
+        dm_out = [g for g in deduped if g.get("isDirect")]
+        grp_out = [g for g in deduped if not g.get("isDirect")]
+        self.assertEqual(len(dm_out), 1)
+        self.assertEqual(len(grp_out), 1)
+        self.assertEqual([m["id"] for m in dm_out[0]["messages"]], ["m-dm-1"])
+        self.assertEqual([m["id"] for m in grp_out[0]["messages"]], ["m-grp-1"])
+
+        try:
+            import fastapi  # noqa: F401
+        except ImportError:
+            return
+        qgroups_mod = importlib.import_module("src.routers.qgroups")
+        merged = qgroups_mod._merge_group_non_destructive(dict(dm_room), dict(study_group))
+        self.assertEqual([m["id"] for m in merged["messages"]], ["m-dm-1"])
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 import { useState, useCallback } from 'react';
 import type { QGroup } from '../../types';
 import apiClient, { API_BASE } from '../../services/apiClient';
-import { addToBlacklist } from './qgroupHelpers';
+import { addToBlacklist, isSameQGroup } from './qgroupHelpers';
 
 interface UseQGroupManagementParams {
   myEmail: string;
@@ -64,9 +64,7 @@ export function useQGroupManagement({
         variant: 'danger',
         onConfirm: async () => {
           addToBlacklist(myEmail, group.id, group.code);
-          const next = qgroups.filter(
-            (g) => g.id !== group.id && g.code !== group.code
-          );
+          const next = qgroups.filter((g) => !isSameQGroup(g, group));
           applyGroups(next);
           if (selectedGroupId === group.id) {
             setSelectedGroupId(next[0]?.id || '');
@@ -142,9 +140,7 @@ export function useQGroupManagement({
             });
           } catch {}
           addToBlacklist(myEmail, group.id, group.code);
-          const next = qgroups.filter(
-            (g) => g.id !== group.id && g.code !== group.code
-          );
+          const next = qgroups.filter((g) => !isSameQGroup(g, group));
           applyGroups(next);
           if (selectedGroupId === group.id) {
             setSelectedGroupId(next[0]?.id || '');
@@ -207,9 +203,7 @@ export function useQGroupManagement({
             });
           } catch {}
           addToBlacklist(myEmail, group.id, group.code);
-          const next = qgroups.filter(
-            (g) => g.id !== group.id && g.code !== group.code
-          );
+          const next = qgroups.filter((g) => !isSameQGroup(g, group));
           applyGroups(next);
           if (selectedGroupId === group.id) {
             setSelectedGroupId(next[0]?.id || '');
@@ -282,7 +276,7 @@ export function useQGroupManagement({
           );
         } else {
           const next = qgroups.map((g) => {
-            if (g.id === transferGroup.id || g.code === transferGroup.code) {
+            if (isSameQGroup(g, transferGroup)) {
               return { ...g, ownerEmail: selectedNewOwner, ownerName: selectedNewOwner.split('@')[0] };
             }
             return g;

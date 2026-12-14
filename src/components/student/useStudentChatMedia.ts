@@ -324,10 +324,12 @@ export function useStudentChatMedia({
       const voiceFile = new File([uploadBlob], `voice_${Date.now()}.${uploadExt}`, { type: uploadMime });
       const uploaded = await uploadSingleFile(voiceFile);
       if (uploaded) {
+        const dur = Math.max(1, duration);
         uploaded.type = 'audio';
-        uploaded.duration = Math.max(1, duration);
+        uploaded.name = `Ghi âm (${formatVoiceDuration(dur)})`;
+        uploaded.duration = dur;
         uploaded.waveform = finalWaveform;
-        await onSendUploadedAttachment(uploaded, `🎙️ Tin nhắn thoại (${formatVoiceDuration(Math.max(1, duration))})`);
+        await onSendUploadedAttachment(uploaded, `🎙️ Tin nhắn thoại (${formatVoiceDuration(dur)})`);
       }
     } finally {
       setIsUploadingToServer(false);

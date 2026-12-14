@@ -200,6 +200,36 @@ export const sanitizeGroupForStorage = (group: QGroup): QGroup => ({
   })),
 });
 
+const isDirectRoomLike = (g?: Pick<QGroup, 'id' | 'isDirect' | 'type'> | null): boolean => {
+  if (!g) return false;
+  const gid = String(g.id || '').trim().toLowerCase();
+  if (gid.startsWith('qg-') || gid.startsWith('sgrp-')) return false;
+  return Boolean(g.isDirect || g.type === 'direct' || gid.startsWith('dm-') || gid.startsWith('sdm::'));
+};
+
+export const isSameQGroup = (
+  a?: Pick<QGroup, 'id' | 'code' | 'isDirect' | 'type'> | null,
+  bOrId?: string | Pick<QGroup, 'id' | 'code' | 'isDirect' | 'type'> | null
+): boolean => {
+  if (!a || !bOrId) return false;
+  if (typeof bOrId === 'string') {
+    const key = bOrId.trim();
+    if (!key) return false;
+    const aid = String(a.id || '').trim();
+    const acode = String(a.code || '').trim();
+    return Boolean((aid && aid === key) || (acode && acode === key));
+  }
+  const aid = String(a.id || '').trim();
+  const bid = String(bOrId.id || '').trim();
+  if (aid && bid && aid === bid) return true;
+  const acode = String(a.code || '').trim().toUpperCase();
+  const bcode = String(bOrId.code || '').trim().toUpperCase();
+  if (acode && bcode && acode === bcode) {
+    return isDirectRoomLike(a) === isDirectRoomLike(bOrId);
+  }
+  return false;
+};
+
 export const upsertMessageInGroups = (
   groups: QGroup[],
   groupId: string,
@@ -207,7 +237,7 @@ export const upsertMessageInGroups = (
   nowMs = Date.now()
 ): QGroup[] =>
   groups.map((g) => {
-    if (g.id !== groupId && g.code !== groupId) return g;
+    if (!isSameQGroup(g, groupId)) return g;
     const msgs = g.messages || [];
     const idx = msgs.findIndex((m) => m.id === msg.id);
     const nextMsgs =

@@ -195,7 +195,7 @@ export function deduplicateDMsAndChannels(groups: QGroup[]): QGroup[] {
         result.push({ ...g, messages: flattenGroupMessages(g.messages || []) });
       }
     } else {
-      const key = (g.code || g.id || '').trim();
+      const key = (g.id || g.code || '').trim();
       if (!key || seenChannels.has(key)) continue;
       seenChannels.add(key);
       const cleanChannel: QGroup = {

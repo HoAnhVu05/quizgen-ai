@@ -44,6 +44,13 @@ def is_gemini_vision_ocr_enabled(force_ai_vision: bool = False) -> bool:
     return os.getenv("ENABLE_GEMINI_VISION_OCR", "false").strip().lower() in ("1", "true", "yes", "on")
 
 
+def is_selective_vision_ocr_enabled(force_ai_vision: bool = False) -> bool:
+    """Cho phép gọi Vision OCR chọn lọc riêng cho các trang quá khó (toán phân số vỡ, bảng không viền)."""
+    if force_ai_vision or is_gemini_vision_ocr_enabled(force_ai_vision=False):
+        return True
+    return os.getenv("ENABLE_SELECTIVE_VISION_OCR", "false").strip().lower() in ("1", "true", "yes", "on")
+
+
 def _enhance_page_png_for_ocr(page: Any, dpi: int = 240) -> bytes:
     """Render trang PDF sang PNG xám tăng độ tương phản & làm nét cạnh chữ bằng Pillow (0 token)."""
     pix = page.get_pixmap(dpi=dpi, alpha=False)
@@ -216,8 +223,10 @@ def _ocr_batch_with_gemini(
     page_nums = [pn for pn, _ in page_images]
     prompt = (
         "Bạn là công cụ OCR tài liệu học thuật độ chính xác cao.\n"
-        "Hãy chép lại NGUYÊN VĂN nội dung chữ viết tiếng Việt/Anh và công thức toán học (bọc LaTeX $...$ nếu rõ ràng) "
-        "từ từng trang ảnh đính kèm dưới đây. Giữ nguyên tiêu đề Chương/Mục, không tóm tắt, không bình luận thêm.\n"
+        "Hãy chép lại NGUYÊN VĂN nội dung theo đúng ngôn ngữ gốc trên trang (Việt, Anh, Trung, Nhật, Hàn, Nga, Đức, Pháp...):\n"
+        "- Công thức toán học/hóa học/vật lý viết chuẩn LaTeX ($...$ hoặc $$...$$).\n"
+        "- Mọi bảng biểu định dạng chuẩn Markdown table (| cột 1 | cột 2 |).\n"
+        "- Giữ nguyên tiêu đề Chương/Mục, thứ tự cột trái sang phải, không tóm tắt, không bình luận thêm.\n"
         f"Trả về theo đúng định dạng đánh dấu trang:\n"
         + "\n".join(f"===PAGE {pn}===\n<nội dung trang {pn}>" for pn in page_nums)
     )
@@ -529,3 +538,97 @@ def ocr_scanned_pdf(
                 logger.warning("[OCR] Batch future failed: %s", err)
 
     return ocr_pages_lines
+
+
+def repair_hard_pages_with_selective_vision(
+    doc: Any,
+    clean_fn: Callable[[str], str],
+    page_indices: List[int],
+    force_ai_vision: bool = False,
+    max_pages: Optional[int] = None,
+) -> dict:
+    """
+    Chỉ gửi tối đa SELECTIVE_VISION_MAX_PAGES (mặc định 12) trang PDF khó (công thức vỡ dòng / bảng không viền)
+    lên Gemini Flash Vision khi ENABLE_SELECTIVE_VISION_OCR=true để giữ ngữ nghĩa chính xác.
+    """
+    if not page_indices or not is_selective_vision_ocr_enabled(force_ai_vision=force_ai_vision):
+        return {}
+    api_keys = _load_gemini_keys()
+    if not api_keys or doc is None:
+        return {}
+
+    total_pages = len(doc)
+    cap = int(max_pages) if max_pages is not None else int(os.getenv("SELECTIVE_VISION_MAX_PAGES", "12"))
+    valid = [idx for idx in sorted(set(page_indices)) if 0 <= idx < total_pages][:max(1, cap)]
+    rendered = []
+    for p_idx in valid:
+        try:
+            pix = doc[p_idx].get_pixmap(dpi=150, alpha=False)
+            jpeg_bytes = pix.tobytes("jpeg", jpg_quality=85)
+            rendered.append((p_idx + 1, jpeg_bytes))
+            pix = None
+        except Exception as err:
+            logger.warning("[OCR] Selective Vision rasterize page %s failed: %s", p_idx + 1, err)
+
+    if not rendered:
+        return {}
+
+    batch_size = int(os.getenv("SCANNED_PDF_BATCH_SIZE", "4"))
+    batches = [rendered[i:i + batch_size] for i in range(0, len(rendered), batch_size)]
+    repaired: dict = {}
+    with ThreadPoolExecutor(max_workers=min(3, len(batches))) as pool:
+        futures = [pool.submit(_ocr_batch_with_gemini, b, api_keys, b_i) for b_i, b in enumerate(batches)]
+        for fut in futures:
+            try:
+                page_map = fut.result()
+                for pn, txt in page_map.items():
+                    if 1 <= pn <= total_pages:
+                        lines = [clean_fn(l) for l in txt.split("\n") if l.strip()]
+                        clean_lines = [l for l in lines if l]
+                        if clean_lines:
+                            repaired[pn - 1] = clean_lines
+            except Exception as err:
+                logger.warning("[OCR] Selective Vision batch failed: %s", err)
+    return repaired
+
+
+def ocr_image_blobs(
+    image_blobs: List[tuple],
+    clean_fn: Callable[[str], str],
+    scan_language: str = "auto",
+    max_images: int = 20,
+) -> List[str]:
+    """OCR fallback 0-token bằng Tesseract cho các file DOCX chỉ chứa ảnh scan (image-only Word)."""
+    if not image_blobs or not _has_tesseract_binary():
+        return []
+    try:
+        import fitz
+    except ImportError:
+        return []
+
+    ocr_lang = resolve_tesseract_language(scan_language)
+    extracted_blocks: List[str] = []
+    for blob, ext in image_blobs[:max_images]:
+        img_doc = None
+        try:
+            img_doc = fitz.open(stream=blob, filetype=ext or "png")
+            if len(img_doc) <= 0:
+                continue
+            pg = img_doc[0]
+            try:
+                tp = pg.get_textpage_ocr(flags=0, language=ocr_lang, dpi=180)
+            except Exception:
+                tp = pg.get_textpage_ocr(flags=0, language="vie+eng", dpi=180)
+            raw = pg.get_text("text", textpage=tp) or ""
+            cleaned = clean_fn(raw)
+            if cleaned and len(cleaned.strip()) >= 10:
+                extracted_blocks.append(cleaned.strip())
+        except Exception:
+            continue
+        finally:
+            if img_doc is not None:
+                try:
+                    img_doc.close()
+                except Exception:
+                    pass
+    return extracted_blocks

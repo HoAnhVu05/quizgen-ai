@@ -9,6 +9,7 @@ import {
   flattenGroups,
   dedupMessages,
   getGroupSortTime,
+  isSameQGroup,
   mergeServerAndLocalMessages,
   sanitizeGroupForStorage,
 } from './qgroupHelpers';
@@ -103,8 +104,9 @@ export function useQGroupSync({
         updatedAt: getGroupSortTime(g),
       }));
       try {
+        const storageKey = myEmail ? `quizgen_qgroups_${myEmail}` : 'quizgen_qgroups';
         localStorage.setItem(
-          'quizgen_qgroups',
+          storageKey,
           JSON.stringify(cleanList.map(sanitizeGroupForStorage))
         );
       } catch {}
@@ -164,14 +166,14 @@ export function useQGroupSync({
           }
         });
 
-        const key = (g.code || g.id || '').trim();
+        const key = (g.id || g.code || '').trim();
         const isActiveMember = isGroupMemberOrOwner(g, myEmail);
         if (!key || !isActiveMember || bl.has(key)) continue;
         if (seen.has(key)) continue;
         seen.add(key);
 
         const cleanMsgs = dedupMessages(g.messages || []);
-        const localGroup = qgroups.find((lg) => lg.id === g.id || lg.code === g.code);
+        const localGroup = qgroups.find((lg) => isSameQGroup(lg, g));
         if (localGroup) {
           const localReadMsgIds = new Set<string>();
           (localGroup.messages || []).forEach((lm) => {
@@ -262,7 +264,7 @@ export function useQGroupSync({
       updateGroups((prevGroups) => {
         const nowMs = Date.now();
         const nextList = deduped.map((rg) => {
-          const localMatch = prevGroups.find((lg) => lg.id === rg.id || lg.code === rg.code);
+          const localMatch = prevGroups.find((lg) => isSameQGroup(lg, rg));
           if (!localMatch) return rg;
           const mergedMsgs = mergeServerAndLocalMessages(
             rg.messages || [],

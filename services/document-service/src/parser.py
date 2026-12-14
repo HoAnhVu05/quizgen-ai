@@ -20,12 +20,28 @@ except ImportError:
 
 try:
     from .font_engine import UniversalFontEngine
-    from .ocr_helper import ocr_scanned_pdf, ocr_pdf_pages
+    from .ocr_helper import ocr_scanned_pdf, ocr_pdf_pages, repair_hard_pages_with_selective_vision
     from .vietnamese_lexical_scorer import VietnameseLexicalScorer
+    from .docx_semantic_helper import extract_docx_paragraph_with_omml, extract_docx_embedded_images
+    from .pdf_semantic_helper import (
+        assess_page_selective_vision_need,
+        extract_pdf_tables_with_bboxes,
+        extract_pdf_vector_diagrams,
+        is_bbox_inside_any,
+        match_nearest_caption_from_blocks,
+    )
 except ImportError:
     from font_engine import UniversalFontEngine
-    from ocr_helper import ocr_scanned_pdf, ocr_pdf_pages
+    from ocr_helper import ocr_scanned_pdf, ocr_pdf_pages, repair_hard_pages_with_selective_vision
     from vietnamese_lexical_scorer import VietnameseLexicalScorer
+    from docx_semantic_helper import extract_docx_paragraph_with_omml, extract_docx_embedded_images
+    from pdf_semantic_helper import (
+        assess_page_selective_vision_need,
+        extract_pdf_tables_with_bboxes,
+        extract_pdf_vector_diagrams,
+        is_bbox_inside_any,
+        match_nearest_caption_from_blocks,
+    )
 
 
 class DocumentProcessingCancelled(Exception):
@@ -150,10 +166,25 @@ class DocumentParser:
         ):
             return UniversalFontEngine.convert_tcvn3_span(txt), False
 
-        if fn == "" or "unnamed-t3" in fn or "type3" in fn:
-            if UniversalFontEngine.is_tcvn3(txt) or any(ch in txt for ch in ("µ", "¶", "·", "¸", "¹", "»", "¼", "½", "¾", "Æ", "Ç", "È", "É", "Ê", "Ë", "®", "§", "¬", "«", "ª", "¨", "©", "ø", "÷", "þ", "ß", "Ð", "Ñ", "Ø", "Þ", "í", "è", "ê", "ñ", "î", "ï", "ó", "õ", "ö", "ù", "û", "ü", "ý", "\xad")):
+        if "unnamed-t3" in fn or "type3" in fn:
+            # Chỉ kích hoạt convert_tcvn3_span khi thực sự có chuỗi TCVN3 hoặc ký tự điều khiển/TCVN3 đặc thù (tránh ăn nhầm chữ cái Unicode ê/í/ó/ù/ý)
+            if UniversalFontEngine.is_tcvn3(txt) or any(
+                ch in txt
+                for ch in (
+                    "µ", "¶", "·", "¸", "¹", "»", "¼", "½", "¾",
+                    "Æ", "Ç", "È", "É", "Ê", "Ë", "®", "§", "¬",
+                    "«", "ª", "¨", "©", "ø", "÷", "þ", "ß", "Ð",
+                    "Ñ", "Ø", "Þ", "\xad",
+                )
+            ):
                 return UniversalFontEngine.convert_tcvn3_span(txt), True
             return txt, True
+
+        if fn == "":
+            # Run/span không khai báo tên font (rất phổ biến ở Word kế thừa style & PDF Unicode): chỉ chuyển nếu thật sự là TCVN3
+            if UniversalFontEngine.is_tcvn3(txt):
+                return UniversalFontEngine.convert_tcvn3(txt), True
+            return txt, False
 
         return txt, False
 
@@ -219,10 +250,38 @@ class DocumentParser:
             needs_forced_ocr = True
         return needs_forced_ocr
 
+    @staticmethod
+    def _normalize_pdf_text_segment(segment_text: str) -> str:
+        """Chuẩn hóa đoạn văn bản PDF trích xuất từ span (bảo vệ ASCII/Toán/Ngoại ngữ sạch, sửa CMap/VNI nếu cần)."""
+        if not segment_text or not segment_text.strip():
+            return ""
+        if (
+            UniversalFontEngine.is_vni(segment_text)
+            or UniversalFontEngine.is_tcvn3(segment_text)
+            or UniversalFontEngine.is_viqr(segment_text)
+        ):
+            normalized = UniversalFontEngine.normalize_vietnamese_text(segment_text)
+        else:
+            normalized = UniversalFontEngine.repair_broken_cmap_vietnamese(segment_text)
+            normalized = unicodedata.normalize("NFC", normalized)
+            ev = VietnameseLexicalScorer.assess_text(normalized)
+            if not (ev.get("is_foreign_or_ascii") and ev.get("broken_tokens", 0) == 0):
+                normalized = VietnameseLexicalScorer.merge_split_vietnamese_syllables(normalized)
+                normalized = VietnameseLexicalScorer.split_glued_vietnamese_words(normalized)
+                normalized = VietnameseLexicalScorer.repair_post_ocr_and_type3_vietnamese(normalized)
+            normalized = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", normalized)
+            normalized = re.sub(r"[ \t]+", " ", normalized).strip()
+        return normalized
+
     @classmethod
-    def _extract_pdf_page_span_aware(cls, page: Any, font_collector: Optional[set] = None) -> tuple:
+    def _extract_pdf_page_span_aware(
+        cls,
+        page: Any,
+        font_collector: Optional[set] = None,
+        semantic_out: Optional[Dict[str, Any]] = None,
+    ) -> tuple:
         """
-        Trích xuất từng trang PDF theo metadata font của từng span và tọa độ (y, x).
+        Trích xuất từng trang PDF theo metadata font của từng span, tọa độ (y, x) và bảng Markdown cấu trúc.
         Trả về (clean_text, needs_forced_ocr).
         """
         try:
@@ -231,6 +290,9 @@ class DocumentParser:
         except Exception:
             page_dict = {}
             page_width = 595.0
+
+        extracted_tables = extract_pdf_tables_with_bboxes(page)
+        table_bboxes = [t["bbox"] for t in extracted_tables]
 
         raw_spans: List[tuple] = []
         type3_char_count = 0
@@ -254,6 +316,8 @@ class DocumentParser:
                     raw_oi_cmap_hits += sum(1 for ch in raw_s if ch in "\u01a2\u01a3\ufffd\u25a0\u25a1\u25ae\u25af" or ("\u0080" <= ch <= "\u009f"))
                     bbox = span.get("bbox") or (0.0, 0.0, 0.0, 0.0)
                     x0, y0, x1, y1 = float(bbox[0]), float(bbox[1]), float(bbox[2]), float(bbox[3])
+                    if table_bboxes and is_bbox_inside_any((x0, y0, x1, y1), table_bboxes):
+                        continue
                     font_size = float(span.get("size") or 0.0)
                     sp_h = max(y1 - y0, font_size, 8.0)
                     y_mid = (y0 + y1) / 2.0
@@ -277,15 +341,25 @@ class DocumentParser:
             except Exception:
                 pass
             joined = cls._clean_text(fallback_raw)
+            if semantic_out is not None:
+                semantic_out["page_dict"] = page_dict
+                semantic_out["table_bboxes"] = table_bboxes
+                semantic_out["selective_vision_needed"] = assess_page_selective_vision_need(
+                    joined, page_dict, found_table_count=len(extracted_tables)
+                )
             return joined, (raw_oi_cmap_hits >= 2 or cls._assess_needs_ocr(joined, type3_char_count=type3_char_count))
 
-        if not raw_spans:
+        if not raw_spans and not extracted_tables:
             fallback_raw = ""
             try:
                 fallback_raw = page.get_text() or ""
             except Exception:
                 pass
             cleaned_fb = cls._clean_text(fallback_raw)
+            if semantic_out is not None:
+                semantic_out["page_dict"] = page_dict
+                semantic_out["table_bboxes"] = table_bboxes
+                semantic_out["selective_vision_needed"] = False
             return cleaned_fb, (len(cleaned_fb.strip()) < 40 or cls._assess_needs_ocr(cleaned_fb))
 
         # Phát hiện bố cục 2 cột thực sự (yêu cầu dải rãnh giữa [0.485W, 0.515W] trống hoàn toàn trên nhiều dòng dùng chung y)
@@ -317,43 +391,64 @@ class DocumentParser:
                     wide_gutter_rows += 1
             is_two_column = wide_gutter_rows >= 6 and center_bridge_rows <= max(2, wide_gutter_rows // 4)
 
-        if is_two_column:
+        if extracted_tables and not is_two_column:
+            # Đan xen văn bản và bảng Markdown đúng theo tọa độ dọc trên trang
+            bands: List[List[tuple]] = [[] for _ in range(len(extracted_tables) + 1)]
+            for sp in raw_spans:
+                band_idx = sum(1 for tbl in extracted_tables if tbl["y_mid"] <= sp[0])
+                bands[band_idx].append(sp)
+            chunks_joined: List[str] = []
+            for idx_b, tbl in enumerate(extracted_tables):
+                seg_lines = cls._cluster_spans_into_lines(bands[idx_b])
+                seg_txt = cls._normalize_pdf_text_segment("\n".join(seg_lines))
+                if seg_txt:
+                    chunks_joined.append(seg_txt)
+                chunks_joined.append(tbl["markdown"])
+            tail_lines = cls._cluster_spans_into_lines(bands[len(extracted_tables)])
+            tail_txt = cls._normalize_pdf_text_segment("\n".join(tail_lines))
+            if tail_txt:
+                chunks_joined.append(tail_txt)
+            joined = "\n\n".join(chunks_joined).strip()
+        elif is_two_column:
             other_spans = [sp for sp in raw_spans if sp not in left_spans and sp not in right_spans]
             lines = (
                 cls._cluster_spans_into_lines(left_spans)
                 + cls._cluster_spans_into_lines(right_spans)
                 + cls._cluster_spans_into_lines(other_spans)
             )
+            joined = cls._normalize_pdf_text_segment("\n".join(lines))
+            if extracted_tables:
+                joined = (joined + "\n\n" + "\n\n".join(t["markdown"] for t in extracted_tables)).strip()
         else:
             lines = cls._cluster_spans_into_lines(raw_spans)
+            joined = cls._normalize_pdf_text_segment("\n".join(lines))
 
-        joined = "\n".join(lines)
-        # Chỉ áp dụng normalize bổ sung nếu vẫn còn dấu hiệu legacy font lẫn (ví dụ font VNI nhưng bị nhúng tên Arial)
-        if UniversalFontEngine.is_vni(joined) or UniversalFontEngine.is_tcvn3(joined) or UniversalFontEngine.is_viqr(joined):
-            joined = UniversalFontEngine.normalize_vietnamese_text(joined)
-        else:
-            joined = UniversalFontEngine.repair_broken_cmap_vietnamese(joined)
-            joined = unicodedata.normalize("NFC", joined)
-            ev = VietnameseLexicalScorer.assess_text(joined)
-            if not (ev.get("is_foreign_or_ascii") and ev.get("broken_tokens", 0) == 0):
-                joined = VietnameseLexicalScorer.merge_split_vietnamese_syllables(joined)
-                joined = VietnameseLexicalScorer.split_glued_vietnamese_words(joined)
-                joined = VietnameseLexicalScorer.repair_post_ocr_and_type3_vietnamese(joined)
-            joined = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", joined)
-            joined = re.sub(r"[ \t]+", " ", joined).strip()
+        if semantic_out is not None:
+            semantic_out["page_dict"] = page_dict
+            semantic_out["table_bboxes"] = table_bboxes
+            semantic_out["selective_vision_needed"] = assess_page_selective_vision_need(
+                joined, page_dict, found_table_count=len(extracted_tables)
+            )
 
         return joined, (raw_oi_cmap_hits >= 2 or cls._assess_needs_ocr(joined, type3_char_count=type3_char_count))
 
     @classmethod
-    def _clean_text(cls, text: str) -> str:
+    def _clean_text(cls, text: str, skip_heuristic_repair: bool = False) -> str:
         """
         Làm sạch ký tự điều khiển, chuẩn hóa Unicode NFC và áp dụng Tầng 0–2:
-        - Tài liệu ngoại ngữ/ASCII/CJK/Toán chuẩn: chỉ chuẩn hóa NFC, không đụng vào chữ cái ngoại ngữ.
-        - Tài liệu tiếng Việt / TCVN3 / VNI: chạy UniversalFontEngine chuyển về UTF-8 chuẩn.
+        - Tài liệu ngoại ngữ/ASCII/CJK/Toán hoặc DOCX Unicode sạch: chỉ chuẩn hóa NFC & khoảng trắng, không chạy rule vá OCR/kerning.
+        - Tài liệu tiếng Việt có dấu hiệu TCVN3 / VNI / PDF hỏng: chạy UniversalFontEngine chuyển về UTF-8 chuẩn.
         """
         if not text:
             return ""
-        text = UniversalFontEngine.clean_pdf_ligatures(text)
+        text = UniversalFontEngine.clean_pdf_ligatures(text).replace("\u01a2", "Ư").replace("\u01a3", "ư")
+        if skip_heuristic_repair:
+            cleaned = unicodedata.normalize("NFC", text)
+            cleaned = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", cleaned)
+            cleaned = cleaned.replace("\r\n", "\n").replace("\r", "\n")
+            cleaned = re.sub(r"[ \t]+", " ", cleaned)
+            cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
+            return cleaned.strip()
         raw_eval = VietnameseLexicalScorer.assess_text(text)
         if raw_eval.get("is_foreign_or_ascii") and raw_eval.get("broken_tokens", 0) == 0:
             cleaned = unicodedata.normalize("NFC", text)
@@ -568,6 +663,7 @@ class DocumentParser:
                     pass
 
                 corrupted_page_indices: List[int] = []
+                selective_vision_indices: List[int] = []
                 page_fonts_list: List[set] = []
                 xref_skip_cache: Dict[int, bool] = {}
                 hash_pages: Dict[str, set] = {}
@@ -581,12 +677,17 @@ class DocumentParser:
                         raise DocumentProcessingCancelled("Đã dừng xử lý theo yêu cầu quản trị viên")
 
                     p_fonts: set = set()
-                    clean_text, span_needs_ocr = DocumentParser._extract_pdf_page_span_aware(page, font_collector=p_fonts)
+                    page_sem: Dict[str, Any] = {}
+                    clean_text, span_needs_ocr = DocumentParser._extract_pdf_page_span_aware(
+                        page, font_collector=p_fonts, semantic_out=page_sem
+                    )
                     page_fonts_list.append(p_fonts)
                     lines = [l.strip() for l in clean_text.split("\n") if l.strip()]
                     raw_pages_lines.append(lines)
                     if span_needs_ocr:
                         corrupted_page_indices.append(page_idx)
+                    elif page_sem.get("selective_vision_needed"):
+                        selective_vision_indices.append(page_idx)
 
                     if progress_cb and (page_idx % progress_step == 0 or page_idx == total_doc_pages - 1):
                         try:
@@ -595,18 +696,30 @@ class DocumentParser:
                         except Exception:
                             pass
 
-                    # Trích xuất hình ảnh/sơ đồ từ trang (cache xref lặp lại & giới hạn tổng ảnh mỗi giáo trình)
+                    # Trích xuất hình ảnh/sơ đồ raster + vector từ trang (cache xref lặp lại & giới hạn tổng ảnh mỗi giáo trình)
                     page_imgs = []
+                    page_raster_bboxes: List[tuple] = []
                     if total_extracted_imgs < max_doc_images:
                         try:
                             image_list = page.get_images(full=True)
                             img_count = 0
+                            get_rects_fn = getattr(page, "get_image_rects", None)
                             for _img_idx, img_info in enumerate(image_list):
                                 if img_count >= 5 or total_extracted_imgs >= max_doc_images:
                                     break
                                 xref = img_info[0]
                                 if xref_skip_cache.get(xref) is True:
                                     continue
+                                img_bbox = None
+                                if callable(get_rects_fn):
+                                    try:
+                                        rects = get_rects_fn(xref) or []
+                                        if rects:
+                                            r0 = rects[0]
+                                            img_bbox = (float(r0.x0), float(r0.y0), float(r0.x1), float(r0.y1))
+                                            page_raster_bboxes.append(img_bbox)
+                                    except Exception:
+                                        img_bbox = None
                                 base_image = doc.extract_image(xref)
                                 w = base_image.get("width", 0)
                                 h = base_image.get("height", 0)
@@ -629,7 +742,13 @@ class DocumentParser:
                                     img_sha = _hashlib.sha256(img_bytes).hexdigest()[:16] if img_bytes else f"xref-{xref}"
                                     hash_pages.setdefault(img_sha, set()).add(page_idx + 1)
                                     # Bỏ qua ảnh trang bìa (trang 1 của tài liệu >= 4 trang) nếu không có chú thích hình/sơ đồ rõ ràng
-                                    extracted_cap = DocumentParser._extract_caption_from_page_text(clean_text, page_idx + 1, img_count + 1)
+                                    extracted_cap = match_nearest_caption_from_blocks(
+                                        page_sem.get("page_dict", {}),
+                                        img_bbox,
+                                        clean_text,
+                                        page_idx + 1,
+                                        img_count + 1,
+                                    )
                                     is_cover_unlabelled = (
                                         page_idx == 0
                                         and len(doc) > 3
@@ -659,6 +778,26 @@ class DocumentParser:
                                     })
                         except Exception:
                             pass
+                        # Kết xuất sơ đồ/đồ thị vector (không trùng ảnh raster & không trùng bảng)
+                        if img_dir_path is not None and total_extracted_imgs < max_doc_images:
+                            try:
+                                vec_imgs = extract_pdf_vector_diagrams(
+                                    page=page,
+                                    page_dict=page_sem.get("page_dict", {}),
+                                    extract_images_dir=img_dir_path,
+                                    document_id=document_id,
+                                    page_idx=page_idx,
+                                    existing_img_bboxes=page_raster_bboxes,
+                                    excluded_table_bboxes=page_sem.get("table_bboxes", []),
+                                    clean_text=clean_text,
+                                    img_start_idx=len(page_imgs) + 1,
+                                    max_per_page=min(2, max_doc_images - total_extracted_imgs),
+                                )
+                                if vec_imgs:
+                                    page_imgs.extend(vec_imgs)
+                                    total_extracted_imgs += len(vec_imgs)
+                            except Exception:
+                                pass
                     raw_pages_images.append(page_imgs)
 
                 # Loại bỏ triệt để ảnh/logo lặp lại trên >= 2 trang khác nhau (kể cả khi khác xref)
@@ -736,11 +875,28 @@ class DocumentParser:
                             or (has_old_mojibake and not re.search(r"[\ue000-\uf8ff\ufffd\u25a0-\u25cf]", candidate_txt))
                         ):
                             raw_pages_lines[p_idx] = new_lines
-                    # Nếu bookmark TOC cũng bị lệch CMap nặng -> bỏ TOC hỏng để chunker đọc tiêu đề từ văn bản sạch sau OCR
-                    if toc_bookmarks:
-                        toc_joined = " ".join(b.get("title", "") for b in toc_bookmarks)
-                        if VietnameseLexicalScorer.assess_text(toc_joined).get("needs_ocr"):
-                            toc_bookmarks = []
+
+                # Selective Vision OCR (chỉ khi ENABLE_SELECTIVE_VISION_OCR=true hoặc force_ai_vision=True):
+                # nâng cấp riêng các trang toán vỡ dòng / bảng không viền mà Tầng 1 chưa đóng khung đủ đẹp
+                hard_pages = [idx for idx in selective_vision_indices if idx not in set(corrupted_page_indices)]
+                if hard_pages and len(doc) > 0:
+                    vision_map = repair_hard_pages_with_selective_vision(
+                        doc,
+                        DocumentParser._clean_ocr_text,
+                        hard_pages,
+                        force_ai_vision=force_ai_vision,
+                    )
+                    for p_idx, v_lines in vision_map.items():
+                        v_txt = "\n".join(v_lines)
+                        v_eval = VietnameseLexicalScorer.assess_text(v_txt)
+                        if v_lines and len(v_txt.strip()) >= 60 and not v_eval.get("needs_ocr"):
+                            raw_pages_lines[p_idx] = v_lines
+
+                # Nếu bookmark TOC cũng bị lệch CMap nặng -> bỏ TOC hỏng để chunker đọc tiêu đề từ văn bản sạch sau OCR
+                if toc_bookmarks:
+                    toc_joined = " ".join(b.get("title", "") for b in toc_bookmarks)
+                    if VietnameseLexicalScorer.assess_text(toc_joined).get("needs_ocr"):
+                        toc_bookmarks = []
             finally:
                 if doc is not None:
                     try:
@@ -805,26 +961,80 @@ class DocumentParser:
         return pages_content
 
     @staticmethod
-    def _extract_docx_paragraph_text(para: Any) -> str:
-        """Giải mã từng run theo run.font.name (.VnTime / VNI / Symbol) trước khi gom thành 1 đoạn văn."""
-        runs = getattr(para, "runs", None) or []
-        if not runs:
-            return DocumentParser._clean_text(getattr(para, "text", "") or "")
-        parts: List[str] = []
-        for run in runs:
-            rtxt = getattr(run, "text", "") or ""
-            if not rtxt:
-                continue
-            font_name = ""
-            try:
-                if getattr(run, "font", None) and run.font.name:
-                    font_name = str(run.font.name)
-            except Exception:
-                font_name = ""
+    def _decode_docx_run_text(rtxt: str, font_name: str, state: Optional[Dict[str, bool]] = None) -> str:
+        """Giải mã 1 run Word theo đúng font khai báo (.VnTime / VNI / Symbol); giữ nguyên Unicode chuẩn."""
+        fn_l = (font_name or "").strip().lower()
+        is_explicit_legacy_or_symbol = bool(
+            fn_l
+            and (
+                "vni" in fn_l
+                or fn_l.startswith(".vn")
+                or "+.vn" in fn_l
+                or any(
+                    k in fn_l
+                    for k in (
+                        "vntime", "vnarial", "vnavant", "vnhelvet", "vnbahamas", "tcvn",
+                        "wingdings", "webdings", "symbol", "mt extra", "cmsy", "cmex", "euclid", "wp math",
+                    )
+                )
+            )
+        )
+        if is_explicit_legacy_or_symbol:
+            if state is not None:
+                state["used_legacy_font"] = True
             decoded, _ = DocumentParser._decode_span_by_font(rtxt, font_name)
-            parts.append(decoded)
-        raw_joined = "".join(parts)
-        return DocumentParser._clean_text(raw_joined)
+            return decoded
+        return (
+            UniversalFontEngine.clean_pdf_ligatures(rtxt)
+            .replace("\u01a2", "Ư")
+            .replace("\u01a3", "ư")
+        )
+
+    @staticmethod
+    def _extract_docx_paragraph_text(para: Any) -> str:
+        """Giải mã từng run + công thức OMML (<m:oMath>) sang LaTeX + TextBox (<w:txbxContent>) + danh sách <w:numPr>."""
+        state = {"used_legacy_font": False}
+
+        def _decode_fn(rtxt: str, font_name: str) -> str:
+            return DocumentParser._decode_docx_run_text(rtxt, font_name, state=state)
+
+        el = getattr(para, "_element", None)
+        if el is not None:
+            raw_joined = extract_docx_paragraph_with_omml(para, _decode_fn)
+        else:
+            runs = getattr(para, "runs", None) or []
+            if not runs:
+                raw_p = getattr(para, "text", "") or ""
+                is_clean_uni = not (
+                    UniversalFontEngine.is_vni(raw_p)
+                    or UniversalFontEngine.is_tcvn3(raw_p)
+                    or UniversalFontEngine.is_viqr(raw_p)
+                )
+                return DocumentParser._clean_text(raw_p, skip_heuristic_repair=is_clean_uni)
+            parts: List[str] = []
+            for run in runs:
+                rtxt = getattr(run, "text", "") or ""
+                if not rtxt:
+                    continue
+                font_name = ""
+                try:
+                    if getattr(run, "font", None) and run.font.name:
+                        font_name = str(run.font.name)
+                except Exception:
+                    font_name = ""
+                parts.append(_decode_fn(rtxt, font_name))
+            raw_joined = "".join(parts)
+
+        if not raw_joined:
+            return ""
+        prose_only = re.sub(r"\$\$?[^\$]+\$\$?", " ", raw_joined)
+        is_clean_docx_uni = (
+            not state["used_legacy_font"]
+            and not UniversalFontEngine.is_vni(prose_only)
+            and not UniversalFontEngine.is_tcvn3(prose_only)
+            and not UniversalFontEngine.is_viqr(prose_only)
+        )
+        return DocumentParser._clean_text(raw_joined, skip_heuristic_repair=is_clean_docx_uni)
 
     @staticmethod
     def _extract_docx_table_markdown(table: Any) -> str:
@@ -855,10 +1065,68 @@ class DocumentParser:
         return "\n".join(table_rows)
 
     @staticmethod
-    def parse_docx(file_bytes: bytes) -> List[Dict[str, Any]]:
+    def _pack_blocks_into_pseudo_pages(blocks: List[str], target_words: int = 400) -> List[Dict[str, Any]]:
+        """Đóng gói danh sách đoạn văn/bảng thành các trang giả lập (~400 từ/trang) mà không cắt gãy cấu trúc."""
+        pseudo_pages: List[Dict[str, Any]] = []
+        current_blocks: List[str] = []
+        current_words = 0
+
+        for block in blocks:
+            b_words = len(block.split())
+            if current_blocks and (current_words + b_words) > target_words and current_words >= 150:
+                pseudo_pages.append({
+                    "page_number": len(pseudo_pages) + 1,
+                    "text": "\n\n".join(current_blocks),
+                })
+                current_blocks = [block]
+                current_words = b_words
+            else:
+                current_blocks.append(block)
+                current_words += b_words
+
+        if current_blocks:
+            pseudo_pages.append({
+                "page_number": len(pseudo_pages) + 1,
+                "text": "\n\n".join(current_blocks),
+            })
+        return pseudo_pages
+
+    @staticmethod
+    def parse_txt(file_bytes: bytes) -> List[Dict[str, Any]]:
+        """Bóc tách tệp văn bản thuần (.txt) theo chuẩn UTF-8 / CP1258 và đóng gói thành trang giả lập."""
+        decoded_text = ""
+        for enc in ("utf-8-sig", "utf-8", "cp1258", "latin-1"):
+            try:
+                decoded_text = file_bytes.decode(enc)
+                break
+            except Exception:
+                continue
+        if not decoded_text.strip():
+            raise ValueError("Tệp văn bản (.txt) rỗng hoặc không chứa nội dung hợp lệ.")
+        blocks: List[str] = []
+        for para in re.split(r"\r?\n\s*\r?\n", decoded_text):
+            cleaned = DocumentParser._clean_text(para, skip_heuristic_repair=True)
+            if cleaned:
+                blocks.append(cleaned)
+        if not blocks:
+            cleaned_full = DocumentParser._clean_text(decoded_text, skip_heuristic_repair=True)
+            if cleaned_full:
+                blocks = [cleaned_full]
+        if not blocks:
+            raise ValueError("Tệp văn bản (.txt) không chứa nội dung có thể trích xuất.")
+        return DocumentParser._pack_blocks_into_pseudo_pages(blocks)
+
+    @staticmethod
+    def parse_docx(
+        file_bytes: bytes,
+        extract_images_dir: Any = None,
+        document_id: str = "doc",
+        scan_language: str = "auto",
+    ) -> List[Dict[str, Any]]:
         """
         Bóc tách file Word (.docx) theo đúng thứ tự đọc (Paragraph + Table đan xen),
-        giải mã legacy font từng run, giữ nguyên ngắt dòng (\\n) & bảng Markdown
+        giải mã legacy font từng run + OMML Equation -> LaTeX + TextBox + ảnh minh họa word/media/,
+        hỗ trợ OCR fallback nếu file Word chỉ chứa ảnh scan,
         rồi đóng gói thành các trang giả lập (~400 từ/trang) mà không cắt nát cấu trúc.
         """
         if docx is None:
@@ -901,32 +1169,39 @@ class DocumentParser:
                     full_text_blocks.append(md_table)
 
         combined = "\n\n".join(full_text_blocks).strip()
+
+        # Fallback OCR nếu tài liệu Word chỉ chèn ảnh chụp/scan mà không có đoạn text nào
+        if not combined:
+            rel_parts = getattr(getattr(doc, "part", None), "related_parts", None) or {}
+            img_blobs = []
+            if isinstance(rel_parts, dict):
+                for rp in rel_parts.values():
+                    ct = str(getattr(rp, "content_type", "") or "").lower()
+                    if ct.startswith("image/"):
+                        ext = ct.split("/", 1)[1].split(";")[0].strip()
+                        if ext not in ("x-wmf", "x-emf", "wmf", "emf", "svg+xml") and getattr(rp, "blob", None):
+                            img_blobs.append((rp.blob, "jpg" if ext == "jpeg" else ext))
+            if img_blobs:
+                try:
+                    from .ocr_helper import ocr_image_blobs
+                except ImportError:
+                    from ocr_helper import ocr_image_blobs
+                ocr_blocks = ocr_image_blobs(img_blobs, DocumentParser._clean_ocr_text, scan_language=scan_language)
+                if ocr_blocks:
+                    full_text_blocks.extend(ocr_blocks)
+                    combined = "\n\n".join(full_text_blocks).strip()
+
         if not combined:
             raise ValueError("Tài liệu DOCX không chứa văn bản có thể trích xuất.")
 
-        # Đóng gói theo khối đoạn/bảng để BẢO TOÀN 100% ngắt dòng (\n), tiêu đề chương và bảng Markdown
-        target_words = 400
-        pseudo_pages: List[Dict[str, Any]] = []
-        current_blocks: List[str] = []
-        current_words = 0
-
-        for block in full_text_blocks:
-            b_words = len(block.split())
-            if current_blocks and (current_words + b_words) > target_words and current_words >= 150:
-                pseudo_pages.append({
-                    "page_number": len(pseudo_pages) + 1,
-                    "text": "\n\n".join(current_blocks),
-                })
-                current_blocks = [block]
-                current_words = b_words
-            else:
-                current_blocks.append(block)
-                current_words += b_words
-
-        if current_blocks:
-            pseudo_pages.append({
-                "page_number": len(pseudo_pages) + 1,
-                "text": "\n\n".join(current_blocks),
-            })
-
+        docx_images = extract_docx_embedded_images(
+            doc=doc,
+            extract_images_dir=extract_images_dir,
+            document_id=document_id,
+            filter_fn=DocumentParser._is_non_diagram_image,
+            all_text=combined,
+        )
+        pseudo_pages = DocumentParser._pack_blocks_into_pseudo_pages(full_text_blocks)
+        for p_idx, p_item in enumerate(pseudo_pages):
+            p_item["images"] = docx_images if (p_idx == 0 and docx_images) else []
         return pseudo_pages

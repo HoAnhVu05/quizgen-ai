@@ -560,8 +560,15 @@ def process_document_pipeline(
                     max_ocr_pages=max_ocr_pages,
                     max_ocr_seconds=max_ocr_seconds,
                 )
+            elif ext == "txt":
+                pages = DocumentParser.parse_txt(content)
             else:
-                pages = DocumentParser.parse_docx(content)
+                pages = DocumentParser.parse_docx(
+                    content,
+                    extract_images_dir=EXTRACTED_IMAGES_DIR,
+                    document_id=document_id,
+                    scan_language=active_scan_lang,
+                )
         except DocumentProcessingCancelled:
             _abort_if_cancelled()
             raise
@@ -971,11 +978,16 @@ async def upload_document(
 
     filename = Path(file.filename).name
     ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
-    ALLOWED_EXTENSIONS = ["pdf", "docx", "doc", "txt"]
+    if ext == "doc":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Định dạng Word cũ '.doc' không còn được hỗ trợ trực tiếp. Vui lòng mở tệp bằng Microsoft Word / Google Docs và lưu lại (Save As) sang '.docx' rồi tải lên.",
+        )
+    ALLOWED_EXTENSIONS = ["pdf", "docx", "txt"]
     if ext not in ALLOWED_EXTENSIONS:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Định dạng tệp '.{ext}' không được hỗ trợ. Hệ thống chỉ cho phép tải lên các tệp giáo trình học thuật: PDF (.pdf), Microsoft Word (.docx, .doc) và Văn bản thuần (.txt).",
+            detail=f"Định dạng tệp '.{ext}' không được hỗ trợ. Hệ thống chỉ hỗ trợ tệp giáo trình chuẩn: PDF (.pdf), Word (.docx) và Văn bản thuần (.txt).",
         )
 
     max_bytes = max_upload_mb * 1024 * 1024
