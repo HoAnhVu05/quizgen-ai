@@ -298,10 +298,15 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
     [currentUser, onShowToast]
   );
 
+  const qgroupsRef = useRef(qgroups);
+  qgroupsRef.current = qgroups;
+  const selectedIdsRef = useRef({ selectedStudyGroupId, selectedGroupId });
+  selectedIdsRef.current = { selectedStudyGroupId, selectedGroupId };
+
   const ensureStudyGroupChatChannel = useCallback(
     (sg: StudyGroupItem & StudentStudyGroupItem) => {
       if (!sg?.id || !myEmail) return;
-      const existing = qgroups.find((g) => g.id === sg.id || (sg.joinCode && g.code === sg.joinCode));
+      const existing = qgroupsRef.current.find((g) => g.id === sg.id || (sg.joinCode && g.code === sg.joinCode));
       const lecturerEm = (sg.lecturerEmail || '').trim().toLowerCase();
       const baseMembers = Array.from(
         new Set([
@@ -357,7 +362,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
         .then(() => fetchQGroups())
         .catch(() => {});
     },
-    [qgroups, myEmail, myName, setQgroups, fetchQGroups]
+    [myEmail, myName, setQgroups, fetchQGroups]
   );
 
   const fetchStudyGroups = useCallback(async () => {
@@ -372,10 +377,9 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
           const data = await myRes.json();
           const list = Array.isArray(data?.groups) ? data.groups : [];
           setStudyGroups(list);
-          if (list.length > 0 && !selectedStudyGroupId && !selectedGroupId) {
+          if (list.length > 0 && !selectedIdsRef.current.selectedStudyGroupId && !selectedIdsRef.current.selectedGroupId) {
             setSelectedStudyGroupId(list[0].id);
           }
-          void fetchQGroups();
         }
         if (pubRes.ok) {
           const pubData = await pubRes.json();
@@ -390,15 +394,14 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
           const list = Array.isArray(data?.groups) ? data.groups : [];
           setStudyGroups(list);
           list.forEach((sg: any) => {
-            if (sg?.id && !qgroups.some((g) => g.id === sg.id)) {
+            if (sg?.id && !qgroupsRef.current.some((g) => g.id === sg.id)) {
               ensureStudyGroupChatChannel(sg);
             }
           });
-          void fetchQGroups();
         }
       }
     } catch {}
-  }, [myEmail, isStudent, selectedStudyGroupId, selectedGroupId, fetchQGroups, qgroups, ensureStudyGroupChatChannel]);
+  }, [myEmail, isStudent, ensureStudyGroupChatChannel]);
 
   useEffect(() => {
     void fetchStudyGroups();
