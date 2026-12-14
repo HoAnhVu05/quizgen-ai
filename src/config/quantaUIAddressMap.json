@@ -10885,6 +10885,13 @@
       "file": "src/components/admin/AdminPipelineTab.tsx",
       "inputMode": "replace"
     },
+    "admin-pipeline-search-clear-btn": {
+      "zone": "admin.pipeline",
+      "label": "Nút X xóa nhanh từ khóa tìm kiếm trong Giám sát Pipeline",
+      "type": "button",
+      "selector": "[data-testid=\"admin-pipeline-search-clear-btn\"]",
+      "file": "src/components/admin/AdminPipelineTab.tsx"
+    },
     "admin-pipeline-type-select": {
       "zone": "admin.pipeline",
       "label": "Ô chọn lọc loại tác vụ nền (Nạp giáo trình hoặc Sinh đề thi AI)",

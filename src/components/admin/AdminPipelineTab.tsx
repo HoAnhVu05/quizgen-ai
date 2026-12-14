@@ -187,15 +187,26 @@ export const AdminPipelineTab: React.FC<AdminPipelineTabProps> = ({
             {/* Controls & Filter Bar */}
             <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div className="relative flex-1 max-w-md">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-2.5 pointer-events-none" />
                 <input
                   type="text"
                   data-testid="admin-pipeline-search-input"
                   value={pipelineSearchQuery}
                   onChange={(e) => setPipelineSearchQuery(e.target.value)}
                   placeholder="Tìm theo tên giảng viên, email hoặc tài liệu..."
-                  className="w-full pl-9 pr-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-[#008689] text-slate-800 placeholder-slate-400"
+                  className="w-full pl-9 pr-8 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-[#008689] text-slate-800 placeholder-slate-400"
                 />
+                {pipelineSearchQuery && (
+                  <button
+                    type="button"
+                    data-testid="admin-pipeline-search-clear-btn"
+                    onClick={() => setPipelineSearchQuery('')}
+                    title="Xóa từ khóa tìm kiếm"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full inline-flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
