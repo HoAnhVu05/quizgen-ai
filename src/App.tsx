@@ -2790,18 +2790,30 @@ const AppContent: React.FC = () => {
             } catch {}
             setCurrentScreen('qgroup');
           }}
-          onSendFriendRequest={async (targetEmail, targetName) => {
+          onSendFriendRequest={async (targetEmail, targetName, targetRole) => {
             try {
               const email = targetEmail.trim().toLowerCase();
-              if (currentUser?.role === 'student') {
+              let resolvedTargetRole = String(targetRole || '').trim().toLowerCase();
+              if (currentUser?.role !== 'student' && !resolvedTargetRole) {
+                try {
+                  const luRes = await apiClient.fetch(`${API_BASE}/auth/users/lookup?email=${encodeURIComponent(email)}&for_profile=1`);
+                  if (luRes.ok) {
+                    const luData = await luRes.json().catch(() => null);
+                    resolvedTargetRole = String(luData?.user?.role || '').trim().toLowerCase();
+                  }
+                } catch {}
+              }
+              if (currentUser?.role === 'student' || resolvedTargetRole === 'student') {
                 const res = await apiClient.fetch(`${API_BASE}/student/social/friends/request`, {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({
                     target_email: email,
                     target_name: targetName || email.split('@')[0],
-                    sender_name: currentUser.fullName || '',
-                    sender_avatar_url: currentUser.avatarUrl || '',
+                    target_title: resolvedTargetRole === 'student' ? 'Sinh viên' : 'Giảng viên',
+                    sender_name: currentUser?.fullName || '',
+                    sender_title: currentUser?.role === 'student' ? 'Sinh viên' : (currentUser?.academicTitle || 'Giảng viên'),
+                    sender_avatar_url: currentUser?.avatarUrl || '',
                   }),
                 });
                 const data = await res.json().catch(() => ({}));

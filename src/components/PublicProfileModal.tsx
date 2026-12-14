@@ -34,7 +34,7 @@ interface PublicProfileModalProps {
   onClose: () => void;
   currentUser?: UserProfile | null;
   onStartDirectChat?: (targetEmail: string, targetName?: string) => void;
-  onSendFriendRequest?: (targetEmail: string, targetName?: string) => void;
+  onSendFriendRequest?: (targetEmail: string, targetName?: string, targetRole?: string) => void;
   onUnfriend?: (targetEmail: string, targetName?: string) => void;
   onCancelFriendRequest?: (targetEmail: string) => void;
   isFriend?: boolean;
@@ -214,7 +214,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
     let isMounted = true;
     if (!isMe && email && email.includes('@')) {
       apiClient
-        .fetch(`${API_BASE}/auth/users/lookup?email=${encodeURIComponent(email)}`)
+        .fetch(`${API_BASE}/auth/users/lookup?email=${encodeURIComponent(email)}&for_profile=1`)
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
           if (!isMounted || !data?.exists || !data?.user) return;
@@ -235,9 +235,9 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                 faculty: u.faculty || u.department || '',
                 department: u.department || '',
                 university: u.university || prev.university || '',
-                office: u.office || '',
-                subjects: u.subjects || '',
-                researchFocus: u.researchFocus || '',
+                office: u.officeRoom || u.office || '',
+                subjects: u.primarySubjects || u.subjects || '',
+                researchFocus: u.researchInterests || u.researchFocus || '',
                 bio: u.bio || 'Học sinh / Sinh viên tham gia học tập, ôn luyện và thi thử trên QuizGen AI.',
                 avatarUrl: serverAvatar || prev.avatarUrl,
                 sharedTextbooks: [],
@@ -247,9 +247,14 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
               ...prev,
               fullName: u.fullName || prev.fullName,
               role: resolvedRole as any,
-              academicTitle: u.academicTitle || prev.academicTitle,
+              academicTitle: u.academicTitle !== undefined ? u.academicTitle : prev.academicTitle,
+              faculty: u.faculty || prev.faculty,
               department: u.department || prev.department,
               university: u.university || prev.university,
+              office: u.officeRoom || u.office || prev.office,
+              subjects: u.primarySubjects || u.subjects || prev.subjects,
+              researchFocus: u.researchInterests || u.researchFocus || prev.researchFocus,
+              bio: u.bio || prev.bio,
               avatarUrl: serverAvatar || prev.avatarUrl,
             };
           });
@@ -259,7 +264,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
       // Đồng bộ trạng thái kết bạn thực tế từ student-service (kể cả khi mở từ Diễn đàn / thông báo / avatar)
       if (!initialIsFriend && currentUser?.email) {
         apiClient
-          .fetch(`${API_BASE}/student/social/contacts?user_email=${encodeURIComponent(currentUser.email)}`)
+          .fetch(`${API_BASE}/student/social/overview`)
           .then((res) => (res.ok ? res.json() : null))
           .then((sData) => {
             if (!isMounted || !sData) return;
@@ -293,7 +298,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
 
   const handleSendFriendAction = () => {
     if (onSendFriendRequest && profile) {
-      onSendFriendRequest(profile.email, profile.fullName);
+      onSendFriendRequest(profile.email, profile.fullName, profile.role);
       setHasSentRequest(true);
       setIsFriend(false);
     }
@@ -378,7 +383,13 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                   <>
                     <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 font-bold text-xs border border-emerald-200">
                       <UserCheck className="w-3.5 h-3.5 text-emerald-600" />
-                      {profile.role === 'student' ? 'Bạn bè' : 'Đồng nghiệp'}
+                      {currentUser?.role === 'student'
+                        ? profile.role === 'student'
+                          ? 'Bạn bè'
+                          : 'Giảng viên'
+                        : profile.role === 'student'
+                        ? 'Sinh viên'
+                        : 'Đồng nghiệp'}
                     </span>
                     <button
                       type="button"

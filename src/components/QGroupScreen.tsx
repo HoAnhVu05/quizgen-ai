@@ -1701,12 +1701,27 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
           onQueueFriendInvite={lookup.handleQueueFriendInvite}
           onSendFriendRequest={async (em) => {
             const target = (em || lookup.friendEmailInput || lookup.friendLookedUpUser?.email || '').trim().toLowerCase();
-            if (target && isStudentTargetEmail(target)) {
-              const meta =
+            if (target) {
+              let isStu = isStudentTargetEmail(target);
+              let meta =
                 systemUsersList.find((u) => u.email.toLowerCase() === target) ||
                 (lookup.friendLookedUpUser?.email?.toLowerCase() === target ? lookup.friendLookedUpUser : undefined);
-              await studentSocial.sendStudentFriendRequest(target, meta);
-              return;
+              if (!isStu) {
+                try {
+                  const luRes = await apiClient.fetch(`${API_BASE}/auth/users/lookup?email=${encodeURIComponent(target)}&for_profile=1`);
+                  if (luRes.ok) {
+                    const luData = await luRes.json().catch(() => null);
+                    if (String(luData?.user?.role || '').toLowerCase() === 'student') {
+                      isStu = true;
+                      meta = luData.user;
+                    }
+                  }
+                } catch {}
+              }
+              if (isStu) {
+                await studentSocial.sendStudentFriendRequest(target, meta);
+                return;
+              }
             }
             await actions.handleSendFriendRequest(em);
           }}
@@ -1717,14 +1732,17 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
           onBatchSendFriendRequests={async () => {
             const selected = [...lookup.selectedFriendsToInvite];
             const stuTargets = selected.filter((s) => isStudentTargetEmail(s.email));
+            const lecturerTargets = selected.filter((s) => !isStudentTargetEmail(s.email));
             for (const s of stuTargets) {
               await studentSocial.sendStudentFriendRequest(s.email, s);
             }
-            if (stuTargets.length < selected.length) {
-              await actions.handleBatchSendFriendRequests();
-            } else {
-              lookup.setSelectedFriendsToInvite([]);
-              lookup.handleCloseAddFriendModal();
+            for (const l of lecturerTargets) {
+              await actions.handleSendFriendRequest(l.email);
+            }
+            lookup.setSelectedFriendsToInvite([]);
+            lookup.handleCloseAddFriendModal();
+            if (lecturerTargets.length > 0) {
+              onShowToast('success', 'Đã gửi lời mời', `Đã gửi lời mời kết bạn tới ${selected.length} người.`);
             }
           }}
           initials={initials}
