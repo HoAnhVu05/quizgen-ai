@@ -19,9 +19,11 @@ def _load_doc_module(module_name: str = "src.routers.qgroups"):
     for k in list(prev_src_modules.keys()):
         sys.modules.pop(k, None)
 
+    injected_optional = []
     for optional_mod in ("fitz", "pdfplumber", "pptx", "docx", "chromadb"):
         if optional_mod not in sys.modules:
             sys.modules[optional_mod] = types.ModuleType(optional_mod)
+            injected_optional.append(optional_mod)
 
     sys.path.insert(0, str(DOC_SERVICE_ROOT))
     try:
@@ -33,6 +35,8 @@ def _load_doc_module(module_name: str = "src.routers.qgroups"):
             if k == "src" or k.startswith("src."):
                 sys.modules.pop(k, None)
         sys.modules.update(prev_src_modules)
+        for optional_mod in injected_optional:
+            sys.modules.pop(optional_mod, None)
 
 
 def _load_qgroups_module():
